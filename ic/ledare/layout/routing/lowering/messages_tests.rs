@@ -3439,6 +3439,7 @@ fn a_work_limit_gives_its_record_and_is_written_again_as_it_is() {
                     limit: record,
                     spent: record_spent.clone(),
                 },
+                open: None,
             }
         );
         assert_eq!(
@@ -3535,6 +3536,203 @@ fn a_work_limit_refuses_what_its_record_cant_hold() {
         ),
     ];
     assert_refused(&budget(), error_of_message, cases);
+}
+
+/// What a pass left open as its message: two groups of pairs, a segment
+/// and a row's rail's, one pair of two relations, before a segment and a
+/// row's metal's, two pairs of five, out of the most pairs' order, which
+/// the record keeps; two pairs of their items, rooms out of their names'
+/// order; and a value of its own in each count.
+fn open_message() -> lowering::OpenChoices {
+    let group = |first: &str, second: &str, pairs, relations| lowering::OrderKinds {
+        first: first.into(),
+        second: second.into(),
+        pairs,
+        relations,
+        ..Default::default()
+    };
+    let pair = |item: &str, relations| lowering::OpenPair {
+        items: vec!["wire".into(), item.into()],
+        relations,
+        ..Default::default()
+    };
+    lowering::OpenChoices {
+        rooms: vec!["vq".into(), "vp".into()],
+        heuristic_rooms: 1,
+        order_kinds: vec![
+            group("segment", "rail", 1, 2),
+            group("segment", "metal", 2, 5),
+        ],
+        pairs: vec![pair("r.mid", 2), pair("m.left", 3)],
+        row_gaps: 2,
+        frame_gaps: 3,
+        pad_sides: 4,
+        frame_sides: 5,
+        same_metal: 6,
+        latch_up_steps: 7,
+        ..Default::default()
+    }
+}
+
+#[test]
+fn a_work_limit_holds_what_its_pass_left_open_both_ways() {
+    use lowering::__buffa::oneof::work_limit::Limit as L;
+    // A decide pass's work limit whose pass left open `open_message`: its
+    // record holds each field as the message does, the groups' kinds by
+    // their words and in the message's order, and is written again as the
+    // same message, so that a field read from another's, a kind read as
+    // another, or groups sorted again, shows. One whose pass left nothing
+    // open holds an empty record, set, which is written again set; one that
+    // holds none, as a work limit that a pass's solve didn't meet, is
+    // written again without one.
+    let mut limit = work_limit_message(
+        "the fewest single cuts",
+        L::Work(10.0),
+        lowering::Pass::DECIDE,
+    );
+    limit.open = MessageField::some(open_message());
+    let message = |limit: &lowering::WorkLimit| lowering::Failure {
+        failure: Some(F::WorkLimit(Box::new(limit.clone()))),
+        ..Default::default()
+    };
+    let failure = error_of_message(&message(&limit)).expect("taken");
+    let Failure::WorkLimit {
+        open: Some(open), ..
+    } = &failure
+    else {
+        panic!("a work limit that names what its pass left open: {failure:?}");
+    };
+    let group = |first, second, pairs, relations| failures::OrderKinds {
+        first,
+        second,
+        pairs,
+        relations,
+    };
+    let pair = |item: &str, relations| failures::OpenPair {
+        items: vec!["wire".into(), item.into()],
+        relations,
+    };
+    assert_eq!(
+        *open,
+        failures::OpenChoices {
+            rooms: vec!["vq".into(), "vp".into()],
+            heuristic_rooms: 1,
+            order_kinds: vec![
+                group(failures::ItemKind::Segment, failures::ItemKind::Rail, 1, 2),
+                group(failures::ItemKind::Segment, failures::ItemKind::Metal, 2, 5),
+            ],
+            pairs: vec![pair("r.mid", 2), pair("m.left", 3)],
+            row_gaps: 2,
+            frame_gaps: 3,
+            pad_sides: 4,
+            frame_sides: 5,
+            same_metal: 6,
+            latch_up_steps: 7,
+        }
+    );
+    let written = |limit: &lowering::WorkLimit| {
+        let failure = error_of_message(&message(limit)).expect("taken");
+        failure_message(&failure)
+            .expect("no factor")
+            .encode_to_vec()
+    };
+    assert_eq!(written(&limit), message(&limit).encode_to_vec());
+    // A group whose kinds come out of their order, (metal, segment), that
+    // no other group holds either way round: taken, and written again as
+    // given.
+    let mut reversed = open_message();
+    reversed.order_kinds[1].first = "metal".into();
+    reversed.order_kinds[1].second = "segment".into();
+    limit.open = MessageField::some(reversed);
+    assert_eq!(written(&limit), message(&limit).encode_to_vec());
+    limit.open = MessageField::some(lowering::OpenChoices::default());
+    let failure = error_of_message(&message(&limit)).expect("taken");
+    assert!(matches!(
+        failure,
+        Failure::WorkLimit { open: Some(ref open), .. } if *open == failures::OpenChoices::default()
+    ));
+    assert_eq!(written(&limit), message(&limit).encode_to_vec());
+    limit.open = MessageField::none();
+    assert_eq!(written(&limit), message(&limit).encode_to_vec());
+}
+
+#[test]
+fn a_work_limit_refuses_open_choices_of_no_kind_or_a_group_twice() {
+    use lowering::__buffa::oneof::work_limit::Limit as L;
+    // Each refusal of what a pass left open, by its rule: a word that names
+    // no kind of item, a client's ("wire", "track") or none, of a group's
+    // first kind or its second; and a group of two kinds that comes twice,
+    // either way round, as a group is of its two kinds unordered, named in
+    // their order. Read group by group, each group's first kind before its second, and
+    // each group checked against those before it as it is read: of two
+    // refusals, the first so read is the one made, and the work limit's
+    // own refusals, its pass's among them, before any of its open choices'.
+    let mut limit = work_limit_message("", L::Budget(110.0), lowering::Pass::ROOM);
+    limit.open = MessageField::some(open_message());
+    let given = lowering::Failure {
+        failure: Some(F::WorkLimit(Box::new(limit))),
+        ..Default::default()
+    };
+    fn open(m: &mut lowering::Failure) -> &mut lowering::OpenChoices {
+        match &mut m.failure {
+            Some(F::WorkLimit(limit)) => limit.open.get_or_insert_default(),
+            _ => panic!("a work limit"),
+        }
+    }
+    let cases: Vec<(Edit<lowering::Failure>, &str)> = vec![
+        (
+            Box::new(|m| open(m).order_kinds[1].first = "wire".into()),
+            "failure.work_limit.open.order_kinds[1].first: 'wire' names no kind of item",
+        ),
+        (
+            Box::new(|m| open(m).order_kinds[0].second = String::new()),
+            "failure.work_limit.open.order_kinds[0].second: '' names no kind of item",
+        ),
+        (
+            Box::new(|m| open(m).order_kinds[1].second = "rail".into()),
+            "failure.work_limit.open.order_kinds: ('segment', 'rail') comes twice",
+        ),
+        (
+            Box::new(|m| {
+                open(m).order_kinds[1].first = "rail".into();
+                open(m).order_kinds[1].second = "segment".into();
+            }),
+            "failure.work_limit.open.order_kinds: ('segment', 'rail') comes twice",
+        ),
+        (
+            Box::new(|m| {
+                open(m).order_kinds[0].first = "track".into();
+                open(m).order_kinds[0].second = "wire".into();
+            }),
+            "failure.work_limit.open.order_kinds[0].first: 'track' names no kind of item",
+        ),
+        (
+            Box::new(|m| {
+                open(m).order_kinds[1].second = "rail".into();
+                let mut later = open(m).order_kinds[0].clone();
+                later.first = "strap".into();
+                open(m).order_kinds.push(later);
+            }),
+            "failure.work_limit.open.order_kinds: ('segment', 'rail') comes twice",
+        ),
+        (
+            Box::new(|m| {
+                open(m).order_kinds[0].first = "rail".into();
+                open(m).order_kinds[0].second = "x".into();
+            }),
+            "failure.work_limit.open.order_kinds[0].second: 'x' names no kind of item",
+        ),
+        (
+            Box::new(|m| {
+                open(m).order_kinds[0].first = "wire".into();
+                if let Some(F::WorkLimit(limit)) = &mut m.failure {
+                    limit.r#pass = EnumValue::from(0);
+                }
+            }),
+            "failure.work_limit.pass: unspecified",
+        ),
+    ];
+    assert_refused(&given, error_of_message, cases);
 }
 
 /// The written room, none of its gaps wider than placed, nor its frames

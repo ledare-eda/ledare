@@ -48,7 +48,9 @@ statement that is no spacing, width or statement of the same metal, or an
 order chosen or found that is no order; a relation of a pair ruled out
 whose order or conflict is unset; a failure whose kind, or an unproven's
 lacking, or a work limit's limit, is unset; a work limit whose
-`out_of_budget` gainsays its limit, which picks its class; a conflict's
+`out_of_budget` gainsays its limit, which picks its class, or whose pass's
+open choices name a kind of item that is none, or a group of two kinds
+twice; a conflict's
 failure that holds neither its kind nor a conflict, which its text would
 read; a program's result that names no limits; a conflict whose text can't
 be written, a failure's that its text describes, each of an unproven's pair
@@ -81,14 +83,19 @@ from ic.ledare.layout.routing import graph_messages, graph_pb2
 from ic.ledare.layout.routing.graph_messages import held
 from ic.ledare.layout.routing.lowering import lowering_pb2, rows_messages
 from ic.ledare.layout.routing.lowering.failures import (
+    KINDS,
     By,
     Call,
     Corner,
     Held,
+    Kind,
     Lacking,
     Lead,
     Limit,
     Met,
+    OpenChoices,
+    OpenPair,
+    OrderKinds,
     Pass,
     Spent,
     Undetermined,
@@ -1634,8 +1641,8 @@ def _error_of(message: lowering_pb2.Failure, field: str) -> ValueError:
 def _work_limit_message(error: WorkLimit) -> lowering_pb2.WorkLimit:
     """``error``'s record as its message: whether it is the budget's, of the
     limit that it met, which the message holds beside it; what met it; the
-    limit, in its field of the oneof; the pass; and what each kind of the
-    calls spent, in its order."""
+    limit, in its field of the oneof; the pass; what each kind of the calls
+    spent, in its order; and what the pass left open, where it holds it."""
     limit = error.limit
     message = lowering_pb2.WorkLimit(
         out_of_budget=limit.met == "budget",
@@ -1655,7 +1662,34 @@ def _work_limit_message(error: WorkLimit) -> lowering_pb2.WorkLimit:
         message.conflicts = int(limit.value)
     else:
         message.budget = limit.value
+    if error.open_ is not None:
+        present(message.open, _open_choices_message(error.open_))
     return message
+
+
+def _open_choices_message(open_: OpenChoices) -> lowering_pb2.OpenChoices:
+    """What a pass left open as its message, each field as the record holds
+    it."""
+    return lowering_pb2.OpenChoices(
+        rooms=open_.rooms,
+        heuristic_rooms=open_.heuristic_rooms,
+        order_kinds=[
+            lowering_pb2.OrderKinds(
+                first=g.first, second=g.second, pairs=g.pairs, relations=g.relations
+            )
+            for g in open_.order_kinds
+        ],
+        pairs=[
+            lowering_pb2.OpenPair(items=p.items, relations=p.relations)
+            for p in open_.pairs
+        ],
+        row_gaps=open_.row_gaps,
+        frame_gaps=open_.frame_gaps,
+        pad_sides=open_.pad_sides,
+        frame_sides=open_.frame_sides,
+        same_metal=open_.same_metal,
+        latch_up_steps=open_.latch_up_steps,
+    )
 
 
 # The limit that a work limit's message holds, by its field of the oneof,
@@ -1669,10 +1703,10 @@ _LIMITS: dict[str, tuple[Met, str]] = {
 
 def _work_limit_of(message: lowering_pb2.WorkLimit, field: str) -> WorkLimit:
     """The work limit that ``message`` holds, of its class (`WorkLimit.of`),
-    read in the order limit, out of budget, pass, spent: refused where its
-    limit is unset, where ``out_of_budget`` gainsays the limit, where its
-    pass or a call's kind is UNSPECIFIED or unknown, and where a kind of
-    call comes twice."""
+    read in the order limit, out of budget, pass, spent, open: refused where
+    its limit is unset, where ``out_of_budget`` gainsays the limit, where its
+    pass or a call's kind is UNSPECIFIED or unknown, where a kind of call
+    comes twice, and as its open choices are (`_open_choices_of`)."""
     which = message.WhichOneof("limit")
     if which is None:
         raise ValueError(f"{field}: its limit is unset")
@@ -1686,7 +1720,59 @@ def _work_limit_of(message: lowering_pb2.WorkLimit, field: str) -> WorkLimit:
         f"{field}.spent",
         (_spent_of(s, f"{field}.spent[{i}]") for i, s in enumerate(message.spent)),
     )
-    return WorkLimit.of(pass_, message.what, limit, tuple(spent.values()))
+    open_ = (
+        _open_choices_of(message.open, f"{field}.open")
+        if message.HasField("open")
+        else None
+    )
+    return WorkLimit.of(pass_, message.what, limit, tuple(spent.values()), open_)
+
+
+def _open_choices_of(message: lowering_pb2.OpenChoices, field: str) -> OpenChoices:
+    """What a pass left open, each field as ``message`` holds it, its
+    groups' kinds by their words: refused where a word names no kind of
+    item, first then second, group by group, and where a group of two kinds
+    comes twice, either way round, as a group is of its two kinds
+    unordered, which the refusal names in their order (``KINDS``)."""
+    groups = unique(
+        f"{field}.order_kinds",
+        (
+            _order_kinds_of(g, f"{field}.order_kinds[{i}]")
+            for i, g in enumerate(message.order_kinds)
+        ),
+    )
+    return OpenChoices(
+        rooms=tuple(message.rooms),
+        heuristic_rooms=message.heuristic_rooms,
+        order_kinds=tuple(groups.values()),
+        pairs=tuple(OpenPair(tuple(p.items), p.relations) for p in message.pairs),
+        row_gaps=message.row_gaps,
+        frame_gaps=message.frame_gaps,
+        pad_sides=message.pad_sides,
+        frame_sides=message.frame_sides,
+        same_metal=message.same_metal,
+        latch_up_steps=message.latch_up_steps,
+    )
+
+
+def _order_kinds_of(
+    message: lowering_pb2.OrderKinds, field: str
+) -> tuple[tuple[Kind, Kind], OrderKinds]:
+    """A group of pairs keyed by its two kinds in their order, either way
+    round as the message gives them: refused where a word names no kind of
+    item, the first's first."""
+    first = _kind_of(message.first, f"{field}.first")
+    second = _kind_of(message.second, f"{field}.second")
+    low, high = sorted((first, second), key=KINDS.index)
+    return (low, high), OrderKinds(first, second, message.pairs, message.relations)
+
+
+def _kind_of(word: str, field: str) -> Kind:
+    """The kind of item that ``word`` names: refused where it names none."""
+    for kind in KINDS:
+        if kind == word:
+            return kind
+    raise ValueError(f"{field}: {word!r} names no kind of item")
 
 
 def _spent_of(message: lowering_pb2.Spent, field: str) -> tuple[Call, Spent]:

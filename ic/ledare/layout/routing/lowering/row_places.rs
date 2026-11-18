@@ -16,7 +16,7 @@
 //! them depends on a hash's order (decisions.md, "Results are reproducible,
 //! ...").
 
-use constraints::Constraints;
+use constraints::{Chooses, Constraints};
 use std::collections::BTreeSet;
 
 use exact::{Ordered, floor_div_wide};
@@ -519,6 +519,7 @@ fn stepped_limits<S: Solver + Clone>(
             .collect();
         constraints.one_of(
             &format!("limit.{}", rows[0].row),
+            Chooses::LatchUpStep,
             &options,
             &format!(
                 "rows {} at a step of their latch-up distance",
@@ -781,7 +782,15 @@ fn frames_apart<S: Solver + Clone>(
                             .add(&d.before, &d.after, d.distance, &d.reason, &d.names, "")?;
                     }
                 } else {
-                    constraints.one_of(&format!("frames.{n}"), &kept, &why, &[], big, None)?;
+                    constraints.one_of(
+                        &format!("frames.{n}"),
+                        Chooses::FrameSide,
+                        &kept,
+                        &why,
+                        &[],
+                        big,
+                        None,
+                    )?;
                     n += 1;
                 }
                 if let Some(wide) = widest.get_mut(&k) {
@@ -812,6 +821,7 @@ fn frames_apart<S: Solver + Clone>(
         } else {
             constraints.one_of(
                 &format!("frames.pinned.{k}"),
+                Chooses::FrameSide,
                 &options,
                 &why,
                 &[],

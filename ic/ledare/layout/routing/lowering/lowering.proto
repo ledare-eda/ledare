@@ -778,9 +778,10 @@ message Lack {
 // The metric solve's work limit (metric.py's `WorkLimit`), or its budget run
 // out (metric.py's `OutOfBudget`), as records, whose words failures.py renders
 // (`work_limit`): the pass whose metric met it, what met which limit, at its
-// value, and what the metric's calls of CP-SAT had spent (the crate `work`'s
+// value, what the metric's calls of CP-SAT had spent (the crate `work`'s
 // `Limited`; decisions/authored_routing.md, "Budget the metric solve's work in
-// CP-SAT's deterministic time and its conflicts, ...").
+// CP-SAT's deterministic time and its conflicts, ...") and what the pass left
+// open where its solve or its proof met it.
 message WorkLimit {
   // The field of its words as its raise composed them, which failures.py
   // renders from the record: reserved, so that no field reads a message that
@@ -809,6 +810,69 @@ message WorkLimit {
   // call's among it, and what the metric carried in from the metrics before
   // it: each kind that called it once, in `Spent.Call`'s order.
   repeated Spent spent = 8;
+  // What the pass left its solve to choose, where its solve or its proof met
+  // the limit; unset where something else met it, as a room's search of its
+  // gaps, which the pass's choices don't size.
+  OpenChoices open = 9;
+}
+
+// What a pass left its solve to choose, where its solve or its proof met a
+// limit on the metric's work (failures.rs's and failures.py's
+// `OpenChoices`), so that a designer knows which choices to state: counted
+// from what the pass holds, every name the graph's, as everything that the
+// lowering reports.
+message OpenChoices {
+  // The choices of vias' cuts of which the solve keeps more than one option,
+  // by name (`CutChoice.name`), in their order.
+  repeated string rooms = 1;
+  // How many of `rooms` the heuristic mode narrows, two options each.
+  int64 heuristic_rooms = 2;
+  // The pairs whose order the solve chooses, grouped by the kinds of their
+  // two items, either way round: the most pairs first, groups of as many in
+  // their kinds' order.
+  repeated OrderKinds order_kinds = 3;
+  // Each pair whose order the solve chooses, but one that a stated order
+  // holds at its side, in the graph's order.
+  repeated OpenPair pairs = 4;
+  // The gaps between rows and between frames that the solve widens: every
+  // gap in the single-cut pass, which frees them all, else each that the
+  // layout states at least a value.
+  int64 row_gaps = 5;
+  int64 frame_gaps = 6;
+  // The choices of the solve's: the pads' sides of the shapes that their
+  // rooms bring them near, of two sides or more; the frame clearances, the
+  // sides on which two frames' shapes stand apart and a pinned gap between
+  // frames' larger of the stated gap and the rules'; the places by a matched
+  // group's gates, a side of a gate that a shape is kept off under the same
+  // metal or the keep-off, or a shape's place over them under equal
+  // coverage; and the latch-up steps, one for each choice of a step, which
+  // the rows whose steps need the same spaces share.
+  int64 pad_sides = 7;
+  int64 frame_sides = 8;
+  int64 same_metal = 9;
+  int64 latch_up_steps = 10;
+}
+
+// The pairs of one kind of item and another whose order a pass left open: the
+// two kinds, in their order, how many pairs and how many relations their
+// solve chose among in all. A kind is the IR's, never a client's syntax: a
+// node by its kind, "pin", "junction", "via" or "boundary"; "segment"; or an
+// object by its role of its native row, "bound", "rail", "metal" or
+// "support", "object" for one of no row; in that order, the graph's.
+message OrderKinds {
+  string first = 1;
+  string second = 2;
+  int64 pairs = 3;
+  int64 relations = 4;
+}
+
+// A pair whose order a pass left open: its two items, by the graph's names,
+// the earlier in the graph's order first, a straight run of several segments
+// by its first; and how many relations that keep them apart its solve chose
+// among.
+message OpenPair {
+  repeated string items = 1;
+  int64 relations = 2;
 }
 
 // A pass of a lowering, in the order in which a lowering runs them (the crate

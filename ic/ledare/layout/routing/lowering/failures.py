@@ -7,7 +7,9 @@ differences ruled out, the rows that rule out each (`unproven`), why a
 room's gaps couldn't be determined (`Undetermined`) or its room found
 (`Unfound`), and a metric solve that met a limit on its work, of its pass,
 the limit and what each kind of its calls spent (`work_limit`, `Pass`,
-`Limit`, `Spent`). A conflict's description and a room's are their own
+`Limit`, `Spent`), and what its pass left open where its solve or its proof
+met it (`OpenChoices`, `left_open`). A conflict's description and a room's
+are their own
 methods (`metric.Conflict.describe`, `metric.Room.describe`), which read
 their fields alone. The lowering's refusals of a request stay their raises'
 text.
@@ -455,12 +457,190 @@ def rounded(units: float) -> str:
     return _positional(format(units, ".4g"))
 
 
-def work_limit(pass_: Pass, what: str, limit: Limit, spent: Sequence[Spent]) -> str:
+# A kind of an item that an order names, by the IR's kinds, never a client's
+# syntax (lowering.proto's `OrderKinds`, failures.rs's `ItemKind`): a node by
+# its kind, a segment, or an object by its role of its native row, one of no
+# row an object; in that order, the graph's.
+Kind = Literal[
+    "pin",
+    "junction",
+    "via",
+    "boundary",
+    "segment",
+    "bound",
+    "rail",
+    "metal",
+    "support",
+    "object",
+]
+
+# What the words call an item of each kind, and two of it.
+_KINDS: Mapping[Kind, tuple[str, str]] = {
+    "pin": ("a pin", "two pins"),
+    "junction": ("a junction", "two junctions"),
+    "via": ("a via", "two vias"),
+    "boundary": ("a boundary", "two boundaries"),
+    "segment": ("a segment", "two segments"),
+    "bound": ("a row's bound", "two rows' bounds"),
+    "rail": ("a row's rail", "two rows' rails"),
+    "metal": ("a row's metal", "two rows' metals"),
+    "support": ("a contact's support", "two contacts' supports"),
+    "object": ("a placed object", "two placed objects"),
+}
+
+# Every kind, in their order.
+KINDS: tuple[Kind, ...] = tuple(_KINDS)
+
+
+@dataclass(frozen=True)
+class OrderKinds:
+    """The pairs of one kind of item and another whose order a pass left
+    open (lowering.proto's `OrderKinds`): the two kinds, in their order
+    (``KINDS``), how many pairs, and how many relations their solve chose
+    among in all."""
+
+    first: Kind
+    second: Kind
+    pairs: int
+    relations: int
+
+
+@dataclass(frozen=True)
+class OpenPair:
+    """A pair whose order a pass left open (lowering.proto's `OpenPair`):
+    its two items, by the graph's names, the earlier in the graph's order
+    first, a straight run of several segments by its first; and how many
+    relations that keep them apart its solve chose among."""
+
+    items: tuple[str, ...]
+    relations: int
+
+
+@dataclass(frozen=True)
+class OpenChoices:
+    """What a pass left its solve to choose, where its solve or its proof met
+    a limit on the metric's work (lowering.proto's `OpenChoices`), counted
+    from what the pass holds, by the graph's names: the choices of vias'
+    cuts of which the solve keeps more than one option, by name (``rooms``),
+    and how many of them the heuristic mode narrowed; the pairs whose order
+    the solve chooses, grouped by the kinds of their two items, the most
+    pairs first (``order_kinds``), and each (``pairs``); the gaps between
+    rows and between frames that the solve widens; and the choices of the
+    solve's own: the pads' sides; the frame clearances, the sides on which
+    two frames' shapes stand apart and a pinned gap between frames' larger
+    of the stated gap and the rules'; the places by a matched group's gates,
+    a side of a gate kept off under the same metal or the keep-off, or a
+    place over them under equal coverage; and the latch-up steps, one for
+    each choice of a step, which several rows may share."""
+
+    rooms: tuple[str, ...] = ()
+    heuristic_rooms: int = 0
+    order_kinds: tuple[OrderKinds, ...] = ()
+    pairs: tuple[OpenPair, ...] = ()
+    row_gaps: int = 0
+    frame_gaps: int = 0
+    pad_sides: int = 0
+    frame_sides: int = 0
+    same_metal: int = 0
+    latch_up_steps: int = 0
+
+
+def _counted(n: int, one: str, more: str) -> str:
+    """``n`` of what ``one`` calls one, and ``more`` more or none."""
+    return f"{n} {one if n == 1 else more}"
+
+
+def _listed(said: Sequence[str], last: str = "and") -> str:
+    """``said`` joined by commas, and ``last`` before the last."""
+    if len(said) < 2:
+        return "".join(said)
+    return ", ".join(said[:-1]) + f" {last} " + said[-1]
+
+
+# How many groups of pairs the words name, the most pairs first; they count
+# the pairs of the others together. The record holds every group.
+_GROUPS_SAID = 3
+
+
+def _between(group: OrderKinds) -> str:
+    """Between which kinds of items ``group``'s pairs are."""
+    if group.first == group.second:
+        return f"between {_KINDS[group.first][1]}"
+    return f"between {_KINDS[group.first][0]} and {_KINDS[group.second][0]}"
+
+
+def left_open(open_: OpenChoices) -> str:
+    """What a pass left its solve to choose (``open_``), as a work limit's
+    words say it: each kind that it left open, in a fixed order, the order
+    choices first, by the groups of their items' kinds, the most pairs first
+    (a stable sort, so that groups of as many keep the record's order), the
+    first three named and the others' pairs counted together, and the vias'
+    cuts with how many are heuristic; then what a designer states to settle
+    them, of the kinds that a statement settles: an order between two items,
+    for an order or a pad's side, a via's cuts, or a gap in nm."""
+    said: list[str] = []
+    groups = sorted(open_.order_kinds, key=lambda g: -g.pairs)
+    orders = sum(g.pairs for g in groups)
+    if orders:
+        named = [f"{g.pairs} {_between(g)}" for g in groups[:_GROUPS_SAID]]
+        others = sum(g.pairs for g in groups[_GROUPS_SAID:])
+        if others:
+            named.append(f"{others} between other items")
+        counted = _counted(orders, "order choice", "order choices")
+        said.append(f"{counted} ({_listed(named)})")
+    if open_.rooms:
+        counted = _counted(
+            len(open_.rooms), "choice of a via's cuts", "choices of vias' cuts"
+        )
+        heuristic = (
+            f" ({open_.heuristic_rooms} heuristic)" if open_.heuristic_rooms else ""
+        )
+        said.append(counted + heuristic)
+    for n, one, more in (
+        (open_.row_gaps, "gap between rows", "gaps between rows"),
+        (open_.frame_gaps, "gap between frames", "gaps between frames"),
+        (open_.pad_sides, "pad's side of a shape", "pads' sides of shapes"),
+        (open_.frame_sides, "frame clearance choice", "frame clearance choices"),
+        (
+            open_.same_metal,
+            "place by a matched group's gates",
+            "places by matched groups' gates",
+        ),
+        (
+            open_.latch_up_steps,
+            "latch-up step choice",
+            "latch-up step choices",
+        ),
+    ):
+        if n:
+            said.append(_counted(n, one, more))
+    if not said:
+        return "the pass left nothing open"
+    stated: list[str] = []
+    if orders or open_.pad_sides:
+        stated.append("an order between two items")
+    if open_.rooms:
+        stated.append("a via's cuts")
+    if open_.row_gaps or open_.frame_gaps:
+        stated.append("a gap in nm")
+    head = f"the pass left open {_listed(said)}"
+    return f"{head}: state {_listed(stated, 'or')}" if stated else head
+
+
+def work_limit(
+    pass_: Pass,
+    what: str,
+    limit: Limit,
+    spent: Sequence[Spent],
+    open_: OpenChoices | None = None,
+) -> str:
     """What a metric solve that met ``limit`` says (`metric.WorkLimit`): the
     pass whose metric it was (``pass_``); the limit at its value, a solve's
     with what it solved (``what``), with the advice to state some of the
     lowering's open choices, as it proves nothing; and what each kind of the
-    metric's calls had spent (``spent``), in their order, rounded."""
+    metric's calls had spent (``spent``), in their order, rounded. Where its
+    pass's solve or proof met it, what the pass left open (``open_``,
+    `left_open`), and what to state, in that advice's place."""
     whose = f"{_WHOSE[pass_]} metric solve"
     units = "of CP-SAT's deterministic units"
     # What the calls spent, its units named once: "of them" where the limit
@@ -479,13 +659,16 @@ def work_limit(pass_: Pass, what: str, limit: Limit, spent: Sequence[Spent]) -> 
     )
     if limit.met == "budget":
         head = f"{whose} exceeded its budget of {exact(limit.value)} {units}"
-        return f"{head}: {calls}" if calls else head
+        head = f"{head}: {calls}" if calls else head
+        return head if open_ is None else f"{head}; {left_open(open_)}"
     if limit.met == "conflicts":
         met = f"its conflict limit, {limit.value} conflicts"
     else:
         met = f"its work limit, {exact(limit.value)} {units}"
     head = f"{whose} of {what} reached {met}" + (f" ({calls})" if calls else "")
-    return (
-        f"{head}: it proves nothing of the layouts that the routing states; state "
-        "some of the lowering's open choices"
+    advice = (
+        "state some of the lowering's open choices"
+        if open_ is None
+        else left_open(open_)
     )
+    return f"{head}: it proves nothing of the layouts that the routing states; {advice}"

@@ -1485,9 +1485,16 @@ fn the_single_cut_pass_proves_nothing_and_a_pass_that_draws_proves_what_it_draws
             assert!(matches!(found, Ok(Lowered::Dried(_))), "{:?}", found.err());
             assert_eq!(solver.0.get(), 0);
         } else {
-            let Err(Error::Metric(metric::Error::WorkLimit(limited))) = found else {
+            let Err(Error::Limited { limited, open }) = found else {
                 panic!("the work limit of the pass that draws: {:?}", found.err());
             };
+            // The proof's, which names what the pass left its solve, as
+            // its solve met nothing: nothing, as it has no choice of cuts,
+            // no rows and no order of the completion's with more than one
+            // relation left, which would have made it a decide pass that
+            // ends at its solve, and nothing comes near a pad or a matched
+            // gate.
+            assert_eq!(*open, failures::OpenChoices::default());
             // The query's work limit, a build's 10 units, which the query,
             // answered in no work, spent among the pass's calls.
             assert_eq!(
@@ -1507,6 +1514,140 @@ fn the_single_cut_pass_proves_nothing_and_a_pass_that_draws_proves_what_it_draws
             assert_eq!(solver.0.get(), 1);
         }
     }
+}
+
+/// The small crossing (`small_crossing`) with two matched devices, M1 and
+/// M2, of a statement that their coverage is equal, far below it: their
+/// gates' channels, 500 nm wide and 1 um tall, from x = 20000 to 20500 and
+/// 21000 to 21500, y = -20000 to -19000, and a wire of net other on m3 from
+/// a window 7 um wide below them to one above them, its x free, which
+/// crosses them.
+fn small_crossing_over_gates() -> SmallRequest {
+    use circuit_rust_proto::ledare::{
+        Device, Intent, MatchGroup, Mosfet, device, intent, match_group, module,
+    };
+    let mut m = small_crossing();
+    let Some(module::Body::Netlist(netlist)) = &mut m
+        .circuit
+        .get_or_insert_default()
+        .module
+        .get_or_insert_default()
+        .body
+    else {
+        unreachable!("a netlist");
+    };
+    netlist
+        .nets
+        .extend(["g", "s", "d1", "d2", "b"].map(String::from));
+    for (name, drain) in [("M1", "d1"), ("M2", "d2")] {
+        netlist.devices.push(Device {
+            name: name.into(),
+            kind: Some(device::Kind::Mosfet(Box::new(Mosfet {
+                d: drain.into(),
+                g: "g".into(),
+                s: "s".into(),
+                b: "b".into(),
+                fingers: 1,
+                multiplier: 1,
+                ..Default::default()
+            }))),
+            ..Default::default()
+        });
+    }
+    netlist.intents.push(Intent {
+        kind: Some(intent::Kind::Match(Box::new(MatchGroup {
+            members: vec!["M1".into(), "M2".into()],
+            geometry: vec![match_group::Geometry::EQUAL_METAL_COVERAGE.into()],
+            ..Default::default()
+        }))),
+        ..Default::default()
+    });
+    m.graph
+        .get_or_insert_default()
+        .same_metals
+        .push(g::SameMetal {
+            name: "equal".into(),
+            members: vec!["M1".into(), "M2".into()],
+            coverage: g::same_metal::Coverage::EQUAL.into(),
+            ..Default::default()
+        });
+    for ((x0, x1), drain) in [((20000, 20500), "d1"), ((21000, 21500), "d2")] {
+        let (y0, y1) = (-20000, -19000);
+        for (layer, net, r) in [
+            ("diff", "", (x0, y0, x1, y1)),
+            ("poly", "g", (x0, y0 - 100, x1, y1 + 100)),
+            ("diff", "s", (x0 - 200, y0, x0, y1)),
+            ("diff", drain, (x1, y0, x1 + 200, y1)),
+        ] {
+            m.placed
+                .get_or_insert_default()
+                .shapes
+                .push(request_testing::shape(
+                    layer,
+                    net,
+                    request_testing::rect(r.0, r.1, r.2, r.3),
+                ));
+        }
+    }
+    for (name, y0, y1) in [("below", -21500, -21200), ("above", -17800, -17500)] {
+        small_pin(&mut m, name, "m3", "other", Rect::new(17000, y0, 24000, y1));
+    }
+    m.graph
+        .get_or_insert_default()
+        .segments
+        .push(segment("over", "m3", "below", "above", UP, 0, false));
+    m
+}
+
+#[test]
+fn a_proofs_work_limit_names_the_choices_that_its_solve_held() {
+    // The small crossing with a wire of its own over two matched gates
+    // under equal coverage (`small_crossing_over_gates`), lowered as the
+    // decide pass draws where nothing else is open, every via at one cut,
+    // no rows. Its solve holds one choice of its own: where the wire,
+    // whose x is free, stands across the gates, its edges meeting the
+    // channels' four edges at eight x, so in one of nine places; the
+    // crossing's shapes stand above the gates, as their windows hold them.
+    // Its proof then asks the metric the least of `left_high_lift.y -
+    // $zero` (as in `the_single_cut_pass_proves_nothing_and_a_pass_that_
+    // draws_proves_what_it_draws`), which meets its work limit
+    // (`NoClearance`). The proof's failure names that one choice, as the
+    // pass held it before `settle` dropped it with its rows: a record
+    // counted after `settle`, or none, names 0.
+    let req = request(&small_crossing_over_gates());
+    let tech = Tech::new(req.rules.clone()).expect("the rules");
+    let alike: Vec<Vec<usize>> = Vec::new();
+    let how = How {
+        free_gaps: true,
+        alike: &alike,
+        completing: true,
+        ..How::default()
+    };
+    let solver = NoClearance::default();
+    let found = lower(
+        &req,
+        &req.graph,
+        &req.pins,
+        req.objects.as_ref(),
+        &how,
+        &tech,
+        solver.clone(),
+        &|_| {},
+    );
+    let Err(Error::Limited { limited, open }) = found else {
+        panic!("the work limit of the proof: {:?}", found.err());
+    };
+    assert_eq!(
+        (limited.what.as_str(), solver.0.get()),
+        ("the minimum of -$zero + left_high_lift.y", 1)
+    );
+    assert_eq!(
+        *open,
+        failures::OpenChoices {
+            same_metal: 1,
+            ..Default::default()
+        }
+    );
 }
 
 #[test]
@@ -1593,4 +1734,236 @@ fn the_objectives_terms_at_a_point_are_exact_and_refused_past_64_bits() {
             ))
         );
     }
+}
+
+#[test]
+fn the_solves_own_choices_are_counted_by_what_each_chooses() {
+    // Of the cuts' rows, a pad of three sides that may hold and one of
+    // one, whose side its way decides; of the constraints, a pad's side,
+    // two of the frames', three of the same metal's and four latch-up
+    // steps, `one_of`'s, and two places by gates of their rows' own: 1 + 1
+    // pads' sides, 2 of the frames', 3 + 2 of the same metal's and 4
+    // steps, so that a kind counted as another's, a pad of one side
+    // counted, or the rows' own left out, shows; and nothing else.
+    let choice = |chooses| constraints::Choice {
+        chooses,
+        options: Vec::new(),
+        rows: Vec::new(),
+    };
+    let mut choices = vec![choice(constraints::Chooses::PadSide)];
+    for (kind, n) in [
+        (constraints::Chooses::FrameSide, 2),
+        (constraints::Chooses::SameMetal, 3),
+        (constraints::Chooses::LatchUpStep, 4),
+    ] {
+        choices.extend(std::iter::repeat_n(choice(kind), n));
+    }
+    let side = |j: usize| (j, format!("$binary.side.0.{j}"));
+    let sides = vec![(0, vec![side(0), side(1), side(3)]), (1, vec![side(2)])];
+    let rows = [constraints::Chooses::SameMetal; 2];
+    assert_eq!(
+        solve_choices(&sides, &choices, &rows),
+        failures::OpenChoices {
+            pad_sides: 2,
+            frame_sides: 2,
+            same_metal: 5,
+            latch_up_steps: 4,
+            ..Default::default()
+        }
+    );
+}
+
+#[test]
+fn an_open_pair_is_named_by_its_items_as_the_candidates_read_them() {
+    // Three pairs of the completion's that the solve chooses among, the
+    // graph's places v, s1, s2 and w in that order, s1 and s2 a straight run
+    // and w a segment of its own, m an object after them all:
+    // - v and the run, its first relation's v above the run naming the
+    //   run's last segment, s2, as a relation along a run does: named by
+    //   the run's first, s1, and v first, which the graph's order puts first,
+    //   of two relations, a via's and a segment's;
+    // - w and m, of three relations, a segment's and a row's metal's, which
+    //   a statement of its order left open (`held`'s None);
+    // - m and the run, which a stated order holds at its side, its other
+    //   relation barred: not open.
+    // A record that named the run by the segment that the relation names
+    // says s2; one that kept the relation's order says s1 before v; one that
+    // took every stated order's pair for held drops w and m; one that kept
+    // the held pair says three pairs.
+    use g::spatial_order::Direction::{BOTTOM_TO_TOP as UP_ORDER, LEFT_TO_RIGHT};
+    let order = |direction: g::spatial_order::Direction, items: [&str; 2]| g::SpatialOrder {
+        direction: direction.into(),
+        items: items.iter().map(|i| i.to_string()).collect(),
+        own: true,
+        ..Default::default()
+    };
+    let options = |orders: Vec<g::SpatialOrder>| -> Vec<(String, g::SpatialOrder)> {
+        orders
+            .into_iter()
+            .enumerate()
+            .map(|(k, o)| (format!("$binary.order.0.{k}"), o))
+            .collect()
+    };
+    let choices = vec![
+        options(vec![
+            order(UP_ORDER, ["s2", "v"]),
+            order(UP_ORDER, ["v", "s1"]),
+        ]),
+        options(vec![
+            order(LEFT_TO_RIGHT, ["w", "m"]),
+            order(LEFT_TO_RIGHT, ["m", "w"]),
+            order(UP_ORDER, ["m", "w"]),
+        ]),
+        options(vec![
+            order(UP_ORDER, ["m", "s1"]),
+            order(UP_ORDER, ["s1", "m"]),
+        ]),
+    ];
+    let held = vec![
+        (order(LEFT_TO_RIGHT, ["w", "m"]), None),
+        (
+            order(UP_ORDER, ["s1", "m"]),
+            Some(order(UP_ORDER, ["s1", "m"])),
+        ),
+    ];
+    let runs = vec![
+        vec![
+            segment("s1", "m2", "a", "b", RIGHT, 0, false),
+            segment("s2", "m2", "b", "c", RIGHT, 0, false),
+        ],
+        vec![segment("w", "m2", "c", "d", RIGHT, 0, false)],
+    ];
+    let mut places = graph_order::Places::default();
+    for (k, name) in ["v", "s1", "s2", "w"].into_iter().enumerate() {
+        places.graph.insert(name.into(), k);
+    }
+    let kind = |item: &str| match item {
+        "v" => failures::ItemKind::Via,
+        "m" => failures::ItemKind::Metal,
+        _ => failures::ItemKind::Segment,
+    };
+    let (pairs, kinds) = open_pairs(&choices, &held, &runs, &places, &kind);
+    let pair = |items: [&str; 2], relations| failures::OpenPair {
+        items: items.iter().map(|i| i.to_string()).collect(),
+        relations,
+    };
+    assert_eq!(pairs, [pair(["v", "s1"], 2), pair(["w", "m"], 3)]);
+    assert_eq!(
+        kinds,
+        [
+            (failures::ItemKind::Via, failures::ItemKind::Segment, 2),
+            (failures::ItemKind::Segment, failures::ItemKind::Metal, 3),
+        ]
+    );
+}
+
+#[test]
+fn open_pairs_stand_in_the_graphs_order_of_the_items_that_name_them() {
+    // Three vertical runs of two segments each, their segments in the
+    // graph's order a0, b0, c0, c1, b1, a1, each pair of runs a choice whose
+    // first relation names the lower run by its last segment, as a relation
+    // along a run does, so that the choices come by those names: c0 and a1
+    // (a1 last), a0 and b1, b0 and c1. Named by the runs' first segments,
+    // they are (a0, c0), (a0, b0), (b0, c0); in the graph's order (a0, b0),
+    // (a0, c0), (b0, c0), where pairs kept in the order of the choices
+    // stand (a0, c0) first.
+    use g::spatial_order::Direction::BOTTOM_TO_TOP as UP_ORDER;
+    let order = |items: [&str; 2]| g::SpatialOrder {
+        direction: UP_ORDER.into(),
+        items: items.iter().map(|i| i.to_string()).collect(),
+        own: true,
+        ..Default::default()
+    };
+    let choice = |a: [&str; 2], b: [&str; 2]| {
+        vec![
+            ("$binary.order.0.0".to_string(), order(a)),
+            ("$binary.order.0.1".to_string(), order(b)),
+        ]
+    };
+    let choices = vec![
+        choice(["c0", "a1"], ["a1", "c0"]),
+        choice(["a0", "b1"], ["b1", "a0"]),
+        choice(["b0", "c1"], ["c1", "b0"]),
+    ];
+    let run = |name: &str| {
+        vec![
+            segment(&format!("{name}0"), "m3", "p", "q", UP, 0, false),
+            segment(&format!("{name}1"), "m3", "q", "r", UP, 0, false),
+        ]
+    };
+    let runs = vec![run("a"), run("b"), run("c")];
+    let mut places = graph_order::Places::default();
+    for (k, name) in ["a0", "b0", "c0", "c1", "b1", "a1"].into_iter().enumerate() {
+        places.graph.insert(name.into(), k);
+    }
+    let kind = |_: &str| failures::ItemKind::Segment;
+    let (pairs, kinds) = open_pairs(&choices, &[], &runs, &places, &kind);
+    let named: Vec<Vec<String>> = pairs.into_iter().map(|p| p.items).collect();
+    assert_eq!(named, [["a0", "b0"], ["a0", "c0"], ["b0", "c0"]]);
+    assert_eq!(kinds.len(), 3);
+}
+
+#[test]
+fn an_items_kind_is_its_nodes_its_segments_or_its_objects_role() {
+    // A node of each kind, a segment, an object of each role and one of
+    // none, each its own kind; and a name that none of them holds, which
+    // the candidates make only of an object that holds a shape drawn
+    // before the routing, an object's. A node's kind read as another's, a
+    // segment read as an object, or a role as another, shows.
+    use g::boundary::Side;
+    let mut nodes = Ordered::new();
+    for node in [
+        request_testing::pin("p", "p", g::pin::NativeArea::OFF),
+        junction("j", "m2", false),
+        small_via("v", "m1", "m2", None),
+        request_testing::boundary("b", "m2", Side::TOP),
+    ] {
+        nodes.insert(proofs::name(&node).to_string(), node);
+    }
+    let segments = HashSet::from(["w"]);
+    let mut objects = Ordered::new();
+    for (name, role) in [
+        ("o.bound", Some(Role::Bound)),
+        ("o.rail", Some(Role::Rail)),
+        ("o.metal", Some(Role::Metal)),
+        ("o.support", Some(Role::Support)),
+        ("o.none", None),
+    ] {
+        let mut o = Object::of(Rect::new(0, 0, 10, 10));
+        o.role = role;
+        objects.insert(name.to_string(), o);
+    }
+    let kinds: Vec<(&str, failures::ItemKind)> = [
+        "p",
+        "j",
+        "v",
+        "b",
+        "w",
+        "o.bound",
+        "o.rail",
+        "o.metal",
+        "o.support",
+        "o.none",
+        "x",
+    ]
+    .into_iter()
+    .map(|i| (i, item_kind(&nodes, &segments, &objects, i)))
+    .collect();
+    use failures::ItemKind as K;
+    assert_eq!(
+        kinds,
+        [
+            ("p", K::Pin),
+            ("j", K::Junction),
+            ("v", K::Via),
+            ("b", K::Boundary),
+            ("w", K::Segment),
+            ("o.bound", K::Bound),
+            ("o.rail", K::Rail),
+            ("o.metal", K::Metal),
+            ("o.support", K::Support),
+            ("o.none", K::Object),
+            ("x", K::Object),
+        ]
+    );
 }

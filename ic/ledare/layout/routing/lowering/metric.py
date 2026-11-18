@@ -30,6 +30,7 @@ from ic.ledare.layout.routing.lowering.failures import (
     Held,
     Lead,
     Limit,
+    OpenChoices,
     Pass,
     Spent,
     Undetermined,
@@ -854,11 +855,18 @@ class WorkLimit(LayoutError):
     which no one solve meets alone), the limit at its value (``limit``) and
     what each kind of the metric's calls of CP-SAT had spent, the stopped
     call's and what the metric carried in from those before it among it
-    (``spent``), from which its text is rendered (`failures.work_limit`).
-    Its class is the limit's: a TypeError where it isn't (`of`)."""
+    (``spent``), and, where its pass's solve or its proof met it, what the
+    pass left open (``open_``, None elsewhere), from which its text is
+    rendered (`failures.work_limit`). Its class is the limit's: a TypeError
+    where it isn't (`of`)."""
 
     def __init__(
-        self, pass_: Pass, what: str, limit: Limit, spent: Sequence[Spent]
+        self,
+        pass_: Pass,
+        what: str,
+        limit: Limit,
+        spent: Sequence[Spent],
+        open_: OpenChoices | None = None,
     ) -> None:
         if (limit.met == "budget") != isinstance(self, OutOfBudget):
             raise TypeError(
@@ -869,15 +877,22 @@ class WorkLimit(LayoutError):
         self.what = what
         self.limit = limit
         self.spent = tuple(spent)
-        super().__init__(work_limit(pass_, what, limit, self.spent))
+        self.open_ = open_
+        super().__init__(work_limit(pass_, what, limit, self.spent, open_))
 
     @staticmethod
-    def of(pass_: Pass, what: str, limit: Limit, spent: Sequence[Spent]) -> WorkLimit:
+    def of(
+        pass_: Pass,
+        what: str,
+        limit: Limit,
+        spent: Sequence[Spent],
+        open_: OpenChoices | None = None,
+    ) -> WorkLimit:
         """The error of a metric solve of ``pass_`` that met ``limit``, of
         its class: an OutOfBudget where it is the budget, else a
         WorkLimit."""
         kind = OutOfBudget if limit.met == "budget" else WorkLimit
-        return kind(pass_, what, limit, spent)
+        return kind(pass_, what, limit, spent, open_)
 
 
 class OutOfBudget(WorkLimit):

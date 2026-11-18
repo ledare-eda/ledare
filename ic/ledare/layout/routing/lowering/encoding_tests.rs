@@ -268,6 +268,7 @@ fn a_work_limit_and_the_budget_run_out_are_written_apart() {
                 limit,
                 spent: spent.clone(),
             },
+            open: None,
         };
         let F::WorkLimit(written) = failure_written(&failure) else {
             panic!("a work limit: {failure:?}");

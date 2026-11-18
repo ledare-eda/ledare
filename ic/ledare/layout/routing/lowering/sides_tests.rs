@@ -134,3 +134,39 @@ fn a_pad_under_a_wire_that_continues_a_rail_is_the_rails_while_it_stays_within_i
         assert_eq!(found.join("; "), expected, "{half}");
     }
 }
+
+#[test]
+fn a_pads_side_is_a_choice_of_a_pads_side() {
+    // A pad of via v, its point free, near a fixed shape from 0 to 100 in
+    // x and y, 50 nm apart on each side: no side holds wherever v stands,
+    // so the solve chooses one of the four, a choice that says it chooses
+    // a pad's side, which a failure at a limit counts among the pads'
+    // sides (failures.rs's `OpenChoices`), and none of the frames', the
+    // latch-up's or the same metal's.
+    let side = |before: &str, after: &str, distance: i128, word: &str| Wide {
+        before: before.into(),
+        after: after.into(),
+        distance,
+        reason: format!("v {word} the shape"),
+        names: Vec::new(),
+    };
+    let pair = NearPair {
+        via: "v".into(),
+        ways: BTreeSet::from([Way::X]),
+        sides: vec![
+            side("v.x", "$zero", 50, "left of"),
+            side("$zero", "v.x", 150, "right of"),
+            side("v.y", "$zero", 50, "below"),
+            side("$zero", "v.y", 150, "above"),
+        ],
+        why: "v's pad near the shape".into(),
+        layer: "m1".into(),
+        other: None,
+        base: None,
+    };
+    let mut c = Constraints::new(5, &[], metric::Native);
+    let binaries = side_choice(&mut c, "side.0", &pair, 1_000_000).expect("its sides");
+    assert_eq!(binaries.len(), 4);
+    let kinds: Vec<Chooses> = c.choices.iter().map(|c| c.chooses).collect();
+    assert_eq!(kinds, [Chooses::PadSide]);
+}

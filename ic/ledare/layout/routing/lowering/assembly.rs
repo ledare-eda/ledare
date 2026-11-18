@@ -16,20 +16,24 @@
 //! drawing's check of its arrays and what it draws
 //! (`realization::drawn_graph`), whose `drawn` event it writes. A pass that
 //! builds only (`build_only`) gives its constraints (`Built`), with what
-//! the accesses' bounds read, which the room makes again.
+//! the accesses' bounds read, which the room makes again. A work limit or
+//! the budget that its solve or its proof meets names what the pass left
+//! open (`open_choices`, `Error::Limited`).
 
 use std::collections::{BTreeSet, HashMap, HashSet};
 
 use geometry::Rect;
 use graph_rows::OwnedLanes;
 
-use constraints::Constraints;
+use constraints::{Choice, Chooses, Constraints};
 use exact::Ordered;
+use failures::{ItemKind, OpenChoices, OpenPair, order_kinds};
 use graph_footprints::{Assembled, assembled};
-use graph_order::holder;
-use graph_rust_proto::ledare::routing::{Graph, SpatialOrder};
+use graph_order::{Key, Places, holder};
+use graph_rust_proto::ledare::routing::__buffa::oneof::node::Kind;
+use graph_rust_proto::ledare::routing::{Graph, Node, Segment, SpatialOrder};
 use keep_off::{KeptOff, classifying, kept_off};
-use lowered_rows::Object;
+use lowered_rows::{Object, Role};
 use metric::Solver;
 use open_orders::{Opened, Opening, opened_orders, state_held};
 use placing::{Coordinates, Footprint, Wide};
@@ -42,7 +46,7 @@ use results::{
 use row_places::InSolve;
 use shapes::Shape;
 use sides::NearPair;
-use statements::{Shielded, Stated};
+use statements::{Mode, Shielded, Stated, cut_mode};
 use tech::Tech;
 use trace_rust_proto::ledare::routing as trace;
 use via_rows::{choose_cuts, site_picks};
@@ -55,7 +59,9 @@ use work::Pass;
 /// its discovery found to cross a matched band, None where it failed before
 /// it made its constraints; any other failure of the metric's (an
 /// Unanchored, a BoxDependent, a work limit, the budget run out or a
-/// fault); or the rules'.
+/// fault); a work limit or the budget run out in the pass's solve or its
+/// proof, with what the pass left open (`Limited`, `open_choices`); or the
+/// rules'.
 #[derive(Clone, Debug, PartialEq)]
 #[allow(
     clippy::large_enum_variant,
@@ -73,6 +79,10 @@ pub enum Error {
         unheld: Option<String>,
     },
     Metric(metric::Error),
+    Limited {
+        limited: Box<metric::Limited>,
+        open: Box<OpenChoices>,
+    },
     Unproven(Box<failures::Unproven>),
     /// The cell's refusal, a finished cell (a `CellError`).
     Cell(String),
@@ -561,15 +571,18 @@ fn add<S: Solver + Clone>(constraints: &mut Constraints<S>, d: &Wide) -> Result<
 }
 
 /// What the one solve decided: the option that it took of each choice, the
-/// coordinates, and the accesses' bounds that the drawing carries; and the
+/// coordinates, and the accesses' bounds that the drawing carries; the
 /// objective's wire length and the reach of the cell's bounded edges at its
-/// point, in nm, exact, None where they pass 128 bits (`at_point`).
+/// point, in nm, exact, None where they pass 128 bits (`at_point`); and what
+/// the pass left it to choose, which a work limit that the proof meets
+/// names (`open_choices`), counted before `settle` drops its choices.
 pub struct Solved {
     chosen: Ordered<String, usize>,
     coordinates: Vec<(String, i128)>,
     access_bounds: Vec<AccessBound>,
     wire_length: Option<i128>,
     bounded_edges: Option<i128>,
+    open: OpenChoices,
 }
 
 /// The sum of `terms` at `point`, in nm, exact; None where it passes 128
@@ -625,6 +638,219 @@ fn objective_at(request: &Request, how: &How<'_>, solved: &Solved) -> Result<Obj
         bounded_edges: held_nm("reach of the cell's bounded edges", solved.bounded_edges)?,
         choices_not_preferred: levels.not_preferred,
     })
+}
+
+/// `error`, where it is a work limit or the budget run out, with what the
+/// pass left its solve to choose (`open`), which its failure names
+/// (`Error::Limited`); any other as it is.
+fn limited(error: Error, open: impl FnOnce() -> OpenChoices) -> Error {
+    match error {
+        Error::Metric(metric::Error::WorkLimit(limited) | metric::Error::OutOfBudget(limited)) => {
+            Error::Limited {
+                limited,
+                open: Box::new(open()),
+            }
+        }
+        error => error,
+    }
+}
+
+/// `n`, a count of what a pass holds, as a record holds it.
+fn count(n: usize) -> i64 {
+    i64::try_from(n).expect("a count of 64 bits")
+}
+
+/// The kind of `item`, an item of an order that the graph leaves open, as
+/// the candidates name it (`ItemKind`): one of the graph's `nodes`, by its
+/// kind; one of its `segments`; else the object that holds a shape drawn
+/// before the routing, which no other names, by its role among `objects`,
+/// an object of none where it has none.
+fn item_kind(
+    nodes: &Ordered<String, Node>,
+    segments: &HashSet<&str>,
+    objects: &Ordered<String, Object>,
+    item: &str,
+) -> ItemKind {
+    match nodes.get(item).and_then(|n| n.kind.as_ref()) {
+        Some(Kind::Pin(_)) => return ItemKind::Pin,
+        Some(Kind::Junction(_)) => return ItemKind::Junction,
+        Some(Kind::Via(_)) => return ItemKind::Via,
+        Some(Kind::Boundary(_)) => return ItemKind::Boundary,
+        None => {}
+    }
+    if segments.contains(item) {
+        return ItemKind::Segment;
+    }
+    match objects.get(item).and_then(|o| o.role) {
+        Some(Role::Bound) => ItemKind::Bound,
+        Some(Role::Rail) => ItemKind::Rail,
+        Some(Role::Metal) => ItemKind::Metal,
+        Some(Role::Support) => ItemKind::Support,
+        None => ItemKind::Object,
+    }
+}
+
+/// What a pass leaves its solve to choose (`OpenChoices`), counted from
+/// what it holds, by the graph's names. Of `how`'s choices of vias' cuts,
+/// those of which the solve keeps more than one option
+/// (`decision.options`), in their order, every one of them heuristic where
+/// the layout states the heuristic mode, which narrows each choice that no
+/// statement of two cuts names. Of the orders that the graph leaves open,
+/// the pairs whose relations the solve chooses among (`open_pairs`),
+/// grouped by their items' kinds (`item_kind`, `order_kinds`). The gaps
+/// between the rows and between the frames that the solve widens, where
+/// the pass frees them: every one in the single-cut pass (`dry`), else
+/// those that the layout states at least a value. And the choices of the
+/// solve's own, `one_of`'s (`choices`) and its rows' (`row_choices`)
+/// (`solve_choices`).
+fn open_choices(
+    read: &Read<'_>,
+    held_rows: &RowsHeld<'_>,
+    how: &How<'_>,
+    decision: &via_rows::Decision,
+    opened: &Opened,
+    choices: &[Choice],
+    row_choices: &[Chooses],
+) -> OpenChoices {
+    let rooms: Vec<String> = how
+        .choices
+        .iter()
+        .filter(|c| {
+            decision
+                .options
+                .get(c.name.as_str())
+                .is_some_and(|kept| kept.len() > 1)
+        })
+        .map(|c| c.name.clone())
+        .collect();
+    let heuristic = cut_mode(&read.request.stated) == Mode::Heuristic;
+    let segments: HashSet<&str> = read
+        .graph
+        .segments
+        .iter()
+        .map(|s| s.name.as_str())
+        .collect();
+    let kind = |i: &str| item_kind(&read.nodes, &segments, &read.objects, i);
+    let (pairs, kinds) = open_pairs(
+        &opened.choices,
+        &opened.held,
+        &read.runs,
+        &read.places,
+        &kind,
+    );
+    let (mut row_gaps, mut frame_gaps) = (0, 0);
+    if let Some(placed) = held_rows.placed
+        && !held_rows.free_rows.is_empty()
+    {
+        let widened = |free: Vec<bool>, every: usize| {
+            count(if how.dry {
+                every
+            } else {
+                free.into_iter().filter(|f| *f).count()
+            })
+        };
+        row_gaps = widened(placed.free(), placed.adjacent().len());
+        frame_gaps = widened(placed.frames_free(), placed.frames.len().saturating_sub(1));
+    }
+    OpenChoices {
+        heuristic_rooms: if heuristic { count(rooms.len()) } else { 0 },
+        rooms,
+        order_kinds: order_kinds(&kinds),
+        pairs,
+        row_gaps,
+        frame_gaps,
+        ..solve_choices(&decision.sides, choices, row_choices)
+    }
+}
+
+/// Of `choices`, the orders that the graph leaves open as the solve
+/// chooses them (`Opened.choices`), each pair whose relations the solve
+/// chooses among, but one that a stated order holds at its side, its other
+/// relations barred (`held`, `Opened.held`): its two items as the
+/// candidates read them, a straight run of several segments of `runs` by
+/// its first, which names the run's footprint, where a relation along the
+/// run names its last (`open_orders::facing_end`), the earlier in the
+/// graph's order (`places`) first, and how many relations it had; and of
+/// each, its items' kinds (`kind`) with its relations, which
+/// `order_kinds` groups. The pairs in the graph's order of their items so
+/// named, as `choices` stand in the order of their first relation's items,
+/// which may name a run's last segment.
+#[allow(clippy::type_complexity)]
+fn open_pairs(
+    choices: &[Vec<(String, SpatialOrder)>],
+    held: &[(SpatialOrder, Option<SpatialOrder>)],
+    runs: &[Vec<Segment>],
+    places: &Places,
+    kind: &dyn Fn(&str) -> ItemKind,
+) -> (Vec<OpenPair>, Vec<(ItemKind, ItemKind, i64)>) {
+    let mut run_of: HashMap<&str, &str> = HashMap::new();
+    for run in runs.iter().filter(|r| r.len() > 1) {
+        for s in run {
+            run_of.insert(s.name.as_str(), run[0].name.as_str());
+        }
+    }
+    let held: Vec<&SpatialOrder> = held.iter().filter_map(|(_, by)| by.as_ref()).collect();
+    let mut found = Vec::new();
+    for options in choices {
+        if options.iter().any(|(_, o)| held.contains(&o)) {
+            continue;
+        }
+        let mut items: Vec<String> = options[0]
+            .1
+            .items
+            .iter()
+            .map(|i| {
+                run_of
+                    .get(i.as_str())
+                    .map_or_else(|| i.clone(), |f| f.to_string())
+            })
+            .collect();
+        items.sort_by_cached_key(|i| places.of(i));
+        let relations = count(options.len());
+        // A candidate's relations are of its two items.
+        let kinds = match &items[..] {
+            [a, b] => Some((kind(a), kind(b), relations)),
+            _ => None,
+        };
+        let key: Vec<Key> = items.iter().map(|i| places.of(i)).collect();
+        found.push((key, OpenPair { items, relations }, kinds));
+    }
+    // Stable, so that pairs of the same items keep their order.
+    found.sort_by(|a, b| a.0.cmp(&b.0));
+    let kinds = found.iter().filter_map(|(_, _, k)| *k).collect();
+    (found.into_iter().map(|(_, p, _)| p).collect(), kinds)
+}
+
+/// The choices of the solve's own that `OpenChoices` counts, each by what
+/// it chooses: the pads' sides, those of two sides or more that the cuts'
+/// rows choose (`sides`, each pad's binaries by side, `choose_cuts`), and
+/// those that `Constraints` holds, as `one_of`'s (`choices`) or its rows'
+/// own (`row_choices`); the frame clearances; the places by a matched
+/// group's gates; and the latch-up steps, one for each choice, which
+/// several rows may share.
+fn solve_choices(
+    sides: &[(usize, Vec<(usize, String)>)],
+    choices: &[Choice],
+    row_choices: &[Chooses],
+) -> OpenChoices {
+    let chosen = |kind: Chooses| {
+        count(
+            choices
+                .iter()
+                .map(|c| c.chooses)
+                .chain(row_choices.iter().copied())
+                .filter(|c| *c == kind)
+                .count(),
+        )
+    };
+    let sides = sides.iter().filter(|(_, s)| s.len() > 1).count();
+    OpenChoices {
+        pad_sides: count(sides) + chosen(Chooses::PadSide),
+        frame_sides: chosen(Chooses::FrameSide),
+        same_metal: chosen(Chooses::SameMetal),
+        latch_up_steps: chosen(Chooses::LatchUpStep),
+        ..OpenChoices::default()
+    }
 }
 
 /// The option that the solve takes of each of `choices`: where any choice,
@@ -823,7 +1049,9 @@ fn decided_pass(
 /// other shapes (`near_pairs`), which the choices state but in the draw
 /// pass, where each takes a side of what it comes near that the graph's
 /// order takes first. A decide pass ends at its solve, with what it
-/// decided.
+/// decided. A work limit or the budget that `decide` or the solve meets
+/// names what the pass left it (`limited`, `open_choices`), and so will the
+/// proof's, which `Solved` carries for it.
 fn solved<S: Solver + Clone>(
     read: &Read<'_>,
     held_rows: &RowsHeld<'_>,
@@ -854,6 +1082,20 @@ fn solved<S: Solver + Clone>(
         if how.drawing { &[] } else { &near },
         discovery.big,
     )?;
+    // What the pass leaves its solve to choose, which a work limit or the
+    // budget that the solve meets names, and the proof's, after `settle`
+    // drops the choices.
+    let open = |constraints: &Constraints<S>| {
+        open_choices(
+            read,
+            held_rows,
+            how,
+            &decision,
+            &orders.opened,
+            &constraints.choices,
+            &constraints.row_choices,
+        )
+    };
     let chosen = match decide(
         &mut assembled.constraints,
         how.choices,
@@ -867,7 +1109,9 @@ fn solved<S: Solver + Clone>(
         how.dry,
         how.drawing,
         own,
-    )? {
+    )
+    .map_err(|error| limited(error, || open(&assembled.constraints)))?
+    {
         Chosen::Options(chosen) => chosen,
         Chosen::Decided(decided) => return Ok(Err(decided)),
     };
@@ -900,7 +1144,11 @@ fn solved<S: Solver + Clone>(
         side_ties.extend(std::mem::take(&mut assembled.constraints.ties));
         assembled.constraints.ties = side_ties;
     }
-    let solution = assembled.constraints.solve()?;
+    let open = open(&assembled.constraints);
+    let solution = assembled
+        .constraints
+        .solve()
+        .map_err(|error| limited(Error::from(error), || open.clone()))?;
     // The objective's levels of the coordinates, at its point, which a
     // drawing reports.
     let point: HashMap<&str, i128> = solution.iter().map(|(n, v)| (n.as_str(), *v)).collect();
@@ -913,6 +1161,7 @@ fn solved<S: Solver + Clone>(
         access_bounds,
         wire_length,
         bounded_edges,
+        open,
     }))
 }
 
@@ -1255,7 +1504,8 @@ enum Realized {
 /// The realization from the solved geometry: the chosen pads
 /// (`chosen_pads`), what the single-cut pass moves with the rows
 /// (`moved_with_rows`), the fills (`filled_and_proven`), which give what a
-/// dry pass would draw, unproven; and else the proof there, the cuts
+/// dry pass would draw, unproven; and else the proof there, a work limit or
+/// the budget that it meets naming what the pass left its solve, the cuts
 /// (`cuts::contact_cuts`), the drawing's check of its arrays
 /// (`array_rule::check_clusters`) and what it draws
 /// (`realization::drawn_graph`), whose shapes go to `events` as they are
@@ -1290,7 +1540,10 @@ fn realized<S: Solver + Clone>(
         &orders.clustered,
         ruled,
         how.dry,
-    )? {
+    )
+    // The proof's work limit names what the pass left its solve.
+    .map_err(|error| limited(error, || solved.open.clone()))?
+    {
         return Ok(Realized::Dried(Box::new(first)));
     }
     let tech = read.tech;

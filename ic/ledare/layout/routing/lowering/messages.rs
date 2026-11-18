@@ -23,7 +23,9 @@
 //! drawing request whose first request places no native rows, or whose rows
 //! and frames aren't its first request's, in their order, or whose decision
 //! gives an offset of a row or a frame that they don't hold; a work limit
-//! whose limit is unset, or whose `out_of_budget` gainsays it; a conflict's
+//! whose limit is unset, or whose `out_of_budget` gainsays it, or whose open
+//! choices name a kind of item that is none, or a group of kinds twice; a
+//! conflict's
 //! factors that aren't one for each row, or a factor that isn't an integer
 //! in decimal, as `str` writes it; a row whose axes or edges aren't what
 //! its terms give; a drawing's kept statement that is no spacing, width or
@@ -53,8 +55,8 @@ use circuit_rust_proto::ledare::port;
 use conflicts::{Conflict, DIGITS, Held, Row, past_float};
 use exact::Ordered;
 use failures::{
-    By, ConstraintFailure, Corner, CornerKind, Failure, InvalidKind, Lack, Lacking, Lead,
-    RefusedKind, Unfilled, Unproven, Unseparated,
+    By, ConstraintFailure, Corner, CornerKind, Failure, InvalidKind, ItemKind, Lack, Lacking, Lead,
+    OpenChoices, OpenPair, OrderKinds, RefusedKind, Unfilled, Unproven, Unseparated,
 };
 use geometry::Rect;
 use graph_rust_proto::ledare::routing::SpatialOrder;
@@ -1231,9 +1233,10 @@ fn error_of(message: &lowering::Failure, field: &str) -> Result<Failure, String>
 }
 
 /// A work limit (`_work_limit_of`), read in the order limit, out of budget,
-/// pass, spent: refused where its limit is unset, where `out_of_budget`
-/// gainsays the limit, where its pass or a call's kind is UNSPECIFIED or
-/// unknown, and where a kind of call comes twice.
+/// pass, spent, open: refused where its limit is unset, where
+/// `out_of_budget` gainsays the limit, where its pass or a call's kind is
+/// UNSPECIFIED or unknown, where a kind of call comes twice, and as its
+/// open choices are (`open_choices_of`).
 fn work_limit_of(message: &lowering::WorkLimit, field: &str) -> Result<Failure, String> {
     use lowering::__buffa::oneof::work_limit::Limit as L;
     let limit = match &message.limit {
@@ -1253,6 +1256,11 @@ fn work_limit_of(message: &lowering::WorkLimit, field: &str) -> Result<Failure, 
     }
     let pass = pass_of(&message.r#pass, &format!("{field}.pass"))?;
     let spent = spent_of(&message.spent, &format!("{field}.spent"))?;
+    let open = message
+        .open
+        .as_option()
+        .map(|o| open_choices_of(o, &format!("{field}.open")))
+        .transpose()?;
     Ok(Failure::WorkLimit {
         pass,
         limited: Limited {
@@ -1260,6 +1268,56 @@ fn work_limit_of(message: &lowering::WorkLimit, field: &str) -> Result<Failure, 
             limit,
             spent,
         },
+        open,
+    })
+}
+
+/// What a pass left open (`_open_choices_of`), each field as the message
+/// holds it, its groups' kinds by their words: refused where a word names
+/// no kind of item, first then second, group by group, and where a group
+/// of two kinds comes twice, either way round, as a group is of its two
+/// kinds unordered, which the refusal names in their order.
+fn open_choices_of(message: &lowering::OpenChoices, field: &str) -> Result<OpenChoices, String> {
+    let kind = |word: &str, field: String| {
+        ItemKind::named(word)
+            .ok_or_else(|| format!("{field}: {} names no kind of item", repr(word)))
+    };
+    let groups = unique(
+        &format!("{field}.order_kinds"),
+        message.order_kinds.iter().enumerate().map(|(i, g)| {
+            let at = format!("{field}.order_kinds[{i}]");
+            let first = kind(&g.first, format!("{at}.first"))?;
+            let second = kind(&g.second, format!("{at}.second"))?;
+            Ok((
+                (first.min(second), first.max(second)),
+                OrderKinds {
+                    first,
+                    second,
+                    pairs: g.pairs,
+                    relations: g.relations,
+                },
+            ))
+        }),
+        |(first, second)| format!("({}, {})", repr(first.name()), repr(second.name())),
+    )?;
+    Ok(OpenChoices {
+        rooms: message.rooms.clone(),
+        heuristic_rooms: message.heuristic_rooms,
+        order_kinds: groups.iter().map(|(_, g)| g.clone()).collect(),
+        pairs: message
+            .pairs
+            .iter()
+            .map(|p| OpenPair {
+                items: p.items.clone(),
+                relations: p.relations,
+            })
+            .collect(),
+        row_gaps: message.row_gaps,
+        frame_gaps: message.frame_gaps,
+        pad_sides: message.pad_sides,
+        frame_sides: message.frame_sides,
+        same_metal: message.same_metal,
+        latch_up_steps: message.latch_up_steps,
     })
 }
 

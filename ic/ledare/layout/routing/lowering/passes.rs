@@ -91,7 +91,8 @@ fn rules_failed(error: tech::Error) -> Stopped {
 /// metric's other failures (an Unanchored, a BoxDependent, a work limit or
 /// the budget run out, a fault), or the rules'. A work limit names `pass`,
 /// the pass whose metric met it, which the entry knows and the metric
-/// doesn't.
+/// doesn't, and what the pass left open where its solve or its proof met
+/// it (`assembly::Error::Limited`).
 fn failed(error: assembly::Error, pass: Pass) -> Stopped {
     let failure = match error {
         assembly::Error::Layout(text) => Failure::Refused {
@@ -140,6 +141,7 @@ fn failed(error: assembly::Error, pass: Pass) -> Stopped {
                 Failure::WorkLimit {
                     pass,
                     limited: *limited,
+                    open: None,
                 }
             }
             metric::Error::Fault(text) => Failure::Refused {
@@ -151,6 +153,11 @@ fn failed(error: assembly::Error, pass: Pass) -> Stopped {
                 text,
             },
             metric::Error::Constraint { .. } => unreachable!("a ConstraintError, matched above"),
+        },
+        assembly::Error::Limited { limited, open } => Failure::WorkLimit {
+            pass,
+            limited: *limited,
+            open: Some(*open),
         },
         assembly::Error::Unproven(unproven) => Failure::Unproven(*unproven),
         assembly::Error::Cell(text) => Failure::Invalid {

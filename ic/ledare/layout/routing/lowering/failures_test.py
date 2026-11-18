@@ -6,7 +6,8 @@ shapes, its first pair and the count of the others, and where the pair's
 every relation the differences ruled out, each relation's rows in place of
 the advice to add an order; and why a room's gaps couldn't be determined or
 its room found. And a work limit's, of its record: its pass, the limit at
-its value, what it solved and what each kind of the metric's calls spent."""
+its value, what it solved and what each kind of the metric's calls spent,
+and what its pass left open."""
 
 from __future__ import annotations
 
@@ -16,8 +17,12 @@ import unittest
 
 from ic.ledare.layout.routing.lowering import failures
 from ic.ledare.layout.routing.lowering.failures import (
+    KINDS,
     Corner,
     Limit,
+    OpenChoices,
+    OpenPair,
+    OrderKinds,
     Spent,
     Undetermined,
     Unfilled,
@@ -596,6 +601,150 @@ class WorkLimitTest(unittest.TestCase):
         with self.assertRaisesRegex(TypeError, "^a conflict limit of 1.5"):
             Limit("conflicts", 1.5)
         self.assertEqual(Limit("conflicts", 5000).value, 5000)
+
+
+class LeftOpenTest(unittest.TestCase):
+    def test_the_budget_says_what_its_pass_left_open_and_what_to_state(
+        self,
+    ) -> None:
+        # The decide pass out of its budget, as `test_the_budget_says_what_
+        # each_kind_of_call_spent`, its pass having left open 14 order
+        # choices in five groups, given out of their order: a segment and a
+        # row's metal, 1 pair; a segment and a row's rail, 3; two segments,
+        # 5; a pin and a segment, 3, of more relations than the rail's; and
+        # a via and a segment, 2. Sorted by their pairs, the most first,
+        # keeping the record's order among as many: two segments (5), a
+        # segment and a rail (3), a pin and a segment (3), then the via's (2)
+        # and the metal's (1), which the words count together, 2 + 1 = 3 in
+        # two groups; three choices of vias' cuts, two of them heuristic; and
+        # one gap between rows. Then what to state for each: an order, a
+        # via's cuts, a gap. Words that ordered the groups by their kinds, or
+        # by their relations among as many pairs, put the pin's group before
+        # the rail's; words that counted the other groups say 2 others; and
+        # the pairs, which the record holds, aren't said.
+        open_ = OpenChoices(
+            rooms=("v1", "v2", "v3"),
+            heuristic_rooms=2,
+            order_kinds=(
+                OrderKinds("segment", "metal", 1, 2),
+                OrderKinds("segment", "rail", 3, 6),
+                OrderKinds("segment", "segment", 5, 10),
+                OrderKinds("pin", "segment", 3, 8),
+                OrderKinds("via", "segment", 2, 4),
+            ),
+            pairs=(OpenPair(("wire", "m.left"), 2),),
+            row_gaps=1,
+        )
+        self.assertEqual(
+            failures.work_limit(
+                "decide",
+                "",
+                Limit("budget", 110.0),
+                (Spent("solve", 2, 3.8), Spent("minimum", 515, 106.2)),
+                open_,
+            ),
+            "the decide pass's metric solve exceeded its budget of 110 of CP-SAT's "
+            "deterministic units: its 2 solves spent 3.8 of them and its 515 "
+            "clearance queries 106.2; the pass left open 14 order choices (5 "
+            "between two segments, 3 between a segment and a row's rail, 3 "
+            "between a pin and a segment and 3 between other items), 3 choices "
+            "of vias' cuts (2 heuristic) and 1 gap between rows: state an order "
+            "between two items, a via's cuts or a gap in nm",
+        )
+
+    def test_a_solves_limit_states_what_its_pass_left_open_in_its_advices_place(
+        self,
+    ) -> None:
+        # The draw pass's solve of the wire length at its work limit, its
+        # pass having left open a pad's side and two places by a matched
+        # group's gates: what it left open, one of each said as one, and an
+        # order to state for the pad's side, which an order settles, and
+        # nothing for the places, which no statement settles, in the place
+        # of the advice to state some of the open choices. Of the frame
+        # clearances and the latch-up steps, which no statement settles
+        # either, nothing to state; and of nothing open, that.
+        head = (
+            "the draw pass's metric solve of the wire length reached its work "
+            "limit, 10 of CP-SAT's deterministic units (its 1 solve spent 10 of "
+            "them): it proves nothing of the layouts that the routing states; "
+        )
+        for open_, said in (
+            (
+                OpenChoices(pad_sides=1, same_metal=2),
+                "the pass left open 1 pad's side of a shape and 2 places by matched "
+                "groups' gates: state an order between two items",
+            ),
+            (
+                OpenChoices(frame_sides=2, latch_up_steps=1, frame_gaps=1),
+                "the pass left open 1 gap between frames, 2 frame clearance "
+                "choices and 1 latch-up step choice: state a gap in nm",
+            ),
+            (
+                OpenChoices(frame_sides=1, latch_up_steps=2),
+                "the pass left open 1 frame clearance choice and 2 latch-up step "
+                "choices",
+            ),
+            (OpenChoices(), "the pass left nothing open"),
+        ):
+            with self.subTest(said=said):
+                self.assertEqual(
+                    failures.work_limit(
+                        "draw",
+                        "the wire length",
+                        Limit("work", 10.0),
+                        (Spent("solve", 1, 10.0),),
+                        open_,
+                    ),
+                    head + said,
+                )
+
+    def test_each_kind_and_each_count_is_said_one_and_more(self) -> None:
+        # A group of two items of one kind, of each kind, so that a kind's
+        # words said of another shows; one pair and then two of one kind and
+        # another, one and more of each count, so that one's words said of
+        # more, or more's of one, shows.
+        two = {
+            "pin": "two pins",
+            "junction": "two junctions",
+            "via": "two vias",
+            "boundary": "two boundaries",
+            "segment": "two segments",
+            "bound": "two rows' bounds",
+            "rail": "two rows' rails",
+            "metal": "two rows' metals",
+            "support": "two contacts' supports",
+            "object": "two placed objects",
+        }
+        self.assertEqual(KINDS, tuple(two))
+        for kind in KINDS:
+            with self.subTest(kind=kind):
+                self.assertEqual(
+                    failures.left_open(
+                        OpenChoices(order_kinds=(OrderKinds(kind, kind, 1, 2),))
+                    ),
+                    f"the pass left open 1 order choice (1 between {two[kind]}): "
+                    "state an order between two items",
+                )
+        self.assertEqual(
+            failures.left_open(
+                OpenChoices(
+                    rooms=("v",),
+                    order_kinds=(OrderKinds("bound", "support", 2, 4),),
+                    frame_gaps=2,
+                    row_gaps=2,
+                    pad_sides=2,
+                    frame_sides=2,
+                    same_metal=1,
+                    latch_up_steps=2,
+                )
+            ),
+            "the pass left open 2 order choices (2 between a row's bound and a "
+            "contact's support), 1 choice of a via's cuts, 2 gaps between rows, 2 "
+            "gaps between frames, 2 pads' sides of shapes, 2 frame clearance "
+            "choices, 1 place by a matched group's gates and 2 latch-up step "
+            "choices: state an order between two items, a via's cuts or a gap in "
+            "nm",
+        )
 
 
 if __name__ == "__main__":
