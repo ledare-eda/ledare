@@ -414,7 +414,6 @@ http_archive(
     patch_args = ["-p1"],
     patches = [
         "//tools/magic:extresist_capacitance.patch",
-        "//tools/magic:deterministic_extraction.patch",
         "//tools/magic:extresist_device_nets.patch",
         "//tools/magic:extresist_driver_wl.patch",
         "//tools/magic:extresist_resistor_heads.patch",
@@ -427,9 +426,9 @@ http_archive(
         "//tools/magic:extract_width_bias.patch",
         "//tools/magic:extract_sideoverlap_distance.patch",
     ],
-    sha256 = "9c25516265babfee641cea785e79e1c0083aabd57b06d511c0d07e2de76f1112",
-    strip_prefix = "magic-8.3.685",
-    urls = ["https://github.com/RTimothyEdwards/magic/archive/refs/tags/8.3.685.tar.gz"],
+    sha256 = "ea97ea4bd1e9cde85098a37edca469e5c60cb2eb2121b60498767202b4f33123",
+    strip_prefix = "magic-8.3.703",
+    urls = ["https://github.com/RTimothyEdwards/magic/archive/refs/tags/8.3.703.tar.gz"],
 )
 
 # ---------------------------------------------------------------------------
@@ -470,10 +469,11 @@ ciel_pdk = use_repo_rule("//tools/pdk:ciel.bzl", "ciel_pdk")
 ciel_pdk(
     name = "sky130",
     archives = {
-        "common": "5c7b29ca868346b3c6669db5251000f583f51372af66d56d895bf99e2fe7bc9f",
-        "sky130_fd_pr": "66a83db0a46d0d2d20d823d11e5167ea0b811c2ee4374e0e5f1efb49e7e85fac",
+        "common": "00633ea50acdb6c92044bf7467a3a9048b3d685cd9489e45ea58cd82f8d99a8d",
+        "sky130_fd_pr": "1a0ba63249fda16a337508a5e3126bfa598c4e7fdab843078353db3f261086af",
     },
-    commit = "f6eeac7dad085ffcc829ccfd721f7b4ce39edcf7",
+    # Includes the recomputed capacitance coefficients for Magic >= 8.3.693.
+    commit = "e7a6777d157a9d94c7ac757457b9e4309e9e9000",
     extraction_patches = ["//tools/pdk:sky130_magic_extraction.patch"],
     family = "sky130",
     patches = [
@@ -486,10 +486,11 @@ ciel_pdk(
 ciel_pdk(
     name = "gf180mcu",
     archives = {
-        "common": "5854187ad71aa56a184aeca9c1e651ff47a44841eeb54952e15754daa6eca430",
-        "gf180mcu_fd_pr": "c13d9bba5fb3d454ffee7eeaeb215d17987c90c981bbfb0b57258636ba7c38cc",
+        "common": "f7584fe2d0622d0d3fb8db3d5bc1f27a6697ab80e853d0f6ba14a55ab3c9f476",
+        "gf180mcu_fd_pr": "6f88d75873a9d71c04a24d02613d222109360b9d864dd49ed5f4beeab77031c5",
     },
-    commit = "1e3554706ddbb2529193bdabbc7128296f3cb44a",
+    # Same open_pdks revision as SKY130, including the companion RC update.
+    commit = "e7a6777d157a9d94c7ac757457b9e4309e9e9000",
     extraction_patches = ["//tools/pdk:gf180mcu_magic_extraction.patch"],
     family = "gf180mcu",
     # Primitive sources can move independently of the Ciel/open_pdks build.

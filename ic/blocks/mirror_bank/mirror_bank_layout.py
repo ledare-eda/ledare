@@ -5,7 +5,8 @@ six m3 columns outside the rows: ibias (I) between two grounded shields (S, T),
 vss (V), outc (C) and outd (D). Facing rows join their sources on m1. Between
 the middle rows, outa and outb cross with equal lengths and vias: the accesses
 mirror each other, the lower ones turn half about their own column, and the
-two crossing tracks turn half about the block's centre.
+two crossing tracks turn half about the block's centre. The crossing tracks
+run on m4, above the m2 bias feeds and their landing pads.
 
 The picture states the shield (`TECHNIQUES`), which expand checks against the
 picture and finish against the drawn cell: S and T are the nearest m3 on
@@ -56,9 +57,9 @@ r3   [  vss.sd↑ ━━━━━━━━━━━━━━━━━━━━�
      [                    │                           │               ]  ║  ║  ║  ║  ║  ║
      [                    •━•                       •━•               ]  ║  ║  ║  ║  ║  ║
        ibias.sd↕            ║                       ║                    ║  ║  ║  ║  ║  ║
-                        •━━━║━━━━━━━━━━━━━@outb━━━━━•                    ║  ║  ║  ║  ║  ║
+                        •┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅@outb┅┅┅┅┅•                    ║  ║  ║  ║  ║  ║
        vss.sd↕          ║   ║                                            ║  ║  ║  ║  ║  ║
-                        ║   •━━━━━━━━━━━━━@outa━━━━━━━━━•                ║  ║  ║  ║  ║  ║
+                        ║   •┅┅┅┅┅┅┅┅┅┅┅┅┅@outa┅┅┅┅┅┅┅┅┅•                ║  ║  ║  ║  ║  ║
                         ║                               ║                ║  ║  ║  ║  ║  ║
 r2   [                  •━•                           •━•             ]  ║  ║  ║  ║  ║  ║  # M2 M2 M0 | M0 M1 M1
      [                    │                           │               ]  ║  ║  ║  ║  ║  ║
@@ -120,10 +121,9 @@ _LEAST_SPACES = {
     )
 }
 
-# On both PDKs ibias's metal twice the least spacing from the outputs':
-# where the lowering stands ibias's vias as its solve chooses, the outputs
-# couple to ibias unalike, their difference over the spec's limit; kept so,
-# they stand alike (README.md, "The shield").
+# Keep the bias accesses twice the least spacing from the outputs. The m4
+# crossing separates the output tracks from the m2 bias feeds and pads
+# (README.md, "The shield").
 _SPACINGS = {
     pdk: (spacing("ibias", ("outa", "outb"), times=2),)
     for pdk in ("gf180mcuD", "sky130A")

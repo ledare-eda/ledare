@@ -299,17 +299,35 @@ whose picture states a shield, so that `expand`'s and `finish`'s checks of one
 run on a real layout, through DRC, LVS and the spec (decisions/blocks.md, "The
 bank keeps its shield, as the block that exercises a picture's `shield`").
 
-On both PDKs the layout states `ibias`'s metal twice the least spacing from
-`outa`'s and `outb`'s (`_SPACINGS`): where the lowering's one solve stands
-`ibias`'s vias as it chooses, the two outputs, each other's images, couple to
-`ibias` unalike, their difference over the symmetry test's limit. Kept so, on
-sky130A they couple 1.816 and 1.788 fF, 0.028 fF apart against a limit of 0.0282
-fF, 0.7 % inside it; three times the spacing leaves them 0.0273 fF apart, as
-what differs is the wiring by the crossings, not the space. On gf180mcuD, where
-the pads' line ends stand the routing's rooms along their lines, unstated they
-couple 1.273 and 1.25 fF, past the limit, and stated 1.154 and 1.134 fF, 0.0201
-fF apart against 0.0215 fF, 6.5 % inside it. A feed of `ibias` that runs alike
-past both crossings would be the margin's remedy, for another picture.
+The output crossing uses `m4`, with equal `m3` lifts from the four `m2`
+accesses. This separates both tracks from the reference drain feeds and their
+pads on `m2`. The bias feeds remain separate from the gates' distribution, so
+the reference current keeps its original path. The existing double spacing
+between `ibias` and the outputs remains stated by `_SPACINGS`.
+
+With Magic 8.3.703 and the companion PDK update, the old `m2` crossing exposed
+bias-coupling differences of 0.04978 fF on SKY130 and 0.03617 fF on GF180MCU,
+past the unchanged symmetry limits. The `m4` crossing measures:
+
+| PDK | `ibias`–`outa` (fF) | `ibias`–`outb` (fF) | Difference (fF) | Limit (fF) |
+| -- | -- | -- | -- | -- |
+| SKY130 | 1.719993 | 1.714214 | 0.005779 | 0.027200 |
+| GF180MCU | 1.264752 | 1.257679 | 0.007073 | 0.022648 |
+
+These differences use 21% and 31% of their limits, respectively.
+Output-to-ground coupling differs by 0.000860 fF on SKY130 and 0.001194 fF on
+GF180MCU. All 266 mirror comparisons pass on each PDK, as do the existing
+matching and DC-drop checks. This is electrical margin from layer separation:
+the rightward bias branches themselves remain geometrically asymmetric under a
+half turn.
+
+Scratch alternatives retained in `scratch/mirror-bank-symmetry` explain the
+choice. Local drain-to-gate ties reduced bias coupling but shifted reference
+current onto the gate feed, failing SKY130's wiring and voltage-drop checks.
+Putting the ground collectors between the bias feeds and the crossing kept those
+checks but left a SKY130 output-to-ground coupling mismatch. The `m4` output
+crossing preserves the original feed construction and clears both coupling
+comparisons without changing requirements or listing new failures.
 
 ## Sizes
 
@@ -385,20 +403,18 @@ channel between them (see [Dummies and turning](#dummies-and-turning)).
 `place_bank` places the array's six rows, each with a dummy at each end, between
 four tap rows of `vss` (`Layout.place_rows`), the rows of each pair facing each
 other. Their gaps are `auto`, which the lowering widens to the room that the
-picture needs: between a row and its tap row, for the gates' tracks, 250 nm on
-gf180mcuD and 510 nm on sky130A (the middle pair's 230 and 270 nm), and between
-the rows of a pair, for their drains' tracks and, in the middle, the crossing,
-610 and 710 nm (the middle pair's 510 and 500 nm). It stated 840 and 2060 nm on
-gf180mcuD and 600 and 1520 nm on sky130A before, in a cell 8.03 and 3.66 µm
-taller. The picture states the array's symmetry top to bottom (`SYMMETRY`'s
-`mirror_y`, the rows and tap rows each other's images), so that the gaps derived
-keep every row as far from the array's middle as its image: without it, the 3.6
-µm units' array on gf180mcuD derived its middle pair 35 nm nearer one tap row
-than the other, its members' centroids 35 nm apart. On sky130A the outer rows'
-`ibias` gate accesses on the axis stand between the tap's rail and `outd`'s
-drain strap, which needs the 510 nm; with 3.6 and 4.4 µm units, 270 nm. The
-picture, `ROUTING`, routes them, and `bazel run :mirror_bank_picture_explain`
-shows what each of its elements expands to:
+picture needs. At the parameter-file sizes, the nine gaps in order from `tap3`
+to `tap0`, as the rows' description reports, are:
+
+- GF180MCU: 925, 1250, 925, 480, 2400, 480, 925, 1250 and 925 nm.
+- SKY130: 200, 710, 170, 170, 760, 170, 170, 710 and 200 nm.
+
+The picture states the array's symmetry top to bottom (`SYMMETRY`'s `mirror_y`,
+the rows and tap rows each other's images), so that the derived gaps keep every
+row as far from the array's middle as its image. Without it, the 3.6 µm units'
+array on GF180MCU once derived its middle pair 35 nm nearer one tap row than the
+other, its members' centroids 35 nm apart. `ROUTING` routes the rows, and
+`bazel run :mirror_bank_picture_explain` shows what each element expands to:
 
 - Each row's gates are collected on an `m2` track beside its tap row and fed
   right to `ibias`'s column I.
@@ -410,32 +426,34 @@ shows what each of its elements expands to:
 - In the middle rows, the reference's drains, on `ibias`, are collected on `m2`
   over each row and fed to I, and join on `m1` across the channel: M0 is a
   diode.
-- `outa` and `outb` cross between the middle rows on two `m2` tracks, their four
+- `outa` and `outb` cross between the middle rows on two `m4` tracks, their four
   drains' accesses lifted to `m3` and joined to the tracks. The accesses mirror
   each other across the axis, the lower ones are the upper ones turned half a
   turn about their own column, and the tracks are each other turned half a turn
-  about the block's centre, so that both nets have the same lengths, vias and
-  neighbours (`SYMMETRY`, which `expand` checks). The middle rows' collectors
-  are each other's images too, which balances the crossing's surroundings.
+  about the block's centre, so that both nets have the same lengths and via
+  counts (`SYMMETRY`, which `expand` checks). The middle rows' collectors are
+  each other's images in y; layer separation reduces the effect of their
+  rightward branches on the crossing ("The shield").
 - The six `m3` columns stand right of the array, from the left S, I, T, V, C and
   D: `ibias` between its shields, S and T, which land on every tap row's rail,
   as V does.
 
-`outa`'s and `outb`'s pins are their crossing tracks, on `m2` across the middle
+`outa`'s and `outb`'s pins are their crossing tracks, on `m4` across the middle
 of the cell; `ibias`'s, `vss`'s, `outc`'s and `outd`'s are lengths of their
-columns, on `m3` at its right edge. The cell is 74.015 × 28.88 µm (2138 µm²) on
-gf180mcuD and 72.54 × 21.72 µm (1576 µm²) on sky130A, and passes DRC and LVS on
-both, LVS comparing it with the schematic and the dummies that its cell reports.
-On sky130A the middle tap rows, `tap1` and `tap2`, each other's images, hold two
-rows of contacts each (`tap(..., contact_rows=2)`): with one row in every tap,
-the substrate's 780 contacts were 2.94 % of its channels' 768 µm², short of
-Ledare's rough estimate of more than 3 % (GF180MCU's LU.7, as SkyWater's
-latch-up rules are under NDA), a shortfall that the block listed; the 1170
-contacts of two are 4.40 %, and the cell is 0.02 µm taller than its 21.7 µm.
-gf180mcuD's 584 contacts are 3.68 %, and its taps keep one row. The members'
-centroids are within 10 nm of each other. The symmetry test compares 265
-parasitics on gf180mcuD and 266 on sky130A with their mirror images' (by the
-symmetric pair, `outa`'s with `outb`'s), and none differ.
+columns, on `m3` at its right edge. A parent uses authored routing to join the
+`m4` outputs: `Layout.connect` currently accepts child pins below `m4` only. The
+cell is 75.175 × 28.96 µm (2177 µm²) on gf180mcuD and 71.74 × 21.68 µm (1555
+µm²) on sky130A, and passes DRC and LVS on both, LVS comparing it with the
+schematic and the dummies that its cell reports. On sky130A the middle tap rows,
+`tap1` and `tap2`, each other's images, hold two rows of contacts each
+(`tap(..., contact_rows=2)`): with one row in every tap, the substrate's 780
+contacts were 2.94 % of its channels' 768 µm², short of Ledare's rough estimate
+of more than 3 % (GF180MCU's LU.7, as SkyWater's latch-up rules are under NDA),
+a shortfall that the block listed; the 1170 contacts of two are 4.40 %, and the
+cell is 0.02 µm taller than its 21.7 µm. gf180mcuD's 584 contacts are 3.68 %,
+and its taps keep one row. The members' centroids are within 10 nm of each
+other. The symmetry test compares 266 parasitics on each PDK with their mirror
+images' (by the symmetric pair, `outa`'s with `outb`'s), and none differ.
 
 Before and after layout, the range over each test's conditions:
 

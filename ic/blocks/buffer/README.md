@@ -213,6 +213,25 @@ generator, and aren't uses of the inverter.
 
 ## Electromigration
 
+The SKY130 activity rate follows the shared comparator period, relaxed from 2 ns
+to 3 ns with the user's authorization on November 18, 2026. Sizes, layouts,
+loads and physical limits are unchanged. The November 18, 2026, normal run with
+the revised rate passed all nine buffer spec expectations and all eight of
+`inverter_x3`, before and after layout. Both passed the physical checks with
+retained listings, including LVS. The buffer's extracted rising and falling
+delays were 188.621 and 229.494 ps against 340 ps, and energy per cycle 443.752
+fJ against 648 fJ; `inverter_x3`'s average delay was 121.047 ps against 184.875
+ps and energy 369.621 fJ against 648 fJ. Both schematics omit the PDK's
+diffusion-length stress; extraction includes it and Ledare's rough estimate of
+uncovered diffusion resistance, at most 19 mΩ per terminal in the buffer's four
+transistors and 2.9 mΩ in the stage's two. The buffer includes three floating
+fill squares reduced through their capacitor network; the stage alone omits fill
+and wiring on m3 and m4, which it leaves open to its parent. The
+[upgrade report](../../../tools/magic/upgrade-8.3.703.md) records the run.
+
+The SKY130 current ratios, voltage excursions and duration fractions below are
+historical measurements at 500 MHz (2 ns), not results at the revised rate.
+
 The buffer's spec declares an activity (`cycling`), its input cycling without
 pause at its use's rate into its 100 fF, from a gate, in place of the driver
 that no use states: four copies of its first stage, the first taking the bench's
@@ -220,11 +239,11 @@ that no use states: four copies of its first stage, the first taking the bench's
 `inverter_x3`, the inverter's (`cycling`), into the same load, from four copies
 of itself. The rate is the inverter's, as the buffer's README describes no use:
 the fastest clock of any block here, the SAR ADC's comparator's, 200 MHz on
-gf180mcuD and 500 MHz on sky130A; and so is the lifetime, 125 °C at 0.9 to 1.1
-of the supply and 90 °C at 0.9 to 1.083 of it, where SKY130's models of its 1.8
-V devices hold, one chip's for the buffer and its stage, so that the stage
-states no cooler temperature than the buffer (`_RATE`, `_LIFETIME` and `_SHARED`
-in `BUILD.bazel`).
+gf180mcuD and 333333333.333 Hz (about 333.333 MHz) on sky130A; and so is the
+lifetime, 125 °C at 0.9 to 1.1 of the supply and 90 °C at 0.9 to 1.083 of it,
+where SKY130's models of its 1.8 V devices hold, one chip's for the buffer and
+its stage, so that the stage states no cooler temperature than the buffer
+(`_RATE`, `_LIFETIME` and `_SHARED` in `BUILD.bazel`).
 
 The buffer's electromigration test measures its cell with its stages' cells,
 flat, over its activity: its wires and theirs carry what its input's cycling
@@ -265,10 +284,10 @@ Three nodes put them there on each PDK: `mid`, between the stages, which puts 8
 of the items over their figures on gf180mcuD and 9 on sky130A; the input `a`, 6
 and 4; and the output `y`, 2 and 4; and two put inverter_x3's 8 and 8 there, its
 input `a`, 6 and 4, and its output `y`, 2 and 4. Each is past its figure for at
-most 2.7 % of the 5 ns period on gf180mcuD and 3.5 % of the 2 ns on sky130A. The
-buffer and inverter_x3 each give the logic blocks' own figure for their core
-devices' transients in place of the DC figures (`transient_figures` in
-BUILD.bazel, `LOGIC_TRANSIENT_FIGURES` in ic/blocks/voltages.bzl), as the
+most 2.7 % of the 5 ns period on gf180mcuD and 3.5 % of the then-2 ns period on
+sky130A. The buffer and inverter_x3 each give the logic blocks' own figure for
+their core devices' transients in place of the DC figures (`transient_figures`
+in BUILD.bazel, `LOGIC_TRANSIENT_FIGURES` in ic/blocks/voltages.bzl), as the
 inverter does ([inverter](../inverter#electromigration)), which every overshoot
 meets; the buffer's holds its stages' devices too, flat. It doesn't hold a
 junction's forward bias: on sky130A the buffer lists `mid`, which forward-biases

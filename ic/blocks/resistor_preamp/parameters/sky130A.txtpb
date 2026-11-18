@@ -3,9 +3,11 @@
 
 # 400 uA nominal tail current from 50 uA of reference current. The replica
 # keeps the reference tail near the main tail's low drain voltage.
+# 56/0.16 um and shorter loads recover bandwidth with the paired Magic/PDK
+# update, without the minimum-length input pair's hot-carrier shortfall.
 input {
-  w { um: 64 }
-  l { um: 0.15 }
+  w { um: 56 }
+  l { um: 0.16 }
   fingers: 16
 }
 # Shorter bias devices reduce the loop's capacitance.
@@ -20,8 +22,9 @@ bias_current { amperes: 50e-6 }
 # lower body/contact mismatch at similar effective resistance. Three strips
 # a load, 1.05 um of width, keep the tail's current within SKY130's 500 uA
 # per um when one load carries all of it (README.md, "Resistor current"),
-# each long enough for the two strips' resistance at 3.4 um.
-load_length { um: 5.38 }
+# with 4.9 um strips trading gain for bandwidth (README.md,
+# "Magic 8.3.703 qualification").
+load_length { um: 4.9 }
 load_multiplier: 3
 # vdd's wires from m2 up, which carry the loads' 0.422 mA from a strap: the
 # least that a width of vdd takes, m3's least, so that its straps and the

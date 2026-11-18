@@ -12101,7 +12101,7 @@ Entry: magic:sky130A.tech:4320.
 
 > N-diff outside deep N-well requires a contacted P-tap within 15.000 um.
 
-Source: sky130A.tech, line 4320.
+Source: sky130A-drc.tech, line 166.
 
 Published figure: 15.000 µm.
 
@@ -12137,7 +12137,7 @@ Entry: magic:sky130A.tech:4322.
 > N-diff inside deep N-well requires a contacted P-tap in the same deep
 > N-well within 15.000 um.
 
-Source: sky130A.tech, line 4322.
+Source: sky130A-drc.tech, line 168.
 
 Published figure: 15.000 µm.
 
@@ -12169,7 +12169,7 @@ Entry: magic:sky130A.tech:4324.
 
 > P-diff inside N-well requires a contacted N-tap within 15.000 um.
 
-Source: sky130A.tech, line 4324.
+Source: sky130A-drc.tech, line 170.
 
 Published figure: 15.000 µm.
 
@@ -12201,7 +12201,7 @@ Entry: magic:sky130A.tech:4311.
 
 > N-tap minimum area is 0.07011 square microns.
 
-Source: sky130A.tech, line 4311.
+Source: sky130A-drc.tech, line 157.
 
 Published figure: 0.07011 µm².
 
@@ -12231,7 +12231,7 @@ Entry: magic:sky130A.tech:4312.
 
 > P-tap minimum area is 0.07011 square microns.
 
-Source: sky130A.tech, line 4312.
+Source: sky130A-drc.tech, line 158.
 
 Published figure: 0.07011 µm².
 
@@ -12261,7 +12261,7 @@ Entry: magic:sky130A.tech:4920.
 
 > The second MiM top plate must be rectangular.
 
-Source: sky130A.tech, line 4920.
+Source: sky130A-drc.tech, line 766.
 
 Evidence: source reading, high confidence; followed up. Rule fixtures are
 referenced below.
@@ -12290,7 +12290,7 @@ Entry: magic:sky130A.tech:4924.
 > Drawn via3 must clear CAP2M by 0.120 um and a via3 contact must not
 > cross the plate.
 
-Source: sky130A.tech, line 4924.
+Source: sky130A-drc.tech, line 770.
 
 Published figure: 0.120 µm.
 
@@ -12323,7 +12323,7 @@ Entry: magic:sky130A.tech:4207.
 > Magic proxy: an LV P+ diffusion or N+ tap may not lie in an N-well
 > containing HVI diffusion.
 
-Source: sky130A.tech, line 4207.
+Source: sky130A-drc.tech, line 53.
 
 Evidence: source reading, high confidence; followed up. Rule fixtures are
 referenced below.
@@ -12355,7 +12355,7 @@ Entry: magic:sky130A.tech:4802.
 > Magic proxy: like-doped LV and MV diffusion must be separated by 0.360
 > um.
 
-Source: sky130A.tech, line 4802.
+Source: sky130A-drc.tech, line 648.
 
 Published figure: 0.360 µm.
 
@@ -12389,7 +12389,7 @@ Entry: magic:sky130A.tech:4260.
 > Magic proxy: MV N+ diode diffusions must be separated by 1.070 um,
 > including derived HVNTM enclosure.
 
-Source: sky130A.tech, line 4260.
+Source: sky130A-drc.tech, line 106.
 
 Published figure: 1.070 µm.
 

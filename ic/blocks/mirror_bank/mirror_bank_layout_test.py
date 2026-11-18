@@ -33,7 +33,7 @@ class BankLayoutTest(unittest.TestCase):
         self.assertEqual(parse(ROUTING).formatted(), source)
 
     def test_draws_every_finger_and_a_pin_of_each_port(self) -> None:
-        # outa's and outb's pins are their crossing tracks, the others'
+        # outa's and outb's pins are their m4 crossing tracks, the others'
         # lengths of their columns right of the array.
         for name in mirror_bank_parameters.PROCESSES:
             with self.subTest(pdk=name):
@@ -45,8 +45,8 @@ class BankLayoutTest(unittest.TestCase):
                 self.assertEqual(
                     {(pin.net, pin.layer) for pin in drawn.cell.pins},
                     {
-                        ("outa", "m2"),
-                        ("outb", "m2"),
+                        ("outa", "m4"),
+                        ("outb", "m4"),
                         ("ibias", "m3"),
                         ("vss", "m3"),
                         ("outc", "m3"),

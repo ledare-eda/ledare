@@ -223,10 +223,7 @@ diff -ruN a/resis/ResRex.c b/resis/ResRex.c
  	"box      type        extract the signal under the box on layer type",
  	"cell	  cellname    extract the network for the cell named cellname",
  	"blackbox [on/off]    treat subcircuits with ports as black boxes",
-@@ -323,7 +330,7 @@
- 	RES_BAD=-2, RES_AMBIG, RES_ALL,
- 	RES_THRESH, RES_MINRES, RES_MINDELAY, RES_TOL,
- 	RES_SIMP, RES_EXTOUT, RES_LUMPED, RES_SILENT, RES_DEBUG,
+@@ -326,4 +333,4 @@
 -	RES_SKIP, RES_FORCE, RES_IGNORE, RES_INCLUDE, RES_BOX,
 +	RES_SKIP, RES_FORCE, RES_IGNORE, RES_INCLUDE, RES_MODELHEADS, RES_BOX,
  	RES_CELL, RES_BLACKBOX, RES_FASTHENRY, RES_GEOMETRY,

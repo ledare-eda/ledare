@@ -1,9 +1,15 @@
 # Magic under Bazel
 
 Bazel builds [Magic](http://opencircuitdesign.com/magic/) from its pinned source
-release, 8.3.685, with Tcl from [`//tools/tcl`](../tcl/README.md). Ledare uses
+release, 8.3.703, with Tcl from [`//tools/tcl`](../tcl/README.md). Ledare uses
 it for LVS extraction and parasitic extraction (`ic/ledare/layout/eda.py`). The
 DRC package can run Magic DRC decks.
+
+The 8.3.703 pin is an unqualified upgrade candidate, paired with Ciel's
+`e7a6777d` SKY130 and GF180MCU releases. Their recalculated capacitance
+coefficients accompany the engine's sidewall correction. The
+[qualification report](upgrade-8.3.703.md) records the adoption blockers and
+separates paired results from the earlier Magic-only diagnostics.
 
 ```bash
 bazel run //tools/magic -- -dnull -noconsole -rcfile path/to/pdk.magicrc script.tcl
@@ -33,9 +39,12 @@ tree of X11 libraries.
   toolchain and renders them into `magic_config.h`, from
   [`magic_config.h.in`](magic_config.h.in), which every source file includes
   first. The modules are configure's defaults: CIF, Calma (GDS), LEF/DEF,
-  plotting and the routers are in.
+  plotting and the routers are in. Direct malloc and removal of the legacy
+  allocator follow upstream's new defaults (`scripts/defs.mak.in`).
 - **Sources.** Every module is compiled into one library and linked into
-  `tclmagic.so`, as upstream does. `net2ir`, a program of its own, is left out.
+  `tclmagic.so`, as upstream does. GDS compression now shares `CalmaWrite.c`
+  with the ordinary writer; the removed `CalmaWriteZ.c` is no longer built.
+  `net2ir`, a program of its own, is left out.
 - **Generated files.** `database/database.h` is written by upstream's
   `scripts/makedbh` and `minimum.tech` by `scripts/preproc.py`, both Python, run
   as `py_binary`s; `magic.tcl` is a template with the version substituted.
@@ -48,52 +57,39 @@ tree of X11 libraries.
 
 ## Patches
 
-[`extresist_capacitance.patch`](extresist_capacitance.patch) makes resistance
-extraction (`extresist`, which `extract do resistance` runs) keep each net's
-capacitance. Unpatched, it spreads a net's coupling capacitance over its
-resistor network as capacitance to substrate and leaves out the net's own
-capacitance to substrate; nets that their network replaces lose their
-capacitance, and labelled nets get their coupling twice (see "Each net keeps the
-capacitance Magic extracts for it" in
-[decisions/verification.md](../../ic/ledare/docs/decisions/verification.md)).
-With the patch:
+[`extresist_capacitance.patch`](extresist_capacitance.patch) keeps a network's
+capacitance in the `.ext` file's units instead of dividing by `cscale` a second
+time. Both pinned PDKs use `cscale 1`; the regression in
+`//ic/ledare/layout:check_test_*` also extracts with `cscale 7` and compares
+physical capacitances. The rest of the former patch is upstream in 8.3.703:
+substrate capacitance is distributed over the network, retained nodes are
+compensated by negative `rnode` records, and killed nodes' coupling capacitors
+move to their largest surviving subnode. No local `adjust` reader remains. The
+same tests compare every net pair's capacitance with and without resistor
+networks, including an internal net and split port straps.
 
-- the network's nodes share the net's capacitance to substrate, by area;
-- a net that keeps its node has its lumped capacitance to substrate taken off
-  with an `adjust` line in the `.res.ext` file, which ext2spice now reads;
-- the coupling capacitances of a net that its network replaces are written again
-  from the network's largest node;
-- `rnode` capacitances are written in the units they were read in, rather than
-  divided by the extraction style's `cscale` a second time (the open PDKs'
-  `cscale` is 1).
+The former `deterministic_extraction.patch` is replaced by upstream fixes:
 
-The network's RC delay, which decides whether a net gets one, still counts
-coupling as if it were to substrate. A net whose pin covers more than one tile,
-and the rounding of small values, still differed, which the last two patches
-below correct; with them, `//ic/ledare/layout:check_test_*` checks that every
-net has the same capacitances with its resistor network as without, a strap's
-pins among them.
+- [48d0ea2a](https://github.com/RTimothyEdwards/magic/commit/48d0ea2aa2f943cc2736650b8c6205cee2e2e076)
+  sorts extraction's coupling records by node geometry (including hierarchy and
+  arrays), and ext2spice's by stable node creation sequence;
+- [f15b6cf0](https://github.com/RTimothyEdwards/magic/commit/f15b6cf08f02f7eb19137f6d48080623a10f74a4)
+  searches high-degree resistor triangles in adjacency-list order;
+- [187205b3](https://github.com/RTimothyEdwards/magic/commit/187205b325a859f81915d24cd575514d55d9984f)
+  fixes the invalid device comparator and replaces pointer ordering with names.
 
-[`deterministic_extraction.patch`](deterministic_extraction.patch) makes
-extraction write the same files from the same layout in every run (upstream
-issue [#538](https://github.com/RTimothyEdwards/magic/issues/538)). Some of
-Magic's hash tables are keyed by where things are in memory, which address space
-layout randomization changes from one run to the next, and their order decided
-the order of the coupling capacitances in `.ext` files and netlists, and which
-triangles of resistors `extresist` turned into Ys, which changed the networks.
-With the patch:
-
-- `extract` and `ext2spice` write coupling capacitances sorted by the names of
-  their nodes;
-- `extresist` looks for triangles in the order of a node's resistors, as it
-  already did for nodes with fewer than 10;
-- `extresist` sorts a node's devices by the names of the nodes they connect,
-  then by location, where it compared pointers (and not as an order).
-
-`//ic/ledare/layout:check_test_*` extracts a layout three times, in three time
-zones, and checks that the files are the same. The `timestamp` of a `.ext` file
-is the GDS cell's date, which Magic reads in the local time zone; Ledare runs it
-with `TZ=UTC`.
+`//ic/ledare/layout:check_test_*` compares raw extraction results across fresh
+processes and time zones. `//ic/ledare/layout:magic_coupling_test_*` also covers
+hierarchical duplicate endpoint names and true arrays, and
+`//ic/framework_tests:extraction_determinism_test_*` checks the StrongARM's raw
+resistor networks across eight processes per PDK. The native
+`:resis_determinism_test` exercises competing triangles at degree ten and device
+comparator ties through Magic's production objects. Ledare runs Magic with
+`TZ=UTC`, because it reads GDS cell timestamps in the local time zone.
+Upstream's ordering differs from the old patch's name ordering; repeatability
+and physical comparisons are separate checks. See
+[the upgrade qualification](upgrade-8.3.703.md) for its coverage and electrical
+changes.
 
 [`extresist_device_nets.patch`](extresist_device_nets.patch) gives a resistor
 network to every net between devices' terminals. `extresist` starts a net's
@@ -120,7 +116,8 @@ the one above, a net between narrow transistors, without a port, got no network
 stays twice the length, which halves every ordinary transistor's W/L and so
 doesn't change which is largest. With the patch above, the fix only moves where
 such a net's network starts, which renumbers its inner nodes but gives the same
-resistors between its terminals, so no test can tell the two apart;
+resistors between its terminals. The current end-to-end test does not
+distinguish driver selection from that fallback;
 `//ic/ledare/layout:check_test_*` checks that a net between narrow transistors
 is a node of a network.
 
@@ -173,8 +170,9 @@ and the net had more capacitance to the substrate with its network than without
 With the patch, each tile's node of a pin is at the point of the tile nearest
 the pin's corner, in `ResAddPortFunc` and, for labels, `ResAddLabelFunc`.
 `//ic/ledare/layout:check_test_*` checks that a strap's nodes are within it,
-none with negative capacitance, and that every net of the strap's layout keeps
-its capacitance with its network. Upstream Magic 8.3.690 has the old code.
+none with negative physical capacitance after compensation, and that every net
+of the strap's layout keeps its capacitance with its network. Upstream Magic
+8.3.703 has the old code.
 
 [`ext2spice_small_values.patch`](ext2spice_small_values.patch) makes `ext2spice`
 write every value to six significant digits at least. `esSIvalue` writes a value
@@ -189,7 +187,7 @@ With the patch, a value keeps 5 decimals but takes more where it needs them for
 one under 1e-21 is written as 0.
 `test_extraction_writes_capacitances_to_six_digits`
 (`//ic/ledare/layout:check_test_*`) checks it on a `.ext` file of its own.
-Upstream Magic 8.3.690 has the old code.
+Upstream Magic 8.3.703 has the old code.
 
 [`extresist_tied_terminals.patch`](extresist_tied_terminals.patch) gives each
 side of a MOSFET whose source and drain are on one net, as a dummy switch's are,
@@ -214,8 +212,8 @@ and drain on one net has each side's diffusion" in
 
 `//ic/ledare/layout/routing/pictures:dummy_switches_check_test_*` checks both on
 the dummy switch cases, as drawn, mirrored, turned and both, and on a U of
-diffusion and a bent gate. Upstream Magic's master branch has the old code in
-both places (2026-11-04).
+diffusion and a bent gate. Upstream Magic 8.3.703 has the old code in both
+places.
 
 [`ext2spice_diode_perimeter.patch`](ext2spice_diode_perimeter.patch) makes
 `ext2spice`'s flat writer, with `ext2spice scale off`, write a device's
@@ -232,7 +230,8 @@ perimeter ..." in [decisions/verification.md][verification]; the DRC package
 records it as the upstream finding gf180-magic-ext2spice-diode-perimeter.
 `//ic/ledare/layout/devices:passives_check_test_*` checks each diode class's
 area and perimeter, flat and hierarchical, with the scale and without it.
-Upstream Magic 8.3.690 and its master branch have the old code (2026-11-06).
+Upstream Magic 8.3.703 has the old code; the fix is proposed in
+[upstream PR #582](https://github.com/RTimothyEdwards/magic/pull/582).
 
 [`extract_width_bias.patch`](extract_width_bias.patch) gives a wire the
 resistance of its width as made, where the tech file gives its bias:
@@ -268,7 +267,9 @@ nm from a gate keeping its fringe, and li around a gate's corner, an L whose
 concave corner faces it, at the least space and beyond it, also with Magic's
 corner fringe (`extract do corners`), which the parasitic extraction leaves off:
 with the corner's distance measured from the corner, the L at 55 nm got -4.1 aF
-to the gate. The patch is a proposal for upstream Magic.
+to the gate. The cutoff uses float arithmetic when Magic rescales the grid,
+matching upstream's float `ec_offset`; the corner cases are checked again after
+`scalegrid 1 2`. The patch is a proposal for upstream Magic.
 
 ## Runtime files
 

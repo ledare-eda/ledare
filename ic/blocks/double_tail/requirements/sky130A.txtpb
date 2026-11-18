@@ -18,12 +18,12 @@
 max_kickback_per_smallest_input: 0.2
 
 # How much later than clk's rising edge clkb may fall: half a clock edge, a
-# hundredth of the clock period, 20 ps, which the clock generator has to
+# hundredth of the clock period, 30 ps at 3 ns, which the clock generator has to
 # meet. Later, fn and fp can both be below the switches' threshold before
 # the latch's tail turns on, and the latch then starts from nearly equal
 # outputs, where the switches' gates have coupled the wrong sign: after
-# layout, a whole clock edge late (40 ps) loses decisions at the conditions
-# where fn and fp fall fastest against the latch (README.md).
+# layout at the former 2 ns period, a whole edge late (40 ps) lost decisions at
+# the conditions where fn and fp fall fastest against the latch (README.md).
 clkb_delay_period_fraction: 0.01
 
 # Without mismatch, the offset is the layout's asymmetry: the schematic is
@@ -45,7 +45,12 @@ max_systematic_offset { volts: 1e-3 }
 # the same condition, against 1.166 pJ without, as their gates and the
 # clocks' longer wiring load both clocks. The user raised the limit to
 # 1.33 pJ, 1.5 % above that (README.md, "Dummy switches").
-max_energy { joules: 1.33e-12 }
+# The user authorized a further relaxation on 2026-11-18 after the paired
+# Magic/PDK update: 1.60 pJ is the new fixed exploration ceiling, including
+# both clock drivers. At the former 2 ns period the existing layouts measured
+# up to 1.422 pJ. This is a provisional block budget, not an allocated ADC
+# power budget.
+max_energy { joules: 1.60e-12 }
 
 # The comparator stands where the StrongARM does, on the capacitor array's
 # top edge, in its column, so it is no wider than the column (max_width),

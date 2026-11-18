@@ -43,13 +43,16 @@ crosses on three levels on both.
 records the acceptance and evidence. Earlier sizing, pin, quad and clear-column
 experiments below retain their four-track baselines unless they explicitly
 compare crossing styles; the [post-layout summary](#post-layout) describes the
-default layout, the picture's, at the adopted parameters.
+default layout, the picture's, at the adopted parameters. Unless explicitly
+labeled with another period, SKY130 measurements in this README are historical
+results at the former 2 ns period and their stated layout/model revision; they
+do not qualify the revised requirements.
 
 ## Spec
 
 The comparator of a SAR ADC, such as one whose DAC is the 5-bit capacitor array
 of [cdac](../cdac): it compares the DAC's top plates once per bit, on a clock of
-2 ns on sky130A and 5 ns on gf180mcuD, resetting while the clock is low and
+3 ns on sky130A and 5 ns on gf180mcuD, resetting while the clock is low and
 deciding while it is high.
 
 - Its decisions on inputs of 5 mV, alternately positive and negative, are right
@@ -61,27 +64,29 @@ deciding while it is high.
   twentieth on gf180mcuD (103 mV). The alternating signs catch a decision that
   depends on the one before, as one does after an incomplete reset.
 - It decides, from the clock's edge until its outputs are half the supply apart,
-  with 5 fF on each output for the SAR logic's input, within 500 ps on sky130A
-  and 1.5 ns on gf180mcuD: half of the 1 ns evaluation phase on sky130A and 60 %
-  of the 2.5 ns one on gf180mcuD, so that the rest of the phase, 0.5 ns and 1
+  with 5 fF on each output for the SAR logic's input, within 750 ps on sky130A
+  and 1.5 ns on gf180mcuD: half of the 1.5 ns evaluation phase on sky130A and 60
+  % of the 2.5 ns one on gf180mcuD, so that the rest of the phase, 750 ps and 1
   ns, is left for the SAR logic to latch the decision before the clock falls and
   resets the comparator.
 - Its outputs are back to 0.95 of the supply at the end of each reset.
 - Its decisions stay right with `clkb` as late as the requirements allow, half a
-  hundredth of a period (see [Dummy switches](#dummy-switches)).
-- A decision takes at most 0.504 pJ on sky130A and 1.89 pJ on gf180mcuD from the
-  supply and the clocks' drivers (the charge that the clocks' sources drive into
-  `clk` and `clkb`), a quarter more than the most that a decision took when the
-  limit was set, after layout at the decision test's worst condition: the
+  hundredth of a period: 15 ps on sky130A and 25 ps on gf180mcuD (see
+  [Dummy switches](#dummy-switches)). Clock rise and fall times remain 2 % of
+  the period, now 60 ps on sky130A; the longer period scales these edges too.
+- A decision takes at most 0.50375 pJ on sky130A and 1.89 pJ on gf180mcuD from
+  the supply and the clocks' drivers (the charge that the clocks' sources drive
+  into `clk` and `clkb`), a quarter more than the most that a decision took when
+  the limit was set, after layout at the decision test's worst condition: the
   converter's READMEs give its clock, but no budget for its power. A variant
   that decides sooner, or with less offset, from larger devices pays for their
-  charge. At the nominal condition and a common mode of half the supply a
-  decision takes 0.326 pJ after layout on sky130A and 1.30 pJ on gf180mcuD, with
-  the dummy switches and `clkb`'s driver (0.275 and 1.10 pJ before them), which
-  the double tail's README splits into the supply's and the clocks' (see its
-  "Compared with the StrongARM"). And a decision takes more than the C V² of the
-  output's 5 fF load, which the reset recharges: a floor that checks the
-  measurement.
+  charge. Historically, at the nominal condition and a common mode of half the
+  supply a decision took 0.326 pJ after layout on sky130A and 1.30 pJ on
+  gf180mcuD, with the dummy switches and `clkb`'s driver (0.275 and 1.10 pJ
+  before them), which the double tail's README splits into the supply's and the
+  clocks' (see its "Compared with the StrongARM"). And a decision takes more
+  than the C V² of the output's 5 fF load, which the reset recharges: a floor
+  that checks the measurement.
 - The cell is no wider than the capacitor array's column, 37.575 µm on sky130A
   and 57.58 µm on gf180mcuD (its requirements' `max_width`, from
   `ic/blocks/cdac/requirements/sar_adc.bzl`, which the array's spec holds the
@@ -116,23 +121,88 @@ the spec: the conditions, the reset to 0.95 of the supply, the common mode of
 half the supply at which the offset is measured, the 30 samples, the bracket's
 half-width, and the gradients' tenth of the offset budget.
 
-On sky130A, the decision time is the hard limit, and what the ADC's clock leaves
-for the SAR logic gives no reason to relax it.
+### SKY130 timing and reset qualification
 
-The spec holds the supply at its nominal value. At 0.9 of it (1.62 V on
-sky130A), the drawn layout decides too slowly at 6 of the 20 conditions, in up
-to 854 ps (sf, -40 °C, a common mode of 0.5), and its schematic at one (544 ps);
-at 1.1 of it, 1.98 V, above the 1.95 V up to which SKY130's models are valid
-(proposals/done/signoff.md, decision 3), the worst decision takes 327 ps. On
-gf180mcuD the worst is 765 ps at 0.9 of the supply and 677 ps at 1.1, within the
-limit, so the preamplifier, which has gf180mcuD's sizes only and whose spec
-varies the supply by 10 %, can rely on the comparator's speed there. On sky130A
-the block meets its 500 ps limit only near its nominal supply: an ADC that uses
-it has to keep the supply there, or clock the comparator more slowly (854 ps is
-half the evaluation phase of a 3.4 ns clock). Varying the supply in the spec, as
-the inverter's and the preamplifier's do, would make sky130A fail before layout,
-which a known post-layout failure can't record; it needs other sizes or a slower
-clock, and either would change most of the measurements below.
+On November 18, 2026, the user authorized relaxing performance requirements and
+fixing incomplete internal reset even at a performance cost. The shared SKY130
+period is now 3 ns, with 1.5 ns each for reset and evaluation; the 750 ps
+decision allocation leaves 750 ps for SAR logic. Ten cycles take 30 ns inside
+the 50 ns conversion phase, so this change does not inherently lower the nominal
+10 MS/s target. Full ADC timing, including the DAC-comparator composition,
+remains unqualified. The reset sizes and routing constructions remain; M0's
+channel length changes from 150 to 160 nm, with width and fingers retained. The
+0.50375 pJ energy ceiling, loads, matching and electrical intent, physical
+limits, ±1.5 mV systematic-threshold guard and 150 µV half-width guard remain
+unchanged.
+
+The November 18 normal schematic and extracted specifications pass at 3 ns with
+the 160 nm tail. The extracted results over their declared PVT grids are:
+
+| Layout | Worst decision | Supply-plus-clock energy | Threshold half-width |
+| -- | -: | -: | -: |
+| Three levels | 530.650 ps | 0.494186 pJ | 65.625 µV |
+| Four tracks | 601.691 ps | 0.495615 pJ | 103.125 µV |
+| Limits | 750 ps | 0.50375 pJ | 150 µV |
+
+The initial 3 ns normal run with the 150 nm tail passed its specifications, but
+M0 exceeded its existing minimum-length hot-carrier listing (1.37873 against
+1.36). The 160 nm candidate removes that screen's applicability, not a
+quantified aging risk; only M0's obsolete listing is removed. The cells remain
+170.100 and 175.260 µm². All 198 tests across both comparator packages and the
+DAC-comparator parent pass, including physical checks and the default's mismatch
+and gradients. Its extracted offset 3σ confidence bound is 17.367 mV against 30
+mV. The four-track variant's obsolete 2 ns threshold listing is removed; its
+omitted Monte Carlo and gradients still mark it unfinished.
+
+Both 2.5 ns screens completed, but failed the unchanged half-width guard: 168.75
+µV on three levels and 275 µV on four tracks. Increasing internal reset widths
+to 1.5 or 2 µm at 2 ns was also discarded: the extracted half-widths were
+440.625 and 509.375 µV, with timing and energy failures. These are exploratory
+results, not adopted geometries.
+
+The block-local `strongarm_history_test` in `BUILD.bazel` reads each layout's
+production extraction, passing LVS and built parameters and requirements. At
+SKY130 fs, 27 °C, nominal supply and common mode 0.8 of the supply, it applies
+`[+10, x, x, -10, x, x]` mV for each of `x = -0.25` and `+0.25` mV. Each small
+input must decide its own sign after either history, on both layouts, with
+trapezoidal integration at 800 and 1600 steps per period and Gear at 1600. The
+old 2 ns default at trapezoidal 800 failed both signs as a negative control,
+retaining `[+, +, +, -, -, -]`. All six shards pass at 3 ns with the adopted 160
+nm tail. Requests and completed waveforms are retained separately for ordinary
+and internal-node captures. At the reset sample, 2% of a period before
+evaluation, the two histories' root-differential separation falls from about 575
+to 9.71 µV on three levels and from 663 to 7.20 µV on four tracks, using refined
+trapezoidal integration. The largest remaining absolute differential in these
+probes is about 22 µV. Clock edges also scale with the period, so this is a
+slower-clock remedy, not an isolated reset-duration experiment. Internal-root
+traces (`M1.d`, `M10.d`) diagnose residual reset charge; they introduce no
+threshold limit, zero-input polarity requirement or sub-mV timing claim. This
+case supplements the full spec; it does not establish universal history
+independence.
+
+Extracted SKY130 results use native SKY130 diffusion stress and Ledare's
+estimated uncovered diffusion resistance. Parasitic capacitance and resistance
+are not independently physically calibrated by these simulations. A numerical or
+focused PVT pass does not remove those model limits.
+
+### Historical supply and offset probes
+
+The spec holds the supply at its nominal value. The following supply probe was
+at the former 2 ns period and earlier layout/model revision. At 0.9 of the
+supply (1.62 V on sky130A), the drawn layout decided too slowly at 6 of the 20
+conditions, in up to 854 ps (sf, -40 °C, a common mode of 0.5), and its
+schematic at one (544 ps); at 1.1 of it, 1.98 V, above the 1.95 V up to which
+SKY130's models are valid (proposals/done/signoff.md, decision 3), the worst
+decision takes 327 ps. On gf180mcuD the worst is 765 ps at 0.9 of the supply and
+677 ps at 1.1, within the limit, so the preamplifier, which has gf180mcuD's
+sizes only and whose spec varies the supply by 10 %, can rely on the
+comparator's speed there. On sky130A the block met its then-500 ps limit only
+near its nominal supply: that probe required keeping the supply there or
+clocking the comparator more slowly (854 ps is half the evaluation phase of a
+3.4 ns clock). At that period, varying the supply in the spec, as the inverter's
+and the preamplifier's do, would have made sky130A fail before layout, which a
+known post-layout failure cannot record. The 3 ns screen above keeps the spec's
+nominal-supply coverage; it does not qualify a wider supply range.
 
 The offset grows with the common mode (3-sigma before layout, over the spec's 30
 samples and 20 more):
@@ -408,17 +478,18 @@ measurement's quality allowed, which the user raised to 150 µV
 M10's width on sky130A, widened it to 150 µV and decided no sooner (428 and 450
 ps).
 
-Since each extracted finger's mobility on sky130A takes its diffusion's stress
-(tools/ngspice/README.md, "Patches"), the bracket after layout there is 137.5 µV
-half-wide at worst on three levels, from 87.5 µV, and 219 µV on the four tracks,
-from 134 µV, past the guard's 150 µV, which the variant lists after layout on
-sky130A (`BUILD.bazel`); the decisions take 3.3 and 5.0 % longer. With a dummy
-at each row's end, or two, measured through the variant's sweep by lengthening
-the end fingers' diffusion as they would, the four tracks' bracket was 103 and
-84 µV half-wide, but drawn, the pictures leave the dummies' gates of three rows
-unjoined, the PMOS row's on `vdd` and the latch's and the input pair's on `vss`,
-and the rows, 1.01 µm wider, would stand the cell at about 191 of its 193.8 µm²
-before anything joins them.
+At the former 2 ns period, once each extracted finger's mobility on sky130A took
+its diffusion's stress (tools/ngspice/README.md, "Patches"), the bracket after
+layout was 137.5 µV half-wide at worst on three levels, from 87.5 µV, and 219 µV
+on the four tracks, from 134 µV, past the guard's 150 µV, which the variant then
+listed after layout on sky130A; the decisions took 3.3 and 5.0 % longer. That
+listing is now removed after normal qualification at the 3 ns requirements (see
+above). With a dummy at each row's end, or two, measured through the variant's
+sweep by lengthening the end fingers' diffusion as they would, the four tracks'
+bracket was 103 and 84 µV half-wide, but drawn, the pictures leave the dummies'
+gates of three rows unjoined, the PMOS row's on `vdd` and the latch's and the
+input pair's on `vss`, and the rows, 1.01 µm wider, would stand the cell at
+about 191 of its 193.8 µm² before anything joins them.
 
 The bench integrates its transients by the trapezoidal rule, as before. With the
 dummies, `clk` and `clkb` switch at once, ideally, on both sides of a node, and
@@ -842,6 +913,11 @@ test selected both styles, so adoption didn't replace its four-track reference
 cases.
 
 ### Systematic offset and numerical refinement
+
+The threshold-refinement experiments below are historical. The production
+pictures now have a separate opposite-history regression described in
+[SKY130 timing and reset qualification](#sky130-timing-and-reset-qualification);
+its selected case does not replace the threshold scan or qualify all histories.
 
 The bench's `decision_threshold` retains the experiment's measurement as a
 resolved negative/positive bracket. `test_systematic_offset` checks it without
@@ -1978,6 +2054,47 @@ The area and gradients before layout are the picture's too.
 ```sh
 bazel run //ic/blocks/strongarm:strongarm_qualification_table
 ```
+
+### Magic 8.3.703 qualification
+
+With Magic 8.3.703 and the companion PDK capacitance coefficients, the former 4
+µm GF180MCU tail exceeds the unchanged 1.8875 pJ energy budget in both
+crossings. The tail is now 2 µm, still in two fingers. The input pair, reset
+devices, dummy ratios, routing and requirements stay fixed. The smaller tail
+reduces clock loading and evaluation current, trading some speed for energy.
+Measured on November 18, 2026, through the normal block checks:
+
+| GF180MCU, extracted | Three levels | Four tracks | Limit |
+| -- | -: | -: | -: |
+| Energy with the former 4 µm tail (pJ) | 1.90832 | 1.96977 | 1.8875 |
+| Energy with the 2 µm tail (pJ) | 1.76642 | 1.82352 | 1.8875 |
+| Decision time with the former tail (ps) | 908.5 | 980.6 | 1500 |
+| Decision time with the 2 µm tail (ps) | 970.2 | 1045.0 | 1500 |
+| Area with the 2 µm tail (µm²) | 292.23 | 301.36 | 321.25 |
+| Threshold bracket half-width (µV) | 3.125 | 12.5 | 150 |
+| Offset 3σ, one-sided 95% bound (mV) | 19.75 | Unsimulated | 30 |
+
+These results include Ledare's rough diffusion-stress estimate using SKY130
+coefficients and its estimate of uncovered diffusion resistance (up to 510 mΩ
+per terminal here). GF180MCU's model cards disable their native layout-stress
+coefficients; these estimates are not independently calibrated GF180MCU data.
+
+All 34 GF180MCU checks pass, including both schematic and extracted specs, DRC,
+LVS, symmetry, matching, electromigration and the existing voltage and guideline
+listings. The default's mismatch and gradient checks pass; the four-track
+variant retains its declared unsimulated mismatch and gradients. The integration
+run also passes all **193 tests** covering the GF180MCU checks, shared StrongARM
+tests, DAC-comparator parent and framework tests. All six affected drawing
+goldens are refreshed; their existing failure lists are unchanged.
+
+The 2.5 µm tail's four-track screen took 1.86869 pJ and 1017.1 ps, leaving less
+energy margin. Initial three-level screens at 3.5 and 3 µm took 1.87686 and
+1.85191 pJ. The selected 2 µm tail retains 35% and 30% timing margin in the two
+layouts and 6.4% and 3.4% energy margin. No GF180MCU listing or requirement was
+relaxed in that sizing change. The separate SKY130 timing relaxation above
+changes no geometry. The
+[upgrade report](../../../tools/magic/upgrade-8.3.703.md) keeps the fixed-layout
+comparisons separate from these sizing changes.
 
 The comparisons below record the earlier `auto` layout and the experiments that
 led to it.

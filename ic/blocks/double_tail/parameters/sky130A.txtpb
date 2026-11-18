@@ -68,14 +68,13 @@ latch_n {
   w { um: 1 }
   l { um: 0.15 }
 }
-# A larger latch, for the 500 ps limit: a sweep after layout, with the
-# switches in one finger, took 597 ps with a 4 um PMOS latch and 16 um
-# tail and 515 ps with 6/24 um. This 7/28 um choice took 495 ps, with
-# 1.216 pJ worst-case supply/clock energy below the unchanged 1.2625 pJ
-# limit; 8/32 um 479 ps, but 1.267 pJ. With the two-finger switches, 6/24 um
-# takes 492 ps and 7/28 um 473 ps. The 3.5 um fingers of the PMOS latch and
-# its tail share diffusion. Full qualification is recorded in
-# qualification/README.md.
+# A larger latch, chosen for the former 500 ps limit: a sweep after layout, with
+# the switches in one finger, took 597 ps with a 4 um PMOS latch and 16 um tail
+# and 515 ps with 6/24 um. This 7/28 um choice took 495 ps, with 1.216 pJ
+# worst-case supply/clock energy below the unchanged 1.2625 pJ limit; 8/32 um
+# 479 ps, but 1.267 pJ. With the two-finger switches, 6/24 um takes 492 ps and
+# 7/28 um 473 ps. The 3.5 um fingers of the PMOS latch and its tail share
+# diffusion. Full qualification is recorded in qualification/README.md.
 #
 # The block's layout, drawn from its pictures, draws the PMOS latch's or
 # its tail's width changed alone, or either with twice its fingers, with
@@ -92,9 +91,14 @@ latch_p {
   l { um: 0.15 }
   fingers: 2
 }
+# At the 3 ns clock, lengthen M11 from 0.15 to 0.16 um after its
+# minimum-length hot-carrier finding exceeded the existing listing.
+# MD11 inherits this length, preserving its half-width dummy ratio.
+# This leaves that screen's applicability, not a quantified aging margin;
+# see README.md, "SKY130 qualification at 3 ns".
 tail2 {
   w { um: 28 }
-  l { um: 0.15 }
+  l { um: 0.16 }
   fingers: 8
 }
 
@@ -159,12 +163,17 @@ single_cuts {
 # cuts at li's own enclosure, as main drew them. Drawn by the figure, its
 # matched gates, 0.15 um long, stand regions 0.43 um long where they stand
 # 0.28 um, the cell 193.29 um^2 rather than 171.70 um^2, and after layout
-# its slowest decision falls short (README.md, "Matched cuts").
+# its slowest decision fell short of the former limits (README.md,
+# "Matched cuts"). The new 750 ps / 1.60 pJ limits admit those historical
+# measurements; applicability with the current extraction and sizes has
+# not been requalified. Retain this exception pending that reassessment.
 no_matched_enclosures {
   why: "with li 0.12 um around its matched mcons (TCONOVLP), the regions "
        "between its matched gates, 0.15 um long, are 0.43 um long rather "
-       "than 0.28 um, whose diffusion slows it: after layout its worst "
-       "decision took 521 ps against the 500 ps that its use allows, at "
-       "three of 60 conditions, and 1.366 pJ against 1.33 pJ, at one (the "
-       "authored construction 522 ps and 1.372 pJ)"
+       "than 0.28 um. Historically, its worst decision took 521 ps "
+       "against 500 ps at three of 60 conditions, and 1.366 pJ against "
+       "1.33 pJ at one (authored: 522 ps and 1.372 pJ). Those figures "
+       "fit the revised 750 ps / 1.60 pJ limits; the compliant layout "
+       "has not been requalified with current extraction and sizes, "
+       "so this exception remains pending reassessment"
 }

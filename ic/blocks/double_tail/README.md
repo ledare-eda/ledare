@@ -44,7 +44,10 @@ as they turn off (see [Dummy switches](#dummy-switches)).
 Each PDK has its own sizes, and the parameter files say why each is what it is,
 with what the sweeps measured: on both, the switches' width sets the offset and
 costs speed, and on sky130A, at 0.9 of its supply, the slow corners leave little
-room for either stage.
+room for either stage. Unless explicitly labeled otherwise, numerical SKY130
+observations here are historical 2 ns measurements at their stated layout/model
+revisions. The current requirements and qualification are described below; those
+older measurements do not qualify the 3 ns use.
 
 `clkb` is a port, and the bench drives both phases with the same edges unless it
 is told to make `clkb` late. A port keeps the block simple, and leaves the
@@ -54,7 +57,7 @@ tail turns on; the latch then starts from nearly equal outputs, which the faster
 of `fn` and `fp` has pulled down more through its switch's gate-drain
 capacitance, the wrong way, and decides slowly or wrongly. The spec requires
 right decisions with `clkb` half a clock edge late (a hundredth of the clock
-period: 20 ps on sky130A, 50 ps on gf180mcuD) at every condition of the decision
+period: 30 ps on sky130A, 50 ps on gf180mcuD) at every condition of the decision
 test. The margin is smallest at -40 °C and a common mode of 0.8 of the supply,
 where `fn` and `fp` fall fastest against the latch, and there at fs, where the
 latch's PMOS are slow, and 1.1 of the supply (see [Late clkb](#late-clkb)); a
@@ -72,8 +75,8 @@ The comparator is the StrongARM's alternative in the same SAR ADC, so the spec
 takes the StrongARM's clock period, input and limits, and adds what the double
 tail is for:
 
-- With a 2 ns clock period on sky130A and 5 ns on gf180mcuD, inputs of +5 mV and
-  -5 mV are decided correctly, each sign after each sign, within 500 ps on
+- With a 3 ns clock period on sky130A and 5 ns on gf180mcuD, inputs of +5 mV and
+  -5 mV are decided correctly, each sign after each sign, within 750 ps on
   sky130A and 1.5 ns on gf180mcuD of the clock's rising edge (the outputs differ
   by half the supply), with 5 fF on each output, as for the StrongARM.
 - The conditions are the StrongARM's, every corner at -40 and 125 °C and common
@@ -136,15 +139,16 @@ tail is for:
   0.8 of the supply, measured to about 0.2 mV (the step of the sources'
   difference). The schematic is symmetric, and reads zero to within a step; an
   offset of more than a step after layout would be the layout's asymmetry.
-- A decision takes at most 3.69 pJ on gf180mcuD and 1.33 pJ on sky130A from the
+- A decision takes at most 3.69 pJ on gf180mcuD and 1.60 pJ on sky130A from the
   supply and the clocks' drivers (the charge that the clocks' sources drive into
   `clk` and `clkb`). The limits were a quarter more than the most that a
   decision took when they were set, after layout at the decision test's worst
   condition (2.95 pJ at ff, 125 °C and 1.1 of the supply on gf180mcuD; 1.01 pJ
   at sf, 125 °C and 1.1 of the supply on sky130A, 1.98 V, above the 1.95 V up to
   which SKY130's models are valid), so 1.2625 pJ on sky130A, which the dummy
-  switches exceed: the user raised it to 1.33 pJ (see
-  [Dummy switches](#dummy-switches)). As for the StrongARM, the converter has a
+  switches exceeded: the user raised it first to 1.33 pJ (see
+  [Dummy switches](#dummy-switches)), then to 1.60 pJ with the authorized 3 ns
+  relaxation on November 18, 2026. As for the StrongARM, the converter has a
   clock but no power budget. A larger latch, which decides sooner (see the
   parameter files), pays for its charge. And a decision takes more than the C V²
   of the output's 5 fF load, which it pulls up from ground: a floor that checks
@@ -169,6 +173,39 @@ How the tests measure stays in the spec: the conditions, the outputs' and `fn`
 and `fp`'s reset within 5 % of the supply, the common mode of 0.6 of the supply
 at which the offset is measured, the 176 samples, the coupling's weights, and
 the gradients' tenth of the offset budget.
+
+## SKY130 qualification at 3 ns
+
+The user authorized relaxing performance requirements on November 18, 2026,
+including fixing internal reset at a performance cost. The shared 3 ns clock
+provides 1.5 ns each for reset and evaluation; a 750 ps decision leaves 750 ps
+for SAR logic. Ten cycles take 30 ns of the 50 ns conversion phase, so the 10
+MS/s target is not inherently changed, but complete ADC timing remains
+unqualified. Clock rise and fall times scale to 60 ps (2 % of the period), and
+the late-`clkb` allowance to 30 ps (1 %).
+
+The 1.60 pJ energy ceiling replaces 1.33 pJ. M11's channel length changes from
+150 to 160 nm, and MD11 inherits it with its half-width ratio intact. Other
+sizes, routing constructions, input and output loads, intent, offset and
+kickback guards, and physical limits stay unchanged. The initial 3 ns normal run
+passed its specifications but exceeded M11's minimum-length hot-carrier listing
+(1.53538 against 1.52). The longer channel leaves that screen's applicability;
+removing its obsolete listing does not establish a quantified aging margin.
+
+The normal extracted specifications with 160 nm tails pass at 587.574 ps /
+1.422831 pJ for the picture and 593.702 ps / 1.436990 pJ for the authored
+construction. Their cells measure 11.32 × 16.295 µm (184.459 µm²) and 10.67 ×
+16.37 µm (174.668 µm²). All 198 tests across both comparator packages and the
+DAC-comparator parent pass, including both layouts' normal schematic/extracted
+specifications and physical checks, with the existing accepted shortfalls. The
+default's mismatch and gradients pass; its extracted offset 3σ confidence bound
+is 25.066 mV against 30 mV. The obsolete 2 ns post-layout decision-time listings
+are removed. The authored variant still omits Monte Carlo and gradients and
+remains unfinished for that reason.
+
+Extracted SKY130 results include native diffusion stress and Ledare's estimated
+uncovered diffusion resistance; the parasitic model is not independently
+physically calibrated by these simulations.
 
 ## Late clkb
 
@@ -432,7 +469,8 @@ the nearest its tolerance the outputs' capacitances to `tail2` on gf180mcuD,
 0.49 of it, and to `vss` on sky130A, 0.60, and the matching test with the
 shortfalls that [Matching](#matching) lists.
 
-Before and after layout, the worst over each test's conditions:
+Historical results before and after layout, the worst over each test's
+conditions, with SKY130 at 2 ns, a 500 ps decision limit and 1.33 pJ budget:
 
 |  | gf180mcuD | post-layout | sky130A | post-layout | Limit |
 | -- | -- | -- | -- | -- | -- |
@@ -453,32 +491,42 @@ Before and after layout, the worst over each test's conditions:
 | Width | 14.53 µm |  | 10.40 µm |  | 57.58 µm, 37.575 µm |
 | Area | 249.2 µm² |  | 171.7 µm² |  | 339 µm², 279 µm² |
 
-(The reset levels are at 0.9 of the supply, the worst.) After layout on sky130A
-a decision takes 542.8 ps at ss, -40 °C and 0.9 of the supply, 42.8 ps (8.6 %)
-over its 500 ps limit, and 546.3 ps in the authored construction: each extracted
-finger has its diffusion's stress, which SKY130's models read
-(proposals/done/diffusion_stress.md), its mobility's term too since ngspice's
-patch (tools/ngspice/README.md, "Patches"; 522.7 and 526.0 ps before it), and
-the block lists its decision time as a shortfall after layout on sky130A, so
-that it is unfinished: neither the rows' dummies, drawn, nor a wider latch or
-latch tail met both the decision time and the energy budget
-(decisions/blocks.md, "On sky130A the double tail lists its decision time after
-layout ..."). The tightest margins within their limits are then sky130A's
-energy, 21 fJ (1.6 %) inside its 1.33 pJ, at sf, 125 °C and 1.95 V, 12 fJ (0.9
-%) in the authored construction, and its precharge, 4.6 % inside, at ss, -40 °C
-and 0.9 of the supply. Layout adds 49 % to sky130A's worst decision, the wiring
-and the stress, and 27 % to gf180mcuD's, the wiring and Ledare's estimate of the
-stress: the extraction puts 4.8 fF on each output's nodes on gf180mcuD and 5.0
-fF on sky130A, against its 5 fF load, and 3.7 and 4.3 fF on `fn`'s and `fp`'s.
-Without the dummy switches, with the gaps that the layout stated before they
-were `auto`, before step 8c's metal around the matched contacts, in a cell 5.40
-and 3.82 µm taller, it decided in 586.7 and 473.0 ps, and the 3-sigma offsets of
-30 of ngspice's samples, drawn in the netlist's order, were 19.0 and 26.3 mV.
-The offsets before and after layout are of the same samples, each device's
-values dealt by its identity (ic/ledare/sim/mismatch.py), so layout adds what
-its wiring and the stress do, 8 % on gf180mcuD and 2 % on sky130A. The
-[qualification](qualification/README.md) gives the authored construction's
-results beside these.
+(The reset levels are at 0.9 of the supply, the worst.) In that run, after
+layout on sky130A a decision took 542.8 ps at ss, -40 °C and 0.9 of the supply,
+42.8 ps (8.6 %) over its 500 ps limit, and 546.3 ps in the authored
+construction: each extracted finger has its diffusion's stress, which SKY130's
+models read (proposals/done/diffusion_stress.md), its mobility's term too since
+ngspice's patch (tools/ngspice/README.md, "Patches"; 522.7 and 526.0 ps before
+it), and the block then listed its decision time as a shortfall after layout on
+sky130A: neither the rows' dummies, drawn, nor a wider latch or latch tail met
+both the former decision time and energy budget. That listing is removed after
+normal qualification at 3 ns (see above). The tightest margins within the former
+limits were sky130A's energy, 21 fJ (1.6 %) inside its 1.33 pJ, at sf, 125 °C
+and 1.95 V, 12 fJ (0.9 %) in the authored construction, and its precharge, 4.6 %
+inside, at ss, -40 °C and 0.9 of the supply. Layout adds 49 % to sky130A's worst
+decision, the wiring and the stress, and 27 % to gf180mcuD's, the wiring and
+Ledare's estimate of the stress: the extraction puts 4.8 fF on each output's
+nodes on gf180mcuD and 5.0 fF on sky130A, against its 5 fF load, and 3.7 and 4.3
+fF on `fn`'s and `fp`'s. Without the dummy switches, with the gaps that the
+layout stated before they were `auto`, before step 8c's metal around the matched
+contacts, in a cell 5.40 and 3.82 µm taller, it decided in 586.7 and 473.0 ps,
+and the 3-sigma offsets of 30 of ngspice's samples, drawn in the netlist's
+order, were 19.0 and 26.3 mV. The offsets before and after layout are of the
+same samples, each device's values dealt by its identity
+(ic/ledare/sim/mismatch.py), so layout adds what its wiring and the stress do, 8
+% on gf180mcuD and 2 % on sky130A. The [qualification](qualification/README.md)
+gives the authored construction's results beside these.
+
+Before the mobility-stress patch, a historical 2 ns sweep tried row-end dummies
+to address the 522.7 ps decision. Drawn and connected, they took 533 ps and 0.8
+% more than the then-1.33 pJ budget, in 200.4 rather than 171.7 µm²: the
+dummies' junctions and gates loaded `fn` and `fp`. With dummies, PMOS latch
+widths of 7, 7.5 and 8 µm and latch-tail widths of 28 and 30 µm met 500 ps only
+at 8 µm, with 1.0 % and 1.6 % timing margin, but exceeded energy by 3.3 to 6.1
+%. Without dummies, a wider latch or tail met timing but exceeded energy; the
+7.5 µm latch had 1.8 % timing margin and a 0.5 % energy shortfall. These
+alternatives were not adopted. A probe that only lengthened end fingers'
+diffusion omitted the dummies' loading and could not qualify them.
 
 ### The picture's crossing
 
@@ -902,9 +950,13 @@ sign-off table's matched cuts' line reads Not OK, accepting them. Drawn by the
 figure, the regions between its matched gates, 0.15 µm long, were 0.43 µm long
 rather than 0.28 µm, the cell 11.95 × 16.175 µm (193.3 µm², 12.6 % more; the
 authored construction's 182.5 µm², 2.5 % more), and after layout its worst
-decision took 521 ps against the 500 ps that its use allows, at three of its 60
-conditions, and 1.366 pJ against 1.33 pJ, at one (the authored construction's
-522 ps and 1.372 pJ). On gf180mcuD it draws CO.6iii, as before.
+decision took 521 ps against the 500 ps that its use then allowed, at three of
+its 60 conditions, and 1.366 pJ against 1.33 pJ, at one (the authored
+construction's 522 ps and 1.372 pJ). These historical figures fit the revised
+750 ps and 1.60 pJ budgets. The compliant layout has not been requalified with
+the current extraction and sizes, so the exception remains pending reassessment;
+the old performance failure is not evidence that it is still necessary. On
+gf180mcuD it draws CO.6iii, as before.
 
 ### Gradients
 

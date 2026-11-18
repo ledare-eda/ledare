@@ -16,14 +16,19 @@ def _ciel_pdk_impl(rctx):
     for patch in rctx.attr.patches:
         rctx.patch(patch, strip = 1)
 
-    # A copy of each variant's Magic tech file, and a magicrc that loads it,
+    # A copy of each variant's Magic tech files, and a magicrc that loads them,
     # for the parasitic extraction alone, which `extraction_patches` patch;
     # DRC and LVS read the pinned file.
     if rctx.attr.extraction_patches:
         for variant in rctx.attr.variants:
             magic = "%s/libs.tech/magic" % variant
             copy = "%s/libs.tech/magic_extraction" % variant
-            rctx.file("%s/%s.tech" % (copy, variant), rctx.read("%s/%s.tech" % (magic, variant)))
+
+            # The root tech file includes sibling sections. Copy all of them
+            # so extraction-only patches also reach what those includes load.
+            for source in rctx.path(magic).readdir():
+                if source.basename.endswith(".tech"):
+                    rctx.file("%s/%s" % (copy, source.basename), rctx.read(source))
             rc = rctx.read("%s/%s.magicrc" % (magic, variant))
             loads = "tech load $PDK_ROOT/%s/%s.tech" % (magic, variant)
             if loads not in rc:
@@ -77,8 +82,8 @@ filegroup(
     visibility = ["//visibility:public"],
 )
 
-# The copy of the Magic tech file that the parasitic extraction reads, with
-# its magicrc, where the PDK has extraction patches.
+# The copy of the Magic technology and its included sections that parasitic
+# extraction reads, with its magicrc, where the PDK has extraction patches.
 filegroup(
     name = "{variant}_magic_extraction",
     srcs = ["PDK_ROOT"] + glob(["{variant}/libs.tech/magic_extraction/**"], allow_empty = True),
@@ -166,7 +171,7 @@ ciel_pdk = repository_rule(
     attrs = {
         "archives": attr.string_dict(mandatory = True, doc = "Archive name (without .tar.zst) to sha256."),
         "commit": attr.string(mandatory = True, doc = "open_pdks commit of the ciel build."),
-        "extraction_patches": attr.label_list(doc = "Patches to the copy of each variant's Magic tech file that the parasitic extraction reads, <variant>/libs.tech/magic_extraction/<variant>.tech, relative to the PDK's root, with one leading path component stripped."),
+        "extraction_patches": attr.label_list(doc = "Patches to the copy of each variant's Magic tech files that the parasitic extraction reads, <variant>/libs.tech/magic_extraction/*.tech, relative to the PDK's root, with one leading path component stripped."),
         "family": attr.string(mandatory = True, doc = "PDK family, e.g. sky130."),
         "gf180mcu_fd_pr_commit": attr.string(doc = "Full commit SHA of the primitive sources to install over the Ciel build, before patches."),
         "gf180mcu_fd_pr_repository": attr.string(default = "fossi-foundation/globalfoundries-pdk-libs-gf180mcu_fd_pr", doc = "GitHub primitive repository; may name a fork while testing upstream fixes."),

@@ -1904,21 +1904,25 @@ the build migration with the source upgrade (obscures the cause of any LVS
 behavior change); a wall-clock build date (different output bytes for the same
 inputs).
 
-**Magic built from source, without Tk.** Magic's releases fix things that change
-Ledare's results: 8.3.679 corrected sidewall coupling, which open_pdks' tech
-files had double with older Magic, while packaged builds lagged behind. Building
-it also lets Ledare patch it. Ledare only runs Magic in batch mode (`-dnull`),
-so it is built as `configure --without-tk --without-x` builds it: Tcl only, no
-X11 libraries, and `magicdnull` as the interpreter. Tcl is built from source too
-(`//tools/tcl`): the Bazel Central Registry has none, and Magic needs its
-headers and stub library. As for ngspice, configure's checks run against Bazel's
-toolchain (`rules_cc_autoconf`). Moving to 8.3.685 left DRC results, LVS
-netlists and resistor networks unchanged for every block on both PDKs, and took
-20 to 47 % off coupling capacitances: the inverter's post-layout delay fell by 4
-to 5 %, and the StrongARM's decision time on GF180MCU from 1.04 to 0.93 ns.
-*Rejected:* waiting for packaged releases (a dependency on someone else for
-every release, and no way to patch); linking against a binary Tcl runtime
-without headers or stubs; building Tk and X11 (a GUI Ledare doesn't use).
+**Magic built from source, without Tk.** Magic's releases change extraction
+results, and building it lets Ledare pin and patch the engine. Ledare only runs
+Magic in batch mode (`-dnull`), so it is built as
+`configure --without-tk --without-x` builds it: Tcl only, no X11 libraries, and
+`magicdnull` as the interpreter. Tcl is built from source too (`//tools/tcl`):
+the Bazel Central Registry has none, and Magic needs its headers and stub
+library. As for ngspice, configure's checks run against Bazel's toolchain
+(`rules_cc_autoconf`). Moving to 8.3.685 left DRC results, LVS netlists and
+resistor networks unchanged for every block on both PDKs, and took 20 to 47 %
+off coupling capacitances: the inverter's post-layout delay fell by 4 to 5 %,
+and the StrongARM's decision time on GF180MCU from 1.04 to 0.93 ns. Upstream
+later retracted its sidewall normalization analysis: 8.3.703 removes an extra
+halving for micron-unit tech files. Those measured improvements do not establish
+physical calibration; the
+[8.3.703 qualification](../../../../tools/magic/upgrade-8.3.703.md) separates
+engine/tech-file characterization from electrical qualification. *Rejected:*
+waiting for packaged releases (a dependency on someone else for every release,
+and no way to patch); linking against a binary Tcl runtime without headers or
+stubs; building Tk and X11 (a GUI Ledare doesn't use).
 
 **KLayout built from source by Bazel, without Qt, in opt mode.** For PDK DRC
 decks written for KLayout (GF180MCU's signoff deck). The decks are Ruby, so the

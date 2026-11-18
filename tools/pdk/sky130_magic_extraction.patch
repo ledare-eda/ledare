@@ -15,6 +15,17 @@ extract_sideoverlap_distance.patch add, and the head's contacts part of
 it by tools/magic/extresist_resistor_heads.patch. DRC and LVS read the
 pinned file.
 
+diff --git a/sky130A/libs.tech/magic_extraction/sky130A-cifin.tech b/sky130A/libs.tech/magic_extraction/sky130A-cifin.tech
+--- a/sky130A/libs.tech/magic_extraction/sky130A-cifin.tech
++++ b/sky130A/libs.tech/magic_extraction/sky130A-cifin.tech
+@@ -742 +742,6 @@
+- layer xpc xpolyterm
++ # rcx res.6 to res.8: the head's poly is xpolyhead, which has no
++ # capacitance, and xpc, its contact to li, is over the cut alone.
++ layer xpolyhead xpolyterm
++
++ layer xpc CONT
++ and xpolyterm
 diff --git a/sky130A/libs.tech/magic_extraction/sky130A.tech b/sky130A/libs.tech/magic_extraction/sky130A.tech
 --- a/sky130A/libs.tech/magic_extraction/sky130A.tech
 +++ b/sky130A/libs.tech/magic_extraction/sky130A.tech
@@ -44,21 +55,10 @@ diff --git a/sky130A/libs.tech/magic_extraction/sky130A.tech b/sky130A/libs.tech
    # RDL connects to m5 through glass cut
    *mrdl			*mrdl
    glass			metrdl
-@@ -3078,7 +3081,12 @@
-  grow 80
-  and POLY
- 
-- layer xpc xpolyterm
-+ # rcx res.6 to res.8: the head's poly is xpolyhead, which has no
-+ # capacitance, and xpc, its contact to li, is over the cut alone.
-+ layer xpolyhead xpolyterm
-+
-+ layer xpc CONT
-+ and xpolyterm
- 
-  templayer polyarea POLY,POLYTXT,POLYPIN
-  and-not POLYRES
-@@ -5098,10 +5106,14 @@
+diff --git a/sky130A/libs.tech/magic_extraction/sky130A-extract.tech b/sky130A/libs.tech/magic_extraction/sky130A-extract.tech
+--- a/sky130A/libs.tech/magic_extraction/sky130A-extract.tech
++++ b/sky130A/libs.tech/magic_extraction/sky130A-extract.tech
+@@ -97,10 +97,14 @@
   resist (dnwell)/dwell          2200000
   resist (nwell)/well             950000
   resist (rpw)/well              3050000 0.5
@@ -77,7 +77,7 @@ diff --git a/sky130A/libs.tech/magic_extraction/sky130A.tech b/sky130A/libs.tech
  
   resist ndiffres/active 	120000 0.5
   resist pdiffres/active 	197000 0.5
-@@ -5113,6 +5125,8 @@
+@@ -112,6 +116,8 @@
  
   resist (allpolynonres)/active   48200
   resist rmp/active   		 48200
@@ -86,7 +86,7 @@ diff --git a/sky130A/libs.tech/magic_extraction/sky130A.tech b/sky130A/libs.tech
  
   resist (allli)/locali		 12800
   resist (allm1)/metal1		   125
-@@ -5122,13 +5136,25 @@
+@@ -121,13 +127,25 @@
   resist (allm5)/metal5  	    29
   resist mrdl/metali		     5
  
@@ -115,20 +115,20 @@ diff --git a/sky130A/libs.tech/magic_extraction/sky130A.tech b/sky130A/libs.tech
   contact mcon			  9300
   contact m2c			  4500
   contact m3c			  3410
-@@ -5312,7 +5338,11 @@
+@@ -311,7 +329,11 @@
  
  #locali->poly
-  defaultoverlap     allli locali allpolynonres active 94.16
-- defaultsideoverlap allli locali allpolynonres active 51.85
+  defaultoverlap     allli locali allpolynonres active 92.869
+- defaultsideoverlap allli locali allpolynonres active 45.141
 + # rcx mos.2: li within 0.055 um of a gate has no fringe to it, which
 + # the models have; li's fringe to a gate beyond it, and to other
 + # poly, stays.
-+ defaultsideoverlap allli locali *poly,xpc active 51.85
-+ defaultsideoverlap allli locali allfets active 51.85 0.055
-  defaultsideoverlap *poly active allli locali 25.14
++ defaultsideoverlap allli locali *poly,xpc active 45.141
++ defaultsideoverlap allli locali allfets active 45.141 0.055
+  defaultsideoverlap *poly active allli locali 24.427
  
  #metal1
-@@ -6029,29 +6059,29 @@
+@@ -1028,29 +1050,29 @@
  	photo pwell,space/w error a=area
  
   device rsubcircuit sky130_fd_pr__res_high_po	    xhrpoly \
@@ -170,7 +170,7 @@ diff --git a/sky130A/libs.tech/magic_extraction/sky130A.tech b/sky130A/libs.tech
  
   device rsubcircuit sky130_fd_pr__res_generic_nd     ndiffres \
  	*ndiff pwell,space/w  error l=l w=w
-@@ -6127,8 +6157,8 @@
+@@ -1126,8 +1148,8 @@
   device resistor sky130_fd_pr__res_generic_m4 rm4 *m4
   device resistor sky130_fd_pr__res_generic_m5 rm5 *m5
  

@@ -857,6 +857,9 @@ extract do resistance
 # ohms has 15.
 extresist threshold 0
 extresist mindelay 0
+# Keep every alternate path. Magic 8.3.703 defaults to approximate pruning
+# at 1%; the upgrade uses its exact star-mesh reduction alone.
+extresist prune 0
 # Magic drops resistors below `minres` (default 1 ohm) where it can, and in
 # doing so can merge a port's node into another, which then has the other's
 # name, leaving the port unconnected. 1 milliohm keeps them.

@@ -5,12 +5,19 @@ package(default_visibility = ["//visibility:public"])
 exports_files([
     "magic.sh.tpl",
     "magic_config.h.in",
+    "resis_determinism_test.c",
 ])
 
 # Magic in batch mode, `magic -dnull`; see README.md.
 alias(
     name = "magic",
     actual = "@magic",
+)
+
+# The external-overlay test links Magic's production objects directly.
+test_suite(
+    name = "resis_determinism_test",
+    tests = ["@magic//:resis_determinism_test"],
 )
 
 # Magic's DRC finds a too narrow wire in a SKY130 layout, and none in a clean

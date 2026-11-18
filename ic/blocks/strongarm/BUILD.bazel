@@ -501,7 +501,6 @@ _HOT_CARRIERS = {
         "M9: V_DS": 2.02,
     },
     "sky130A": {
-        "M0: V_DS": 1.36,
         "M10: V_DS": 2.04,
         "M3: V_DS": 1.42,
         "M4: V_DS": 1.42,
@@ -681,17 +680,6 @@ _ORIGINAL_GUIDELINES_STRONGARM_FOUR_TRACKS = {
     "sky130A": {"matching": _GUIDELINE_MATCHING["sky130A"]},
 }
 
-# After layout on sky130A the four tracks' threshold's resolved bracket is
-# wider than its precision guard, since each extracted finger's mobility
-# takes its diffusion's stress (tools/ngspice/README.md, "Patches"): what
-# was measured to answer it, through the variant's sweep, is in the reason.
-_HALF_WIDTH = "after layout on sky130A the threshold's resolved bracket is 219 uV half-wide at worst, at one of its 30 conditions, against the 150 uV that its precision guard allows, where it was 134 uV before each extracted finger's mobility took its diffusion's stress; with a dummy at each row's end, or two, measured by lengthening the end fingers' diffusion as they would, it is 103 and 84 uV, but drawn, its pictures leave the dummies' gates of three rows unjoined, the PMOS row's on vdd and the latch's and the input pair's on vss, and the rows 1.01 um wider stand the cell at about 191 um^2 of its 193.8 um^2 before anything joins them (proposals/done/diffusion_stress.md, \"ngspice's stress on the mobility\")"
-
-_FOUR_TRACKS_POSTLAYOUT = {
-    "gf180mcuD": {},
-    "sky130A": {"postlayout": {"systematic_offset: threshold_half_width": {"why": _HALF_WIDTH}}},
-}
-
 ledare_variant(
     name = "strongarm_four_tracks",
     block = ":strongarm",
@@ -716,7 +704,7 @@ ledare_variant(
         pdk: {
             "matching": _RULE_MATCHING[pdk],
             "voltages": _VOLTAGES[pdk],
-        } | _FOUR_TRACKS_POSTLAYOUT[pdk]
+        }
         for pdk in _MATCHING
     },
     layout_golden = "golden/strongarm_four_tracks_layout_golden.txtpb",
@@ -881,5 +869,55 @@ py_test(
         "//ic/ledare/pdk:gf180mcuD_descriptor",
         "//ic/ledare/pdk:sky130A_descriptor",
         "//tools/python:sharded_unittest",
+    ],
+)
+
+# Opposite-history reset regression: six shards, each running four six-cycle
+# sessions serially, including the separate internal-node capture. The 300 s
+# timeout leaves room for refinement at 1600 steps and retains failures.
+py_test(
+    name = "strongarm_history_test",
+    size = "medium",
+    timeout = "moderate",
+    srcs = ["strongarm_history_test.py"],
+    data = [
+        ":" + variant + "_sky130A" + suffix
+        for variant in [
+            "strongarm",
+            "strongarm_four_tracks",
+        ]
+        for suffix in [
+            ".gds",
+            "_extracted.spice",
+            "_lvs_report.binpb",
+        ]
+    ],
+    env = {
+        "LEDARE_WORKERS": "1",
+        "MKL_NUM_THREADS": "1",
+        "OMP_NUM_THREADS": "1",
+        "OPENBLAS_NUM_THREADS": "1",
+    },
+    shard_count = 6,
+    deps = [
+        ":strongarm",
+        ":strongarm_four_tracks_parameters",
+        ":strongarm_parameters",
+        ":strongarm_py_pb2",
+        "//ic/ledare:analysis",
+        "//ic/ledare/layout:extracted",
+        "//ic/ledare/pdk",
+        "//ic/ledare/pdk:sky130A",
+        "//ic/ledare/pdk:stress_estimates",
+        "//ic/ledare/schematic",
+        "//ic/ledare/signoff:report_files",
+        "//ic/ledare/signoff/lvs:lvs_report_py_pb2",
+        "//ic/ledare/sim:simulator",
+        "//ic/ledare/spec",
+        "//ic/ledare/spec:preparation",
+        "//ic/ledare/spec:preparation_py_pb2",
+        "//ic/ledare/spec:runner",
+        "//tools/python:sharded_unittest",
+        "@pypi//numpy",
     ],
 )

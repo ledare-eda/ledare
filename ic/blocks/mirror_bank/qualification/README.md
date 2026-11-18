@@ -43,13 +43,10 @@ edit tools accept.
 
 Six native rows of the common-centroid array, each with a native dummy finger at
 each end, stand between four `vss` tap rows. Their gaps are `auto`, which the
-lowering widens to the room that the picture needs: at the base, 370 nm between
-an outer row and its tap row and 730 nm between the rows of an outer pair on
-GF180 (the middle pair's 230 and 1070 nm; 250, 610, 230 and 510 nm before !317's
-metal around the matched devices' first via1s, and the middle pair's 355 and 280
-nm before step 8c's around their contacts), and 510 and 710 nm on SKY130 (270
-and 500 nm); each size derives its own. The layout stated 840 and 2060 nm, and
-600 and 1520 nm, before.
+lowering widens to the room that the picture needs. The block README's
+[layout description](../README.md#the-layout-drawn) gives the current nominal
+gaps; each size derives its own, with the array's full `mirror_y` keeping the
+rows' centroids together.
 
 The picture is drawn for four reference fingers
 (`unit.fingers * unit.multiplier * reference_units == 4`), one a place, so that
@@ -60,10 +57,18 @@ Ledare's size variants of the bank record
 unit's length draws, on both PDKs. Other widths and lengths draw too, as the
 sweep points below do.
 
-`outa` and `outb` export their `m2` crossing tracks, across the middle of the
+`outa` and `outb` export their `m4` crossing tracks, across the middle of the
 cell; `ibias`, `vss`, `outc` and `outd` export lengths of their `m3` columns,
 right of the array. A parent joins them on those layers and within those
-windows.
+windows, using authored routing for the `m4` outputs: `Layout.connect` currently
+accepts child pins below `m4` only.
+
+The nominal layout now separates the output crossing from the bias feeds on
+`m4`, as [the block README](../README.md#the-shield) describes. Historical sweep
+results below used the earlier `m2` crossing and tool pins; they do not qualify
+these sweep points with the updated layout, Magic and PDKs. The standard block
+suite qualifies the parameter-file sizes. The framework checks drawing at 3.6 µm
+width and twice the length, without qualifying their electrical performance.
 
 ## Matching and capacitance
 

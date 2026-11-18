@@ -5,10 +5,21 @@ syntax = "proto3";
 package drc;
 
 message MagicRetirement {
+  // Hash of tech_file itself, never a hash of concatenated includes.
   string tech_sha256 = 1;
   repeated MagicCheck checks = 2;
   // The nine declarations of the retired extraction-style antenna check.
   repeated MagicAntennaCheck antenna_checks = 3;
+  // PDK-root-relative path of the technology entry point.
+  string tech_file = 4;
+  // Every physical file containing inventoried DRC or antenna declarations.
+  repeated MagicSource declaration_sources = 5;
+}
+
+message MagicSource {
+  // PDK-root-relative path, also used by each declaration's file field.
+  string file = 1;
+  string sha256 = 2;
 }
 
 message MagicAntennaCheck {
@@ -17,6 +28,8 @@ message MagicAntennaCheck {
   repeated MagicHolder held_by = 3;
   // Where the source table and old extraction settings differ.
   string difference = 4;
+  // Physical source in declaration_sources; line is relative to this file.
+  string file = 5;
 }
 
 message MagicCheck {
@@ -24,6 +37,8 @@ message MagicCheck {
   string declaration = 2;
   string message = 3;
   repeated MagicHolder held_by = 4;
+  // Physical source in declaration_sources; line is relative to this file.
+  string file = 5;
 }
 
 message MagicHolder {

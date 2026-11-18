@@ -246,6 +246,44 @@ class _Fixtures:
 
     # --- Transistors ---------------------------------------------------
 
+    def parallel_wires(self, layer: str, gap: int, length: int, turned: bool) -> str:
+        """Two isolated, pinned wires, 1 um wide, with no fill or shield."""
+        name = f"parallel_{layer}_{gap}_{length}_{turned}"
+
+        def draw() -> Cell:
+            cell = Cell(name)
+
+            def place(box: Rect) -> Rect:
+                return Rect(box.y0, box.x0, box.y1, box.x1) if turned else box
+
+            for net, offset in (("a", 0), ("b", 1_000 + gap)):
+                box = Rect(offset, 0, offset + 1_000, length)
+                cell.add(layer, place(box), net)
+                if layer == "poly":
+                    # Poly has no GDS pin layer on every PDK. A contacted
+                    # tab labels each wire; identical tabs in both lengths
+                    # cancel from the added-length capacitance measurement.
+                    cut = self.tech.cut("contact")
+                    x = offset + (1_000 - cut.size_nm) // 2
+                    y = self.tech.enclosure("poly", "contact").ends
+                    contact = Rect(x, y, x + cut.size_nm, y + cut.size_nm)
+                    enclosure = self.tech.enclosure(cut.above, "contact")
+                    tab = Rect(
+                        contact.x0 - enclosure.sides,
+                        contact.y0 - enclosure.ends,
+                        contact.x1 + enclosure.sides,
+                        contact.y1 + enclosure.ends,
+                    )
+                    cell.add("contact", place(contact), net)
+                    cell.add(cut.above, place(tab), net)
+                    cell.pin(net, cut.above, place(tab))
+                else:
+                    cell.pin(net, layer, place(box))
+            cell.freeze()
+            return cell
+
+        return self.extract(name, draw)
+
     def _contacts(
         self, cell: Cell, x0: int, width: int, net: str, middle: bool = False
     ) -> Rect:
@@ -390,19 +428,28 @@ class _Fixtures:
             f"concave_{side}_{below}", lambda: self._concave(side, below)
         )
 
-    def corner_coupling(self, side: int | None, below: int) -> float:
+    def corner_coupling(
+        self, side: int | None, below: int, *, scale_grid: bool = False
+    ) -> float:
         """The coupling between g and l of `_concave` in aF, as its .ext file
         has it, extracted with Magic's corner fringe (`extract do corners`),
         which the parasitic extraction leaves off: the .ext keeps a negative
         coupling, where the netlist would drop it."""
-        name = f"corners_{side}_{below}"
+        name = f"corners_{side}_{below}_{scale_grid}"
         path = self.directory / f"{name}.gds"
         gds.write(self._concave(side, below), self.tech, path)
         workdir = self.directory / name
         workdir.mkdir(parents=True, exist_ok=True)
-        script = eda.load_top_cell(path) + (
-            "extract do capacitance\nextract do coupling\n"
-            "extract do corners\nextract all\n"
+        # Rescale after the extraction style has loaded: ec_offset changed
+        # from int to float upstream, so the fringe-distance patch must use
+        # float scaling too. GDS import then keeps the physical geometry.
+        script = (
+            ("scalegrid 1 2\n" if scale_grid else "")
+            + eda.load_top_cell(path)
+            + (
+                "extract do capacitance\nextract do coupling\n"
+                "extract do corners\nextract all\n"
+            )
         )
         lines = eda.run_magic(self.magic, self.pdk, script, workdir, parasitics=True)
         cell = eda.loaded_cell(lines, path)
@@ -968,6 +1015,37 @@ class ExtractionRulesTest(unittest.TestCase):
             f"{added[1] - added[0]:.4g} fF, {would:.4g} at poly's figure",
         )
 
+    def test_parallel_wire_coupling_characterization(self) -> None:
+        """Pin the changed sidewall normalization and fractional offsets.
+        These figures characterize the engine and tech file together;
+        agreement does not establish physical accuracy of their fits."""
+        for measure in self._measures("parallel_wires"):
+            wires = measure.parallel_wires
+            predicted = wires.coefficient.value / (
+                wires.gap_nm / 1_000 + wires.offset_um.value
+            )
+            for turned in (False, True):
+                short, long = (
+                    _capacitance(
+                        self.fixtures.parallel_wires(
+                            wires.layer, wires.gap_nm, length, turned
+                        ),
+                        "a",
+                        "b",
+                    )
+                    for length in _LENGTHS_NM
+                )
+                # fF per nm -> aF per um.
+                measured = (long - short) / (_LENGTHS_NM[1] - _LENGTHS_NM[0]) * 1e6
+                with self.subTest(layer=wires.layer, gap=wires.gap_nm, turned=turned):
+                    self._check(
+                        measure,
+                        self._close(measured, predicted),
+                        f"{wires.layer} gap {wires.gap_nm} nm, turned={turned}: "
+                        f"{measured:.6g} aF/um against {predicted:.6g}",
+                        measured,
+                    )
+
     def test_a_concave_corner_beside_a_gate(self) -> None:
         """li around a gate's corner, an L whose concave corner faces the
         channel (`concave`): at the least space on both sides, where li has
@@ -1012,6 +1090,19 @@ class ExtractionRulesTest(unittest.TestCase):
             self.assertEqual(corners[0], 0)
             self.assertGreater(corners[1], 0)
             self.assertAlmostEqual(corners[2], corners[3], delta=1e-3)
+        for (side, below), expected in zip(
+            (
+                (least, least),
+                (least + 50, least + 50),
+                (least, 4 * least),
+                (None, 4 * least),
+            ),
+            corners,
+            strict=True,
+        ):
+            with self.subTest(scale_grid=True, side=side, below=below):
+                actual = self.fixtures.corner_coupling(side, below, scale_grid=True)
+                self.assertAlmostEqual(actual, expected, delta=1e-3)
 
     def test_local_beside_gates(self) -> None:
         """A wider gate has no more capacitance to the li over its source's and

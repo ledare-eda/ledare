@@ -413,17 +413,6 @@ _EXCURSIONS = {
 
 _VOLTAGES = excursions(_EXCURSIONS, "ideal clocks")
 
-# On sky130A after layout the decision is too slow at two conditions,
-# since each extracted finger has its diffusion's stress, which SKY130's
-# models read: what was measured to answer it is in
-# proposals/done/diffusion_stress.md, "The blocks' answers".
-_SLOW = "after layout on sky130A each finger's diffusion's stress, which SKY130's models read since proposals/done/diffusion_stress.md gave the extracted fingers their SA and SB, slows the decision at ss and fs, -40 C and 0.9 of the supply, to 543 ps, 546 ps in the authored construction, against 500 ps, where it was 523 and 526 ps before each extracted finger's mobility took its diffusion's stress (tools/ngspice/README.md, \"Patches\"); measured then, a dummy at each row's end, drawn, slowed it further, to 533 ps, as its junctions and gate load fn and fp, and spent more than the 1.33 pJ energy budget; and a sweep of the PMOS latch's and the latch tail's widths, with the dummies and without, found no sizes within both the 500 ps and the energy budget (proposals/done/diffusion_stress.md, \"The blocks' answers\")"
-
-_POSTLAYOUT = {
-    "gf180mcuD": {},
-    "sky130A": {"postlayout": {"decisions: decision_time": {"why": _SLOW}}},
-}
-
 _ORIGINAL_GUIDELINES_DOUBLE_TAIL = {
     "gf180mcuD": {"matching": {item: entry for item, entry in _SHORTFALLS["gf180mcuD"].items() if item.endswith(": non-minimum size")}},
     "sky130A": {"matching": {item: entry for item, entry in _SHORTFALLS["sky130A"].items() if item.endswith(": non-minimum size")}},
@@ -454,7 +443,6 @@ _HOT_CARRIERS = {
     },
     "sky130A": {
         "M10: V_DS": 1.91,
-        "M11: V_DS": 1.52,
         "M1: V_DS": 1.82,
         "M2: V_DS": 1.82,
         "M3: V_DS": 2.05,
@@ -519,7 +507,7 @@ ledare_block(
         pdk: {
             "matching": {item: entry for item, entry in _SHORTFALLS[pdk].items() if not item.endswith(": non-minimum size")},
             "voltages": _VOLTAGES[pdk],
-        } | _POSTLAYOUT[pdk]
+        }
         for pdk in _SHORTFALLS
     },
     layout = "double_tail_layout:double_tail_layout",
@@ -584,8 +572,8 @@ py_test(
     size = "small",
     srcs = ["double_tail_layout_test.py"],
     deps = [
+        ":double_tail",
         ":double_tail_authored_parameters",
-        ":double_tail_library",
         ":double_tail_parameters",
         ":double_tail_py_pb2",
         "//ic/ledare/circuit:circuit_py_pb2",
@@ -609,8 +597,8 @@ py_test(
     size = "medium",
     srcs = ["double_tail_authored_layout_test.py"],
     deps = [
+        ":double_tail",
         ":double_tail_authored_parameters",
-        ":double_tail_library",
         ":double_tail_parameters",
         ":double_tail_py_pb2",
         "//ic/ledare/layout",
@@ -695,7 +683,7 @@ _ORIGINAL_GUIDELINES_DOUBLE_TAIL_AUTHORED = {
 
 ledare_variant(
     name = "double_tail_authored",
-    block = ":double_tail_library",
+    block = ":double_tail",
     guideline_declines = unbutted(
         with_least_lengths(
             {
@@ -715,7 +703,7 @@ ledare_variant(
         pdk: {
             "matching": {item: entry for item, entry in _SHORTFALLS[pdk].items() if not item.endswith(": non-minimum size")},
             "voltages": _VOLTAGES[pdk],
-        } | _POSTLAYOUT[pdk]
+        }
         for pdk in _SHORTFALLS
     },
     layout_golden = "golden/double_tail_authored_layout_golden.txtpb",
@@ -745,7 +733,7 @@ py_test(
     ],
     main = "double_tail_coupling_test.py",
     deps = [
-        ":double_tail_library",
+        ":double_tail",
         ":double_tail_parameters",
         "//ic/ledare/layout:extracted",
         "//ic/ledare/pdk",
@@ -773,7 +761,7 @@ parallel_py_test(
     shard_count = 3,
     workers = 4,
     deps = [
-        ":double_tail_library",
+        ":double_tail",
         ":double_tail_parameters",
         "//ic/ledare:parallel",
         "//ic/ledare/circuit:circuit_py_pb2",
@@ -810,7 +798,7 @@ py_binary(
     testonly = True,
     srcs = ["double_tail_inspection.py"],
     deps = [
-        ":double_tail_library",
+        ":double_tail",
         ":double_tail_parameters",
         ":double_tail_py_pb2",
         "//ic/ledare:parameters",

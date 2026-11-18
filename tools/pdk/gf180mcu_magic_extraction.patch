@@ -8,10 +8,10 @@ the models' through each transistor's nrs and nrd; a contact on poly GF's
 poly is n+, GF's n+ poly, 6.8 ohms a square, where all poly had p+
 poly's 7.3. DRC and LVS read the pinned file.
 
-diff --git a/gf180mcuD/libs.tech/magic_extraction/gf180mcuD.tech b/gf180mcuD/libs.tech/magic_extraction/gf180mcuD.tech
---- a/gf180mcuD/libs.tech/magic_extraction/gf180mcuD.tech
-+++ b/gf180mcuD/libs.tech/magic_extraction/gf180mcuD.tech
-@@ -3316,12 +3316,20 @@
+diff --git a/gf180mcuD/libs.tech/magic_extraction/gf180mcuD-extract.tech b/gf180mcuD/libs.tech/magic_extraction/gf180mcuD-extract.tech
+--- a/gf180mcuD/libs.tech/magic_extraction/gf180mcuD-extract.tech
++++ b/gf180mcuD/libs.tech/magic_extraction/gf180mcuD-extract.tech
+@@ -69,12 +69,20 @@
   resist (nwell,dnwell)/well      1000000
   resist (pwell,isosub)/well 	 3250000
  
@@ -38,7 +38,7 @@ diff --git a/gf180mcuD/libs.tech/magic_extraction/gf180mcuD.tech b/gf180mcuD/lib
  
   resist (rnw)/well             1000000 0.5
   resist (rnd)/active 	 	 60000 0.5
-@@ -3351,7 +3359,9 @@
+@@ -104,7 +112,9 @@
   contact pdc,psc,pdic		  5200
   contact mvndc,mvnsc,mvndic,mvnndic  6300
   contact mvpdc,mvpsc,mvpdic	  5200

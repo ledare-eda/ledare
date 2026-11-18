@@ -133,11 +133,12 @@ diff -ruN a/extract/ExtTech.c b/extract/ExtTech.c
      /* Avoid setting stepSize to zero, or extraction will hang! */
      if (style->exts_stepSize <= 0)
      {
-@@ -4120,6 +4156,7 @@
+@@ -4120,6 +4156,8 @@
  	    {
  		ec->ec_cap *= scalen;
  		ec->ec_cap /= scaled;
-+		DBScaleValue(&(ec->ec_offset), scaled, scalen);
++		ec->ec_offset *= (float)scaled;
++		ec->ec_offset /= (float)scalen;
  	    }
  	}
      }
