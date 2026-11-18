@@ -1,8 +1,9 @@
 # Proposal: quantities and their units
 
-Status: proposed; nothing is built. It replaces the messages of
-`ic/ledare/units.proto`, one for each quantity, which the OTA's measurements
-return since !641, and `expect`'s numbers with unit strings.
+Status: step 1, the library, is done (`ic/ledare/quantity`; its decisions are
+decisions/specs.md's "Quantities and units"); nothing uses it yet. It replaces
+the messages of `ic/ledare/units.proto`, one for each quantity, which the OTA's
+measurements return since !641, and `expect`'s numbers with unit strings.
 
 ## Why
 

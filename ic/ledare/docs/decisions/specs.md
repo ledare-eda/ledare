@@ -5,8 +5,8 @@ it derives from `Spec` directly and how its tests receive their measurements,
 where a spec's conditions and limits live (a use's requirements), what a spec
 bounds (area, power, delay, offsets under gradients across the die), how it and
 a test check a statistic of Monte Carlo samples, the hooks that checks read (its
-DC states and activities), and sweeps. How measurements run is in
-[netlists_and_simulation.md](netlists_and_simulation.md).
+DC states and activities), sweeps, and quantities and their units. How
+measurements run is in [netlists_and_simulation.md](netlists_and_simulation.md).
 
 Its sections are by topic: a change reads the one for it, and any entry
 elsewhere whose title governs it (AGENTS.md, "Before changing Ledare"). Entries
@@ -99,6 +99,170 @@ A sweep chooses its tests itself (`tests` in its file), as before. *Rejected:*
 - a field of the report that names the tests left out (above);
 - naming the tests to leave out, rather than the kinds (a renamed test would
   leave its opt-out stale, and the kinds are what costs).
+
+## Quantities and units
+
+The library of quantities and their units and the loader's checks
+(proposals/units.md). The proposal gives the units and what they mean; these
+entries are the choices that a change to the library, or code that uses it,
+respects.
+
+**Quantities' units are one library in Rust, the package `ic/ledare/quantity`,
+which depends on no other package of Ledare's, and Python reaches it only
+through `quantity.py`.** The package holds `quantity.proto` (`ledare.Quantity`
+and `(ledare.dimension)`, number 50003, beside parameters.proto's options), the
+registry, the crate `quantity` and its extension, `ic.ledare.quantity._quantity`
+(pdks_and_tools.md, "Ledare's Rust reaches Python through PyO3 extensions,
+..."), which only `quantity.py` imports. Parsing, dimensions and conversions are
+the crate's, and `quantity.py` walks messages and names their fields, so that
+the data format's loader in Rust and the spec runner in Python give the same
+answers (proposals/units.md, "Why" and "The library"). It isn't
+`ic/ledare/units`, which in Python would clash with `ic/ledare/units.py`.
+*Rejected:* the proposal's "An existing library"; a second implementation in
+Python, for speed or convenience (the two would drift, and the user's plan moves
+the checks to Rust); the units in the layout's crates (specs would carry the
+layout).
+
+**The registry is data, `registry.txtpb`, compiled to binary by the build and
+into the crate by `include_bytes!`, and checked when the crate first reads it.**
+So block code reads no file, an edit of a comment reruns only the compile
+(pdks_and_tools.md, "A PDK's descriptor and sign-off file are compiled to binary
+protos, ..."), and a unit is added by data. The checks are `Registry::new`'s:
+every symbol once, ASCII letters or `%`, and not `any`; no symbol that a prefix
+and a symbol that takes it spell, nor a text that two such pairs spell, nor
+`any`, so that a symbol has one reading; each definition in symbols before it;
+one normative unit of each dimension; no prefix on a scale, a level or an
+absolute temperature; one level of a ratio; and a level's reference of power
+degree 1/2 or 1 (the degrees that have levels); a composition (below) that is a
+basis of the base dimensions. A registry that fails them panics where it is
+first read, and the crate's test reads it. The derived units' kinds are a oneof
+(`normative`, `scale`, `temperature`, `level`), and the normative units of SI's
+named products are defined in the units before them, `V` as `W/A`, with a factor
+where the gram needs one (`W` is 1000 `g*m^2/s^3`). *Rejected:* the units in
+Rust code (a table that only a programmer edits, which the proposal makes data);
+the file read when a program runs (block code reads no file).
+
+**A unit expression has one grammar, by which each text has one reading: a
+symbol is read whole where the registry has it, else as one prefix and a symbol
+that takes it; a solidus is followed by one factor; an exponent is an integer of
+2 or more or a fraction in lowest terms; no unit has spaces; and a unit is at
+most 100 characters long and has at most eight nested groups in parentheses.**
+expression.rs gives the grammar. `V/A/s` and `V/A*s` are refused, as SI refuses
+them, since readers read each two ways: `V/(A*s)` or `(V/A)/s`. No exponent is
+negative, so that a ratio, which only `/` makes (below), isn't written `V*V^-1`,
+and `^1`, `^0`, `^(2/4)`, `^(2/1)` and `1^2` or `(1)^2` are refused as saying
+nothing. A unit may still be spelled several ways (`V*A` and `A*V`, `V` and
+`(V)`): what holds is that each text reads one way. The bounds keep the parser's
+recursion, which is once for each group (an exponent's fraction is none), and
+every unit's size, small: no unit that a figure states comes near them, and one
+past them is an error, never a crash. A product and a quotient of units are made
+as expressions of the units as written, each in parentheses where its operator
+needs it (`quotient("V/V", "%/mm")` is `(V/V)/(%/mm)`), never by reducing
+dimensions. *Rejected:* `/` chaining left to right (`V/A/s` would read as
+`(V/A)/s`, which a writer of `W/m*K` didn't mean); signed exponents (`V*V^-1`
+would be `1` where `V/V` isn't); products by juxtaposition, `V A` (a symbol
+could be read as two); refusing redundant parentheses for one spelling per unit
+(a product's order would still give two).
+
+**Two units are of one dimension where a value converts from one to the other,
+and a quotient of two units of one dimension is a ratio of it, which neither
+cancels nor loses its power degree.** A dimension is a product of base
+dimensions and of ratios, each to a rational power, so that `V/V`, `A/A`, `W/W`
+and `1` are four dimensions, and `mV/V` is `V/V`'s; a ratio stays in a compound,
+as a gain's gradient sensitivity in `(V/V)/(%/mm)`. A ratio is keyed by its
+dimension over the greatest common divisor of its exponents, which becomes the
+ratio's power, so that `V^2/V^2` is `(V/V)^2`: a dimension of its own, which
+`dB` takes, at 10 log10, but a field of dimension `V/V` or `W/W` doesn't, as no
+conversion of the three kinds takes a square root. `degC` alone is a dimension
+apart from `K`; in a compound it is `K`. A field states its dimension as a unit
+that is no level (`"V/V"` for a gain in `dB`, `"W"` for a power in `dBm`), or a
+slope's (`"dB/K"`), or `"any"`. *Rejected:* dimensions as base exponents alone
+(`V/V` would be `1`, and `dB` couldn't tell 20 log10 from 10 log10); `V^2/V^2`
+taken where `V/V` is (a conversion by a square root, which the proposal's kinds
+don't hold); a level as a field's dimension (`dB` would take both `V/V` and
+`W/W`, which aren't one dimension).
+
+**What the proposal leaves open of levels: a level over a unit of `Hz`'s
+dimension or its square root is a density, over any other unit a slope; a
+slope's numerator is a difference in `dB`, whichever its level's reference; `dB`
+of a ratio has no normative unit, and a density of it converts to another
+denominator only through its linear unit.** So `dBm/kHz` is a density as
+`dBm/Hz` is, 30 dB above it, and `dBm/K` is `dB/K`, as a difference of two
+levels in dBm is in dB. A level of a ratio doesn't say its power degree, so
+`dB/Hz` doesn't convert to `dB/kHz`, and `normative("dB")` raises, where
+`normative("dBm")` is `W`. Zero converts to -inf and a negative value raises,
+NaN stays NaN. What expectations read of a unit (proposals/units.md,
+"Expectations") is the crate's: `difference_unit` (`dB` for a level, `K` for
+`degC`, the unit itself for any other, a slope's too) and `has_true_zero` (false
+for levels and `degC`, true for linear units and slopes, whose 0 is no drift).
+*Rejected:* a slope's numerator keeping its reference (`dBm/K` and `dB/K` would
+be two dimensions of one figure).
+
+**A dimension's normative unit is the one that the registry names for it, else
+its composition from the registry's composing units, the same for every spelling
+of the dimension.** So `V*A`, `kg*m^2/s^3` and `W` are `W`, `uA` is `A`, `mV/V`
+is `V/V`, and `V/(%/mm)` and `V*m` are both `V*m`: statistics are of samples in
+it (proposals/units.md, "Expectations"). A named unit is a base dimension's (`K`
+for a temperature's differences), or a normative unit's. Any other dimension is
+written as its ratios, each `X/X`, then the powers of `composition`, `LSB`, `V`,
+`A`, `s`, `m`, `K` and `rad`, in that order, a negative power in the denominator
+and a positive power of `s` as `Hz` in it, as the unit whose dimension is its
+inverse: `LSB*m/V`, `(V/V)*m`, `V/Hz^(1/2)`, `V^2/Hz`, `V/s`, `1/K`. The volt
+stands in for the gram, which no analog figure states. The composing units are
+symbols without prefixes, which the registry checks, so that each writes one
+factor. A dimension that the grammar's bounds can't write, as `g^34`'s
+`V^34*A^34/(Hz^102*m^68)`, has no normative unit: `normative` says so. A level's
+normative unit is its linear unit's (`dBm` `W`; `dBm/Hz` `J`, which is W/Hz's
+dimension), a slope's is `dB` over its denominator's, and `degC`'s is itself.
+*Rejected:* the unit as written with each symbol in its normative unit (`V*A`
+would stay `V*A`, and `V/(%/mm)` would be `V/(1/m)`); the base units alone
+(`V*m` would be `g*m^3/(s^3*A)`, a thousandth of it); a search for the shortest
+product of named units (its ties need an order of preference, and none writes
+both `V/s` and `Hz/V`, which the composition writes `1/(V*s)`).
+
+**A unit's factor keeps its power of ten apart, exactly; a conversion scales a
+value's shortest decimal by adding to its exponent and reads the result, which
+rounds once; and a level's logarithm is of the ratio to its reference, in parts
+where that would overflow.** So 37575 nm is 37.575 um, the double that "37.575"
+reads as, 5e-05 A is 50 uA, and 1 Qm is 1e60 qm: a layout's width in nm meets a
+limit in um without an ulp between them. A prefix is a power of ten, and a
+registry factor is read as its shortest decimal's mantissa and exponent (1000 is
+10^3); a mantissa that isn't 1 (`deg`, `dBu`) multiplies the value's mantissa,
+in \[1, 1000), and the other unit's divides it, before the shift, so that a
+value at a reference reads exactly 1. A subnormal value is read by its value to
+40 more digits, as its shortest decimal identifies it but may be a percent off
+(5e-324 V is 4.94e-318 uV). A level's log10 is of the value's ratio to its
+reference, so that the reference, as √0.6 V in dBu, is exactly 0, and the
+mantissa's plus the exponent where the ratio isn't a normal double; a level's
+value is 10 to its fraction shifted by its whole decades, split toward 0, so
+that 0 is the reference exactly and -1e-15 dBV keeps its precision, and nothing
+overflows or underflows between: 1e308 W is 3110 dBm, 3090 dBm is 1e306 W, 2e306
+rad is 1.146e308 deg, and -5e-324 uV raises, as its sign is read before anything
+scales. A unit's exponents are at most 99 and its powers of ten at most 400, and
+arithmetic on them is checked, so that a conversion's work doesn't depend on its
+units and no unit panics. *Rejected:* one double factor per unit
+(`37575 * 1e-9 / 1e-6` is 37.574999999999996, which fails `at_least` 37.575);
+multiplying by exact powers of ten in steps (each step rounds, 1 Qm was
+1.0000000000000001e60 qm, and the steps' number grew with the power); products
+before the logarithm (1e308 W in mW overflows).
+
+**A quantity's value and unit have explicit presence, and the loader's checks
+are `quantity.py`'s, for step 3 to call where parameters.py reads and merges.**
+`quantity.proto` is of edition 2023, as units.proto is, so that 0 is a value and
+a missing half is told apart. `check(message, source)` holds each quantity of a
+message, nested, repeated and in maps, to both halves and to its field's
+dimension, and refuses a Quantity field without `(ledare.dimension)`, or with a
+level as one, as an error of its type. `check_override(changes, source)` holds
+an override, parsed as a message of its type as a sweep's snippet is, to set
+each quantity whole, so that `{"value": 100}` over `40 dB` is refused rather
+than read as 100 dB, and `check_values` holds a BUILD file's dict so, reading
+the dict itself, as `with_values` does, rather than through json_format, which
+reads `None` as unset and `"1"` as 1: each quantity a dict of a number and a
+str, which needs no call of parameters.py's. *Rejected:* `LEGACY_REQUIRED`
+halves (a message without one can't be serialized, and an override's snippet is
+a message that sets part of another); proto3 (the framework's own protos are,
+but a file that people write is of edition 2023, as blocks.md's "Block
+parameters and requirements use protobuf editions, ..." says).
 
 ## Expectations
 

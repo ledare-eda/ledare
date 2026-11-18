@@ -1,0 +1,32 @@
+// A figure with its unit, which every figure that a spec compares or a block
+// is given is to be (proposals/units.md, "Quantities"; decisions/specs.md,
+// "Quantities and units"), and the option by which a field states the
+// dimension that it holds.
+//
+// Edition 2023, as units.proto is, so that both fields have explicit
+// presence: a quantity without its value is told from one of 0, and the
+// loader's check (quantity.py's `check`) refuses either half missing.
+
+edition = "2023";
+
+package ledare;
+
+import "google/protobuf/descriptor.proto";
+
+extend google.protobuf.FieldOptions {
+  // The dimension of the quantities that a `ledare.Quantity` field holds,
+  // stated as a unit of it that is no level: "V/V" for a gain, which then
+  // takes "V/V" and "dB", "F" for a load, "dB/K" for a gain's drift.
+  // "any" where it differs from record to record. quantity.py's `check`
+  // refuses a quantity of another dimension, and a Quantity field without
+  // the option.
+  string dimension = 50003;
+}
+
+message Quantity {
+  // The value, in `unit`.
+  double value = 1;
+  // An expression of the registry's units (registry.txtpb): "V", "A/V",
+  // "V/Hz^(1/2)", "dBm".
+  string unit = 2;
+}

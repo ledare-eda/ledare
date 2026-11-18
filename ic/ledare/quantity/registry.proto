@@ -1,0 +1,91 @@
+// The registry of units, registry.txtpb, which the crate `quantity` compiles
+// in (proposals/units.md, "The registry"). The crate checks it when it first
+// reads it, and its test that it reads: every symbol once, each definition in
+// symbols defined before it, one normative unit for each dimension, levels of
+// power degree 1/2 or 1, no symbol that a prefix and another symbol
+// would spell, and a composition that is a basis of the base dimensions.
+
+syntax = "proto3";
+
+package ledare.registry;
+
+message Registry {
+  repeated Dimension dimensions = 1;
+  repeated Unit units = 2;
+  repeated Prefix prefixes = 3;
+  // The units, in their order, that write the normative unit of a dimension
+  // that no unit names, as the product of their powers: as many as the base
+  // dimensions, of base dimensions alone and independent. A positive power
+  // of one whose inverse a unit names is written as that unit's in the
+  // denominator, s as Hz.
+  repeated string composition = 4;
+}
+
+// A base dimension and its normative unit.
+message Dimension {
+  // Its name, as errors give it: "length".
+  string name = 1;
+  // Its normative unit's symbol: "m".
+  string unit = 2;
+  // Whether its unit takes a prefix.
+  bool prefixes = 3;
+  // Its power degree, how a power depends on it, an integer or a fraction:
+  // "1" for mass, "1/2" for current, and "" for 0.
+  string power_degree = 4;
+}
+
+// A unit other than a base dimension's.
+message Unit {
+  // Its symbol, ASCII: "V", "ohm", "dBm".
+  string symbol = 1;
+  // Its name, for the reader: "volt".
+  string name = 2;
+  // Whether it takes a prefix.
+  bool prefixes = 3;
+  oneof kind {
+    // A normative unit, of a product of base dimensions that SI names.
+    Definition normative = 4;
+    // A scale of a unit: its factor times it.
+    Definition scale = 5;
+    // A difference of an absolute temperature.
+    Temperature temperature = 6;
+    // A level, a logarithm of a ratio to a reference.
+    Level level = 7;
+  }
+}
+
+// A unit as `factor` times `of`, an expression of base units and the units
+// that the registry defines before it: the watt is 1000 "g*m^2/s^3".
+message Definition {
+  double factor = 1;
+  string of = 2;
+}
+
+// A temperature difference: the unit of differences of `difference_of`, a
+// base unit, which alone is then an absolute temperature, and in a compound
+// reads as this unit.
+message Temperature {
+  string difference_of = 1;
+}
+
+// A level: 20 log10 of a ratio to its reference for a unit of power degree
+// 1/2, 10 log10 for one of degree 1.
+message Level {
+  oneof of {
+    // Against a stated reference, `factor` times this unit: "mW" for dBm.
+    string reference = 1;
+    // Of a ratio of a unit to itself, as "V/V" or "W/W", against 1: dB.
+    Ratio ratio = 2;
+  }
+  // The reference's factor; 0 reads as 1.
+  double factor = 3;
+}
+
+message Ratio {}
+
+// An SI prefix: its symbol and its power of ten.
+message Prefix {
+  string symbol = 1;
+  string name = 2;
+  int32 exponent = 3;
+}

@@ -1,0 +1,165 @@
+load("@protobuf//bazel:proto_library.bzl", "proto_library")
+load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
+load("@rules_python//python:py_binary.bzl", "py_binary")
+load("@rules_python//python:py_library.bzl", "py_library")
+load("@rules_python//python:py_test.bzl", "py_test")
+load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
+load("//tools/buffa:defs.bzl", "buffa_rust_library")
+load("//tools/proto:binary_proto.bzl", "binary_proto")
+load("//tools/pyo3:defs.bzl", "pyo3_module")
+
+# Quantities and their units (proposals/units.md, "The library";
+# decisions/specs.md, "Quantities and units"): a package that depends on no
+# other package of Ledare's, so that any of Ledare's protos and programs may
+# use it.
+package(default_visibility = ["//ic/ledare:users"])
+
+# `ledare.Quantity` and the option `(ledare.dimension)`.
+proto_library(
+    name = "quantity_proto",
+    srcs = ["quantity.proto"],
+    deps = ["@protobuf//:descriptor_proto"],
+)
+
+py_proto_library(
+    name = "quantity_py_pb2",
+    deps = [":quantity_proto"],
+)
+
+buffa_rust_library(
+    name = "quantity_rust_proto",
+    proto = ":quantity_proto",
+)
+
+# The registry's format, which only its compile reads in Python.
+proto_library(
+    name = "registry_proto",
+    srcs = ["registry.proto"],
+    visibility = ["//visibility:private"],
+)
+
+py_proto_library(
+    name = "registry_py_pb2",
+    visibility = ["//ic/ledare:__pkg__"],
+    deps = [":registry_proto"],
+)
+
+buffa_rust_library(
+    name = "registry_rust_proto",
+    proto = ":registry_proto",
+    visibility = ["//visibility:private"],
+)
+
+py_binary(
+    name = "registry_compiler",
+    srcs = ["//tools/proto:binary_proto.py"],
+    main = "//tools/proto:binary_proto.py",
+    visibility = ["//visibility:private"],
+    deps = [
+        ":registry_py_pb2",
+        "//tools/python:protobuf",
+    ],
+)
+
+# The registry, compiled to binary, which the crate compiles in.
+binary_proto(
+    name = "registry_binpb",
+    src = "registry.txtpb",
+    out = "registry.binpb",
+    compiler = ":registry_compiler",
+    message = "ic.ledare.quantity.registry_pb2.Registry",
+    visibility = ["//visibility:private"],
+)
+
+# The crate `quantity`: the registry, the grammar of unit expressions,
+# dimensions and power degrees, conversions of the three kinds, and products
+# and quotients of unit expressions. Python reaches it through
+# :quantity_extension alone.
+rust_library(
+    name = "quantity_rust",
+    srcs = [
+        "expression.rs",
+        "expression_tests.rs",
+        "quantity.rs",
+        "quantity_tests.rs",
+        "rational.rs",
+        "registry.rs",
+        "registry_tests.rs",
+        "unit.rs",
+    ],
+    compile_data = [":registry_binpb"],
+    crate_name = "quantity",
+    crate_root = "quantity.rs",
+    rustc_env = {"REGISTRY": "$(execpath :registry_binpb)"},
+    deps = [
+        ":quantity_rust_proto",
+        ":registry_rust_proto",
+        "@crates//:buffa",
+    ],
+)
+
+rust_test(
+    name = "quantity_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":quantity_rust",
+)
+
+# ic.ledare.quantity._quantity, an extension of its own, so that specs don't
+# import the layout's _core (decisions/pdks_and_tools.md, "Ledare's Rust
+# reaches Python through PyO3 extensions, ..."). Only quantity.py imports it.
+pyo3_module(
+    name = "quantity_extension",
+    srcs = ["quantity_extension.rs"],
+    module = "_quantity",
+    visibility = ["//visibility:private"],
+    deps = [":quantity_rust"],
+)
+
+py_test(
+    name = "quantity_extension_test",
+    size = "small",
+    srcs = ["quantity_extension_test.py"],
+    deps = [":quantity_extension"],
+)
+
+# Quantities in Python: `value_in`, the units' API that expectations read,
+# and the loader's checks of a message's quantities.
+py_library(
+    name = "quantity",
+    srcs = ["quantity.py"],
+    deps = [
+        ":quantity_extension",
+        ":quantity_py_pb2",
+        "//tools/python:protobuf",
+    ],
+)
+
+# A message of every kind of Quantity field, for quantity_test.
+proto_library(
+    name = "quantity_test_proto",
+    testonly = True,
+    srcs = ["quantity_test.proto"],
+    deps = [":quantity_proto"],
+)
+
+py_proto_library(
+    name = "quantity_test_py_pb2",
+    testonly = True,
+    visibility = ["//ic/ledare:__pkg__"],
+    deps = [":quantity_test_proto"],
+)
+
+py_test(
+    name = "quantity_test",
+    size = "small",
+    srcs = ["quantity_test.py"],
+    deps = [
+        ":quantity",
+        ":quantity_py_pb2",
+        ":quantity_test_py_pb2",
+        "//tools/python:protobuf",
+    ],
+)

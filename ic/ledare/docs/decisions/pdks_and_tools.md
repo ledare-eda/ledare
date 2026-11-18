@@ -1828,32 +1828,39 @@ forwards the crate's output group, and rustfmt through a target of
 `pyo3_module`'s that names the crate, as rules_rust_pyo3 forwards rustfmt's
 group misspelt. //ic/ledare/layout's `rust_sources` gives every Rust source of
 the repository's own that a crate builds from, its dependencies' whatever their
-package, so that mirrored_test reads all that each extension links
-(layout_library.md, "A value type's data may be in both languages, ..."). Each
-extension has a Python test in its package, which imports it as a layout's
-program would. Built optimized, in a configuration of its own unless the build
-is optimized itself, an extension adds `<module>.so` and its stub to a program's
+package, so that mirrored_test reads all that each extension that lists copies
+links (layout_library.md, "A value type's data may be in both languages, ...").
+Each extension has a Python test in its package, which imports it as its callers
+would. Built optimized, in a configuration of its own unless the build is
+optimized itself, an extension adds `<module>.so` and its stub to a program's
 runfiles, and nothing else. Each piece brought its crate when it moved, and its
 Python calls it (layout_library.md, "A ported piece's Python holds its Rust
 value and keeps its API, ..."); rows.md's "The rows' placement is a package of
-its own, ..." lists the crates and what each extension links. Two extensions, as
-the Bazel targets are kept apart (proposals/done/rows_in_rust.md, "The
-extension"): `ic.ledare.layout._core` (//ic/ledare/layout:core_extension), which
-the lowering's records and conversions (`routing/lowering:lowering`) may import,
-with the helpers whose crates the lowering's program links and `Layout`, the
-checks and the pictures call through it (proposals/done/lowering_in_rust.md,
-"Helpers outside the package"), and `ic.ledare.layout.rows._placement`
+its own, ..." lists the crates and what each extension links. Three extensions,
+as the Bazel targets are kept apart (proposals/done/rows_in_rust.md, "The
+extension"; proposals/units.md, "The library"): `ic.ledare.layout._core`
+(//ic/ledare/layout:core_extension), which the lowering's records and
+conversions (`routing/lowering:lowering`) may import, with the helpers whose
+crates the lowering's program links and `Layout`, the checks and the pictures
+call through it (proposals/done/lowering_in_rust.md, "Helpers outside the
+package"), and `ic.ledare.layout.rows._placement`
 (//ic/ledare/layout/rows:placement_extension), the placement's stages and its
 entry, `place`, which they may not: they depend on no module of the rows but
-rows:placed. The second links its own copy of the first's crates that it reads,
-and no Rust value crosses between them. *Rejected:* nanobind (the code behind it
-is Rust, as the Stick front end is, which reads the rows' crates too); PyO3 from
-crate_universe (its build scripts would need the annotations that the module's
-own crates carry); stubs written by hand, with a test that holds them to the
-extension (stubgen's are what the extension defines, its doc comments among
-them); an unoptimized extension in a fastbuild build (the rules and the spacing
-are called often and in small pieces); one extension (the lowering's records
-would carry the placement); a wheel built outside Bazel, by maturin.
+rows:placed; and `ic.ledare.quantity._quantity`
+(//ic/ledare/quantity:quantity_extension), quantities' units, which only
+ic/ledare/quantity/quantity.py imports, an extension of its own so that specs,
+which read units, don't import the layout's `_core` (specs.md, "Quantities'
+units are one library in Rust, ..."). The second links its own copy of the
+first's crates that it reads, as `_core` will of the crate `quantity` where
+`tech` reads it, and no Rust value crosses between any two. *Rejected:* nanobind
+(the code behind it is Rust, as the Stick front end is, which reads the rows'
+crates too); PyO3 from crate_universe (its build scripts would need the
+annotations that the module's own crates carry); stubs written by hand, with a
+test that holds them to the extension (stubgen's are what the extension defines,
+its doc comments among them); an unoptimized extension in a fastbuild build (the
+rules and the spacing are called often and in small pieces); one extension (the
+lowering's records would carry the placement, and a spec the layout's core); a
+wheel built outside Bazel, by maturin.
 
 **ngspice built from source by Bazel.** Hermetic, relocatable, and usable with
 remote execution. Includes KLU and OSDI.
