@@ -3122,6 +3122,23 @@ currents from memory again); the figures a period at a time over every row at
 once (2.1 s against 0.49 s on the folded cascode's largest call, likely as each
 of its temporaries was a fresh allocation the size of every row's currents).
 
+**Transient-current integration combines only regions with exactly equal sampled
+currents at every period in its RMS quadratic form, and integrates exactly equal
+pairs of current samples and time samples once.** The network is linear, so the
+response coefficients of regions with a common waveform add in the RMS integral
+(`figures.over_periods`); this removes redundant dense arithmetic without
+changing the mesh, the conditions or the exits. Sampled currents retain the
+original columns: regrouping can swap nearly equal peaks, choosing a direction
+whose average is much smaller and hiding an over-limit wire. Results return in
+the original order, so equal figures still name the earliest condition. The
+original regions determine what the net carries and whether its currents
+balance; grouping is confined to integration. *Rejected:* grouping by a
+tolerance (nearby currents may put a wire on opposite sides of its limit);
+grouping the feeds before counting what a net carries (that count needs each
+region's contribution, even where its waveform repeats another's); grouping
+before comparing peaks (rounding can change the direction whose average is held
+to the bidirectional limit).
+
 **A current that reverses is held as the PDK's source holds it, by the figures
 that the descriptor gives; on SKY130, which gives no bidirectional figure, each
 direction's average to the steady limit and the RMS to the RMS limit (decided by
