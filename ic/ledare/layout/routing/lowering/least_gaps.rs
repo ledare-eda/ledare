@@ -283,7 +283,8 @@ fn gap_held(between: &str, value: i128) -> Result<i64, Failed> {
 /// those that the layout pins as they are, and each transistor row within
 /// the latch-up distance of the tap rows that hold it; the top row as low
 /// as it can be, then each row in turn from the bottom up. Where frames
-/// stand side by side, `frames_room`'s.
+/// stand side by side, `frames_room`'s. Refused where no frames stand and
+/// the rows are of two frames, which aren't one stack (`Rows::one_stack`).
 pub fn lowest_room<S: Solver + Clone>(
     found: &Made<'_, S>,
     placed: &Rows,
@@ -296,6 +297,13 @@ pub fn lowest_room<S: Solver + Clone>(
     if placed.rows.len() < 2 {
         return Ok(None);
     }
+    // The room frees the rows as one stack, each two neighbours a gap, each
+    // with its statement; but the rows' gaps, which `stated` lists, pair
+    // only neighbours of one frame, so rows of two frames would take a
+    // gap's statement for another pair's and leave pairs out, or, where it
+    // lists none, report a gap between two frames' rows, which no statement
+    // of the layout's gives.
+    placed.one_stack().map_err(Failed::Layout)?;
     let rows = &placed.rows;
     let names: Vec<String> = rows.iter().map(|r| format!("$row.{}", r.name)).collect();
     let Some(mut freed) = freed(found, &names[..names.len() - 1])? else {

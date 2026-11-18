@@ -710,9 +710,14 @@ def _rows_of(message: placed_pb2.Rows, field: str) -> Rows:
     frames stand, ``frame_gaps``, each of another length than the gaps
     that it lists. What the lowering doesn't read so is taken: an object's
     row and a step's row, a frame's other rows, an edge's rows, and the
-    alignment and the frames' gaps where no frames stand; and the rows'
-    frames where none stand, which only the solve's span reads, refusing
-    rows of two where it moves them (row_places.rs's `span_held`), as a
+    alignment and the frames' gaps where no frames stand; the rows'
+    frames where none stand, which only the solve's span and a room's solve
+    read, refusing rows of two where they move them (row_places.rs's
+    `span_held`, least_gaps.rs's `lowest_room`); and a frame's rows that
+    don't stand together, and a frame's first and last rows that aren't
+    its top and bottom ones by the rows' frames, which the lowering refuses
+    where its solve moves them, the latter where it can move the two apart
+    (row_places.rs's `free_rows`, graph_rows.rs's `listed_end`); each as a
     drawing of rows that it doesn't move draws them."""
     rows = nested(field, rows_messages.rows_of_message, message)
     names = {r.name for r in rows.rows}

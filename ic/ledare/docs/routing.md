@@ -1560,25 +1560,31 @@ Its exit status is numbered as the solver's kernel numbers its own:
   request doesn't stand neighbours in a frame, and native rows that the solve
   can't hold where it moves them, which placement never gives: two rows or two
   frames of one name, as
-  `row same comes twice, where the solve moves each row by its name`, and, where
-  a pass optimizes the rows' span, rows of two frames where no frames stand, as
-  `rows upper and lower are in frames 'left' and 'right', where no frames stand: ...`,
-  or one frame alone, as
+  `row same comes twice, where the solve moves each row by its name`, or a frame
+  whose rows don't stand together, as
+  `frame left's rows left and low stand apart, row right of frame right between them, ...`;
+  a frame's list whose first or last row isn't its top or bottom one, where the
+  cell's top or bottom edge moves with that row and the solve can move it apart
+  from the frame's own, which the alignment's rows can't be, as
+  `frame left's rows begin with right, where the first row in frame left is left: ...`;
+  rows of two frames where no frames stand, where a pass optimizes the rows'
+  span or a room's solve frees them as one stack, as
+  `rows upper and lower are in frames 'left' and 'right', where no frames stand: ...`;
+  and, where a pass optimizes the span, one frame alone, as
   `frame left is the only frame, where frames side by side are two or more; ...`
   (decisions/authored_routing.md, "What of the native rows' names and frames the
-  solve can't hold ..."); a drawing that moves no row draws them, and a room's
-  build takes them where it doesn't optimize the span. An objective's term of a
-  variable that the metric doesn't hold, which no request should give, is a
-  `Fault` that names it, not a panic. A room's request, `room` or `needed_room`,
-  goes on only past a conflict of the constraints that it builds and solves, and
-  past what the room's solve answers: gaps that it can't determine, a room with
-  `undetermined`, and an access's lane that native metal blocks with the rows
-  free, a room with no gaps. Any other failure, a refusal of the request among
-  them, is its result, in its words and at its kind, never `no_room`
-  (decisions/authored_routing.md, "A room's search and its builds go on only
-  past a conflict of the constraints, ..."). It proves nothing, so it never
-  meets a check that only a drawing's proof makes, as the decks' 32 bits ("A
-  clearance proof is sought only where ...");
+  solve can't hold ..."); a drawing that moves no row draws them all, and a room
+  takes a frame alone. An objective's term of a variable that the metric doesn't
+  hold, which no request should give, is a `Fault` that names it, not a panic. A
+  room's request, `room` or `needed_room`, goes on only past a conflict of the
+  constraints that it builds and solves, and past what the room's solve answers:
+  gaps that it can't determine, a room with `undetermined`, and an access's lane
+  that native metal blocks with the rows free, a room with no gaps. Any other
+  failure, a refusal of the request among them, is its result, in its words and
+  at its kind, never `no_room` (decisions/authored_routing.md, "A room's search
+  and its builds go on only past a conflict of the constraints, ..."). It proves
+  nothing, so it never meets a check that only a drawing's proof makes, as the
+  decks' 32 bits ("A clearance proof is sought only where ...");
 - 1: the request is malformed: its bytes don't decode, its kind is unset, or its
   conversion refuses it, which stderr names by its field. A request that breaks
   the messages' own rules is malformed before the lowering sees it: a graph that

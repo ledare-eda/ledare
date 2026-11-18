@@ -40,7 +40,7 @@ use graph_rust_proto::ledare::routing::within::End;
 use graph_rust_proto::ledare::routing::{
     Boundary, Graph, Junction, NativeAccess, Node, Segment, SpatialOrder, Via, Within,
 };
-use lowered_rows::{Object, Rows};
+use lowered_rows::{Frame, Object, Rows};
 use metric::{Held, Solver};
 use placing::{Expr, Footprint, Region, Wide, at, moving, static_width};
 use proofs::{direction, separated, um};
@@ -1835,7 +1835,10 @@ pub fn edges<S: Solver + Clone>(
 /// among them, moving with its top row or its bottom one (top and bottom)
 /// or across with it (left and right), and what else is drawn where it is;
 /// with their margins where the cell abuts there (`keep`, `shapes` and
-/// their `margins`).
+/// their `margins`). Its top and bottom rows are its list's first and last,
+/// read for those edges alone: refused where the list is empty, and where
+/// they aren't the frame's own and the solve can move them apart from them
+/// (`listed_end`).
 #[allow(clippy::too_many_arguments)]
 fn frames_edge<S: Solver + Clone>(
     request: &Request,
@@ -1867,12 +1870,17 @@ fn frames_edge<S: Solver + Clone>(
         .filter(|s| !native.contains(&(s.layer.as_str(), s.rect)))
         .collect();
     for f in &rows.frames {
-        let (Some(top), Some(bottom)) = (f.rows.first(), f.rows.last()) else {
-            return Err(Error::Layout(frame_of_no_row(&f.name)));
-        };
+        // A side edge moves with the frame across, which needs no row of
+        // its list; a top or bottom edge with its list's first or last row.
         let base = match side {
-            "top" => format!("$row.{top}"),
-            "bottom" => format!("$row.{bottom}"),
+            "top" | "bottom" => {
+                let top = side == "top";
+                let listed = if top { f.rows.first() } else { f.rows.last() };
+                let Some(listed) = listed else {
+                    return Err(Error::Layout(frame_of_no_row(&f.name)));
+                };
+                format!("$row.{}", listed_end(constraints, rows, f, listed, top)?)
+            }
             _ => format!("$frame.{}", f.name),
         };
         let mut reach = reach_of(&f.extent, side);
@@ -1931,6 +1939,72 @@ fn frames_edge<S: Solver + Clone>(
         }
     }
     Ok(())
+}
+
+/// `listed`, frame `f`'s first row by its list (`Frame.rows`) where `top`,
+/// else its last, which the cell's top or bottom edge moves with
+/// (`frames_edge`): refused where it isn't the frame's top or bottom row by
+/// the rows' frames (`Row.frame`), which every other reading of a frame's
+/// rows reads, and the solve can move the two apart (`apart_in_solve`).
+/// The list names the frame's rows from the top down, so a first or last
+/// of another frame's, or below the frame's top row or above its bottom
+/// one, gives the edge a row that need not move with the frame's shapes:
+/// where the frame's own row rises past it, the edge stays below them. A
+/// listed row that the solve holds to its own displacement holds the edge
+/// where the frame's own would, and is taken, as in a pass that moves no
+/// row, a drawing's; the rest of the list is read nowhere. A frame of no
+/// row by the rows' frames is the alignment's refusal, after
+/// (`Rows::aligned`).
+fn listed_end<'r, S: Solver + Clone>(
+    constraints: &Constraints<S>,
+    rows: &Rows,
+    f: &Frame,
+    listed: &'r str,
+    top: bool,
+) -> Result<&'r str, Error> {
+    let mut own = rows.rows.iter().filter(|r| r.frame == f.name);
+    let found = if top { own.next() } else { own.next_back() };
+    let Some(row) = found else {
+        return Ok(listed);
+    };
+    if !apart_in_solve(constraints, rows, listed, &row.name) {
+        return Ok(listed);
+    }
+    let (ends, end, side) = if top {
+        ("begin", "first", "top")
+    } else {
+        ("end", "last", "bottom")
+    };
+    Err(Error::Layout(format!(
+        "frame {}'s rows {ends} with {listed}, where the {end} row in frame {} is {}: the \
+         cell's {side} edge moves with each frame's {side} row as the solve moves the rows",
+        f.name, f.name, row.name
+    )))
+}
+
+/// Whether the solve can move rows `a` and `b` apart (`apart_in_solve`):
+/// unless they are one row, or wherever the solve moves them it holds them
+/// to one displacement. It holds two rows that the Constraints pin where
+/// they stand, as a pass that moves no row pins them all (a pass that
+/// moves them pins the first frame's bottom row alone); and it holds the
+/// frames' aligned rows level with the first frame's wherever it moves the
+/// rows (`Rows::aligned`, row_places.rs's `frame_rows`; a room keeps them
+/// where they stand). A gap pinned between two rows holds them together
+/// only after the discovery, which the single-cut pass and a room free, so
+/// it ties nothing here. Where the alignment can't be read, which refuses
+/// the request after wherever the rows move, none is apart.
+fn apart_in_solve<S: Solver + Clone>(
+    constraints: &Constraints<S>,
+    rows: &Rows,
+    a: &str,
+    b: &str,
+) -> bool {
+    let Ok(aligned) = rows.aligned() else {
+        return false;
+    };
+    let pinned = |name: &str| constraints.pinned.contains_key(&format!("$row.{name}"));
+    let level = |name: &str| aligned.iter().any(|&k| rows.rows[k].name == name);
+    !(a == b || (pinned(a) && pinned(b)) || (level(a) && level(b)))
 }
 
 /// The refusal of a frame of no row where the cell's edges move with its

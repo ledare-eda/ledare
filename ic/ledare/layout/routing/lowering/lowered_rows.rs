@@ -14,6 +14,7 @@ use std::collections::BTreeSet;
 use exact::Ordered;
 use geometry::Rect;
 use placed::{Align, Gap, Reach, Stepped};
+use python_format::repr;
 use shapes::Shape;
 
 /// What a native row's object is of its row (`Role`).
@@ -218,12 +219,38 @@ impl Rows {
 
     /// The rows of each gap of `stated`, above and below, by their index
     /// in `rows` (`adjacent`): each two neighbours of one frame. Where no
-    /// frames stand, the solve's span takes every two as a stack's gap
-    /// (`row_places::rows_in_solve`), which these are only where the rows'
-    /// frames are one, which `row_places::span_held` holds the span to.
+    /// frames stand, the solve's span, and a room's, takes every two as a
+    /// stack's gap (`row_places::rows_in_solve`, `least_gaps::lowest_room`),
+    /// which these are only where the rows' frames are one, which
+    /// `one_stack` holds them to.
     pub fn adjacent(&self) -> Vec<(usize, usize)> {
         let frames: Vec<&str> = self.rows.iter().map(|r| r.frame.as_str()).collect();
         placed::adjacent(&frames)
+    }
+
+    /// Where no frames stand, whether the rows are one stack, as a solve
+    /// that moves them takes them (`one_stack`): every row but the bottom
+    /// one moved, each two neighbours a gap, the span the top row's
+    /// offset. But the rows' gaps, which `least` and `stated` list, pair
+    /// only neighbours of one frame (`adjacent`), so rows of two frames
+    /// leave a row that no gap ties to the bottom one. Refused, in words
+    /// that name the first two neighbours of two frames and their frames,
+    /// where a pass optimizes the span (`row_places::span_held`) and where
+    /// a room's solve frees the rows as one stack
+    /// (`least_gaps::lowest_room`). Rows of one frame, of any name, are
+    /// one stack.
+    pub fn one_stack(&self) -> Result<(), String> {
+        match self.rows.windows(2).find(|p| p[0].frame != p[1].frame) {
+            None => Ok(()),
+            Some(pair) => Err(format!(
+                "rows {} and {} are in frames {} and {}, where no frames stand: the solve moves \
+                 the rows as one stack, whose gaps pair neighbours of one frame",
+                pair[0].name,
+                pair[1].name,
+                repr(&pair[0].frame),
+                repr(&pair[1].frame)
+            )),
+        }
     }
 }
 

@@ -342,7 +342,8 @@ fn native_area(
 /// What moves with `request`'s native rows, and the rows whose offsets the
 /// solve decides (`rows_held`); refused where the solve would decide them
 /// and two rows or two frames are of one name, or it would decide the
-/// frames' and the first frame holds no row (`row_places.free_rows`).
+/// frames' and the first frame holds no row or a frame's rows don't stand
+/// together (`row_places.free_rows`).
 pub fn rows_held<'a>(
     request: &'a Request,
     graph: &Graph,

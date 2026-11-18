@@ -536,6 +536,64 @@ fn rows_or_frames_of_one_name_are_refused_where_the_solve_moves_them() {
 }
 
 #[test]
+fn a_frames_rows_apart_are_refused_where_the_solve_moves_them() {
+    // The frames side by side, upper of left and cc of right, with a row
+    // low, `low_in`'s, placed `low_at` in the rows' order. Low of left
+    // below cc: frame left's rows upper and low stand apart, cc of frame
+    // right between them, and the gaps pair only neighbours of one frame,
+    // so none ties upper to low, its frame's bottom row; refused where the
+    // solve moves the rows (free gaps), naming the frame, its rows apart
+    // and the row between, and read where it moves none. Low of right
+    // below cc: every frame's rows together, the first frame's bottom row,
+    // upper, fixed, the rest free. Cc of right above upper and low of left:
+    // together too, though frame right's row comes before frame left's, as
+    // every reading of a frame's rows takes them by the rows' frames; the
+    // first frame's bottom row is low. A check of the rows in the frames'
+    // order would refuse the last; one of neighbours of two frames would
+    // refuse all three.
+    let given = |low_in: &str, low_at: usize| {
+        let mut given = framed_rows(None);
+        let mut low = given.rows[0].clone();
+        low.name = "low".into();
+        low.frame = low_in.into();
+        given.rows.insert(low_at, low);
+        messages::rows_messages::rows_of_message(&given).expect("rows")
+    };
+    let mut cc_first = given("left", 1);
+    cc_first.rows.swap(0, 1);
+    cc_first.rows.swap(0, 2);
+    let every = "$row.upper $row.cc $row.low $frame.left $frame.right";
+    for (name, placed, free, fixed) in [
+        (
+            "low of left below cc",
+            given("left", 2),
+            "refused: frame left's rows upper and low stand apart, row cc of frame right between \
+             them, where the solve moves each frame's rows as a stack, whose gaps pair \
+             neighbours of one frame"
+                .to_string(),
+            format!("{every} / "),
+        ),
+        (
+            "low of right below cc",
+            given("right", 2),
+            format!("{every} / $row.cc $row.low $frame.right"),
+            format!("{every} / "),
+        ),
+        (
+            "cc above upper and low of left",
+            cc_first,
+            "$row.cc $row.upper $row.low $frame.left $frame.right / $row.cc $row.upper \
+             $frame.right"
+                .to_string(),
+            "$row.cc $row.upper $row.low $frame.left $frame.right / ".to_string(),
+        ),
+    ] {
+        assert_eq!(free_text(free_rows(Some(&placed), true)), free, "{name}");
+        assert_eq!(free_text(free_rows(Some(&placed), false)), fixed, "{name}");
+    }
+}
+
+#[test]
 fn a_choice_of_the_rows_says_what_it_chooses() {
     // The frames whose gap the layout pins at 300 nm, in a pass that
     // decides (`framed_rows(Some(300))`): the rules between the frames'
