@@ -301,6 +301,7 @@ py_test(
         "//ic/ledare/pdk:gf180mcuD_estimated_resistor_mismatch",
         "//ic/ledare/pdk:pdk_py_pb2",
         "//ic/ledare/pdk:sky130A",
+        "//ic/ledare/quantity",
         "//ic/ledare/schematic",
         "//ic/ledare/sim:tolerances",
         "//ic/ledare/spec:spec_report_py_pb2",

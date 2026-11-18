@@ -31,6 +31,7 @@ from ic.ledare import requirements as requirements_lib
 from ic.ledare.layout.tech import Tech
 from ic.ledare.pdk import check_estimates, estimate_part_pb2, estimates, pdk_pb2
 from ic.ledare.pdk.pdk import Pdk
+from ic.ledare.quantity import quantity
 from ic.ledare.schematic.schematic import Block
 from ic.ledare.signoff.electromigration.at import At
 from ic.ledare.signoff.electromigration.entering import (
@@ -269,11 +270,12 @@ def conditions_of(spec: Spec[Any, Any], tech: Tech, target: str) -> list[Conditi
             "the descriptor, ElectromigrationRules in ic/ledare/pdk/pdk.proto)"
         )
     use = requirements_lib.lifetime(spec.requirements, target, tech.name)
-    tech.limit_column(use.temperature.celsius)
+    celsius = quantity.value_in(use.temperature, "degC")
+    tech.limit_column(celsius)
     stated = (
         corners()
         * passive_corners()
-        * temperatures(use.temperature.celsius)
+        * temperatures(celsius)
         * use_supplies(*use.supply_scales)
     )
     return list(stated.resolve(spec.pdk))

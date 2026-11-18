@@ -83,6 +83,6 @@ max_area { square_meters: 4265e-12 }
 # valid (ic/ledare/docs/proposals/done/signoff.md, decision 3;
 # done/electromigration.md, "The temperature and the supplies").
 lifetime {
-  temperature { celsius: 90 }
+  temperature { value: 90 unit: "degC" }
   supply_scales: [ 0.9, 1.0, 1.083 ]
 }

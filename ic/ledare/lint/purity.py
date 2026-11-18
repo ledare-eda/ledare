@@ -45,6 +45,9 @@ ALLOWED_MODULES = (
     "ic.ledare.circuit.circuit_pb2",
     "ic.ledare.layout.layout",
     "ic.ledare.parameters_pb2",
+    # Quantities: `value_in`, by which block code reads a figure in the
+    # unit that it names, and `Quantity`.
+    "ic.ledare.quantity.quantity",
     "ic.ledare.schematic.parts",
     "ic.ledare.schematic.intents",
     "ic.ledare.schematic.schematic",

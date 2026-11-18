@@ -2,6 +2,6 @@
 # proto-message: ledare.requirements_files_test.Required
 
 # The level that the bench's source drives, which its declaration takes.
-level { volts: 0.25 }
+level { value: 0.25 unit: "V" }
 # Above the level, so that the test passes only with these requirements.
-max_level { volts: 0.5 }
+max_level { value: 0.5 unit: "V" }

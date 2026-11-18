@@ -132,7 +132,10 @@ _LIFETIME = {
             1.0,
             1.1,
         ],
-        "temperature": {"celsius": 125.0},
+        "temperature": {
+            "unit": "degC",
+            "value": 125.0,
+        },
     },
     "sky130A": {
         "supply_scales": [
@@ -140,7 +143,10 @@ _LIFETIME = {
             1.0,
             1.083,
         ],
-        "temperature": {"celsius": 90.0},
+        "temperature": {
+            "unit": "degC",
+            "value": 90.0,
+        },
     },
 }
 

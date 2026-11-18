@@ -807,34 +807,35 @@ dicts become messages, lists repeated fields, enum names their values, and
 `{"um": 3.6}` a `Length`. A key replaces the file's value, a list or a map too
 (`[]` and a map's `{}` empty them), and a dict for a message is merged field by
 field, as a sweep's variant merges, though its `pins: []` leaves the base's
-values; no value unsets a field, so a block that needs one unset has files of
-its own. The step imports the block's generator or spec from `<name>_code`, the
-block's code, which `name` forwards (`name` depends on the built parameters,
-which its LedareBlockInfo holds), so that a block whose generator is in its own
-`srcs` states values too; a variant's runs the block's binary, which its
-LedareBlockInfo names. A check before it holds each value to its field's kind
-and the keys to the fields' names, so that a misspelled or ill-typed field fails
-that build, naming the target, the process and the field's path. A dict reaches
-the step as `json.encode` on its command line, an action's argument, not a file
-format, so the rule against JSON files stands. In the package of the block whose
-parameters message it is, which LedareBlockInfo's `owner` names (the block's own
-label, which a variant copies, so that a variant of a variant, or of an alias,
-is judged by the block that owns the message, not by the target that it names),
-a variant may set any parameter: the block's author declares it. Elsewhere, it
-may set only the fields of the block's parameters message that the block
-exposes, `[(ledare.variant) = true]` (an option of
-`ic/ledare/parameters.proto`), each whole, and the step fails, naming the field
-and the fields that the block exposes, if its file or its dict sets another. The
-members of a oneof are exposed alike, or the step fails: setting an exposed
-member would clear an unexposed one. A block exposes the sizes that a parent
-would choose, not the choices that its layout and spec rest on: the exposed
-fields are its public API, which other packages' variants depend on, and which
-it changes as it would an API, so the user decides on them. It exposes a field
-once a variant in another package needs it, not before: the inverter exposes its
-widths, which the buffer's second stage sets, and not its length, which no
-variant elsewhere sets, so that no other package changes its channel length
-before the inverter's package decides that it supports another. Only the fields
-of the parameters message are read, not those of the messages in it, so a
+values, but for a quantity, which merges whole (specs.md, "A BUILD file states a
+quantity whole, ..."); no value unsets a field, so a block that needs one unset
+has files of its own. The step imports the block's generator or spec from
+`<name>_code`, the block's code, which `name` forwards (`name` depends on the
+built parameters, which its LedareBlockInfo holds), so that a block whose
+generator is in its own `srcs` states values too; a variant's runs the block's
+binary, which its LedareBlockInfo names. A check before it holds each value to
+its field's kind and the keys to the fields' names, so that a misspelled or
+ill-typed field fails that build, naming the target, the process and the field's
+path. A dict reaches the step as `json.encode` on its command line, an action's
+argument, not a file format, so the rule against JSON files stands. In the
+package of the block whose parameters message it is, which LedareBlockInfo's
+`owner` names (the block's own label, which a variant copies, so that a variant
+of a variant, or of an alias, is judged by the block that owns the message, not
+by the target that it names), a variant may set any parameter: the block's
+author declares it. Elsewhere, it may set only the fields of the block's
+parameters message that the block exposes, `[(ledare.variant) = true]` (an
+option of `ic/ledare/parameters.proto`), each whole, and the step fails, naming
+the field and the fields that the block exposes, if its file or its dict sets
+another. The members of a oneof are exposed alike, or the step fails: setting an
+exposed member would clear an unexposed one. A block exposes the sizes that a
+parent would choose, not the choices that its layout and spec rest on: the
+exposed fields are its public API, which other packages' variants depend on, and
+which it changes as it would an API, so the user decides on them. It exposes a
+field once a variant in another package needs it, not before: the inverter
+exposes its widths, which the buffer's second stage sets, and not its length,
+which no variant elsewhere sets, so that no other package changes its channel
+length before the inverter's package decides that it supports another. Only the
+fields of the parameters message are read, not those of the messages in it, so a
 top-level field is exposed whole or not at all. Deferred: an option that lists a
 top-level field's sub-paths that variants may set
 (`(ledare.variant_paths) = "w"`), for a size message such as

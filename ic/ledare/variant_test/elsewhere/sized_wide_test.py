@@ -7,6 +7,7 @@ from __future__ import annotations
 import unittest
 
 from ic.ledare import units
+from ic.ledare.quantity.quantity import value_in
 from ic.ledare.variant_test.elsewhere import sized_wide_parameters
 
 
@@ -24,8 +25,8 @@ class MergeOrderTest(unittest.TestCase):
         # The dict's largest area over the file's 60 um^2 and the block's
         # 30 um^2: looser, as a wider transistor takes more; and the file's
         # smallest, which the block doesn't state.
-        self.assertEqual(r.max_area.square_meters, 50e-12)
-        self.assertEqual(r.min_area.square_meters, 1e-12)
+        self.assertEqual(value_in(r.max_area, "m^2"), 50e-12)
+        self.assertEqual(value_in(r.min_area, "m^2"), 1e-12)
 
 
 if __name__ == "__main__":

@@ -15,7 +15,7 @@ from pathlib import Path
 from google.protobuf import text_format
 from google.protobuf.message import Message
 
-from ic.ledare import merged_parameters, parameters, units
+from ic.ledare import merged_parameters, parameters, parameters_test_pb2, units
 from ic.ledare.parameters_test_pb2 import (
     ExposedOneof,
     MixedOneof,
@@ -25,6 +25,7 @@ from ic.ledare.parameters_test_pb2 import (
     UnexposedOneof,
 )
 from ic.ledare.pdk.pdk import Pdk
+from ic.ledare.quantity.quantity import Quantity
 from ic.ledare.schematic.schematic import Block, Generator
 
 
@@ -39,6 +40,9 @@ _GENERATOR = Generator("test", Parameters, _unbuilt)
 # one of another type.
 _SIZE = Generator("size", Size, _unbuilt)
 _PIN = Generator("pin", Pin, _unbuilt)
+
+# A block whose parameters are an area, a quantity, or a width.
+_AREA = Generator("area", ExposedOneof, _unbuilt)
 
 _FILE = "input { w { um: 2 } fingers: 2 }  # the input pair\n"
 
@@ -405,6 +409,31 @@ class VariantTest(_ToolTest):
         ):
             merged_parameters.exposed(MixedOneof)
 
+    def test_an_extension_is_exposed_by_its_own_option(self) -> None:
+        # `widened`, exposed, may be set; `tail`, unexposed, may not, though
+        # it shares its short name with the field `tail`, which is exposed.
+        self.assertEqual(
+            self.run_variant({}, "[ledare.parameters_test.widened]: 3", True),
+            (0, ""),
+        )
+        merged = parameters.parse(self.out.read_text(), Parameters)
+        self.assertEqual(merged.Extensions[parameters_test_pb2.widened], 3)
+        self.out.unlink()
+        code, error = self.run_variant({}, "[ledare.parameters_test.tail]: 3", True)
+        self.assertEqual(code, 1)
+        self.assertTrue(
+            error.startswith(
+                f"//b:v on sky130A ({self.file}): [ledare.parameters_test.tail]: "
+                "//a:owner doesn't expose it"
+            ),
+            error,
+        )
+        self.assertFalse(self.out.exists())
+        # In the block's package, a variant sets either.
+        self.assertEqual(
+            self.run_variant({}, "[ledare.parameters_test.tail]: 3"), (0, "")
+        )
+
     def test_in_its_blocks_package_it_sets_any_field(self) -> None:
         self.assertEqual(self.run_variant({"input": {"fingers": 3}}), (0, ""))
         merged = parameters.parse(self.out.read_text(), Parameters)
@@ -450,6 +479,97 @@ class VariantTest(_ToolTest):
         self.assertEqual(merged.tail.fingers, 3)
         self.assertEqual(merged.ratio, 2)
         self.assertEqual(merged.input.fingers, 2)
+
+
+class QuantityTest(unittest.TestCase):
+    """A quantity in a block's parameters, held whole and to its field's
+    dimension in its file, in its dict and in a variant's."""
+
+    def setUp(self) -> None:
+        self.directory = Path(tempfile.mkdtemp())
+        self.file = self.directory / "sky130A.txtpb"
+        self.out = self.directory / "out.txtpb"
+
+    def run_main(self, text: str, values: object, *variant: str) -> tuple[int, str]:
+        self.file.write_text(text)
+        stderr = io.StringIO()
+        with contextlib.redirect_stderr(stderr):
+            code = merged_parameters.main(
+                [
+                    f"--generator={__name__}:_AREA",
+                    f"--file={self.file}",
+                    f"--values={json.dumps(values)}",
+                    "--source=//a:b on sky130A",
+                    f"--out={self.out}",
+                    *variant,
+                ]
+            )
+        return code, stderr.getvalue()
+
+    def test_a_dict_sets_it_whole(self) -> None:
+        code = self.run_main(
+            'area { value: 2 unit: "m^2" }', {"area": {"value": 3, "unit": "um^2"}}
+        )
+        self.assertEqual(code, (0, ""))
+        merged = parameters.parse(self.out.read_text(), ExposedOneof)
+        self.assertEqual(merged.area, Quantity(value=3, unit="um^2"))
+
+    def test_the_build_refuses_one_half_set_or_of_another_dimension(self) -> None:
+        for text, values, error in (
+            (
+                'area { value: 2 unit: "m^2" }',
+                {"area": {"value": 3}},
+                "//a:b on sky130A, parameters: area is overridden without its unit",
+            ),
+            (
+                "area { value: 2 }",
+                {},
+                "//a:b on sky130A ({file}): area is a quantity without its unit",
+            ),
+            (
+                'area { value: 2 unit: "m" }',
+                {},
+                "//a:b on sky130A ({file}): area: ",
+            ),
+            (
+                "",
+                {"area": {"value": 3, "unit": "A"}},
+                "//a:b on sky130A, parameters: area: ",
+            ),
+        ):
+            with self.subTest(text=text, values=values):
+                code, stderr = self.run_main(text, values)
+                self.assertEqual(code, 1)
+                self.assertTrue(stderr.startswith(error.format(file=self.file)), stderr)
+                self.assertFalse(self.out.exists())
+
+    def test_a_variants_file_and_dict_set_it_whole(self) -> None:
+        base = self.directory / "base.txtpb"
+        base.write_text('area { value: 2 unit: "m^2" }')
+        variant = ("--variant-of=//a:block", f"--base={base}", "--exposed-by=//a:o")
+        self.assertEqual(
+            self.run_main('area { value: 3 unit: "um^2" }', {}, *variant), (0, "")
+        )
+        merged = parameters.parse(self.out.read_text(), ExposedOneof)
+        self.assertEqual(merged.area, Quantity(value=3, unit="um^2"))
+        self.out.unlink()
+        for text, values, error in (
+            (
+                "area { value: 3 }",
+                {},
+                "//a:b on sky130A ({file}): area is overridden without its unit",
+            ),
+            (
+                "",
+                {"area": {"unit": "um^2"}},
+                "//a:b on sky130A, parameters: area is overridden without its value",
+            ),
+        ):
+            with self.subTest(text=text, values=values):
+                code, stderr = self.run_main(text, values, *variant)
+                self.assertEqual(code, 1)
+                self.assertTrue(stderr.startswith(error.format(file=self.file)), stderr)
+                self.assertFalse(self.out.exists())
 
 
 if __name__ == "__main__":

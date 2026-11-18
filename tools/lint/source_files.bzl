@@ -1,6 +1,8 @@
-"""Expose textprotos across package boundaries, including unreferenced files."""
+"""Expose the repository's files of one kind, by their suffix, across package
+boundaries, including unreferenced files: its textprotos for their headers'
+check, and its protos for their quantities' dimensions'."""
 
-def _textproto_sources_impl(rctx):
+def _source_files_impl(rctx):
     root = rctx.path(rctx.attr.root).dirname
     directories = [root]
 
@@ -15,22 +17,26 @@ def _textproto_sources_impl(rctx):
                     continue
                 if path.is_dir:
                     children.append(path)
-                elif path.basename.endswith(".txtpb"):
+                elif path.basename.endswith(rctx.attr.suffix):
                     rctx.symlink(path, str(path).removeprefix(str(root) + "/"))
         directories = children
         if not directories:
             break
     if directories:
-        fail("textproto source tree is more than 100 directories deep")
+        fail("source tree is more than 100 directories deep")
     rctx.file("BUILD.bazel", """filegroup(
     name = "files",
-    srcs = glob(["**/*.txtpb"]),
+    srcs = glob(["**/*%s"]),
     visibility = ["//visibility:public"],
 )
-""")
+""" % rctx.attr.suffix)
 
-textproto_sources = repository_rule(
-    implementation = _textproto_sources_impl,
-    attrs = {"root": attr.label(mandatory = True, allow_single_file = True)},
+source_files = repository_rule(
+    implementation = _source_files_impl,
+    attrs = {
+        "root": attr.label(mandatory = True, allow_single_file = True),
+        # The files' suffix, ".txtpb".
+        "suffix": attr.string(mandatory = True),
+    },
     local = True,
 )

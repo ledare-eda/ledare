@@ -31,14 +31,23 @@ bazel_dep(name = "aspect_rules_lint", version = "2.9.0", dev_dependency = True)
 bazel_dep(name = "buildifier_prebuilt", version = "10.1.0", dev_dependency = True)
 bazel_dep(name = "rules_multirun", version = "0.9.0", dev_dependency = True)
 
-# A source-only view across BUILD package boundaries, including standalone
-# sweeps and golden files. Directory watches discover new textprotos too.
-textproto_sources = use_repo_rule("//tools/lint:textproto_sources.bzl", "textproto_sources")
+# Source-only views across BUILD package boundaries: the textprotos, standalone
+# sweeps and golden files included, and the protos, those that no target builds
+# included. Directory watches discover new files too.
+source_files = use_repo_rule("//tools/lint:source_files.bzl", "source_files")
 
-textproto_sources(
+source_files(
     name = "textproto_sources",
     dev_dependency = True,
     root = "//:MODULE.bazel",
+    suffix = ".txtpb",
+)
+
+source_files(
+    name = "proto_sources",
+    dev_dependency = True,
+    root = "//:MODULE.bazel",
+    suffix = ".proto",
 )
 
 # For analysis tests of build rules.

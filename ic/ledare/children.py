@@ -79,6 +79,7 @@ from ic.ledare.child import Child, Other
 from ic.ledare.circuit import circuit_pb2
 from ic.ledare.parameters_pb2 import Lifetime
 from ic.ledare.pdk import pdk as pdk_lib
+from ic.ledare.quantity import quantity
 from ic.ledare.schematic.schematic import Block, Generator, Origin
 from ic.ledare.spec import preparation
 from ic.ledare.spec import spec as spec_lib
@@ -341,7 +342,8 @@ def cooler(
         except requirements_lib.RequirementError as error:
             problems.append(str(error))
             continue
-        hot, cold = stated.temperature.celsius, own.temperature.celsius
+        hot = quantity.value_in(stated.temperature, "degC")
+        cold = quantity.value_in(own.temperature, "degC")
         if cold < hot:
             problems.append(
                 f"{child.describe()} states a junction temperature of {cold:g} °C, "

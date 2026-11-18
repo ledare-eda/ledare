@@ -5,7 +5,7 @@ load("//ic/ledare:ledare.bzl", "ledare_block")
 proto_library(
     name = "required_proto",
     srcs = ["required.proto"],
-    deps = ["//ic/ledare:units_proto"],
+    deps = ["//ic/ledare/quantity:quantity_proto"],
 )
 
 py_proto_library(
@@ -28,5 +28,8 @@ ledare_block(
     spec = "required:RequiredSpec",
     # For ic/ledare/variant_test's variant of a block without a layout.
     visibility = ["//ic/ledare/variant_test:__pkg__"],
-    deps = [":required_py_pb2"],
+    deps = [
+        ":required_py_pb2",
+        "//ic/ledare/quantity",
+    ],
 )

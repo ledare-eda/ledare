@@ -1,6 +1,6 @@
 // Quantities for quantity_test, as a block's requirements message holds
-// them: singular, repeated, in a map and in a nested message, of stated
-// dimensions and of "any".
+// them: singular, repeated, in a map, in a nested message and in
+// extensions, of stated dimensions and of "any".
 
 edition = "2023";
 
@@ -23,6 +23,14 @@ message Requirements {
   ledare.Quantity temperature = 8 [(ledare.dimension) = "degC"];
   ledare.Quantity drift = 9 [(ledare.dimension) = "dB/K"];
   ledare.Quantity fraction = 10 [(ledare.dimension) = "1"];
+
+  extensions 100 to 199;
+}
+
+// Quantities in extensions, which a message's descriptor doesn't list.
+extend Requirements {
+  ledare.Quantity capacitance = 100 [(ledare.dimension) = "F"];
+  repeated ledare.Quantity levels = 101 [(ledare.dimension) = "V"];
 }
 
 // A Quantity field that states no dimension, which the check refuses.

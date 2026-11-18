@@ -18,6 +18,7 @@ from ic.ledare.layout.layout import Cell, Layout, LayoutGenerator, layout
 from ic.ledare.parameters_pb2 import NoParameters, NoRequirements
 from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.pdk import pdk_pb2
+from ic.ledare.quantity.quantity import Quantity, value_in
 from ic.ledare.requirements_test_pb2 import Requirements
 from ic.ledare.schematic.schematic import (
     Block,
@@ -1734,7 +1735,7 @@ class _RequirementsSpec(
     @spec()
     def test_area(self, condition: Condition) -> None:
         expect(self.layout_size().area, "area", "m^2").at_most(
-            self.requirements.max_area.square_meters
+            value_in(self.requirements.max_area, "m^2")
         )
 
 
@@ -1765,8 +1766,8 @@ class RequirementsTest(unittest.TestCase):
             # Its catalog's identity alone, of a block on sky130A, which has
             # no estimate of a mismatch: `estimated=()`.
             given = Requirements()
-            given.load.farads = farads
-            given.max_area.square_meters = 1e-6
+            given.load.CopyFrom(Quantity(value=farads, unit="F"))
+            given.max_area.CopyFrom(Quantity(value=1e-6, unit="m^2"))
             instance = _RequirementsSpec(
                 _empty_block(), _sky130(), NoParameters(), requirements=given
             )
@@ -1800,7 +1801,7 @@ class RequirementsTest(unittest.TestCase):
     def test_runner_reads_the_requirements_file(self) -> None:
         directory = Path(tempfile.mkdtemp())
         (directory / "requirements.txtpb").write_text(
-            "load { farads: 1e-15 } max_area { square_meters: 1.5e-10 }"
+            'load { value: 1e-15 unit: "F" } max_area { value: 1.5e-10 unit: "m^2" }'
         )
         code = self._main(
             directory, f"--requirements-file={directory / 'requirements.txtpb'}"

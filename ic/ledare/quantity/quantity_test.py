@@ -75,6 +75,14 @@ class UnitsTest(unittest.TestCase):
         with self.assertRaisesRegex(quantity.QuantityError, "no normative unit"):
             quantity.normative("dB")
 
+    def test_a_fields_dimension(self) -> None:
+        for dimension in ("V/V", "W", "dB/K", "degC", "1", quantity.ANY):
+            quantity.check_dimension(dimension)
+        with self.assertRaisesRegex(quantity.QuantityError, "is a level"):
+            quantity.check_dimension("dBm")
+        with self.assertRaisesRegex(quantity.QuantityError, "no unit"):
+            quantity.check_dimension("volt")
+
     def test_products_and_quotients(self) -> None:
         self.assertEqual(quantity.product("A", "s"), "A*s")
         self.assertEqual(quantity.quotient("LSB", "%/mm"), "LSB/(%/mm)")
@@ -186,6 +194,47 @@ class CheckTest(unittest.TestCase):
                 with self.assertRaises(quantity.QuantityError) as raised:
                     quantity.check(requirements(text), "use.txtpb")
                 self.assertEqual(str(raised.exception), f"use.txtpb: {problem}")
+
+    def test_holds_the_extensions_that_a_message_sets(self) -> None:
+        # Which its descriptor's fields don't list.
+        quantity.check(
+            requirements(
+                '[ledare.quantity_test.capacitance] { value: 1 unit: "pF" } '
+                '[ledare.quantity_test.levels] { value: 1 unit: "mV" }'
+            ),
+            "use.txtpb",
+        )
+        for text, problem in [
+            (
+                "[ledare.quantity_test.capacitance] {}",
+                "[ledare.quantity_test.capacitance] is a quantity without its "
+                "value and its unit",
+            ),
+            (
+                '[ledare.quantity_test.capacitance] { value: 1 unit: "V" }',
+                '[ledare.quantity_test.capacitance]: "V" is no unit of dimension "F"',
+            ),
+            (
+                '[ledare.quantity_test.levels] { value: 1 unit: "V" } '
+                "[ledare.quantity_test.levels] { value: 1 }",
+                "[ledare.quantity_test.levels][1] is a quantity without its unit",
+            ),
+        ]:
+            with self.subTest(text=text):
+                with self.assertRaises(quantity.QuantityError) as raised:
+                    quantity.check(requirements(text), "use.txtpb")
+                self.assertTrue(
+                    str(raised.exception).startswith(f"use.txtpb: {problem}"),
+                    str(raised.exception),
+                )
+        # An override's too.
+        with self.assertRaisesRegex(
+            quantity.QuantityError,
+            r"^o: \[ledare.quantity_test.capacitance\] is overridden without its unit",
+        ):
+            quantity.check_override(
+                requirements("[ledare.quantity_test.capacitance] { value: 1 }"), "o"
+            )
 
     def test_names_every_problem(self) -> None:
         with self.assertRaises(quantity.QuantityError) as raised:

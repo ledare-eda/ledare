@@ -184,16 +184,20 @@ A sweep file is a textproto of `ledare.Sweep`
   `parameters`, a textproto of the block's parameters message that is merged
   over the base: the fields it sets replace the base's, recursively into nested
   messages (a repeated field that it sets takes its values in place of the
-  base's), and everything else keeps the base's values. So
-  `"tail { w { um: 4 } }"` changes only the tail's width, and `parameters` may
-  be empty for the base itself. `pins: []` sets no values, so it leaves the
-  base's, where `"pins": []` in a BUILD file's `parameters` empties them
+  base's), and everything else keeps the base's values, but a quantity, which it
+  sets whole, its value with its unit (`area { value: 2 unit: "um^2" }`). It
+  sets each field once, as a file does: a field set twice is refused, where it
+  could join two halves of a quantity. So `"tail { w { um: 4 } }"` changes only
+  the tail's width, and `parameters` may be empty for the base itself.
+  `pins: []` sets no values, so it leaves the base's, where `"pins": []` in a
+  BUILD file's `parameters` empties them
   ([writing_a_block.md](writing_a_block.md#build)).
 - `clear`, in a variant: fields of the parameters to clear before its
   `parameters` merge, each a path of field names joined by `.` (`"wire_width"`,
   `"tail.w"`): unset, or for a repeated field or a map, emptied, which a
-  textproto can't say. So `clear: "pins"` empties the pins, and the power
-  switch's wires and rail at their least widths are
+  textproto can't say. A quantity is cleared whole: `clear` names it, never its
+  value or its unit. So `clear: "pins"` empties the pins, and the power switch's
+  wires and rail at their least widths are
   `variants { name: "least" clear: "wire_width" clear: "rail_width" }`.
 - `axes`: a grid. Every combination of one value from each axis is a variant,
   applied to each of `variants` (or to the base if there are none), named by

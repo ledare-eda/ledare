@@ -122,6 +122,7 @@ py_test(
         "//ic/ledare:listing",
         "//ic/ledare:parameters",
         "//ic/ledare:parameters_py_pb2",
+        "//ic/ledare:parameters_test_py_pb2",
         "//ic/ledare:units",
         "//ic/ledare:units_py_pb2",
         "//ic/ledare/circuit:circuit_py_pb2",

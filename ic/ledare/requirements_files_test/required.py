@@ -4,6 +4,7 @@ takes a level from them, and a test a limit."""
 from ic.ledare.circuit import circuit_pb2
 from ic.ledare.parameters_pb2 import NoParameters
 from ic.ledare.pdk.pdk import Pdk
+from ic.ledare.quantity.quantity import value_in
 from ic.ledare.requirements_files_test.required_pb2 import Required
 from ic.ledare.schematic import parts
 from ic.ledare.schematic.schematic import (
@@ -59,11 +60,13 @@ class RequiredSpec(
     def _level_bench(self, condition: Condition) -> BenchUse[LevelBench]:
         return use(
             LevelBench(self.dut, condition),
-            LevelBench.level.call(self.requirements.level.volts),
+            LevelBench.level.call(value_in(self.requirements.level, "V")),
         )
 
     @spec(level=_level_bench)
     def test_level(self, condition: Condition, level: float) -> None:
-        volts = self.requirements.level.volts
+        volts = value_in(self.requirements.level, "V")
         expect(level, "level", "V").within(volts, 1e-9)
-        expect(level, "max_level", "V").at_most(self.requirements.max_level.volts)
+        expect(level, "max_level", "V").at_most(
+            value_in(self.requirements.max_level, "V")
+        )

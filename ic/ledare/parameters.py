@@ -1,10 +1,21 @@
 """Reading block parameter and requirement files: textproto, typed by the
-block's proto, with the values that BUILD states inline merged over them."""
+block's proto, with the values that BUILD states inline merged over them.
+
+Every function here that reads a file, a snippet or a dict holds its
+quantities (`ledare.Quantity`) to quantity.py's checks as it reads them,
+before anything is built from them. A file and a snippet are each parsed on
+their own, strictly (`text_format.Parse`), so that they set each field once,
+and their quantities are checked as parsed, each whole and of its field's
+dimension, before anything merges over them or they over anything; a result
+is checked again (`check_fields`); and what merges over another message sets
+a quantity whole, its value with its unit, so that `{"value": 100}` over
+`40 dB` is refused rather than read as 100 dB (`with_values`, `replaced`,
+`cleared`)."""
 
 from __future__ import annotations
 
 import json
-from collections.abc import Iterator, Mapping, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from typing import TypeVar
 
 from google.protobuf import json_format, text_format
@@ -12,6 +23,7 @@ from google.protobuf.descriptor import Descriptor, FieldDescriptor
 from google.protobuf.message import Message
 
 from ic.ledare import parameters_pb2
+from ic.ledare.quantity import quantity
 
 M = TypeVar("M", bound=Message)
 
@@ -19,8 +31,17 @@ M = TypeVar("M", bound=Message)
 class ParameterError(ValueError):
     """A parameter or requirement file that does not parse, lacks
     required fields, holds a number outside the range that its field
-    states, or has values merged over it that its message doesn't
-    take."""
+    states or a quantity that its field doesn't take, or has values merged
+    over it that its message doesn't take."""
+
+
+def _quantities(check: Callable[[], None]) -> None:
+    """Calls `check`, one of quantity.py's checks, its QuantityError a
+    ParameterError, which every reader of these files catches."""
+    try:
+        check()
+    except quantity.QuantityError as error:
+        raise ParameterError(str(error)) from None
 
 
 def parse(
@@ -34,10 +55,12 @@ def parse(
 ) -> M:
     """Parses parameters, or requirements, with `values` merged over them
     (see `with_values`), checking that every required field of the result
-    is set and every bounded number within its range (`check_fields`),
-    unless `checked` is False: for parameters that are completed before
-    they are checked, as a parent's children's are filled in
-    (ic/ledare/merged_parameters.py).
+    is set, every bounded number within its range and every quantity whole
+    and of its field's dimension (`check_fields`), unless `checked` is
+    False: for parameters that are completed before they are checked, as a
+    parent's children's are filled in (ic/ledare/merged_parameters.py).
+    The text's own quantities are checked so before `values` merge over
+    them, also unchecked, so that a dict can't hide a file's error.
 
     Required fields are those marked `features.field_presence =
     LEGACY_REQUIRED`, also in nested messages. Errors in `text`, and a
@@ -49,6 +72,7 @@ def parse(
         text_format.Parse(text, params)
     except text_format.ParseError as error:
         raise ParameterError(f"{source}: {error}") from error
+    _quantities(lambda: quantity.check(params, source))
     if values is not None:
         params = with_values(params, values, values_source)
     if checked:
@@ -58,9 +82,12 @@ def parse(
 
 def check_fields(message: Message, source: str) -> None:
     """Raises ParameterError, naming `source` and the fields, if a required
-    field of `message` is not set, or a number field is outside the range
+    field of `message` is not set, a number field is outside the range
     that its options state (`(ledare.at_least)`, `(ledare.at_most)`, see
-    parameters.proto), also in nested messages."""
+    parameters.proto), or a quantity lacks its value or its unit or is of
+    another dimension than its field's (`quantity.check`), also in nested
+    messages. A required Quantity field that is set is present, so `{}`
+    passes the required fields and fails the quantities."""
     # Every message has FindInitializationErrors at runtime, but the
     # Message base class's type stubs only declare IsInitialized.
     missing: list[str] = getattr(message, "FindInitializationErrors")()
@@ -71,6 +98,7 @@ def check_fields(message: Message, source: str) -> None:
     outside = list(_outside(message, ""))
     if outside:
         raise ParameterError(f"{source}: {'; '.join(outside)}")
+    _quantities(lambda: quantity.check(message, source))
 
 
 # The fields that may state a range: integers and doubles. A float's
@@ -160,14 +188,17 @@ def with_values(base: M, values: Mapping[str, object], source: str) -> M:
     message is merged field by field, so its `{}` changes nothing:
     `{"l": {"nm": 300}}` replaces only `l`, and within it the `um` of its
     oneof. That is how `overridden` merges a snippet, but for `[]`, as a
-    snippet's `pins: []` leaves the base's values. No value unsets a field;
-    None is refused. A key that the message doesn't have, or a value of
-    another kind, is an error naming `source` and the field's path
-    (`tail.w.um`, `pins[1].port`).
+    snippet's `pins: []` leaves the base's values. A quantity merges whole:
+    its dict states its value and its unit, of its field's dimension,
+    `{"value": 125, "unit": "degC"}` (`quantity.check_values`). No value
+    unsets a field; None is refused. A key that the message doesn't have,
+    or a value of another kind, is an error naming `source` and the field's
+    path (`tail.w.um`, `pins[1].port`).
     """
     descriptor = base.DESCRIPTOR
     assert descriptor is not None
     _check_values(values, descriptor, "", source)
+    _quantities(lambda: quantity.check_values(values, type(base), source))
     merged = type(base)()
     merged.CopyFrom(base)
     try:
@@ -273,12 +304,18 @@ def overridden(base: M, changes: str, source: str = "changes") -> M:
     `base`: a scalar that it sets takes its value, a repeated field (or a
     map) that it sets takes its values in place of the base's, and a
     message that it sets is merged field by field (so `l { nm: 300 }`
-    replaces only `l`, and within it the `um` of its oneof). Within the
-    snippet a field set twice takes the later value, as text_format.Merge
-    reads it, and a repeated field's values accumulate. The snippet is
-    parsed as a message of `base`'s type, so a field that the type doesn't
-    have is an error naming `source`; the result's required fields and
-    ranges are checked as `parse` checks them. A sweep's variants merge so
+    replaces only `l`, and within it the `um` of its oneof), but for a
+    quantity, which it sets whole, its value with its unit
+    (`quantity.check_override`). The snippet is parsed on its own as a
+    message of `base`'s type, strictly, as a file is (`text_format.Parse`),
+    so a field that the type doesn't have is an error naming `source`, and
+    so is a field that it sets twice, a singular message or extension too,
+    or a second member of a oneof: a snippet sets each field once, so that
+    two halves of a quantity never combine, nor a later member erases an
+    earlier quantity. A repeated field's values accumulate, and a map's key
+    written twice keeps its last entry, as protobuf's text format keeps it,
+    which is then checked whole. The result's required fields and ranges
+    are checked as `parse` checks them. A sweep's variants merge so
     over the block's parameters.
 
     A snippet can't clear a field: an empty message, `size {}`, leaves the
@@ -297,9 +334,10 @@ def cleared(base: M, paths: Sequence[str], source: str = "changes") -> M:
     field names joined by "." (`tail.w`): a message or a scalar unset, a
     repeated field or a map emptied, and everything else as in `base`; a
     path through a message that `base` doesn't set clears nothing. A path
-    that names no field of `base`'s type is an error naming `source`. The
-    result's fields aren't checked: a snippet merged over it may set them
-    again (`overridden`)."""
+    that names no field of `base`'s type, or a field inside a quantity,
+    which is cleared whole, is an error naming `source`. The result's
+    fields aren't checked: a snippet merged over it may set them again
+    (`overridden`)."""
     result = type(base)()
     result.CopyFrom(base)
     for path in paths:
@@ -313,6 +351,11 @@ def cleared(base: M, paths: Sequence[str], source: str = "changes") -> M:
                 raise ParameterError(
                     f"{source}: clear {path!r}: {name} is no field of "
                     f"{descriptor.full_name} that holds one message"
+                )
+            if nested == quantity.Quantity.DESCRIPTOR:
+                raise ParameterError(
+                    f"{source}: clear {path!r}: {name} is a quantity, which is "
+                    "cleared whole, its value with its unit"
                 )
             descriptor = nested
         if names[-1] not in descriptor.fields_by_name:
@@ -334,12 +377,14 @@ def replaced(base: M, changes: str, source: str = "changes") -> M:
     """`base` with the fields that `changes` sets replaced, as
     `overridden` replaces them, without checking its fields: for
     snippets that combine before they meet the parameters that they
-    change (a sweep's axes)."""
+    change (a sweep's axes). Each quantity that `changes` sets is checked
+    whole and of its field's dimension, as it merges whole."""
     parsed = type(base)()
     try:
-        text_format.Merge(changes, parsed)
+        text_format.Parse(changes, parsed)
     except text_format.ParseError as error:
         raise ParameterError(f"{source}: {error}") from error
+    _quantities(lambda: quantity.check_override(parsed, source))
     merged = type(base)()
     merged.CopyFrom(base)
     _replace(merged, parsed)
@@ -348,9 +393,22 @@ def replaced(base: M, changes: str, source: str = "changes") -> M:
 
 def _replace(message: Message, changes: Message) -> None:
     """Replaces the fields of `message` that `changes` sets (see
-    `overridden`)."""
+    `overridden`), its extensions too."""
     for field, value in changes.ListFields():
-        if field.is_repeated:
+        if field.is_extension:
+            # Every message has Extensions at runtime, but the Message base
+            # class's type stubs don't declare it.
+            extensions = getattr(message, "Extensions")
+            if field.is_repeated:
+                message.ClearExtension(field)
+                extensions[field].MergeFrom(value)
+            elif field.message_type is not None:
+                nested = extensions[field]
+                nested.SetInParent()
+                _replace(nested, value)
+            else:
+                extensions[field] = value
+        elif field.is_repeated:
             message.ClearField(field.name)
             getattr(message, field.name).MergeFrom(value)
         elif field.message_type is not None:

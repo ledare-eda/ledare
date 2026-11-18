@@ -61,6 +61,7 @@ proto_library(
     deps = [
         "//ic/ledare:parameters_proto",
         "//ic/ledare:units_proto",
+        "//ic/ledare/quantity:quantity_proto",
     ],
 )
 
@@ -99,6 +100,7 @@ ledare_block(
     deps = [
         ":sized_py_pb2",
         "//ic/ledare/layout/routing/pictures",
+        "//ic/ledare/quantity",
     ],
 )
 
@@ -200,8 +202,14 @@ ledare_variant(
     block = "//ic/ledare/requirements_files_test:required",
     has_layout = False,
     requirements = {"gf180mcuD": {
-        "level": {"volts": 1.0},
-        "max_level": {"volts": 1.5},
+        "level": {
+            "unit": "V",
+            "value": 1.0,
+        },
+        "max_level": {
+            "unit": "V",
+            "value": 1.5,
+        },
     }},
 )
 
@@ -459,6 +467,7 @@ py_test(
         "//ic/ledare:parameters_library",
         "//ic/ledare:parameters_py_pb2",
         "//ic/ledare:units",
+        "//ic/ledare/quantity",
     ],
 )
 

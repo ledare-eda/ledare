@@ -173,10 +173,14 @@ max_area { square_meters: 30.5e-12 }
 
   ```text
   lifetime {
-    temperature { celsius: 125 }
+    temperature { value: 125 unit: "degC" }
     supply_scales: [0.9, 1.0, 1.1]
   }
   ```
+
+  The temperature is a quantity in `degC`, which the build refuses without its
+  unit or in another dimension; a BUILD file states it as
+  `{"unit": "degC", "value": 125.0}`.
 
   How often an activity's input cycles is the use's too, a requirement such as
   the inverter's `rate` or the comparators' `clock_period`, with its source in
@@ -1504,18 +1508,20 @@ or `True` sets a scalar of that kind. A key replaces the file's value: a
 scalar's, a list's, so `[]` empties a repeated field, and a map's, so a map's
 `{}` empties the map. A dict for a message is merged field by field, so a
 message's `{}` changes nothing: `{"l": {"nm": 300}}` replaces only `l`. A
-sweep's variant merges alike, but for `[]`: its `pins: []` sets no values and
-leaves the base's. No value unsets a field (`None` is refused), so a block that
-needs one unset has files of its own. `:<name>_<pdk>_parameters` builds the
-merged parameters (`<name>_<pdk>_parameters.txtpb`), and
-`:<name>_<pdk>_requirements` the requirements, checking them against the
-message, so that a misspelled or ill-typed field fails the build, naming the
-block, the process and the field's path; every target of the block uses them. A
-dict reaches that step as `json.encode` on its command line, an action's
-argument, not a file format, so the rule against JSON files stands. For programs
-outside Python, `:<name>_<pdk>_parameters_binary` writes the merged message in
-binary (`<name>_<pdk>_parameters.binpb`), and `:<name>_<pdk>_schematic_circuit`
-the circuit that the schematic builds from it, without drawing the layout
+quantity merges whole: its dict states its value and its unit,
+`{"unit": "degC", "value": 125.0}`, and one without either is refused. A sweep's
+variant merges alike, but for `[]`: its `pins: []` sets no values and leaves the
+base's. No value unsets a field (`None` is refused), so a block that needs one
+unset has files of its own. `:<name>_<pdk>_parameters` builds the merged
+parameters (`<name>_<pdk>_parameters.txtpb`), and `:<name>_<pdk>_requirements`
+the requirements, checking them against the message, so that a misspelled or
+ill-typed field fails the build, naming the block, the process and the field's
+path; every target of the block uses them. A dict reaches that step as
+`json.encode` on its command line, an action's argument, not a file format, so
+the rule against JSON files stands. For programs outside Python,
+`:<name>_<pdk>_parameters_binary` writes the merged message in binary
+(`<name>_<pdk>_parameters.binpb`), and `:<name>_<pdk>_schematic_circuit` the
+circuit that the schematic builds from it, without drawing the layout
 (`<name>_<pdk>_schematic_circuit.binpb`); no check reads either.
 
 The same block at other sizes, or for a use with other requirements, is a
@@ -1604,11 +1610,12 @@ golden test and sweep, but no purity test, as it has no sources.
   process. Per process, the block's built parameters come first, then the
   variant's file of `parameters_files`, merged as a sweep's variant merges (a
   scalar or a repeated field that it sets replaces the block's, and a message
-  merges field by field), then its dict of `parameters`; its requirements alike.
-  In the file, `pins: []` sets nothing and leaves the block's values, as in a
-  sweep; to empty a repeated field, write `{"pins": []}` in the dict. The
-  variant's processes are the keys of its four dicts, each one of the block's,
-  and `{}` keeps a process as the block has it.
+  merges field by field, but a quantity, which it sets whole, its value with its
+  unit; it sets each field once), then its dict of `parameters`; its
+  requirements alike. In the file, `pins: []` sets nothing and leaves the
+  block's values, as in a sweep; to empty a repeated field, write `{"pins": []}`
+  in the dict. The variant's processes are the keys of its four dicts, each one
+  of the block's, and `{}` keeps a process as the block has it.
 
 - **What it may set.** In the package of the block whose parameters message it
   is, a variant may set any parameter, also as a variant of a variant. Elsewhere

@@ -2,4 +2,4 @@
 # proto-message: ledare.variant_test.SizedRequirements
 
 # Loose: what the spec tests is that a variant's requirements reach it.
-max_area { square_meters: 30e-12 }
+max_area { value: 30e-12 unit: "m^2" }

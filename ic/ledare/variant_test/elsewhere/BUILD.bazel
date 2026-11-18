@@ -58,7 +58,10 @@ ledare_variant(
     guideline_declines = _SINGLE_CUT_DECLINES["sized_wide"],
     parameters = {"gf180mcuD": {"w": {"um": 3}}},
     parameters_files = {"gf180mcuD": "wide.txtpb"},
-    requirements = {"gf180mcuD": {"max_area": {"square_meters": 50e-12}}},
+    requirements = {"gf180mcuD": {"max_area": {
+        "unit": "m^2",
+        "value": 50e-12,
+    }}},
     requirements_files = {"gf180mcuD": "wide_requirements.txtpb"},
     unchecked = {
         "electromigration": NOTHING_TO_READ,
@@ -76,6 +79,7 @@ py_test(
     deps = [
         ":sized_wide_parameters",
         "//ic/ledare:units",
+        "//ic/ledare/quantity",
     ],
 )
 
@@ -141,7 +145,7 @@ layout_action_test(
         "--spec=ic.ledare.variant_test.sized_spec:SizedSpec",
         "--variant-of=//ic/ledare/variant_test:sized",
         "--source=//ic/ledare/variant_test/elsewhere:sized_wide on gf180mcuD",
-        "--values={\"max_area\":{\"square_meters\":5e-11}}",
+        "--values={\"max_area\":{\"unit\":\"m^2\",\"value\":5e-11}}",
     ],
     environment = {},
     executable = "ic/ledare/variant_test/sized_requirements_check",
