@@ -1266,6 +1266,12 @@ def _scan(sources: list[Path]) -> Scan:
     return Scan(copies, refused)
 
 
+@functools.cache
+def _extension_scan() -> Scan:
+    """Scan the immutable runfiles once per process; fixture scans stay fresh."""
+    return _scan(_sources())
+
+
 class MirroredTest(unittest.TestCase):
     def test_a_testing_call_raises_its_panic_without_printing_it(self) -> None:
         # Rust writes to fd 2, beyond contextlib.redirect_stderr. Capture one
@@ -1284,6 +1290,7 @@ class MirroredTest(unittest.TestCase):
         self.assertEqual(str(found), "a length past 64 bits")
 
     def test_each_copy_answers_as_python(self) -> None:
+        total = 0
         for path, python in _copies():
             copied, cases, check = CASES[path]
             self.assertEqual(python, copied, path)
@@ -1293,6 +1300,32 @@ class MirroredTest(unittest.TestCase):
                     check(*args, _call(path, args))
                     count += 1
                 self.assertGreater(count, 10)
+                total += count
+        # Keep every visit of the current grids, including large arithmetic
+        # and overflow cases. Adding a method must also update this total.
+        self.assertEqual(total, 40_579_479)
+
+    def test_testing_dispatch_preserves_paths_and_errors(self) -> None:
+        for extension in EXTENSIONS:
+            for path, _ in extension._testing_copies():
+                with self.subTest(path=path):
+                    # An exact registered path reaches argument extraction;
+                    # this covers trait methods and both ends of each registry.
+                    with self.assertRaisesRegex(ValueError, "expected tuple of length"):
+                        extension._testing_call(path)
+                    for unknown in (path + "::missing", path.replace("::", " :: ", 1)):
+                        with self.assertRaises(ValueError) as raised:
+                            extension._testing_call(unknown, object())
+                        self.assertEqual(str(raised.exception), f"no copy {unknown}")
+            for unknown in ("", "µ missing"):
+                with self.assertRaises(ValueError) as raised:
+                    extension._testing_call(unknown)
+                self.assertEqual(str(raised.exception), f"no copy {unknown}")
+
+        with self.assertRaises(TypeError):
+            _core._testing_call("geometry::Rect::checked", 0, 0, 1, object())
+        with self.assertRaises(TypeError):
+            _placement._testing_call("rows::declarations::Taps::on", object())
 
     def test_no_copy_is_listed_by_both_extensions(self) -> None:
         self.assertEqual(len(_copies()), len(_LISTING))
@@ -1309,13 +1342,13 @@ class MirroredTest(unittest.TestCase):
         sources = _sources()
         self.assertIn("geometry.rs", {p.name for p in sources})
         self.assertIn("placement_extension.rs", {p.name for p in sources})
-        scan = _scan(sources)
+        scan = _extension_scan()
         self.assertEqual(scan.refused, [])
         listed = {path for path, _ in _copies()}
         self.assertEqual(scan.copies - DATA, listed)
 
     def test_a_marked_type_is_found_in_every_crate_of_the_extension(self) -> None:
-        copies = _scan(_sources()).copies
+        copies = _extension_scan().copies
         for found in (
             "geometry::Rect::",
             "devices::mos::Group::",

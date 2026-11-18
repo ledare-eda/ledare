@@ -3459,7 +3459,7 @@ mod _core {
     /// Each Rust copy of a value type's method: its path and the Python
     /// that it copies (`testing`). For mirrored_test.py alone.
     #[pyfunction]
-    fn _testing_copies() -> Vec<(String, &'static str)> {
+    fn _testing_copies() -> Vec<(&'static str, &'static str)> {
         testing::copies()
     }
 

@@ -875,7 +875,7 @@ rust_sources(
 # languages, ...").
 py_test(
     name = "mirrored_test",
-    # Medium: some 100,000 calls of the copies, 33 s at a load of 20.
+    # Medium: 40,579,479 parity visits on one CPU, 55 s at a load of 15.
     size = "medium",
     srcs = ["mirrored_test.py"],
     data = [

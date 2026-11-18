@@ -47,11 +47,11 @@ pub fn without_panic_output<T>(call: impl FnOnce() -> T) -> T {
 /// scope.
 #[macro_export]
 macro_rules! mirrored {
-    ($($($path:ident)::+ as $python:literal
+    ($($first:ident $(::$rest:ident)* as $python:literal
         => |$($arg:ident : $at:ty),*| $body:expr;)*) => {
         /// Each copy: its path and the Python that it copies.
-        pub fn copies() -> Vec<(String, &'static str)> {
-            vec![$((stringify!($($path)::+).replace(' ', ""), $python)),*]
+        pub fn copies() -> Vec<(&'static str, &'static str)> {
+            vec![$((concat!(stringify!($first) $(, "::", stringify!($rest))*), $python)),*]
         }
 
         /// The copy at `path` on `args`.
@@ -61,13 +61,16 @@ macro_rules! mirrored {
             args: &Bound<'py, PyTuple>,
         ) -> PyResult<Bound<'py, PyAny>> {
             $crate::without_panic_output(|| {
-                $(
-                    if path == stringify!($($path)::+).replace(' ', "") {
+                // Join the identifiers at compile time: stringify! of a whole
+                // path can insert spaces. A string match needs no temporary
+                // allocation for any candidate on the parity test's hot path.
+                match path {
+                    $(concat!(stringify!($first) $(, "::", stringify!($rest))*) => {
                         let ($($arg,)*): ($($at,)*) = args.extract()?;
-                        return ($body).into_bound_py_any(py);
-                    }
-                )*
-                Err(PyValueError::new_err(format!("no copy {path}")))
+                        ($body).into_bound_py_any(py)
+                    },)*
+                    _ => Err(PyValueError::new_err(format!("no copy {path}"))),
+                }
             })
         }
     };
