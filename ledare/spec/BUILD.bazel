@@ -3,9 +3,12 @@ load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
+load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
 load("//ledare:dependency_test.bzl", "no_dependency_test")
 load("//ledare:listing.bzl", "UNSIMULATED")
 load("//ledare:parallel.bzl", "parallel_py_test")
+load("//tools/buffa:defs.bzl", "buffa_rust_library")
+load("//tools/pyo3:defs.bzl", "pyo3_module")
 load(":gradient_cases.bzl", "gradient_cases_python")
 
 package(default_visibility = ["//ledare:users"])
@@ -36,6 +39,7 @@ py_library(
         ":_gradient_cases",
     ],
     deps = [
+        ":expectations_extension",
         "//ledare:parallel",
         "//ledare:parameters",
         "//ledare:parameters_py_pb2",
@@ -178,6 +182,7 @@ py_library(
     name = "reports",
     srcs = ["reports.py"],
     deps = [
+        ":expectations_extension",
         ":measurement_py_pb2",
         ":spec_report_py_pb2",
     ],
@@ -538,6 +543,77 @@ proto_library(
 py_proto_library(
     name = "holds_py_pb2",
     deps = [":holds_proto"],
+)
+
+buffa_rust_library(
+    name = "holds_rust_proto",
+    proto = ":holds_proto",
+)
+
+buffa_rust_library(
+    name = "measurement_rust_proto",
+    proto = ":measurement_proto",
+    deps = [
+        ":holds_rust_proto",
+        "//ledare/quantity:quantity_rust_proto",
+    ],
+)
+
+# The expectation core in Rust (proposals/measurements.md, step 3;
+# decisions/specs.md, "The expectation core is the crate `expectations`,
+# ..."): the crate `expectations`, on measurement.proto's messages, which
+# the Rust runner of specs as data is to use as it is, and which Python
+# reaches through :expectations_extension. Its first slice: limits, margins
+# and the order of measurements.
+rust_library(
+    name = "expectations_rust",
+    srcs = [
+        "expectations.rs",
+        "limits.rs",
+        "limits_tests.rs",
+        "order.rs",
+        "order_tests.rs",
+        "python_float.rs",
+        "python_float_tests.rs",
+    ],
+    crate_name = "expectations",
+    crate_root = "expectations.rs",
+    deps = [":measurement_rust_proto"],
+)
+
+rust_test(
+    name = "expectations_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":expectations_rust",
+)
+
+# ledare.spec._expectations, an extension of its own, which spec.py and
+# reports.py import, so that block code carries neither the layout's _core
+# nor the report's types (decisions/pdks_and_tools.md, "Ledare's Rust
+# reaches Python through PyO3 extensions, ...").
+pyo3_module(
+    name = "expectations_extension",
+    srcs = ["expectations_extension.rs"],
+    module = "_expectations",
+    visibility = ["//visibility:private"],
+    deps = [
+        ":expectations_rust",
+        ":measurement_rust_proto",
+        "@crates//:buffa",
+    ],
+)
+
+py_test(
+    name = "expectations_extension_test",
+    size = "small",
+    srcs = ["expectations_extension_test.py"],
+    deps = [
+        ":expectations_extension",
+        ":measurement_py_pb2",
+    ],
 )
 
 # The runner plans simulations and writes spec reports. Reading extraction

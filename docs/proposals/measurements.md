@@ -2,10 +2,15 @@
 
 Status: accepted, from the user's direction and decisions of 2026-11-18 (the
 user's decisions, at the end). Step 1, the quantity crate's expression evaluator
-and type checker, is in progress. Step 2 is begun: a measurement declares its
-result's type, `result=`, which every reading checks; the OTA's, the voltage
-divider's, the blocks' single quantities and Ledare's fixtures' declare theirs,
-43 of 75, and the rest declare `result=UNDECLARED` until they are converted.
+and type checker, is built. Step 2 is begun: a measurement declares its result's
+type, `result=`, which every reading checks; the OTA's, the voltage divider's,
+the blocks' single quantities and Ledare's fixtures' declare theirs, 43 of 75,
+and the rest declare `result=UNDECLARED` until they are converted. Of step 3,
+the expectation core in Rust, the first of its seven slices is built: limits,
+margins and the order of measurements, in the crate `expectations` and its
+extension, `ledare.spec._expectations`
+([decisions/specs.md](../decisions/specs.md), "The expectation core is the crate
+`expectations`, ...").
 
 ## Why
 
@@ -454,7 +459,7 @@ Under `ledare/spec/`, beside today's spec framework (the user's decision of
 | Directory | What |
 | -- | -- |
 | `ledare/quantity/` | The expression evaluator and its type checker, and the conversion from Ruff's tree (step 1) |
-| `ledare/spec/` | The expectation core: Rust crates beside `spec.py`, `reports.py` and `reading.py`, which become their wrappers, as a ported piece's crate stands beside the Python that it replaces |
+| `ledare/spec/` | The expectation core: the crate `expectations` (`expectations.rs` and its modules) and its extension, `ledare.spec._expectations`, beside `spec.py`, `reports.py` and `reading.py`, which become their wrappers, as a ported piece's crate stands beside the Python that it replaces |
 | `ledare/spec/format/` | The file format that benches and specs share: the model's protos (benches, fixtures, specs), the reader of Ruff's tree into them, and their type checker, as Stick's front end is in `ledare/layout/stick/frontend` |
 | `ledare/spec/runner/` | The Rust runner and its Bazel rules: planning, pools, reports. It holds no Python while `ledare/spec/runner.py` lives, whose module would shadow the directory's |
 | `ledare/spec/measurements/` | Ledare's library of measurement types, Python with their protos, the types' interface, and `ledare_measurement` |
@@ -659,6 +664,98 @@ requests and rerun simulations (the user's decision of 2026-11-18).
    from the start). Done when `expect`, its forms, the statistics, merges and
    the writing of reports are a crate in `ledare/spec/`, which `spec.py` and
    `reading.py` call, and every report is the same bytes.
+
+   The crate is `expectations` (`ledare/spec/expectations.rs`, its modules
+   beside it, `:expectations_rust`), and its extension
+   `ledare.spec._expectations` (`:expectations_extension`), which spec.py and
+   reports.py import, and reading.py once its slices move
+   ([decisions/specs.md](../decisions/specs.md), "The expectation core is the
+   crate `expectations`, ..."). It moves in seven slices, each an MR that:
+
+   - moves its slice's semantics to the crate, with Rust tests, and deletes them
+     from the Python, whose API stays as it is, so that spec_test.py and the
+     other tests pass unchanged, but a test of an internal that moved, which
+     moves to Rust;
+   - keeps every report's bytes and every table's, which it shows by comparing
+     each `*_report_<n>.txtpb` and the tables that `//blocks:tables` and
+     `//ledare/tables:render` render with its base's: the crate computes as the
+     Python did, to the bit, IEEE's operations in the Python's order, Python's
+     `min` and its comparisons of tuples, and its words;
+   - reruns every spec check's planning and report actions, whose programs carry
+     spec.py, but none of their simulations, whose requests it doesn't change,
+     nor any layout action, whose programs don't carry the spec library.
+
+   What crosses is measurement.proto's and spec_report.proto's messages where
+   they hold what crosses, as their bytes; floats for values; and for what no
+   message holds, as a statistic's estimate, messages of the crate's own, in
+   `ledare/spec/expectations.proto`, which only the crate and the extension
+   read, so that the runner of data holds the same values. The slices:
+
+   1. **Limits, margins and the order of measurements** (built). Moved: a limit
+      made from its bounds, `at_least`, `at_most`, `between` and its empty
+      range, `within` and `within_relative` (spec.py's `_at_least` to
+      `_within_relative`); a value's margin and relative margin at it, and
+      whether it passes (`_above`, `_margins`); which of a statistic's bounds a
+      limit checks (`_bound`); of several values, the one nearest failing
+      (`_rank` and `_recorded`'s pick); and a label's worst measurement, and the
+      worst of its shards' summaries' worsts (reports.py's `_rank`,
+      `_by_margin`, `_key`, `worst`, and `combined`'s pick). A limit crosses as
+      `ledare.Limit`'s bytes both ways, a measurement as `ledare.Measurement`'s,
+      a value as a float, a statistic as its bounds, `(lower, upper)`, and the
+      one picked as its index. Stays Python: everything else, `_recorded`'s
+      checks and the `Measurement` that it makes among them.
+   2. **Summaries and merges of shards:** reports.py's `summary`, `combined`,
+      `summarize`, `by_label`, `unit_problems` and `refuse_mixed_units`, and
+      reading.py's `merge`, on `SpecReport`'s bytes in and out, the crate
+      reading the crates of pdk.proto and lvs_report.proto, which
+      spec_report.proto imports, with their errors' words. Stays Python: reading
+      the files, and what the spec test and the tables print.
+   3. **Recording a measurement:** `expect`'s limits made of quantities and
+      their refusals (`_stated`, a range's one unit, `within`'s tolerance in its
+      target's differences, `within_relative`'s true zero), a value converted
+      into its limit's unit (`_in`, `_converted`), `holds`' checks (`_holding`,
+      a holding limit's upper bound), the spread's refusal (`_check_spread`),
+      the relative margin's mark (`has_true_zero`), and the `Measurement` that
+      `_recorded` makes, but its test and condition, which the recording gives.
+      The crate links `quantity`. A value crosses as `ledare.Quantity`'s bytes,
+      and a statistic as a message of expectations.proto, of the fields that
+      `Estimate` holds. Stays Python: `Expectation` and `Expectations`, the
+      refusals of what isn't a quantity, which name its Python type, and the
+      recording's context.
+   4. **`every` and `each`:** values by their keys or positions from `start`, a
+      label's `{}` and two keys that name one measurement, a limit by key, the
+      statement made whole before any is recorded, and `expect_true`'s
+      conditions. Stays Python: reading a mapping or an iterable, a key named by
+      `str`, and numpy's bools.
+   5. **Statistics and their confidence bounds:** `Estimate` and its arithmetic
+      by kind (`stated`, shifts, scales, divisions, `abs`), `sigma`, `mean`,
+      `_samples` and `_normative`, with numpy's order of summation (pairwise, as
+      `np.mean` and `np.std` add), and the quantiles of the chi-square and
+      Student's t distributions, either a table of scipy's for each number of
+      degrees that a spec may take, which a build action computes and the crate
+      compiles in, as the crate `quantity` compiles its registry, or scipy's
+      cephes and cdflib ported, whichever the MR shows to give scipy's doubles;
+      then quantiles.py goes, and no spec check's program carries scipy.
+      `Estimate` holds the crate's value, as `Tech` does (layout_library.md, "A
+      ported piece's Python holds its Rust value and keeps its API, ..."). Stays
+      Python: sampling_error.py, for tests.
+   6. **Gradient sensitivities:** `gradient_sensitivities`' odd parts and their
+      units (`quotient`), and `Sensitivity`'s worsts, with `math.hypot` as
+      CPython computes it, its own algorithm, not libm's; the cases' order stays
+      gradient_cases.bzl's.
+   7. **The reports' text and words:** a report written as protobuf's
+      text_format writes it, its fields in their numbers' order, a double as
+      Python's `repr`, a string escaped as it escapes one, held to it by a test
+      on every report; and the spec test's and the tables' words
+      (`describe_value`, `describe_margin`, `describe_limit`,
+      `describe_condition`, `print_summary`, `failures`, `problems`), with
+      Python's formats, the layout's crate `python_format` and slice 1's `repr`
+      of a float brought to one crate that both read. Then spec.py, reports.py
+      and reading.py are wrappers, and the step is done.
+
+   Slices 2 and 3 don't depend on each other; 4 comes after 3, 5 after 3, 6
+   after 5, and 7 last. A slice may split into several MRs, each keeping the
+   reports' bytes.
 
 4. **Fixture, plan and extraction apart, inside today's Python benches.** Each
    testbench is a function of the fixture's parameters and the condition; each
