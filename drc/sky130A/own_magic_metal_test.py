@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import dataclasses
+import math
 import re
 import sys
 import tempfile
@@ -13,7 +14,7 @@ import gdstk
 
 from drc import runner
 from drc.resources import Resources, rule_configuration
-from drc.sky130A import fixtures as base
+from drc.sky130A import beol_batch
 from drc.sky130A import fixtures_magic_metal as f
 
 
@@ -41,6 +42,7 @@ class MagicMetalTest(unittest.TestCase):
         )
         self.resources = dataclasses.replace(resources, package_root=self.directory)
         self.serial = 0
+        self.cases: list[tuple[gdstk.Cell, str, bool]] = []
 
     def check(
         self,
@@ -49,9 +51,19 @@ class MagicMetalTest(unittest.TestCase):
         rotation: int = 0,
         pdk_error: bool = False,
     ) -> None:
+        """Queue one independently oriented fixture for this method's batch."""
+        oriented = gdstk.Cell("oriented").add(
+            gdstk.Reference(cell, rotation=math.radians(rotation), x_reflection=True)
+        )
+        self.cases.append((oriented, expected, pdk_error))
+
+    def tearDown(self) -> None:
+        """Run both decks once, retaining each case's own and PDK assertions."""
         self.serial += 1
         gds = self.directory / f"{self.serial}.gds"
-        base.write(gds, cell, rotation, True)
+        batch = beol_batch.write(
+            gds, [cell for cell, _, _ in self.cases], rotation=0, mirror=False
+        )
         report = runner.check(
             rule_configuration("sky130A"),
             gds,
@@ -59,14 +71,22 @@ class MagicMetalTest(unittest.TestCase):
             self.directory / f"run_{self.serial}",
             self.resources,
         )
-        failures = {
-            deck.configuration.id: {rule.name for rule in deck.rules if rule.violations}
-            for deck in report.decks
-        }
         self.assertEqual(
-            failures.pop("own"), {expected} if expected else set(), failures
+            {deck.configuration.id for deck in report.decks}, {"klayout_drc", "own"}
         )
-        self.assertEqual(any(failures.values()), pdk_error, failures)
+        counts = batch.counts(report)
+        for index, (_, expected, pdk_error) in enumerate(self.cases):
+            with self.subTest(case=index):
+                own = {
+                    name
+                    for owner, deck, name in counts
+                    if owner == index and deck == "own"
+                }
+                self.assertEqual(own, {expected} if expected else set())
+                self.assertEqual(
+                    any(owner == index and deck != "own" for owner, deck, _ in counts),
+                    pdk_error,
+                )
 
     def test_direct_boundaries(self) -> None:
         """Grid-below and meeting gaps on all four metals and orientations.

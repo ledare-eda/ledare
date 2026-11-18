@@ -75,7 +75,7 @@ def write(
     between cases, well beyond these fixtures' sub-um corner/huge-metal reaches.
     This is not a physical-library batcher: reject larger cells and active masks.
     No DIFF/TAP means no gate, diode or substrate connection can join antenna
-    nodes across cases. Both complete rule decks still run on the batch.
+    nodes across cases. Callers retain their original deck configurations.
     """
     if not cells:
         raise ValueError("An empty BEOL batch checks no fixtures")

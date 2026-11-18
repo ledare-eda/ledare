@@ -7,12 +7,13 @@ import tempfile
 import unittest
 from collections import Counter
 from pathlib import Path
+from unittest import mock
 
 import gdstk
 
 from drc import report_pb2, runner
 from drc.resources import Resources, rule_configuration
-from drc.sky130A import beol_batch, deck_beol_test, fixtures
+from drc.sky130A import beol_batch, deck_beol_test, fixtures, own_magic_metal_test
 from drc.sky130A import fixtures_deck_beol as f
 
 
@@ -21,6 +22,48 @@ class BeolBatchTest(unittest.TestCase):
         temporary = tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
         self.directory = Path(temporary.name)
+
+    def test_metal_cases_keep_their_individual_rotations_and_reflections(self) -> None:
+        case = own_magic_metal_test.MagicMetalTest("test_direct_boundaries")
+        case.setUp()
+        self.addCleanup(case.doCleanups)
+        cells = [f.spacing("m1", 0.140) for _ in range(4)]
+        rotations = (0, 90, 180, 270)
+        for cell, rotation in zip(cells, rotations, strict=True):
+            case.check(cell, rotation=rotation)
+        # Geometry alone is under test; the target runs the real reduced deck.
+        report = report_pb2.Report()
+        for name in ("klayout_drc", "own"):
+            report.decks.add().configuration.id = name
+        with mock.patch.object(runner, "check", return_value=report):
+            case.tearDown()
+        top = gdstk.read_gds(case.directory / "1.gds").top_level()[0]
+        assert isinstance(top, gdstk.Cell)
+        self.assertEqual(len(top.references), 4)
+        for index, (cell, rotation, reference) in enumerate(
+            zip(cells, rotations, top.references, strict=True)
+        ):
+            expected = gdstk.Reference(
+                cell, rotation=math.radians(rotation), x_reflection=True
+            )
+            wanted = sorted(
+                tuple(
+                    sorted(
+                        (round(float(x), 6), round(float(y), 6)) for x, y in p.points
+                    )
+                )
+                for p in expected.get_polygons()
+            )
+            found = sorted(
+                tuple(
+                    sorted(
+                        (round(float(x) - 100 * index, 6), round(float(y), 6))
+                        for x, y in p.points
+                    )
+                )
+                for p in reference.get_polygons()
+            )
+            self.assertEqual(found, wanted)
 
     def test_preserves_nested_shared_children_and_transforms(self) -> None:
         leaf = f.width("m1", 0.135)
