@@ -1,0 +1,190 @@
+"""Validate local Markdown links against source paths and heading anchors."""
+
+import argparse
+import posixpath
+import sys
+import unicodedata
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass, field
+from html.parser import HTMLParser
+from pathlib import Path
+from urllib.parse import unquote, urlsplit
+
+from markdown_it import MarkdownIt
+from markdown_it.rules_inline import StateInline, autolink, html_inline, image
+from markdown_it.rules_inline import link as parse_link
+
+
+def _source_lines(
+    rule: Callable[[StateInline, bool], bool],
+) -> Callable[[StateInline, bool], bool]:
+    """Keep source lines before parsing discards title and code-span newlines."""
+
+    def located(state: StateInline, silent: bool) -> bool:
+        position = state.pos
+        first = len(state.tokens)
+        matched = rule(state, silent)
+        if matched and not silent:
+            line = state.src.count("\n", 0, position)
+            for token in state.tokens[first:]:
+                # Nested rules already recorded their more precise positions.
+                token.meta.setdefault("source_line", line)
+        return matched
+
+    return located
+
+
+@dataclass(frozen=True)
+class Link:
+    line: int
+    destination: str
+
+
+@dataclass
+class Document:
+    anchors: set[str] = field(default_factory=set)
+    links: list[Link] = field(default_factory=list)
+
+
+class _HTMLLinks(HTMLParser):
+    def __init__(self, document: Document, line: int) -> None:
+        super().__init__(convert_charrefs=True)
+        self.document = document
+        self.line = line
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        for name, value in attrs:
+            if value is None:
+                continue
+            if (tag == "a" and name == "href") or (tag == "img" and name == "src"):
+                self.document.links.append(
+                    Link(self.line + self.getpos()[0] - 1, value)
+                )
+
+
+class _Anchors(HTMLParser):
+    """Read rendered heading text, in document order, and explicit anchors."""
+
+    def __init__(self, anchors: set[str]) -> None:
+        super().__init__(convert_charrefs=True)
+        self.anchors = anchors
+        self.headings: set[str] = set()
+        self.heading_tag: str | None = None
+        self.heading: list[str] | None = None
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        for name, value in attrs:
+            if value is not None and (name == "id" or (tag == "a" and name == "name")):
+                self.anchors.add(value)
+        if tag in ("h1", "h2", "h3", "h4", "h5", "h6"):
+            self.heading_tag = tag
+            self.heading = []
+
+    def handle_data(self, data: str) -> None:
+        if self.heading is not None:
+            self.heading.append(data)
+
+    def handle_endtag(self, tag: str) -> None:
+        if tag != self.heading_tag or self.heading is None:
+            return
+        text = "".join(self.heading).lower()
+        slug = "".join(
+            char
+            for char in text
+            if char in " -_\u200c\u200d" or unicodedata.category(char)[0] in "LMN"
+        ).replace(" ", "-")
+        anchor = slug
+        suffix = 0
+        while anchor in self.headings:
+            suffix += 1
+            anchor = f"{slug}-{suffix}"
+        self.headings.add(anchor)
+        self.anchors.add(anchor)
+        self.heading_tag = None
+        self.heading = None
+
+
+def parse(source: str) -> Document:
+    """Read links and GitHub-style heading IDs, excluding code and comments."""
+    markdown = MarkdownIt("commonmark").enable(["table", "strikethrough"])
+    for rule in (autolink, html_inline, image, parse_link):
+        markdown.inline.ruler.at(rule.__name__, _source_lines(rule))
+    tokens = markdown.parse(source)
+    document = Document()
+    # Heading IDs use the rendered text: images contribute no alt text, and
+    # newlines are removed by slugging. Raw HTML and Markdown share numbering.
+    _Anchors(document.anchors).feed(
+        markdown.renderer.render(tokens, markdown.options, {})
+    )
+    for token in tokens:
+        line = token.map[0] + 1 if token.map else 1
+        if token.type == "html_block":
+            _HTMLLinks(document, line).feed(token.content)
+        elif token.type == "inline":
+            for child in token.children or []:
+                child_line = line + int(child.meta.get("source_line", 0))
+                if child.type == "link_open":
+                    document.links.append(
+                        Link(child_line, str(child.attrGet("href") or ""))
+                    )
+                elif child.type == "image":
+                    document.links.append(
+                        Link(child_line, str(child.attrGet("src") or ""))
+                    )
+                elif child.type == "html_inline":
+                    _HTMLLinks(document, child_line).feed(child.content)
+    return document
+
+
+def problems(documents: dict[str, Document], paths: set[str]) -> list[str]:
+    """Check relative and repository-root links; remote URLs are never fetched."""
+    errors = []
+    for name, document in sorted(documents.items()):
+        for link in document.links:
+            url = urlsplit(link.destination)
+            if url.scheme or url.netloc:
+                continue
+            path = unquote(url.path)
+            if not path:
+                target = name
+            elif path.startswith("/"):
+                target = posixpath.normpath(path.lstrip("/"))
+            else:
+                target = posixpath.normpath(
+                    posixpath.join(posixpath.dirname(name), path)
+                )
+            reason = ""
+            if target not in paths:
+                reason = f"target {target!r} does not exist in the source tree"
+            elif url.fragment and target in documents:
+                anchor = unquote(url.fragment)
+                if anchor not in documents[target].anchors:
+                    reason = f"anchor #{anchor} does not exist in {target!r}"
+            if reason:
+                errors.append(f"{name}:{link.line}: {link.destination!r}: {reason}")
+    return errors
+
+
+def main(argv: Sequence[str]) -> int:
+    parser = argparse.ArgumentParser(description=__doc__, fromfile_prefix_chars="@")
+    parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument("--source-root", type=Path, default=Path("."))
+    parser.add_argument("--path", action="append", default=[])
+    parser.add_argument("files", nargs="*", type=Path)
+    args = parser.parse_args(argv)
+    documents = {
+        path.relative_to(args.source_root).as_posix(): parse(
+            path.read_text(encoding="utf-8")
+        )
+        for path in args.files
+    }
+    errors = problems(documents, set(args.path))
+    report = "\n".join(errors) + ("\n" if errors else "")
+    args.out.write_text(report, encoding="utf-8")
+    if report:
+        print(report, end="", file=sys.stderr)
+    return int(bool(errors))
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

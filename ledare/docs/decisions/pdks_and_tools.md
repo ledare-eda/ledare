@@ -1676,6 +1676,20 @@ blanket line-length check (rejects legitimate tables and code); Prettier
 formatter); padded tables (a row of the repository's prose tables ran to 2,300
 columns, and an edit of a column's widest cell re-padded every row).
 
+**Local Markdown links and heading anchors are checked hermetically by
+`//tools/lint:markdown_links`, including in the lint build.** The pinned
+markdown-it-py parser reads links, reference links, images and HTML anchors,
+excluding code examples and comments. A source-only view supplies every `.md`
+file across package boundaries and an inventory of source paths: changing a
+linked non-Markdown file's contents needn't rerun the check. Heading IDs follow
+GitHub's lowercase, punctuation removal and duplicate suffixes, from rendered
+heading text so that images contribute no alt text and raw HTML headings share
+the numbering. Fragments on non-Markdown targets belong to their viewer.
+Formatting exclusions do not exempt links. *Rejected:* regular expressions over
+Markdown (misread code, references and nested markup); network checks (external
+availability cannot define a build's result); a Git scan inside the action
+(unavailable on remote workers).
+
 **Textprotos are formatted by the pinned LLVM toolchain's clang-format, in
 TextProto mode, through `//:format` and `//:format.check`.** The style uses
 two-space indentation and an 80-column limit, reflowing comments and aligning

@@ -27,7 +27,7 @@ Linux x86-64 only.
 
 ```sh
 bazel test //...                  # build, type check and test everything
-bazel build --config=lint //...   # Ruff, Buildifier, Clippy, rustfmt, textproto headers
+bazel build --config=lint //...   # code linters, textproto headers, Markdown links
 bazel run //:format.check         # check formatting
 bazel run //:format               # format in place
 bazel run //:requirements.update  # re-lock Python dependencies after editing requirements.in
@@ -39,3 +39,11 @@ clang-format in TextProto mode, with two-space indentation and an 80-column
 limit. Append `-- path/to/file ...` to either formatting command to limit it to
 those files or directories. Generated golden snapshots keep their entry-per-line
 form and are excluded through `.gitattributes`.
+
+The lint build checks local Markdown links, images and heading anchors across
+the source tree, including documents excluded from formatting. Run just that
+check with `bazel build //tools/lint:markdown_links`. Relative paths resolve
+from the document; `/` starts at the repository root. Markdown fragments use
+GitHub-style heading IDs (including repeated headings) or explicit HTML anchors.
+Fragments on other file types belong to their viewer and are not checked.
+External URLs are skipped, so the check needs no network access.

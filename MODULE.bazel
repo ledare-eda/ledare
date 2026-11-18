@@ -50,6 +50,14 @@ source_files(
     suffix = ".proto",
 )
 
+source_files(
+    name = "markdown_sources",
+    dev_dependency = True,
+    inventory = True,
+    root = "//:MODULE.bazel",
+    suffix = ".md",
+)
+
 # For analysis tests of build rules.
 bazel_dep(name = "bazel_skylib", version = "1.9.0", dev_dependency = True)
 

@@ -1,0 +1,234 @@
+"""Local link resolution, Markdown parsing and the lint action's CLI."""
+
+import contextlib
+import io
+import tempfile
+import unittest
+from pathlib import Path
+
+from tools.lint import markdown_links
+
+
+class MarkdownLinksTest(unittest.TestCase):
+    def test_heading_anchors(self) -> None:
+        document = markdown_links.parse(
+            "# Hello, *world*! `code_name` & [link](https://example.org)\n\n"
+            "Setext heading\n---\n\n"
+            "## Déjà vu 中文\n\n"
+            "### The picture's layout: a/b\n\n"
+            "## Repeat\n\n## Repeat\n\n## Repeat-1\n\n## Repeat\n"
+        )
+        self.assertEqual(
+            document.anchors,
+            {
+                "hello-world-code_name--link",
+                "setext-heading",
+                "déjà-vu-中文",
+                "the-pictures-layout-ab",
+                "repeat",
+                "repeat-1",
+                "repeat-1-1",
+                "repeat-2",
+            },
+        )
+
+    def test_heading_images_and_line_breaks_use_rendered_text(self) -> None:
+        # Expected IDs follow GitHub's Markdown renderer: image alt text isn't
+        # heading text, and both kinds of line break disappear when slugged.
+        document = markdown_links.parse(
+            "# ![Logo](logo.png) Introduction\n\n"
+            "First\nsecond\n------\n\n"
+            "First\\\nsecond\n------\n\n"
+            "[image](#-introduction) [soft](#firstsecond) [hard](#firstsecond-1)\n"
+        )
+        self.assertEqual(
+            document.anchors, {"-introduction", "firstsecond", "firstsecond-1"}
+        )
+        self.assertEqual(
+            markdown_links.problems({"README.md": document}, {"README.md", "logo.png"}),
+            [],
+        )
+        document.links.append(markdown_links.Link(1, "#logo-introduction"))
+        self.assertEqual(
+            len(
+                markdown_links.problems(
+                    {"README.md": document}, {"README.md", "logo.png"}
+                )
+            ),
+            1,
+        )
+
+    def test_html_and_markdown_headings_share_duplicate_numbering(self) -> None:
+        document = markdown_links.parse(
+            "<h2>Introduction</h2>\n\n"
+            "## Introduction\n\n"
+            "<h3><em>Introduction</em></h3>\n\n"
+            "## Introduction\n\n"
+            "[go](#introduction-1) [last](#introduction-3)\n"
+        )
+        self.assertEqual(
+            document.anchors,
+            {"introduction", "introduction-1", "introduction-2", "introduction-3"},
+        )
+        self.assertEqual(
+            markdown_links.problems({"README.md": document}, {"README.md"}),
+            [],
+        )
+
+    def test_heading_unicode_joiners(self) -> None:
+        document = markdown_links.parse(
+            "# a\u200cb\n\n# a\u200db\n\n# a\u200cb\n\n"
+            "[zwnj](#a%E2%80%8Cb) [zwj](#a%E2%80%8Db) [duplicate](#a%E2%80%8Cb-1)\n"
+        )
+        self.assertEqual(document.anchors, {"a\u200cb", "a\u200db", "a\u200cb-1"})
+        self.assertEqual(
+            markdown_links.problems({"README.md": document}, {"README.md"}),
+            [],
+        )
+
+    def test_lines_after_multiline_titles_and_code(self) -> None:
+        document = markdown_links.parse(
+            '[ok](https://example.org\n "title")\n'
+            "[bad](missing.md)\n"
+            "![bad](missing.png)\n"
+            '<a href="also-missing.md">broken</a>\n'
+            "`multiline\ncode` [ref][missing]\n\n"
+            "[missing]: missing-reference.md\n"
+        )
+        errors = markdown_links.problems({"README.md": document}, {"README.md"})
+        self.assertEqual(len(errors), 4)
+        for error, line in zip(errors, (3, 4, 5, 7), strict=True):
+            self.assertIn(f"README.md:{line}:", error)
+
+    def test_inline_reference_and_image_links(self) -> None:
+        document = markdown_links.parse(
+            "# Title\n\n"
+            "See [inline](guide.md#section),\n"
+            "[full][guide], [collapsed][] and [shortcut].\n\n"
+            "![drawing](<image with spaces.png>)\n\n"
+            "| Name | Link |\n| -- | -- |\n| guide | [table](table.md) |\n\n"
+            '[guide]: guide.md#section "A title"\n'
+            "[collapsed]: collapsed.md\n"
+            "[shortcut]: shortcut.md\n"
+        )
+        self.assertEqual(
+            [(link.line, link.destination) for link in document.links],
+            [
+                (3, "guide.md#section"),
+                (4, "guide.md#section"),
+                (4, "collapsed.md"),
+                (4, "shortcut.md"),
+                (6, "image%20with%20spaces.png"),
+                (10, "table.md"),
+            ],
+        )
+
+    def test_code_comments_and_escaped_links_are_not_links(self) -> None:
+        document = markdown_links.parse(
+            "```md\n# Fake\n[example](missing.md)\n```\n\n"
+            "~~~\n[example](missing.md)\n~~~\n\n"
+            "    # Indented\n    [example](missing.md)\n\n"
+            "`[example](missing.md)` and \\[escaped](missing.md).\n\n"
+            "<!-- [example](missing.md) <a id='hidden' href='missing.md'> -->\n"
+            "\n```html\n<h2>Fake heading</h2>\n```\n"
+            "\n<!-- <h2>Another fake heading</h2> -->\n"
+        )
+        self.assertEqual(document.anchors, set())
+        self.assertEqual(document.links, [])
+
+    def test_html_links_and_explicit_anchors(self) -> None:
+        document = markdown_links.parse(
+            '<a id="custom"></a>\n\n'
+            '<div id="a&amp;b">\n<a name="legacy" href="other.md#target">go</a>\n'
+            '<img src="image.png">\n</div>\n\n'
+            'Inline <a href="other.md">link</a>.\n'
+        )
+        self.assertEqual(document.anchors, {"custom", "a&b", "legacy"})
+        self.assertEqual(
+            [(link.line, link.destination) for link in document.links],
+            [(4, "other.md#target"), (5, "image.png"), (8, "other.md")],
+        )
+
+    def test_local_paths_and_fragments(self) -> None:
+        sources = {
+            "docs/start.md": (
+                "# Start\n\n"
+                "[same](#start) [file](other.md#déjà-vu)\n"
+                "[encoded](other.md#d%C3%A9j%C3%A0-vu) [top](#)\n"
+                "[root](/README.md#readme) [parent](../README.md)\n"
+                "[normal](../docs/other.md?view=1#déjà-vu)\n"
+                "[spaces](<../image with spaces.png>) [dir](../docs/)\n"
+                "[source](../code.py#L12-L20) [root dir](../)\n"
+                "[empty]() [custom](other.md#Exact)\n"
+            ),
+            "docs/other.md": '# Déjà vu\n\n<a id="Exact"></a>\n',
+            "README.md": "# Readme\n",
+        }
+        documents = {name: markdown_links.parse(text) for name, text in sources.items()}
+        paths = {*sources, ".", "docs", "image with spaces.png", "code.py"}
+        self.assertEqual(markdown_links.problems(documents, paths), [])
+
+    def test_external_urls_are_skipped(self) -> None:
+        document = markdown_links.parse(
+            "[web](https://example.org/missing.md#missing)\n"
+            "[relative host](//example.org/missing.md#missing)\n"
+            "<https://example.org/missing> <me@example.org>\n"
+            "[email](mailto:me@example.org) [ftp](ftp://example.org/file)\n"
+        )
+        self.assertEqual(
+            markdown_links.problems({"README.md": document}, {"README.md"}), []
+        )
+
+    def test_all_broken_links_are_reported_with_source_locations(self) -> None:
+        document = markdown_links.parse(
+            "# Here\n\n[missing](missing.md)\n\n"
+            "[broken](#gone) [case](#Here)\n\n"
+            "![image](missing.png) [outside](../outside.md)\n"
+        )
+        errors = markdown_links.problems({"README.md": document}, {"README.md"})
+        self.assertEqual(len(errors), 5)
+        self.assertIn("README.md:3: 'missing.md': target 'missing.md'", errors[0])
+        self.assertIn("README.md:5: '#gone': anchor #gone", errors[1])
+        self.assertIn("README.md:5: '#Here': anchor #Here", errors[2])
+        self.assertIn("README.md:7: 'missing.png': target 'missing.png'", errors[3])
+        self.assertIn("'../outside.md'", errors[4])
+
+    def test_report_and_action_parameter_file(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            good = root / "good.md"
+            good.write_text("# Good\n", encoding="utf-8")
+            bad = root / "with spaces.md"
+            bad.write_text("[missing](gone.md)\n", encoding="utf-8")
+            out = root / "report"
+            params = root / "params"
+            params.write_text(
+                "\n".join(
+                    [
+                        "--out",
+                        str(out),
+                        "--source-root",
+                        str(root),
+                        "--path",
+                        good.name,
+                        "--path",
+                        bad.name,
+                        str(good),
+                        str(bad),
+                    ]
+                ),
+                encoding="utf-8",
+            )
+            errors = io.StringIO()
+            with contextlib.redirect_stderr(errors):
+                result = markdown_links.main([f"@{params}"])
+            self.assertEqual(result, 1)
+            self.assertEqual(out.read_text(), errors.getvalue())
+            self.assertIn("with spaces.md:1:", errors.getvalue())
+            bad.write_text("[good](good.md#good)\n", encoding="utf-8")
+            self.assertEqual(markdown_links.main([f"@{params}"]), 0)
+            self.assertEqual(out.read_text(), "")
+
+
+if __name__ == "__main__":
+    unittest.main()
