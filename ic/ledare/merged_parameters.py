@@ -49,6 +49,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from google.protobuf import text_format
+from google.protobuf.descriptor import FieldDescriptor
 from google.protobuf.message import Message
 
 from ic.ledare import child as child_lib
@@ -126,10 +127,13 @@ def merged(
             parameters.replaced(base, text, origin), values, values_source
         )
         own = parameters.replaced(message_type(), text, origin)
-        for name in [entry.name for entry, _ in own.ListFields()]:
-            _check_settable(message_type, name, origin, variant, children)
+        for field, _ in own.ListFields():
+            _check_settable(message_type, field, origin, variant, children)
+        descriptor = message_type.DESCRIPTOR
+        assert descriptor is not None
         for name in values:
-            _check_settable(message_type, name, values_source, variant, children)
+            field = descriptor.fields_by_name[name]
+            _check_settable(message_type, field, values_source, variant, children)
         # The block's, which the children fill in again, alike.
         for child in children:
             result.ClearField(child.field)
@@ -141,14 +145,29 @@ def merged(
 
 def _check_settable(
     message_type: type[Message],
-    name: str,
+    field: FieldDescriptor,
     where: str,
     variant: Variant,
     children: Sequence[Child],
 ) -> None:
     """Raises ParameterError, naming `where` and the field, unless the
-    variant may set the field `name` of its block's parameters: no child's
-    of the block, and outside the block's package, one that it exposes."""
+    variant may set `field` of its block's parameters: no child's of the
+    block, and outside the block's package, one that it exposes. An
+    extension is judged by its own `(ledare.variant)`, and named by its full
+    name, as text names it, `[pkg.extension]`, never by its short name,
+    which a field of the message may share."""
+    if field.is_extension:
+        name = f"[{field.full_name}]"
+        exposed_itself = field.GetOptions().Extensions[parameters_pb2.variant]
+        if variant.exposed_by is not None and not exposed_itself:
+            raise parameters.ParameterError(
+                f"{where}: {name}: {variant.exposed_by} doesn't expose it to "
+                "variants in other packages, which may set only the fields and "
+                "extensions with [(ledare.variant) = true]; a variant in its "
+                "package may set any"
+            )
+        return
+    name = field.name
     for child in children:
         if child.field == name:
             raise parameters.ParameterError(

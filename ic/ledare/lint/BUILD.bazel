@@ -1,8 +1,11 @@
+load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load(":pdk_names.bzl", "BLOCK_CODE")
 load(":pdk_names_analysis_test.bzl", "pdk_names_refused_test", "pdk_names_scanned_test")
+load(":quantity_dimensions.bzl", "every_proto")
+load(":quantity_dimensions_analysis_test.bzl", "quantity_dimensions_reached_test")
 
 package(default_visibility = ["//ic/ledare:users"])
 
@@ -45,6 +48,88 @@ py_test(
         "//ic/ledare/pdk:pdk_py_pb2",
         "@rules_python//python/runfiles",
     ],
+)
+
+# Every ledare.Quantity field of every proto states its dimension: the
+# check that the `quantity_dimensions` aspect (quantity_dimensions.bzl)
+# runs on each proto_library's own files (decisions/specs.md, "Every
+# Quantity field of every proto states its dimension, ...").
+py_library(
+    name = "quantity_dimensions",
+    srcs = ["quantity_dimensions.py"],
+    deps = [
+        "//ic/ledare/quantity",
+        "//ic/ledare/quantity:quantity_py_pb2",
+        "//tools/python:protobuf",
+    ],
+)
+
+py_binary(
+    name = "quantity_dimensions_tool",
+    main_module = "ic.ledare.lint.quantity_dimensions",
+    deps = [":quantity_dimensions"],
+)
+
+py_test(
+    name = "quantity_dimensions_test",
+    size = "small",
+    srcs = ["quantity_dimensions_test.py"],
+    args = ["$(rlocationpath //ic/ledare/quantity:quantity_test_proto)"],
+    data = ["//ic/ledare/quantity:quantity_test_proto"],
+    deps = [
+        ":quantity_dimensions",
+        "//ic/ledare/quantity:quantity_py_pb2",
+        "//tools/python:protobuf",
+        "@rules_python//python/runfiles",
+    ],
+)
+
+# Every .proto file of the source tree, a `manual` target's, one that no
+# target builds and one that git doesn't track in the directories that it
+# scans too, checked as the aspect checks a proto_library's, so
+# that `bazel test //...` leaves none unchecked; its exemptions, each of
+# which must still exempt something, show that it reads
+# quantity_test.proto.
+every_proto(
+    name = "every_proto",
+    srcs = ["@proto_sources//:files"],
+)
+
+# A proto that imports a well-known type, which every_proto, and the aspect
+# through this target, compile and check.
+proto_library(
+    name = "well_known_fixture_proto",
+    testonly = True,
+    srcs = ["testdata/well_known.proto"],
+    deps = [
+        "//ic/ledare/quantity:quantity_proto",
+        "@protobuf//:duration_proto",
+    ],
+)
+
+# The aspect reaches a proto through each edge by which a rule does: a
+# buffa_rust_library's generated source and its `proto`, a
+# py_proto_library's `deps`, and a test's `data`.
+quantity_dimensions_reached_test(
+    name = "quantity_dimensions_reaches_buffas_proto_test",
+    reached = ["quantity_proto"],
+    target_under_test = "//ic/ledare/quantity:quantity_rust_proto",
+)
+
+quantity_dimensions_reached_test(
+    name = "quantity_dimensions_reaches_py_protos_proto_test",
+    reached = [
+        "parameters_proto",
+        "quantity_proto",
+        "units_proto",
+    ],
+    target_under_test = "//ic/ledare:parameters_py_pb2",
+)
+
+quantity_dimensions_reached_test(
+    name = "quantity_dimensions_reaches_data_test",
+    reached = ["quantity_test_proto"],
+    target_under_test = ":quantity_dimensions_test",
 )
 
 # The aspect's choice of what it reads, on fixtures that name a PDK, which

@@ -292,7 +292,7 @@ SAR_ADC = {
         "converter_bits": 8,
         "lifetime": {
             "supply_scales": [0.9, 1.0, 1.1],
-            "temperature": {"celsius": 125.0},
+            "temperature": {"unit": "degC", "value": 125.0},
         },
         "preamplifier_large_input_per_supply": 0.5,
         "preamplifier_load": {"farads": 40e-15},
@@ -326,7 +326,7 @@ SAR_ADC = {
         "converter_bits": 8,
         "lifetime": {
             "supply_scales": [0.9, 1.0, 1.083],
-            "temperature": {"celsius": 90.0},
+            "temperature": {"unit": "degC", "value": 90.0},
         },
         "preamplifier_large_input_per_supply": 0.5,
         "preamplifier_load": {"farads": 50e-15},

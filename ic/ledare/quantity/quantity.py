@@ -105,13 +105,20 @@ def quotient(a: str, b: str) -> str:
     return _call(_quantity.quotient, a, b)
 
 
+def check_dimension(dimension: str) -> None:
+    """Raises QuantityError unless `dimension` is one that a Quantity field
+    may state as its `(ledare.dimension)`: a unit that is no level, or
+    "any"."""
+    _call(_quantity.check_dimension, dimension)
+
+
 def check(message: Message, source: str) -> None:
     """Raises QuantityError, naming `source` and the fields, unless each
-    quantity that `message` holds, in its nested messages, repeated fields
-    and maps too, has both its value and its unit, and a unit of its
-    field's dimension (`(ledare.dimension)`), or any unit where that is
-    "any". A Quantity field that states no dimension, or a level as one, is
-    an error of its message's type."""
+    quantity that `message` holds, in its nested messages, repeated fields,
+    maps and the extensions that it sets too, has both its value and its
+    unit, and a unit of its field's dimension (`(ledare.dimension)`), or any
+    unit where that is "any". A Quantity field that states no dimension, or
+    a level as one, is an error of its message's type."""
     _raise(source, _problems(message, "", whole=False))
 
 
@@ -169,16 +176,26 @@ def _dimension(field: FieldDescriptor) -> str:
 
 def _problems(message: Message, path: str, whole: bool) -> Iterator[str]:
     """What is wrong with each quantity that `message` holds, by its field's
-    path (`stages[1].max_delay`, `dimensions['w']`); with `whole`, as an
-    override's."""
+    path (`stages[1].max_delay`, `dimensions['w']`, an extension's as text
+    names it, `[ledare.quantity_test.load]`); with `whole`, as an
+    override's. Its fields, and the extensions that it sets, which its
+    descriptor doesn't list."""
     descriptor = message.DESCRIPTOR
     assert descriptor is not None
-    for field in descriptor.fields:
+    extensions = [field for field, _ in message.ListFields() if field.is_extension]
+    for field in [*descriptor.fields, *extensions]:
         nested = field.message_type
         if nested is None:
             continue
-        where = f"{path}.{field.name}" if path else field.name
-        value = getattr(message, field.name)
+        name = f"[{field.full_name}]" if field.is_extension else field.name
+        where = f"{path}.{name}" if path else name
+        # Every message has Extensions at runtime, but the Message base
+        # class's type stubs don't declare it.
+        value = (
+            getattr(message, "Extensions")[field]
+            if field.is_extension
+            else getattr(message, field.name)
+        )
         if nested.GetOptions().map_entry:
             entry = nested.fields_by_name["value"].message_type
             if entry is None:
@@ -194,6 +211,9 @@ def _problems(message: Message, path: str, whole: bool) -> Iterator[str]:
             continue
         if field.is_repeated:
             items = [(f"{where}[{i}]", item) for i, item in enumerate(value)]
+        elif field.is_extension:
+            # Set, as ListFields gave it.
+            items = [(where, value)]
         else:
             items = [(where, value)] if message.HasField(field.name) else []
         if _is_quantity(nested):

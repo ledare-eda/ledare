@@ -3,14 +3,16 @@
 // blocks' parameters messages have them, and bytes, which they don't, for
 // the values that BUILD states inline; and for merged_parameters_test, two
 // fields that a variant in another package may set (ledare.variant), and
-// oneofs whose members are exposed alike or not; and weights that may not
-// be negative (ledare.at_least), for the ranges that both check.
+// oneofs whose members are exposed alike or not, each with a quantity, an
+// area, which the loader holds whole and to its dimension; and weights that
+// may not be negative (ledare.at_least), for the ranges that both check.
 
 edition = "2023";
 
 package ledare.parameters_test;
 
 import "ic/ledare/parameters.proto";
+import "ic/ledare/quantity/quantity.proto";
 import "ic/ledare/units.proto";
 
 message Size {
@@ -40,6 +42,17 @@ message Parameters {
   string name = 8;
   map<string, double> gains = 9;
   bytes blob = 10;
+
+  extensions 100 to 199;
+}
+
+// Extensions of the parameters, which a variant in another package may set
+// by their own (ledare.variant), never by a short name that a field of the
+// message shares: `tail`, unexposed, though the field `tail` is exposed, and
+// `widened`, exposed.
+extend Parameters {
+  int32 tail = 100;
+  int32 widened = 101 [(ledare.variant) = true];
 }
 
 // A oneof whose members are both exposed, one whose members aren't, and
@@ -48,21 +61,24 @@ message Parameters {
 message ExposedOneof {
   oneof size {
     ledare.Length w = 1 [(ledare.variant) = true];
-    ledare.Area area = 2 [(ledare.variant) = true];
+    ledare.Quantity area = 2 [
+      (ledare.variant) = true,
+      (ledare.dimension) = "m^2"
+    ];
   }
 }
 
 message UnexposedOneof {
   oneof size {
     ledare.Length w = 1;
-    ledare.Area area = 2;
+    ledare.Quantity area = 2 [(ledare.dimension) = "m^2"];
   }
 }
 
 message MixedOneof {
   oneof size {
     ledare.Length w = 1 [(ledare.variant) = true];
-    ledare.Area area = 2;
+    ledare.Quantity area = 2 [(ledare.dimension) = "m^2"];
   }
 }
 
@@ -100,4 +116,20 @@ message Unbounded {
 
 message Floating {
   float f = 1 [(ledare.at_most) = 0.1];
+}
+
+// Quantities as a file or a snippet sets them, each once, which the loader
+// checks as parsed: singular, in a map, in a message, and in an extension,
+// which a message's descriptor doesn't list; and a number.
+message Quantities {
+  ledare.Quantity area = 1 [(ledare.dimension) = "m^2"];
+  map<string, ledare.Quantity> areas = 2 [(ledare.dimension) = "m^2"];
+  ledare.Lifetime lifetime = 3;
+  int32 count = 4;
+
+  extensions 100 to 199;
+}
+
+extend Quantities {
+  ledare.Quantity capacitance = 100 [(ledare.dimension) = "F"];
 }

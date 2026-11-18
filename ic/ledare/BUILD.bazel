@@ -93,6 +93,7 @@ proto_library(
     srcs = ["parameters.proto"],
     deps = [
         ":units_proto",
+        "//ic/ledare/quantity:quantity_proto",
         "@protobuf//:descriptor_proto",
     ],
 )
@@ -105,7 +106,10 @@ py_proto_library(
 buffa_rust_library(
     name = "parameters_rust_proto",
     proto = ":parameters_proto",
-    deps = [":units_rust_proto"],
+    deps = [
+        ":units_rust_proto",
+        "//ic/ledare/quantity:quantity_rust_proto",
+    ],
 )
 
 py_library(
@@ -113,6 +117,7 @@ py_library(
     srcs = ["parameters.py"],
     deps = [
         ":parameters_py_pb2",
+        "//ic/ledare/quantity",
         "//tools/python:protobuf",
     ],
 )
@@ -125,6 +130,7 @@ proto_library(
     deps = [
         ":parameters_proto",
         ":units_proto",
+        "//ic/ledare/quantity:quantity_proto",
     ],
 )
 
@@ -142,6 +148,8 @@ py_test(
         ":parameters_py_pb2",
         ":parameters_test_py_pb2",
         ":units",
+        "//ic/ledare/quantity",
+        "//ic/ledare/quantity:quantity_test_py_pb2",
         "//ic/ledare/sweep:sweep_py_pb2",
     ],
 )
@@ -246,6 +254,7 @@ py_test(
         ":parameters_test_py_pb2",
         ":units",
         "//ic/ledare/pdk",
+        "//ic/ledare/quantity",
         "//ic/ledare/schematic",
         "//tools/python:protobuf",
     ],
@@ -329,6 +338,7 @@ py_library(
         ":requirements",
         "//ic/ledare/circuit:circuit_py_pb2",
         "//ic/ledare/pdk",
+        "//ic/ledare/quantity",
         "//ic/ledare/schematic",
         "//ic/ledare/spec",
         "//ic/ledare/spec:preparation",
@@ -366,19 +376,21 @@ py_library(
     deps = [
         ":parameters",
         ":parameters_py_pb2",
+        "//ic/ledare/quantity",
         "//ic/ledare/spec",
         "//tools/python:protobuf",
     ],
 )
 
 # Requirements with required fields, for requirements_test: a load and a
-# limit, as a block's requirements message has them.
+# limit, as a block's requirements message has them, as quantities.
 proto_library(
     name = "requirements_test_proto",
     srcs = ["requirements_test.proto"],
     deps = [
         ":parameters_proto",
         ":units_proto",
+        "//ic/ledare/quantity:quantity_proto",
     ],
 )
 
@@ -395,6 +407,7 @@ py_test(
         ":parameters_py_pb2",
         ":requirements",
         ":requirements_test_py_pb2",
+        "//ic/ledare/quantity",
         "//ic/ledare/spec",
         "//tools/python:protobuf",
     ],

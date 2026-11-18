@@ -76,6 +76,7 @@ py_library(
         "//ic/ledare/pdk:estimate_part_py_pb2",
         "//ic/ledare/pdk:estimates",
         "//ic/ledare/pdk:pdk_py_pb2",
+        "//ic/ledare/quantity",
         "//ic/ledare/schematic",
         "//ic/ledare/signoff/symmetry:operating_point",
         "//ic/ledare/sim:simulator",

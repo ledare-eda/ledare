@@ -91,6 +91,6 @@ max_ibias_coupling { farads: 13.8e-15 }
 # (ic/ledare/docs/proposals/done/electromigration.md, "The temperature and
 # the supplies").
 lifetime {
-  temperature { celsius: 125 }
+  temperature { value: 125 unit: "degC" }
   supply_scales: [ 0.9, 1.0, 1.1 ]
 }

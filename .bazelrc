@@ -16,6 +16,10 @@ build --output_groups=+ty
 # Ledare's Python names no PDK (ic/ledare/lint/pdk_names.bzl).
 build --aspects=//ic/ledare/lint:pdk_names.bzl%pdk_names
 build --output_groups=+pdk_names
+# Every ledare.Quantity field states its dimension
+# (ic/ledare/lint/quantity_dimensions.bzl).
+build --aspects=//ic/ledare/lint:quantity_dimensions.bzl%quantity_dimensions
+build --output_groups=+quantity_dimensions
 build --incompatible_default_to_explicit_init_py
 # A Python program starts the hermetic interpreter from a shell script, rather
 # than from a stub that the host's Python runs first.
@@ -45,9 +49,10 @@ build:lint --aspects=@rules_rust//rust:defs.bzl%rust_clippy_aspect
 build:lint --aspects=@rules_rust//rust:defs.bzl%rustfmt_aspect
 # Build only the lint reports. Listing the groups without "+" also drops the
 # groups Bazel builds implicitly, such as executables' runfiles, which would
-# build the simulators and the layouts. "-ty" and "-pdk_names" drop the groups
-# added above, which a list without "+" does not reset.
-build:lint --output_groups=rules_lint_human,clippy_checks,rustfmt_checks,-ty,-pdk_names
+# build the simulators and the layouts. "-ty", "-pdk_names" and
+# "-quantity_dimensions" drop the groups added above, which a list without "+"
+# does not reset.
+build:lint --output_groups=rules_lint_human,clippy_checks,rustfmt_checks,-ty,-pdk_names,-quantity_dimensions
 build:lint --@aspect_rules_lint//lint:fail_on_violation
 build:lint --@rules_rust//rust/settings:rustfmt.toml=//:rustfmt.toml
 build:lint --keep_going

@@ -52,6 +52,6 @@ max_area { square_meters: 6262e-12 }
 # A converter's chip at 125 C, the hottest that GF180MCU's design range
 # states, at 0.9 to 1.1 of its supply.
 lifetime {
-  temperature { celsius: 125 }
+  temperature { value: 125 unit: "degC" }
   supply_scales: [ 0.9, 1.0, 1.1 ]
 }

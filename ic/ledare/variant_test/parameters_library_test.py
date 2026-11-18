@@ -10,6 +10,7 @@ import unittest
 
 from ic.ledare import parameters, parameters_library, units
 from ic.ledare.parameters_pb2 import NoParameters, NoRequirements
+from ic.ledare.quantity.quantity import value_in
 from ic.ledare.variant_test import (
     required_high_parameters,
     sized_long_parameters,
@@ -32,7 +33,7 @@ class BlockTest(unittest.TestCase):
         self.assertEqual(units.length_nm(p.l), 500)
         r = sized_parameters.requirements("gf180mcuD")
         self.assertIs(type(r), SizedRequirements)
-        self.assertEqual(r.max_area.square_meters, 30e-12)
+        self.assertEqual(value_in(r.max_area, "m^2"), 30e-12)
 
     def test_a_message_of_its_own_each_call(self) -> None:
         p = sized_parameters.parameters("gf180mcuD")
@@ -41,9 +42,9 @@ class BlockTest(unittest.TestCase):
         self.assertIsNot(again, p)
         self.assertEqual(units.length_nm(again.w), 1000)
         r = sized_parameters.requirements("gf180mcuD")
-        r.max_area.square_meters = 1
+        r.max_area.value = 1
         self.assertEqual(
-            sized_parameters.requirements("gf180mcuD").max_area.square_meters,
+            value_in(sized_parameters.requirements("gf180mcuD").max_area, "m^2"),
             30e-12,
         )
 
@@ -100,8 +101,8 @@ class VariantTest(unittest.TestCase):
             type(required_high_parameters.parameters("gf180mcuD")), NoParameters
         )
         r = required_high_parameters.requirements("gf180mcuD")
-        self.assertEqual(r.level.volts, 1.0)
-        self.assertEqual(r.max_level.volts, 1.5)
+        self.assertEqual(value_in(r.level, "V"), 1.0)
+        self.assertEqual(value_in(r.max_level, "V"), 1.5)
         self.assertEqual(
             required_high_parameters.requirements_file("gf180mcuD").name,
             "required_high_gf180mcuD_requirements.txtpb",

@@ -10,6 +10,7 @@ edition = "2023";
 package ledare;
 
 import "google/protobuf/descriptor.proto";
+import "ic/ledare/quantity/quantity.proto";
 import "ic/ledare/units.proto";
 
 extend google.protobuf.FieldOptions {
@@ -61,8 +62,8 @@ message NoRequirements {}
 message Lifetime {
   // The junction temperature at which the use's chip runs for its
   // lifetime, at which the electromigration check takes the limits and
-  // both checks simulate the block.
-  Temperature temperature = 1;
+  // both checks simulate the block: `{ value: 125 unit: "degC" }`.
+  ledare.Quantity temperature = 1 [(ledare.dimension) = "degC"];
   // The supplies that it runs at, as fractions of the nominal supply of the
   // spec's device class, as `supplies()` takes them, the highest of which
   // the voltage check holds every class of the block's devices to.

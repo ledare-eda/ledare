@@ -182,7 +182,8 @@ def lifetime(
     """A use's lifetime: its junction temperature, if any, and supplies."""
     found = Lifetime(supply_scales=scales)
     if celsius is not None:
-        found.temperature.celsius = celsius
+        found.temperature.value = celsius
+        found.temperature.unit = "degC"
     return found
 
 

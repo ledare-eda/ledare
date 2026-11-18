@@ -1,8 +1,11 @@
 # Proposal: quantities and their units
 
 Status: step 1, the library, is done (`ic/ledare/quantity`; its decisions are
-decisions/specs.md's "Quantities and units"); nothing uses it yet. It replaces
-the messages of `ic/ledare/units.proto`, one for each quantity, which the OTA's
+decisions/specs.md's "Quantities and units"). Step 3 has begun: the loader's
+checks run wherever parameters and requirements are read or merged, an aspect
+holds every `Quantity` field to its dimension, and `ledare.Lifetime`'s
+temperature and the quantities of Ledare's fixtures are ported. It replaces the
+messages of `ic/ledare/units.proto`, one for each quantity, which the OTA's
 measurements return since !641, and `expect`'s numbers with unit strings.
 
 ## Why

@@ -67,7 +67,10 @@ ledare_block(
             1.0,
             1.083,
         ],
-        "temperature": {"celsius": 90},
+        "temperature": {
+            "unit": "degC",
+            "value": 90,
+        },
     }}},
     spec = "kicked_spec:KickedSpec",
     transient_figures = {"sky130A": {"core": {

@@ -22,6 +22,7 @@ from ic.ledare import listing, parameters, parameters_pb2, units
 from ic.ledare.circuit import circuit_pb2
 from ic.ledare.layout.tech import Tech
 from ic.ledare.parameters_pb2 import MosfetSize, NoRequirements
+from ic.ledare.parameters_test_pb2 import ExposedOneof
 from ic.ledare.pdk import estimate_part_pb2, estimated_figure_pb2
 from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.pdk.pdk import Pdk
@@ -250,10 +251,13 @@ class MergedTest(unittest.TestCase):
         assert isinstance(self.base, parameters_pb2.MosfetSize)
         self.assertEqual(self.base.w.um, 2)
 
-    def test_later_changes_win(self) -> None:
-        params = sweep.merged(self.base, "multiplier: 6\nmultiplier: 8", "test")
-        assert isinstance(params, parameters_pb2.MosfetSize)
-        self.assertEqual(params.multiplier, 8)
+    def test_a_field_set_twice_is_refused(self) -> None:
+        # A variant's snippet sets each field once.
+        with self.assertRaisesRegex(
+            parameters.ParameterError,
+            '^test: .*should not have multiple "multiplier" fields',
+        ):
+            sweep.merged(self.base, "multiplier: 6\nmultiplier: 8", "test")
 
     def test_a_repeated_field_is_replaced(self) -> None:
         base = parameters.parse('tests: "a" tests: "b"', sweep_pb2.Sweep)
@@ -318,6 +322,50 @@ class MergedTest(unittest.TestCase):
                 self.assertRaisesRegex(parameters.ParameterError, message),
             ):
                 sweep.merged(self.base, "", "variant x", paths)
+
+
+class QuantityTest(unittest.TestCase):
+    """A quantity that a sweep's variant sets, whole and of its field's
+    dimension, in a variant and in an axis, whose error is the sweep's
+    before any variant runs."""
+
+    def setUp(self) -> None:
+        self.base = parameters.parse(
+            'area { value: 2 unit: "um^2" }', ExposedOneof, "base"
+        )
+
+    def test_a_variant_sets_it_whole(self) -> None:
+        params = sweep.merged(self.base, 'area { value: 3 unit: "m^2" }', "variant a")
+        assert isinstance(params, ExposedOneof)
+        self.assertEqual((params.area.value, params.area.unit), (3, "m^2"))
+        for snippet, error in (
+            ("area { value: 3 }", "variant a: area is overridden without its unit"),
+            ('area { value: 3 unit: "V" }', "variant a: area: "),
+        ):
+            with (
+                self.subTest(snippet),
+                self.assertRaisesRegex(parameters.ParameterError, f"^{error}"),
+            ):
+                sweep.merged(self.base, snippet, "variant a")
+        with self.assertRaisesRegex(
+            parameters.ParameterError, "^variant a: clear 'area.unit': "
+        ):
+            sweep.merged(self.base, "", "variant a", ["area.unit"])
+
+    def test_an_axis_sets_it_whole(self) -> None:
+        with self.assertRaisesRegex(
+            parameters.ParameterError,
+            "^variant a_b: area is overridden without its value",
+        ):
+            sweep.variants(
+                _sweep(
+                    """
+                    variants { name: "a" }
+                    axes { values { name: "b" parameters: 'area { unit: "m^2" }' } }
+                    """
+                ),
+                ExposedOneof,
+            )
 
 
 class WithTestsTest(unittest.TestCase):

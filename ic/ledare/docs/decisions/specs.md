@@ -247,22 +247,110 @@ multiplying by exact powers of ten in steps (each step rounds, 1 Qm was
 before the logarithm (1e308 W in mW overflows).
 
 **A quantity's value and unit have explicit presence, and the loader's checks
-are `quantity.py`'s, for step 3 to call where parameters.py reads and merges.**
-`quantity.proto` is of edition 2023, as units.proto is, so that 0 is a value and
-a missing half is told apart. `check(message, source)` holds each quantity of a
-message, nested, repeated and in maps, to both halves and to its field's
-dimension, and refuses a Quantity field without `(ledare.dimension)`, or with a
-level as one, as an error of its type. `check_override(changes, source)` holds
-an override, parsed as a message of its type as a sweep's snippet is, to set
-each quantity whole, so that `{"value": 100}` over `40 dB` is refused rather
-than read as 100 dB, and `check_values` holds a BUILD file's dict so, reading
-the dict itself, as `with_values` does, rather than through json_format, which
-reads `None` as unset and `"1"` as 1: each quantity a dict of a number and a
-str, which needs no call of parameters.py's. *Rejected:* `LEGACY_REQUIRED`
-halves (a message without one can't be serialized, and an override's snippet is
-a message that sets part of another); proto3 (the framework's own protos are,
-but a file that people write is of edition 2023, as blocks.md's "Block
-parameters and requirements use protobuf editions, ..." says).
+are `quantity.py`'s.** `quantity.proto` is of edition 2023, as units.proto is,
+so that 0 is a value and a missing half is told apart. `check(message, source)`
+holds each quantity of a message, nested, repeated and in maps, to both halves
+and to its field's dimension, and refuses a Quantity field without
+`(ledare.dimension)`, or with a level as one, as an error of its type.
+`check_override(changes, source)` holds an override, parsed as a message of its
+type as a sweep's snippet is, to set each quantity whole, so that
+`{"value": 100}` over `40 dB` is refused rather than read as 100 dB, and
+`check_values` holds a BUILD file's dict so, reading the dict itself, as
+`with_values` does, rather than through json_format, which reads `None` as unset
+and `"1"` as 1: each quantity a dict of a number and a str, which needs no call
+of parameters.py's. *Rejected:* `LEGACY_REQUIRED` halves (a message without one
+can't be serialized, and an override's snippet is a message that sets part of
+another); proto3 (the framework's own protos are, but a file that people write
+is of edition 2023, as blocks.md's "Block parameters and requirements use
+protobuf editions, ..." says).
+
+**parameters.py calls the loader's checks wherever a block's parameters or
+requirements are read or merged, so that a quantity is refused where it is read,
+naming the file or the source and the field, before anything is built from it.**
+Every reader goes through parameters.py: the build's merge actions
+(merged_parameters.py, requirements.py), the parameters libraries, the sweep and
+every check that reads a built file. `parse` checks a file's quantities as it
+parses them, before a dict merges over them, so that a dict's whole quantity
+can't hide a file's half one; `check_fields`, which every complete message
+passes, a built file, a variant's or a sweep's, checks them again beside the
+required fields and the ranges; `with_values` holds a BUILD file's dict
+(`check_values`), `replaced` a variant's file and a sweep's snippet, each of its
+axes' too (`check_override`); and `cleared` refuses a path into a quantity,
+which is cleared whole. A file or a snippet sets each field once: each, a
+variant's file, a sweep's variant and each of its axes, is parsed on its own
+into a fresh message by protobuf's strict parser (`text_format.Parse`), which
+refuses a singular field set twice, a message or an extension too, and a second
+member of a oneof, and its quantities are checked on that fragment alone before
+it merges over anything, so that two halves, `{ value: 90 }` and
+`{ unit: "degC" }`, never combine into one whole quantity, nor does a later
+member erase a quantity of the wrong dimension. A map's key written twice keeps
+its last entry, as protobuf keeps it, which is then checked whole; no proto has
+a map of quantities yet. A snippet that set a field twice took the later value
+under `text_format.Merge`, which no sweep or variant in the repository did.
+`check`, `check_override` and the replacement read the extensions that a message
+sets too, which its descriptor's fields don't list, and a variant in another
+package sets an extension where its own `(ledare.variant)` exposes it, named by
+its full name. *Rejected* for the fragments: Merge with a hand-written walk of
+the text's tokens that refused only what would hide a quantity (a second parser
+of the text format, which missed an omitted map key, a duplicate extension, an
+expanded `Any` and a delimited field, and refused valid text). A QuantityError
+becomes a ParameterError, which every reader already reports. A required
+quantity, `LEGACY_REQUIRED`, is set where it is present, so `load {}` passes the
+required fields and fails the quantities: the one says whether a use states it,
+the other whether it states it whole. requirements.py's `_unset_units` holds the
+unit messages that remain to their values until step 3 ports the last, and finds
+none in a quantity. Block code reads a quantity by `value_in`, in the unit that
+it names, so the purity test admits `ic.ledare.quantity.quantity`. *Rejected*
+for the checks: the two merge actions alone (a sweep, a parameters library and a
+check would read what no build merged); the merged result alone (a dict would
+hide a file's error); a check in each reader (each new reader would have to
+remember it).
+
+**A BUILD file states a quantity whole, as a dict of its value and its unit,
+`{"unit": "degC", "value": 125.0}`, and a quantity merges whole.** Its keys are
+sorted, as Buildifier asks of every dict. A dict or a snippet that sets one half
+of a quantity is refused, where any other message merges field by field, and a
+whole one replaces the base's value and unit together, so that a variant's
+`{"value": 100}` over a file's `{ value: 40 unit: "dB" }` is never read as 100
+dB, nor `{"value": 3}` over `2 um^2` as 3 um^2. *Rejected:* a string,
+`"125 degC"` (a grammar of its own in the dict, which the file's textproto
+doesn't share); a quantity merged field by field, as it would be (the override's
+meaning would depend on the base's unit, which its writer may not see).
+
+**Every Quantity field of every proto states its dimension, which the
+`quantity_dimensions` aspect checks on every build, and `every_proto` on every
+.proto file of the source tree.** .bazelrc applies the aspect as it applies
+`pdk_names` (pdks_and_tools.md), following every attribute through which a rule
+reaches a proto (`deps`, a buffa_rust_library's `srcs` and `proto`, `data`): on
+each target of the main repository that has a ProtoInfo, an action reads the
+descriptor set of its own files and fails for a Quantity field, of a message, a
+nested message or an extension, singular, repeated or a map's, whose option is
+the map field's, that states no dimension or one that quantity.py refuses, a
+level. So a focused build checks the protos that it compiles.
+`//ic/ledare/lint:every_proto`, which `bazel test //...` builds, compiles every
+.proto file of `@proto_sources`, a view of the source tree that watches its
+directories, as `@textproto_sources` does for the textprotos' headers, leaving
+out `scratch` and Bazel's output links: the checked-in files and any other that
+those directories hold, untracked ones too. protoc compiles each on its own, as
+two may define one name, its imports from the tree and from the pinned
+protobuf's descriptor.proto and well-known types. So a proto of a `manual`
+target, or of none, is checked too, and a new one as it is added, with no list
+to keep: a field states `"any"` where its dimension differs from record to
+record, never nothing by omission. A field is exempt only where `_EXEMPT` in
+ic/ledare/lint/quantity_dimensions.bzl names it, quantity_test.proto's
+`Undeclared.load` and `LevelDimension.power`, which show `check`'s refusals; an
+exemption of a field that needs none fails too, so `every_proto` passing shows
+that it read them. The checker's own test makes its malformed descriptors.
+*Rejected:* a test of a list of protos, or of those its deps reach (a proto that
+neither names goes unchecked); a rule that depends on every proto_library (a
+list again); importing every `_pb2` module by reflection (a test imports only
+what it depends on, which names them again); a genquery of `//...` (its scope
+must be listed); the aspect alone (`//...` leaves out a `manual` target, and a
+proto that only `data` reaches); one protoc run of every file (two define
+`ledare.routing.Difference`); `check` alone (it reads only the fields of
+messages that a file sets, and no proto that no loader reads, as a report's);
+presence alone (a level as a field's dimension would pass, and every quantity of
+the field then fail).
 
 ## Expectations
 
@@ -567,11 +655,13 @@ for each process, from the file of `requirements_files` with the dict of
 `requirements` merged over it (keyed by process as `parameters_files` and
 `parameters` are, naming the same processes), or from none for a block without
 either, and checks it against the message that the spec declares: a misspelled
-or ill-typed field, a missing one, or a unit without its value
-(`min_phase_margin {}`, which reads as 0) fails the build, naming the block and
-the process, and so does a spec whose message has required fields and no file.
-The spec tests before and after layout, the symmetry test, their simulation
-pools and the sweep read the built file from the block's LedareBlockInfo
+or ill-typed field, a missing one, a unit without its value
+(`min_phase_margin {}`, which reads as 0), or a quantity without its value or
+its unit, or of another dimension than its field's ("parameters.py calls the
+loader's checks ...", above), fails the build, naming the block and the process,
+and so does a spec whose message has required fields and no file. The spec tests
+before and after layout, the symmetry test, their simulation pools and the sweep
+read the built file from the block's LedareBlockInfo
 (netlists_and_simulation.md, "A spec check's simulations and arguments are rules
 that read the block's LedareBlockInfo, ...", and verification.md, "The symmetry
 and matching tests' simulations and arguments are rules ..."). The spec declares
@@ -688,25 +778,27 @@ a field's name; a field inside another message isn't found. Two such fields,
 none on a target whose `unchecked` doesn't name `electromigration`, one that the
 use's file doesn't set (`HasField`, so that a stated 0 °C stays apart from
 none), and one without a temperature or supplies fail the tests, naming the
-target, the PDK and the field. The test takes its limits at that temperature and
-simulates its currents there, at each supply that the use states and every
-MOSFET corner with every passive corner (`corners() * passive_corners()`); the
-corners are all that it chooses, as a use can't choose its die's. Two equal
-supplies, or one not above 0, fail the test too. Each use states both, each
-value's source in its comment; a family of blocks shares them through a `.bzl`
-constant, as `SAR_ADC` states its blocks'. No product here states its lifetime
-or its supply, so today's uses on gf180mcuD state 125 °C, the hottest
-temperature at which any block's spec checks that it works, at which the folded
-cascode's parameter file reckons its widths, and those on sky130A 90 °C, the
-temperature of SKY130's own limits (verification.md, "SKY130's limits are its
-standard cells' tech LEF's, ..."), a cooler life than 125 °C, but for the
-inverter's, which states 125 °C, against Ledare's rough estimate of SKY130's
-limits there: the blocks are demos of the framework, so one sky130A block
-exercises the estimate, and the buffer, which places the inverter, passes at 90
-°C (decided by the user: proposals/done/estimates.md, decision 9); and supplies
-of 0.9, 1.0 and 1.1, `pvt`'s tolerance, on gf180mcuD, and of 0.9, 1.0 and 1.083
-on sky130A, 1.95 / 1.8 at most, beyond which SKY130's models of its 1.8 V
-devices aren't valid, which the voltage test holds them to (decided by the user:
+target, the PDK and the field. The temperature is a quantity of `degC`,
+`{ value: 125 unit: "degC" }`, which the checks read by `value_in` in °C. The
+test takes its limits at that temperature and simulates its currents there, at
+each supply that the use states and every MOSFET corner with every passive
+corner (`corners() * passive_corners()`); the corners are all that it chooses,
+as a use can't choose its die's. Two equal supplies, or one not above 0, fail
+the test too. Each use states both, each value's source in its comment; a family
+of blocks shares them through a `.bzl` constant, as `SAR_ADC` states its
+blocks'. No product here states its lifetime or its supply, so today's uses on
+gf180mcuD state 125 °C, the hottest temperature at which any block's spec checks
+that it works, at which the folded cascode's parameter file reckons its widths,
+and those on sky130A 90 °C, the temperature of SKY130's own limits
+(verification.md, "SKY130's limits are its standard cells' tech LEF's, ..."), a
+cooler life than 125 °C, but for the inverter's, which states 125 °C, against
+Ledare's rough estimate of SKY130's limits there: the blocks are demos of the
+framework, so one sky130A block exercises the estimate, and the buffer, which
+places the inverter, passes at 90 °C (decided by the user:
+proposals/done/estimates.md, decision 9); and supplies of 0.9, 1.0 and 1.1,
+`pvt`'s tolerance, on gf180mcuD, and of 0.9, 1.0 and 1.083 on sky130A, 1.95 /
+1.8 at most, beyond which SKY130's models of its 1.8 V devices aren't valid,
+which the voltage test holds them to (decided by the user:
 proposals/done/signoff.md, decision 3), each with comments that say so; a use
 hotter than every column of limits, the PDK's and Ledare's estimates', fails
 ("no source covers ..."), and a higher supply on sky130A fails the voltage test,

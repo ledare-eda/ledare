@@ -44,17 +44,22 @@ from google.protobuf.message import Message
 
 from ic.ledare import parameters
 from ic.ledare.parameters_pb2 import Lifetime
+from ic.ledare.quantity import quantity
 from ic.ledare.spec.spec import Spec, requirements_type
 
 
 class RequirementError(ValueError):
     """A requirement file that does not parse, lacks required fields,
-    holds a number outside the range that its field states, or sets a unit
-    without its value; or requirements that state no lifetime where a check
-    needs one (`lifetime`)."""
+    holds a number outside the range that its field states, sets a unit
+    without its value, or holds a quantity that its field doesn't take; or
+    requirements that state no lifetime where a check needs one
+    (`lifetime`)."""
 
 
-# The unit messages, `Capacitance { farads: ... }` and the others.
+# The unit messages, `Capacitance { farads: ... }` and the others, which
+# `_unset_units` checks until every figure is a quantity
+# (docs/proposals/units.md, step 3); a quantity's halves are
+# `quantity.check`'s, which `parameters.check_fields` calls.
 _UNITS = "ic/ledare/units.proto"
 
 
@@ -70,12 +75,14 @@ def parse(
     `spec_class` declares, with `values` merged over them
     (`parameters.with_values`), checking that every required field is set
     and every bounded number within its range, also in nested messages
-    (`parameters.check_fields`), and that every unit message that it sets has
-    its value: `min_phase_margin {}` reads as 0 degrees, which a limit of 0
-    passes or fails without a word. With `base`, a variant's block's
-    requirements, `text` merges over those first, as a sweep's variant
-    merges (`parameters.replaced`). Errors name `source`, or, in `values`,
-    `values_source`."""
+    (`parameters.check_fields`), that every quantity has its value and its
+    unit, of its field's dimension, and merges whole (`quantity.check`,
+    `check_override`, `check_values`, which parameters.py calls), and that
+    every unit message that it sets has its value: `min_phase_margin {}`
+    reads as 0 degrees, which a limit of 0 passes or fails without a word.
+    With `base`, a variant's block's requirements, `text` merges over those
+    first, as a sweep's variant merges (`parameters.replaced`). Errors name
+    `source`, or, in `values`, `values_source`."""
     try:
         if base is None:
             requirements = parameters.parse(
@@ -113,8 +120,9 @@ def lifetime(requirements: Message, target: str, pdk: str) -> Lifetime:
     """The use's `ledare.Lifetime`, found by its type among the
     top-level fields of its requirements message, never by a field's
     name. Raises RequirementError, naming the target, the PDK and the
-    field, for none, two, one that the use's file doesn't set, or one that
-    leaves out the temperature or the supplies."""
+    field, for none, two, one that the use's file doesn't set, one that
+    leaves out the temperature or the supplies, or one whose temperature
+    `value_in(temperature, "degC")`, as its readers read it, refuses."""
     descriptor = requirements.DESCRIPTOR
     assert descriptor is not None
     found = [
@@ -150,10 +158,16 @@ def lifetime(requirements: Message, target: str, pdk: str) -> Lifetime:
         )
     use = getattr(requirements, only.name)
     assert isinstance(use, Lifetime)
-    if not use.HasField("temperature") or not use.temperature.HasField("celsius"):
+    if not use.HasField("temperature"):
         raise RequirementError(
             f"{where}: its requirements' {only.name} states no temperature"
         )
+    try:
+        quantity.value_in(use.temperature, "degC")
+    except quantity.QuantityError as error:
+        raise RequirementError(
+            f"{where}: its requirements' {only.name}.temperature: {error}"
+        ) from None
     if not use.supply_scales:
         raise RequirementError(
             f"{where}: its requirements' {only.name} states no supply_scales"
@@ -176,7 +190,8 @@ def lifetime(requirements: Message, target: str, pdk: str) -> Lifetime:
 def _unset_units(message: Message, path: str) -> list[str]:
     """The paths of the unit messages that `message` sets, at any depth,
     without their value. Edition 2023's fields have explicit presence, so
-    a unit's value is set if it is present, 0 included."""
+    a unit's value is set if it is present, 0 included. A quantity, which
+    is no unit message, holds no message to look into."""
     unset: list[str] = []
     for field, value in message.ListFields():
         kind = field.message_type

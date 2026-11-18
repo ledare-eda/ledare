@@ -466,7 +466,8 @@ def _lifetime(celsius: float, low: float = 0.9, high: float = 1.1) -> Use:
     """A use's requirements that state its chip's lifetime at `celsius`,
     at supplies from `low` to `high` of the nominal."""
     found = Use()
-    found.lifetime.temperature.celsius = celsius
+    found.lifetime.temperature.value = celsius
+    found.lifetime.temperature.unit = "degC"
     found.lifetime.supply_scales.extend(sorted({low, 1.0, high}))
     return found
 

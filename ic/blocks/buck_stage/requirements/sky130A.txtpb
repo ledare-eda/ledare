@@ -45,6 +45,6 @@ max_area { square_meters: 3182e-12 }
 # electromigration limits, at 0.9 to 1.083 of its supply, where SKY130's
 # models of its 1.8 V devices hold.
 lifetime {
-  temperature { celsius: 90 }
+  temperature { value: 90 unit: "degC" }
   supply_scales: [ 0.9, 1.0, 1.083 ]
 }

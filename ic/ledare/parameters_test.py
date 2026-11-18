@@ -8,17 +8,22 @@ import unittest
 from collections.abc import Mapping
 
 from google.protobuf import message_factory, type_pb2
+from google.protobuf.message import Message
 
-from ic.ledare import parameters, units
+from ic.ledare import parameters, parameters_test_pb2, units
 from ic.ledare.parameters_pb2 import MosfetSize
 from ic.ledare.parameters_test_pb2 import (
     Either,
+    ExposedOneof,
     Floating,
     Parameters,
+    Quantities,
     Ranged,
     Unbounded,
     Unset,
 )
+from ic.ledare.quantity import quantity, quantity_test_pb2
+from ic.ledare.quantity.quantity import Quantity
 from ic.ledare.sweep.sweep_pb2 import Sweep
 
 
@@ -267,10 +272,13 @@ class OverriddenTest(unittest.TestCase):
         )
         self.assertEqual([v.name for v in both.variants], ["c", "d"])
 
-    def test_a_field_set_twice_takes_the_later_value(self) -> None:
-        self.assertEqual(
-            parameters.overridden(_SIZE, "fingers: 4 fingers: 6").fingers, 6
-        )
+    def test_a_field_set_twice_is_refused(self) -> None:
+        # A snippet sets each field once, as a file does.
+        with self.assertRaisesRegex(
+            parameters.ParameterError,
+            '^variant: .*should not have multiple "fingers" fields',
+        ):
+            parameters.overridden(_SIZE, "fingers: 4 fingers: 6", "variant")
 
     def test_the_base_is_left_alone(self) -> None:
         parameters.overridden(_SIZE, "fingers: 4")
@@ -373,6 +381,262 @@ class RangeTest(unittest.TestCase):
         # As a parent's children are filled in, before the result is checked.
         unchecked = parameters.parse("units: 0", Ranged, checked=False)
         self.assertEqual(unchecked.units, 0)
+
+
+# A file's area, in m^2.
+_AREA = 'area { value: 2e-12 unit: "m^2" }'
+
+
+class QuantityTest(unittest.TestCase):
+    """A quantity, held whole and to its field's dimension wherever
+    parameters are read: a file, a dict over it, a snippet, a clear."""
+
+    def test_a_file_in_any_unit_of_its_dimension(self) -> None:
+        read = parameters.parse('area { value: 2 unit: "um^2" }', ExposedOneof)
+        self.assertEqual(read.area, Quantity(value=2, unit="um^2"))
+        self.assertEqual(quantity.value_in(read.area, "m^2"), 2e-12)
+
+    def test_a_file_refused_names_it_and_the_field(self) -> None:
+        for text, error in (
+            ("area { value: 2 }", "x.txtpb: area is a quantity without its unit"),
+            ('area { unit: "m^2" }', "x.txtpb: area is a quantity without its value"),
+            ("area {}", "x.txtpb: area is a quantity without its value and its unit"),
+            ('area { value: 2 unit: "um" }', "x.txtpb: area: "),
+            ('area { value: 2 unit: "furlong" }', "x.txtpb: area: "),
+        ):
+            with self.subTest(text):
+                with self.assertRaisesRegex(
+                    parameters.ParameterError, f"^{re.escape(error)}"
+                ):
+                    parameters.parse(text, ExposedOneof, "x.txtpb")
+
+    def test_a_files_error_is_refused_before_values_merge(self) -> None:
+        # The dict's whole quantity would hide the file's half one, and
+        # the file is checked so also where its result is checked later.
+        for checked in (True, False):
+            with self.subTest(checked=checked):
+                with self.assertRaisesRegex(
+                    parameters.ParameterError, "^x.txtpb: area is a quantity without"
+                ):
+                    parameters.parse(
+                        "area { value: 2 }",
+                        ExposedOneof,
+                        "x.txtpb",
+                        {"area": {"value": 3, "unit": "m^2"}},
+                        checked=checked,
+                    )
+
+    def test_a_dict_sets_a_quantity_whole(self) -> None:
+        base = parameters.parse(_AREA, ExposedOneof)
+        merged = parameters.with_values(
+            base, {"area": {"value": 3, "unit": "um^2"}}, "v"
+        )
+        # Its unit with its value, not 3 m^2.
+        self.assertEqual(merged.area, Quantity(value=3, unit="um^2"))
+        for values, error in (
+            ({"area": {"value": 3}}, "v: area is overridden without its unit"),
+            ({"area": {"unit": "m^2"}}, "v: area is overridden without its value"),
+            ({"area": {}}, "v: area is overridden without its value and its unit"),
+            ({"area": {"value": 3, "unit": "V"}}, "v: area: "),
+            ({"area": {"value": True, "unit": "m^2"}}, "v: area.value: a number"),
+            ({"area": {"value": 3, "unit": "m^2", "x": 1}}, "v: area.x: "),
+        ):
+            with self.subTest(values=values):
+                with self.assertRaisesRegex(
+                    parameters.ParameterError, f"^{re.escape(error)}"
+                ):
+                    parameters.with_values(base, values, "v")
+
+    def test_a_snippet_sets_a_quantity_whole(self) -> None:
+        base = parameters.parse(_AREA, ExposedOneof)
+        changed = parameters.overridden(base, 'area { value: 3 unit: "um^2" }', "s")
+        self.assertEqual(changed.area, Quantity(value=3, unit="um^2"))
+        for snippet, error in (
+            ("area { value: 3 }", "s: area is overridden without its unit"),
+            ('area { unit: "m^2" }', "s: area is overridden without its value"),
+            ("area {}", "s: area is overridden without its value and its unit"),
+            ('area { value: 3 unit: "s" }', "s: area: "),
+        ):
+            with self.subTest(snippet):
+                # As a sweep's axes combine their snippets too.
+                for merge in (parameters.overridden, parameters.replaced):
+                    with self.assertRaisesRegex(
+                        parameters.ParameterError, f"^{re.escape(error)}"
+                    ):
+                        merge(base, snippet, "s")
+
+    def test_a_quantity_is_cleared_whole(self) -> None:
+        base = parameters.parse(_AREA, ExposedOneof)
+        self.assertFalse(parameters.cleared(base, ["area"]).HasField("area"))
+        with self.assertRaisesRegex(
+            parameters.ParameterError,
+            re.escape(
+                "s: clear 'area.unit': area is a quantity, which is cleared whole"
+            ),
+        ):
+            parameters.cleared(base, ["area.unit"], "s")
+
+    def test_a_result_is_checked(self) -> None:
+        # What no read set, as a message built in code: the required
+        # fields' check holds its quantities too.
+        with self.assertRaisesRegex(
+            parameters.ParameterError, "^r: area is a quantity without its unit"
+        ):
+            parameters.check_fields(ExposedOneof(area=Quantity(value=1)), "r")
+
+    def test_a_field_that_states_no_dimension_is_refused(self) -> None:
+        # Its message's error, whatever the file states.
+        with self.assertRaisesRegex(
+            parameters.ParameterError,
+            "ledare.quantity_test.Undeclared.load: a Quantity field states its "
+            "dimension",
+        ):
+            parameters.parse("", quantity_test_pb2.Undeclared)
+
+
+class OnceTest(unittest.TestCase):
+    """A file or a snippet sets each field once, parsed on its own as
+    text_format.Parse reads it, so that two halves of a quantity never
+    combine, nor a later oneof member erases a quantity, before the loader's
+    checks read them."""
+
+    def refused(
+        self, text: str, error: str, message: type[Message] = Quantities
+    ) -> None:
+        """That a file of `text` and a snippet of it are refused with
+        `error`."""
+        for read in (parameters.parse, parameters.replaced):
+            with (
+                self.subTest(read=read.__name__, text=text),
+                self.assertRaisesRegex(
+                    parameters.ParameterError, f"^s: .*{re.escape(error)}"
+                ),
+            ):
+                if read is parameters.parse:
+                    parameters.parse(text, message, "s")
+                else:
+                    parameters.replaced(message(), text, "s")
+
+    def test_halves_of_a_quantity_dont_combine(self) -> None:
+        # Merge would make one whole 90 degC of the two, and take the later
+        # unit.
+        self.refused(
+            'lifetime { temperature { value: 90 } temperature { unit: "degC" } }',
+            'should not have multiple "temperature" fields',
+        )
+        self.refused(
+            'area { value: 1 unit: "V" unit: "m^2" }',
+            'should not have multiple "unit" fields',
+        )
+        self.refused(
+            "[ledare.parameters_test.capacitance] { value: 2 } "
+            '[ledare.parameters_test.capacitance] { unit: "pF" }',
+            'should not have multiple "ledare.parameters_test.capacitance" extensions',
+        )
+
+    def test_a_message_set_twice_is_refused_though_whole(self) -> None:
+        # The rule is the field's, not the quantity's: this sets lifetime
+        # twice, which Merge would have merged.
+        self.refused(
+            "lifetime { supply_scales: 1 } "
+            'lifetime { temperature { value: 85 unit: "degC" } }',
+            'should not have multiple "lifetime" fields',
+        )
+        self.refused("count: 1 count: 2", 'should not have multiple "count" fields')
+
+    def test_a_later_oneof_member_doesnt_erase_a_quantity(self) -> None:
+        # Merge would clear the area in volts for the width, unread.
+        self.refused(
+            'area { value: 1 unit: "V" } w { um: 1 }',
+            'Field "w" is specified along with field "area"',
+            ExposedOneof,
+        )
+
+    def test_a_maps_key_written_twice_keeps_its_last_entry(self) -> None:
+        # As protobuf's text format keeps it, an omitted key being "": the
+        # last entry is what is checked whole.
+        read = parameters.parse(
+            'areas { value { value: 1 } } areas { key: "" value { value: 1 unit: "m^2" } }',
+            Quantities,
+        )
+        self.assertEqual(dict(read.areas), {"": Quantity(value=1, unit="m^2")})
+        self.refused(
+            'areas { key: "a" value { value: 1 unit: "m^2" } } '
+            'areas { key: "a" value { value: 1 } }',
+            "areas['a'] is ",
+        )
+
+    def test_an_expanded_any(self) -> None:
+        # As protobuf reads it, a duplicate inside it refused too.
+        option = message_factory.GetMessageClass(
+            type_pb2.DESCRIPTOR.message_types_by_name["Option"]
+        )
+        text = 'value { [type.googleapis.com/ledare.Quantity] { value: 1 unit: "V" } }'
+        for read in (
+            parameters.parse(text, option),
+            parameters.replaced(option(), text),
+        ):
+            unpacked = Quantity()
+            self.assertTrue(getattr(read, "value").Unpack(unpacked))
+            self.assertEqual(unpacked, Quantity(value=1, unit="V"))
+        self.refused(
+            text.replace('unit: "V"', 'unit: "V" unit: "A"'), "multiple", option
+        )
+
+    def test_ordinary_fields_merge_over_the_base(self) -> None:
+        base = parameters.parse(
+            'count: 1 area { value: 1 unit: "m^2" } '
+            'areas { key: "a" value { value: 1 unit: "m^2" } }',
+            Quantities,
+        )
+        merged = parameters.replaced(
+            base, 'count: 2 areas { key: "b" value { value: 2 unit: "um^2" } }', "s"
+        )
+        self.assertEqual(merged.count, 2)
+        # The base's area, which the snippet leaves alone, and its map
+        # replaced, as a repeated field is.
+        self.assertEqual(merged.area, Quantity(value=1, unit="m^2"))
+        self.assertEqual(sorted(merged.areas), ["b"])
+
+
+class ExtensionTest(unittest.TestCase):
+    """A quantity in an extension, which the message's descriptor doesn't
+    list."""
+
+    _NAME = "[ledare.parameters_test.capacitance]"
+
+    def test_held_whole_and_to_its_dimension(self) -> None:
+        read = parameters.parse(f'{self._NAME} {{ value: 1 unit: "pF" }}', Quantities)
+        self.assertEqual(
+            quantity.value_in(read.Extensions[parameters_test_pb2.capacitance], "F"),
+            1e-12,
+        )
+        for text, error in (
+            (f"{self._NAME} {{}}", f"{self._NAME} is a quantity without its value"),
+            (f'{self._NAME} {{ value: 1 unit: "V" }}', f"{self._NAME}: "),
+        ):
+            with (
+                self.subTest(text),
+                self.assertRaisesRegex(
+                    parameters.ParameterError, f"^s: {re.escape(error)}"
+                ),
+            ):
+                parameters.parse(text, Quantities, "s")
+
+    def test_a_snippet_replaces_it_whole(self) -> None:
+        base = parameters.parse(f'{self._NAME} {{ value: 1 unit: "pF" }}', Quantities)
+        changed = parameters.replaced(
+            base, f'{self._NAME} {{ value: 2 unit: "fF" }}', "s"
+        )
+        self.assertEqual(
+            changed.Extensions[parameters_test_pb2.capacitance],
+            Quantity(value=2, unit="fF"),
+        )
+        with self.assertRaisesRegex(
+            parameters.ParameterError,
+            f"^s: {re.escape(self._NAME)} is overridden without its unit",
+        ):
+            parameters.replaced(base, f"{self._NAME} {{ value: 2 }}", "s")
 
 
 if __name__ == "__main__":
