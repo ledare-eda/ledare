@@ -22,8 +22,13 @@ from __future__ import annotations
 from dataclasses import replace
 
 from ic.blocks import process
-from ic.blocks.ota.ota_bench import Loop, OtaBench, TransferCurve
-from ic.blocks.ota.ota_pb2 import OtaLowOffsetRequirements, OtaParameters
+from ic.blocks.ota.ota_bench import OtaBench
+from ic.blocks.ota.ota_pb2 import (
+    Loop,
+    OtaLowOffsetRequirements,
+    OtaParameters,
+    TransferCurve,
+)
 from ic.ledare.schematic.schematic import Block
 from ic.ledare.spec.bench import BenchUse, use
 from ic.ledare.spec.conditions import Condition, corners, supplies, temperatures
@@ -39,6 +44,7 @@ from ic.ledare.spec.spec import (
     sigma,
     spec,
 )
+from ic.ledare.units_pb2 import Current, Voltage
 
 # Enough samples to know the 3-sigma offset to about 7 %.
 _SAMPLES = 100
@@ -98,12 +104,10 @@ class OtaLowOffsetSpec(
         base OTA's spec measures them."""
         required = self.requirements
         expect(dc_gain_db, "dc_gain", "dB").at_least(required.min_dc_gain_db)
-        expect(loop.unity_gain_hz, "unity_gain_frequency", "Hz").at_least(
-            required.min_unity_gain_frequency.hertz
+        expect(loop.unity_gain_frequency, "unity_gain_frequency").at_least(
+            required.min_unity_gain_frequency
         )
-        expect(loop.phase_margin_deg, "phase_margin", "deg").at_least(
-            required.min_phase_margin.degrees
-        )
+        expect(loop.phase_margin, "phase_margin").at_least(required.min_phase_margin)
 
     def _nominal_offset(self, condition: Condition) -> BenchUse[OtaBench]:
         return use(
@@ -122,26 +126,27 @@ class OtaLowOffsetSpec(
     def test_operating_point(
         self,
         condition: Condition,
-        supply_current: float,
-        offset: float,
-        nominal: float,
+        supply_current: Current,
+        offset: Voltage,
+        nominal: Voltage,
     ) -> None:
         """The supply current, and the offset without mismatch: its value,
         and how far it is from the part the divider absorbs, its value at
         the nominal condition scaled with the supply."""
         required = self.requirements
-        absorbed = condition.supply_scale * nominal
+        absorbed = condition.supply_scale * nominal.volts
         bias = self.parameters.bias_current.amperes
-        expected = bias * (1 + self.parameters.tail_ratio)
-        expect(supply_current, "supply_current", "A").within_relative(expected, 0.2)
-        expect(supply_current, "supply_current_budget", "A").at_most(
-            required.max_supply_current.amperes
+        expected = Current(amperes=bias * (1 + self.parameters.tail_ratio))
+        expect(supply_current, "supply_current").within_relative(expected, 0.2)
+        expect(supply_current, "supply_current_budget").at_most(
+            required.max_supply_current
         )
-        expect(offset, "systematic_offset", "V").within(
-            0, required.max_systematic_offset.volts
+        expect(offset, "systematic_offset").within(
+            Voltage(volts=0), required.max_systematic_offset
         )
-        expect(offset - absorbed, "systematic_drift", "V").within(
-            0, required.max_systematic_drift_per_reference * self._reference(condition)
+        drift = required.max_systematic_drift_per_reference * self._reference(condition)
+        expect(Voltage(volts=offset.volts - absorbed), "systematic_drift").within(
+            Voltage(volts=0), Voltage(volts=drift)
         )
 
     @spec(
@@ -156,38 +161,43 @@ class OtaLowOffsetSpec(
         # 50 s rather than 100 s with steps of 20 uV.
         reference = self._reference(condition)
         output_range = self.requirements.min_output_range_per_reference
-        expect(curve.high, "output_high", "V").at_least((1 + output_range) * reference)
-        expect(curve.low, "output_low", "V").at_most((1 - output_range) * reference)
+        expect(curve.high, "output_high").at_least(
+            Voltage(volts=(1 + output_range) * reference)
+        )
+        expect(curve.low, "output_low").at_most(
+            Voltage(volts=(1 - output_range) * reference)
+        )
 
     @spec()
     def test_area(self, condition: Condition) -> None:
         """The area of the layout that the layout generator draws."""
         expect(self.layout_size().area, "area", "m^2").at_most(
-            self.requirements.max_area.square_meters
+            self.requirements.max_area
         )
 
     @spec(offsets=MonteCarlo((_bench, OtaBench.offset.call()), _SAMPLES))
-    def test_offset(self, condition: Condition, offsets: Samples[float]) -> None:
+    def test_offset(self, condition: Condition, offsets: Samples[Voltage]) -> None:
         """Input-referred offset from device mismatch, over Monte Carlo
         samples at the nominal condition."""
         required = self.requirements
         reference = self._reference(condition)
-        expect(3 * sigma(offsets), "offset_3sigma", "V").at_most(
+        volts = [offset.volts for offset in offsets]
+        expect(3 * sigma(volts), "offset_3sigma", "V").at_most(
             required.max_offset_3sigma_per_reference * reference
         )
-        expect(abs(mean(offsets)), "offset_mean", "V").at_most(
-            required.max_systematic_offset.volts
+        expect(abs(mean(volts)), "offset_mean", "V").at_most(
+            required.max_systematic_offset
         )
 
     @spec(offsets=Gradients((_bench, OtaBench.offset.call())))
-    def test_gradient(self, condition: Condition, offsets: Samples[float]) -> None:
+    def test_gradient(self, condition: Condition, offsets: Samples[Voltage]) -> None:
         """Offset per unit of a linear gradient across the die, of threshold
         and of current factor, worst over its direction, NMOS and PMOS each
         with its own (see `per_gradient`): what the pair's and the load's
         quads cancel, which Monte Carlo mismatch doesn't model. A plain
         pair in the quads' places gives 69.6 um on sky130A, beyond its
         limit, and 11.7 um on gf180mcuD, within it (see README.md)."""
-        gradient = gradient_sensitivity(offsets)
+        gradient = gradient_sensitivity([offset.volts for offset in offsets])
         budget = (
             _GRADIENT_SHARE
             * self.requirements.max_offset_3sigma_per_reference

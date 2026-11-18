@@ -11,7 +11,7 @@ from pathlib import Path
 
 from google.protobuf import text_format
 
-from ic.ledare import requirements, units
+from ic.ledare import requirements, units, units_pb2
 from ic.ledare.layout.geometry import Rect
 from ic.ledare.layout.inverter_case import draw_inverter
 from ic.ledare.layout.layout import Cell, Layout, LayoutGenerator, layout
@@ -659,6 +659,149 @@ class EveryTest(unittest.TestCase):
             TypeError, "^correct: a functional check takes conditions"
         ):
             expect_true(every([sigma(_SAMPLES)]), "correct")
+
+
+class TypedTest(unittest.TestCase):
+    def test_a_unit_messages_type_gives_its_unit_and_its_limits(self) -> None:
+        """A unit message is held to a limit of its type, 0 too, and its
+        measurement takes its unit from the type."""
+        (condition,) = nominal.resolve(_sky130())
+        recording = record("test_x", condition)
+        frequency = units_pb2.Frequency(hertz=2e6)
+        self.assertTrue(
+            expect(frequency, "unity_gain_frequency").at_least(
+                units_pb2.Frequency(hertz=1e6)
+            )
+        )
+        offset = units_pb2.Voltage(volts=1e-3)
+        self.assertTrue(
+            expect(offset, "systematic_offset").within(
+                units_pb2.Voltage(volts=0), units_pb2.Voltage(volts=2e-3)
+            )
+        )
+        self.assertTrue(
+            expect(units_pb2.Angle(degrees=75.0), "phase_margin").at_least(
+                units_pb2.Angle(degrees=60.0)
+            )
+        )
+        self.assertEqual(
+            [(m.label, m.value, m.unit) for m in recording.measurements],
+            [
+                ("unity_gain_frequency", 2e6, "Hz"),
+                ("systematic_offset", 1e-3, "V"),
+                ("phase_margin", 75.0, "deg"),
+            ],
+        )
+        self.assertEqual(recording.measurements[0].limit.at_least, 1e6)
+        self.assertEqual(recording.measurements[1].limit.between.high, 2e-3)
+        with self.assertRaisesRegex(
+            TypeError,
+            "^unity_gain_frequency: a Frequency is held to a Frequency, not to an "
+            "Angle$",
+        ):
+            expect(frequency, "unity_gain_frequency").at_least(
+                units_pb2.Angle(degrees=60.0)
+            )
+        # A number, 0 too, as 0 degC isn't no temperature.
+        for number in (1e6, 0):
+            with self.assertRaisesRegex(
+                TypeError,
+                r"^unity_gain_frequency: a Frequency is held to a Frequency, not "
+                r"to a number: make one, as Frequency\(...\)",
+            ):
+                expect(frequency, "unity_gain_frequency").at_least(number)
+        with self.assertRaisesRegex(
+            ValueError,
+            "^phase_margin: an Angle's type gives its unit, so it takes none, not "
+            "'deg'$",
+        ):
+            expect(units_pb2.Angle(degrees=75.0), "phase_margin", "deg")
+        with self.assertRaisesRegex(TypeError, "^a Ratio isn't a quantity"):
+            expect(units_pb2.Ratio(numerator=1, denominator=2), "ratio")
+        self.assertEqual(len(recording.measurements), 3)
+        # A relative tolerance stays a number, of a target of the type.
+        current = units_pb2.Current(amperes=21e-6)
+        self.assertTrue(
+            expect(current, "supply_current").within_relative(
+                units_pb2.Current(amperes=20e-6), 0.1
+            )
+        )
+        self.assertAlmostEqual(recording.measurements[-1].limit.between.high, 22e-6)
+        # What a limit holds checks the unit that the type gives.
+        self.assertTrue(
+            expect(
+                units_pb2.Voltage(volts=0.05), "drop_budget", holds=SUPPLY_WIRING
+            ).at_most(units_pb2.Voltage(volts=0.1))
+        )
+        self.assertEqual(
+            (recording.measurements[-1].unit, recording.measurements[-1].holds),
+            ("V", SUPPLY_WIRING),
+        )
+        with self.assertRaisesRegex(
+            ValueError, "^drop_budget: only a drop .* not a value in A$"
+        ):
+            expect(units_pb2.Current(amperes=1e-3), "drop_budget", holds=SUPPLY_WIRING)
+
+    def test_a_number_states_its_unit_which_a_unit_message_limit_has(self) -> None:
+        """A number, as a statistic is, states its unit, and may be held to
+        a number, or to a unit message in that unit."""
+        (condition,) = nominal.resolve(_sky130())
+        recording = record("test_x", condition)
+        limit = units_pb2.Voltage(volts=0.01)
+        self.assertTrue(
+            expect(3 * sigma(_SAMPLES) / 1e3, "offset_3sigma", "V").at_most(limit)
+        )
+        self.assertEqual(recording.measurements[-1].limit.at_most, 0.01)
+        # A length, in meters as `length_m` converts it.
+        self.assertTrue(expect(1e-6, "width", "m").at_most(units.nm(1500)))
+        self.assertEqual(recording.measurements[-1].limit.at_most, 1.5e-6)
+        with self.assertRaisesRegex(
+            ValueError, "^offset: a value in A is held to a Voltage, in V"
+        ):
+            expect(1e-3, "offset", "A").at_most(limit)
+        with self.assertRaisesRegex(
+            ValueError, "^phase_margin: a value in no unit is held to an Angle, in deg"
+        ):
+            expect(60.0, "phase_margin").at_least(units_pb2.Angle(degrees=45.0))
+        self.assertEqual(len(recording.measurements), 2)
+
+    def test_each_of_unit_messages(self) -> None:
+        """`each` holds unit messages, each to a limit of its type, the same
+        for every key or its own."""
+        (condition,) = nominal.resolve(_sky130())
+        recording = record("test_x", condition)
+        swings = {
+            "low": units_pb2.Voltage(volts=0.41),
+            "high": units_pb2.Voltage(volts=0.39),
+        }
+        self.assertFalse(
+            expect(each(swings), "swing_{}").at_least(units_pb2.Voltage(volts=0.4))
+        )
+        floors = {
+            "low": units_pb2.Voltage(volts=0.41),
+            "high": units_pb2.Voltage(volts=0.3),
+        }
+        self.assertTrue(expect(each(swings), "headroom_{}").at_least(floors))
+        self.assertEqual(
+            [(m.label, m.unit, m.passed) for m in recording.measurements],
+            [
+                ("swing_low", "V", True),
+                ("swing_high", "V", False),
+                ("headroom_low", "V", True),
+                ("headroom_high", "V", True),
+            ],
+        )
+        # A key's limit of another type refuses the statement whole.
+        with self.assertRaisesRegex(
+            TypeError, "^headroom_high: a Voltage is held to a Voltage, not to an Angle"
+        ):
+            expect(each(swings), "headroom_{}").at_least(
+                {
+                    "low": units_pb2.Voltage(volts=0.4),
+                    "high": units_pb2.Angle(degrees=1.0),
+                }
+            )
+        self.assertEqual(len(recording.measurements), 4)
 
 
 class EachTest(unittest.TestCase):

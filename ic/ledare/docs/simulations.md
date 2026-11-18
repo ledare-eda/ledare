@@ -79,7 +79,7 @@ def _swing(self, condition: Condition) -> BenchUse[OtaBench]:
 
 @spec(pvt, curve=_swing)
 def test_swing(self, condition: Condition, curve: TransferCurve) -> None:
-    expect(curve.high, "high", "V").at_least(0.7 * condition.vdd)
+    expect(curve.high, "high").at_least(Voltage(volts=0.7 * condition.vdd))
 ```
 
 The results are read before the test runs, so a reader that raises fails the
@@ -101,14 +101,26 @@ class OtaBench(Bench):
         )
 
     @measurement(prepare=_prepare_operating_point)
-    def offset(self, data: MeasurementData) -> float:
+    def offset(self, data: MeasurementData) -> units_pb2.Voltage:
         op = data.sessions[0][0]
-        return op.scalar_v("inp") - op.scalar_v("out")
+        return units_pb2.Voltage(volts=op.scalar_v("inp") - op.scalar_v("out"))
 
     @measurement(prepare=_prepare_operating_point)
-    def supply_current(self, data: MeasurementData) -> float:
-        return -data.sessions[0][0].scalar_i("VDD")
+    def supply_current(self, data: MeasurementData) -> units_pb2.Current:
+        return units_pb2.Current(amperes=-data.sessions[0][0].scalar_i("VDD"))
 ```
+
+A measurement returns its figures as unit messages of `ic/ledare/units.proto`
+(`Voltage`, `Current`, `Frequency`), or as a message of its block's proto whose
+figures are, as the OTA's `loop` returns its `Loop`, a frequency and an angle. A
+test gives a unit message to `expect` without a unit, which takes it from the
+type and holds it to a limit of that type, as a requirement's field is; a limit
+that the spec computes is made into one, `Voltage(volts=0.95 * condition.vdd)`.
+A statistic of samples takes their numbers and states its unit:
+`expect(3 * sigma([o.volts for o in offsets]), "offset_3sigma", "V")`, as does a
+figure that no unit message holds, as the OTA's gain in dB
+([decisions/specs.md](decisions/specs.md), "A measurement returns its figures as
+unit messages ...").
 
 A test of Monte Carlo samples or gradients reads a measurement that simulates
 only what it reads, as the OTA's `test_offset` reads `offset`, since each sample
@@ -129,8 +141,9 @@ DAC's transfer prepares each code's own testbench.
 `Step` and `Done` live in `ic.ledare.spec.bench`. Typed analyses and `Result`
 live in `ic.ledare.sim.simulator`; it exposes no public immediate simulator.
 Simulation results provide `v`, `i`, `scalar_v`, `scalar_i` and `x` as before.
-Vectors are read-only. Domain objects such as `Loop` and `Weights` are ordinary
-Python values and do not require protobuf serialization.
+Vectors are read-only. A measurement's result is never serialized: the test
+receives what it returns. Benches that return dataclasses of numbers, such as
+`Weights`, state their units with `expect` until they return unit messages.
 
 Preparation and reading are pure computation. Bench constructors contain
 configuration, not mutable execution state. Configuration uses values, circuit
@@ -156,12 +169,13 @@ sample:
 
 ```python
 @spec(offsets=MonteCarlo((_bench, OtaBench.offset.call()), samples=50))
-def test_offset(self, condition: Condition, offsets: Samples[float]) -> None:
-    expect(3 * sigma(offsets), "offset_3sigma", "V").at_most(
-        self.requirements.max_offset_3sigma.volts
+def test_offset(self, condition: Condition, offsets: Samples[Voltage]) -> None:
+    volts = [offset.volts for offset in offsets]
+    expect(3 * sigma(volts), "offset_3sigma", "V").at_most(
+        self.requirements.max_offset_3sigma
     )
-    expect(abs(mean(offsets)), "offset_mean", "V").at_most(
-        self.requirements.max_systematic_offset.volts
+    expect(abs(mean(volts)), "offset_mean", "V").at_most(
+        self.requirements.max_systematic_offset
     )
 ```
 
