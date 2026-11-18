@@ -2,11 +2,11 @@
 # proto-message: ledare.lowering.Drawn
 #
 # What a drawing drew, written by hand with every field of each message
-# set: wires at the cell's edge, cuts kept and chosen of each way, the vias
-# that statements name and the cuts that they drew, a kept statement of each
-# kind, a discovery, its objective's levels, its passes' work, and its
-# choices' values: a room of each way and each mode, one of two vias with
-# two cuts and one whose group a statement split, an order open and one
+# set: wires at the cell's edge, cuts kept, the vias that statements name
+# and the cuts that they drew, a kept statement of each kind, a discovery,
+# its objective's levels, its passes' work, and its choices' values: a room
+# of each way and each mode, one of two vias with two cuts and one whose
+# group a statement split, which the statement gives, an order open and one
 # stated, and gaps between rows and between frames, each of a pinned and of
 # an open statement. message_edits.py edits it into what the way back
 # refuses.
@@ -83,12 +83,6 @@ kept { spaced { a: "x" b: "y" times: 2 } }
 kept { widened { nets: "x" nm: 400 layers: "m2" } }
 kept { same_metal { members: "x" members: "y" coverage: EQUAL } }
 cuts_kept { choice: "v" why: "the solve finds no room for a second cut" }
-cuts_chosen { via: "u" way: X }
-cuts_chosen { via: "v" way: ONE_CUT }
-cuts_chosen { via: "w" way: Y }
-orders_chosen {
-  ordered { first: "p" second: "q" relation: LEFT_OF layers: "m2" }
-}
 vias_found: "u"
 vias_found: "v"
 named_cuts {
@@ -141,6 +135,7 @@ choices {
     way: ONE_CUT
     mode: STATED
     free: "u"
+    stated: true
   }
   rooms {
     choice: "t"

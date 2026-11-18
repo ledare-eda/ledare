@@ -314,10 +314,9 @@ class Drawn:
     the layout (`Layout.apply`), as `Routed` holds it but the snapshot: the
     exports' pins, by net; the wires that it ended at the cell's edge, and
     those that may meet a neighbour's; the spacings, widths and statements
-    of the same metal that it kept; why it kept vias at one cut; the way
-    that it chose for each via whose cuts it chose; the orders that it
-    chose; the vias that statements of single or of two cuts name that its
-    graph held, with the cuts that the single ones drew; the statements of
+    of the same metal that it kept; why it kept vias at one cut; the vias
+    that statements of single or of two cuts name that its graph held,
+    with the cuts that the single ones drew; the statements of
     orders whose two objects it held; and what its discovery problem found
     (`Discovery`); its objective's levels at what it drew (`Objective`);
     the CP-SAT work of the passes that drew it, a drawing request's
@@ -342,8 +341,6 @@ class Drawn:
     meeting: tuple[tuple[CellEdge, Shape], ...] = ()
     kept: tuple[Spaced | Widened | SameMetal, ...] = ()
     cuts_kept: tuple[tuple[str, str], ...] = ()
-    cuts_chosen: tuple[tuple[str, str], ...] = ()
-    orders_chosen: tuple[Ordered, ...] = ()
     vias_found: frozenset[str] = frozenset()
     named_cuts: tuple[NamedCut, ...] = ()
     orders_found: tuple[Ordered, ...] = ()

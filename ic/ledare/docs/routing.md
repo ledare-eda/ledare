@@ -1085,8 +1085,9 @@ A block states a via's room where its specs need another than the solve's:
 `two_cuts(at, along="x")` (or `"y"`) gives the vias `at` two cuts' room along
 that axis, naming a group's vias together, mirror images and a crossing's
 coupled vias, along one axis, as `single_cuts` names them for one cut. The
-layout reports each via's room as the solve took it
-(`DrawnGraph.routed.cuts_chosen`), which a block that pins its cuts copies.
+layout reports each room as the solve took it, its vias and its way
+(`Layout.lowered_choices`, "The lowering's choices and their statements"), which
+a block that pins its cuts states back (`routing.pins.pinning`).
 `cut_choices("heuristic")` makes the solve smaller, each group choosing between
 one cut and two along one axis, by the heuristic's rule
 (decisions/authored_routing.md, "The lowering's objective is lexicographic:
@@ -1277,25 +1278,43 @@ that they share; the first request fails on it, naming it among the constraints
 that can't all hold, only where it can't hold. It also settles a larger pad's
 side of a shape that it comes near, between the via and the shape's object. The
 layout reports the orders that the solve took, every stated one that it held
-among them (`DrawnGraph.routed.orders_chosen`), as `order` would state them; one
-that pins an order that the solve took holds what that order holds.
+among them, as `order` would state them, each open or forced and stated or not
+(`Layout.lowered_choices`, `OrderTaken`); one that pins an order that the solve
+took holds what that order holds.
 
 A drawing reports the value that it took of each room, order and gap, keyed by
 the graph's and the rows' names (`DrawnGraph.choices`, `Routed.choices`,
-lowering.proto's `Choices`), so that a client pins one by the statement of its
-kind; a pad's side, which the table above lists, isn't among them. Stated back
-so, the report draws the same shapes (requests_test's `StatedBackTest`), each
-choice then reported as stated:
+lowering.proto's `Choices`), and the layout keeps each lowering's report, in the
+order lowered (`Layout.lowered_choices`), so that a client pins one by the
+statement of its kind; a pad's side, which the table above lists, isn't among
+them. Stated back so, the report draws the same shapes (requests_test's
+`StatedBackTest`, and the derived-gaps tests of the picture fixtures and of the
+blocks' layouts), each choice then reported as stated:
 
 | Reported | Its key and its value | The statement that pins it | Exact |
 | -- | -- | -- | -- |
-| A room (`RoomTaken`) | its choice's name (`CutChoice.name`), the groups in the graph's order and then each via whose one cut a statement gives, of each choice that draws a via; the vias that it draws, each once, in the choice's order, a via that two of a drawing request's choices name in the later's room, which the drawing draws it by, each with its net and the cuts of its stack that a connection has alone at it; the way taken, `"x"`, `"y"` or `"one"`; what narrowed its ways before the solve, by how many of the three its options take: `"auto"` every way, `"heuristic"` two, `"stated"` one; and the group that its vias form without statements (`free`) | `two_cuts(at=its vias, along=its way)`; at one cut, `single_cuts(its vias' nets, at=its vias, why=...)` | Two cuts, yes. One cut: the shapes are the same, but each via is then a choice of its own, of the group that it forms without the statement, and its connections are the block's, which the cell's records of single cuts, the objective's count of connections by one cut and the sign-off's rating of them change. A room of the heuristic mode: only with `cut_choices("heuristic")` kept, or every room pinned. A room whose group a statement of single cuts split, its `free` another name than its own: only while that statement stays |
+| A room (`RoomTaken`) | its choice's name (`CutChoice.name`), the groups in the graph's order and then each via whose one cut a statement gives, of each choice that draws a via; the vias that it draws, each once, in the choice's order, a via that two of a drawing request's choices name in the later's room, which the drawing draws it by, each with its net and the cuts of its stack that a connection has alone at it; the way taken, `"x"`, `"y"` or `"one"`; what narrowed its ways before the solve, by how many of the three its options take: `"auto"` every way, `"heuristic"` two, `"stated"` one, as a statement narrows it and as a drawing request's decision may offer it with no statement; the group that its vias form without statements (`free`); and whether the first request's statements give it, naming each of its vias (`two_cuts`, `single_cuts`' `at`), its mode aside (`stated`) | `two_cuts(at=its vias, along=its way)`; at one cut, `single_cuts(its vias' nets, at=its vias, why=...)`, of each room that no statement gave | Two cuts, yes. One cut: the shapes are the same, but each via is then a choice of its own, of the group that it forms without the statement, and its connections are the block's, which the cell's records of single cuts, the objective's count of connections by one cut and the sign-off's rating of them change. A room of the heuristic mode: only with `cut_choices("heuristic")` kept, or every room pinned. A room whose group a statement of single cuts split, its `free` another name than its own: only while that statement stays |
 | An order (`OrderTaken`) | as `order` states it, its two items, its relation and its layers the completion's own, in the drawing's order of its orders; `open` where its pair was among the completion's candidates of two or more relations (`Candidates.pairs`), of the last pass that completed the orders, though the differences may leave the solve one of them; `stated` where a statement of an order gives it, its pair, its side and its layers alike, however it is spelt | `order(first, second, relation, layers=...)`, of each open order that no statement gave | Yes |
 | A gap between rows (`GapTaken`) | its upper row's and its lower row's names and their frame's, `""` where one frame is placed, each frame's in turn, top to bottom; its nm, from the lower row's envelope's top to the upper's bottom where the drawing stands them, a drawing request's rows as its caller placed them again; and the gap as the first request's rows state it between the same two rows, open where it is `at_least`, pinned where they stand the rows where they state none; refused where the drawing stands two rows neighbours in a frame where its first request doesn't, whose gap no statement gives | `place_rows`' or a frame's `gaps`, the gap pinned at its nm | Yes |
 | A gap between frames (`FrameGapTaken`) | its left frame's and its right frame's names, left to right; its nm, from the left frame's envelope's right edge to the right one's left edge; and the gap as the first request's rows state it | `place_frames(gaps=...)`, the gap pinned at its nm | Yes: the drawn gap is at least the required gap, which a pinned gap's larger of the two keeps |
 
 Neither a gap's names nor an order key the report, which may hold two alike, as
-a room's gaps' names may (`RowGap`); a room's key is its choice's name.
+a room's gaps' names may (`RowGap`); a room's key is its choice's name. The way
+of each via's cuts, by via, is its room's (`Choices.ways`).
+
+`routing.pins.pinning(choices, why=...)` gives the statements of a report by
+this table (`Pins`, its fields the report's): each room that no statement gave
+(`RoomTaken.stated`), in the report's order, a statement of its own, at one cut
+for the reason `why`; each open order that no statement gave; and each gap
+pinned at its nm, each frame's by the frame's name, `""` where `place_rows`
+places one frame, as `place_rows`, `frame` and `place_frames` take them. A room
+or an order that a statement gave is the layout's own, which it states already;
+a room of one way that none gave, as a drawing request's decision may offer, is
+pinned as any other, as its mode counts options alone. Read from a layout drawn
+with its choices open, they go into the layout's source: the statements of rooms
+and orders (`Pins.statements`) to `Layout.state` before the routing is lowered,
+every lowering's before the first, and the gaps to the rows' placement. The
+lowering states none of them itself.
 
 A matched group that asks for no unrelated conductors (GF180MCU's MP.10) has
 other nets' routing kept off its members' gates, all of a member's crossings
@@ -1509,9 +1528,10 @@ what it draws (`DrawnGraph.limits`) and on a failure that it raises
   gaps', by the graph's and the rows' names (`Choices`; "The lowering's choices
   and their statements"). The caller's side gives them on what it draws
   (`DrawnGraph.objective`, `DrawnGraph.work`, `DrawnGraph.choices`, and
-  `Routed.choices` with what it applies), the work outside its equality, as a
-  lowering with its choices stated spends otherwise and draws the same; and what
-  each pass's discovery found names that pass (`Found.pass`);
+  `Routed.choices` with what it applies, which the layout keeps, one a lowering,
+  `Layout.lowered_choices`), the work outside its equality, as a lowering with
+  its choices stated spends otherwise and draws the same; and what each pass's
+  discovery found names that pass (`Found.pass`);
 - `decision`, where a first request's solve moves the native rows, which its
   caller places there before it asks for the drawing: the gaps, and the offsets
   of the rows and the frames that the solve placed, each by its row's or its
@@ -1531,14 +1551,15 @@ Its exit status is numbered as the solver's kernel numbers its own:
 - 0: it wrote the result, a failure among them, a fault that the lowering
   recognises (`Fault`) too. A request refusal includes a width that names a
   layer when the descriptor has no metals, a drawing request's chosen order of
-  other than two items where the draw pass reports its statement, a row's
-  coefficient whose final sum for a variable passes 64 bits, a drawing's
-  objective's level or a gap that it reports past the 64 bits in which its
-  message holds it, the gap where the first request stands its rows too where it
-  states none, which it reports pinned there, a drawing request's gap between
-  two rows that its first request doesn't stand neighbours in a frame, and
-  native rows that the solve can't hold where it moves them, which placement
-  never gives: two rows or two frames of one name, as
+  other than two items, where the draw pass holds it, as its report states each
+  order that it took by two items (`OrderTaken`), a row's coefficient whose
+  final sum for a variable passes 64 bits, a drawing's objective's level or a
+  gap that it reports past the 64 bits in which its message holds it, the gap
+  where the first request stands its rows too where it states none, which it
+  reports pinned there, a drawing request's gap between two rows that its first
+  request doesn't stand neighbours in a frame, and native rows that the solve
+  can't hold where it moves them, which placement never gives: two rows or two
+  frames of one name, as
   `row same comes twice, where the solve moves each row by its name`, and, where
   a pass optimizes the rows' span, rows of two frames where no frames stand, as
   `rows upper and lower are in frames 'left' and 'right', where no frames stand: ...`,

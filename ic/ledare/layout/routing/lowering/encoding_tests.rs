@@ -460,7 +460,6 @@ fn empty_drawing_and_empty_discovery_do_not_erase_each_other() {
             message.points.clear();
             message.shapes.clear();
             message.kept.clear();
-            message.orders_chosen.clear();
             message.orders_found.clear();
             message.named_cuts.clear();
             message.vias_found.clear();
@@ -472,7 +471,7 @@ fn empty_drawing_and_empty_discovery_do_not_erase_each_other() {
         if clear_drawing {
             assert!(taken.points.is_empty() && taken.shapes.is_empty());
             assert!(taken.kept.is_empty() && taken.named_cuts.is_empty());
-            assert!(taken.orders_chosen.is_empty() && taken.orders_found.is_empty());
+            assert!(taken.orders_found.is_empty());
             assert!(taken.vias_found.is_empty());
             assert_eq!(
                 taken.discovery.groups,
@@ -493,22 +492,21 @@ fn empty_drawing_and_empty_discovery_do_not_erase_each_other() {
             assert_eq!(taken.shapes[0].1.rect, Rect::new(0, 0, 100, 100));
             assert_eq!(taken.named_cuts[0].cut.rect, Rect::new(10, 10, 60, 60));
             assert_eq!(taken.kept.len(), 3);
+            // drawn.txtpb's rooms: u's at x, of u and w; v's at one cut;
+            // t's at y.
             assert_eq!(
-                taken
-                    .cuts_chosen
-                    .iter()
-                    .map(|(v, w)| (v.as_str(), *w))
-                    .collect::<Vec<_>>(),
-                [("u", Way::X), ("v", Way::One), ("w", Way::Y)]
+                taken.choices.ways().into_iter().collect::<Vec<_>>(),
+                [("t", Way::Y), ("u", Way::X), ("v", Way::One), ("w", Way::X)]
             );
         }
         // Every untouched result submessage is a field copy, including the
-        // cuts/runs/bounds retained when the drawable payload was cleared.
+        // cuts kept, the choices' values, the runs and the bounds retained
+        // when the drawable payload was cleared.
         assert_eq!(encoded.discovery, message.discovery, "{cause}");
         assert_eq!(encoded.shapes, message.shapes, "{cause}");
         assert_eq!(encoded.named_cuts, message.named_cuts, "{cause}");
         assert_eq!(encoded.kept, message.kept, "{cause}");
-        assert_eq!(encoded.cuts_chosen, message.cuts_chosen, "{cause}");
+        assert_eq!(encoded.choices, message.choices, "{cause}");
         assert_eq!(encoded.cuts_kept, message.cuts_kept, "{cause}");
         assert_eq!(encoded.runs, message.runs, "{cause}");
         assert_eq!(encoded.access_bounds, message.access_bounds, "{cause}");

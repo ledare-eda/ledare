@@ -1489,12 +1489,8 @@ def drawn_refused() -> list[tuple[DrawnEdit, str]]:
         ),
         (lambda m: m.meeting[0].ClearField("shape"), "drawn.meeting[0].shape: unset"),
         (
-            lambda m: setattr(m.cuts_chosen[1], "way", 0),
-            "drawn.cuts_chosen[1].way: unspecified",
-        ),
-        (
-            lambda m: m.orders_chosen.add().CopyFrom(m.kept[0]),
-            "drawn.orders_chosen[1]: Spaced, not an order",
+            lambda m: m.orders_found.add().CopyFrom(m.kept[0]),
+            "drawn.orders_found[1]: Spaced, not an order",
         ),
         (
             lambda m: m.orders_found.add().CopyFrom(cleared),
@@ -1507,8 +1503,8 @@ def drawn_refused() -> list[tuple[DrawnEdit, str]]:
             "drawn.orders_found[1]: LeastSpaces, not an order",
         ),
         (
-            lambda m: m.orders_chosen[0].Clear(),
-            "drawn.orders_chosen[0]: statement: its kind is unset",
+            lambda m: m.orders_found[0].Clear(),
+            "drawn.orders_found[0]: statement: its kind is unset",
         ),
         (lambda m: m.vias_found.append("u"), "drawn.vias_found: 'u' comes twice"),
         (
@@ -1651,7 +1647,6 @@ def drawn_taken() -> list[tuple[str, DrawnEdit]]:
                     "points",
                     "shapes",
                     "kept",
-                    "orders_chosen",
                     "orders_found",
                     "named_cuts",
                     "vias_found",

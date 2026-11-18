@@ -959,7 +959,12 @@ mod rooms {
             } else {
                 decided_and_drawn(&stacked_request(right))
             };
-            let chosen: Vec<String> = drawn.orders_chosen.iter().map(|o| o.to_string()).collect();
+            let chosen: Vec<String> = drawn
+                .choices
+                .orders
+                .iter()
+                .map(|o| o.order.to_string())
+                .collect();
             assert_eq!(chosen, stated, "{right}");
             assert_eq!(decision.orders.len(), 2, "{right}");
         }
@@ -1719,8 +1724,6 @@ fn a_drawings_single_cuts_are_held_to_the_single_cut_pass() {
         meeting: Vec::new(),
         kept: Vec::new(),
         cuts_kept: Vec::new(),
-        cuts_chosen: Vec::new(),
-        orders_chosen: Vec::new(),
         vias_found: BTreeSet::new(),
         named_cuts: Vec::new(),
         orders_found: Vec::new(),
@@ -2185,9 +2188,10 @@ mod program_wiring {
         assert_eq!(p.y, q.y);
         for (name, x, y) in [("vp", p.x, p.y)] {
             let chosen = d
-                .cuts_chosen
+                .choices
+                .rooms
                 .iter()
-                .find(|c| c.via == name)
+                .find(|r| r.vias.iter().any(|v| v.via == name))
                 .expect("chosen cut axis")
                 .way
                 .as_known()
@@ -2884,12 +2888,10 @@ mod program_wiring {
                 let Ok(Lowered::Drawn(drawn)) = drawing_of(&m) else {
                     panic!("a pair draws")
                 };
-                assert_eq!(drawn.orders_chosen.len(), 1);
+                assert_eq!(drawn.choices.orders.len(), 1);
+                let taken = &drawn.choices.orders[0].order;
                 assert_eq!(
-                    (
-                        &drawn.orders_chosen[0].first,
-                        &drawn.orders_chosen[0].second
-                    ),
+                    (&taken.first, &taken.second),
                     (&"A".to_string(), &"B".to_string())
                 );
             } else {
@@ -3517,7 +3519,18 @@ mod program_wiring {
         });
         let d = drawn(&m);
         assert_eq!(d.orders_found, m.stated);
-        assert_eq!(d.orders_chosen, d.orders_found);
+        // The one order that it took is the one stated.
+        let found: Vec<&statements_rust_proto::ledare::Ordered> = d
+            .orders_found
+            .iter()
+            .map(|s| match &s.kind {
+                Some(statements_rust_proto::ledare::statement::Kind::Ordered(o)) => &**o,
+                other => panic!("an order found: {other:?}"),
+            })
+            .collect();
+        let taken: Vec<&statements_rust_proto::ledare::Ordered> =
+            d.choices.orders.iter().map(|o| &*o.order).collect();
+        assert_eq!(taken, found);
         // The pins alone permit wire.bottom=-310 (one cut's m1 pad
         // reaches 160 nm in y, then the wire reaches another 70).
         // block.top=-200 instead requires wire.bottom >= -200+140=-60.
@@ -6353,11 +6366,7 @@ mod reports {
     }
 
     fn way_of(d: &Drawn, via: &str) -> Way {
-        d.cuts_chosen
-            .iter()
-            .find(|(v, _)| v == via)
-            .map(|(_, w)| *w)
-            .expect("the via's way")
+        *d.choices.ways().get(via).expect("the via's way")
     }
 
     /// program_wiring's wire, each pin's window 320 nm square: room for
@@ -6628,11 +6637,11 @@ mod reports {
     /// group, as no correspondence pairs these requests' vias.
     fn pinned(m: &lowering::Request, d: &Drawn) -> lowering::Request {
         use statements_rust_proto::ledare::two_cuts::Axis;
+        let ways = d.choices.ways();
         let at = |way: Way| -> Vec<&str> {
-            d.cuts_chosen
-                .iter()
-                .filter(|(_, w)| *w == way)
-                .map(|(v, _)| v.as_str())
+            ways.iter()
+                .filter(|(_, w)| **w == way)
+                .map(|(v, _)| *v)
                 .collect()
         };
         let mut m = m.clone();
@@ -6674,9 +6683,10 @@ mod reports {
             assert_eq!(stated.points, derived.points, "{name}");
             assert_eq!(stated.shapes, derived.shapes, "{name}");
             let ones = derived
-                .cuts_chosen
-                .iter()
-                .filter(|(_, w)| *w == Way::One)
+                .choices
+                .ways()
+                .values()
+                .filter(|w| **w == Way::One)
                 .count();
             assert_eq!(
                 stated.objective,
@@ -7036,14 +7046,14 @@ mod reports {
     }
 
     /// A room as a drawing reports it: its choice, its vias, each with its
-    /// net and its cuts, its way, its mode and its group without
-    /// statements.
+    /// net and its cuts, its way, its mode, its group without statements
+    /// and whether a statement gives it.
     fn room(
         choice: &str,
         vias: &[(&str, &str, &[&str])],
         way: Way,
         mode: RoomMode,
-        free: &str,
+        (free, stated): (&str, bool),
     ) -> RoomTaken {
         RoomTaken {
             choice: choice.into(),
@@ -7058,6 +7068,7 @@ mod reports {
             way,
             mode,
             free: free.into(),
+            stated,
         }
     }
 
@@ -7082,8 +7093,8 @@ mod reports {
     fn a_rooms_report_is_its_vias_its_way_and_what_narrowed_its_ways() {
         use statements_rust_proto::ledare::cut_choices::Mode;
         use statements_rust_proto::ledare::two_cuts::Axis;
-        let one = |via: &str, way: Way, mode: RoomMode| {
-            room(via, &[(via, "x", &["via1"])], way, mode, via)
+        let one = |via: &str, way: Way, mode: RoomMode, stated: bool| {
+            room(via, &[(via, "x", &["via1"])], way, mode, (via, stated))
         };
         // The wire on sky130A, each via a choice of its own, of net x, its
         // one cut layer via1 the connection's alone: two cuts along y at
@@ -7095,19 +7106,20 @@ mod reports {
         assert_eq!(
             d.choices.rooms,
             [
-                one("vp", Way::Y, RoomMode::Auto),
-                one("vq", Way::Y, RoomMode::Auto)
+                one("vp", Way::Y, RoomMode::Auto, false),
+                one("vq", Way::Y, RoomMode::Auto, false)
             ]
         );
         // vp's room stated two cuts along x, which its 800 nm window holds,
-        // 580 nm wide: stated at x, vq's still the solve's at y, where a
-        // mode of the request as a whole would give both alike.
+        // 580 nm wide: stated at x, its statement giving it, vq's still the
+        // solve's at y, where a mode of the request as a whole would give
+        // both alike.
         let (d, _) = drawn_with(&two_cuts(program_wiring::wire(), &["vp"], Axis::X));
         assert_eq!(
             d.choices.rooms,
             [
-                one("vp", Way::X, RoomMode::Stated),
-                one("vq", Way::Y, RoomMode::Auto)
+                one("vp", Way::X, RoomMode::Stated, true),
+                one("vq", Way::Y, RoomMode::Auto, false)
             ]
         );
         // The heuristic mode: each room two cuts along the line's axis,
@@ -7118,8 +7130,8 @@ mod reports {
         assert_eq!(
             d.choices.rooms,
             [
-                one("vp", Way::X, RoomMode::Heuristic),
-                one("vq", Way::X, RoomMode::Heuristic)
+                one("vp", Way::X, RoomMode::Heuristic, false),
+                one("vq", Way::X, RoomMode::Heuristic, false)
             ]
         );
         // The narrow windows, room for one cut alone, vp's one cut stated:
@@ -7130,8 +7142,8 @@ mod reports {
         assert_eq!(
             d.choices.rooms,
             [
-                one("vq", Way::One, RoomMode::Auto),
-                one("vp", Way::One, RoomMode::Stated)
+                one("vq", Way::One, RoomMode::Auto, false),
+                one("vp", Way::One, RoomMode::Stated, true)
             ]
         );
     }
@@ -7218,7 +7230,10 @@ mod reports {
         // the decision's order, its vias in its own order with each one's
         // net: sorted by name, vp would come first, and of the choice's
         // first via, both of y. Its mode is how many ways its options take,
-        // one, three and two, whatever the draw pass holds of them.
+        // one, three and two, whatever the draw pass holds of them; and none
+        // is stated, as no statement of the first request's names their
+        // vias, g's one option among them, which a report that took a room
+        // of one way for stated would leave to no statement.
         let mut given = program_wiring::replay(&two_wires());
         let decision = given.decision.get_or_insert_default();
         decision.targets = ["vp", "vq", "vr", "vs"]
@@ -7257,15 +7272,21 @@ mod reports {
                     &[("vr", "y", via1), ("vp", "x", via1)],
                     Way::X,
                     RoomMode::Stated,
-                    "h"
+                    ("h", false)
                 ),
-                room("vq", &[("vq", "x", via1)], Way::Y, RoomMode::Auto, "vq"),
+                room(
+                    "vq",
+                    &[("vq", "x", via1)],
+                    Way::Y,
+                    RoomMode::Auto,
+                    ("vq", false)
+                ),
                 room(
                     "vs",
                     &[("vs", "y", via1)],
                     Way::One,
                     RoomMode::Heuristic,
-                    "vs"
+                    ("vs", false)
                 ),
             ]
         );
@@ -7277,9 +7298,9 @@ mod reports {
         // A drawing request of the wire whose decision names vp in two
         // choices: its own, every way, x taken, and vq's after it, every
         // way, y taken, which names vq twice. The footprints read a via of
-        // two choices by the later, so both vias draw y, as `cuts_chosen`
-        // says; and the report gives the one room that drew them, vq's,
-        // its vias each once, in its order, where the choices' own
+        // two choices by the later, so both vias draw y, each via's way
+        // its room's; and the report gives the one room that drew them,
+        // vq's, its vias each once, in its order, where the choices' own
         // memberships would report vp's room at x too, which no via drew,
         // and vq twice.
         let mut given = program_wiring::replay(&program_wiring::wire());
@@ -7303,8 +7324,8 @@ mod reports {
             panic!("a drawing: {found:?}");
         };
         assert_eq!(
-            d.cuts_chosen,
-            [("vp".into(), Way::Y), ("vq".into(), Way::Y)]
+            d.choices.ways(),
+            std::collections::BTreeMap::from([("vp", Way::Y), ("vq", Way::Y)])
         );
         let via1: &[&str] = &["via1"];
         assert_eq!(
@@ -7314,7 +7335,7 @@ mod reports {
                 &[("vq", "x", via1), ("vp", "x", via1)],
                 Way::Y,
                 RoomMode::Auto,
-                "vq"
+                ("vq", false)
             )]
         );
     }
@@ -7463,12 +7484,7 @@ mod reports {
     fn stated_back(m: &lowering::Request, d: &Drawn) -> lowering::Request {
         use statements_rust_proto::ledare::two_cuts::Axis;
         let mut m = m.clone();
-        let rooms: Vec<&RoomTaken> = d
-            .choices
-            .rooms
-            .iter()
-            .filter(|r| r.mode != RoomMode::Stated)
-            .collect();
+        let rooms: Vec<&RoomTaken> = d.choices.rooms.iter().filter(|r| !r.stated).collect();
         let at = |way: Way| -> Vec<&str> {
             rooms
                 .iter()
@@ -7540,7 +7556,7 @@ mod reports {
                     .choices
                     .rooms
                     .iter()
-                    .all(|r| r.mode == RoomMode::Stated),
+                    .all(|r| r.mode == RoomMode::Stated && r.stated),
                 "{name}"
             );
             let orders = |d: &Drawn| -> Vec<Ordered> {

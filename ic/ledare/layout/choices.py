@@ -18,7 +18,10 @@ from typing import Literal
 from ic.ledare.layout.rows.placed import Gap
 from ic.ledare.layout.statements import Ordered
 
-# How a room's ways were narrowed before the solve (`RoomTaken.mode`).
+# How a room's ways were narrowed before the solve, by how many of the three
+# its options take (`RoomTaken.mode`): every way, two, or one, as a statement
+# gives it and as a drawing request's decision may offer it with no statement
+# (`RoomTaken.stated` tells them apart).
 RoomMode = Literal["auto", "heuristic", "stated"]
 
 
@@ -42,16 +45,21 @@ class RoomTaken:
     along "x" or "y" or "one", as `two_cuts` and `single_cuts` pin it; what
     narrowed its ways before the solve, by how many of the three its options
     take: none, every way ("auto", `cut_choices`' default), the heuristic
-    mode, two ("heuristic"), or a statement, one ("stated"); and the group
-    that its vias form without statements (``free``), which differs from
-    its name where a statement of single cuts split the group. Its vias are
-    a tuple, whatever it is given."""
+    mode, two ("heuristic"), or one ("stated"), as a statement narrows it
+    and as a drawing request's decision may offer it with no statement; the
+    group that its vias form without statements (``free``), which differs
+    from its name where a statement of single cuts split the group; and
+    whether the first request's statements give the room, naming each of
+    its vias (`two_cuts`, `single_cuts`' ``at``): a room that they give is
+    the layout's own, which `routing.pins.pinning` leaves to them. Its vias
+    are a tuple, whatever it is given."""
 
     choice: str
     vias: tuple[RoomVia, ...]
     way: str
     mode: RoomMode
     free: str
+    stated: bool
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "vias", tuple(self.vias))
@@ -121,3 +129,10 @@ class Choices:
     def __post_init__(self) -> None:
         for name in ("rooms", "orders", "gaps", "frame_gaps"):
             object.__setattr__(self, name, tuple(getattr(self, name)))
+
+    def ways(self) -> dict[str, str]:
+        """The way of each via's cuts that the drawing took, "x", "y" or
+        "one", by via, sorted: the way of the room that drew it, each via in
+        one room as a drawing reports them, the later where a report that a
+        message brings names one in two (results.rs's `Choices::ways`)."""
+        return dict(sorted({v.via: r.way for r in self.rooms for v in r.vias}.items()))

@@ -534,9 +534,10 @@ py_test(
 # (decisions/authored_routing.md, "A gap between native rows is pinned, or
 # at least a value, ..."): each block's and variant's layout whose rows'
 # gaps derive (derived_gaps_test.py's LAYOUTS, which says why the folded
-# cascode's isn't among them) drawn, then again with the gaps that it
-# derived pinned, with its rooms and orders too, and with its rooms alone;
-# and the folded cascode's open draw against its pinned one. It
+# cascode's isn't among them) drawn, then again with the gaps that its
+# lowerings reported pinned, with its rooms and open orders too, as
+# reported, and with its rooms alone; and the folded cascode's open draw
+# against its pinned one. It
 # complements //ic/ledare/layout/routing/pictures:derived_gaps_test, on
 # Ledare's fixtures, and //ic/ledare/... doesn't run it. Large, in five
 # shards, a group of layouts each, balanced by the draws' times, and the
@@ -588,6 +589,7 @@ py_test(
         "//ic/blocks/strongarm:strongarm_four_tracks_parameters",
         "//ic/blocks/strongarm:strongarm_parameters",
         "//ic/ledare/layout",
+        "//ic/ledare/layout:techniques",
         "//ic/ledare/layout/routing/pictures:derived_gaps",
         "//ic/ledare/pdk",
         "//ic/ledare/pdk:gf180mcuD",

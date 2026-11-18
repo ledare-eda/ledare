@@ -762,8 +762,8 @@ the loop did, and its goldens move with it.
     open choices that the solve held (Fc); a pair whose every relation the
     differences rule out, reported with the path that rules it out (Fa); each
     open choice's value, by those keys, in place of `cuts_chosen` and
-    `orders_chosen` (V1a, V1b); and the pads' sides (V2). Status: L, Fb, Fc, Fa
-    and V1a are done. A drawing reports its objective's levels
+    `orders_chosen` (V1a, V1b); and the pads' sides (V2). Status: L, Fb, Fc, Fa,
+    V1a and V1b are done. A drawing reports its objective's levels
     (`Drawn.objective`), each as decisions/authored_routing.md defines it ("The
     lowering's objective is lexicographic: ..."), evaluated at what it drew,
     from the one definition of the rooms' levels that the solve's terms are of
@@ -795,24 +795,37 @@ the loop did, and its goldens move with it.
     asking for an order (decisions/authored_routing.md, "A picture's layout
     completes its orders in the lowering's solve, ..."). And a drawing reports
     the value of each room, order and gap that it took (`Drawn.choices`,
-    `Choices`), beside `cuts_chosen` and `orders_chosen`, which V1b's readers
-    leave: each choice of the vias' rooms by its name, with the vias that it
-    drew, their nets and their cuts, the way taken, the mode, by how many ways
-    its options take (every way, the heuristic mode's two, a statement's one),
-    and its group without statements; each order that the solve stated or chose,
-    as `order` states it, open where its pair was among the completion's
-    candidates of two or more relations, stated where a statement of an order
-    gives it, its side and its layers alike; and each gap between rows, by its
-    two rows and their frame, and between frames, by its two frames, where the
-    drawing stands them, with the first request's statement of the same gap,
-    open where it is at least a value. Stated back, by the statements that
-    routing.md gives for each kind, the report draws the same shapes and reports
-    each choice stated (requests_test's `StatedBackTest`, passes_tests'
+    `Choices`), which the layout keeps, one a lowering
+    (`Layout.lowered_choices`), and which every reader reads, as no other field
+    holds them (lowering.proto's `Drawn` reserves the fields that held each
+    via's way and the orders taken, `cuts_chosen` and `orders_chosen`): each
+    choice of the vias' rooms by its name, with the vias that it drew, their
+    nets and their cuts, the way taken, the mode, by how many ways its options
+    take (every way, the heuristic mode's two, one), its group without
+    statements, and whether the first request's statements give it, naming its
+    vias, as a drawing request's decision may offer a choice one way with none;
+    each order that the solve stated or chose, as `order` states it, open where
+    its pair was among the completion's candidates of two or more relations,
+    stated where a statement of an order gives it, its side and its layers
+    alike; and each gap between rows, by its two rows and their frame, and
+    between frames, by its two frames, where the drawing stands them, with the
+    first request's statement of the same gap, open where it is at least a
+    value. Stated back, by the statements that routing.md gives for each kind,
+    the report draws the same shapes and reports each choice stated
+    (requests_test's `StatedBackTest`, passes_tests'
     `a_first_requests_choices_stated_back_...`); a room of one cut, which
     `single_cuts` pins, is then a choice for each of its vias, whose connections
     are the block's, so the cell's records and the objective's count of
     connections by one cut change (routing.md, "The lowering's choices and their
-    statements").
+    statements"). A library function gives a report's statements by routing.md's
+    table (`routing.pins.pinning`): each room that no statement gave, a
+    statement of its own, each open order that none gave, and each gap pinned at
+    its nm, by its frame; a client states them, the lowering none. The
+    derived-gaps tests state a layout's report so, every lowering's rooms and
+    open orders and the last's gaps, on the picture fixtures and the blocks'
+    layouts, each whole choice alone on some fixtures (`choices_alone_test`),
+    and draw the same cells; requests_test's `StatedBackTest` states a first
+    request's so, apart from the pictures.
 
 07. **The lockfile, only if a block needs it:** its format (textproto), the
     search, the update, the check that it still works. Steps 1 to 6 are built
@@ -1091,15 +1104,15 @@ the loop did, and its goldens move with it.
     same, as they lead with the room's conflict, which no gaps hold, and its
     room the same; on gf180mcuD its first request failed already. Where it can,
     the decision's orders report it, as they report every statement held on its
-    own, and so the drawing's `orders_chosen`, which left it out: a lowering
-    that drew still draws, as its drawing is a point of the decide pass's
-    problem with the statement held, its cell moving only where the statement
-    moves the solve's optimum. None of the 59 block layouts moved, its orders
-    among them; passes_tests' two vias on gf180mcuD, p below q on m2 and p left
-    of q on m3, draw at the same points as before, the two statements now among
-    their orders. A decision gives its offsets in two fields of lowering.proto,
-    `row_offsets` by the row's name and `frame_offsets` by the frame's
-    (`RowOffset`, `FrameOffset`; field 2 reserved, `Offset` gone), which
+    own, and so the orders that the drawing reports (`Choices.orders`): a
+    lowering that drew still draws, as its drawing is a point of the decide
+    pass's problem with the statement held, its cell moving only where the
+    statement moves the solve's optimum. None of the 59 block layouts moved, its
+    orders among them; passes_tests' two vias on gf180mcuD, p below q on m2 and
+    p left of q on m3, draw at the same points as before, the two statements now
+    among their orders. A decision gives its offsets in two fields of
+    lowering.proto, `row_offsets` by the row's name and `frame_offsets` by the
+    frame's (`RowOffset`, `FrameOffset`; field 2 reserved, `Offset` gone), which
     `Decision.row_offsets` and `Decision.frame_offsets` hold in both languages,
     so that a row and a frame of one name, as `frames_rows`', each keep their
     own. The decoding refuses a name that comes twice in either, and the drawing
@@ -1129,8 +1142,12 @@ names, comes after the lowering's swap to Rust, written there once
 - **Which orders are open, in a client's terms.** The order completion's
   candidates are the pairs that the separation proof can't relate in the
   discovery problem. So which orders a block leaves open isn't read from its
-  picture or its stick diagram. A client learns them from a lowering's report
-  (step 6), as a stick diagram's `left_of` and `above` would need to.
+  picture or its stick diagram. A client reads them from a lowering's report, by
+  the graph's names (step 6: `OrderTaken.open`, `Layout.lowered_choices`), and
+  pins them by `order` (`routing.pins.pinning`). Open still: naming them in a
+  client's own terms where its syntax can't name the graph's objects, as a stick
+  diagram's `left_of` and `above`, which name its columns, tracks, wires and
+  vias, can't name the rows' bounds, rails and supports.
 - **Sweeps.** A sweep's variants have no targets; a base variant's lockfile
   could give each variant a start, its entries kept where they still work there,
   rather than pins. The IR's rule moves a block's choices more with its sizes:

@@ -1819,8 +1819,9 @@ pub fn check_separation<S: Solver + Clone>(
 /// (`check_single_cuts`): one of a via's that is none of `targets`, whose
 /// cuts the solve chose, and so went unchosen; one at a via whose room the
 /// solve chose two cuts for; or none at a cut of a via's of `targets` whose
-/// room it chose one cut for, which it counted. `request` is the one that
-/// `drawn` drew on, whose shapes stand where it drew.
+/// room it chose one cut for, which it counted; each via's room as the
+/// drawing reports it (`Choices::ways`). `request` is the one that `drawn`
+/// drew on, whose shapes stand where it drew.
 pub fn check_single_cuts(
     request: &Request,
     tech: &Tech,
@@ -1836,11 +1837,7 @@ pub fn check_single_cuts(
         nodes,
         &statements::single_nets(&request.stated),
     );
-    let chosen: HashMap<&str, Way> = drawn
-        .cuts_chosen
-        .iter()
-        .map(|(v, way)| (v.as_str(), *way))
-        .collect();
+    let chosen = drawn.choices.ways();
     let joined = |cuts: &BTreeSet<String>| {
         let names: Vec<&str> = cuts.iter().map(String::as_str).collect();
         names.join(", ")

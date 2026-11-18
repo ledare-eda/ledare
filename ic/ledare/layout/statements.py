@@ -427,8 +427,8 @@ class Ordered:
     the side of a larger pad of a via's that comes near a shape, which the
     lowering's solve otherwise takes (decisions/authored_routing.md, "A
     picture's layout completes its orders in the lowering's solve"), and
-    which it reports as it took it (`Routed.orders_chosen`), for a layout to
-    pin."""
+    which it reports as it took it (`Routed.choices`' orders, `OrderTaken`),
+    for a layout to pin."""
 
     first: str
     second: str

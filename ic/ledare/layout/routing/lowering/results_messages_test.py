@@ -211,14 +211,14 @@ class ResultsMessagesTest(unittest.TestCase):
 
     def test_a_drawing_with_every_field_goes_both_ways(self) -> None:
         # Each field of a drawing filled, as a few fixtures don't between
-        # them: the wires at the cell's edge, the cuts kept and chosen of
-        # each way, the vias that statements name and the cuts that they
-        # drew, the discovery's groups, the rows' spans of the objective,
-        # each level another value, work of each kind of call and pass, and
-        # the choices' values: a room of each way and each mode, one of two
-        # vias, one of cuts on two layers and one of another group; an order
-        # open and one stated; and gaps between rows and between frames, each
-        # pinned and at least a value. The work isn't of the record's
+        # them: the wires at the cell's edge, the cuts kept, the vias that
+        # statements name and the cuts that they drew, the discovery's
+        # groups, the rows' spans of the objective, each level another value,
+        # work of each kind of call and pass, and the choices' values: a room
+        # of each way and each mode, one of two vias, one of cuts on two
+        # layers and one of another group; an order open and one stated; and
+        # gaps between rows and between frames, each pinned and at least a
+        # value. The work isn't of the record's
         # equality, so its message holds it only where the message made
         # again from the record read back is the same (`assert_both_ways`).
         m2 = Shape("m2", Rect(0, 0, 100, 100), "x", cell_pb2.Shape.GENERATED)
@@ -241,8 +241,6 @@ class ResultsMessagesTest(unittest.TestCase):
                 SameMetal(("x", "y"), "equal"),
             ),
             cuts_kept=(("v", "the solve finds no room for a second cut"),),
-            cuts_chosen=(("u", "x"), ("v", "one"), ("w", "y")),
-            orders_chosen=(Ordered("p", "q", "left of", ("m2",)),),
             vias_found=frozenset({"v", "u"}),
             named_cuts=(NamedCut("v", cut),),
             orders_found=(Ordered("q", "p", "above"),),
@@ -277,6 +275,7 @@ class ResultsMessagesTest(unittest.TestCase):
                         "x",
                         "auto",
                         "u",
+                        False,
                     ),
                     RoomTaken(
                         "v",
@@ -284,6 +283,7 @@ class ResultsMessagesTest(unittest.TestCase):
                         "one",
                         "stated",
                         "u",
+                        True,
                     ),
                     RoomTaken(
                         "t",
@@ -291,6 +291,7 @@ class ResultsMessagesTest(unittest.TestCase):
                         "y",
                         "heuristic",
                         "t",
+                        False,
                     ),
                 ),
                 orders=(
@@ -546,21 +547,21 @@ class ResultsMessagesTest(unittest.TestCase):
                 lowering_pb2.RoomRequest(request=lowering_pb2.Request())
             )
         spaced, order = Spaced(("x",), ("y",), 2), Ordered("p", "q", "below")
-        drawn = Drawn((), (), 0, kept=(spaced,), orders_chosen=(order,))
+        drawn = Drawn((), (), 0, kept=(spaced,), orders_found=(order,))
         message = messages.message_of(drawn)
         self.assertEqual(messages.drawn_of_message(message), drawn)
         kept = lowering_pb2.Drawn()
         kept.CopyFrom(message)
         kept.kept.append(statements_messages.message_of(order))
-        chosen = lowering_pb2.Drawn()
-        chosen.CopyFrom(message)
-        chosen.orders_chosen.append(statements_messages.message_of(spaced))
+        found = lowering_pb2.Drawn()
+        found.CopyFrom(message)
+        found.orders_found.append(statements_messages.message_of(spaced))
         no_discovery = lowering_pb2.Drawn()
         no_discovery.CopyFrom(message)
         no_discovery.ClearField("discovery")
         for wrong, refused in (
             (kept, r"^drawn\.kept\[1\]: Ordered, not a spacing, a width or a"),
-            (chosen, r"^drawn\.orders_chosen\[1\]: Spaced, not an order$"),
+            (found, r"^drawn\.orders_found\[1\]: Spaced, not an order$"),
             (no_discovery, r"^drawn\.discovery: unset$"),
         ):
             with self.subTest(refused=refused):

@@ -213,8 +213,9 @@ py_library(
 )
 
 # The gaps between a layout's rows as a lowering placed them, and the
-# layout drawn again with them pinned: for the tests that derived gaps
-# draw the cells that they draw stated, this package's of the frames
+# layout drawn again with them pinned, and with what its lowerings reported
+# of their choices pinned (routing/pins.py): for the tests that derived
+# gaps draw the cells that they draw stated, this package's of the frames
 # fixtures and ic/framework_tests's of the blocks' layouts.
 py_library(
     name = "derived_gaps",
@@ -225,6 +226,7 @@ py_library(
         "//ic/ledare/layout",
         "//ic/ledare/layout:cell_py_pb2",
         "//ic/ledare/layout/routing",
+        "//ic/ledare/layout/routing:pins",
         "//ic/ledare/layout/rows:placement",
     ],
 )
@@ -272,6 +274,8 @@ py_test(
         ":derived_gaps",
         ":fixture_goldens",
         "//ic/ledare/layout",
+        "//ic/ledare/layout:techniques",
+        "//ic/ledare/layout/routing:pins",
         "//ic/ledare/pdk:gf180mcuD",
         "//ic/ledare/pdk:sky130A",
         "//tools/python:sharded_unittest",

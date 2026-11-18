@@ -479,6 +479,12 @@ message Names {
 // What a request of the lowering drew (results.py's `Drawn`), each field in
 // its order.
 message Drawn {
+  // Fields 12 and 13 held the way of each via's cuts and the orders that the
+  // solve took, which its choices' values report (`choices`'s rooms and
+  // orders): reserved, so that no reader takes them for another field's.
+  reserved 12, 13;
+  reserved "cuts_chosen", "orders_chosen";
+
   // Each point, by node.
   repeated DrawnPoint points = 1;
   // Each shape, with its owner.
@@ -500,10 +506,6 @@ message Drawn {
   repeated ledare.Statement kept = 10;
   // Why it kept vias at one cut, by choice.
   repeated CutKept cuts_kept = 11;
-  // The way that it chose for each via whose cuts it chose.
-  repeated CutChosen cuts_chosen = 12;
-  // The orders that it chose, as statements of orders.
-  repeated ledare.Statement orders_chosen = 13;
   // The vias that statements of single or of two cuts name that its graph
   // held, sorted.
   repeated string vias_found = 14;
@@ -560,11 +562,6 @@ message CutKept {
   string why = 2;
 }
 
-message CutChosen {
-  string via = 1;
-  CutChoice.Way way = 2;
-}
-
 // The lowering's objective's levels at what a request drew, each as
 // decisions/authored_routing.md defines it ("The lowering's objective is
 // lexicographic: ..."), evaluated at the drawing, not taken from a solve's
@@ -611,15 +608,16 @@ message Choices {
 // in its order, a via that two of a drawing request's choices name in the
 // later's room, which the drawing draws it by, and a choice that draws none
 // reported nowhere; the way that the solve took, what narrowed its ways
-// before the solve, and the group that its vias form without statements
+// before the solve, the group that its vias form without statements
 // (`CutChoice.free`), which differs from its name where a statement of
-// single cuts split the group.
+// single cuts split the group, and whether a statement gives the room.
 message RoomTaken {
   // What narrowed the choice's ways, by how many of the three its options
   // take: none, every way (`cut_choices("auto")`, the default); the mode,
   // two, a room of two along one axis and one cut
-  // (`cut_choices("heuristic")`); or a statement, one (`two_cuts`,
-  // `single_cuts`'s `at`).
+  // (`cut_choices("heuristic")`); or one, as a statement narrows it
+  // (`two_cuts`, `single_cuts`'s `at`) and as a drawing request's decision
+  // may offer it with no statement, which `stated` tells apart.
   enum Mode {
     MODE_UNSPECIFIED = 0;
     AUTO = 1;
@@ -632,6 +630,10 @@ message RoomTaken {
   CutChoice.Way way = 3;
   Mode mode = 4;
   string free = 5;
+  // Whether the first request's statements give the room, naming each of
+  // its vias (`two_cuts`, `single_cuts`'s `at`): a room that they give is
+  // the layout's own, which a client that pins the report leaves to them.
+  bool stated = 6;
 }
 
 // A via of a room (`RoomVia`): its name, its net, and the cuts of its stack

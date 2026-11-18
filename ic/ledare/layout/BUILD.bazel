@@ -62,6 +62,14 @@ py_library(
     ],
 )
 
+# A report's way of each via's cuts, by via (`Choices.ways`).
+py_test(
+    name = "choices_test",
+    size = "small",
+    srcs = ["choices_test.py"],
+    deps = [":choices"],
+)
+
 py_library(
     name = "relaxed_rules",
     srcs = ["relaxed_rules.py"],
@@ -1874,6 +1882,7 @@ py_test(
     srcs = ["layout_test.py"],
     deps = [
         ":cells",
+        ":choices",
         ":inverter_case",
         ":layout",
         ":layout_test_py_pb2",

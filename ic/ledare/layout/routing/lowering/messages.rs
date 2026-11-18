@@ -29,9 +29,9 @@
 //! factors that aren't one for each row, or a factor that isn't an integer
 //! in decimal, as `str` writes it; a row whose axes or edges aren't what
 //! its terms give; a drawing's kept statement that is no spacing, width or
-//! statement of the same metal, or an order chosen or found that is no
-//! order; and a relation of a pair ruled out whose order or conflict is
-//! unset, or, of an unproven's, whose conflict's text can't be written.
+//! statement of the same metal, or an order found that is no order; and a
+//! relation of a pair ruled out whose order or conflict is unset, or, of an
+//! unproven's, whose conflict's text can't be written.
 //! The PDK's descriptor, the module, the graph and the orders are
 //! copies of their messages. The results' way to their messages, as
 //! messages.py's `message_of` and `failure_of` write them, is the module
@@ -1031,9 +1031,9 @@ fn class_of(s: &Stated) -> &'static str {
 /// What a drawing drew (`_drawn_of`): refused where its discovery is unset,
 /// a statement or an access's bound is refused after the field that holds
 /// it, a kept statement is no spacing, width or statement of the same
-/// metal, an order chosen or found is no order, a shape is unset or
-/// refused, or a side or a way is UNSPECIFIED or unknown; in the order in
-/// which it reads them, the kept statements first.
+/// metal, an order found is no order, a shape is unset or refused, or a
+/// side or a way is UNSPECIFIED or unknown; in the order in which it reads
+/// them, the kept statements first.
 fn drawn_of(message: &lowering::Drawn, field: &str) -> Result<Drawn, String> {
     let discovery = required(message.discovery.as_option(), "discovery", field)?;
     let objective = required(message.objective.as_option(), "objective", field)?;
@@ -1129,18 +1129,6 @@ fn drawn_of(message: &lowering::Drawn, field: &str) -> Result<Drawn, String> {
             Ok((side, held(m.shape.as_option(), &at)?))
         })
         .collect::<Result<Vec<(Edge, Shape)>, String>>()?;
-    let cuts_chosen = message
-        .cuts_chosen
-        .iter()
-        .enumerate()
-        .map(|(i, c)| {
-            Ok((
-                c.via.clone(),
-                way_of(&c.way, &format!("{field}.cuts_chosen[{i}].way"))?,
-            ))
-        })
-        .collect::<Result<Vec<(String, Way)>, String>>()?;
-    let orders_chosen = ordered("orders_chosen", &message.orders_chosen)?;
     let vias_found = members(
         &format!("{field}.vias_found"),
         message.vias_found.iter().cloned().map(Ok),
@@ -1187,8 +1175,6 @@ fn drawn_of(message: &lowering::Drawn, field: &str) -> Result<Drawn, String> {
             .iter()
             .map(|c| (c.choice.clone(), c.why.clone()))
             .collect(),
-        cuts_chosen,
-        orders_chosen,
         vias_found: vias_found.into_iter().collect(),
         named_cuts,
         orders_found,
@@ -1244,6 +1230,7 @@ fn choices_of(message: &lowering::Choices, field: &str) -> Result<Choices, Strin
                     way,
                     mode,
                     free: r.free.clone(),
+                    stated: r.stated,
                 },
             ))
         }),

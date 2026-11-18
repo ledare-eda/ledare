@@ -23,7 +23,7 @@
 //! are sorted: nothing reads their order. The crate `messages` decodes each
 //! from its message (lowering.proto's `Decision`, `Room` and `Drawn`).
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use conflicts::Conflict;
 use exact::Ordered;
@@ -555,8 +555,9 @@ pub struct Objective {
 /// What narrowed a choice of vias' rooms before the solve (`RoomMode`), by
 /// how many of the three ways its options take (`RoomMode::of`): none,
 /// every way, the default (`cut_choices("auto")`); the heuristic mode, two
-/// (`cut_choices("heuristic")`); or a statement, one (`two_cuts`,
-/// `single_cuts`'s `at`).
+/// (`cut_choices("heuristic")`); or one, as a statement narrows it
+/// (`two_cuts`, `single_cuts`'s `at`) and as a drawing request's decision
+/// may offer it with no statement (`RoomTaken.stated` tells them apart).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RoomMode {
     Auto,
@@ -591,9 +592,13 @@ pub struct RoomVia {
 /// The room that a choice of vias' cuts took (`RoomTaken`): the choice by
 /// its name, the vias that it drew in its order, a via that two choices
 /// name in the later's room, as the drawing draws it, the way that the
-/// solve took, what narrowed its ways before the solve, and the group that
-/// its vias form without statements, which differs from its name where a
-/// statement of single cuts split the group (`CutChoice.free`).
+/// solve took, what narrowed its ways before the solve, by how many ways
+/// its options take (`RoomMode`), the group that its vias form without
+/// statements, which differs from its name where a statement of single
+/// cuts split the group (`CutChoice.free`), and whether the first request's
+/// statements give it, naming each of its vias (`stated`): its mode counts
+/// options, of which a drawing request's decision may offer one with no
+/// statement.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RoomTaken {
     pub choice: String,
@@ -601,6 +606,7 @@ pub struct RoomTaken {
     pub way: Way,
     pub mode: RoomMode,
     pub free: String,
+    pub stated: bool,
 }
 
 /// An order that a drawing took of those that the graph leaves open
@@ -656,6 +662,19 @@ pub struct Choices {
     pub frame_gaps: Vec<FrameGapTaken>,
 }
 
+impl Choices {
+    /// The way of each via's cuts that the drawing took, by via, sorted: the
+    /// way of the room that drew it, each via in one room as a drawing
+    /// reports them, the later where a report that a message brings names
+    /// one in two.
+    pub fn ways(&self) -> BTreeMap<&str, Way> {
+        self.rooms
+            .iter()
+            .flat_map(|r| r.vias.iter().map(move |v| (v.via.as_str(), r.way)))
+            .collect()
+    }
+}
+
 /// What a request of the lowering drew, as plain values (results.py's
 /// `Drawn`): each point, by node; each shape, with its owner; how many
 /// constraints the solve held; the straight runs; the accesses' bounds;
@@ -663,13 +682,12 @@ pub struct Choices {
 /// them; the exports' pins, by net; the wires that it ended at the cell's
 /// edge, and those that may meet a neighbour's; the spacings, widths and
 /// statements of the same metal that it kept; why it kept vias at one cut;
-/// the way that it chose for each via whose cuts it chose (`Way::One` for
-/// one cut, which two_cuts states "one"); the orders that it chose; the
-/// vias that statements of single or of two cuts name that its graph held,
-/// with the cuts that the single ones drew; the statements of orders whose
-/// two objects it held; what its discovery problem found; its objective's
-/// levels at what it drew; the CP-SAT work of the passes that drew it; and
-/// each open choice's value as it drew it.
+/// the vias that statements of single or of two cuts name that its graph
+/// held, with the cuts that the single ones drew; the statements of orders
+/// whose two objects it held; what its discovery problem found; its
+/// objective's levels at what it drew; the CP-SAT work of the passes that
+/// drew it; and each open choice's value as it drew it, the way of each
+/// via's cuts and the orders that it took among them.
 #[derive(Clone, Debug)]
 pub struct Drawn {
     pub points: Vec<(String, i64, i64)>,
@@ -683,8 +701,6 @@ pub struct Drawn {
     pub meeting: Vec<(Edge, Shape)>,
     pub kept: Vec<Kept>,
     pub cuts_kept: Vec<(String, String)>,
-    pub cuts_chosen: Vec<(String, Way)>,
-    pub orders_chosen: Vec<Order>,
     pub vias_found: BTreeSet<String>,
     pub named_cuts: Vec<NamedCut>,
     pub orders_found: Vec<Order>,

@@ -545,7 +545,8 @@ py_test(
 # (fixture_goldens): frames and arrays, for decisions whose fields are
 # filled; landings, for the order completion's joins; resistors and
 # capacitors, for the rows' objects' records; and frames, widths and
-# landings again, for their reported choices stated back.
+# landings again, for their reported choices stated back by the routing
+# package's pins.py (`pinning`).
 py_test(
     name = "requests_test",
     # Each request starts the program, the public path cases' as the
@@ -560,6 +561,7 @@ py_test(
         "//ic/ledare/layout:cells",
         "//ic/ledare/layout/routing",
         "//ic/ledare/layout/routing:ir",
+        "//ic/ledare/layout/routing:pins",
         "//ic/ledare/layout/routing/pictures:fixture_goldens",
         "//ic/ledare/layout/rows:placed",
         "//ic/ledare/pdk:gf180mcuD_descriptor",
@@ -2737,6 +2739,7 @@ py_library(
         "//ic/ledare/layout/routing",
         "//ic/ledare/layout/routing:graph_py_pb2",
         "//ic/ledare/layout/routing:ir",
+        "//ic/ledare/layout/routing:pins",
         "//ic/ledare/layout/routing:segment_cases",
         "//ic/ledare/layout/routing/pictures:fixture_goldens",
         "//ic/ledare/layout/routing/pictures:ring_cases",

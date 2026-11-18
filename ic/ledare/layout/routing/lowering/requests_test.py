@@ -25,9 +25,10 @@ the net that the graph's order read from their names before (`Object`).
 A request names the order completion's rule, which the caller's side
 fills (`lowered.RULE`). And what a lowering reports of its open choices
 (`DrawnGraph.choices`), stated back by the statements that routing.md
-gives for each kind, the gaps pinned, draws the same shapes, on fixtures of
-rows and of frames, rooms of one cut layer and of two, and pictures' orders
-and decisions: pinned equals derived of the report itself."""
+gives for each kind (pins.py's `pinning`), the gaps pinned, draws the same
+shapes, on fixtures of rows and of frames, rooms of one cut layer and of
+two, and pictures' orders and decisions: pinned equals derived of the
+report itself."""
 
 from __future__ import annotations
 
@@ -60,7 +61,6 @@ from ic.ledare.layout.layout import (
     row,
     single_cuts,
     tap,
-    two_cuts,
 )
 from ic.ledare.layout.routing import graph as core
 from ic.ledare.layout.routing import lowered
@@ -83,8 +83,9 @@ from ic.ledare.layout.routing.lowering.results import (
 )
 from ic.ledare.layout.routing.orders import SpatialOrder
 from ic.ledare.layout.routing.pictures import fixture_goldens
+from ic.ledare.layout.routing.pins import pinning
 from ic.ledare.layout.rows.placed import Gap
-from ic.ledare.layout.statements import Ordered, Stated
+from ic.ledare.layout.statements import Ordered
 from ic.ledare.pdk import pdk as pdks
 from ic.ledare.schematic.intents import moderate_match
 from ic.ledare.schematic.schematic import Block, Netlist, ground, inout
@@ -284,39 +285,40 @@ def _stated_back(
 ) -> _Lowering:
     """``given`` with ``choices``, what a lowering of it reported, stated
     back by the statements that routing.md gives for each kind ("The
-    lowering's choices and their statements"): each gap between the native
+    lowering's choices and their statements"), as `pinning` makes them, a
+    client's library apart from the lowering: each gap between the native
     rows, and between frames side by side, pinned at its nm, the rows placed
     again there as `place_rows` and `place_frames` place them, with the pins
     that ``pins_of`` gives of the rows placed so, where None the rows' own
     as they place them and the others as they stand, and their objects;
     each room that no statement gave, `two_cuts` at its vias along its way,
     or at one cut `single_cuts` at its vias, on their nets; and each open
-    order that no statement gave, `order`, as reported. Each kind as a
-    client pins it, apart from the lowering."""
+    order that no statement gave, `order`, as reported."""
+    pinned = pinning(choices, why=_TAKEN)
     snapshot, pins, objects = given.snapshot, given.pins, given.objects
     native = snapshot.native_rows
     if native is not None:
-        gaps = [g.nm for g in choices.gaps]
         if native.frames:
             declared = {r.declaration.name: r.declaration for r in native.rows}
-            frames: list[Frame] = []
-            k = 0
-            for f in native.frames:
-                n = len(f.rows) - 1
-                rows = tuple(declared[name] for name in f.rows)
-                frames.append(Frame(f.name, rows, tuple(gaps[k : k + n])))
-                k += n
+            frames = [
+                Frame(
+                    f.name,
+                    tuple(declared[name] for name in f.rows),
+                    pinned.gaps.get(f.name, ()),
+                )
+                for f in native.frames
+            ]
             assert native.align is not None
             placed = snapshot.again.placed_at(
                 frames=frames,
-                gaps=[g.nm for g in choices.frame_gaps],
+                gaps=pinned.frame_gaps,
                 align=native.align,
                 rail_widths=native.rail_widths,
             )
         else:
             placed = snapshot.again.placed_at(
                 rows=[r.declaration for r in native.rows],
-                gaps=gaps,
+                gaps=pinned.gaps.get("", ()),
                 rail_widths=native.rail_widths,
             )
         snapshot = snapshot._moved(placed)
@@ -325,18 +327,7 @@ def _stated_back(
         else:
             pins = pins_of(placed)
         objects = objects_of(placed)
-    stated: list[Stated] = []
-    rooms = [r for r in choices.rooms if r.mode != "stated"]
-    for axis in ("x", "y"):
-        vias = tuple(v.via for r in rooms if r.way == axis for v in r.vias)
-        if vias:
-            stated.append(two_cuts(vias, along=axis))
-    ones = [v for r in rooms if r.way == "one" for v in r.vias]
-    if ones:
-        nets = tuple(sorted({v.net for v in ones}))
-        stated.append(single_cuts(nets, at=tuple(v.via for v in ones), why=_TAKEN))
-    stated.extend(o.order for o in choices.orders if o.open and not o.stated)
-    return _Lowering(snapshot.state(*stated), given.graph, pins, objects)
+    return _Lowering(snapshot.state(*pinned.statements), given.graph, pins, objects)
 
 
 def _clusters_again(clusters: Clusters) -> Clusters:
@@ -933,8 +924,8 @@ class StatedBackTest(unittest.TestCase):
     ) -> None:
         # VIAS's drawing request, its decision's choice v kept and v added
         # to the later choice u, v's option x and u's y: the footprints read
-        # a via of two choices by the later, so both draw y, as the cuts
-        # chosen say; and the report gives the one room that drew them, u's,
+        # a via of two choices by the later, so both draw y, each via's way
+        # its room's; and the report gives the one room that drew them, u's,
         # which stated back draws the same shapes. The choices' own
         # memberships would report v's room at x too, which no via drew,
         # whose statement contradicts u's.
@@ -951,7 +942,7 @@ class StatedBackTest(unittest.TestCase):
         drawing = messages.drawing_of_message(written)
         drawn = lowered.drawing(drawing)
         assert isinstance(drawn, Drawn)
-        self.assertEqual(dict(drawn.cuts_chosen), {"u": "y", "v": "y"})
+        self.assertEqual(drawn.choices.ways(), {"u": "y", "v": "y"})
         self.assertEqual(
             [
                 (r.choice, tuple(v.via for v in r.vias), r.way)
@@ -963,6 +954,47 @@ class StatedBackTest(unittest.TestCase):
         stated = lowered.lower(again.snapshot, again.graph, again.pins, again.objects)
         self.assertEqual(stated.points, drawn.points)
         self.assertEqual(stated.shapes, drawn.shapes)
+
+    def test_a_room_that_a_drawing_request_narrows_to_one_way_is_pinned(
+        self,
+    ) -> None:
+        # VIAS's drawing request, its first request stating nothing, its
+        # decision's choice u offered two cuts along x alone, taken so,
+        # where the open solve takes y: the drawing reports u's room at x,
+        # of one way by its mode, which no statement gives (`stated`
+        # False). Stated back, `pinning` states it, and the lowering draws
+        # the same points and shapes, u's stated now. A pinning that took a
+        # room of one way for the layout's own would leave u to the solve,
+        # which takes y, its cuts other rectangles.
+        layout, native = _rows()
+        given = _on(layout, native, VIAS, VIAS_PINS)
+        derived = lowered.lower(given.snapshot, given.graph, given.pins, given.objects)
+        self.assertEqual(derived.choices.ways()["u"], "y")
+        written = _drawing_message(given)
+        decision = written.decision
+        (u,) = (c for c in decision.choices if c.name == "u")
+        (along_x,) = (
+            o
+            for o in u.options
+            if all(w.way == lowering_pb2.CutChoice.X for w in o.ways)
+        )
+        kept = lowering_pb2.CutOption()
+        kept.CopyFrom(along_x)
+        del u.options[:]
+        u.options.add().CopyFrom(kept)
+        # By its place among its every way: x, y and one cut.
+        (chosen,) = (c for c in decision.chosen if c.choice == "u")
+        chosen.option = 0
+        drawn = lowered.drawing(messages.drawing_of_message(written))
+        assert isinstance(drawn, Drawn)
+        (room,) = (r for r in drawn.choices.rooms if r.choice == "u")
+        self.assertEqual((room.way, room.mode, room.stated), ("x", "stated", False))
+        again = _stated_back(given, drawn.choices)
+        stated = lowered.lower(again.snapshot, again.graph, again.pins, again.objects)
+        self.assertEqual(stated.points, drawn.points)
+        self.assertEqual(stated.shapes, drawn.shapes)
+        (room,) = (r for r in stated.choices.rooms if r.choice == "u")
+        self.assertEqual((room.way, room.stated), ("x", True))
 
     def test_the_frames_gaps_stated_back_draw_the_same(self) -> None:
         # FRAMES: the gap between the two frames, auto, which the solve
@@ -1185,7 +1217,7 @@ class PathsTest(unittest.TestCase):
         )
         assert isinstance(first, Drawn)
         self.assertEqual(
-            (first.shapes, first.cuts_chosen), (drawn.shapes, drawn.cuts_chosen)
+            (first.shapes, first.choices.ways()), (drawn.shapes, drawn.choices.ways())
         )
 
     def test_frames_decide_the_room_for_one_column(self) -> None:

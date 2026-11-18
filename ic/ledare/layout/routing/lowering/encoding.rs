@@ -347,16 +347,6 @@ pub fn drawn_message(drawn: &Drawn) -> lowering::Drawn {
                 ..Default::default()
             })
             .collect(),
-        cuts_chosen: drawn
-            .cuts_chosen
-            .iter()
-            .map(|(via, way)| lowering::CutChosen {
-                via: via.clone(),
-                way: way_number(*way),
-                ..Default::default()
-            })
-            .collect(),
-        orders_chosen: drawn.orders_chosen.iter().map(ordered_message).collect(),
         vias_found: drawn.vias_found.iter().cloned().collect(),
         named_cuts: drawn
             .named_cuts
@@ -403,6 +393,7 @@ fn choices_message(choices: &Choices) -> lowering::Choices {
                     RoomMode::Heuristic => M::HEURISTIC,
                     RoomMode::Stated => M::STATED,
                 }),
+                stated: r.stated,
                 free: r.free.clone(),
                 ..Default::default()
             })
@@ -1027,7 +1018,7 @@ fn kept_message(kept: &Kept) -> statement_messages::Statement {
     }
 }
 
-/// An order chosen or found as its statement's message.
+/// An order found as its statement's message.
 fn ordered_message(o: &statements::Ordered) -> statement_messages::Statement {
     statement_messages::Statement {
         kind: Some(StatementKind::Ordered(Box::new(ordered_fields(o)))),
