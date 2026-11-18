@@ -1,9 +1,19 @@
 # proto-file: ic/drc/magic_retirement.proto
 # proto-message: drc.MagicRetirement
 
-tech_sha256: "30c57d6c9f7d25a58f1253d1abc9f7fbd03b6eff0afb5d9190761a0b9bd462aa"
+tech_sha256: "b71c56ec764d45d60ce5b18ea86209a190e2d6d82fd4d295fefcf08692ca5b8a"
+tech_file: "sky130A/libs.tech/magic/sky130A.tech"
+declaration_sources {
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  sha256: "4497b06a8cdae7ce41b3c996fde8154ef82067c2e705031f581d2fa8be0f4d01"
+}
+declaration_sources {
+  file: "sky130A/libs.tech/magic/sky130A-extract.tech"
+  sha256: "b276dcdf0e381434bd6a6bdf72027551f3cc7f6fc69a9d0f7d6dc44fda91fe99"
+}
 checks {
-  line: 4171
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 17
   declaration: "width dnwell 3000 \"Deep N-well width < %d (dnwell.2)\""
   message: "Deep N-well width < %d (dnwell.2)"
   held_by {
@@ -15,7 +25,8 @@ checks {
   }
 }
 checks {
-  line: 4172
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 18
   declaration: "spacing dnwell dnwell 6300 touching_ok \"Deep N-well spacing < %d (dnwell.3)\""
   message: "Deep N-well spacing < %d (dnwell.3)"
   held_by {
@@ -23,7 +34,8 @@ checks {
   }
 }
 checks {
-  line: 4173
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 19
   declaration: "spacing allnwell dnwell 4500 surround_ok  \t\"Deep N-well spacing to N-well < %d (nwell.7)\""
   message: "Deep N-well spacing to N-well < %d (nwell.7)"
   held_by {
@@ -38,7 +50,8 @@ checks {
   }
 }
 checks {
-  line: 4177
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 23
   declaration: "cifmaxwidth nwell_missing 0 bend_illegal  \t\"N-well overlap of Deep N-well < 0.4um outside, 1.03um inside (nwell.5a, 7)\""
   message: "N-well overlap of Deep N-well < 0.4um outside, 1.03um inside (nwell.5a, 7)"
   held_by {
@@ -49,7 +62,8 @@ checks {
   }
 }
 checks {
-  line: 4179
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 25
   declaration: "cifmaxwidth dnwell_missing 0 bend_illegal  \t\"SONOS nFET must be in Deep N-well (tunm.6a)\""
   message: "SONOS nFET must be in Deep N-well (tunm.6a)"
   held_by {
@@ -61,7 +75,8 @@ checks {
   }
 }
 checks {
-  line: 4182
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 28
   declaration: "cifmaxwidth pdiff_crosses_dnwell 0 bend_illegal  \t\"P+ diff cannot straddle Deep N-well (dnwell.5)\""
   message: "P+ diff cannot straddle Deep N-well (dnwell.5)"
   held_by {
@@ -69,7 +84,8 @@ checks {
   }
 }
 checks {
-  line: 4186
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 32
   declaration: "width photo 3000 \"Photodiode width < %d (photo.2)\""
   message: "Photodiode width < %d (photo.2)"
   held_by {
@@ -77,7 +93,8 @@ checks {
   }
 }
 checks {
-  line: 4187
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 33
   declaration: "spacing photo photo 5000 touching_ok \"Photodiode spacing < %d (photo.3)\""
   message: "Photodiode spacing < %d (photo.3)"
   held_by {
@@ -85,7 +102,8 @@ checks {
   }
 }
 checks {
-  line: 4188
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 34
   declaration: "spacing photo dnwell 5300 touching_illegal  \t\"Photodiode spacing to deep nwell < %d (photo.4)\""
   message: "Photodiode spacing to deep nwell < %d (photo.4)"
   held_by {
@@ -93,7 +111,8 @@ checks {
   }
 }
 checks {
-  line: 4195
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 41
   declaration: "width allnwell 840 \"N-well width < %d (nwell.1)\""
   message: "N-well width < %d (nwell.1)"
   held_by {
@@ -105,7 +124,8 @@ checks {
   }
 }
 checks {
-  line: 4196
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 42
   declaration: "spacing allnwell allnwell 1270 touching_ok \"N-well spacing < %d (nwell.2a)\""
   message: "N-well spacing < %d (nwell.2a)"
   held_by {
@@ -117,7 +137,8 @@ checks {
   }
 }
 checks {
-  line: 4199
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 45
   declaration: "cifmaxwidth nwell_missing_tap 0 bend_illegal  \t\"All nwells must contain metal-connected N+ taps (nwell.4)\""
   message: "All nwells must contain metal-connected N+ taps (nwell.4)"
   held_by {
@@ -125,7 +146,8 @@ checks {
   }
 }
 checks {
-  line: 4202
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 48
   declaration: "cifspacing mvnwell lvnwell 2000 touching_illegal  \t\"Spacing of HV nwell to LV nwell < 2.0um (nwell.8)\""
   message: "Spacing of HV nwell to LV nwell < 2.0um (nwell.8)"
   held_by {
@@ -133,7 +155,8 @@ checks {
   }
 }
 checks {
-  line: 4204
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 50
   declaration: "cifspacing mvnwell mvnwell 2000 touching_ok  \t\"Spacing of HV nwell to HV nwell < 2.0um (nwell.8)\""
   message: "Spacing of HV nwell to HV nwell < 2.0um (nwell.8)"
   held_by {
@@ -152,7 +175,8 @@ checks {
   }
 }
 checks {
-  line: 4207
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 53
   declaration: "cifmaxwidth lvdiff_in_mvnwell 0 bend_illegal  \t\"All HV nwell can contain only HV diffusion (diff/tap.21)\""
   message: "All HV nwell can contain only HV diffusion (diff/tap.21)"
   held_by {
@@ -164,7 +188,8 @@ checks {
   }
 }
 checks {
-  line: 4216
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 62
   declaration: "width *ndiff,nfet,scnfet,scnfetlvt,npd,npass,*nsd,*ndiode,ndiffres,*pdiff,pfet,scpfet,scpfethvt,ppu,*psd,*pdiode,pdiffres,fomfill  \t150 \"Diffusion width < %d (diff/tap.1)\""
   message: "Diffusion width < %d (diff/tap.1)"
   held_by {
@@ -179,7 +204,8 @@ checks {
   }
 }
 checks {
-  line: 4218
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 64
   declaration: "width *mvndiff,mvnfet,mvnfetesd,mvnnfet,nnfet,*mvndiode,*nndiode,mvndiffres,*mvpdiff,mvpfet,mvpfetesd,*mvpdiode,mvpdiffres 290  \t\"MV Diffusion width < %d (diff/tap.14)\""
   message: "MV Diffusion width < %d (diff/tap.14)"
   held_by {
@@ -198,7 +224,8 @@ checks {
   }
 }
 checks {
-  line: 4221
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 67
   declaration: "width *mvnsd,*mvpsd 150 \"MV Tap width < %d (diff/tap.1)\""
   message: "MV Tap width < %d (diff/tap.1)"
   held_by {
@@ -210,7 +237,8 @@ checks {
   }
 }
 checks {
-  line: 4222
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 68
   declaration: "extend *mvpsd *mvndiff 700 \"MV Butting tap length < %d (diff/tap.16)\""
   message: "MV Butting tap length < %d (diff/tap.16)"
   held_by {
@@ -222,7 +250,8 @@ checks {
   }
 }
 checks {
-  line: 4223
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 69
   declaration: "extend *mvnsd *mvpdiff 700 \"MV Butting tap length < %d (diff/tap.16)\""
   message: "MV Butting tap length < %d (diff/tap.16)"
   held_by {
@@ -234,7 +263,8 @@ checks {
   }
 }
 checks {
-  line: 4224
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 70
   declaration: "extend *psd *ndiff 290 \"Butting tap length < %d (diff/tap.4)\""
   message: "Butting tap length < %d (diff/tap.4)"
   held_by {
@@ -242,7 +272,8 @@ checks {
   }
 }
 checks {
-  line: 4225
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 71
   declaration: "extend *nsd *pdiff 290 \"Butting tap length < %d (diff/tap.4)\""
   message: "Butting tap length < %d (diff/tap.4)"
   held_by {
@@ -250,7 +281,8 @@ checks {
   }
 }
 checks {
-  line: 4226
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 72
   declaration: "width mvpdiffres 150 \"MV P-Diffusion resistor width < %d (diff/tap.14a)\""
   message: "MV P-Diffusion resistor width < %d (diff/tap.14a)"
   held_by {
@@ -262,7 +294,8 @@ checks {
   }
 }
 checks {
-  line: 4227
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 73
   declaration: "spacing alldifflv,var,varhvt,corenvar,corepvar,fomfill  \t alldifflv,var,varhvt,corenvar,corepvar,fomfill 270 touching_ok  \t\"Diffusion spacing < %d (diff/tap.3)\""
   message: "Diffusion spacing < %d (diff/tap.3)"
   held_by {
@@ -274,7 +307,8 @@ checks {
   }
 }
 checks {
-  line: 4230
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 76
   declaration: "spacing alldifflv,var,varhvt alldiffmv,mvvar 270 touching_illegal  \t\"LV to MV Diffusion spacing < %d (diff/tap.3)\""
   message: "LV to MV Diffusion spacing < %d (diff/tap.3)"
   held_by {
@@ -286,7 +320,8 @@ checks {
   }
 }
 checks {
-  line: 4232
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 78
   declaration: "spacing alldiffmvnontap,mvvar alldiffmvnontap,mvvar 300 touching_ok  \t\"MV Diffusion spacing < %d (diff/tap.15a)\""
   message: "MV Diffusion spacing < %d (diff/tap.15a)"
   held_by {
@@ -305,7 +340,8 @@ checks {
   }
 }
 checks {
-  line: 4234
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 80
   declaration: "spacing alldiffmv *mvnsd,*mvpsd 270 touching_ok  \t\"MV Diffusion to MV tap spacing < %d (diff/tap.3)\""
   message: "MV Diffusion to MV tap spacing < %d (diff/tap.3)"
   held_by {
@@ -317,7 +353,8 @@ checks {
   }
 }
 checks {
-  line: 4236
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 82
   declaration: "spacing *mvndiff,mvnfet,mvnfetesd,mvnnfet,nnfet,*mvndiode,*nndiode,mvndiffres,mvvar  \t*mvpsd 370 touching_ok  \t\"MV P-Diffusion to MV N-tap spacing < %d (diff/tap.15b)\""
   message: "MV P-Diffusion to MV N-tap spacing < %d (diff/tap.15b)"
   held_by {
@@ -336,7 +373,8 @@ checks {
   }
 }
 checks {
-  line: 4239
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 85
   declaration: "spacing *mvnsd,*mvpdiff,mvpfet,mvpfetesd,mvvar,*mvpdiode *mvpsd,*psd 760  \ttouching_illegal  \t\"MV Diffusion in N-well to P-tap spacing < %d (diff/tap.20 + diff/tap.17,19)\""
   message: "MV Diffusion in N-well to P-tap spacing < %d (diff/tap.20 + diff/tap.17,19)"
   held_by {
@@ -355,7 +393,8 @@ checks {
   }
 }
 checks {
-  line: 4242
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 88
   declaration: "spacing *ndiff,*ndiode,nfet allnwell 340 touching_illegal  \t\"N-Diffusion spacing to N-well < %d (diff/tap.9)\""
   message: "N-Diffusion spacing to N-well < %d (diff/tap.9)"
   held_by {
@@ -367,7 +406,8 @@ checks {
   }
 }
 checks {
-  line: 4244
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 90
   declaration: "spacing *mvndiff,*mvndiode,mvnfet,mvnnfet,nnfet allnwell 430 touching_illegal  \t\"N-Diffusion spacing to N-well < %d (diff/tap.24)\""
   message: "N-Diffusion spacing to N-well < %d (diff/tap.24)"
   held_by {
@@ -382,7 +422,8 @@ checks {
   }
 }
 checks {
-  line: 4246
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 92
   declaration: "spacing *psd allnwell 130 touching_illegal  \t\"P-tap spacing to N-well < %d (diff/tap.11)\""
   message: "P-tap spacing to N-well < %d (diff/tap.11)"
   held_by {
@@ -401,7 +442,8 @@ checks {
   }
 }
 checks {
-  line: 4248
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 94
   declaration: "spacing *mvpsd allnwell 130 touching_illegal  \t\"P-tap spacing to N-well < %d (diff/tap.11)\""
   message: "P-tap spacing to N-well < %d (diff/tap.11)"
   held_by {
@@ -420,7 +462,8 @@ checks {
   }
 }
 checks {
-  line: 4250
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 96
   declaration: "surround *nsd allnwell 180 absence_illegal  \t\"N-well overlap of N-tap < %d (diff/tap.10)\""
   message: "N-well overlap of N-tap < %d (diff/tap.10)"
   held_by {
@@ -432,7 +475,8 @@ checks {
   }
 }
 checks {
-  line: 4252
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 98
   declaration: "surround *mvnsd allnwell 330 absence_illegal  \t\"N-well overlap of MV N-tap < %d (diff/tap.19)\""
   message: "N-well overlap of MV N-tap < %d (diff/tap.19)"
   held_by {
@@ -444,7 +488,8 @@ checks {
   }
 }
 checks {
-  line: 4254
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 100
   declaration: "surround *pdiff,*pdiode,pfet,scpfet,ppu allnwell 180 absence_illegal  \t\"N-well overlap of P-Diffusion < %d (diff/tap.8)\""
   message: "N-well overlap of P-Diffusion < %d (diff/tap.8)"
   held_by {
@@ -452,7 +497,8 @@ checks {
   }
 }
 checks {
-  line: 4256
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 102
   declaration: "surround *mvpdiff,*mvpdiode,mvpfet,mvpfetesd allnwell 330 absence_illegal  \t\"N-well overlap of P-Diffusion < %d (diff/tap.17)\""
   message: "N-well overlap of P-Diffusion < %d (diff/tap.17)"
   held_by {
@@ -464,7 +510,8 @@ checks {
   }
 }
 checks {
-  line: 4258
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 104
   declaration: "surround mvvar allnwell 560 absence_illegal  \t\"N-well overlap of MV varactor < %d (lvtn.10 + lvtn.4b)\""
   message: "N-well overlap of MV varactor < %d (lvtn.10 + lvtn.4b)"
   held_by {
@@ -475,7 +522,8 @@ checks {
   }
 }
 checks {
-  line: 4260
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 106
   declaration: "spacing *mvndiode *mvndiode 1070 touching_ok  \t\"MV N-diode spacing < %d (hvntm.2 + 2 * hvntm.3)\""
   message: "MV N-diode spacing < %d (hvntm.2 + 2 * hvntm.3)"
   held_by {
@@ -494,7 +542,8 @@ checks {
   }
 }
 checks {
-  line: 4264
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 110
   declaration: "cifspacing allmvdiffnowell lvnwell 825 touching_illegal  \t\"MV diffusion to LV nwell spacing < %d (hvi.5 + nsd/psd.5)\""
   message: "MV diffusion to LV nwell spacing < %d (hvi.5 + nsd/psd.5)"
   held_by {
@@ -509,7 +558,8 @@ checks {
   }
 }
 checks {
-  line: 4266
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 112
   declaration: "cifspacing drawn_hvi drawn_hvi 700 touching_ok  \t\"HVI to HVI spacing < %d (hvi.5)\""
   message: "HVI to HVI spacing < %d (hvi.5)"
   held_by {
@@ -521,7 +571,8 @@ checks {
   }
 }
 checks {
-  line: 4268
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 114
   declaration: "cifmaxwidth hvi_to_lvnwell 0 bend_illegal  \t\"HVI to LV nwell spacing < 0.7um (hvi.5)\""
   message: "HVI to LV nwell spacing < 0.7um (hvi.5)"
   held_by {
@@ -529,7 +580,8 @@ checks {
   }
 }
 checks {
-  line: 4270
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 116
   declaration: "cifmaxwidth difftap_near_mvnwell 0 bend_illegal  \t\"Spacing of N-Diffusion or P-tap to MV nwell < 0.43um (diff/tap.18,20)\""
   message: "Spacing of N-Diffusion or P-tap to MV nwell < 0.43um (diff/tap.18,20)"
   held_by {
@@ -548,7 +600,8 @@ checks {
   }
 }
 checks {
-  line: 4274
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 120
   declaration: "spacing allnfets allpactivenonfet 270 touching_illegal  \t\"nFET cannot abut P-diffusion (diff/tap.3)\""
   message: "nFET cannot abut P-diffusion (diff/tap.3)"
   held_by {
@@ -560,7 +613,8 @@ checks {
   }
 }
 checks {
-  line: 4276
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 122
   declaration: "spacing allpfets allnactivenonfet 270 touching_illegal  \t\"pFET cannot abut N-diffusion (diff/tap.3)\""
   message: "pFET cannot abut N-diffusion (diff/tap.3)"
   held_by {
@@ -572,7 +626,8 @@ checks {
   }
 }
 checks {
-  line: 4280
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 126
   declaration: "edge4way (*psd)/a ~(*ndiff,*psd)/a 125 ~(*ndiff)/a (*ndiff)/a 125  \t\"N-Diffusion to P-tap spacing < %d across butted junction (psd.5b)\""
   message: "N-Diffusion to P-tap spacing < %d across butted junction (psd.5b)"
   held_by {
@@ -580,7 +635,8 @@ checks {
   }
 }
 checks {
-  line: 4282
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 128
   declaration: "edge4way (*ndiff)/a ~(*ndiff,*psd)/a 125 ~(*psd)/a (*psd)/a 125  \t\"N-Diffusion to P-tap spacing < %d across butted junction (psd.5a)\""
   message: "N-Diffusion to P-tap spacing < %d across butted junction (psd.5a)"
   held_by {
@@ -588,7 +644,8 @@ checks {
   }
 }
 checks {
-  line: 4284
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 130
   declaration: "edge4way (*nsd)/a ~(*pdiff,*nsd)/a 125 ~(*pdiff)/a (*pdiff)/a 125  \t\"P-Diffusion to N-tap spacing < %d across butted junction (nsd.5b)\""
   message: "P-Diffusion to N-tap spacing < %d across butted junction (nsd.5b)"
   held_by {
@@ -596,7 +653,8 @@ checks {
   }
 }
 checks {
-  line: 4286
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 132
   declaration: "edge4way (*pdiff)/a ~(*pdiff,*nsd)/a 125 ~(*nsd)/a (*nsd)/a 125  \t\"P-Diffusion to N-tap spacing < %d across butted junction (nsd.5a)\""
   message: "P-Diffusion to N-tap spacing < %d across butted junction (nsd.5a)"
   held_by {
@@ -604,7 +662,8 @@ checks {
   }
 }
 checks {
-  line: 4289
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 135
   declaration: "edge4way (*mvpsd)/a ~(*mvndiff,*mvpsd)/a 125 ~(*mvndiff)/a (*mvndiff)/a 125  \t\"MV N-Diffusion to MV P-tap spacing < %d across butted junction (psd.5b)\""
   message: "MV N-Diffusion to MV P-tap spacing < %d across butted junction (psd.5b)"
   held_by {
@@ -612,7 +671,8 @@ checks {
   }
 }
 checks {
-  line: 4291
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 137
   declaration: "edge4way (*mvndiff)/a ~(*mvndiff,*mvpsd)/a 125 ~(*mvpsd)/a (*mvpsd)/a 125  \t\"MV N-Diffusion to MV P-tap spacing < %d across butted junction (psd.5a)\""
   message: "MV N-Diffusion to MV P-tap spacing < %d across butted junction (psd.5a)"
   held_by {
@@ -620,7 +680,8 @@ checks {
   }
 }
 checks {
-  line: 4293
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 139
   declaration: "edge4way (*mvnsd)/a ~(*mvpdiff,*mvnsd)/a 125 ~(*mvpdiff)/a (*mvpdiff)/a 125  \t\"MV P-Diffusion to MV N-tap spacing < %d across butted junction (nsd.5b)\""
   message: "MV P-Diffusion to MV N-tap spacing < %d across butted junction (nsd.5b)"
   held_by {
@@ -628,7 +689,8 @@ checks {
   }
 }
 checks {
-  line: 4295
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 141
   declaration: "edge4way (*mvpdiff)/a ~(*mvpdiff,*mvnsd)/a 125 ~(*mvnsd)/a (*mvnsd)/a 125  \t\"MV P-Diffusion to MV N-tap spacing < %d across butted junction (nsd.5a)\""
   message: "MV P-Diffusion to MV N-tap spacing < %d across butted junction (nsd.5a)"
   held_by {
@@ -636,7 +698,8 @@ checks {
   }
 }
 checks {
-  line: 4299
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 145
   declaration: "edge4way (*pdiff)/a (*nsd)/a 400 ~(*pdiff)/a 0 0 \"NSDM width < %d (diff/tap.5)\""
   message: "NSDM width < %d (diff/tap.5)"
   held_by {
@@ -644,7 +707,8 @@ checks {
   }
 }
 checks {
-  line: 4300
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 146
   declaration: "edge4way (*ndiff)/a (*psd)/a 400 ~(*ndiff)/a 0 0 \"PSDM width < %d (diff/tap.5)\""
   message: "PSDM width < %d (diff/tap.5)"
   held_by {
@@ -652,7 +716,8 @@ checks {
   }
 }
 checks {
-  line: 4303
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 149
   declaration: "edge4way space/a ed/a 5000 ~(space)/a 0 0 \"LDNFET/LDPFET width < %d (denmos/depmos.2)\""
   message: "LDNFET/LDPFET width < %d (denmos/depmos.2)"
   held_by {
@@ -663,7 +728,8 @@ checks {
   }
 }
 checks {
-  line: 4304
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 150
   declaration: "edge4way (*mvndiff)/a mvnfet 1055 ~(ed)/a 0 0 \"LDNFET length < %d (denmos.1)\""
   message: "LDNFET length < %d (denmos.1)"
   held_by {
@@ -671,7 +737,8 @@ checks {
   }
 }
 checks {
-  line: 4305
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 151
   declaration: "edge4way (*mvnsd)/a ed/a 2510 ~(*mvndiff)/a 0 0  \t\"LDNFET drain to source < %d (denmos.6 + denmos.3)\""
   message: "LDNFET drain to source < %d (denmos.6 + denmos.3)"
   held_by {
@@ -686,7 +753,8 @@ checks {
   }
 }
 checks {
-  line: 4307
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 153
   declaration: "edge4way (*mvpdiff)/a mvpfet 1050 ~(ed)/a 0 0 \"LDPFET length < %d (depmos.1)\""
   message: "LDPFET length < %d (depmos.1)"
   held_by {
@@ -694,7 +762,8 @@ checks {
   }
 }
 checks {
-  line: 4308
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 154
   declaration: "edge4way (*mvpsd)/a ed/a 2110 ~(*mvpdiff)/a 0 0  \t\"LDPFET drain to source < %d (depmos.6 + depmos.3)\""
   message: "LDPFET drain to source < %d (depmos.6 + depmos.3)"
   held_by {
@@ -709,7 +778,8 @@ checks {
   }
 }
 checks {
-  line: 4311
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 157
   declaration: "area  *nsd,*mvnsd 70110 150 \"N-tap minimum area < 0.07011um^2 (nsd.10b)\""
   message: "N-tap minimum area < 0.07011um^2 (nsd.10b)"
   held_by {
@@ -717,7 +787,8 @@ checks {
   }
 }
 checks {
-  line: 4312
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 158
   declaration: "area  *psd,*mvpsd 70110 150 \"P-tap minimum area < 0.07011um^2 (psd.10b)\""
   message: "P-tap minimum area < 0.07011um^2 (psd.10b)"
   held_by {
@@ -725,13 +796,15 @@ checks {
   }
 }
 checks {
-  line: 4314
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 160
   declaration: "angles allactive 90 \"Only 90 degree angles permitted on diff and tap (x.2)\""
   message: "Only 90 degree angles permitted on diff and tap (x.2)"
   held_by { own { name: "x.2" file: "sky130A/sections/magic_x.drc" line: 17 } }
 }
 checks {
-  line: 4317
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 163
   declaration: "cifmaxwidth tap_missing_licon 0 bend_illegal \"All taps must be contacted (licon.16)\""
   message: "All taps must be contacted (licon.16)"
   held_by {
@@ -739,7 +812,8 @@ checks {
   }
 }
 checks {
-  line: 4320
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 166
   declaration: "cifmaxwidth ptap_missing 0 bend_illegal  \t\"N-diff distance to P-tap must be < 15.0um (LU.2)\""
   message: "N-diff distance to P-tap must be < 15.0um (LU.2)"
   held_by {
@@ -747,7 +821,8 @@ checks {
   }
 }
 checks {
-  line: 4322
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 168
   declaration: "cifmaxwidth dptap_missing 0 bend_illegal  \t\"N-diff distance to P-tap in deep nwell.must be < 15.0um (LU.2.1)\""
   message: "N-diff distance to P-tap in deep nwell.must be < 15.0um (LU.2.1)"
   held_by {
@@ -755,7 +830,8 @@ checks {
   }
 }
 checks {
-  line: 4324
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 170
   declaration: "cifmaxwidth ntap_missing 0 bend_illegal  \t\"P-diff distance to N-tap must be < 15.0um (LU.3)\""
   message: "P-diff distance to N-tap must be < 15.0um (LU.3)"
   held_by {
@@ -763,7 +839,8 @@ checks {
   }
 }
 checks {
-  line: 4333
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 179
   declaration: "width allpoly,polyfill 150 \"poly width < %d (poly.1a)\""
   message: "poly width < %d (poly.1a)"
   held_by {
@@ -775,7 +852,8 @@ checks {
   }
 }
 checks {
-  line: 4334
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 180
   declaration: "spacing allpoly,polyfill allpoly,polyfill 210 touching_ok \"poly spacing < %d (poly.2)\""
   message: "poly spacing < %d (poly.2)"
   held_by {
@@ -787,7 +865,8 @@ checks {
   }
 }
 checks {
-  line: 4336
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 182
   declaration: "spacing allpolynonfet,polyfill  \t*ndiff,*mvndiff,*ndiode,*nndiode,ndiffres,*ndiodelvt,*pdiff,*mvpdiff,*pdiode,pdiffres,*pdiodelvt,*pdiodehvt  \t75 corner_ok allfets  \t\"poly spacing to Diffusion < %d (poly.4)\""
   message: "poly spacing to Diffusion < %d (poly.4)"
   held_by {
@@ -798,7 +877,8 @@ checks {
   }
 }
 checks {
-  line: 4340
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 186
   declaration: "spacing npres *nsd 480 touching_illegal  \t\"poly resistor spacing to N-tap < %d (poly.9)\""
   message: "poly resistor spacing to N-tap < %d (poly.9)"
   held_by {
@@ -806,7 +886,8 @@ checks {
   }
 }
 checks {
-  line: 4342
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 188
   declaration: "overhang *ndiff,rndiff nfet,scnfet,scnfetlvt,npd,npass,nsonos 250 \"N-Diffusion overhang of nFET < %d (poly.7)\""
   message: "N-Diffusion overhang of nFET < %d (poly.7)"
   held_by {
@@ -814,7 +895,8 @@ checks {
   }
 }
 checks {
-  line: 4343
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 189
   declaration: "overhang *mvndiff,mvrndiff mvnfet,mvnnfet,nnfet 250  \t\"N-Diffusion overhang of nFET < %d (poly.7)\""
   message: "N-Diffusion overhang of nFET < %d (poly.7)"
   held_by {
@@ -822,7 +904,8 @@ checks {
   }
 }
 checks {
-  line: 4345
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 191
   declaration: "overhang *pdiff,rpdiff pfet,scpfet,ppu 250 \"P-Diffusion overhang of pmos < %d (poly.7)\""
   message: "P-Diffusion overhang of pmos < %d (poly.7)"
   held_by {
@@ -830,7 +913,8 @@ checks {
   }
 }
 checks {
-  line: 4346
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 192
   declaration: "overhang *mvpdiff,mvrpdiff mvpfet,mvpfetesd 250 \"P-Diffusion overhang of pmos < %d (poly.7)\""
   message: "P-Diffusion overhang of pmos < %d (poly.7)"
   held_by {
@@ -838,7 +922,8 @@ checks {
   }
 }
 checks {
-  line: 4347
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 193
   declaration: "overhang *poly allfetsstd,allfetsspecial 130 \"poly overhang of transistor < %d (poly.8)\""
   message: "poly overhang of transistor < %d (poly.8)"
   held_by {
@@ -846,7 +931,8 @@ checks {
   }
 }
 checks {
-  line: 4348
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 194
   declaration: "overhang *poly allfetscore 110 \"poly overhang of SRAM core transistor < %d (poly.8)\""
   message: "poly overhang of SRAM core transistor < %d (poly.8)"
   held_by {
@@ -854,7 +940,8 @@ checks {
   }
 }
 checks {
-  line: 4349
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 195
   declaration: "rect_only allfets \"No bends in transistors (poly.11)\""
   message: "No bends in transistors (poly.11)"
   held_by {
@@ -862,7 +949,8 @@ checks {
   }
 }
 checks {
-  line: 4350
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 196
   declaration: "extend  xpc/a xhrpoly,uhrpoly 2160   \t\"poly contact extends poly resistor by < %d (licon.1c + li.5)\""
   message: "poly contact extends poly resistor by < %d (licon.1c + li.5)"
   held_by {
@@ -877,7 +965,8 @@ checks {
   }
 }
 checks {
-  line: 4352
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 198
   declaration: "spacing xhrpoly,uhrpoly,xpc xhrpoly,uhrpoly,xpc 210 touching_illegal  \t\"Distance between precision resistors < %d (poly.2)\""
   message: "Distance between precision resistors < %d (poly.2)"
   held_by {
@@ -889,7 +978,8 @@ checks {
   }
 }
 checks {
-  line: 4354
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 200
   declaration: "spacing xhrpoly,uhrpoly,xpc *poly,allfets,mrp1,rmp 400 touching_illegal  \t\"Distance from precision resistor to poly < %d (rpm.7 + rpm.3)\""
   message: "Distance from precision resistor to poly < %d (rpm.7 + rpm.3)"
   held_by {
@@ -897,7 +987,8 @@ checks {
   }
 }
 checks {
-  line: 4371
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 217
   declaration: "cifmaxwidth rpm_nsd_check 0 bend_illegal  \t\"Distance from precision resistor to N+ diffusion < 0.525um (rpm.3 + rpm.6 + nsd.5a)\""
   message: "Distance from precision resistor to N+ diffusion < 0.525um (rpm.3 + rpm.6 + nsd.5a)"
   held_by {
@@ -911,7 +1002,8 @@ checks {
   }
 }
 checks {
-  line: 4373
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 219
   declaration: "cifmaxwidth rpm_poly_check 0 bend_illegal  \t\"Distance from precision resistor to unrelated poly < 0.4um (rpm.3 + rpm.7)\""
   message: "Distance from precision resistor to unrelated poly < 0.4um (rpm.3 + rpm.7)"
   held_by {
@@ -919,7 +1011,8 @@ checks {
   }
 }
 checks {
-  line: 4375
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 221
   declaration: "cifmaxwidth rpm_hvntm_check 0 bend_illegal  \t\"Distance from precision resistor to MV N+ device < 0.585um (rpm.3 + rpm.9 + hvntm.3)\""
   message: "Distance from precision resistor to MV N+ device < 0.585um (rpm.3 + rpm.9 + hvntm.3)"
   held_by {
@@ -927,13 +1020,15 @@ checks {
   }
 }
 checks {
-  line: 4380
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 226
   declaration: "angles allpoly,polyfill 90 \"Only 90 degree angles permitted on poly (x.2)\""
   message: "Only 90 degree angles permitted on poly (x.2)"
   held_by { own { name: "x.2" file: "sky130A/sections/magic_x.drc" line: 17 } }
 }
 checks {
-  line: 4386
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 232
   declaration: "spacing pfethvt,pdiodehvt,varactorhvt pfet,ppu,scpfet,mvpfet,mvpfetesd,pfetlvt,pfetmvt  \t\t360 touching_illegal  \t\t\"Min. spacing between pFET and HVTP < %d (hvtp.4)\""
   message: "Min. spacing between pFET and HVTP < %d (hvtp.4)"
   held_by {
@@ -941,7 +1036,8 @@ checks {
   }
 }
 checks {
-  line: 4390
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 236
   declaration: "spacing pfethvt,pdiodehvt,varactorhvt varactor 360 touching_illegal  \t\t\"Min. spacing between varactor and HVTP < %d (hvtp.4 + varac.3)\""
   message: "Min. spacing between varactor and HVTP < %d (hvtp.4 + varac.3)"
   held_by {
@@ -949,7 +1045,8 @@ checks {
   }
 }
 checks {
-  line: 4397
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 243
   declaration: "spacing pfetlvt,nfetlvt,pdiodelvt,ndiodelvt  \t\tallfetsnolvt 360 touching_illegal  \t\t\"Min. spacing between FET and LVTN < %d (lvtn.3a)\""
   message: "Min. spacing between FET and LVTN < %d (lvtn.3a)"
   held_by {
@@ -957,7 +1054,8 @@ checks {
   }
 }
 checks {
-  line: 4401
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 247
   declaration: "spacing pfetlvt,nfetlvt,pdiodelvt,ndiodelvt scpfethvt,pfethvt,pdiodehvt,varactorhvt  \t\t740 touching_illegal  \t\t\"Min. spacing between LVTN and HVTP < %d (lvtn.9)\""
   message: "Min. spacing between LVTN and HVTP < %d (lvtn.9)"
   held_by {
@@ -965,7 +1063,8 @@ checks {
   }
 }
 checks {
-  line: 4406
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 252
   declaration: "edge4way allfetsnolvt allactivenonfet 415  \t~(pfetlvt,nfetlvt,pdiodelvt,ndiodelvt)/a allfetsnolvt 415  \t\"Min. spacing between FET and LVTN in S/D direction < %d (lvtn.3b)\""
   message: "Min. spacing between FET and LVTN in S/D direction < %d (lvtn.3b)"
   held_by {
@@ -973,7 +1072,8 @@ checks {
   }
 }
 checks {
-  line: 4416
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 262
   declaration: "cifwidth hvntm_generate 700 \"Width of HVNTM < %d (hvntm.1)\""
   message: "Width of HVNTM < %d (hvntm.1)"
   held_by {
@@ -985,7 +1085,8 @@ checks {
   }
 }
 checks {
-  line: 4417
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 263
   declaration: "cifspacing hvntm_generate hvntm_generate 700 touching_ok  \t\"HVNTM spacing < %d (hvntm.2)\""
   message: "HVNTM spacing < %d (hvntm.2)"
   held_by {
@@ -997,7 +1098,8 @@ checks {
   }
 }
 checks {
-  line: 4427
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 273
   declaration: "cifwidth rpm_generate 1270 \"Width of RPM/URPM < %d (rpm.1)\""
   message: "Width of RPM/URPM < %d (rpm.1)"
   held_by {
@@ -1016,7 +1118,8 @@ checks {
   }
 }
 checks {
-  line: 4428
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 274
   declaration: "cifspacing rpm_generate rpm_generate 840 touching_ok  \t\"RPM spacing < %d (rpm.2)\""
   message: "RPM spacing < %d (rpm.2)"
   held_by {
@@ -1028,7 +1131,8 @@ checks {
   }
 }
 checks {
-  line: 4442
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 288
   declaration: "width ndc/li 170 \"N-diffusion contact width < %d (licon.1)\""
   message: "N-diffusion contact width < %d (licon.1)"
   held_by {
@@ -1040,7 +1144,8 @@ checks {
   }
 }
 checks {
-  line: 4443
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 289
   declaration: "width nsc/li 170 \"N-tap contact width     < %d (licon.1)\""
   message: "N-tap contact width     < %d (licon.1)"
   held_by {
@@ -1052,7 +1157,8 @@ checks {
   }
 }
 checks {
-  line: 4444
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 290
   declaration: "width pdc/li 170 \"P-diffusion contact width < %d (licon.1)\""
   message: "P-diffusion contact width < %d (licon.1)"
   held_by {
@@ -1064,7 +1170,8 @@ checks {
   }
 }
 checks {
-  line: 4445
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 291
   declaration: "width psc/li 170 \"P-tap contact width     < %d (licon.1)\""
   message: "P-tap contact width     < %d (licon.1)"
   held_by {
@@ -1076,7 +1183,8 @@ checks {
   }
 }
 checks {
-  line: 4446
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 292
   declaration: "width ndic/li 170 \"N-diode contact width < %d (licon.1)\""
   message: "N-diode contact width < %d (licon.1)"
   held_by {
@@ -1088,7 +1196,8 @@ checks {
   }
 }
 checks {
-  line: 4447
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 293
   declaration: "width pdic/li 170 \"P-diode contact width < %d (licon.1)\""
   message: "P-diode contact width < %d (licon.1)"
   held_by {
@@ -1100,7 +1209,8 @@ checks {
   }
 }
 checks {
-  line: 4448
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 294
   declaration: "width pc/li  170 \"poly contact width        < %d (licon.1)\""
   message: "poly contact width        < %d (licon.1)"
   held_by {
@@ -1112,7 +1222,8 @@ checks {
   }
 }
 checks {
-  line: 4450
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 296
   declaration: "width xpc/li  350 \"poly resistor contact width < %d (licon.1b + 2 * li.5)\""
   message: "poly resistor contact width < %d (licon.1b + 2 * li.5)"
   held_by {
@@ -1120,7 +1231,8 @@ checks {
   }
 }
 checks {
-  line: 4451
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 297
   declaration: "area  xpc/li  700000 350 \"poly resistor contact length < 2.0um (licon.1c)\""
   message: "poly resistor contact length < 2.0um (licon.1c)"
   held_by {
@@ -1128,7 +1240,8 @@ checks {
   }
 }
 checks {
-  line: 4452
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 298
   declaration: "area allli,*obsli 56100 170 \"Local interconnect minimum area < %a (li.6)\""
   message: "Local interconnect minimum area < %a (li.6)"
   held_by {
@@ -1140,7 +1253,8 @@ checks {
   }
 }
 checks {
-  line: 4454
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 300
   declaration: "width mvndc/li 170 \"N-diffusion contact width < %d (licon.1)\""
   message: "N-diffusion contact width < %d (licon.1)"
   held_by {
@@ -1152,7 +1266,8 @@ checks {
   }
 }
 checks {
-  line: 4455
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 301
   declaration: "width mvnsc/li 170 \"N-tap contact width     < %d (licon.1)\""
   message: "N-tap contact width     < %d (licon.1)"
   held_by {
@@ -1164,7 +1279,8 @@ checks {
   }
 }
 checks {
-  line: 4456
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 302
   declaration: "width mvpdc/li 170 \"P-diffusion contact width < %d (licon.1)\""
   message: "P-diffusion contact width < %d (licon.1)"
   held_by {
@@ -1176,7 +1292,8 @@ checks {
   }
 }
 checks {
-  line: 4457
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 303
   declaration: "width mvpsc/li 170 \"P-tap contact width     < %d (licon.1)\""
   message: "P-tap contact width     < %d (licon.1)"
   held_by {
@@ -1188,7 +1305,8 @@ checks {
   }
 }
 checks {
-  line: 4458
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 304
   declaration: "width mvndic/li 170 \"N-diode contact width < %d (licon.1)\""
   message: "N-diode contact width < %d (licon.1)"
   held_by {
@@ -1200,7 +1318,8 @@ checks {
   }
 }
 checks {
-  line: 4459
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 305
   declaration: "width mvpdic/li 170 \"P-diode contact width < %d (licon.1)\""
   message: "P-diode contact width < %d (licon.1)"
   held_by {
@@ -1212,7 +1331,8 @@ checks {
   }
 }
 checks {
-  line: 4461
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 307
   declaration: "spacing allpdiffcont allndiffcont 170 touching_illegal  \t\"Diffusion contact spacing < %d (licon.2)\""
   message: "Diffusion contact spacing < %d (licon.2)"
   held_by {
@@ -1234,7 +1354,8 @@ checks {
   }
 }
 checks {
-  line: 4463
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 309
   declaration: "spacing allndiffcont allndiffcont 170 touching_ok  \t\"Diffusion contact spacing < %d (licon.2)\""
   message: "Diffusion contact spacing < %d (licon.2)"
   held_by {
@@ -1256,7 +1377,8 @@ checks {
   }
 }
 checks {
-  line: 4465
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 311
   declaration: "spacing allpdiffcont allpdiffcont 170 touching_ok  \t\"Diffusion contact spacing < %d (licon.2)\""
   message: "Diffusion contact spacing < %d (licon.2)"
   held_by {
@@ -1278,7 +1400,8 @@ checks {
   }
 }
 checks {
-  line: 4467
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 313
   declaration: "spacing pc pc 170 touching_ok \"Poly1 contact spacing < %d (licon.2)\""
   message: "Poly1 contact spacing < %d (licon.2)"
   held_by {
@@ -1300,7 +1423,8 @@ checks {
   }
 }
 checks {
-  line: 4469
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 315
   declaration: "spacing pc alldiff 190 touching_illegal  \t\"poly contact spacing to diffusion < %d (licon.14)\""
   message: "poly contact spacing to diffusion < %d (licon.14)"
   held_by {
@@ -1312,7 +1436,8 @@ checks {
   }
 }
 checks {
-  line: 4471
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 317
   declaration: "spacing pc allpdifflv,allpdiffmv 235 touching_illegal  \t\"poly contact spacing to P-diffusion < %d (licon.9 + psdm.5a)\""
   message: "poly contact spacing to P-diffusion < %d (licon.9 + psdm.5a)"
   held_by {
@@ -1323,7 +1448,8 @@ checks {
   }
 }
 checks {
-  line: 4474
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 320
   declaration: "spacing ndc,pdc nfet,nfetlvt,pfet,pfethvt,pfetlvt,pfetmvt 55 touching_illegal  \t\"Diffusion contact to gate < %d (licon.11)\""
   message: "Diffusion contact to gate < %d (licon.11)"
   held_by {
@@ -1331,7 +1457,8 @@ checks {
   }
 }
 checks {
-  line: 4476
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 322
   declaration: "spacing ndc,pdc scnfet,scpfet,scnfetlvt,scpfethvt 50 touching_illegal  \t\"Diffusion contact to standard cell gate < %d (licon.11)\""
   message: "Diffusion contact to standard cell gate < %d (licon.11)"
   held_by {
@@ -1339,7 +1466,8 @@ checks {
   }
 }
 checks {
-  line: 4478
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 324
   declaration: "spacing ndc,pdc npd,npass,ppu 40 touching_illegal  \t\"Diffusion contact to SRAM gate < %d (licon.11)\""
   message: "Diffusion contact to SRAM gate < %d (licon.11)"
   held_by {
@@ -1347,7 +1475,8 @@ checks {
   }
 }
 checks {
-  line: 4480
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 326
   declaration: "spacing ndc,pdc nsonos 75 touching_illegal  \t\"Diffusion contact to SONOS gate < %d (licon.11)\""
   message: "Diffusion contact to SONOS gate < %d (licon.11)"
   held_by {
@@ -1355,7 +1484,8 @@ checks {
   }
 }
 checks {
-  line: 4482
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 328
   declaration: "spacing mvndc,mvpdc mvnfet,mvnfetesd,mvnnfet,nnfet,mvpfet,mvpfetesd 55 touching_illegal  \t\"Diffusion contact to gate < %d (licon.11)\""
   message: "Diffusion contact to gate < %d (licon.11)"
   held_by {
@@ -1363,7 +1493,8 @@ checks {
   }
 }
 checks {
-  line: 4484
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 330
   declaration: "spacing nsc varactor,varhvt 250 touching_illegal  \t\"Diffusion contact to varactor gate < %d (licon.10)\""
   message: "Diffusion contact to varactor gate < %d (licon.10)"
   held_by {
@@ -1371,7 +1502,8 @@ checks {
   }
 }
 checks {
-  line: 4486
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 332
   declaration: "spacing mvnsc mvvar 250 touching_illegal  \t\"Diffusion contact to varactor gate < %d (licon.10)\""
   message: "Diffusion contact to varactor gate < %d (licon.10)"
   held_by {
@@ -1379,7 +1511,8 @@ checks {
   }
 }
 checks {
-  line: 4489
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 335
   declaration: "surround ndc/a *ndiff,nfet,scnfet,scnfetlvt,npd,npass,nfetlvt,rnd 40 absence_illegal  \t\"N-diffusion overlap of N-diffusion contact < %d (licon.5a)\""
   message: "N-diffusion overlap of N-diffusion contact < %d (licon.5a)"
   held_by {
@@ -1387,7 +1520,8 @@ checks {
   }
 }
 checks {
-  line: 4491
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 337
   declaration: "surround pdc/a *pdiff,pfet,scpfet,scpfethvt,ppu,pfethvt,pfetmvt,pfetlvt,rpd  \t40 absence_illegal  \t\"P-diffusion overlap of P-diffusion contact < %d (licon.5a)\""
   message: "P-diffusion overlap of P-diffusion contact < %d (licon.5a)"
   held_by {
@@ -1395,7 +1529,8 @@ checks {
   }
 }
 checks {
-  line: 4494
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 340
   declaration: "surround ndic/a *ndi 40 absence_illegal  \t\"N-diode overlap of N-diode contact < %d (licon.5a)\""
   message: "N-diode overlap of N-diode contact < %d (licon.5a)"
   held_by {
@@ -1403,7 +1538,8 @@ checks {
   }
 }
 checks {
-  line: 4496
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 342
   declaration: "surround pdic/a *pdi 40 absence_illegal  \t\"P-diode overlap of N-diode contact < %d (licon.5a)\""
   message: "P-diode overlap of N-diode contact < %d (licon.5a)"
   held_by {
@@ -1411,7 +1547,8 @@ checks {
   }
 }
 checks {
-  line: 4499
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 345
   declaration: "spacing psc/a allnactivenontap 60 touching_illegal  \t\"Min. space between P-tap contact and butting N diffusion < %d (licon.5b)\""
   message: "Min. space between P-tap contact and butting N diffusion < %d (licon.5b)"
   held_by {
@@ -1419,7 +1556,8 @@ checks {
   }
 }
 checks {
-  line: 4501
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 347
   declaration: "spacing nsc/a allpactivenontap 60 touching_illegal  \t\"Min. space between N-tap contact and butting P diffusion < %d (licon.5b)\""
   message: "Min. space between N-tap contact and butting P diffusion < %d (licon.5b)"
   held_by {
@@ -1427,7 +1565,8 @@ checks {
   }
 }
 checks {
-  line: 4504
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 350
   declaration: "surround ndc/a *ndiff,nfet,scnfet,scnfetlvt,npd,npass,nfetlvt,rnd 60 directional  \t\"N-diffusion overlap of N-diffusion contact < %d in one direction (licon.5c)\""
   message: "N-diffusion overlap of N-diffusion contact < %d in one direction (licon.5c)"
   held_by {
@@ -1435,7 +1574,8 @@ checks {
   }
 }
 checks {
-  line: 4506
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 352
   declaration: "surround pdc/a *pdiff,pfet,scpfet,scpfethvt,ppu,pfethvt,pfetmvt,pfetlvt,rpd  \t 60 directional  \t\"P-diffusion overlap of P-diffusion contact < %d in one direction (licon.5c)\""
   message: "P-diffusion overlap of P-diffusion contact < %d in one direction (licon.5c)"
   held_by {
@@ -1443,7 +1583,8 @@ checks {
   }
 }
 checks {
-  line: 4509
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 355
   declaration: "surround ndic/a *ndi 60 directional  \t\"N-diode overlap of N-diode contact < %d in one direction (licon.5c)\""
   message: "N-diode overlap of N-diode contact < %d in one direction (licon.5c)"
   held_by {
@@ -1451,7 +1592,8 @@ checks {
   }
 }
 checks {
-  line: 4511
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 357
   declaration: "surround pdic/a *pdi 60 directional  \t\"P-diode overlap of N-diode contact < %d in one direction (licon.5c)\""
   message: "P-diode overlap of N-diode contact < %d in one direction (licon.5c)"
   held_by {
@@ -1459,7 +1601,8 @@ checks {
   }
 }
 checks {
-  line: 4514
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 360
   declaration: "surround nsc/a *nsd,pdiff,corenvar 120 directional  \t\"N-tap overlap of N-tap contact < %d in one direction (licon.7)\""
   message: "N-tap overlap of N-tap contact < %d in one direction (licon.7)"
   held_by {
@@ -1467,7 +1610,8 @@ checks {
   }
 }
 checks {
-  line: 4516
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 362
   declaration: "surround psc/a *psd,ndiff,corepvar 120 directional  \t\"P-tap overlap of P-tap contact < %d in one direction (licon.7)\""
   message: "P-tap overlap of P-tap contact < %d in one direction (licon.7)"
   held_by {
@@ -1475,7 +1619,8 @@ checks {
   }
 }
 checks {
-  line: 4519
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 365
   declaration: "surround mvndc/a *mvndiff,mvnfet,mvnfetesd,mvrnd 40 absence_illegal  \t\"N-diffusion overlap of N-diffusion contact < %d (licon.5a)\""
   message: "N-diffusion overlap of N-diffusion contact < %d (licon.5a)"
   held_by {
@@ -1483,7 +1628,8 @@ checks {
   }
 }
 checks {
-  line: 4521
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 367
   declaration: "surround mvpdc/a *mvpdiff,mvpfet,mvpfetesd,mvrpd 40 absence_illegal  \t\"P-diffusion overlap of P-diffusion contact < %d (licon.5a)\""
   message: "P-diffusion overlap of P-diffusion contact < %d (licon.5a)"
   held_by {
@@ -1491,7 +1637,8 @@ checks {
   }
 }
 checks {
-  line: 4523
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 369
   declaration: "surround mvndic/a *mvndi 40 absence_illegal  \t\"N-diode overlap of N-diode contact < %d (licon.5a)\""
   message: "N-diode overlap of N-diode contact < %d (licon.5a)"
   held_by {
@@ -1499,7 +1646,8 @@ checks {
   }
 }
 checks {
-  line: 4525
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 371
   declaration: "surround mvpdic/a *mvpdi 40 absence_illegal  \t\"P-diode overlap of N-diode contact < %d (licon.5a)\""
   message: "P-diode overlap of N-diode contact < %d (licon.5a)"
   held_by {
@@ -1507,7 +1655,8 @@ checks {
   }
 }
 checks {
-  line: 4528
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 374
   declaration: "spacing mvpsc/a allndiffmvnontap 60 touching_illegal  \t\"Min. space between P-tap contact and butting N diffusion < %d (licon.5b)\""
   message: "Min. space between P-tap contact and butting N diffusion < %d (licon.5b)"
   held_by {
@@ -1515,7 +1664,8 @@ checks {
   }
 }
 checks {
-  line: 4530
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 376
   declaration: "spacing mvnsc/a allpdiffmvnontap 60 touching_illegal  \t\"Min. space between N-tap contact and butting P diffusion < %d (licon.5b)\""
   message: "Min. space between N-tap contact and butting P diffusion < %d (licon.5b)"
   held_by {
@@ -1523,7 +1673,8 @@ checks {
   }
 }
 checks {
-  line: 4533
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 379
   declaration: "surround mvndc/a *mvndiff,mvnfet,mvnfetesd,mvrnd 60 directional  \t\"N-diffusion overlap of N-diffusion contact < %d in one direction (licon.5c)\""
   message: "N-diffusion overlap of N-diffusion contact < %d in one direction (licon.5c)"
   held_by {
@@ -1531,7 +1682,8 @@ checks {
   }
 }
 checks {
-  line: 4535
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 381
   declaration: "surround mvpdc/a *mvpdiff,mvpfet,mvpfetesd,mvrpd 60 directional  \t\"P-diffusion overlap of P-diffusion contact < %d in one direction (licon.5c)\""
   message: "P-diffusion overlap of P-diffusion contact < %d in one direction (licon.5c)"
   held_by {
@@ -1539,7 +1691,8 @@ checks {
   }
 }
 checks {
-  line: 4537
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 383
   declaration: "surround mvndic/a *mvndi 60 directional  \t\"N-diode overlap of N-diode contact < %d in one direction (licon.5c)\""
   message: "N-diode overlap of N-diode contact < %d in one direction (licon.5c)"
   held_by {
@@ -1547,7 +1700,8 @@ checks {
   }
 }
 checks {
-  line: 4539
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 385
   declaration: "surround mvpdic/a *mvpdi 60 directional  \t\"P-diode overlap of N-diode contact < %d in one direction (licon.5c)\""
   message: "P-diode overlap of N-diode contact < %d in one direction (licon.5c)"
   held_by {
@@ -1555,7 +1709,8 @@ checks {
   }
 }
 checks {
-  line: 4542
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 388
   declaration: "surround mvnsc/a *mvnsd 120 directional  \t\"N-tap overlap of N-tap contact < %d in one direction (licon.7)\""
   message: "N-tap overlap of N-tap contact < %d in one direction (licon.7)"
   held_by {
@@ -1563,7 +1718,8 @@ checks {
   }
 }
 checks {
-  line: 4544
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 390
   declaration: "surround mvpsc/a *mvpsd 120 directional  \t\"P-tap overlap of P-tap contact < %d in one direction (licon.7)\""
   message: "P-tap overlap of P-tap contact < %d in one direction (licon.7)"
   held_by {
@@ -1571,7 +1727,8 @@ checks {
   }
 }
 checks {
-  line: 4547
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 393
   declaration: "surround pc/a *poly,mrp1,xhrpoly,uhrpoly 50 absence_illegal  \t\"poly overlap of poly contact < %d (licon.8)\""
   message: "poly overlap of poly contact < %d (licon.8)"
   held_by {
@@ -1579,7 +1736,8 @@ checks {
   }
 }
 checks {
-  line: 4549
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 395
   declaration: "surround pc/a *poly,mrp1,xhrpoly,uhrpoly 80 directional  \t\"poly overlap of poly contact < %d in one direction (licon.8a)\""
   message: "poly overlap of poly contact < %d in one direction (licon.8a)"
   held_by {
@@ -1587,7 +1745,8 @@ checks {
   }
 }
 checks {
-  line: 4560
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 406
   declaration: "width *li 170 \"Local interconnect width < %d (li.1)\""
   message: "Local interconnect width < %d (li.1)"
   held_by {
@@ -1599,7 +1758,8 @@ checks {
   }
 }
 checks {
-  line: 4561
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 407
   declaration: "width rli 290 \"Local interconnect width < %d (li.7)\""
   message: "Local interconnect width < %d (li.7)"
   held_by {
@@ -1611,7 +1771,8 @@ checks {
   }
 }
 checks {
-  line: 4563
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 409
   declaration: "spacing *locali,rli *locali,rli,*obsli 170 touching_ok   \t\"Local interconnect spacing < %d (li.3)\""
   message: "Local interconnect spacing < %d (li.3)"
   held_by {
@@ -1623,7 +1784,8 @@ checks {
   }
 }
 checks {
-  line: 4569
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 415
   declaration: "width coreli,pc,ndc,nsc,pdc,psc,allli,*obsli 140  \t\"Core local interconnect width < %d (li.c1)\""
   message: "Core local interconnect width < %d (li.c1)"
   held_by {
@@ -1635,7 +1797,8 @@ checks {
   }
 }
 checks {
-  line: 4572
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 418
   declaration: "spacing coreli,pc,ndc,nsc,pdc,psc,mcon allli,*obsli 140 touching_ok  \t\"Core local interconnect spacing < %d (li.c2)\""
   message: "Core local interconnect spacing < %d (li.c2)"
   held_by {
@@ -1647,7 +1810,8 @@ checks {
   }
 }
 checks {
-  line: 4575
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 421
   declaration: "surround pc/li *li,coreli 80 directional  \t\"Local interconnect overlap of poly contact < %d in one direction (li.5)\""
   message: "Local interconnect overlap of poly contact < %d in one direction (li.5)"
   held_by {
@@ -1659,7 +1823,8 @@ checks {
   }
 }
 checks {
-  line: 4578
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 424
   declaration: "surround ndc/li,nsc/li,pdc/li,psc/li,ndic/li,pdic/li,mvndc/li,mvnsc/li,mvpdc/li,mvpsc/li,mvndic/li,mvpdic/li  \t*li,rli,coreli 80 directional  \t\"Local interconnect overlap of diffusion contact < %d in one direction (li.5)\""
   message: "Local interconnect overlap of diffusion contact < %d in one direction (li.5)"
   held_by {
@@ -1671,7 +1836,8 @@ checks {
   }
 }
 checks {
-  line: 4582
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 428
   declaration: "area allli,*obsli,coreli 56100 170 \"Local interconnect minimum area < %a (li.6)\""
   message: "Local interconnect minimum area < %a (li.6)"
   held_by {
@@ -1683,19 +1849,22 @@ checks {
   }
 }
 checks {
-  line: 4584
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 430
   declaration: "angles *locali,rli 90 \"Only 90 degree angles permitted on local interconnect (x.2)\""
   message: "Only 90 degree angles permitted on local interconnect (x.2)"
   held_by { own { name: "x.2" file: "sky130A/sections/magic_x.drc" line: 17 } }
 }
 checks {
-  line: 4585
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 431
   declaration: "angles coreli 45  \t\"Only 45 degree angles permitted on local interconnect in SRAM cell (x.2)\""
   message: "Only 45 degree angles permitted on local interconnect in SRAM cell (x.2)"
   held_by { own { name: "x.2" file: "sky130A/sections/magic_x.drc" line: 17 } }
 }
 checks {
-  line: 4592
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 438
   declaration: "width mcon/m1 170 \"mcon.width < %d (mcon.1)\""
   message: "mcon.width < %d (mcon.1)"
   held_by {
@@ -1707,7 +1876,8 @@ checks {
   }
 }
 checks {
-  line: 4593
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 439
   declaration: "spacing mcon/m1 mcon/m1,obsmcon/m1 190 touching_ok \"mcon.spacing < %d (mcon.2)\""
   message: "mcon.spacing < %d (mcon.2)"
   held_by {
@@ -1719,7 +1889,8 @@ checks {
   }
 }
 checks {
-  line: 4601
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 447
   declaration: "width *m1,rm1 140 \"Metal1 width < %d (met1.1)\""
   message: "Metal1 width < %d (met1.1)"
   held_by {
@@ -1731,7 +1902,8 @@ checks {
   }
 }
 checks {
-  line: 4602
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 448
   declaration: "spacing allm1,m1fill allm1,*obsm1,m1fill 140 touching_ok \"Metal1 spacing < %d (met1.2)\""
   message: "Metal1 spacing < %d (met1.2)"
   held_by {
@@ -1743,7 +1915,8 @@ checks {
   }
 }
 checks {
-  line: 4603
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 449
   declaration: "area allm1,*obsm1 83000 140 \"Metal1 minimum area < %a (met1.6)\""
   message: "Metal1 minimum area < %a (met1.6)"
   held_by {
@@ -1755,7 +1928,8 @@ checks {
   }
 }
 checks {
-  line: 4605
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 451
   declaration: "surround mcon/m1 *met1 30 absence_illegal  \t\"Metal1 overlap of local interconnect contact < %d (met1.4)\""
   message: "Metal1 overlap of local interconnect contact < %d (met1.4)"
   held_by {
@@ -1767,7 +1941,8 @@ checks {
   }
 }
 checks {
-  line: 4607
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 453
   declaration: "surround mcon/m1 *met1 60 directional  \t\"Metal1 overlap of local interconnect contact < %d in one direction (met1.5)\""
   message: "Metal1 overlap of local interconnect contact < %d in one direction (met1.5)"
   held_by {
@@ -1779,7 +1954,8 @@ checks {
   }
 }
 checks {
-  line: 4610
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 456
   declaration: "angles allm1,m1fill 45 \"Only 45 and 90 degree angles permitted on metal1 (x.3a)\""
   message: "Only 45 and 90 degree angles permitted on metal1 (x.3a)"
   held_by {
@@ -1787,7 +1963,8 @@ checks {
   }
 }
 checks {
-  line: 4613
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 459
   declaration: "widespacing allm1 3005 allm1,*obsm1,m1fill 280 touching_ok  \t\"Metal1 > 3um spacing to unrelated m1 < %d (met1.3b)\""
   message: "Metal1 > 3um spacing to unrelated m1 < %d (met1.3b)"
   held_by {
@@ -1795,7 +1972,8 @@ checks {
   }
 }
 checks {
-  line: 4615
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 461
   declaration: "widespacing *obsm1 3005 allm1 280 touching_ok  \t\"Metal1 > 3um spacing to unrelated m1 < %d (met1.3b)\""
   message: "Metal1 > 3um spacing to unrelated m1 < %d (met1.3b)"
   held_by {
@@ -1803,7 +1981,8 @@ checks {
   }
 }
 checks {
-  line: 4619
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 465
   declaration: "cifmaxwidth m1_hole_empty 0 bend_illegal  \t\"Min area of metal1 holes > 0.14um^2 (met1.7)\""
   message: "Min area of metal1 holes > 0.14um^2 (met1.7)"
   held_by {
@@ -1815,7 +1994,8 @@ checks {
   }
 }
 checks {
-  line: 4622
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 468
   declaration: "cifspacing m1_large_halo m1_large_halo 280 touching_ok  \t\"Spacing of metal1 features attached to and within 0.28um of large metal1 < %d (met1.3a)\""
   message: "Spacing of metal1 features attached to and within 0.28um of large metal1 < %d (met1.3a)"
   held_by {
@@ -1823,7 +2003,8 @@ checks {
   }
 }
 checks {
-  line: 4630
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 476
   declaration: "width v1/m1 260 \"Via1 width < %d (via.1a + 2 * via.4a)\""
   message: "Via1 width < %d (via.1a + 2 * via.4a)"
   held_by {
@@ -1835,7 +2016,8 @@ checks {
   }
 }
 checks {
-  line: 4631
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 477
   declaration: "spacing v1 v1 60 touching_ok \"Via1 spacing < %d (via.2 - 2 * via.4a)\""
   message: "Via1 spacing < %d (via.2 - 2 * via.4a)"
   held_by {
@@ -1847,7 +2029,8 @@ checks {
   }
 }
 checks {
-  line: 4632
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 478
   declaration: "surround v1/m1 *m1,rm1 30 directional  \t\"Metal1 overlap of Via1 < %d in one direction (via.5a - via.4a)\""
   message: "Metal1 overlap of Via1 < %d in one direction (via.5a - via.4a)"
   held_by {
@@ -1859,7 +2042,8 @@ checks {
   }
 }
 checks {
-  line: 4634
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 480
   declaration: "surround v1/m2 *m2,rm2 30 directional  \t\"Metal2 overlap of Via1 < %d in one direction (met2.5 - met2.4)\""
   message: "Metal2 overlap of Via1 < %d in one direction (met2.5 - met2.4)"
   held_by {
@@ -1871,7 +2055,8 @@ checks {
   }
 }
 checks {
-  line: 4644
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 490
   declaration: "width allm2,m2fill 140 \"Metal2 width < %d (met2.1)\""
   message: "Metal2 width < %d (met2.1)"
   held_by {
@@ -1883,7 +2068,8 @@ checks {
   }
 }
 checks {
-  line: 4645
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 491
   declaration: "spacing allm2  allm2,obsm2,m2fill 140 touching_ok       \"Metal2 spacing < %d (met2.2)\""
   message: "Metal2 spacing < %d (met2.2)"
   held_by {
@@ -1895,7 +2081,8 @@ checks {
   }
 }
 checks {
-  line: 4646
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 492
   declaration: "area allm2,obsm2 67600 140 \"Metal2 minimum area < %a (met2.6)\""
   message: "Metal2 minimum area < %a (met2.6)"
   held_by {
@@ -1907,7 +2094,8 @@ checks {
   }
 }
 checks {
-  line: 4648
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 494
   declaration: "angles allm2 45 \"Only 45 and 90 degree angles permitted on metal2 (x.3a)\""
   message: "Only 45 and 90 degree angles permitted on metal2 (x.3a)"
   held_by {
@@ -1915,7 +2103,8 @@ checks {
   }
 }
 checks {
-  line: 4651
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 497
   declaration: "widespacing allm2 3005 allm2,obsm2,m2fill  280 touching_ok  \t\"Metal2 > 3um spacing to unrelated m2 < %d (met2.3b)\""
   message: "Metal2 > 3um spacing to unrelated m2 < %d (met2.3b)"
   held_by {
@@ -1923,7 +2112,8 @@ checks {
   }
 }
 checks {
-  line: 4653
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 499
   declaration: "widespacing obsm2 3005 allm2  280 touching_ok  \t\"Metal2 > 3um spacing to unrelated m2 < %d (met2.3b)\""
   message: "Metal2 > 3um spacing to unrelated m2 < %d (met2.3b)"
   held_by {
@@ -1931,7 +2121,8 @@ checks {
   }
 }
 checks {
-  line: 4657
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 503
   declaration: "cifmaxwidth m2_hole_empty 0 bend_illegal  \t\"Min area of metal2 holes > 0.14um^2 (met2.7)\""
   message: "Min area of metal2 holes > 0.14um^2 (met2.7)"
   held_by {
@@ -1943,7 +2134,8 @@ checks {
   }
 }
 checks {
-  line: 4660
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 506
   declaration: "cifspacing m2_large_halo m2_large_halo 280 touching_ok  \t\"Spacing of metal2 features attached to and within 0.28um of large metal2 < %d (met2.3a)\""
   message: "Spacing of metal2 features attached to and within 0.28um of large metal2 < %d (met2.3a)"
   held_by {
@@ -1951,7 +2143,8 @@ checks {
   }
 }
 checks {
-  line: 4668
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 514
   declaration: "width v2/m2 280 \"via2 width < %d (via2.1a + 2 * via2.4)\""
   message: "via2 width < %d (via2.1a + 2 * via2.4)"
   held_by {
@@ -1963,7 +2156,8 @@ checks {
   }
 }
 checks {
-  line: 4670
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 516
   declaration: "spacing v2 v2 120 touching_ok \"via2 spacing < %d (via2.2 - 2 * via2.4)\""
   message: "via2 spacing < %d (via2.2 - 2 * via2.4)"
   held_by {
@@ -1975,7 +2169,8 @@ checks {
   }
 }
 checks {
-  line: 4672
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 518
   declaration: "surround v2/m2 *m2,rm2 45 directional  \t\"Metal2 overlap of via2 < %d in one direction (via2.4a - via2.4)\""
   message: "Metal2 overlap of via2 < %d in one direction (via2.4a - via2.4)"
   held_by {
@@ -1987,7 +2182,8 @@ checks {
   }
 }
 checks {
-  line: 4674
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 520
   declaration: "surround v2/m3 *m3,rm3 25 absence_illegal \"Metal3 overlap of via2 < %d (met3.4)\""
   message: "Metal3 overlap of via2 < %d (met3.4)"
   held_by {
@@ -1999,7 +2195,8 @@ checks {
   }
 }
 checks {
-  line: 4682
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 528
   declaration: "width allm3,m3fill 300 \"Metal3 width < %d (met3.1)\""
   message: "Metal3 width < %d (met3.1)"
   held_by {
@@ -2011,7 +2208,8 @@ checks {
   }
 }
 checks {
-  line: 4683
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 529
   declaration: "spacing allm3 allm3,obsm3,m3fill  300 touching_ok \"Metal3 spacing < %d (met3.2)\""
   message: "Metal3 spacing < %d (met3.2)"
   held_by {
@@ -2023,7 +2221,8 @@ checks {
   }
 }
 checks {
-  line: 4684
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 530
   declaration: "area allm3,obsm3 240000 300 \"Metal3 minimum area < %a (met3.6)\""
   message: "Metal3 minimum area < %a (met3.6)"
   held_by {
@@ -2035,7 +2234,8 @@ checks {
   }
 }
 checks {
-  line: 4686
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 532
   declaration: "angles allm3 45 \"Only 45 and 90 degree angles permitted on metal3 (x.3a)\""
   message: "Only 45 and 90 degree angles permitted on metal3 (x.3a)"
   held_by {
@@ -2043,7 +2243,8 @@ checks {
   }
 }
 checks {
-  line: 4689
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 535
   declaration: "widespacing allm3,m3fill 3005 allm3,obsm3  400 touching_ok  \t\"Metal3 > 3um spacing to unrelated m3 < %d (met3.3d)\""
   message: "Metal3 > 3um spacing to unrelated m3 < %d (met3.3d)"
   held_by {
@@ -2051,7 +2252,8 @@ checks {
   }
 }
 checks {
-  line: 4691
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 537
   declaration: "widespacing obsm3 3005 allm3  400 touching_ok  \t\"Metal3 > 3um spacing to unrelated m3 < %d (met3.3d)\""
   message: "Metal3 > 3um spacing to unrelated m3 < %d (met3.3d)"
   held_by {
@@ -2059,7 +2261,8 @@ checks {
   }
 }
 checks {
-  line: 4694
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 540
   declaration: "cifspacing m3_large_halo m3_large_halo 400 touching_ok  \t\"Spacing of metal3 features attached to and within 0.40um of large metal3 < %d (met3.3c)\""
   message: "Spacing of metal3 features attached to and within 0.40um of large metal3 < %d (met3.3c)"
   held_by {
@@ -2067,7 +2270,8 @@ checks {
   }
 }
 checks {
-  line: 4703
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 549
   declaration: "width v3/m3 320 \"via3 width < %d (via3.1 + 2 * via3.4)\""
   message: "via3 width < %d (via3.1 + 2 * via3.4)"
   held_by {
@@ -2079,7 +2283,8 @@ checks {
   }
 }
 checks {
-  line: 4704
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 550
   declaration: "spacing v3 v3 80 touching_ok \"via3 spacing < %d (via3.2 - 2 * via3.4)\""
   message: "via3 spacing < %d (via3.2 - 2 * via3.4)"
   held_by {
@@ -2091,7 +2296,8 @@ checks {
   }
 }
 checks {
-  line: 4705
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 551
   declaration: "surround v3/m3 *m3,rm3 30 directional  \t\"Metal3 overlap of via3 in one direction < %d (via3.5 - via3.4)\""
   message: "Metal3 overlap of via3 in one direction < %d (via3.5 - via3.4)"
   held_by {
@@ -2103,7 +2309,8 @@ checks {
   }
 }
 checks {
-  line: 4707
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 553
   declaration: "surround v3/m4 *m4,rm4 5 absence_illegal  \t\"Metal4 overlap of via3 < %d (met4.3 - via3.4)\""
   message: "Metal4 overlap of via3 < %d (met4.3 - via3.4)"
   held_by {
@@ -2115,7 +2322,8 @@ checks {
   }
 }
 checks {
-  line: 4718
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 564
   declaration: "width allm4,m4fill 300 \"Metal4 width < %d (met4.1)\""
   message: "Metal4 width < %d (met4.1)"
   held_by {
@@ -2127,7 +2335,8 @@ checks {
   }
 }
 checks {
-  line: 4719
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 565
   declaration: "spacing allm4  allm4,obsm4,m4fill 300 touching_ok      \"Metal4 spacing < %d (met4.2)\""
   message: "Metal4 spacing < %d (met4.2)"
   held_by {
@@ -2139,7 +2348,8 @@ checks {
   }
 }
 checks {
-  line: 4720
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 566
   declaration: "area allm4,obsm4 240000 300 \"Metal4 minimum area < %a (met4.4a)\""
   message: "Metal4 minimum area < %a (met4.4a)"
   held_by {
@@ -2151,7 +2361,8 @@ checks {
   }
 }
 checks {
-  line: 4722
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 568
   declaration: "angles allm4 45 \"Only 45 and 90 degree angles permitted on metal4 (x.3a)\""
   message: "Only 45 and 90 degree angles permitted on metal4 (x.3a)"
   held_by {
@@ -2159,7 +2370,8 @@ checks {
   }
 }
 checks {
-  line: 4725
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 571
   declaration: "widespacing allm4,m4fill 3005 allm4,obsm4  400 touching_ok  \t\"Metal4 > 3um spacing to unrelated m4 < %d (met4.5b)\""
   message: "Metal4 > 3um spacing to unrelated m4 < %d (met4.5b)"
   held_by {
@@ -2167,7 +2379,8 @@ checks {
   }
 }
 checks {
-  line: 4727
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 573
   declaration: "widespacing obsm4 3005 allm4  400 touching_ok  \t\"Metal4 > 3um spacing to unrelated m4 < %d (met4.5b)\""
   message: "Metal4 > 3um spacing to unrelated m4 < %d (met4.5b)"
   held_by {
@@ -2175,7 +2388,8 @@ checks {
   }
 }
 checks {
-  line: 4730
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 576
   declaration: "cifspacing m4_large_halo m4_large_halo 400 touching_ok  \t\"Spacing of metal4 features attached to and within 0.40um of large metal4 < %d (met4.5a)\""
   message: "Spacing of metal4 features attached to and within 0.40um of large metal4 < %d (met4.5a)"
   held_by {
@@ -2183,7 +2397,8 @@ checks {
   }
 }
 checks {
-  line: 4738
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 584
   declaration: "width v4/m4 1180 \"via4 width < %d (via4.1 + 2 * via4.4)\""
   message: "via4 width < %d (via4.1 + 2 * via4.4)"
   held_by {
@@ -2195,7 +2410,8 @@ checks {
   }
 }
 checks {
-  line: 4739
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 585
   declaration: "spacing v4 v4 420 touching_ok \"via4 spacing < %d (via4.2 - 2 * via4.4)\""
   message: "via4 spacing < %d (via4.2 - 2 * via4.4)"
   held_by {
@@ -2207,7 +2423,8 @@ checks {
   }
 }
 checks {
-  line: 4740
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 586
   declaration: "surround v4/m5 *m5,rm5 120 absence_illegal  \t\"Metal5 overlap of via4 < %d (met5.3 - via4.4)\""
   message: "Metal5 overlap of via4 < %d (met5.3 - via4.4)"
   held_by {
@@ -2219,7 +2436,8 @@ checks {
   }
 }
 checks {
-  line: 4749
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 595
   declaration: "width allm5,m5fill 1600 \"Metal5 width < %d (met5.1)\""
   message: "Metal5 width < %d (met5.1)"
   held_by {
@@ -2231,7 +2449,8 @@ checks {
   }
 }
 checks {
-  line: 4750
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 596
   declaration: "spacing allm5  allm5,obsm5,m5fill 1600 touching_ok \"Metal5 spacing < %d (met5.2)\""
   message: "Metal5 spacing < %d (met5.2)"
   held_by {
@@ -2243,7 +2462,8 @@ checks {
   }
 }
 checks {
-  line: 4751
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 597
   declaration: "area allm5,obsm5 4000000 1600 \"Metal5 minimum area < %a (met5.4)\""
   message: "Metal5 minimum area < %a (met5.4)"
   held_by {
@@ -2255,7 +2475,8 @@ checks {
   }
 }
 checks {
-  line: 4753
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 599
   declaration: "angles allm5 45 \"Only 45 and 90 degree angles permitted on metal5 (x.3a)\""
   message: "Only 45 and 90 degree angles permitted on metal5 (x.3a)"
   held_by {
@@ -2263,7 +2484,8 @@ checks {
   }
 }
 checks {
-  line: 4759
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 605
   declaration: "width metrdl 10000 \"RDL width < %d (rdl.1)\""
   message: "RDL width < %d (rdl.1)"
   held_by {
@@ -2275,7 +2497,8 @@ checks {
   }
 }
 checks {
-  line: 4760
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 606
   declaration: "spacing metrdl metrdl 10000 touching_ok \"RDL spacing < %d (rdl.2)\""
   message: "RDL spacing < %d (rdl.2)"
   held_by {
@@ -2287,7 +2510,8 @@ checks {
   }
 }
 checks {
-  line: 4761
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 607
   declaration: "surround glass metrdl 10750 absence_ok \"RDL must surround glass cut by %d (rdl.3)\""
   message: "RDL must surround glass cut by %d (rdl.3)"
   held_by {
@@ -2299,7 +2523,8 @@ checks {
   }
 }
 checks {
-  line: 4762
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 608
   declaration: "spacing glass metrdl 19660 surround_ok \"RDL spacing to unrelated pad < %d (rdl.6)\""
   message: "RDL spacing to unrelated pad < %d (rdl.6)"
   held_by {
@@ -2311,7 +2536,8 @@ checks {
   }
 }
 checks {
-  line: 4771
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 617
   declaration: "edge4way *poly allfetsstd 420 allfets 0 0  \t\"Transistor width < %d (diff/tap.2)\""
   message: "Transistor width < %d (diff/tap.2)"
   held_by {
@@ -2319,7 +2545,8 @@ checks {
   }
 }
 checks {
-  line: 4773
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 619
   declaration: "edge4way *poly allfetsspecial 360 allfets 0 0  \t\"Transistor in standard cell width < %d (diff/tap.2)\""
   message: "Transistor in standard cell width < %d (diff/tap.2)"
   held_by {
@@ -2327,7 +2554,8 @@ checks {
   }
 }
 checks {
-  line: 4775
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 621
   declaration: "edge4way *poly npass,npd,nsonos 210 allfets 0 0  \t\"N-Transistor in SRAM core width < %d (diff/tap.2)\""
   message: "N-Transistor in SRAM core width < %d (diff/tap.2)"
   held_by {
@@ -2335,7 +2563,8 @@ checks {
   }
 }
 checks {
-  line: 4777
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 623
   declaration: "edge4way *poly ppu 140 allfets 0 0  \t\"P-Transistor in SRAM core width < %d (diff/tap.2)\""
   message: "P-Transistor in SRAM core width < %d (diff/tap.2)"
   held_by {
@@ -2343,7 +2572,8 @@ checks {
   }
 }
 checks {
-  line: 4781
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 627
   declaration: "width pfetlvt 350 \"LVT PMOS gate length < %d (poly.1b)\""
   message: "LVT PMOS gate length < %d (poly.1b)"
   held_by {
@@ -2351,7 +2581,8 @@ checks {
   }
 }
 checks {
-  line: 4783
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 629
   declaration: "spacing allpolynonfet,polyfill *nsd 55 corner_ok var,varhvt,corenvar  \t\"poly spacing to diffusion tap < %d (poly.5)\""
   message: "poly spacing to diffusion tap < %d (poly.5)"
   held_by {
@@ -2362,7 +2593,8 @@ checks {
   }
 }
 checks {
-  line: 4785
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 631
   declaration: "spacing allpolynonfet,polyfill *psd 55 corner_ok corepvar  \t\"poly spacing to diffusion tap < %d (poly.5)\""
   message: "poly spacing to diffusion tap < %d (poly.5)"
   held_by {
@@ -2373,7 +2605,8 @@ checks {
   }
 }
 checks {
-  line: 4787
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 633
   declaration: "spacing allpolynonfet,polyfill *mvnsd 55 corner_ok mvvar  \t\"poly spacing to diffusion tap < %d (poly.5)\""
   message: "poly spacing to diffusion tap < %d (poly.5)"
   held_by {
@@ -2384,7 +2617,8 @@ checks {
   }
 }
 checks {
-  line: 4789
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 635
   declaration: "spacing allpolynonfet,polyfill *mvpsd 55 touching_illegal  \t\"poly spacing to diffusion tap < %d (poly.5)\""
   message: "poly spacing to diffusion tap < %d (poly.5)"
   held_by {
@@ -2395,7 +2629,8 @@ checks {
   }
 }
 checks {
-  line: 4792
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 638
   declaration: "edge4way *psd *ndiff 300 ~(nfet,npass,npd,scnfet,scnfetlvt,nfetlvt,nsonos)/a *psd 300  \t\"Butting P-tap spacing to NMOS gate < %d (poly.6)\""
   message: "Butting P-tap spacing to NMOS gate < %d (poly.6)"
   held_by {
@@ -2403,7 +2638,8 @@ checks {
   }
 }
 checks {
-  line: 4794
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 640
   declaration: "edge4way *nsd *pdiff 300 ~(pfet,ppu,scpfet,scpfethvt,pfetlvt,pfetmvt)/a *nsd 300  \t\"Butting N-tap spacing to PMOS gate < %d (poly.6)\""
   message: "Butting N-tap spacing to PMOS gate < %d (poly.6)"
   held_by {
@@ -2411,7 +2647,8 @@ checks {
   }
 }
 checks {
-  line: 4796
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 642
   declaration: "edge4way *mvpsd *mvndiff 300 ~(mvnfet,mvnfetesd,mvnnfet,nnfet)/a *mvpsd 300  \t\"Butting MV P-tap spacing to MV NMOS gate < %d (poly.6)\""
   message: "Butting MV P-tap spacing to MV NMOS gate < %d (poly.6)"
   held_by {
@@ -2419,7 +2656,8 @@ checks {
   }
 }
 checks {
-  line: 4798
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 644
   declaration: "edge4way *mvnsd *mvpdiff 300 ~(mvpfet,mvpfetesd)/a *mvnsd 300  \t\"Butting MV N-tap spacing to MV PMOS gate < %d (poly.6)\""
   message: "Butting MV N-tap spacing to MV PMOS gate < %d (poly.6)"
   held_by {
@@ -2427,7 +2665,8 @@ checks {
   }
 }
 checks {
-  line: 4802
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 648
   declaration: "spacing pfet,scpfet,scpfethvt,ppu,pfetlvt,pfetmvt,pfethvt,*pdiff *mvpdiff 360 touching_illegal  \t\"LV P-diffusion to MV P-diffusion < %d (diff/tap.23 + diff/tap.22)\""
   message: "LV P-diffusion to MV P-diffusion < %d (diff/tap.23 + diff/tap.22)"
   held_by {
@@ -2446,7 +2685,8 @@ checks {
   }
 }
 checks {
-  line: 4805
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 651
   declaration: "spacing nfet,scnfet,scnfetlvt,npd,npass,nfetlvt,varactor,varhvt,*ndiff *mvndiff 360 touching_illegal  \t\"LV N-diffusion to MV N-diffusion < %d (diff/tap.23 + diff/tap.22)\""
   message: "LV N-diffusion to MV N-diffusion < %d (diff/tap.23 + diff/tap.22)"
   held_by {
@@ -2465,7 +2705,8 @@ checks {
   }
 }
 checks {
-  line: 4809
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 655
   declaration: "spacing mvpfet,mvpfetesd,*mvpdiff *pdiff 360 touching_illegal  \t\"MV P-diffusion to LV P-diffusion < %d (diff/tap.23 + diff/tap.22)\""
   message: "MV P-diffusion to LV P-diffusion < %d (diff/tap.23 + diff/tap.22)"
   held_by {
@@ -2484,7 +2725,8 @@ checks {
   }
 }
 checks {
-  line: 4812
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 658
   declaration: "spacing mvnfet,mvnfetesd,mvvaractor,*mvndiff *ndiff 360 touching_illegal  \t\"MV N-diffusion to LV N-diffusion < %d (diff/tap.23 + diff/tap.22)\""
   message: "MV N-diffusion to LV N-diffusion < %d (diff/tap.23 + diff/tap.22)"
   held_by {
@@ -2503,7 +2745,8 @@ checks {
   }
 }
 checks {
-  line: 4818
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 664
   declaration: "edge4way mvndiff mvnfet,mvnfetesd 500 mvnfet,mvnfetesd 0 0  \t\"MV NMOS minimum length < %d (poly.13)\""
   message: "MV NMOS minimum length < %d (poly.13)"
   held_by {
@@ -2511,7 +2754,8 @@ checks {
   }
 }
 checks {
-  line: 4821
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 667
   declaration: "edge4way mvnsd mvvaractor 500 mvvaractor 0 0  \t\"MV Varactor minimum length < %d (poly.13)\""
   message: "MV Varactor minimum length < %d (poly.13)"
   held_by {
@@ -2519,7 +2763,8 @@ checks {
   }
 }
 checks {
-  line: 4824
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 670
   declaration: "edge4way mvpdiff mvpfet,mvpfetesd 500 mvpfet,mvpfetesd 0 0  \t\"MV PMOS minimum length < %d (poly.13)\""
   message: "MV PMOS minimum length < %d (poly.13)"
   held_by {
@@ -2527,7 +2772,8 @@ checks {
   }
 }
 checks {
-  line: 4831
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 677
   declaration: "width mrp1 330 \"mrp1 resistor width < %d (poly.3)\""
   message: "mrp1 resistor width < %d (poly.3)"
   held_by {
@@ -2535,7 +2781,8 @@ checks {
   }
 }
 checks {
-  line: 4839
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 685
   declaration: "width xhrpoly 350 \"xhrpoly resistor width < %d (P+ poly.1a)\""
   message: "xhrpoly resistor width < %d (P+ poly.1a)"
   held_by {
@@ -2547,7 +2794,8 @@ checks {
   }
 }
 checks {
-  line: 4840
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 686
   declaration: "width uhrpoly 350 \"uhrpoly resistor width < %d (P+ poly.1a)\""
   message: "uhrpoly resistor width < %d (P+ poly.1a)"
   held_by {
@@ -2559,7 +2807,8 @@ checks {
   }
 }
 checks {
-  line: 4842
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 688
   declaration: "spacing xhrpoly,uhrpoly,xpc alldiff 480 touching_illegal  \t\"xhrpoly/uhrpoly resistor spacing to diffusion < %d (poly.9)\""
   message: "xhrpoly/uhrpoly resistor spacing to diffusion < %d (poly.9)"
   held_by {
@@ -2567,7 +2816,8 @@ checks {
   }
 }
 checks {
-  line: 4845
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 691
   declaration: "spacing mrp1,xhrpoly,uhrpoly,xpc allfets 480 touching_illegal  \t\"Poly resistor spacing to poly < %d (poly.9)\""
   message: "Poly resistor spacing to poly < %d (poly.9)"
   held_by {
@@ -2575,7 +2825,8 @@ checks {
   }
 }
 checks {
-  line: 4848
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 694
   declaration: "spacing xhrpoly,uhrpoly,xpc *poly 480 touching_illegal  \t\"Poly resistor spacing to poly < %d (poly.9)\""
   message: "Poly resistor spacing to poly < %d (poly.9)"
   held_by {
@@ -2583,7 +2834,8 @@ checks {
   }
 }
 checks {
-  line: 4851
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 697
   declaration: "spacing mrp1 *poly 480 touching_ok  \t\"Poly resistor spacing to poly < %d (poly.9)\""
   message: "Poly resistor spacing to poly < %d (poly.9)"
   held_by {
@@ -2591,7 +2843,8 @@ checks {
   }
 }
 checks {
-  line: 4854
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 700
   declaration: "spacing mrp1,xhrpoly,uhrpoly,xpc alldiff 480 touching_illegal  \t\"Poly resistor spacing to diffusion < %d (poly.9)\""
   message: "Poly resistor spacing to diffusion < %d (poly.9)"
   held_by {
@@ -2599,7 +2852,8 @@ checks {
   }
 }
 checks {
-  line: 4862
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 708
   declaration: "cifmaxwidth bbox_missing 0 bend_illegal  \t\"SONOS transistor must be in cell with abutment box (tunm.8)\""
   message: "SONOS transistor must be in cell with abutment box (tunm.8)"
   held_by {
@@ -2611,7 +2865,8 @@ checks {
   }
 }
 checks {
-  line: 4870
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 716
   declaration: "overhang *nsd var,varhvt 250   \"N-Tap overhang of Varactor < %d (var.4)\""
   message: "N-Tap overhang of Varactor < %d (var.4)"
   held_by {
@@ -2619,7 +2874,8 @@ checks {
   }
 }
 checks {
-  line: 4873
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 719
   declaration: "overhang *mvnsd mvvar 250   \"N-Tap overhang of Varactor < %d (var.4)\""
   message: "N-Tap overhang of Varactor < %d (var.4)"
   held_by {
@@ -2627,7 +2883,8 @@ checks {
   }
 }
 checks {
-  line: 4876
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 722
   declaration: "width var,varhvt,mvvar 180 \"Varactor length < %d (var.1)\""
   message: "Varactor length < %d (var.1)"
   held_by {
@@ -2635,7 +2892,8 @@ checks {
   }
 }
 checks {
-  line: 4877
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 723
   declaration: "extend var,varhvt,mvvar *poly 1000 \"Varactor width < %d (var.2)\""
   message: "Varactor width < %d (var.2)"
   held_by {
@@ -2643,7 +2901,8 @@ checks {
   }
 }
 checks {
-  line: 4880
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 726
   declaration: "cifmaxwidth var_poly_no_nwell 0 bend_illegal  \t\"N-well overlap of varactor poly < 0.15um (varac.5)\""
   message: "N-well overlap of varactor poly < 0.15um (varac.5)"
   held_by {
@@ -2651,7 +2910,8 @@ checks {
   }
 }
 checks {
-  line: 4883
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 729
   declaration: "cifmaxwidth pdiff_in_varactor_well 0 bend_illegal  \t\"Varactor N-well must not contain P+ diffusion (varac.7)\""
   message: "Varactor N-well must not contain P+ diffusion (varac.7)"
   held_by {
@@ -2659,7 +2919,8 @@ checks {
   }
 }
 checks {
-  line: 4891
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 737
   declaration: "width *mimcap 1000 \"MiM cap width < %d (capm.1)\""
   message: "MiM cap width < %d (capm.1)"
   held_by {
@@ -2671,7 +2932,8 @@ checks {
   }
 }
 checks {
-  line: 4892
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 738
   declaration: "spacing *mimcap *mimcap 840 touching_ok \"MiM cap spacing < %d (capm.2a)\""
   message: "MiM cap spacing < %d (capm.2a)"
   held_by {
@@ -2683,7 +2945,8 @@ checks {
   }
 }
 checks {
-  line: 4893
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 739
   declaration: "spacing *mimcap via3/m3 80 touching_illegal  \t\"MiM cap spacing to via3 < %d (capm.5 - via3.4)\""
   message: "MiM cap spacing to via3 < %d (capm.5 - via3.4)"
   held_by {
@@ -2695,7 +2958,8 @@ checks {
   }
 }
 checks {
-  line: 4895
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 741
   declaration: "surround *mimcc *mimcap 80 absence_illegal  \t\"MiM cap must surround MiM cap contact by %d (capm.4 - via3.4)\""
   message: "MiM cap must surround MiM cap contact by %d (capm.4 - via3.4)"
   held_by {
@@ -2703,7 +2967,8 @@ checks {
   }
 }
 checks {
-  line: 4897
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 743
   declaration: "rect_only *mimcap \"MiM cap must be rectangular (capm.7)"
   message: "MiM cap must be rectangular (capm.7)"
   held_by {
@@ -2711,7 +2976,8 @@ checks {
   }
 }
 checks {
-  line: 4899
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 745
   declaration: "surround *mimcap *metal3/m3 140 absence_illegal  \t\"Metal3 must surround MiM cap by %d (capm.3)\""
   message: "Metal3 must surround MiM cap by %d (capm.3)"
   held_by {
@@ -2719,7 +2985,8 @@ checks {
   }
 }
 checks {
-  line: 4901
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 747
   declaration: "spacing via2 *mimcap 100 touching_illegal  \t\"MiM cap spacing to via2 < %d (capm.8 - via2.4)\""
   message: "MiM cap spacing to via2 < %d (capm.8 - via2.4)"
   held_by {
@@ -2727,7 +2994,8 @@ checks {
   }
 }
 checks {
-  line: 4903
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 749
   declaration: "spacing *metal3 *mimcap 1340 surround_ok  \t\"MiM cap spacing to unrelated metal3 < %d (capm.11)\""
   message: "MiM cap spacing to unrelated metal3 < %d (capm.11)"
   held_by {
@@ -2739,7 +3007,8 @@ checks {
   }
 }
 checks {
-  line: 4908
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 754
   declaration: "width mimcc/c1 320 \"MiM cap contact width < %d (via3.1 + 2 * via3.4)\""
   message: "MiM cap contact width < %d (via3.1 + 2 * via3.4)"
   held_by {
@@ -2751,7 +3020,8 @@ checks {
   }
 }
 checks {
-  line: 4909
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 755
   declaration: "spacing mimcc mimcc 80 touching_ok \"MiM cap contact spacing < %d (via3.2 - 2 * via3.4)\""
   message: "MiM cap contact spacing < %d (via3.2 - 2 * via3.4)"
   held_by {
@@ -2763,7 +3033,8 @@ checks {
   }
 }
 checks {
-  line: 4910
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 756
   declaration: "surround mimcc/m4 *m4 5 directional  \t\"Metal4 overlap of MiM cap contact in one direction < %d (met4.3 - via3.4)\""
   message: "Metal4 overlap of MiM cap contact in one direction < %d (met4.3 - via3.4)"
   held_by {
@@ -2775,7 +3046,8 @@ checks {
   }
 }
 checks {
-  line: 4914
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 760
   declaration: "width *mimcap2 1000 \"MiM2 cap width < %d (cap2m.1)\""
   message: "MiM2 cap width < %d (cap2m.1)"
   held_by {
@@ -2787,7 +3059,8 @@ checks {
   }
 }
 checks {
-  line: 4915
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 761
   declaration: "spacing *mimcap2 *mimcap2 840 touching_ok \"MiM2 cap spacing < %d (cap2m.2a)\""
   message: "MiM2 cap spacing < %d (cap2m.2a)"
   held_by {
@@ -2799,7 +3072,8 @@ checks {
   }
 }
 checks {
-  line: 4916
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 762
   declaration: "spacing *mimcap2 via4/m4 10 touching_illegal  \t\"MiM2 cap spacing to via4 < %d (cap2m.5 - via4.4)\""
   message: "MiM2 cap spacing to via4 < %d (cap2m.5 - via4.4)"
   held_by {
@@ -2811,7 +3085,8 @@ checks {
   }
 }
 checks {
-  line: 4918
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 764
   declaration: "surround *mim2cc *mimcap2 10 absence_illegal  \t\"MiM2 cap must surround MiM cap 2 contact by %d (cap2m.4 - via4.4)\""
   message: "MiM2 cap must surround MiM cap 2 contact by %d (cap2m.4 - via4.4)"
   held_by {
@@ -2823,7 +3098,8 @@ checks {
   }
 }
 checks {
-  line: 4920
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 766
   declaration: "rect_only *mimcap2 \"MiM2 cap must be rectangular (cap2m.7)"
   message: "MiM2 cap must be rectangular (cap2m.7)"
   held_by {
@@ -2831,7 +3107,8 @@ checks {
   }
 }
 checks {
-  line: 4922
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 768
   declaration: "surround *mimcap2 *metal4/m4 140 absence_illegal  \t\"Metal4 must surround MiM2 cap by %d (cap2m.3)\""
   message: "Metal4 must surround MiM2 cap by %d (cap2m.3)"
   held_by {
@@ -2843,7 +3120,8 @@ checks {
   }
 }
 checks {
-  line: 4924
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 770
   declaration: "spacing via3 *mimcap2 80 touching_illegal  \t\"MiM2 cap spacing to via3 < %d (cap2m.8 - via3.4)\""
   message: "MiM2 cap spacing to via3 < %d (cap2m.8 - via3.4)"
   held_by {
@@ -2851,7 +3129,8 @@ checks {
   }
 }
 checks {
-  line: 4926
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 772
   declaration: "spacing *metal4 *mimcap2 1340 surround_ok  \t\"MiM2 cap spacing to unrelated metal4 < %d (cap2m.11)\""
   message: "MiM2 cap spacing to unrelated metal4 < %d (cap2m.11)"
   held_by {
@@ -2863,7 +3142,8 @@ checks {
   }
 }
 checks {
-  line: 4930
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 776
   declaration: "cifmaxwidth mim2_contact_overlap 0 bend_illegal  \t\"MiM2 cap contact must not cross MiM cap contact (cap2m.8)\""
   message: "MiM2 cap contact must not cross MiM cap contact (cap2m.8)"
   held_by {
@@ -2871,7 +3151,8 @@ checks {
   }
 }
 checks {
-  line: 4936
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 782
   declaration: "width mim2cc/c2 1180 \"MiM2 cap contact width < %d (via4.1 + 2 * via4.4)\""
   message: "MiM2 cap contact width < %d (via4.1 + 2 * via4.4)"
   held_by {
@@ -2883,7 +3164,8 @@ checks {
   }
 }
 checks {
-  line: 4937
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 783
   declaration: "spacing mim2cc mim2cc 420 touching_ok  \t\"MiM2 cap contact spacing < %d (via4.2 - 2 * via4.4)\""
   message: "MiM2 cap contact spacing < %d (via4.2 - 2 * via4.4)"
   held_by {
@@ -2895,7 +3177,8 @@ checks {
   }
 }
 checks {
-  line: 4939
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 785
   declaration: "surround mim2cc/m5 *m5 120 absence_illegal  \t\"Metal5 overlap of MiM2 cap contact < %d (met5.3 - via4.4)\""
   message: "Metal5 overlap of MiM2 cap contact < %d (met5.3 - via4.4)"
   held_by {
@@ -2907,7 +3190,8 @@ checks {
   }
 }
 checks {
-  line: 4948
+  file: "sky130A/libs.tech/magic/sky130A-drc.tech"
+  line: 794
   declaration: "cifspacing hvntm_generate hvntm_generate 700 touching_ok   \t\"HVNTM spacing < %d (hvntm.2)\""
   message: "HVNTM spacing < %d (hvntm.2)"
   held_by {
@@ -2919,7 +3203,8 @@ checks {
   }
 }
 antenna_checks {
-  line: 5077
+  file: "sky130A/libs.tech/magic/sky130A-extract.tech"
+  line: 76
   declaration: "antenna poly sidewall 50 none"
   held_by {
     own { name: ".poly.1" file: "sky130A/sections/antenna.drc" line: 52 }
@@ -2927,7 +3212,8 @@ antenna_checks {
   difference: "Magic declared poly 50 but emitted no poly-plane finding; the own deck adds it."
 }
 antenna_checks {
-  line: 5078
+  file: "sky130A/libs.tech/magic/sky130A-extract.tech"
+  line: 77
   declaration: "antenna allcont surface 3 none"
   held_by {
     own { name: ".licon.1" file: "sky130A/sections/antenna.drc" line: 61 }
@@ -2935,7 +3221,8 @@ antenna_checks {
   difference: "Magic's partial walk began above the gate's active plane, where SKY130 homes licon, so it never evaluated licon. The own deck checks the drawn cuts."
 }
 antenna_checks {
-  line: 5079
+  file: "sky130A/libs.tech/magic/sky130A-extract.tech"
+  line: 78
   declaration: "antenna li sidewall 75 0 450"
   held_by {
     own { name: ".li.1" file: "sky130A/sections/antenna.drc" line: 64 }
@@ -2943,7 +3230,8 @@ antenna_checks {
   difference: "Both use 0.10 um LI thickness; the own deck uses Table Ig and original GDS connectivity."
 }
 antenna_checks {
-  line: 5080
+  file: "sky130A/libs.tech/magic/sky130A-extract.tech"
+  line: 79
   declaration: "antenna mcon surface 3 0 18"
   held_by {
     own { name: ".mcon.1" file: "sky130A/sections/antenna.drc" line: 67 }
@@ -2951,7 +3239,8 @@ antenna_checks {
   difference: "Magic's contact-tile area can differ from drawn mcon area; the own deck checks the drawn cuts. This particular loss is inferred from source, not reproduced."
 }
 antenna_checks {
-  line: 5081
+  file: "sky130A/libs.tech/magic/sky130A-extract.tech"
+  line: 80
   declaration: "antenna m1,m2,m3 sidewall 400 2200 400"
   held_by {
     own { name: ".met1.1" file: "sky130A/sections/antenna.drc" line: 70 }
@@ -2962,10 +3251,11 @@ antenna_checks {
   held_by {
     own { name: ".met3.1" file: "sky130A/sections/antenna.drc" line: 82 }
   }
-  difference: "Magic used 0.36/0.36/0.845 um from sky130A.tech:5053-5061 height, the extraction stack model; Table Ig's design limits give 0.35/0.35/0.8 um. These are not additional antenna rules. Magic also failed pAntennaShort."
+  difference: "Magic used 0.36/0.36/0.845 um from sky130A-extract.tech:52-58 height, the extraction stack model; Table Ig's design limits give 0.35/0.35/0.8 um. These are not additional antenna rules. Magic also failed pAntennaShort."
 }
 antenna_checks {
-  line: 5082
+  file: "sky130A/libs.tech/magic/sky130A-extract.tech"
+  line: 81
   declaration: "antenna v1 surface 3 0 18"
   held_by {
     own { name: ".via.1" file: "sky130A/sections/antenna.drc" line: 73 }
@@ -2973,7 +3263,8 @@ antenna_checks {
   difference: "Magic used Via1 limit 3 and K=18, copied from its mcon line. None of Tables Ia-Ig gives Via1 3/18; Table Ig gives 6/36. This is a tech-file error, not an additional antenna rule."
 }
 antenna_checks {
-  line: 5083
+  file: "sky130A/libs.tech/magic/sky130A-extract.tech"
+  line: 82
   declaration: "antenna v2 surface 6 0 36"
   held_by {
     own { name: ".via2.1" file: "sky130A/sections/antenna.drc" line: 79 }
@@ -2981,7 +3272,8 @@ antenna_checks {
   difference: "Magic's contact-tile area can differ from drawn Via2 area; the own deck checks the drawn cuts. This particular loss is inferred from source, not reproduced."
 }
 antenna_checks {
-  line: 5084
+  file: "sky130A/libs.tech/magic/sky130A-extract.tech"
+  line: 83
   declaration: "antenna m4,m5 sidewall 400 2200 400"
   held_by {
     own { name: "met4.1" file: "sky130A/sections/antenna.drc" line: 89 }
@@ -2989,10 +3281,11 @@ antenna_checks {
   held_by {
     own { name: "met5.1" file: "sky130A/sections/antenna.drc" line: 96 }
   }
-  difference: "Magic used 0.845/1.26 um from sky130A.tech:5061-5069 height, the extraction stack model; Table Ig's design limits give 0.8/1.2 um. These are not additional antenna rules. Magic separated MiM electrodes; the own deck likewise excludes capm/cap2m from the bottom-metal conductors and connects top-plate vias to the cap layers."
+  difference: "Magic used 0.845/1.26 um from sky130A-extract.tech:58-68 height, the extraction stack model; Table Ig's design limits give 0.8/1.2 um. These are not additional antenna rules. Magic separated MiM electrodes; the own deck likewise excludes capm/cap2m from the bottom-metal conductors and connects top-plate vias to the cap layers."
 }
 antenna_checks {
-  line: 5085
+  file: "sky130A/libs.tech/magic/sky130A-extract.tech"
+  line: 84
   declaration: "antenna v3,v4 surface 6 0 36"
   held_by {
     own { name: "via3.1" file: "sky130A/sections/antenna.drc" line: 86 }

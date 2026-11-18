@@ -1021,35 +1021,35 @@ list (obscures the contract and can omit new couplings); adopting two tracks on
 both PDKs for uniformity (the measured trade-offs differ).
 
 **The StrongARM's default layout is its picture, which crosses its outputs on
-three levels between `vdd` tracks.** The picture passes the unchanged spec after
-layout, DRC, LVS, the symmetry test and the matching test on both PDKs, falling
-short of the same matching rules as the rows-engine layout (with the clock's
-columns over the pair), so it is the block's layout, as blocks adopt authored
-routing one at a time once their specs qualify it (authored_routing.md, "Routing
-is authored on placed terminals, ..."). The rows-engine layout was the
-alternative until it was removed, as the blocks are there to exercise the API
-and to be examples of its use, with one layout each and an alternative only
-where it shows a pattern (the four tracks' picture, a picture's other crossing,
-which `output_crossing: FOUR_TRACKS` chooses and the variant
-`strongarm_four_tracks` checks): what only it drew, the quad, the pair kept
-clear, pins other than at the edges a parent joins, and the outputs crossing on
-two tracks, which gf180mcuD's parameters chose, has no layout now, as the
-pictures draw their own, the plain pair, pins at the edges a parent joins and
-three levels (four tracks in the alternative), and the README keeps what it
-cost. The parameters' fields that chose them went with it, as a parameter that
-no layout draws does ("A parameter that no layout of the block draws is deleted
-from its proto", above). The picture's other limits are in the README's "The
-picture's layout". *Rejected:* keeping the rows-engine layout as the alternative
-(a second layout that the block's tests keep alive for choices that no parameter
-file makes, while the rows engine's routing gave way to pictures); keeping it
-the default: it decides 14 ps sooner on GF180MCU and has other nets' metal over
-1.33 % (`vdd`) rather than 9.33 % (the clock) of the pair's gates there, but it
-decides 10 ps later on SKY130, is 9.9 µm² larger on GF180MCU and 5.7 µm² larger
-on SKY130, has 12.5 % (the clock and `vdd`) rather than 2.5 % over the pair on
-SKY130, and its thresholds without mismatch spread wider (-25 to 350 rather than
-25 to 175 µV on GF180MCU, -50 to 500 rather than -50 to 250 µV on SKY130);
-blocks adopt authored routing once their specs qualify it, and the picture's
-offset rests on no cancellation.
+three levels between `vdd` tracks.** At its original adoption the picture passed
+the then-unchanged spec after layout, DRC, LVS, the symmetry test and the
+matching test on both PDKs, falling short of the same matching rules as the
+rows-engine layout (with the clock's columns over the pair), so it is the
+block's layout, as blocks adopt authored routing one at a time once their specs
+qualify it (authored_routing.md, "Routing is authored on placed terminals,
+..."). The rows-engine layout was the alternative until it was removed, as the
+blocks are there to exercise the API and to be examples of its use, with one
+layout each and an alternative only where it shows a pattern (the four tracks'
+picture, a picture's other crossing, which `output_crossing: FOUR_TRACKS`
+chooses and the variant `strongarm_four_tracks` checks): what only it drew, the
+quad, the pair kept clear, pins other than at the edges a parent joins, and the
+outputs crossing on two tracks, which gf180mcuD's parameters chose, has no
+layout now, as the pictures draw their own, the plain pair, pins at the edges a
+parent joins and three levels (four tracks in the alternative), and the README
+keeps what it cost. The parameters' fields that chose them went with it, as a
+parameter that no layout draws does ("A parameter that no layout of the block
+draws is deleted from its proto", above). The picture's other limits are in the
+README's "The picture's layout". *Rejected:* keeping the rows-engine layout as
+the alternative (a second layout that the block's tests keep alive for choices
+that no parameter file makes, while the rows engine's routing gave way to
+pictures); keeping it the default: it decides 14 ps sooner on GF180MCU and has
+other nets' metal over 1.33 % (`vdd`) rather than 9.33 % (the clock) of the
+pair's gates there, but it decides 10 ps later on SKY130, is 9.9 µm² larger on
+GF180MCU and 5.7 µm² larger on SKY130, has 12.5 % (the clock and `vdd`) rather
+than 2.5 % over the pair on SKY130, and its thresholds without mismatch spread
+wider (-25 to 350 rather than 25 to 175 µV on GF180MCU, -50 to 500 rather than
+-50 to 250 µV on SKY130); blocks adopt authored routing once their specs qualify
+it, and the picture's offset rests on no cancellation.
 
 The gates' columns end on the middle track; `outp` steps up and `outn` down from
 it to cross the axis to their trunks, so that `outn`'s route is `outp`'s turned
@@ -1272,26 +1272,28 @@ forwarding them to the simulator API introduced by !79. The production default
 stays trapezoidal with 400 steps per period. Selected cases exercised both PDKs
 and crossing styles, the largest GF180 systematic offset and its cancellation
 example, and SKY130's widest brackets, all in the rows-engine layout, and the
-regression went with that layout when it was removed: none refines the picture's
-extraction, and the README keeps the results. They compared 400, 800 and 1600
-steps per period and Gear at 1600, preserving negative/positive threshold
-endpoints and native output samples. Its checks drew and verified their own
-GDS/LVS/extraction, allowed at most one 25 uV scan bin of endpoint movement
-relative to refined trapezoidal integration, and compared refined native
-waveforms within 2 % of supply, including equal decision classifications
-(undecided included) at 800 and 1600 steps and Gear. Near-threshold traces may
-remain undecided after a short input history; they must separate by a
-quarter-supply with the expected polarity and no later sign reversal. This is a
-regression criterion for these cases, not a universal simulator accuracy claim.
-SKY130's widest two-track case also exposes input-history dependence: at ss, -40
-C, CM 0.8 and 1600 steps, -950 uV resolves after -10 mV but not after +10 mV;
-repeating it resolves on the second cycle. A ramp bracket is conditional on its
-sequence. Native trace decisions, including unresolved ones, are retained
-explicitly. The short-history -550 uV probe resolves at 400 steps but is
-undecided with all three refined settings. Retaining the production default does
-not certify that marginal classification. Application acceptance needs
-preceding-input/decision and reset coverage; scan resolution, timestep/method
-sensitivity and application allocation remain separate.
+regression went with that layout when it was removed; the README keeps those
+results. The block-local history regression below covers a selected case on the
+production pictures, separately from those old threshold refinements. The
+historical checks compared 400, 800 and 1600 steps per period and Gear at 1600,
+preserving negative/positive threshold endpoints and native output samples. Its
+checks drew and verified their own GDS/LVS/extraction, allowed at most one 25 uV
+scan bin of endpoint movement relative to refined trapezoidal integration, and
+compared refined native waveforms within 2 % of supply, including equal decision
+classifications (undecided included) at 800 and 1600 steps and Gear.
+Near-threshold traces may remain undecided after a short input history; they
+must separate by a quarter-supply with the expected polarity and no later sign
+reversal. This is a regression criterion for these cases, not a universal
+simulator accuracy claim. SKY130's widest two-track case also exposes
+input-history dependence: at ss, -40 C, CM 0.8 and 1600 steps, -950 uV resolves
+after -10 mV but not after +10 mV; repeating it resolves on the second cycle. A
+ramp bracket is conditional on its sequence. Native trace decisions, including
+unresolved ones, are retained explicitly. The short-history -550 uV probe
+resolves at 400 steps but is undecided with all three refined settings.
+Retaining the production default does not certify that marginal classification.
+Application acceptance needs preceding-input/decision and reset coverage; scan
+resolution, timestep/method sensitivity and application allocation remain
+separate.
 
 *Rejected:* copying the DAC's private transient command (duplicates an API
 already proposed in !79); switching the framework's default to Gear (would
@@ -1299,6 +1301,23 @@ change all benches); validating only schematic DUTs (misses extracted RC
 networks); accepting matching scalar midpoints while ignoring metastability or
 raw samples; copying the DAC's 100 ohm application boundary into a comparator
 without an application requirement.
+
+**StrongARM keeps an opposite-history regression on both production pictures,
+using built requirements and refined integration; internal reset traces are
+diagnostic, not a threshold criterion.** The block-local
+`strongarm_history_test` reads the production geometry, extraction and passing
+LVS with each target's built parameters and requirements, so a scratch clock or
+size override cannot certify the block. At SKY130 fs, 27 °C, nominal supply and
+common mode 0.8 of the supply, ±0.25 mV must decide its own sign after both +10
+and -10 mV histories, with 800 and 1600 steps per period in trapezoidal
+integration and 1600 in Gear. The README records the old 2 ns negative control
+and the new run's status. This regression supplements the normal threshold,
+timing, PVT, mismatch and gradient checks; it is no universal reset or
+history-independence claim. *Rejected:* treating an output-reset level or a ramp
+threshold bracket as proof of independence from earlier inputs; bounding
+internal-root residuals as though they were input-referred offset; a zero-input
+polarity requirement or a new sub-mV timing limit; changing the framework's
+default integrator for this block-local case.
 
 **The StrongARM's reset switches have dummy switches on `clkb`, whose ratios its
 parameters require.** As the clock turns the reset switches off, their channels'
@@ -1368,35 +1387,35 @@ the latch stage and the input stage stacked (`LATCH`, `INPUT`), and the outputs'
 `m4` crossing drawn over the latch's lines `high` and `low` (`FEEDBACK`). outp
 crosses on `low` to its gates' spine and outn on `high`; each also runs on the
 other line from its trunk, turning at `T` and `U`, and on to an end at nothing,
-which the crossing's half turn holds. It passes the unchanged spec after layout,
-DRC, LVS, the symmetry test and the matching test on both PDKs, with the
-authored construction's shortfalls: on SKY130, with the switches in one finger,
-it decided in 495.4 ps at worst against the authored construction's 494.8 ps, at
-a 500 ps limit, in the same cell (473.0 ps with two), and on GF180MCU in 586.7
-against 586.4 ps, in a cell 0.4 µm narrower (the README's "Layout"). The ends
-balance the outputs' coupling to `clkb`. The authored construction keeps its
-turns between the `clkb` risers and the gates' spines (`turn_clock_lane`), so
-that each output's `m4` passes under its own side's riser on both lines. A
-picture can't order a turn against a riser, as the two share no line, and the
-lowering drew the picture's turns beside the trunks, where its runs are
-shortest: outn's `m4` still passed under its riser on `high`, 0.2 µm below the
-riser's via on SKY130, but outp's under its riser only on `low`, 0.9 µm below,
-and `clkb` coupled 0.249 fF to outn and 0.236 fF to outp, 0.0007 fF past the
-symmetry test's tolerance. With the ends each output passes under its own riser
-on both lines again: 0.2527 and 0.2521 fF (the authored construction's: 0.2511
-and 0.2497). They cost 0.5 ps of SKY130's worst decision, as the outputs couple
-0.725 rather than 0.677 fF, as in the authored construction, and take GF180MCU's
-offset without mismatch from 0.78 to 0.58 mV. *Rejected:* keeping the authored
-construction the default (the same routing in some 450 lines that neither the
-edit tools nor explain read, against three pictures of 26 lines that both do);
-the picture without the ends (above); a way to state an order between a turn and
-a riser, which share neither a line nor a column, in the picture language (the
-ends hold the same balance in the language as it is); the direct crossing, each
-output on one line only (on GF180MCU its offset without mismatch was 1.186 mV,
-past the 1 mV limit, and on SKY130 two pairs failed the symmetry test, !143);
-excluding the clock's couplings from the intent, or a larger tolerance (the
-intent is the circuit's requirement, which a layout must meet rather than
-choose).
+which the crossing's half turn holds. At its original adoption it passed the
+then-unchanged spec after layout, DRC, LVS, the symmetry test and the matching
+test on both PDKs, with the authored construction's shortfalls: on SKY130, with
+the switches in one finger, it decided in 495.4 ps at worst against the authored
+construction's 494.8 ps, at a 500 ps limit, in the same cell (473.0 ps with
+two), and on GF180MCU in 586.7 against 586.4 ps, in a cell 0.4 µm narrower (the
+README's "Layout"). The ends balance the outputs' coupling to `clkb`. The
+authored construction keeps its turns between the `clkb` risers and the gates'
+spines (`turn_clock_lane`), so that each output's `m4` passes under its own
+side's riser on both lines. A picture can't order a turn against a riser, as the
+two share no line, and the lowering drew the picture's turns beside the trunks,
+where its runs are shortest: outn's `m4` still passed under its riser on `high`,
+0.2 µm below the riser's via on SKY130, but outp's under its riser only on
+`low`, 0.9 µm below, and `clkb` coupled 0.249 fF to outn and 0.236 fF to outp,
+0.0007 fF past the symmetry test's tolerance. With the ends each output passes
+under its own riser on both lines again: 0.2527 and 0.2521 fF (the authored
+construction's: 0.2511 and 0.2497). They cost 0.5 ps of SKY130's worst decision,
+as the outputs couple 0.725 rather than 0.677 fF, as in the authored
+construction, and take GF180MCU's offset without mismatch from 0.78 to 0.58 mV.
+*Rejected:* keeping the authored construction the default (the same routing in
+some 450 lines that neither the edit tools nor explain read, against three
+pictures of 26 lines that both do); the picture without the ends (above); a way
+to state an order between a turn and a riser, which share neither a line nor a
+column, in the picture language (the ends hold the same balance in the language
+as it is); the direct crossing, each output on one line only (on GF180MCU its
+offset without mismatch was 1.186 mV, past the 1 mV limit, and on SKY130 two
+pairs failed the symmetry test, !143); excluding the clock's couplings from the
+intent, or a larger tolerance (the intent is the circuit's requirement, which a
+layout must meet rather than choose).
 
 **The double tail keeps its authored construction beside its picture, as the
 example of routes that depend on the parameters, a variant's layout, and checks
@@ -1443,108 +1462,118 @@ the switches in one 3 µm finger, at which it was qualified as the block's layou
 (the qualification README), as at the block's two its outputs' capacitances to
 ground differed by 0.95 of the symmetry test's tolerance; with them, that
 difference is 0.70 of it, its nearest pair (0.74 on GF180MCU, to `tail2`), and
-its sizes are the block's. After layout it passes its spec's nominal tests on
-both PDKs, and every check of its layout, with the matching test's shortfalls of
-its sizes and the block's voltage listing. *Rejected:* removing it (no block
-would show authored routing on rows whose routes depend on the sizes); checking
-it at its nominal sizes alone (they reach one side of each route, and the notch
-that the lowering fills beside the `m1` extension, which DRC backs, only a
-variant draws); a `ledare_block` of its own (a layout generator of its own, the
-use's requirements written again, and a technique that no sweep of the block can
-choose); tests of its own in the block's package, DRC, LVS, the symmetry,
-matching and golden tests, as it had (a variant runs every check, and they
-missed the sign-off checks: "A block is its schematic, bench and spec, and its
-layout once drawn"); its Monte Carlo and gradients run (about a third of the
-solver actions of a spec check, for the offsets of rows that the block's own
-tests measure); keeping its one 3 µm switch finger on SKY130 with the dummy
-switches (its worst decision then took 524 ps, past the 500 ps limit, and 1.366
-pJ); keeping its other crossings, the direct and the reversed, and the single
-supply trunk, which only compared crossings, and the rows engine's layout, with
-its quad (a block keeps an alternative only where it shows a pattern: "A block
-is its schematic, bench and spec, and its layout once drawn"); selecting another
-route silently after a lowering error, or claiming that the nominal
-qualification covers every size (Ledare's tests pin the variants' drawings and
-their DRC and LVS, not their electrical results); checking its symmetry at one
-sizing and its matching and golden at another (one target, one statement of its
-sizes); giving the authored crossing the pictures' ends, so that it might pass
-at two fingers before the dummy switches (not a small change: the other output's
-via pad on its spine, 0.505 to 0.835 µm from the axis, would stop an end at
-about 1.1 µm, against its turn's 1.27, so its spines would have to move too,
-which is another crossing than the one qualified, and with the cause unknown
-nothing shows that it would pass); listing the mismatch as known
-(`ParasiticSymmetry` is the schematic's requirement, which a layout meets rather
-than waives).
+its sizes are the block's. At that adoption it passed its spec's nominal tests
+after layout on both PDKs, and every check of its layout, with the matching
+test's shortfalls of its sizes and the block's voltage listing. Later 2 ns
+failures and the revised 3 ns qualification are recorded in the README.
+*Rejected:* removing it (no block would show authored routing on rows whose
+routes depend on the sizes); checking it at its nominal sizes alone (they reach
+one side of each route, and the notch that the lowering fills beside the `m1`
+extension, which DRC backs, only a variant draws); a `ledare_block` of its own
+(a layout generator of its own, the use's requirements written again, and a
+technique that no sweep of the block can choose); tests of its own in the
+block's package, DRC, LVS, the symmetry, matching and golden tests, as it had (a
+variant runs every check, and they missed the sign-off checks: "A block is its
+schematic, bench and spec, and its layout once drawn"); its Monte Carlo and
+gradients run (about a third of the solver actions of a spec check, for the
+offsets of rows that the block's own tests measure); keeping its one 3 µm switch
+finger on SKY130 with the dummy switches (its worst decision then took 524 ps,
+past the 500 ps limit, and 1.366 pJ); keeping its other crossings, the direct
+and the reversed, and the single supply trunk, which only compared crossings,
+and the rows engine's layout, with its quad (a block keeps an alternative only
+where it shows a pattern: "A block is its schematic, bench and spec, and its
+layout once drawn"); selecting another route silently after a lowering error, or
+claiming that the nominal qualification covers every size (Ledare's tests pin
+the variants' drawings and their DRC and LVS, not their electrical results);
+checking its symmetry at one sizing and its matching and golden at another (one
+target, one statement of its sizes); giving the authored crossing the pictures'
+ends, so that it might pass at two fingers before the dummy switches (not a
+small change: the other output's via pad on its spine, 0.505 to 0.835 µm from
+the axis, would stop an end at about 1.1 µm, against its turn's 1.27, so its
+spines would have to move too, which is another crossing than the one qualified,
+and with the cause unknown nothing shows that it would pass); listing the
+mismatch as known (`ParasiticSymmetry` is the schematic's requirement, which a
+layout meets rather than waives).
 
 **The double tail's SKY130 latch is 7/28 µm, and its switches two 1.5 µm
 fingers, for the decision time.** SKY130 keeps the input stage and uses a 7 µm
-PMOS latch with a 28 µm tail and switches in two fingers: the unchanged spec
-passes, at 473.0 ps worst decision and 1.180 pJ supply and clock energy against
-500 ps and 1.2625 pJ (1.33 pJ since the dummy switches: "The double tail's dummy
-switches are half its precharge switches ..."), in 173.6 µm². A sweep of the
-pictures' layout measured the latch's alternatives with one-finger switches, as
-one of the authored construction had (the qualification README): 4/16 µm, the
-size before, takes 597 ps and 6/24 µm 515 ps; 7/28 µm 495 ps; 8/32 µm decides in
-479 ps, and took 1.267 pJ, 4.1 fJ over the energy limit, at 1.98 V, 1.1 of the
-supply, which the spec now caps at 1.95 V (specs.md, "A supply that a test
-states is capped ..."). The whole spec through layout then compared the
-switches: one 3 µm finger, the size before, 495.4 ps and 1.216 pJ in 187.3 µm²;
-two 1.5 µm fingers, which share their drain, so that the outputs' junctions are
-about half as large, 473.0 ps and 1.180 pJ, with the same offset (26.3 against
-26.6 mV); two of 1.25 µm 32.1 mV, over the 30 mV limit (the spec's verdict,
-though 30 samples can't tell it sharply from 26.3 mV), and two of 1.75 µm 501 ps
-and 1.30 pJ. *Rejected:* relaxing the timing, the energy or the parasitic
-intent; the 8/32 µm latch with one-finger switches (it decides later, in 479.4
-ps, than 7/28 µm with two-finger switches, 473.0 ps, 471.6 at the gaps that the
-rows now derive, and in more energy, 1.267 against 1.180 pJ at 1.98 V); narrower
-or wider two-finger switches (above); the 6/24 µm latch with two-finger
-switches, which decides in 491.8 ps in 1.118 pJ and 169 µm² (the latch sweep;
-not through the whole spec): 7/28 µm keeps 27 ps of the 500 ps limit against its
-8 ps, within the energy and area limits still.
+PMOS latch with a 28 µm tail and switches in two fingers. In the historical 2 ns
+sizing run the then-unchanged spec passed, at 473.0 ps worst decision and 1.180
+pJ supply and clock energy against 500 ps and 1.2625 pJ (later 1.33 pJ for the
+dummy switches, then 1.60 pJ with the authorized 3 ns budget below), in 173.6
+µm². A sweep of the pictures' layout measured the latch's alternatives with
+one-finger switches, as one of the authored construction had (the qualification
+README): 4/16 µm, the size before, takes 597 ps and 6/24 µm 515 ps; 7/28 µm 495
+ps; 8/32 µm decides in 479 ps, and took 1.267 pJ, 4.1 fJ over the energy limit,
+at 1.98 V, 1.1 of the supply, which the spec now caps at 1.95 V (specs.md, "A
+supply that a test states is capped ..."). The whole spec through layout then
+compared the switches: one 3 µm finger, the size before, 495.4 ps and 1.216 pJ
+in 187.3 µm²; two 1.5 µm fingers, which share their drain, so that the outputs'
+junctions are about half as large, 473.0 ps and 1.180 pJ, with the same offset
+(26.3 against 26.6 mV); two of 1.25 µm 32.1 mV, over the 30 mV limit (the spec's
+verdict, though 30 samples can't tell it sharply from 26.3 mV), and two of 1.75
+µm 501 ps and 1.30 pJ. *Rejected for that sizing choice:* relaxing the
+then-required timing or energy, or changing parasitic intent; the 8/32 µm latch
+with one-finger switches (it decides later, in 479.4 ps, than 7/28 µm with
+two-finger switches, 473.0 ps, 471.6 at the gaps that the rows now derive, and
+in more energy, 1.267 against 1.180 pJ at 1.98 V); narrower or wider two-finger
+switches (above); the 6/24 µm latch with two-finger switches, which decides in
+491.8 ps in 1.118 pJ and 169 µm² (the latch sweep; not through the whole spec):
+7/28 µm keeps 27 ps of the 500 ps limit against its 8 ps, within the energy and
+area limits still.
 
-**On sky130A the StrongARM's four tracks list their threshold's half-width after
-layout as a shortfall, at today's layout, as the dummies that would meet its
-guard don't fit their pictures.** Since each extracted finger's mobility takes
-its diffusion's stress (tools/ngspice/README.md, "Patches"), the threshold's
-resolved bracket after layout is 219 µV half-wide at worst, at one of 30
-conditions, against the 150 µV of its precision guard, where it was 134 µV. With
-a dummy at each row's end, or two, measured by lengthening the end fingers'
-diffusion as they would, it is 103 and 84 µV, but drawn, its stacked pictures
-leave the dummies' gates of three rows unjoined, the PMOS row's on `vdd` and the
-latch's and the input pair's on `vss`, and its rows 1.01 µm wider stand the cell
-at about 191 µm² of its 193.8 µm² before anything joins them. The three levels,
-which the DAC comparator uses, pass, 8.3 % inside the guard. *Rejected:* the
-dummies (pictures of their own, in no margin of area); moving the guard (the
-spec's precision).
+**The SKY130 SAR comparator budget allows a 3 ns period and 750 ps decision,
+with 1.60 pJ for double tail and the unchanged 0.50375 pJ for StrongARM; reset
+correctness is required even at a performance cost.** The user authorized this
+relaxation on 2026-11-18. The longer period gives internal reset and
+near-threshold regeneration more time without adding reset-device loading. The
+budget stays shared in `SAR_ADC`, so both comparators and the preamplifier use
+the same period. The 1.5 ns evaluation phase leaves 750 ps for SAR logic; ten
+cycles take 30 ns of the 50 ns conversion phase. This preserves room for the
+nominal 10 MS/s target but is not qualification of complete ADC timing. Clock
+edges and late-`clkb` allowances scale with the period: 60 ps edges, 15 ps late
+`clkb` for StrongARM and 30 ps for double tail. The resistor preamp's bandwidth
+minimum follows `4.6 / (pi * period)` and its recovery deadline half the period;
+inverter and buffer activity rates follow its inverse.
 
-**On sky130A the double tail lists its decision time after layout as a
-shortfall, at today's sizes and without the rows' dummies, which makes it
-unfinished.** Each extracted finger's diffusion's stress, which SKY130's models
-read (proposals/done/diffusion_stress.md), slowed its decision at ss and fs, -40
-°C and 0.9 of the supply, to 522.7 ps, 526.0 ps in the authored construction,
-against 500 ps, and to 542.8 and 546.3 ps since its mobility's term applies too
-(tools/ngspice/README.md, "Patches"). Measured to answer it before that, through
-the block's sweep: a dummy at each row's end, drawn, its picture's columns
-joining the gates of the dummies of the three rows that don't end on their bulk
-to vdd and vss, decided in 533 ps and spent 0.8 % more than the 1.33 pJ energy
-budget, as the dummies' junctions and gates load fn and fp, in 200.4 µm² from
-171.7; and the PMOS latch at 7, 7.5 and 8 µm with the latch's tail at 28 and 30
-µm, drawn with the dummies, met 500 ps at 8 µm alone (+1.0 % and +1.6 %) and
-fell short of the energy budget by 3.3 to 6.1 % in each. Without dummies a wider
-latch or tail decided within 500 ps but spent more than the budget (latch 7.5
-µm: +1.8 % and -0.5 %). Nothing passed with a margin that didn't rest on the
-probe's form, which leaves the dummies' loading out, so the sizes and the layout
-stay as they were and the listing names the measurements. No other block uses
-it. *Rejected:* the dummies drawn (slower and over the energy budget); a wider
-latch or tail (over the energy budget); moving the requirement's limits (the
-use's, which the user didn't move).
+This requirement change keeps loads, schematic intent, matching, physical limits
+and the StrongARM's ±1.5 mV threshold and 150 µV half-width guards.
+Qualification must use the normal schematic and extracted specs and sign-off
+checks at the built requirements. A focused screen cannot establish adoption,
+and removing a formerly applicable shortfall listing cannot substitute for those
+reports; the listings must match the actual remaining failures. Alternative
+layouts that omit Monte Carlo or gradients remain unfinished even if their
+deterministic tests pass (specs.md, "A target may leave its spec's tests of
+Monte Carlo samples ..."). The comparators' READMEs retain the 2 ns failures and
+the period/reset experiments as historical evidence, with the 3 ns qualification
+status separate. *Rejected:* retaining 2 ns and 500 ps solely because relaxation
+was previously unauthorized (the user has now authorized it); increasing reset
+sizes to retain that period (the measured candidates failed the unchanged
+precision and energy guards); taking 2.5 ns as sufficient from one history case
+(both layouts failed the half-width guard); moving intent, precision or physical
+limits to fit a screen; treating spare conversion-phase time as proof of full
+ADC timing.
+
+**The SKY130 StrongARM tail and double-tail regeneration tail use 160 nm
+channels, with their widths, fingers and dummy ratios retained.** At the 3 ns
+clock the 150 nm devices exceeded their existing minimum-length hot-carrier
+listings. A bounded 160 nm trial retained timing, energy and precision in both
+layouts of each block; their READMEs record normal qualification separately.
+StrongARM changes M0; double tail changes M11 and its length-inheriting dummy
+MD11. The minimum-length guideline no longer applies to those devices, so their
+obsolete listings are removed. This does not quantify an aging margin: the check
+screens only devices exactly at the class minimum, and is not a lifetime model
+(verification.md, "The hot carrier check"). Remaining physical caps and listings
+stay fixed. *Rejected:* raising the tail-device caps to fit the longer clock;
+decoupling MD11's length from its switch; claiming that 10 nm beyond minimum
+proves reliability.
 
 **The double tail's dummy switches are half its precharge switches and half its
 latch's tail, each beside its switch at its row's ends, and its pictures state
-`fn` and `fp` whole for their one-contact terminals; SKY130's energy limit is
-1.33 pJ for them (the user's, 2026-11-04).** The precharge switches M3 and M4
-kick `fn` and `fp` above the supply as `clk` rises, and M11 kicks `tail2` as
-`clkb` rises, which forward-biased the PMOS junctions on those nodes past 0.1 V
-in the voltage test (up to 0.29 V on GF180MCU and 0.33 V on SKY130), which the
+`fn` and `fp` whole for their one-contact terminals.** The precharge switches M3
+and M4 kick `fn` and `fp` above the supply as `clk` rises, and M11 kicks `tail2`
+as `clkb` rises, which forward-biased the PMOS junctions on those nodes past 0.1
+V in the voltage test (up to 0.29 V on GF180MCU and 0.33 V on SKY130), which the
 block listed. The parameters choose `DummySwitch`es (schematics.md, "A dummy
 switch is a device of the schematic that `DummySwitch` names ..."),
 `dummy_switches { precharge: 1/2, tail2: 1/2 }` on both PDKs, one message with a
@@ -1559,26 +1588,27 @@ mirror images, and `clk` reaches MD11 from the axis on `m4`; the pictures
 without them stay, for a sweep to compare. Their gates and the clocks' longer
 wiring cost SKY130's energy: after layout a decision took 1.311 pJ, against
 1.166 pJ without them and the 1.2625 pJ limit, a quarter above what a decision
-took when it was set; the user raised the limit to 1.33 pJ. MD3's and MD4's
-outer terminals, 0.5 µm wide, hold one contact, so `fn` and `fp` are stated
-whole ("A block's parameters state the nets whose connections keep single cuts,
-..."), and their vias keep one cut where the room for two took the cell from
-230.9 to 271.8 µm² on GF180MCU and from 171.7 to 179.2 µm² on SKY130. The
-README's "Dummy switches" has the measurements. *Rejected:* the PMOS row
-reordered, `M9 M11 MD11 | MD11 M11 M10`, `clk` on one column on the axis (on
-SKY130 1.2647 pJ, but its worst decision 500.8 ps, past the 500 ps limit, and
-the latch's pair at the row's ends falls short of the dummies rule; on GF180MCU
-it doesn't draw); `tail2: 1/4` on SKY130 (1.2648 pJ, but `tail2`'s forward bias
-0.123 V); no dummy switches on SKY130 alone (the forward bias listed on one PDK,
-and the PDKs' layouts apart); `clkb`'s columns straight down from M11's (on
-GF180MCU a column would stand over latch_n's outer `outp` contact, which a
-picture can't draw), down over the input pair's gates (`clkb` covered 14 % of
-them on GF180MCU and 8.3 % on SKY130, against the precise pair's 1 %), or
-outside the clock's risers with the pair's metal stated (`same_metal`), which
-grew the cells to 318 and 237 µm²; stating `fn`'s and `fp`'s contacts alone (a
-statement can't name a row's contact); a Ledare change that lets it, which would
-keep their vias at two cuts, or a precharge wide enough for two contacts at the
-dummies' outer terminals (each the user's, outside this change).
+took when it was set; the user raised the limit to 1.33 pJ on 2026-11-04, before
+the 3 ns budget above. MD3's and MD4's outer terminals, 0.5 µm wide, hold one
+contact, so `fn` and `fp` are stated whole ("A block's parameters state the nets
+whose connections keep single cuts, ..."), and their vias keep one cut where the
+room for two took the cell from 230.9 to 271.8 µm² on GF180MCU and from 171.7 to
+179.2 µm² on SKY130. The README's "Dummy switches" has the measurements.
+*Rejected:* the PMOS row reordered, `M9 M11 MD11 | MD11 M11 M10`, `clk` on one
+column on the axis (on SKY130 1.2647 pJ, but its worst decision 500.8 ps, past
+the 500 ps limit, and the latch's pair at the row's ends falls short of the
+dummies rule; on GF180MCU it doesn't draw); `tail2: 1/4` on SKY130 (1.2648 pJ,
+but `tail2`'s forward bias 0.123 V); no dummy switches on SKY130 alone (the
+forward bias listed on one PDK, and the PDKs' layouts apart); `clkb`'s columns
+straight down from M11's (on GF180MCU a column would stand over latch_n's outer
+`outp` contact, which a picture can't draw), down over the input pair's gates
+(`clkb` covered 14 % of them on GF180MCU and 8.3 % on SKY130, against the
+precise pair's 1 %), or outside the clock's risers with the pair's metal stated
+(`same_metal`), which grew the cells to 318 and 237 µm²; stating `fn`'s and
+`fp`'s contacts alone (a statement can't name a row's contact); a Ledare change
+that lets it, which would keep their vias at two cuts, or a precharge wide
+enough for two contacts at the dummies' outer terminals (each the user's,
+outside this change).
 
 ## OTA
 
@@ -1916,24 +1946,31 @@ some 300 lines that neither the edit tools nor explain read, against a picture
 of 37 lines that both do); keeping either as an alternative ("A block is its
 schematic, bench and spec, and its layout once drawn").
 
-**The mirror bank balances its crossing's surroundings as well as its own
-construction.** Equal access dimensions and via counts left two capacitance
-mismatches between `outa` and `outb` in the bank's first authored crossing. The
-crossing tracks are each other turned half a turn about the block's centre, and
-the middle rows' bias and ground collectors are each other's images in y, which
-balances the conductors around the crossing; the picture states both
-(`SYMMETRY`), and `expand` checks them. Each row has a ground collector of its
-own, the outer pairs' as well as the middle pair's: a second ground feed in the
-middle pair alone passes the unit outputs' parasitic comparisons but fails the
-bank-wide wiring-drop requirement. The construction keeps the original
-electrical limits and parasitic tolerances, without unrelated-metal exceptions.
-The ratioed bank's unequal diffusion, second moments, gate-metal coverage and
-per-finger coupling remain explicit shortfalls; unit-output balance does not
-establish matching of differently weighted outputs. *Rejected:* excluding
-bias/ground capacitances from schematic intent; increasing comparison
-tolerances; treating selected electrical tests as full qualification; adding a
-wiring-drop exception for a middle-only ground feed's imbalance; changing the
-generic lowerer's objective to balance this block.
+**The mirror bank separates its output crossing from the bias feeds while
+keeping a separate path for reference-drain current.** Equal access dimensions
+and via counts alone do not balance `outa` and `outb` electrically. The crossing
+tracks are each other turned half a turn about the block's centre, and the
+middle rows' bias and ground collectors are each other's images in y
+(`SYMMETRY`). Their rightward feeds are not half-turn images. The output tracks
+run on `m4`, lifted from the four `m2` accesses on `m3`, above those `m2` feeds
+and landing pads. With the updated Magic and PDKs this leaves bias-coupling
+differences using 21% and 31% of the unchanged limits on SKY130 and GF180MCU
+(README, "The shield"). The feeds keep reference current off the gate
+connections: local diode ties improve coupling but fail SKY130's gate-wiring and
+voltage-drop checks.
+
+Each row has a ground collector of its own, the outer pairs' as well as the
+middle pair's: a second ground feed in the middle pair alone passes the unit
+outputs' parasitic comparisons but fails the bank-wide wiring-drop requirement.
+The construction keeps the original electrical limits and parasitic tolerances,
+without unrelated-metal exceptions. The ratioed bank's unequal diffusion, second
+moments, gate-metal coverage and per-finger coupling remain explicit shortfalls;
+unit-output balance does not establish matching of differently weighted outputs.
+*Rejected:* excluding bias/ground capacitances from schematic intent; increasing
+comparison tolerances; treating selected electrical tests as full qualification;
+adding a wiring-drop exception for a middle-only ground feed's imbalance or the
+local diode ties; changing the generic lowerer's objective to balance this
+block.
 
 **The bank's picture is drawn for four reference fingers, one a place, and
 refuses others before placement.** The rows split a device's fingers evenly
@@ -2349,36 +2386,42 @@ another place).
 ## Resistor-load preamplifier
 
 **The SKY130 resistor-load preamplifier uses an input-pair replica to bias its
-tail.** `resistor_preamp` retains the existing preamp's SKY130 gain, bandwidth,
-load, common-mode, current-ratio, offset and recovery requirements. A plain
-diode-referenced tail mirror loses too much current at the low input common
-mode, particularly at sf, -40 °C and 0.9 of the supply. M6/M7 copy the input
-pair at `1 / tail_ratio` of its fingers, with the same finger width and length,
-and place M5's drain near the main tail's voltage. The selected ratio is eight,
-with 50 µA reference current; shorter bias devices reduce the loop's
-capacitance. Each load is three parallel 5.38 µm poly strips, at the same 2.19
-kΩ as one 1.4 µm strip or two of 3.4 µm, so that one load carries the whole
-tail, as the input pair steers it, within SKY130's 500 µA per µm of
-`res_high_po` (verification.md, "The resistor current check"); the strips' width
-is the class's fixed 0.35 µm, so only their number widens a load. Parallel
-strips also reduce modeled body/contact mismatch: the single 1.4 µm strip's
-hot-corner offset exceeded 15 mV. The model's `mult` scales mismatch; SPICE `m`
-scales conductance. The block's README gives the figures of each. Bias-node
-voltages are checked at balanced DC and throughout recovery, since an ideal
-reference source hides impossible compliance. Current and area exploration
-ceilings are 507 µA, 500 µA until the stress on the mobility (below), and 1000
-µm², explicitly provisional rather than allocated ADC budgets. The width is
-limited by the capacitor-array column. The block's README records the
-verification and the passive-model and ADC-integration limits. *Rejected:*
-widening the input pair and plain mirror until the tail behaves (adds
-capacitance and loses recovery/bandwidth); accepting a schematic-only pass
-(extracted capacitance invalidated the first candidates); reducing the load,
-gain or recovery requirements; widening the input pair alone to fix
-resistor-dominated offset at the cost of speed; calling a load-length
-sensitivity sweep a foundry resistor-process-corner validation; two strips a
-load with their 1.16 of the current figure listed in `known_violations` (a load
-over the figure wherever the tail is steered through it, for the 1.98 µm of
-height that a third strip costs).
+tail.** `resistor_preamp` takes the shared SKY130 preamplifier requirements; its
+bandwidth and recovery deadline follow the comparator period, as the "The SKY130
+SAR comparator budget allows a 3 ns period ..." above states. Its load, gain,
+common-mode, current, offset and physical limits are unchanged by that timing
+relaxation. A plain diode-referenced tail mirror loses too much current at the
+low input common mode, particularly at sf, -40 °C and 0.9 of the supply. M6/M7
+copy the input pair at `1 / tail_ratio` of its fingers, with the same finger
+width and length, and place M5's drain near the main tail's voltage. The
+selected ratio is eight, with 50 µA reference current; shorter bias devices
+reduce the loop's capacitance. Each load is three parallel 4.9 µm poly strips,
+about 2.01 kΩ by the descriptor, so that one load carries the whole tail, as the
+input pair steers it, within SKY130's 500 µA per µm of `res_high_po`
+(verification.md, "The resistor current check"); the strips' width is the
+class's fixed 0.35 µm, so only their number widens a load. The paired Magic/PDK
+update led to shorter loads and a 56/0.16 µm input pair to recover bandwidth
+without retaining the least-length hot-carrier shortfall; the README records
+that qualification. The former 5.38 µm loads matched the 2.19 kΩ of one 1.4 µm
+strip or two of 3.4 µm. Parallel strips also reduce modeled body/contact
+mismatch: the single 1.4 µm strip's hot-corner offset exceeded 15 mV. The
+model's `mult` scales mismatch; SPICE `m` scales conductance. The block's README
+gives the figures of each. Bias-node voltages are checked at balanced DC and
+throughout recovery, since an ideal reference source hides impossible
+compliance. Current and area exploration ceilings are 507 µA, 500 µA until the
+stress on the mobility (below), and 1000 µm², explicitly provisional rather than
+allocated ADC budgets. The width is limited by the capacitor-array column. The
+block's README records the verification and the passive-model and
+ADC-integration limits. *Rejected:* widening the input pair and plain mirror
+until the tail behaves (adds capacitance and loses recovery/bandwidth);
+accepting a schematic-only pass (extracted capacitance invalidated the first
+candidates); reducing the load or gain, or bypassing the recovery requirement
+instead of using its shared clock-derived deadline; widening the input pair
+alone to fix resistor-dominated offset at the cost of speed; calling a
+load-length sensitivity sweep a foundry resistor-process-corner validation; two
+strips a load with their 1.16 of the current figure listed in `known_violations`
+(a load over the figure wherever the tail is steered through it, for the 1.98 µm
+of height that a third strip costs).
 
 **The resistor-load preamplifier lists its loads for SKY130's preferred 100 µA
 per µm of `res_high_po`, a guideline, at 3.9 of it (decided by the user,
@@ -2386,19 +2429,23 @@ proposals/done/signoff.md, decision 17).** Steered, a load carries the whole
 tail, 386 µA per µm of its three strips, 0.77 of the 500 µA that the models hold
 and 3.86 of the 100 µA that SKY130 prefers, which the guideline's check holds
 (verification.md, "The current that a PDK prefers in a resistor is a hazard of
-its own, ..."). Twelve strips of 23.18 µm a load would keep the loads' 2.19 kΩ
-at 96 µA per µm, but the picture draws three, and the probe measured the
-schematic's bandwidth with them at 786 MHz, where it is 980 with three; their
-capacitance, which would cause it, would take the bandwidth after layout, as
-layout took the three strips' 980 to 779 MHz, to about 625 MHz, an estimate, as
-no layout of them could be drawn to extract, against the 732 MHz that the use
-requires. `known_violations` lists R1 and R2 for `preferred_resistor_currents`
-on sky130A, with that reason, a trade-off that a finished block accepts.
-*Rejected:* twelve strips a load (decided by the user: the bandwidth, by
-estimate, and a picture of them); and, by this step's author's reasoning, which
-decision 17 doesn't state, a smaller tail (steered, a load carries all of it,
-whatever its resistance, so the guideline would hold the tail to 105 µA, a
-quarter of the current at which the gain and the bandwidth were sized).
+its own, ..."). The earlier comparison used twelve strips of 23.18 µm a load to
+keep the former loads' 2.19 kΩ at 96 µA per µm. The picture draws three, and
+that probe measured the schematic's bandwidth with them at 786 MHz, where it is
+980 with three; their capacitance, which would cause it, would take the
+bandwidth after layout, as layout took the three strips' 980 to 779 MHz, to
+about 625 MHz, an estimate, as no layout of them could be drawn to extract,
+against the 732 MHz that the use then required at 2 ns. That estimate does not
+qualify twelve strips at the revised 488.075 MHz requirement: no such layout was
+extracted, and the authorized timing relaxation changes no geometry or physical
+listing. `known_violations` retains R1 and R2 for `preferred_resistor_currents`
+on sky130A. *Rejected:* adopting twelve strips a load on the estimate alone (the
+earlier user decision weighed its bandwidth and the need for a picture; any
+reconsideration needs a drawn, qualified alternative); and, by this step's
+author's reasoning, which decision 17 doesn't state, a smaller tail (steered, a
+load carries all of it, whatever its resistance, so the guideline would hold the
+tail to 105 µA, a quarter of the current at which the gain and the bandwidth
+were sized).
 
 **The resistor-load preamplifier's picture keeps every input's and output's
 column beside its quad, an input's between the outputs'.** Its layout is a

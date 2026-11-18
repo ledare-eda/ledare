@@ -21,11 +21,13 @@
 # (ic/drc/upstream_bugs.txtpb, "sky-rcx-contact-resistances").
 # Where a rule predicts none of something, a figure of what the fixture
 # would extract gives the tolerance its scale: the tech file's, which is
-# what the extraction would read.
+# what the extraction would read. Updating those coefficients changes
+# that scale, not the rule's zero-capacitance expectation.
 #
 # The extraction reads a copy of the tech file that
 # tools/pdk/sky130_magic_extraction.patch patches; figures quoted from
-# sky130A.tech are the pinned file's.
+# sky130A-extract.tech are the unmodified installed file's nominal
+# ngspice figures, included by sky130A.tech.
 
 # Ledare's tolerance: 2 %, the accuracy that SkyWater asks of its own
 # extraction's resistances a square, "within 2% of the Sheet Rho Calc
@@ -207,7 +209,7 @@ rules {
 rules {
   key: "docs/rules/rcx/resistance-rules.csv:CSV record 12 .diff.1"
   # The pinned tech file gives diffusion 120 ohms a square on n+ and 197 on
-  # p+ (sky130A.tech, lines 5101 and 5102), which the extraction's copy
+  # p+ (sky130A-extract.tech, lines 100 and 101), which the extraction's copy
   # takes to 1 mohm (tools/pdk/sky130_magic_extraction.patch), leaving it
   # to the models through nrs and nrd (SR.diff.2).
   measures {
@@ -323,8 +325,8 @@ rules {
     held: true
     disagreeing {
       value: 152
-      file: "sky130A/libs.tech/magic/sky130A.tech"
-      line: 5131
+      file: "sky130A/libs.tech/magic/sky130A-extract.tech"
+      line: 130
       words: "contact pc,xpc\t\t\t152000"
     }
     disagreeing {
@@ -352,8 +354,8 @@ rules {
     held: true
     disagreeing {
       value: 185
-      file: "sky130A/libs.tech/magic/sky130A.tech"
-      line: 5125
+      file: "sky130A/libs.tech/magic/sky130A-extract.tech"
+      line: 124
       words: "contact ndc,nsc\t\t185000"
     }
     disagreeing {
@@ -380,8 +382,8 @@ rules {
     held: true
     disagreeing {
       value: 585
-      file: "sky130A/libs.tech/magic/sky130A.tech"
-      line: 5127
+      file: "sky130A/libs.tech/magic/sky130A-extract.tech"
+      line: 126
       words: "contact pdc,psc\t\t585000"
     }
     disagreeing {
@@ -408,10 +410,10 @@ rules {
   measures {
     gate_area {
       area_cap {
-        value: 106.13
-        file: "sky130A/libs.tech/magic/sky130A.tech"
-        line: 5297
-        words: "defaultareacap     *poly active 106.13"
+        value: 105.860
+        file: "sky130A/libs.tech/magic/sky130A-extract.tech"
+        line: 296
+        words: "defaultareacap     *poly active 105.860"
       }
     }
     held: true
@@ -420,11 +422,11 @@ rules {
 rules {
   key: "docs/rules/rcx/capacitance-rules.csv:CSV record 6 .mos.2"
   # Magic's tech file gives li a fringe to poly, gates among it
-  # (`allpolynonres`, sky130A.tech, line 5315), at any distance within its
-  # halo (sky-magic-li-gate-fringe). The extraction's copy leaves out a
-  # gate within 0.055 um of li's edge (a fringe rule's least distance,
-  # which tools/magic/extract_sideoverlap_distance.patch adds); the drain's
-  # li 200 nm from the gate keeps its fringe to it.
+  # (`allpolynonres`, sky130A-extract.tech, line 314), at any distance
+  # within its halo (sky-magic-li-gate-fringe). The extraction's copy
+  # leaves out a gate within 0.055 um of li's edge (a fringe rule's least
+  # distance, which tools/magic/extract_sideoverlap_distance.patch adds);
+  # the drain's li 200 nm from the gate keeps its fringe to it.
   measures {
     local_beside_gate {
       fringe {
@@ -443,10 +445,10 @@ rules {
   measures {
     gates_fringe {
       sidewall {
-        value: 16.0
-        file: "sky130A/libs.tech/magic/sky130A.tech"
-        line: 5296
-        words: "defaultsidewall    *poly active 16.0"
+        value: 10.710
+        file: "sky130A/libs.tech/magic/sky130A-extract.tech"
+        line: 295
+        words: "defaultsidewall    *poly active 10.710 -0.063"
       }
     }
     held: true
@@ -464,20 +466,23 @@ rules {
 }
 rules {
   key: "docs/rules/rcx/capacitance-rules.csv:CSV record 19 .res.6"
+  # res.6 to res.8 require no poly-psub capacitance from a precision
+  # resistor, including its heads. The nominal tech-file poly figures
+  # only scale the tolerance for that zero, not a nonzero expectation.
   measures {
     resistor_body_capacitance {
       resistor_class: "poly_high"
       area_cap {
-        value: 106.13
-        file: "sky130A/libs.tech/magic/sky130A.tech"
-        line: 5297
-        words: "defaultareacap     *poly active 106.13"
+        value: 105.860
+        file: "sky130A/libs.tech/magic/sky130A-extract.tech"
+        line: 296
+        words: "defaultareacap     *poly active 105.860"
       }
       perimeter_cap {
-        value: 55.27
-        file: "sky130A/libs.tech/magic/sky130A.tech"
-        line: 5298
-        words: "defaultperimeter   *poly active 55.27"
+        value: 47.175
+        file: "sky130A/libs.tech/magic/sky130A-extract.tech"
+        line: 297
+        words: "defaultperimeter   *poly active 47.175"
       }
     }
     held: true
@@ -492,16 +497,16 @@ rules {
     resistor_head_capacitance {
       resistor_class: "poly_high"
       area_cap {
-        value: 106.13
-        file: "sky130A/libs.tech/magic/sky130A.tech"
-        line: 5297
-        words: "defaultareacap     *poly active 106.13"
+        value: 105.860
+        file: "sky130A/libs.tech/magic/sky130A-extract.tech"
+        line: 296
+        words: "defaultareacap     *poly active 105.860"
       }
       perimeter_cap {
-        value: 55.27
-        file: "sky130A/libs.tech/magic/sky130A.tech"
-        line: 5298
-        words: "defaultperimeter   *poly active 55.27"
+        value: 47.175
+        file: "sky130A/libs.tech/magic/sky130A-extract.tech"
+        line: 297
+        words: "defaultperimeter   *poly active 47.175"
       }
     }
     held: true
@@ -516,16 +521,16 @@ rules {
       resistor_class: "poly_high"
       within_nm: 500
       area_cap {
-        value: 106.13
-        file: "sky130A/libs.tech/magic/sky130A.tech"
-        line: 5297
-        words: "defaultareacap     *poly active 106.13"
+        value: 105.860
+        file: "sky130A/libs.tech/magic/sky130A-extract.tech"
+        line: 296
+        words: "defaultareacap     *poly active 105.860"
       }
       perimeter_cap {
-        value: 55.27
-        file: "sky130A/libs.tech/magic/sky130A.tech"
-        line: 5298
-        words: "defaultperimeter   *poly active 55.27"
+        value: 47.175
+        file: "sky130A/libs.tech/magic/sky130A-extract.tech"
+        line: 297
+        words: "defaultperimeter   *poly active 47.175"
       }
     }
     held: true
@@ -538,18 +543,70 @@ rules {
       resistor_class: "poly_high"
       within_nm: 1180
       area_cap {
-        value: 106.13
-        file: "sky130A/libs.tech/magic/sky130A.tech"
-        line: 5297
-        words: "defaultareacap     *poly active 106.13"
+        value: 105.860
+        file: "sky130A/libs.tech/magic/sky130A-extract.tech"
+        line: 296
+        words: "defaultareacap     *poly active 105.860"
       }
       perimeter_cap {
-        value: 55.27
-        file: "sky130A/libs.tech/magic/sky130A.tech"
-        line: 5298
-        words: "defaultperimeter   *poly active 55.27"
+        value: 47.175
+        file: "sky130A/libs.tech/magic/sky130A-extract.tech"
+        line: 297
+        words: "defaultperimeter   *poly active 47.175"
       }
     }
     held: true
+  }
+}
+
+# Engine/tech-file characterization only: upstream 9fd4ee57 removes the
+# second halving of sidewall coefficients, and fc5daa9e keeps fractional
+# offsets. The e7a6777d Ciel/open_pdks pin includes bb8c82ec's coefficient
+# recalculation. Recorded values are the paired upgrade's extracted
+# added-length slopes, in aF/um, checked against the nominal fits:
+# coefficient / (gap_um + offset_um). These engine measurements do not
+# independently calibrate the physical accuracy of those fits.
+rules {
+  key: "parallel_m1_sidewall"
+  characterization: true
+  measures {
+    parallel_wires {
+      layer: "m1"
+      coefficient {
+        value: 45.560
+        file: "sky130A/libs.tech/magic/sky130A-extract.tech"
+        line: 318
+        words: "defaultsidewall    allm1 metal1 45.560 0.268"
+      }
+      offset_um {
+        value: 0.268
+        file: "sky130A/libs.tech/magic/sky130A-extract.tech"
+        line: 318
+        words: "defaultsidewall    allm1 metal1 45.560 0.268"
+      }
+      gap_nm: 1000
+    }
+    held: true
+    recorded: 35.9306
+  }
+  measures {
+    parallel_wires {
+      layer: "m1"
+      coefficient {
+        value: 45.560
+        file: "sky130A/libs.tech/magic/sky130A-extract.tech"
+        line: 318
+        words: "defaultsidewall    allm1 metal1 45.560 0.268"
+      }
+      offset_um {
+        value: 0.268
+        file: "sky130A/libs.tech/magic/sky130A-extract.tech"
+        line: 318
+        words: "defaultsidewall    allm1 metal1 45.560 0.268"
+      }
+      gap_nm: 2000
+    }
+    held: true
+    recorded: 20.0882
   }
 }

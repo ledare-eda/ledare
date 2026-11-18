@@ -1,8 +1,8 @@
 # proto-file: ic/blocks/strongarm/strongarm.proto
 # proto-message: ic.blocks.strongarm.StrongArmParameters
 #
-# Post-layout times below are of the earlier, glayout-based layout, whose
-# wiring loaded the outputs more, and the offsets are at a common mode of
+# Historical post-layout times below are of the earlier, glayout-based layout,
+# whose wiring loaded the outputs more, and the offsets are at a common mode of
 # 0.6 of the supply, where the spec measured them then. The default
 # layout decides in 666 ps at worst (ss, 125 C, a common mode of 0.8 of
 # the supply), against the 1.5 ns limit. At half the supply, where the
@@ -13,6 +13,9 @@
 # with a 2 um NMOS latch rather than 1 um, 26 mV, and the worst decision
 # at ss and 125 C takes 480 rather than 526 ps before layout (not tried
 # through layout).
+#
+# Current paired-tool qualification, with the smaller tail below, is in
+# README.md, "Magic 8.3.703 qualification".
 #
 # The default layout is the routing picture (strongarm_layout.py). It
 # draws the plain pair, with no columns kept clear of it, and its own pins
@@ -36,12 +39,14 @@ input {
   l { um: 0.5 }
   multiplier: 6
 }
-# A 2 um tail takes 1.13 ns to decide post-layout at ss and 125 C, within the
-# 1.5 ns limit; this one was made wider when the extraction overstated the
-# outputs' capacitance, and 2 um seemed to take 1.56 ns. Wider tails are
-# faster but raise the offset, as the input pair's overdrive grows.
+# A smaller tail trades decision speed for less clock loading and energy.
+# With Magic 8.3.703 and the companion PDK coefficients, the four-track
+# layout takes 1.824 pJ and 1.045 ns with 2 um, against 1.8875 pJ and
+# 1.5 ns; 2.5 um takes 1.869 pJ and 1.017 ns. The previous 4 um exceeds
+# the energy budget on both layouts. Keep the input pair, resets and
+# dummy switches unchanged; README.md records the qualification.
 tail {
-  w { um: 4 }
+  w { um: 2 }
   l { um: 0.28 }
   fingers: 2
 }

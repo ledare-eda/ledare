@@ -47037,7 +47037,7 @@ rules {
 rules {
   key: "magic:sky130A.tech:4320"
   id: "LU.2"
-  source { file: "sky130A/libs.tech/magic/sky130A.tech" place: "line 4320" }
+  source { file: "sky130A/libs.tech/magic/sky130A-drc.tech" place: "line 166" }
   section: "latchup"
   words: "N-diff outside deep N-well requires a contacted P-tap within 15.000 um."
   figure: "15.000"
@@ -47074,7 +47074,7 @@ rules {
 rules {
   key: "magic:sky130A.tech:4322"
   id: "LU.2.1"
-  source { file: "sky130A/libs.tech/magic/sky130A.tech" place: "line 4322" }
+  source { file: "sky130A/libs.tech/magic/sky130A-drc.tech" place: "line 168" }
   section: "latchup"
   words: "N-diff inside deep N-well requires a contacted P-tap in the same deep N-well within 15.000 um."
   figure: "15.000"
@@ -47110,7 +47110,7 @@ rules {
 rules {
   key: "magic:sky130A.tech:4324"
   id: "LU.3"
-  source { file: "sky130A/libs.tech/magic/sky130A.tech" place: "line 4324" }
+  source { file: "sky130A/libs.tech/magic/sky130A-drc.tech" place: "line 170" }
   section: "latchup"
   words: "P-diff inside N-well requires a contacted N-tap within 15.000 um."
   figure: "15.000"
@@ -47146,7 +47146,7 @@ rules {
 rules {
   key: "magic:sky130A.tech:4311"
   id: "nsd.10b"
-  source { file: "sky130A/libs.tech/magic/sky130A.tech" place: "line 4311" }
+  source { file: "sky130A/libs.tech/magic/sky130A-drc.tech" place: "line 157" }
   section: "tap"
   words: "N-tap minimum area is 0.07011 square microns."
   figure: "0.07011"
@@ -47179,7 +47179,7 @@ rules {
 rules {
   key: "magic:sky130A.tech:4312"
   id: "psd.10b"
-  source { file: "sky130A/libs.tech/magic/sky130A.tech" place: "line 4312" }
+  source { file: "sky130A/libs.tech/magic/sky130A-drc.tech" place: "line 158" }
   section: "tap"
   words: "P-tap minimum area is 0.07011 square microns."
   figure: "0.07011"
@@ -47212,7 +47212,7 @@ rules {
 rules {
   key: "magic:sky130A.tech:4920"
   id: "cap2m.7"
-  source { file: "sky130A/libs.tech/magic/sky130A.tech" place: "line 4920" }
+  source { file: "sky130A/libs.tech/magic/sky130A-drc.tech" place: "line 766" }
   section: "cap2m"
   words: "The second MiM top plate must be rectangular."
   coverage: full
@@ -47240,7 +47240,7 @@ rules {
 rules {
   key: "magic:sky130A.tech:4924"
   id: "cap2m.8"
-  source { file: "sky130A/libs.tech/magic/sky130A.tech" place: "line 4924" }
+  source { file: "sky130A/libs.tech/magic/sky130A-drc.tech" place: "line 770" }
   section: "cap2m"
   words: "Drawn via3 must clear CAP2M by 0.120 um and a via3 contact must not cross the plate."
   figure: "0.120"
@@ -47279,7 +47279,7 @@ rules {
 rules {
   key: "magic:sky130A.tech:4207"
   id: "difftap.21.magic_proxy"
-  source { file: "sky130A/libs.tech/magic/sky130A.tech" place: "line 4207" }
+  source { file: "sky130A/libs.tech/magic/sky130A-drc.tech" place: "line 53" }
   section: "difftap"
   words: "Magic proxy: an LV P+ diffusion or N+ tap may not lie in an N-well containing HVI diffusion."
   coverage: full
@@ -47312,7 +47312,7 @@ rules {
 rules {
   key: "magic:sky130A.tech:4802"
   id: "difftap.22_23.magic_proxy"
-  source { file: "sky130A/libs.tech/magic/sky130A.tech" place: "line 4802" }
+  source { file: "sky130A/libs.tech/magic/sky130A-drc.tech" place: "line 648" }
   section: "difftap"
   words: "Magic proxy: like-doped LV and MV diffusion must be separated by 0.360 um."
   figure: "0.360"
@@ -47349,7 +47349,7 @@ rules {
 rules {
   key: "magic:sky130A.tech:4260"
   id: "hvntm.3.magic_proxy"
-  source { file: "sky130A/libs.tech/magic/sky130A.tech" place: "line 4260" }
+  source { file: "sky130A/libs.tech/magic/sky130A-drc.tech" place: "line 106" }
   section: "hvntm"
   words: "Magic proxy: MV N+ diode diffusions must be separated by 1.070 um, including derived HVNTM enclosure."
   figure: "1.070"

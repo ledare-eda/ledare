@@ -8,7 +8,8 @@
 # rules index answers. One that the extraction doesn't hold is an upstream
 # finding (ic/drc/upstream_bugs.txtpb). The extraction reads a copy of the
 # tech file that tools/pdk/gf180mcu_magic_extraction.patch patches;
-# figures quoted from gf180mcuD.tech are the pinned file's.
+# figures quoted from gf180mcuD-extract.tech are the unmodified installed
+# file's nominal ngspice figures, included by gf180mcuD.tech.
 
 # Ledare's tolerance, as SKY130's file states it: 2 %.
 tolerance: 0.02
@@ -32,8 +33,8 @@ rules {
     held: true
     disagreeing {
       value: 8.0
-      file: "gf180mcuD/libs.tech/magic/gf180mcuD.tech"
-      line: 3354
+      file: "gf180mcuD/libs.tech/magic/gf180mcuD-extract.tech"
+      line: 107
       words: " contact pc\t\t\t  8000"
     }
   }
@@ -167,9 +168,108 @@ rules {
     held: true
     disagreeing {
       value: 7.3
-      file: "gf180mcuD/libs.tech/magic/gf180mcuD.tech"
-      line: 3324
+      file: "gf180mcuD/libs.tech/magic/gf180mcuD-extract.tech"
+      line: 77
       words: " resist (allpolynonres)/active    7300"
     }
+  }
+}
+
+# Engine/tech-file characterization only: upstream 9fd4ee57 removes the
+# second halving of sidewall coefficients, and fc5daa9e keeps fractional
+# offsets. The e7a6777d Ciel/open_pdks pin includes bb8c82ec's coefficient
+# recalculation. Recorded values are the paired upgrade's extracted
+# added-length slopes, in aF/um, checked against the nominal fits:
+# coefficient / (gap_um + offset_um). These engine measurements do not
+# independently calibrate the physical accuracy of those fits.
+rules {
+  key: "parallel_m1_sidewall"
+  characterization: true
+  measures {
+    parallel_wires {
+      layer: "m1"
+      coefficient {
+        value: 33.896
+        file: "gf180mcuD/libs.tech/magic/gf180mcuD-extract.tech"
+        line: 273
+        words: "defaultsidewall    allm1 metal1  33.896 0.034"
+      }
+      offset_um {
+        value: 0.034
+        file: "gf180mcuD/libs.tech/magic/gf180mcuD-extract.tech"
+        line: 273
+        words: "defaultsidewall    allm1 metal1  33.896 0.034"
+      }
+      gap_nm: 1000
+    }
+    held: true
+    recorded: 32.7814
+  }
+  measures {
+    parallel_wires {
+      layer: "m1"
+      coefficient {
+        value: 33.896
+        file: "gf180mcuD/libs.tech/magic/gf180mcuD-extract.tech"
+        line: 273
+        words: "defaultsidewall    allm1 metal1  33.896 0.034"
+      }
+      offset_um {
+        value: 0.034
+        file: "gf180mcuD/libs.tech/magic/gf180mcuD-extract.tech"
+        line: 273
+        words: "defaultsidewall    allm1 metal1  33.896 0.034"
+      }
+      gap_nm: 2000
+    }
+    held: true
+    recorded: 16.6647
+  }
+}
+
+# The revised M1 offset is positive. Poly retains a negative offset, so
+# this separate characterization keeps that engine path covered.
+rules {
+  key: "parallel_poly_sidewall"
+  characterization: true
+  measures {
+    parallel_wires {
+      layer: "poly"
+      coefficient {
+        value: 11.156
+        file: "gf180mcuD/libs.tech/magic/gf180mcuD-extract.tech"
+        line: 266
+        words: "defaultsidewall    *poly active  11.156 -0.082"
+      }
+      offset_um {
+        value: -0.082
+        file: "gf180mcuD/libs.tech/magic/gf180mcuD-extract.tech"
+        line: 266
+        words: "defaultsidewall    *poly active  11.156 -0.082"
+      }
+      gap_nm: 1000
+    }
+    held: true
+    recorded: 12.1525
+  }
+  measures {
+    parallel_wires {
+      layer: "poly"
+      coefficient {
+        value: 11.156
+        file: "gf180mcuD/libs.tech/magic/gf180mcuD-extract.tech"
+        line: 266
+        words: "defaultsidewall    *poly active  11.156 -0.082"
+      }
+      offset_um {
+        value: -0.082
+        file: "gf180mcuD/libs.tech/magic/gf180mcuD-extract.tech"
+        line: 266
+        words: "defaultsidewall    *poly active  11.156 -0.082"
+      }
+      gap_nm: 2000
+    }
+    held: true
+    recorded: 5.81649
   }
 }

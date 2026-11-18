@@ -21,7 +21,7 @@ LEDGER = sys.argv.pop(1)
 SWEEP = sys.argv.pop(1)
 
 _SWEEP = re.compile(r"guideline|recommend|avoid|should", re.IGNORECASE)
-_PDK_TECH_SOURCE = "sky130A/libs.tech/magic/sky130A.tech"
+_PDK_TECH_SOURCE = "sky130A/libs.tech/magic/sky130A-drc.tech"
 
 
 def _root() -> Path:

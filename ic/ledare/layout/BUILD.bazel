@@ -2142,6 +2142,30 @@ _EXTRACTION_RULE_SOURCES = {
     for pdk, sources in _EXTRACTION_RULE_SOURCES.items()
 ]
 
+# Raw hierarchical coupling and array output across fresh Magic processes.
+[
+    py_test(
+        name = "magic_coupling_test_" + pdk,
+        size = "small",
+        srcs = ["magic_coupling_test.py"],
+        args = [
+            pdk,
+            "$(rlocationpath //tools/magic)",
+        ],
+        data = ["//tools/magic"],
+        main = "magic_coupling_test.py",
+        deps = [
+            ":eda",
+            ":names",
+            "//ic/ledare/pdk",
+            "//ic/ledare/pdk:" + pdk,
+            "@pypi//gdstk",
+            "@rules_python//python/runfiles",
+        ],
+    )
+    for pdk in PDKS
+]
+
 # Checks package DRC and Magic/netgen LVS on known good and bad layouts.
 [
     parallel_py_test(

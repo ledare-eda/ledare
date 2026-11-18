@@ -42,14 +42,14 @@ max_area { square_meters: 30.5e-12 }
 # pause: the activity at which the electromigration check holds the
 # layout's wires and cuts, driving the load. No use gives the inverter
 # one, so it is the fastest clock of any block here, the SAR ADC's
-# comparator's (2 ns, `comparator_clock_period` in
-# ic/blocks/cdac/requirements/sar_adc.bzl), 500 MHz: a buffer of that clock
-# cycles at it, and no logic of the converter's faster
+# comparator's (3 ns, `comparator_clock_period` in
+# ic/blocks/cdac/requirements/sar_adc.bzl), about 333.333 MHz: a buffer of that
+# clock cycles at it, and no logic of the converter's faster
 # (ic/ledare/docs/proposals/done/electromigration.md, step 5). It is a
 # copy of that clock, which a requirement file can't load: a change of the
 # clock is to be made here too, and in the buffer's `_RATE`, which copies
 # this; the buffer's rate_test fails until both are.
-rate { hertz: 500e6 }
+rate { hertz: 333333333.3333333 }
 
 # Where the use's chip runs for its lifetime, at which the electromigration
 # check holds the layout's wires and cuts to the PDK's limits, and the

@@ -1067,42 +1067,47 @@ extracted flat has the capacitance that Magic extracts hierarchically without
 resistance. *Rejected:* extracting with resistance hierarchically, cell by cell
 (not needed at these sizes, and not tested; see Deferred, below).
 
-**Extraction keeps every resistor.** When Magic prunes resistors under `minres`
+**Extraction disables approximate resistor pruning and keeps small resistors.**
+Magic 8.3.703 defaults `extresist prune` to 1 %, removing weak alternate paths
+within an estimated resistance error. Ledare sets it to 0: resistance matters at
+DC too, and a new approximation needs qualification of its own. Upstream's
+star-mesh reduction still removes internal nodes without increasing the resistor
+count; it preserves terminal DC resistance within arithmetic precision, but
+redistributes capacitance, so repeatability and capacitance conservation alone
+do not qualify its transient behavior. The upgrade's post-layout comparison is
+in tools/magic/upgrade-8.3.703.md. When Magic merges resistors under `minres`
 (default 1 ohm), it can merge a port's node into a neighbour, which keeps the
-neighbour's name and leaves the port connected to nothing. With `minres` at 1
-milliohm it prunes nothing, and extraction fails if a pin of the netlist is
+neighbour's name and leaves the port connected to nothing. `minres 1` milliohm
+keeps that approximation small, and extraction fails if a pin of the netlist is
 unused. A test checks that a long wire adds its sheet resistance times its
-squares, within 5 %, between a pin and a transistor.
+squares, within 5 %, between a pin and a transistor. *Rejected:* accepting the
+new 1 % pruning default with a version bump (it would combine tool qualification
+with a new accuracy policy); assuming exact DC reduction also preserves a
+distributed RC network's transients.
 
 **Each net keeps the capacitance Magic extracts for it, spread over its resistor
-network.** Magic's resistance extraction (`extresist`, still in 8.3.685) got the
-networks' capacitance wrong: it spread only a net's coupling capacitance over
-the network, as capacitance to the substrate, and left out the net's own
-capacitance to the substrate. A net that its network replaces, which is any net
-without a label, lost its capacitance to the substrate and its coupling to other
-nets: the node between the stages of a two-inverter buffer had 2.4 fF instead of
-5.4 on SKY130. A net with a label kept both and got its coupling a second time:
-the StrongARM's outputs had 21.4 fF instead of 12.3 on GF180MCU (both with Magic
-8.3.678). Ledare's Magic is patched (`tools/magic/extresist_capacitance.patch`):
-a network's nodes share the net's capacitance to the substrate by area, a net
-that keeps its node has its lumped copy taken off with an `adjust` record, and
-the coupling capacitances of a net that its network replaces go from the
-network's largest node. Correcting it made the inverter's post-layout delay 7 %
-shorter on both PDKs and the StrongARM's decision time on GF180MCU 22 % shorter;
-most of what had been attributed to wire resistance was the doubled coupling. A
-test checks that every net has the same capacitances with its network as
-without, labelled or not, pins over several tiles too (below), in the same
-extraction: Magic's extraction for resistance fills the substrate with p-well,
-which on SKY130 gives "li" over each diffusion contact 1.3 aF to the substrate
-that extraction without resistance leaves out (1.5 to 2 % of the capacitance of
-the drains of the test's 4 um transistors). *Rejected:* correcting Magic's
-netlist afterwards, from its .ext and .res.ext files, which Ledare did at first,
-in Python (it relied on file formats and node names that Magic doesn't document
-and could change in any release; it spread coupling over the nodes of a net,
-which moved the StrongARM's decision time by 0.2 % and took twice as long to
-simulate); spreading coupling over the networks' nodes in the patch (Magic would
-have to keep every network until the end of a cell); labelling every net (no net
-would lose its capacitance, but coupling would still count twice).
+network.** Older `extresist` spread coupling as substrate capacitance, omitted
+substrate capacitance and lost killed nodes' coupling; on labelled nodes it
+counted coupling twice. Magic 8.3.703 implements the conservation fix upstream:
+network nodes share the substrate capacitance, a retained node's original
+substrate capacitance is compensated by a negative `rnode`, and a killed node's
+coupling moves to its network's largest node. The compensation is combined with
+the original node before ext2spice writes physical capacitors. The remaining
+local `tools/magic/extresist_capacitance.patch` removes a second division by
+`cscale` when writing `rnode`: values are already in `.ext` units, whose header
+supplies the scale. A test changes `cscale` from 1, which both pinned PDKs use,
+to 7 and compares physical capacitances. Another checks every net pair with and
+without networks, retained pins, a killed internal net and split straps among
+them, in the same extraction: resistance extraction fills the substrate with
+p-well, which on SKY130 gives li over each diffusion contact 1.3 aF to substrate
+that extraction without resistance leaves out. The original fix shortened the
+inverter's post-layout delay by 7 % on both PDKs and the StrongARM's decision
+time on GF180MCU by 22 %; the former Python correction spread coupling over
+network nodes, moving that decision time by another 0.2 % and doubling
+simulation time. *Rejected:* correcting Magic's undocumented `.ext` and
+`.res.ext` formats in Python; grounding coupling; labelling every net (which did
+not prevent double counting); treating a negative compensation record as a
+negative physical capacitor.
 
 **A pin's nodes in its net's resistor network are within their tiles.** A pin
 that covers more than one of Magic's tiles of its layer, as a strap does where a
@@ -1124,15 +1129,16 @@ sky130A), and is kept: a node within its tile is the more faithful network, its
 resistors spanning the tile's own metal, where a resistor from a node outside
 the tile spanned metal that the other tiles counted again. Tests check that
 every net of a layout with straps keeps its capacitance with its network, and
-that its pins' nodes are within their rectangles, none with negative
-capacitance. *Rejected:* `ext2spice cthresh` below 0 (it writes the pin's
-negative capacitor, −0.18 fF in the strap fixture, and one of 0 F at every node
-of the substrate's network); each pin shrunk to a square at its lower left end
-in the copy extracted with resistance (`extraction._flat`; it stands the pin at
-its strap's end, 2.3 Ω further from the divider's `vin` on sky130A, and fails
-where a via's pad splits the square); correcting the netlist afterwards (as for
-capacitance, above); leaving it (a net's capacitance would depend on where
-Magic's tiles split its pin).
+that its pins' nodes are within their rectangles before simplification, and that
+compensation for retained nodes leaves physical capacitance nonnegative.
+*Rejected:* `ext2spice cthresh` below 0 (it writes the pin's negative capacitor,
+−0.18 fF in the strap fixture, and one of 0 F at every node of the substrate's
+network); each pin shrunk to a square at its lower left end in the copy
+extracted with resistance (`extraction._flat`; it stands the pin at its strap's
+end, 2.3 Ω further from the divider's `vin` on sky130A, and fails where a via's
+pad splits the square); correcting the netlist afterwards (as for capacitance,
+above); leaving it (a net's capacitance would depend on where Magic's tiles
+split its pin).
 
 **Extracted capacitances are written to six significant digits at least.**
 ext2spice writes a value in a unit with an SI prefix, with 5 decimals, so Magic
@@ -1162,28 +1168,19 @@ triangles of resistors `extresist` turned into Ys, which changed the networks:
 the StrongARM's netlist on SKY130 had one node more or fewer from one run to the
 next. A build action that isn't deterministic gives different post-layout
 results on another machine or after a cache eviction, with nothing changed.
-Ledare's Magic is patched (`tools/magic/deterministic_extraction.patch`):
-coupling capacitances are written sorted by the names of their nodes, triangles
-are looked for in the order of a node's list of resistors, and devices are
-sorted by the names of their nodes rather than by their addresses. The flattened
-copy of a hierarchical layout is written with a fixed time, which Magic copies
-into its `.ext` file. A test extracts a layout three times and compares the
-files; without the patch, they differed most of the time on SKY130, and
-sometimes on GF180MCU. A known gap: the patch sorts coupling capacitances by
-their nodes' names only, so where a hierarchical layout's `.ext` lists two
-between the same nodes (`cap "X2/vss" "a" 8.15878` and `-1.15212`), those keep
-the hash table's order. The `.ext` files for LVS that three check tests keep
-(the DAC comparator's on both PDKs, SKY130's passives check) listed such a pair
-in another order from one run to the next, though their LVS reports, and the
-netlists extracted with parasitics, stayed the same (!170). Breaking the tie by
-the value would rebuild Magic and rerun every extraction, so it waits for a
-change that shows that every extracted netlist stays the same. *Rejected:*
-running Magic without address randomization (`setarch -R`, or
-`personality(ADDR_NO_RANDOMIZE)` in its launcher; the order would still depend
-on addresses, which differ with the environment, the build and the machine, and
-Docker's default seccomp profile refuses the call); sorting Magic's files
-afterwards in Python (it would fix the order but not the networks, and it would
-depend on the files' formats again).
+Magic 8.3.703 supplies the fixes upstream: extraction sorts coupling records by
+node geometry, ext2spice by stable node sequence, triangle searches follow
+adjacency lists, and device sorting uses names rather than pointers. The local
+`deterministic_extraction.patch` is removed. The flattened GDS copy has a fixed
+time, and Magic runs with `TZ=UTC`. Tests compare raw results from fresh
+processes; electrical comparison across versions is separate, since changing the
+ordering may also renumber nodes. The old patch's name-only coupling sort left
+ties for hierarchical duplicate endpoint names (!170); the upgrade's
+qualification records explicit coverage of that case rather than presuming
+upstream's different keys fix every tie. *Rejected:* disabling address
+randomization (addresses still vary with the environment, and Docker can refuse
+it); sorting output files afterwards (it cannot repair differing resistor
+networks and depends on undocumented formats).
 
 **Every net between devices gets a resistor network.** `extresist` starts a
 net's network from its driver, a transistor's source or drain or a port, so a
@@ -1217,12 +1214,12 @@ own location. Ledare's Magic is patched
 starts from a transistor; it has the same resistors between the same terminals,
 and only its inner nodes are numbered differently. The other blocks' extracted
 netlists are the same, byte for byte. A test checks a net between narrow
-transistors, which fails with neither patch; none can tell this patch from the
-other, since the networks are the same but for their nodes' numbers. Magic still
-counts a transistor whose gate is on the net as well, such as a mirror's diode,
-twice, and a transistor with its source and drain on one net at its full W/L
-rather than half; neither is a truncation, and both only move where a network
-starts. *Rejected:* leaving it to the patch for nets between devices (narrow
+transistors, which fails with neither patch; that test does not independently
+check driver selection while the fallback patch is present. Magic still counts a
+transistor whose gate is on the net as well, such as a mirror's diode, twice,
+and a transistor with its source and drain on one net at its full W/L rather
+than half; neither is a truncation, and both only move where a network starts.
+*Rejected:* leaving it to the patch for nets between devices (narrow
 transistors' nets would still start from wherever Magic puts the node's
 location, and close drivers would still tie); reading the true L, from the
 device's `l=` parameter or the perimeter over its number of terminals (the same
@@ -1482,8 +1479,9 @@ the tile network's 2-D approximation of the current).
 other tool reads, patched toward what the PDK itself publishes: its rules for
 extraction and its models' or its electrical specification's figures; DRC and
 LVS read the pinned file.** `ciel_pdk` (tools/pdk/ciel.bzl) copies each
-variant's tech file and magicrc to `<variant>/libs.tech/magic_extraction/`, and
-applies the PDK's `extraction_patches` to the copy, which the descriptor names
+variant's tech files, including their sibling sections, and magicrc to
+`<variant>/libs.tech/magic_extraction/`, and applies the PDK's
+`extraction_patches` to the copy, which the descriptor names
 (`Verification.extraction_magicrc`) and `extract_parasitics` loads
 (`eda.run_magic(..., parasitics=True)`), both of its Magic runs. A patch may
 change a figure or a reading of the pinned file only where: an upstream finding

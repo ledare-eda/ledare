@@ -20,6 +20,34 @@ _PDKS = [
     "sky130A",
 ]
 
+# A real block whose extracted resistor topology used to vary by process.
+# Eight extractions per PDK, serial within each test.
+[
+    py_test(
+        name = "extraction_determinism_test_" + pdk,
+        # About 4 s in the full suite; four times that fits one minute.
+        size = "small",
+        srcs = ["extraction_determinism_test.py"],
+        args = [
+            pdk,
+            "$(rlocationpath //tools/magic)",
+        ],
+        data = ["//tools/magic"],
+        main = "extraction_determinism_test.py",
+        deps = [
+            "//ic/blocks/strongarm",
+            "//ic/blocks/strongarm:strongarm_parameters",
+            "//ic/ledare/layout:cells",
+            "//ic/ledare/layout:extraction",
+            "//ic/ledare/layout:gds",
+            "//ic/ledare/pdk",
+            "//ic/ledare/pdk:" + pdk,
+            "@rules_python//python/runfiles",
+        ],
+    )
+    for pdk in _PDKS
+]
+
 # The current mirror's layout, and its picture with the output on m3.
 py_library(
     name = "current_mirror_case",
@@ -437,8 +465,8 @@ py_library(
         "//ic/blocks/current_mirror:current_mirror_ratio1_parameters",
         "//ic/blocks/current_mirror:current_mirror_width3p6_parameters",
         "//ic/blocks/current_mirror:current_mirror_width4p4_parameters",
+        "//ic/blocks/double_tail",
         "//ic/blocks/double_tail:double_tail_authored_parameters",
-        "//ic/blocks/double_tail:double_tail_library",
         "//ic/blocks/double_tail:double_tail_parameters",
         "//ic/blocks/folded_cascode:folded_cascode_library",
         "//ic/blocks/folded_cascode:folded_cascode_parameters",
@@ -563,8 +591,8 @@ py_test(
         "//ic/blocks/current_mirror:current_mirror_ratio1_parameters",
         "//ic/blocks/current_mirror:current_mirror_width3p6_parameters",
         "//ic/blocks/current_mirror:current_mirror_width4p4_parameters",
+        "//ic/blocks/double_tail",
         "//ic/blocks/double_tail:double_tail_authored_parameters",
-        "//ic/blocks/double_tail:double_tail_library",
         "//ic/blocks/double_tail:double_tail_parameters",
         "//ic/blocks/folded_cascode:folded_cascode_library",
         "//ic/blocks/folded_cascode:folded_cascode_parameters",
@@ -701,7 +729,7 @@ py_test(
     size = "large",
     srcs = ["double_tail_picture_test.py"],
     deps = [
-        "//ic/blocks/double_tail:double_tail_library",
+        "//ic/blocks/double_tail",
         "//ic/blocks/double_tail:double_tail_parameters",
         "//ic/blocks/double_tail:double_tail_py_pb2",
         "//ic/ledare/layout",
@@ -725,7 +753,7 @@ py_test(
     size = "medium",
     srcs = ["double_tail_authored_test.py"],
     deps = [
-        "//ic/blocks/double_tail:double_tail_library",
+        "//ic/blocks/double_tail",
         "//ic/blocks/double_tail:double_tail_parameters",
         "//ic/blocks/double_tail:double_tail_py_pb2",
         "//ic/ledare/layout",
@@ -762,8 +790,8 @@ py_test(
         ],
         main = "double_tail_authored_variants_check_test.py",
         deps = [
+            "//ic/blocks/double_tail",
             "//ic/blocks/double_tail:double_tail_authored_parameters",
-            "//ic/blocks/double_tail:double_tail_library",
             "//ic/ledare/layout",
             "//ic/ledare/layout:block_golden",
             "//ic/ledare/layout:cells",
@@ -930,7 +958,7 @@ layout_golden_test(
 layout_golden_test(
     name = "double_tail_size_variants_golden",
     size = "medium",
-    block = "//ic/blocks/double_tail:double_tail_library",
+    block = "//ic/blocks/double_tail:double_tail",
     changes = _SIZE_CHANGES,
     golden = "golden/double_tail_size_variants_golden.txtpb",
     processes = _PDKS,
@@ -996,7 +1024,7 @@ layout_golden_test(
     )
     for layout, (block, processes, size, shards) in {
         "current_dac": ("//ic/blocks/current_dac", _PDKS, "large", 3),
-        "double_tail": ("//ic/blocks/double_tail:double_tail_library", _PDKS, "large", 2),
+        "double_tail": ("//ic/blocks/double_tail:double_tail", _PDKS, "large", 2),
         "miller_ota": ("//ic/blocks/miller_ota", _PDKS, "medium", 4),
         "mirror_bank": ("//ic/blocks/mirror_bank", _PDKS, "medium", 1),
         "ota": ("//ic/blocks/ota", _PDKS, "small", 1),

@@ -12,12 +12,20 @@ bugs {
   deck: "sky130A.tech"
   files {
     path: "sky130A/libs.tech/magic/sky130A.tech"
-    sha256: "30c57d6c9f7d25a58f1253d1abc9f7fbd03b6eff0afb5d9190761a0b9bd462aa"
+    sha256: "b71c56ec764d45d60ce5b18ea86209a190e2d6d82fd4d295fefcf08692ca5b8a"
+  }
+  files {
+    path: "sky130A/libs.tech/magic/sky130A-cifout.tech"
+    sha256: "283b4e0ce512518d4c1bcfacb967f08d6ed5d266ce4afa3463c52ea86521d3b5"
+  }
+  files {
+    path: "sky130A/libs.tech/magic/sky130A-drc.tech"
+    sha256: "4497b06a8cdae7ce41b3c996fde8154ef82067c2e705031f581d2fa8be0f4d01"
   }
   rule: "licon.16"
   rule_text: "All tap must be contacted by licon."
   finding: "tap_with_licon starts bloat-all from aliases that include uncontacted taps; bloat-all paints its start. Every tap counts as contacted, so tap_missing_licon is empty and this check cannot fire."
-  code_location: "cifoutput style drc: tap_with_licon and tap_missing_licon"
+  code_location: "sky130A-cifout.tech:1028-1033, tap_with_licon and tap_missing_licon; sky130A.tech:361,366, tap aliases; sky130A-drc.tech:163, licon.16"
   confidence: reproduced
   reproducer: "//ic/drc/sky130A:own_test --test_arg=OwnTest.test_licon16"
   status: not_reported
@@ -45,13 +53,17 @@ bugs {
   pdk: "sky130A"
   deck: "sky130A.tech"
   files {
-    path: "sky130A/libs.tech/magic/sky130A.tech"
-    sha256: "30c57d6c9f7d25a58f1253d1abc9f7fbd03b6eff0afb5d9190761a0b9bd462aa"
+    path: "sky130A/libs.tech/magic/sky130A-cifin.tech"
+    sha256: "8e256c22dbed92252d6195b0237071817e41d00de3a322879367d8b74319008c"
+  }
+  files {
+    path: "sky130A/libs.tech/magic/sky130A-drc.tech"
+    sha256: "4497b06a8cdae7ce41b3c996fde8154ef82067c2e705031f581d2fa8be0f4d01"
   }
   rule: "difftap.8"
   rule_text: "Minimum enclosure of P+ diffusion by N-well: 0.18 um."
   finding: "pfetexpand and mvpfetexpand are used by and-not but never defined. Removing them removes nothing; P+ diffusion outside N-well is read as a P-tap."
-  code_location: "cifinput: and-not pfetexpand and and-not mvpfetexpand"
+  code_location: "sky130A-cifin.tech:490,645,672,687, and-not pfetexpand/mvpfetexpand, with no definition in cifinput; sky130A-drc.tech, diff/tap.8"
   confidence: reproduced
   status: not_reported
   deck_outputs: "N-well overlap of P-Diffusion < 0.18um (diff/tap.8)"
@@ -62,13 +74,13 @@ bugs {
   pdk: "sky130A"
   deck: "sky130A.tech"
   files {
-    path: "sky130A/libs.tech/magic/sky130A.tech"
-    sha256: "30c57d6c9f7d25a58f1253d1abc9f7fbd03b6eff0afb5d9190761a0b9bd462aa"
+    path: "sky130A/libs.tech/magic/sky130A-drc.tech"
+    sha256: "4497b06a8cdae7ce41b3c996fde8154ef82067c2e705031f581d2fa8be0f4d01"
   }
   rule: "poly.9"
   rule_text: "Poly resistor spacing to poly: 0.48 um."
   finding: "The scope of poly.9 is ambiguous. Magic and the generic resistor generator read it as spacing to other poly and allow precision resistor strips 0.21 um apart, citing poly.2. The res_high_po generator instead draws 0.48 um between strips. The intended applicability needs manual or upstream clarification."
-  code_location: "drc: spacing of precision resistor poly, message poly.2"
+  code_location: "sky130A-drc.tech:198, spacing xhrpoly,uhrpoly,xpc xhrpoly,uhrpoly,xpc 210, message poly.2"
   confidence: reproduced
   status: not_reported
   deck_outputs: "Distance between precision resistors < 0.21um (poly.2)"
@@ -80,12 +92,16 @@ bugs {
   deck: "sky130A.tech"
   files {
     path: "sky130A/libs.tech/magic/sky130A.tech"
-    sha256: "30c57d6c9f7d25a58f1253d1abc9f7fbd03b6eff0afb5d9190761a0b9bd462aa"
+    sha256: "b71c56ec764d45d60ce5b18ea86209a190e2d6d82fd4d295fefcf08692ca5b8a"
+  }
+  files {
+    path: "sky130A/libs.tech/magic/sky130A-drc.tech"
+    sha256: "4497b06a8cdae7ce41b3c996fde8154ef82067c2e705031f581d2fa8be0f4d01"
   }
   rule: "difftap.6; difftap.7"
   rule_text: "Minimum implant enclosure of diffusion/tap: 0.13 um."
   finding: "The opposite-type checks use 0.125 um, against 0.13 um in the manual and errors.csv, and name psd.5a and nsd.5a."
-  code_location: "drc: opposite-type diffusion/tap checks at 125"
+  code_location: "sky130A-drc.tech:126-141, opposite-type diffusion/tap edge4way checks at 125; sky130A.tech, diffusion/tap types"
   confidence: confirmed_by_source
   status: not_reported
   deck_outputs: "MV N-Diffusion to MV P-tap spacing < 0.125um across butted junction (psd.5a)"
@@ -102,13 +118,17 @@ bugs {
   pdk: "sky130A"
   deck: "sky130A.tech"
   files {
-    path: "sky130A/libs.tech/magic/sky130A.tech"
-    sha256: "30c57d6c9f7d25a58f1253d1abc9f7fbd03b6eff0afb5d9190761a0b9bd462aa"
+    path: "sky130A/libs.tech/magic/sky130A-cifin.tech"
+    sha256: "8e256c22dbed92252d6195b0237071817e41d00de3a322879367d8b74319008c"
+  }
+  files {
+    path: "sky130A/libs.tech/magic/sky130A-drc.tech"
+    sha256: "4497b06a8cdae7ce41b3c996fde8154ef82067c2e705031f581d2fa8be0f4d01"
   }
   rule: "width and spacing rules"
   rule_text: "Drawing-layer width and spacing requirements apply to the drawn metal."
   finding: "LIPIN, MET1PIN and other pin layers are imported as drawing metal. A stray pin polygon can conceal a drawing-layer width or spacing error."
-  code_location: "cifinput: LIPIN and MET1PIN through MET5PIN"
+  code_location: "sky130A-cifin.tech:1157-1305, LIPIN and MET1PIN through MET5PIN included in drawing-layer imports; sky130A-drc.tech, li and metal width/spacing checks"
   confidence: confirmed_by_source
   status: not_reported
   deck_outputs: "Local interconnect spacing < 0.17um (li.3)"
@@ -131,13 +151,17 @@ bugs {
   pdk: "sky130A"
   deck: "sky130A.tech"
   files {
-    path: "sky130A/libs.tech/magic/sky130A.tech"
-    sha256: "30c57d6c9f7d25a58f1253d1abc9f7fbd03b6eff0afb5d9190761a0b9bd462aa"
+    path: "sky130A/libs.tech/magic/sky130A-cifin.tech"
+    sha256: "8e256c22dbed92252d6195b0237071817e41d00de3a322879367d8b74319008c"
+  }
+  files {
+    path: "sky130A/libs.tech/magic/sky130A-drc.tech"
+    sha256: "4497b06a8cdae7ce41b3c996fde8154ef82067c2e705031f581d2fa8be0f4d01"
   }
   rule: "x.1"
   rule_text: "All drawn features must be on the manufacturing grid."
   finding: "Off-grid vertices are snapped during GDS input, with a warning rather than a DRC violation."
-  code_location: "GDS input through cifinput; no DRC grid check"
+  code_location: "sky130A-cifin.tech, cifinput GDS mappings; sky130A-drc.tech, complete drc section without a manufacturing-grid check"
   confidence: confirmed_by_source
   status: not_reported
 }
@@ -146,13 +170,13 @@ bugs {
   pdk: "sky130A"
   deck: "sky130A.tech"
   files {
-    path: "sky130A/libs.tech/magic/sky130A.tech"
-    sha256: "30c57d6c9f7d25a58f1253d1abc9f7fbd03b6eff0afb5d9190761a0b9bd462aa"
+    path: "sky130A/libs.tech/magic/sky130A-cifin.tech"
+    sha256: "8e256c22dbed92252d6195b0237071817e41d00de3a322879367d8b74319008c"
   }
   rule: "licon, mcon and via cut rules"
   rule_text: "Cut size, squareness, spacing and enclosure requirements apply to individual cuts."
   finding: "GDS input merges cuts into contact areas. Cut size and squareness, and internal spaces and enclosures in arrays of 2 by 2 or larger, are no longer visible to DRC."
-  code_location: "cifinput: contact-area derivation"
+  code_location: "sky130A-cifin.tech:794-1153, diffusion/poly/metal1 contact reconstruction; 1205-1325, MiM and via grow/shrink derivations"
   confidence: interpretation
   status: not_reported
 }
@@ -161,13 +185,13 @@ bugs {
   pdk: "sky130A"
   deck: "sky130A.tech"
   files {
-    path: "sky130A/libs.tech/magic/sky130A.tech"
-    sha256: "30c57d6c9f7d25a58f1253d1abc9f7fbd03b6eff0afb5d9190761a0b9bd462aa"
+    path: "sky130A/libs.tech/magic/sky130A-drc.tech"
+    sha256: "4497b06a8cdae7ce41b3c996fde8154ef82067c2e705031f581d2fa8be0f4d01"
   }
   rule: "via4.4"
   rule_text: "Minimum enclosure of via4 by met4."
   finding: "No met4 enclosure of via4 is checked."
-  code_location: "drc: via4 rules; surround is on metal5 only"
+  code_location: "sky130A-drc.tech:584-586, via4 width/spacing and metal5 surround; no metal4 surround of via4"
   confidence: confirmed_by_source
   status: not_reported
 }
@@ -176,13 +200,17 @@ bugs {
   pdk: "sky130A"
   deck: "sky130A.tech"
   files {
-    path: "sky130A/libs.tech/magic/sky130A.tech"
-    sha256: "30c57d6c9f7d25a58f1253d1abc9f7fbd03b6eff0afb5d9190761a0b9bd462aa"
+    path: "sky130A/libs.tech/magic/sky130A-cifin.tech"
+    sha256: "8e256c22dbed92252d6195b0237071817e41d00de3a322879367d8b74319008c"
+  }
+  files {
+    path: "sky130A/libs.tech/magic/sky130A-drc.tech"
+    sha256: "4497b06a8cdae7ce41b3c996fde8154ef82067c2e705031f581d2fa8be0f4d01"
   }
   rule: "via3.2"
   rule_text: "Minimum spacing of via3 in a MiM capacitor."
   finding: "The MiM contact spacing check cannot fire: GDS reading merges every gap small enough to violate it."
-  code_location: "cifinput MiM contacts; drc: spacing mimcc mimcc 80"
+  code_location: "sky130A-cifin.tech:1205-1209, MiM contact grow/shrink; sky130A-drc.tech:755, spacing mimcc mimcc 80"
   confidence: interpretation
   status: not_reported
   deck_outputs: "MiM cap contact spacing < 0.08um (via3.2 - 2 * via3.4)"
@@ -192,13 +220,13 @@ bugs {
   pdk: "sky130A"
   deck: "sky130A.tech"
   files {
-    path: "sky130A/libs.tech/magic/sky130A.tech"
-    sha256: "30c57d6c9f7d25a58f1253d1abc9f7fbd03b6eff0afb5d9190761a0b9bd462aa"
+    path: "sky130A/libs.tech/magic/sky130A-drc.tech"
+    sha256: "4497b06a8cdae7ce41b3c996fde8154ef82067c2e705031f581d2fa8be0f4d01"
   }
   rule: "via2.5"
   rule_text: "Minimum enclosure of via2 by met2 in the specified case."
   finding: "The message names (via2.4a - via2.4)."
-  code_location: "drc: via2 surround"
+  code_location: "sky130A-drc.tech:518, surround v2/m2 *m2,rm2 45 directional, message via2.4a - via2.4"
   confidence: confirmed_by_source
   status: not_reported
   deck_outputs: "Metal2 overlap of via2 < 0.045um in one direction (via2.4a - via2.4)"
@@ -208,13 +236,13 @@ bugs {
   pdk: "sky130A"
   deck: "sky130A.tech"
   files {
-    path: "sky130A/libs.tech/magic/sky130A.tech"
-    sha256: "30c57d6c9f7d25a58f1253d1abc9f7fbd03b6eff0afb5d9190761a0b9bd462aa"
+    path: "sky130A/libs.tech/magic/sky130A-drc.tech"
+    sha256: "4497b06a8cdae7ce41b3c996fde8154ef82067c2e705031f581d2fa8be0f4d01"
   }
   rule: "rpm.1b"
   rule_text: "Minimum width of precision resistor poly."
   finding: "The message names (P+ poly.1a)."
-  code_location: "drc: precision resistor width"
+  code_location: "sky130A-drc.tech:685-686, xhrpoly/uhrpoly width 350, message P+ poly.1a"
   confidence: confirmed_by_source
   status: not_reported
   deck_outputs: "uhrpoly resistor width < 0.35um (P+ poly.1a)"
@@ -226,12 +254,16 @@ bugs {
   deck: "sky130A.tech"
   files {
     path: "sky130A/libs.tech/magic/sky130A.tech"
-    sha256: "30c57d6c9f7d25a58f1253d1abc9f7fbd03b6eff0afb5d9190761a0b9bd462aa"
+    sha256: "b71c56ec764d45d60ce5b18ea86209a190e2d6d82fd4d295fefcf08692ca5b8a"
+  }
+  files {
+    path: "sky130A/libs.tech/magic/sky130A-drc.tech"
+    sha256: "4497b06a8cdae7ce41b3c996fde8154ef82067c2e705031f581d2fa8be0f4d01"
   }
   rule: "poly.10; poly.11"
   rule_text: "Poly spacing to diffusion and tap in their respective cases."
   finding: "The (poly.11) message also covers poly.10."
-  code_location: "drc: poly to diffusion/tap spacing"
+  code_location: "sky130A-drc.tech:195, rect_only allfets, message poly.11; sky130A.tech:352, allfets includes varactors"
   confidence: confirmed_by_source
   status: not_reported
   deck_outputs: "No bends in transistors (poly.11)"
@@ -241,13 +273,13 @@ bugs {
   pdk: "sky130A"
   deck: "sky130A.tech"
   files {
-    path: "sky130A/libs.tech/magic/sky130A.tech"
-    sha256: "30c57d6c9f7d25a58f1253d1abc9f7fbd03b6eff0afb5d9190761a0b9bd462aa"
+    path: "sky130A/libs.tech/magic/sky130A-drc.tech"
+    sha256: "4497b06a8cdae7ce41b3c996fde8154ef82067c2e705031f581d2fa8be0f4d01"
   }
   rule: "capm.2b"
   rule_text: "MiM capacitor spacing in the specified case."
   finding: "A check at 1.34 um names (capm.11) rather than capm.2b."
-  code_location: "drc: spacing metal3 mimcap 1340"
+  code_location: "sky130A-drc.tech:749, spacing *metal3 *mimcap 1340 surround_ok, message capm.11"
   confidence: confirmed_by_source
   status: not_reported
   deck_outputs: "MiM cap spacing to unrelated metal3 < 1.34um (capm.11)"
@@ -257,13 +289,17 @@ bugs {
   pdk: "sky130A"
   deck: "sky130A.tech"
   files {
-    path: "sky130A/libs.tech/magic/sky130A.tech"
-    sha256: "30c57d6c9f7d25a58f1253d1abc9f7fbd03b6eff0afb5d9190761a0b9bd462aa"
+    path: "sky130A/libs.tech/magic/sky130A-cifout.tech"
+    sha256: "283b4e0ce512518d4c1bcfacb967f08d6ed5d266ce4afa3463c52ea86521d3b5"
+  }
+  files {
+    path: "sky130A/libs.tech/magic/sky130A-drc.tech"
+    sha256: "4497b06a8cdae7ce41b3c996fde8154ef82067c2e705031f581d2fa8be0f4d01"
   }
   rule: "nwell.5; nwell.6"
   rule_text: "N-well overlap of deep N-well, inside and outside."
   finding: "The message names (nwell.5a, 7)."
-  code_location: "drc: nwell_missing"
+  code_location: "sky130A-drc.tech:23, cifmaxwidth nwell_missing, message nwell.5a, 7; sky130A-cifout.tech, nwell_missing reconstruction"
   confidence: confirmed_by_source
   status: not_reported
   deck_outputs: "N-well overlap of Deep N-well < 0.4um outside, 1.03um inside (nwell.5a, 7)"
@@ -273,13 +309,13 @@ bugs {
   pdk: "sky130A"
   deck: "sky130A.tech"
   files {
-    path: "sky130A/libs.tech/magic/sky130A.tech"
-    sha256: "30c57d6c9f7d25a58f1253d1abc9f7fbd03b6eff0afb5d9190761a0b9bd462aa"
+    path: "sky130A/libs.tech/magic/sky130A-drc.tech"
+    sha256: "4497b06a8cdae7ce41b3c996fde8154ef82067c2e705031f581d2fa8be0f4d01"
   }
   rule: "diff/tap.5"
   rule_text: "Minimum tap width between two diffusions."
   finding: "NSDM/PSDM width (diff/tap.5) names a derived tap width between diffusions."
-  code_location: "drc: edge4way NSDM/PSDM width"
+  code_location: "sky130A-drc.tech:145-146, edge4way NSDM/PSDM width messages, diff/tap.5"
   confidence: confirmed_by_source
   status: not_reported
   deck_outputs: "NSDM width < 0.4um (diff/tap.5)"
@@ -290,13 +326,13 @@ bugs {
   pdk: "sky130A"
   deck: "sky130A.tech"
   files {
-    path: "sky130A/libs.tech/magic/sky130A.tech"
-    sha256: "30c57d6c9f7d25a58f1253d1abc9f7fbd03b6eff0afb5d9190761a0b9bd462aa"
+    path: "sky130A/libs.tech/magic/sky130A-drc.tech"
+    sha256: "4497b06a8cdae7ce41b3c996fde8154ef82067c2e705031f581d2fa8be0f4d01"
   }
   rule: "tap area"
   rule_text: "Minimum tap area."
   finding: "Tap-area messages name nsd.10b and psd.10b."
-  code_location: "drc: tap area rules"
+  code_location: "sky130A-drc.tech:157-158, tap area checks with nsd.10b and psd.10b messages"
   confidence: confirmed_by_source
   status: not_reported
   deck_outputs: "N-tap minimum area < 0.07011um^2 (nsd.10b)"
@@ -307,13 +343,13 @@ bugs {
   pdk: "sky130A"
   deck: "sky130A.tech"
   files {
-    path: "sky130A/libs.tech/magic/sky130A.tech"
-    sha256: "30c57d6c9f7d25a58f1253d1abc9f7fbd03b6eff0afb5d9190761a0b9bd462aa"
+    path: "sky130A/libs.tech/magic/sky130A-drc.tech"
+    sha256: "4497b06a8cdae7ce41b3c996fde8154ef82067c2e705031f581d2fa8be0f4d01"
   }
   rule: "capm.7; cap2m.7"
   rule_text: "MiM capacitor must be rectangular."
   finding: "Both messages lack their closing quote. This is harmless with the pinned Magic tokenizer: a string ends at the end of the line, and the next rule is read."
-  code_location: "drc: rect_only mimcap and mimcap2"
+  code_location: "sky130A-drc.tech:743,766, rect_only *mimcap and *mimcap2 without closing quotes"
   confidence: confirmed_by_source
   status: not_reported
   deck_outputs: "MiM cap must be rectangular (capm.7)"
@@ -864,13 +900,13 @@ bugs {
   pdk: "gf180mcuD"
   deck: "gf180mcuD.tech"
   files {
-    path: "gf180mcuD/libs.tech/magic/gf180mcuD.tech"
-    sha256: "8899c51b9b5ee2434b40e96dd414bbb9597cf71938375791bdd4886879be9a70"
+    path: "gf180mcuD/libs.tech/magic/gf180mcuD-extract.tech"
+    sha256: "8b29ea04ec6dcf293259494a7715b88f5636c2a4fd8ac3a5ba6b4a5ff74e8c9d"
   }
   rule: "device extraction (no rule)"
   rule_text: "Extract a junction diode with its area and perimeter (device ndiode diode_nd2ps_03v3 ... a=area p=pj)."
   finding: "Magic 8.3.685's ext2spice, writing a flat netlist with `ext2spice scale off`, writes a device's perimeter parameter that the technology gives no factor as 1e-12 times its length in microns, where a length takes 1e-6, so a diode of 1 by 1 um is written `area=1p pj=4p`: its perimeter 1e6 times too small, 4e-12 m. Hierarchical output, which `ext2spice lvs` selects, with the scale off, goes through ext2hier.c's spcHierWriteParams, which takes 1e-6 and writes `pj=4u`, and with the scale on both writers write the perimeter in Magic's units under `.option scale`. A perimeter with a factor in the device line, as sky130A's `p=perim*1E6`, takes another branch, which is right. So a simulation of gf180mcuD's extracted diodes loses their sidewall junctions. Reproduced on diode_nd2ps_03v3 of 1 by 1 um, extracted flat and hierarchical, with and without the scale."
-  code_location: "Magic 8.3.685, ext2spice/ext2spice.c, spcWriteParams (the flat writer), case 'p': esSIvalue(..., 1.0E-12 * (parmval + plist->parm_offset) * scale * esScale); gf180mcuD.tech, lines 4174 to 4179, the diodes' `p=pj` without a factor"
+  code_location: "Magic 8.3.685, ext2spice/ext2spice.c, spcWriteParams (the flat writer), case 'p': esSIvalue(..., 1.0E-12 * (parmval + plist->parm_offset) * scale * esScale); gf180mcuD-extract.tech:927-932, the diodes' p=pj without a factor"
   confidence: reproduced
   status: not_reported
   workaround: "tools/magic/ext2spice_diode_perimeter.patch"
@@ -1591,7 +1627,11 @@ bugs {
   deck: "sky130A.tech and sky130A_mr.drc"
   files {
     path: "sky130A/libs.tech/magic/sky130A.tech"
-    sha256: "30c57d6c9f7d25a58f1253d1abc9f7fbd03b6eff0afb5d9190761a0b9bd462aa"
+    sha256: "b71c56ec764d45d60ce5b18ea86209a190e2d6d82fd4d295fefcf08692ca5b8a"
+  }
+  files {
+    path: "sky130A/libs.tech/magic/sky130A-drc.tech"
+    sha256: "4497b06a8cdae7ce41b3c996fde8154ef82067c2e705031f581d2fa8be0f4d01"
   }
   files {
     path: "sky130A/libs.tech/klayout/drc/sky130A_mr.drc"
@@ -1600,7 +1640,7 @@ bugs {
   rule: "licon.9"
   rule_text: "Spacing, no overlap, between poly_licon outside RPM and psdm: 0.110 um."
   finding: "A contact can be closer than 0.110 um to drawn PSDM while meeting Magic's combined 0.235 um spacing to P+ active. The running KLayout deck has no check."
-  code_location: "sky130A.tech:4471; sky130A_mr.drc licon section"
+  code_location: "sky130A-drc.tech:317, combined pc-to-allpdifflv/allpdiffmv spacing at 235; sky130A.tech, diffusion aliases; sky130A_mr.drc licon section"
   confidence: reproduced
   reproducer: "//ic/drc/sky130A:own_test --test_arg=OwnTest.test_licon9"
   status: not_reported
@@ -1611,8 +1651,12 @@ bugs {
   pdk: "sky130A"
   deck: "sky130A.tech and sky130A_mr.drc"
   files {
-    path: "sky130A/libs.tech/magic/sky130A.tech"
-    sha256: "30c57d6c9f7d25a58f1253d1abc9f7fbd03b6eff0afb5d9190761a0b9bd462aa"
+    path: "sky130A/libs.tech/magic/sky130A-cifin.tech"
+    sha256: "8e256c22dbed92252d6195b0237071817e41d00de3a322879367d8b74319008c"
+  }
+  files {
+    path: "sky130A/libs.tech/magic/sky130A-drc.tech"
+    sha256: "4497b06a8cdae7ce41b3c996fde8154ef82067c2e705031f581d2fa8be0f4d01"
   }
   files {
     path: "sky130A/libs.tech/klayout/drc/sky130A_mr.drc"
@@ -1621,7 +1665,7 @@ bugs {
   rule: "licon.2c"
   rule_text: "Min spacing between two slotted_licon, except the short-edge licon.2b case: 0.510 um."
   finding: "Two long slot edges at 0.505 um pass both decks. Neither codes the 0.510 um slotted-contact rule."
-  code_location: "sky130A.tech licon spacing; sky130A_mr.drc prec_resistor licon exclusion"
+  code_location: "sky130A-cifin.tech, xpc contact-area reconstruction; sky130A-drc.tech:288-395, licon checks without the 510 nm slot rule; sky130A_mr.drc prec_resistor licon exclusion"
   confidence: reproduced
   reproducer: "//ic/drc/sky130A:own_test --test_arg=OwnTest.test_licon2c"
   status: not_reported
@@ -1632,8 +1676,16 @@ bugs {
   pdk: "sky130A"
   deck: "sky130A.tech and sky130A_mr.drc"
   files {
-    path: "sky130A/libs.tech/magic/sky130A.tech"
-    sha256: "30c57d6c9f7d25a58f1253d1abc9f7fbd03b6eff0afb5d9190761a0b9bd462aa"
+    path: "sky130A/libs.tech/magic/sky130A-cifin.tech"
+    sha256: "8e256c22dbed92252d6195b0237071817e41d00de3a322879367d8b74319008c"
+  }
+  files {
+    path: "sky130A/libs.tech/magic/sky130A-cifout.tech"
+    sha256: "283b4e0ce512518d4c1bcfacb967f08d6ed5d266ce4afa3463c52ea86521d3b5"
+  }
+  files {
+    path: "sky130A/libs.tech/magic/sky130A-drc.tech"
+    sha256: "4497b06a8cdae7ce41b3c996fde8154ef82067c2e705031f581d2fa8be0f4d01"
   }
   files {
     path: "sky130A/libs.tech/klayout/drc/sky130A_mr.drc"
@@ -1642,7 +1694,7 @@ bugs {
   rule: "npc.5"
   rule_text: "Maximum NPC enclosure of poly overlapping slotted licon: 0.095 um, with short-end merging."
   finding: "NPC enclosing slotted-contact poly by 0.100 um passes both decks. Neither checks this maximum."
-  code_location: "sky130A.tech NPC generation; sky130A_mr.drc NPC width and spacing section"
+  code_location: "sky130A-cifin.tech, poly/contact reconstruction; sky130A-cifout.tech, NPC generation; sky130A-drc.tech, no maximum NPC enclosure check; sky130A_mr.drc NPC width and spacing section"
   confidence: reproduced
   reproducer: "//ic/drc/sky130A:own_test --test_arg=OwnTest.test_npc5"
   status: not_reported
@@ -1654,7 +1706,19 @@ bugs {
   deck: "sky130A.tech and sky130A_mr.drc"
   files {
     path: "sky130A/libs.tech/magic/sky130A.tech"
-    sha256: "30c57d6c9f7d25a58f1253d1abc9f7fbd03b6eff0afb5d9190761a0b9bd462aa"
+    sha256: "b71c56ec764d45d60ce5b18ea86209a190e2d6d82fd4d295fefcf08692ca5b8a"
+  }
+  files {
+    path: "sky130A/libs.tech/magic/sky130A-cifin.tech"
+    sha256: "8e256c22dbed92252d6195b0237071817e41d00de3a322879367d8b74319008c"
+  }
+  files {
+    path: "sky130A/libs.tech/magic/sky130A-cifout.tech"
+    sha256: "283b4e0ce512518d4c1bcfacb967f08d6ed5d266ce4afa3463c52ea86521d3b5"
+  }
+  files {
+    path: "sky130A/libs.tech/magic/sky130A-drc.tech"
+    sha256: "4497b06a8cdae7ce41b3c996fde8154ef82067c2e705031f581d2fa8be0f4d01"
   }
   files {
     path: "sky130A/libs.tech/klayout/drc/sky130A_mr.drc"
@@ -1663,7 +1727,7 @@ bugs {
   rule: "n/psd.7"
   rule_text: "Spacing of NSDM/PSDM to opposite-implant diff or tap, for non-abutting edges: 0.130 um."
   finding: "A drawn opposite implant 0.125 um from active passes both decks. The active has its proper implant and does not abut another active."
-  code_location: "sky130A.tech implant reconstruction; sky130A_mr.drc nsdm and psdm sections"
+  code_location: "sky130A-cifin.tech:452-509, implant-dependent active typing; sky130A-cifout.tech:146-178, implant reconstruction; sky130A-drc.tech:126-146, active-based checks; sky130A.tech, tap aliases; sky130A_mr.drc nsdm and psdm sections"
   confidence: reproduced
   reproducer: "//ic/drc/sky130A:own_test --test_arg=OwnTest.test_npsd7"
   status: not_reported
@@ -1674,8 +1738,12 @@ bugs {
   pdk: "sky130A"
   deck: "sky130A.tech and sky130A_mr.drc"
   files {
-    path: "sky130A/libs.tech/magic/sky130A.tech"
-    sha256: "30c57d6c9f7d25a58f1253d1abc9f7fbd03b6eff0afb5d9190761a0b9bd462aa"
+    path: "sky130A/libs.tech/magic/sky130A-cifin.tech"
+    sha256: "8e256c22dbed92252d6195b0237071817e41d00de3a322879367d8b74319008c"
+  }
+  files {
+    path: "sky130A/libs.tech/magic/sky130A-drc.tech"
+    sha256: "4497b06a8cdae7ce41b3c996fde8154ef82067c2e705031f581d2fa8be0f4d01"
   }
   files {
     path: "sky130A/libs.tech/klayout/drc/sky130A_mr.drc"
@@ -1684,7 +1752,7 @@ bugs {
   rule: "n/psd.8"
   rule_text: "Nsdm and psdm cannot overlap diff/tap regions of opposite doping."
   finding: "Both implants over a P+ tap outside N-well pass both decks. Magic reads the PSDM tap, dropping the conflicting NSDM; KLayout checks implant overlap on diff only. The reverse N-well tap case is already caught by Magic as diff/tap.11."
-  code_location: "sky130A.tech cifinput nsd/psd; sky130A_mr.drc nsdm_psdm_overlap"
+  code_location: "sky130A-cifin.tech:484-501, psdarea subtracts NSDM but direct psd TAP import does not; sky130A-drc.tech, diff/tap.11; sky130A_mr.drc nsdm_psdm_overlap"
   confidence: reproduced
   reproducer: "//ic/drc/sky130A:own_test --test_arg=OwnTest.test_npsd8"
   status: not_reported
@@ -1696,7 +1764,15 @@ bugs {
   deck: "sky130A.tech and sky130A_mr.drc"
   files {
     path: "sky130A/libs.tech/magic/sky130A.tech"
-    sha256: "30c57d6c9f7d25a58f1253d1abc9f7fbd03b6eff0afb5d9190761a0b9bd462aa"
+    sha256: "b71c56ec764d45d60ce5b18ea86209a190e2d6d82fd4d295fefcf08692ca5b8a"
+  }
+  files {
+    path: "sky130A/libs.tech/magic/sky130A-cifout.tech"
+    sha256: "283b4e0ce512518d4c1bcfacb967f08d6ed5d266ce4afa3463c52ea86521d3b5"
+  }
+  files {
+    path: "sky130A/libs.tech/magic/sky130A-drc.tech"
+    sha256: "4497b06a8cdae7ce41b3c996fde8154ef82067c2e705031f581d2fa8be0f4d01"
   }
   files {
     path: "sky130A/libs.tech/klayout/drc/sky130A_mr.drc"
@@ -1705,7 +1781,7 @@ bugs {
   rule: "rpm.6"
   rule_text: "Min spacing, no overlap, of RPM and NSDM: 0.200 um."
   finding: "Drawn NSDM 0.195 um from RPM passes both decks. Magic checks RPM against N+ active at 0.325 um instead; KLayout has no RPM spacing check."
-  code_location: "sky130A.tech rpm_nsd_check and drc full; sky130A_mr.drc"
+  code_location: "sky130A-cifout.tech:1055-1065, rpm_nsd_check grows RPM by 325 and intersects active; sky130A-drc.tech:217; sky130A.tech, active aliases; sky130A_mr.drc"
   confidence: reproduced
   reproducer: "//ic/drc/sky130A:own_test --test_arg=OwnTest.test_rpm6"
   status: not_reported
@@ -1717,7 +1793,15 @@ bugs {
   deck: "sky130A.tech and sky130A_mr.drc"
   files {
     path: "sky130A/libs.tech/magic/sky130A.tech"
-    sha256: "30c57d6c9f7d25a58f1253d1abc9f7fbd03b6eff0afb5d9190761a0b9bd462aa"
+    sha256: "b71c56ec764d45d60ce5b18ea86209a190e2d6d82fd4d295fefcf08692ca5b8a"
+  }
+  files {
+    path: "sky130A/libs.tech/magic/sky130A-cifout.tech"
+    sha256: "283b4e0ce512518d4c1bcfacb967f08d6ed5d266ce4afa3463c52ea86521d3b5"
+  }
+  files {
+    path: "sky130A/libs.tech/magic/sky130A-drc.tech"
+    sha256: "4497b06a8cdae7ce41b3c996fde8154ef82067c2e705031f581d2fa8be0f4d01"
   }
   files {
     path: "sky130A/libs.tech/klayout/drc/sky130A_mr.drc"
@@ -1726,7 +1810,7 @@ bugs {
   rule: "m1.3a"
   rule_text: "Minimum spacing of a feature attached to huge metal for the first stated distance to metal."
   finding: "An attached feature at 0.275 um (M1/M2) or 0.395 um (M3/M4) from another metal feature beyond the huge halo passes both decks. KLayout checks the huge boundary; Magic checks two features inside its halo. This fixture uses the manual's scope, wider than errors.csv's check description."
-  code_location: "sky130A.tech mN_large_halo; sky130A_mr.drc huge_mN/non_huge_mN"
+  code_location: "sky130A-cifout.tech:1090-1097, m1_huge and m1_large_halo; sky130A-drc.tech, m1 large-halo spacing; sky130A.tech, metal aliases; sky130A_mr.drc huge_m1/non_huge_m1"
   confidence: reproduced
   reproducer: "//ic/drc/sky130A:own_test --test_arg=OwnTest.test_m1_3a"
   status: not_reported
@@ -1738,7 +1822,15 @@ bugs {
   deck: "sky130A.tech and sky130A_mr.drc"
   files {
     path: "sky130A/libs.tech/magic/sky130A.tech"
-    sha256: "30c57d6c9f7d25a58f1253d1abc9f7fbd03b6eff0afb5d9190761a0b9bd462aa"
+    sha256: "b71c56ec764d45d60ce5b18ea86209a190e2d6d82fd4d295fefcf08692ca5b8a"
+  }
+  files {
+    path: "sky130A/libs.tech/magic/sky130A-cifout.tech"
+    sha256: "283b4e0ce512518d4c1bcfacb967f08d6ed5d266ce4afa3463c52ea86521d3b5"
+  }
+  files {
+    path: "sky130A/libs.tech/magic/sky130A-drc.tech"
+    sha256: "4497b06a8cdae7ce41b3c996fde8154ef82067c2e705031f581d2fa8be0f4d01"
   }
   files {
     path: "sky130A/libs.tech/klayout/drc/sky130A_mr.drc"
@@ -1747,7 +1839,7 @@ bugs {
   rule: "m2.3a"
   rule_text: "Minimum spacing of a feature attached to huge metal for the first stated distance to metal."
   finding: "An attached feature at 0.275 um (M1/M2) or 0.395 um (M3/M4) from another metal feature beyond the huge halo passes both decks. KLayout checks the huge boundary; Magic checks two features inside its halo. This fixture uses the manual's scope, wider than errors.csv's check description."
-  code_location: "sky130A.tech mN_large_halo; sky130A_mr.drc huge_mN/non_huge_mN"
+  code_location: "sky130A-cifout.tech:1099-1106, m2_huge and m2_large_halo; sky130A-drc.tech, m2 large-halo spacing; sky130A.tech, metal aliases; sky130A_mr.drc huge_m2/non_huge_m2"
   confidence: reproduced
   reproducer: "//ic/drc/sky130A:own_test --test_arg=OwnTest.test_m2_3a"
   status: not_reported
@@ -1759,7 +1851,15 @@ bugs {
   deck: "sky130A.tech and sky130A_mr.drc"
   files {
     path: "sky130A/libs.tech/magic/sky130A.tech"
-    sha256: "30c57d6c9f7d25a58f1253d1abc9f7fbd03b6eff0afb5d9190761a0b9bd462aa"
+    sha256: "b71c56ec764d45d60ce5b18ea86209a190e2d6d82fd4d295fefcf08692ca5b8a"
+  }
+  files {
+    path: "sky130A/libs.tech/magic/sky130A-cifout.tech"
+    sha256: "283b4e0ce512518d4c1bcfacb967f08d6ed5d266ce4afa3463c52ea86521d3b5"
+  }
+  files {
+    path: "sky130A/libs.tech/magic/sky130A-drc.tech"
+    sha256: "4497b06a8cdae7ce41b3c996fde8154ef82067c2e705031f581d2fa8be0f4d01"
   }
   files {
     path: "sky130A/libs.tech/klayout/drc/sky130A_mr.drc"
@@ -1768,7 +1868,7 @@ bugs {
   rule: "m3.3c"
   rule_text: "Minimum spacing of a feature attached to huge metal for the first stated distance to metal."
   finding: "An attached feature at 0.275 um (M1/M2) or 0.395 um (M3/M4) from another metal feature beyond the huge halo passes both decks. KLayout checks the huge boundary; Magic checks two features inside its halo. This fixture uses the manual's scope, wider than errors.csv's check description."
-  code_location: "sky130A.tech mN_large_halo; sky130A_mr.drc huge_mN/non_huge_mN"
+  code_location: "sky130A-cifout.tech:1108-1115, m3_huge and m3_large_halo; sky130A-drc.tech, m3 large-halo spacing; sky130A.tech, metal aliases; sky130A_mr.drc huge_m3/non_huge_m3"
   confidence: reproduced
   reproducer: "//ic/drc/sky130A:own_test --test_arg=OwnTest.test_m3_3c"
   status: not_reported
@@ -1780,7 +1880,15 @@ bugs {
   deck: "sky130A.tech and sky130A_mr.drc"
   files {
     path: "sky130A/libs.tech/magic/sky130A.tech"
-    sha256: "30c57d6c9f7d25a58f1253d1abc9f7fbd03b6eff0afb5d9190761a0b9bd462aa"
+    sha256: "b71c56ec764d45d60ce5b18ea86209a190e2d6d82fd4d295fefcf08692ca5b8a"
+  }
+  files {
+    path: "sky130A/libs.tech/magic/sky130A-cifout.tech"
+    sha256: "283b4e0ce512518d4c1bcfacb967f08d6ed5d266ce4afa3463c52ea86521d3b5"
+  }
+  files {
+    path: "sky130A/libs.tech/magic/sky130A-drc.tech"
+    sha256: "4497b06a8cdae7ce41b3c996fde8154ef82067c2e705031f581d2fa8be0f4d01"
   }
   files {
     path: "sky130A/libs.tech/klayout/drc/sky130A_mr.drc"
@@ -1789,7 +1897,7 @@ bugs {
   rule: "m4.5a"
   rule_text: "Minimum spacing of a feature attached to huge metal for the first stated distance to metal."
   finding: "An attached feature at 0.275 um (M1/M2) or 0.395 um (M3/M4) from another metal feature beyond the huge halo passes both decks. KLayout checks the huge boundary; Magic checks two features inside its halo. This fixture uses the manual's scope, wider than errors.csv's check description."
-  code_location: "sky130A.tech mN_large_halo; sky130A_mr.drc huge_mN/non_huge_mN"
+  code_location: "sky130A-cifout.tech:1117-1124, m4_huge and m4_large_halo; sky130A-drc.tech, m4 large-halo spacing; sky130A.tech, metal aliases; sky130A_mr.drc huge_m4/non_huge_m4"
   confidence: reproduced
   reproducer: "//ic/drc/sky130A:own_test --test_arg=OwnTest.test_m4_5a"
   status: not_reported
@@ -1801,7 +1909,15 @@ bugs {
   deck: "sky130A.tech and sky130A_mr.drc"
   files {
     path: "sky130A/libs.tech/magic/sky130A.tech"
-    sha256: "30c57d6c9f7d25a58f1253d1abc9f7fbd03b6eff0afb5d9190761a0b9bd462aa"
+    sha256: "b71c56ec764d45d60ce5b18ea86209a190e2d6d82fd4d295fefcf08692ca5b8a"
+  }
+  files {
+    path: "sky130A/libs.tech/magic/sky130A-cifout.tech"
+    sha256: "283b4e0ce512518d4c1bcfacb967f08d6ed5d266ce4afa3463c52ea86521d3b5"
+  }
+  files {
+    path: "sky130A/libs.tech/magic/sky130A-drc.tech"
+    sha256: "4497b06a8cdae7ce41b3c996fde8154ef82067c2e705031f581d2fa8be0f4d01"
   }
   files {
     path: "sky130A/libs.tech/klayout/drc/sky130A_mr.drc"
@@ -1810,7 +1926,7 @@ bugs {
   rule: "m1.3a, m1.3b, m2.3a, m2.3b, m3.3c, m3.3d, m4.5a, m4.5b"
   rule_text: "assumptions/07-other.csv: Huge metal X min. W and L, 3 um, HugeM."
   finding: "A reading difference, not a proven bug: the package reads the manual's minimum W and L 3 as inclusive, while both decks use a strict 1.500 um opening that loses exactly 3.000 um. The fixture with a 3.000 um-wide plate and an attached feature passes both PDK decks despite the sub-limit gap. The own deck follows the inclusive reading for attached features, and for the direct huge-boundary spacing at exactly 3.000 um, its m1.3b, m2.3b, m3.3d and m4.5b (sections/magic_metal.drc)."
-  code_location: "sky130A.tech mN_huge shrink/grow 1500 and widespacing 3005; sky130A_mr.drc huge_mN sized(-1.5).sized(1.5); google/skywater-pdk 7198cf64 docs/rules/assumptions/07-other.csv, HugeM"
+  code_location: "sky130A-cifout.tech:1090-1124, mN_huge shrink/grow 1500; sky130A-drc.tech:459-573, widespacing 3005; sky130A.tech, metal aliases; sky130A_mr.drc huge_mN sized(-1.5).sized(1.5); google/skywater-pdk 7198cf64 docs/rules/assumptions/07-other.csv, HugeM"
   confidence: medium
   reproducer: "//ic/drc/sky130A:own_test --test_arg=OwnTest.test_m1_3a (width=3.000 um case in huge_cases); //ic/drc/sky130A:own_magic_metal_test --test_arg=MagicMetalTest.test_direct_boundaries"
   status: not_reported
@@ -1871,12 +1987,20 @@ bugs {
   deck: "sky130A.tech"
   files {
     path: "sky130A/libs.tech/magic/sky130A.tech"
-    sha256: "30c57d6c9f7d25a58f1253d1abc9f7fbd03b6eff0afb5d9190761a0b9bd462aa"
+    sha256: "b71c56ec764d45d60ce5b18ea86209a190e2d6d82fd4d295fefcf08692ca5b8a"
+  }
+  files {
+    path: "sky130A/libs.tech/magic/sky130A-cifout.tech"
+    sha256: "283b4e0ce512518d4c1bcfacb967f08d6ed5d266ce4afa3463c52ea86521d3b5"
+  }
+  files {
+    path: "sky130A/libs.tech/magic/sky130A-drc.tech"
+    sha256: "4497b06a8cdae7ce41b3c996fde8154ef82067c2e705031f581d2fa8be0f4d01"
   }
   rule: "varac.5; varac.7"
   rule_text: "Min enclosure of poly overlapping Var_channel by nwell Nwell overlapping Var_channel must not overlap P+ diff"
   finding: "The var_poly_no_nwell and pdiff_in_varactor_well temporary layers start from varactor,mvvaractor and omit the distinct varactorhvt tile. The HVT-varactor cases of the nwell/poly surround and P-diffusion exclusion rules are not reached."
-  code_location: "1506-1509 and 1726-1728: CIF DRC temporary layers"
+  code_location: "sky130A-cifout.tech:816-819,1036-1038, var_poly_no_nwell and pdiff_in_varactor_well; sky130A.tech, distinct varactorhvt type; sky130A-drc.tech:726,729"
   confidence: confirmed_by_source
   status: not_reported
   deck_outputs: "N-well overlap of varactor poly < 0.15um (varac.5)"
@@ -1887,13 +2011,13 @@ bugs {
   pdk: "sky130A"
   deck: "sky130A.tech"
   files {
-    path: "sky130A/libs.tech/magic/sky130A.tech"
-    sha256: "30c57d6c9f7d25a58f1253d1abc9f7fbd03b6eff0afb5d9190761a0b9bd462aa"
+    path: "sky130A/libs.tech/magic/sky130A-drc.tech"
+    sha256: "4497b06a8cdae7ce41b3c996fde8154ef82067c2e705031f581d2fa8be0f4d01"
   }
   rule: "photo.2"
   rule_text: "Min/Max width of photoDiode"
   finding: "The manual requires both minimum and maximum photodiode width of 3 um. The deck has only width photo 3000; it never limits maximum width."
-  code_location: "4186: width photo 3000"
+  code_location: "sky130A-drc.tech:32, width photo 3000; no maximum width check"
   confidence: confirmed_by_source
   reproducer: "//ic/drc/sky130A:own_magic_photo_test --test_arg=PhotoTest.test_photo2"
   status: not_reported
@@ -1904,13 +2028,17 @@ bugs {
   pdk: "sky130A"
   deck: "sky130A.tech"
   files {
-    path: "sky130A/libs.tech/magic/sky130A.tech"
-    sha256: "30c57d6c9f7d25a58f1253d1abc9f7fbd03b6eff0afb5d9190761a0b9bd462aa"
+    path: "sky130A/libs.tech/magic/sky130A-cifout.tech"
+    sha256: "283b4e0ce512518d4c1bcfacb967f08d6ed5d266ce4afa3463c52ea86521d3b5"
+  }
+  files {
+    path: "sky130A/libs.tech/magic/sky130A-drc.tech"
+    sha256: "4497b06a8cdae7ce41b3c996fde8154ef82067c2e705031f581d2fa8be0f4d01"
   }
   rule: "tunm.8"
   rule_text: "tunm must be enclosed by :drc_tag:`areaid.ce`"
   finding: "The message cites the TUNM-in-areaid.ce rule, but bbox_missing subtracts a cell abutment boundary from nsonos. It does not test containment of raw TUNM in areaid.ce."
-  code_location: "1501-1503 and 4862-4863: bbox_missing"
+  code_location: "sky130A-cifout.tech:812-814, bbox_missing from nsonos minus CELLBOUND; sky130A-drc.tech:708, cifmaxwidth bbox_missing"
   confidence: confirmed_by_source
   status: not_reported
   deck_outputs: "SONOS transistor must be in cell with abutment box (tunm.8)"
@@ -1920,13 +2048,13 @@ bugs {
   pdk: "sky130A"
   deck: "sky130A.tech"
   files {
-    path: "sky130A/libs.tech/magic/sky130A.tech"
-    sha256: "30c57d6c9f7d25a58f1253d1abc9f7fbd03b6eff0afb5d9190761a0b9bd462aa"
+    path: "sky130A/libs.tech/magic/sky130A-drc.tech"
+    sha256: "4497b06a8cdae7ce41b3c996fde8154ef82067c2e705031f581d2fa8be0f4d01"
   }
   rule: "hvdifftap.15b"
   rule_text: "Min space of n+diff to non-abutting p+tap inside Hvi"
   finding: "The 0.37 um spacing operation compares MV N-diffusion types to MV P-tap, as the manual requires. Its message instead says P-diffusion to N-tap."
-  code_location: "4236-4238: spacing of MV N-active to MV P-tap"
+  code_location: "sky130A-drc.tech:82, MV N-active to MV P-tap spacing at 370 with a P-diffusion-to-N-tap message"
   confidence: confirmed_by_source
   status: not_reported
   deck_outputs: "MV P-Diffusion to MV N-tap spacing < %d (diff/tap.15b)"
@@ -1937,12 +2065,16 @@ bugs {
   deck: "sky130A.tech"
   files {
     path: "sky130A/libs.tech/magic/sky130A.tech"
-    sha256: "30c57d6c9f7d25a58f1253d1abc9f7fbd03b6eff0afb5d9190761a0b9bd462aa"
+    sha256: "b71c56ec764d45d60ce5b18ea86209a190e2d6d82fd4d295fefcf08692ca5b8a"
+  }
+  files {
+    path: "sky130A/libs.tech/magic/sky130A-extract.tech"
+    sha256: "b276dcdf0e381434bd6a6bdf72027551f3cc7f6fc69a9d0f7d6dc44fda91fe99"
   }
   rule: "antenna.rst: Poly EGAR"
   rule_text: "Poly perimeter area divided by electrically connected gate area must not exceed MAX_EGAR=50."
   finding: "The extraction style declares a poly antenna ratio of 50, but poly and transistor gates occupy the active plane. The checker starts above the transistor plane, so no poly-plane ratio is evaluated or reported. The published Poly perimeter-area requirement is not implemented."
-  code_location: "5077: antenna poly; checker plane order above active"
+  code_location: "sky130A-extract.tech:76, antenna poly sidewall 50 none; sky130A.tech, active-plane poly and gate types; checker plane order above active"
   confidence: confirmed_by_source
   reproducer: "//ic/drc/sky130A:magic_retirement_test --test_arg=MagicRetirementTest.test_retired_antenna_shortfalls"
   status: not_reported
@@ -1954,12 +2086,16 @@ bugs {
   deck: "sky130A.tech"
   files {
     path: "sky130A/libs.tech/magic/sky130A.tech"
-    sha256: "30c57d6c9f7d25a58f1253d1abc9f7fbd03b6eff0afb5d9190761a0b9bd462aa"
+    sha256: "b71c56ec764d45d60ce5b18ea86209a190e2d6d82fd4d295fefcf08692ca5b8a"
+  }
+  files {
+    path: "sky130A/libs.tech/magic/sky130A-extract.tech"
+    sha256: "b276dcdf0e381434bd6a6bdf72027551f3cc7f6fc69a9d0f7d6dc44fda91fe99"
   }
   rule: "Table Ig licon area ratio"
   rule_text: "Licon area divided by connected gate area has limit 3."
   finding: "The retired partial-model walk starts above the gate's active plane and evaluates a contact only on its home plane. SKY130 homes licon on active, so the 16-licon fixture exceeds Table Ig's limit 3 without a Magic antenna finding."
-  code_location: "sky130A.tech:185-203,5078; Magic extflat/EFantenna.c:439-441,583-586"
+  code_location: "sky130A.tech:185-203, active-plane licon types; sky130A-extract.tech:77, antenna allcont surface 3 none; Magic extflat/EFantenna.c:439-441,583-586"
   confidence: reproduced
   reproducer: "//ic/drc/sky130A:magic_retirement_test --test_arg=MagicRetirementTest.test_retired_antenna_shortfalls"
   status: not_reported
@@ -1970,12 +2106,16 @@ bugs {
   deck: "sky130A.tech"
   files {
     path: "sky130A/libs.tech/magic/sky130A.tech"
-    sha256: "30c57d6c9f7d25a58f1253d1abc9f7fbd03b6eff0afb5d9190761a0b9bd462aa"
+    sha256: "b71c56ec764d45d60ce5b18ea86209a190e2d6d82fd4d295fefcf08692ca5b8a"
+  }
+  files {
+    path: "sky130A/libs.tech/magic/sky130A-extract.tech"
+    sha256: "b276dcdf0e381434bd6a6bdf72027551f3cc7f6fc69a9d0f7d6dc44fda91fe99"
   }
   rule: "Table Ig mcon and via area ratios"
   rule_text: "Each cut layer's area is divided by connected gate area."
   finding: "Magic rebuilds mcon and via contact area from contact tiles. The resulting area and count can differ from the drawn cuts; that effect is inferred from source and has no pinned reproducer."
-  code_location: "sky130A.tech:5080,5082-5085; Magic extflat/EFantenna.c:970-984"
+  code_location: "sky130A-extract.tech:79,81-84, mcon and via antenna declarations; sky130A.tech, contact types; Magic extflat/EFantenna.c:970-984"
   confidence: interpretation
   status: not_reported
 }
@@ -1984,13 +2124,13 @@ bugs {
   pdk: "sky130A"
   deck: "sky130A.tech"
   files {
-    path: "sky130A/libs.tech/magic/sky130A.tech"
-    sha256: "30c57d6c9f7d25a58f1253d1abc9f7fbd03b6eff0afb5d9190761a0b9bd462aa"
+    path: "sky130A/libs.tech/magic/sky130A-extract.tech"
+    sha256: "b276dcdf0e381434bd6a6bdf72027551f3cc7f6fc69a9d0f7d6dc44fda91fe99"
   }
   rule: "Table Ig Via1 MAX_EGAR=6, K=36"
   rule_text: "Via1 area divided by connected gate area has limit 6 and diode coefficient 36."
   finding: "Magic's `antenna v1 surface 3 0 18` copies its mcon line's limit and K. None of Tables Ia-Ig gives Via1 3 and 18. Table Ig gives 6 and 36; the Magic pair is a tech-file error, not an additional antenna rule."
-  code_location: "sky130A.tech:5080,5082; docs/rules/antenna/table-Ig-antenna-rules-s8p12.csv:record 10"
+  code_location: "sky130A-extract.tech:79,81, antenna mcon/v1 surface 3 0 18; docs/rules/antenna/table-Ig-antenna-rules-s8p12.csv:record 10"
   confidence: confirmed_by_source
   status: not_reported
 }
@@ -2000,12 +2140,16 @@ bugs {
   deck: "sky130A.tech"
   files {
     path: "sky130A/libs.tech/magic/sky130A.tech"
-    sha256: "30c57d6c9f7d25a58f1253d1abc9f7fbd03b6eff0afb5d9190761a0b9bd462aa"
+    sha256: "b71c56ec764d45d60ce5b18ea86209a190e2d6d82fd4d295fefcf08692ca5b8a"
+  }
+  files {
+    path: "sky130A/libs.tech/magic/sky130A-extract.tech"
+    sha256: "b276dcdf0e381434bd6a6bdf72027551f3cc7f6fc69a9d0f7d6dc44fda91fe99"
   }
   rule: "Table Ig .ar.1"
   rule_text: "Antenna rules are not checked for features connected to pAntennaShort."
   finding: "A gate on a 700 um Metal1 wire joined to a substrate tap is exempt by Table Ig, but the retired Magic antenna check reports a Metal1 violation. Its tiedown alldiffnonfet does not implement the table's pAntennaShort predicate."
-  code_location: "sky130A.tech:5087; antenna.rst:28; Table Ig record 18"
+  code_location: "sky130A-extract.tech:86, tiedown alldiffnonfet; sky130A.tech:390, diffusion aliases; antenna.rst:28; Table Ig record 18"
   confidence: reproduced
   reproducer: "//ic/drc/sky130A:magic_retirement_test --test_arg=MagicRetirementTest.test_retired_antenna_shortfalls"
   status: not_reported
@@ -2358,13 +2502,13 @@ bugs {
   pdk: "sky130A"
   deck: "sky130A.tech"
   files {
-    path: "sky130A/libs.tech/magic/sky130A.tech"
-    sha256: "30c57d6c9f7d25a58f1253d1abc9f7fbd03b6eff0afb5d9190761a0b9bd462aa"
+    path: "sky130A/libs.tech/magic/sky130A-extract.tech"
+    sha256: "b276dcdf0e381434bd6a6bdf72027551f3cc7f6fc69a9d0f7d6dc44fda91fe99"
   }
   rule: "CT.licon.1; CT.licon.3"
   rule_text: "All licons that are connected to Poly and not connected to the poly of the xhrpoly_X_X device should have resistance extracted. All licons that are connected to FETs will be extracted by RCX."
-  finding: "The extraction's typical contact resistances differ from the PDK's typical models: a contact on poly 152 ohms against rcp1 145.28 (4.6 % over), on p+ diffusion and taps 585 against rcp 600 (2.5 % under), on n+ 185 against rcn 182 (1.6 % over). Its mcon, 9.3 ohms, and via, 4.5, are the models' rcl1 and rcvia. An extraction from these figures differs from the models' wiring by as much."
-  code_location: "extract, variants (),(orig),(si): contact ndc,nsc 185000 (line 5125), contact pdc,psc 585000 (line 5127), contact pc,xpc 152000 (line 5131); the models' rcn, rcp and rcp1, libs.tech/ngspice/r+c/res_typical__cap_typical.spice, lines 15, 16 and 30, of the same pin"
+  finding: "The extraction's typical contact resistances differ from the PDK's typical models: a contact on poly 152 ohms against rcp1 145.28 (4.6 % over), on p+ diffusion and taps 585 against rcp 600 (2.5 % under), on n+ 185 against rcn 182 (1.6 % over). Its mcon, 9.3 ohms, and metal1/metal2 via, 4.5, are the models' rcl1 and rcvia. An extraction from these figures differs from the models' wiring by as much."
+  code_location: "sky130A-extract.tech:124,126,130, contact ndc,nsc 185000, pdc,psc 585000 and pc,xpc 152000, nominal variants (),(orig),(si); libs.tech/ngspice/r+c/res_typical__cap_typical.spice:15,16,30, rcn, rcp and rcp1 of the same pin"
   confidence: medium
   status: not_reported
   workaround: "tools/pdk/sky130_magic_extraction.patch"
@@ -2390,12 +2534,16 @@ bugs {
   deck: "sky130A.tech"
   files {
     path: "sky130A/libs.tech/magic/sky130A.tech"
-    sha256: "30c57d6c9f7d25a58f1253d1abc9f7fbd03b6eff0afb5d9190761a0b9bd462aa"
+    sha256: "b71c56ec764d45d60ce5b18ea86209a190e2d6d82fd4d295fefcf08692ca5b8a"
+  }
+  files {
+    path: "sky130A/libs.tech/magic/sky130A-extract.tech"
+    sha256: "b276dcdf0e381434bd6a6bdf72027551f3cc7f6fc69a9d0f7d6dc44fda91fe99"
   }
   rule: "SR.diff.1; SR.diff.2"
   rule_text: "Parasitic resistance is not extracted for any diffusion regions. Extract NRD/NRS for MOSFETs (except extendedDrain Fets) per the equations defined in USC-206."
   finding: "The extraction gives diffusion its sheet resistance, 120 ohms a square on n+ and 197 on p+, and joins each transistor's source and drain at one point, the middle of its gate's edge, so that a drain contacted further from its gate gains the diffusion's resistance, and its contacts reach the point through the diffusion; and ext2spice writes no nrs or nrd, which the models' rsh would read."
-  code_location: "extract, variants (),(orig),(si): resist (*ndiff,nsd)/active 120000, resist (*pdiff,*psd)/active 197000 and their medium-voltage lines (lines 5101 to 5104)"
+  code_location: "sky130A-extract.tech:100-103, resist (*ndiff,nsd)/active 120000, (*pdiff,*psd)/active 197000 and medium-voltage lines, nominal variants (),(orig),(si); sky130A.tech, diffusion aliases"
   confidence: confirmed_by_source
   status: not_reported
   workaround: "tools/pdk/sky130_magic_extraction.patch"
@@ -2406,12 +2554,16 @@ bugs {
   deck: "sky130A.tech"
   files {
     path: "sky130A/libs.tech/magic/sky130A.tech"
-    sha256: "30c57d6c9f7d25a58f1253d1abc9f7fbd03b6eff0afb5d9190761a0b9bd462aa"
+    sha256: "b71c56ec764d45d60ce5b18ea86209a190e2d6d82fd4d295fefcf08692ca5b8a"
+  }
+  files {
+    path: "sky130A/libs.tech/magic/sky130A-extract.tech"
+    sha256: "b276dcdf0e381434bd6a6bdf72027551f3cc7f6fc69a9d0f7d6dc44fda91fe99"
   }
   rule: "SR.X"
   rule_text: "Calibre now extracts deltaW by bucketing the sheet rho based on different widths. The accuracy of each bucket must be within 2% of the Sheet Rho Calc using deltaW."
   finding: "The extraction gives each layer one resistance a square, of a wire's drawn width, where the models' wires are wider or narrower by their width bias (sky130_fd_pr__model__r+c.model.spice: li_dw 0.017u, m1_dw and m2_dw -0.039u, m3_dw and m4_dw -0.025u, m5_dw -0.09u), so that a least-width metal1 wire, 0.14 um, has 28 % less resistance than its 0.101 um as made. Magic's extract section has no width bias; tools/magic/extract_width_bias.patch adds one, which divides each tile's resistance by its width across the current plus the bias: exact for a straight wire, approximate where a wire's tiles are cut along it, at pads and branches."
-  code_location: "extract, variants (),(orig),(si): resist (allli)/locali 12800 to resist (allm5)/metal5 29 (lines 5117 to 5122)"
+  code_location: "sky130A-extract.tech:116-121, resist (allli)/locali 12800 through (allm5)/metal5 29, nominal variants (),(orig),(si), without widthbias; sky130A.tech, conductor aliases"
   confidence: confirmed_by_source
   status: not_reported
   workaround: "tools/pdk/sky130_magic_extraction.patch"
@@ -2422,12 +2574,16 @@ bugs {
   deck: "sky130A.tech"
   files {
     path: "sky130A/libs.tech/magic/sky130A.tech"
-    sha256: "30c57d6c9f7d25a58f1253d1abc9f7fbd03b6eff0afb5d9190761a0b9bd462aa"
+    sha256: "b71c56ec764d45d60ce5b18ea86209a190e2d6d82fd4d295fefcf08692ca5b8a"
+  }
+  files {
+    path: "sky130A/libs.tech/magic/sky130A-extract.tech"
+    sha256: "b276dcdf0e381434bd6a6bdf72027551f3cc7f6fc69a9d0f7d6dc44fda91fe99"
   }
   rule: "mos.2"
   rule_text: "li within .055um will not have fringing capacitance (npcon.4 = 0.055 for S8)"
-  finding: "li's fringe to poly includes transistors' gates (allpolynonres has allfets), at any distance within the halo, so the li over a transistor's contacts, 0.055 um from its gate, has a fringe capacitance to the gate, 8.8 aF per um of each side, which the rule leaves to the models. A sideoverlap rule has no distance of its own, only the style's sidehalo, so that leaving out the gate's fringe within 0.055 um alone, and keeping li's coupling to a gate beyond it, takes a least distance for the rule, which tools/magic/extract_sideoverlap_distance.patch adds to Magic."
-  code_location: "extract, variants (),(orig),(si): defaultsideoverlap allli locali allpolynonres active 51.85 (line 5315)"
+  finding: "li's fringe to poly includes transistors' gates (allpolynonres has allfets), at any distance within the halo, so the li over a transistor's contacts, 0.055 um from its gate, has a fringe capacitance to the gate, which the rule leaves to the models. The current nominal fringe coefficient is 45.141, replacing the old pin's 51.85; this changes its magnitude without excluding nearby gates. A sideoverlap rule has no distance of its own, only the style's sidehalo, so that leaving out the gate's fringe within 0.055 um alone, and keeping li's coupling to a gate beyond it, takes a least distance for the rule, which tools/magic/extract_sideoverlap_distance.patch adds to Magic."
+  code_location: "sky130A-extract.tech:314, defaultsideoverlap allli locali allpolynonres active 45.141, nominal variants (),(orig),(si); sky130A.tech:395, allpolynonres includes allfets"
   confidence: confirmed_by_source
   status: not_reported
   workaround: "tools/pdk/sky130_magic_extraction.patch"
@@ -2438,12 +2594,20 @@ bugs {
   deck: "sky130A.tech"
   files {
     path: "sky130A/libs.tech/magic/sky130A.tech"
-    sha256: "30c57d6c9f7d25a58f1253d1abc9f7fbd03b6eff0afb5d9190761a0b9bd462aa"
+    sha256: "b71c56ec764d45d60ce5b18ea86209a190e2d6d82fd4d295fefcf08692ca5b8a"
+  }
+  files {
+    path: "sky130A/libs.tech/magic/sky130A-cifin.tech"
+    sha256: "8e256c22dbed92252d6195b0237071817e41d00de3a322879367d8b74319008c"
+  }
+  files {
+    path: "sky130A/libs.tech/magic/sky130A-extract.tech"
+    sha256: "b276dcdf0e381434bd6a6bdf72027551f3cc7f6fc69a9d0f7d6dc44fda91fe99"
   }
   rule: "res.6; res.7; res.8"
   rule_text: "Poly precision resistors must not have the poly-psub parasitic capacitance extracted (RCX should also exclude head/tail poly-psub capacitance)."
-  finding: "The input style reads a precision resistor's whole head, poly in RPM beyond its marker, as xpc, the contact to li, which the extraction dissolves into its residues, so that the head has li's capacitance to the substrate and to poly beside it: 1 um more of head adds 0.170 fF. No capacitance rule can leave it out, as a contact always has its residues' (Magic's ExtTech.c, its residue check); reading the head's poly as a type of its own, with xpc its cut alone, leaves it out, but then the cut is no part of the head for an extraction that leaves a head's resistance to its model. The workaround takes that type, and an extraction that leaves a head to its model counts a contact beside the head as part of it."
-  code_location: "cifinput: templayer xpolyterm and layer xpc xpolyterm (lines 3074 to 3081)"
+  finding: "The input style reads a precision resistor's whole head, poly in RPM beyond its marker, as xpc, the contact to li, which the extraction dissolves into its residues, so that the head has li's capacitance to the substrate and to poly beside it. At the old pin, 1 um more of head added 0.170 fF; that measurement is not a current-pin prediction, whose capacitance coefficients changed. The xpc import is unchanged. No capacitance rule can leave it out, as a contact always has its residues' (Magic's ExtTech.c, its residue check); reading the head's poly as a type of its own, with xpc its cut alone, leaves it out, but then the cut is no part of the head for an extraction that leaves a head's resistance to its model. The workaround takes that type, and an extraction that leaves a head to its model counts a contact beside the head as part of it."
+  code_location: "sky130A-cifin.tech:735-742, templayer xpolyterm and layer xpc xpolyterm; sky130A.tech, xpc contact type; sky130A-extract.tech, poly and li capacitance declarations"
   confidence: confirmed_by_source
   status: not_reported
   workaround: "tools/pdk/sky130_magic_extraction.patch"
@@ -2453,13 +2617,13 @@ bugs {
   pdk: "gf180mcuD"
   deck: "gf180mcuD.tech"
   files {
-    path: "gf180mcuD/libs.tech/magic/gf180mcuD.tech"
-    sha256: "8899c51b9b5ee2434b40e96dd414bbb9597cf71938375791bdd4886879be9a70"
+    path: "gf180mcuD/libs.tech/magic/gf180mcuD-extract.tech"
+    sha256: "8b29ea04ec6dcf293259494a7715b88f5636c2a4fd8ac3a5ba6b4a5ff74e8c9d"
   }
   rule: "Contact Resistance, M1-Poly (salicided)"
   rule_text: "M1-Poly (salicided), 0.22 x0.22: 5.9 ohms a contact typical, 15 at most (analog electrical specification, 5_General_Specification2.csv, line 3)."
   finding: "The extraction gives a contact on poly 8.0 ohms, 36 % over GF's 5.9; its contacts on n+ and p+ (6.3, 5.2) and its vias (4.5) are GF's."
-  code_location: "extract, variants (): contact pc 8000 (line 3354)"
+  code_location: "gf180mcuD-extract.tech:107, contact pc 8000, nominal variant ()"
   confidence: confirmed_by_source
   status: not_reported
   workaround: "tools/pdk/gf180mcu_magic_extraction.patch"
@@ -2470,12 +2634,16 @@ bugs {
   deck: "gf180mcuD.tech"
   files {
     path: "gf180mcuD/libs.tech/magic/gf180mcuD.tech"
-    sha256: "8899c51b9b5ee2434b40e96dd414bbb9597cf71938375791bdd4886879be9a70"
+    sha256: "37ee5b403e2ac9bbf6ae9d3773161e3001aab0fd18ee34d98116c8e77af5cd80"
+  }
+  files {
+    path: "gf180mcuD/libs.tech/magic/gf180mcuD-extract.tech"
+    sha256: "8b29ea04ec6dcf293259494a7715b88f5636c2a4fd8ac3a5ba6b4a5ff74e8c9d"
   }
   rule: "Sheet Resistance, Wide N+ and P+ DIF (salicided)"
   rule_text: "Wide N+ DIF (salicided): 6.3 ohms a square; Wide P+ DIF (salicided): 7 (5_General_Specification1.csv, lines 3 and 4)."
   finding: "The extraction gives diffusion GF's sheet resistance, but joins each transistor's source and drain at one point, the middle of its gate's edge, so that its contacts reach the point through the diffusion; the models give the diffusion its resistance from each transistor's nrs and nrd (rsh 7), which ext2spice doesn't write."
-  code_location: "extract, variants (): resist (*sramndiff,*ndiff,nsd)/active 6300 and its p+ and medium-voltage lines (lines 3319 to 3322)"
+  code_location: "gf180mcuD-extract.tech:72-75, resist (*sramndiff,*ndiff,nsd)/active 6300 and p+/medium-voltage lines, nominal variant (); gf180mcuD.tech, diffusion aliases"
   confidence: interpretation
   status: not_reported
   workaround: "tools/pdk/gf180mcu_magic_extraction.patch"
@@ -2501,12 +2669,16 @@ bugs {
   deck: "gf180mcuD.tech"
   files {
     path: "gf180mcuD/libs.tech/magic/gf180mcuD.tech"
-    sha256: "8899c51b9b5ee2434b40e96dd414bbb9597cf71938375791bdd4886879be9a70"
+    sha256: "37ee5b403e2ac9bbf6ae9d3773161e3001aab0fd18ee34d98116c8e77af5cd80"
+  }
+  files {
+    path: "gf180mcuD/libs.tech/magic/gf180mcuD-extract.tech"
+    sha256: "8b29ea04ec6dcf293259494a7715b88f5636c2a4fd8ac3a5ba6b4a5ff74e8c9d"
   }
   rule: "Sheet Resistance, Wide N+ Poly (salicided)"
   rule_text: "Wide N+ Poly (salicided): 6.8 ohms a square; Wide P+ Poly (salicided): 7.3 (5_General_Specification1.csv, lines 5 and 6)."
   finding: "The extraction gives all poly one sheet resistance, p+ poly's 7.3 ohms a square, 7.4 % over n+ poly's 6.8, so an n-channel transistor's gate is that much over; holding both needs a poly type by its implant."
-  code_location: "extract, variants (): resist (allpolynonres)/active 7300 (line 3324)"
+  code_location: "gf180mcuD-extract.tech:77, resist (allpolynonres)/active 7300, nominal variant (); gf180mcuD.tech, allpolynonres includes n-channel gates"
   confidence: confirmed_by_source
   status: not_reported
   workaround: "tools/pdk/gf180mcu_magic_extraction.patch"
@@ -2516,8 +2688,8 @@ bugs {
   pdk: "gf180mcuD"
   rule: "PARASITIC CAPACITANCE"
   rule_text: "M2-M1, 0.18um BEOL: 0.0394 fF/um2 typical; M3-M2, M4-M3, M5-M4 and TM-M5 the same (5_General_Specification6.csv)."
-  finding: "The electrical specification's area capacitances between adjacent metals, 39.4 aF/um2, don't follow from the interconnect specification's stack (docs/analog/layout/inter_specs, 3_General_conductor.csv and 4_General_Dielectric.csv: metals 0.55 um thick, IMD 1.15 um, dielectric constant 4), whose plates 0.60 um apart give 59; Magic's tech file follows the stack. M1 to diffusion (40.2 against the tech file's 30.5), M2 to the substrate, poly and diffusion (12 to 15 % under the tech file's) and M3 to M1 differ too, while poly and M1 to the substrate and M1 to poly agree within 2 %. Which source is right needs GF's word."
-  code_location: "PARASITIC CAPACITANCE, rows M1-Diffusion to TM-M5"
+  finding: "The electrical specification's typical area capacitances between adjacent metals, 39.4 aF/um2, don't follow from the interconnect specification's stack (docs/analog/layout/inter_specs, 3_General_conductor.csv and 4_General_Dielectric.csv: metals 0.55 um thick, IMD 1.15 um, dielectric constant 4), whose plates 0.60 um apart give 59. The current gf180mcuD nominal Magic coefficients remain 59.027 for M2-M1, M3-M2 and M4-M3, but its top M5-M4 is 39.351, close to the electrical figure. Its changed M1-diffusion coefficients, 39.502 for LV and 39.187 for MV, are now within 3 % of the electrical 40.2; the old 30.5 comparison no longer applies. Other differences remain: M2-substrate 15.016 against 13.4, M2-poly 19.263 against 16.7, M2-LV/MV diffusion 17.305/17.244 against 15.3, and M3-M1 20.238 against 15.1, all aF/um2. Poly-substrate 110.670 against 111, M1-substrate 29.304 against 29.5 and M1-poly 51.434 against 52.2 agree within 2 %. Which published source is right still needs GF's word; changed extraction coefficients alone do not resolve that disagreement."
+  code_location: "5_General_Specification6.csv, PARASITIC CAPACITANCE rows M1-Diffusion to TM-M5; inter_specs/tables_clear/3_General_conductor.csv and 4_General_Dielectric.csv, typical stack; gf180mcuD-extract.tech:267-407, nominal variant () area/overlap coefficients, including M2-M1 at 307, M3-M2 at 335, M4-M3 at 368 and M5-M4 at 407"
   confidence: interpretation
   status: not_reported
   manual {
@@ -2617,12 +2789,16 @@ bugs {
   deck: "gf180mcuD.tech"
   files {
     path: "gf180mcuD/libs.tech/magic/gf180mcuD.tech"
-    sha256: "8899c51b9b5ee2434b40e96dd414bbb9597cf71938375791bdd4886879be9a70"
+    sha256: "37ee5b403e2ac9bbf6ae9d3773161e3001aab0fd18ee34d98116c8e77af5cd80"
+  }
+  files {
+    path: "gf180mcuD/libs.tech/magic/gf180mcuD-cifin.tech"
+    sha256: "320d37d4e3d6e349215a24abcd75a14e95e2550d8201ac9270f8947f1381470d"
   }
   rule: "Metal1_BLK to Metal5_BLK"
   rule_text: "Place & Route blockages of each metal (34/5, 36/5, 42/5, 46/5, 81/5; 06_Drawn_layer10.csv)."
   finding: "The import style reads each blockage as its metal plane's obstruction type, obsm1 to obsm5, over its whole area, where nothing is drawn too, whose paint rules spare plain metal but not the contacts and vias: over a filled OTA, LVS failed to match the pins under Metal1_BLK and Metal2_BLK, and extraction lost nets. An and-not with the metal kept LVS but moved a fixture's capacitance from 38.8 fF to 24.1 fF, as Magic extracts the obstructions as material between wires. The repository's patch reads them onto the fill-block plane, as the file reads PMNDMY, where no device or wire is."
-  code_location: "cifinput style import: layer obsm1 to obsm5 from M1BLOCK to M5BLOCK; layer fillblock FILLOBS2"
+  code_location: "gf180mcuD-cifin.tech:1073, patched layer fillblock FILLOBS2,M1BLOCK,M2BLOCK,M3BLOCK,M4BLOCK,M5BLOCK replaces the upstream obsm1-to-obsm5 imports; gf180mcuD.tech, fill-block and obstruction types"
   confidence: reproduced
   reproducer: "//tools/pdk:magic_fill_marks_test"
   status: not_reported
@@ -2635,12 +2811,16 @@ bugs {
   deck: "sky130A.tech"
   files {
     path: "sky130A/libs.tech/magic/sky130A.tech"
-    sha256: "30c57d6c9f7d25a58f1253d1abc9f7fbd03b6eff0afb5d9190761a0b9bd462aa"
+    sha256: "b71c56ec764d45d60ce5b18ea86209a190e2d6d82fd4d295fefcf08692ca5b8a"
+  }
+  files {
+    path: "sky130A/libs.tech/magic/sky130A-cifin.tech"
+    sha256: "8e256c22dbed92252d6195b0237071817e41d00de3a322879367d8b74319008c"
   }
   rule: "x.15a"
   rule_text: "Waffle drop (cfom, cp1m, cmm1 to cmm5; 22/24, 33/24, 62/24, 105/52, 107/24, 112/4, 117/4) is allowed in the die."
   finding: "The import style reads the waffle drops as the obstruction types of the diffusion, poly and metal planes, obsactive, obspoly and obsm1 to obsm5, over their whole areas: the diffusion and poly drops, on the plane that diffusion and poly share, overwrote the devices under them and broke LVS and extraction over a block's transistors, and the metal drops moved an OTA's extracted capacitance from 36.2 fF to 23.9 fF, its tail's to vss by 80 %. The repository's patch reads them onto the fill-block plane, where no device or wire is."
-  code_location: "cifinput styles: layer obsactive, obspoly and obsm1 to obsm5 with FILLOBSFOM, FILLOBSPOLY and FILLOBSM1 to FILLOBSM5"
+  code_location: "sky130A-cifin.tech:1553-1555, patched fillblock import from FILLOBSFOM,FILLOBSPOLY,FILLOBSM1 through FILLOBSM5 replaces upstream obsactive/obspoly/obsm1-to-obsm5 imports; sky130A.tech, fill-block and obstruction types"
   confidence: reproduced
   reproducer: "//tools/pdk:magic_fill_marks_test"
   status: not_reported

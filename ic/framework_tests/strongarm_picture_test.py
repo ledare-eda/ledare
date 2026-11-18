@@ -434,9 +434,12 @@ class StrongArmPictureTest(unittest.TestCase):
         # gates' channel a grid step narrower, pinned, doesn't draw (the
         # others are as near as the constraints let them be, the first
         # room's from the rules' gaps), and on gf180mcuD the tail's channel
-        # a grid step narrower draws with the clock's via one cut; but on
+        # a grid step narrower draws with the clock's via one cut. With
+        # the GF180MCU tail reduced from 4 to 2 um for the energy budget,
+        # its channel derives 1480 nm rather than 1445 nm: the narrower
+        # row changes the landing pads' room. On
         # gf180mcuD the gates' channel derives 260 nm wider than the least
-        # that draws, 1290 nm, and the tail's 110 nm, for the rooms that
+        # that draws, 1290 nm, for the rooms that
         # stand along their lines, as the pads' line ends come before the
         # rows' span. The
         # decision allows gaps that aren't the least
@@ -445,7 +448,7 @@ class StrongArmPictureTest(unittest.TestCase):
         # cuts, the channel between the pair and the ground tap row above it
         # on gf180mcuD derived 235 nm, where the rules' 160 nm drew too.
         derived = {
-            "gf180mcuD": (100, 1550, 860, 160, 1445, 160),
+            "gf180mcuD": (100, 1550, 860, 160, 1480, 160),
             "sky130A": (65, 905, 555, 65, 300, 65),
         }
         # The least gates' channel that draws.
@@ -528,8 +531,8 @@ class StrongArmPictureTest(unittest.TestCase):
         # without, top to bottom:
         derived = {
             "gf180mcuD": (
-                (100, 1550, 1110, 160, 1445, 160),
-                (100, 1550, 860, 160, 1445, 160),
+                (100, 1550, 1110, 160, 1480, 160),
+                (100, 1550, 860, 160, 1480, 160),
             ),
             "sky130A": (
                 (65, 905, 695, 65, 300, 65),

@@ -15,28 +15,28 @@
 entries {
   name: "strongarm sky130A"
   drawn {
-    sha256: "35500779c951713c1ae17a1d8d5f1a7143f42b3a07f8ddebddf81da51916cd05"
+    sha256: "9000632ad912a1c4e4ea3ce9cbbe818b2c8163dc2e8791cc0dc61acee53ec69d"
     shapes: 1259
     pins: 11
     cells: 1
     bbox { x0: -5.58 y0: -0.315 x1: 5.58 y1: 14.01 }
-    description_sha256: "f078a606a76f47253b429e87c1ef05b8dcc96133e8d7554b080f15b109d6c642"
-    pins_sha256: "07141bb19dcf9b1a95a5eb9f801b9dff192c2c634ee08e6aeded86b665534a4b"
-    shapes_sha256: "2e51ea5526ca77323187af3dc5c91aa3b5947145a36f833a5407d411ddbdc4da"
-    other_sha256: "52ed536a546292c19bc41d5c709fa1a509635177f0d05bfb08aa3ec3bb1f9903"
+    description_sha256: "89d32b8d476b2b8e67d743764c499c4d627d9d40dcfb30688776f70183ff8786"
+    pins_sha256: "24a1fcb727c044c8a8d278c45a740f6bceb2ec2f2d7d773562d09adbc415820f"
+    shapes_sha256: "53928dcbf853c21c26060fe7becda87ebd7426bdd70970923ffab817cad05f0b"
+    other_sha256: "efb6ad8d1f4b326eccaed41833c553752f54663ee95744e8ecb540de714c4e19"
   }
 }
 entries {
   name: "strongarm_four_tracks sky130A"
   drawn {
-    sha256: "2ac32238b2cc89f2c4458450352a88d2f75710c279d31faaafa3fab78e58758d"
+    sha256: "4a574f06755f28b8cfefdd1633b111935e3cdd58a4d2d31083507aa4639e6273"
     shapes: 1301
     pins: 11
     cells: 1
     bbox { x0: -5.58 y0: -0.315 x1: 5.58 y1: 14.76 }
-    description_sha256: "bfb02894f7bf974617ee0c1230767b96fbde5f73c759650a6ff0c4cb9822af09"
-    pins_sha256: "c3abfe162d45e80464e7d31c5fbf402ea5fb58e03582aee3569f639ea12c32a2"
-    shapes_sha256: "abd97f8fbe0b5ba2a4c012a35f8ebf94743c6a055a4739cb405b99270b61b967"
-    other_sha256: "a054fbd3179b7ea93249f8a5ec13a8ecce0a2866bab757bf72de527109f8ded2"
+    description_sha256: "50eba7030abcc113a6b5deb6efbc71207e658d3c86bc99bc506ad5ae96ef444e"
+    pins_sha256: "f16d03c0b02249cf414a276f7c1ec7a41bfb2ddb664bff844656fb536f044037"
+    shapes_sha256: "ea2c65950aeb49c1500e7b217856d8f636a359a5d3aebd7e24d7347c2fd78e82"
+    other_sha256: "d2720877d14bb458bd1533f8487a8ecd52fe0a3aed48c186e81d5fae953a9864"
   }
 }

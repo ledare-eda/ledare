@@ -99,11 +99,11 @@ _LOAD = {"farads": 100e-15}
 # inverter's (ic/blocks/inverter/requirements/), the fastest clock of any
 # block here, the SAR ADC's comparator's, at which a buffer of that clock
 # cycles: a copy of the inverter's, itself a copy of `SAR_ADC`'s
-# `comparator_clock_period` (5 and 2 ns), which changes with it, as
+# `comparator_clock_period` (5 and 3 ns), which changes with it, as
 # rate_test checks.
 _RATE = {
     "gf180mcuD": {"hertz": 200e6},
-    "sky130A": {"hertz": 500e6},
+    "sky130A": {"hertz": 333333333.3333333},
 }
 
 # Where the chip of the buffer and of its second stage runs for its

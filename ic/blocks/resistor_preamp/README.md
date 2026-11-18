@@ -28,9 +28,9 @@ resistor-load preamplifier uses an input-pair replica to bias its tail"). The
 parameter went with the rows engine's layout, as the routing picture draws the
 replica's rows (see "Layout").
 
-The selected input devices are 64/0.15 µm with 16 fingers each. The reference
+The selected input devices are 56/0.16 µm with 16 fingers each. The reference
 device is 4.8/0.3 µm with two fingers, the tail ratio is eight, and the
-reference current is 50 µA. Each load has three parallel 0.35 µm-wide, 5.38
+reference current is 50 µA. Each load has three parallel 0.35 µm-wide, 4.9
 µm-long strips, so that the whole tail through one load stays within SKY130's
 current density ("Resistor current"). Longer parallel strips reduce both body
 and contact mismatch at similar effective resistance: the SKY130 model scales
@@ -45,16 +45,17 @@ give matching margin without that extra input gate area.
 
 ## Specification
 
-The behavioral limits are the existing preamp's SKY130 limits:
+The behavioral limits use the shared SKY130 SAR requirements, with the
+comparator period relaxed to 3 ns by the user on November 18, 2026:
 
 - 50 fF on each output, inputs at half the supply;
-- at least 10 dB differential gain and 732.1 MHz bandwidth, for a 2 ns StrongARM
-  clock;
+- at least 10 dB differential gain and 488.075 MHz bandwidth, derived as
+  `4.6 / (pi * 3 ns)` to settle in half the StrongARM clock period;
 - output common mode between 0.5 and 0.8 of the supply;
-- supply current within 10% of `bias_current * (1 + tail_ratio)`;
+- supply current within 12.5% of `bias_current * (1 + tail_ratio)`;
 - at most 1 mV systematic input offset;
 - after a half-supply differential input changes to a 5 mV input of the opposite
-  sign, at least 5 mV of output in the new direction after 1 ns, in both
+  sign, at least 5 mV of output in the new direction after 1.5 ns, in both
   directions;
 - random input offset at most 15 mV at three sigma and mean magnitude at most 3
   mV, using 50 mismatch samples per corner and temperature;
@@ -89,10 +90,86 @@ within 12.5 % of the bias's, the bias nodes between ground and the supply, the
 
 ## Verification
 
-The selected parameters pass all 45 deterministic PVT conditions and all 15
-mismatch conditions, before and after extraction. The table below was measured
-before each extracted finger had its diffusion's stress, and against the supply
-current's earlier limits, 500 µA and 10 % of 450 µA
+The November 18, 2026, normal run at the revised 3 ns period passed all 22
+expectations before and after layout: 45 deterministic PVT conditions, 15
+mismatch conditions with 50 samples each, and the gradient checks. The block's
+physical checks passed with the retained listings, including LVS. The period
+changes the derived bandwidth requirement and recovery deadline; it changes no
+sizes, layout, load, gain, current, offset, intent or physical limits. The
+56/0.16 µm pair and 4.9 µm load strips remain those selected before this
+relaxation.
+
+That run measured 739.045 MHz bandwidth after layout against 488.075 MHz, and
+23.891 mV recovery output at 1.5 ns against 5 mV. Maximum supply current was
+504.653 µA against the tighter 506.25 µA current-window bound; the offset's
+three-sigma one-sided 95% bound was 13.001 mV against 15 mV. The schematic omits
+the PDK's diffusion-length stress; extraction includes it, Ledare's rough
+estimate of uncovered diffusion resistance (at most 3.8 mΩ per terminal in all
+66 transistors), and 206 floating fill squares reduced through their capacitor
+network. The stated 1.1-times supply is capped at the models' 1.95 V limit.
+These results retain the [model coverage](#model-coverage) limits. The
+[upgrade report](../../../tools/magic/upgrade-8.3.703.md) records this run;
+`bazel run //ic/blocks/resistor_preamp:resistor_preamp_qualification_table`
+renders the current figures.
+
+### Historical Magic 8.3.703 qualification at 2 ns
+
+The following measurements and pass counts are the November 18, 2026, run before
+the authorized period change, with a 732.113 MHz bandwidth requirement and
+recovery read at 1 ns. They are not qualification at 3 ns.
+
+The paired Magic/PDK update reduced the former 64/0.15 µm design's extracted
+bandwidth to 675.192 MHz. The selected pair is now 56/0.16 µm, with the same 16
+fingers, and each load retains three strips shortened from 5.38 to 4.9 µm. The
+replica follows the pair's finger width and length. Bias current, tail ratio,
+routing and load were unchanged; that sizing run retained the then-2 ns
+requirements.
+
+The normal spec reports measured on November 18, 2026, passed all 45
+deterministic PVT conditions, 15 mismatch conditions with 50 samples each, and
+the gradient checks before and after extraction:
+
+| Extracted measure at 2 ns | Historical result | Then-current limit |
+| -- | -: | -: |
+| Bandwidth | 739.045 MHz | ≥ 732.113 MHz |
+| Differential gain | 13.975 dB | ≥ 10 dB |
+| Maximum supply current | 504.653 µA | ≤ 506.25 µA, the tighter current-window bound |
+| Recovery after the large input, at 1 ns | 11.250 mV | ≥ 5 mV |
+| Offset 3σ, one-sided 95% bound | 13.001 mV | ≤ 15 mV |
+| Area | 884.087 µm² | ≤ 1000 µm² |
+
+All **135 block and framework tests passed**, including DRC, LVS, symmetry,
+matching, electromigration, voltage, resistor-current and cut checks with the
+retained listings. Both affected goldens are refreshed.
+
+Bandwidth has 0.95% margin and supply current has 1.60 µA of room below its
+tighter bound. The extracted results include native SKY130 diffusion stress, 206
+floating fill squares reduced through their capacitor network, and Ledare's
+estimated uncovered diffusion resistance, adding at most 3.8 mΩ per terminal.
+The schematic does not include layout-dependent diffusion stress. These
+measurements do not independently calibrate the parasitic-capacitance fits; the
+[model coverage](#model-coverage) limits remain.
+
+The 0.15 µm trials with 4.8 µm loads or a 56 µm input width and 5 µm loads
+passed their electrical screens but exceeded the unchanged 1.36 hot-carrier
+ratio listing (1.398 and 1.394). With the selected 0.16 µm pair, all six MOS
+sizes exceed their classes' least lengths, so the least-length guideline no
+longer applies and its M1/M2 decline entries are removed. The matching-size
+guideline still applies because 0.16 µm is below its 0.30 µm estimate; that
+decline and the resistor and cut listings remain. That sizing change enlarged no
+requirement or accepted failure bound. The 56/0.16 µm pair with 5 µm loads still
+missed the then-required bandwidth (727.823 MHz); 60/0.18 µm with 4.9 µm loads
+also failed bias compliance. The
+[upgrade report](../../../tools/magic/upgrade-8.3.703.md) retains the comparison
+with the fixed-layout engine/PDK update.
+
+### Earlier replica results
+
+At the former 2 ns period, the earlier replica parameters passed all 45
+deterministic PVT conditions and all 15 mismatch conditions, before and after
+extraction; recovery was read at 1 ns. The table below was measured before each
+extracted finger had its diffusion's stress, and against the supply current's
+earlier limits, 500 µA and 10 % of 450 µA
 ([Supply current after layout](#supply-current-after-layout)). Each mismatch
 condition has 50 samples. Worst values over those conditions, before layout and
 after it, with three strips a load, and after the rows engine's layout, which
@@ -117,12 +194,12 @@ expectation's worst, so the outputs' common mode gives its highest:
 
 The extracted bandwidth and recovery minima occur at sf, 125 °C, and 0.9 supply.
 Systematic offset, DC and transient bias compliance, and MOS gradients also
-pass. DRC, LVS and electrical symmetry pass. Matching passes but for the input
-pair's non-minimum size: its L, 0.15 µm, is sky130A's least, and Ledare's rough
-estimate, by GF180MCU's MP.9, asks twice it; the block lists it. The layout
-golden covers the selected cell. The loads' current density is the resistor
-current check's ("Resistor current"); the resistors' matching, which the
-framework doesn't check yet, is below.
+passed. DRC, LVS and electrical symmetry passed. Matching then passed but for
+the input pair's non-minimum size: its L, 0.15 µm, was sky130A's least, and
+Ledare's rough estimate, by GF180MCU's MP.9, asks twice it; the block lists it.
+The layout golden covers the selected cell. The loads' current density is the
+resistor current check's ("Resistor current"); the resistors' geometric matching
+is described below.
 
 After layout, the symmetry test (`:resistor_preamp_sky130A_symmetry`) compares
 the pairs' parasitics, and the input pair's members by the parasitic rules of
@@ -374,10 +451,11 @@ of load length measures sensitivity to changed resistor geometry, including
 resistance and capacitance; it is not a foundry resistor-corner sweep or a pure
 percentage-resistance perturbation. The framework's spatial-gradient simulation
 covers MOS devices, not a resistor sheet-resistance gradient. The matching
-checker likewise does not yet evaluate resistor matched groups: R1/R2's declared
-moderate matching is intent, not a passing resistor-matching report. They are
+checker evaluates resistor geometry: R1/R2's missing dummy strips and lack of
+interdigitation remain listed shortfalls of their moderate matching. They are
 drawn side by side in one row as mirror images, and LVS checks their extracted
-device geometry.
+device geometry. This does not model an unpublished resistor sheet-resistance
+gradient.
 
 The bench drives the inputs with ideal voltage sources. It does not establish
 capacitor-DAC settling with the added input capacitance, or kickback isolation
@@ -399,18 +477,18 @@ What the layout meets, by `:resistor_preamp_sky130A_matching`:
 The quad meets every rule of its level: its centroids coincide, its second
 moments are equal, a dummy stands at each end of each row, and no metal of a net
 that isn't its members' own stands over its gates, which the picture keeps clear
-of it (`clear`). `vss`'s and the tail's columns over it cover 18.3 % of each
-member's gate area alike ("same metal"; 23.3 % in the rows engine's layout). The
-rows engine's layout fell short of "no unrelated metal": its columns of the
-quad's inputs and outputs crossed it, 10.6 % of each member's gate area under
-the other member's, which its BUILD file listed then. The loads' row keeps each
-load's three strips together and has no dummy strips at its ends, so R1/R2 falls
-short of the interdigitation, its centroids 0.60 of the row's extent apart, and
-of the dummies; its strips, 0.35 µm wide, the one width of SKY130's five of
-res_high_po that the descriptor offers, fall short of the non-minimum size by
-Ledare's estimate, twice it. Its BUILD file lists each, with why. The electrical
-symmetry and MOS-gradient checks remain enabled. R1/R2's separate declaration
-has the model-coverage limitation described above.
+of it (`clear`). At the former 64 µm input width, `vss`'s and the tail's columns
+over it covered 18.3 % of each member's gate area alike ("same metal"; 23.3 % in
+the rows engine's layout). The rows engine's layout fell short of "no unrelated
+metal": its columns of the quad's inputs and outputs crossed it, 10.6 % of each
+member's gate area under the other member's, which its BUILD file listed then.
+The loads' row keeps each load's three strips together and has no dummy strips
+at its ends, so R1/R2 falls short of the interdigitation, its centroids 0.60 of
+the row's extent apart, and of the dummies; its strips, 0.35 µm wide, the one
+width of SKY130's five of res_high_po that the descriptor offers, fall short of
+the non-minimum size by Ledare's estimate, twice it. Its BUILD file lists each,
+with why. The electrical symmetry and MOS-gradient checks remain enabled.
+R1/R2's separate declaration has the model-coverage limitation described above.
 
 ## Electromigration
 
@@ -492,8 +570,10 @@ fF to `vss` rather than 3.51.
 The resistor current check (`:resistor_preamp_sky130A_resistor_currents`) holds
 each load's current per µm of its width to SKY130's 500 µA, the range where
 `res_high_po`'s models are valid, at the DC states that the spec declares, every
-MOSFET corner with every passive corner and the use's supplies. Steered, one
-load carries the whole tail, 405 µA at most, at fs with the loads' low
+MOSFET corner with every passive corner and the use's supplies. With the
+selected sizes, a steered load carries about 385 µA per µm, 0.77 of that limit.
+The following comparison records the earlier 5.38 µm choice. Steered, one load
+then carried the whole tail, 405 µA at most, at fs with the loads' low
 resistances and 1.083 of the supply: with two strips of 3.4 µm, 0.70 µm of
 width, that was 579 µA per µm, 1.16 of the figure. Three strips of 5.38 µm keep
 the loads' resistance, 2.19 kΩ by the descriptor's sheet and end resistances,
@@ -506,14 +586,17 @@ falls from 13.87 to 12.90 mV, as the loads' area grows, the recovery falls from
 
 Beside that figure, SKY130 prefers at most 100 µA per µm, a guideline, which a
 test of its own holds (`:resistor_preamp_sky130A_preferred_resistor_currents`):
-the loads carry 3.86 of it, steered. Twelve strips of 23.18 µm a load would keep
-their 2.19 kΩ at 96 µA per µm, but the picture draws three, and their
-capacitance would take the schematic's bandwidth from 980 to 786 MHz, where
-layout has taken the three strips' 980 to 779: about 625 MHz after layout, an
-estimate, as no layout of them could be drawn to extract, below the 732.1 MHz
-that the use requires. So `BUILD.bazel` lists the two loads for
-`preferred_resistor_currents`, at most 3.9 of it, with that reason, as the user
-decided
+the loads carry 3.85 of it, steered, within the unchanged 3.9 listing. The
+earlier twelve-strip comparison used 23.18 µm strips to preserve the former 2.19
+kΩ at 96 µA per µm. The picture draws three; that comparison estimated that
+twelve strips' capacitance would take the schematic's bandwidth from 980 to 786
+MHz, where layout has taken the three strips' 980 to 779: about 625 MHz after
+layout, an estimate, as no layout of them could be drawn to extract, below the
+732.1 MHz that the use then required. This estimate does not establish whether
+twelve strips would pass today's 488.075 MHz limit: no such layout was extracted
+or qualified, and this relaxation changes no load geometry or current listing.
+`BUILD.bazel` retains the two loads' listing for `preferred_resistor_currents`,
+at most 3.9 of it, with that reason, as the user decided
 ([proposals/done/signoff.md](../../ledare/docs/proposals/done/signoff.md),
 decision 17; [decisions/blocks.md](../../ledare/docs/decisions/blocks.md), "The
 resistor-load preamplifier lists its loads for SKY130's preferred 100 µA per µm

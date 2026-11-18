@@ -944,16 +944,41 @@ ext2spice -o {netlist}
         up to less than none (decisions/verification.md, "A pin's nodes in
         its net's resistor network are within their tiles"). So each pin's
         nodes are within its rectangle, at more than one point for a pin
-        over several tiles, and no node of a network has negative
-        capacitance; test_extraction_keeps_every_nets_capacitance checks
-        that every net keeps its capacitance."""
+        over several tiles. Simplification is disabled here because Magic
+        now merges same-name port nodes. A retained node's negative rnode
+        compensates its original substrate capacitance; after adding that
+        back no node may be negative. The conservation test above checks
+        the physical capacitances with simplification enabled."""
         block = self._strap()
         gds = self._write(_cell(block, self.pdk, _stage), "strap.gds")
         workdir = self.directory / "strap_pex"
-        extraction.extract_parasitics(self.magic, self.pdk, gds, workdir)
+        # Inspect the raw network before simplification. It can contain
+        # sub-milliohm resistors, outside the simulation netlist's grammar,
+        # so this geometry check does not run ext2spice or parse its output.
+        eda.run_magic(
+            self.magic,
+            self.pdk,
+            eda.load_top_cell(gds)
+            + """
+extract do capacitance
+extract do coupling
+extract do resistance
+extresist threshold 0
+extresist mindelay 0
+extresist prune 0
+extresist simplify off
+extract all
+""",
+            workdir,
+            parasitics=True,
+        )
         ext = (workdir / f"{block.name}.ext").read_text()
         rnodes = _records((workdir / f"{block.name}.res.ext").read_text(), "rnode")
-        self.assertEqual([words for words in rnodes if float(words[3]) < 0], [])
+        nodecaps = {w[1]: float(w[3]) for w in _records(ext, "node")}
+        for words in rnodes:
+            self.assertGreaterEqual(
+                float(words[3]) + nodecaps.get(words[1], 0), -1e-6, words
+            )
         split = set()
         for _, pin, _, *corners, _ in _records(ext, "port"):
             x0, y0, x1, y1 = map(int, corners)
@@ -964,6 +989,70 @@ ext2spice -o {netlist}
                 split.add(pin)
         expected = {"g", "s", "y"}
         self.assertEqual(split, expected, "pins with nodes at more than one point")
+
+    def test_extraction_keeps_capacitance_with_a_nonunit_scale(self) -> None:
+        """Changing the tech file's capacitance unit leaves physical
+        capacitances unchanged, for retained pins and a killed inner net.
+        Both pinned PDKs use cscale 1, hiding a second division by cscale
+        in upstream ResPrintExtNode (extresist_capacitance.patch)."""
+        block = self._strap()
+        gds = self._write(_cell(block, self.pdk, _stage), "strap.gds")
+        normal = extraction.extract_parasitics(
+            self.magic, self.pdk, gds, self.directory / "normal"
+        )
+        (filename,) = eda.run_magic(
+            self.magic,
+            self.pdk,
+            f'puts "{eda.MARK} [tech filename]"',
+            self.directory / "technology",
+            parasitics=True,
+        )
+        # The root technology includes sibling sections. Keep that tree so
+        # loading the copy also uses the modified extraction section.
+        scaled_directory = self.directory / "scaled_technology"
+        scaled_directory.mkdir()
+        count = 0
+        for source in Path(filename).parent.glob("*.tech"):
+            tech, changed = re.subn(
+                r"(?m)^([ \t]*cscale[ \t]+)1[ \t]*$",
+                r"\g<1>7",
+                source.read_text(),
+            )
+            count += changed
+            (scaled_directory / source.name).write_text(tech)
+        self.assertGreater(count, 0)
+        scaled_tech = scaled_directory / Path(filename).name
+        run_magic = eda.run_magic
+
+        def scaled(
+            magic: Path,
+            pdk: pdk_lib.Pdk,
+            script: str,
+            directory: Path,
+            parasitics: bool = False,
+        ) -> list[str]:
+            return run_magic(
+                magic,
+                pdk,
+                f"tech load {eda.tcl_string(str(scaled_tech))} -noprompt\n" + script,
+                directory,
+                parasitics,
+            )
+
+        with mock.patch.object(eda, "run_magic", side_effect=scaled):
+            netlist = extraction.extract_parasitics(
+                self.magic, self.pdk, gds, self.directory / "scaled"
+            )
+        for suffix in (".ext", ".res.ext"):
+            raw = (self.directory / "scaled" / f"{block.name}{suffix}").read_text()
+            (scale,) = _records(raw, "scale")
+            self.assertEqual(float(scale[2]), 7, "the copied cscale must be loaded")
+        expected = _capacitances(normal.read_text())
+        actual = _capacitances(netlist.read_text())
+        self.assertEqual(expected.keys(), actual.keys())
+        self.assertGreater(sum(expected.values()), 0)
+        for nets, value in expected.items():
+            self.assertAlmostEqual(actual[nets], value, delta=1e-3 * value, msg=nets)
 
     def test_extraction_writes_capacitances_to_six_digits(self) -> None:
         """ext2spice writes a capacitance to six significant digits at

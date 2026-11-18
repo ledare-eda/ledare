@@ -68,6 +68,7 @@ message Measure {
     ResistorRegion resistor_region = 16;
     ContactColumn contact_column = 17;
     ModelDiffusion model_diffusion = 18;
+    ParallelWires parallel_wires = 19;
   }
   bool held = 20;
   // The PDK's other figures of what the fixture measures, which disagree
@@ -189,6 +190,17 @@ message GatesFringe {
 // capacitance of one rectangle of the same outline.
 message MergedMetal {
   string layer = 1;
+}
+
+// A characterization of Magic's sidewall engine and the pinned tech file,
+// not independent physical calibration. Two parallel wires add coupling
+// per length of coefficient / (gap_um + offset_um), in aF/um. The fixture
+// measures added length in both orientations at each gap.
+message ParallelWires {
+  string layer = 1;
+  Figure coefficient = 2;
+  Figure offset_um = 3;
+  uint32 gap_nm = 4;
 }
 
 // A resistor's body has no capacitance: a longer body adds none to its

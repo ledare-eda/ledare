@@ -1,15 +1,16 @@
 # proto-file: ic/blocks/strongarm/strongarm.proto
 # proto-message: ic.blocks.strongarm.StrongArmParameters
 #
-# Decision times below are the worst over the spec's 20 conditions, before
-# and after layout (with the layout's picture of README.md, unless said
-# otherwise), and were measured with every pin over the cell's height, as
-# the layout drew them then. Post-layout, each output then had about 4.8 fF
-# of wiring, as much as its 5 fF load, so sizes that look fast enough
-# before layout aren't: these were chosen by post-layout sweeps. With the
+# Historical sizing measurements below are the worst over the spec's 20
+# conditions, before and after layout (with the layout's picture of README.md,
+# unless said otherwise), and were measured with every pin over the cell's
+# height, as the layout drew them then. Post-layout, each output then had
+# about 4.8 fF of wiring, as much as its 5 fF load, so sizes that look fast
+# enough before layout aren't: these were chosen by post-layout sweeps. With the
 # pins reaching the edges where a parent joins them (see the next
-# paragraph), each output has 3.9 fF. The default layout decides in 375 ps
-# at worst after layout, and its 3-sigma offset is 9.7 mV.
+# paragraph), each output had 3.9 fF. That layout decided in 375 ps
+# at worst after layout, and its 3-sigma offset was 9.7 mV. Current 3 ns
+# qualification is in README.md, "SKY130 timing and reset qualification".
 #
 # The default layout is the routing picture (strongarm_layout.py). It
 # draws the plain pair, with no columns kept clear of it, and its own pins
@@ -45,10 +46,14 @@ input {
 # 4 um tail took 475 against 452 ps before layout). Four fingers of 2 um
 # rather than two of 4 um make its row, and the cell, 2 um shorter, which
 # shortens every pin's column: 421 against 430 ps after layout (with six
-# input multipliers).
+# input multipliers). Those sizing measurements used 0.15 um length.
+# At the 3 ns clock, use 0.16 um: the minimum-length tail exceeded its
+# existing hot-carrier listing. This leaves that screen's least-length
+# applicability, not a quantified aging margin (README.md, "SKY130 timing
+# and reset qualification"). Width, fingers and reset sizes are unchanged.
 tail {
   w { um: 8 }
-  l { um: 0.15 }
+  l { um: 0.16 }
   fingers: 4
 }
 # The NMOS latch regenerates the outputs until they have fallen far enough

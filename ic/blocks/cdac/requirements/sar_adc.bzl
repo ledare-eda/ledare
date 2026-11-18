@@ -71,21 +71,29 @@ visibility(USERS)
 # DAC's top plates once per bit, resetting while the clock is low and
 # deciding while it is high (ic/blocks/strongarm, "Spec"). The comparators
 # decide on it, and the preamplifiers settle in half of it, while the
-# comparator resets, and recover from a large input within one (their
-# requirements' `clock_period`). Its origin isn't recorded: it has been
-# this since the StrongARM was added, as a constant of its spec. The
-# inverter's requirement files and the buffer's BUILD file copy it as the
+# comparator resets, and recover from a large input within half of it (their
+# requirements' `clock_period`). The original SKY130 2 ns period did not
+# fully reset the internal StrongARM nodes in simulations with the paired
+# Magic/PDK update.
+# The user authorized performance relaxation on 2026-11-18: 3 ns gives reset
+# and near-threshold decisions margin without adding reset-device loading.
+# Ten cycles take 30 ns of the 50 ns conversion phase, so the nominal 10 MS/s
+# target need not change. This remains a provisional allocation: neither
+# complete ADC timing nor the DAC-comparator composition is qualified.
+# GF180MCU retains its original 5 ns period. The inverter's requirement
+# files and the buffer's BUILD file copy the period as the
 # rate at which their activities cycle (`rate`), which a requirement file
 # can't load from here; ic/blocks/buffer:rate_test fails where a copy
 # disagrees.
 #
 # comparator_decision_time: the longest that the comparator may take to
 # decide comparator_smallest_input, from the clock's rising edge until its
-# outputs are half the supply apart: half of the 1 ns evaluation phase on
-# sky130A and 60 % of the 2.5 ns one on gf180mcuD, so that the rest of the
-# phase, 0.5 ns and 1 ns, is left for the SAR logic to latch the decision
-# before the clock falls and resets the comparator (the comparators'
-# `max_decision_time`).
+# outputs are half the supply apart: 750 ps of the 1.5 ns evaluation phase
+# on sky130A, revised with the period on 2026-11-18, and 1.5 ns of the 2.5 ns
+# phase on gf180mcuD. This leaves 750 ps and 1 ns for the SAR logic to latch
+# the decision before reset. The SKY130 allocation replaces the former
+# 500 ps decision / 500 ps logic split; it does not qualify ADC timing
+# (the comparators' `max_decision_time`).
 #
 # comparator_smallest_input: the smallest input that the SAR needs
 # resolved. With a 5-bit DAC whose full scale is the supply, it is about a
@@ -308,9 +316,9 @@ SAR_ADC = {
     },
     "sky130A": {
         "column_width": {"um": 37.575},
-        "comparator_clock_period": {"seconds": 2e-9},
+        "comparator_clock_period": {"seconds": 3e-9},
         "comparator_dac_capacitance": {"farads": 640e-15},
-        "comparator_decision_time": {"seconds": 500e-12},
+        "comparator_decision_time": {"seconds": 750e-12},
         "comparator_load": {"farads": 5e-15},
         "comparator_mean_offset": {"volts": 5e-3},
         "comparator_offset_3sigma": {"volts": 30e-3},

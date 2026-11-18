@@ -11,13 +11,13 @@ conductors, but extraction still takes the obstruction between two wires
 for material and drops their sidewall and fringe capacitance: on a
 blocked OTA its capacitances fell from 38.8 fF to 24.1 fF in all. On the
 fill-block plane, where no device or wire is, LVS and extraction read the
-block as drawn. The line count stays the same, as the parasitic
-extraction's patch of its copy applies by line.
+block as drawn. The extraction-only copy inherits this patched CIF
+input section before its own patches are applied.
 
-diff --git a/gf180mcuD/libs.tech/magic/gf180mcuD.tech b/gf180mcuD/libs.tech/magic/gf180mcuD.tech
---- a/gf180mcuD/libs.tech/magic/gf180mcuD.tech
-+++ b/gf180mcuD/libs.tech/magic/gf180mcuD.tech
-@@ -2314,8 +2314,8 @@
+diff --git a/gf180mcuD/libs.tech/magic/gf180mcuD-cifin.tech b/gf180mcuD/libs.tech/magic/gf180mcuD-cifin.tech
+--- a/gf180mcuD/libs.tech/magic/gf180mcuD-cifin.tech
++++ b/gf180mcuD/libs.tech/magic/gf180mcuD-cifin.tech
+@@ -827,8 +827,8 @@
   labels MET1
   labels MET1TXT port
  
@@ -28,7 +28,7 @@ diff --git a/gf180mcuD/libs.tech/magic/gf180mcuD.tech b/gf180mcuD/libs.tech/magi
  
   layer fillm1 M1FILL
   labels M1FILL
-@@ -2333,8 +2333,8 @@
+@@ -846,8 +846,8 @@
   labels MET2
   labels MET2TXT port
  
@@ -39,7 +39,7 @@ diff --git a/gf180mcuD/libs.tech/magic/gf180mcuD.tech b/gf180mcuD/libs.tech/magi
  
   layer fillm2 M2FILL
   labels M2FILL
-@@ -2349,8 +2349,8 @@
+@@ -862,8 +862,8 @@
   labels MET3
   labels MET3TXT port
  
@@ -50,7 +50,7 @@ diff --git a/gf180mcuD/libs.tech/magic/gf180mcuD.tech b/gf180mcuD/libs.tech/magi
  
   layer fillm3 M3FILL
   labels M3FILL
-@@ -2370,8 +2370,8 @@
+@@ -883,8 +883,8 @@
   labels MET4
   labels MET4TXT port
  
@@ -61,7 +61,7 @@ diff --git a/gf180mcuD/libs.tech/magic/gf180mcuD.tech b/gf180mcuD/libs.tech/magi
  
   layer fillm4 M4FILL
   labels M4FILL
-@@ -2393,8 +2393,8 @@
+@@ -906,8 +906,8 @@
   labels MET5
   labels MET5TXT port
  
@@ -72,12 +72,12 @@ diff --git a/gf180mcuD/libs.tech/magic/gf180mcuD.tech b/gf180mcuD/libs.tech/magi
  
   layer fillm5 M5FILL
   labels M5FILL
-@@ -2558,7 +2558,7 @@
+@@ -1070,7 +1070,7 @@
+  layer lvstext TTEXT
   labels TTEXT text
  
- # layer fillblock  FILLOBS,FILLOBS2
 - layer fillblock  FILLOBS2
 + layer fillblock  FILLOBS2,M1BLOCK,M2BLOCK,M3BLOCK,M4BLOCK,M5BLOCK
   labels FILLOBS2
  
- # MOS Varactors
+  templayer fillobs FILLOBS

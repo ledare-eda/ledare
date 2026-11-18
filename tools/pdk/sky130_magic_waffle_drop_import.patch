@@ -9,13 +9,13 @@ diffusion, poly included, on the plane that holds both, so over a device
 either overwrites it and LVS and extraction break; and a metal waffle
 drop, painted around the metal, shifts the capacitances that extraction
 gives the metal, by 80 % on some nets. The Open_PDKs fill blocks of
-datatype 98 stay obstructions. The line count stays the same, as the
-parasitic extraction's patch of its copy applies by line.
+datatype 98 stay obstructions. The extraction-only copy inherits this
+patched CIF input section before its own patches are applied.
 
-diff --git a/sky130A/libs.tech/magic/sky130A.tech b/sky130A/libs.tech/magic/sky130A.tech
---- a/sky130A/libs.tech/magic/sky130A.tech
-+++ b/sky130A/libs.tech/magic/sky130A.tech
-@@ -3888,43 +3888,43 @@
+diff --git a/sky130A/libs.tech/magic/sky130A-cifin.tech b/sky130A/libs.tech/magic/sky130A-cifin.tech
+--- a/sky130A/libs.tech/magic/sky130A-cifin.tech
++++ b/sky130A/libs.tech/magic/sky130A-cifin.tech
+@@ -1549,43 +1549,43 @@
   layer comment TTEXT
   labels TTEXT text
  
@@ -28,12 +28,14 @@ diff --git a/sky130A/libs.tech/magic/sky130A.tech b/sky130A/libs.tech/magic/sky1
  
  # Use the obstruction types for fill block on individual layers
 - templayer obspoly FILLOBSPOLY,POLYBLOCK
-+ templayer obspoly POLYBLOCK
-  and-not POLY
+- and-not POLY
 - labels FILLOBSPOLY
-+ labels POLYBLOCK
- 
+-
 - layer obsactive FILLOBSFOM,DIFFBLOCK
++ templayer obspoly POLYBLOCK
++ and-not POLY
++ labels POLYBLOCK
++
 + layer obsactive DIFFBLOCK
   and-not DIFF,TAP
   or obspoly
@@ -48,27 +50,31 @@ diff --git a/sky130A/libs.tech/magic/sky130A.tech b/sky130A/libs.tech/magic/sky1
 + layer obsm1 MET1BLOCK
   and-not MET1
 - labels FILLOBSM1,MET1BLOCK
-+ labels MET1BLOCK
- 
+-
 - layer obsm2 FILLOBSM2,MET2BLOCK
++ labels MET1BLOCK
++
 + layer obsm2 MET2BLOCK
   and-not MET2
 - labels FILLOBSM2,MET2BLOCK
-+ labels MET2BLOCK
- 
+-
 - layer obsm3 FILLOBSM3,MET3BLOCK
++ labels MET2BLOCK
++
 + layer obsm3 MET3BLOCK
   and-not MET3
 - labels FILLOBSM3,MET3BLOCK
-+ labels MET3BLOCK
- 
+-
 - layer obsm4 FILLOBSM4,MET4BLOCK
++ labels MET3BLOCK
++
 + layer obsm4 MET4BLOCK
   and-not MET4
 - labels FILLOBSM4,MET4BLOCK
-+ labels MET4BLOCK
- 
+-
 - layer obsm5 FILLOBSM5,MET5BLOCK
++ labels MET4BLOCK
++
 + layer obsm5 MET5BLOCK
   and-not MET5
 - labels FILLOBSM5,MET5BLOCK

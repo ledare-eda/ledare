@@ -105,15 +105,6 @@ ROUTING
 """
 
 
-# The gaps at which the bank draws without the block's least spaces and
-# spacings, which draw_bank states and the tests' expansions don't, by PDK,
-# where they are wider than those that draw_bank derives: those that the
-# array's mirror_y derives without them, at which the middle rows'
-# declaration alone draws too (test_states_the_orders_between_its_
-# collectors).
-MIDDLE_ROOM = {"gf180mcuD": (405, 760, 405, 255, 1090, 255, 405, 760, 405)}
-
-
 class BankPictureTest(unittest.TestCase):
     def test_drawn_on_native_rows(self) -> None:
         # Native rows with a dummy at each end, tied where the rows end on
@@ -130,38 +121,15 @@ class BankPictureTest(unittest.TestCase):
                 )
 
     def test_states_the_orders_between_its_collectors(self) -> None:
-        # In r1 and r5 the output's collector, on the row's edge, stands
-        # below the ground's, over the row, on the line above it, which the
-        # row, on its own layers, doesn't keep a spacing apart: the
-        # expansion orders the two through their columns' vias, as it orders
-        # an item below every item that faces it on the nearest line above
-        # it. So the lowering's solve takes none of those, with the array's
-        # mirror_y or without it, the middle rows' alone. The orders that it
-        # takes, each pair of drawn objects that the differences prove apart
-        # on no side, a row's own objects among them, with any relation that
-        # keeps them apart, by the IR's rule (decisions/authored_routing.md,
-        # "A picture's layout completes its orders in the lowering's solve,
-        # ..."): 92 with the array's mirror_y on gf180mcuD and 44 on sky130A,
-        # 62 and 34 of them of pairs that the picture's rule, the relations
-        # that the picture draws, related not, most against the rows' own
-        # objects, and 83 and 44 with the middle rows' declaration alone. Of
-        # those that the picture's rule took: on both PDKs, Y's via and
-        # column left of Z's where
-        # their vias face, on m3, and where the rows stand at the gaps that
-        # draw_bank derives, the ibias gates' accesses against vss's
-        # landings on the tap rows beside them, on m1, its 10 on sky130A
-        # with either declaration; on gf180mcuD also, as the first via1s
-        # on the matched rows' metal enclose their cuts by 0.12 um since
-        # !317, and their 0.5 um pads face what the picture draws beside
-        # them, r0's and r4's outer collectors' vias below r1's and r5's, on
-        # m1 and m2, and the middle pair's outputs' accesses against the
-        # tracks and vias of W, X, Y and Z beside them, on m2: 30 with the
-        # array's mirror_y, and 27 with the middle rows' alone at
-        # MIDDLE_ROOM's wider gaps, under that rule. Drawn at the gaps that the array's
-        # mirror_y derives, stated, as at its auto gaps the middle rows'
-        # alone is refused (test_a_declaration_over_part_of_the_array).
+        # The expansion orders the outer output collectors below the
+        # ground collectors through their columns' vias. The lowering also
+        # proves separation from the native rows and between the crossing's
+        # M2 accesses, M3 lifts and M4 tracks. Pin its completed orders with
+        # the full-array mirror_y and with only the middle rows related, at
+        # the explicit gaps that draw_bank derives. The two
+        # constructions must retain the outer collectors' stated order.
         middle = (mirror_y(r2="r3", within=("r3", "r2")), *SYMMETRY[1:])
-        completing = {"gf180mcuD": (92, 83), "sky130A": (44, 44)}
+        completing = {"gf180mcuD": (87, 83), "sky130A": (45, 45)}
         for name in mirror_bank_parameters.PROCESSES:
             with self.subTest(pdk=name):
                 pdk = pdks.load(name)
@@ -174,13 +142,9 @@ class BankPictureTest(unittest.TestCase):
                     upper.envelope.y0 - lower.envelope.y1
                     for upper, lower in zip(derived.rows, derived.rows[1:])
                 ]
-                # The middle rows' declaration alone holds fewer images
-                # alike than the array's mirror_y. Drawn without the block's
-                # least spaces and spacings, on gf180mcuD it needs more room
-                # than the gaps that draw_bank derives, as the array's
-                # mirror_y does: r1 to r0 and r5 to r4 760 nm, not 730, and
-                # r3 to r2 1090 nm, not 920 (MIDDLE_ROOM).
-                gaps = [max(g, r) for g, r in zip(gaps, MIDDLE_ROOM.get(name, gaps))]
+                # Keep the full construction's placement while omitting
+                # the block's least-space and doubled-spacing statements.
+                # This isolates which orders the two symmetry scopes need.
                 layout = Layout(mirror_bank(p, pdk), pdk)
                 native = layout.place_rows(
                     *(r.declaration for r in derived.rows),
@@ -307,15 +271,12 @@ class BankPictureTest(unittest.TestCase):
         # common centroid failed. On sky130A the middle tap rows hold two
         # rows of contacts each, which the channels beside them widen for.
         derived = {
-            # The middle channel 1120 nm and the end gaps 405 nm, since the
-            # lowering's one solve chose the vias' cuts with the gaps (step 3
-            # of proposals/lowering.md): 3720 and 415 nm while its passes
-            # made room for each second cut in turn, r2's and r3's ibias
-            # accesses at the least space from other nets; and 3720 and 925
-            # nm with the pads' line ends, which come before the rows' span,
-            # and ibias twice the least spacing from the outputs.
-            "gf180mcuD": (925, 1250, 925, 480, 3720, 480, 925, 1250, 925),
-            "sky130A": (200, 710, 170, 170, 500, 170, 170, 710, 200),
+            # At 3.6 um width the M4 crossing needs 2600 nm in GF180's
+            # middle channel; the nominal 4 um width needs 2400 nm. SKY's
+            # M3-to-M4 pads need 760 nm at either width. The full mirror_y
+            # keeps every outer channel paired too.
+            "gf180mcuD": (925, 1250, 925, 480, 2600, 480, 925, 1250, 925),
+            "sky130A": (200, 710, 170, 170, 760, 170, 170, 710, 200),
         }
         for name, gaps in derived.items():
             with self.subTest(pdk=name):
@@ -333,33 +294,15 @@ class BankPictureTest(unittest.TestCase):
                 self.assertEqual(found, gaps)
 
     def test_rows_too_near_report_the_room_of_every_channel(self) -> None:
-        # The rows as near as the rules let them leave the channels short,
-        # each gate's channel between a row and its tap row and each drain's
-        # channel between a pair's rows, seven of the nine: the middle
-        # pair's gates' channels, between r3 and r2 and their tap rows, are
-        # as wide as the picture needs at the rules' least. On gf180mcuD,
-        # the matched rows' heads and straps, which enclose their contacts
-        # by 0.12 um (step 8c of proposals/done/signoff.md), reach further
-        # into them, where all nine were short before; on sky130A the
-        # middle tap rows' two rows of contacts do, where all nine were
-        # short with one, and since G22 (proposals/done/pdk_rules.md), whose
-        # matched straps stand their mcons and m1 inside their ends, the
-        # channels beside the middle tap rows are wide enough too, five of
-        # the nine short. The room,
-        # which reflects the bank's half turns about its pairs' rows, widens
-        # every short one, the array's outer channels as its inner ones,
-        # mirror images. On gf180mcuD at G13's relaxed spaces, which this
-        # picture keeps on m2 too, as it states no least_spaces (draw_bank
-        # does), 25 to 220 nm wider than at the PDK's least (370, 620, 370,
-        # 230 and 650 nm to the middle). The room is the least for the
-        # failed solve's constraints, the orders that it stated on the rows
-        # as placed among them, which on gf180mcuD isn't enough: there the
-        # bank draws at 760 nm for the drains' channels and 1090 nm for the
-        # middle (MIDDLE_ROOM), and at the room the solve, whose orders
-        # differ there, fails again, its error saying that no gaps would do.
+        # The failure reports the least room for the constraints of the
+        # placed rows, with the full mirror_y keeping opposite channels
+        # equal. These expansions omit draw_bank's least-space and doubled
+        # bias-spacing statements. An estimate at the failed placement is
+        # not a promise that re-solving at those gaps will succeed:
+        # moving the rows can change which pairs need an order.
         rooms = {
-            "gf180mcuD": (405, 650, 405, 255, 870, 255, 405, 650, 405),
-            "sky130A": (200, 710, 170, 170, 500, 170, 170, 710, 200),
+            "gf180mcuD": (405, 650, 405, 255, 540, 255, 405, 650, 405),
+            "sky130A": (200, 710, 170, 170, 760, 170, 170, 710, 200),
         }
         for pdk_name, room in rooms.items():
             with self.subTest(pdk=pdk_name):

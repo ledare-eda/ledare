@@ -1,13 +1,36 @@
 # Blocks
 
 Circuit blocks built with [Ledare](../ledare/docs/concepts.md). Each has a
-README describing it and its spec, and passes its spec on every PDK it has
-parameters for (currently sky130A and gf180mcuD for all of them but the preamp
-and the folded-cascode OTA, which have gf180mcuD only), but for what two list
-after layout, since each extracted finger has its diffusion's stress: the double
-tail's decision time on sky130A, and the folded cascode's gains, offsets without
-mismatch and settling on gf180mcuD. A block with a recorded post-layout failure
-cannot be used by other blocks.
+README describing it and its spec. Supported PDKs, accepted shortfalls and
+omitted simulations are declared by each target; generated qualification and
+sign-off tables give the reports' verdicts. A block with a recorded post-layout
+failure, no spec or omitted Monte Carlo/gradient tests cannot be used by other
+blocks. The folded cascode retains its listed GF180MCU gains, offsets without
+mismatch and settling shortfalls.
+
+The user authorized a SKY130 requirement relaxation on November 18, 2026:
+StrongARM and double tail share a 3 ns clock and 750 ps decision allocation,
+replacing 2 ns and 500 ps. Each 1.5 ns evaluation phase leaves 750 ps for SAR
+logic, and ten cycles take 30 ns inside the 50 ns conversion phase. The nominal
+10 MS/s target is not inherently changed; full ADC timing remains unqualified.
+Double tail's energy ceiling is now 1.60 pJ, from 1.33 pJ; StrongARM keeps
+0.50375 pJ. StrongARM's tail and double tail's regeneration tail use 160 nm
+channels, with the latter's dummy inheriting that length. Other sizes, routing
+constructions, loads, intent and physical limits are retained. The resistor
+preamp's derived bandwidth minimum is 488.075 MHz and its recovery deadline 1.5
+ns; inverter, buffer and `inverter_x3` cycle at 333333333.333 Hz on SKY130.
+
+Normal schematic and extracted specifications and physical checks pass with
+these sizes and budgets, under the existing accepted shortfalls: all 198 tests
+across the two comparator packages and the DAC-comparator parent pass. The
+refined opposite-history regression also passes on both StrongARM layouts. The
+obsolete four-track threshold and double-tail timing listings are removed. The
+longer tails leave the minimum-length hot-carrier screen's applicability; this
+does not establish a quantified aging margin. Four-track StrongARM and authored
+double tail still omit Monte Carlo and gradients and remain unfinished. Their
+READMEs preserve the older measurements as history. Extracted SKY130 results
+include native diffusion stress and estimated uncovered diffusion resistance;
+these simulations do not independently physically calibrate the parasitics.
 
 | Block | What it shows |
 | -- | -- |
@@ -113,7 +136,9 @@ sign-off and
 [qualification tables](../ledare/docs/writing_a_block.md#qualification-tables),
 which hold its current spec results (see "Rendering the tables" in
 [writing_a_block.md](../ledare/docs/writing_a_block.md#rendering-the-tables)).
-Power figures, budgets and their reasons remain authored, and a test
+Power figures, budgets and their reasons remain authored. The SKY130 power
+figures below predate the 3 ns relaxation and are historical, not newly
+qualified values; the limits reflect the authorized requirements. A test
 (`area_table_goldens_test`) holds this table's rows to the blocks whose areas
 render, in their order.
 
@@ -133,7 +158,7 @@ render, in their order.
 | preamp | - / 798 µm², 57.58 µm wide | - / 168.9 µA | - / 184.8 µA | Width: the array's column. Power: the preamplifier's budget in the SAR ADC's analog domain (`SAR_ADC`), the 168 µA of its parameter file. Area: what the rows-engine layout took when the limit was set (638 µm²); the default is now the routing picture. |
 | mirror_bank | 2240 / 2709 µm² | 45.3 / 45.3 µA, the reference's and the outputs' | 49.5 µA | Power: the 45 µA of its parameter file. It has no supply: what it costs is the current that its parent's supply feeds it. Area: what it took. |
 | current_dac | 4265 / 5072.5 µm² | 45.392 / 45.486 µA static; 0.343 / 0.873 pJ per update from the control drivers, sky130A's measured before !325's two cuts | 49.5 µA; 9 / 16.5 pJ | Static current: the 45 µA design current plus 10 %. Drive: one extra 5 µA reference leg over a 1 µs update period at nominal supply. Area: what the rows-engine layout took when the limit was set (3412 / 4058 µm²) plus a quarter; no floorplan is assigned; the default is now the routing picture. |
-| double_tail | 279 / 339 µm², 37.575 / 57.58 µm wide | 1.313 / 3.096 pJ a decision | 1.33 / 3.69 pJ | As the StrongARM, whose place in the converter it can take; on sky130A 1.33 pJ, which the user raised from 1.2625 pJ for its dummy switches. |
+| double_tail | 279 / 339 µm², 37.575 / 57.58 µm wide | 1.313 / 3.096 pJ a decision | 1.60 / 3.69 pJ | As the StrongARM, whose place in the converter it can take; on sky130A the user authorized 1.60 pJ with the 3 ns period on 2026-11-18, following the earlier 1.33 pJ allowance for dummy switches. |
 | folded_cascode | - / 4336 µm² | - / 557.3 µA | - / 616 µA | Power: the stage's amplifier's budget in the SAR ADC's analog domain (`SAR_ADC`), the 560 µA of its parameter file, what settling and slewing need. Area: what the rows-engine layout took when the limit was set (3469 µm²); the default is now the routing picture. |
 | miller_ota | 3500 µm² | 318 / 521 µA | 560 µA, and within 20 % of its bias | The folded cascode's stage: on gf180mcuD, no more area or current than the folded cascode took for it when the limits were set (3469 µm² in its rows engine's layout, 557 µA), as neither has a floorplan or a budget of its own. On sky130A, where the folded cascode has no sizes for this stage, gf180mcuD's figures, for want of its own, the current as the stage's budget (`SAR_ADC`). |
 | power_switch | 621.5 / 480.5 µm² | 5.62 µA / 28.0 nA while off; 3.03 / 4.45 pJ a cycle of its gate | 10.6 / 8.0 µA; 3.79 / 5.54 pJ | Off current: a hundredth of the domain's current, its blocks' budgets in `SAR_ADC` (provisional on sky130A). Gate energy and area: what it took when the limits were set (497 / 384 µm², before its tap rows beyond its rows' gates). |

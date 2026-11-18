@@ -59,8 +59,8 @@ class MagicRetirementTest(unittest.TestCase):
     def test_every_declaration_has_an_existing_configured_holder(self) -> None:
         """Compare physical tech lines, then resolve each live output.
 
-        Reading the three active variant forms through the runner's
-        parser catches new and renamed Magic declarations. A runtime
+        Reading declarations through the runner's parser catches new and
+        renamed Magic checks, including those in section includes. A runtime
         category inventory catches outputs hidden by deck switches.
         """
         resources = Resources.for_pdk("sky130A")
@@ -70,22 +70,54 @@ class MagicRetirementTest(unittest.TestCase):
             locate("_main/ic/drc/sky130A/magic_retirement.binpb").read_bytes(),
         )
         self.assertEqual(
+            data.tech_file, tech.relative_to(resources.pdk_root).as_posix()
+        )
+        self.assertEqual(
             hashlib.sha256(tech.read_bytes()).hexdigest(), data.tech_sha256
         )
         declarations = magic_rules.drc_declarations(tech, "drc(full)")
         self.assertEqual(len(declarations), 275)
         self.assertEqual(
-            [(item.line, item.text, item.message) for item in declarations],
-            [(item.line, item.declaration, item.message) for item in data.checks],
+            [
+                (
+                    item.file.relative_to(resources.pdk_root).as_posix(),
+                    item.line,
+                    item.text,
+                    item.message,
+                )
+                for item in declarations
+            ],
+            [
+                (item.file, item.line, item.declaration, item.message)
+                for item in data.checks
+            ],
+        )
+        antenna_declarations = [
+            (source.relative_to(resources.pdk_root).as_posix(), number, line)
+            for source, number, line in magic_rules.section_with_lines(tech, "extract")
+            if line.startswith("antenna ")
+        ]
+        self.assertEqual(
+            antenna_declarations,
+            [(item.file, item.line, item.declaration) for item in data.antenna_checks],
         )
         self.assertEqual(
-            [
-                (number, line.strip())
-                for number, line in enumerate(tech.read_text().splitlines(), 1)
-                if line.strip().startswith("antenna ")
-            ],
-            [(item.line, item.declaration) for item in data.antenna_checks],
+            [source.file for source in data.declaration_sources],
+            sorted(
+                {
+                    item.file.relative_to(resources.pdk_root).as_posix()
+                    for item in declarations
+                }
+                | {source for source, _, _ in antenna_declarations}
+            ),
         )
+        for source in data.declaration_sources:
+            with self.subTest(source_file=source.file):
+                path = resources.pdk_root / source.file
+                self.assertEqual(
+                    hashlib.sha256(path.read_bytes()).hexdigest(),
+                    source.sha256,
+                )
 
         config = configuration("sky130A")
         own = next(deck.klayout_drc for deck in config.decks if deck.id == "own")
@@ -112,7 +144,7 @@ class MagicRetirementTest(unittest.TestCase):
             for deck in report.decks
         }
         for check in data.checks:
-            with self.subTest(tech_line=check.line):
+            with self.subTest(tech_file=check.file, tech_line=check.line):
                 self.assertTrue(check.held_by, "Magic check has no holder")
                 for holder in check.held_by:
                     kind = holder.WhichOneof("holder")
@@ -145,7 +177,7 @@ class MagicRetirementTest(unittest.TestCase):
         self.assertNotIn("magic_antenna", categories)
         self.assertEqual(len(data.antenna_checks), 9)
         for check in data.antenna_checks:
-            with self.subTest(antenna_line=check.line):
+            with self.subTest(antenna_file=check.file, antenna_line=check.line):
                 self.assertTrue(check.held_by)
                 self.assertTrue(check.difference)
                 for holder in check.held_by:

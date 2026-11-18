@@ -19,6 +19,7 @@ magic_config.h, which every source file includes first.
 load("@@//tools/magic:defs.bzl", "magic_binary", "renamed", "substituted")
 load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
 load("@rules_cc//cc:cc_library.bzl", "cc_library")
+load("@rules_cc//cc:cc_test.bzl", "cc_test")
 load("@rules_cc_autoconf//autoconf:autoconf.bzl", "autoconf")
 load("@rules_cc_autoconf//autoconf:autoconf_hdr.bzl", "autoconf_hdr")
 load("@rules_cc_autoconf//autoconf:checks.bzl", "checks", "macros")
@@ -28,7 +29,7 @@ package(default_visibility = ["//visibility:private"])
 
 VERSION = "8.3"
 
-REVISION = "685"
+REVISION = "703"
 
 # The warnings are upstream's to fix.
 COPTS = [
@@ -122,6 +123,8 @@ autoconf(
         checks.AC_DEFINE("USE_NEW_MACROS"),
         checks.AC_DEFINE("X_DISPLAY_MISSING"),
         checks.AC_DEFINE("NDEBUG"),
+        checks.AC_DEFINE("SUPPORT_DIRECT_MALLOC"),
+        checks.AC_DEFINE("SUPPORT_REMOVE_MALLOC_LEGACY"),
         checks.AC_DEFINE("SHDLIB_EXT", '".so"'),
         checks.AC_DEFINE("CAD_DIR", '"%s/lib"' % _NOWHERE),
         checks.AC_DEFINE("BIN_DIR", '"%s/bin"' % _NOWHERE),
@@ -254,7 +257,6 @@ cc_library(
         "calma/CalmaRdpt.c",
         "calma/CalmaRead.c",
         "calma/CalmaWrite.c",
-        "calma/CalmaWriteZ.c",
         "cif/CIFgen.c",
         "cif/CIFhier.c",
         "cif/CIFmain.c",
@@ -569,6 +571,23 @@ cc_binary(
         ":modules",
         "@tcl//:tclstub",
     ],
+)
+
+# Exercise the real graph and device sorting code, reusing the same objects
+# as tclmagic.so. Tcl's stub table is initialized by the test's main.
+cc_test(
+    name = "resis_determinism_test",
+    size = "small",
+    srcs = ["@@//tools/magic:resis_determinism_test.c"],
+    copts = COPTS,
+    linkstatic = True,
+    deps = [
+        ":headers",
+        ":modules",
+        "@tcl",
+        "@tcl//:tclstub",
+    ],
+    visibility = ["//visibility:public"],
 )
 
 # tclsh with magic.tcl in place of ~/.tclshrc, which loads tclmagic.so.

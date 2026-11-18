@@ -12,31 +12,5 @@
 #   bazel run //ic/ledare/layout:golden_update
 # See "Changing what layout code draws" in ic/ledare/docs/layout.md.
 
-entries {
-  name: "strongarm gf180mcuD"
-  drawn {
-    sha256: "8b4af3b8641d4cc4bd0a6e8e46563b502b82327e875156d38a4386c053cff86c"
-    shapes: 1268
-    pins: 11
-    cells: 1
-    bbox { x0: -7.43 y0: -0.36 x1: 7.43 y1: 20.555 }
-    description_sha256: "7b2aad09a55e656008f456c49bc1abdc54b6d527ab50a063b0dcfb310a515b7f"
-    pins_sha256: "3f8eb8231f5147e76159a5a7acc88cfd3ad36c46ddc25642cc62f5f03aa715f0"
-    shapes_sha256: "7b3bab6283aec3c89b7437dfa90ff3a9795a5f1dccb0d337ea8f05ac11b9c316"
-    other_sha256: "c90fbdaa1931c04f073a8e2fdbca9f79f6637b44c7d46782de7e63ca2404939e"
-  }
-}
-entries {
-  name: "strongarm_four_tracks gf180mcuD"
-  drawn {
-    sha256: "e139b9a6210d9a11af5efc4cf39531556a9be7f8ef148f1a0483e27b0644446c"
-    shapes: 1286
-    pins: 11
-    cells: 1
-    bbox { x0: -7.43 y0: -0.36 x1: 7.43 y1: 21.145 }
-    description_sha256: "7b2aad09a55e656008f456c49bc1abdc54b6d527ab50a063b0dcfb310a515b7f"
-    pins_sha256: "c837d5962482d1db3e86a717b4b9b9ed683079aacab020cd3ac6bab38a344ba9"
-    shapes_sha256: "660d9db7b2d6f18f6a1aa003a2d831f1bfe9012e5def7c4d6b2fd6a2f4ae998f"
-    other_sha256: "5f64357dd9b74646e161ca92efaa6dfd65056cf120a5f55dea731685b55c7fa5"
-  }
-}
+entries { name: "strongarm gf180mcuD" drawn { sha256: "a0ed4d0d18765b7a872b6e1968b04c0fc1cc3773010181c0b8e9f91a001c6055" shapes: 1262 pins: 11 cells: 1 bbox { x0: -7.43 y0: -0.36 x1: 7.43 y1: 19.9 } description_sha256: "6c4df033391c69f46007e22f6b10bdb9ae3b5aa0f310414824ed828ec2028844" pins_sha256: "3b3dc4196f9d25bf4f96c553e65511a4b99c520d077726e5b6df8e4645ea189d" shapes_sha256: "dab389e3a1dc66365a1a89c80f9870bd04cad10b85e4d71892e4341d09a661eb" other_sha256: "61c2df72be89d7533f43e712690016f276007faaf4929bcce68095e00cc88ee2" } }
+entries { name: "strongarm_four_tracks gf180mcuD" drawn { sha256: "0922db421fdf14aec6262181647fe8b07d28a8c2359fd8ed4b04a2bc3bc2b2fb" shapes: 1280 pins: 11 cells: 1 bbox { x0: -7.43 y0: -0.36 x1: 7.43 y1: 20.49 } description_sha256: "6c4df033391c69f46007e22f6b10bdb9ae3b5aa0f310414824ed828ec2028844" pins_sha256: "b86b86a63f9f7ea8412ae785c3ba277f241602c075b5490fd2524511424cc3a4" shapes_sha256: "b66855e97f82a1d2855880a50b8a91fe4e36b3a5c505ffc89e95913ae346aa18" other_sha256: "e8bcd305ad84fd1d6e91524251b198968cd5ff6955f67781dd8858e9b35a7cca" } }

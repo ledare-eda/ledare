@@ -14,6 +14,7 @@ from __future__ import annotations
 import csv
 import re
 import sys
+import tempfile
 import unittest
 from collections.abc import Iterator
 from dataclasses import dataclass
@@ -22,6 +23,7 @@ from pathlib import Path
 from google.protobuf import text_format
 from python.runfiles import runfiles
 
+from ic.drc import magic_rules
 from ic.drc import rules_pb2 as pb
 
 PDK = sys.argv.pop(1)
@@ -158,9 +160,10 @@ def layer_maps(
         add(match[1].rsplit(".", 1)[0], match[2], match[3])
     for match in re.finditer(r"<source>(\S+) (\d+)/(\d+)@\d+</source>", lyp):
         add(match[1], match[2], match[3])
-    tech = (library / sources.tech).read_text(encoding="utf-8")
-    for match in re.finditer(r"^\s*calma\s+([A-Za-z]\S*)\s+(\d+)\s+(\d+)", tech, re.M):
-        add(match[1], match[2], match[3])
+    for line in magic_rules.section(library / sources.tech, "cifinput"):
+        match = re.fullmatch(r"calma\s+([A-Za-z]\S*)\s+(\d+)\s+(\d+)", line)
+        if match:
+            add(match[1], match[2], match[3])
     return names
 
 
@@ -173,6 +176,12 @@ def words(sources: Sources, manual: Path, library: Path) -> set[str]:
     ):
         text = path.read_text(encoding="utf-8", errors="replace")
         found.update(_IDENTIFIER.findall(text))
+    # Device names and their types can live in included technology files.
+    # Read their declarations through the same include-aware section reader
+    # as the rule inventory, rather than scanning unrelated .tech files.
+    for section in ("types", "aliases", "extract"):
+        for line in magic_rules.section(library / sources.tech, section):
+            found.update(_IDENTIFIER.findall(line))
     return found
 
 
@@ -254,6 +263,38 @@ class NeedsNamesTest(unittest.TestCase):
     def test_needs_name_pinned_features(self) -> None:
         self.assertEqual(self.data.pdk, PDK)
         self.assertEqual(self._issues(self.data), [])
+
+    def test_split_technology_sources(self) -> None:
+        """Included input mappings and extracted device names are evidence."""
+        sources = Sources(
+            manual_depth=0,
+            manual_text=("manual.csv",),
+            layer_table="manual.csv",
+            layer_columns=(0, 1, 2),
+            library_text=("models.spice",),
+            lyp="layers.lyp",
+            tech="main.tech",
+        )
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "manual.csv").write_text("name,layer,datatype\n")
+            (root / "models.spice").write_text("* device models\n")
+            (root / "layers.lyp").write_text("<layer-properties/>\n")
+            (root / "main.tech").write_text(
+                "# calma comment_only 91 7\n"
+                "types\nactive nfet\nend\naliases\nend\n"
+                "include input\ninclude extraction\n"
+            )
+            (root / "input.tech").write_text(
+                "cifinput\nstyle import\ncalma split_layer 91 7\nend\n"
+            )
+            (root / "extraction.tech").write_text(
+                "extract\nstyle ngspice\ndevice mosfet split_device nfet\nend\n"
+            )
+            self.assertEqual(
+                layer_maps(sources, root, root), {(91, 7): {"split_layer"}}
+            )
+            self.assertIn("split_device", words(sources, root, root))
 
     def test_invented_names_fail(self) -> None:
         for where in ("rule", "case", "choice"):

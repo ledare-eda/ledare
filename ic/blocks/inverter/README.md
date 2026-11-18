@@ -228,6 +228,21 @@ the cell's when the limit was set: 3.64 × 6.71 µm (24.4 µm²) on SKY130 and 3
 
 ## Electromigration
 
+The SKY130 activity rate follows the shared comparator period, relaxed from 2 ns
+to 3 ns with the user's authorization on November 18, 2026. Sizes, layouts,
+loads and physical limits are unchanged. The November 18, 2026, normal run with
+the revised rate passed all eight spec expectations before and after layout. The
+physical checks passed with retained listings, including LVS. Its extracted
+delay was 45.360 ps against 72.125 ps and energy per cycle 51.437 fJ against
+64.8 fJ. The schematic omits the PDK's diffusion-length stress; extraction
+includes it and Ledare's rough estimate of uncovered diffusion resistance, at
+most 19 mΩ per terminal in both transistors. It omits fill and wiring on m3 and
+m4, which the cell leaves open to its parent. The
+[upgrade report](../../../tools/magic/upgrade-8.3.703.md) records the run.
+
+The SKY130 current ratios, voltage excursions and duration fractions below are
+historical measurements at 500 MHz (2 ns), not results at the revised rate.
+
 The electromigration test (`:inverter_<pdk>_electromigration`) holds the
 layout's wires and cuts to the PDK's limits over the inverter's activity
 (`cycling`), at every corner and 0.9, 1.0 and 1.1 of the supply (1.083 on
@@ -237,13 +252,13 @@ no use states: four copies of itself, the first taking the bench's 20 ps edges
 (`COPIES` of ic/blocks/drivers.py). No use gives the inverter a rate, so its
 requirements state the fastest clock of any block here, the SAR ADC's
 comparator's, at which a buffer of that clock would cycle: 200 MHz on gf180mcuD
-and 500 MHz on sky130A; and no product states its lifetime, so 125 °C on both
-PDKs, the hottest at which any block's spec checks that it works
-(`requirements/`). SKY130's source gives its limits at 90 °C alone, so on
-sky130A the inverter is held to Ledare's rough estimate of them at 125 °C, 0.374
-of the 90 °C ones: as the user decided, it is the one sky130A block whose use
-states 125 °C, so that one block exercises that estimate, and the others, the
-buffer that places it among them, stay at 90 °C
+and 333333333.333 Hz (about 333.333 MHz) on sky130A; and no product states its
+lifetime, so 125 °C on both PDKs, the hottest at which any block's spec checks
+that it works (`requirements/`). SKY130's source gives its limits at 90 °C
+alone, so on sky130A the inverter is held to Ledare's rough estimate of them at
+125 °C, 0.374 of the 90 °C ones: as the user decided, it is the one sky130A
+block whose use states 125 °C, so that one block exercises that estimate, and
+the others, the buffer that places it among them, stay at 90 °C
 ([proposals/done/estimates.md](../../ledare/docs/proposals/done/estimates.md),
 decision 9). Its transient runs two periods, the first from the initial
 operating point, the input low, as at each period's end, and measures the
@@ -300,12 +315,12 @@ to −0.11 V on gf180mcuD, 2.12 V and −0.09 V on sky130A, which puts 6 and 4 o
 the items over their figures; and its output `y`, the other 2 and 5. Each item
 is past its figure for at most 135 ps of the 5 ns period on gf180mcuD, 2.7 % of
 it, the gates to their drains, which both nodes put there in turn, and 69 ps on
-sky130A, 3.5 % of its 2 ns. The block gives its own figure for its core devices'
-transients in place of the DC figures, the logic blocks' (`transient_figures` in
-BUILD.bazel, `LOGIC_TRANSIENT_FIGURES` in ic/blocks/voltages.bzl): 1.05 of the
-DC figure for at most 5 % of a period on gf180mcuD, 1.10 for 5 % on sky130A, the
-measured worst rounded up with a margin, with its reason, which every overshoot
-meets
+sky130A, 3.5 % of its then-2 ns period. The block gives its own figure for its
+core devices' transients in place of the DC figures, the logic blocks'
+(`transient_figures` in BUILD.bazel, `LOGIC_TRANSIENT_FIGURES` in
+ic/blocks/voltages.bzl): 1.05 of the DC figure for at most 5 % of a period on
+gf180mcuD, 1.10 for 5 % on sky130A, the measured worst rounded up with a margin,
+with its reason, which every overshoot meets
 ([decisions/verification.md](../../ledare/docs/decisions/verification.md#the-voltage-check),
 "A block may hold its devices' transients to a figure of its own, ..."). With
 the NMOS 1.3 µm wide, the voltage test reports 10 items past 1.95 V on sky130A,

@@ -117,6 +117,7 @@ py_test(
     main = "//ic/drc:needs_names_test.py",
     deps = [
         "//ic/drc:rules_py_pb2",
+        "//ic/drc:runner",
         "//tools/python:protobuf",
         "@rules_python//python/runfiles",
     ],

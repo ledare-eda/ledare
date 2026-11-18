@@ -148,6 +148,139 @@ end
         with self.assertRaisesRegex(ValueError, "unrecognized"):
             magic_rules.drc_rules(path, "drc(full)")
 
+    def test_magic_relative_nested_section_includes(self) -> None:
+        """Sections in includes keep the declaration's own physical location."""
+        path = self.directory / "fixture.tech"
+        nested = self.directory / "sections/nested"
+        nested.mkdir(parents=True)
+        path.write_text("""planes
+active,a
+metal1,m1
+end
+types
+a poly
+m1 metal1
+end
+aliases
+allmetal metal1
+end
+contact
+end
+include "sections/rules"
+""")
+        (nested.parent / "rules.tech").write_text(
+            "include nested/drc\ninclude nested/extract\n"
+        )
+        drc = nested / "drc.tech"
+        drc.write_text("""drc
+style drc variants (fast),(full)
+variants (fast)
+width metal1 100 "only fast"
+variants (full)
+width metal1 140 \\
+  "Metal width < %d"
+end
+""")
+        extract = nested / "extract.tech"
+        extract.write_text("""extract
+style ngspice variants ()
+planeorder active 0
+planeorder m1 1
+antenna allmetal sidewall 400 none
+end
+""")
+        (declaration,) = magic_rules.drc_declarations(path, "drc(full)")
+        self.assertEqual((declaration.file, declaration.line), (drc, 6))
+        self.assertEqual(declaration.message, "Metal width < %d")
+        self.assertIn("Metal width < 0.14um", magic_rules.drc_rules(path, "drc(full)"))
+        self.assertFalse(
+            any("only fast" in why for why in magic_rules.drc_rules(path, "drc(full)"))
+        )
+        self.assertEqual(
+            list(magic_rules.section_with_lines(path, "extract", "ngspice()"))[-1],
+            (extract, 5, "antenna allmetal sidewall 400 none"),
+        )
+        self.assertEqual(
+            magic_rules.antenna_rules(path, "ngspice()"),
+            ["Antenna violation detected at plane metal1"],
+        )
+
+    def test_magic_includes_share_section_and_variant_state(self) -> None:
+        """Include is textual, even within a currently inactive variant."""
+        path = self.directory / "fixture.tech"
+        included = self.directory / "rules.tech"
+        path.write_text("""drc
+style drc variants (fast),(full)
+variants (fast)
+include rules
+width m1 200 "after include"
+end
+""")
+        included.write_text("""width m1 100 "only fast"
+variants (full)
+width m1 140 "only full"
+""")
+        self.assertEqual(
+            [
+                (item.file, item.line, item.message)
+                for item in magic_rules.drc_declarations(path, "drc(full)")
+            ],
+            [(included, 3, "only full"), (path, 5, "after include")],
+        )
+        self.assertEqual(
+            [item.message for item in magic_rules.drc_declarations(path, "drc(fast)")],
+            ["only fast"],
+        )
+        included.write_text('variants *\nnewrule m1 "unknown"\n')
+        with self.assertRaisesRegex(
+            ValueError, r"unrecognized Magic rule at .*rules.tech:2"
+        ):
+            magic_rules.drc_rules(path, "drc(full)")
+
+    def test_magic_repeated_include_is_not_a_cycle(self) -> None:
+        path = self.directory / "fixture.tech"
+        included = self.directory / "rule.tech"
+        path.write_text("drc\ninclude rule\ninclude rule\nend\n")
+        included.write_text('width m1 140 "repeated"\n')
+        self.assertEqual(
+            [
+                (item.file, item.line, item.message)
+                for item in magic_rules.drc_declarations(path, "drc(full)")
+            ],
+            [(included, 1, "repeated"), (included, 1, "repeated")],
+        )
+
+    def test_magic_missing_and_cyclic_includes_fail_inventory(self) -> None:
+        path = self.directory / "fixture.tech"
+        for source, error in (
+            ("include missing\n", "missing Magic include"),
+            ("drc\nvariants (fast)\ninclude missing\nend\n", "missing Magic include"),
+            ("include ./fixture\n", "cyclic Magic include"),
+            ("include\n", "unsupported Magic include"),
+            ("include rules extra\n", "unsupported Magic include"),
+        ):
+            with self.subTest(source=source):
+                path.write_text(source)
+                with self.assertRaisesRegex(ValueError, error):
+                    magic_rules.drc_declarations(path, "drc(full)")
+        included = self.directory / "nested.tech"
+        path.write_text("include nested\n")
+        included.write_text("include fixture\n")
+        with self.assertRaisesRegex(ValueError, "cyclic Magic include"):
+            magic_rules.drc_declarations(path, "drc(full)")
+
+    def test_magic_incomplete_sections_and_continuations_fail_inventory(self) -> None:
+        path = self.directory / "fixture.tech"
+        for source, error in (
+            ('drc\nwidth m1 140 "unfinished section"\n', "unterminated drc section"),
+            ("drc\nwidth m1 140 \\\n", "unfinished Magic continuation"),
+            ("planes\nactive\nend\n", "no drc section"),
+        ):
+            with self.subTest(source=source):
+                path.write_text(source)
+                with self.assertRaisesRegex(ValueError, error):
+                    magic_rules.drc_declarations(path, "drc(full)")
+
     def test_top_cells_are_the_cells_that_no_cell_places(self) -> None:
         library = gdstk.Library()
         child = library.new_cell("child")
