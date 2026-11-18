@@ -1,7 +1,7 @@
 # Writing a block
 
 A walkthrough of the files of a block, using the inverter in
-[blocks/inverter](../../blocks/inverter) as the example. Read
+[blocks/inverter](../blocks/inverter) as the example. Read
 [concepts.md](concepts.md) first.
 
 ```text
@@ -239,9 +239,9 @@ def inverter(p: InverterParameters, pdk: Pdk) -> dict[str, Part]:
 - For structure that follows from parameters (arrays, chains), or wiring that
   only connects pins to named nets, write the generator as code with
   `@generator` and a `Netlist`; see
-  [blocks/voltage_divider](../../blocks/voltage_divider). If the ports follow
-  from the parameters too, give `ports` a function of them, as
-  [blocks/cdac](../../blocks/cdac) does for its bits.
+  [blocks/voltage_divider](../blocks/voltage_divider). If the ports follow from
+  the parameters too, give `ports` a function of them, as
+  [blocks/cdac](../blocks/cdac) does for its bits.
 - Generators are pure functions: the framework caches them and checks that they
   are deterministic.
 - Declare schematic requirements with `intents=[...]`, using values from
@@ -340,9 +340,8 @@ that one analysis cannot change a later analysis's integration method. Both
 options are part of the declared `Simulation` request.
 
 For switching and multi-code measurements, the
-[current-steering DAC bench](../../blocks/current_dac/current_dac_bench.py) and
-its [tests](../../blocks/current_dac/current_dac_bench_test.py) give reusable
-examples:
+[current-steering DAC bench](../blocks/current_dac/current_dac_bench.py) and its
+[tests](../blocks/current_dac/current_dac_bench_test.py) give reusable examples:
 
 - State the receiver and driver impedances, edge times and current signs from
   the declared physical interface. The DAC's finite 100 Ω receiver and drivers
@@ -682,7 +681,7 @@ from `blocks/process.py`, per PDK (10 mV/mm and 1 %/mm), so that the blocks of
 one die assume one process. The limit is the spec's: the share of its budget
 that it gives each gradient over the gradient assumed, a tenth of its budget for
 the random offset at 3 sigma in every spec so far, said beside it
-([the blocks' table](../../blocks/README.md#gradients) lists each block's). The
+([the blocks' table](../blocks/README.md#gradients) lists each block's). The
 measurement should be cheap and precise to well below the effect: the OTA's
 offset from an operating point (`OtaBench.offset`), not a step search. A clocked
 comparator has no operating point to give it, and its step search over decisions
@@ -717,8 +716,8 @@ needs, or the current that its design is for. Where nothing gives a budget, the
 limit is what the block takes, the worst over the spec's conditions before and
 after layout, with a quarter more, and its comment in the requirement file says
 so, with what the block took, so that a change that needs more raises it with
-its reason. [The blocks' table](../../blocks/README.md#area-and-power) lists
-each block's limits and where they come from.
+its reason. [The blocks' table](../blocks/README.md#area-and-power) lists each
+block's limits and where they come from.
 
 - **Area.** `self.layout_size()` is the size of the layout that the block's
   layout generator draws from `self.parameters`: its cell's bounding box, over
@@ -920,7 +919,7 @@ def inverter_layout(p: InverterParameters, layout: Layout) -> None:
 - `layout.instance` and `layout.connect` place and join other blocks' layouts
   (see [Blocks of blocks](#blocks-of-blocks)); `layout.resistors` and
   `layout.capacitor` draw PDK resistors and MIM capacitors (see
-  [blocks/rc_lowpass](../../blocks/rc_lowpass)), and a row of resistors or of a
+  [blocks/rc_lowpass](../blocks/rc_lowpass)), and a row of resistors or of a
   capacitor among the rows of `place_rows`
   (`resistors("R1 | R2", name="loads")`,
   `capacitors("CC", name="cc", contacts="left")`) draws them where a picture
@@ -1063,7 +1062,7 @@ block's picture became (`blocks/inverter/BUILD.bazel`). The test that it
 explains on every PDK checks Ledare rather than the block, so
 `picture_explain_test` declares it in `framework_tests`
 (`:inverter_picture_explain_test`), with the other tests of Ledare that use real
-blocks (see its [README](../../framework_tests/README.md)).
+blocks (see its [README](../framework_tests/README.md)).
 
 A block's spec is optional, as work before its spec: leave out `spec`
 (`blocks/dac_comparator`, which has no spec yet of what the DAC and the
@@ -1780,8 +1779,8 @@ ledare_variant(
 
 ## Blocks of blocks
 
-A block can be built from other blocks; [blocks/buffer](../../blocks/buffer) is
-two inverters. Its parameters are the inverters' parameters:
+A block can be built from other blocks; [blocks/buffer](../blocks/buffer) is two
+inverters. Its parameters are the inverters' parameters:
 
 ```proto
 import "blocks/inverter/inverter.proto";
@@ -2058,8 +2057,8 @@ refused; inspect the full report before publishing it. Run separate commands for
 variants with different names.
 
 The blocks' measured areas are no column of
-[the blocks' overview](../../blocks/README.md#area-and-power), which keeps what
-is authored: budgets, power figures and the reasons for limits. A table of their
+[the blocks' overview](../blocks/README.md#area-and-power), which keeps what is
+authored: budgets, power figures and the reasons for limits. A table of their
 own renders them from the committed layout goldens, rounded to whole µm²,
 without layouts or simulation:
 

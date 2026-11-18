@@ -10,7 +10,7 @@ its error instead, word for word, so that errors are pinned too. `main`
 runs a test: it reports each entry that changed and how, and writes the
 golden file it would have written into the test's outputs; or, run with
 `--update` through `bazel run`, it writes the golden file into the source
-tree. See "Changing what layout code draws" in ledare/docs/layout.md.
+tree. See "Changing what layout code draws" in docs/layout.md.
 
     <test> --golden=<rlocation> --source=<path in the workspace>
            --target=<label> [--update] [--dump=<dir>]
@@ -309,7 +309,7 @@ def text(entries: Sequence[golden_pb2.Golden], target: str) -> str:
         "# After a change to what layout code draws, update every golden",
         "# file with",
         f"#   {UPDATE_ALL}",
-        '# See "Changing what layout code draws" in ledare/docs/layout.md.',
+        '# See "Changing what layout code draws" in docs/layout.md.',
     ]
     lines = [
         f"entries {{ {text_format.MessageToString(e, as_one_line=True)} }}"

@@ -5,7 +5,7 @@ from the drawn cell.
 A matched group (`MatchGroup`; matching presets in `intents=`) has explicit
 geometric properties. The usual presets are: minimal, moderate or precise, each a set
 of layout techniques that asks for everything the one below it does (see
-"Matching helpers and overrides" in ledare/docs/intents.md). Each technique is a
+"Matching helpers and overrides" in docs/intents.md). Each technique is a
 rule here (`RULES`), with a tolerance, measured from the transistor fingers
 that fingers.py recognises in the cell's shapes, not from what the code
 that drew the cell says it drew, so that a rule holds whoever chose the
@@ -105,7 +105,7 @@ Precise, also:
   connection) conductors (metal, poly or salicided diffusion), over or
   under the matched pair devices" (`NO_UNRELATED_CONDUCTORS`).
 
-ledare/docs/proposals/done/matching.md has the measurements that the
+docs/proposals/done/matching.md has the measurements that the
 tolerances come from.
 
 A group of PDK resistors or of MIM capacitors is measured by the same

@@ -5,7 +5,7 @@ bottom and columns left to right; only the order of things that face each
 other means anything. ``parse`` accepts the written ASCII form, the kept
 Unicode form or a mixture, and ``Picture.formatted`` returns the kept form,
 column for column but for labels' arrows, which it writes against their
-words. See ledare/docs/pictures.md.
+words. See docs/pictures.md.
 """
 
 from __future__ import annotations

@@ -7,7 +7,7 @@ such as pins' net names, are drawn at KLayout's default size, too small to
 read unless zoomed far in.
 
 Usage (see ledare/ledare.bzl, and "Looking at a layout" in
-ledare/docs/writing_a_block.md):
+docs/writing_a_block.md):
 
     render --gds=<path> --pdk=sky130A --out=<out.png>
            [--size=<pixels>] [--window=x1,y1,x2,y2] [--cell=<name>]

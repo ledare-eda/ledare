@@ -316,7 +316,7 @@ def _parts(
             not check.answer.startswith(("G", "Not yet")),
             f"{label}/check: package holds the source in full; answer is stale",
         )
-    layout = root / "ledare/docs/layout_coverage.md"
+    layout = root / "docs/layout_coverage.md"
     for title in re.findall(r'layout_coverage\.md, "([^"]+)"', parts.technique.answer):
         _require(layout.is_file(), f"{label}: layout coverage is missing")
         row = next(
@@ -508,7 +508,7 @@ def validate(
                         f"{label}: coded guideline lacks ledger reference",
                     )
     expected = inventory_ids(
-        (root / "ledare/docs/proposals/done/pdk_rules.md").read_text(),
+        (root / "docs/proposals/done/pdk_rules.md").read_text(),
         index.inventory,
         index.groups,
     )

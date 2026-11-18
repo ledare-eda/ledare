@@ -63,7 +63,7 @@ ledare_block(
         "matching": {
             "M1/M2: non-minimum size": {"why": "the input pair's L, 0.16 um, is below the 0.30 um of Ledare's rough matched-size estimate, GF180MCU's MP.9, as SkyWater publishes no matched-pair size guideline; this length and smaller width recover bandwidth after the Magic/PDK update while clearing the minimum-length hot-carrier finding (README.md, Magic 8.3.703 qualification)"},
             # The loads' width, which the descriptor's one res_high_po class
-            # fixes (ledare/docs/layout_coverage.md, "Unit resistors side
+            # fixes (docs/layout_coverage.md, "Unit resistors side
             # by side").
             "R1/R2: non-minimum size": {"why": "the strips are 0.35 um wide, the least of sky130A's res_high_po, against the 0.70 um of Ledare's rough estimate, GF180MCU's MP.9; SKY130 publishes res_high_po in five widths, 0.35, 0.69, 1.41, 2.85 and 5.73 um, of which the descriptor offers only the 0.35 um class"},
         },

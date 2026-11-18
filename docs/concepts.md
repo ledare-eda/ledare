@@ -3,8 +3,8 @@
 Ledare (Swedish for "conductor") is a library and workflow for designing analog
 integrated circuit blocks with open PDKs and a hermetic Bazel build.
 [decisions.md](decisions.md) gives the constraints every change must respect;
-[AGENTS.md](../../AGENTS.md) selects the guide and area decisions for the work
-at hand.
+[AGENTS.md](../AGENTS.md) selects the guide and area decisions for the work at
+hand.
 
 ## The theme: software engineering for IC design
 

@@ -236,7 +236,7 @@ py_test(
 
 # The low-offset OTA's picture (blocks/ota). Large: it draws the layout
 # on both PDKs, each in one lowering (five or six when gap 21 of
-# ledare/docs/proposals/routing_pictures.md counted them), lowers it four
+# docs/proposals/routing_pictures.md counted them), lowers it four
 # times more on gf180mcuD under other names, and expands the picture again
 # for each edit, move and swap of columns that the edit tools accept, on
 # both PDKs: 118 to 135 s at a low load (2026-11-01). See
@@ -1486,7 +1486,7 @@ py_test(
 )
 
 # The stick diagrams of !481's exploration
-# (ledare/docs/proposals/done/stick.md, "Steps"), in stick/, each read with
+# (docs/proposals/done/stick.md, "Steps"), in stick/, each read with
 # its block's schema: its parameters message, by its full name, typed by the
 # descriptors of the block's proto and its imports, and the PDKs that its
 # parameters files are keyed by.

@@ -1,4 +1,4 @@
-"""The latch-up tap distance (ledare/docs/proposals/done/signoff.md,
+"""The latch-up tap distance (docs/proposals/done/signoff.md,
 "Latch-up: the tap distance by its context"): how far the furthest point of
 a transistor's diffusion is from the contacts of the nearest tap of its
 region, around n-wells, and the space to an n-well that a PDK's rules step

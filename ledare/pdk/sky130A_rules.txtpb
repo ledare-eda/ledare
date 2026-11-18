@@ -145,7 +145,7 @@ rules {
 }
 rules {
   id: "li.2"
-  source: "ledare/docs/proposals/done/pdk_rules.md:1194"
+  source: "docs/proposals/done/pdk_rules.md:1194"
   words: "\"Max ratio of length to width of LI without licon or mcon\": 10"
   parts {
     intent { answer: "All" }
@@ -423,7 +423,7 @@ rules {
 }
 rules {
   id: "pwres.1"
-  source: "ledare/docs/proposals/done/pdk_rules.md:1209"
+  source: "docs/proposals/done/pdk_rules.md:1209"
   words: "\"Pwell resistor has to be enclosed by the res layer\""
   whole {
     absent { reason: "Doesn\'t apply: no p-well resistor class" classes: "p" }
@@ -447,7 +447,7 @@ rules {
 }
 rules {
   id: "m1.X.1"
-  source: "ledare/docs/proposals/done/pdk_rules.md:1219"
+  source: "docs/proposals/done/pdk_rules.md:1219"
   words: "Errors where a 700 × 700 µm window\'s metal density falls short under waffle drops; \"Exclude cells whose area is below 40Kum2\""
   whole {
     chip: "The chip\'s: windows of 700 µm under waffle drops, which every block\'s box carries over its own fill (G30). By its own words it excludes every block: the largest, the DAC comparator, is 10,212.5 µm² on gf180mcuD (!317) and 4,727 µm² on sky130A (its golden\'s bounding box, 76.12 × 62.1 µm)"
@@ -456,7 +456,7 @@ rules {
 }
 rules {
   id: "m2.X.1"
-  source: "ledare/docs/proposals/done/pdk_rules.md:1219"
+  source: "docs/proposals/done/pdk_rules.md:1219"
   words: "Errors where a 700 × 700 µm window\'s metal density falls short under waffle drops; \"Exclude cells whose area is below 40Kum2\""
   whole {
     chip: "The chip\'s: windows of 700 µm under waffle drops, which every block\'s box carries over its own fill (G30). By its own words it excludes every block: the largest, the DAC comparator, is 10,212.5 µm² on gf180mcuD (!317) and 4,727 µm² on sky130A (its golden\'s bounding box, 76.12 × 62.1 µm)"
@@ -465,7 +465,7 @@ rules {
 }
 rules {
   id: "m3.X.1"
-  source: "ledare/docs/proposals/done/pdk_rules.md:1219"
+  source: "docs/proposals/done/pdk_rules.md:1219"
   words: "Errors where a 700 × 700 µm window\'s metal density falls short under waffle drops; \"Exclude cells whose area is below 40Kum2\""
   whole {
     chip: "The chip\'s: windows of 700 µm under waffle drops, which every block\'s box carries over its own fill (G30). By its own words it excludes every block: the largest, the DAC comparator, is 10,212.5 µm² on gf180mcuD (!317) and 4,727 µm² on sky130A (its golden\'s bounding box, 76.12 × 62.1 µm)"
@@ -474,7 +474,7 @@ rules {
 }
 rules {
   id: "m4.X.1"
-  source: "ledare/docs/proposals/done/pdk_rules.md:1219"
+  source: "docs/proposals/done/pdk_rules.md:1219"
   words: "Errors where a 700 × 700 µm window\'s metal density falls short under waffle drops; \"Exclude cells whose area is below 40Kum2\""
   whole {
     chip: "The chip\'s: windows of 700 µm under waffle drops, which every block\'s box carries over its own fill (G30). By its own words it excludes every block: the largest, the DAC comparator, is 10,212.5 µm² on gf180mcuD (!317) and 4,727 µm² on sky130A (its golden\'s bounding box, 76.12 × 62.1 µm)"
@@ -620,7 +620,7 @@ rules {
 }
 rules {
   id: "hvnwell, its note"
-  source: "ledare/docs/proposals/done/pdk_rules.md:1238"
+  source: "docs/proposals/done/pdk_rules.md:1238"
   words: "\"All nwell connected to voltages greater than 1.8V must be enclosed by hvi\" (periphery-rules.rst, the function line of the `(hvnwell.-)` table)"
   parts {
     intent { answer: "All" }
@@ -637,7 +637,7 @@ rules {
 }
 rules {
   id: "Device details, operating ranges"
-  source: "ledare/docs/proposals/done/pdk_rules.md:1239"
+  source: "docs/proposals/done/pdk_rules.md:1239"
   words: "Each device\'s \"Operating Voltages where SPICE models are valid\" (nfet_01v8) or \"Operating ranges where SPICE models are valid\" (res_high): nfet_01v8\'s V_DS and V_GS 0 to 1.95 V, V_BS +0.3 to −1.95 V; cap_mim 0 to 5.0 V; res_high_po 0 to 5.0 V"
   parts {
     intent { answer: "All" }
@@ -652,7 +652,7 @@ rules {
 }
 rules {
   id: "res_high_po, current"
-  source: "ledare/docs/proposals/done/pdk_rules.md:1240"
+  source: "docs/proposals/done/pdk_rules.md:1240"
   words: "\"Currents up to 500 µA/µm of width\""
   parts {
     intent { answer: "All" }
@@ -667,7 +667,7 @@ rules {
 }
 rules {
   id: "res_high_po, preferred use"
-  source: "ledare/docs/proposals/done/pdk_rules.md:1241"
+  source: "docs/proposals/done/pdk_rules.md:1241"
   words: "\"(preferred use ≤ 100 µA/µm)\""
   parts {
     intent { answer: "All" }
@@ -682,7 +682,7 @@ rules {
 }
 rules {
   id: "res_high_po, fixed widths"
-  source: "ledare/docs/proposals/done/pdk_rules.md:1242"
+  source: "docs/proposals/done/pdk_rules.md:1242"
   words: "\"The fixed-width resistors may only be used in the above configurations\""
   parts {
     intent { answer: "All" }
@@ -698,7 +698,7 @@ rules {
 }
 rules {
   id: "rcx.rst"
-  source: "ledare/docs/proposals/done/pdk_rules.md:1243"
+  source: "docs/proposals/done/pdk_rules.md:1243"
   words: "\"Routing and placement of devices over or under Precision resistors (xhrpoly_X_X) should be avoided\": the periphery rules\' rpm.1b to rpm.1f name res_high_po\'s five widths so"
   parts {
     intent {
@@ -722,7 +722,7 @@ rules {
 }
 rules {
   id: "TCONOVLP"
-  source: "ledare/docs/proposals/done/pdk_rules.md:1244"
+  source: "docs/proposals/done/pdk_rules.md:1244"
   words: "\"Minimum mcon overlap onto LI for reproducible contact resistance\", 0.12 µm (the criteria page, Table 4, assumptions/04-physical.csv, line 45)"
   parts {
     intent {
@@ -741,7 +741,7 @@ rules {
 }
 rules {
   id: "POLYRCD"
-  source: "ledare/docs/proposals/done/pdk_rules.md:1245"
+  source: "docs/proposals/done/pdk_rules.md:1245"
   words: "\"Poly resistor width and spacing to reduce CD variation (um)\", 0.33 and 0.48 µm (04-physical.csv, lines 60 and 61), read as of res_high_po (below)"
   parts {
     intent { answer: "All: every res_high_po" }
@@ -760,7 +760,7 @@ rules {
 }
 rules {
   id: "POLYRSPC"
-  source: "ledare/docs/proposals/done/pdk_rules.md:1245"
+  source: "docs/proposals/done/pdk_rules.md:1245"
   words: "\"Poly resistor width and spacing to reduce CD variation (um)\", 0.33 and 0.48 µm (04-physical.csv, lines 60 and 61), read as of res_high_po (below)"
   parts {
     intent { answer: "All: every res_high_po" }
@@ -779,7 +779,7 @@ rules {
 }
 rules {
   id: "MiM_AR"
-  source: "ledare/docs/proposals/done/pdk_rules.md:1246"
+  source: "docs/proposals/done/pdk_rules.md:1246"
   words: "\"MiM Capacitor aspect ration\", 20 (07-other.csv, line 35), the figure that capm.6, \"Maximum Aspect Ratio (Length/Width)\", leaves N/A"
   parts {
     intent { answer: "All" }
@@ -796,7 +796,7 @@ rules {
 }
 rules {
   id: "known_issues"
-  source: "ledare/docs/proposals/done/pdk_rules.md:1247"
+  source: "docs/proposals/done/pdk_rules.md:1247"
   words: "\"Latchup and soft design rules\", among the files for Mentor Calibre that the first publication lacks, of which \"manually created files which provide similar functionality are available from SkyWater directly under NDA\" (known_issues.rst, lines 48 to 57): SkyWater publishes no latch-up rules"
   parts {
     intent { answer: "All" }
@@ -892,14 +892,14 @@ rules {
 }
 rules {
   id: "hvnwell, its lv_net note"
-  source: "ledare/docs/proposals/done/pdk_rules.md:1254"
+  source: "docs/proposals/done/pdk_rules.md:1254"
   words: "LV nets in an hvi well \"should be tagged \'lv_net\'\""
   whole { absent { reason: "Doesn\'t apply: no `hvi`" classes: "hvi" } }
   source_quote: "LV nets in an hvi well \"should be tagged \'lv_net\'\""
 }
 rules {
   id: "device details, generic resistors"
-  source: "ledare/docs/proposals/done/pdk_rules.md:1255"
+  source: "docs/proposals/done/pdk_rules.md:1255"
   words: "\"Generic resistors are supported in the PDK but are not recommended for analog applications\""
   whole {
     absent { reason: "Doesn\'t apply: no class of them" classes: "class" }
@@ -908,14 +908,14 @@ rules {
 }
 rules {
   id: "device details, NPN and PNP"
-  source: "ledare/docs/proposals/done/pdk_rules.md:1256"
+  source: "docs/proposals/done/pdk_rules.md:1256"
   words: "\"Using this device must be done in conjunction with the correct guard rings\"; the NPN \"must be used in the forward-active mode\""
   whole { absent { reason: "Doesn\'t apply: no BJT class" classes: "BJT" } }
   source_quote: "\"Using this device must be done in conjunction with the correct guard rings\"; the NPN \"must be used in the forward-active mode\""
 }
 rules {
   id: "device details, cap_vpp"
-  source: "ledare/docs/proposals/done/pdk_rules.md:1257"
+  source: "docs/proposals/done/pdk_rules.md:1257"
   words: "\"The capacitors are fixed-size elements and must be used as-is\""
   whole {
     absent { reason: "Doesn\'t apply: no class of them" classes: "class" }
@@ -924,7 +924,7 @@ rules {
 }
 rules {
   id: "device details, cap_var"
-  source: "ledare/docs/proposals/done/pdk_rules.md:1258"
+  source: "docs/proposals/done/pdk_rules.md:1258"
   words: "\"There is no equivalent varactor for 5V operation. The NHV or PHV devices should be connected as capacitors for use at 5V\""
   whole {
     absent {
@@ -936,7 +936,7 @@ rules {
 }
 rules {
   id: "device details, nfet_03v3_nvt"
-  source: "ledare/docs/proposals/done/pdk_rules.md:1259"
+  source: "docs/proposals/done/pdk_rules.md:1259"
   words: "\"the minimum gate length for 3V operation is 0.5 µm\""
   whole {
     absent {
@@ -948,7 +948,7 @@ rules {
 }
 rules {
   id: "hv.rst"
-  source: "ledare/docs/proposals/done/pdk_rules.md:1260"
+  source: "docs/proposals/done/pdk_rules.md:1260"
   words: "The high-voltage devices\' gate and junction stress limits, \"points of failure\", ring devices for hv p-channel FETs, 0.5 µm channels, hv poly, and the very-high-voltage rules"
   whole {
     absent {
@@ -960,7 +960,7 @@ rules {
 }
 rules {
   id: "areaid.ld"
-  source: "ledare/docs/proposals/done/pdk_rules.md:1261"
+  source: "docs/proposals/done/pdk_rules.md:1261"
   words: "\"Low tap density\": \"Should be used sparingly ... This layer is not to be used if a tapping solution can be found\" (layers, table C4b)"
   whole {
     absent {
@@ -972,28 +972,28 @@ rules {
 }
 rules {
   id: "areaid.sf"
-  source: "ledare/docs/proposals/done/pdk_rules.md:1262"
+  source: "docs/proposals/done/pdk_rules.md:1262"
   words: "Signal pads\' diffusions, wells and metal, \"for latchup DRC checks\" (gds_layers.csv)"
   whole { chip: "The chip\'s: pads and I/O latch-up" }
   source_quote: "Signal pads\' diffusions, wells and metal, \"for latchup DRC checks\" (gds_layers.csv)"
 }
 rules {
   id: "areaid.sl"
-  source: "ledare/docs/proposals/done/pdk_rules.md:1262"
+  source: "docs/proposals/done/pdk_rules.md:1262"
   words: "Signal pads\' diffusions, wells and metal, \"for latchup DRC checks\" (gds_layers.csv)"
   whole { chip: "The chip\'s: pads and I/O latch-up" }
   source_quote: "Signal pads\' diffusions, wells and metal, \"for latchup DRC checks\" (gds_layers.csv)"
 }
 rules {
   id: "areaid.sr"
-  source: "ledare/docs/proposals/done/pdk_rules.md:1262"
+  source: "docs/proposals/done/pdk_rules.md:1262"
   words: "Signal pads\' diffusions, wells and metal, \"for latchup DRC checks\" (gds_layers.csv)"
   whole { chip: "The chip\'s: pads and I/O latch-up" }
   source_quote: "Signal pads\' diffusions, wells and metal, \"for latchup DRC checks\" (gds_layers.csv)"
 }
 rules {
   id: "areaid.hl"
-  source: "ledare/docs/proposals/done/pdk_rules.md:1263"
+  source: "docs/proposals/done/pdk_rules.md:1263"
   words: "\"HV nwell. Identifies nwells with thin oxide devices connected to high voltage\""
   whole {
     absent { reason: "Doesn\'t apply: no high-voltage nets" classes: "high" }

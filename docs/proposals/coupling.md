@@ -1414,7 +1414,7 @@ a claim that electrical specs model metal-induced stress. Other matching
 requirements and all numerical regression limits stay in force. The bank's
 README recorded the measurements until its picture replaced the rows engine's
 layout; the picture keeps the shield
-([its README](../../../blocks/mirror_bank/README.md#the-shield)).
+([its README](../../blocks/mirror_bank/README.md#the-shield)).
 
 ### Step 3 as built
 
@@ -1509,7 +1509,7 @@ layout on both PDKs. It records the bias kick, each other output's error 20 ns
 after the ramp, and recovery within 1 % and 0.2 %. The fixed ceilings come from
 the unshielded baseline when set, with about a quarter more, and protect against
 regressions; they are no DAC's budget. The
-[block's README](../../../blocks/mirror_bank/README.md#output-steps) gives the
+[block's README](../../blocks/mirror_bank/README.md#output-steps) gives the
 baselines, limits and time-step check, and decisions/blocks.md records why the
 measurement and these ceilings come before application limits. The stimulus,
 loads, reference source and limit at a sampling time remain the DAC's to
@@ -1519,7 +1519,7 @@ are built in step 1; column shields are built in step 2.
 ### The standalone DAC's coupling evidence
 
 The merged
-[current-steering DAC](../../../blocks/current_dac/README.md#6-keeping-digital-columns-outside-costs-area-and-drive-energy)
+[current-steering DAC](../../blocks/current_dac/README.md#6-keeping-digital-columns-outside-costs-area-and-drive-energy)
 compared clear and inside digital columns on the same circuit while the rows
 engine drew it; its picture keeps them outside. Keeping the six control columns
 outside the source group cost 14.7 % area on GF180MCU and 17.9 % on SKY130, and
@@ -1532,7 +1532,7 @@ An unverified diagnostic removed only the six extracted control-to-bias
 capacitors in each PDK's inside layout. Its 20 ns current error fell by factors
 of 103 on GF180MCU and 69 on SKY130, identifying that wiring coupling as the
 main cause of the slow residual. Intrinsic MOS capacitances and all other wiring
-remain. The [characterization tool](../../../blocks/current_dac/characterize.py)
+remain. The [characterization tool](../../blocks/current_dac/characterize.py)
 verifies the physical baseline against its GDS/LVS provenance, then renames the
 diagnostic copy and removes that provenance. The intervention is causal
 evidence, not a layout that passed physical checks.
@@ -1569,7 +1569,7 @@ distinct from sensitive/aggressor classifications and do not establish a
 coupling budget.
 
 The retained
-[StrongARM characterization](../../../blocks/strongarm/README.md#systematic-offset-and-numerical-refinement)
+[StrongARM characterization](../../blocks/strongarm/README.md#systematic-offset-and-numerical-refinement)
 uses resolved decision-threshold brackets, selected extracted numerical
 refinements and explicit unverified capacitor interventions. It demonstrates
 clock/supply cancellation and input-history effects that a scalar coupling score

@@ -1,6 +1,6 @@
 // The layout's statements as data (statements.py's `Stated`): what a block,
 // a picture's draw or authored routing states with `Layout.state`, which the
-// routing lowering reads by the graph's names (ledare/docs/proposals/
+// routing lowering reads by the graph's names (docs/proposals/
 // lowering.md, "The messages and the program").
 //
 // A statement is a oneof of its kinds, in `Stated`'s order. The kinds whose

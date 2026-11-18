@@ -5,8 +5,7 @@ from `blocks` as a realistic specimen, not the block. The dependencies run one
 way, from here to `blocks` to `ledare`: Ledare never depends on the blocks or on
 this package, tests included, and no block depends on this package. Visibility
 enforces it (`//blocks:users`). See "Tests of Ledare that need real blocks are
-in framework_tests" in
-[decisions/blocks.md](../ledare/docs/decisions/blocks.md).
+in framework_tests" in [decisions/blocks.md](../docs/decisions/blocks.md).
 
 What belongs here, for any block:
 
@@ -36,7 +35,7 @@ What belongs here, for any block:
   (`double_tail_authored_variants_check_test_<pdk>`). A block's own golden pins
   its parameters only. See "The picture layouts' size variants are Ledare's
   tests, of three changes" in
-  [decisions/layout_library.md](../ledare/docs/decisions/layout_library.md);
+  [decisions/layout_library.md](../docs/decisions/layout_library.md);
 - the tools run on a real block, as `sweep_inverter_test` sweeps the inverter,
   and `sweep_buffer_test` the buffer from the arguments that its target writes,
   whose variant with a wider second stage places a cell that no target declares;
@@ -48,17 +47,17 @@ What belongs here, for any block:
   check in each declared variant of their blocks, against each variant's circuit
   from its schematic, and the points that their symmetry statements leave
   without an image, which `stick/<block>_unpaired.txt` pins
-  (`stick_diagrams_test`; ledare/docs/proposals/done/stick.md, "Steps"); and the
-  rows' declarations that Stick's expansion writes of each in those variants,
-  which are what each block's Python declares but for the differences that the
-  test pins with their reasons (`stick_declarations_test`;
-  ledare/docs/proposals/stick_blocks.md, step 1); and each drawn from its
-  diagram in those variants by the harness (stick_layouts.py): its rows placed
-  from those declarations after the statements that they draw by, its graph
-  expanded, its statements stated, the graph lowered and the cell finished, and
-  its cell checked by DRC and LVS (`stick_<block>_check_test_<pdk>`), each
-  variant passing or failing as the list pins it (stick_layouts_failures.py) and
-  each cell that it lowers held to the test's golden; their expansions pinned as
+  (`stick_diagrams_test`; docs/proposals/done/stick.md, "Steps"); and the rows'
+  declarations that Stick's expansion writes of each in those variants, which
+  are what each block's Python declares but for the differences that the test
+  pins with their reasons (`stick_declarations_test`;
+  docs/proposals/stick_blocks.md, step 1); and each drawn from its diagram in
+  those variants by the harness (stick_layouts.py): its rows placed from those
+  declarations after the statements that they draw by, its graph expanded, its
+  statements stated, the graph lowered and the cell finished, and its cell
+  checked by DRC and LVS (`stick_<block>_check_test_<pdk>`), each variant
+  passing or failing as the list pins it (stick_layouts_failures.py) and each
+  cell that it lowers held to the test's golden; their expansions pinned as
   text, without lowering (`stick_expansions_golden`); and compared with the
   block's picture layouts by `stick_layouts_compare`, which `bazel run` runs
   (stick_blocks.md, step 2c, "The harness"). A change that is meant to change

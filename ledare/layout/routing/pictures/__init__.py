@@ -1,6 +1,6 @@
 """Routing pictures: a drawn front end to the routing IR.
 
-See ledare/docs/pictures.md.
+See docs/pictures.md.
 """
 
 from ledare.layout.routing.pictures.expansion import Drawn as Drawn

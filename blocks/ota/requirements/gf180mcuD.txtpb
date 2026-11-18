@@ -50,7 +50,7 @@ max_area { square_meters: 537.5e-12 }
 # its lifetime or its supply, so these are the hottest temperature at which
 # any block's spec checks that it works, 125 C, and the supply's tolerance
 # in `pvt` (ledare/spec/conditions.py), 0.9 to 1.1 of the nominal
-# (ledare/docs/proposals/done/electromigration.md, "The temperature and
+# (docs/proposals/done/electromigration.md, "The temperature and
 # the supplies").
 lifetime {
   temperature { value: 125 unit: "degC" }

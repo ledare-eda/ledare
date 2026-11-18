@@ -1104,15 +1104,15 @@ the same, including on PDKs without G13's descriptor figure.
 
   Keep unrelated columns beside a precise pair's brackets when that budget is
   tight, as the
-  [resistor-load preamplifier](../../blocks/resistor_preamp/README.md#layout)
-  does with its inputs and outputs. `clear` permits the rows' combined terminal
-  nets, whereas the matching rule permits each member's own terminals and bulk:
+  [resistor-load preamplifier](../blocks/resistor_preamp/README.md#layout) does
+  with its inputs and outputs. `clear` permits the rows' combined terminal nets,
+  whereas the matching rule permits each member's own terminals and bulk:
   another member's gate or drain can be unrelated even if `clear` accepts it.
   Check the drawn result with `:<block>_<pdk>_matching`; its report names the
   nets and the percentage over each member's gates. The
-  [descriptor files](../pdk) supply the widths and contact spacings, and
-  [matching.py](../signoff/matching/matching.py) measures the union of the
-  covered gate area.
+  [descriptor files](../ledare/pdk) supply the widths and contact spacings, and
+  [matching.py](../ledare/signoff/matching/matching.py) measures the union of
+  the covered gate area.
 
 - **`spacing(a, b, times=k)`.** Two disjoint sets of nets, each a net or a tuple
   of nets, and a whole number `k` of at least 2. On each metal from `m2` up,

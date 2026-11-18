@@ -4,7 +4,7 @@ and capacitors, the sweeps and the conformance tests deal (`PdkEstimate.mismatch
 ledare/listing.bzl that fill `mismatch`, through a listing of their own
 (`mismatch_estimates_listing`, estimates.bzl), so that an estimate of
 another kind, which none of these programs reads, reruns none of them
-(ledare/docs/decisions/pdks_and_tools.md, "Estimates").
+(docs/decisions/pdks_and_tools.md, "Estimates").
 """
 
 from __future__ import annotations

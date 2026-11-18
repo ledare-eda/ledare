@@ -180,19 +180,19 @@ tap vss
 ```
 
 `preamp_layout.py` places these rows natively and routes them from a routing
-picture ([pictures.md](../../ledare/docs/pictures.md)), as every block's default
-layout is where pictures can draw it
-([decisions/blocks.md](../../ledare/docs/decisions/blocks.md), "All blocks").
-The input pair is a cross-coupled quad: M1 and M2 each have a quarter of their
-fingers in each of four places, two in each row and one on each side of the
-axis, whose centroid is the middle of the quad, so that a gradient across the
-die, in either direction, changes both alike. (M1 and M2 need a multiple of four
-fingers; they have eight, two in each place.) The rows are mirror symmetric as
-well: names at mirrored places are mirror images (M1 at the left end of the
-upper row is mirrored by M2 at its right end), and the picture routes each net
-on the right as its image on the left. The loads are above the quad, in the
-supply tap's well, and the tail and the bias diode below it; the tail's halves
-share their source on the axis.
+picture ([pictures.md](../../docs/pictures.md)), as every block's default layout
+is where pictures can draw it
+([decisions/blocks.md](../../docs/decisions/blocks.md), "All blocks"). The input
+pair is a cross-coupled quad: M1 and M2 each have a quarter of their fingers in
+each of four places, two in each row and one on each side of the axis, whose
+centroid is the middle of the quad, so that a gradient across the die, in either
+direction, changes both alike. (M1 and M2 need a multiple of four fingers; they
+have eight, two in each place.) The rows are mirror symmetric as well: names at
+mirrored places are mirror images (M1 at the left end of the upper row is
+mirrored by M2 at its right end), and the picture routes each net on the right
+as its image on the left. The loads are above the quad, in the supply tap's
+well, and the tail and the bias diode below it; the tail's halves share their
+source on the axis.
 
 The inputs and outputs then have terminals on both sides of the axis, and their
 mirror images are other nets (`inp`'s is `inn`, `outp`'s is `outn`), so each
@@ -208,9 +208,8 @@ quad's gates but the edges of the outputs' pins (see Matching). Above the
 supply's tap the two sides' columns join, each pair crossing the axis on four
 `m2` tracks of its own, as the rows engine crossed them (see "Nets that cross
 the axis cross on four m2 tracks" in
-[decisions/authored_routing.md](../../ledare/docs/decisions/authored_routing.md)):
-the outputs on the four next to the tap's rail, the inputs on the four above
-them.
+[decisions/authored_routing.md](../../docs/decisions/authored_routing.md)): the
+outputs on the four next to the tap's rail, the inputs on the four above them.
 
 Each port's pin is a strap over the cell's height, one column per net: the left
 one of `inn` and `outn`, the right one of `inp` and `outp`, mirror images;
@@ -220,12 +219,11 @@ and `vdd`'s at ±4.61 µm, beyond the loads' outermost straps at ±1.60 µm. The
 tail's columns, ±5.74 µm from the axis, join the quad's sources, collected above
 each of its rows, and land on the track below its row that collects the tail's
 drains, where they stand: between its first and second drains and its fifth and
-sixth (`◆`, "Landings on a track" in
-[pictures.md](../../ledare/docs/pictures.md)). The bias diode's drains collect
-on a track below the tail's, which rises to `ibias`'s pin; strapped to their
-gate, as its diode connection would read (`ibias.sd+g`), they can't be drawn
-beside the access to that gate (gap 18 of
-[the proposal](../../ledare/docs/proposals/routing_pictures.md)).
+sixth (`◆`, "Landings on a track" in [pictures.md](../../docs/pictures.md)). The
+bias diode's drains collect on a track below the tail's, which rises to
+`ibias`'s pin; strapped to their gate, as its diode connection would read
+(`ibias.sd+g`), they can't be drawn beside the access to that gate (gap 18 of
+[the proposal](../../docs/proposals/routing_pictures.md)).
 
 The crossings are the only shapes that aren't mirror images: the middle two of
 each pair's tracks, and the steps between them. The symmetry test
@@ -255,14 +253,14 @@ are `auto`: the lowering derives each, the least that the picture draws in, 160,
 the supply's tap and the loads), where the gaps that were found by trial, before
 step 8c's metal around the matched contacts, were up to 5 nm wider than those
 that `auto` derived then and the cell 15 nm taller
-([routing.md](../../ledare/docs/routing.md#native-transistor-rows)). There the
-loads' n-well stands 1 µm or more from the quad's upper row's n-diffusion, so
-that the solve holds that row to DF.14's 20 µm from the ground's tap, a step of
-its latch-up distance, rather than LU.4's 15 µm, which the matched rows, each
-0.165 µm taller since their contacts are enclosed by 0.12 µm of m1, can't keep
-([decisions/rows.md](../../ledare/docs/decisions/rows.md), "As a lowering
-spreads the rows, ..."). Before the solve chose the step, the layout placed the
-loads and the quad at least 590 nm apart for it, which drew the same cell.
+([routing.md](../../docs/routing.md#native-transistor-rows)). There the loads'
+n-well stands 1 µm or more from the quad's upper row's n-diffusion, so that the
+solve holds that row to DF.14's 20 µm from the ground's tap, a step of its
+latch-up distance, rather than LU.4's 15 µm, which the matched rows, each 0.165
+µm taller since their contacts are enclosed by 0.12 µm of m1, can't keep
+([decisions/rows.md](../../docs/decisions/rows.md), "As a lowering spreads the
+rows, ..."). Before the solve chose the step, the layout placed the loads and
+the quad at least 590 nm apart for it, which drew the same cell.
 
 The picture is drawn for the parameter file's number of the pair's fingers: it
 accesses the drain of each place of the quad on its own, which two fingers a
@@ -317,9 +315,9 @@ Without mismatch, the offset after layout is under 1 µV.
 
 The schematic's matched groups (`intents=` in `preamp.py`; see "Matching helpers
 and overrides" in
-[intents.md](../../ledare/docs/intents.md#matching-helpers-and-overrides) and
-"Blocks declare their groups at the levels their targets ask for" in
-[decisions/blocks.md](../../ledare/docs/decisions/blocks.md)):
+[intents.md](../../docs/intents.md#matching-helpers-and-overrides) and "Blocks
+declare their groups at the levels their targets ask for" in
+[decisions/blocks.md](../../docs/decisions/blocks.md)):
 
 - the input pair M1 and M2, precise, as a comparator's input pair is: in front
   of the StrongARM, the preamplifier's offset is the comparator's input-referred
@@ -343,16 +341,16 @@ The quad meets common centroid (0 nm apart), dispersion, compactness and the
 same well edges: what it is drawn for. Two of each member's eight fingers are at
 its rows' ends, with no gate beyond them: the layout doesn't put the rows'
 dummies there (`row(..., dummies=1)`, step 6 of
-[proposals/done/matching.md](../../ledare/docs/proposals/done/matching.md)).
-With a dummy at each end of every row the quad and the loads would meet the
-dummies rule, but the quad's rows end on `tail` and the tail mirror's on
-`ibias`, so their dummies' gates, on `vss`, would need routing to `vss` that the
-picture doesn't draw. The quad meets "no unrelated conductors": the outputs'
-columns that end at their crossing stand beside its rows, and only the edges of
-the outputs' pins cover the other member's gates, 0.47 % of each member's gate
-area, within the rule's 1 %. The loads are a plain mirrored pair, `M3 | M4`:
-with two fingers each, interdigitated in their mirrored row they would have one
-a place, whose mirrored halves face opposite ways, and fall short of the current
+[proposals/done/matching.md](../../docs/proposals/done/matching.md)). With a
+dummy at each end of every row the quad and the loads would meet the dummies
+rule, but the quad's rows end on `tail` and the tail mirror's on `ibias`, so
+their dummies' gates, on `vss`, would need routing to `vss` that the picture
+doesn't draw. The quad meets "no unrelated conductors": the outputs' columns
+that end at their crossing stand beside its rows, and only the edges of the
+outputs' pins cover the other member's gates, 0.47 % of each member's gate area,
+within the rule's 1 %. The loads are a plain mirrored pair, `M3 | M4`: with two
+fingers each, interdigitated in their mirrored row they would have one a place,
+whose mirrored halves face opposite ways, and fall short of the current
 direction instead.
 
 After layout, the symmetry test (`:preamp_gf180mcuD_symmetry`) compares the
@@ -370,7 +368,7 @@ The spec's gradient test measures the offset, from the bench's sweep, at tt, 27
 °C and the nominal supply, with the inputs at half of it, under linear gradients
 across the die, each finger shifted by its place in the cell (see "Gradients
 across the die" in
-[writing_a_block.md](../../ledare/docs/writing_a_block.md#gradients-across-the-die)).
+[writing_a_block.md](../../docs/writing_a_block.md#gradients-across-the-die)).
 Of the quad drawn, and of a plain mirrored pair, `M1 | M2` in the quad's two
 rows (scratch code, on the rows engine, which drew the block then; 22.50 × 22.42
 µm), each polarity's part along x before layout, and the worst before / after
@@ -445,4 +443,4 @@ stub at 0.95 of its limit on 2026-10-31.
 What a foundry's sign-off asks of the block, a line per check on each PDK, with
 what checked it and what came of it, is in its sign-off table, which
 `bazel run //blocks/preamp:preamp_signoff_table` prints
-([Rendering the tables](../../ledare/docs/writing_a_block.md#rendering-the-tables)).
+([Rendering the tables](../../docs/writing_a_block.md#rendering-the-tables)).

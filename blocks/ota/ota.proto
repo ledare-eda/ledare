@@ -19,7 +19,7 @@ message OtaParameters {
   // The bias current the OTA is sized for, which the spec feeds it.
   ledare.Current bias_current = 5 [features.field_presence = LEGACY_REQUIRED];
   // How well the input pair M1 and M2 must match, a matched group's level
-  // (see "Matching helpers and overrides" in ledare/docs/intents.md),
+  // (see "Matching helpers and overrides" in docs/intents.md),
   // which each variant sets for its target.
   ledare.MatchGroup.Level input_matching = 6 [features.field_presence = LEGACY_REQUIRED];
   // How well the load M3 and M4 must match.

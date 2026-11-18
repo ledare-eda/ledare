@@ -11,7 +11,7 @@ at the level that suits the block:
   with their tap and capacitor rows (`capacitors("CC", name="cc",
   contacts="left")`) as a MIM capacitor, with minimum row gaps and
   terminal bindings for authored routing
-  (see ledare/docs/routing.md); `place_frames`, several such frames of
+  (see docs/routing.md); `place_frames`, several such frames of
   rows side by side, aligned at their top or bottom rows or at named rows'
   rails, the gaps between them as between rows; and `state`, the
   techniques of that routing (a net's columns shielded, rows kept clear),
@@ -67,7 +67,7 @@ native rows that `Layout.state` takes, `shield`, `clear`, `spacing` and
 `width` (`Shielded`, `Cleared`, `Spaced`, `Widened`, `Stated`). An error
 of placement is a `LayoutError` that names the block.
 
-See ledare/docs/layout.md.
+See docs/layout.md.
 """
 
 from __future__ import annotations
@@ -433,7 +433,7 @@ def single_cuts(
     answer (decisions/verification.md, "The redundant cuts hold every
     connection to two cuts ..."). With `at` (a via, or vias), only the
     routing's vias that it names keep one cut, by the names of the routing
-    objects, a picture's as ledare/docs/pictures.md, "How elements are
+    objects, a picture's as docs/pictures.md, "How elements are
     named", gives them: the lowering makes room for a second cut at every
     other via of the nets, the rows' heads on them hold two, and the check
     accepts the single cuts of the named vias alone. A LayoutError if it
@@ -487,7 +487,7 @@ def order(
     first: str, second: str, relation: str, *, layers: str | Sequence[str] = ()
 ) -> Ordered:
     """A statement for `Layout.state`, before the routing is lowered: two
-    objects of the routing, by name (a picture's as ledare/docs/pictures.md,
+    objects of the routing, by name (a picture's as docs/pictures.md,
     "How elements are named", gives them, or a native row's object), `first`
     "left of", "right of", "below" or "above" `second`, on `layers` (a layer,
     or layers; every layer by default): the exact value of an order that a
@@ -1728,7 +1728,7 @@ class Layout:
         MIM capacitor that it names as `capacitor` does, its top plates
         centred on the axis. A passive row stacks among the other rows by the
         rules between their shapes and its drawing's clearance, and ends a
-        well, being outside wells (see ledare/docs/routing.md, "Native
+        well, being outside wells (see docs/routing.md, "Native
         transistor rows"). Gaps are between adjacent native
         envelopes in that same order: ``auto``, as near as the rules let the
         rows be, which the lowering widens to the room that its constraints
@@ -2042,7 +2042,7 @@ class Layout:
         again where they stood with such heads (`_replaced`). A layout
         generator states the parameters' own first
         (`parameters_single_cuts`). A routing picture's `draw` states its
-        own so (see ledare/docs/pictures.md, "Techniques").
+        own so (see docs/pictures.md, "Techniques").
         Raises a LayoutError, and states none of them, if one can't hold
         here: but single cuts, before `place_rows`; after `finish`; rows
         that aren't placed; a shield that isn't a supply or ground port, or
@@ -2208,7 +2208,7 @@ class Layout:
         (``Routed.choices``), in the order lowered: its rooms of the vias'
         cuts, the orders that it took and the gaps where it stood the rows,
         by the graph's and the rows' names, for a block's author to pin
-        what a lowering took by the statements that ledare/docs/routing.md
+        what a lowering took by the statements that docs/routing.md
         gives for each kind ("The lowering's choices and their
         statements"), which routing/pins.py's `pinning` makes."""
         return self._choices

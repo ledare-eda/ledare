@@ -1330,7 +1330,7 @@ def ledare_block(
       `name_<pdk>_parameters`, which `name_parameters_encoder` writes from
       it (see ledare/binary_parameters.py), for a program that decodes
       them by the block's descriptors and parses no text format, as
-      Stick's front end (ledare/docs/proposals/done/stick.md). No check
+      Stick's front end (docs/proposals/done/stick.md). No check
       reads it.
     * `name_<pdk>_schematic_circuit`: for each PDK, the block's circuit
       from its schematic alone, `name_<pdk>_schematic_circuit.binpb` (a
@@ -1412,7 +1412,7 @@ def ledare_block(
       post-layout simulation if the block has a layout, and reports the
       cells that a variant places that no target declares, which
       `name_<pdk>_children` would fail for. See
-      ledare/docs/sweeps.md. A rule writes its arguments
+      docs/sweeps.md. A rule writes its arguments
       (`name_sweep_arguments`) from the LedareBlockInfo of `name`, or of
       `name_library`, and of the blocks that it depends on.
 
@@ -1656,12 +1656,12 @@ def ledare_block(
       the block's other requirements stay checked.
     * `name_<pdk>_render`: the layout rendered as an image, `name_<pdk>.png`,
       to look at. Tagged "manual": `bazel build` it by name. See "Looking at
-      a layout" in ledare/docs/writing_a_block.md.
+      a layout" in docs/writing_a_block.md.
     * `name_<pdk>_profile`: a fresh drawing at the built parameters under
       cProfile, including child layouts and finish checks. Manual; run it
       with optional `--limit`, `--sort` and `--output` arguments. No DRC,
       extraction or simulations run. See "Profiling a layout" in
-      ledare/docs/layout.md.
+      docs/layout.md.
     * `name_<pdk>_gds`: the layout, for use outside the package. The targets
       above are private to the package, so this is the only way to use the
       layout elsewhere. If the block is unfinished on the PDK, building it
@@ -1679,7 +1679,7 @@ def ledare_block(
       `name_<pdk>_layout` wrote on each PDK. A rule writes its arguments
       (`name_layout_golden_arguments`) from the LedareBlockInfo of `name`
       and the layouts' LedareLayoutInfo. See `layout_golden_test`, and
-      "Changing what layout code draws" in ledare/docs/layout.md.
+      "Changing what layout code draws" in docs/layout.md.
 
     Args:
       name: Name of the block.
@@ -3780,7 +3780,7 @@ def layout_golden_test(
     action draws. `ledare_block` makes a block's own, `name_layout_golden`,
     which reads what the block's layout actions drew rather than drawing it
     again (`_block_golden_test`). See "Changing what layout code draws" in
-    ledare/docs/layout.md.
+    docs/layout.md.
 
     Args:
       name: the test.
@@ -4327,7 +4327,7 @@ def _block_checks(
 
     # Golden hashes of what the layout generator draws from the parameters
     # on every PDK, which the layout actions drew; see "Changing what
-    # layout code draws" in ledare/docs/layout.md.
+    # layout code draws" in docs/layout.md.
     if layout:
         _block_golden_test(
             name = name + "_layout_golden",
@@ -4348,7 +4348,7 @@ def _block_checks(
     _signoff_table(name, block, processes, signoff_reports)
 
     # Checks variants of the parameters against the spec, which a block
-    # may lack; see ledare/docs/sweeps.md. It
+    # may lack; see docs/sweeps.md. It
     # depends on the library, also if the block is unfinished: a sweep is
     # how to explore fixes.
     if not spec:
@@ -4690,7 +4690,7 @@ def picture_explain(name, layout, parameters, deps = []):
 
     It prints what each element of the picture expands to, and the rows'
     contacts, on the first process of `parameters`, then what the picture
-    means differently on each of them; see ledare/docs/pictures.md. Its
+    means differently on each of them; see docs/pictures.md. Its
     test is a test of Ledare, which `picture_explain_test` declares in
     framework_tests. A rule writes its arguments (`name_arguments`) from
     the library. It is testonly, as the library is; `bazel run` runs it.

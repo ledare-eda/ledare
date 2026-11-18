@@ -464,12 +464,12 @@ mirror as a cross-coupled quad in two rows instead, 10.1 µm taller; the four
 places of ABBA BAAB draw (finding 2).
 
 `folded_cascode_layout.py` places these rows natively and routes them from a
-routing picture ([pictures.md](../../ledare/docs/pictures.md)), as every block's
+routing picture ([pictures.md](../../docs/pictures.md)), as every block's
 default layout is where pictures can draw it
-([decisions/blocks.md](../../ledare/docs/decisions/blocks.md), "All blocks").
-The rows engine drew the same rows before (git keeps its layout); the picture
-keeps its rows, and its pins but for a second strap of `ibias` (9 pins, where
-the rows engine drew 8), and routes them so:
+([decisions/blocks.md](../../docs/decisions/blocks.md), "All blocks"). The rows
+engine drew the same rows before (git keeps its layout); the picture keeps its
+rows, and its pins but for a second strap of `ibias` (9 pins, where the rows
+engine drew 8), and routes them so:
 
 - **Pins.** Each port's pin is a strap over the cell's height, as the rows
   engine's were: a strap of `vdd` and of `vss` on each side, landing on their
@@ -495,10 +495,10 @@ the rows engine drew 8), and routes them so:
   collector takes a row's whole bundle, so each of those drains is labelled in
   its row's band and reaches its via on a stub, and runs join each place's to
   its side's column; the mirror's drains are accessed one by one alike (gap 20
-  of [the proposal](../../ledare/docs/proposals/routing_pictures.md)). So the
-  picture is drawn for the parameter file's finger counts of the input pair, the
-  sinks, the mirror and the bias devices, which the layout checks before it
-  places the rows (`drawable`).
+  of [the proposal](../../docs/proposals/routing_pictures.md)). So the picture
+  is drawn for the parameter file's finger counts of the input pair, the sinks,
+  the mirror and the bias devices, which the layout checks before it places the
+  rows (`drawable`).
 - **Widths.** `vdd`'s and `vss`'s wires from `m2` up, their straps and the two
   tracks that collect sources, are 0.90 µm wide (`supply_width`, `width(...)` in
   the picture), for the current that one strap and its vias may carry (finding
@@ -595,8 +595,8 @@ it. Aspect ratio 2.3. See findings 3 and 7.
 ### Single cuts
 
 The parameters name the vias that keep one cut (`single_cuts`'s `at`,
-[routing.md, Single cuts](../../ledare/docs/routing.md#single-cuts)), each that
-the lowering finds no room for a second cut at, and every other connection holds
+[routing.md, Single cuts](../../docs/routing.md#single-cuts)), each that the
+lowering finds no room for a second cut at, and every other connection holds
 two:
 
 - four of `f1`'s and four of `f2`'s on the folding nodes' tracks in the upper
@@ -676,9 +676,9 @@ statements, which the redundant cuts' check would fail.
 
 The schematic's matched groups (`intents=` in `folded_cascode.py`; see "Matching
 helpers and overrides" in
-[intents.md](../../ledare/docs/intents.md#matching-helpers-and-overrides) and
-"Blocks declare their groups at the levels their targets ask for" in
-[decisions/blocks.md](../../ledare/docs/decisions/blocks.md)):
+[intents.md](../../docs/intents.md#matching-helpers-and-overrides) and "Blocks
+declare their groups at the levels their targets ask for" in
+[decisions/blocks.md](../../docs/decisions/blocks.md)):
 
 - the input pair M1 and M2, the sinks M3 and M4 and the mirror M9 and M10,
   precise: the offset is theirs (on sky130A, at 3 sigma, the input pair's
@@ -725,11 +725,11 @@ The three precise groups meet common centroid, dispersion, compactness and the
 same well edges: the quads and the mirror's ABBA BAAB (finding 2) do what they
 are drawn for. Their rows' end fingers have no dummies (finding 8): the layout
 doesn't put the rows' dummies there (`row(..., dummies=1)`, step 6 of
-[proposals/done/matching.md](../../ledare/docs/proposals/done/matching.md)).
-With a dummy at each end of every row, the input pair, the sinks, their diode's
-group and the mirror would meet the dummies rule, for a wider cell (8 % larger
-in the rows engine's layout), and the rows that end on `bpc` and `ibias` would
-need their dummies' gates routed to `vss`. And the ports' straps over the cell's
+[proposals/done/matching.md](../../docs/proposals/done/matching.md)). With a
+dummy at each end of every row, the input pair, the sinks, their diode's group
+and the mirror would meet the dummies rule, for a wider cell (8 % larger in the
+rows engine's layout), and the rows that end on `bpc` and `ibias` would need
+their dummies' gates routed to `vss`. And the ports' straps over the cell's
 height run over their gates near the axis: `ibias`'s, `vdd`'s and `vss`'s, 0.90
 µm wide (finding 6), and the inputs', and so do `x`'s and `out`'s columns, over
 the input pair and the sinks too, and `bnc`'s over the sinks: 18.5, 11.7 and
@@ -832,7 +832,7 @@ The spec's gradient test measures the offset, from the follower's operating
 point with the output where it idles, at tt, 27 °C and the nominal supply, under
 linear gradients across the die, each finger shifted by its place in the cell
 (see "Gradients across the die" in
-[writing_a_block.md](../../ledare/docs/writing_a_block.md#gradients-across-the-die)).
+[writing_a_block.md](../../docs/writing_a_block.md#gradients-across-the-die)).
 Of the rows drawn, and of rows with the mirror, the sinks and the input pair
 plain mirrored pairs in the rows that their common centroids take
 (`M9 M9 | M10 M10`; `M3 | M4` over `MB1 M3 | M4 MB1`; `M1 | M2` twice; scratch
@@ -1182,10 +1182,10 @@ its row, and each half of the sinks one at an end of the upper sink row), but
 they are ends. The input pair's well has a tap row below it and none above,
 where a ring would close it. Dummies had to be schematic devices, tied off,
 which LVS and the simulations would then see. Since step 6 of
-[proposals/done/matching.md](../../ledare/docs/proposals/done/matching.md) a row
-states dummies at its ends (`row(..., dummies=1)`), which the layout reports for
-LVS and the schematic doesn't have. Since
-[proposals/done/diffusion_stress.md](../../ledare/docs/proposals/done/diffusion_stress.md)
+[proposals/done/matching.md](../../docs/proposals/done/matching.md) a row states
+dummies at its ends (`row(..., dummies=1)`), which the layout reports for LVS
+and the schematic doesn't have. Since
+[proposals/done/diffusion_stress.md](../../docs/proposals/done/diffusion_stress.md)
 each extracted finger carries its SA and SB, which Ledare's estimate of
 gf180mcuD's stress reads, so the post-layout spec sees the ends: a dummy at each
 row's end, or two, leave it short (see [Results](#results)), and the layout
@@ -1271,16 +1271,16 @@ estimate, ...").
 What a foundry's sign-off asks of the block, a line per check on each PDK, with
 what checked it and what came of it, is in its sign-off table, which
 `bazel run //blocks/folded_cascode:folded_cascode_signoff_table` prints
-([Rendering the tables](../../ledare/docs/writing_a_block.md#rendering-the-tables)).
+([Rendering the tables](../../docs/writing_a_block.md#rendering-the-tables)).
 
 The block states no device aging-critical (`AgingCritical`,
-[intents.md](../../ledare/docs/intents.md#aging-critical-devices)). The devices
-that a reader would ask about are the bias stack's linear-region transistors,
-MB8 and MB9, whose drive in their linear region, at the bias current that they
-carry, sets the sinks' and the mirror's drain voltages, and so the output's gain
-at its ends (see Design and the parameter file). What the use needs of them is
-that gain, at least 54.2 dB at both ends, so that the converter's error stays
-within half an LSB over the output's range (Spec). After layout, without the
+[intents.md](../../docs/intents.md#aging-critical-devices)). The devices that a
+reader would ask about are the bias stack's linear-region transistors, MB8 and
+MB9, whose drive in their linear region, at the bias current that they carry,
+sets the sinks' and the mirror's drain voltages, and so the output's gain at its
+ends (see Design and the parameter file). What the use needs of them is that
+gain, at least 54.2 dB at both ends, so that the converter's error stays within
+half an LSB over the output's range (Spec). After layout, without the
 diffusion's stress, the gain at the ends is 64.66 and 63.88 dB, about 9.7 dB
 over the limit; with Ledare's estimate of the stress, 49.88 and 43.47 dB, short
 of it ([Results](#results)). Before layout, MB8 more than a third narrower, its

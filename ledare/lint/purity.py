@@ -259,7 +259,7 @@ def main(paths: Sequence[str]) -> int:
     for problem in problems:
         print(problem)
     if problems:
-        print("\nBlock code must not have side effects; see ledare/docs/concepts.md.")
+        print("\nBlock code must not have side effects; see docs/concepts.md.")
         return 1
     print(f"Checked {len(paths)} files: no side effects found.")
     return 0

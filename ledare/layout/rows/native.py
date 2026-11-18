@@ -440,7 +440,7 @@ class NativeRows:
     layers' rules; the other objects stand for every layer.
 
     What moves with each row, for a lowering that asks how far apart the
-    rows would have to be (see ledare/docs/routing.md, "When
+    rows would have to be (see docs/routing.md, "When
     constraints contradict"): ``anchors`` names the row of each pin and
     object, and ``owners`` that of each of the rows' shapes (not the
     implants and wells, which span rows); ``reaches`` are the latch-up

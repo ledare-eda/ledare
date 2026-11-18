@@ -601,4 +601,4 @@ example therefore allows an hour while remaining restricted to one update.
 What a foundry's sign-off asks of the block, a line per check on each PDK, with
 what checked it and what came of it, is in its sign-off table, which
 `bazel run //blocks/current_dac:current_dac_signoff_table` prints
-([Rendering the tables](../../ledare/docs/writing_a_block.md#rendering-the-tables)).
+([Rendering the tables](../../docs/writing_a_block.md#rendering-the-tables)).

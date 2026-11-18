@@ -3,7 +3,7 @@ the catalogue (`Signoff` in ledare/pdk/signoff.proto), a layout that
 breaks it, drawn with Ledare's API from a PDK's rules, so that one fixture
 serves every PDK. Each is a function of the PDK that returns the finished
 cell with its circuit (`Fixture`), in `FIXTURES` by the hazard's field; a
-step of ledare/docs/proposals/done/signoff.md that builds a check adds
+step of docs/proposals/done/signoff.md that builds a check adds
 its hazard's. The voltage check, which reads no layout, has a fixture of its
 own (`voltage_fixture`): devices and their DC states' voltages, and their
 activities' periods, beyond each figure that the check holds, the

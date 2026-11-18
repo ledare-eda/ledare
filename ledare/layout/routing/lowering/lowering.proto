@@ -6,7 +6,7 @@
 // objective's levels (`Objective`), its passes' CP-SAT work (`Work`) and its
 // open choices' values (`Choices`), what a failed request raised
 // (`Failure`), the room's request of a failed lowering and the room that it
-// finds (ledare/docs/proposals/lowering.md, "The messages and the
+// finds (docs/proposals/lowering.md, "The messages and the
 // program"); and the program's request and result, one of each of those
 // (`LoweringRequest`, `Result`), which the program, `lower` (lower.rs), reads
 // and writes, the result with the limits that its solves were held to

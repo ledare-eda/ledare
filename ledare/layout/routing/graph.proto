@@ -1,6 +1,6 @@
 // The routing IR as data (graph.py): the named straight-segment graph that
 // pictures, authored routing and stick diagrams expand into and the lowering
-// binds to the placed geometry (ledare/docs/proposals/lowering.md, "The
+// binds to the placed geometry (docs/proposals/lowering.md, "The
 // messages and the program").
 //
 // Each repeated field holds the graph's tuple in its order, which the

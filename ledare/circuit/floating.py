@@ -23,7 +23,7 @@ the reach of the schematic that the text was extracted from, which
 `extracted.block` holds (`Block.schematic`) but a package doesn't; no
 manufacturable module places one yet.
 
-See ledare/docs/decisions/schematics.md, "A gate needs a path to a port
+See docs/decisions/schematics.md, "A gate needs a path to a port
 through channels and resistors", and proposals/done/signoff.md, "Floating
 gates".
 """

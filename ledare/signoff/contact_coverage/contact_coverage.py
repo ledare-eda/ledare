@@ -1,6 +1,6 @@
 """The contact coverage's check of a finished cell: how far a source or a
 drain, and a conductor that the PDK names, run without a contact, in the
-sign-off report's findings (ledare/docs/proposals/done/signoff.md,
+sign-off report's findings (docs/proposals/done/signoff.md,
 "Guidelines with a figure").
 
 SKY130's licon.12 bounds a source or drain's width without a licon, 5.7 um,

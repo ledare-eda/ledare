@@ -10,7 +10,7 @@
 # After a change to what layout code draws, update every golden
 # file with
 #   bazel run //ledare/layout:golden_update
-# See "Changing what layout code draws" in ledare/docs/layout.md.
+# See "Changing what layout code draws" in docs/layout.md.
 
 entries { name: "gf180mcuD unit fingers+1" error: "LayoutError: the current DAC\'s picture is drawn for four reference fingers, one a place" }
 entries { name: "gf180mcuD unit fingers*2" error: "LayoutError: the current DAC\'s picture is drawn for four reference fingers, one a place" }

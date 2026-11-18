@@ -1,6 +1,6 @@
 """The MOS capacitors' check of a block's circuit: the gate area of its
 MOSFETs wired as capacitors, together, against a figure, in the sign-off
-report's findings (ledare/docs/proposals/done/pdk_rules.md, G19).
+report's findings (docs/proposals/done/pdk_rules.md, G19).
 
 GF180MCU's 5.3 item 5 reads: "Since thin-gate-oxide integrity is driven by
 random process defects, avoid using large gate oxide areas as decoupling

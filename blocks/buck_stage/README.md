@@ -101,7 +101,7 @@ electromigration, voltage and hot carrier checks read.
 The current figures, before and after layout on each PDK, are the block's
 qualification table, which
 `bazel run //blocks/buck_stage:buck_stage_qualification_table` prints
-([Qualification tables](../../ledare/docs/writing_a_block.md#qualification-tables)).
+([Qualification tables](../../docs/writing_a_block.md#qualification-tables)).
 When the final layout was drawn (2026-11-06, on !438's extraction) the drops
 after layout were 29.3 and 28.3 mV of 32.4 on sky130A and 44.7 and 45.9 mV of
 59.4 on gf180mcuD, and the cells 2546 and 5009 µm², which set the area's and the
@@ -277,4 +277,4 @@ their least height beside those channels and the annulus, which wider rails
 What a foundry's sign-off asks of the block, a line per check on each PDK, with
 what checked it and what came of it, is in its sign-off table, which
 `bazel run //blocks/buck_stage:buck_stage_signoff_table` prints
-([Rendering the tables](../../ledare/docs/writing_a_block.md#rendering-the-tables)).
+([Rendering the tables](../../docs/writing_a_block.md#rendering-the-tables)).

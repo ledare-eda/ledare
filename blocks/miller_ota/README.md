@@ -229,11 +229,10 @@ proposals/done/diffusion_stress.md), its well tap between the tail and the pair
 among it (see
 [The well tap between the tail and the pair](#the-well-tap-between-the-tail-and-the-pair)),
 on sky130A at up to 1.1 of the supply as the spec caps it, 1.95 V, measured on
-2026-10-30
-([proposals/done/signoff.md](../../ledare/docs/proposals/done/signoff.md), step
-6b-2). Where the text compares them with the rows engine's layout, which the
-block no longer has, or with the original sizing, those figures are dated, and
-on sky130A at up to 1.98 V, above the 1.95 V up to which SKY130's models are
+2026-10-30 ([proposals/done/signoff.md](../../docs/proposals/done/signoff.md),
+step 6b-2). Where the text compares them with the rows engine's layout, which
+the block no longer has, or with the original sizing, those figures are dated,
+and on sky130A at up to 1.98 V, above the 1.95 V up to which SKY130's models are
 valid. The spec's current figures are in its qualification table ("Before and
 after").
 
@@ -447,9 +446,8 @@ SKY130 parameters.
   on gf180mcuD (66.6° and 66.6° after layout), and at most about 92° and 80°.
   That margin doesn't cover much of the resistor's and the capacitor's spread
   (below), which the spec doesn't vary, as its tests name no passive corner and
-  so measure with typical resistors and capacitors
-  (`ledare/docs/decisions/specs.md`, "A test names the passive corners at which
-  it measures, ...").
+  so measure with typical resistors and capacitors (`docs/decisions/specs.md`,
+  "A test names the passive corners at which it measures, ...").
 - **The second stage's current sets the rising slew rate.** As the output rises,
   M7 charges the load and CC, and the stage's feedback network, so
   `source_ratio` sets how fast; as it falls, M6, whose gate the first stage
@@ -792,16 +790,16 @@ wide to meet the second stage's bias's gates, which kept the access apart. With
 that gap stated `at_least(825)` it draws, 2612 µm², and the cell at the
 parameter files' sizes is 2047 µm², 26 more (800 fails), which the block doesn't
 state: a number that holds one size's proof
-([decisions/blocks.md](../../ledare/docs/decisions/blocks.md), "On gf180mcuD the
-Miller OTA's frames align at their bottom rails, ..."). An odd finger count
-where a mirrored row splits a device is placement's to refuse.
+([decisions/blocks.md](../../docs/decisions/blocks.md), "On gf180mcuD the Miller
+OTA's frames align at their bottom rails, ..."). An odd finger count where a
+mirrored row splits a device is placement's to refuse.
 
 ### Before and after
 
 The pictures' current spec results, before and after layout, are in its
 qualification table, which this renders from the spec checks' reports, building
 them first
-([Rendering the tables](../../ledare/docs/writing_a_block.md#rendering-the-tables)):
+([Rendering the tables](../../docs/writing_a_block.md#rendering-the-tables)):
 
 ```sh
 bazel run //blocks/miller_ota:miller_ota_qualification_table
@@ -859,9 +857,9 @@ the matching test's tolerance apart, against 0.75 (Matching).
 On gf180mcuD the picture's `out` column, which it draws between the second stage
 and the compensation, first stood over the second stage's rows, 4.4 µm in from
 their right end, as nothing ordered it against them past the columns over them
-([decisions/authored_routing.md](../../ledare/docs/decisions/authored_routing.md),
-"A row is ordered against the nearest item beyond each of its brackets, ...").
-It stands beside them since, the compensation 0.585 µm further right, and the
+([decisions/authored_routing.md](../../docs/decisions/authored_routing.md), "A
+row is ordered against the nearest item beyond each of its brackets, ..."). It
+stands beside them since, the compensation 0.585 µm further right, and the
 table's gf180mcuD picture figures are that layout's: its cell, and its
 measurements, each within 0.05 % of the first layout's.
 
@@ -873,7 +871,7 @@ sky130A, at the DC state that the spec declares (`idle`) and over its activity
 (`slewing`, below), at every MOSFET corner with every passive corner and each
 supply of the use, with the current leaving at each pin alone, at its ends and
 its middle, and at every pin joined
-([proposals/done/electromigration.md](../../ledare/docs/proposals/done/electromigration.md)),
+([proposals/done/electromigration.md](../../docs/proposals/done/electromigration.md)),
 as a parent may join a supply at one strap. On gf180mcuD the wires carry the
 second stage's 0.377 mA and the supplies' 0.501 to 0.521 mA, the most at ff and
 1.1 of the supply, against 0.67 mA per µm of `m1` to `m4` and 0.18 mA a cut of
@@ -1007,8 +1005,8 @@ and 0.24 of the 500 µA where the models are valid, and 199.4 µA per µm on
 gf180mcuD (sf, passives lh, 125 °C, 3.63 V), 0.20 of HRES.11's 1 mA. Neither
 check holds a peak: the tests report it unchecked, as neither PDK's source says
 whether its figure is an average, an RMS or a peak
-(`ledare/docs/decisions/verification.md`, "A block's resistors are held to the
-PDK's current figure per µm of their width ...").
+(`docs/decisions/verification.md`, "A block's resistors are held to the PDK's
+current figure per µm of their width ...").
 
 ### The bottom rails on one line
 
@@ -1179,17 +1177,17 @@ leaves each landing one cut of `via2`, 1.05 of its limit.
 
 sky130A holds its blocks to 6 µm from a tap, SkyWater's distance where the chip
 doesn't mark them low tap density
-([proposals/done/signoff.md](../../ledare/docs/proposals/done/signoff.md),
-decision 4), which its descriptor gives. The sky130A core's tail row, M5 with
-M8, the middle of its three PMOS rows between its top tap row and the well tap
-below the pair, was 8.18 µm from its taps (8.29 µm by step 1's probe, 10.19 µm
-by the rows' measure before step 5a). A well tap between the tail and the pair
-(`well_tail`), its rail landing on `vdd`'s straps D and V, holds it (5b-2,
-!293). gf180mcuD's tap rows meet its 20 µm, the worst M7's 9.48 µm, 0.47 of it,
-and its picture is its own, so it has none
-([decisions/blocks.md](../../ledare/docs/decisions/blocks.md), "Where one
-picture draws a block on both PDKs, its tap rows go on both, ..."). The sign-off
-test (`:miller_ota_sky130A_signoff`) holds the sky130A cell to 6 µm.
+([proposals/done/signoff.md](../../docs/proposals/done/signoff.md), decision 4),
+which its descriptor gives. The sky130A core's tail row, M5 with M8, the middle
+of its three PMOS rows between its top tap row and the well tap below the pair,
+was 8.18 µm from its taps (8.29 µm by step 1's probe, 10.19 µm by the rows'
+measure before step 5a). A well tap between the tail and the pair (`well_tail`),
+its rail landing on `vdd`'s straps D and V, holds it (5b-2, !293). gf180mcuD's
+tap rows meet its 20 µm, the worst M7's 9.48 µm, 0.47 of it, and its picture is
+its own, so it has none ([decisions/blocks.md](../../docs/decisions/blocks.md),
+"Where one picture draws a block on both PDKs, its tap rows go on both, ...").
+The sign-off test (`:miller_ota_sky130A_signoff`) holds the sky130A cell to 6
+µm.
 
 - **The tap distance** of each sky130A row, its furthest point's, by the shared
   tap geometry (ledare/layout/taps/taps.py):
@@ -1606,14 +1604,14 @@ Where the rows drawn differ from those wanted, and why:
 The parameter files put the input pair's row and the mirror's each in a group
 whose columns were clear (`pair_columns: CLEAR`, `load_columns: CLEAR`, fields
 that went with the rows engine's layouts; a picture states it with `clear`, see
-"Techniques" in [pictures.md](../../ledare/docs/pictures.md#techniques)): only
-the group's own nets' columns cross its row, the pair's (the inputs', `x`'s,
-`y`'s, `tail`'s and `vdd`'s, its bulk's) and the mirror's (`x`'s, `y`'s and
-`vss`'s), and the library stands the others beside the row's diffusion: `vss`'s
-and `out`'s beside the pair, `out`'s and `vdd`'s beside the mirror, all three
-pins over the cell's height. `tail`'s columns take the place nearer the axis
-that they leave (±2.52 rather than ±6.3 µm on sky130A). Unset, or `ANY`, drew
-the rows without groups, as before.
+"Techniques" in [pictures.md](../../docs/pictures.md#techniques)): only the
+group's own nets' columns cross its row, the pair's (the inputs', `x`'s, `y`'s,
+`tail`'s and `vdd`'s, its bulk's) and the mirror's (`x`'s, `y`'s and `vss`'s),
+and the library stands the others beside the row's diffusion: `vss`'s and
+`out`'s beside the pair, `out`'s and `vdd`'s beside the mirror, all three pins
+over the cell's height. `tail`'s columns take the place nearer the axis that
+they leave (±2.52 rather than ±6.3 µm on sky130A). Unset, or `ANY`, drew the
+rows without groups, as before.
 
 A sweep compared the two on each PDK, through layout, DRC, LVS, the matching
 test, the symmetry test and the spec after layout (worst over each test's
@@ -1812,8 +1810,8 @@ stage's source rows, M7, butted, made the cell 1.5 % larger (2234 against 2202
 
 ### Single cuts
 
-Since step 3 of [proposals/lowering.md](../../ledare/docs/proposals/lowering.md)
-the lowering makes room for a second cut at every via, deciding the gaps between
+Since step 3 of [proposals/lowering.md](../../docs/proposals/lowering.md) the
+lowering makes room for a second cut at every via, deciding the gaps between
 rows in the solve that chooses the vias' cuts, and since its step 5 the gaps of
 frames side by side and of their rows in that solve too. Before step 5 it placed
 a frame's rows outside the solve, and so widened them for no second cut: on
@@ -1843,9 +1841,9 @@ mismatch acceptance is reported in Results above.
 
 The schematic's matched groups (`intents=` in `miller_ota.py`; see "Matching
 helpers and overrides" in
-[intents.md](../../ledare/docs/intents.md#matching-helpers-and-overrides) and
-"Blocks declare their groups at the levels their targets ask for" in
-[decisions/blocks.md](../../ledare/docs/decisions/blocks.md)):
+[intents.md](../../docs/intents.md#matching-helpers-and-overrides) and "Blocks
+declare their groups at the levels their targets ask for" in
+[decisions/blocks.md](../../docs/decisions/blocks.md)):
 
 - the input pair M1 and M2, and the mirror M3 and M4, precise: the offset from
   mismatch is theirs, and the spec holds it to 1 % of the full scale at 3 sigma.
@@ -2033,9 +2031,9 @@ would shrink about as the row ends' does, 13 %.
 
 Three things the block showed that the original step 5 design's global-axis
 routing rule (rule 7) did not cover. The current
-[groups proposal](../../ledare/docs/proposals/groups.md) addresses them through
-local stacks, explicit accesses and attachment demands; these remain
-requirements for its physical implementation:
+[groups proposal](../../docs/proposals/groups.md) addresses them through local
+stacks, explicit accesses and attachment demands; these remain requirements for
+its physical implementation:
 
 - **The first stage's output is a twin with a terminal off the axis.** `y` is
   lost in the mirrored rows (the mirror's gates map `x` to itself and its drains
@@ -2340,7 +2338,7 @@ lower.
 This block's rows were written as Python items from the start, for the rows
 engine, whose layouts the pictures replaced; what writing the pictures taught
 about Ledare is in
-[proposals/framework_feedback.md](../../ledare/docs/proposals/framework_feedback.md)
+[proposals/framework_feedback.md](../../docs/proposals/framework_feedback.md)
 (!229). What was clear:
 
 - **The rows read as the layout.** A row string per row, top to bottom,
@@ -2395,4 +2393,4 @@ What was not:
 What a foundry's sign-off asks of the block, a line per check on each PDK, with
 what checked it and what came of it, is in its sign-off table, which
 `bazel run //blocks/miller_ota:miller_ota_signoff_table` prints
-([Rendering the tables](../../ledare/docs/writing_a_block.md#rendering-the-tables)).
+([Rendering the tables](../../docs/writing_a_block.md#rendering-the-tables)).

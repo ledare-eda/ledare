@@ -20,7 +20,7 @@ mirrors the bias current fed into `ibias` through the diode-connected M6,
   unity-gain frequency and the phase margin; and the open-loop DC transfer
   curve, for the output range over which it still amplifies.
 - `ota_layout.py`: the layout, which `ota_fast` draws too: the rows, and their
-  routing as a [routing picture](../../ledare/docs/pictures.md) (see
+  routing as a [routing picture](../../docs/pictures.md) (see
   [Layout](#layout)). `ota_layout_test.py` checks that the picture is kept
   formatted, the fingers and pins that it draws and the parameters that it
   refuses; the layout golden (`golden/`) pins what it draws from the parameters,
@@ -101,7 +101,7 @@ that a sweep through the spec had chosen before, 600, 1000, 1200 and 600 nm, the
 tightest of eight that fitted the picture on both PDKs, made the cell 2.20 and
 2.07 µm taller; the parameter that the sweep varied, `routing_gaps_nm`, went
 with it (see "The OTA and the fast OTA draw one picture" in
-[decisions/blocks.md](../../ledare/docs/decisions/blocks.md)).
+[decisions/blocks.md](../../docs/decisions/blocks.md)).
 
 The cell is 31.46 × 10.92 µm (344 µm²) on gf180mcuD and 27.97 × 9.915 µm (277
 µm²) on sky130A, 9.885 µm tall before its matched devices' li reached 0.12 µm
@@ -148,7 +148,7 @@ a transistor's W/L as its width over twice its length and adds them up in an
 integer, so fingers 2 µm wide and long count as 0. Ledare's Magic starts the
 network of a net without a driver from the net itself (see "Every net between
 devices gets a resistor network" in
-[decisions/verification.md](../../ledare/docs/decisions/verification.md)).
+[decisions/verification.md](../../docs/decisions/verification.md)).
 
 ## Variants
 
@@ -164,12 +164,12 @@ own layout: its own spec, layout generator, parameters
 an `OtaLowOffsetRequirements`), from `:ota`'s library, with its golden file
 (`golden/ota_low_offset_layout_golden.txtpb`); no file is in two blocks' `srcs`
 (see "A block at other sizes, or for another use, is a variant of it" in
-[decisions/schematics.md](../../ledare/docs/decisions/schematics.md), and
-"ota_fast is a variant of the OTA; ota_low_offset is a block of its own" in
-[decisions/blocks.md](../../ledare/docs/decisions/blocks.md)). The schematic's
-mirrored pairs come with it, so both targets' pictures mirror the input pair and
-the load, whatever their targets need; its matched groups come with it too, but
-the pair's and the load's levels are in each target's parameters (see
+[decisions/schematics.md](../../docs/decisions/schematics.md), and "ota_fast is
+a variant of the OTA; ota_low_offset is a block of its own" in
+[decisions/blocks.md](../../docs/decisions/blocks.md)). The schematic's mirrored
+pairs come with it, so both targets' pictures mirror the input pair and the
+load, whatever their targets need; its matched groups come with it too, but the
+pair's and the load's levels are in each target's parameters (see
 [Matching](#matching)). Their targets are named after them, in this package:
 `//blocks/ota:ota_fast_sweep`, `//blocks/ota:ota_low_offset_sky130A_render`, and
 so on.
@@ -352,19 +352,19 @@ buffer's offset is a gain error of the ADC. Its requirement files
 - Gradients across the die: the offset per unit of a linear gradient, of
   threshold and of current factor, worst over its direction, NMOS and PMOS each
   with a gradient of its own (`Gradients`; see
-  [concepts.md](../../ledare/docs/concepts.md#specs)), which Monte Carlo
-  mismatch doesn't model and the quads are drawn to cancel. Neither PDK
-  publishes a gradient, so the spec assumes the gradients that every block's
-  spec does ([process.py](../process.py)), 10 mV/mm of threshold and 1 %/mm of
-  current factor, ten times the threshold gradient that the double tail's README
-  calls large, so that a picture doesn't pass by a small gradient's grace; the
-  offset that each causes may be a tenth of the budget for mismatch, on top of
-  the random offset, so both together add at most a fifth to it, as in every
-  spec (see "Gradients" in [the blocks' README](../README.md#gradients)). The
-  limits are 32.2 µm (a µV of offset per mV/mm) and 322 µV per %/mm on
-  gf180mcuD, and 17.6 µm and 176 µV per %/mm on sky130A. The plain pair at these
-  sizes fails the threshold's on sky130A, and passes on gf180mcuD, where it
-  would fail only with more than 14 mV/mm assumed (see Gradients below).
+  [concepts.md](../../docs/concepts.md#specs)), which Monte Carlo mismatch
+  doesn't model and the quads are drawn to cancel. Neither PDK publishes a
+  gradient, so the spec assumes the gradients that every block's spec does
+  ([process.py](../process.py)), 10 mV/mm of threshold and 1 %/mm of current
+  factor, ten times the threshold gradient that the double tail's README calls
+  large, so that a picture doesn't pass by a small gradient's grace; the offset
+  that each causes may be a tenth of the budget for mismatch, on top of the
+  random offset, so both together add at most a fifth to it, as in every spec
+  (see "Gradients" in [the blocks' README](../README.md#gradients)). The limits
+  are 32.2 µm (a µV of offset per mV/mm) and 322 µV per %/mm on gf180mcuD, and
+  17.6 µm and 176 µV per %/mm on sky130A. The plain pair at these sizes fails
+  the threshold's on sky130A, and passes on gf180mcuD, where it would fail only
+  with more than 14 mV/mm assumed (see Gradients below).
 
 ### Sizes
 
@@ -469,21 +469,21 @@ What the picture draws:
   the pair's ends.
 - Every port's pin is a piece of the routing, as the base OTA's are ("The OTA's
   pins are where its picture exports them, for now" in
-  [decisions/blocks.md](../../ledare/docs/decisions/blocks.md)): `out`'s on its
-  column between the load and the pair, the inputs' on their outer columns
-  beside the pair's upper row, `inp`'s left of the axis and `inn`'s right of it,
-  as in the base OTA, `ibias`'s on its `m1` strap, and the supplies' on their
-  rails, `vdd`'s the well tap's above the load and `vss`'s the substrate tap's
-  below the bias, each its own mirror image about the axis. On the load's first
-  strap, on M3's side, `vdd`'s pin gave M3's sources a lower resistance to each
-  other on `vdd` than M4's, their mirror images', 76.6 against 79.3 ohms once
-  the extraction took the metals' width bias (SR.X), past the symmetry test's
-  2.59; with the pin taken off, the two are equal. On the rail, M3's and M4's
-  agree within 0.0003 ohms (limit 2.74). `vss`'s pin, on the bias's first strap,
-  stood on one side too, which no check showed, as M5/M6's preset compares no
-  drops. The symmetry holds for the interface that the cell declares, each
-  supply's rail its pin, joined as one ideal connection, not for a supply joined
-  at one point of the rail.
+  [decisions/blocks.md](../../docs/decisions/blocks.md)): `out`'s on its column
+  between the load and the pair, the inputs' on their outer columns beside the
+  pair's upper row, `inp`'s left of the axis and `inn`'s right of it, as in the
+  base OTA, `ibias`'s on its `m1` strap, and the supplies' on their rails,
+  `vdd`'s the well tap's above the load and `vss`'s the substrate tap's below
+  the bias, each its own mirror image about the axis. On the load's first strap,
+  on M3's side, `vdd`'s pin gave M3's sources a lower resistance to each other
+  on `vdd` than M4's, their mirror images', 76.6 against 79.3 ohms once the
+  extraction took the metals' width bias (SR.X), past the symmetry test's 2.59;
+  with the pin taken off, the two are equal. On the rail, M3's and M4's agree
+  within 0.0003 ohms (limit 2.74). `vss`'s pin, on the bias's first strap, stood
+  on one side too, which no check showed, as M5/M6's preset compares no drops.
+  The symmetry holds for the interface that the cell declares, each supply's
+  rail its pin, joined as one ideal connection, not for a supply joined at one
+  point of the rail.
 - Nothing but the quads' own nets' metal crosses them, which the picture states
   (`clear("load1", "vdd_load", "load2")`, `clear("pair1", "vss_pair", "pair2")`,
   each with the tap row between its rows) and `finish` checks.
@@ -502,18 +502,18 @@ the block draws its tap rows there as before.
 
 **The tap rows.** sky130A holds blocks to 6 µm, SkyWater's tap distance where
 the chip doesn't mark them low tap density
-([proposals/done/signoff.md](../../ledare/docs/proposals/done/signoff.md),
-decision 4), which its descriptor gives, and by which the rows draw the cell and
-the sign-off test (`:ota_low_offset_sky130A_signoff`) holds it. With a tap row
-above and below each quad alone, as the rows stood until then, the quads' rows,
-6.25 µm (the load) and 6 µm (the pair) tall on sky130A, were 7.59, 7.59, 8.32
-and 10.62 µm from their taps at their furthest, top to bottom, 1.77 of 6 µm at
-worst. So a tap row stands between each quad's rows: `vdd_load` between the
-load's, where the lower row's gates are strapped to that row's own `x` drains,
-as the upper row's are (a channel line joined them to the upper row's, `x.g↕`,
-with straps of `m1`, the rail's layer); and `vss_pair` between the pair's, below
-the upper row's tracks and above the feeds to the lower row's gates, which G's
-and P's columns cross. The load's rows are then 4.13 µm from their taps at their
+([proposals/done/signoff.md](../../docs/proposals/done/signoff.md), decision 4),
+which its descriptor gives, and by which the rows draw the cell and the sign-off
+test (`:ota_low_offset_sky130A_signoff`) holds it. With a tap row above and
+below each quad alone, as the rows stood until then, the quads' rows, 6.25 µm
+(the load) and 6 µm (the pair) tall on sky130A, were 7.59, 7.59, 8.32 and 10.62
+µm from their taps at their furthest, top to bottom, 1.77 of 6 µm at worst. So a
+tap row stands between each quad's rows: `vdd_load` between the load's, where
+the lower row's gates are strapped to that row's own `x` drains, as the upper
+row's are (a channel line joined them to the upper row's, `x.g↕`, with straps of
+`m1`, the rail's layer); and `vss_pair` between the pair's, below the upper
+row's tracks and above the feeds to the lower row's gates, which G's and P's
+columns cross. The load's rows are then 4.13 µm from their taps at their
 furthest, the pair's 5.06 and 5.92 µm: the worst, the pair's lower row's M1,
 0.99 of 6 µm, between `vss_pair` and the tap row below the bias transistor. A
 third tap row there would hold it at 4.52 µm, but it adds 1,687 resistors to
@@ -674,7 +674,7 @@ the same 1.46 and 2.26 mV before layout.
 The spec's gradient test measures the follower's offset at tt, 27 °C and the
 nominal supply under linear gradients across the die, each finger shifted by its
 place in the cell, from the cell's centre (see "Gradients across the die" in
-[writing_a_block.md](../../ledare/docs/writing_a_block.md#gradients-across-the-die)).
+[writing_a_block.md](../../docs/writing_a_block.md#gradients-across-the-die)).
 Of the quads before and after layout, and of a plain pair in their places before
 layout, each side's fingers of the pair and the load given to one member as
 `M1 | M2` under `M3 | M4` would have them, the worst over the directions and the
@@ -727,11 +727,11 @@ polarities (gf180mcuD / sky130A):
 
 The three blocks share the schematic's matched groups (`intents=` in `ota.py`;
 see "Matching helpers and overrides" in
-[intents.md](../../ledare/docs/intents.md#matching-helpers-and-overrides) and
-"Blocks declare their groups at the levels their targets ask for" in
-[decisions/blocks.md](../../ledare/docs/decisions/blocks.md)): the input pair M1
-and M2, the load M3 and M4, and the tail mirror, M6 and the `tail_ratio` units
-of it that M5 is. The tail mirror is minimal in all three: it sets only the tail
+[intents.md](../../docs/intents.md#matching-helpers-and-overrides) and "Blocks
+declare their groups at the levels their targets ask for" in
+[decisions/blocks.md](../../docs/decisions/blocks.md)): the input pair M1 and
+M2, the load M3 and M4, and the tail mirror, M6 and the `tail_ratio` units of it
+that M5 is. The tail mirror is minimal in all three: it sets only the tail
 current, and moves both sides' currents alike. The pair's and the load's levels
 are each block's own, in its parameters (`input_matching` and `load_matching`),
 as their targets differ:
@@ -779,18 +779,18 @@ both sides of the axis, where the picture collects `x`'s on the left and `out`'s
 on the right, so the picture would have to cross them. Neither has been drawn
 through DRC, LVS and the spec. No row's ends have dummies. The rows can place
 them (`row(..., dummies=1)`; step 6 of
-[proposals/done/matching.md](../../ledare/docs/proposals/done/matching.md)), and
-with a dummy at each end of every row the pair and the load would meet the
-dummies rule; but the pair's rows end on `tail`, so their dummies' gates must be
-joined to `vss`, which the picture doesn't route (`finish` finds `vss` in
-pieces). The low-offset OTA's pair's rows end on the tail, and on gf180mcuD its
-load's on `x` and `out`, so their dummies' gates, on `vss` and `vdd`, would need
-routing that its picture doesn't draw either. On sky130A its load's rows end on
-`vdd`, their bulk, so their dummies would be tied where they stand, and the
-picture draws them as it is, but in a cell 12 % larger, 3848 rather than 3424
-µm², as the load's rows set its width: 43 % of the room that the area limit
-leaves. The layouts don't choose them: what they buy against their area and
-wiring, a parameter and a sweep after layout would have to show.
+[proposals/done/matching.md](../../docs/proposals/done/matching.md)), and with a
+dummy at each end of every row the pair and the load would meet the dummies
+rule; but the pair's rows end on `tail`, so their dummies' gates must be joined
+to `vss`, which the picture doesn't route (`finish` finds `vss` in pieces). The
+low-offset OTA's pair's rows end on the tail, and on gf180mcuD its load's on `x`
+and `out`, so their dummies' gates, on `vss` and `vdd`, would need routing that
+its picture doesn't draw either. On sky130A its load's rows end on `vdd`, their
+bulk, so their dummies would be tied where they stand, and the picture draws
+them as it is, but in a cell 12 % larger, 3848 rather than 3424 µm², as the
+load's rows set its width: 43 % of the room that the area limit leaves. The
+layouts don't choose them: what they buy against their area and wiring, a
+parameter and a sweep after layout would have to show.
 
 The fast OTA's picture is the base OTA's, and falls short of moderate in the
 same ways, but its plain pairs are what its target asks for: they keep `x`'s
@@ -813,18 +813,18 @@ them along y and part the pair's rows, its widest gap between rows 5.3 µm
 against the rule's 5 µm; with the statement it is 4.78 µm, the cell 36.08 µm
 tall rather than 36.86, and 42 cuts go without the end pads that DMF.5 asks for,
 against 38 without the statement and 44 before the lowering's one solve (step 3
-of [proposals/lowering.md](../../ledare/docs/proposals/lowering.md)). `x` has no
-pin, so the same wiring takes its node to be its other terminals, among them
-M3's own drains, the diode's, which `x.sd+g` straps to each load row's gates, so
-M3's gates are nearer it than M4's: 13.9 % apart on gf180mcuD, against the
-rule's 10 %, and 9.84 % on sky130A, within it. The rows' end fingers have no
-dummies, and on gf180mcuD, where the load has one finger a place, each half of
-the load's rows is a run of diffusion of its own, which also ends at the axis,
-where `x`'s drains face `out`'s: there every one of the load's fingers is at a
-diffusion's end, and dummies at the rows' ends would leave half of them so. As a
-plain pair in the quads' places, each side's fingers one member's, the pair
-would fall short of interdigitation and common centroid too, its centroids 10.1
-/ 42.2 µm apart (finding 10).
+of [proposals/lowering.md](../../docs/proposals/lowering.md)). `x` has no pin,
+so the same wiring takes its node to be its other terminals, among them M3's own
+drains, the diode's, which `x.sd+g` straps to each load row's gates, so M3's
+gates are nearer it than M4's: 13.9 % apart on gf180mcuD, against the rule's 10
+%, and 9.84 % on sky130A, within it. The rows' end fingers have no dummies, and
+on gf180mcuD, where the load has one finger a place, each half of the load's
+rows is a run of diffusion of its own, which also ends at the axis, where `x`'s
+drains face `out`'s: there every one of the load's fingers is at a diffusion's
+end, and dummies at the rows' ends would leave half of them so. As a plain pair
+in the quads' places, each side's fingers one member's, the pair would fall
+short of interdigitation and common centroid too, its centroids 10.1 / 42.2 µm
+apart (finding 10).
 
 After layout, the symmetry test (`:<block>_<pdk>_symmetry`) compares each
 group's members by the parasitic rules of its level, at the typical DC state
@@ -902,4 +902,4 @@ What a foundry's sign-off asks of the block, a line per check on each PDK, with
 what checked it and what came of it, is in the sign-off tables of the OTA, which
 `bazel run //blocks/ota:ota_signoff_table` prints, and of its variants, which
 `ota_fast_signoff_table` and `ota_low_offset_signoff_table` print
-([Rendering the tables](../../ledare/docs/writing_a_block.md#rendering-the-tables)).
+([Rendering the tables](../../docs/writing_a_block.md#rendering-the-tables)).

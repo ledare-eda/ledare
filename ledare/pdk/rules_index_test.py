@@ -53,7 +53,7 @@ def _inputs() -> tuple[
         descriptor,
         steps,
         _runfile(listing_path).read_text(),
-        proposal_file.parents[4],
+        proposal_file.parents[3],
     )
 
 
@@ -75,7 +75,7 @@ class IndexTest(unittest.TestCase):
         parts.technique.answer = 'Has: layout_coverage.md, "A technique"'
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            layout = root / "ledare/docs/layout_coverage.md"
+            layout = root / "docs/layout_coverage.md"
             layout.parent.mkdir(parents=True)
             for row in (
                 "| A technique | r.1 |\n",
@@ -290,7 +290,7 @@ class IndexTest(unittest.TestCase):
 
     def test_inventory_is_the_index_files_heading(self) -> None:
         index, ledger, descriptor, steps, listing, root = _inputs()
-        proposal = (root / "ledare/docs/proposals/done/pdk_rules.md").read_text()
+        proposal = (root / "docs/proposals/done/pdk_rules.md").read_text()
         self.assertTrue(
             rules_index.inventory_ids(proposal, index.inventory, index.groups)
         )

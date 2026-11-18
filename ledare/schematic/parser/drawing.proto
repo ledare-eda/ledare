@@ -2,7 +2,7 @@
 // a drawing goes in, its connectivity comes out. The parser knows nothing about
 // devices or sizes; it only finds which pin of which element is on which net.
 //
-// The drawing syntax is described in ledare/docs/schematic_syntax.md.
+// The drawing syntax is described in docs/schematic_syntax.md.
 
 syntax = "proto3";
 

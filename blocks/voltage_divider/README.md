@@ -6,17 +6,17 @@ as code: the chains follow from the parameters.
 
 - `voltage_divider.py`: the generator. The unit resistors are a matched group at
   the moderate level, as resistors that set a ratio are (see "Matching helpers
-  and overrides" in `ledare/docs/intents.md` and "Blocks declare their groups at
-  the levels their targets ask for" in `ledare/docs/decisions/blocks.md`).
+  and overrides" in `docs/intents.md` and "Blocks declare their groups at the
+  levels their targets ask for" in `docs/decisions/blocks.md`).
 - `voltage_divider_bench.py`: measures the ratio and the total resistance.
 - `voltage_divider_layout.py`: the layout. The matched unit resistors stand in
   one row of resistors, in the order of the chain, every other one turned over
   so that each meets the next at the end they share, and the last upright, its
   ground end above the substrate tap's rail. A routing picture of the chain on
-  each PDK ([pictures.md](../../ledare/docs/pictures.md)) joins the terminals
-  that meet: on SKY130 by `m1` runs, and on GF180MCU, whose electromigration
-  limits at 125 °C neither an `m1` run nor one cut meets, by `m2` from two
-  landings on each head, which two overlays join over its label (see
+  each PDK ([pictures.md](../../docs/pictures.md)) joins the terminals that
+  meet: on SKY130 by `m1` runs, and on GF180MCU, whose electromigration limits
+  at 125 °C neither an `m1` run nor one cut meets, by `m2` from two landings on
+  each head, which two overlays join over its label (see
   [Electromigration](#electromigration)). `UNITS2_1_SKY130A` and
   `UNITS2_1_GF180MCUD` draw the parameter files' two units above the output and
   one below, and `UNITS2_2_SKY130A` and `UNITS2_2_GF180MCUD` the two and two of
@@ -24,13 +24,13 @@ as code: the chains follow from the parameters.
   joins. See [Layout](#layout).
 - `voltage_divider_authored_layout.py`: the authored construction, which was the
   layout until the pictures (step 3 of
-  [proposals/done/composition.md](../../ledare/docs/proposals/done/composition.md)),
+  [proposals/done/composition.md](../../docs/proposals/done/composition.md)),
   kept beside them as Ledare's small example of authored routing on resistor
   terminals, without rows: `Layout.resistors` places the units and their tap,
   and wires authored with the routing-construction API
-  ([routing.md](../../ledare/docs/routing.md)) join them, on SKY130 straight M1
-  wires, the last unit's ground end to the rail among them, and on GF180MCU M2
-  from two landings on each head, as the pictures run the chain there (see
+  ([routing.md](../../docs/routing.md)) join them, on SKY130 straight M1 wires,
+  the last unit's ground end to the rail among them, and on GF180MCU M2 from two
+  landings on each head, as the pictures run the chain there (see
   [Electromigration](#electromigration)). It draws a chain of any length; the
   layout draws it where the parameters choose it (`routing: AUTHORED`), as the
   variants `voltage_divider_authored` and `voltage_divider_units2_2_authored`
@@ -91,7 +91,7 @@ which a target's parameters choose (`routing: AUTHORED`), as the variants
 (`decisions/blocks.md`, "The voltage divider's layout is its picture, ..."). A
 general means of varying a picture's counts, a picture-editing tool that the
 user has deferred, is to lift the restriction
-(`ledare/docs/proposals/framework_feedback.md`, "A picture can't be edited
+(`docs/proposals/framework_feedback.md`, "A picture can't be edited
 structurally, ...").
 
 On SKY130, `UNITS2_1_SKY130A` joins the terminals that meet by `m1` runs:
@@ -282,19 +282,19 @@ per µm, a limit for a resistor's life, and SKY130's 500 µA, where
 such figure. With 5 µm units the chain carried 345 µA per µm at its use's
 highest supply and low resistances, 3.5 of it (258 at 2 + 2, 2.6), so its
 sky130A units are 19 µm, and the even chain's 14 µm, as the user decided
-([proposals/done/signoff.md](../../ledare/docs/proposals/done/signoff.md),
-decision 16; `decisions/blocks.md`, "The divider's units are 19 µm on sky130A,
-..."): they carry 97.7 µA per µm, 34.2 µA in the strip's 0.35 µm, at 1.083 of
-the supply, 90 °C and `ll` (98.3 µA per µm at 2 + 2), 0.98 of the guideline and
-0.20 of the figure. Their cells are now 92.68 and 90.08 µm², with the strips
-0.48 µm apart. The user set the shared sky130A area limit to 93 µm² on
-2026-11-02, the 2 + 1 cell rounded up; 20 µm units take 96.52 µm²
-(qualification/README.md). The previous 80 µm² was measured with the strips 0.21
-µm apart, which broke licon.2c, npc.5 and poly.9. The odd chain at 14 µm would
-carry about 130 µA per µm, above the preferred 100. Four 14 µm units provide 56
-µm of resistor body, close to three 19 µm units' 57 µm; four 19 µm units instead
-take 113.43 µm², over the 93 µm² limit. Each chain therefore states its own
-length, the variant's in `BUILD.bazel`.
+([proposals/done/signoff.md](../../docs/proposals/done/signoff.md), decision 16;
+`decisions/blocks.md`, "The divider's units are 19 µm on sky130A, ..."): they
+carry 97.7 µA per µm, 34.2 µA in the strip's 0.35 µm, at 1.083 of the supply, 90
+°C and `ll` (98.3 µA per µm at 2 + 2), 0.98 of the guideline and 0.20 of the
+figure. Their cells are now 92.68 and 90.08 µm², with the strips 0.48 µm apart.
+The user set the shared sky130A area limit to 93 µm² on 2026-11-02, the 2 + 1
+cell rounded up; 20 µm units take 96.52 µm² (qualification/README.md). The
+previous 80 µm² was measured with the strips 0.21 µm apart, which broke
+licon.2c, npc.5 and poly.9. The odd chain at 14 µm would carry about 130 µA per
+µm, above the preferred 100. Four 14 µm units provide 56 µm of resistor body,
+close to three 19 µm units' 57 µm; four 19 µm units instead take 113.43 µm²,
+over the 93 µm² limit. Each chain therefore states its own length, the variant's
+in `BUILD.bazel`.
 
 ## Matching
 
@@ -302,8 +302,8 @@ The unit resistors R0 to R2 are a matched group at the moderate level
 (`voltage_divider.py`), as resistors that set a ratio are: the spec holds the
 ratio within 0.1 %. The matching test (`:voltage_divider_<pdk>_matching`)
 measures the group by its strips (see "Checks" in
-[layout.md](../../ledare/docs/layout.md#checks)), and the symmetry test compares
-its units' drops at the typical DC state, across the supply: the share of each
+[layout.md](../../docs/layout.md#checks)), and the symmetry test compares its
+units' drops at the typical DC state, across the supply: the share of each
 unit's voltage that its wiring takes, held within a tenth of two units' spread
 at one sigma, 0.17 % on gf180mcuD, with Ledare's estimated resistor mismatch,
 and 0.16 to 0.19 % on sky130A. Every target meets it, its units at most 0.039 %
@@ -342,10 +342,9 @@ the current's: a limit is the use's. On sky130A the samples vary the units by
 SKY130's models of res_high_po. GF's models draw no mismatch of ppolyf_u_1k, so
 on gf180mcuD they vary the units' bodies by Ledare's estimate of it, 3.47 % µm a
 device, SKY130's res_high_po's and res_xhigh_po's figure
-([proposals/done/estimates.md](../../ledare/docs/proposals/done/estimates.md),
-step 2), which its results name: its qualification table marks the row, and its
-sign-off table's spec line reads "Spec: OK, with Ledare's estimated resistor
-mismatch".
+([proposals/done/estimates.md](../../docs/proposals/done/estimates.md), step 2),
+which its results name: its qualification table marks the row, and its sign-off
+table's spec line reads "Spec: OK, with Ledare's estimated resistor mismatch".
 
 By Pelgrom's law alone, a unit's body spreads by the coefficient over the square
 root of its area: on gf180mcuD, 6 µm by 0.97 µm after the models' `r_dw`, 1.44
@@ -384,4 +383,4 @@ what checked it and what came of it, is in its sign-off table, which
 even chain's by `voltage_divider_units2_2_signoff_table`, and the authored
 construction's by `voltage_divider_authored_signoff_table` and
 `voltage_divider_units2_2_authored_signoff_table`
-([Rendering the tables](../../ledare/docs/writing_a_block.md#rendering-the-tables)).
+([Rendering the tables](../../docs/writing_a_block.md#rendering-the-tables)).

@@ -1,7 +1,7 @@
 """The Miller OTA's layout: frames of rows side by side, placed natively
 (`place_miller_ota`), routed from one picture of them all, a picture per
 PDK (ROUTING_GF180MCUD, ROUTING_SKY130A), as
-ledare/docs/proposals/done/composition.md's section 3 draws them.
+docs/proposals/done/composition.md's section 3 draws them.
 
 On gf180mcuD, three frames aligned at their bottom rails
 (`align=("ground", "ground2", "rz")`): the core, the first stage in mirror
@@ -61,7 +61,7 @@ which the taps above and below the rows, 80 contacts, fell short of, at
 The tap rows keep every point of every row's diffusion within the PDK's
 latch-up distance of a tap. sky130A holds its blocks to 6 um, SkyWater's
 distance where the chip doesn't mark them low tap density
-(ledare/docs/proposals/done/signoff.md, decision 4), which the tail's row,
+(docs/proposals/done/signoff.md, decision 4), which the tail's row,
 the middle of sky130A's three PMOS rows between the top tap row and the
 well tap below the pair, meets only with `well_tail` below it, which
 stands between the tail's gates' access, on ibias, and the pair's, on the

@@ -21,7 +21,7 @@ extend google.protobuf.FieldOptions {
   // that the block's generator takes are read, and an exposed field may be
   // set whole, as a message's every field. The fields that blocks expose
   // are their public API, so that a variant elsewhere depends only on what
-  // the block offers (see "Variants" in ledare/docs/writing_a_block.md).
+  // the block offers (see "Variants" in docs/writing_a_block.md).
   bool variant = 50000;
 
   // The least and the most that a number field of a block's parameters or
@@ -46,7 +46,7 @@ message NoParameters {}
 // fixtures. A block with a spec declares a message of its own, possibly
 // empty, for what a use requires of it, the conditions (a load) and the
 // limits (a delay, an area), beside its parameters message (see "Spec" in
-// ledare/docs/writing_a_block.md).
+// docs/writing_a_block.md).
 message NoRequirements {}
 
 // Where a use's chip runs for its lifetime, at which the electromigration
@@ -133,7 +133,7 @@ message NoMatchedEnclosures {
 // of authored routing puts each stated port's exported wire's end at its
 // edge there, in the block's own solve, and Layout.finish checks that the
 // drawn pins are where they are stated (see "Stated pin positions" in
-// ledare/docs/layout.md). A block's parameter files state the places
+// docs/layout.md). A block's parameter files state the places
 // that the parent it is drawn for needs. A variant for another parent
 // states others, in its ledare_variant's `parameters`, where `"pins": []`
 // leaves them to the lowering.

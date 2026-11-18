@@ -297,7 +297,7 @@ def relabelled_symmetry(symmetry: Symmetry, names: Mapping[str, str]) -> Symmetr
 
 def relabelled_name(name: str, names: Mapping[str, str]) -> str:
     """The name of a picture's element, as the expansion names it
-    (ledare/docs/pictures.md, "How elements are named"), once ``names``
+    (docs/pictures.md, "How elements are named"), once ``names``
     relabels the picture's columns and lines: a via's, a bend's or a
     landing's cell, its column and its line, each a name and how far from
     it (`via.E.sink1+3`, `landing.A.tail+1`); any other keeps its name, as

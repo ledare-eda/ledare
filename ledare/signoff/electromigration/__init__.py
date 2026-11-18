@@ -1,7 +1,7 @@
 """The electromigration check: the current in each of a layout's wires and
 cuts, at the DC states and over the periods of the activities that the
 block's spec declares, against the PDK's limits at the junction temperature
-that its use states (ledare/docs/proposals/done/electromigration.md).
+that its use states (docs/proposals/done/electromigration.md).
 
 Each module documents its calculation; report.py documents the test's
 verdict.

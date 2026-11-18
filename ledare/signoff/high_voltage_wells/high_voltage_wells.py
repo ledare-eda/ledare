@@ -1,4 +1,4 @@
-"""The high-voltage wells' check (ledare/docs/proposals/done/signoff.md,
+"""The high-voltage wells' check (docs/proposals/done/signoff.md,
 "Safe operating voltages", on SKY130's high-voltage wells): every well on a
 net above a voltage is covered by a marker, as the PDK's answer to the
 hazard states the rule (`Signoff.high_voltage_wells`, `HighVoltageWellRule`

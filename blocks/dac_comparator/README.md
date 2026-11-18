@@ -43,7 +43,7 @@ golden test, `:dac_comparator_layout_golden`, and `:dac_comparator_purity`.
 
 Each block's pins are where its own layout puts them, before this one places it
 (see "Cells that abut their neighbours" in
-[layout.md](../../ledare/docs/layout.md#cells-that-abut-their-neighbours)):
+[layout.md](../../docs/layout.md#cells-that-abut-their-neighbours)):
 
 - The comparator, `//blocks/strongarm`, is drawn to abut its neighbours on every
   side, its supplies' rails reaching its left and right edges, and its inputs'
@@ -103,8 +103,7 @@ cell within sky130A's 6 µm of a tap (its README, "The tap row between the latch
 and the pair"): the worst, its latch, 2.303 µm from its taps on sky130A, where
 it was 7.851 µm. Its sign-off test holds the composed cell to the 6 µm that
 sky130A's descriptor gives
-([proposals/done/signoff.md](../../ledare/docs/proposals/done/signoff.md),
-decision 4).
+([proposals/done/signoff.md](../../docs/proposals/done/signoff.md), decision 4).
 
 |  | sky130A | gf180mcuD |
 | -- | -- | -- |
@@ -123,4 +122,4 @@ DRC and the abutment test that the inputs still meet the top plates.
 What a foundry's sign-off asks of the block, a line per check on each PDK, with
 what checked it and what came of it, is in its sign-off table, which
 `bazel run //blocks/dac_comparator:dac_comparator_signoff_table` prints
-([Rendering the tables](../../ledare/docs/writing_a_block.md#rendering-the-tables)).
+([Rendering the tables](../../docs/writing_a_block.md#rendering-the-tables)).

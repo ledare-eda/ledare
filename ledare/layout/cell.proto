@@ -13,7 +13,7 @@
 // first metal on every PDK.
 //
 // Repeated fields are in the order the generator made them; the order has no
-// meaning. See ledare/docs/layout.md.
+// meaning. See docs/layout.md.
 
 syntax = "proto3";
 

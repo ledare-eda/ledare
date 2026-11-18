@@ -182,7 +182,7 @@ _INTRO = (
     "that only a limit of its spec can hold where the spec states none; and "
     "Unsupported "
     "where Ledare can't check it yet in what the block has, as "
-    "ledare/docs/layout_coverage.md lists. The checks that the PDK can't "
+    "docs/layout_coverage.md lists. The checks that the PDK can't "
     "support in what the block has aren't listed, nor what is the chip's: "
     "pads, ESD, I/O latch-up, the seal ring, fill and density, and die "
     "corners, which no block's check settles. A check of part of what its "

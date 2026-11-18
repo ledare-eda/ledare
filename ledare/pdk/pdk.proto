@@ -130,7 +130,7 @@ message CapacitorClass {
 // one implant in the substrate or in an n-well of the other's, its
 // junction's area the rectangle's, from its anode a to its cathode c. A
 // block adds one on a gate's net to repair the gate's antenna ratio, which
-// the decks credit by the diode's area (ledare/docs/layout.md,
+// the decks credit by the diode's area (docs/layout.md,
 // "Diodes"). It simulates by the models that the PDK's corners' sections
 // load, or, where the PDK gives its diodes corners of their own that pair
 // with none of the MOSFETs' or the passives', at their typical corner at
@@ -1270,7 +1270,7 @@ message Electromigration {
 
 // The limits on the current in a layout's wires and cuts, as the PDK's
 // sources tabulate them, and the resistances of its conductors and cuts
-// (see ledare/docs/proposals/done/electromigration.md). Every
+// (see docs/proposals/done/electromigration.md). Every
 // descriptor gives limits, which ledare/layout/tech_test.py requires:
 // the check fails, naming the PDK, on one without `columns`.
 message ElectromigrationRules {

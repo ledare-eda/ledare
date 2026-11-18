@@ -1,5 +1,5 @@
 """The statements that pin a lowering's open choices at the values that it
-reports (`pinning`), by ledare/docs/routing.md's table, "The lowering's
+reports (`pinning`), by docs/routing.md's table, "The lowering's
 choices and their statements": what a client states to keep what a lowering
 took, a block's author or a tool that writes them (proposals/lowering.md,
 step 6), the lowering reporting each value (`Choices`) and stating none.

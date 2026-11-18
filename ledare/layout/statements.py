@@ -420,7 +420,7 @@ RELATIONS = ("left of", "right of", "below", "above")
 @dataclass(frozen=True)
 class Ordered:
     """Two objects of the routing, by name (a picture's as
-    ledare/docs/pictures.md, "How elements are named", gives them, or a
+    docs/pictures.md, "How elements are named", gives them, or a
     native row's object), and the relation between them, `first` "left of",
     "right of", "below" or "above" `second`, on `layers` (every layer where
     empty), as a block states it with `order(first, second, relation)`: the

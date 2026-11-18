@@ -1,6 +1,6 @@
 // Sweeps: a block checked against its spec for many variants of its
 // parameters at once, through layout, DRC, LVS, extraction and post-layout
-// simulation. See ledare/docs/sweeps.md.
+// simulation. See docs/sweeps.md.
 //
 // A sweep is a textproto written by hand; the sweep writes a SweepReport.
 

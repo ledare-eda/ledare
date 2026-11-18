@@ -10,9 +10,9 @@ substrate, which the top plate's parasitic capacitance is to.
 - `cdac.py`: the schematic, a capacitor of multiplier 2^k per bit. The number of
   bits sets the ports, so the generator is code. The capacitors are a matched
   group at the precise level, as a DAC's are: their ratios set its linearity
-  (see "Matching helpers and overrides" in `ledare/docs/intents.md` and "Blocks
-  declare their groups at the levels their targets ask for" in
-  `ledare/docs/decisions/blocks.md`).
+  (see "Matching helpers and overrides" in `docs/intents.md` and "Blocks declare
+  their groups at the levels their targets ask for" in
+  `docs/decisions/blocks.md`).
 - `cdac_bench.py`: each bit's weight, the fraction of a step on its bottom plate
   that reaches the floating top plate, C_k / (C_total + C_parasitic), and from
   the weights the DAC's DNL and INL (from the line through the end points) and
@@ -138,7 +138,7 @@ GF180MCU's models vary its MIM capacitors with the die alone, which moves the
 gain and not the steps, so their mismatch on gf180mcuD is one that Ledare gives
 them from the PDK's matching figure, read as 3 sigma of two capacitors'
 difference: a 5 µm unit's 1.05 % (sigma)
-([decisions/netlists_and_simulation.md](../../ledare/docs/decisions/netlists_and_simulation.md)).
+([decisions/netlists_and_simulation.md](../../docs/decisions/netlists_and_simulation.md)).
 Before and after layout the samples are the same: each unit's random value
 depends on the sample and its identity (ledare/sim/mismatch.py), and a schematic
 capacitor of multiplier 2^k takes its units' values summed over the root of
@@ -156,9 +156,9 @@ capacitance at 1 MHz.
 The capacitors are a matched group at the precise level (`cdac.py`), as a DAC's
 are. The matching test (`:cdac_<pdk>_matching`) measures the group by its
 plates, as it measures a group of transistors by its fingers (see "Checks" in
-[layout.md](../../ledare/docs/layout.md#checks)), and the symmetry test by its
-bottom plates' wiring to the top plate, per unit, which adds to each bit's
-weight; `cdac_placement_test.py` checks the grid of names above. Of precise's
+[layout.md](../../docs/layout.md#checks)), and the symmetry test by its bottom
+plates' wiring to the top plate, per unit, which adds to each bit's weight;
+`cdac_placement_test.py` checks the grid of names above. Of precise's
 techniques, the layout draws units of one size, and a common centroid for every
 bit, C0 to C4, at the array's centre. The dummy LSB, CD, is a member of the
 group too, and its one unit is in a corner, so the group as declared has no
@@ -199,4 +199,4 @@ apply to plates, and pass, saying so.
 What a foundry's sign-off asks of the block, a line per check on each PDK, with
 what checked it and what came of it, is in its sign-off table, which
 `bazel run //blocks/cdac:cdac_signoff_table` prints
-([Rendering the tables](../../ledare/docs/writing_a_block.md#rendering-the-tables)).
+([Rendering the tables](../../docs/writing_a_block.md#rendering-the-tables)).

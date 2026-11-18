@@ -7,7 +7,7 @@
 //! net `vdd`). The parser finds which pin of which element is on which net. It
 //! knows nothing about devices or sizes.
 //!
-//! The syntax is described in ledare/docs/schematic_syntax.md. This is a
+//! The syntax is described in docs/schematic_syntax.md. This is a
 //! port of retone's C++ `CircuitBuilder` (dsp/circuit/ascii_schematic).
 //!
 //! # How connectivity is computed
