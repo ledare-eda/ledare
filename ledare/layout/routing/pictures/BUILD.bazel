@@ -257,19 +257,10 @@ py_test(
     ],
 )
 
-# Some picture fixtures, each drawn, then again with each whole choice
-# that its solve made stated alone, a draw a choice. A class a fixture and
-# PDK, dealt to the shards. Large: the longest shard, frames top's 43
-# orders and 7 gaps on sky130A with bottom's, took 132 s at a load average
-# under 2 (2026-11-12), its orders 81 s, as the frames are placed in each
-# draw's solve; four times it is past medium's 300 s. See
-# decisions/netlists_and_simulation.md, "A test's size is the least whose
-# timeout ...".
-py_test(
-    name = "choices_alone_test",
-    size = "large",
+py_library(
+    name = "choices_alone_cases",
+    testonly = True,
     srcs = ["choices_alone_test.py"],
-    shard_count = 6,
     deps = [
         ":derived_gaps",
         ":fixture_goldens",
@@ -278,6 +269,37 @@ py_test(
         "//ledare/layout/routing:pins",
         "//ledare/pdk:gf180mcuD",
         "//ledare/pdk:sky130A",
+        "//tools/python:sharded_unittest",
+    ],
+)
+
+# Some picture fixtures, each drawn, then again with each whole choice
+# stated alone: 394 choices over 15 fixture/PDK baselines. Strided buckets
+# split each kind, including top's 99 orders and 9 gaps on sky130A, across
+# shards; each shard draws its class baseline once. Four shards took 105.5 s
+# wall / 415.7 s CPU, six 150.0 / 461.4 and eight 116.8 / 454.6, with at most
+# four active on a shared 32-thread host (2026-11-18). Four avoids extra
+# baselines and a second wave. Retain large: four times the longest four-shard
+# probe (105.5 s) exceeds medium's 300 s; a low-load full-suite sizing run has
+# not been made. See
+# decisions/netlists_and_simulation.md, "A test's size is the least whose
+# timeout ...".
+py_test(
+    name = "choices_alone_test",
+    size = "large",
+    srcs = ["choices_alone_test.py"],
+    shard_count = 4,
+    deps = [":choices_alone_cases"],
+)
+
+py_test(
+    name = "choices_alone_sharding_test",
+    size = "small",
+    srcs = ["choices_alone_sharding_test.py"],
+    deps = [
+        ":choices_alone_cases",
+        "//ledare/layout",
+        "//ledare/layout/routing:pins",
         "//tools/python:sharded_unittest",
     ],
 )
