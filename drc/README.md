@@ -314,6 +314,13 @@ gdstk. `runner.layout_metadata(gds)` reads its database unit in um and top-cell
 names together. A scan of an unchanged GDS can pass that unit as `_klayout`'s
 `dbu_um` argument, so report parsing need not read the GDS after every deck.
 
+Synthetic tests can use the test-only `//drc:isolated_klayout` helper to share
+KLayout startup. It forks serial deck jobs from an initialized parent that runs
+no deck: every job keeps its original GDS, top, variables and independent engine,
+working directory and report. It requires Unix process forking and one resource
+context per batch. [Its regressions](isolated_klayout_test.py) hold cell-name
+selection and Ruby, source, deep and connection state to isolated executions.
+
 `decks.proto` defines the configuration messages. `upstream_bugs.proto` defines
 source findings, their confidence, status, optional reproducer and workaround,
 and the exact deck files read, with their SHA-256. No finding has been sent

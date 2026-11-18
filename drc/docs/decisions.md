@@ -128,6 +128,20 @@ deck have the same pairs. A family fixture alone does not establish that each
 rule works, and trusting a declared rule alone can miss a check that can never
 fire.
 
+**The isolated KLayout test batcher shares startup alone: each deck runs in a
+child forked before any deck has run.**
+
+[The batcher](../isolated_klayout.py) keeps each fixture's original GDS, top,
+names, deck variables and resource context, with a new DRC engine and separate
+working directory and report per job. Children run serially under the test's
+one-CPU budget; each must exit successfully, finish its protocol and produce a
+valid report. The initialized parent runs no deck, so Ruby globals and class
+definitions cannot leak either. Sharing one engine would require resetting its
+deep store, connections and selections as well as Ruby state. A geometric canvas
+would change name-based exclusions and global hulls or area, and could connect
+independent active fixtures. Sharing startup by forking preserves those boundaries
+without changing the decks or weakening the fixtures' assertions.
+
 **A check fails if its output cannot be accounted for completely.**
 
 A failed tool, an incomplete protocol or report, and a description not in the
