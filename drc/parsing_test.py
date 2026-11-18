@@ -99,13 +99,25 @@ class ParsingTest(unittest.TestCase):
         self.assertIsNone(runner._marker_bounds("[#DIODES_AREA] float: 0", nm))
 
     def test_the_database_unit_is_the_gds_files(self) -> None:
-        for precision, expected in ((1e-9, "0.001"), (5e-9, "0.005")):
+        for precision, expected in (
+            (1e-9, "0.001"),
+            (5e-9, "0.005"),
+            # Retain the value as KLayout reads the GDS's encoded unit,
+            # including its floating-point representation at a fine grid.
+            (1e-13, "0.00000010000000000000001"),
+        ):
             with self.subTest(precision=precision):
                 path = self.directory / "unit.gds"
                 library = gdstk.Library(unit=1e-6, precision=precision)
-                library.new_cell("top")
+                top = library.new_cell("top")
+                child = library.new_cell("child")
+                child.add(gdstk.rectangle((0, 0), (1, 1)))
+                top.add(gdstk.Reference(child))
                 library.write_gds(str(path))
                 self.assertEqual(runner.database_unit(path), Decimal(expected))
+                self.assertEqual(
+                    runner.layout_metadata(path), (Decimal(expected), ["top"])
+                )
 
     def test_antenna_completeness_and_units(self) -> None:
         output = """Cell: child
