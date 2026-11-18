@@ -23,6 +23,7 @@ from python.runfiles import runfiles
 
 from ledare.circuit import circuit_pb2
 from ledare.pdk import pdk as pdk_lib
+from ledare.quantity.quantity import Quantity
 from ledare.schematic import parts
 from ledare.schematic.schematic import GROUND, Netlist, ground
 from ledare.sim import kernel, session_pb2
@@ -81,8 +82,8 @@ class _Source(Bench):
         )
 
     @measurement(prepare=_request)
-    def value(self, data: MeasurementData) -> float:
-        return data.sessions[0][0].scalar_v("value")
+    def value(self, data: MeasurementData) -> Quantity:
+        return Quantity(value=data.sessions[0][0].scalar_v("value"), unit="V")
 
     def _start(self) -> Step:
         return Step((self._request(),), measurement_pb2.NamedValue(value=0))
@@ -93,8 +94,8 @@ class _Source(Bench):
     # Done in the second stage, so that the first stage's plan has an
     # invocation that isn't complete, and the second's none.
     @measurement(prepare=_start, advance=_advance, max_stages=_STAGES)
-    def adaptive(self, data: MeasurementData) -> float:
-        return data.state_as(measurement_pb2.NamedValue).value
+    def adaptive(self, data: MeasurementData) -> Quantity:
+        return Quantity(value=data.state_as(measurement_pb2.NamedValue).value, unit="V")
 
 
 def _simulated(sessions: Path, results: Path) -> None:

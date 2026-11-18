@@ -291,6 +291,4 @@ class MillerOtaSpec(
     @spec()
     def test_area(self, condition: Condition) -> None:
         """The layout's area."""
-        expect(Quantity(value=self.layout_size().area, unit="m^2"), "area").at_most(
-            self.requirements.max_area
-        )
+        expect(self.layout_size().area, "area").at_most(self.requirements.max_area)

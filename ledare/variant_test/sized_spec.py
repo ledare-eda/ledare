@@ -25,7 +25,7 @@ class SizedSpec(
             if self.requirements.HasField("min_area")
             else 0.0
         )
-        expect(Quantity(value=self.layout_size().area, unit="m^2"), "area").between(
+        expect(self.layout_size().area, "area").between(
             Quantity(value=least, unit=most.unit), most
         )
 

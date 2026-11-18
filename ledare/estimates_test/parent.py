@@ -12,7 +12,7 @@ from ledare.estimates_test.parent_pb2 import ParentParameters
 from ledare.estimates_test.resistor import SAMPLES, ResistorBench, resistor
 from ledare.parameters_pb2 import NoRequirements
 from ledare.pdk.pdk import Pdk
-from ledare.quantity.quantity import Quantity
+from ledare.quantity.quantity import Quantity, value_in
 from ledare.schematic.schematic import Netlist, generator, ground, inout
 from ledare.spec.conditions import Condition
 from ledare.spec.spec import MonteCarlo, Samples, Spec, expect, sigma, spec
@@ -32,10 +32,10 @@ class ParentSpec(
         return ResistorBench(self.dut, condition)
 
     @spec(resistances=MonteCarlo((_bench, ResistorBench.resistance.call()), SAMPLES))
-    def test_spread(self, condition: Condition, resistances: Samples[float]) -> None:
+    def test_spread(self, condition: Condition, resistances: Samples[Quantity]) -> None:
         """The resistance's 3-sigma spread, relative to its mean, from
         mismatch alone, as the resistor's own spec measures it."""
-        ohms = [Quantity(value=r, unit="ohm") for r in resistances]
-        average = Quantity(value=statistics.fmean(resistances), unit="ohm")
-        spread = (3 * sigma(ohms) / average).stated("1")
+        ohms = [value_in(r, "ohm") for r in resistances]
+        average = Quantity(value=statistics.fmean(ohms), unit="ohm")
+        spread = (3 * sigma(resistances) / average).stated("1")
         expect(spread, "spread_3sigma").at_most(Quantity(value=0.1, unit="1"))

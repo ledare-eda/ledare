@@ -421,14 +421,13 @@ class InverterSpec(
 
     @spec(pvt, curve=(_bench, InverterBench.transfer_curve.call()))
     def test_static_levels(self, condition: Condition, curve: TransferCurve) -> None:
-        expect(Quantity(value=curve.high, unit="V"), "output_high").at_least(
+        expect(curve.high, "output_high").at_least(
             Quantity(value=0.95 * condition.vdd, unit="V")
         )
 
     @spec(corners(), delay=_delay_bench)
-    def test_delay(self, condition: Condition, delay: float) -> None:
-        delay_s = Quantity(value=delay, unit="s")
-        expect(delay_s, "delay").at_most(self.requirements.max_delay)
+    def test_delay(self, condition: Condition, delay: Quantity) -> None:
+        expect(delay, "delay").at_most(self.requirements.max_delay)
 ```
 
 - Conditions combine with `*`: `corners()` (the MOSFETs'), `passive_corners()`
@@ -455,13 +454,13 @@ class InverterSpec(
 - `expect(value, label)` followed by `at_least`, `at_most`, `between`, `within`
   or `within_relative`; `expect_true(...)` for functional checks. The value is a
   quantity (`ledare.Quantity`, of `ledare.quantity.quantity`):
-  `expect(Quantity(value=gain, unit="V/V"), "dc_gain").at_least(required.min_dc_gain)`
-  holds it to a limit that is a quantity, and records it in the limit's unit, dB
-  where the requirement states dB. A measurement that returns a number is made a
-  quantity in the unit that its bench computes it in, a fraction's in `1`, and a
-  limit that the spec computes is made into one,
-  `Quantity(value=0.95 * condition.vdd, unit="V")`. A range's end beside a
-  requirement's quantity is in the requirement's unit,
+  `expect(gain, "dc_gain").at_least(required.min_dc_gain)` holds it to a limit
+  that is a quantity, and records it in the limit's unit, dB where the
+  requirement states dB. A measurement gives its figures as quantities in the
+  units that its bench computes them in, `gain` in `V/V`, a fraction in `1`; the
+  spec passes them straight to `expect`. A limit that the spec computes is made
+  into one, `Quantity(value=0.95 * condition.vdd, unit="V")`. A range's end
+  beside a requirement's quantity is in the requirement's unit,
   `Quantity(value=0, unit=required.max_undershoot.unit)`, so that a variant that
   states the requirement in another unit still holds. `within`'s tolerance is in
   its target's difference unit (`quantity.difference_unit`: dB about a level, K
@@ -541,7 +540,7 @@ class InverterSpec(
   block's spec can hold ..."). Keep the label that names the measurement:
 
   ```python
-  expect(3 * sigma(ratios) / target, "ratio_3sigma",
+  expect((3 * sigma(ratios) / target).stated("1"), "ratio_3sigma",
          holds=RESISTOR_SIZE).at_most(self.requirements.max_ratio_3sigma)
   ```
 
@@ -775,26 +774,27 @@ block's limits and where they come from.
   @spec()
   def test_area(self, condition: Condition) -> None:
       size = self.layout_size()
-      expect(Quantity(value=size.width, unit="m"), "width").at_most(
+      expect(size.width, "width").at_most(
           self.requirements.max_width
       )
-      expect(Quantity(value=size.area, unit="m^2"), "area").at_most(
+      expect(size.area, "area").at_most(
           self.requirements.max_area
       )
   ```
 
-  `layout_size()` gives the cell's size in meters, the double nearest to its
-  nanometers (`units.nm_to_m`), and the requirement states its width in µm,
-  `{ value: 37.575 unit: "um" }`, into which `expect` converts it exactly, so
-  that a cell exactly as wide as its limit meets it. Where a limit is room that
-  another block gives, both blocks' requirements take it from one place, a
-  `.bzl` file that their BUILD files load, and the giver's spec holds it too:
-  the column width of `SAR_ADC` (`blocks/cdac/requirements/sar_adc.bzl`) is the
-  StrongARM's `max_width` and the capacitor array's `min_width`, so that a
-  narrower array can't leave the comparator a column that it no longer has.
-  Datasheets and sweeps' tables give the limits in µm and µm². A block without a
-  layout generator has no layout to measure, and no area limit until it has one:
-  `layout_size()` raises, and an area test that it passes would claim nothing.
+  `layout_size()` gives quantities in meters and square meters; each length's
+  value is the double nearest to its nanometers (`units.nm_to_m`), and the
+  requirement states its width in µm, `{ value: 37.575 unit: "um" }`, into which
+  `expect` converts it exactly, so that a cell exactly as wide as its limit
+  meets it. Where a limit is room that another block gives, both blocks'
+  requirements take it from one place, a `.bzl` file that their BUILD files
+  load, and the giver's spec holds it too: the column width of `SAR_ADC`
+  (`blocks/cdac/requirements/sar_adc.bzl`) is the StrongARM's `max_width` and
+  the capacitor array's `min_width`, so that a narrower array can't leave the
+  comparator a column that it no longer has. Datasheets and sweeps' tables give
+  the limits in µm and µm². A block without a layout generator has no layout to
+  measure, and no area limit until it has one: `layout_size()` raises, and an
+  area test that it passes would claim nothing.
 
 - **Power.** A bench measures it, and the spec bounds it with a fixed limit: the
   supply current where the block idles (`OtaBench` reads the current of the
@@ -811,8 +811,7 @@ block's limits and where they come from.
   does, 33 µA in its requirement files:
 
   ```python
-  current = Quantity(value=supply_current, unit="A")
-  expect(current, "supply_current_budget").at_most(
+  expect(supply_current, "supply_current_budget").at_most(
       self.requirements.max_supply_current
   )
   ```
@@ -840,7 +839,8 @@ wiring included, is yours to assert (decisions/verification.md, "A guideline of
 the PDK's that only a limit of the block's spec can hold ..."):
 
 ```python
-drop = Quantity(value=supply - load, unit="V")
+# `drop`, the bench's measurement, a quantity in V; `budget`, the limit that
+# the spec computes from its requirement and the supply.
 expect(drop, "drop_budget", holds=SUPPLY_WIRING).at_most(budget)
 ```
 

@@ -22,6 +22,7 @@ from ledare.circuit import circuit_pb2
 from ledare.parameters_pb2 import MosfetSize, NoRequirements
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk.pdk import Pdk
+from ledare.quantity.quantity import Quantity
 from ledare.requirements_test_pb2 import Use
 from ledare.schematic.schematic import (
     GROUND,
@@ -301,7 +302,7 @@ class _ParentBench(Bench):
         )
 
     @measurement(prepare=_prepare)
-    def value(self, data: MeasurementData) -> float:
+    def value(self, data: MeasurementData) -> Quantity:
         raise AssertionError("the children test simulates nothing")
 
 
@@ -314,7 +315,7 @@ class _ParentSpec(
         return _ParentBench(self.dut, condition)
 
     @spec(value=(_bench, _ParentBench.value.call()))
-    def test_value(self, condition: Condition, value: float) -> None:
+    def test_value(self, condition: Condition, value: Quantity) -> None:
         raise AssertionError("the children test runs no test")
 
 

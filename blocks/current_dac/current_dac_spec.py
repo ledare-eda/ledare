@@ -200,7 +200,7 @@ class CurrentDacSpec(
     @spec()
     def test_area(self, condition: Condition) -> None:
         """A fixed area ceiling makes a sweep pay for larger matching units."""
-        area = Quantity(value=self.layout_size().area, unit="m^2")
+        area = self.layout_size().area
         expect(area, "area").at_most(self.requirements.max_area)
 
     def _middle_transfer_bench(self, condition: Condition) -> BenchUse[CurrentDacBench]:

@@ -359,6 +359,7 @@ py_test(
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/pdk",
         "//ledare/pdk:sky130A_descriptor",
+        "//ledare/quantity",
         "//ledare/schematic",
         "//ledare/sim:simulator",
         "//ledare/spec",

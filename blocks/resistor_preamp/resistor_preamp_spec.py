@@ -222,9 +222,5 @@ class ResistorPreampSpec(
     @spec()
     def test_area(self, condition: Condition) -> None:
         size = self.layout_size()
-        expect(Quantity(value=size.width, unit="m"), "width").at_most(
-            self.requirements.max_width
-        )
-        expect(Quantity(value=size.area, unit="m^2"), "area").at_most(
-            self.requirements.max_area
-        )
+        expect(size.width, "width").at_most(self.requirements.max_width)
+        expect(size.area, "area").at_most(self.requirements.max_area)

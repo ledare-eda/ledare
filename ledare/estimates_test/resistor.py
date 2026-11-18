@@ -13,7 +13,7 @@ from ledare import units
 from ledare.circuit import circuit_pb2
 from ledare.parameters_pb2 import NoParameters, NoRequirements
 from ledare.pdk.pdk import Pdk
-from ledare.quantity.quantity import Quantity
+from ledare.quantity.quantity import Quantity, value_in
 from ledare.schematic import parts
 from ledare.schematic.schematic import (
     GROUND,
@@ -59,9 +59,9 @@ class ResistorBench(Bench):
         )
 
     @measurement(prepare=_prepare_resistance)
-    def resistance(self, data: MeasurementData) -> float:
+    def resistance(self, data: MeasurementData) -> Quantity:
         """At 1 V, in ohms."""
-        return 1.0 / abs(data.sessions[0][0].scalar_i("VA"))
+        return Quantity(value=1.0 / abs(data.sessions[0][0].scalar_i("VA")), unit="ohm")
 
 
 class ResistorSpec(
@@ -73,10 +73,10 @@ class ResistorSpec(
         return ResistorBench(self.dut, condition)
 
     @spec(resistances=MonteCarlo((_bench, ResistorBench.resistance.call()), SAMPLES))
-    def test_spread(self, condition: Condition, resistances: Samples[float]) -> None:
+    def test_spread(self, condition: Condition, resistances: Samples[Quantity]) -> None:
         """The resistance's 3-sigma spread, relative to its mean, from
         mismatch alone."""
-        ohms = [Quantity(value=r, unit="ohm") for r in resistances]
-        average = Quantity(value=statistics.fmean(resistances), unit="ohm")
-        spread = (3 * sigma(ohms) / average).stated("1")
+        ohms = [value_in(r, "ohm") for r in resistances]
+        average = Quantity(value=statistics.fmean(ohms), unit="ohm")
+        spread = (3 * sigma(resistances) / average).stated("1")
         expect(spread, "spread_3sigma").at_most(Quantity(value=0.1, unit="1"))

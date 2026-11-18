@@ -2041,7 +2041,7 @@ class _Bench(Bench):
         raise AssertionError("prepared a measurement that only a declaration names")
 
     @measurement(prepare=_request)
-    def value(self, data: MeasurementData) -> float:
+    def value(self, data: MeasurementData) -> Quantity:
         raise AssertionError("read a measurement that only a declaration names")
 
 
@@ -2058,7 +2058,7 @@ class DeclarationTest(unittest.TestCase):
         # `conditions` is positional only, so a measurement may be so named.
         @spec(pvt, conditions=declaration, samples=MonteCarlo(declaration, 2))
         def test_named(
-            self: object, condition: Condition, samples: object, conditions: float
+            self: object, condition: Condition, samples: object, conditions: Quantity
         ) -> None:
             raise AssertionError("ran a test of a declaration alone")
 
@@ -2081,7 +2081,7 @@ class DeclarationTest(unittest.TestCase):
         ):
 
             @spec()
-            def test_extra(self: object, condition: Condition, value: float) -> None:
+            def test_extra(self: object, condition: Condition, value: Quantity) -> None:
                 raise AssertionError("ran a test of a declaration alone")
 
         # The runner passes the results by keyword.
@@ -2091,7 +2091,7 @@ class DeclarationTest(unittest.TestCase):
 
             @spec(value=(factory, _Bench.value.call()))
             def test_positional(
-                self: object, condition: Condition, value: float, /
+                self: object, condition: Condition, value: Quantity, /
             ) -> None:
                 raise AssertionError("ran a test of a declaration alone")
 
@@ -2521,8 +2521,8 @@ class _AreaSpec(
     @spec()
     def test_area(self, condition: Condition) -> None:
         size = self.layout_size()
-        expect(_q(size.width, "m"), "width").at_most(_q(1e-3, "m"))
-        expect(_q(size.area, "m^2"), "area").at_most(_q(1e-6, "m^2"))
+        expect(size.width, "width").at_most(_q(1e-3, "m"))
+        expect(size.area, "area").at_most(_q(1e-6, "m^2"))
 
 
 def _inverter_area() -> float:
@@ -2560,7 +2560,7 @@ class _AreaAtConditionsSpec(
 
     @spec(corners("ss", "tt", "ff") * temperatures(-40, 27, 125))
     def test_area(self, condition: Condition) -> None:
-        expect(_q(self.layout_size().area, "m^2"), "area").at_most(_q(1e-6, "m^2"))
+        expect(self.layout_size().area, "area").at_most(_q(1e-6, "m^2"))
 
     @spec(corners("ss", "tt", "ff"))
     def test_ports(self, condition: Condition) -> None:
@@ -2616,8 +2616,10 @@ class LayoutSizeTest(unittest.TestCase):
         )
         assert size is not None
         box = inverter_layout(NoParameters(), pdk).bbox
-        self.assertEqual(size(), LayoutSize(box.width / 1e9, box.height / 1e9))
-        self.assertAlmostEqual(size().area / _inverter_area(), 1)
+        self.assertEqual(
+            size(), LayoutSize(_q(box.width / 1e9, "m"), _q(box.height / 1e9, "m"))
+        )
+        self.assertAlmostEqual(value_in(size().area, "m^2") / _inverter_area(), 1)
 
     def test_size_of_the_cells_read(self) -> None:
         pdk = _sky130()
@@ -2625,7 +2627,9 @@ class LayoutSizeTest(unittest.TestCase):
         size = runner.layout_size(runner.read_cell(drawn.library(pdk.name)))
         assert size is not None
         box = drawn.bbox
-        self.assertEqual(size(), LayoutSize(box.width / 1e9, box.height / 1e9))
+        self.assertEqual(
+            size(), LayoutSize(_q(box.width / 1e9, "m"), _q(box.height / 1e9, "m"))
+        )
 
     def test_without_a_layout_generator(self) -> None:
         self.assertIsNone(runner.layout_size(None))
@@ -2768,9 +2772,7 @@ class _RequirementsSpec(
 
     @spec()
     def test_area(self, condition: Condition) -> None:
-        expect(_q(self.layout_size().area, "m^2"), "area").at_most(
-            self.requirements.max_area
-        )
+        expect(self.layout_size().area, "area").at_most(self.requirements.max_area)
 
 
 class RequirementsTest(unittest.TestCase):
