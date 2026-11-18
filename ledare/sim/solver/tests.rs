@@ -5,6 +5,7 @@
 use super::*;
 
 use std::os::unix::fs::PermissionsExt;
+use std::time::SystemTime;
 
 use session_proto::ledare::sim::Output;
 
@@ -101,9 +102,18 @@ fn basenames_are_what_python_takes_for_them() {
     }
 }
 
+/// A test's directory `name`: in the run's own temporary directory, which
+/// Bazel gives each run of a test and removes after it, though a test
+/// panics before its own cleanup; concurrent runs, of this server's or
+/// another's, share `std::env::temp_dir()`.
+fn scratch(name: &str) -> PathBuf {
+    PathBuf::from(std::env::var_os("TEST_TMPDIR").expect("Bazel gives a test TEST_TMPDIR"))
+        .join(name)
+}
+
 #[test]
 fn paths_resolve_as_python_resolves_them() {
-    let directory = std::env::temp_dir().join("kernel-resolve");
+    let directory = scratch("kernel-resolve");
     let _ = fs::remove_dir_all(&directory);
     fs::create_dir_all(directory.join("real")).unwrap();
     std::os::unix::fs::symlink(directory.join("real"), directory.join("link")).unwrap();
@@ -155,7 +165,7 @@ fn a_solver_action_gives_ngspice_no_deadline() {
 
 /// A directory with an executable stand-in for ngspice, `script`.
 fn stand_in(name: &str, script: &str) -> (PathBuf, PathBuf) {
-    let directory = std::env::temp_dir().join(name);
+    let directory = scratch(name);
     let _ = fs::remove_dir_all(&directory);
     fs::create_dir_all(&directory).unwrap();
     let ngspice = directory.join("ngspice");
@@ -386,34 +396,104 @@ fn a_text_output_is_returned_as_it_is_where_it_is_utf8() {
     fs::remove_dir_all(&directory).unwrap();
 }
 
-#[test]
-fn a_simulation_past_its_deadline_is_killed_and_fails() {
-    // The stand-in execs its sleep, as //tools/ngspice's launcher execs
-    // ngspice, so the process that the kernel kills is the one that sleeps.
-    let (directory, ngspice) = stand_in(
-        "kernel-deadline",
-        "#!/bin/sh\necho \"$$\" > \"$WHERE/pid\"\necho started\nexec sleep 60\n",
-    );
-    let solver = Solver {
-        ngspice,
-        environment: vec![
-            ("PATH".into(), std::env::var_os("PATH").unwrap_or_default()),
-            ("WHERE".into(), directory.clone().into()),
-        ],
-        deadline: Some(1),
+/// The deadlines, in seconds, that a test of the deadline gives in turn,
+/// until its stand-in has written its marker in the first half of one: a
+/// loaded machine may not run the stand-in that far by a second. The last
+/// leaves the test well within its timeout (BUILD.bazel).
+const DEADLINES: [u64; 5] = [1, 2, 4, 8, 16];
+
+/// Whether the stand-in wrote `marker`, a line, in the first half of its
+/// `deadline` seconds, which began after `started`. What it wrote before
+/// then the kernel has read by its deadline: it had the other half to read
+/// it.
+fn in_time(marker: &Path, started: SystemTime, deadline: u64) -> bool {
+    let (Ok(text), Ok(written)) = (
+        fs::read_to_string(marker),
+        fs::metadata(marker).and_then(|metadata| metadata.modified()),
+    ) else {
+        return false;
     };
-    let started = Instant::now();
-    let error = execute(&request("* deck\n"), &directory, &solver).unwrap_err();
-    assert_eq!(
-        error,
-        Error::Timeout("ngspice exceeded its 1 second timeout:\nstarted".to_string())
-    );
-    assert!(started.elapsed() < Duration::from_secs(30));
-    let pid: libc::pid_t = fs::read_to_string(directory.join("pid"))
-        .unwrap()
-        .trim()
-        .parse()
-        .unwrap();
+    // A file system's clock may be coarser than `started`'s: a time before
+    // it is in time.
+    let after = written.duration_since(started).unwrap_or_default();
+    text.ends_with('\n') && after < Duration::from_secs(deadline) / 2
+}
+
+/// A release file, which `HOLDER` watches, and which is removed as this
+/// is dropped, after the attempt that it is for or as a test panics.
+struct Release(PathBuf);
+
+impl Release {
+    fn new(path: PathBuf) -> Release {
+        fs::write(&path, "").unwrap();
+        Release(path)
+    }
+}
+
+impl Drop for Release {
+    fn drop(&mut self) {
+        let _ = fs::remove_file(&self.0);
+    }
+}
+
+/// Starts a process that holds ngspice's pipes, as a deck's `shell` command
+/// may: a sleep of 60 s, which a subshell that doesn't hold them kills as
+/// soon as $RELEASE is gone. Without a release, a kernel that waited for
+/// the pipes would wait for the 60 s.
+const HOLDER: &str = "(sleep 60 & exec >/dev/null 2>&1; i=0\n\
+    while [ -e \"$RELEASE\" ] && [ \"$i\" -lt 600 ]; do sleep 0.1; i=$((i + 1)); done\n\
+    kill $!) &\n";
+
+/// Runs the stand-in `ngspice`, in `directory`, with each of `DEADLINES` in
+/// turn, until it wrote `marker` in time, and returns that deadline and that
+/// run's error; fails where it never did. Each run is past its deadline,
+/// has a release file of its own ($RELEASE, `HOLDER`), removed as the run
+/// returns, and is followed by `check`, whether or not it counts.
+fn past_deadline(
+    directory: &Path,
+    ngspice: &Path,
+    marker: &Path,
+    check: impl Fn(),
+) -> (u64, Error) {
+    for deadline in DEADLINES {
+        let _ = fs::remove_file(marker);
+        let release = Release::new(directory.join(format!("release-{deadline}")));
+        let solver = Solver {
+            ngspice: ngspice.to_path_buf(),
+            environment: vec![
+                ("PATH".into(), std::env::var_os("PATH").unwrap_or_default()),
+                ("WHERE".into(), directory.into()),
+                ("RELEASE".into(), release.0.clone().into()),
+            ],
+            deadline: Some(deadline),
+        };
+        let (started, began) = (SystemTime::now(), Instant::now());
+        let error = execute(&request("* deck\n"), directory, &solver).unwrap_err();
+        let elapsed = began.elapsed();
+        drop(release);
+        let reached = in_time(marker, started, deadline);
+        check();
+        assert!(matches!(error, Error::Timeout(_)), "{error:?}");
+        // Not the 60 s for which the stand-in, or a process that it
+        // started, sleeps.
+        assert!(elapsed < Duration::from_secs(30), "{elapsed:?}");
+        if reached {
+            return (deadline, error);
+        }
+    }
+    panic!("the stand-in wrote {marker:?} in time by none of {DEADLINES:?} s");
+}
+
+/// That the process whose pid is in `written`, where it wrote all of it, is
+/// gone: killed, and waited for by the kernel.
+fn reaped(written: &Path) {
+    let Some(pid) = fs::read_to_string(written)
+        .ok()
+        .filter(|pid| pid.ends_with('\n'))
+    else {
+        return;
+    };
+    let pid: libc::pid_t = pid.trim().parse().unwrap();
     assert!(pid > 0);
     // A live child gives 0 to WNOHANG; an unreaped zombie gives its pid.
     // Only ECHILD proves that the kernel has already waited for this child.
@@ -433,6 +513,29 @@ fn a_simulation_past_its_deadline_is_killed_and_fails() {
     // SAFETY: pid is positive, and signal 0 only probes its existence.
     assert_eq!(unsafe { libc::kill(pid, 0) }, -1);
     assert_eq!(io::Error::last_os_error().raw_os_error(), Some(libc::ESRCH));
+}
+
+#[test]
+fn a_simulation_past_its_deadline_is_killed_and_fails() {
+    // The stand-in execs its sleep, as //tools/ngspice's launcher execs
+    // ngspice, so the process that the kernel kills is the one that sleeps.
+    // It writes its pid after its output, and the test retries with a longer
+    // deadline until it had written it in time (`past_deadline`), as on a
+    // loaded machine it may not have written anything by a deadline of a
+    // second; every run whose pid it wrote, counted or not, killed and
+    // reaped it.
+    let (directory, ngspice) = stand_in(
+        "kernel-deadline",
+        "#!/bin/sh\necho started\necho \"$$\" > \"$WHERE/pid\"\nexec sleep 60\n",
+    );
+    let pid = directory.join("pid");
+    let (deadline, error) = past_deadline(&directory, &ngspice, &pid, || reaped(&pid));
+    assert_eq!(
+        error,
+        Error::Timeout(format!(
+            "ngspice exceeded its {deadline} second timeout:\nstarted"
+        ))
+    );
     fs::remove_dir_all(&directory).unwrap();
 }
 
@@ -470,53 +573,44 @@ fn the_kernels_own_io_failures_are_not_the_sessions() {
     let error = execute(&request("* deck\n"), &directory, &solver(silent)).unwrap_err();
     assert_eq!(error, Error::Failed("missing point.raw:\n".to_string()));
     for name in ["kernel-io", "kernel-io-output", "kernel-io-missing"] {
-        fs::remove_dir_all(std::env::temp_dir().join(name)).unwrap();
+        fs::remove_dir_all(scratch(name)).unwrap();
     }
 }
 
-/// Runs `script` as ngspice with a deadline of 1 s, and returns its error,
-/// after killing the process that it started, which holds ngspice's pipes,
-/// and whose pid it wrote.
-fn held_open(name: &str, script: &str) -> Error {
+/// Runs `script` as ngspice past its deadline (`past_deadline`), and returns
+/// that deadline and its error. The script starts `HOLDER`, then writes its
+/// pid, the marker; each run's release ends the holder as the run returns,
+/// whether or not the pid was written by its deadline.
+fn held_open(name: &str, script: &str) -> (u64, Error) {
     let (directory, ngspice) = stand_in(name, script);
-    let solver = Solver {
-        ngspice,
-        environment: vec![
-            ("PATH".into(), std::env::var_os("PATH").unwrap_or_default()),
-            ("WHERE".into(), directory.clone().into()),
-        ],
-        deadline: Some(1),
-    };
-    let started = Instant::now();
-    let error = execute(&request("* deck\n"), &directory, &solver).unwrap_err();
-    let elapsed = started.elapsed();
-    let held = fs::read_to_string(directory.join("held")).unwrap();
-    let _ = Command::new("kill").arg(held.trim()).status();
+    let found = past_deadline(&directory, &ngspice, &directory.join("held"), || {});
     fs::remove_dir_all(&directory).unwrap();
-    // Not the 60 s for which the process that holds the pipes sleeps.
-    assert!(elapsed < Duration::from_secs(30), "{elapsed:?}");
-    error
+    found
 }
 
 #[test]
 fn a_process_that_holds_ngspices_pipes_keeps_the_kernel_to_its_deadline() {
     // Killed at its deadline, while what it started holds its pipes.
-    let error = held_open(
+    let (deadline, error) = held_open(
         "kernel-held-killed",
-        "#!/bin/sh\necho started\nsleep 60 &\necho \"$!\" > \"$WHERE/held\"\nexec sleep 60\n",
+        &format!("#!/bin/sh\necho started\n{HOLDER}echo \"$!\" > \"$WHERE/held\"\nexec sleep 60\n"),
     );
     assert_eq!(
         error,
-        Error::Timeout("ngspice exceeded its 1 second timeout:\nstarted".to_string())
+        Error::Timeout(format!(
+            "ngspice exceeded its {deadline} second timeout:\nstarted"
+        ))
     );
     // Exited with its plot written, but what it started holds its pipes past
     // the deadline, as Python's `subprocess.run` failed it.
-    let error = held_open(
+    let (deadline, error) = held_open(
         "kernel-held-exited",
-        "#!/bin/sh\necho done\nsleep 60 &\necho \"$!\" > \"$WHERE/held\"\nexit 0\n",
+        &format!("#!/bin/sh\necho done\n{HOLDER}echo \"$!\" > \"$WHERE/held\"\nexit 0\n"),
     );
     assert_eq!(
         error,
-        Error::Timeout("ngspice exceeded its 1 second timeout:\ndone".to_string())
+        Error::Timeout(format!(
+            "ngspice exceeded its {deadline} second timeout:\ndone"
+        ))
     );
 }

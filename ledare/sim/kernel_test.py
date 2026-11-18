@@ -7,6 +7,7 @@ from __future__ import annotations
 import os
 import struct
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -17,6 +18,24 @@ _HEADER = (
     b"Title: fixed\nPlotname: Operating Point\nFlags: real\nNo. Variables: 1\n"
     b"No. Points: 1\nVariables:\n\t0\tv(out)\tvoltage\nBinary:\n"
 )
+
+# The deadlines, in seconds, that the test of the deadline gives in turn,
+# until its stand-in has written its marker in the first half of one: a
+# loaded machine may not run the stand-in that far by a second. The last
+# leaves the test well within its timeout (BUILD.bazel).
+_DEADLINES = (1, 2, 4, 8, 16)
+
+
+def _in_time(marker: Path, started: int, deadline: int) -> bool:
+    """Whether the stand-in wrote `marker`, a line, in the first half of its
+    `deadline`, which began after `started` (`time.time_ns`). What it wrote
+    before then the kernel has read by its deadline: it had the other half
+    to read it."""
+    try:
+        text, written = marker.read_text(), marker.stat().st_mtime_ns
+    except FileNotFoundError:
+        return False
+    return text.endswith("\n") and written - started < deadline * 500_000_000
 
 
 def _raw() -> bytes:
@@ -120,19 +139,37 @@ class KernelTest(unittest.TestCase):
         kernel bounds ngspice's time: past it, ngspice is killed, and
         `execute` raises SimulationTimeout with what ngspice wrote. (The
         stand-in execs its sleep, as //tools/ngspice's launcher execs
-        ngspice.)"""
+        ngspice.) The stand-in writes its pid after its output, and the test
+        retries with a longer deadline (`_DEADLINES`) until it had written
+        it in time, as on a loaded machine the stand-in may not have written
+        anything by a deadline of a second."""
         ngspice = self.stand_in(
-            '#!/bin/sh\necho "$$" > "$PID_FILE"\necho started\nexec sleep 60\n'
+            '#!/bin/sh\necho started\necho "$$" > "$PID_FILE"\nexec sleep 60\n'
         )
         pid = self.directory / "pid"
         environment = {"PATH": os.environ["PATH"], "PID_FILE": str(pid)}
-        with self.assertRaisesRegex(
-            kernel.SimulationTimeout,
-            "^ngspice exceeded its 1 second timeout:\nstarted$",
-        ):
-            kernel.execute(_request(), self.directory, ngspice, environment, timeout=1)
-        with self.assertRaises(ProcessLookupError):
-            os.kill(int(pid.read_text()), 0)
+        for deadline in _DEADLINES:
+            pid.unlink(missing_ok=True)
+            started = time.time_ns()
+            with self.assertRaises(kernel.SimulationTimeout) as raised:
+                kernel.execute(
+                    _request(), self.directory, ngspice, environment, timeout=deadline
+                )
+            written = pid.read_text() if pid.is_file() else ""
+            if written.endswith("\n"):
+                # Killed and reaped, in an attempt that counts or not.
+                with self.assertRaises(ProcessLookupError):
+                    os.kill(int(written), 0)
+            if _in_time(pid, started, deadline):
+                break
+        else:
+            self.fail(
+                f"the stand-in wrote no pid in time by deadlines of {_DEADLINES} s"
+            )
+        self.assertEqual(
+            str(raised.exception),
+            f"ngspice exceeded its {deadline} second timeout:\nstarted",
+        )
 
 
 if __name__ == "__main__":

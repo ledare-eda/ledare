@@ -17,10 +17,12 @@ rust_library(
     ],
 )
 
-# The deadline cases wait for their 1 s deadlines, one after another.
+# The three deadline cases wait for their 1 s deadlines, one after another,
+# and on a loaded machine each retries with deadlines of 2, 4, 8 and 16 s
+# (tests.rs, `DEADLINES`): medium, as all of them would take 93 s.
 rust_test(
     name = "solver_test",
-    size = "small",
+    size = "medium",
     # One thread, as every test uses one CPU unless it declares more
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
@@ -46,10 +48,12 @@ rust_binary(
 
 # That the kernel writes the bytes that the Python kernel that it replaced
 # wrote, and fails where it failed, with its messages; with a stand-in for
-# ngspice. The deadline cases wait for their 1 s deadlines.
+# ngspice. The three deadline cases wait for their 1 s deadlines, and on a
+# loaded machine each retries with deadlines of 2, 4, 8 and 16 s
+# (kernel_test.py, `_DEADLINES`): medium, as all of them would take 93 s.
 py_test(
     name = "kernel_test",
-    size = "small",
+    size = "medium",
     srcs = ["kernel_test.py"],
     data = [":kernel"],
     deps = [
