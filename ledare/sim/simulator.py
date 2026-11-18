@@ -1155,6 +1155,12 @@ def probe_vector(bench: Block, probe: str, pdk: pdk_pb2.Pdk | None = None) -> st
     raise SimulationError(f"probe {probe!r} is an instance, not a net")
 
 
+def cache_capacity() -> int:
+    """How many complete sessions the in-process LRU retains. A bench with
+    its analyses, probes and Monte Carlo seeds occupies one entry."""
+    return _CACHE_SIZE
+
+
 def clear_cache() -> None:
     """Forgets all cached results, e.g. for tests."""
     with _locks_lock:

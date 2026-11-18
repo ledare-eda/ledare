@@ -2066,6 +2066,28 @@ them in sample order. *Rejected:* a second group selector (it can drift from the
 comparison); combining partial deviations or omitting samples (changes the
 limits).
 
+**In-process symmetry calibrations start sessions before siblings only when
+parallel and the population fits the simulator cache; otherwise they preserve
+the prior process order, and always reduce by original sample index.**
+`operating_point._map_samples` evaluates one bench and its analyses, so each
+Monte Carlo session needs one entry. It reads the owner's capacity from
+`simulator.cache_capacity` and the context's budget from
+`parallel.worker_limit`: nested evaluations have one worker, as do configured
+serial calls. Only a parallel population of at most that many sessions stably
+sorts the process's order (`session_cache.spread`) by
+`Condition.monte_carlo_session`'s position, as PDK conformance's `_map_samples`
+does. Eight siblings submitted first leave seven workers waiting, but starting
+more sessions than the cache holds evicts their results before siblings read
+them. Serial and nested calls gain no parallelism from interleaving and retain
+the original order, so concurrent outer evaluations don't retain interleaved
+populations in the shared LRU. The fallback also retains process spreading,
+including its existing possibility of revisiting a split session after eviction
+in a large population. No seed, request, population or reduction changes.
+*Rejected:* unconditional sorting (on one worker, 520 samples simulate 520 times
+instead of 65 in the 64-entry cache); a copied cache limit (can drift); sorting
+before process spreading (can start siblings first again); reducing in
+submission order (changes floating-point reductions).
+
 **The symmetry test reads `symmetry` and `drops`, the drops a check of their
 own, which a target whose spec declares no DC state names in `unchecked`.** In
 the form of every check's listing ("A check's accepted shortfalls are entries of

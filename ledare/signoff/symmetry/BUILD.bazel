@@ -108,8 +108,9 @@ py_library(
     ],
 )
 
-# Medium: two SKY130 Monte Carlos of 100 samples of passive units, held to
-# their models' spread, make it 33 s on a loaded machine.
+# Medium: the 100-sample model-spread checks and cold-cache scheduling
+# equivalence/cache checks take 22 s in a focused run; four times exceeds small's
+# 60 s. Keep the size pending a full-build measurement at the new schedule.
 parallel_py_test(
     name = "operating_point_test",
     size = "medium",
@@ -118,6 +119,7 @@ parallel_py_test(
     deps = [
         ":mirror",
         ":operating_point",
+        "//ledare:parallel",
         "//ledare:parameters_py_pb2",
         "//ledare:units",
         "//ledare/circuit:circuit_py_pb2",
@@ -127,8 +129,11 @@ parallel_py_test(
         "//ledare/pdk:gf180mcuD_estimated_resistor_mismatch",
         "//ledare/pdk:mismatch_estimates",
         "//ledare/pdk:sky130A",
+        "//ledare/quantity",
         "//ledare/schematic",
         "//ledare/schematic:parts",
+        "//ledare/sim:kernel_lib",
+        "//ledare/sim:session_cache",
         "//ledare/sim:simulator",
         "//ledare/spec",
         "//ledare/spec:sampling_error",

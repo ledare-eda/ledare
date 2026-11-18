@@ -8,7 +8,7 @@ import threading
 import unittest
 from unittest import mock
 
-from ledare.parallel import map_conditions
+from ledare.parallel import map_conditions, worker_limit
 
 
 class ParallelTest(unittest.TestCase):
@@ -39,6 +39,7 @@ class ParallelTest(unittest.TestCase):
 
         def outer(value: int) -> list[tuple[int, int]]:
             worker = threading.get_ident()
+            self.assertEqual(worker_limit(), 1)
             self.assertEqual(context.get(), 42)
 
             def inner(index: int) -> tuple[int, int]:
@@ -52,6 +53,7 @@ class ParallelTest(unittest.TestCase):
             return map_conditions(inner, [0, 1, 2])
 
         with mock.patch.dict(os.environ, {"LEDARE_WORKERS": "2"}):
+            self.assertEqual(worker_limit(), 2)
             self.assertEqual(
                 map_conditions(outer, [0, 1]),
                 [[(0, 0), (0, 1), (0, 2)], [(1, 0), (1, 1), (1, 2)]],
@@ -62,6 +64,7 @@ class ParallelTest(unittest.TestCase):
         barrier = threading.Barrier(2, timeout=10)
 
         def measure(value: int) -> int:
+            self.assertEqual(worker_limit(), 1)
             barrier.wait()
             return value
 

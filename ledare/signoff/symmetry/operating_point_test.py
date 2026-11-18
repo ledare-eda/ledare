@@ -1,15 +1,23 @@
 from __future__ import annotations
 
 import math
+import os
+import threading
 import unittest
+from collections.abc import Callable
+from dataclasses import replace
+from pathlib import Path
+from unittest import mock
 
 import numpy as np
 
 from ledare import units
 from ledare.circuit import circuit_pb2
+from ledare.parallel import map_conditions
 from ledare.parameters_pb2 import NoParameters, NoRequirements
 from ledare.pdk import estimates, mismatch_estimates
 from ledare.pdk import pdk as pdk_lib
+from ledare.quantity.quantity import Quantity
 from ledare.schematic import parts
 from ledare.schematic.intents import moderate_match
 from ledare.schematic.schematic import (
@@ -21,11 +29,12 @@ from ledare.schematic.schematic import (
     inout,
 )
 from ledare.signoff.symmetry import mirror, operating_point
-from ledare.sim.simulator import Tran
+from ledare.sim import kernel, session_cache, simulator
+from ledare.sim.simulator import Analysis, Tran
 from ledare.spec import spec as spec_lib
-from ledare.spec.conditions import Condition
+from ledare.spec.conditions import Condition, _monte_carlo_conditions
 from ledare.spec.sampling_error import assert_sigma
-from ledare.spec.spec import Spec
+from ledare.spec.spec import Spec, sigma
 
 
 def _mirror(pdk: pdk_lib.Pdk) -> Block:
@@ -257,6 +266,299 @@ class UnitSigmaTest(unittest.TestCase):
             ).estimate
             self.assertGreater(spread, 1e-3, name)
             self.assertLess(spread, 20e-3, name)
+
+
+class SampleSchedulingTest(unittest.TestCase):
+    def test_session_first_and_original_order_reduction(self) -> None:
+        pdk = pdk_lib.load("sky130A")
+        conditions = _monte_carlo_conditions(Condition(pdk), 19)
+        visited: list[int] = []
+
+        def evaluate(condition: Condition) -> int:
+            visited.append(condition.sample)
+            return condition.sample
+
+        with (
+            mock.patch.dict(os.environ, {"LEDARE_WORKERS": "8"}),
+            mock.patch.object(
+                operating_point,
+                "map_conditions",
+                side_effect=lambda f, ks: [f(k) for k in ks],
+            ),
+        ):
+            found = operating_point._map_samples(evaluate, conditions)
+        self.assertEqual(
+            visited,
+            [1, 9, 17, 2, 10, 18, 3, 11, 19, 4, 12, 5, 13, 6, 14, 7, 15, 8, 16],
+        )
+        self.assertEqual(found, list(range(1, 20)))
+
+    def test_process_spread_survives_within_equal_session_positions(self) -> None:
+        pdk = pdk_lib.load("sky130A")
+        conditions = _monte_carlo_conditions(Condition(pdk), 19)
+        visited: list[int] = []
+
+        def evaluate(condition: Condition) -> int:
+            visited.append(condition.sample)
+            return condition.sample
+
+        # Rank 1 of 3 starts at index 6, inside a session. Only the
+        # positions are sorted; the process's order of sessions survives.
+        with (
+            mock.patch.dict(os.environ, {"LEDARE_WORKERS": "8"}),
+            mock.patch.object(
+                operating_point,
+                "map_conditions",
+                side_effect=lambda f, ks: [f(k) for k in ks],
+            ),
+            mock.patch.object(session_cache, "_directory", Path(".")),
+            mock.patch.object(session_cache, "_rank", 1),
+            mock.patch.object(session_cache, "_ranks", 3),
+        ):
+            found = operating_point._map_samples(evaluate, conditions)
+        self.assertEqual(
+            visited,
+            [9, 17, 1, 10, 18, 2, 11, 19, 3, 12, 4, 13, 5, 14, 6, 7, 15, 8, 16],
+        )
+        self.assertEqual(found, list(range(1, 20)))
+
+    def test_single_sample_sessions_keep_the_process_order(self) -> None:
+        pdk = pdk_lib.load("gf180mcuD")
+        for size in (0, 1):
+            descriptor = type(pdk.descriptor)()
+            descriptor.CopyFrom(pdk.descriptor)
+            descriptor.simulation.monte_carlo_session = size
+            conditions = _monte_carlo_conditions(Condition(pdk_lib.Pdk(descriptor)), 3)
+            visited: list[int] = []
+
+            def evaluate(condition: Condition) -> int:
+                visited.append(condition.sample)
+                return condition.sample
+
+            with (
+                self.subTest(size=size),
+                mock.patch.dict(os.environ, {"LEDARE_WORKERS": "1"}),
+                mock.patch.object(session_cache, "spread", return_value=[2, 0, 1]),
+            ):
+                found = operating_point._map_samples(evaluate, conditions)
+            self.assertEqual(visited, [3, 1, 2])
+            self.assertEqual(found, [1, 2, 3])
+
+    def test_large_populations_keep_the_process_order(self) -> None:
+        conditions = _monte_carlo_conditions(Condition(pdk_lib.load("sky130A")), 19)
+        visited: list[int] = []
+
+        def evaluate(condition: Condition) -> int:
+            visited.append(condition.sample)
+            return condition.sample
+
+        # The three sessions exceed the simulator's actual capacity here.
+        # Its owner supplies the limit; the scheduler has no copy of it.
+        with (
+            mock.patch.dict(os.environ, {"LEDARE_WORKERS": "8"}),
+            mock.patch.object(simulator, "_CACHE_SIZE", 2),
+            mock.patch.object(
+                session_cache,
+                "spread",
+                return_value=list(range(6, 19)) + list(range(6)),
+            ),
+            mock.patch.object(
+                operating_point,
+                "map_conditions",
+                side_effect=lambda f, ks: [f(k) for k in ks],
+            ),
+        ):
+            found = operating_point._map_samples(evaluate, conditions)
+        self.assertEqual(visited, list(range(7, 20)) + list(range(1, 7)))
+        self.assertEqual(found, list(range(1, 20)))
+
+    def test_serial_populations_keep_the_process_order(self) -> None:
+        conditions = _monte_carlo_conditions(Condition(pdk_lib.load("sky130A")), 19)
+        visited: list[int] = []
+
+        def evaluate(condition: Condition) -> int:
+            visited.append(condition.sample)
+            return condition.sample
+
+        with mock.patch.dict(os.environ, {"LEDARE_WORKERS": "1"}):
+            found = operating_point._map_samples(evaluate, conditions)
+        self.assertEqual(visited, list(range(1, 20)))
+        self.assertEqual(found, visited)
+
+    def test_nested_calibrations_reuse_the_callers_worker(self) -> None:
+        conditions = _monte_carlo_conditions(Condition(pdk_lib.load("sky130A")), 19)
+
+        def outer(_: int) -> list[int]:
+            worker = threading.get_ident()
+            visited: list[int] = []
+
+            def evaluate(condition: Condition) -> int:
+                self.assertEqual(threading.get_ident(), worker)
+                visited.append(condition.sample)
+                return condition.sample
+
+            found = operating_point._map_samples(evaluate, conditions)
+            self.assertEqual(visited, list(range(1, 20)))
+            return found
+
+        with mock.patch.dict(os.environ, {"LEDARE_WORKERS": "2"}):
+            self.assertEqual(map_conditions(outer, [0, 1]), [list(range(1, 20))] * 2)
+
+
+def _capture_requests[T](function: Callable[[], T]) -> tuple[T, set[bytes]]:
+    """Run the real solver from an empty cache, recording complete requests."""
+    simulator.clear_cache()
+    with mock.patch.object(kernel, "execute", wraps=kernel.execute) as execute:
+        result = function()
+    requests = {
+        call.args[0].SerializeToString(deterministic=True)
+        for call in execute.call_args_list
+    }
+    # Nineteen samples occupy three complete eight-seed sessions, each
+    # simulated exactly once, including the final session's unused seeds.
+    assert len(execute.call_args_list) == len(requests) == 3
+    return result, requests
+
+
+class CalibrationSchedulingTest(unittest.TestCase):
+    """Hold both production paths to real sample-order simulations, including
+    partial sessions and GF180MCU's estimated passive mismatch. Exact equality
+    checks scheduling invariance, not a population's expected spread."""
+
+    def test_mosfet_requests_and_estimate_match_sample_order(self) -> None:
+        for name in ("sky130A", "gf180mcuD"):
+            with self.subTest(pdk=name):
+                pdk = pdk_lib.load(name)
+                condition = Condition(pdk)
+                unit = _unit(pdk, circuit_pb2.NMOS)
+                bench = operating_point.unit_bench(unit, 5e-6)
+                expected = _capture_requests(
+                    lambda: sigma(
+                        [
+                            Quantity(
+                                value=operating_point.unit_difference(at, bench),
+                                unit="V",
+                            )
+                            for at in _monte_carlo_conditions(condition, 19)
+                        ]
+                    )
+                )
+                with mock.patch.object(
+                    operating_point, "map_conditions", wraps=map_conditions
+                ) as mapped:
+                    found = _capture_requests(
+                        lambda: operating_point.unit_sigma(condition, unit, 5e-6, 19)
+                    )
+                self.assertEqual(found, expected)
+                self.assertEqual(mapped.call_args.args[1][:3], [0, 8, 16])
+
+    def test_passive_requests_estimate_and_mean_match_sample_order(self) -> None:
+        for name, length in (("sky130A", 19), ("gf180mcuD", 6)):
+            with self.subTest(pdk=name):
+                pdk = pdk_lib.load(name)
+                condition = Condition(pdk)
+                estimated = estimates.dealt(pdk, mismatch_estimates.load(pdk))
+                unit = mirror.unit_of(
+                    _passive(
+                        pdk.resistor_class("poly_high").resistor(l=units.um(length))
+                    )
+                )
+
+                def sample_order() -> tuple[spec_lib.Estimate, float]:
+                    samples = [
+                        operating_point.passive_difference(
+                            replace(at, estimated=tuple(estimated)), unit
+                        )
+                        for at in _monte_carlo_conditions(condition, 19)
+                    ]
+                    return sigma(
+                        [Quantity(value=d, unit="1") for d, _ in samples]
+                    ), float(np.mean([v for _, v in samples]))
+
+                expected = _capture_requests(sample_order)
+                with mock.patch.object(
+                    operating_point, "map_conditions", wraps=map_conditions
+                ) as mapped:
+                    found = _capture_requests(
+                        lambda: operating_point.passive_spread(
+                            condition, unit, estimated, 19
+                        )
+                    )
+                self.assertEqual(found, expected)
+                self.assertEqual(mapped.call_args.args[1][:3], [0, 8, 16])
+
+
+class CalibrationCacheTest(unittest.TestCase):
+    """Replay one native session's plots through real request keys, LRU and
+    locks. Large populations exercise scheduling, without native MC work."""
+
+    def _check_counts(
+        self,
+        condition: Condition,
+        bench: Block,
+        analyses: tuple[Analysis, ...],
+        evaluate: Callable[[int], spec_lib.Estimate | tuple[spec_lib.Estimate, float]],
+        unit: str,
+    ) -> None:
+        first = _monte_carlo_conditions(condition, 1)[0]
+        plots = first._simulator._simulate(bench, analyses, ())
+        self.addCleanup(simulator.clear_cache)
+        size = len(plots)
+        capacity = simulator.cache_capacity()
+        cases = [
+            (workers, capacity, samples)
+            for workers in (1, 8)
+            for samples in (100, capacity * size, (capacity + 1) * size)
+        ]
+        # Also prove that changing the owner's capacity moves the cutoff.
+        cases.append((8, 8, 9 * size))
+        for workers, capacity, samples in cases:
+            with (
+                self.subTest(workers=workers, capacity=capacity, samples=samples),
+                mock.patch.dict(os.environ, {"LEDARE_WORKERS": str(workers)}),
+                mock.patch.object(simulator, "_CACHE_SIZE", capacity),
+                mock.patch.object(
+                    simulator._Simulator, "_simulate", autospec=True, return_value=plots
+                ) as simulate,
+            ):
+                simulator.clear_cache()
+                result = evaluate(samples)
+                spread = result[0] if isinstance(result, tuple) else result
+                expected = (samples + size - 1) // size
+                self.assertEqual(simulate.call_count, expected)
+                self.assertEqual(
+                    len({call.args[0]._seeds for call in simulate.call_args_list}),
+                    expected,
+                )
+                self.assertEqual(len(simulator._cache), min(capacity, expected))
+                self.assertEqual(spread.samples, samples)
+                self.assertEqual(spread.unit, unit)
+
+    def test_unit_sigma_simulates_each_session_once(self) -> None:
+        condition = Condition(pdk_lib.load("gf180mcuD"))
+        unit = _unit(condition.pdk, circuit_pb2.NMOS)
+        self._check_counts(
+            condition,
+            operating_point.unit_bench(unit, 5e-6),
+            (simulator.Op(),),
+            lambda samples: operating_point.unit_sigma(condition, unit, 5e-6, samples),
+            "V",
+        )
+
+    def test_passive_spread_simulates_each_session_once(self) -> None:
+        condition = Condition(pdk_lib.load("gf180mcuD"))
+        unit = mirror.unit_of(
+            _passive(condition.pdk.resistor_class("poly_high").resistor(l=units.um(6)))
+        )
+        self._check_counts(
+            condition,
+            operating_point.passive_bench(unit),
+            operating_point.passive_analyses(unit),
+            lambda samples: operating_point.passive_spread(
+                condition, unit, samples=samples
+            ),
+            "1",
+        )
 
 
 class PassiveUnitsTest(unittest.TestCase):
