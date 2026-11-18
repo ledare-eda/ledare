@@ -19,6 +19,18 @@ def finding(items: list[report_pb2.Rule], name: str, marker: str) -> None:
 
 
 class LibraryChecksTest(unittest.TestCase):
+    def test_shards_cover_every_top_exactly_once(self) -> None:
+        for size in (266, 442):
+            tops = [f"top_{i:03}" for i in range(size)]
+            shards = [checks.shard_tops(tops, 8, i) for i in range(8)]
+            self.assertEqual(sorted(top for shard in shards for top in shard), tops)
+            sizes = [len(shard) for shard in shards]
+            self.assertTrue(all(sizes))
+            self.assertLessEqual(max(sizes) - min(sizes), 1)
+        for count, index in ((0, 0), (-1, 0), (8, -1), (8, 8)):
+            with self.subTest(count=count, index=index), self.assertRaises(ValueError):
+                checks.shard_tops(tops, count, index)
+
     def test_the_expected_top_and_own_deck_cannot_vanish(self) -> None:
         checks.check_primitive_inventory(["another_top", checks.PR_NPN], ["own"])
         with self.assertRaisesRegex(AssertionError, "poly guard needs"):

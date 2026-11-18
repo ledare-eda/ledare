@@ -1107,14 +1107,29 @@ py_test(
     ],
 )
 
+py_test(
+    name = "library_execution_test",
+    # Retain ordinary runner coverage for both complete decks and libraries.
+    size = "medium",
+    srcs = ["library_execution_test.py"],
+    data = ["@sky130_hd_cells//:sky130A/libs.ref/sky130_fd_sc_hd/gds/sky130_fd_sc_hd.gds"],
+    deps = [
+        ":library_checks",
+        "//drc:device_libraries",
+        "//drc:isolated_klayout",
+        "//drc:resources",
+        "//drc:runner",
+    ],
+)
+
 [
     py_test(
         name = library + "_test",
-        # Each top runs the own and guideline decks. Serial HD/PR scans
-        # took 708/566 s under full-suite load (2026-11-18). Deal their
-        # 442/266 tops round-robin to eight shards to shorten each action.
-        # The shards took 22 to 34 s with all sixteen running together;
-        # medium allows four times that for a loaded full-suite run.
+        # Each top independently runs the own and guideline decks. Each shard
+        # shares one native startup, forking serial fresh engines and layouts.
+        # Deal 442/266 HD/PR tops round-robin to eight shards. Startup reuse
+        # took 16.5 to 21.7 s per shard at four jobs (2026-11-18); retain
+        # medium for headroom under full-suite load.
         size = "medium",
         srcs = ["library_test.py"],
         args = [
@@ -1130,8 +1145,8 @@ py_test(
             ":library_checks",
             ":library_findings_py_pb2",
             "//drc:device_libraries",
+            "//drc:isolated_klayout",
             "//drc:resources",
-            "//drc:runner",
             "//tools/python:protobuf",
         ],
     )

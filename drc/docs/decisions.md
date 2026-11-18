@@ -139,8 +139,16 @@ valid report. The initialized parent runs no deck, so Ruby globals and class
 definitions cannot leak either. Sharing one engine would require resetting its
 deep store, connections and selections as well as Ruby state. A geometric canvas
 would change name-based exclusions and global hulls or area, and could connect
-independent active fixtures. Sharing startup by forking preserves those boundaries
-without changing the decks or weakening the fixtures' assertions.
+independent active fixtures. Sharing startup by forking preserves those
+boundaries without changing the decks or weakening the fixtures' assertions.
+
+Physical-library scans use an explicit one-use immutable input, inspect its
+complete actual top inventory before sharding, and select only those tops. Its
+DBU and top metadata are read once for that run. This avoids a per-job GDS read
+without retaining native layouts or caching metadata by a mutable path across
+runs. Synthetic callers keep the single-top guard. Both complete library decks
+also retain equivalence regressions against ordinary independent executable
+starts, so sharing startup does not remove that runner's real-library coverage.
 
 **A check fails if its output cannot be accounted for completely.**
 
