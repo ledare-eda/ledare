@@ -39,7 +39,6 @@ py_library(
         "//ledare:parallel",
         "//ledare:parameters",
         "//ledare:parameters_py_pb2",
-        "//ledare:units",
         "//ledare/circuit",
         "//ledare/circuit:external_spice",
         "//ledare/layout:names",
@@ -84,7 +83,10 @@ py_test(
     name = "quantiles_missing_test",
     size = "small",
     srcs = ["quantiles_missing_test.py"],
-    deps = [":spec"],
+    deps = [
+        ":spec",
+        "//ledare/quantity",
+    ],
 )
 
 # That the spec library and the runner carry neither scipy nor its
@@ -223,6 +225,7 @@ py_test(
         ":quantiles",
         ":sampling_error",
         ":spec",
+        "//ledare/quantity",
     ],
 )
 
@@ -270,6 +273,7 @@ py_test(
         "//ledare/pdk:gf180mcuD",
         "//ledare/pdk:gf180mcuD_estimated_diffusion_stress",
         "//ledare/pdk:stress_estimates",
+        "//ledare/quantity",
         "//ledare/schematic",
         "//ledare/schematic:parts",
         "//ledare/signoff/lvs:lvs_report_py_pb2",
@@ -313,6 +317,7 @@ py_test(
         "//ledare/sim:tolerances",
         "//ledare/spec:spec_report_py_pb2",
         "//tools/python:protobuf",
+        "@pypi//numpy",
     ],
 )
 
@@ -337,6 +342,7 @@ py_test(
         ":spec",
         "//ledare/pdk",
         "//ledare/pdk:gf180mcuD_descriptor",
+        "//ledare/quantity",
         "//ledare/sim:gradient",
     ],
 )
@@ -351,6 +357,7 @@ py_test(
         "//ledare/layout:extracted",
         "//ledare/pdk",
         "//ledare/pdk:gf180mcuD_descriptor",
+        "//ledare/quantity",
         "//ledare/schematic",
         "//ledare/signoff:verification_py_pb2",
     ],
@@ -670,6 +677,7 @@ py_test(
         "//ledare/pdk:gf180mcuD_descriptor",
         "//ledare/pdk:gf180mcuD_estimated_diffusion_stress_coefficients",
         "//ledare/pdk:sky130A_descriptor",
+        "//ledare/quantity",
         "//ledare/schematic",
         "//ledare/schematic:parts",
         "//ledare/sim:kernel_lib",

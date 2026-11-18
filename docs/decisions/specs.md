@@ -103,9 +103,9 @@ itself (`tests` in its file), as before. *Rejected:*
 ## Quantities and units
 
 The library of quantities and their units and the loader's checks
-(proposals/units.md). The proposal gives the units and what they mean; these
-entries are the choices that a change to the library, or code that uses it,
-respects.
+(proposals/done/units.md). The proposal gives the units and what they mean;
+these entries are the choices that a change to the library, or code that uses
+it, respects.
 
 **Quantities' units are one library in Rust, the package `ledare/quantity`,
 which depends on no other package of Ledare's, and Python reaches it only
@@ -116,11 +116,11 @@ registry, the crate `quantity` and its extension, `ledare.quantity._quantity`
 ..."), which only `quantity.py` imports. Parsing, dimensions and conversions are
 the crate's, and `quantity.py` walks messages and names their fields, so that
 the data format's loader in Rust and the spec runner in Python give the same
-answers (proposals/units.md, "Why" and "The library"). It isn't `ledare/units`,
-which in Python would clash with `ledare/units.py`. *Rejected:* the proposal's
-"An existing library"; a second implementation in Python, for speed or
-convenience (the two would drift, and the user's plan moves the checks to Rust);
-the units in the layout's crates (specs would carry the layout).
+answers (proposals/done/units.md, "Why" and "The library"). It isn't
+`ledare/units`, which in Python would clash with `ledare/units.py`. *Rejected:*
+the proposal's "An existing library"; a second implementation in Python, for
+speed or convenience (the two would drift, and the user's plan moves the checks
+to Rust); the units in the layout's crates (specs would carry the layout).
 
 **The registry is data, `registry.txtpb`, compiled to binary by the build and
 into the crate by `include_bytes!`, and checked when the crate first reads it.**
@@ -190,7 +190,7 @@ denominator only through its linear unit.** So `dBm/kHz` is a density as
 levels in dBm is in dB. A level of a ratio doesn't say its power degree, so
 `dB/Hz` doesn't convert to `dB/kHz`, and `normative("dB")` raises, where
 `normative("dBm")` is `W`. Zero converts to -inf and a negative value raises,
-NaN stays NaN. What expectations read of a unit (proposals/units.md,
+NaN stays NaN. What expectations read of a unit (proposals/done/units.md,
 "Expectations") is the crate's: `difference_unit` (`dB` for a level, `K` for
 `degC`, the unit itself for any other, a slope's too) and `has_true_zero` (false
 for levels and `degC`, true for linear units and slopes, whose 0 is no drift).
@@ -198,10 +198,11 @@ for levels and `degC`, true for linear units and slopes, whose 0 is no drift).
 be two dimensions of one figure).
 
 **A table writes a quantity's figure with the prefix that the library chooses
-(`with_prefix`), and a number's with its own choice, on the units that take
-one.** A report records a figure in its spec's unit, prefix and all, and a table
-chooses the prefix that suits each figure, on the units that take one, so that
-0.5 dBm doesn't print as 500 mdBm (proposals/units.md, "What stays out").
+(`with_prefix`), and a functional check's number as recorded; no reader accepts
+a number with a unit string, which no report of this revision holds.** A report
+records a figure in its spec's unit, prefix and all, and a table chooses the
+prefix that suits each figure, on the units that take one, so that 0.5 dBm
+doesn't print as 500 mdBm (proposals/done/units.md, "What stays out").
 `with_prefix(value, unit)` puts the engineering prefix on the unit's leading
 symbol that brings the value into \[1, 1000), or \[1, 1000^n) under a whole
 exponent n, converting it straight from the recorded unit, where that symbol
@@ -211,40 +212,45 @@ else, a level, a slope, `degC`, a ratio (`V/V`, of which `mV/V` reads as another
 unit), `LSB`, `m^(1/2)`, a candidate past the registry's bounds or prefixes, a
 subnormal value, gives the figure as recorded. A measurement says that it is a
 quantity's (`Measurement.quantity`), and the datasheet and a sweep's table write
-it through `prefixes.quantity_text`. A number with its spec's unit string keeps
-the tables' own choice, which prints `V`, `m^2` or `s` as it did, but not on a
-unit that takes no prefix (`unprefixed`, which refuses those as `with_prefix`
-does): reports are byte-identical, and a legacy "0.3 LSB" or "40 dB", which
-printed as "300 mLSB" or "40000 mdB", prints as recorded. Reports and tables
+it through `prefixes.quantity_text`. The one measurement that isn't, a
+functional check's (`expect_true`), records 1 or 0 of no unit, which tables
+print as recorded. Every reader of reports that a build runs, the tables, the
+merges of shards and the spec test, reads reports that its own build wrote, so
+none keeps the prefixes that tables chose for a number with its spec's unit
+string, which `expect` no longer takes (step 3 of proposals/done/units.md); a
+report that an earlier revision saved, which the datasheet's command line reads
+by its path, prints such a number as recorded, with its unit. Reports and tables
 leave out a number's unit, `1`, and set a unit that starts with a digit, `1/K`,
 apart from its value (`prefixes.joined`), as "0.0251" would misread 0.025 in 1.
 *Rejected:* the prefix on every unit, as before (`mdBm`, `mmV`, `2 mm^(1/2)` of
 0.002 m^(1/2), 32 times too large); the choice in Python, by a regular
 expression of the unit (unit logic is the library's, and it overflowed and
-printed units that don't parse); every figure through the library, a number's
-too (a legacy table would print `8.6MHz` where it printed `8.6e+06Hz`).
+printed units that don't parse); the tables' own prefixes kept for a number with
+a unit string (no report that a reader reads holds one, and the path would stay
+untested).
 
 **A dimension's normative unit is the one that the registry names for it, else
 its composition from the registry's composing units, the same for every spelling
 of the dimension.** So `V*A`, `kg*m^2/s^3` and `W` are `W`, `uA` is `A`, `mV/V`
 is `V/V`, and `V/(%/mm)` and `V*m` are both `V*m`: statistics are of samples in
-it (proposals/units.md, "Expectations"). A named unit is a base dimension's (`K`
-for a temperature's differences), or a normative unit's. Any other dimension is
-written as its ratios, each `X/X`, then the powers of `composition`, `LSB`, `V`,
-`A`, `s`, `m`, `K` and `rad`, in that order, a negative power in the denominator
-and a positive power of `s` as `Hz` in it, as the unit whose dimension is its
-inverse: `LSB*m/V`, `(V/V)*m`, `V/Hz^(1/2)`, `V^2/Hz`, `V/s`, `1/K`. The volt
-stands in for the gram, which no analog figure states. The composing units are
-symbols without prefixes, which the registry checks, so that each writes one
-factor. A dimension that the grammar's bounds can't write, as `g^34`'s
-`V^34*A^34/(Hz^102*m^68)`, has no normative unit: `normative` says so. A level's
-normative unit is its linear unit's (`dBm` `W`; `dBm/Hz` `J`, which is W/Hz's
-dimension), a slope's is `dB` over its denominator's, and `degC`'s is itself.
-*Rejected:* the unit as written with each symbol in its normative unit (`V*A`
-would stay `V*A`, and `V/(%/mm)` would be `V/(1/m)`); the base units alone
-(`V*m` would be `g*m^3/(s^3*A)`, a thousandth of it); a search for the shortest
-product of named units (its ties need an order of preference, and none writes
-both `V/s` and `Hz/V`, which the composition writes `1/(V*s)`).
+it (proposals/done/units.md, "Expectations"). A named unit is a base dimension's
+(`K` for a temperature's differences), or a normative unit's. Any other
+dimension is written as its ratios, each `X/X`, then the powers of
+`composition`, `LSB`, `V`, `A`, `s`, `m`, `K` and `rad`, in that order, a
+negative power in the denominator and a positive power of `s` as `Hz` in it, as
+the unit whose dimension is its inverse: `LSB*m/V`, `(V/V)*m`, `V/Hz^(1/2)`,
+`V^2/Hz`, `V/s`, `1/K`. The volt stands in for the gram, which no analog figure
+states. The composing units are symbols without prefixes, which the registry
+checks, so that each writes one factor. A dimension that the grammar's bounds
+can't write, as `g^34`'s `V^34*A^34/(Hz^102*m^68)`, has no normative unit:
+`normative` says so. A level's normative unit is its linear unit's (`dBm` `W`;
+`dBm/Hz` `J`, which is W/Hz's dimension), a slope's is `dB` over its
+denominator's, and `degC`'s is itself. *Rejected:* the unit as written with each
+symbol in its normative unit (`V*A` would stay `V*A`, and `V/(%/mm)` would be
+`V/(1/m)`); the base units alone (`V*m` would be `g*m^3/(s^3*A)`, a thousandth
+of it); a search for the shortest product of named units (its ties need an order
+of preference, and none writes both `V/s` and `Hz/V`, which the composition
+writes `1/(V*s)`).
 
 **A unit's factor keeps its power of ten apart, exactly; a conversion scales a
 value's shortest decimal by adding to its exponent and reads the result, which
@@ -323,14 +329,13 @@ expanded `Any` and a delimited field, and refused valid text). A QuantityError
 becomes a ParameterError, which every reader already reports. A required
 quantity, `LEGACY_REQUIRED`, is set where it is present, so `load {}` passes the
 required fields and fails the quantities: the one says whether a use states it,
-the other whether it states it whole. requirements.py's `_unset_units` holds the
-unit messages that remain to their values until step 3 ports the last, and finds
-none in a quantity. Block code reads a quantity by `value_in`, in the unit that
-it names, so the purity test admits `ledare.quantity.quantity`. *Rejected* for
-the checks: the two merge actions alone (a sweep, a parameters library and a
-check would read what no build merged); the merged result alone (a dict would
-hide a file's error); a check in each reader (each new reader would have to
-remember it).
+the other whether it states it whole, so that `min_phase_margin {}` is refused
+rather than read as a limit of 0. Block code reads a quantity by `value_in`, in
+the unit that it names, so the purity test admits `ledare.quantity.quantity`.
+*Rejected* for the checks: the two merge actions alone (a sweep, a parameters
+library and a check would read what no build merged); the merged result alone (a
+dict would hide a file's error); a check in each reader (each new reader would
+have to remember it).
 
 **A BUILD file states a quantity whole, as a dict of its value and its unit,
 `{"unit": "degC", "value": 125.0}`, and a quantity merges whole.** Its keys are
@@ -453,71 +458,72 @@ code's current or each node's recovery names each value in the report and the
 tables, `ratio_outa` to `ratio_outd`, which reports, sweeps and optimizers track
 by label. So a test gives `expect` `each(values)`, named by a mapping's keys or
 by positions as `every`'s are, with a label that names each by its key in `{}`
-(`"ratio_{}"`), and a limit that is a quantity, a number or a unit message, the
-same for every key, or a mapping of one to each key, the values' own keys or
-positions, as each output's weight is (`within_relative(weights, tolerance)`).
-Every key's limit is made, and its value converted into the limit's unit, before
-any is recorded, so that one that can't be, as an empty range, refuses the
-statement whole. A key's value may be several (`every`), as the CDAC's DNL and
-INL are at every code. One statement then states one requirement, as a
-document's row would, and a test's measurements come out grouped by label rather
-than by key, an order that no reader depends on. *Rejected:* a `for` loop of
-expectations (its statements are code that a document can't state, and the loop
-hides that they are one requirement); a label made by a function of the key (a
-document can't hold a function, where a template reads as the label that it
-makes); one measurement of all the values, `every` (the report would lose each
-value's margin).
+(`"ratio_{}"`), and a limit that is a quantity, the same for every key, or a
+mapping of one to each key, the values' own keys or positions, as each output's
+weight is (`within_relative(weights, tolerance)`). Every key's limit is made,
+and its value converted into the limit's unit, before any is recorded, so that
+one that can't be, as an empty range, refuses the statement whole. A key's value
+may be several (`every`), as the CDAC's DNL and INL are at every code. One
+statement then states one requirement, as a document's row would, and a test's
+measurements come out grouped by label rather than by key, an order that no
+reader depends on. *Rejected:* a `for` loop of expectations (its statements are
+code that a document can't state, and the loop hides that they are one
+requirement); a label made by a function of the key (a document can't hold a
+function, where a template reads as the label that it makes); one measurement of
+all the values, `every` (the report would lose each value's margin).
 
 **A measurement's figures reach `expect` as quantities (`ledare.Quantity`), each
 held to a limit that is a quantity in the unit that the spec states, into which
-`expect` converts the value, compares it and records it; numbers with unit
-strings and unit messages stay accepted until step 3 of proposals/units.md ports
-the specs and removes them.** Specs and benches are to become data, and a
-figure's unit was stated where nothing checked it: in its result's comment ("in
-seconds"), in `expect`'s unit string, and in the requirement's field
-(`.seconds`); the unit messages of !641, a message for each quantity, hold
-neither compound units nor dB (proposals/units.md, "Why"). So a test gives
-`expect` a quantity, `Quantity(value=gain, unit="V/V")`, with no unit, and a
-limit that is a quantity, as a requirement's `{ value: 40 unit: "dB" }`: the
-value is converted into the limit's unit, compared there and recorded in it, the
-measurement's `unit` the limit's, so that its report says what the requirement
-says and a requirement's 30 stays exactly 30 (the user's decision of
-2026-11-18). A value of another dimension than its limit raises, as does a limit
-that is a number, 0 too, or a unit message; so does a range whose bounds are in
-two units, a tolerance of `within` in another unit than the unit of its target's
-differences (`difference_unit`: dB about a level, K about degC, the target's own
-else), and `within_relative` about a level or degC, whose 0 is no quantity. A
-label's measurements are in one unit at every condition; a check's conditions
-run in shards of their own, so the spec test fails a label that two of them
-record in two units (`reports.unit_problems`), as its worst and the tables
-compare them, and a run in one process, as a sweep's, records it as its test's
-error and drops its summary (`reports.refuse_mixed_units`). What a spec computes
-is made into a quantity by hand where it's computed,
-`Quantity(value=0.95 * condition.vdd, unit="V")`, unchecked, until the data
-format's expressions combine units: no arithmetic on quantities is added (the
-user's decision of 2026-11-16). The framework gives the units of what it
-derives: a statistic's are its samples' ("Monte Carlo statistics"), and a
-gradient sensitivity's are its values' differences over the gradient's,
-`V/(V/m)` and `V/(%/mm)` of an offset, which the library combines as expressions
-(`quotient`), never as values; `gradient_sensitivity` and
-`gradient_sensitivities` take quantities, in their normative unit unless the
-spec names another, beside numbers. `every` and `each` take quantities, each
-value converted into its limit's unit, a key's own where a mapping gives one,
-and `holds=SUPPLY_WIRING` a quantity of a voltage's dimension, read in V. Until
-step 3, `expect` takes the old forms as !641 made them: a unit message gives the
-expectation its unit, from its type (`units.quantity`), and is held to a limit
-of its type, and a number states its unit and is held to a number or a unit
-message in that unit; neither is held to a quantity, nor a quantity to either,
-so that a spec is ported whole. *Rejected:* the limit converted into the value's
-unit (a requirement's 30 dB would be recorded as 31.62 V/V, which no document
-states); a message for each quantity (proposals/units.md, "Rejected"); units
-carried through arithmetic by Python quantity objects (specs and benches are to
-become data, whose expressions are where units will be checked, so the Python
-would be replaced); unit strings (unchecked, beside the requirement's typed
-field); a tolerance in any unit of its target's differences' dimension (a
-range's bounds would be in two units); 0 as a number for any quantity (0 °C
-isn't no temperature); quantities mixed with the old forms in one expectation (a
-spec half ported would compare figures whose units one side alone states).
+`expect` converts the value, compares it and records it; `expect` takes nothing
+else, and a functional check is `expect_true`'s.** Specs and benches are to
+become data, and a figure's unit was stated where nothing checked it: in its
+result's comment ("in seconds"), in `expect`'s unit string, and in the
+requirement's field (`.seconds`); the unit messages of !641, a message for each
+quantity, hold neither compound units nor dB (proposals/done/units.md, "Why").
+So a test gives `expect` a quantity, `Quantity(value=gain, unit="V/V")`, with no
+unit, and a limit that is a quantity, as a requirement's
+`{ value: 40 unit: "dB" }`: the value is converted into the limit's unit,
+compared there and recorded in it, the measurement's `unit` the limit's, so that
+its report says what the requirement says and a requirement's 30 stays exactly
+30 (the user's decision of 2026-11-18). A value of another dimension than its
+limit raises, as does a value or a limit that is a number, 0 too, or a message
+that isn't a quantity, and a unit beside the value, as a number's unit string
+was, each naming what to write instead (proposals/done/units.md, step 3, which
+removed the old forms outright, as the user decided on 2026-11-18); so does a
+range whose bounds are in two units, a tolerance of `within` in another unit
+than the unit of its target's differences (`difference_unit`: dB about a level,
+K about degC, the target's own else), and `within_relative` about a level or
+degC, whose 0 is no quantity. A label's measurements are in one unit at every
+condition; a check's conditions run in shards of their own, so the spec test
+fails a label that two of them record in two units (`reports.unit_problems`), as
+its worst and the tables compare them, and a run in one process, as a sweep's,
+records it as its test's error and drops its summary
+(`reports.refuse_mixed_units`). What a spec computes is made into a quantity by
+hand where it's computed, `Quantity(value=0.95 * condition.vdd, unit="V")`,
+unchecked, until the data format's expressions combine units: no arithmetic on
+quantities is added (the user's decision of 2026-11-16). The framework gives the
+units of what it derives: a statistic's are its samples' ("Monte Carlo
+statistics"), and a gradient sensitivity's are its values' differences over the
+gradient's, `V/(V/m)` and `V/(%/mm)` of an offset, which the library combines as
+expressions (`quotient`), never as values; `gradient_sensitivity` and
+`gradient_sensitivities` take quantities alone, in their normative unit unless
+the spec names another. `every` and `each` take quantities, each value converted
+into its limit's unit, a key's own where a mapping gives one, and `every`
+conditions, which `expect_true` takes; `holds=SUPPLY_WIRING` takes a quantity of
+a voltage's dimension, read in V. A functional check, `expect_true`, records 1
+or 0 of no unit, held to at least 1, the one measurement that isn't a
+quantity's. *Rejected:* the limit converted into the value's unit (a
+requirement's 30 dB would be recorded as 31.62 V/V, which no document states); a
+message for each quantity (proposals/done/units.md, "Rejected"); units carried
+through arithmetic by Python quantity objects (specs and benches are to become
+data, whose expressions are where units will be checked, so the Python would be
+replaced); unit strings (unchecked, beside the requirement's typed field); a
+tolerance in any unit of its target's differences' dimension (a range's bounds
+would be in two units); 0 as a number for any quantity (0 °C isn't no
+temperature); the old forms kept as a shorthand for a quantity (a compatibility
+layer, which would stay; proposals/done/units.md, "Rejected"); a functional
+check as a quantity in `1` (every report of one would change, and a condition
+has no unit).
 
 **A margin is the signed distance from the value to the bound that applies,
 positive on a pass, in the limit's unit, a difference, in dB of a level and in K
@@ -527,7 +533,7 @@ of degC; a relative margin is recorded only where 0 in that unit is no quantity
 the one of least relative margin, or of least margin where any records none.**
 Pass and fail don't depend on the unit, as every conversion increases with its
 value, but margins do: for a range, the bound nearer in dB isn't always the
-bound nearer in V/V (proposals/units.md, "Expectations"). A margin is the
+bound nearer in V/V (proposals/done/units.md, "Expectations"). A margin is the
 subtraction, signed zeros as it gives them, so that a report keeps its bytes,
 but 0 where the value and the bound are the same infinity, as a gain of 0 at a
 bound of -inf dB, where the difference would be NaN; of a statistic held to a
@@ -564,13 +570,13 @@ so that a merge of a sweep's report, or of shards that each record one unit,
 shows the error, not a pass. *Rejected:* a relative margin of a level or of degC
 (it would change with the reference: a margin of 3 dB is the same at 40 dB and
 at 3 dB, and 10 K the same at 0 °C and at 125 °C); `relative_margin` with
-presence (`optional`), which proposals/units.md proposed (a number's relative
-margin of 0, which no report wrote, would read as none recorded, and a level's
-margin of 0 as a relative margin of 0: the mode would be inferred from a missing
-field); a relative margin of 0 written as such (every report would gain a line
-for each margin of 0, as of each `expect_true` that passes); a merge of the
-shards' worsts alone (the one of least margin may be in a shard whose worst was
-ranked by relative margin); NaN ranked as -inf (a gain of 0 against a finite
+presence (`optional`), which proposals/done/units.md proposed (a number's
+relative margin of 0, which no report wrote, would read as none recorded, and a
+level's margin of 0 as a relative margin of 0: the mode would be inferred from a
+missing field); a relative margin of 0 written as such (every report would gain
+a line for each margin of 0, as of each `expect_true` that passes); a merge of
+the shards' worsts alone (the one of least margin may be in a shard whose worst
+was ranked by relative margin); NaN ranked as -inf (a gain of 0 against a finite
 bound in dB, -inf, would tie with one that failed to measure, and the first
 would be recorded).
 
@@ -796,28 +802,28 @@ for each process, from the file of `requirements_files` with the dict of
 `requirements` merged over it (keyed by process as `parameters_files` and
 `parameters` are, naming the same processes), or from none for a block without
 either, and checks it against the message that the spec declares: a misspelled
-or ill-typed field, a missing one, a unit without its value
-(`min_phase_margin {}`, which reads as 0), or a quantity without its value or
-its unit, or of another dimension than its field's ("parameters.py calls the
-loader's checks ...", above), fails the build, naming the block and the process,
-and so does a spec whose message has required fields and no file. The spec tests
-before and after layout, the symmetry test, their simulation pools and the sweep
-read the built file from the block's LedareBlockInfo
-(netlists_and_simulation.md, "A spec check's simulations and arguments are rules
-that read the block's LedareBlockInfo, ...", and verification.md, "The symmetry
-and matching tests' simulations and arguments are rules ..."). The spec declares
-both types, `Spec[InverterParameters, InverterRequirements]`, and reads
-`self.requirements`, which ty checks field by field. A test's declaration of a
-measurement in its `@spec` runs when the class is defined, before there is a
-`self`, so a measurement that takes a value of the requirements is declared by a
-bench factory, a method that has `self` and returns `use(bench, call)`. A limit
-that depends on what the spec varies stays derived: the file holds the energy
-per load C V², and the spec multiplies it by the load and the supply's square at
+or ill-typed field, a missing one, a quantity without its value or its unit
+(`min_phase_margin {}`, which would read as 0), or of another dimension than its
+field's ("parameters.py calls the loader's checks ...", above), fails the build,
+naming the block and the process, and so does a spec whose message has required
+fields and no file. The spec tests before and after layout, the symmetry test,
+their simulation pools and the sweep read the built file from the block's
+LedareBlockInfo (netlists_and_simulation.md, "A spec check's simulations and
+arguments are rules that read the block's LedareBlockInfo, ...", and
+verification.md, "The symmetry and matching tests' simulations and arguments are
+rules ..."). The spec declares both types,
+`Spec[InverterParameters, InverterRequirements]`, and reads `self.requirements`,
+which ty checks field by field. A test's declaration of a measurement in its
+`@spec` runs when the class is defined, before there is a `self`, so a
+measurement that takes a value of the requirements is declared by a bench
+factory, a method that has `self` and returns `use(bench, call)`. A limit that
+depends on what the spec varies stays derived: the file holds the energy per
+load C V², and the spec multiplies it by the load and the supply's square at
 each condition. A limit that is a constant per process is one value, with its
 provenance in its comment: the inverter's area on sky130A is
-`max_area { square_meters: 30.5e-12 }`, "1.25 times the 24.4 µm² that its cell
-took when the limit was set". A budget that one use gives several blocks is a
-constant of a `.bzl` file, which each block's BUILD file loads into its
+`max_area { value: 30.5e-12 unit: "m^2" }`, "1.25 times the 24.4 µm² that its
+cell took when the limit was set". A budget that one use gives several blocks is
+a constant of a `.bzl` file, which each block's BUILD file loads into its
 `requirements`, so that each number is written once and a spec gets it only
 through its requirements: `SAR_ADC` in `blocks/cdac/requirements/sar_adc.bzl`,
 what the SAR ADC states about the blocks around its capacitor array. It holds
@@ -880,8 +886,9 @@ limits as constants of the spec (another use of the block, such as the buffer's
 second inverter, would need another spec, the subclass that
 proposals/done/block_instances.md rejects); a limit that is constant per process
 stored as its inputs, `area_taken` and `area_room: 1.25` (two fields for one
-number, which the comment gives as well); the area in µm² (every measurement is
-in SI units, which the report's limits are compared in); a default for the
+number, which the comment gives as well); a figure as a number in a unit that
+its field's name or comment gives (nothing checks it; a quantity states its
+unit, `m^2` or `um^2` alike, proposals/done/units.md); a default for the
 requirements type, so that a spec not yet moved could write
 `Spec[CurrentMirrorParameters]` (Python 3.12's `TypeVar` has no default: it
 needs typing_extensions' or Python 3.13's, and it would have served only while
@@ -1274,20 +1281,21 @@ it has one (below). A spec test measures the layout with `self.layout_size()`:
 the width, height and area of the cell that the block's layout generator draws
 from the spec's parameters, its bounding box over every shape, pin and placed
 block, which is what a parent places and what a sweep's table gives as its size.
-It limits them with `expect` like any other measurement, in SI units:
-`expect(size.area, "area", "m^2").at_most(400e-12)`. The margin is then in the
-report, the sweep's table and the datasheet, where a search sees it as it sees
-the others. A spec check reads the cell that the block's layout action drew
-(`name_<pdk>_layout`, which writes the layout's cells as data beside its GDS)
-rather than drawing the layout again: the check and the planning of its
-simulations take the cells as an input of their actions, and the runner makes
-the cell from them the first time a test asks, once, for its size or its
-fingers' places (see "A block under test carries the places of its fingers,
-..."); it parses the cells when it starts, to check that they are the block's
-schematic's module, but tests that don't measure the layout don't wait for the
-cell to be built from them. A sweep's variants have no layout actions, so a
-sweep draws each variant's layout in its process, with the layout generator that
-it names, after checking that it lays out the block's schematic. The tests
+It gives them in meters, numbers, which a spec makes quantities of to limit them
+with `expect` like any other measurement:
+`expect(Quantity(value=size.area, unit="m^2"), "area").at_most(required.max_area)`.
+The margin is then in the report, the sweep's table and the datasheet, where a
+search sees it as it sees the others. A spec check reads the cell that the
+block's layout action drew (`name_<pdk>_layout`, which writes the layout's cells
+as data beside its GDS) rather than drawing the layout again: the check and the
+planning of its simulations take the cells as an input of their actions, and the
+runner makes the cell from them the first time a test asks, once, for its size
+or its fingers' places (see "A block under test carries the places of its
+fingers, ..."); it parses the cells when it starts, to check that they are the
+block's schematic's module, but tests that don't measure the layout don't wait
+for the cell to be built from them. A sweep's variants have no layout actions,
+so a sweep draws each variant's layout in its process, with the layout generator
+that it names, after checking that it lays out the block's schematic. The tests
 before and after layout both measure it, as their layout is the same cell, so a
 block whose layout outgrows its limit fails its spec test without waiting for
 DRC, LVS and extraction, and a sweep with `schematic_only` screens area too. The
@@ -1526,86 +1534,88 @@ standard deviation of 50 samples is known; its three runs pooled put it near
 return an `Estimate`: the estimate, its bounds below and above at the
 confidence, and n, which scale, shift and take an absolute value as the
 statistic does (`3 * sigma(offsets)`, `abs(mean(offsets))`,
-`3 * sigma(ratios) / target`), and of quantities their unit (below). `expect`
-checks the bound towards the limit: the upper for `at_most`, the lower for
-`at_least`, and for a range the one nearer its end. A standard deviation's
-bounds are the chi-square's of n - 1 degrees, exact for normal samples, as
-mismatch is to first order: the upper is 1.28, 1.20 and 1.13 times the estimate
-at 30, 50 and 100 samples. A mean's are plus or minus Student's t s / sqrt(n);
-|mean| below its limit at 95 % is |x̄| + t s / sqrt(n) below it. So a block
-passes only where its samples show the limit met at 95 %, a test of its own at
-each condition: a block that meets a limit by a hair fails until it has the
-samples or the margin. The level is Ledare's, `spec.CONFIDENCE`, the same in
-every spec, so that margins compare across blocks and a spec can't buy a pass
-with less confidence. The report keeps the bound as the measurement's `value`,
-so that its margin is still the limit less the value, and the estimate, n and
-the confidence in `Measurement.sampled`, which the datasheet, the runner's
-messages and a sweep's legend show. A yield, a fraction of samples that pass,
-would take the Clopper-Pearson bound: with none failing, 95 % confidence of a
-99.73 % yield, within 3 sigma, needs 1108 samples, which is why the specs bound
-sigma. *Rejected:* more samples everywhere (each check pays for a margin that
-most don't need, and a point estimate still passes by luck at the edge); a fixed
-multiplier of the estimate or of the limit (it ignores n, the same allowance for
-30 samples as for 400); a level per check or per spec, or in the requirements (a
-check could lower it to pass, and no use states one); the estimate as `value`,
-with the margin from the bound (the margin would no longer be the limit less the
-value, and every reader that shows the value would show a passing number beside
-a failure); a tolerance interval on the offset, |mean| + k sigma (it mixes the
-two limits that the requirements state apart); bootstrap bounds (they need many
-samples to be right in a tail, and the chi-square's are exact for normal
-samples); an allowance in the lenient direction, passing unless the samples show
-a failure (the problem: a thin margin passes by luck).
+`3 * sigma(ratios) / target`), and their samples' unit, the samples being
+quantities (below). `expect` checks the bound towards the limit: the upper for
+`at_most`, the lower for `at_least`, and for a range the one nearer its end. A
+standard deviation's bounds are the chi-square's of n - 1 degrees, exact for
+normal samples, as mismatch is to first order: the upper is 1.28, 1.20 and 1.13
+times the estimate at 30, 50 and 100 samples. A mean's are plus or minus
+Student's t s / sqrt(n); |mean| below its limit at 95 % is |x̄| + t s / sqrt(n)
+below it. So a block passes only where its samples show the limit met at 95 %, a
+test of its own at each condition: a block that meets a limit by a hair fails
+until it has the samples or the margin. The level is Ledare's,
+`spec.CONFIDENCE`, the same in every spec, so that margins compare across blocks
+and a spec can't buy a pass with less confidence. The report keeps the bound as
+the measurement's `value`, so that its margin is still the limit less the value,
+and the estimate, n and the confidence in `Measurement.sampled`, which the
+datasheet, the runner's messages and a sweep's legend show. A yield, a fraction
+of samples that pass, would take the Clopper-Pearson bound: with none failing,
+95 % confidence of a 99.73 % yield, within 3 sigma, needs 1108 samples, which is
+why the specs bound sigma. *Rejected:* more samples everywhere (each check pays
+for a margin that most don't need, and a point estimate still passes by luck at
+the edge); a fixed multiplier of the estimate or of the limit (it ignores n, the
+same allowance for 30 samples as for 400); a level per check or per spec, or in
+the requirements (a check could lower it to pass, and no use states one); the
+estimate as `value`, with the margin from the bound (the margin would no longer
+be the limit less the value, and every reader that shows the value would show a
+passing number beside a failure); a tolerance interval on the offset, |mean| + k
+sigma (it mixes the two limits that the requirements state apart); bootstrap
+bounds (they need many samples to be right in a tail, and the chi-square's are
+exact for normal samples); an allowance in the lenient direction, passing unless
+the samples show a failure (the problem: a thin margin passes by luck).
 
-**A statistic of quantities is of their values in one unit, their normative unit
-(`normative`) unless the spec names another, and is in that unit, a spread in
-its differences', which the estimate keeps as it scales, shifts and takes an
-absolute value where that has a meaning.** Samples of one figure may come in
-several units, as a bench's choice, and a mean of levels isn't the level of
-their mean (proposals/units.md, "Expectations"). So `sigma` and `mean` convert
-each sample into one unit, `V` of samples in `mV`, and give their `Estimate` its
-unit (`Estimate.unit`): a mean's is the samples', a spread's the unit of their
-differences (`difference_unit`). The normative unit is the one that the samples
-whose units have one establish, whatever their order, V/V of 100 V/V and 40 dB
-either way; samples in dB alone establish none, as `normative("dB")` raises, and
-samples that disagree, V and A, neither, so a statistic of them names its unit.
-A mean of gains is of V/V unless the spec asks for the mean of their levels,
-`mean(gains, unit="dB")`; a spread of gains in dB, `sigma(gains, unit="dB")`, is
-the spread of their levels, a difference in dB, as datasheets state a gain's
-spread, which `expect` holds to a limit in dB alone, never converted as a level
-would be (`Estimate.difference`); and a spread of temperatures in degC is in K.
-What arithmetic means depends on the estimate's kind, never on a spelling: a
-difference of levels (a spread in dB, `Estimate.difference`), or its unit's kind
-(`quantity.kind`): a level (`dB`, `dBm`), an absolute temperature (`degC`), a
-slope or linear, a spread in V or K among the last. An estimate keeps its unit
-as it scales by a number and takes an absolute value, as the specs'
-`3 * sigma(...)` and `abs(mean(...))` do, but a level or an absolute temperature
-takes neither: 2 times a mean of 40 dB isn't 80 dB. It shifts by a difference of
-its unit, in the unit of its differences (K of degC, dB of a level), keeping its
-unit; a level or an absolute temperature less a value of its unit is a
-difference, `mean(levels) - 40 dB` in dB, `mean(temperatures) - target` in K; a
-difference shifts by a difference alone, so a spread of 1 dB plus a gain of 100
-V/V, which as a level would be 41 dB, raises. Divided by a quantity, as by a
-target, it is an estimate of a number, whose unit the spec states where it
-computes it, `(3 * sigma(ratios) / target).stated("1")`, as a computed limit's
-is: a linear estimate by a linear quantity, its ratio where they are of one
-dimension, and a difference of levels by a difference in dB; nothing else, as a
-spread in dB by 10 dBm. An estimate of numbers has no unit to convert, so it
-divides by a quantity only once the spec states its unit (`stated`): 0.0015, of
-volts, over 1 mV would be 0.0015, not 1.5. A spread stated in a unit is a
-difference of it, stated in the unit of its differences alone: a spread of gains
-stated in dB is held to a limit in dB, never converted as a level, and one
-stated in degC or dBm is refused, as its unit is K or dB. `expect` converts a
-statistic's estimate and the bounds that its limit checks, the lower for
-`at_least`, the upper for `at_most` and both for a range: the mean of 1 and 100
-V/V is at most 363 V/V at 95 %, so at most 60 dB, though its lower bound, -262
-V/V, has no level, which a limit that checks it raises for. *Rejected:* the
-statistic in the first sample's unit (two specs of one figure would differ by a
-bench's choice, and samples in dB first would raise); the spread of levels
-converted as a level (a spread of 1 dB is no gain of 1.12 V/V); the mean of
-levels by default (it isn't the level of the mean, and the bench measures V/V);
-every bound converted (a valid one-sided check would raise for the bound that it
-doesn't check); arithmetic of estimates with quantities that carries units
-(proposals/units.md, "Computed limits are made by hand").
+**A statistic is of quantities, of their values in one unit, their normative
+unit (`normative`) unless the spec names another, and is in that unit, a spread
+in its differences', which the estimate keeps as it scales, shifts and takes an
+absolute value where that has a meaning.** `sigma`, `mean` and the gradient
+sensitivities refuse a sample that is a number, whose unit nothing states.
+Samples of one figure may come in several units, as a bench's choice, and a mean
+of levels isn't the level of their mean (proposals/done/units.md,
+"Expectations"). So `sigma` and `mean` convert each sample into one unit, `V` of
+samples in `mV`, and give their `Estimate` its unit (`Estimate.unit`): a mean's
+is the samples', a spread's the unit of their differences (`difference_unit`).
+The normative unit is the one that the samples whose units have one establish,
+whatever their order, V/V of 100 V/V and 40 dB either way; samples in dB alone
+establish none, as `normative("dB")` raises, and samples that disagree, V and A,
+neither, so a statistic of them names its unit. A mean of gains is of V/V unless
+the spec asks for the mean of their levels, `mean(gains, unit="dB")`; a spread
+of gains in dB, `sigma(gains, unit="dB")`, is the spread of their levels, a
+difference in dB, as datasheets state a gain's spread, which `expect` holds to a
+limit in dB alone, never converted as a level would be (`Estimate.difference`);
+and a spread of temperatures in degC is in K. What arithmetic means depends on
+the estimate's kind, never on a spelling: a difference of levels (a spread in
+dB, `Estimate.difference`), or its unit's kind (`quantity.kind`): a level (`dB`,
+`dBm`), an absolute temperature (`degC`), a slope or linear, a spread in V or K
+among the last. An estimate keeps its unit as it scales by a number and takes an
+absolute value, as the specs' `3 * sigma(...)` and `abs(mean(...))` do, but a
+level or an absolute temperature takes neither: 2 times a mean of 40 dB isn't 80
+dB. It shifts by a difference of its unit, in the unit of its differences (K of
+degC, dB of a level), keeping its unit; a level or an absolute temperature less
+a value of its unit is a difference, `mean(levels) - 40 dB` in dB,
+`mean(temperatures) - target` in K; a difference shifts by a difference alone,
+so a spread of 1 dB plus a gain of 100 V/V, which as a level would be 41 dB,
+raises. Divided by a quantity, as by a target, it is an estimate of a number,
+whose unit the spec states where it computes it,
+`(3 * sigma(ratios) / target).stated("1")`, as a computed limit's is: a linear
+estimate by a linear quantity, its ratio where they are of one dimension, and a
+difference of levels by a difference in dB; nothing else, as a spread in dB by
+10 dBm. An estimate of a number, so divided, has no unit to convert, so it
+divides by another quantity only once the spec states its unit (`stated`), and
+`expect` refuses it until then. A spread stated in a unit is a difference of it,
+stated in the unit of its differences alone: a spread of gains stated in dB is
+held to a limit in dB, never converted as a level, and one stated in degC or dBm
+is refused, as its unit is K or dB. `expect` converts a statistic's estimate and
+the bounds that its limit checks, the lower for `at_least`, the upper for
+`at_most` and both for a range: the mean of 1 and 100 V/V is at most 363 V/V at
+95 %, so at most 60 dB, though its lower bound, -262 V/V, has no level, which a
+limit that checks it raises for. *Rejected:* the statistic in the first sample's
+unit (two specs of one figure would differ by a bench's choice, and samples in
+dB first would raise); the spread of levels converted as a level (a spread of 1
+dB is no gain of 1.12 V/V); the mean of levels by default (it isn't the level of
+the mean, and the bench measures V/V); every bound converted (a valid one-sided
+check would raise for the bound that it doesn't check); arithmetic of estimates
+with quantities that carries units (proposals/done/units.md, "Computed limits
+are made by hand").
 
 **A statistic of samples that don't spread is refused.** `expect` raises for a
 statistic of Monte Carlo samples whose bounds coincide, to 1e-12 of their size

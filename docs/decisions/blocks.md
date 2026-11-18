@@ -748,10 +748,11 @@ limit of 0.1 %), far from the cause (!215). The range is the field's meaning,
 which the proto states beside its comment, and one check names the field for
 every block. In a message that is set, a field that isn't is checked at its
 default. Integer and double fields only: a float isn't the decimal that its file
-states, and a unit message can't be bounded yet. *Rejected:* refusing in each
-generator (each block writes its own check and message, and the error comes from
-the schematic or the layout, not the parameters); protobuf's own field
-constraints (protovalidate, an extra dependency for one rule).
+states, and a message can't be bounded, a quantity's field stating its dimension
+instead, which the loader checks. *Rejected:* refusing in each generator (each
+block writes its own check and message, and the error comes from the schematic
+or the layout, not the parameters); protobuf's own field constraints
+(protovalidate, an extra dependency for one rule).
 
 **A parameter that no layout of the block draws is deleted from its proto, with
 no `reserved` entry.** When the layout that drew a choice goes, or drops it, its

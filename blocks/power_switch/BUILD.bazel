@@ -54,17 +54,23 @@ ledare_block(
     # blocks may: the stage's amplifier and the preamplifier
     # (blocks/cdac/requirements/sar_adc.bzl). Provisional on sky130A,
     # where the preamplifier's is an exploration ceiling. And where the
-    # converter's chip runs for its lifetime. The current is a quantity in
-    # amperes, the sum of SAR_ADC's two unit messages' amperes until SAR_ADC
-    # states quantities.
+    # converter's chip runs for its lifetime. The current is the sum of
+    # the two, which SAR_ADC states in one unit, as the sum's; one in
+    # another fails here, as no arithmetic converts units.
     requirements = {
         process: {
             "lifetime": SAR_ADC[process]["lifetime"],
             "load_current": {
-                "unit": "A",
-                "value": SAR_ADC[process]["stage_supply_current"]["amperes"] +
-                         SAR_ADC[process]["preamplifier_supply_current"]["amperes"],
-            },
+                "unit": SAR_ADC[process]["stage_supply_current"]["unit"],
+                "value": SAR_ADC[process]["stage_supply_current"]["value"] +
+                         SAR_ADC[process]["preamplifier_supply_current"]["value"],
+            } if (
+                SAR_ADC[process]["stage_supply_current"]["unit"] ==
+                SAR_ADC[process]["preamplifier_supply_current"]["unit"]
+            ) else fail(
+                "SAR_ADC's stage_supply_current and preamplifier_supply_current " +
+                "on %s are in two units: state them in one" % process,
+            ),
         }
         for process in _PARAMETERS_FILES
     },

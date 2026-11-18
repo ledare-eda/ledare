@@ -14,6 +14,7 @@ from unittest.mock import patch
 from ledare.circuit import circuit_pb2
 from ledare.parameters_pb2 import NoParameters, NoRequirements
 from ledare.pdk import pdk as pdk_lib
+from ledare.quantity.quantity import Quantity
 from ledare.schematic import parts
 from ledare.schematic.schematic import GROUND, Block, Netlist, ground
 from ledare.sim import kernel, session_pb2
@@ -203,6 +204,10 @@ class SameDeckBench(ExampleBench):
         return data.state_as(measurement_pb2.NamedValue).value
 
 
+def _volts(value: float) -> Quantity:
+    return Quantity(value=value, unit="V")
+
+
 class ExampleSpec(
     Spec[NoParameters, NoRequirements],
     no_operating_point="a fixture of preparation, whose bench is a source alone",
@@ -213,15 +218,15 @@ class ExampleSpec(
 
     @spec(value=(_bench, ExampleBench.value.call()))
     def test_first(self, condition: Condition, value: float) -> None:
-        expect(value, "value").within(1, 0)
+        expect(_volts(value), "value").within(_volts(1), _volts(0))
 
     @spec(value=(_bench, ExampleBench.value.call()))
     def test_second(self, condition: Condition, value: float) -> None:
-        expect(value, "value").within(1, 0)
+        expect(_volts(value), "value").within(_volts(1), _volts(0))
 
     @spec(values=MonteCarlo((_bench, ExampleBench.value.call()), 12))
     def test_population(self, condition: Condition, values: Samples[float]) -> None:
-        expect(sum(values), "sum").within(78, 0)
+        expect(_volts(sum(values)), "sum").within(_volts(78), _volts(0))
 
 
 def _a_sample_a_session(pdk: pdk_lib.Pdk) -> pdk_lib.Pdk:
@@ -392,7 +397,7 @@ class PreparationTest(unittest.TestCase):
                 samples: Samples[float],
             ) -> None:
                 received.append((single, tenfold, samples))
-                expect(single, "single").within(100, 0)
+                expect(_volts(single), "single").within(_volts(100), _volts(0))
 
         instance = Named(_block(), self.pdk, NoParameters())
         catalog = prep.Catalog(instance, estimated=())
@@ -438,7 +443,7 @@ class PreparationTest(unittest.TestCase):
             @spec(value=(_bench, _UnreadableBench.unreadable.call()))
             def test_unreadable(self, condition: Condition, value: float) -> None:
                 ran.append(condition)
-                expect(value, "value").within(1, 0)
+                expect(_volts(value), "value").within(_volts(1), _volts(0))
 
         instance = Unreadable(_block(), self.pdk, NoParameters())
         catalog = prep.Catalog(instance, estimated=())
@@ -472,7 +477,7 @@ class PreparationTest(unittest.TestCase):
 
             @spec(temperatures(0, 27), value=(_bench, ExampleBench.value.call()))
             def test_first(self, condition: Condition, value: float) -> None:
-                expect(value, "value").within(1, 0)
+                expect(_volts(value), "value").within(_volts(1), _volts(0))
 
         run = SpecRun(
             AtTemperatures(_block(), self.pdk, NoParameters()),

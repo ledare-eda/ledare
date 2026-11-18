@@ -77,7 +77,7 @@ from ledare.pdk import (
     stress_estimates,
 )
 from ledare.pdk import pdk as pdk_lib
-from ledare.quantity.quantity import value_in
+from ledare.quantity.quantity import Quantity, value_in
 from ledare.schematic import parts
 from ledare.schematic.parts import DevicePart, Part
 from ledare.schematic.schematic import Block, Netlist, ground, inout
@@ -484,8 +484,9 @@ _PARALLEL_SAMPLES = 64
 
 def _relative_spread(values: Sequence[float]) -> Estimate:
     """The standard deviation of `values` over their mean, with its
-    bounds."""
-    return sigma(values) / statistics.fmean(values)
+    bounds: a fraction, of values whose unit is the same."""
+    samples = [Quantity(value=value, unit="1") for value in values]
+    return sigma(samples) / statistics.fmean(values)
 
 
 def _finger_current(

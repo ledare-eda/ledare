@@ -61,5 +61,8 @@ ledare_block(
         "poly_currents": "a fixture of the layout's size, which simulates nothing: its spec declares no DC state and no activity",
         "voltages": "a fixture of the layout's size, which simulates nothing: its spec declares no DC state and no activity",
     },
-    deps = ["//ledare/layout/routing/pictures"],
+    deps = [
+        "//ledare/layout/routing/pictures",
+        "//ledare/quantity",
+    ],
 )

@@ -145,30 +145,15 @@ class ParseTest(unittest.TestCase):
                 ):
                     requirements.parse(text, _RequiringSpec, "x")
 
-    def test_a_unit_message_without_its_value(self) -> None:
-        # `swing {}` would read as 0 V, as `min_phase_margin {}` as a limit
-        # of 0 degrees, which every phase margin passes.
-        for text, path in (
-            (_TEXT + "stage { swing {} }", "stage.swing"),
-            (_TEXT + "swings { volts: 1 } swings {}", "swings[1]"),
-        ):
-            with self.subTest(path):
-                with self.assertRaisesRegex(
-                    requirements.RequirementError,
-                    f"x: units without a value: {re.escape(path)}$",
-                ):
-                    requirements.parse(text, _RequiringSpec, "x")
-
     def test_a_value_of_zero_is_a_value(self) -> None:
         read = requirements.parse(
-            _TEXT + 'stage { max_delay { value: 0 unit: "s" } swing { volts: 0 } }',
+            _TEXT + 'stage { max_delay { value: 0 unit: "s" } }',
             _RequiringSpec,
             "x",
         )
         assert isinstance(read, Requirements)
         self.assertTrue(read.stage.max_delay.HasField("value"))
         self.assertEqual(quantity.value_in(read.stage.max_delay, "ns"), 0)
-        self.assertTrue(read.stage.swing.HasField("volts"))
 
     def test_no_requirements(self) -> None:
         self.assertEqual(
@@ -332,11 +317,11 @@ class VariantTest(unittest.TestCase):
         )
 
     def test_the_result_is_checked(self) -> None:
-        # A unit message that the block doesn't state needs its value.
-        self.file.write_text("stage { swing {} }")
+        # A factor that the block doesn't state is held to its range.
+        self.file.write_text("factor: 0.5")
         with self.assertRaisesRegex(
             requirements.RequirementError,
-            "^x \\(.*\\): units without a value: stage.swing$",
+            "^x \\(.*\\): factor is 0.5, but must be at least 1$",
         ):
             requirements.read(_RequiringSpec, self.file, "x", None, self.base)
 

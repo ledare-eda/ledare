@@ -13,6 +13,7 @@ from ledare import units
 from ledare.circuit import circuit_pb2
 from ledare.parameters_pb2 import NoParameters, NoRequirements
 from ledare.pdk.pdk import Pdk
+from ledare.quantity.quantity import Quantity
 from ledare.schematic import parts
 from ledare.schematic.schematic import (
     GROUND,
@@ -75,5 +76,7 @@ class ResistorSpec(
     def test_spread(self, condition: Condition, resistances: Samples[float]) -> None:
         """The resistance's 3-sigma spread, relative to its mean, from
         mismatch alone."""
-        spread = 3 * sigma(resistances) / statistics.fmean(resistances)
-        expect(spread, "spread_3sigma").at_most(0.1)
+        ohms = [Quantity(value=r, unit="ohm") for r in resistances]
+        average = Quantity(value=statistics.fmean(resistances), unit="ohm")
+        spread = (3 * sigma(ohms) / average).stated("1")
+        expect(spread, "spread_3sigma").at_most(Quantity(value=0.1, unit="1"))

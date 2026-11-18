@@ -1,43 +1,10 @@
 """SI prefixes of the units of spec measurements, as reports print them: of
-a quantity, the library's choice (`quantity_text`); of a number with the
-unit that its spec stated, the tables' own, on the units that take one
-(`power`, `unprefixed`)."""
+a quantity, the library's choice (`quantity_text`); a functional check's
+number, of no unit, as recorded (`joined`)."""
 
 from __future__ import annotations
 
-import re
-
 from ledare.quantity import quantity
-
-# A unit's first symbol and its power, e.g. "m^2" or the "V^2" of "V^2/Hz".
-_FIRST_SYMBOL_POWER = re.compile(r"[A-Za-z]+\^(\d+)")
-
-
-def power(unit: str) -> int:
-    """The power that a prefix of `unit` is raised to: the power of the
-    unit's first symbol, as a prefix belongs to the symbol after it and that
-    symbol's power applies to both (1 µm^2 is 1e-12 m^2). So 2 for m^2 and
-    V^2/Hz, and 1 for A/V^2, whose prefix is the ampere's, and for units
-    without a power."""
-    match = _FIRST_SYMBOL_POWER.match(unit)
-    return int(match.group(1)) if match else 1
-
-
-def unprefixed(value: float, unit: str) -> tuple[float, str] | None:
-    """`value` in `unit` written in the unit that a table prefixes to suit
-    it, the unit without its leading symbol's prefix (`quantity.unprefixed`),
-    as (value, unit): (5e-4, "V") of 0.5 mV. None where the table writes it
-    as recorded: of a unit that takes no prefix there, as dBm, dB, V/V and
-    LSB, so that 0.5 dBm isn't 500 mdBm (proposals/units.md, "What stays
-    out"), and of a unit that the registry doesn't read. A unit without a
-    prefix, as "V", "m^2" or "s", keeps its value as it is."""
-    try:
-        base = quantity.unprefixed(unit)
-    except quantity.QuantityError:
-        return None
-    if base is None:
-        return None
-    return (value if base == unit else quantity.convert(value, unit, base)), base
 
 
 def quantity_text(value: float, unit: str, digits: int, space: str = " ") -> str:

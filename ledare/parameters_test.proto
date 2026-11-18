@@ -109,7 +109,7 @@ message Either {
   }
 }
 
-// Ranges on fields that can't take them: a unit message, a float.
+// Ranges on fields that can't take them: a message, as a length, a float.
 message Unbounded {
   ledare.Length w = 1 [(ledare.at_least) = 0];
 }

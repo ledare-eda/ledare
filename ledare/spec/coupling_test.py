@@ -8,6 +8,7 @@ from dataclasses import replace
 from ledare.layout import extracted
 from ledare.parameters_pb2 import NoParameters, NoRequirements
 from ledare.pdk import pdk as pdk_lib
+from ledare.quantity.quantity import Quantity
 from ledare.schematic.intents import Aggressor, Sensitive, Symmetric
 from ledare.schematic.schematic import Block, Netlist, bias, clock, ground, inp, out
 from ledare.signoff import verification_pb2
@@ -158,11 +159,10 @@ C5 inp inn 99p
         ):
             @spec()
             def test_coupling(self, condition: Condition) -> None:
-                expect(
-                    sum(abs(c) for c in self.coupling("ibias").values()),
-                    "coupling",
-                    "F",
-                ).at_most(1e-15)
+                total = sum(abs(c) for c in self.coupling("ibias").values())
+                expect(Quantity(value=total, unit="F"), "coupling").at_most(
+                    Quantity(value=1e-15, unit="F")
+                )
 
         dut = _extracted(self.single(), "C1 clk ibias 2f")
         (condition,) = nominal.resolve(self.pdk)

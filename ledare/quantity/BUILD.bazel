@@ -8,7 +8,7 @@ load("//tools/buffa:defs.bzl", "buffa_rust_library")
 load("//tools/proto:binary_proto.bzl", "binary_proto")
 load("//tools/pyo3:defs.bzl", "pyo3_module")
 
-# Quantities and their units (proposals/units.md, "The library";
+# Quantities and their units (proposals/done/units.md, "The library";
 # decisions/specs.md, "Quantities and units"): a package that depends on no
 # other package of Ledare's, so that any of Ledare's protos and programs may
 # use it.

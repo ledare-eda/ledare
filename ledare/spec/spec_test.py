@@ -11,6 +11,7 @@ import unittest
 from pathlib import Path
 from typing import Any, cast
 
+import numpy as np
 from google.protobuf import text_format
 
 from ledare import requirements, units, units_pb2
@@ -337,14 +338,29 @@ class SupplyCapTest(unittest.TestCase):
         self.assertEqual(len(supplies(at, 1.1)), 2)
 
 
+def _q(value: float, unit: str) -> Quantity:
+    return Quantity(value=value, unit=unit)
+
+
+def _v(value: float) -> Quantity:
+    """`value` volts, the unit of the tests' plain figures."""
+    return Quantity(value=value, unit="V")
+
+
+def _recording() -> list[measurement_pb2.Measurement]:
+    """The measurements of a recording of a test at the nominal condition."""
+    (condition,) = nominal.resolve(_sky130())
+    return record("test_x", condition).measurements
+
+
 class ExpectTest(unittest.TestCase):
     def test_margins(self) -> None:
         (condition,) = nominal.resolve(_sky130())
         recording = record("test_x", condition)
-        self.assertTrue(expect(1.1, "a").at_least(1.0))
-        self.assertFalse(expect(1.1, "b").at_most(1.0))
-        self.assertTrue(expect(1.5, "c").between(1.0, 2.0))
-        self.assertTrue(expect(1.04, "d").within_relative(1.0, 0.05))
+        self.assertTrue(expect(_v(1.1), "a").at_least(_v(1.0)))
+        self.assertFalse(expect(_v(1.1), "b").at_most(_v(1.0)))
+        self.assertTrue(expect(_v(1.5), "c").between(_v(1.0), _v(2.0)))
+        self.assertTrue(expect(_v(1.04), "d").within_relative(_v(1.0), 0.05))
         self.assertFalse(expect_true(False, "e"))
         by_label = {m.label: m for m in recording.measurements}
         self.assertAlmostEqual(by_label["a"].margin, 0.1)
@@ -356,9 +372,22 @@ class ExpectTest(unittest.TestCase):
         self.assertEqual(by_label["a"].test, "test_x")
         self.assertEqual(by_label["a"].condition.corner, "tt")
 
+    def test_a_functional_check_records_a_number(self) -> None:
+        """A functional check, the one expectation that isn't of
+        quantities, records 1 or 0, of no unit, held to at least 1."""
+        measurements = _recording()
+        self.assertTrue(expect_true(True, "ports"))
+        (ports,) = measurements
+        self.assertEqual(
+            (ports.value, ports.unit, ports.limit.at_least, ports.quantity),
+            (1.0, "", 1.0, False),
+        )
 
-# Samples whose mean is 0.1 and whose standard deviation is 1 (ddof 1).
-_SAMPLES = [0.1 + x for x in (-1.0, -1.0, 0.0, 1.0, 1.0)]
+
+# Numbers whose mean is 0.1 and whose standard deviation is 1 (ddof 1), and
+# samples of them in V.
+_NUMBERS = [0.1 + x for x in (-1.0, -1.0, 0.0, 1.0, 1.0)]
+_SAMPLES = [_v(x) for x in _NUMBERS]
 
 
 class EstimateTest(unittest.TestCase):
@@ -373,7 +402,7 @@ class EstimateTest(unittest.TestCase):
         self.assertAlmostEqual(estimate.lower, math.sqrt(4 / 9.487729), places=5)
         self.assertAlmostEqual(estimate.upper, math.sqrt(4 / 0.710723), places=5)
         # Of 50 samples, the upper bound is a fifth above the estimate.
-        fifty = sigma([(-1) ** k * (1 + k % 3) for k in range(50)])
+        fifty = sigma([_v((-1) ** k * (1 + k % 3)) for k in range(50)])
         self.assertAlmostEqual(fifty.upper / fifty.estimate, 1.2017, places=4)
 
     def test_mean_is_bounded_by_students_t(self) -> None:
@@ -385,7 +414,7 @@ class EstimateTest(unittest.TestCase):
         self.assertAlmostEqual(estimate.upper, 0.1 + half, places=5)
 
     def test_arithmetic_carries_the_bounds(self) -> None:
-        estimate = Estimate(estimate=1.0, lower=0.8, upper=1.3, samples=10)
+        estimate = Estimate(estimate=1.0, lower=0.8, upper=1.3, samples=10, unit="V")
 
         def bounds(e: Estimate) -> tuple[float, float, float]:
             return (round(e.lower, 9), round(e.estimate, 9), round(e.upper, 9))
@@ -394,25 +423,25 @@ class EstimateTest(unittest.TestCase):
         self.assertEqual((3 * estimate).samples, 10)
         self.assertEqual(bounds(estimate / 2), (0.4, 0.5, 0.65))
         self.assertEqual(bounds(-estimate), (-1.3, -1.0, -0.8))
-        self.assertEqual(bounds(estimate - 1), (-0.2, 0.0, 0.3))
+        self.assertEqual(bounds(estimate - _v(1)), (-0.2, 0.0, 0.3))
         # |x| of an interval about 0 is at most its larger end's size.
-        self.assertEqual(bounds(abs(estimate - 1)), (0.0, 0.0, 0.3))
+        self.assertEqual(bounds(abs(estimate - _v(1))), (0.0, 0.0, 0.3))
         self.assertEqual(abs(-estimate), estimate)
 
     def test_too_few_samples(self) -> None:
-        for values in ([], [1.0], [[1.0, 2.0]]):
+        for values in ([], [_v(1.0)]):
             with self.subTest(values=values), self.assertRaises(ValueError):
                 sigma(values)
 
     def test_expect_checks_the_bound_towards_the_limit(self) -> None:
         (condition,) = nominal.resolve(_sky130())
         recording = record("test_x", condition)
-        estimate = Estimate(estimate=1.0, lower=0.8, upper=1.3, samples=10)
-        self.assertFalse(expect(estimate, "upper", "V").at_most(1.2))
-        self.assertTrue(expect(estimate, "lower", "V").at_least(0.7))
-        self.assertFalse(expect(estimate, "lower_fails").at_least(0.9))
-        self.assertTrue(expect(estimate, "range").between(0.5, 1.5))
-        self.assertFalse(expect(estimate, "range_high").between(0.5, 1.25))
+        estimate = Estimate(estimate=1.0, lower=0.8, upper=1.3, samples=10, unit="V")
+        self.assertFalse(expect(estimate, "upper").at_most(_v(1.2)))
+        self.assertTrue(expect(estimate, "lower").at_least(_v(0.7)))
+        self.assertFalse(expect(estimate, "lower_fails").at_least(_v(0.9)))
+        self.assertTrue(expect(estimate, "range").between(_v(0.5), _v(1.5)))
+        self.assertFalse(expect(estimate, "range_high").between(_v(0.5), _v(1.25)))
         by_label = {m.label: m for m in recording.measurements}
         upper = by_label["upper"]
         self.assertEqual(upper.value, 1.3)
@@ -427,7 +456,7 @@ class EstimateTest(unittest.TestCase):
         self.assertAlmostEqual(by_label["range"].margin, 0.2)
         self.assertEqual(by_label["range_high"].value, 1.3)
         # An ordinary value has no estimate.
-        expect(1.0, "plain").at_most(2.0)
+        expect(_v(1.0), "plain").at_most(_v(2.0))
         self.assertFalse(recording.measurements[-1].HasField("sampled"))
         self.assertEqual(
             reading.describe_value(upper),
@@ -440,11 +469,15 @@ class EstimateTest(unittest.TestCase):
         (condition,) = nominal.resolve(_sky130())
         recording = record("test_x", condition)
         for label, statistic, limit in (
-            ("equal", 3 * sigma([0.5] * 20), 1e-3),
+            ("equal", 3 * sigma([_v(0.5)] * 20), 1e-3),
             # About 0 by construction, as a line through two codes leaves
             # their errors: the limit gives the scale.
-            ("rounding", 3 * sigma([k * 1e-18 for k in range(20)]), 0.25),
-            ("mean", abs(mean([1.0 + 2e-16 * (k % 2) for k in range(20)])), 2.0),
+            ("rounding", 3 * sigma([_v(k * 1e-18) for k in range(20)]), 0.25),
+            (
+                "mean",
+                abs(mean([_v(1.0 + 2e-16 * (k % 2)) for k in range(20)])),
+                2.0,
+            ),
         ):
             with (
                 self.subTest(label),
@@ -452,18 +485,20 @@ class EstimateTest(unittest.TestCase):
                     ValueError, f"^{label}: its 20 samples don't spread"
                 ),
             ):
-                expect(statistic, label).at_most(limit)
+                expect(statistic, label).at_most(_v(limit))
         # A range's ends give the scale too.
         with self.assertRaisesRegex(ValueError, "^range: its 20 samples"):
-            expect(3 * sigma([k * 1e-18 for k in range(20)]), "range").within(0, 0.25)
+            expect(3 * sigma([_v(k * 1e-18) for k in range(20)]), "range").within(
+                _v(0), _v(0.25)
+            )
         self.assertEqual(list(recording.measurements), [])
         # A spread of 2e-8 of its limit, far less than mismatch gives, is
         # measured.
-        small = 3 * sigma([k * 1e-9 for k in range(20)])
-        self.assertTrue(expect(small, "small").at_most(1.0))
+        small = 3 * sigma([_v(k * 1e-9) for k in range(20)])
+        self.assertTrue(expect(small, "small").at_most(_v(1.0)))
         # A sample that isn't a number fails the check, as it did.
-        nan = 3 * sigma([math.nan] + [0.5] * 19)
-        self.assertFalse(expect(nan, "nan").at_most(1.0))
+        nan = 3 * sigma([_v(math.nan)] + [_v(0.5)] * 19)
+        self.assertFalse(expect(nan, "nan").at_most(_v(1.0)))
         self.assertEqual(recording.measurements[-1].label, "nan")
 
     def test_only_a_spread_may_hold_resistors_size(self) -> None:
@@ -477,13 +512,13 @@ class EstimateTest(unittest.TestCase):
         for statistic in (3 * sigma(_SAMPLES) / 2, abs(-sigma(_SAMPLES))):
             self.assertTrue(statistic.spread)
             self.assertTrue(
-                expect(statistic, "ratio_3sigma", holds=RESISTOR_SIZE).at_most(10)
+                expect(statistic, "ratio_3sigma", holds=RESISTOR_SIZE).at_most(_v(10))
             )
         self.assertEqual([m.holds for m in recording.measurements], [RESISTOR_SIZE] * 2)
         for name, statistic in (
             ("a mean", abs(mean(_SAMPLES))),
-            ("a shifted spread", 3 * sigma(_SAMPLES) + 0.1),
-            ("a plain value", 0.5),
+            ("a shifted spread", 3 * sigma(_SAMPLES) + _v(0.1)),
+            ("a plain value", _v(0.5)),
         ):
             with (
                 self.subTest(name),
@@ -498,17 +533,17 @@ class EstimateTest(unittest.TestCase):
                 expect(statistic, "ratio_3sigma", holds=RESISTOR_SIZE)
         self.assertEqual(len(recording.measurements), 2)
         # A label alone holds nothing, so a mean may have any.
-        self.assertTrue(expect(abs(mean(_SAMPLES)), "resistor_spread").at_most(10))
+        self.assertTrue(expect(abs(mean(_SAMPLES)), "resistor_spread").at_most(_v(10)))
         self.assertEqual(recording.measurements[-1].holds, 0)
 
     def test_only_a_drop_may_hold_a_supplys_wiring(self) -> None:
-        """A value in V may say that it bounds a drop of a supply or ground
-        (`holds=SUPPLY_WIRING`), a sanity check of its unit alone; one in
-        another unit is refused."""
+        """A value of a voltage's dimension may say that it bounds a drop
+        of a supply or ground (`holds=SUPPLY_WIRING`), a sanity check of
+        its unit alone; one of another dimension is refused."""
         (condition,) = nominal.resolve(_sky130())
         recording = record("test_x", condition)
         self.assertTrue(
-            expect(0.05, "drop_budget", "V", holds=SUPPLY_WIRING).at_most(0.1)
+            expect(_v(0.05), "drop_budget", holds=SUPPLY_WIRING).at_most(_v(0.1))
         )
         self.assertEqual(recording.measurements[-1].holds, SUPPLY_WIRING)
         with self.assertRaisesRegex(
@@ -516,7 +551,7 @@ class EstimateTest(unittest.TestCase):
             r"^drop_budget: only a drop of a supply or ground, in V, may hold a "
             r"supply's wiring \(holds=SUPPLY_WIRING\), not a value in A$",
         ):
-            expect(1e-3, "drop_budget", "A", holds=SUPPLY_WIRING)
+            expect(_q(1e-3, "A"), "drop_budget", holds=SUPPLY_WIRING)
         self.assertEqual(len(recording.measurements), 1)
 
     def test_a_holding_limit_has_an_upper_bound(self) -> None:
@@ -526,16 +561,16 @@ class EstimateTest(unittest.TestCase):
         (condition,) = nominal.resolve(_sky130())
         recording = record("test_x", condition)
         spread = 3 * sigma(_SAMPLES)
-        for holds, value in ((SUPPLY_WIRING, 0.05), (RESISTOR_SIZE, spread)):
+        for holds, value in ((SUPPLY_WIRING, _v(0.05)), (RESISTOR_SIZE, spread)):
             with self.subTest(holds=holds):
                 upper = 2 * spread.upper
                 for method, bounds in (
-                    ("at_most", (upper,)),
-                    ("between", (0, upper)),
-                    ("within", (0, upper)),
-                    ("within_relative", (upper / 2, 1.0)),
+                    ("at_most", (_v(upper),)),
+                    ("between", (_v(0), _v(upper))),
+                    ("within", (_v(0), _v(upper))),
+                    ("within_relative", (_v(upper / 2), 1.0)),
                 ):
-                    limit = getattr(expect(value, "x", "V", holds=holds), method)
+                    limit = getattr(expect(value, "x", holds=holds), method)
                     self.assertTrue(limit(*bounds))
                     self.assertEqual(recording.measurements[-1].holds, holds)
                 with self.assertRaisesRegex(
@@ -543,7 +578,7 @@ class EstimateTest(unittest.TestCase):
                     r"^x: a limit that holds [A-Z_]+ bounds it from above "
                     r"\(`at_most`, `between`, `within`\)",
                 ):
-                    expect(value, "x", "V", holds=holds).at_least(0)
+                    expect(value, "x", holds=holds).at_least(_v(0))
         self.assertEqual(len(recording.measurements), 8)
 
     def test_a_holding_value_is_not_negative(self) -> None:
@@ -578,7 +613,7 @@ class EstimateTest(unittest.TestCase):
             self.assertFalse(statistic.negated)
             self.assertTrue(
                 expect(statistic, "ratio_3sigma", holds=RESISTOR_SIZE).at_most(
-                    2 * statistic.upper
+                    _v(2 * statistic.upper)
                 )
             )
         # The threshold, 2 uV, and either side of it.
@@ -586,7 +621,9 @@ class EstimateTest(unittest.TestCase):
         for drop in (0.0, -1e-7, -2e-6):
             with self.subTest(drop=drop):
                 self.assertTrue(
-                    expect(drop, "drop_budget", "V", holds=SUPPLY_WIRING).at_most(0.1)
+                    expect(_v(drop), "drop_budget", holds=SUPPLY_WIRING).at_most(
+                        _v(0.1)
+                    )
                 )
         for drop in (-2.1e-6, -0.05):
             with (
@@ -599,7 +636,7 @@ class EstimateTest(unittest.TestCase):
                     r"the supply's side",
                 ),
             ):
-                expect(drop, "drop_budget", "V", holds=SUPPLY_WIRING)
+                expect(_v(drop), "drop_budget", holds=SUPPLY_WIRING)
         self.assertEqual(len(recording.measurements), 5)
 
 
@@ -612,11 +649,11 @@ class EveryTest(unittest.TestCase):
         it is, and of how many."""
         (condition,) = nominal.resolve(_sky130())
         recording = record("test_x", condition)
-        values = every([1.0, 3.0, 2.0, 3.0, 0.5])
-        self.assertTrue(expect(values, "most", "s").at_most(4.0))
-        self.assertFalse(expect(values, "least", "s").at_least(1.0))
+        values = every([_q(x, "s") for x in (1.0, 3.0, 2.0, 3.0, 0.5)])
+        self.assertTrue(expect(values, "most").at_most(_q(4.0, "s")))
+        self.assertFalse(expect(values, "least").at_least(_q(1.0, "s")))
         # 3 is 0.2 below the range's top, 0.5 is 0.5 above its bottom.
-        self.assertTrue(expect(values, "range").between(0.0, 3.2))
+        self.assertTrue(expect(values, "range").between(_q(0.0, "s"), _q(3.2, "s")))
         by_label = {m.label: m for m in recording.measurements}
         most, least = by_label["most"], by_label["least"]
         self.assertEqual((most.value, most.every.key, most.every.count), (3.0, "1", 5))
@@ -629,7 +666,7 @@ class EveryTest(unittest.TestCase):
         self.assertAlmostEqual(by_label["range"].margin, 0.2)
         self.assertEqual(reading.describe_value(most), "3 s (the worst of 5, at [1])")
         # One value names none.
-        expect(1.0, "plain").at_most(2.0)
+        expect(_v(1.0), "plain").at_most(_v(2.0))
         self.assertFalse(recording.measurements[-1].HasField("every"))
 
     def test_values_are_named_by_their_keys_or_their_positions(self) -> None:
@@ -637,20 +674,20 @@ class EveryTest(unittest.TestCase):
         counted from `start` as `enumerate` counts."""
         (condition,) = nominal.resolve(_sky130())
         recording = record("test_x", condition)
-        expect(every({"outa": 1.0, "outb": 2.0}), "keyed").at_most(3.0)
-        expect(every([2.0, 1.0], start=1), "later").at_most(3.0)
-        expect(every(x for x in (1.0, 2.0)), "generated").at_most(3.0)
+        expect(every({"outa": _v(1.0), "outb": _v(2.0)}), "keyed").at_most(_v(3.0))
+        expect(every([_v(2.0), _v(1.0)], start=1), "later").at_most(_v(3.0))
+        expect(every(_v(x) for x in (1.0, 2.0)), "generated").at_most(_v(3.0))
         self.assertEqual(
             [m.every.key for m in recording.measurements], ["outb", "1", "1"]
         )
         with self.assertRaisesRegex(
             TypeError, "^every: a mapping's keys name its values"
         ):
-            every({"outa": 1.0}, start=1)
+            every({"outa": _v(1.0)}, start=1)
         with self.assertRaisesRegex(ValueError, "^every: no values"):
             every([])
         with self.assertRaisesRegex(TypeError, "^every: the values are all"):
-            every([sigma(_SAMPLES), 1.0])
+            every([sigma(_SAMPLES), _v(1.0)])
 
     def test_a_value_that_isnt_a_number_is_the_one_recorded(self) -> None:
         """A value that isn't a number fails the check, as no margin can
@@ -659,8 +696,8 @@ class EveryTest(unittest.TestCase):
         recording = record("test_x", condition)
         for limit in ("at_most", "at_least"):
             with self.subTest(limit):
-                values = every([1.0, math.inf, -math.inf, math.nan])
-                self.assertFalse(getattr(expect(values, "nan"), limit)(0.0))
+                values = every([_v(x) for x in (1.0, math.inf, -math.inf, math.nan)])
+                self.assertFalse(getattr(expect(values, "nan"), limit)(_v(0.0)))
                 measurement = recording.measurements[-1]
                 self.assertEqual(measurement.every.key, "3")
                 self.assertTrue(math.isnan(measurement.value))
@@ -672,10 +709,10 @@ class EveryTest(unittest.TestCase):
         line through them; and what a limit holds, on every one."""
         (condition,) = nominal.resolve(_sky130())
         recording = record("test_x", condition)
-        narrow = Estimate(estimate=1.0, lower=0.9, upper=1.1, samples=100)
-        wide = Estimate(estimate=0.9, lower=0.5, upper=1.4, samples=10)
+        narrow = Estimate(estimate=1.0, lower=0.9, upper=1.1, samples=100, unit="V")
+        wide = Estimate(estimate=0.9, lower=0.5, upper=1.4, samples=10, unit="V")
         # The wide estimate is the smaller, but its upper bound the larger.
-        self.assertFalse(expect(every([narrow, wide]), "spread", "V").at_most(1.2))
+        self.assertFalse(expect(every([narrow, wide]), "spread").at_most(_v(1.2)))
         measurement = recording.measurements[-1]
         self.assertEqual(
             (measurement.every.key, measurement.value, measurement.sampled.estimate),
@@ -690,22 +727,24 @@ class EveryTest(unittest.TestCase):
         # Under a range, each by its bound nearer an end: the wide one's
         # lower bound, 0.5, 0.1 above the bottom, is the nearest, and is
         # recorded rather than its estimate, 0.9.
-        self.assertTrue(expect(every([narrow, wide]), "range", "V").between(0.4, 1.6))
+        self.assertTrue(
+            expect(every([narrow, wide]), "range").between(_v(0.4), _v(1.6))
+        )
         measurement = recording.measurements[-1]
         self.assertEqual((measurement.every.key, measurement.value), ("1", 0.5))
-        flat = 3 * sigma([0.0] * 20)
+        flat = 3 * sigma([_v(0.0)] * 20)
         codes = every([flat, 3 * sigma(_SAMPLES), flat])
-        self.assertTrue(expect(codes, "inl_3sigma").at_most(10.0))
+        self.assertTrue(expect(codes, "inl_3sigma").at_most(_v(10.0)))
         self.assertEqual(recording.measurements[-1].every.key, "1")
         with self.assertRaisesRegex(
             ValueError, r"^inl_3sigma\[0\]: its 20 samples don't spread"
         ):
-            expect(codes, "inl_3sigma").at_least(0.0)
+            expect(codes, "inl_3sigma").at_least(_v(0.0))
         spread = 3 * sigma(_SAMPLES)
         self.assertTrue(
             expect(
                 every([spread, spread]), "ratio_3sigma", holds=RESISTOR_SIZE
-            ).at_most(10.0)
+            ).at_most(_v(10.0))
         )
         with self.assertRaisesRegex(
             ValueError, r"^ratio_3sigma\[1\]: only a spread of Monte Carlo"
@@ -734,185 +773,170 @@ class EveryTest(unittest.TestCase):
             TypeError, "^correct: a functional check takes conditions"
         ):
             expect_true(every([sigma(_SAMPLES)]), "correct")
+        with self.assertRaisesRegex(
+            TypeError, "^every: the values are all conditions, or none is$"
+        ):
+            every([True, _v(1)])
 
 
-class TypedTest(unittest.TestCase):
-    def test_a_unit_messages_type_gives_its_unit_and_its_limits(self) -> None:
-        """A unit message is held to a limit of its type, 0 too, and its
-        measurement takes its unit from the type."""
-        (condition,) = nominal.resolve(_sky130())
-        recording = record("test_x", condition)
-        frequency = units_pb2.Frequency(hertz=2e6)
-        self.assertTrue(
-            expect(frequency, "unity_gain_frequency").at_least(
-                units_pb2.Frequency(hertz=1e6)
-            )
-        )
-        offset = units_pb2.Voltage(volts=1e-3)
-        self.assertTrue(
-            expect(offset, "systematic_offset").within(
-                units_pb2.Voltage(volts=0), units_pb2.Voltage(volts=2e-3)
-            )
-        )
-        self.assertTrue(
-            expect(units_pb2.Angle(degrees=75.0), "phase_margin").at_least(
-                units_pb2.Angle(degrees=60.0)
-            )
-        )
-        self.assertEqual(
-            [(m.label, m.value, m.unit) for m in recording.measurements],
-            [
-                ("unity_gain_frequency", 2e6, "Hz"),
-                ("systematic_offset", 1e-3, "V"),
-                ("phase_margin", 75.0, "deg"),
-            ],
-        )
-        self.assertEqual(recording.measurements[0].limit.at_least, 1e6)
-        self.assertEqual(recording.measurements[1].limit.between.high, 2e-3)
+class OldFormsTest(unittest.TestCase):
+    """What `expect` and the statistics refuse of the forms that came
+    before quantities (proposals/done/units.md, step 3), each naming what
+    to write instead."""
+
+    _NUMBER = (
+        r"the value is a quantity, not a number: make one in the unit that it "
+        r'is in, as Quantity\(value=\.\.\., unit="V"\), a fraction\'s in "1"$'
+    )
+
+    def test_a_number(self) -> None:
+        measurements = _recording()
+        for number in (1.0, 0, np.float64(1.0)):
+            with (
+                self.subTest(number=number),
+                self.assertRaisesRegex(TypeError, rf"^offset: {self._NUMBER}"),
+            ):
+                expect(number, "offset")  # ty: ignore[no-matching-overload]
+        # `each` refuses it itself, before any expectation is made of it.
+        with self.assertRaisesRegex(TypeError, rf"^each \[0\]: {self._NUMBER}"):
+            each([1.0])  # ty: ignore[invalid-argument-type]
+        with self.assertRaisesRegex(TypeError, rf"^every \[1\]: {self._NUMBER}"):
+            every([_v(1), 2.0])  # ty: ignore[invalid-argument-type]
+        self.assertEqual(list(measurements), [])
+
+    def test_a_unit_beside_the_value(self) -> None:
+        """A number's unit string, which nothing checked, as a quantity's
+        unit stated twice."""
+        for value in (_v(1), 1.0):
+            with (
+                self.subTest(value=value),
+                self.assertRaisesRegex(
+                    TypeError,
+                    r"^offset: expect takes no unit, as its value is a quantity, "
+                    r"which states its own: Quantity\(value=\.\.\., unit='mV'\)$",
+                ),
+            ):
+                expect(value, "offset", "mV")  # ty: ignore[no-matching-overload]
+
+    def test_a_message_that_isnt_a_quantity(self) -> None:
+        """A unit message of units.proto, before quantities, as any other
+        message: `units.proto` holds exact sizes alone."""
         with self.assertRaisesRegex(
             TypeError,
-            "^unity_gain_frequency: a Frequency is held to a Frequency, not to an "
-            "Angle$",
+            r"^ratio: the value is a quantity \(ledare\.Quantity\), not a Ratio: "
+            r'make one, as Quantity\(value=\.\.\., unit="V"\)$',
         ):
-            expect(frequency, "unity_gain_frequency").at_least(
-                units_pb2.Angle(degrees=60.0)
-            )
-        # A number, 0 too, as 0 degC isn't no temperature.
-        for number in (1e6, 0):
-            with self.assertRaisesRegex(
-                TypeError,
-                r"^unity_gain_frequency: a Frequency is held to a Frequency, not "
-                r"to a number: make one, as Frequency\(...\)",
+            ratio = units_pb2.Ratio(numerator=1, denominator=2)
+            expect(ratio, "ratio")  # ty: ignore[no-matching-overload]
+        with self.assertRaisesRegex(
+            TypeError, r"^width: the value is a quantity \(ledare\.Quantity\), not a "
+        ):
+            expect(units.nm(1500), "width")  # ty: ignore[no-matching-overload]
+
+    def test_a_limit_that_isnt_a_quantity(self) -> None:
+        measurements = _recording()
+        for limit, what in (
+            (1.0, "a number"),
+            (0, "a number"),
+            (units.nm(1500), "a Length"),
+        ):
+            with (
+                self.subTest(what),
+                self.assertRaisesRegex(
+                    TypeError,
+                    rf"^offset: a limit is a quantity, not {what}: make one, as "
+                    r"Quantity\(value=\.\.\., unit=\.\.\.\), in the unit that the "
+                    r"spec states it in$",
+                ),
             ):
-                expect(frequency, "unity_gain_frequency").at_least(number)
-        with self.assertRaisesRegex(
-            ValueError,
-            "^phase_margin: an Angle's type gives its unit, so it takes none, not "
-            "'deg'$",
-        ):
-            expect(units_pb2.Angle(degrees=75.0), "phase_margin", "deg")
-        with self.assertRaisesRegex(TypeError, "^a Ratio isn't a quantity"):
-            expect(units_pb2.Ratio(numerator=1, denominator=2), "ratio")
-        self.assertEqual(len(recording.measurements), 3)
-        # A relative tolerance stays a number, of a target of the type.
-        current = units_pb2.Current(amperes=21e-6)
-        self.assertTrue(
-            expect(current, "supply_current").within_relative(
-                units_pb2.Current(amperes=20e-6), 0.1
-            )
-        )
-        self.assertAlmostEqual(recording.measurements[-1].limit.between.high, 22e-6)
-        # What a limit holds checks the unit that the type gives.
-        self.assertTrue(
-            expect(
-                units_pb2.Voltage(volts=0.05), "drop_budget", holds=SUPPLY_WIRING
-            ).at_most(units_pb2.Voltage(volts=0.1))
-        )
-        self.assertEqual(
-            (recording.measurements[-1].unit, recording.measurements[-1].holds),
-            ("V", SUPPLY_WIRING),
-        )
-        with self.assertRaisesRegex(
-            ValueError, "^drop_budget: only a drop .* not a value in A$"
-        ):
-            expect(units_pb2.Current(amperes=1e-3), "drop_budget", holds=SUPPLY_WIRING)
+                expect(_v(1), "offset").at_most(limit)  # ty: ignore[invalid-argument-type]
+        self.assertEqual(list(measurements), [])
 
-    def test_a_number_states_its_unit_which_a_unit_message_limit_has(self) -> None:
-        """A number, as a statistic is, states its unit, and may be held to
-        a number, or to a unit message in that unit."""
-        (condition,) = nominal.resolve(_sky130())
-        recording = record("test_x", condition)
-        limit = units_pb2.Voltage(volts=0.01)
-        self.assertTrue(
-            expect(3 * sigma(_SAMPLES) / 1e3, "offset_3sigma", "V").at_most(limit)
-        )
-        self.assertEqual(recording.measurements[-1].limit.at_most, 0.01)
-        # A length, in meters as `length_m` converts it.
-        self.assertTrue(expect(1e-6, "width", "m").at_most(units.nm(1500)))
-        self.assertEqual(recording.measurements[-1].limit.at_most, 1.5e-6)
-        with self.assertRaisesRegex(
-            ValueError, "^offset: a value in A is held to a Voltage, in V"
-        ):
-            expect(1e-3, "offset", "A").at_most(limit)
-        with self.assertRaisesRegex(
-            ValueError, "^phase_margin: a value in no unit is held to an Angle, in deg"
-        ):
-            expect(60.0, "phase_margin").at_least(units_pb2.Angle(degrees=45.0))
-        self.assertEqual(len(recording.measurements), 2)
+    def test_a_condition(self) -> None:
+        """A condition is `expect_true`'s, not held to a limit."""
+        for value, label in ((True, "x"), (every([True, False]), r"x\[0\]")):
+            with (
+                self.subTest(label),
+                self.assertRaisesRegex(
+                    TypeError,
+                    rf"^{label}: a condition is checked by expect_true, not held "
+                    r"to a limit$",
+                ),
+            ):
+                expect(value, "x")  # ty: ignore[no-matching-overload]
 
-    def test_each_of_unit_messages(self) -> None:
-        """`each` holds unit messages, each to a limit of its type, the same
-        for every key or its own."""
-        (condition,) = nominal.resolve(_sky130())
-        recording = record("test_x", condition)
-        swings = {
-            "low": units_pb2.Voltage(volts=0.41),
-            "high": units_pb2.Voltage(volts=0.39),
-        }
-        self.assertFalse(
-            expect(each(swings), "swing_{}").at_least(units_pb2.Voltage(volts=0.4))
-        )
-        floors = {
-            "low": units_pb2.Voltage(volts=0.41),
-            "high": units_pb2.Voltage(volts=0.3),
-        }
-        self.assertTrue(expect(each(swings), "headroom_{}").at_least(floors))
-        self.assertEqual(
-            [(m.label, m.unit, m.passed) for m in recording.measurements],
-            [
-                ("swing_low", "V", True),
-                ("swing_high", "V", False),
-                ("headroom_low", "V", True),
-                ("headroom_high", "V", True),
-            ],
-        )
-        # A key's limit of another type refuses the statement whole.
+    def test_a_statistic_of_numbers(self) -> None:
+        for statistic in (sigma, mean):
+            name = statistic.__name__
+            with (
+                self.subTest(name),
+                self.assertRaisesRegex(
+                    TypeError,
+                    rf"^{name}: the samples are quantities, not a number: make "
+                    r"each one in the unit that it is in, as "
+                    r'Quantity\(value=\.\.\., unit="V"\)$',
+                ),
+            ):
+                statistic([0.1, 0.2, 0.3])  # ty: ignore[invalid-argument-type]
         with self.assertRaisesRegex(
-            TypeError, "^headroom_high: a Voltage is held to a Voltage, not to an Angle"
+            TypeError, r"^gradient_sensitivities: the samples are quantities, not a"
         ):
-            expect(each(swings), "headroom_{}").at_least(
-                {
-                    "low": units_pb2.Voltage(volts=0.4),
-                    "high": units_pb2.Angle(degrees=1.0),
-                }
-            )
-        self.assertEqual(len(recording.measurements), 4)
+            gradient_sensitivity([1.0] * 16)  # ty: ignore[invalid-argument-type]
+
+    def test_an_estimate_of_a_number_states_its_unit(self) -> None:
+        """A statistic divided by a quantity is a number, whose unit the
+        spec states before `expect` holds it."""
+        ratio = 3 * sigma(_SAMPLES) / _v(2)
+        with self.assertRaisesRegex(
+            TypeError,
+            r"^ratio_3sigma: an estimate of a number, as a statistic divided by "
+            r"a quantity is, has no unit: state it where the spec computes it, "
+            r'\.stated\("1"\)$',
+        ):
+            expect(ratio, "ratio_3sigma")
+        measurements = _recording()
+        self.assertTrue(expect(ratio.stated("1"), "ratio_3sigma").at_most(_q(10, "1")))
+        self.assertEqual(measurements[-1].unit, "1")
 
 
 class EachTest(unittest.TestCase):
     def test_each_value_is_a_measurement_of_its_own(self) -> None:
         """Each value is held to its limit as a measurement of its own, its
-        label naming it by its key; a limit is a number, the same for every
-        key, or a mapping of one to each key."""
+        label naming it by its key; a limit is a quantity, the same for
+        every key, or a mapping of one to each key."""
         (condition,) = nominal.resolve(_sky130())
         recording = record("test_x", condition)
         ratios = {"outa": 1.01, "outb": 0.9, "outc": 2.02}
         weights = {"outa": 1.0, "outb": 1.0, "outc": 2.0}
         self.assertFalse(
-            expect(each(ratios), "ratio_{}").within_relative(weights, 0.05)
+            expect(
+                each({key: _q(r, "1") for key, r in ratios.items()}), "ratio_{}"
+            ).within_relative({key: _q(w, "1") for key, w in weights.items()}, 0.05)
         )
         self.assertTrue(
-            expect(each([1.0, 2.0], start=3), "current_code{}", "A").at_most(2.0)
+            expect(
+                each([_q(1.0, "A"), _q(2.0, "A")], start=3), "current_code{}"
+            ).at_most(_q(2.0, "A"))
         )
         self.assertEqual(
-            [(m.label, m.value, m.passed) for m in recording.measurements],
+            [(m.label, m.value, m.unit, m.passed) for m in recording.measurements],
             [
-                ("ratio_outa", 1.01, True),
-                ("ratio_outb", 0.9, False),
-                ("ratio_outc", 2.02, True),
-                ("current_code3", 1.0, True),
-                ("current_code4", 2.0, True),
+                ("ratio_outa", 1.01, "1", True),
+                ("ratio_outb", 0.9, "1", False),
+                ("ratio_outc", 2.02, "1", True),
+                ("current_code3", 1.0, "A", True),
+                ("current_code4", 2.0, "A", True),
             ],
         )
         outc = recording.measurements[2]
         self.assertAlmostEqual(outc.limit.between.low, 1.9)
         self.assertAlmostEqual(outc.limit.between.high, 2.1)
         self.assertFalse(outc.HasField("every"))
-        # The unit and what the limit holds are every key's.
+        # What the limit holds is every key's.
         self.assertTrue(
             expect(
-                each({"vdd": 0.01, "vss": 0.02}), "{}_drop", "V", holds=SUPPLY_WIRING
-            ).at_most(0.05)
+                each({"vdd": _v(0.01), "vss": _v(0.02)}), "{}_drop", holds=SUPPLY_WIRING
+            ).at_most(_v(0.05))
         )
         self.assertEqual(
             [(m.label, m.unit, m.holds) for m in recording.measurements[-2:]],
@@ -925,9 +949,15 @@ class EachTest(unittest.TestCase):
         its bound."""
         (condition,) = nominal.resolve(_sky130())
         recording = record("test_x", condition)
-        spreads = each({"dnl": every([0.1, 0.3]), "inl": every([0.2, 0.1])})
-        self.assertTrue(expect(spreads, "{}_3sigma", "LSB").at_most(0.5))
-        self.assertTrue(expect(each([3 * sigma(_SAMPLES)]), "spread_{}").at_most(10.0))
+
+        def lsb(*values: float) -> list[Quantity]:
+            return [_q(value, "LSB") for value in values]
+
+        spreads = each({"dnl": every(lsb(0.1, 0.3)), "inl": every(lsb(0.2, 0.1))})
+        self.assertTrue(expect(spreads, "{}_3sigma").at_most(_q(0.5, "LSB")))
+        self.assertTrue(
+            expect(each([3 * sigma(_SAMPLES)]), "spread_{}").at_most(_v(10.0))
+        )
         dnl, inl, spread = recording.measurements
         self.assertEqual(
             (dnl.label, dnl.value, dnl.every.key), ("dnl_3sigma", 0.3, "1")
@@ -949,15 +979,18 @@ class EachTest(unittest.TestCase):
                     r"each by its key in `\{\}`, once",
                 ),
             ):
-                expect(each({"outa": 1.0}), label)
+                expect(each({"outa": _v(1.0)}), label)
         with self.assertRaisesRegex(
             ValueError, r"^x_\{\}: two keys name one measurement"
         ):
-            expect(each({1: 1.0, "1": 2.0}), "x_{}")
-        ratios = each({"outa": 1.0, "outb": 1.0})
+            expect(each({1: _v(1.0), "1": _v(2.0)}), "x_{}")
+        ratios = each({"outa": _v(1.0), "outb": _v(1.0)})
         for limit, keys in (
-            ({"outa": 2.0}, r"\['outa'\]"),
-            ({"outa": 2.0, "outb": 2.0, "outc": 2.0}, r"\['outa', 'outb', 'outc'\]"),
+            ({"outa": _v(2.0)}, r"\['outa'\]"),
+            (
+                {"outa": _v(2.0), "outb": _v(2.0), "outc": _v(2.0)},
+                r"\['outa', 'outb', 'outc'\]",
+            ),
         ):
             with (
                 self.subTest(keys),
@@ -971,28 +1004,25 @@ class EachTest(unittest.TestCase):
         # A key's limit that can't be made, an empty range, refuses them all
         # before any is recorded.
         with self.assertRaisesRegex(ValueError, r"^empty range \[0.5, 0.4\]"):
-            expect(ratios, "ratio_{}").between(0.5, {"outa": 2.0, "outb": 0.4})
+            expect(ratios, "ratio_{}").between(
+                _v(0.5), {"outa": _v(2.0), "outb": _v(0.4)}
+            )
+        # So does one of another unit.
+        with self.assertRaisesRegex(
+            QuantityError, "^ratio_outb: a value in V is held to a limit in A"
+        ):
+            expect(ratios, "ratio_{}").at_most({"outa": _v(2.0), "outb": _q(1, "A")})
         self.assertEqual(list(recording.measurements), [])
         with self.assertRaisesRegex(
-            TypeError, "^ports: a functional check holds conditions every one"
+            TypeError, r"^each \[0\]: a functional check holds conditions every one"
         ):
             expect_true(each([True]), "ports")  # ty: ignore[invalid-argument-type]
         with self.assertRaisesRegex(ValueError, "^each: no values"):
             each([])
 
 
-def _q(value: float, unit: str) -> Quantity:
-    return Quantity(value=value, unit=unit)
-
-
-def _recording() -> list[measurement_pb2.Measurement]:
-    """The measurements of a recording of a test at the nominal condition."""
-    (condition,) = nominal.resolve(_sky130())
-    return record("test_x", condition).measurements
-
-
 class QuantityExpectationTest(unittest.TestCase):
-    """`expect` of quantities (proposals/units.md, "Expectations"): the
+    """`expect` of quantities (proposals/done/units.md, "Expectations"): the
     value converted into its limit's unit, compared there and recorded in
     it; margins in that unit, and relative margins where it has a true
     zero."""
@@ -1065,14 +1095,15 @@ class QuantityExpectationTest(unittest.TestCase):
     def test_a_measurement_that_records_no_relative_margin_says_so(self) -> None:
         """A quantity whose limit's unit has no true zero is marked as
         recording no relative margin, and printed by its margin, its
-        margin of 0 too; a number's relative margin is never inferred from
-        a missing field, and one of 0 isn't written, as it wasn't."""
+        margin of 0 too; a functional check's relative margin is never
+        inferred from a missing field, and one of 0 isn't written, as it
+        wasn't."""
         measurements = _recording()
         self.assertTrue(expect_true(True, "numbers"))
         self.assertTrue(expect(_q(1, "V"), "volts").at_least(_q(1, "V")))
-        # A number at 2 V in [0, +inf]: a margin of 2 V, relative to the
-        # range's finite end, 0, as at_least(0) is: 2.
-        self.assertTrue(expect(2.0, "open_range", "V").between(0.0, math.inf))
+        # 2 V in [0, +inf] V: a margin of 2 V, relative to the range's
+        # finite end, 0, as at_least(0) is: 2.
+        self.assertTrue(expect(_v(2.0), "open_range").between(_v(0.0), _v(math.inf)))
         self.assertTrue(expect(_q(100, "V/V"), "gain").at_least(_q(40, "dB")))
         numbers, volts, open_range, gain = measurements
         self.assertEqual(reports.relative_margin(open_range), 2.0)
@@ -1096,7 +1127,7 @@ class QuantityExpectationTest(unittest.TestCase):
         passes with a margin of 0, where -inf less -inf would be NaN."""
         measurements = _recording()
         self.assertTrue(expect(_q(0, "V/V"), "gain").at_least(_q(-math.inf, "dB")))
-        self.assertTrue(expect(math.inf, "inf", "s").at_most(math.inf))
+        self.assertTrue(expect(_q(math.inf, "s"), "inf").at_most(_q(math.inf, "s")))
         self.assertTrue(
             expect(_q(0, "V/V"), "range").between(_q(-math.inf, "dB"), _q(0, "dB"))
         )
@@ -1121,9 +1152,11 @@ class QuantityExpectationTest(unittest.TestCase):
         (measurement,) = measurements
         self.assertLess(measurement.margin, 0)
         self.assertAlmostEqual(measurement.value / 1e287, 1.0)
-        # Legacy numbers pick as they did: the bound whose end is nearer.
+        # Of finite ends, the bound whose end is nearer.
         self.assertTrue(
-            expect(Estimate(1.0, 0.8, 1.3, 10), "range", "V").between(0.5, 1.5)
+            expect(Estimate(1.0, 0.8, 1.3, 10, unit="V"), "range").between(
+                _v(0.5), _v(1.5)
+            )
         )
         self.assertEqual(measurements[-1].value, 1.3)
 
@@ -1157,11 +1190,11 @@ class QuantityExpectationTest(unittest.TestCase):
         self.assertFalse(tied.expectations[0].worst.passed)
 
     def test_a_margin_keeps_its_signed_zero(self) -> None:
-        """A legacy margin is the subtraction, a signed zero as it gives it,
-        so that a report keeps its bytes; only the same infinity at both
-        is 0."""
+        """A margin is the subtraction, a signed zero as it gives it, so
+        that a report keeps its bytes; only the same infinity at both is
+        0."""
         measurements = _recording()
-        self.assertTrue(expect(-0.0, "zero", "V").at_least(0.0))
+        self.assertTrue(expect(_v(-0.0), "zero").at_least(_v(0.0)))
         (zero,) = measurements
         self.assertEqual(math.copysign(1.0, zero.margin), -1.0)
         self.assertIn("margin: -0", text_format.MessageToString(zero))
@@ -1194,33 +1227,8 @@ class QuantityExpectationTest(unittest.TestCase):
             QuantityError, r"^dc_gain: -1 V/V has no level in dB"
         ):
             expect(_q(-1, "V/V"), "dc_gain").at_least(_q(30, "dB"))
-        for limit, what in (
-            (1.0, "a number"),
-            (0, "a number"),
-            (units_pb2.Voltage(volts=1), "a Voltage"),
-        ):
-            with (
-                self.subTest(what),
-                self.assertRaisesRegex(
-                    TypeError,
-                    rf"^offset: a quantity is held to a quantity, not to {what}: "
-                    r"make one, as Quantity\(value=\.\.\., unit=\.\.\.\)$",
-                ),
-            ):
-                expect(_q(1, "V"), "offset").at_most(limit)
-        with self.assertRaisesRegex(
-            TypeError, r"^offset: a number is held to a number or a unit message, "
-        ):
-            expect(1.0, "offset", "V").at_most(_q(1, "V"))
-        with self.assertRaisesRegex(
-            TypeError, r"^offset: a Voltage is held to a number or a unit message, "
-        ):
-            expect(units_pb2.Voltage(volts=1), "offset").at_most(_q(1, "V"))
-        with self.assertRaisesRegex(
-            ValueError,
-            r"^offset: a quantity states its unit, so it takes none, not 'V'$",
-        ):
-            expect(_q(1, "V"), "offset", "V")
+        # A number, a unit beside the value and a message that isn't a
+        # quantity are OldFormsTest's.
         with self.assertRaisesRegex(
             QuantityError, r"^offset: a quantity without its unit$"
         ):
@@ -1312,7 +1320,7 @@ class QuantityExpectationTest(unittest.TestCase):
             ValueError, r"^drop_budget: a drop that holds a supply's wiring"
         ):
             expect(_q(-5, "mV"), "drop_budget", holds=SUPPLY_WIRING)
-        spread = 3 * sigma([_q(x, "mV") for x in _SAMPLES])
+        spread = 3 * sigma([_q(x, "mV") for x in _NUMBERS])
         self.assertTrue(
             expect(spread, "ratio_3sigma", holds=RESISTOR_SIZE).at_most(_q(10, "mV"))
         )
@@ -1573,8 +1581,8 @@ class QuantityStatisticsTest(unittest.TestCase):
     scales, shifts and takes its absolute value."""
 
     def test_samples_are_in_their_normative_unit(self) -> None:
-        offsets = [_q(x, "mV") for x in _SAMPLES[:3]] + [
-            _q(x / 1e3, "V") for x in _SAMPLES[3:]
+        offsets = [_q(x, "mV") for x in _NUMBERS[:3]] + [
+            _q(x / 1e3, "V") for x in _NUMBERS[3:]
         ]
         spread = sigma(offsets)
         self.assertEqual((spread.unit, spread.difference), ("V", True))
@@ -1633,10 +1641,11 @@ class QuantityStatisticsTest(unittest.TestCase):
             mean([_q(1, "V"), _q(1, "A")])
 
     def test_an_estimate_of_a_number_states_its_unit_before_dividing(self) -> None:
-        """A statistic of numbers has no unit to convert, so it divides by a
-        quantity only once the spec states its unit: a 3-sigma offset of
-        0.0015 V over 1 mV is 1.5, not 0.0015; then a divisor in dB, a
-        level, is refused as it is of any estimate."""
+        """An estimate of a number, as a statistic divided by a quantity
+        is, has no unit to convert, so it divides by a quantity only once
+        the spec states its unit: a 3-sigma offset of 0.0015 V over 1 mV is
+        1.5, not 0.0015; then a divisor in dB, a level, is refused as it is
+        of any estimate."""
         offset = Estimate(estimate=0.0015, lower=0.001, upper=0.002, samples=50)
         with self.assertRaisesRegex(
             TypeError, r"^an estimate of a number divides by a number: .*\.stated"
@@ -1648,10 +1657,12 @@ class QuantityStatisticsTest(unittest.TestCase):
             gain.stated("V/V") / _q(40, "dB")
 
     def test_a_spread_stated_in_a_unit_is_a_difference_of_it(self) -> None:
-        """A spread of numbers stated in dB is a difference of levels, held
-        to a limit in dB alone, never converted as a level; one stated in
-        degC or dBm is refused, as its differences are in K or dB."""
-        spread = 3 * sigma([40.0, 40.5, 39.5, 40.25, 39.75])
+        """A spread of a number, as a spread divided by a quantity is,
+        stated in dB is a difference of levels, held to a limit in dB
+        alone, never converted as a level; one stated in degC or dBm is
+        refused, as its differences are in K or dB."""
+        spread = 3 * sigma(_SAMPLES) / _v(1)
+        self.assertEqual((spread.unit, spread.spread), ("", True))
         stated = spread.stated("dB")
         self.assertEqual((stated.unit, stated.difference), ("dB", True))
         measurements = _recording()
@@ -1668,7 +1679,7 @@ class QuantityStatisticsTest(unittest.TestCase):
                 ),
             ):
                 spread.stated(unit)
-        self.assertFalse(mean([40.0, 41.0]).stated("dB").difference)
+        self.assertFalse((mean(_SAMPLES) / _v(1)).stated("dB").difference)
 
     def test_a_difference_shifts_and_divides_by_a_difference(self) -> None:
         """A spread of levels, a difference in dB, shifts by a difference in
@@ -1733,11 +1744,11 @@ class QuantityStatisticsTest(unittest.TestCase):
                 operation()
         # A spread in a linear unit divides by a linear quantity.
         self.assertAlmostEqual(
-            (sigma([_q(x, "mV") for x in _SAMPLES]) / _q(1, "mV")).estimate, 1.0
+            (sigma([_q(x, "mV") for x in _NUMBERS]) / _q(1, "mV")).estimate, 1.0
         )
 
     def test_temperatures_spread_in_kelvin(self) -> None:
-        temperatures = [_q(25 + x, "degC") for x in _SAMPLES]
+        temperatures = [_q(25 + x, "degC") for x in _NUMBERS]
         self.assertEqual(sigma(temperatures).unit, "K")
         centre = mean(temperatures)
         self.assertEqual(centre.unit, "degC")
@@ -1769,7 +1780,7 @@ class QuantityStatisticsTest(unittest.TestCase):
             expect(drift, "drift").at_most(_q(5, "degC"))
 
     def test_an_estimate_keeps_its_unit(self) -> None:
-        offsets = [_q(x, "mV") for x in _SAMPLES]
+        offsets = [_q(x, "mV") for x in _NUMBERS]
         spread = sigma(offsets)
         self.assertEqual((3 * spread).unit, "V")
         self.assertEqual((spread / 2).unit, "V")
@@ -1803,13 +1814,11 @@ class QuantityStatisticsTest(unittest.TestCase):
         with self.assertRaisesRegex(
             TypeError, "an estimate of a number shifts by a number"
         ):
-            sigma(_SAMPLES) + _q(1, "V")
+            relative + _q(1, "V")
         with self.assertRaisesRegex(
-            TypeError, "^sigma: the samples are all quantities"
+            TypeError, "^sigma: the samples are quantities, not a number"
         ):
-            sigma([_q(1, "V"), 2.0, 3.0])
-        with self.assertRaisesRegex(TypeError, "^mean: a unit names"):
-            mean(_SAMPLES, unit="V")
+            sigma([_q(1, "V"), 2.0, 3.0])  # ty: ignore[invalid-argument-type]
 
 
 class QuantityEachEveryTest(unittest.TestCase):
@@ -1820,12 +1829,14 @@ class QuantityEachEveryTest(unittest.TestCase):
         (measurement,) = measurements
         self.assertEqual((measurement.every.key, measurement.unit), ("1", "mV"))
         self.assertAlmostEqual(measurement.value, 3.0)
-        with self.assertRaisesRegex(TypeError, "^every: the values are all quantities"):
-            every([_q(1, "mV"), 2.0])
+        with self.assertRaisesRegex(
+            TypeError, r"^every \[1\]: the value is a quantity, not a number"
+        ):
+            every([_q(1, "mV"), 2.0])  # ty: ignore[invalid-argument-type]
         spreads = every(
             [
-                3 * sigma([_q(x, "mV") for x in _SAMPLES]),
-                2 * sigma([_q(x, "V") for x in _SAMPLES]),
+                3 * sigma([_q(x, "mV") for x in _NUMBERS]),
+                2 * sigma([_q(x, "V") for x in _NUMBERS]),
             ]
         )
         self.assertFalse(expect(spreads, "spread").at_most(_q(10, "mV")))
@@ -1881,13 +1892,15 @@ class QuantityGradientTest(unittest.TestCase):
     def test_the_units_of_a_gradient_sensitivity(self) -> None:
         conditions = gradient_conditions(next(iter(nominal.resolve(_sky130()))))
         numbers = [_linear_offset(c) for c in conditions]
-        plain = gradient_sensitivity(numbers)
+        plain = gradient_sensitivity([_v(x) for x in numbers])
         given = gradient_sensitivity([_q(1e3 * x, "mV") for x in numbers])
         threshold, current_factor = given.threshold, given.current_factor
         self.assertEqual(threshold.worst.unit, "V/(V/m)")
         self.assertEqual(current_factor.worst.unit, "V/(%/mm)")
-        self.assertAlmostEqual(threshold.worst.value, plain.threshold.worst)
-        self.assertAlmostEqual(current_factor.worst.value, plain.current_factor.worst)
+        self.assertAlmostEqual(threshold.worst.value, plain.threshold.worst.value)
+        self.assertAlmostEqual(
+            current_factor.worst.value, plain.current_factor.worst.value
+        )
         self.assertAlmostEqual(threshold.nmos_x.value, 2e-6)
         self.assertAlmostEqual(current_factor.pmos_y.value, 3e-6)
         measurements = _recording()
@@ -1916,7 +1929,9 @@ class QuantityGradientTest(unittest.TestCase):
         drifts = gradient_sensitivity([_q(x, "dB/K") for x in numbers])
         self.assertEqual(drifts.threshold.worst.unit, "dB/(K*(V/m))")
         self.assertEqual(drifts.current_factor.worst.unit, "dB/(K*(%/mm))")
-        with self.assertRaisesRegex(TypeError, "the samples are all quantities"):
+        with self.assertRaisesRegex(
+            TypeError, "the samples are quantities, not a number"
+        ):
             gradient_sensitivity(cast(Any, [*numbers[:15], _q(1, "V")]))
 
 
@@ -1928,13 +1943,13 @@ class _ExampleSpec(
     @spec(corners("ss", "tt", "ff"))
     def test_threshold(self, condition: Condition) -> None:
         value = {"ss": 0.4, "tt": 0.5, "ff": 0.7}[condition.corner]
-        expect(value, "threshold", "V").at_most(0.6)
+        expect(_v(value), "threshold").at_most(_v(0.6))
 
     @spec(supplies(0.9, 1.1))
     def test_raises(self, condition: Condition) -> None:
         if condition.supply_scale > 1:
             raise RuntimeError("simulation failed")
-        expect(1.0, "ok").at_least(0)
+        expect(_q(1.0, "1"), "ok").at_least(_q(0, "1"))
 
     def helper(self) -> None:
         """Not a test: has no @spec."""
@@ -1956,15 +1971,15 @@ class _PopulationSpec(
 
     @spec()
     def test_nominal(self, condition: Condition) -> None:
-        expect(1.0, "one").at_least(0)
+        expect(_q(1.0, "1"), "one").at_least(_q(0, "1"))
 
     @spec(samples=MonteCarlo(_unplanned, samples=2))
     def test_offset(self, condition: Condition, samples: object) -> None:
-        expect(1.0, "one").at_least(0)
+        expect(_q(1.0, "1"), "one").at_least(_q(0, "1"))
 
     @spec(values=Gradients(_unplanned))
     def test_gradient(self, condition: Condition, values: object) -> None:
-        expect(1.0, "one").at_least(0)
+        expect(_q(1.0, "1"), "one").at_least(_q(0, "1"))
 
 
 class _StatisticalSpec(
@@ -1974,7 +1989,7 @@ class _StatisticalSpec(
 ):
     @spec(samples=MonteCarlo(_unplanned, samples=2))
     def test_offset(self, condition: Condition, samples: object) -> None:
-        expect(1.0, "one").at_least(0)
+        expect(_q(1.0, "1"), "one").at_least(_q(0, "1"))
 
 
 class SimulatedTest(unittest.TestCase):
@@ -2367,11 +2382,10 @@ class _StressedSpec(
     @spec()
     def test_stress(self, condition: Condition) -> None:
         scale = self.dut.stress_scale
-        expect(-1.0 if scale is None else scale, "scale").at_least(-1)
+        expect(_q(-1.0 if scale is None else scale, "1"), "scale").at_least(_q(-1, "1"))
         spice = self.dut.module.external_spice.spice
-        expect(
-            spice.count("ledare_stress") + spice.count("_stress_gate"), "words"
-        ).at_least(0)
+        words = spice.count("ledare_stress") + spice.count("_stress_gate")
+        expect(_q(words, "1"), "words").at_least(_q(0, "1"))
 
 
 class StressChoicesRunnerTest(unittest.TestCase):
@@ -2506,8 +2520,8 @@ class _AreaSpec(
     @spec()
     def test_area(self, condition: Condition) -> None:
         size = self.layout_size()
-        expect(size.width, "width", "m").at_most(1e-3)
-        expect(size.area, "area", "m^2").at_most(1e-6)
+        expect(_q(size.width, "m"), "width").at_most(_q(1e-3, "m"))
+        expect(_q(size.area, "m^2"), "area").at_most(_q(1e-6, "m^2"))
 
 
 def _inverter_area() -> float:
@@ -2540,7 +2554,7 @@ class _AreaAtConditionsSpec(
 
     @spec(corners("ss", "tt", "ff") * temperatures(-40, 27, 125))
     def test_area(self, condition: Condition) -> None:
-        expect(self.layout_size().area, "area", "m^2").at_most(1e-6)
+        expect(_q(self.layout_size().area, "m^2"), "area").at_most(_q(1e-6, "m^2"))
 
     @spec(corners("ss", "tt", "ff"))
     def test_ports(self, condition: Condition) -> None:
@@ -2748,8 +2762,8 @@ class _RequirementsSpec(
 
     @spec()
     def test_area(self, condition: Condition) -> None:
-        expect(self.layout_size().area, "area", "m^2").at_most(
-            value_in(self.requirements.max_area, "m^2")
+        expect(_q(self.layout_size().area, "m^2"), "area").at_most(
+            self.requirements.max_area
         )
 
 

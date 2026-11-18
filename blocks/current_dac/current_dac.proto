@@ -35,7 +35,7 @@ message CurrentDacParameters {
 // receiver of its outputs, and the limits of its spec. Errors in LSB are of
 // the differential LSB, `(I[7] - I[0]) / 7`, or of the nominal one, twice
 // the reference current, as each field says: a quantity in LSB doesn't
-// say which step it is of (docs/proposals/units.md, "A converter's
+// say which step it is of (docs/proposals/done/units.md, "A converter's
 // step").
 message CurrentDacRequirements {
   // The voltages between which the receiver keeps both outputs, as
@@ -74,7 +74,7 @@ message CurrentDacRequirements {
     (ledare.dimension) = "1"
   ];
   // The most offset of code zero, in nominal LSB, twice the reference
-  // current (proposals/units.md, "A converter's step").
+  // current (proposals/done/units.md, "A converter's step").
   ledare.Quantity max_offset = 6 [
     features.field_presence = LEGACY_REQUIRED,
     (ledare.dimension) = "LSB"

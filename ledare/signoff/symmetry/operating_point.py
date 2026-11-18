@@ -67,6 +67,7 @@ from ledare.parallel import map_conditions
 from ledare.pdk import estimate_part_pb2
 from ledare.pdk import estimates as estimates_lib
 from ledare.pdk import pdk as pdk_lib
+from ledare.quantity.quantity import Quantity
 from ledare.schematic import parts
 from ledare.schematic.schematic import (
     GROUND,
@@ -388,7 +389,7 @@ def unit_sigma(
     amperes: float,
     samples: int = SAMPLES,
 ) -> Estimate:
-    """The standard deviation, in volts, of the difference of the gate
+    """The standard deviation, in V, of the difference of the gate
     voltages of two units, each a finger of `unit`'s cell, finger width and
     length, diode-connected with its source on its bulk and fed `amperes`,
     over `samples` Monte Carlo samples of mismatch at `condition`, with its
@@ -404,7 +405,7 @@ def unit_sigma(
             map_conditions(lambda k: unit_difference(conditions[k], bench), order),
         )
     )
-    return sigma([found[k] for k in range(len(conditions))])
+    return sigma([Quantity(value=found[k], unit="V") for k in range(len(conditions))])
 
 
 def unit_bench(unit: circuit_pb2.Mosfet, amperes: float) -> Block:
@@ -605,7 +606,10 @@ def passive_spread(
             map_conditions(lambda k: passive_difference(conditions[k], unit), order),
         )
     )
-    differences = [found[k][0] for k in range(len(conditions))]
+    # Relative differences, fractions, in 1.
+    differences = [
+        Quantity(value=found[k][0], unit="1") for k in range(len(conditions))
+    ]
     values = [found[k][1] for k in range(len(conditions))]
     return sigma(differences), float(np.mean(values))
 

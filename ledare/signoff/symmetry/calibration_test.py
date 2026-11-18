@@ -10,6 +10,7 @@ from ledare.circuit import circuit_pb2, external_spice
 from ledare.layout import names
 from ledare.parameters_pb2 import NoParameters, NoRequirements
 from ledare.pdk import pdk as pdk_lib
+from ledare.quantity.quantity import Quantity
 from ledare.schematic.intents import moderate_match, precise_match
 from ledare.schematic.schematic import Block, Netlist, ground, inp, out
 from ledare.signoff.symmetry import (
@@ -124,7 +125,9 @@ class CalibrationTest(unittest.TestCase):
         self.assertEqual(len(planned.calibrations), 1)
         # The lower 95 % bound of the samples' spread, as the drops' limit
         # takes it.
-        bound = sigma([sample**2 * 1e-5 for sample in range(1, 20)]).lower
+        bound = sigma(
+            [Quantity(value=sample**2 * 1e-5, unit="V") for sample in range(1, 20)]
+        ).lower
         parsed = external_spice.parse(
             "bank", self.spice, external_spice.vocabulary(self.pdk.descriptor)
         )
@@ -282,7 +285,8 @@ class CalibrationTest(unittest.TestCase):
         self.assertIsNone(calibrated.operating)
         found = calibrated.units(requested.passive)
         self.assertAlmostEqual(
-            found.spread, sigma([k * 1e-3 for k in range(1, 20)]).lower
+            found.spread,
+            sigma([Quantity(value=k * 1e-3, unit="1") for k in range(1, 20)]).lower,
         )
         self.assertAlmostEqual(found.value, 50e-15)
         (group,) = mirror.compare_groups(

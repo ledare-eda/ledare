@@ -19,7 +19,8 @@ at every condition; a test fails if any of its expectations fails.
         @spec(corners() * supplies(0.9, 1.1),
               vtc=(_bench, InverterBench.transfer_curve.call()))
         def test_output_levels(self, condition: Condition, vtc: TransferCurve) -> None:
-            expect(vtc.high, "vout_high", "V").at_least(0.95 * condition.vdd)
+            expect(Quantity(value=vtc.high, unit="V"), "vout_high").at_least(
+                Quantity(value=0.95 * condition.vdd, unit="V"))
 
 A spec also bounds what the block costs, which is all that keeps a search
 from buying performance with it: its power, from a bench's measurement of
@@ -57,6 +58,7 @@ from dataclasses import dataclass, replace
 from typing import (
     Any,
     Generic,
+    Never,
     Protocol,
     TypeGuard,
     TypeVar,
@@ -71,7 +73,6 @@ import numpy.typing as npt
 from google.protobuf.message import Message
 
 from ledare import parameters as parameters_lib
-from ledare import units
 from ledare.circuit import external_spice, symmetry
 from ledare.layout import names, parasitics
 from ledare.parameters_pb2 import NoRequirements
@@ -95,7 +96,8 @@ R = TypeVar("R", bound=Message)
 class LayoutSize:
     """The size of a block's layout: the bounding box of its cell, over
     every shape, pin and placed block, which is what a parent places. In
-    meters, as every measurement is in SI units."""
+    meters, numbers, which a spec makes quantities of where it holds them
+    to a limit, `Quantity(value=size.area, unit="m^2")`."""
 
     width: float
     height: float
@@ -183,7 +185,8 @@ class Spec(Generic[P, R]):
         """The size of the block's layout, which its layout generator draws
         from `parameters` for `pdk`; the same before and after layout:
 
-            expect(self.layout_size().area, "area", "m^2").at_most(400e-12)
+            area = Quantity(value=self.layout_size().area, unit="m^2")
+            expect(area, "area").at_most(required.max_area)
 
         Raises if the block has no layout generator, or, in a sweep, which
         draws its variants' layouts in process, if the layout can't be
@@ -1046,16 +1049,16 @@ class Estimate:
         expect(3 * sigma(offsets), "offset_3sigma").at_most(limit)
         expect(abs(mean(offsets)), "offset_mean").at_most(limit)
 
-    `unit` is the unit of its figures where its samples are quantities
+    `unit` is the unit of its figures, its samples being quantities
     (decisions/specs.md, "Monte Carlo statistics"): their normative unit,
     or the one that the statistic names, for a mean, and that unit's
-    differences (`difference_unit`) for a spread, a standard deviation;
-    "" where they are numbers, whose unit `expect` states. It scales by a
-    number, shifts by a number, or by a quantity where it has a unit, and
-    takes its absolute value as the statistic does, its bounds with it,
-    keeping its unit; divided by a quantity, as by a target, it is an
-    estimate of a number, whose unit the spec states where it computes it
-    (`stated`). What each means depends on its kind, never on a spelling
+    differences (`difference_unit`) for a spread, a standard deviation.
+    It scales by a number, shifts by a quantity, and takes its absolute
+    value as the statistic does, its bounds with it, keeping its unit;
+    divided by a quantity, as by a target, it is an estimate of a number,
+    of no unit, "", which the spec states where it computes it (`stated`)
+    before `expect` takes it, and which shifts by a number until then.
+    What each means depends on its kind, never on a spelling
     (decisions/specs.md, "A statistic of quantities is of their values in
     one unit, ..."): it shifts by a difference of its unit, keeping its
     unit; a level or an absolute temperature less a value of its unit is a
@@ -1098,7 +1101,7 @@ class Estimate:
         as a spread in dB is; else its unit's kind (`quantity.kind`),
         "level", "absolute" (degC), "slope" or "linear", a spread in V or K
         among the last, as a difference in a linear unit is a value of it;
-        "" of a number."""
+        "" of a number, an estimate divided by a quantity."""
         if not self.unit:
             return ""
         kind = quantities.kind(self.unit)
@@ -1148,9 +1151,9 @@ class Estimate:
         if not self.unit:
             raise TypeError(
                 "an estimate of a number divides by a number: one whose unit "
-                "isn't known can't be converted to a quantity's unit, so take it "
-                f"of quantities, or state its unit first, .stated(...), then "
-                f"divide by a quantity in {divisor.unit}"
+                "isn't known can't be converted to a quantity's unit, so state "
+                f"its unit first, .stated(...), then divide by a quantity in "
+                f"{divisor.unit}"
             )
         if self._kind() == "difference":
             if not self._of_differences(divisor):
@@ -1178,14 +1181,12 @@ class Estimate:
         """This estimate of a number in `unit`, which the spec states where
         it computes it, as it makes a computed limit a quantity by hand: an
         estimate divided by a quantity, `(3 * sigma(ratios) /
-        target).stated("1")`, or of samples that are numbers in a unit,
-        before it divides by a quantity. A spread, a standard deviation of
-        numbers, is a difference, so it is stated in the unit of its
-        differences and recorded as one (`difference`): a spread of gains
-        in dB stays a difference of dB, held to a limit in dB alone, and
-        one in degC or dBm raises, as its unit is K or dB. Raises for an
-        estimate that has a unit, which a unit stated by hand would
-        replace."""
+        target).stated("1")`. A spread, a standard deviation, so divided
+        is a difference, so it is stated in the unit of its differences
+        and recorded as one (`difference`): a spread stated in dB stays a
+        difference of dB, held to a limit in dB alone, and one in degC or
+        dBm raises, as its unit is K or dB. Raises for an estimate that
+        has a unit, which a unit stated by hand would replace."""
         if self.unit:
             raise ValueError(
                 f"an estimate in {self.unit} has its unit, which {unit!r} would "
@@ -1233,8 +1234,7 @@ class Estimate:
         if not self.unit:
             raise TypeError(
                 "an estimate of a number shifts by a number, not by a quantity: "
-                "its samples are quantities, or the spec states its unit "
-                "(`stated`)"
+                "the spec states its unit first (`stated`)"
             )
         difference = quantities.difference_unit(self.unit)
         if (
@@ -1293,11 +1293,34 @@ class Estimate:
         )
 
 
-def _is_quantity(value: object) -> TypeGuard[Quantity | Estimate]:
-    """Whether `value` is a quantity, or a statistic of quantities, which
-    `expect` holds to a quantity, converting it into its unit."""
-    return isinstance(value, Quantity) or (
-        isinstance(value, Estimate) and bool(value.unit)
+def _refusal(value: object, named: str) -> str | None:
+    """Why `expect` can't hold `value`, which `named` names, to a limit,
+    naming what to write instead; None where it can: a quantity, or a
+    statistic of quantities, which it holds to a quantity, converting it
+    into its unit. A number has no unit that anything states, so it is
+    made a quantity where it's computed; a statistic divided by a
+    quantity, a number, states its unit (`Estimate.stated`)."""
+    if isinstance(value, Quantity):
+        return None
+    if isinstance(value, Estimate):
+        if value.unit:
+            return None
+        return (
+            f"{named}: an estimate of a number, as a statistic divided by a "
+            "quantity is, has no unit: state it where the spec computes it, "
+            '.stated("1")'
+        )
+    if isinstance(value, (bool, np.bool_)):
+        return f"{named}: a condition is checked by expect_true, not held to a limit"
+    if isinstance(value, (int, float, np.number)):
+        return (
+            f"{named}: the value is a quantity, not a number: make one in the "
+            'unit that it is in, as Quantity(value=..., unit="V"), a '
+            'fraction\'s in "1"'
+        )
+    return (
+        f"{named}: the value is a quantity (ledare.Quantity), not "
+        f'{_what(value)}: make one, as Quantity(value=..., unit="V")'
     )
 
 
@@ -1329,35 +1352,38 @@ def _normative(samples: Sequence[Quantity], statistic: str) -> str:
     )
 
 
+def _what(value: object) -> str:
+    """What `value` is, as a refusal names it: "a number", "a Voltage"."""
+    if isinstance(value, (int, float, np.number, np.bool_)):
+        return "a number"
+    return _a(type(value).__name__)
+
+
 def _samples(
-    values: npt.ArrayLike | Iterable[Quantity], unit: str | None, statistic: str
+    values: Iterable[Quantity], unit: str | None, statistic: str
 ) -> tuple[npt.NDArray[np.float64], str]:
-    """`values` as an array of numbers, and their unit: where they are
-    quantities, each in `unit`, or else their normative unit (`_normative`),
-    the same for every unit of their dimension; "" where they are numbers,
-    of which `unit` names none."""
-    stated = ""
-    numbers: Any = values
-    if isinstance(values, Iterable) and not isinstance(values, (np.ndarray, str)):
-        listed: list[Any] = list(values)
-        found = [isinstance(value, Quantity) for value in listed]
-        if any(found):
-            if not all(found):
-                raise TypeError(
-                    f"{statistic}: the samples are all quantities, or none is"
-                )
-            if unit is None:
-                unit = _normative(listed, statistic)
-            stated = unit
-            numbers = [quantities.value_in(value, stated) for value in listed]
-        else:
-            numbers = listed
-    if unit is not None and not stated:
-        raise TypeError(
-            f"{statistic}: a unit names what samples that are quantities are "
-            f"converted into, and these are numbers, not quantities in {unit}"
-        )
-    array = np.asarray(numbers, dtype=np.float64)
+    """`values`, quantities, as an array of numbers in one unit, and that
+    unit: `unit`, or else their normative unit (`_normative`), the same
+    for every unit of their dimension. Raises for a value that isn't a
+    quantity, as a number, whose unit nothing would state."""
+    listed: list[object] = list(values)
+    for value in listed:
+        if not isinstance(value, Quantity):
+            raise TypeError(
+                f"{statistic}: the samples are quantities, not {_what(value)}: "
+                "make each one in the unit that it is in, as "
+                'Quantity(value=..., unit="V")'
+            )
+    samples = cast(list[Quantity], listed)
+    if unit is not None:
+        stated = unit
+    elif samples:
+        stated = _normative(samples, statistic)
+    else:
+        stated = ""
+    array = np.asarray(
+        [quantities.value_in(value, stated) for value in samples], dtype=np.float64
+    )
     if array.ndim != 1 or array.size < 2:
         raise ValueError(
             f"a statistic of samples needs at least two values, got {array.shape}"
@@ -1396,20 +1422,18 @@ def _quantiles() -> _Quantiles:
     return cast(_Quantiles, module)
 
 
-def sigma(
-    values: npt.ArrayLike | Iterable[Quantity], unit: str | None = None
-) -> Estimate:
+def sigma(values: Iterable[Quantity], unit: str | None = None) -> Estimate:
     """The standard deviation of the population that `values`, Monte Carlo
     samples, sample (ddof 1), with its bounds from the chi-square
     distribution of n - 1 degrees of freedom: exact for a normal
     population, as mismatch is to first order.
 
-    Of quantities, it is of their values in one unit, their normative unit
-    (`normative`), or `unit` where the spec names one, and in that unit's
-    differences (`difference_unit`): a spread of gains in V/V is in V/V,
-    `sigma(gains, unit="dB")` the spread of their levels, in dB, and a
-    spread of temperatures in degC is in K. Of numbers, it has no unit,
-    which `expect` states."""
+    The samples are quantities, and it is of their values in one unit,
+    their normative unit (`normative`), or `unit` where the spec names one,
+    and in that unit's differences (`difference_unit`): a spread of gains
+    in V/V is in V/V, `sigma(gains, unit="dB")` the spread of their levels,
+    in dB, and a spread of temperatures in degC is in K. A sample that is
+    a number raises, as nothing would state its unit."""
     quantiles = _quantiles()
     array, stated = _samples(values, unit, "sigma")
     n = array.size
@@ -1425,24 +1449,22 @@ def sigma(
         upper=s * math.sqrt((n - 1) / low),
         samples=n,
         spread=True,
-        unit=quantities.difference_unit(stated) if stated else "",
-        difference=bool(stated),
+        unit=quantities.difference_unit(stated),
+        difference=True,
     )
 
 
-def mean(
-    values: npt.ArrayLike | Iterable[Quantity], unit: str | None = None
-) -> Estimate:
+def mean(values: Iterable[Quantity], unit: str | None = None) -> Estimate:
     """The mean of the population that `values`, Monte Carlo samples,
     sample, with its bounds from Student's t distribution of n - 1 degrees
     of freedom, the mean plus or minus t s / sqrt(n).
 
-    Of quantities, it is of their values in one unit, their normative unit
-    (`normative`), or `unit` where the spec names one, and in that unit:
-    the mean of levels isn't the level of their mean, so a mean of gains
-    is of V/V, unless the spec asks for the mean of their levels,
-    `mean(gains, unit="dB")`. Of numbers, it has no unit, which `expect`
-    states."""
+    The samples are quantities, and it is of their values in one unit,
+    their normative unit (`normative`), or `unit` where the spec names one,
+    and in that unit: the mean of levels isn't the level of their mean, so
+    a mean of gains is of V/V, unless the spec asks for the mean of their
+    levels, `mean(gains, unit="dB")`. A sample that is a number raises, as
+    nothing would state its unit."""
     quantiles = _quantiles()
     array, stated = _samples(values, unit, "mean")
     n = array.size
@@ -1601,14 +1623,20 @@ def _keyed(
 @dataclass(frozen=True)
 class Every:
     """Several values, every one of which an expectation holds to its
-    limit, each by its key (`every`)."""
+    limit, each by its key (`every`): quantities or statistics of them,
+    or conditions, which `expect_true` takes."""
 
-    values: tuple[tuple[str, float | Estimate | Quantity], ...]
+    values: tuple[tuple[str, Estimate | Quantity | bool], ...]
+
+
+def _is_condition(value: object) -> TypeGuard[bool]:
+    """Whether `value` is a condition, which `expect_true` checks."""
+    return isinstance(value, (bool, np.bool_))
 
 
 def every(
-    values: Mapping[Any, float | Estimate | Quantity]
-    | Iterable[float | Estimate | Quantity],
+    values: Mapping[Any, Estimate | Quantity | bool]
+    | Iterable[Estimate | Quantity | bool],
     *,
     start: int = 0,
 ) -> Every:
@@ -1618,11 +1646,11 @@ def every(
     one nearest failing, which its limit picks, and which of them it is
     (`Measurement.every`):
 
-        expect(every(c.decision_time for c in cycles), "decision_time",
-               "s").at_most(limit)
+        expect(every(c.decision_time for c in cycles), "decision_time").at_most(
+            limit)
         energies = every([c.energy for c in cycles[1:]], start=1)
-        expect(energies, "energy", "J").at_least(floor)
-        expect(energies, "energy_budget", "J").at_most(budget)
+        expect(energies, "energy").at_least(floor)
+        expect(energies, "energy_budget").at_most(budget)
 
     The one nearest failing has the least margin: under `at_most` the
     largest, under `at_least` the smallest, under a range the nearest one
@@ -1630,38 +1658,31 @@ def every(
     number before any, so that it fails the check. A mapping's keys name
     its values; other values are named by their positions, counted from
     `start` as `enumerate` counts, so that the cycles after the first are
-    named from 1. Either all the values are statistics of Monte Carlo
-    samples (`sigma`, `mean`), each checked by its bound towards the
-    limit, or none is; and all are quantities, or statistics of
-    quantities, each converted into the limit's unit, or none is. Samples
-    that don't spread are refused only in the statistic that the
-    expectation records, as the CDAC's spread at its end codes is 0 by the
-    line through them; `expect`'s `holds` is checked on every value.
-    `expect_true` takes `every` of conditions."""
+    named from 1. The values are quantities, each converted into the
+    limit's unit, or statistics of Monte Carlo samples of quantities
+    (`sigma`, `mean`), each checked by its bound towards the limit, but
+    not both; or conditions, which `expect_true` takes. A number raises,
+    as nothing would state its unit. Samples that don't spread are
+    refused only in the statistic that the expectation records, as the
+    CDAC's spread at its end codes is 0 by the line through them;
+    `expect`'s `holds` is checked on every value."""
     items = [(str(key), value) for key, value in _keyed(values, start, "every")]
+    conditions = [_is_condition(value) for _, value in items]
+    if any(conditions):
+        if not all(conditions):
+            raise TypeError("every: the values are all conditions, or none is")
+        return Every(tuple((key, bool(value)) for key, value in items))
+    for key, value in items:
+        refusal = _refusal(value, f"every [{key}]")
+        if refusal is not None:
+            raise TypeError(refusal)
     sampled = [isinstance(value, Estimate) for _, value in items]
     if any(sampled) and not all(sampled):
         raise TypeError(
             "every: the values are all statistics of Monte Carlo samples "
             "(`sigma`, `mean`), or none is"
         )
-    stated = [_is_quantity(value) for _, value in items]
-    if any(stated) and not all(stated):
-        raise TypeError(
-            "every: the values are all quantities, or statistics of quantities, "
-            "or none is"
-        )
-    return Every(
-        tuple(
-            (
-                key,
-                value
-                if isinstance(value, (Estimate, Quantity))
-                else float(cast(float, value)),
-            )
-            for key, value in items
-        )
-    )
+    return Every(tuple(items))
 
 
 @dataclass(frozen=True)
@@ -1669,23 +1690,22 @@ class Each:
     """Values that expectations hold to their limits one by one, each a
     measurement of its own, by its key (`each`)."""
 
-    values: tuple[tuple[Any, float | Estimate | Every | Message], ...]
+    values: tuple[tuple[Any, Estimate | Quantity | Every], ...]
 
 
 def each(
-    values: Mapping[Any, float | Estimate | Every | Message]
-    | Iterable[float | Estimate | Every | Message],
+    values: Mapping[Any, Estimate | Quantity | Every]
+    | Iterable[Estimate | Quantity | Every],
     *,
     start: int = 0,
 ) -> Each:
     """Values that `expect` holds to their limits one by one, each a
     measurement of its own, as requirements on every output's ratio, or on
     each code's current, state them. The label names each by its key in
-    `{}`, and a limit is a quantity, a number or a unit message, as its
-    value takes, the same for every key, or a mapping of one to each key,
-    its own:
+    `{}`, and a limit is a quantity, the same for every key, or a mapping
+    of one to each key, its own:
 
-        ratios = {net: point.currents[net] / reference for net in nets}
+        ratios = {net: Quantity(value=r, unit="1") for net, r in found.items()}
         expect(each(ratios), "ratio_{}").within_relative(weights, tolerance)
         currents = {code: Quantity(value=i, unit="A") for code, i in found.items()}
         expect(each(currents), "current_code{}").at_most(limit)
@@ -1697,12 +1717,25 @@ def each(
     of:
 
         expect(each({"dnl": every(dnl_spreads), "inl": every(inl_spreads)}),
-               "{}_3sigma", "LSB").at_most(limit)
+               "{}_3sigma").at_most(limit)
 
     One measurement holds values that one requirement covers alike
     (`every`); `each` gives values that the report should name apart a
-    measurement each."""
-    return Each(tuple(_keyed(values, start, "each")))
+    measurement each. A value that isn't a quantity, a statistic of them or
+    `every` of them raises here, as `expect` would."""
+    keyed = _keyed(values, start, "each")
+    for key, value in keyed:
+        if isinstance(value, Every):
+            continue
+        if isinstance(value, (bool, np.bool_)):
+            raise TypeError(
+                f"each [{key}]: a functional check holds conditions every one, "
+                "expect_true(every(...)), not each"
+            )
+        refusal = _refusal(value, f"each [{key}]")
+        if refusal is not None:
+            raise TypeError(refusal)
+    return Each(tuple(keyed))
 
 
 def _at_least(limit: float) -> measurement_pb2.Limit:
@@ -1784,67 +1817,35 @@ class Expectation:
 
     def __init__(
         self,
-        value: float | Estimate | Every | Message,
+        value: Estimate | Every | Quantity,
         label: str,
-        unit: str,
         holds: holds_pb2.Holds | None = None,
     ) -> None:
         self._label = label
         self._every = isinstance(value, Every)
-        # A quantity's limits are quantities, in whose unit it is recorded.
-        self._quantity = (
-            any(_is_quantity(one) for _, one in value.values)
-            if isinstance(value, Every)
-            else _is_quantity(value)
-        )
-        # A unit message's type gives its unit, and its limits that type.
-        self._kind: type[Message] | None = None
-        if self._quantity:
-            if unit:
-                raise ValueError(
-                    f"{label}: a quantity states its unit, so it takes none, not "
-                    f"{unit!r}"
-                )
-        elif isinstance(value, Message):
-            if unit:
-                raise ValueError(
-                    f"{label}: {_a(type(value).__name__)}'s type gives its unit, "
-                    f"so it takes none, not {unit!r}"
-                )
-            self._kind = type(value)
-            value, unit = units.quantity(value)
         # One value is named by nothing, as its label names it.
-        self._values: tuple[tuple[str, float | Estimate | Quantity], ...] = (
-            value.values
-            if isinstance(value, Every)
-            else (
-                (
-                    "",
-                    value
-                    if isinstance(value, (Estimate, Quantity))
-                    else float(cast(float, value)),
-                ),
-            )
+        values: tuple[tuple[str, object], ...] = (
+            value.values if isinstance(value, Every) else (("", value),)
         )
-        for key, one in self._values:
+        for key, one in values:
+            named = self._named(label, key)
+            refusal = _refusal(one, named)
+            if refusal is not None:
+                raise TypeError(refusal)
             if isinstance(one, Quantity):
                 try:
                     quantities.value_in(one, one.unit)
                 except QuantityError as error:
-                    raise QuantityError(f"{self._named(label, key)}: {error}") from None
+                    raise QuantityError(f"{named}: {error}") from None
+        self._values = cast(tuple[tuple[str, Quantity | Estimate], ...], values)
         if holds is not None:
             for key, one in self._values:
-                stated = unit
-                if _is_quantity(one):
-                    stated = one.unit
-                    if holds == SUPPLY_WIRING and quantities.same_dimension(
-                        stated, "V"
-                    ):
-                        one, stated = _converted(one, "V"), "V"
+                stated = one.unit
+                if holds == SUPPLY_WIRING and quantities.same_dimension(stated, "V"):
+                    one, stated = _converted(one, "V"), "V"
                 if isinstance(one, Quantity):
                     one = one.value
                 _holding(one, self._named(label, key), stated, holds)
-        self._unit = unit
         self._holds = holds_pb2.HOLDS_UNSPECIFIED if holds is None else holds
 
     def _named(self, label: str, key: str) -> str:
@@ -1853,122 +1854,23 @@ class Expectation:
         return f"{label}[{key}]" if self._every else label
 
     def _record(self, made: _Made) -> bool:
-        recording = _current.get(None)
-        if recording is None:
-            raise RuntimeError("expect() was called outside of a spec test")
-        limit = made.limit
-        if self._holds and limit.WhichOneof("kind") == "at_least":
-            raise ValueError(
-                f"{self._label}: a limit that holds "
-                f"{holds_pb2.Holds.Name(self._holds)} bounds it from above "
-                "(`at_most`, `between`, `within`), as a budget does"
-            )
-        values = made.values
-
-        def checked(value: float | Estimate) -> float:
-            return _bound(value, limit) if isinstance(value, Estimate) else value
-
-        def nearest_failing(index: int) -> tuple[bool, float]:
-            # A value that isn't a number before any, an infinite one too.
-            margin, _ = _margins(checked(values[index][1]), limit)
-            return _rank(margin)
-
-        key, chosen = values[min(range(len(values)), key=nearest_failing)]
-        sampled: measurement_pb2.Sampled | None = None
-        if isinstance(chosen, Estimate):
-            _check_spread(chosen, limit, self._named(self._label, key))
-            sampled = measurement_pb2.Sampled(
-                estimate=chosen.estimate,
-                samples=chosen.samples,
-                confidence=chosen.confidence,
-            )
-        value = checked(chosen)
-        margin, relative = _margins(value, limit)
-        passed = margin >= 0
-        measurement = measurement_pb2.Measurement(
-            test=recording.test,
-            label=self._label,
-            condition=recording.condition.proto(),
-            value=value,
-            unit=made.unit,
-            limit=limit,
-            passed=passed,
-            margin=margin,
-            sampled=sampled,
-            holds=self._holds,
-            every=(
-                measurement_pb2.Every(key=key, count=len(values))
-                if self._every
-                else None
-            ),
-        )
-        # A relative margin is recorded where 0 in the limit's unit is no
-        # quantity, which isn't so of a level or degC, and a measurement
-        # that records none says so (decisions/specs.md, "A margin is the
-        # signed distance from the value to the bound that applies, ..."); a
-        # number's always.
-        if not made.quantities or quantities.has_true_zero(made.unit):
-            measurement.relative_margin = relative
-        else:
-            measurement.no_relative_margin = True
-        measurement.quantity = made.quantities
-        recording.measurements.append(measurement)
-        return passed
-
-    def _scalar(self, limit: float | Message) -> float:
-        """`limit` as a number in the value's unit. A unit message's
-        value is held to a message of its type, `Voltage(volts=0)` for 0
-        too; a number's to a number, or to a unit message in the unit that
-        the expectation states."""
-        if isinstance(limit, Quantity):
-            held = _a(self._kind.__name__) if self._kind is not None else "a number"
-            raise TypeError(
-                f"{self._label}: {held} is held to a number or a unit message, "
-                "not to a quantity: make the value a quantity, as "
-                "Quantity(value=..., unit=...)"
-            )
-        if not isinstance(limit, Message):
-            if self._kind is not None:
-                name = self._kind.__name__
-                raise TypeError(
-                    f"{self._label}: {_a(name)} is held to {_a(name)}, not to "
-                    f"a number: make one, as {name}(...)"
-                )
-            return limit
-        scalar, unit = units.quantity(limit)
-        if self._kind is not None and type(limit) is not self._kind:
-            raise TypeError(
-                f"{self._label}: {_a(self._kind.__name__)} is held to "
-                f"{_a(self._kind.__name__)}, not to {_a(type(limit).__name__)}"
-            )
-        if unit != self._unit:
-            raise ValueError(
-                f"{self._label}: a value in {self._unit or 'no unit'} is held to "
-                f"{_a(type(limit).__name__)}, in {unit}"
-            )
-        return scalar
+        return _recorded(self._label, made, self._holds, self._every)
 
     def _stated(self, limit: object) -> Quantity:
         """`limit`, a bound of a quantity's limit, which is a quantity: a
-        number, 0 too, or a unit message raises, as 0 degC isn't no
+        number, 0 too, or another message raises, as 0 degC isn't no
         temperature."""
         if not isinstance(limit, Quantity):
-            what = (
-                _a(type(limit).__name__) if isinstance(limit, Message) else "a number"
-            )
             raise TypeError(
-                f"{self._label}: a quantity is held to a quantity, not to {what}: "
-                "make one, as Quantity(value=..., unit=...)"
+                f"{self._label}: a limit is a quantity, not {_what(limit)}: make "
+                "one, as Quantity(value=..., unit=...), in the unit that the "
+                "spec states it in"
             )
         try:
             quantities.value_in(limit, limit.unit)
         except QuantityError as error:
             raise QuantityError(f"{self._label}: its limit is {error}") from None
         return limit
-
-    def _legacy(self, limit: measurement_pb2.Limit) -> _Made:
-        """`limit` of numbers in the unit that the expectation states."""
-        return _Made(limit, self._unit, cast(Any, self._values), quantities=False)
 
     def _in(self, limit: measurement_pb2.Limit, unit: str) -> _Made:
         """`limit`, in `unit`, and the values converted into it, where they
@@ -1978,103 +1880,154 @@ class Expectation:
         converted = []
         for key, one in self._values:
             named = self._named(self._label, key)
-            stated = cast("Quantity | Estimate", one)
-            if not quantities.same_dimension(stated.unit, unit):
+            if not quantities.same_dimension(one.unit, unit):
                 raise QuantityError(
-                    f"{named}: a value in {stated.unit} is held to a limit in "
+                    f"{named}: a value in {one.unit} is held to a limit in "
                     f"{unit}, of another dimension"
                 )
             if (
-                isinstance(stated, Estimate)
-                and stated._kind() == "difference"
-                and stated.unit != unit
+                isinstance(one, Estimate)
+                and one._kind() == "difference"
+                and (one.unit != unit)
             ):
                 raise QuantityError(
-                    f"{named}: a difference of levels, in {stated.unit}, as a "
-                    f"spread of them is, is held to a limit in {stated.unit}, not "
+                    f"{named}: a difference of levels, in {one.unit}, as a "
+                    f"spread of them is, is held to a limit in {one.unit}, not "
                     f"in {unit}, which would read it as a level"
                 )
             try:
-                converted.append((key, _converted(stated, unit, limit)))
+                converted.append((key, _converted(one, unit, limit)))
             except QuantityError as error:
                 raise QuantityError(f"{named}: {error}") from None
         return _Made(limit, unit, tuple(converted), quantities=True)
 
-    def _at_least(self, limit: float | Message) -> _Made:
-        if self._quantity:
-            bound = self._stated(limit)
-            return self._in(_at_least(bound.value), bound.unit)
-        return self._legacy(_at_least(self._scalar(limit)))
+    def _at_least(self, limit: Quantity) -> _Made:
+        bound = self._stated(limit)
+        return self._in(_at_least(bound.value), bound.unit)
 
-    def _at_most(self, limit: float | Message) -> _Made:
-        if self._quantity:
-            bound = self._stated(limit)
-            return self._in(_at_most(bound.value), bound.unit)
-        return self._legacy(_at_most(self._scalar(limit)))
+    def _at_most(self, limit: Quantity) -> _Made:
+        bound = self._stated(limit)
+        return self._in(_at_most(bound.value), bound.unit)
 
-    def _between(self, low: float | Message, high: float | Message) -> _Made:
-        if self._quantity:
-            bottom, top = self._stated(low), self._stated(high)
-            if bottom.unit != top.unit:
-                raise ValueError(
-                    f"{self._label}: a range's bounds are in one unit, not in "
-                    f"{bottom.unit} and {top.unit}"
-                )
-            return self._in(_between(bottom.value, top.value), bottom.unit)
-        return self._legacy(_between(self._scalar(low), self._scalar(high)))
+    def _between(self, low: Quantity, high: Quantity) -> _Made:
+        bottom, top = self._stated(low), self._stated(high)
+        if bottom.unit != top.unit:
+            raise ValueError(
+                f"{self._label}: a range's bounds are in one unit, not in "
+                f"{bottom.unit} and {top.unit}"
+            )
+        return self._in(_between(bottom.value, top.value), bottom.unit)
 
-    def _within(self, target: float | Message, tolerance: float | Message) -> _Made:
-        if self._quantity:
-            about, by = self._stated(target), self._stated(tolerance)
-            difference = quantities.difference_unit(about.unit)
-            if by.unit != difference:
-                raise ValueError(
-                    f"{self._label}: a tolerance about a target in {about.unit} "
-                    f"is in {difference}, the unit of its differences, not in "
-                    f"{by.unit}"
-                )
-            return self._in(_within(about.value, by.value), about.unit)
-        return self._legacy(_within(self._scalar(target), self._scalar(tolerance)))
+    def _within(self, target: Quantity, tolerance: Quantity) -> _Made:
+        about, by = self._stated(target), self._stated(tolerance)
+        difference = quantities.difference_unit(about.unit)
+        if by.unit != difference:
+            raise ValueError(
+                f"{self._label}: a tolerance about a target in {about.unit} "
+                f"is in {difference}, the unit of its differences, not in "
+                f"{by.unit}"
+            )
+        return self._in(_within(about.value, by.value), about.unit)
 
-    def _within_relative(self, target: float | Message, fraction: float) -> _Made:
-        if self._quantity:
-            about = self._stated(target)
-            if not quantities.has_true_zero(about.unit):
-                raise ValueError(
-                    f"{self._label}: a tolerance relative to a target in "
-                    f"{about.unit} means nothing, as 0 {about.unit} is no zero of "
-                    "the quantity: state it in "
-                    f"{quantities.difference_unit(about.unit)}, within(target, "
-                    "tolerance)"
-                )
-            return self._in(_within_relative(about.value, fraction), about.unit)
-        return self._legacy(_within_relative(self._scalar(target), fraction))
+    def _within_relative(self, target: Quantity, fraction: float) -> _Made:
+        about = self._stated(target)
+        if not quantities.has_true_zero(about.unit):
+            raise ValueError(
+                f"{self._label}: a tolerance relative to a target in "
+                f"{about.unit} means nothing, as 0 {about.unit} is no zero of "
+                "the quantity: state it in "
+                f"{quantities.difference_unit(about.unit)}, within(target, "
+                "tolerance)"
+            )
+        return self._in(_within_relative(about.value, fraction), about.unit)
 
-    def at_least(self, limit: float | Message) -> bool:
+    def at_least(self, limit: Quantity) -> bool:
         return self._record(self._at_least(limit))
 
-    def at_most(self, limit: float | Message) -> bool:
+    def at_most(self, limit: Quantity) -> bool:
         return self._record(self._at_most(limit))
 
-    def between(self, low: float | Message, high: float | Message) -> bool:
+    def between(self, low: Quantity, high: Quantity) -> bool:
         return self._record(self._between(low, high))
 
-    def within(self, target: float | Message, tolerance: float | Message) -> bool:
-        """Within `tolerance` of `target`, in absolute terms; of a
-        quantity, a tolerance in the unit of the target's differences,
-        dB about a level, K about degC."""
+    def within(self, target: Quantity, tolerance: Quantity) -> bool:
+        """Within `tolerance` of `target`, in absolute terms: a tolerance
+        in the unit of the target's differences, dB about a level, K about
+        degC, the target's own else."""
         return self._record(self._within(target, tolerance))
 
-    def within_relative(self, target: float | Message, fraction: float) -> bool:
+    def within_relative(self, target: Quantity, fraction: float) -> bool:
         """Within `fraction` of `target`, e.g. 0.05 for ±5 %; refused about
         a quantity whose 0 is no quantity, a level or degC."""
         return self._record(self._within_relative(target, fraction))
 
 
-# A limit of expectations of values by their keys (`each`): a quantity, a
-# number or a unit message, the same for every key, or a mapping of one to
-# each key.
-_PerKey = float | Message | Mapping[Any, float | Message]
+def _recorded(label: str, made: _Made, holds: holds_pb2.Holds, every: bool) -> bool:
+    """Records the measurement labelled `label` that `made` gives, of the
+    value nearest failing its limit, which holds `holds`, and of `every`
+    value's key, in the spec test's recording, and whether it passed."""
+    recording = _current.get(None)
+    if recording is None:
+        raise RuntimeError("expect() was called outside of a spec test")
+    limit = made.limit
+    if holds and limit.WhichOneof("kind") == "at_least":
+        raise ValueError(
+            f"{label}: a limit that holds "
+            f"{holds_pb2.Holds.Name(holds)} bounds it from above "
+            "(`at_most`, `between`, `within`), as a budget does"
+        )
+    values = made.values
+
+    def checked(value: float | Estimate) -> float:
+        return _bound(value, limit) if isinstance(value, Estimate) else value
+
+    def nearest_failing(index: int) -> tuple[bool, float]:
+        # A value that isn't a number before any, an infinite one too.
+        margin, _ = _margins(checked(values[index][1]), limit)
+        return _rank(margin)
+
+    key, chosen = values[min(range(len(values)), key=nearest_failing)]
+    sampled: measurement_pb2.Sampled | None = None
+    if isinstance(chosen, Estimate):
+        _check_spread(chosen, limit, f"{label}[{key}]" if every else label)
+        sampled = measurement_pb2.Sampled(
+            estimate=chosen.estimate,
+            samples=chosen.samples,
+            confidence=chosen.confidence,
+        )
+    value = checked(chosen)
+    margin, relative = _margins(value, limit)
+    passed = margin >= 0
+    measurement = measurement_pb2.Measurement(
+        test=recording.test,
+        label=label,
+        condition=recording.condition.proto(),
+        value=value,
+        unit=made.unit,
+        limit=limit,
+        passed=passed,
+        margin=margin,
+        sampled=sampled,
+        holds=holds,
+        every=(measurement_pb2.Every(key=key, count=len(values)) if every else None),
+    )
+    # A relative margin is recorded where 0 in the limit's unit is no
+    # quantity, which isn't so of a level or degC, and a measurement that
+    # records none says so (decisions/specs.md, "A margin is the signed
+    # distance from the value to the bound that applies, ..."); a
+    # functional check's always.
+    if not made.quantities or quantities.has_true_zero(made.unit):
+        measurement.relative_margin = relative
+    else:
+        measurement.no_relative_margin = True
+    measurement.quantity = made.quantities
+    recording.measurements.append(measurement)
+    return passed
+
+
+# A limit of expectations of values by their keys (`each`): a quantity, the
+# same for every key, or a mapping of one to each key.
+_PerKey = Quantity | Mapping[Any, Quantity]
 
 
 class Expectations:
@@ -2082,9 +2035,7 @@ class Expectations:
     each recorded as a measurement of its own, by its label with its key
     in `{}`."""
 
-    def __init__(
-        self, values: Each, label: str, unit: str, holds: holds_pb2.Holds | None
-    ) -> None:
+    def __init__(self, values: Each, label: str, holds: holds_pb2.Holds | None) -> None:
         if label.count("{}") != 1:
             raise ValueError(
                 f"{label}: a label of several values' expectations (`each`) "
@@ -2095,11 +2046,11 @@ class Expectations:
             raise ValueError(f"{label}: two keys name one measurement, of {labels}")
         self._label = label
         self._expectations = [
-            (key, Expectation(value, named, unit, holds))
+            (key, Expectation(value, named, holds))
             for (key, value), named in zip(values.values, labels)
         ]
 
-    def _limit(self, limit: _PerKey, key: Any) -> float | Message:
+    def _limit(self, limit: _PerKey | Mapping[Any, float] | float, key: Any) -> Any:
         """`limit` at `key`: its own, of a mapping, or the one for all."""
         if not isinstance(limit, Mapping):
             return limit
@@ -2111,7 +2062,11 @@ class Expectations:
             )
         return limit[key]
 
-    def _check(self, limit: Callable[..., _Made], *bounds: _PerKey) -> bool:
+    def _check(
+        self,
+        limit: Callable[..., _Made],
+        *bounds: _PerKey | Mapping[Any, float] | float,
+    ) -> bool:
         """Checks every key's expectation against its limit, made by
         `limit`, an `Expectation`'s, of its `bounds`, and whether they all
         passed. Every key's limit is made, and its value converted into its
@@ -2147,31 +2102,40 @@ class Expectations:
         return self._check(Expectation._within_relative, target, fraction)
 
 
+def _no_unit(label: str, unit: tuple[object, ...]) -> None:
+    """Raises where `expect` is given a unit, `unit`, beside its value: a
+    quantity states its own, and a number with a unit string, which
+    nothing checks, is no longer taken."""
+    if unit:
+        stated = unit[0] if isinstance(unit[0], str) else "V"
+        raise TypeError(
+            f"{label}: expect takes no unit, as its value is a quantity, which "
+            f"states its own: Quantity(value=..., unit={stated!r})"
+        )
+
+
 @overload
 def expect(
     value: Each,
     label: str,
-    unit: str = "",
-    *,
+    *unit: Never,
     holds: holds_pb2.Holds | None = None,
 ) -> Expectations: ...
 
 
 @overload
 def expect(
-    value: float | Estimate | Every | Message,
+    value: Estimate | Every | Quantity,
     label: str,
-    unit: str = "",
-    *,
+    *unit: Never,
     holds: holds_pb2.Holds | None = None,
 ) -> Expectation: ...
 
 
 def expect(
-    value: float | Estimate | Every | Each | Message,
+    value: Estimate | Every | Each | Quantity,
     label: str,
-    unit: str = "",
-    *,
+    *unit: Never,
     holds: holds_pb2.Holds | None = None,
 ) -> Expectation | Expectations:
     """Starts an expectation on a measured value. Complete it with a limit:
@@ -2180,15 +2144,17 @@ def expect(
         expect(gain, "dc_gain").at_least(required.min_dc_gain)  # 40 dB
 
     `label` identifies the expectation in reports; keep it stable over time.
-    A quantity (`ledare.Quantity`) is held to a limit that is a quantity,
-    in the unit that the spec states (decisions/specs.md, "A measurement's
-    figures reach `expect` as quantities, ..."): the value is converted
-    into the limit's unit, compared there and recorded in it, so the gain
-    above is recorded in dB. A value of another dimension than its limit
-    raises, as does a number, which a limit computed from numbers makes
-    into a quantity by hand, `Quantity(value=0.95 * condition.vdd,
-    unit="V")`, and 0 too. A range's bounds are in one unit; `within`'s
-    tolerance is in the unit of its target's differences
+    The value is a quantity (`ledare.Quantity`), held to a limit that is a
+    quantity, in the unit that the spec states (decisions/specs.md, "A
+    measurement's figures reach `expect` as quantities, ..."): the value is
+    converted into the limit's unit, compared there and recorded in it, so
+    the gain above is recorded in dB. A value of another dimension than its
+    limit raises. So does a value or a limit that is a number, which a
+    figure computed from numbers makes into a quantity by hand where it's
+    computed, `Quantity(value=0.95 * condition.vdd, unit="V")`, 0 too, a
+    fraction in `1`; a unit beside the value, as a number's unit string
+    was; and a message that isn't a quantity. A range's bounds are in one
+    unit; `within`'s tolerance is in the unit of its target's differences
     (`difference_unit`: dB about a level, K about degC, the target's own
     else); `within_relative` is refused about a level or degC, whose 0 is
     no quantity. The margin is the signed distance from the value to the
@@ -2199,36 +2165,22 @@ def expect(
     label's measurements are in one unit at every condition, which the
     spec test checks.
 
-    Until the specs are ported to quantities (proposals/units.md, step 3),
-    the old forms stay: a unit message of ledare/units.proto, as a
-    measurement returns one (`Angle`), gives the expectation its unit, and
-    is held to a limit of its type: one of another type raises, as does a
-    number, which a limit computed from numbers makes into its type,
-    `Voltage(volts=0.95 * condition.vdd)`, and 0 too, `Voltage(volts=0)`.
-    A plain number states its unit,
+    A statistic of Monte Carlo samples (`sigma`, `mean`), which are
+    quantities, is checked by its confidence bound towards the limit,
+    which the report records as the value, with the estimate
+    (`Measurement.sampled`); one whose samples don't spread raises, as they
+    measure no mismatch. It has its samples' unit (`Estimate.unit`), and is
+    held as a quantity is; divided by a quantity, it states its unit first
+    (`Estimate.stated`). Of several values (`every`), it holds every one to
+    the limit and records the one nearest failing, and which it is
+    (`Measurement.every`):
 
-        expect(3 * sigma(volts), "offset_3sigma", "V").at_most(
-            required.max_offset_3sigma)
-
-    and may be held to a number, or to a unit message in that unit; not
-    to a quantity, nor a quantity to either.
-
-    A statistic of Monte Carlo samples (`sigma`, `mean`) is checked by its
-    confidence bound towards the limit, which the report records as the
-    value, with the estimate (`Measurement.sampled`); one whose samples
-    don't spread raises, as they measure no mismatch. A statistic of
-    quantities has their unit (`Estimate.unit`), and is held as a quantity
-    is. Of several values
-    (`every`), it holds every one to the limit and records the one nearest
-    failing, and which it is (`Measurement.every`):
-
-        expect(every(c.decision_time for c in cycles), "decision_time",
-               "s").at_most(limit)
+        expect(every(c.decision_time for c in cycles), "decision_time").at_most(
+            limit)
 
     Of values that the report names apart (`each`), it starts an
     expectation of each, its label naming it by its key in `{}`, which
-    its limit holds by a quantity, a number or a unit message, or by a
-    mapping of one to each key:
+    its limit holds by a quantity, or by a mapping of one to each key:
 
         expect(each(ratios), "ratio_{}").within_relative(weights, tolerance)
 
@@ -2236,26 +2188,27 @@ def expect(
     guideline of the PDK's that only a limit of the block's spec can hold,
     by which the sign-off table finds it, whatever its label:
 
-        expect(3 * sigma(ratios) / target, "ratio_3sigma",
+        expect((3 * sigma(ratios) / target).stated("1"), "ratio_3sigma",
                holds=RESISTOR_SIZE).at_most(limit)
 
     `RESISTOR_SIZE` on a spread of Monte Carlo samples that the block's
     resistors' mismatch gives what its use requires, and `SUPPLY_WIRING`
-    on a drop of a supply or ground, in V, after layout, stated positive
-    from the supply's side, its port above the load's. A value that can't
-    hold it raises: for `RESISTOR_SIZE`, one that isn't a spread's
-    (`Estimate.spread`), and for `SUPPLY_WIRING`, one in another unit, a
-    sanity check of its unit alone; a spread negated by a negative factor,
-    as by a negative target (`Estimate.negated`; take `abs`), and a drop
-    below zero by more than twice ngspice's vntol, 2 uV, its noise in a
-    difference of two nodes; and so does a limit without an upper bound
-    (`at_least`). The guideline is held by
-    the limit's upper bound; a lower one, as `between` and `within` give,
-    is the spec's own.
+    on a drop of a supply or ground, of a voltage's dimension, after
+    layout, stated positive from the supply's side, its port above the
+    load's. A value that can't hold it raises: for `RESISTOR_SIZE`, one
+    that isn't a spread's (`Estimate.spread`), and for `SUPPLY_WIRING`, one
+    of another dimension, a sanity check of its unit alone; a spread
+    negated by a negative factor, as by a negative target
+    (`Estimate.negated`; take `abs`), and a drop below zero by more than
+    twice ngspice's vntol, 2 uV, its noise in a difference of two nodes;
+    and so does a limit without an upper bound (`at_least`). The guideline
+    is held by the limit's upper bound; a lower one, as `between` and
+    `within` give, is the spec's own.
     """
+    _no_unit(label, unit)
     if isinstance(value, Each):
-        return Expectations(value, label, unit, holds)
-    return Expectation(value, label, unit, holds)
+        return Expectations(value, label, holds)
+    return Expectation(value, label, holds)
 
 
 T = TypeVar("T")
@@ -2278,49 +2231,40 @@ GRADIENT_UNITS: Mapping[Parameter, str] = {
     "current_factor": "%/mm",
 }
 
-# A sensitivity's figures: numbers, of measurements that are numbers, or
-# quantities, of measurements that are quantities.
-N = TypeVar("N", float, Quantity)
 
-
-def _combined(combine: Callable[..., float], *figures: N) -> N:
-    """`combine` of `figures`, numbers, or quantities in one unit, which
-    keep it."""
-    first = figures[0]
-    if isinstance(first, Quantity):
-        values = [cast(Quantity, figure).value for figure in figures]
-        return cast(N, Quantity(value=combine(*values), unit=first.unit))
-    return cast(N, combine(*figures))
+def _combined(combine: Callable[..., float], *figures: Quantity) -> Quantity:
+    """`combine` of `figures`, quantities in one unit, which keep it."""
+    values = [figure.value for figure in figures]
+    return Quantity(value=combine(*values), unit=figures[0].unit)
 
 
 @dataclass(frozen=True)
-class Sensitivity(Generic[N]):
+class Sensitivity:
     """How much a measurement changes per unit of a linear gradient of one
     parameter, for each polarity's fingers along x and along y, with the
     other polarity's as they are. It is linear in the direction: along a
     unit vector (ux, uy) it is x ux + y uy, so the worst direction gives
-    the length of (x, y). Its figures are numbers, of a measurement that
-    is a number, or quantities in one unit, of one that is a quantity:
-    the unit of the measurement's differences over the gradient's
+    the length of (x, y). Its figures are quantities in one unit: the unit
+    of the measurement's differences over the gradient's
     (`gradient_sensitivity`)."""
 
-    nmos_x: N
-    nmos_y: N
-    pmos_x: N
-    pmos_y: N
+    nmos_x: Quantity
+    nmos_y: Quantity
+    pmos_x: Quantity
+    pmos_y: Quantity
 
     @property
-    def nmos(self) -> N:
+    def nmos(self) -> Quantity:
         """The NMOS fingers' worst, over the direction."""
         return _combined(math.hypot, self.nmos_x, self.nmos_y)
 
     @property
-    def pmos(self) -> N:
+    def pmos(self) -> Quantity:
         """The PMOS fingers' worst, over the direction."""
         return _combined(math.hypot, self.pmos_x, self.pmos_y)
 
     @property
-    def worst(self) -> N:
+    def worst(self) -> Quantity:
         """The most that a gradient of each polarity, each of size one in a
         direction of its own, changes the measurement by: the sum of the
         two polarities' worsts. The polarities' dopings, wells and
@@ -2331,14 +2275,14 @@ class Sensitivity(Generic[N]):
 
 
 @dataclass(frozen=True)
-class GradientSensitivity(Generic[N]):
+class GradientSensitivity:
     """A measurement's change per unit of a linear gradient across the
     block (`Gradients`): of threshold, per V/m (a measurement in volts
     gives a length, 1e-6 m being 1 uV of it per mV/mm), and of current
     factor, per %/mm."""
 
-    threshold: Sensitivity[N]
-    current_factor: Sensitivity[N]
+    threshold: Sensitivity
+    current_factor: Sensitivity
 
 
 K = TypeVar("K")
@@ -2367,54 +2311,29 @@ def gradient_conditions(condition: Condition) -> list[Condition]:
     return [_gradient_condition(condition, case) for case in _GRADIENT_CASES]
 
 
-@overload
-def gradient_sensitivity(
-    values: Sequence[float], unit: None = None
-) -> GradientSensitivity[float]: ...
-
-
-@overload
 def gradient_sensitivity(
     values: Sequence[Quantity], unit: str | None = None
-) -> GradientSensitivity[Quantity]: ...
+) -> GradientSensitivity:
+    """Combine all sixteen measurements, quantities, into the original
+    sensitivity, in the unit of their values' differences over each
+    gradient's, as `gradient_sensitivities` gives it: an offset in V gives
+    V/(V/m), a length, and V/(%/mm)."""
+    return gradient_sensitivities([{"": value} for value in values], unit)[""]
 
 
-def gradient_sensitivity(
-    values: Sequence[float] | Sequence[Quantity], unit: str | None = None
-) -> GradientSensitivity[float] | GradientSensitivity[Quantity]:
-    """Combine all sixteen scalar measurements into the original
-    sensitivity. Of quantities, in the unit of their values' differences
-    over each gradient's, as `gradient_sensitivities` gives it: an offset
-    in V gives V/(V/m), a length, and V/(%/mm)."""
-    keyed = [{"": value} for value in values]
-    return gradient_sensitivities(cast(Any, keyed), unit)[""]
-
-
-@overload
-def gradient_sensitivities(
-    measured_values: Sequence[Mapping[K, float]], unit: None = None
-) -> dict[K, GradientSensitivity[float]]: ...
-
-
-@overload
 def gradient_sensitivities(
     measured_values: Sequence[Mapping[K, Quantity]], unit: str | None = None
-) -> dict[K, GradientSensitivity[Quantity]]: ...
+) -> dict[K, GradientSensitivity]:
+    """Finite differences of complete, ordered keyed gradient measurements,
+    quantities.
 
-
-def gradient_sensitivities(
-    measured_values: Sequence[Mapping[K, float]] | Sequence[Mapping[K, Quantity]],
-    unit: str | None = None,
-) -> dict[K, GradientSensitivity[float]] | dict[K, GradientSensitivity[Quantity]]:
-    """Finite differences of complete, ordered keyed gradient measurements.
-
-    Of quantities, each key's sixteen are differenced in one unit, their
-    normative unit, or `unit` where the spec names one, as a statistic's
-    samples are (`sigma`), and the sensitivity is in the unit of its
-    differences (`difference_unit`) over the gradient's (`GRADIENT_UNITS`),
-    combined as expressions (`quotient`): a gain's in V/V is per
-    (V/V)/(%/mm), and with `unit="dB"`, the change of its level, in
-    dB/(%/mm)."""
+    Each key's sixteen are differenced in one unit, their normative unit,
+    or `unit` where the spec names one, as a statistic's samples are
+    (`sigma`), and the sensitivity is in the unit of its differences
+    (`difference_unit`) over the gradient's (`GRADIENT_UNITS`), combined
+    as expressions (`quotient`): a gain's in V/V is per (V/V)/(%/mm), and
+    with `unit="dB"`, the change of its level, in dB/(%/mm). A measurement
+    that is a number raises, as nothing would state its unit."""
     cases = _GRADIENT_CASES
     if len(measured_values) != len(cases):
         raise ValueError(
@@ -2428,8 +2347,7 @@ def gradient_sensitivities(
                 f"the measurement's keys under a gradient differ: {sorted(map(str, keys))} "
                 f"and {sorted(map(str, measured))} ({case})"
             )
-    # Each key's sixteen values as numbers, of their unit where they are
-    # quantities.
+    # Each key's sixteen values as numbers, in their one unit.
     numbers: dict[K, dict[_GradientCase, float]] = {}
     stated: dict[K, str] = {}
     for key in keys:
@@ -2448,22 +2366,21 @@ def gradient_sensitivities(
         fall = numbers[key][(parameter, polarity, axis, -1.0)]
         return (rise - fall) / (2 * sizes[parameter])
 
-    def sensitivity(key: K, parameter: Parameter) -> Sensitivity[Any]:
-        figures = [
-            odd(key, parameter, polarity, axis)
-            for polarity, axis in (
-                ("nmos", "x"),
-                ("nmos", "y"),
-                ("pmos", "x"),
-                ("pmos", "y"),
+    def sensitivity(key: K, parameter: Parameter) -> Sensitivity:
+        per = quantities.quotient(
+            quantities.difference_unit(stated[key]), GRADIENT_UNITS[parameter]
+        )
+        return Sensitivity(
+            *(
+                Quantity(value=odd(key, parameter, polarity, axis), unit=per)
+                for polarity, axis in (
+                    ("nmos", "x"),
+                    ("nmos", "y"),
+                    ("pmos", "x"),
+                    ("pmos", "y"),
+                )
             )
-        ]
-        if stated[key]:
-            per = quantities.quotient(
-                quantities.difference_unit(stated[key]), GRADIENT_UNITS[parameter]
-            )
-            return Sensitivity(*(Quantity(value=x, unit=per) for x in figures))
-        return Sensitivity(*figures)
+        )
 
     return {
         key: GradientSensitivity(
@@ -2490,15 +2407,19 @@ def expect_true(condition: bool | Every, label: str) -> bool:
             f"{label}: a functional check holds conditions every one (`every`), "
             "not each a measurement (`each`)"
         )
-    if not isinstance(condition, Every):
-        return Expectation(1.0 if condition else 0.0, label, "").at_least(1.0)
-    if any(isinstance(value, Estimate) for _, value in condition.values):
-        raise TypeError(
-            f"{label}: a functional check takes conditions, not statistics of "
-            "Monte Carlo samples"
-        )
-    return Expectation(
-        Every(tuple((key, 1.0 if value else 0.0) for key, value in condition.values)),
-        label,
-        "",
-    ).at_least(1.0)
+    if isinstance(condition, Every):
+        if not all(_is_condition(value) for _, value in condition.values):
+            raise TypeError(
+                f"{label}: a functional check takes conditions, not quantities "
+                "or statistics of Monte Carlo samples, which `expect` holds to "
+                "a limit"
+            )
+        values = tuple((key, 1.0 if value else 0.0) for key, value in condition.values)
+    else:
+        values = (("", 1.0 if condition else 0.0),)
+    # A functional check records a number, 1 or 0, of no unit, held to at
+    # least 1: the one expectation that isn't of quantities.
+    made = _Made(_at_least(1.0), "", values, quantities=False)
+    return _recorded(
+        label, made, holds_pb2.HOLDS_UNSPECIFIED, isinstance(condition, Every)
+    )

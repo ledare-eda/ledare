@@ -28,6 +28,7 @@ from ledare.layout import extracted
 from ledare.parameters_pb2 import NoParameters, NoRequirements
 from ledare.pdk import estimate_part_pb2, stress_estimates
 from ledare.pdk import pdk as pdk_lib
+from ledare.quantity.quantity import Quantity
 from ledare.schematic import parts
 from ledare.schematic.schematic import (
     GROUND,
@@ -126,6 +127,10 @@ class _InverterBench(Bench):
         return data.state_as(measurement_pb2.NamedValue).value
 
 
+def _volts(value: float) -> Quantity:
+    return Quantity(value=value, unit="V")
+
+
 class _Simulated(
     Spec[NoParameters, NoRequirements],
     no_operating_point="a fixture of the stress's evidence",
@@ -136,7 +141,7 @@ class _Simulated(
 
     @spec(output=(_bench, _InverterBench.output.call()))
     def test_output(self, condition: Condition, output: float) -> None:
-        expect(output, "output", "V").at_least(0)
+        expect(_volts(output), "output").at_least(_volts(0))
 
 
 class _Rebuilt(
@@ -149,7 +154,7 @@ class _Rebuilt(
 
     @spec(output=(_bench, _InverterBench.output.call()))
     def test_output(self, condition: Condition, output: float) -> None:
-        expect(output, "output", "V").at_least(0)
+        expect(_volts(output), "output").at_least(_volts(0))
 
 
 class _OtherScale(
@@ -162,7 +167,7 @@ class _OtherScale(
 
     @spec(output=(_bench, _InverterBench.output.call()))
     def test_output(self, condition: Condition, output: float) -> None:
-        expect(output, "output", "V").at_least(0)
+        expect(_volts(output), "output").at_least(_volts(0))
 
 
 class _Staged(
@@ -175,7 +180,7 @@ class _Staged(
 
     @spec(output=(_bench, _InverterBench.staged.call()))
     def test_output(self, condition: Condition, output: float) -> None:
-        expect(output, "output", "V").at_least(0)
+        expect(_volts(output), "output").at_least(_volts(0))
 
 
 class _Sampled(
@@ -188,7 +193,7 @@ class _Sampled(
 
     @spec(outputs=MonteCarlo((_bench, _InverterBench.output.call()), 3))
     def test_output(self, condition: Condition, outputs: Samples[float]) -> None:
-        expect(min(outputs), "output", "V").at_least(0)
+        expect(_volts(min(outputs)), "output").at_least(_volts(0))
 
 
 def _extracted(pdk: pdk_lib.Pdk) -> Block:

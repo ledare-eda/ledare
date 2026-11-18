@@ -130,6 +130,7 @@ py_test(
     srcs = ["mismatch_test.py"],
     deps = [
         ":mismatch",
+        "//ledare/quantity",
         "//ledare/spec",
         "//ledare/spec:quantiles",
         "//ledare/spec:sampling_error",

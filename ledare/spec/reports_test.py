@@ -65,6 +65,10 @@ def drifting(p: NoParameters, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
     )
 
 
+def _volts(value: float) -> Quantity:
+    return Quantity(value=value, unit="V")
+
+
 class _FailingSpec(
     Spec[NoParameters, NoRequirements],
     no_operating_point="a fixture of specs, which simulates nothing",
@@ -76,13 +80,15 @@ class _FailingSpec(
     @spec(corners("ss", "tt", "ff"))
     def test_threshold(self, condition: Condition) -> None:
         value = {"ss": 0.4, "tt": 0.5, "ff": 0.7}[condition.corner]
-        expect(value, "threshold", "V").at_most(0.6)
+        expect(_volts(value), "threshold").at_most(_volts(0.6))
 
     @spec(supplies(0.9, 1.1))
     def test_raises(self, condition: Condition) -> None:
         if condition.supply_scale > 1:
             raise RuntimeError("the measurement failed")
-        expect(1.0, "ok").at_least(0)
+        expect(Quantity(value=1.0, unit="1"), "ok").at_least(
+            Quantity(value=0, unit="1")
+        )
 
     @spec()
     def test_nothing(self, condition: Condition) -> None:
@@ -125,7 +131,7 @@ class _PassingSpec(
 ):
     @spec(corners("ss", "tt"))
     def test_threshold(self, condition: Condition) -> None:
-        expect(0.5, "threshold", "V").at_most(0.6)
+        expect(_volts(0.5), "threshold").at_most(_volts(0.6))
 
 
 def _arguments(

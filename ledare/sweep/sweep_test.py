@@ -26,6 +26,7 @@ from ledare.parameters_test_pb2 import ExposedOneof
 from ledare.pdk import estimate_part_pb2, estimated_figure_pb2
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk.pdk import Pdk
+from ledare.quantity.quantity import Quantity
 from ledare.schematic import parts
 from ledare.schematic.schematic import (
     GROUND,
@@ -405,6 +406,11 @@ def _placing(p: MosfetSize, pdk: Pdk) -> Block:
 _PARENT = Generator("parent", MosfetSize, _placing, "blocks.parent.parent")
 
 
+def _length(length: Length) -> Quantity:
+    """`length` as a quantity, in its whole nanometers."""
+    return Quantity(value=units.length_nm(length), unit="nm")
+
+
 class _ParentSpec(
     Spec[MosfetSize, NoRequirements],
     no_operating_point="a fixture of sweeps, which simulates nothing",
@@ -412,7 +418,9 @@ class _ParentSpec(
 ):
     @spec()
     def test_width(self, condition: Condition) -> None:
-        expect(units.length_m(self.parameters.w), "width", "m").at_most(1e-5)
+        expect(_length(self.parameters.w), "width").at_most(
+            Quantity(value=1e-5, unit="m")
+        )
 
 
 class _LoadBench(Bench):
@@ -430,7 +438,7 @@ class _LoadBench(Bench):
         self.condition = condition
 
     def _prepare(self) -> Simulation:
-        if units.length_m(self.length) > 3e-6:
+        if units.length_nm(self.length) > 3000:
             raise ValueError("no load that long")
         netlist = Netlist(kind=circuit_pb2.Module.TESTBENCH)
         netlist.add("DUT", self.dut, a="a", b=GROUND)
@@ -459,7 +467,9 @@ class _LoadedSpec(
 
     @spec()
     def test_width(self, condition: Condition) -> None:
-        expect(units.length_m(self.parameters.w), "width", "m").at_most(1e-5)
+        expect(_length(self.parameters.w), "width").at_most(
+            Quantity(value=1e-5, unit="m")
+        )
 
     @spec(value=(_bench, _LoadBench.value.call()))
     def test_loaded(self, condition: Condition, value: float) -> None:
@@ -473,7 +483,9 @@ class _StageSpec(
 ):
     @spec()
     def test_length(self, condition: Condition) -> None:
-        expect(units.length_m(self.parameters), "length", "m").at_most(1e-6)
+        expect(_length(self.parameters), "length").at_most(
+            Quantity(value=1e-6, unit="m")
+        )
 
 
 class ElectromigrationTest(unittest.TestCase):
@@ -756,7 +768,9 @@ class _BiasedStageSpec(
 
     @spec(gate=(_bench, _BiasBench.gate.call()))
     def test_gate(self, condition: Condition, gate: float) -> None:
-        expect(gate, "gate", "V").within(0.1, 3.0)
+        expect(Quantity(value=gate, unit="V"), "gate").within(
+            Quantity(value=0.1, unit="V"), Quantity(value=3.0, unit="V")
+        )
 
 
 # A forked worker's simulations, one line each, which the test reads. The
@@ -1333,29 +1347,13 @@ class SignoffTest(unittest.TestCase):
 
 class TableTest(unittest.TestCase):
     def test_quantity(self) -> None:
-        for value, unit, text in (
-            (1.34e-9, "s", "1.34ns"),
-            (0.0236, "V", "23.6mV"),
-            (3.3, "V", "3.3V"),
-            (0.0, "V", "0V"),
-            (1.0, "", "1"),
-            (float("inf"), "s", "inf"),
-            # A prefix of a unit with a power is raised to it.
-            (4.3015e-10, "m^2", "430µm^2"),
-            (3.5362e-9, "m^2", "3536µm^2"),
-            (1.2e-6, "m^2", "1.2mm^2"),
-            # The power is the first symbol's, which the prefix belongs to.
-            (1e-4, "A/V^2", "100µA/V^2"),
-            (1e-16, "V^2/Hz", "100nV^2/Hz"),
-            # A unit that takes no prefix as recorded, a legacy "0.3 LSB" too.
-            (40.0, "dB", "40dB"),
-            (0.3, "LSB", "0.3LSB"),
-            (0.025, "1", "0.025"),
-            (0.5, "1/K", "0.5 1/K"),
-        ):
-            self.assertEqual(sweep.quantity(value, unit), text)
+        # A functional check's number, of no unit, as recorded.
+        for value, text in ((1.0, "1"), (0.0, "0")):
+            self.assertEqual(sweep.quantity(value, ""), text)
         # A quantity's figure takes the library's prefix, or none.
         for value, unit, text in (
+            (1.34e-9, "s", "1.34ns"),
+            (3.3, "V", "3.3V"),
             (0.5, "mV", "500uV"),
             (2.5, "um^2", "2.5um^2"),
             (4.3015e-10, "m^2", "430um^2"),
@@ -1381,7 +1379,7 @@ class TableTest(unittest.TestCase):
     def test_table_shows_worst_values_and_failures(self) -> None:
         def spec(value: float, passed: bool) -> spec_report_pb2.SpecReport:
             worst = measurement_pb2.Measurement(
-                test="test_speed", label="delay", value=value, unit="s"
+                test="test_speed", label="delay", value=value, unit="s", quantity=True
             )
             return spec_report_pb2.SpecReport(
                 expectations=[

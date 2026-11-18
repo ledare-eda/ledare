@@ -135,6 +135,7 @@ py_test(
         "//ledare/pdk:sky130A",
         "//ledare/pdk:sky130A_descriptor",
         "//ledare/pdk:sky130A_signoff",
+        "//ledare/quantity",
         "//ledare/schematic",
         "//ledare/schematic:parts",
         "//ledare/signoff",

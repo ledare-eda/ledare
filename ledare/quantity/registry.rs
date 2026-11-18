@@ -1,5 +1,5 @@
 //! The registry of units, registry.txtpb, compiled in as registry.binpb
-//! (proposals/units.md, "The registry"), read and checked when it is first
+//! (proposals/done/units.md, "The registry"), read and checked when it is first
 //! used: block code reads no file. A registry that fails its checks panics
 //! there, and the crate's test reads it, so that an edit that breaks it fails
 //! the test.

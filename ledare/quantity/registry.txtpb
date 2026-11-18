@@ -1,7 +1,7 @@
 # proto-file: ledare/quantity/registry.proto
 # proto-message: ledare.registry.Registry
 
-# The units that quantities are stated in (proposals/units.md, "The
+# The units that quantities are stated in (proposals/done/units.md, "The
 # registry"; decisions/specs.md, "Quantities and units"), compiled to
 # registry.binpb, which the crate `quantity` compiles in, so that block code
 # reads no file. A unit expression is of these symbols, each with at most one

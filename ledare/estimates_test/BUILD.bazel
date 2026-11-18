@@ -46,6 +46,7 @@ ledare_block(
     generator = "resistor:resistor",
     parameters_files = {"gf180mcuD": "parameters.txtpb"},
     spec = "resistor:ResistorSpec",
+    deps = ["//ledare/quantity"],
 )
 
 # Its report, as its check's action wrote it: the statistic measured, within
@@ -196,7 +197,10 @@ ledare_block(
     # None of its own: its child's are all its parameters.
     parameters = {"gf180mcuD": {}},
     spec = "parent:ParentSpec",
-    deps = [":parent_py_pb2"],
+    deps = [
+        ":parent_py_pb2",
+        "//ledare/quantity",
+    ],
 )
 
 # Its child's override reaches neither its planning nor its reports, which

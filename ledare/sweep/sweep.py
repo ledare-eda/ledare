@@ -31,7 +31,6 @@ import argparse
 import fcntl
 import importlib
 import itertools
-import math
 import multiprocessing
 import os
 import shutil
@@ -1124,40 +1123,16 @@ def _run(
     return report
 
 
-_PREFIXES = [(1e-15, "f"), (1e-12, "p"), (1e-9, "n"), (1e-6, "µ"), (1e-3, "m")]
-
-
 def quantity(value: float, unit: str, of_quantity: bool = False) -> str:
-    """`value` with an SI prefix and three significant digits, e.g. 1.34n s
-    -> "1.34ns". The prefix of a unit with a power is raised to it
-    (`prefixes.power`), and the value keeps its digits before the point:
-    3.5362e-9 m^2 -> "3536µm^2"; a unit that takes no prefix, as dB or LSB,
-    is written as recorded (`prefixes.unprefixed`). Of a quantity
+    """`value` with its unit, to three significant digits. Of a quantity
     (`Measurement.quantity`, `of_quantity`), the prefix that the library
-    chooses (`prefixes.quantity_text`), as "500uV" of 0.5 mV and "0.5dBm"
-    of 0.5 dBm."""
+    chooses (`prefixes.quantity_text`), as "1.34ns" of 1.34e-9 s, "500uV"
+    of 0.5 mV and "0.5dBm" of 0.5 dBm. A functional check's number, which
+    has no unit, as recorded, "1"; every other figure that a sweep's
+    reports hold is a quantity."""
     if of_quantity:
         return prefixes.quantity_text(value, unit, 3, space="")
-    if math.isnan(value) or math.isinf(value):
-        return f"{value}"
-    if not unit:
-        return f"{value:.3g}"
-    # A unit that takes no prefix, as dBm, dB, V/V or LSB, as recorded; a
-    # prefixed one from its unit without the prefix.
-    written = prefixes.unprefixed(value, unit)
-    if written is None:
-        return prefixes.joined(f"{value:.3g}", unit, space="")
-    value, unit = written
-    power = prefixes.power(unit)
-    scale, prefix = 1.0, ""
-    if value and abs(value) < 1:
-        for scale, prefix in _PREFIXES:
-            if abs(value) < (scale * 1000) ** power:
-                break
-    scaled = value / scale**power
-    if power > 1 and abs(scaled) >= 1000:
-        return f"{scaled:.0f}{prefix}{unit}"
-    return f"{scaled:.3g}{prefix}{unit}"
+    return prefixes.joined(f"{value:.3g}", unit, space="")
 
 
 def _cell(report: spec_report_pb2.SpecReport, test: str, label: str) -> str:

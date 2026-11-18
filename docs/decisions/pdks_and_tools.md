@@ -322,47 +322,47 @@ them, reads them as text, and writing a block's file again spares as much).
 the dimension that its field states, which the compile of its descriptor, its
 sign-off file and its estimates checks; its layout rules stay whole nanometers,
 and a number of no unit, or a setting of the netlists, stays a double** (units
-step 3, proposals/units.md). A figure is a `ledare.Quantity`,
+step 3, proposals/done/units.md). A figure is a `ledare.Quantity`,
 `nominal_supply { value: 1.8 unit: "V" }`, wherever pdk.proto, signoff.proto,
-high_voltage_well_rule.proto and estimate_part.proto held a unit message or a
-double whose name gave its unit, and the name lost the unit, which the quantity
-states: a class's supply, a resistor class's sheet and end resistances, a MIM's
-`density` (`F/m^2`, stated in `fF/um^2`), the models' temperature and their
-diffusion's `diffusion_sheet_resistance`, a mismatch's `coefficient` and
-`pair_coefficient` (`%*um`; GF's `par_r`, `0.021 um`, as GF writes it, is 2.1 %
-µm), each voltage figure's `at_most`, each electromigration column's
-temperature, its limits (the next entry) and its resistances `typical`, `high`
-and `low` (Ω, of a square or of a cut alike, as a square is a number), a
-resistor's and poly's current `at_most` (`A/m`, stated in `mA/um`), the narrow
-poly's `drop` (mV), the hot carriers' `per_square` (nA), the MOS capacitors'
-`at_most` (`um^2`), the high-voltage wells' `above`, and a stress estimate's
-`kvth0` (`V*m`), `ku0`, `wkvth0`, `wku0` and `reference` (m). Each file states
-each figure in the unit that it stated it in, and each reader reads it through
-`value_in` in the unit that it read before, which is then exactly the stated
-double, so no figure, layout or report moved but where a report holds the PDK's
-message itself (the high-voltage wells' report holds the rule). A figure that a
-source doesn't give, as SKY130's bidirectional limits, is unset, where it was 0.
-binary_proto.py calls quantity.py's `check` on every file that it compiles,
-before it writes a byte, the earliest point that every PDK file passes through,
-so that a figure without its value or its unit, or in a unit of another
-dimension, fails the build, naming the textproto and the field's path, before
-any program reads it; the PDK's files are no block's parameters, which
-parameters.py checks where they are read (specs.md, "parameters.py calls the
-loader's checks ..."). What stays a number: the layout rules in whole nanometers
-(`*_nm`), which layout code reads exactly, as the proposal's "What stays out"
-keeps lengths; the numbers of no unit, ratios, fractions, multiples and counts
-(`supply_scale`, `at_most_squares`, `least_multiple`, `least_width_multiple`,
-`contact_ratio`, `max_aspect_ratio`); and `Simulation.length_unit_m`, the
-netlists' unit of length, 1 or 1e-6, a setting of their format that every
-netlister and copy of the models scales a length by, not a figure that a source
-states or a check holds. *Rejected:* the check in `pdk.load`, `signoff.load` and
-the estimates' loader (each program would check each file at each load, and a
-bad file would still build); the check in the readers' `value_in` alone (a
-figure that nothing reads would pass, and one read late would fail late); every
-figure restated in its normative unit (the files would no longer read as their
-sources state them); `length_unit_m` a quantity of `m` (every reader would read
-it in meters again, and a file could state the format's setting in µm, which
-would read as another format).
+high_voltage_well_rule.proto and estimate_part.proto state a figure, and a
+field's name doesn't give its unit, which the quantity states: a class's supply,
+a resistor class's sheet and end resistances, a MIM's `density` (`F/m^2`, stated
+in `fF/um^2`), the models' temperature and their diffusion's
+`diffusion_sheet_resistance`, a mismatch's `coefficient` and `pair_coefficient`
+(`%*um`; GF's `par_r`, `0.021 um`, as GF writes it, is 2.1 % µm), each voltage
+figure's `at_most`, each electromigration column's temperature, its limits (the
+next entry) and its resistances `typical`, `high` and `low` (Ω, of a square or
+of a cut alike, as a square is a number), a resistor's and poly's current
+`at_most` (`A/m`, stated in `mA/um`), the narrow poly's `drop` (mV), the hot
+carriers' `per_square` (nA), the MOS capacitors' `at_most` (`um^2`), the
+high-voltage wells' `above`, and a stress estimate's `kvth0` (`V*m`), `ku0`,
+`wkvth0`, `wku0` and `reference` (m). Each file states each figure in the unit
+that it stated it in, and each reader reads it through `value_in` in the unit
+that it read before, which is then exactly the stated double, so no figure,
+layout or report moved but where a report holds the PDK's message itself (the
+high-voltage wells' report holds the rule). A figure that a source doesn't give,
+as SKY130's bidirectional limits, is unset, where it was 0. binary_proto.py
+calls quantity.py's `check` on every file that it compiles, before it writes a
+byte, the earliest point that every PDK file passes through, so that a figure
+without its value or its unit, or in a unit of another dimension, fails the
+build, naming the textproto and the field's path, before any program reads it;
+the PDK's files are no block's parameters, which parameters.py checks where they
+are read (specs.md, "parameters.py calls the loader's checks ..."). What stays a
+number: the layout rules in whole nanometers (`*_nm`), which layout code reads
+exactly, as the proposal's "What stays out" keeps lengths; the numbers of no
+unit, ratios, fractions, multiples and counts (`supply_scale`,
+`at_most_squares`, `least_multiple`, `least_width_multiple`, `contact_ratio`,
+`max_aspect_ratio`); and `Simulation.length_unit_m`, the netlists' unit of
+length, 1 or 1e-6, a setting of their format that every netlister and copy of
+the models scales a length by, not a figure that a source states or a check
+holds. *Rejected:* the check in `pdk.load`, `signoff.load` and the estimates'
+loader (each program would check each file at each load, and a bad file would
+still build); the check in the readers' `value_in` alone (a figure that nothing
+reads would pass, and one read late would fail late); every figure restated in
+its normative unit (the files would no longer read as their sources state them);
+`length_unit_m` a quantity of `m` (every reader would read it in meters again,
+and a file could state the format's setting in µm, which would read as another
+format).
 
 **A current limit's figures are of the dimension of its layer's kind, a current
 per length of a conductor's width, `mA/um`, a current of a cut layer's, `mA`, so
@@ -1917,7 +1917,7 @@ Python calls it (layout_library.md, "A ported piece's Python holds its Rust
 value and keeps its API, ..."); rows.md's "The rows' placement is a package of
 its own, ..." lists the crates and what each extension links. Three extensions,
 as the Bazel targets are kept apart (proposals/done/rows_in_rust.md, "The
-extension"; proposals/units.md, "The library"): `ledare.layout._core`
+extension"; proposals/done/units.md, "The library"): `ledare.layout._core`
 (//ledare/layout:core_extension), which the lowering's records and conversions
 (`routing/lowering:lowering`) may import, with the helpers whose crates the
 lowering's program links and `Layout`, the checks and the pictures call through

@@ -394,9 +394,10 @@ py_test(
     size = "small",
     srcs = ["rate_test.py"],
     args = [
-        "--clock-period=%s=%s" % (
+        "--clock-period=%s=%s,%s" % (
             pdk,
-            SAR_ADC[pdk]["comparator_clock_period"]["seconds"],
+            SAR_ADC[pdk]["comparator_clock_period"]["value"],
+            SAR_ADC[pdk]["comparator_clock_period"]["unit"],
         )
         for pdk in _PDKS
     ],

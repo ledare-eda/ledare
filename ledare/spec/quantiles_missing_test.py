@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import unittest
 
+from ledare.quantity.quantity import Quantity
 from ledare.spec import spec
 
 
@@ -14,7 +15,7 @@ class QuantilesMissingTest(unittest.TestCase):
         with self.assertRaisesRegex(
             ModuleNotFoundError, "depend on //ledare/spec:quantiles"
         ):
-            spec.sigma([1.0, 2.0, 3.0])
+            spec.sigma([Quantity(value=x, unit="V") for x in (1.0, 2.0, 3.0)])
 
 
 if __name__ == "__main__":

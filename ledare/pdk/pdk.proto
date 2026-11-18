@@ -8,7 +8,7 @@
 // Its figures are quantities, each in the unit that the file states, of
 // the dimension that its field states, `{ value: 1.8 unit: "V" }`, which
 // the compile checks (binary_proto.py) and readers read through
-// `value_in` in the unit that they need (proposals/units.md;
+// `value_in` in the unit that they need (proposals/done/units.md;
 // decisions/pdks_and_tools.md, "A PDK's figures are quantities, ...").
 // Layout rules stay whole nanometers (`*_nm`).
 

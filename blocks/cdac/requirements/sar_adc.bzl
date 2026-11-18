@@ -34,8 +34,9 @@ load("//blocks:users.bzl", "USERS")
 # users.bzl.
 visibility(USERS)
 
-# For each process, in the form of a requirements dict (a Length, a
-# Capacitance, a Duration, a Voltage, an Angle, or a number).
+# For each process, in the form of a requirements dict: each figure a
+# ledare.Quantity's dict, `{"unit": "F", "value": 2e-12}`, a fraction's in
+# `1`, and a count, the converter's bits, an integer.
 #
 # Between the blocks:
 #
@@ -139,13 +140,13 @@ visibility(USERS)
 # its clock high, at tt and 27 C; with it low, 9 and 15 fF) (the
 # preamplifiers' `load`).
 #
-# preamplifier_min_gain_db: the gain divides the comparator's offset and
+# preamplifier_min_gain: the gain divides the comparator's offset and
 # noise, referred to the preamplifier's input. The StrongARM's offset grows
 # with its inputs' common mode: its spec limits it to 30 mV at half the
 # supply, and on gf180mcuD it is 36 mV at 0.72 of the supply, the top of the
 # preamplifier's outputs' common mode there. With at least 10 dB and the
 # preamplifier's offset limit, the two together are then at most 19 mV,
-# against the StrongARM's 36 mV alone (the preamplifiers' `min_gain_db`).
+# against the StrongARM's 36 mV alone (the preamplifiers' `min_gain`).
 #
 # preamplifier_min_output_common_mode_per_supply,
 # preamplifier_max_output_common_mode_per_supply: the outputs' common mode,
@@ -281,71 +282,71 @@ visibility(USERS)
 # done/electromigration.md, "The temperature and the supplies").
 SAR_ADC = {
     "gf180mcuD": {
-        "column_width": {"um": 57.58},
-        "comparator_clock_period": {"seconds": 5e-9},
-        "comparator_dac_capacitance": {"farads": 1.74e-12},
-        "comparator_decision_time": {"seconds": 1.5e-9},
-        "comparator_load": {"farads": 5e-15},
-        "comparator_mean_offset": {"volts": 5e-3},
-        "comparator_offset_3sigma": {"volts": 30e-3},
-        "comparator_smallest_input": {"volts": 5e-3},
+        "column_width": {"unit": "um", "value": 57.58},
+        "comparator_clock_period": {"unit": "s", "value": 5e-9},
+        "comparator_dac_capacitance": {"unit": "F", "value": 1.74e-12},
+        "comparator_decision_time": {"unit": "s", "value": 1.5e-9},
+        "comparator_load": {"unit": "F", "value": 5e-15},
+        "comparator_mean_offset": {"unit": "V", "value": 5e-3},
+        "comparator_offset_3sigma": {"unit": "V", "value": 30e-3},
+        "comparator_smallest_input": {"unit": "V", "value": 5e-3},
         "converter_bits": 8,
         "lifetime": {
             "supply_scales": [0.9, 1.0, 1.1],
             "temperature": {"unit": "degC", "value": 125.0},
         },
-        "preamplifier_large_input_per_supply": 0.5,
-        "preamplifier_load": {"farads": 40e-15},
-        "preamplifier_max_output_common_mode_per_supply": 0.8,
-        "preamplifier_mean_offset": {"volts": 3e-3},
-        "preamplifier_min_gain_db": 10.0,
-        "preamplifier_min_output_common_mode_per_supply": 0.5,
-        "preamplifier_offset_per_comparator_offset": 0.5,
-        "preamplifier_supply_current": {"amperes": 184.8e-6},
-        "preamplifier_systematic_offset": {"volts": 1e-3},
-        "stage_feedback_capacitance": {"farads": 0.5e-12},
-        "stage_highest_output_per_supply": 0.75,
-        "stage_load": {"farads": 2e-12},
-        "stage_lowest_output_per_supply": 0.25,
-        "stage_offset_3sigma_per_full_scale": 0.01,
-        "stage_phase_margin": {"degrees": 60.0},
-        "stage_sampling_capacitance": {"farads": 0.5e-12},
-        "stage_settling_time": {"seconds": 50e-9},
-        "stage_supply_current": {"amperes": 616e-6},
-        "stage_systematic_offset_per_full_scale": 0.001,
+        "preamplifier_large_input_per_supply": {"unit": "1", "value": 0.5},
+        "preamplifier_load": {"unit": "F", "value": 40e-15},
+        "preamplifier_max_output_common_mode_per_supply": {"unit": "1", "value": 0.8},
+        "preamplifier_mean_offset": {"unit": "V", "value": 3e-3},
+        "preamplifier_min_gain": {"unit": "dB", "value": 10.0},
+        "preamplifier_min_output_common_mode_per_supply": {"unit": "1", "value": 0.5},
+        "preamplifier_offset_per_comparator_offset": {"unit": "1", "value": 0.5},
+        "preamplifier_supply_current": {"unit": "A", "value": 184.8e-6},
+        "preamplifier_systematic_offset": {"unit": "V", "value": 1e-3},
+        "stage_feedback_capacitance": {"unit": "F", "value": 0.5e-12},
+        "stage_highest_output_per_supply": {"unit": "1", "value": 0.75},
+        "stage_load": {"unit": "F", "value": 2e-12},
+        "stage_lowest_output_per_supply": {"unit": "1", "value": 0.25},
+        "stage_offset_3sigma_per_full_scale": {"unit": "1", "value": 0.01},
+        "stage_phase_margin": {"unit": "deg", "value": 60.0},
+        "stage_sampling_capacitance": {"unit": "F", "value": 0.5e-12},
+        "stage_settling_time": {"unit": "s", "value": 50e-9},
+        "stage_supply_current": {"unit": "A", "value": 616e-6},
+        "stage_systematic_offset_per_full_scale": {"unit": "1", "value": 0.001},
     },
     "sky130A": {
-        "column_width": {"um": 37.575},
-        "comparator_clock_period": {"seconds": 3e-9},
-        "comparator_dac_capacitance": {"farads": 640e-15},
-        "comparator_decision_time": {"seconds": 750e-12},
-        "comparator_load": {"farads": 5e-15},
-        "comparator_mean_offset": {"volts": 5e-3},
-        "comparator_offset_3sigma": {"volts": 30e-3},
-        "comparator_smallest_input": {"volts": 5e-3},
+        "column_width": {"unit": "um", "value": 37.575},
+        "comparator_clock_period": {"unit": "s", "value": 3e-9},
+        "comparator_dac_capacitance": {"unit": "F", "value": 640e-15},
+        "comparator_decision_time": {"unit": "s", "value": 750e-12},
+        "comparator_load": {"unit": "F", "value": 5e-15},
+        "comparator_mean_offset": {"unit": "V", "value": 5e-3},
+        "comparator_offset_3sigma": {"unit": "V", "value": 30e-3},
+        "comparator_smallest_input": {"unit": "V", "value": 5e-3},
         "converter_bits": 8,
         "lifetime": {
             "supply_scales": [0.9, 1.0, 1.083],
             "temperature": {"unit": "degC", "value": 90.0},
         },
-        "preamplifier_large_input_per_supply": 0.5,
-        "preamplifier_load": {"farads": 50e-15},
-        "preamplifier_max_output_common_mode_per_supply": 0.8,
-        "preamplifier_mean_offset": {"volts": 3e-3},
-        "preamplifier_min_gain_db": 10.0,
-        "preamplifier_min_output_common_mode_per_supply": 0.5,
-        "preamplifier_offset_per_comparator_offset": 0.5,
-        "preamplifier_supply_current": {"amperes": 507e-6},
-        "preamplifier_systematic_offset": {"volts": 1e-3},
-        "stage_feedback_capacitance": {"farads": 0.5e-12},
-        "stage_highest_output_per_supply": 0.8,
-        "stage_load": {"farads": 1e-12},
-        "stage_lowest_output_per_supply": 0.2,
-        "stage_offset_3sigma_per_full_scale": 0.01,
-        "stage_phase_margin": {"degrees": 60.0},
-        "stage_sampling_capacitance": {"farads": 0.5e-12},
-        "stage_settling_time": {"seconds": 50e-9},
-        "stage_supply_current": {"amperes": 560e-6},
-        "stage_systematic_offset_per_full_scale": 0.001,
+        "preamplifier_large_input_per_supply": {"unit": "1", "value": 0.5},
+        "preamplifier_load": {"unit": "F", "value": 50e-15},
+        "preamplifier_max_output_common_mode_per_supply": {"unit": "1", "value": 0.8},
+        "preamplifier_mean_offset": {"unit": "V", "value": 3e-3},
+        "preamplifier_min_gain": {"unit": "dB", "value": 10.0},
+        "preamplifier_min_output_common_mode_per_supply": {"unit": "1", "value": 0.5},
+        "preamplifier_offset_per_comparator_offset": {"unit": "1", "value": 0.5},
+        "preamplifier_supply_current": {"unit": "A", "value": 507e-6},
+        "preamplifier_systematic_offset": {"unit": "V", "value": 1e-3},
+        "stage_feedback_capacitance": {"unit": "F", "value": 0.5e-12},
+        "stage_highest_output_per_supply": {"unit": "1", "value": 0.8},
+        "stage_load": {"unit": "F", "value": 1e-12},
+        "stage_lowest_output_per_supply": {"unit": "1", "value": 0.2},
+        "stage_offset_3sigma_per_full_scale": {"unit": "1", "value": 0.01},
+        "stage_phase_margin": {"unit": "deg", "value": 60.0},
+        "stage_sampling_capacitance": {"unit": "F", "value": 0.5e-12},
+        "stage_settling_time": {"unit": "s", "value": 50e-9},
+        "stage_supply_current": {"unit": "A", "value": 560e-6},
+        "stage_systematic_offset_per_full_scale": {"unit": "1", "value": 0.001},
     },
 }

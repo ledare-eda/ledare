@@ -3,7 +3,6 @@ load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("//ledare:ledare.bzl", "ledare_block")
 load(":requirements/sar_adc.bzl", "SAR_ADC")
-load(":requirements/sar_adc_quantity.bzl", "sar_adc_quantity")
 
 package(default_visibility = ["//blocks:users"])
 
@@ -191,12 +190,11 @@ ledare_block(
     parameters_files = _PARAMETERS_FILES,
     # The budget that the SAR ADC gives the array (requirements/sar_adc.bzl):
     # the column that it gives the blocks on its top edge, and the stage's
-    # load, quantities, which sar_adc_quantity makes of SAR_ADC's unit
-    # messages until SAR_ADC states quantities.
+    # load.
     requirements = {
         process: {
-            "min_width": sar_adc_quantity(SAR_ADC[process]["column_width"]),
-            "stage_load": sar_adc_quantity(SAR_ADC[process]["stage_load"]),
+            "min_width": SAR_ADC[process]["column_width"],
+            "stage_load": SAR_ADC[process]["stage_load"],
         }
         for process in _PARAMETERS_FILES
     },

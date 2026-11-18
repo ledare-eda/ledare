@@ -1,21 +1,22 @@
 # Proposal: quantities and their units
 
-Status: steps 1 and 2 are done: the library (`ledare/quantity`; its decisions
-are decisions/specs.md's "Quantities and units"), and `expect`'s quantities,
-beside its numbers with unit strings and its unit messages, which step 3 removes
-(decisions/specs.md's "Expectations" and "Monte Carlo statistics"). Reports are
-byte-identical; tables no longer prefix units that take no prefix, so that a
-legacy "0.3 LSB" prints as recorded, not "300 mLSB". Step 3 has begun: the
+Status: built, steps 1 to 3. Step 1 is the library, `ledare/quantity`: the
+registry, the grammar, dimensions, conversions and the loader's checks, in Rust
+with its Python extension. Step 2 made `expect` take quantities. Step 3 made
+every figure that a spec compares or a block is given a quantity, outright: the
 loader's checks run wherever parameters and requirements are read or merged, an
-aspect holds every `Quantity` field to its dimension, `ledare.Lifetime`'s
-temperature and the quantities of Ledare's fixtures are ported, and so are the
-PDK's figures, which their compile checks (decisions/pdks_and_tools.md, "A
-PDK's figures are quantities, ..."). A report's conditions record their
-temperature, supply and swept dimensions as quantities, which `sweep` takes, and
-print them with their units (decisions/specs.md, "A report's condition records
-its temperature, ..."). It replaces the messages of
-`ledare/units.proto`, one for each quantity, which the OTA's measurements
-return since !641, and `expect`'s numbers with unit strings.
+aspect and `//ledare/lint:every_proto` hold every `Quantity` field to its
+dimension, and the PDK's figures, a report's conditions, every block's
+parameters, requirements, benches and specs, `SAR_ADC` and Ledare's fixtures are
+quantities. Its last change removed the old forms: `ledare/units.proto` keeps
+`Length` and `Ratio` alone, `units.quantity` and `units.length_m` are gone, and
+`expect`, `every`, `each`, `sigma`, `mean` and the gradient sensitivities refuse
+a number, a unit string and a unit message, each naming what to write instead; a
+functional check, `expect_true`, records 1 or 0 of no unit, and no table reads a
+number with a unit string. Its decisions are in decisions/specs.md, "Quantities
+and units", "Expectations" and "Monte Carlo statistics", in
+decisions/pdks_and_tools.md, "A PDK's figures are quantities, ...", and, in a
+few lines, in decisions.md.
 
 ## Why
 
@@ -79,7 +80,7 @@ The loader checks it: a file that states the gain in dBm, or a load in volts, is
 refused when it's read, before anything is built from it, as is a quantity
 without its value or its unit. A quantity merges whole: a variant's, a sweep's
 or a BUILD file's `{"value": 100}` over a file's `{ value: 40 unit: "dB" }` is
-refused rather than read as 100 dB, where messages merge field by field today
+refused rather than read as 100 dB, where messages merged field by field
 (`ledare/parameters.py`).
 
 Every `Quantity` field of every proto states its dimension, and a test refuses
@@ -183,10 +184,10 @@ none needs a conversion.
   rather than the limit keeps a requirement's 30 exactly 30. A label's
   measurements are in one unit at every condition.
 - **No unit strings.** A value whose dimension differs from its limit's raises,
-  as a unit message of another type does today. A range's bounds are in one
-  unit, and a range in two raises. `within`'s tolerance is in its target's
-  difference unit: `dB` for a level, `K` for `degC`, the target's own for a
-  scale. `within_relative` is refused on levels and on `degC`.
+  as a unit message of another type did. A range's bounds are in one unit, and a
+  range in two raises. `within`'s tolerance is in its target's difference unit:
+  `dB` for a level, `K` for `degC`, the target's own for a scale.
+  `within_relative` is refused on levels and on `degC`.
 - **Margins are in the spec's unit, by kind.** Pass and fail don't depend on the
   unit, as every conversion increases with its value, but margins do: for a
   range, the bound nearer in dB isn't always the bound nearer in `V/V`. A margin
@@ -242,13 +243,14 @@ none needs a conversion.
   dummy switch's width to its switch's, stay as they are, and so do their
   readers, the layout's and Stick's; the PDK's layout rules in integer
   nanometers (`min_width_nm`); and circuits, whose geometry is integer
-  nanometers and whose values are SI doubles ([decisions.md](../decisions.md),
-  "Circuits are fully elaborated, with geometry in integer nanometers", and
-  `ledare/circuit/circuit.proto`). Quantities are for figures computed in
-  floating point, and specs use them everywhere and layout code nowhere: a spec
-  that compares a layout's size makes a quantity of it, as it makes a number of
-  it today, and the five requirements' widths that specs compare, which no
-  layout code reads, become quantities (step 3).
+  nanometers and whose values are SI doubles
+  ([decisions.md](../../decisions.md), "Circuits are fully elaborated, with
+  geometry in integer nanometers", and `ledare/circuit/circuit.proto`).
+  Quantities are for figures computed in floating point, and specs use them
+  everywhere and layout code nowhere: a spec that compares a layout's size makes
+  a quantity of it, as it makes a number of it today, and the five requirements'
+  widths that specs compare, which no layout code reads, become quantities (step
+  3).
 - **What a measurement is** (the user's decision of 2026-11-18): how it declares
   the figures that it returns and the arguments that it takes before it runs, so
   that a spec can be checked against its benches without simulating. That is a
