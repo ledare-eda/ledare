@@ -69,21 +69,94 @@ pub fn longest<K: Clone + Eq + Hash>(start: &K, edges: &Adjacency<K>) -> Ordered
     found
 }
 
+/// An immutable adjacency whose variables are indexed once. Repeated paths
+/// walk indices, without hashing or cloning a variable at each relaxation.
+/// The outgoing edges keep the adjacency's first-encounter order.
+#[derive(Clone, Debug)]
+struct Indexed<K> {
+    names: HashMap<K, usize>,
+    out: Vec<Vec<(usize, i128)>>,
+}
+
+impl<K: Clone + Eq + Hash> Indexed<K> {
+    fn new(edges: &Adjacency<K>) -> Self {
+        let mut names = HashMap::new();
+        for (before, out) in edges.iter() {
+            for name in std::iter::once(before).chain(out.iter().map(|(after, _)| after)) {
+                let next = names.len();
+                names.entry(name.clone()).or_insert(next);
+            }
+        }
+        let mut indexed = vec![Vec::new(); names.len()];
+        for (before, out) in edges.iter() {
+            indexed[names[before]] = out
+                .iter()
+                .map(|(after, &distance)| (names[after], distance))
+                .collect();
+        }
+        Self {
+            names,
+            out: indexed,
+        }
+    }
+
+    /// Only reached variables are retained in a cached path, so unrelated
+    /// components don't make its storage grow with the complete graph.
+    fn longest(&self, start: &K) -> HashMap<usize, i128> {
+        let Some(&start) = self.names.get(start) else {
+            return HashMap::new();
+        };
+        let mut lengths = vec![None; self.names.len()];
+        lengths[start] = Some(0);
+        let mut reached = vec![start];
+        let mut queue = VecDeque::from([start]);
+        let mut queued = vec![false; self.names.len()];
+        queued[start] = true;
+        while let Some(before) = queue.pop_front() {
+            queued[before] = false;
+            let base = lengths[before].expect("a queued variable has a path");
+            for &(after, distance) in &self.out[before] {
+                let length = base + distance;
+                if lengths[after].is_none_or(|known| known < length) {
+                    if lengths[after].is_none() {
+                        reached.push(after);
+                    }
+                    lengths[after] = Some(length);
+                    if !queued[after] {
+                        queued[after] = true;
+                        queue.push_back(after);
+                    }
+                }
+            }
+        }
+        reached
+            .into_iter()
+            .map(|at| (at, lengths[at].expect("a reached variable has a path")))
+            .collect()
+    }
+
+    fn distance(&self, paths: &HashMap<usize, i128>, after: &K) -> Option<i128> {
+        paths.get(self.names.get(after)?).copied()
+    }
+}
+
 /// The longest paths between the classes of variables that equalities tie,
 /// two differences `b - a >= d` and `a - b >= -d`: each class a variable of
 /// it, its root, and each variable its offset from its root, so that a path
 /// between two variables is the path between their roots, less the first's
 /// offset and plus the second's. For differences without a positive cycle.
+/// The classes' immutable adjacency is indexed once; each cached path keeps
+/// only the classes that it reaches, by index rather than by variable name.
 #[derive(Clone, Debug)]
 pub struct Tied<K> {
     parent: HashMap<K, K>,
     // By how much a variable is above its parent.
     above: HashMap<K, i128>,
     at: HashMap<K, (K, i128)>,
-    out: Adjacency<K>,
-    into: Adjacency<K>,
-    from: HashMap<K, Ordered<K, i128>>,
-    to: HashMap<K, Ordered<K, i128>>,
+    out: Indexed<K>,
+    into: Indexed<K>,
+    from: HashMap<K, HashMap<usize, i128>>,
+    to: HashMap<K, HashMap<usize, i128>>,
 }
 
 impl<K: Clone + Eq + Hash + Ord> Tied<K> {
@@ -99,8 +172,8 @@ impl<K: Clone + Eq + Hash + Ord> Tied<K> {
             parent: HashMap::new(),
             above: HashMap::new(),
             at: HashMap::new(),
-            out: Ordered::new(),
-            into: Ordered::new(),
+            out: Indexed::new(&Ordered::new()),
+            into: Indexed::new(&Ordered::new()),
             from: HashMap::new(),
             to: HashMap::new(),
         };
@@ -127,6 +200,8 @@ impl<K: Clone + Eq + Hash + Ord> Tied<K> {
                 tied.at.insert(n.clone(), found);
             }
         }
+        let mut out: Adjacency<K> = Ordered::new();
+        let mut into: Adjacency<K> = Ordered::new();
         for ((a, b), &d) in distances.iter() {
             let (p, x) = tied.at[a].clone();
             let (q, y) = tied.at[b].clone();
@@ -135,12 +210,14 @@ impl<K: Clone + Eq + Hash + Ord> Tied<K> {
             }
             // b >= a + d, as q + y >= p + x + d.
             let length = x + i128::from(d) - y;
-            let out = tied.out.setdefault(p.clone(), Ordered::new);
-            if out.get(&q).is_none_or(|&known| known < length) {
-                out.insert(q.clone(), length);
-                tied.into.setdefault(q, Ordered::new).insert(p, length);
+            let outgoing = out.setdefault(p.clone(), Ordered::new);
+            if outgoing.get(&q).is_none_or(|&known| known < length) {
+                outgoing.insert(q.clone(), length);
+                into.setdefault(q, Ordered::new).insert(p, length);
             }
         }
+        tied.out = Indexed::new(&out);
+        tied.into = Indexed::new(&into);
         tied
     }
 
@@ -170,18 +247,21 @@ impl<K: Clone + Eq + Hash + Ord> Tied<K> {
     pub fn distance(&mut self, before: &K, after: &K, anchor: bool) -> Option<i128> {
         let (p, x) = self.at.get(before).cloned().unwrap_or((before.clone(), 0));
         let (q, y) = self.at.get(after).cloned().unwrap_or((after.clone(), 0));
+        if p == q {
+            return Some(y - x);
+        }
         let found = if anchor {
             if !self.to.contains_key(&q) {
-                let paths = longest(&q, &self.into);
+                let paths = self.into.longest(&q);
                 self.to.insert(q.clone(), paths);
             }
-            self.to[&q].get(&p).copied()
+            self.into.distance(&self.to[&q], &p)
         } else {
             if !self.from.contains_key(&p) {
-                let paths = longest(&p, &self.out);
+                let paths = self.out.longest(&p);
                 self.from.insert(p.clone(), paths);
             }
-            self.from[&p].get(&q).copied()
+            self.out.distance(&self.from[&p], &q)
         };
         found.map(|found| found - x + y)
     }
