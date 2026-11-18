@@ -1,8 +1,34 @@
+load("@markdown_sources//:paths.bzl", "PATHS")
+load("@pypi//:requirements.bzl", "requirement")
 load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_test.bzl", "py_test")
+load(":markdown_links.bzl", "markdown_links")
 load(":textproto_headers.bzl", "textproto_headers")
 
 exports_files(["linters.bzl"])
+
+markdown_links(
+    name = "markdown_links",
+    srcs = ["@markdown_sources//:files"],
+    paths = PATHS,
+)
+
+py_binary(
+    name = "markdown_links_tool",
+    srcs = ["markdown_links.py"],
+    main = "markdown_links.py",
+    deps = [requirement("markdown-it-py")],
+)
+
+py_test(
+    name = "markdown_links_test",
+    size = "small",
+    srcs = [
+        "markdown_links.py",
+        "markdown_links_test.py",
+    ],
+    deps = [requirement("markdown-it-py")],
+)
 
 textproto_headers(
     name = "textproto_headers",

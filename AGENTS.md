@@ -178,7 +178,8 @@ with `--build_runfile_links`, as `.bazelrc` builds no runfiles trees.
 ## Linting and formatting
 
 - `bazel build --config=lint //...` runs Ruff, Buildifier, Clippy, rustfmt and
-  the textproto header check.
+  the textproto header and local Markdown link checks. Run just the Markdown
+  links and anchors check with `bazel build //tools/lint:markdown_links`.
 - `bazel run //:format.check` checks formatting; `bazel run //:format` fixes it.
   Append `-- path/to/file ...` to limit either to some files. Stick diagrams,
   `.stk` files, are formatted by Stick's own formatter, and checked in their

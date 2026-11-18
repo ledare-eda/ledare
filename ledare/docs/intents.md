@@ -195,7 +195,8 @@ nothing to read, and the block's target says so once, in its BUILD.bazel:
 `unchecked = {"drops": "why"}`; a group whose drops fall short, or whose members
 are off at the typical state, is listed by group under `drops` in its
 `known_violations`, and a shortfall of the coupling as `M1/M2: same coupling`
-under `symmetry` (see [Symmetry](writing_a_block.md#symmetry)).
+under `symmetry` (see
+[the symmetry test](decisions/verification.md#the-symmetry-test)).
 
 A child's intents remain part of its module. Geometric matching checks continue
 to examine placed children in their parent environment. Electrical group checks
