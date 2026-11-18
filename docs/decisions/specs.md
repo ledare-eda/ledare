@@ -565,6 +565,44 @@ and optimization. *Rejected:* plain assertions (pass/fail alone loses margins);
 specs as lists of data-only checks (too weak for conditions, statistics and
 functional checks).
 
+**The expectation core is the crate `expectations`, in ledare/spec, which
+spec.py, reports.py and reading.py call through the extension
+`ledare.spec._expectations`, their Python API kept; it moves there slice by
+slice, each keeping every report's bytes, and what has moved is in Rust alone.**
+The runner of specs as data is Rust from the start, and two implementations of
+what an expectation means, Rust's for specs as data and Python's for the specs
+not yet ported, would have to agree to the bit through the blocks' port; so one
+crate serves both (proposals/measurements.md, "The runner, in Rust from the
+start", and step 3, which lists the slices). A ported piece keeps its Python's
+API, as the layout's do (layout_library.md, "A ported piece's Python holds its
+Rust value and keeps its API, ..."), so that no spec and no test of one changes;
+a test of an internal that moved moves to Rust beside the crate. What crosses is
+measurement.proto's messages where they exist, a limit as `ledare.Limit`'s bytes
+both ways and a measurement as `ledare.Measurement`'s, which the runner of data
+will hold as they are; a value as a float, a statistic of Monte Carlo samples as
+its bounds, a pair of them, and a place among several as an index. The crate
+computes as spec.py did, to the bit: IEEE's operations in its order; Python's
+`min`, which keeps the first of those that tie and of a NaN and a number the
+first, where `f64::min` gives the number; and in its errors' words a float as
+Python's `repr` writes it, the nearest of the shortest decimals, a tie to the
+even digit, where Rust's shortest form rounds a tie up. Its first slice holds a
+limit made from its bounds, a value's margins at it, the bound of a statistic
+that it checks, the value nearest failing of several (`measure`), and a label's
+worst measurement (`worst`, `least`); a slice's MR compares every report and
+table with its base's. *Rejected:* a second implementation in Rust for the
+runner, held to Python's by tests (each change made twice, and a sample of
+inputs compared: proposals/done/rows_in_rust.md, "Not chosen"); the core moved
+in one MR (too large to review, and a report that moved couldn't be traced to
+its cause); a program on messages run as a subprocess (`expect` is called at
+every expectation of a test's process, as layout_library.md rejects a subprocess
+for a fine-grained API); a measurement crossing as its fields, plain values (the
+runner of data holds `Measurement`s, and the order is theirs); the core in the
+crate `quantity` (expectations aren't units, and the quantities' package depends
+on no other of Ledare's); a float's `repr` added to the layout's crate
+`python_format` (every layout action's program links it, so that the edit might
+rerun them; the reports' text, the last slice, brings Python's formats to one
+crate that both read).
+
 **A test holds several values to one limit by stating it of every one of them
 (`every`), and the limit picks the one that the report records.** A requirement
 that every cycle decides in time, or that every code's spread is within a

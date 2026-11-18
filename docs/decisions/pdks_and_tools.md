@@ -1915,31 +1915,40 @@ optimized itself, an extension adds `<module>.so` and its stub to a program's
 runfiles, and nothing else. Each piece brought its crate when it moved, and its
 Python calls it (layout_library.md, "A ported piece's Python holds its Rust
 value and keeps its API, ..."); rows.md's "The rows' placement is a package of
-its own, ..." lists the crates and what each extension links. Three extensions,
+its own, ..." lists the crates and what each extension links. Four extensions,
 as the Bazel targets are kept apart (proposals/done/rows_in_rust.md, "The
-extension"; proposals/done/units.md, "The library"): `ledare.layout._core`
-(//ledare/layout:core_extension), which the lowering's records and conversions
-(`routing/lowering:lowering`) may import, with the helpers whose crates the
-lowering's program links and `Layout`, the checks and the pictures call through
-it (proposals/done/lowering_in_rust.md, "Helpers outside the package"), and
-`ledare.layout.rows._placement` (//ledare/layout/rows:placement_extension), the
-placement's stages and its entry, `place`, which they may not: they depend on no
-module of the rows but rows:placed; and `ledare.quantity._quantity`
+extension"; proposals/done/units.md, "The library"; proposals/measurements.md,
+step 3): `ledare.layout._core` (//ledare/layout:core_extension), which the
+lowering's records and conversions (`routing/lowering:lowering`) may import,
+with the helpers whose crates the lowering's program links and `Layout`, the
+checks and the pictures call through it (proposals/done/lowering_in_rust.md,
+"Helpers outside the package"), and `ledare.layout.rows._placement`
+(//ledare/layout/rows:placement_extension), the placement's stages and its
+entry, `place`, which they may not: they depend on no module of the rows but
+rows:placed; and `ledare.quantity._quantity`
 (//ledare/quantity:quantity_extension), quantities' units, which only
 ledare/quantity/quantity.py imports, an extension of its own so that specs,
 which read units, don't import the layout's `_core` (specs.md, "Quantities'
-units are one library in Rust, ..."). The second links its own copy of the
-first's crates that it reads, as `_core` does of the crate `quantity`, by which
-`tech` reads the PDK's electromigration figures ("A current limit's figures are
-of the dimension of its layer's kind, ..."), and no Rust value crosses between
-any two. *Rejected:* nanobind (the code behind it is Rust, as the Stick front
-end is, which reads the rows' crates too); PyO3 from crate_universe (its build
-scripts would need the annotations that the module's own crates carry); stubs
-written by hand, with a test that holds them to the extension (stubgen's are
-what the extension defines, its doc comments among them); an unoptimized
-extension in a fastbuild build (the rules and the spacing are called often and
-in small pieces); one extension (the lowering's records would carry the
-placement, and a spec the layout's core); a wheel built outside Bazel, by
+units are one library in Rust, ..."); and `ledare.spec._expectations`
+(//ledare/spec:expectations_extension), the expectation core, which spec.py and
+reports.py import, an extension of its own, as a spec's expectations are neither
+the layout's nor units', so that the spec checks' tests, which import
+reports.py, don't import the layout's `_core`, and which links of the others'
+crates only quantity.proto's messages, which measurement.proto imports
+(specs.md, "The expectation core is the crate `expectations`, ..."). The second
+links its own copy of the first's crates that it reads, as `_core` does of the
+crate `quantity`, by which `tech` reads the PDK's electromigration figures ("A
+current limit's figures are of the dimension of its layer's kind, ..."), and no
+Rust value crosses between any two. *Rejected:* nanobind (the code behind it is
+Rust, as the Stick front end is, which reads the rows' crates too); PyO3 from
+crate_universe (its build scripts would need the annotations that the module's
+own crates carry); stubs written by hand, with a test that holds them to the
+extension (stubgen's are what the extension defines, its doc comments among
+them); an unoptimized extension in a fastbuild build (the rules and the spacing
+are called often and in small pieces); one extension (the lowering's records
+would carry the placement, and a spec the layout's core); the expectation core
+in `_quantity` (the quantities' package depends on no other of Ledare's, as
+measurement.proto's messages would make it); a wheel built outside Bazel, by
 maturin.
 
 **ngspice built from source by Bazel.** Hermetic, relocatable, and usable with

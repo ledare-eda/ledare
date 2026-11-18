@@ -83,7 +83,7 @@ from ledare.schematic.schematic import Block
 from ledare.sim.gradient import Gradient, Parameter, Polarity
 from ledare.sim.simulator import Tran
 from ledare.sim.tolerances import VNTOL
-from ledare.spec import holds_pb2, measurement_pb2
+from ledare.spec import _expectations, holds_pb2, measurement_pb2
 from ledare.spec._gradient_cases import GRADIENT_CASES as _GRADIENT_CASES
 from ledare.spec.bench import BenchUse, MeasurementCall, use
 from ledare.spec.conditions import Condition, Conditions, nominal
@@ -994,43 +994,6 @@ def record(test: str, condition: Condition) -> _Recording:
     return recording
 
 
-def _above(value: float, bound: float) -> float:
-    """How far `value` is above `bound`, their difference, signed zeros as
-    they were; 0 where both are the same infinity, as a gain of 0 is at a
-    bound of -inf dB, where the difference would be NaN."""
-    if value == bound and math.isinf(value):
-        return 0.0
-    return value - bound
-
-
-def _rank(margin: float) -> tuple[bool, float]:
-    """A margin's place in the order that picks the nearest failing: one
-    that isn't a number before any, an infinite one too, then the least."""
-    return (False, 0.0) if math.isnan(margin) else (True, margin)
-
-
-def _margins(value: float, limit: measurement_pb2.Limit) -> tuple[float, float]:
-    """The signed distance from `value` to the bound of `limit` that
-    applies, positive on a pass, and that relative to the limit."""
-    kind = limit.WhichOneof("kind")
-    if kind == "at_least":
-        margin = _above(value, limit.at_least)
-        return margin, margin / (abs(limit.at_least) or 1.0)
-    if kind == "at_most":
-        margin = _above(limit.at_most, value)
-        return margin, margin / (abs(limit.at_most) or 1.0)
-    low, high = limit.between.low, limit.between.high
-    margin = min(_above(value, low), _above(high, value))
-    # A range with one infinite end is relative to its finite end, as the
-    # one-sided limit that it is: half of an infinite width would make
-    # every relative margin a zero, a failing one's -0 tying a passing +0.
-    if math.isinf(high) and not math.isinf(low):
-        return margin, margin / (abs(low) or 1.0)
-    if math.isinf(low) and not math.isinf(high):
-        return margin, margin / (abs(high) or 1.0)
-    return margin, margin / ((high - low) / 2 or 1.0)
-
-
 # The confidence at which a statistic of Monte Carlo samples meets its
 # limit: the one-sided bound of every `Estimate` (decisions/specs.md,
 # "A statistic of Monte Carlo samples is checked by its confidence bound").
@@ -1477,23 +1440,6 @@ def mean(values: Iterable[Quantity], unit: str | None = None) -> Estimate:
     return Estimate(estimate=m, lower=m - half, upper=m + half, samples=n, unit=stated)
 
 
-def _bound(estimate: Estimate, limit: measurement_pb2.Limit) -> float:
-    """The bound of `estimate` that `limit` is checked against: the upper
-    for an upper limit, the lower for a lower one, and for a range the one
-    nearer its end."""
-    kind = limit.WhichOneof("kind")
-    if kind == "at_least":
-        return estimate.lower
-    if kind == "at_most":
-        return estimate.upper
-    # Of a range, the bound whose margin is the least, as the margins score
-    # them, with an infinite end or a bound that isn't a number: the lower
-    # where it is strictly nearer failing, else the upper.
-    lower, _ = _margins(estimate.lower, limit)
-    upper, _ = _margins(estimate.upper, limit)
-    return estimate.lower if _rank(lower) < _rank(upper) else estimate.upper
-
-
 # Bounds that lie closer together than this fraction of their size or the
 # limit's are the rounding of samples that don't vary, about 1e-16 of
 # them: the blocks' checks' bounds stand 0.66 % of their limits from their
@@ -1738,27 +1684,32 @@ def each(
     return Each(tuple(keyed))
 
 
+def _limit(made: bytes) -> measurement_pb2.Limit:
+    """A limit that the expectation core made from its bounds,
+    `ledare.Limit`'s bytes (ledare/spec/limits.rs), which refuses an empty
+    range, `low` above `high` or either not a number, in the words "empty
+    range [0.5, 0.4]"."""
+    return measurement_pb2.Limit.FromString(made)
+
+
 def _at_least(limit: float) -> measurement_pb2.Limit:
-    return measurement_pb2.Limit(at_least=limit)
+    return _limit(_expectations.at_least(limit))
 
 
 def _at_most(limit: float) -> measurement_pb2.Limit:
-    return measurement_pb2.Limit(at_most=limit)
+    return _limit(_expectations.at_most(limit))
 
 
 def _between(low: float, high: float) -> measurement_pb2.Limit:
-    if not low <= high:
-        raise ValueError(f"empty range [{low}, {high}]")
-    return measurement_pb2.Limit(between=measurement_pb2.Range(low=low, high=high))
+    return _limit(_expectations.between(low, high))
 
 
 def _within(target: float, tolerance: float) -> measurement_pb2.Limit:
-    return _between(target - tolerance, target + tolerance)
+    return _limit(_expectations.within(target, tolerance))
 
 
 def _within_relative(target: float, fraction: float) -> measurement_pb2.Limit:
-    tolerance = abs(target) * fraction
-    return _between(target - tolerance, target + tolerance)
+    return _limit(_expectations.within_relative(target, fraction))
 
 
 def _a(name: str) -> str:
@@ -1770,14 +1721,14 @@ def _converted(
     value: Quantity | Estimate, unit: str, limit: measurement_pb2.Limit | None = None
 ) -> float | Estimate:
     """`value` in `unit`: a quantity's value, or a statistic's estimate and
-    the bounds that `limit` checks (`_bound`), the lower for `at_least`,
-    the upper for `at_most` and both for a range, each converted, which
-    keeps their order, as every conversion increases with its value. A
-    bound that it doesn't check is converted where it can be, and else, as
-    a negative bound has no level, is unbounded on its side, -inf below or
-    +inf above: the mean of 1 and 100 V/V is at most 363 V/V at 95 %, so
-    at most 60 dB, though its lower bound, -262 V/V, has no level. With no
-    `limit`, both bounds are converted."""
+    the bounds that `limit` checks (`bound` in ledare/spec/limits.rs), the
+    lower for `at_least`, the upper for `at_most` and both for a range,
+    each converted, which keeps their order, as every conversion increases
+    with its value. A bound that it doesn't check is converted where it can
+    be, and else, as a negative bound has no level, is unbounded on its
+    side, -inf below or +inf above: the mean of 1 and 100 V/V is at most
+    363 V/V at 95 %, so at most 60 dB, though its lower bound, -262 V/V,
+    has no level. With no `limit`, both bounds are converted."""
     if isinstance(value, Quantity):
         return quantities.value_in(value, unit)
     kind = limit.WhichOneof("kind") if limit is not None else "between"
@@ -1977,16 +1928,18 @@ def _recorded(label: str, made: _Made, holds: holds_pb2.Holds, every: bool) -> b
             "(`at_most`, `between`, `within`), as a budget does"
         )
     values = made.values
-
-    def checked(value: float | Estimate) -> float:
-        return _bound(value, limit) if isinstance(value, Estimate) else value
-
-    def nearest_failing(index: int) -> tuple[bool, float]:
-        # A value that isn't a number before any, an infinite one too.
-        margin, _ = _margins(checked(values[index][1]), limit)
-        return _rank(margin)
-
-    key, chosen = values[min(range(len(values)), key=nearest_failing)]
+    # The value nearest failing, of the figures that the limit checks, a
+    # statistic's bound towards it, and its margins, which the expectation
+    # core computes (ledare/spec/limits.rs, `measure`): the least margin, one
+    # that isn't a number before any, the first of those that tie.
+    index, value, margin, relative, passed = _expectations.measure(
+        limit.SerializeToString(),
+        [
+            (one.lower, one.upper) if isinstance(one, Estimate) else one
+            for _, one in values
+        ],
+    )
+    key, chosen = values[index]
     sampled: measurement_pb2.Sampled | None = None
     if isinstance(chosen, Estimate):
         _check_spread(chosen, limit, f"{label}[{key}]" if every else label)
@@ -1995,9 +1948,6 @@ def _recorded(label: str, made: _Made, holds: holds_pb2.Holds, every: bool) -> b
             samples=chosen.samples,
             confidence=chosen.confidence,
         )
-    value = checked(chosen)
-    margin, relative = _margins(value, limit)
-    passed = margin >= 0
     measurement = measurement_pb2.Measurement(
         test=recording.test,
         label=label,

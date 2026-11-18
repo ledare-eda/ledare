@@ -1,0 +1,218 @@
+//! A limit (`ledare.Limit`) made from its bounds, a value's margins at it,
+//! and which of a statistic's bounds it checks (decisions/specs.md, "A
+//! margin is the signed distance from the value to the bound that applies,
+//! ..."), as spec.py computed them.
+
+use measurement_rust_proto::ledare::__buffa::oneof::limit::Kind;
+use measurement_rust_proto::ledare::{Limit, Range};
+
+use crate::Error;
+use crate::order;
+use crate::python_float;
+
+/// A limit that `bound` bounds from below.
+pub fn at_least(bound: f64) -> Limit {
+    Limit {
+        kind: Some(Kind::AtLeast(bound)),
+        ..Default::default()
+    }
+}
+
+/// A limit that `bound` bounds from above.
+pub fn at_most(bound: f64) -> Limit {
+    Limit {
+        kind: Some(Kind::AtMost(bound)),
+        ..Default::default()
+    }
+}
+
+/// The range from `low` to `high`, both included; an error where it is
+/// empty, `low` above `high`, or where either isn't a number.
+pub fn between(low: f64, high: f64) -> Result<Limit, Error> {
+    // As Python's `not low <= high`: a bound that isn't a number makes no
+    // range either.
+    if low > high || low.is_nan() || high.is_nan() {
+        return Err(Error(format!(
+            "empty range [{}, {}]",
+            python_float::repr(low),
+            python_float::repr(high)
+        )));
+    }
+    Ok(Limit {
+        kind: Some(Kind::Between(Box::new(Range {
+            low,
+            high,
+            ..Default::default()
+        }))),
+        ..Default::default()
+    })
+}
+
+/// The range within `tolerance` of `target`, in absolute terms.
+pub fn within(target: f64, tolerance: f64) -> Result<Limit, Error> {
+    between(target - tolerance, target + tolerance)
+}
+
+/// The range within `fraction` of `target`, as 0.05 for ±5 %.
+pub fn within_relative(target: f64, fraction: f64) -> Result<Limit, Error> {
+    let tolerance = target.abs() * fraction;
+    between(target - tolerance, target + tolerance)
+}
+
+/// A value's margins at a limit: the signed distance from the value to the
+/// bound that applies, positive on a pass, and that relative to the limit.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub struct Margins {
+    /// The signed distance, in the limit's unit: the subtraction, signed
+    /// zeros as it gives them, but 0 where the value and the bound are the
+    /// same infinity.
+    pub margin: f64,
+    /// The margin over the limit's size: its bound's, a range's half width,
+    /// or of a range with one infinite end its finite end's; over 1 where
+    /// that is 0.
+    pub relative: f64,
+}
+
+impl Margins {
+    /// Whether the value meets the limit: a margin of 0 does, -0 too, and
+    /// one that isn't a number doesn't.
+    pub fn passed(&self) -> bool {
+        self.margin >= 0.0
+    }
+}
+
+/// How far `value` is above `bound`, their difference, signed zeros as
+/// they are; 0 where both are the same infinity, as a gain of 0 is at a
+/// bound of -inf dB, where the difference would be NaN.
+fn above(value: f64, bound: f64) -> f64 {
+    if value == bound && value.is_infinite() {
+        return 0.0;
+    }
+    value - bound
+}
+
+/// `size`, or 1 where it is 0, as Python's `size or 1.0` gives it: a
+/// size that isn't a number stays one.
+fn or_one(size: f64) -> f64 {
+    if size == 0.0 { 1.0 } else { size }
+}
+
+/// The bounds of a range, or of a limit whose kind is unset, which Python
+/// read as the range from 0 to 0.
+fn range(limit: &Limit) -> (f64, f64) {
+    match &limit.kind {
+        Some(Kind::Between(range)) => (range.low, range.high),
+        _ => (0.0, 0.0),
+    }
+}
+
+/// `value`'s margins at `limit`.
+pub fn margins(value: f64, limit: &Limit) -> Margins {
+    match limit.kind {
+        Some(Kind::AtLeast(bound)) => {
+            let margin = above(value, bound);
+            Margins {
+                margin,
+                relative: margin / or_one(bound.abs()),
+            }
+        }
+        Some(Kind::AtMost(bound)) => {
+            let margin = above(bound, value);
+            Margins {
+                margin,
+                relative: margin / or_one(bound.abs()),
+            }
+        }
+        _ => {
+            let (low, high) = range(limit);
+            let margin = order::python_min(above(value, low), above(high, value));
+            // A range with one infinite end is relative to its finite end,
+            // as the one-sided limit that it is: half of an infinite width
+            // would make every relative margin a zero, a failing one's -0
+            // tying a passing +0.
+            let size = if high.is_infinite() && !low.is_infinite() {
+                low.abs()
+            } else if low.is_infinite() && !high.is_infinite() {
+                high.abs()
+            } else {
+                (high - low) / 2.0
+            };
+            Margins {
+                margin,
+                relative: margin / or_one(size),
+            }
+        }
+    }
+}
+
+/// What a limit checks of a value: the value itself, or of a statistic of
+/// Monte Carlo samples, which is checked by its confidence bound towards
+/// the limit, its bounds below and above it.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Figure {
+    Value(f64),
+    Bounds { lower: f64, upper: f64 },
+}
+
+/// The bound of a statistic, `lower` to `upper`, that `limit` is checked
+/// against: the upper for an upper limit, the lower for a lower one, and of
+/// a range the one whose margin is the least, as the margins score them,
+/// with an infinite end or a bound that isn't a number: the lower where it
+/// is strictly nearer failing, else the upper.
+pub fn bound(lower: f64, upper: f64, limit: &Limit) -> f64 {
+    match limit.kind {
+        Some(Kind::AtLeast(_)) => lower,
+        Some(Kind::AtMost(_)) => upper,
+        _ => {
+            let below = margins(lower, limit).margin;
+            let above = margins(upper, limit).margin;
+            if order::nearer_failing(below, above) {
+                lower
+            } else {
+                upper
+            }
+        }
+    }
+}
+
+impl Figure {
+    /// The figure that `limit` checks: the value, or the bound that it
+    /// checks (`bound`).
+    pub fn checked(self, limit: &Limit) -> f64 {
+        match self {
+            Figure::Value(value) => value,
+            Figure::Bounds { lower, upper } => bound(lower, upper, limit),
+        }
+    }
+}
+
+/// What a limit makes of several figures, every one of which it holds: the
+/// one nearest failing, by its index, the figure that it checks of it, and
+/// that figure's margins.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub struct Measured {
+    pub index: usize,
+    pub value: f64,
+    pub margins: Margins,
+}
+
+/// Of `figures`, every one of which `limit` holds, the one nearest failing
+/// (`order::nearer_failing`): the one of least margin, a margin that isn't
+/// a number before any, the first of those that tie; None of none.
+pub fn measure(figures: &[Figure], limit: &Limit) -> Option<Measured> {
+    let found: Vec<f64> = figures
+        .iter()
+        .map(|figure| margins(figure.checked(limit), limit).margin)
+        .collect();
+    let index = order::first_least(&found, |a, b| order::nearer_failing(*a, *b))?;
+    let value = figures[index].checked(limit);
+    Some(Measured {
+        index,
+        value,
+        margins: margins(value, limit),
+    })
+}
+
+#[cfg(test)]
+#[path = "limits_tests.rs"]
+mod tests;

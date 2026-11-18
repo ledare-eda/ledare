@@ -10,10 +10,9 @@ or a table describes a report changes no input of the planning actions.
 
 from __future__ import annotations
 
-import math
 from collections.abc import Iterable, Sequence
 
-from ledare.spec import measurement_pb2, spec_report_pb2
+from ledare.spec import _expectations, measurement_pb2, spec_report_pb2
 
 # The errors that a check records of itself, by the test that they name,
 # rather than of one of the spec's methods: that the generator isn't
@@ -33,29 +32,10 @@ def relative_margin(measurement: measurement_pb2.Measurement) -> float | None:
     return measurement.relative_margin
 
 
-def _rank(figure: float, passed: bool) -> tuple[bool, bool, float]:
-    """A measurement's place in the order that picks the worst, by its
-    margin or relative margin, `figure`, and whether it passed: one that
-    isn't a number before any, an infinite one too, as `spec.every` orders
-    them; then one that failed before any that passed, though their
-    figures tie, as a failing -0 and a passing +0 do; then the least."""
-    return (False, False, 0.0) if math.isnan(figure) else (True, passed, figure)
-
-
-def _by_margin(measurements: Iterable[measurement_pb2.Measurement]) -> bool:
-    """Whether measurements of one label are ranked by margin: where any of
-    them records no relative margin, as their margins are in the label's
-    one unit."""
-    return any(m.no_relative_margin for m in measurements)
-
-
-def _key(
-    measurement: measurement_pb2.Measurement, by_margin: bool
-) -> tuple[bool, bool, float]:
-    return _rank(
-        measurement.margin if by_margin else measurement.relative_margin,
-        measurement.passed,
-    )
+def _encoded(measurements: Iterable[measurement_pb2.Measurement]) -> list[bytes]:
+    """`measurements` as the expectation core reads them, their messages'
+    bytes."""
+    return [m.SerializeToString() for m in measurements]
 
 
 def worst(
@@ -63,9 +43,11 @@ def worst(
 ) -> measurement_pb2.Measurement:
     """The worst of `measurements`, of one label: the one of least relative
     margin, or of least margin where any records no relative margin, one
-    that isn't a number before any, and the first of those that tie."""
-    by_margin = _by_margin(measurements)
-    return min(measurements, key=lambda m: _key(m, by_margin))
+    that isn't a number before any, an infinite one too, then one that
+    failed before any that passed, though their figures tie, as a failing
+    -0 and a passing +0 do, and the first of those that tie, as the
+    expectation core ranks them (ledare/spec/order.rs)."""
+    return measurements[_expectations.worst(_encoded(measurements))]
 
 
 def combined(
@@ -107,7 +89,12 @@ def combined(
     parts = []
     for given, measurements in shards:
         if whole(given, measurements):
-            parts.append((summary(test, label, measurements), _by_margin(measurements)))
+            parts.append(
+                (
+                    summary(test, label, measurements),
+                    _expectations.by_margin(_encoded(measurements)),
+                )
+            )
         elif given is not None:
             parts.append((given, given.worst.no_relative_margin))
     modes = {by_margin for _, by_margin in parts}
@@ -119,13 +106,14 @@ def combined(
         )
     by_margin = modes.pop()
     failures = sum(part.failures for part, _ in parts)
+    worsts = [part.worst for part, _ in parts]
     return spec_report_pb2.ExpectationSummary(
         test=test,
         label=label,
         passed=all(part.passed for part, _ in parts),
         evaluations=sum(part.evaluations for part, _ in parts),
         failures=failures,
-        worst=min((part.worst for part, _ in parts), key=lambda m: _key(m, by_margin)),
+        worst=worsts[_expectations.least(_encoded(worsts), by_margin)],
     )
 
 
