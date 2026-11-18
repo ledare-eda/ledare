@@ -13,14 +13,14 @@ grid_nm: 5
 device_classes {
   name: "core"
   description: "3.3 V devices"
-  nominal_supply { volts: 3.3 }
+  nominal_supply { value: 3.3 unit: "V" }
   nmos { cell: "nfet_03v3" min_length_nm: 280 min_finger_width_nm: 220 }
   pmos { cell: "pfet_03v3" min_length_nm: 280 min_finger_width_nm: 220 }
 }
 device_classes {
   name: "thick_oxide"
   description: "6 V devices, normally used at 5 V"
-  nominal_supply { volts: 5.0 }
+  nominal_supply { value: 5.0 unit: "V" }
   nmos { cell: "nfet_06v0" min_length_nm: 700 min_finger_width_nm: 300 }
   pmos {
     cell: "pfet_06v0"
@@ -36,8 +36,8 @@ resistor_classes {
   description: "1 kOhm/sq high-resistance p+ poly resistor (3.3 V area)"
   cell: "ppolyf_u_1k"
   # Measured in the models: 5.32 kOhm at 5 um long, 20.7 kOhm at 20 um.
-  sheet_resistance { ohms: 1029 }
-  end_resistance { ohms: 170 }
+  sheet_resistance { value: 1029 unit: "ohm" }
+  end_resistance { value: 170 unit: "ohm" }
   # rt1 and rt2, the heads with their contacts.
   heads_in_model: true
   # HRES.2's least width. The manual gives no least length (10.3), so the
@@ -56,8 +56,8 @@ resistor_classes {
   cell: "ppolyf_u"
   # Measured in the models, at the least width: 2.50 kOhm at 5 um long,
   # 9.50 kOhm at 20 um.
-  sheet_resistance { ohms: 374 }
-  end_resistance { ohms: 160 }
+  sheet_resistance { value: 374 unit: "ohm" }
+  end_resistance { value: 160 unit: "ohm" }
   # rt1 and rt2, the heads with their contacts.
   heads_in_model: true
   # PRES.1's least width. The manual gives no least length (10.1), nor
@@ -83,7 +83,7 @@ capacitor_classes {
   cell: "cap_mim_2f0fF"
   extracted_cell: "cap_mim_2f0_m4m5_noshield"
   # Measured in the models: 815 fF at 20 x 20 um.
-  density_ff_per_um2: 2.0
+  density { value: 2.0 unit: "fF/um^2" }
   # The signoff deck needs 25 um^2 (MIMTM.8a); Magic's DRC and the PDK's
   # generator want both sides at least 5 um, MIMTM.8a in sides, which the
   # class keeps, where the device sizes' check holds the area
@@ -547,7 +547,7 @@ simulation {
       parameter: "c_c0"
       area: "c_area"
       parallel: "par"
-      coefficient_percent_um: 5.27
+      coefficient { value: 5.27 unit: "%*um" }
     }
   }
   # GF's model document gives ppolyf_u a local statistical model (table
@@ -567,14 +567,14 @@ simulation {
       parameter: "mis_r"
       area: [ "r_l", "r_w" ]
       parallel: "par"
-      pair_coefficient_um: 0.021
+      pair_coefficient { value: 0.021 unit: "um" }
     }
   }
   # As the PDK's xschem examples recommend.
   spiceinit: "set ngbehavior=hsa"
-  nominal_temperature { celsius: 25 }
+  nominal_temperature { value: 25 unit: "degC" }
   # Each of the 198 MOSFET cards' rsh in sm141064.ngspice.
-  diffusion_ohms_per_square: 7
+  diffusion_sheet_resistance { value: 7 unit: "ohm" }
 }
 
 verification {
@@ -1432,10 +1432,10 @@ signoff {
         device_class: "core"
         # 14.1.4.2: 3.63 V for thin oxide; 14.1.2: Vddmax, 1.1 x 3.3 V.
         nmos {
-          gate_source { at_most { volts: 3.63 } }
-          gate_drain { at_most { volts: 3.63 } }
-          gate_body { at_most { volts: 3.63 } }
-          drain_source { at_most { volts: 3.63 } }
+          gate_source { at_most { value: 3.63 unit: "V" } }
+          gate_drain { at_most { value: 3.63 unit: "V" } }
+          gate_body { at_most { value: 3.63 unit: "V" } }
+          drain_source { at_most { value: 3.63 unit: "V" } }
           forward_bias {
             unchecked {
               reason: "GF180MCU's design manual gives no figure for a junction's bias"
@@ -1448,10 +1448,10 @@ signoff {
           }
         }
         pmos {
-          gate_source { at_most { volts: 3.63 } }
-          gate_drain { at_most { volts: 3.63 } }
-          gate_body { at_most { volts: 3.63 } }
-          drain_source { at_most { volts: 3.63 } }
+          gate_source { at_most { value: 3.63 unit: "V" } }
+          gate_drain { at_most { value: 3.63 unit: "V" } }
+          gate_body { at_most { value: 3.63 unit: "V" } }
+          drain_source { at_most { value: 3.63 unit: "V" } }
           forward_bias {
             unchecked {
               reason: "GF180MCU's design manual gives no figure for a junction's bias"
@@ -1473,10 +1473,10 @@ signoff {
         # lower of the two, which holds whichever the sentence means.
         # 14.1.2: Vddmax, 1.1 x 6 V, the devices' supply in that process.
         nmos {
-          gate_source { at_most { volts: 6.0 } }
-          gate_drain { at_most { volts: 6.0 } }
-          gate_body { at_most { volts: 6.0 } }
-          drain_source { at_most { volts: 6.6 } }
+          gate_source { at_most { value: 6.0 unit: "V" } }
+          gate_drain { at_most { value: 6.0 unit: "V" } }
+          gate_body { at_most { value: 6.0 unit: "V" } }
+          drain_source { at_most { value: 6.6 unit: "V" } }
           forward_bias {
             unchecked {
               reason: "GF180MCU's design manual gives no figure for a junction's bias"
@@ -1489,10 +1489,10 @@ signoff {
           }
         }
         pmos {
-          gate_source { at_most { volts: 6.0 } }
-          gate_drain { at_most { volts: 6.0 } }
-          gate_body { at_most { volts: 6.0 } }
-          drain_source { at_most { volts: 6.6 } }
+          gate_source { at_most { value: 6.0 unit: "V" } }
+          gate_drain { at_most { value: 6.0 unit: "V" } }
+          gate_body { at_most { value: 6.0 unit: "V" } }
+          drain_source { at_most { value: 6.6 unit: "V" } }
           forward_bias {
             unchecked {
               reason: "GF180MCU's design manual gives no figure for a junction's bias"
@@ -1533,7 +1533,7 @@ signoff {
         # across MIM Cap", 6.6 V (docs/analog/spice/elec_specs/tables_clear/
         # 6_Passive_Elements6.csv).
         across {
-          at_most { volts: 6.6 }
+          at_most { value: 6.6 unit: "V" }
           source: "GF180MCU electrical specifications, 6.2(c), for the MIM capacitor"
         }
       }
@@ -1580,92 +1580,200 @@ signoff {
     source: "GF180MCU design manual, 14.2: Tables 14.3 and 14.4"
     limits {
       columns {
-        temperature { celsius: 85 }
+        temperature { value: 85 unit: "degC" }
         # Table 14.3: Metal 1 to Top Metal - 1 (m1 to m4), and MetalTop 11 kA,
         # gf180mcuD's Metal5.
-        limits { layer: "m1" unidirectional_ma: 2.09 bidirectional_ma: 3.14 }
-        limits { layer: "m2" unidirectional_ma: 2.09 bidirectional_ma: 3.14 }
-        limits { layer: "m3" unidirectional_ma: 2.09 bidirectional_ma: 3.14 }
-        limits { layer: "m4" unidirectional_ma: 2.09 bidirectional_ma: 3.14 }
-        limits { layer: "m5" unidirectional_ma: 4.5 bidirectional_ma: 7 }
+        limits {
+          layer: "m1"
+          unidirectional { value: 2.09 unit: "mA/um" }
+          bidirectional { value: 3.14 unit: "mA/um" }
+        }
+        limits {
+          layer: "m2"
+          unidirectional { value: 2.09 unit: "mA/um" }
+          bidirectional { value: 3.14 unit: "mA/um" }
+        }
+        limits {
+          layer: "m3"
+          unidirectional { value: 2.09 unit: "mA/um" }
+          bidirectional { value: 3.14 unit: "mA/um" }
+        }
+        limits {
+          layer: "m4"
+          unidirectional { value: 2.09 unit: "mA/um" }
+          bidirectional { value: 3.14 unit: "mA/um" }
+        }
+        limits {
+          layer: "m5"
+          unidirectional { value: 4.5 unit: "mA/um" }
+          bidirectional { value: 7 unit: "mA/um" }
+        }
         # Table 14.4: the COMP contact (on diffusion and taps), the POLY2
         # contact, and Via1 to Via4, 0.26 um, as the table's Via1/2/3/4/5; the
         # top plate's vias of MIM capacitors are Via4s (41/0).
         limits {
           layer: "contact"
           below: "poly"
-          unidirectional_ma: 0.43
-          bidirectional_ma: 0.65
+          unidirectional { value: 0.43 unit: "mA" }
+          bidirectional { value: 0.65 unit: "mA" }
         }
         limits {
           layer: "contact"
-          unidirectional_ma: 0.58
-          bidirectional_ma: 0.87
+          unidirectional { value: 0.58 unit: "mA" }
+          bidirectional { value: 0.87 unit: "mA" }
         }
-        limits { layer: "via1" unidirectional_ma: 0.58 bidirectional_ma: 0.87 }
-        limits { layer: "via2" unidirectional_ma: 0.58 bidirectional_ma: 0.87 }
-        limits { layer: "via3" unidirectional_ma: 0.58 bidirectional_ma: 0.87 }
-        limits { layer: "via4" unidirectional_ma: 0.58 bidirectional_ma: 0.87 }
+        limits {
+          layer: "via1"
+          unidirectional { value: 0.58 unit: "mA" }
+          bidirectional { value: 0.87 unit: "mA" }
+        }
+        limits {
+          layer: "via2"
+          unidirectional { value: 0.58 unit: "mA" }
+          bidirectional { value: 0.87 unit: "mA" }
+        }
+        limits {
+          layer: "via3"
+          unidirectional { value: 0.58 unit: "mA" }
+          bidirectional { value: 0.87 unit: "mA" }
+        }
+        limits {
+          layer: "via4"
+          unidirectional { value: 0.58 unit: "mA" }
+          bidirectional { value: 0.87 unit: "mA" }
+        }
         limits {
           layer: "capm_via"
-          unidirectional_ma: 0.58
-          bidirectional_ma: 0.87
+          unidirectional { value: 0.58 unit: "mA" }
+          bidirectional { value: 0.87 unit: "mA" }
         }
       }
       columns {
-        temperature { celsius: 110 }
-        limits { layer: "m1" unidirectional_ma: 1 bidirectional_ma: 1.5 }
-        limits { layer: "m2" unidirectional_ma: 1 bidirectional_ma: 1.5 }
-        limits { layer: "m3" unidirectional_ma: 1 bidirectional_ma: 1.5 }
-        limits { layer: "m4" unidirectional_ma: 1 bidirectional_ma: 1.5 }
-        limits { layer: "m5" unidirectional_ma: 2.2 bidirectional_ma: 3 }
+        temperature { value: 110 unit: "degC" }
+        limits {
+          layer: "m1"
+          unidirectional { value: 1 unit: "mA/um" }
+          bidirectional { value: 1.5 unit: "mA/um" }
+        }
+        limits {
+          layer: "m2"
+          unidirectional { value: 1 unit: "mA/um" }
+          bidirectional { value: 1.5 unit: "mA/um" }
+        }
+        limits {
+          layer: "m3"
+          unidirectional { value: 1 unit: "mA/um" }
+          bidirectional { value: 1.5 unit: "mA/um" }
+        }
+        limits {
+          layer: "m4"
+          unidirectional { value: 1 unit: "mA/um" }
+          bidirectional { value: 1.5 unit: "mA/um" }
+        }
+        limits {
+          layer: "m5"
+          unidirectional { value: 2.2 unit: "mA/um" }
+          bidirectional { value: 3 unit: "mA/um" }
+        }
         limits {
           layer: "contact"
           below: "poly"
-          unidirectional_ma: 0.21
-          bidirectional_ma: 0.3
+          unidirectional { value: 0.21 unit: "mA" }
+          bidirectional { value: 0.3 unit: "mA" }
         }
         limits {
           layer: "contact"
-          unidirectional_ma: 0.28
-          bidirectional_ma: 0.42
+          unidirectional { value: 0.28 unit: "mA" }
+          bidirectional { value: 0.42 unit: "mA" }
         }
-        limits { layer: "via1" unidirectional_ma: 0.28 bidirectional_ma: 0.42 }
-        limits { layer: "via2" unidirectional_ma: 0.28 bidirectional_ma: 0.42 }
-        limits { layer: "via3" unidirectional_ma: 0.28 bidirectional_ma: 0.42 }
-        limits { layer: "via4" unidirectional_ma: 0.28 bidirectional_ma: 0.42 }
+        limits {
+          layer: "via1"
+          unidirectional { value: 0.28 unit: "mA" }
+          bidirectional { value: 0.42 unit: "mA" }
+        }
+        limits {
+          layer: "via2"
+          unidirectional { value: 0.28 unit: "mA" }
+          bidirectional { value: 0.42 unit: "mA" }
+        }
+        limits {
+          layer: "via3"
+          unidirectional { value: 0.28 unit: "mA" }
+          bidirectional { value: 0.42 unit: "mA" }
+        }
+        limits {
+          layer: "via4"
+          unidirectional { value: 0.28 unit: "mA" }
+          bidirectional { value: 0.42 unit: "mA" }
+        }
         limits {
           layer: "capm_via"
-          unidirectional_ma: 0.28
-          bidirectional_ma: 0.42
+          unidirectional { value: 0.28 unit: "mA" }
+          bidirectional { value: 0.42 unit: "mA" }
         }
       }
       columns {
-        temperature { celsius: 125 }
-        limits { layer: "m1" unidirectional_ma: 0.67 bidirectional_ma: 1 }
-        limits { layer: "m2" unidirectional_ma: 0.67 bidirectional_ma: 1 }
-        limits { layer: "m3" unidirectional_ma: 0.67 bidirectional_ma: 1 }
-        limits { layer: "m4" unidirectional_ma: 0.67 bidirectional_ma: 1 }
-        limits { layer: "m5" unidirectional_ma: 1.5 bidirectional_ma: 2.2 }
+        temperature { value: 125 unit: "degC" }
+        limits {
+          layer: "m1"
+          unidirectional { value: 0.67 unit: "mA/um" }
+          bidirectional { value: 1 unit: "mA/um" }
+        }
+        limits {
+          layer: "m2"
+          unidirectional { value: 0.67 unit: "mA/um" }
+          bidirectional { value: 1 unit: "mA/um" }
+        }
+        limits {
+          layer: "m3"
+          unidirectional { value: 0.67 unit: "mA/um" }
+          bidirectional { value: 1 unit: "mA/um" }
+        }
+        limits {
+          layer: "m4"
+          unidirectional { value: 0.67 unit: "mA/um" }
+          bidirectional { value: 1 unit: "mA/um" }
+        }
+        limits {
+          layer: "m5"
+          unidirectional { value: 1.5 unit: "mA/um" }
+          bidirectional { value: 2.2 unit: "mA/um" }
+        }
         limits {
           layer: "contact"
           below: "poly"
-          unidirectional_ma: 0.14
-          bidirectional_ma: 0.21
+          unidirectional { value: 0.14 unit: "mA" }
+          bidirectional { value: 0.21 unit: "mA" }
         }
         limits {
           layer: "contact"
-          unidirectional_ma: 0.18
-          bidirectional_ma: 0.28
+          unidirectional { value: 0.18 unit: "mA" }
+          bidirectional { value: 0.28 unit: "mA" }
         }
-        limits { layer: "via1" unidirectional_ma: 0.18 bidirectional_ma: 0.28 }
-        limits { layer: "via2" unidirectional_ma: 0.18 bidirectional_ma: 0.28 }
-        limits { layer: "via3" unidirectional_ma: 0.18 bidirectional_ma: 0.28 }
-        limits { layer: "via4" unidirectional_ma: 0.18 bidirectional_ma: 0.28 }
+        limits {
+          layer: "via1"
+          unidirectional { value: 0.18 unit: "mA" }
+          bidirectional { value: 0.28 unit: "mA" }
+        }
+        limits {
+          layer: "via2"
+          unidirectional { value: 0.18 unit: "mA" }
+          bidirectional { value: 0.28 unit: "mA" }
+        }
+        limits {
+          layer: "via3"
+          unidirectional { value: 0.18 unit: "mA" }
+          bidirectional { value: 0.28 unit: "mA" }
+        }
+        limits {
+          layer: "via4"
+          unidirectional { value: 0.18 unit: "mA" }
+          bidirectional { value: 0.28 unit: "mA" }
+        }
         limits {
           layer: "capm_via"
-          unidirectional_ma: 0.18
-          bidirectional_ma: 0.28
+          unidirectional { value: 0.18 unit: "mA" }
+          bidirectional { value: 0.28 unit: "mA" }
         }
       }
       # The top plate of MIM capacitors (FuseTop), which the manual's tables
@@ -1681,56 +1789,56 @@ signoff {
       # value.
       resistances {
         layer: "m1"
-        typical_ohms: 0.090
-        high_ohms: 0.104
-        low_ohms: 0.076
+        typical { value: 0.090 unit: "ohm" }
+        high { value: 0.104 unit: "ohm" }
+        low { value: 0.076 unit: "ohm" }
       }
       resistances {
         layer: "m2"
-        typical_ohms: 0.090
-        high_ohms: 0.104
-        low_ohms: 0.076
+        typical { value: 0.090 unit: "ohm" }
+        high { value: 0.104 unit: "ohm" }
+        low { value: 0.076 unit: "ohm" }
       }
       resistances {
         layer: "m3"
-        typical_ohms: 0.090
-        high_ohms: 0.104
-        low_ohms: 0.076
+        typical { value: 0.090 unit: "ohm" }
+        high { value: 0.104 unit: "ohm" }
+        low { value: 0.076 unit: "ohm" }
       }
       resistances {
         layer: "m4"
-        typical_ohms: 0.090
-        high_ohms: 0.104
-        low_ohms: 0.076
+        typical { value: 0.090 unit: "ohm" }
+        high { value: 0.104 unit: "ohm" }
+        low { value: 0.076 unit: "ohm" }
       }
       resistances {
         layer: "m5"
-        typical_ohms: 0.040
-        high_ohms: 0.049
-        low_ohms: 0.031
+        typical { value: 0.040 unit: "ohm" }
+        high { value: 0.049 unit: "ohm" }
+        low { value: 0.031 unit: "ohm" }
       }
       # The MIM capacitor's top plate is among Metal4's types there (allm4).
       resistances {
         layer: "capm"
-        typical_ohms: 0.090
-        high_ohms: 0.104
-        low_ohms: 0.076
+        typical { value: 0.090 unit: "ohm" }
+        high { value: 0.104 unit: "ohm" }
+        low { value: 0.076 unit: "ohm" }
       }
       # The contacts on n-diffusion and n-taps (ndc, nsc), on p-diffusion and
       # p-taps (pdc, psc), and on poly (pc).
       resistances {
         layer: "contact"
         implant: "nplus"
-        typical_ohms: 6.3
-        high_ohms: 15
-        low_ohms: 6.3
+        typical { value: 6.3 unit: "ohm" }
+        high { value: 15 unit: "ohm" }
+        low { value: 6.3 unit: "ohm" }
       }
       resistances {
         layer: "contact"
         implant: "pplus"
-        typical_ohms: 5.2
-        high_ohms: 15
-        low_ohms: 5.2
+        typical { value: 5.2 unit: "ohm" }
+        high { value: 15 unit: "ohm" }
+        low { value: 5.2 unit: "ohm" }
       }
       # On poly, GF's M1-Poly (salicided) contact, 5.9 ohms, at most 15
       # (analog electrical specification, General Specification 2), which
@@ -1740,40 +1848,40 @@ signoff {
       resistances {
         layer: "contact"
         below: "poly"
-        typical_ohms: 5.9
-        high_ohms: 15
-        low_ohms: 5.9
+        typical { value: 5.9 unit: "ohm" }
+        high { value: 15 unit: "ohm" }
+        low { value: 5.9 unit: "ohm" }
       }
       resistances {
         layer: "via1"
-        typical_ohms: 4.5
-        high_ohms: 15
-        low_ohms: 4.5
+        typical { value: 4.5 unit: "ohm" }
+        high { value: 15 unit: "ohm" }
+        low { value: 4.5 unit: "ohm" }
       }
       resistances {
         layer: "via2"
-        typical_ohms: 4.5
-        high_ohms: 15
-        low_ohms: 4.5
+        typical { value: 4.5 unit: "ohm" }
+        high { value: 15 unit: "ohm" }
+        low { value: 4.5 unit: "ohm" }
       }
       resistances {
         layer: "via3"
-        typical_ohms: 4.5
-        high_ohms: 15
-        low_ohms: 4.5
+        typical { value: 4.5 unit: "ohm" }
+        high { value: 15 unit: "ohm" }
+        low { value: 4.5 unit: "ohm" }
       }
       resistances {
         layer: "via4"
-        typical_ohms: 4.5
-        high_ohms: 15
-        low_ohms: 4.5
+        typical { value: 4.5 unit: "ohm" }
+        high { value: 15 unit: "ohm" }
+        low { value: 4.5 unit: "ohm" }
       }
       # mimcc.
       resistances {
         layer: "capm_via"
-        typical_ohms: 4.5
-        high_ohms: 15
-        low_ohms: 4.5
+        typical { value: 4.5 unit: "ohm" }
+        high { value: 15 unit: "ohm" }
+        low { value: 4.5 unit: "ohm" }
       }
     }
   }

@@ -19,6 +19,7 @@ syntax = "proto3";
 package ledare;
 
 import "ledare/pdk/pdk.proto";
+import "ledare/quantity/quantity.proto";
 
 message EstimatePart {
   // As `PdkEstimate`'s.
@@ -98,8 +99,8 @@ message MismatchEstimate {
   // and doesn't use: "par".
   string parallel = 4;
   // A: a unit's relative standard deviation times the square root of its
-  // area, in % um.
-  double coefficient_percent_um = 5;
+  // area: `{ value: 1.0 unit: "%*um" }`.
+  ledare.Quantity coefficient = 5 [(ledare.dimension) = "%*um"];
 }
 
 // A model's data: each MOSFET finger's stress from the length of its
@@ -118,14 +119,14 @@ message ClassStress {
   // "nmos" or "pmos".
   string device_class = 1;
   string polarity = 2;
-  // BSIM4's KVTH0, in V m, and KU0, in m.
-  double kvth0_v_m = 3;
-  double ku0_m = 4;
-  // WKVTH0 and WKU0, in m, with WLODVTH and WLODKU0 1 and WLOD 0.
-  double wkvth0_m = 5;
-  double wku0_m = 6;
+  // BSIM4's KVTH0, `{ value: 2.5e-09 unit: "V*m" }`, and KU0, in m.
+  ledare.Quantity kvth0 = 3 [(ledare.dimension) = "V*m"];
+  ledare.Quantity ku0 = 4 [(ledare.dimension) = "m"];
+  // WKVTH0 and WKU0, lengths, with WLODVTH and WLODKU0 1 and WLOD 0.
+  ledare.Quantity wkvth0 = 5 [(ledare.dimension) = "m"];
+  ledare.Quantity wku0 = 6 [(ledare.dimension) = "m"];
   // The diffusion length against which the coefficients shift a finger,
-  // SAREF = SBREF, in m: that which the PDK's own cards of the class state,
+  // SAREF = SBREF: that which the PDK's own cards of the class state,
   // which the estimate assumes the geometry that their figures describe.
-  double reference_m = 7;
+  ledare.Quantity reference = 7 [(ledare.dimension) = "m"];
 }

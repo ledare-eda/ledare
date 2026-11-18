@@ -41,6 +41,7 @@ from dataclasses import dataclass
 
 from ledare.circuit import circuit_pb2
 from ledare.pdk import signoff_pb2
+from ledare.quantity import quantity
 from ledare.signoff import items, report_pb2
 
 HAZARD = "mos_capacitor_area"
@@ -83,7 +84,7 @@ def findings(
     if not found:
         return []
     total = sum(c.area_um2 for c in found)
-    figure = hazard.limits.at_most_um2
+    figure = quantity.value_in(hazard.limits.at_most, "um^2")
     # The largest, and of those as large, the first by name.
     largest = min(found, key=lambda c: (-c.area_um2, c.device))
     count = (

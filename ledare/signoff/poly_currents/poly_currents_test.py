@@ -27,6 +27,7 @@ from ledare.layout.tech import Tech
 from ledare.pdk import check_estimates, pdk_pb2, signoff_pb2
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import signoff as signoff_lib
+from ledare.quantity.quantity import value_in
 from ledare.schematic import parts
 from ledare.schematic.schematic import (
     GROUND,
@@ -227,12 +228,12 @@ class PartsTest(unittest.TestCase):
             with self.subTest(pdk=pdk.name):
                 answers = _answers(pdk).answers
                 self.assertEqual(
-                    answers.poly_currents.limits.figure.at_most_ma_per_um, 1
+                    value_in(answers.poly_currents.limits.figure.at_most, "mA/um"), 1
                 )
                 narrow = answers.narrow_poly
                 self.assertTrue(narrow.guideline)
                 self.assertEqual(narrow.limits.figure.least_width_multiple, 2)
-                self.assertEqual(narrow.limits.drop.drop_mv, 1)
+                self.assertEqual(value_in(narrow.limits.drop.drop, "mV"), 1)
         sky = signoff_lib.load(SKY130)
         for hazard in (CURRENTS, NARROW):
             self.assertEqual(getattr(sky, hazard).WhichOneof("answer"), "unchecked")

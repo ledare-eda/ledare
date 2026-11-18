@@ -119,6 +119,7 @@ from ledare.pdk import (
 )
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import signoff as signoff_lib
+from ledare.quantity.quantity import value_in
 from ledare.signoff import (
     answers_reading,
     catalogue,
@@ -2703,11 +2704,12 @@ def high_voltage_wells_line(
         pool_reading.known(listed.known_of(check), check),
     )
     rule = report.rule
+    above = value_in(rule.above, "V") if rule.HasField("above") else 0.0
     by = ""
     if report.source and not report.unchecked and not report.error:
         by = (
             f"{report.source}: every {_code(rule.well)} on a net above "
-            f"{rule.above.volts:g} V covered by {_code(rule.marker)}"
+            f"{above:g} V covered by {_code(rule.marker)}"
         )
         if report.wells and report.conditions:
             by += (
@@ -2727,9 +2729,9 @@ def high_voltage_wells_line(
     high = [f.item for f in report.wells if f.high]
     covered = [f.item for f in report.wells if f.high and not f.falls_short]
     parts = [
-        f"No {_code(rule.well)} on a net above {rule.above.volts:g} V"
+        f"No {_code(rule.well)} on a net above {above:g} V"
         if not high
-        else f"Every {_code(rule.well)} on a net above {rule.above.volts:g} V "
+        else f"Every {_code(rule.well)} on a net above {above:g} V "
         f"covered: {_and([_code(net) for net in covered])}"
         if covered
         else ""

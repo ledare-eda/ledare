@@ -25,6 +25,7 @@ from ledare import units
 from ledare.estimates_test import resistor
 from ledare.pdk import mismatch_estimates
 from ledare.pdk import pdk as pdk_lib
+from ledare.quantity.quantity import value_in
 from ledare.spec import reading
 from ledare.spec.sampling_error import assert_sigma
 from ledare.spec.spec import Estimate
@@ -54,9 +55,9 @@ class ResistorReportTest(unittest.TestCase):
         descriptor = self.pdk.resistor_class("poly_high").descriptor
         width_um = descriptor.min_width_nm / 1000
         length_um = units.length_nm(resistor.LENGTH) / 1000
-        body = descriptor.sheet_resistance.ohms * length_um / width_um
-        share = body / (body + descriptor.end_resistance.ohms)
-        coefficient = self.own or self.estimate.mismatch.coefficient_percent_um
+        body = value_in(descriptor.sheet_resistance, "ohm") * length_um / width_um
+        share = body / (body + value_in(descriptor.end_resistance, "ohm"))
+        coefficient = self.own or value_in(self.estimate.mismatch.coefficient, "%*um")
         expected = coefficient / 100 / math.sqrt(width_um * length_um) * share
         # The relative spread's estimate, which is all that the interval of
         # its samples reads.
@@ -74,7 +75,8 @@ class ResistorReportTest(unittest.TestCase):
         self.assertEqual(chosen.device_class, "poly_high")
         self.assertEqual(chosen.cell, "ppolyf_u_1k")
         self.assertEqual(
-            chosen.coefficient_percent_um, self.estimate.mismatch.coefficient_percent_um
+            chosen.coefficient_percent_um,
+            value_in(self.estimate.mismatch.coefficient, "%*um"),
         )
         self.assertEqual(list(chosen.tests), ["test_spread"])
         self.assertFalse(chosen.declined)

@@ -213,6 +213,7 @@ from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import signoff as signoff_lib
 from ledare.pdk.matching_estimates_listing import ESTIMATES
 from ledare.pdk.pdk import Pdk
+from ledare.quantity import quantity
 from ledare.schematic.schematic import Block
 from ledare.signoff import passive_units
 from ledare.signoff.electromigration.shapes import ElectromigrationError
@@ -248,9 +249,10 @@ def poly_ohms(pdk: Pdk) -> float | None:
     (`Signoff.poly_resistance`), as the poly checks read it; None where it
     gives none."""
     given = signoff_lib.load(pdk).poly_resistance
-    return (
-        given.typical_ohms if given.layer == "poly" and given.typical_ohms > 0 else None
-    )
+    if given.layer != "poly" or not given.HasField("typical"):
+        return None
+    ohms = quantity.value_in(given.typical, "ohm")
+    return ohms if ohms > 0 else None
 
 
 @dataclass(frozen=True)

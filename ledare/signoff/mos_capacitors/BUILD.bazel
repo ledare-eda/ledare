@@ -9,6 +9,7 @@ py_library(
     deps = [
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/pdk:signoff_py_pb2",
+        "//ledare/quantity",
         "//ledare/signoff:items",
         "//ledare/signoff:report_py_pb2",
     ],
@@ -30,6 +31,7 @@ py_test(
         "//ledare/pdk:pdk_py_pb2",
         "//ledare/pdk:signoff_py_pb2",
         "//ledare/pdk:sky130A_signoff",
+        "//ledare/quantity",
         "//ledare/schematic",
         "//ledare/signoff",
         "//ledare/signoff:answers_reading",

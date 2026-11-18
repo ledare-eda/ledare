@@ -32,6 +32,7 @@ from ledare.layout.tech import Tech
 from ledare.pdk import check_estimates, estimate_part_pb2, estimates, pdk_pb2
 from ledare.pdk.pdk import Pdk
 from ledare.quantity import quantity
+from ledare.quantity.quantity import Quantity
 from ledare.schematic.schematic import Block
 from ledare.signoff.electromigration.at import At
 from ledare.signoff.electromigration.entering import (
@@ -96,6 +97,11 @@ class Limits:
     declined: Mapping[str, tuple[float, ...]]
 
 
+def _celsius(column: pdk_pb2.CurrentLimits) -> float:
+    """A column's temperature, in °C."""
+    return quantity.value_in(column.temperature, "degC")
+
+
 def _hottest(pdk: Pdk) -> pdk_pb2.CurrentLimits:
     """The PDK's own column of electromigration limits at its hottest
     temperature. Raises ElectromigrationError where it gives none."""
@@ -104,18 +110,18 @@ def _hottest(pdk: Pdk) -> pdk_pb2.CurrentLimits:
         raise ElectromigrationError(
             f"{pdk.name}'s descriptor gives no electromigration limits"
         )
-    return max(columns, key=lambda column: column.temperature.celsius)
+    return max(columns, key=lambda column: _celsius(column))
 
 
 def _derated_columns(
     pdk: Pdk, estimate: estimate_part_pb2.EstimatePart
 ) -> list[pdk_pb2.CurrentLimits]:
     """The columns of `estimate` above the PDK's hottest."""
-    hottest = _hottest(pdk).temperature.celsius
+    hottest = _celsius(_hottest(pdk))
     return [
         column
         for column in estimate.signoff.electromigration.limits.columns
-        if column.temperature.celsius > hottest
+        if _celsius(column) > hottest
     ]
 
 
@@ -128,8 +134,13 @@ def derating(pdk: Pdk, estimate: estimate_part_pb2.EstimatePart) -> float:
     for column in _derated_columns(pdk, estimate):
         for limit in column.limits:
             own = hottest.get((limit.layer, limit.below))
-            if own is not None and own.unidirectional_ma > 0:
-                return round(limit.unidirectional_ma / own.unidirectional_ma, 9)
+            if own is None or not own.HasField("unidirectional"):
+                continue
+            # Both in the hottest's unit, of the layer's kind.
+            unit = own.unidirectional.unit
+            steady = quantity.value_in(own.unidirectional, unit)
+            if steady > 0:
+                return round(quantity.value_in(limit.unidirectional, unit) / steady, 9)
     raise ElectromigrationError(
         f"{estimate.name} gives no column of {pdk.name}'s limits above its hottest "
         "to derate"
@@ -151,13 +162,20 @@ def _derated(
             if own is None:
                 raise ElectromigrationError(
                     f"{estimate.name} gives {limit.layer} at "
-                    f"{column.temperature.celsius:g} °C, which {pdk.name}'s hottest "
+                    f"{_celsius(column):g} °C, which {pdk.name}'s hottest "
                     "column doesn't limit, so that no derating of it gives the "
                     "block's own figure"
                 )
-            limit.unidirectional_ma = factor * own.unidirectional_ma
-            limit.bidirectional_ma = factor * own.bidirectional_ma
-            limit.rms_ma = factor * own.rms_ma
+            for figure in ("unidirectional", "bidirectional", "rms"):
+                limit.ClearField(figure)
+                if own.HasField(figure):
+                    given = getattr(own, figure)
+                    getattr(limit, figure).CopyFrom(
+                        Quantity(
+                            value=factor * quantity.value_in(given, given.unit),
+                            unit=given.unit,
+                        )
+                    )
     return found
 
 
@@ -201,7 +219,7 @@ def limits_of(
         },
         {
             estimate.name: tuple(
-                column.temperature.celsius for column in _derated_columns(pdk, estimate)
+                _celsius(column) for column in _derated_columns(pdk, estimate)
             )
             for estimate in planned
             if estimate.name in declined

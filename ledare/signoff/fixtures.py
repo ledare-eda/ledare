@@ -51,6 +51,7 @@ from ledare.layout.taps.tap_distance_testing import fixture_pdk
 from ledare.layout.tech import Tech
 from ledare.pdk import high_voltage_well_rule_pb2, model_bins, pdk_pb2, signoff_pb2
 from ledare.pdk.pdk import Pdk
+from ledare.quantity.quantity import value_in
 from ledare.schematic.intents import SpeedCritical, moderate_match
 from ledare.schematic.parts import Mosfet, Part
 from ledare.schematic.schematic import (
@@ -944,7 +945,7 @@ def voltage_fixture(pdk: Pdk, held: pdk_pb2.VoltageFigures) -> VoltageFixture:
     for name, _, device in devices:
         for quantity, figure in voltages.figures(held, device).items():
             if figure.HasField("at_most"):
-                volts = _BEYOND * figure.at_most.volts + _BEYOND_V
+                volts = _BEYOND * value_in(figure.at_most, "V") + _BEYOND_V
                 at = At(f"{name}: {quantity}", pdk.name)
                 states[at] = {**rest, name: _beyond(device, quantity, volts)}
                 periods[at] = VoltageWaveforms(
@@ -1009,10 +1010,10 @@ def resistor_fixture(
         held = resistor_currents.figure(
             limits, device.pdk_resistor.device_class, hazard
         )
-        if held.WhichOneof("figure") != "at_most_ma_per_um":
+        if held.WhichOneof("figure") != "at_most":
             continue
         width = resistor_currents.width_um(device.pdk_resistor)
-        ma_per_um = _BEYOND * held.at_most_ma_per_um + _BEYOND_MA_PER_UM
+        ma_per_um = _BEYOND * value_in(held.at_most, "mA/um") + _BEYOND_MA_PER_UM
         amperes = ma_per_um * width * 1e-3
         states[At(item, pdk.name)] = {
             **rest,
@@ -1060,7 +1061,7 @@ def high_voltage_well(
     x, y = gate.rect.cx, gate.rect.y1 - width // 2
     layout.pin("g", "m1", Rect(x - half, y - half, x + half, y + half))
     cell = layout.finish()
-    volts = _BEYOND * rule.above.volts + _BEYOND_V
+    volts = _BEYOND * value_in(rule.above, "V") + _BEYOND_V
     return HighVoltageWellFixture(
         cell, block.package, {At("w above its rule", pdk.name): {"w": volts}}
     )

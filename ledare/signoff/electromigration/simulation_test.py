@@ -15,6 +15,7 @@ import numpy as np
 from ledare.layout.tech import Tech, TechError
 from ledare.pdk import check_estimates, pdk_pb2
 from ledare.pdk import pdk as pdk_lib
+from ledare.quantity.quantity import value_in
 from ledare.signoff.electromigration.at import At
 from ledare.signoff.electromigration.entering import Waveforms
 from ledare.signoff.electromigration.measure import measure
@@ -331,7 +332,7 @@ class LimitsTest(unittest.TestCase):
         tech = Tech(found.pdk)
         conditions = conditions_of(inverter_spec(celsius=150), tech, "//t:inverter")
         self.assertEqual({c.temperature_c for c in conditions}, {150})
-        self.assertEqual(tech.limit_column(150).temperature.celsius, 150)
+        self.assertEqual(value_in(tech.limit_column(150).temperature, "degC"), 150)
         self.assertAlmostEqual(tech.current_limit("m1", 150), 0.5 * 0.67)
         self.assertAlmostEqual(tech.current_limit("capm", 150), 0.4)
         self.assertAlmostEqual(tech.current_limit("capm", 90), 0.8)

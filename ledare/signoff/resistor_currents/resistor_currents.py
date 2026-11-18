@@ -47,6 +47,7 @@ from ledare.circuit import circuit_pb2
 from ledare.layout.tech import Tech
 from ledare.pdk import figures, signoff_pb2
 from ledare.pdk.pdk import Pdk
+from ledare.quantity import quantity
 from ledare.signoff import holding, items, pool_measuring
 from ledare.signoff.electromigration.at import At
 from ledare.signoff.electromigration.entering import Measured, Waveforms
@@ -123,7 +124,8 @@ def held(
         return
     value = found.ma_per_um
     beyond = value - tolerance(STATIC_RELTOL, MA_PER_UM, value)
-    holds = holding.held(value, class_figure.at_most_ma_per_um, beyond)
+    limit = quantity.value_in(class_figure.at_most, "mA/um")
+    holds = holding.held(value, limit, beyond)
     found.limit_ma_per_um = holds.limit
     found.ratio = holds.ratio
     found.over = holds.over

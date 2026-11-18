@@ -22,6 +22,7 @@ from ledare.circuit.external_spice import Card, Spice
 from ledare.layout import eda, extracted_marks, floating, names
 from ledare.layout.fill import fill_cells
 from ledare.pdk.pdk import Pdk
+from ledare.quantity import quantity
 
 # The time written into the GDS files made here, rather than the time they
 # are made: Magic writes a cell's time into its .ext file, which would then
@@ -951,7 +952,7 @@ puts "{eda.MARK} SCALE [cif scale out]"
     shapes = _shapes(workdir / "flat.gds", _diffusion_layers(pdk))
     diffusions = _diffusions(shapes, found)
     spice = _with_diffusions(spice, diffusions, pdk)
-    rsh = pdk.descriptor.simulation.diffusion_ohms_per_square
+    rsh = quantity.value_in(pdk.descriptor.simulation.diffusion_sheet_resistance, "ohm")
     estimated = (
         extracted_marks.estimated_squares_line(
             sum(d.estimated for d in diffusions.values()),

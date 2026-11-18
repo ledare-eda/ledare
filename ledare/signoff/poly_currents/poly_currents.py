@@ -58,6 +58,7 @@ from ledare.layout.fingers import FingerError
 from ledare.layout.tech import Resistances, Tech
 from ledare.pdk import check_estimates, figures, pdk_pb2, signoff_pb2
 from ledare.pdk.pdk import Pdk
+from ledare.quantity import quantity
 from ledare.signoff import holding, pool_measuring
 from ledare.signoff.electromigration.at import At
 from ledare.signoff.electromigration.entering import Measured, Waveforms
@@ -75,10 +76,14 @@ from ledare.spec.spec import Spec, activities, dc_states
 # `PolyFigure`.
 CURRENTS = "poly_currents"
 NARROW = "narrow_poly"
-FIGURES = {CURRENTS: "at_most_ma_per_um", NARROW: "least_width_multiple"}
+FIGURES = {CURRENTS: "at_most", NARROW: "least_width_multiple"}
 
 # `narrow_poly`'s second figure's field of `PolyFigure`, its drop figure.
-DROP = "drop_mv"
+DROP = "drop"
+
+# The unit in which the check reads each figure of `PolyFigure` that is a
+# quantity; a multiple is a number.
+UNITS = {"at_most": "mA/um", DROP: "mV"}
 
 # Why the check reads no activity, which the report says.
 ACTIVITIES_UNCHECKED = (
@@ -99,18 +104,22 @@ class PolyCurrentsError(ValueError):
 
 
 def resistances(given: pdk_pb2.LayerResistance, pdk: str) -> dict[Resistances, float]:
-    """Poly's resistance per square at each set of resistances, as the PDK's
-    sign-off file gives it (`Signoff.poly_resistance`). Raises
+    """Poly's resistance per square at each set of resistances, in ohms, as
+    the PDK's sign-off file gives it (`Signoff.poly_resistance`). Raises
     PolyCurrentsError where it gives none, or one of another layer."""
-    if given.layer != POLY or not given.typical_ohms > 0:
+    if (
+        given.layer != POLY
+        or not given.HasField("typical")
+        or not quantity.value_in(given.typical, "ohm") > 0
+    ):
         raise PolyCurrentsError(
             f"{pdk}'s sign-off file gives no resistance of {POLY} "
             "(signoff.poly_resistance)"
         )
     return {
-        "typical": given.typical_ohms,
-        "high": given.high_ohms,
-        "low": given.low_ohms,
+        "typical": quantity.value_in(given.typical, "ohm"),
+        "high": quantity.value_in(given.high, "ohm"),
+        "low": quantity.value_in(given.low, "ohm"),
     }
 
 
@@ -118,8 +127,9 @@ def _figure(
     figure: signoff_pb2.PolyFigure, field: str, hazard: str, pdk: str
 ) -> float | str:
     """The figure of `field` that `figure`, of the PDK's answer to `hazard`,
-    gives, or the reason why the source gives none, a string. Raises
-    PolyCurrentsError where it gives another figure, or none."""
+    gives, in its unit of `UNITS`, or the reason why the source gives none,
+    a string. Raises PolyCurrentsError where it gives another figure, or
+    none."""
     which = figure.WhichOneof("figure")
     if which == "unchecked":
         return figure.unchecked.reason
@@ -127,6 +137,8 @@ def _figure(
         raise PolyCurrentsError(
             f"{pdk}'s answer to {hazard} gives {which or 'no figure'}, not its {field}"
         )
+    if field in UNITS:
+        return quantity.value_in(getattr(figure, field), UNITS[field])
     value: float = getattr(figure, field)
     return value
 

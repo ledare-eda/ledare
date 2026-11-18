@@ -8,10 +8,12 @@ import unittest
 from pathlib import Path
 
 from google.protobuf import text_format
+from google.protobuf.message import Message
 from python.runfiles import runfiles
 
 from drc import rules_pb2 as drc
 from ledare.pdk import estimates_pb2, pdk_pb2, signoff_pb2
+from ledare.quantity import quantity
 
 
 def _read(name: str) -> str:
@@ -22,13 +24,19 @@ def _read(name: str) -> str:
     return Path(path).read_text()
 
 
+def _parsed[M: Message](name: str, message: M) -> M:
+    """The textproto `name` as `message`, its quantities checked as the
+    compile checks them (binary_proto.py), which this test reads beside."""
+    text_format.Parse(_read(name), message)
+    quantity.check(message, name)
+    return message
+
+
 def _answers(pdk: str) -> tuple[signoff_pb2.Signoff, pdk_pb2.Pdk]:
-    answers = text_format.Parse(
-        _read(f"ledare/pdk/{pdk}_signoff.txtpb"), signoff_pb2.Signoff()
-    )
-    descriptor = text_format.Parse(_read(f"ledare/pdk/{pdk}.txtpb"), pdk_pb2.Pdk())
-    estimates = text_format.Parse(
-        _read(f"ledare/pdk/{pdk}_estimates.txtpb"), estimates_pb2.Estimates()
+    answers = _parsed(f"ledare/pdk/{pdk}_signoff.txtpb", signoff_pb2.Signoff())
+    descriptor = _parsed(f"ledare/pdk/{pdk}.txtpb", pdk_pb2.Pdk())
+    estimates = _parsed(
+        f"ledare/pdk/{pdk}_estimates.txtpb", estimates_pb2.Estimates()
     )
     for estimate in estimates.estimates:
         if estimate.HasField("signoff"):

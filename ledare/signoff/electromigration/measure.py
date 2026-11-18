@@ -17,6 +17,7 @@ import numpy.typing as npt
 from ledare.circuit import circuit_pb2
 from ledare.layout.cell import Cell
 from ledare.layout.tech import RESISTANCES, Tech
+from ledare.quantity import quantity
 from ledare.signoff.electromigration import electromigration_report_pb2
 from ledare.signoff.electromigration.at import At
 from ledare.signoff.electromigration.entering import (
@@ -149,7 +150,7 @@ def measure_entering(
         cell=cell.name,
         pdk=tech.name,
         temperature_c=temperature_c,
-        limits_c=column.temperature.celsius,
+        limits_c=quantity.value_in(column.temperature, "degC"),
         states=list(dict.fromkeys(at.state for at in dc)),
         activities=list(dict.fromkeys(at.state for at in switching)),
     )

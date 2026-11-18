@@ -74,6 +74,7 @@ from ledare.circuit import intents as circuit_intents
 from ledare.layout.tech import Tech
 from ledare.pdk import check_estimates, figures, pdk_pb2, signoff_pb2
 from ledare.pdk.pdk import Pdk
+from ledare.quantity import quantity
 from ledare.signoff import holding, items, pool_measuring
 from ledare.signoff.channels import Channels
 from ledare.signoff.electromigration.at import At
@@ -400,17 +401,20 @@ def stated(package: circuit_pb2.Package, top: str) -> frozenset[str]:
 
 
 def _figure(limits: signoff_pb2.HotCarrierFigures, field: str) -> float | str:
-    """`field`'s figure of `limits`, or why the source gives none."""
+    """`field`'s figure of `limits`, or why the source gives none: the
+    drain's fraction, or the current per square in nA."""
     figure = getattr(limits, field)
     which = figure.WhichOneof("figure")
     if which == "unchecked":
         return figure.unchecked.reason
-    expected = "fraction" if field == FRACTION else "na_per_square"
+    expected = "fraction" if field == FRACTION else "per_square"
     if which != expected:
         raise HotCarriersError(
             f"the PDK's answer gives no {field} figure, nor why (signoff.{HAZARD})"
         )
-    return float(getattr(figure, expected))
+    if field == FRACTION:
+        return float(figure.fraction)
+    return quantity.value_in(figure.per_square, "nA")
 
 
 def device_findings(
@@ -471,7 +475,7 @@ def device_findings(
             assert isinstance(fraction, float) and isinstance(per_square, float)
             device.floor_ua = per_square * 1e-3 * squares(mosfet)
             getattr(device, _FIELDS[name]).CopyFrom(
-                finding(device, fraction * drain.at_most.volts, named)
+                finding(device, fraction * quantity.value_in(drain.at_most, "V"), named)
             )
         found.append(device)
     return found, longer

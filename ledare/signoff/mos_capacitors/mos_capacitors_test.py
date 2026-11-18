@@ -20,6 +20,7 @@ from ledare.circuit import circuit_pb2
 from ledare.layout import cell_pb2
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import pdk_pb2, signoff_pb2
+from ledare.quantity.quantity import Quantity, value_in
 from ledare.schematic.parts import Mosfet
 from ledare.schematic.schematic import Block, Netlist, ground, inp, supply
 from ledare.signoff import answers_reading, main, report, report_pb2
@@ -31,7 +32,9 @@ SKY130 = pdk_lib.load("sky130A")
 # A figure of the test's own, in um^2.
 FIGURE = 100.0
 ANSWER = signoff_pb2.MosCapacitorArea(
-    limits=signoff_pb2.MosCapacitorAreaLimit(at_most_um2=FIGURE),
+    limits=signoff_pb2.MosCapacitorAreaLimit(
+        at_most=Quantity(value=FIGURE, unit="um^2")
+    ),
     source="a test's",
     guideline=True,
 )
@@ -292,7 +295,7 @@ class EstimateTest(unittest.TestCase):
             with self.subTest(pdk=pdk.name):
                 answer = main.checked_answers(pdk).answers.mos_capacitor_area
                 self.assertEqual(answer.WhichOneof("answer"), "limits")
-                self.assertGreater(answer.limits.at_most_um2, 0)
+                self.assertGreater(value_in(answer.limits.at_most, "um^2"), 0)
                 self.assertTrue(answer.source)
                 self.assertTrue(answer.guideline)
 
@@ -340,7 +343,7 @@ class SignoffTestTest(unittest.TestCase):
         self.outputs.mkdir()
         figure = main.checked_answers(GF180).answers.mos_capacitor_area
         # Two capacitors, together a tenth over the estimate's figure.
-        part = _capacitor(figure.limits.at_most_um2 * 0.55)
+        part = _capacitor(value_in(figure.limits.at_most, "um^2") * 0.55)
         block = _block(("M1", part, DECOUPLING), ("M2", part, DECOUPLING))
         found = _report(block, GF180)
         self.report.write_bytes(found.SerializeToString())

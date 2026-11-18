@@ -13,7 +13,7 @@ from ledare.pdk import (
     pdk_pb2,
     signoff_pb2,
 )
-from ledare.units_pb2 import Temperature, Voltage
+from ledare.quantity.quantity import Quantity, value_in
 
 _UNCHECKED = pdk_pb2.Unchecked(reason="the PDK's reason")
 
@@ -22,7 +22,7 @@ def _figure(volts: float | None = None) -> pdk_pb2.VoltageFigure:
     """A voltage figure: `volts`, or unchecked."""
     if volts is None:
         return pdk_pb2.VoltageFigure(unchecked=_UNCHECKED)
-    return pdk_pb2.VoltageFigure(at_most=Voltage(volts=volts))
+    return pdk_pb2.VoltageFigure(at_most=Quantity(value=volts, unit="V"))
 
 
 def _answers() -> signoff_pb2.Signoff:
@@ -88,19 +88,29 @@ def _gate_body(volts: float = 1.95) -> signoff_pb2.Signoff:
 def _limits(celsius: float, *limits: pdk_pb2.CurrentLimit) -> pdk_pb2.CurrentLimits:
     """A column of electromigration limits at `celsius`."""
     return pdk_pb2.CurrentLimits(
-        temperature=Temperature(celsius=celsius), limits=list(limits)
+        temperature=Quantity(value=celsius, unit="degC"), limits=list(limits)
     )
+
+
+# The cut layers of these tests' limits, whose figures are per cut.
+_CUTS = ("via1", "contact")
 
 
 def _limit(
-    layer: str, ma: float, rms_ma: float = 0.0, bidirectional_ma: float = 0.0
+    layer: str, ma: float, rms: float = 0.0, bidirectional: float = 0.0
 ) -> pdk_pb2.CurrentLimit:
-    return pdk_pb2.CurrentLimit(
-        layer=layer,
-        unidirectional_ma=ma,
-        rms_ma=rms_ma,
-        bidirectional_ma=bidirectional_ma,
-    )
+    """`layer`'s limits, in mA per cut of a cut layer, else per um of a
+    wire's width; a figure of 0 not given."""
+    unit = "mA" if layer in _CUTS else "mA/um"
+    found = pdk_pb2.CurrentLimit(layer=layer)
+    for figure, value in (
+        ("unidirectional", ma),
+        ("rms", rms),
+        ("bidirectional", bidirectional),
+    ):
+        if value:
+            getattr(found, figure).CopyFrom(Quantity(value=value, unit=unit))
+    return found
 
 
 def _electromigration() -> signoff_pb2.Signoff:
@@ -110,9 +120,7 @@ def _electromigration() -> signoff_pb2.Signoff:
         electromigration=pdk_pb2.Electromigration(
             source="the PDK's source",
             limits=pdk_pb2.ElectromigrationRules(
-                columns=[
-                    _limits(90, _limit("m1", 2.8, rms_ma=6.1), _limit("via1", 0.29))
-                ],
+                columns=[_limits(90, _limit("m1", 2.8, rms=6.1), _limit("via1", 0.29))],
                 unlimited=["contact", "capm"],
             ),
         )
@@ -130,7 +138,7 @@ def _columns(*columns: pdk_pb2.CurrentLimits) -> signoff_pb2.Signoff:
 
 # A column at 125 °C of every layer that the PDK's hottest limits, and a
 # contact's figures at 90 and 125 °C.
-_COLUMN = _columns(_limits(125, _limit("m1", 1.05, rms_ma=2.28), _limit("via1", 0.108)))
+_COLUMN = _columns(_limits(125, _limit("m1", 1.05, rms=2.28), _limit("via1", 0.108)))
 _CONTACT = _columns(
     _limits(90, _limit("contact", 0.28)), _limits(125, _limit("contact", 0.18))
 )
@@ -175,9 +183,9 @@ class FilledTest(unittest.TestCase):
         )
         self.assertEqual(found.answers.well_bias, _WELL_BIAS.well_bias)
         (core,) = found.answers.voltages.limits.mosfets
-        self.assertEqual(core.nmos.gate_body.at_most.volts, 1.95)
+        self.assertEqual(value_in(core.nmos.gate_body.at_most, "V"), 1.95)
         # The PDK's own figures, its kind and its source, stay its own.
-        self.assertEqual(core.nmos.gate_source.at_most.volts, 1.95)
+        self.assertEqual(value_in(core.nmos.gate_source.at_most, "V"), 1.95)
         self.assertEqual(found.answers.voltages.source, "the PDK's ranges")
         self.assertEqual(found.answers.matching.sizes.least_multiple, 2)
         words = found.fills[0].words(3)
@@ -358,7 +366,9 @@ class FilledTest(unittest.TestCase):
                 signoff_pb2.Signoff(
                     narrow_poly=signoff_pb2.PolyCurrents(
                         limits=signoff_pb2.PolyFigures(
-                            drop=signoff_pb2.PolyFigure(drop_mv=mv)
+                            drop=signoff_pb2.PolyFigure(
+                                drop=Quantity(value=mv, unit="mV")
+                            )
                         )
                     )
                 ),
@@ -367,7 +377,11 @@ class FilledTest(unittest.TestCase):
         filled = check_estimates.filled(answers, [whole, drop("estimated_b", 1)])
         limits = filled.answers.narrow_poly.limits
         self.assertEqual(
-            (limits.figure.least_width_multiple, limits.drop.drop_mv), (2, 1)
+            (
+                limits.figure.least_width_multiple,
+                value_in(limits.drop.drop, "mV"),
+            ),
+            (2, 1),
         )
         self.assertEqual(
             [(f.name, f.place) for f in filled.fills],
@@ -437,11 +451,14 @@ class ElectromigrationTest(unittest.TestCase):
                 found = self.filled(*order)
                 rules = found.answers.electromigration.limits
                 self.assertEqual(
-                    [c.temperature.celsius for c in rules.columns], [90, 125]
+                    [value_in(c.temperature, "degC") for c in rules.columns], [90, 125]
                 )
                 self.assertEqual(
                     [
-                        [(l.layer, l.unidirectional_ma) for l in c.limits]
+                        [
+                            (l.layer, value_in(l.unidirectional, l.unidirectional.unit))
+                            for l in c.limits
+                        ]
                         for c in rules.columns
                     ],
                     [
@@ -470,7 +487,7 @@ class ElectromigrationTest(unittest.TestCase):
         limits it."""
         found = self.filled(("estimated_contact", _CONTACT))
         rules = found.answers.electromigration.limits
-        self.assertEqual([c.temperature.celsius for c in rules.columns], [90])
+        self.assertEqual([value_in(c.temperature, "degC") for c in rules.columns], [90])
         self.assertEqual([f.figure for f in found.fills], ["90 °C: contact"])
         self.assertEqual(list(rules.unlimited), ["capm"])
 
@@ -495,7 +512,7 @@ class ElectromigrationTest(unittest.TestCase):
                 "neither limits nor names unlimited",
             ),
             (
-                _columns(_limits(90, _limit("contact", 0.28, bidirectional_ma=0.42))),
+                _columns(_limits(90, _limit("contact", 0.28, bidirectional=0.42))),
                 "bidirectional figure",
             ),
             (
@@ -532,13 +549,13 @@ class ElectromigrationTest(unittest.TestCase):
         for given, words in (
             (
                 _columns(
-                    _limits(125, _limit("m1", 3.0, rms_ma=2.28), _limit("via1", 0.108))
+                    _limits(125, _limit("m1", 3.0, rms=2.28), _limit("via1", 0.108))
                 ),
-                "125 °C: m1 a unidirectional_ma of 3, looser than its 2.8 at 90 °C",
+                "125 °C: m1 a unidirectional of 3, looser than its 2.8 at 90 °C",
             ),
             (
                 _columns(_limits(125, _limit("m1", 1.05), _limit("via1", 0.108))),
-                "125 °C: m1 a rms_ma of 0, looser than its 6.1 at 90 °C",
+                "125 °C: m1 a rms of 0, looser than its 6.1 at 90 °C",
             ),
         ):
             with self.subTest(words=words):
@@ -547,7 +564,7 @@ class ElectromigrationTest(unittest.TestCase):
         with self.assertRaisesRegex(
             check_estimates.FillError,
             "estimated_contact gives electromigration: 125 °C: contact a "
-            "unidirectional_ma of 0.5, looser than its 0.28 at 90 °C",
+            "unidirectional of 0.5, looser than its 0.28 at 90 °C",
         ):
             self.filled(
                 ("estimated_column", _COLUMN),
@@ -565,17 +582,17 @@ class ElectromigrationTest(unittest.TestCase):
         of one that it leaves unlimited, where it gives any layer one."""
         answers = _electromigration()
         hottest = answers.electromigration.limits.columns[0]
-        hottest.limits[0].bidirectional_ma = 4.0
+        hottest.limits[0].bidirectional.CopyFrom(Quantity(value=4.0, unit="mA/um"))
         column = _columns(
             _limits(
                 125,
-                _limit("m1", 1.05, rms_ma=2.28, bidirectional_ma=1.5),
+                _limit("m1", 1.05, rms=2.28, bidirectional=1.5),
                 _limit("via1", 0.108),
             )
         )
         contact = _columns(
-            _limits(90, _limit("contact", 0.28, bidirectional_ma=0.4)),
-            _limits(125, _limit("contact", 0.18, bidirectional_ma=0.25)),
+            _limits(90, _limit("contact", 0.28, bidirectional=0.4)),
+            _limits(125, _limit("contact", 0.18, bidirectional=0.25)),
         )
         found = check_estimates.filled(
             answers,
@@ -586,7 +603,7 @@ class ElectromigrationTest(unittest.TestCase):
         )
         self.assertEqual(
             [
-                c.temperature.celsius
+                value_in(c.temperature, "degC")
                 for c in found.answers.electromigration.limits.columns
             ],
             [90, 125],
@@ -594,8 +611,8 @@ class ElectromigrationTest(unittest.TestCase):
         cut = _columns(
             _limits(
                 125,
-                _limit("m1", 1.05, rms_ma=2.28, bidirectional_ma=1.5),
-                _limit("via1", 0.108, bidirectional_ma=0.1),
+                _limit("m1", 1.05, rms=2.28, bidirectional=1.5),
+                _limit("via1", 0.108, bidirectional=0.1),
             )
         )
         with self.assertRaisesRegex(

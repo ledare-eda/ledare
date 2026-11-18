@@ -49,6 +49,7 @@ from ledare.layout.tech import Tech
 from ledare.pdk import check_estimates, pdk_pb2, signoff_pb2
 from ledare.pdk.figures import required
 from ledare.pdk.pdk import Pdk
+from ledare.quantity import quantity
 from ledare.signoff import holding, items, pool_measuring
 from ledare.signoff.diode_bias import diode_bias_report_pb2
 from ledare.signoff.electromigration.at import At
@@ -194,7 +195,9 @@ def findings(
                 f"{voltages.junction_key(junction)}, nor why"
             )
         else:
-            holds = holding.held(max(0.0, volts), held.at_most.volts, beyond)
+            holds = holding.held(
+                max(0.0, volts), quantity.value_in(held.at_most, "V"), beyond
+            )
             finding.limit_v, finding.ratio, finding.over = (
                 holds.limit,
                 holds.ratio,

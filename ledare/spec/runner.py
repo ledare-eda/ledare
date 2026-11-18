@@ -118,6 +118,7 @@ from ledare.parallel import map_conditions
 from ledare.pdk import estimate_part_pb2, mismatch_estimates, stress_estimates
 from ledare.pdk import estimates as estimates_lib
 from ledare.pdk import pdk as pdk_lib
+from ledare.quantity import quantity
 from ledare.schematic.schematic import Block, Generator
 from ledare.signoff.lvs import lvs_report_pb2
 from ledare.sim import readback, stress
@@ -779,7 +780,9 @@ def record_chosen(
             missing=estimate.missing,
             device_class=_device_class(spec.pdk, estimate.mismatch.cell),
             cell=estimate.mismatch.cell,
-            coefficient_percent_um=estimate.mismatch.coefficient_percent_um,
+            coefficient_percent_um=quantity.value_in(
+                estimate.mismatch.coefficient, "%*um"
+            ),
             tests=sorted(tests),
             declined=name in declined,
             own_percent_um=overrides.get(name, 0.0),
@@ -793,7 +796,7 @@ def record_chosen(
         report.chosen.add(
             device_class=_device_class(spec.pdk, cell),
             cell=cell,
-            coefficient_percent_um=added[cell].coefficient_percent_um,
+            coefficient_percent_um=quantity.value_in(added[cell].coefficient, "%*um"),
             tests=sorted(tests),
         )
 

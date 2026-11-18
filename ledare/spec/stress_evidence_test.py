@@ -409,7 +409,7 @@ class StressEvidenceTest(unittest.TestCase):
             twice = estimate_part_pb2.EstimatePart()
             twice.CopyFrom(part)
             for entry in twice.stress.classes:
-                entry.kvth0_v_m *= 2
+                entry.kvth0.value *= 2
             doubled.append(twice)
         report = _run(_Simulated, stressed=doubled)
         (error,) = report.errors

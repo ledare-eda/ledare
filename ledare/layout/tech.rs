@@ -13,6 +13,14 @@
 //! (ledare/signoff/electromigration), which no layout generator does. A
 //! rule the descriptor doesn't have is an error naming it, not a zero.
 //!
+//! The electromigration figures are quantities, which it reads through the
+//! crate `quantity` in the units that its callers take: a column's
+//! temperature in °C, a wire's limits in mA per um of its width and a
+//! cut's in mA, by the layer's kind, and resistances in ohms. `Tech::new`
+//! reads every one, so that a descriptor whose figure lacks its value or
+//! its unit, or a limit of the other kind's dimension, is refused where its
+//! rules are made, before any check reads it.
+//!
 //! Its lengths are the descriptor's whole nm, and its arithmetic Python's:
 //! a division rounds down (`//`), as Python's of integers does, and a
 //! length is compared with a float exactly, as Python compares an int with
@@ -29,6 +37,13 @@ use pdk_rust_proto::ledare::{
     CurrentLimit, Cut, ElectromigrationRules, Layer, LayerResistance, LayoutRules, Pdk, Rule,
     electromigration, matched_cuts, tap_distance,
 };
+use quantity_rust_proto::ledare::Quantity;
+
+/// The unit in which a wire's current limits are read, per um of its drawn
+/// width, and a cut's, per cut (`CurrentLimit`, whose fields' dimension is
+/// "any", as it is its layer's kind's).
+pub const PER_WIDTH: &str = "mA/um";
+pub const PER_CUT: &str = "mA";
 
 /// The conductors that the electromigration check's network makes nodes
 /// of, not wires: a contact on one is a node of its own, where its share of
@@ -141,10 +156,10 @@ impl Reversing {
         }
     }
 
-    fn of(self, limit: &CurrentLimit) -> f64 {
+    fn of(self, limit: &CurrentLimit) -> Option<&Quantity> {
         match self {
-            Reversing::Bidirectional => limit.bidirectional_ma,
-            Reversing::Rms => limit.rms_ma,
+            Reversing::Bidirectional => limit.bidirectional.as_option(),
+            Reversing::Rms => limit.rms.as_option(),
         }
     }
 }
@@ -160,13 +175,87 @@ pub enum Resistances {
 }
 
 impl Resistances {
-    fn of(self, entry: &LayerResistance) -> f64 {
+    const ALL: [Resistances; 3] = [Resistances::Typical, Resistances::High, Resistances::Low];
+
+    fn name(self) -> &'static str {
         match self {
-            Resistances::Typical => entry.typical_ohms,
-            Resistances::High => entry.high_ohms,
-            Resistances::Low => entry.low_ohms,
+            Resistances::Typical => "typical",
+            Resistances::High => "high",
+            Resistances::Low => "low",
         }
     }
+
+    /// The entry's resistance at this corner, its default, which no
+    /// quantity's value reads, where unset.
+    fn of(self, entry: &LayerResistance) -> &Quantity {
+        match self {
+            Resistances::Typical => &entry.typical,
+            Resistances::High => &entry.high,
+            Resistances::Low => &entry.low,
+        }
+    }
+}
+
+/// `quantity`'s value in `unit`, or an error of `pdk`'s descriptor that
+/// names `what`: a quantity without its value or its unit, or of another
+/// dimension.
+fn read(pdk: &str, quantity: &Quantity, unit: &str, what: impl FnOnce() -> String) -> Result<f64> {
+    quantity::value_in(quantity, unit)
+        .map_err(|error| Error::Rules(format!("{pdk}'s descriptor's {}: {error}", what())))
+}
+
+/// The temperature of each column of `limits`, in °C, having read each of
+/// their figures, so that a figure that the accessors would refuse is
+/// refused where the rules are made: a limit in the unit of its layer's
+/// kind, a cut's of `cuts` per cut, and every resistance given in ohms. A
+/// resistance that an entry doesn't give is an error where it is asked
+/// for (`Tech::resistance`).
+fn temperatures(
+    pdk: &str,
+    limits: &ElectromigrationRules,
+    cuts: &HashMap<String, usize>,
+) -> Result<Vec<f64>> {
+    let mut found = Vec::new();
+    for column in &limits.columns {
+        let celsius = read(pdk, &column.temperature, "degC", || {
+            "temperature of a column of electromigration limits, in °C".to_string()
+        })?;
+        for limit in &column.limits {
+            let unit = if cuts.contains_key(&limit.layer) {
+                PER_CUT
+            } else {
+                PER_WIDTH
+            };
+            let figures = [
+                ("unidirectional", Some(&*limit.unidirectional)),
+                ("bidirectional", limit.bidirectional.as_option()),
+                ("rms", limit.rms.as_option()),
+            ];
+            for (name, figure) in figures {
+                if let Some(figure) = figure {
+                    read(pdk, figure, unit, || {
+                        format!(
+                            "{}'s {name} limit at {} °C, in {unit}",
+                            limit.layer,
+                            format_g(celsius)
+                        )
+                    })?;
+                }
+            }
+        }
+        found.push(celsius);
+    }
+    for entry in &limits.resistances {
+        for corner in Resistances::ALL {
+            if corner.of(entry).value.is_none() && corner.of(entry).unit.is_none() {
+                continue;
+            }
+            read(pdk, corner.of(entry), "ohm", || {
+                format!("{}'s {} resistance, in ohms", entry.layer, corner.name())
+            })?;
+        }
+    }
+    Ok(found)
 }
 
 /// The layout rules of a PDK.
@@ -179,6 +268,8 @@ pub struct Tech {
     rules: HashMap<String, HashMap<String, usize>>,
     conducting: HashSet<String>,
     electromigration: ElectromigrationRules,
+    /// The temperature of each column of `electromigration`, in °C.
+    celsius: Vec<f64>,
 }
 
 impl Tech {
@@ -218,6 +309,7 @@ impl Tech {
             Some(electromigration::Answer::Limits(limits)) => (**limits).clone(),
             _ => ElectromigrationRules::default(),
         };
+        let celsius = temperatures(&pdk.name, &electromigration, &cuts)?;
         Ok(Tech {
             pdk,
             layers,
@@ -225,6 +317,7 @@ impl Tech {
             rules,
             conducting,
             electromigration,
+            celsius,
         })
     }
 
@@ -835,10 +928,9 @@ impl Tech {
     /// no limits, or none at so hot a junction: a limit is never
     /// extrapolated.
     pub fn limit_column(&self, temperature_c: f64) -> Result<usize> {
-        let columns = &self.electromigration.columns;
-        let celsius = |i: usize| columns[i].temperature.celsius.unwrap_or(0.0);
+        let celsius = |i: usize| self.celsius[i];
         // Coolest first, in a stable order, as Python's sorted.
-        let mut order: Vec<usize> = (0..columns.len()).collect();
+        let mut order: Vec<usize> = (0..self.celsius.len()).collect();
         order.sort_by(|&a, &b| {
             celsius(a)
                 .partial_cmp(&celsius(b))
@@ -870,7 +962,30 @@ impl Tech {
     /// unidirectional figure, of a steady current or one always pulsed in
     /// the same direction, which every source gives.
     pub fn current_limit(&self, layer: &str, temperature_c: f64, below: &str) -> Result<f64> {
-        Ok(self.limit(layer, temperature_c, below)?.unidirectional_ma)
+        let limit = self.limit(layer, temperature_c, below)?;
+        self.current(limit.unidirectional.as_option(), layer, "unidirectional")
+    }
+
+    /// The unit in which `layer`'s current limits are read: per cut of a
+    /// cut layer, else per um of a wire's width.
+    fn current_unit(&self, layer: &str) -> &'static str {
+        if self.cuts.contains_key(layer) {
+            PER_CUT
+        } else {
+            PER_WIDTH
+        }
+    }
+
+    /// A figure of `layer`'s limits, `name`, in mA per um or per cut, by the
+    /// layer's kind (`current_unit`); 0 where the descriptor gives none.
+    fn current(&self, figure: Option<&Quantity>, layer: &str, name: &str) -> Result<f64> {
+        let Some(figure) = figure else {
+            return Ok(0.0);
+        };
+        let unit = self.current_unit(layer);
+        read(self.name(), figure, unit, || {
+            format!("{layer}'s {name} limit, in {unit}")
+        })
     }
 
     /// Whether the descriptor gives `layer`, on `below`, a `figure` of a
@@ -884,7 +999,8 @@ impl Tech {
         figure: Reversing,
         below: &str,
     ) -> Result<bool> {
-        Ok(figure.of(self.limit(layer, temperature_c, below)?) > 0.0)
+        let limit = self.limit(layer, temperature_c, below)?;
+        Ok(self.current(figure.of(limit), layer, figure.name())? > 0.0)
     }
 
     /// The `figure` of a current that reverses on `layer`, on `below`, at
@@ -898,10 +1014,11 @@ impl Tech {
         figure: Reversing,
         below: &str,
     ) -> Result<f64> {
-        let value = figure.of(self.limit(layer, temperature_c, below)?);
+        let limit = self.limit(layer, temperature_c, below)?;
+        let value = self.current(figure.of(limit), layer, figure.name())?;
         // Not more than 0, nor a number: no figure.
         if value.partial_cmp(&0.0) != Some(std::cmp::Ordering::Greater) {
-            let column = &self.electromigration.columns[self.limit_column(temperature_c)?];
+            let index = self.limit_column(temperature_c)?;
             let on = if below.is_empty() {
                 String::new()
             } else {
@@ -910,7 +1027,7 @@ impl Tech {
             return Err(Error::Rules(format!(
                 "{}'s electromigration limits at {} °C give no {} figure of {layer}{on}",
                 self.name(),
-                format_g(column.temperature.celsius.unwrap_or(0.0)),
+                format_g(self.celsius[index]),
                 figure.name()
             )));
         }
@@ -920,7 +1037,8 @@ impl Tech {
     /// The descriptor's entry of `layer`'s limits, on `below`, at
     /// `temperature_c`.
     fn limit(&self, layer: &str, temperature_c: f64, below: &str) -> Result<&CurrentLimit> {
-        let column = &self.electromigration.columns[self.limit_column(temperature_c)?];
+        let index = self.limit_column(temperature_c)?;
+        let column = &self.electromigration.columns[index];
         if self.unlimited().iter().any(|l| l == layer) {
             return Err(Error::Rules(format!(
                 "{} limits no current of {layer}: it is unlimited",
@@ -937,7 +1055,7 @@ impl Tech {
             Error::Rules(format!(
                 "{}'s electromigration limits at {} °C give no one limit of {layer}{on}",
                 self.name(),
-                format_g(column.temperature.celsius.unwrap_or(0.0))
+                format_g(self.celsius[index])
             ))
         })
     }
@@ -972,7 +1090,9 @@ impl Tech {
                 self.name()
             )));
         };
-        Ok(corner.of(found))
+        read(self.name(), corner.of(found), "ohm", || {
+            format!("{layer}'s {} resistance, in ohms", corner.name())
+        })
     }
 
     fn rule(&self, layer: &str, other: &str) -> Option<&Rule> {

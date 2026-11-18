@@ -13,7 +13,7 @@ grid_nm: 5
 device_classes {
   name: "core"
   description: "1.8 V core devices"
-  nominal_supply { volts: 1.8 }
+  nominal_supply { value: 1.8 unit: "V" }
   nmos {
     cell: "sky130_fd_pr__nfet_01v8"
     min_length_nm: 150
@@ -28,7 +28,7 @@ device_classes {
 device_classes {
   name: "thick_oxide"
   description: "5 V devices (g5v0d10v5)"
-  nominal_supply { volts: 5.0 }
+  nominal_supply { value: 5.0 unit: "V" }
   nmos {
     cell: "sky130_fd_pr__nfet_g5v0d10v5"
     min_length_nm: 500
@@ -46,8 +46,8 @@ resistor_classes {
   description: "High-resistance p+ poly resistor, 0.35 um wide"
   cell: "sky130_fd_pr__res_high_po_0p35"
   # Measured in the models: 6.14 kOhm at 5 um long, 22.7 kOhm at 20 um.
-  sheet_resistance { ohms: 387 }
-  end_resistance { ohms: 610 }
+  sheet_resistance { value: 387 unit: "ohm" }
+  end_resistance { value: 610 unit: "ohm" }
   # rend, both heads with their contacts (rcon, 590 ohms).
   heads_in_model: true
   min_width_nm: 350
@@ -65,7 +65,7 @@ capacitor_classes {
   description: "MIM capacitor between metal 3 and the cap metal"
   cell: "sky130_fd_pr__cap_mim_m3_1"
   # Measured in the models: 813 fF at 20 x 20 um.
-  density_ff_per_um2: 2.0
+  density { value: 2.0 unit: "fF/um^2" }
   # The PDK's generator's minimum; Magic's DRC allows 1 um (capm.1).
   min_width_nm: 2000
   min_length_nm: 2000
@@ -137,7 +137,7 @@ simulation {
   diffusion_stress: true
   # Each MOSFET card's rsh, 1.0, which no corner scales but the SRAM pass
   # transistor's (rshn_mult).
-  diffusion_ohms_per_square: 1
+  diffusion_sheet_resistance { value: 1 unit: "ohm" }
   # SKY130's library pairs each MOSFET corner with each corner of its
   # resistors and capacitors in a section of its own, which includes the
   # MOSFET corner's files in corners/ and the passive corner's in r+c/,
@@ -340,7 +340,7 @@ simulation {
   ]
   # As the PDK's xschem examples recommend.
   spiceinit: "set ngbehavior=hsa"
-  nominal_temperature { celsius: 27 }
+  nominal_temperature { value: 27 unit: "degC" }
   # With nf > 1, ngspice selects a model bin by total width but evaluates it
   # per finger: currents can be off by an order of magnitude, or the model
   # check fails ("Dsub is negative").
@@ -1072,22 +1072,22 @@ signoff {
         # nfet_01v8: V_DS 0 to 1.95 V, V_GS 0 to 1.95 V, V_BS +0.3 to
         # -1.95 V.
         nmos {
-          gate_source { at_most { volts: 1.95 } }
-          gate_drain { at_most { volts: 1.95 } }
+          gate_source { at_most { value: 1.95 unit: "V" } }
+          gate_drain { at_most { value: 1.95 unit: "V" } }
           gate_body { unchecked { reason: "SkyWater's ranges give none" } }
-          drain_source { at_most { volts: 1.95 } }
-          forward_bias { at_most { volts: 0.3 } }
-          reverse_bias { at_most { volts: 1.95 } }
+          drain_source { at_most { value: 1.95 unit: "V" } }
+          forward_bias { at_most { value: 0.3 unit: "V" } }
+          reverse_bias { at_most { value: 1.95 unit: "V" } }
         }
         # pfet_01v8: V_DS 0 to -1.95 V, V_GS 0 to -1.95 V, V_BS -0.1 to
         # +1.95 V.
         pmos {
-          gate_source { at_most { volts: 1.95 } }
-          gate_drain { at_most { volts: 1.95 } }
+          gate_source { at_most { value: 1.95 unit: "V" } }
+          gate_drain { at_most { value: 1.95 unit: "V" } }
           gate_body { unchecked { reason: "SkyWater's ranges give none" } }
-          drain_source { at_most { volts: 1.95 } }
-          forward_bias { at_most { volts: 0.1 } }
-          reverse_bias { at_most { volts: 1.95 } }
+          drain_source { at_most { value: 1.95 unit: "V" } }
+          forward_bias { at_most { value: 0.1 unit: "V" } }
+          reverse_bias { at_most { value: 1.95 unit: "V" } }
         }
       }
       mosfets {
@@ -1100,43 +1100,43 @@ signoff {
         # |V_GD| holds V_GS's figure, which a block whose drain swings past
         # 5.5 V with its gate low lists.
         nmos {
-          gate_source { at_most { volts: 5.5 } }
-          gate_drain { at_most { volts: 5.5 } }
+          gate_source { at_most { value: 5.5 unit: "V" } }
+          gate_drain { at_most { value: 5.5 unit: "V" } }
           gate_body { unchecked { reason: "SkyWater's ranges give none" } }
-          drain_source { at_most { volts: 11.0 } }
-          forward_bias { at_most { volts: 0 } }
-          reverse_bias { at_most { volts: 5.5 } }
+          drain_source { at_most { value: 11.0 unit: "V" } }
+          forward_bias { at_most { value: 0 unit: "V" } }
+          reverse_bias { at_most { value: 5.5 unit: "V" } }
         }
         # pfet_g5v0d10v5: V_DS 0 to -11.0 V, V_GS 0 to -5.5 V, V_BS 0 to
         # +5.5 V, held as the NMOS's.
         pmos {
-          gate_source { at_most { volts: 5.5 } }
-          gate_drain { at_most { volts: 5.5 } }
+          gate_source { at_most { value: 5.5 unit: "V" } }
+          gate_drain { at_most { value: 5.5 unit: "V" } }
           gate_body { unchecked { reason: "SkyWater's ranges give none" } }
-          drain_source { at_most { volts: 11.0 } }
-          forward_bias { at_most { volts: 0 } }
-          reverse_bias { at_most { volts: 5.5 } }
+          drain_source { at_most { value: 11.0 unit: "V" } }
+          forward_bias { at_most { value: 0 unit: "V" } }
+          reverse_bias { at_most { value: 5.5 unit: "V" } }
         }
       }
       resistors {
         device_class: "poly_high"
         # res_high: |V_r0 - V_r1| 0 to 5.0 V.
-        across { at_most { volts: 5.0 } }
+        across { at_most { value: 5.0 unit: "V" } }
       }
       capacitors {
         device_class: "mim"
         # cap_mim: |V_c0 - V_c1| 0 to 5.0 V.
-        across { at_most { volts: 5.0 } }
+        across { at_most { value: 5.0 unit: "V" } }
       }
       # The diodes: |V_d0 - V_d1| 0 to 5.0 V (docs/rules/device-details/
       # diodes/index.rst, line 14).
       diodes {
         device_class: "ndiode"
-        across { at_most { volts: 5.0 } }
+        across { at_most { value: 5.0 unit: "V" } }
       }
       diodes {
         device_class: "pdiode"
-        across { at_most { volts: 5.0 } }
+        across { at_most { value: 5.0 unit: "V" } }
       }
     }
   }
@@ -1187,21 +1187,59 @@ signoff {
     source: "SKY130's standard cells' tech LEF, sky130_fd_sc_hd__nom.tlef, at 90 C"
     limits {
       columns {
-        temperature { celsius: 90 }
+        temperature { value: 90 unit: "degC" }
         # met1 to met5, per um of drawn width.
-        limits { layer: "m1" unidirectional_ma: 2.8 rms_ma: 6.1 }
-        limits { layer: "m2" unidirectional_ma: 2.8 rms_ma: 6.1 }
-        limits { layer: "m3" unidirectional_ma: 6.8 rms_ma: 14.9 }
-        limits { layer: "m4" unidirectional_ma: 6.8 rms_ma: 14.9 }
-        limits { layer: "m5" unidirectional_ma: 10.17 rms_ma: 22.34 }
+        limits {
+          layer: "m1"
+          unidirectional { value: 2.8 unit: "mA/um" }
+          rms { value: 6.1 unit: "mA/um" }
+        }
+        limits {
+          layer: "m2"
+          unidirectional { value: 2.8 unit: "mA/um" }
+          rms { value: 6.1 unit: "mA/um" }
+        }
+        limits {
+          layer: "m3"
+          unidirectional { value: 6.8 unit: "mA/um" }
+          rms { value: 14.9 unit: "mA/um" }
+        }
+        limits {
+          layer: "m4"
+          unidirectional { value: 6.8 unit: "mA/um" }
+          rms { value: 14.9 unit: "mA/um" }
+        }
+        limits {
+          layer: "m5"
+          unidirectional { value: 10.17 unit: "mA/um" }
+          rms { value: 22.34 unit: "mA/um" }
+        }
         # mcon, via (via1), via2, via3 and via4, per cut; the top plate's vias
         # of MIM capacitors are drawn on via3's layer (70/44), with its figure.
-        limits { layer: "mcon" unidirectional_ma: 0.36 }
-        limits { layer: "via1" unidirectional_ma: 0.29 }
-        limits { layer: "via2" unidirectional_ma: 0.48 }
-        limits { layer: "via3" unidirectional_ma: 0.48 }
-        limits { layer: "via4" unidirectional_ma: 2.49 }
-        limits { layer: "capm_via" unidirectional_ma: 0.48 }
+        limits {
+          layer: "mcon"
+          unidirectional { value: 0.36 unit: "mA" }
+        }
+        limits {
+          layer: "via1"
+          unidirectional { value: 0.29 unit: "mA" }
+        }
+        limits {
+          layer: "via2"
+          unidirectional { value: 0.48 unit: "mA" }
+        }
+        limits {
+          layer: "via3"
+          unidirectional { value: 0.48 unit: "mA" }
+        }
+        limits {
+          layer: "via4"
+          unidirectional { value: 2.49 unit: "mA" }
+        }
+        limits {
+          layer: "capm_via"
+          unidirectional { value: 0.48 unit: "mA" }
+        }
       }
       # Which the LEF doesn't limit: li1 and licon have no current density
       # there, and the MIM capacitor's top plate isn't one of its layers.
@@ -1209,39 +1247,39 @@ signoff {
 
       resistances {
         layer: "li"
-        typical_ohms: 12.8
-        high_ohms: 17.0
-        low_ohms: 10.5
+        typical { value: 12.8 unit: "ohm" }
+        high { value: 17.0 unit: "ohm" }
+        low { value: 10.5 unit: "ohm" }
       }
       resistances {
         layer: "m1"
-        typical_ohms: 0.125
-        high_ohms: 0.145
-        low_ohms: 0.105
+        typical { value: 0.125 unit: "ohm" }
+        high { value: 0.145 unit: "ohm" }
+        low { value: 0.105 unit: "ohm" }
       }
       resistances {
         layer: "m2"
-        typical_ohms: 0.125
-        high_ohms: 0.145
-        low_ohms: 0.105
+        typical { value: 0.125 unit: "ohm" }
+        high { value: 0.145 unit: "ohm" }
+        low { value: 0.105 unit: "ohm" }
       }
       resistances {
         layer: "m3"
-        typical_ohms: 0.047
-        high_ohms: 0.056
-        low_ohms: 0.038
+        typical { value: 0.047 unit: "ohm" }
+        high { value: 0.056 unit: "ohm" }
+        low { value: 0.038 unit: "ohm" }
       }
       resistances {
         layer: "m4"
-        typical_ohms: 0.047
-        high_ohms: 0.056
-        low_ohms: 0.038
+        typical { value: 0.047 unit: "ohm" }
+        high { value: 0.056 unit: "ohm" }
+        low { value: 0.038 unit: "ohm" }
       }
       resistances {
         layer: "m5"
-        typical_ohms: 0.029
-        high_ohms: 0.036
-        low_ohms: 0.021
+        typical { value: 0.029 unit: "ohm" }
+        high { value: 0.036 unit: "ohm" }
+        low { value: 0.021 unit: "ohm" }
       }
       # The tech file has no resistance of the MIM top plate (mimcap is in none
       # of its `resist` lines). SkyWater's device details give RSCAPM, "MiM top
@@ -1251,9 +1289,9 @@ signoff {
       # cap_mim-table0.rst), the typical, low and high here.
       resistances {
         layer: "capm"
-        typical_ohms: 5.8
-        high_ohms: 6.8
-        low_ohms: 4.8
+        typical { value: 5.8 unit: "ohm" }
+        high { value: 6.8 unit: "ohm" }
+        low { value: 4.8 unit: "ohm" }
       }
       # The contacts on n-diffusion and n-taps (ndc, nsc), on p-diffusion and
       # p-taps (pdc, psc), and on poly (pc), to li: the models' (rcn, rcp and
@@ -1264,62 +1302,62 @@ signoff {
       resistances {
         layer: "contact"
         implant: "nplus"
-        typical_ohms: 182
-        high_ohms: 296.1
-        low_ohms: 103.6
+        typical { value: 182 unit: "ohm" }
+        high { value: 296.1 unit: "ohm" }
+        low { value: 103.6 unit: "ohm" }
       }
       resistances {
         layer: "contact"
         implant: "pplus"
-        typical_ohms: 600
-        high_ohms: 789
-        low_ohms: 411
+        typical { value: 600 unit: "ohm" }
+        high { value: 789 unit: "ohm" }
+        low { value: 411 unit: "ohm" }
       }
       resistances {
         layer: "contact"
         below: "poly"
-        typical_ohms: 145.28
-        high_ohms: 213.88
-        low_ohms: 61.28
+        typical { value: 145.28 unit: "ohm" }
+        high { value: 213.88 unit: "ohm" }
+        low { value: 61.28 unit: "ohm" }
       }
       resistances {
         layer: "mcon"
-        typical_ohms: 9.3
-        high_ohms: 23
-        low_ohms: 1.6
+        typical { value: 9.3 unit: "ohm" }
+        high { value: 23 unit: "ohm" }
+        low { value: 1.6 unit: "ohm" }
       }
       # m2c.
       resistances {
         layer: "via1"
-        typical_ohms: 4.5
-        high_ohms: 15
-        low_ohms: 2.0
+        typical { value: 4.5 unit: "ohm" }
+        high { value: 15 unit: "ohm" }
+        low { value: 2.0 unit: "ohm" }
       }
       # m3c.
       resistances {
         layer: "via2"
-        typical_ohms: 3.41
-        high_ohms: 8.0
-        low_ohms: 0.5
+        typical { value: 3.41 unit: "ohm" }
+        high { value: 8.0 unit: "ohm" }
+        low { value: 0.5 unit: "ohm" }
       }
       resistances {
         layer: "via3"
-        typical_ohms: 3.41
-        high_ohms: 8.0
-        low_ohms: 0.5
+        typical { value: 3.41 unit: "ohm" }
+        high { value: 8.0 unit: "ohm" }
+        low { value: 0.5 unit: "ohm" }
       }
       resistances {
         layer: "via4"
-        typical_ohms: 0.38
-        high_ohms: 0.891
-        low_ohms: 0.012
+        typical { value: 0.38 unit: "ohm" }
+        high { value: 0.891 unit: "ohm" }
+        low { value: 0.012 unit: "ohm" }
       }
       # mimcc, the top plate's via3.
       resistances {
         layer: "capm_via"
-        typical_ohms: 4.5
-        high_ohms: 15
-        low_ohms: 2.0
+        typical { value: 4.5 unit: "ohm" }
+        high { value: 15 unit: "ohm" }
+        low { value: 2.0 unit: "ohm" }
       }
     }
   }

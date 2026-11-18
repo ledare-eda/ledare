@@ -35,6 +35,7 @@ py_test(
         ":pdk_py_pb2",
         ":signoff_py_pb2",
         "//drc:rules_py_pb2",
+        "//ledare/quantity",
         "//tools/python:protobuf",
         "@rules_python//python/runfiles",
     ],
@@ -141,6 +142,7 @@ py_library(
         "//ledare:units_py_pb2",
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/pdk:pdk_py_pb2",
+        "//ledare/quantity",
         "//ledare/schematic:parts",
         "//tools/python:protobuf",
         "@rules_python//python/runfiles",
@@ -340,6 +342,7 @@ py_test(
         ":sky130A_model_sources",
         ":sky130A_signoff",
         "//ledare:units",
+        "//ledare/quantity",
         "//ledare/spec",
         "//tools/python:protobuf",
     ],
@@ -348,7 +351,7 @@ py_test(
 proto_library(
     name = "pdk_proto",
     srcs = ["pdk.proto"],
-    deps = ["//ledare:units_proto"],
+    deps = ["//ledare/quantity:quantity_proto"],
 )
 
 py_proto_library(
@@ -361,7 +364,7 @@ py_proto_library(
 buffa_rust_library(
     name = "pdk_rust_proto",
     proto = ":pdk_proto",
-    deps = ["//ledare:units_rust_proto"],
+    deps = ["//ledare/quantity:quantity_rust_proto"],
 )
 
 # That pdk_rust_proto decodes each PDK's descriptor, which Python encoded in
@@ -380,7 +383,8 @@ rust_test(
     },
     deps = [
         ":pdk_rust_proto",
-        "//ledare:units_rust_proto",
+        "//ledare/quantity:quantity_rust",
+        "//ledare/quantity:quantity_rust_proto",
         "@crates//:buffa",
     ],
 )
@@ -401,7 +405,7 @@ proto_library(
         ":high_voltage_well_rule_proto",
         ":pdk_proto",
         "//drc:rules_proto",
-        "//ledare:units_proto",
+        "//ledare/quantity:quantity_proto",
         "//ledare/spec:holds_proto",
     ],
 )
@@ -417,7 +421,7 @@ py_proto_library(
 proto_library(
     name = "high_voltage_well_rule_proto",
     srcs = ["high_voltage_well_rule.proto"],
-    deps = ["//ledare:units_proto"],
+    deps = ["//ledare/quantity:quantity_proto"],
 )
 
 py_proto_library(
@@ -506,6 +510,7 @@ py_binary(
     main = "binary_proto.py",
     deps = [
         ":pdk_py_pb2",
+        "//ledare/quantity",
         "//tools/python:protobuf",
     ],
 )
@@ -517,6 +522,7 @@ py_binary(
     deps = [
         ":pdk_py_pb2",
         ":signoff_py_pb2",
+        "//ledare/quantity",
         "//tools/python:protobuf",
     ],
 )
@@ -562,7 +568,10 @@ py_proto_library(
 proto_library(
     name = "estimate_part_proto",
     srcs = ["estimate_part.proto"],
-    deps = [":pdk_proto"],
+    deps = [
+        ":pdk_proto",
+        "//ledare/quantity:quantity_proto",
+    ],
 )
 
 py_proto_library(
@@ -615,6 +624,7 @@ py_binary(
     deps = [
         ":estimates_py_pb2",
         ":pdk_py_pb2",
+        "//ledare/quantity",
         "//tools/python:protobuf",
     ],
 )
@@ -674,7 +684,7 @@ py_binary(
         name = pdk + "_" + name + "_form_binpb",
         src = ":" + pdk + "_" + name + ".binpb",
         out = pdk + "_" + name + "_form.binpb",
-        clear = ["mismatch.coefficient_percent_um"],
+        clear = ["mismatch.coefficient"],
         keep = [
             "name",
             "mismatch",
@@ -735,6 +745,7 @@ py_test(
     deps = [
         ":estimate_part_tool",
         ":estimates_py_pb2",
+        "//ledare/quantity",
         "//tools/python:protobuf",
     ],
 )
@@ -748,6 +759,7 @@ py_library(
     deps = [
         ":estimate_part_py_pb2",
         ":pdk",
+        "//ledare/quantity",
         "//ledare/sim:mismatch",
         "@rules_python//python/runfiles",
     ],
@@ -812,6 +824,7 @@ py_library(
         ":estimated_figure_py_pb2",
         ":estimates",
         ":pdk",
+        "//ledare/quantity",
         "//tools/python:protobuf",
     ],
 )
@@ -827,7 +840,7 @@ py_test(
         ":estimates_py_pb2",
         ":pdk_py_pb2",
         ":signoff_py_pb2",
-        "//ledare:units_py_pb2",
+        "//ledare/quantity",
     ],
 )
 
@@ -870,6 +883,7 @@ py_library(
         ":estimate_part_py_pb2",
         ":estimates",
         ":pdk",
+        "//ledare/quantity",
         "//ledare/sim:gradient",
         "//ledare/sim:stress",
         "@rules_python//python/runfiles",
@@ -902,6 +916,7 @@ py_test(
         ":signoff",
         ":signoff_py_pb2",
         ":stress_estimates",
+        "//ledare/quantity",
         "//tools/python:protobuf",
     ] + [":" + reader + "_estimates_listed" for reader in ESTIMATE_READERS] + [
         ":" + pdk + "_signoff"
@@ -998,6 +1013,7 @@ py_test(
         ":stress_estimates",
         ":stress_models",
         "//ledare/circuit:circuit_py_pb2",
+        "//ledare/quantity",
         "//ledare/schematic",
         "//ledare/schematic:parts",
         "//ledare/sim:gradient",
@@ -1066,6 +1082,7 @@ py_test(
         ":model_cards",
         ":pdk_py_pb2",
         ":stress_models",
+        "//ledare/quantity",
         "//ledare/sim:stress",
         "@rules_python//python/runfiles",
     ],
@@ -1102,6 +1119,7 @@ py_test(
             "//ledare:parallel",
             "//ledare:units",
             "//ledare/circuit:circuit_py_pb2",
+            "//ledare/quantity",
             "//ledare/schematic",
             "//ledare/schematic:parts",
             "//ledare/sim:gradient",
@@ -1187,6 +1205,7 @@ py_library(
         ":model_cards",
         ":pdk_py_pb2",
         "//ledare/circuit",
+        "//ledare/quantity",
     ],
 )
 
@@ -1197,6 +1216,7 @@ py_library(
         ":estimate_part_py_pb2",
         ":model_cards",
         ":pdk_py_pb2",
+        "//ledare/quantity",
         "//ledare/sim:stress",
     ],
 )
@@ -1209,6 +1229,7 @@ py_test(
         ":estimate_part_py_pb2",
         ":pdk_py_pb2",
         ":stress_models",
+        "//ledare/quantity",
         "//ledare/sim:stress",
     ],
 )
@@ -1238,6 +1259,7 @@ py_test(
         ":mismatch_models",
         ":models_tool",
         ":pdk_py_pb2",
+        "//ledare/quantity",
         "//tools/python:protobuf",
     ],
 )

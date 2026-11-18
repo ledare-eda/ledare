@@ -318,6 +318,72 @@ every comment, without a word); a block's built parameters compiled too (every
 reader of a block's parameters, the merge, the sweeps and the tools that print
 them, reads them as text, and writing a block's file again spares as much).
 
+**A PDK's figures are quantities, each in the unit that its file states and of
+the dimension that its field states, which the compile of its descriptor, its
+sign-off file and its estimates checks; its layout rules stay whole nanometers,
+and a number of no unit, or a setting of the netlists, stays a double** (units
+step 3, proposals/units.md). A figure is a `ledare.Quantity`,
+`nominal_supply { value: 1.8 unit: "V" }`, wherever pdk.proto, signoff.proto,
+high_voltage_well_rule.proto and estimate_part.proto held a unit message or a
+double whose name gave its unit, and the name lost the unit, which the quantity
+states: a class's supply, a resistor class's sheet and end resistances, a MIM's
+`density` (`F/m^2`, stated in `fF/um^2`), the models' temperature and their
+diffusion's `diffusion_sheet_resistance`, a mismatch's `coefficient` and
+`pair_coefficient` (`%*um`; GF's `par_r`, `0.021 um`, as GF writes it, is 2.1 %
+µm), each voltage figure's `at_most`, each electromigration column's
+temperature, its limits (the next entry) and its resistances `typical`, `high`
+and `low` (Ω, of a square or of a cut alike, as a square is a number), a
+resistor's and poly's current `at_most` (`A/m`, stated in `mA/um`), the narrow
+poly's `drop` (mV), the hot carriers' `per_square` (nA), the MOS capacitors'
+`at_most` (`um^2`), the high-voltage wells' `above`, and a stress estimate's
+`kvth0` (`V*m`), `ku0`, `wkvth0`, `wku0` and `reference` (m). Each file states
+each figure in the unit that it stated it in, and each reader reads it through
+`value_in` in the unit that it read before, which is then exactly the stated
+double, so no figure, layout or report moved but where a report holds the PDK's
+message itself (the high-voltage wells' report holds the rule). A figure that a
+source doesn't give, as SKY130's bidirectional limits, is unset, where it was 0.
+binary_proto.py calls quantity.py's `check` on every file that it compiles,
+before it writes a byte, the earliest point that every PDK file passes through,
+so that a figure without its value or its unit, or in a unit of another
+dimension, fails the build, naming the textproto and the field's path, before
+any program reads it; the PDK's files are no block's parameters, which
+parameters.py checks where they are read (specs.md, "parameters.py calls the
+loader's checks ..."). What stays a number: the layout rules in whole nanometers
+(`*_nm`), which layout code reads exactly, as the proposal's "What stays out"
+keeps lengths; the numbers of no unit, ratios, fractions, multiples and counts
+(`supply_scale`, `at_most_squares`, `least_multiple`, `least_width_multiple`,
+`contact_ratio`, `max_aspect_ratio`); and `Simulation.length_unit_m`, the
+netlists' unit of length, 1 or 1e-6, a setting of their format that every
+netlister and copy of the models scales a length by, not a figure that a source
+states or a check holds. *Rejected:* the check in `pdk.load`, `signoff.load` and
+the estimates' loader (each program would check each file at each load, and a
+bad file would still build); the check in the readers' `value_in` alone (a
+figure that nothing reads would pass, and one read late would fail late); every
+figure restated in its normative unit (the files would no longer read as their
+sources state them); `length_unit_m` a quantity of `m` (every reader would read
+it in meters again, and a file could state the format's setting in µm, which
+would read as another format).
+
+**A current limit's figures are of the dimension of its layer's kind, a current
+per length of a conductor's width, `mA/um`, a current of a cut layer's, `mA`, so
+`CurrentLimit`'s three fields state "any", and `Tech` reads each in the unit of
+its layer's kind, refusing the other.** tech.rs reads every figure of the
+electromigration limits through the crate `quantity` where it makes a `Tech`, so
+that a descriptor whose limit is of the other kind's dimension, or not whole,
+fails every layout and check of its PDK, and a column that Ledare's estimates
+add, when the check makes its `Tech` of the filled descriptor; a cut is a layer
+of the layout's `cuts`, which `Tech` holds already, and each accessor gives the
+figure in mA a µm or a cut, as before. Python that scales or compares a column's
+figures (check_estimates.py, the derating of electromigration/simulation.py)
+keeps each figure's own unit, comparing two of one layer in the cooler's.
+*Rejected:* a field for each kind, `unidirectional_per_width` and
+`unidirectional_per_cut` and so on (six fields, of which a limit sets three,
+each restating its layer's kind, which could disagree with it); the wires' and
+the cuts' limits in two lists of two messages (every column of every file
+rewritten, and a reader still finds a layer's list by its kind); the kind's
+dimension checked by the compile (it would read the layout's cuts, which is
+`Tech`'s reading).
+
 ## Sign-off
 
 **Each PDK has a rules index that answers published guidance, every ledger
@@ -730,7 +796,7 @@ takes those of that PDK's class of the same role, ...".
 µm of its width, its strips' widths summed, each a figure that its source states
 or unchecked with why, with their kind.** `ResistorCurrents.limits`
 (`ResistorCurrentFigures`, signoff.proto) gives each `ResistorClass` of the
-descriptor `at_most_ma_per_um` or a reason, and the figures' kind, the voltage
+descriptor `at_most`, in mA/µm, or a reason, and the figures' kind, the voltage
 figures' (`VoltageFigures.Kind`): gf180mcuD its design manual's HRES.11 (10.3)
 and PRES.8 (10.1), each "Maximum current density of Poly2 resistor", 1 mA per
 µm, which its deck doesn't code (drm_16), limits for a resistor's life; sky130A
@@ -771,10 +837,10 @@ square a field of the catalogue beside them: GF180MCU's PL.10, 1 mA per µm, and
 5.3 item 4, a guideline whose width and drop Ledare estimates; SKY130's
 unchecked, which Ledare's rough estimates fill from GF180MCU's.**
 `PolyCurrents.limits` (`PolyFigures`, signoff.proto) gives the hazard's figure
-(`PolyFigure`), `poly_currents`' `at_most_ma_per_um` or `narrow_poly`'s
-`least_width_multiple`, and `narrow_poly`'s drop, `drop_mv`, or a reason each.
-`Signoff.poly_resistance` gives poly's resistance per square, typical and at the
-extraction's high and low corners, by which the poly checks split a net's
+(`PolyFigure`), `poly_currents`' `at_most`, in mA/µm, or `narrow_poly`'s
+`least_width_multiple`, and `narrow_poly`'s drop, `drop`, in mV, or a reason
+each. `Signoff.poly_resistance` gives poly's resistance per square, typical and
+at the extraction's high and low corners, by which the poly checks split a net's
 current over its poly and its metal and find a run's drop (verification.md, "The
 current in a layout's poly is held to the PDK's figure per µm of a run's width,
 ..."). gf180mcuD gives PL.10 (7.7), "Maximum Poly2 current density", 1 mA/µm for
@@ -967,7 +1033,7 @@ check needs none).
 **A PDK's MOS capacitors' figure is the most gate area, in µm², of a block's
 MOSFETs wired as capacitors together, a guideline; both PDKs answer it
 unchecked, as neither gives one, and Ledare estimates it on both.**
-`MosCapacitorArea.limits` (`MosCapacitorAreaLimit.at_most_um2`). gf180mcuD
+`MosCapacitorArea.limits` (`MosCapacitorAreaLimit.at_most`, in µm²). gf180mcuD
 answers it unchecked: its 5.3 item 5 asks to "avoid using large gate oxide areas
 as decoupling capacitors" with no figure of large, and its documents give no
 defect density of its gate oxide. sky130A answers it unchecked: SkyWater gives
@@ -983,9 +1049,9 @@ file. *Rejected:* the answer "not possible", for want of the PDK's figure
 current through a channel for each square of it, a guideline's; both PDKs answer
 them unchecked, as neither gives one, and Ledare estimates both on both.**
 `HotCarriers.limits` (`HotCarrierFigures`: `drain.fraction` and
-`current.na_per_square`), each figure or a reason. gf180mcuD answers each figure
-unchecked, `guideline` set, its source 14.1.4.1 a, b and e, which ask for longer
-channels than the least, unless necessary, of an NMOS whose linear-region
+`current.per_square`, in nA), each figure or a reason. gf180mcuD answers each
+figure unchecked, `guideline` set, its source 14.1.4.1 a, b and e, which ask for
+longer channels than the least, unless necessary, of an NMOS whose linear-region
 current or transconductance is critical at a high V_DS and of one used in both
 directions, with no V_DS at which a least-length FET is stressed and no current
 at which it conducts. sky130A answers the hazard unchecked: SkyWater gives no
@@ -1863,16 +1929,18 @@ module of the rows but rows:placed; and `ledare.quantity._quantity`
 ledare/quantity/quantity.py imports, an extension of its own so that specs,
 which read units, don't import the layout's `_core` (specs.md, "Quantities'
 units are one library in Rust, ..."). The second links its own copy of the
-first's crates that it reads, as `_core` will of the crate `quantity` where
-`tech` reads it, and no Rust value crosses between any two. *Rejected:* nanobind
-(the code behind it is Rust, as the Stick front end is, which reads the rows'
-crates too); PyO3 from crate_universe (its build scripts would need the
-annotations that the module's own crates carry); stubs written by hand, with a
-test that holds them to the extension (stubgen's are what the extension defines,
-its doc comments among them); an unoptimized extension in a fastbuild build (the
-rules and the spacing are called often and in small pieces); one extension (the
-lowering's records would carry the placement, and a spec the layout's core); a
-wheel built outside Bazel, by maturin.
+first's crates that it reads, as `_core` does of the crate `quantity`, by which
+`tech` reads the PDK's electromigration figures ("A current limit's figures are
+of the dimension of its layer's kind, ..."), and no Rust value crosses between
+any two. *Rejected:* nanobind (the code behind it is Rust, as the Stick front
+end is, which reads the rows' crates too); PyO3 from crate_universe (its build
+scripts would need the annotations that the module's own crates carry); stubs
+written by hand, with a test that holds them to the extension (stubgen's are
+what the extension defines, its doc comments among them); an unoptimized
+extension in a fastbuild build (the rules and the spacing are called often and
+in small pieces); one extension (the lowering's records would carry the
+placement, and a spec the layout's core); a wheel built outside Bazel, by
+maturin.
 
 **ngspice built from source by Bazel.** Hermetic, relocatable, and usable with
 remote execution. Includes KLU and OSDI.

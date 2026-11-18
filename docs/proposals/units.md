@@ -7,10 +7,12 @@ beside its numbers with unit strings and its unit messages, which step 3 removes
 byte-identical; tables no longer prefix units that take no prefix, so that a
 legacy "0.3 LSB" prints as recorded, not "300 mLSB". Step 3 has begun: the
 loader's checks run wherever parameters and requirements are read or merged, an
-aspect holds every `Quantity` field to its dimension, and `ledare.Lifetime`'s
-temperature and the quantities of Ledare's fixtures are ported. It replaces the
-messages of `ledare/units.proto`, one for each quantity, which the OTA's
-measurements return since !641, and `expect`'s numbers with unit strings.
+aspect holds every `Quantity` field to its dimension, `ledare.Lifetime`'s
+temperature and the quantities of Ledare's fixtures are ported, and so are the
+PDK's figures, which their compile checks (decisions/pdks_and_tools.md, "A
+PDK's figures are quantities, ..."). It replaces the messages of
+`ledare/units.proto`, one for each quantity, which the OTA's measurements
+return since !641, and `expect`'s numbers with unit strings.
 
 ## Why
 

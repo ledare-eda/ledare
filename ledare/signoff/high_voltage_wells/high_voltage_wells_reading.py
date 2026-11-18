@@ -19,6 +19,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 
 from ledare import listing
+from ledare.quantity import quantity
 from ledare.signoff import pool_reading
 from ledare.signoff.high_voltage_wells import high_voltage_wells_report_pb2
 
@@ -138,7 +139,7 @@ def summary(report: high_voltage_wells_report_pb2.HighVoltageWellsReport) -> str
     rule = report.rule
     lines = [
         f"{head}, held to {report.source}: every {rule.well} on a net above "
-        f"{rule.above.volts:g} V covered by {rule.marker}"
+        f"{quantity.value_in(rule.above, 'V'):g} V covered by {rule.marker}"
     ]
     read = " and ".join(
         f"{what} {', '.join(names)}"

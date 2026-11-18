@@ -128,12 +128,13 @@ fn an_entry_that_names_more_wins_and_a_tie_gives_none() {
     let limit = |below: &str, ma: f64| CurrentLimit {
         layer: "contact".to_string(),
         below: below.to_string(),
-        unidirectional_ma: ma,
+        unidirectional: milliamperes(ma, PER_CUT).into(),
         ..Default::default()
     };
     let limits = [limit("", 1.0), limit("poly", 2.0)];
     let found = |below: &str| {
-        entry(limits.iter(), |l| [l.below.as_str(), ""], below, "").map(|l| l.unidirectional_ma)
+        entry(limits.iter(), |l| [l.below.as_str(), ""], below, "")
+            .map(|l| quantity::value_in(&l.unidirectional, PER_CUT).expect("in mA"))
     };
     assert_eq!(found("poly"), Some(2.0));
     assert_eq!(found("diff"), Some(1.0));
@@ -268,4 +269,70 @@ fn a_step_past_a_floats_precision_keeps_its_whole_nm() {
         tech.tap_limits("core", &mut well_space),
         Ok(vec![(10_000, vec![]), (20_000, vec![(5000, step)])]),
     );
+}
+
+/// A current limit of `ma` in `unit`.
+fn milliamperes(ma: f64, unit: &str) -> Option<Quantity> {
+    Some(Quantity {
+        value: Some(ma),
+        unit: Some(unit.to_string()),
+        ..Default::default()
+    })
+}
+
+/// gf180mcuD's descriptor with its first column's first limit, m1's, a
+/// wire's, given as `unidirectional`.
+fn with_m1_limit(unidirectional: Option<Quantity>) -> Result<Tech> {
+    let mut pdk = descriptor("gf180mcuD");
+    let hazard = pdk
+        .signoff
+        .get_or_insert_default()
+        .electromigration
+        .get_or_insert_default();
+    let Some(electromigration::Answer::Limits(limits)) = &mut hazard.answer else {
+        panic!("gf180mcuD gives electromigration limits");
+    };
+    let first = &mut limits.columns[0].limits[0];
+    assert_eq!(first.layer, "m1");
+    first.unidirectional = unidirectional.into();
+    Tech::new(pdk)
+}
+
+#[test]
+fn a_limit_is_read_in_the_unit_of_its_layers_kind() {
+    let tech = Tech::new(descriptor("gf180mcuD")).expect("it has layout rules");
+    // As the file states them: m1's per um of its width, via1's per cut.
+    assert_eq!(tech.current_limit("m1", 25.0, ""), Ok(2.09));
+    assert_eq!(tech.current_limit("via1", 25.0, ""), Ok(0.58));
+    assert_eq!(tech.limit_column(100.0), Ok(1));
+    // Another unit of the same dimension converts.
+    let tech = with_m1_limit(milliamperes(2090.0, "uA/um")).expect("a current per length");
+    let found = tech.current_limit("m1", 25.0, "").expect("a limit");
+    assert!((found - 2.09).abs() < 1e-12, "{found}");
+}
+
+#[test]
+fn a_limit_of_the_other_kinds_dimension_or_without_its_unit_is_refused() {
+    for (figure, wrong) in [
+        (milliamperes(2.09, "mA"), "doesn't convert"),
+        (
+            Some(Quantity {
+                value: Some(2.09),
+                ..Default::default()
+            }),
+            "without its unit",
+        ),
+        (None, "without its value"),
+    ] {
+        let Err(Error::Rules(message)) = with_m1_limit(figure) else {
+            panic!("a wire's limit in mA, or a part of one, is refused");
+        };
+        assert!(
+            message.starts_with(
+                "gf180mcuD's descriptor's m1's unidirectional limit at 85 °C, in mA/um: "
+            ),
+            "{message}"
+        );
+        assert!(message.contains(wrong), "{message}");
+    }
 }

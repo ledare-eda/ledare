@@ -134,7 +134,10 @@ ledare_block(
         "sky130A": "requirements/sky130A.txtpb",
     },
     spec = "voltage_divider_spec:VoltageDividerSpec",
-    deps = [":voltage_divider_py_pb2"],
+    deps = [
+        ":voltage_divider_py_pb2",
+        "//ledare/quantity",
+    ],
 )
 
 # An even chain, which turns the first unit over, where the parameter

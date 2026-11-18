@@ -10,7 +10,13 @@ the line and the column. So does a hazard answered in the wrong file, with
 where to answer it: one that only checks read in the descriptor, which has
 no field for it (`DescriptorSignoff` in pdk.proto), and one that programs
 which draw or simulate read, `DescriptorSignoff`'s, in the sign-off file
-(`ledare.Signoff`).
+(`ledare.Signoff`). So does a figure, a quantity, without its value or its
+unit, or in a unit of another dimension than its field states
+(quantity.py's `check`), naming the file and the field's path, so that no
+program reads a PDK's figure that its file states wrongly
+(decisions/pdks_and_tools.md, "A PDK's figures are quantities, ...").
+So does an answer without a figure that it requires (`_REQUIRED`), which
+its check would otherwise read only when it measures.
 
 With --split, each message of a repeated field goes to a file of its own,
 by its key, as a PDK's estimates do (`<pdk>_estimates.txtpb`, one binary
@@ -36,11 +42,39 @@ from google.protobuf import text_format
 from google.protobuf.message import Message
 
 from ledare.pdk import pdk_pb2
+from ledare.quantity import quantity
 
 # The error of a field that `DescriptorSignoff` doesn't have.
 _NOT_IN_DESCRIPTOR = re.compile(
     r'^Message type "ledare\.DescriptorSignoff" has no field named "(\w+)"'
 )
+
+
+# Of each message, by its full name, the figures that an answer of it
+# requires where it sets the field before them: a quantity has presence, so
+# that one left out is told apart from 0, and a check reads it only when it
+# measures, after layouts are drawn.
+_REQUIRED: dict[str, tuple[tuple[str, ...], ...]] = {
+    "ledare.Signoff": (("high_voltage_wells", "limits", "above"),),
+}
+
+
+def _missing(message: Message, source: str) -> list[str]:
+    """Each figure of `_REQUIRED` that `message`, parsed from `source`,
+    leaves out though it sets the field that holds it."""
+    descriptor = message.DESCRIPTOR
+    assert descriptor is not None
+    found = []
+    for path in _REQUIRED.get(descriptor.full_name, ()):
+        holder = message
+        for name in path[:-1]:
+            if not holder.HasField(name):
+                break
+            holder = getattr(holder, name)
+        else:
+            if not holder.HasField(path[-1]):
+                found.append(f"{source}: {'.'.join(path)} is required")
+    return found
 
 
 def _signoff_file(descriptor: str) -> str:
@@ -129,6 +163,15 @@ def main(argv: Sequence[str]) -> int:
                 f"{_signoff_file(args.source)}."
             )
         print(f"{where}: {reason}", file=sys.stderr)
+        return 1
+    try:
+        quantity.check(message, args.source)
+    except quantity.QuantityError as error:
+        print(error, file=sys.stderr)
+        return 1
+    missing = _missing(message, args.source)
+    if missing:
+        print("\n".join(missing), file=sys.stderr)
         return 1
     descriptor = message.DESCRIPTOR
     assert descriptor is not None

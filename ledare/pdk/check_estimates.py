@@ -45,6 +45,7 @@ from google.protobuf.message import Message
 
 from ledare.pdk import estimated_figure_pb2, estimates
 from ledare.pdk import pdk as pdk_lib
+from ledare.quantity import quantity
 
 _Answers = TypeVar("_Answers", bound=Message)
 _Estimate = TypeVar("_Estimate", bound=Message)
@@ -185,6 +186,21 @@ def column_figure(celsius: float) -> str:
     return f"{celsius:g} °C"
 
 
+def _celsius(column: Message) -> float:
+    """A column's temperature, in °C."""
+    return quantity.value_in(getattr(column, "temperature"), "degC")
+
+
+def _gives(limit: Message, figure: str) -> bool:
+    """Whether `limit`, a layer's limits, gives `figure`, one of `_FIGURES`:
+    a current above 0, in the unit of its layer's kind, a current per um of
+    a conductor's width or a cut's current, as the file states it."""
+    if not limit.HasField(figure):
+        return False
+    given = getattr(limit, figure)
+    return quantity.value_in(given, given.unit) > 0
+
+
 def _layers(column: Message) -> dict[tuple[str, str], Message]:
     """A column's limits by layer and the conductor below it."""
     return {
@@ -234,8 +250,8 @@ def _fill_electromigration(
     columns = getattr(rules, "columns")
     if not columns:
         raise FillError("the PDK's electromigration limits have no column to fill")
-    own = {column.temperature.celsius for column in columns}
-    hottest = max(columns, key=lambda column: column.temperature.celsius)
+    own = {_celsius(column) for column in columns}
+    hottest = max(columns, key=lambda column: _celsius(column))
     required = set(_layers(hottest))
     unlimited = set(getattr(rules, "unlimited"))
     # The layers whose figures of a current that reverses the PDK gives:
@@ -247,7 +263,7 @@ def _fill_electromigration(
         key
         for column in columns
         for key, limit in _layers(column).items()
-        if getattr(limit, "bidirectional_ma") > 0
+        if _gives(limit, "bidirectional")
     }
     for estimate, limits in given:
         name = getattr(estimate, "name")
@@ -261,12 +277,12 @@ def _fill_electromigration(
             )
         for column in limits.limits.columns:
             for key, limit in _layers(column).items():
-                if getattr(limit, "bidirectional_ma") > 0 and not (
+                if _gives(limit, "bidirectional") and not (
                     key in reversing if key in required else reversing
                 ):
                     raise FillError(
                         f"{name} gives {key[0]} a bidirectional figure at "
-                        f"{column.temperature.celsius:g} °C, where the PDK gives none, "
+                        f"{_celsius(column):g} °C, where the PDK gives none, "
                         "so that the check holds each direction to the steady limit: "
                         "an estimate loosens no figure that Ledare holds"
                     )
@@ -277,13 +293,13 @@ def _fill_electromigration(
     for estimate, limits in given:
         name = getattr(estimate, "name")
         for column in limits.limits.columns:
-            celsius = column.temperature.celsius
+            celsius = _celsius(column)
             if celsius in own:
                 continue
-            if celsius <= hottest.temperature.celsius:
+            if celsius <= _celsius(hottest):
                 raise FillError(
                     f"{name} gives a column at {celsius:g} °C, at or below the PDK's "
-                    f"hottest, {hottest.temperature.celsius:g} °C: an estimate adds a "
+                    f"hottest, {_celsius(hottest):g} °C: an estimate adds a "
                     "column above it alone, where it would otherwise stand in for the "
                     "PDK's coolest column above a use's temperature, which holds that "
                     "use more strictly"
@@ -305,12 +321,12 @@ def _fill_electromigration(
             )
             fills.append(added[celsius])
             givers.update({(celsius, key): name for key in required})
-    merged = {column.temperature.celsius: column for column in columns}
+    merged = {_celsius(column): column for column in columns}
     limited: dict[str, set[float]] = {}
     for estimate, limits in given:
         name = getattr(estimate, "name")
         for column in limits.limits.columns:
-            celsius = column.temperature.celsius
+            celsius = _celsius(column)
             if celsius not in merged:
                 # Figures of unlimited layers at a temperature that no
                 # column has: they hold nothing.
@@ -377,7 +393,7 @@ def _fill_electromigration(
     still = [layer for layer in rules.unlimited if layer not in limited]
     del rules.unlimited[:]
     rules.unlimited.extend(still)
-    ordered = sorted(columns, key=lambda column: column.temperature.celsius)
+    ordered = sorted(columns, key=lambda column: _celsius(column))
     copies = [type(column)() for column in ordered]
     for copy, column in zip(copies, ordered):
         copy.CopyFrom(column)
@@ -387,7 +403,7 @@ def _fill_electromigration(
 
 # The figures of a limit that `_falling` holds: a steady current's, its RMS
 # and a reversing one's.
-_FIGURES = ("unidirectional_ma", "rms_ma", "bidirectional_ma")
+_FIGURES = ("unidirectional", "rms", "bidirectional")
 
 
 def _falling(
@@ -408,8 +424,17 @@ def _falling(
             if name is None or key not in before:
                 continue
             for figure in _FIGURES:
-                was, now = getattr(before[key], figure), getattr(limit, figure)
-                if was > 0 and not 0 < now <= was:
+                if not _gives(before[key], figure):
+                    continue
+                # In the cooler's unit, of the same layer's kind.
+                unit = getattr(before[key], figure).unit
+                was = quantity.value_in(getattr(before[key], figure), unit)
+                now = (
+                    quantity.value_in(getattr(limit, figure), unit)
+                    if limit.HasField(figure)
+                    else 0.0
+                )
+                if not 0 < now <= was:
                     layer = ": ".join(part for part in key if part)
                     raise FillError(
                         f"{name} gives {ELECTROMIGRATION}: {column_figure(hot)}: "

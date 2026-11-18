@@ -19,7 +19,7 @@ package ledare;
 
 import "ledare/pdk/high_voltage_well_rule.proto";
 import "ledare/pdk/pdk.proto";
-import "ledare/units.proto";
+import "ledare/quantity/quantity.proto";
 import "ledare/spec/holds.proto";
 import "drc/rules.proto";
 
@@ -567,8 +567,8 @@ message ResistorClasses {
 // The most gate area of a block's MOSFETs wired as capacitors, together,
 // as their oxide's random defects cost yield in proportion to it.
 message MosCapacitorAreaLimit {
-  // Above 0: 10000.
-  double at_most_um2 = 1;
+  // Above 0: `{ value: 10000 unit: "um^2" }`.
+  ledare.Quantity at_most = 1 [(ledare.dimension) = "m^2"];
 }
 
 // What the hot carrier check holds a block's MOSFETs at their classes'
@@ -603,8 +603,8 @@ message HotCarrierFigure {
   oneof figure {
     // `drain`'s: above 0 and at most 1.
     double fraction = 1;
-    // `current`'s, in nA, above 0.
-    double na_per_square = 2;
+    // `current`'s, above 0: `{ value: 100 unit: "nA" }`.
+    ledare.Quantity per_square = 2 [(ledare.dimension) = "A"];
     Unchecked unchecked = 3;
   }
 }
@@ -769,8 +769,8 @@ message ResistorCurrentFigure {
   string device_class = 1;
   oneof figure {
     // The most current per um of a resistor's width, each strip's width
-    // times their number (`multiplier`), in mA.
-    double at_most_ma_per_um = 2;
+    // times their number (`multiplier`): `{ value: 1 unit: "mA/um" }`.
+    ledare.Quantity at_most = 2 [(ledare.dimension) = "A/m"];
     Unchecked unchecked = 3;
   }
 }
@@ -805,15 +805,16 @@ message PolyFigures {
 
 message PolyFigure {
   oneof figure {
-    // `poly_currents`': the most current per um of a run's width, in mA.
-    double at_most_ma_per_um = 1;
+    // `poly_currents`': the most current per um of a run's width:
+    // `{ value: 1 unit: "mA/um" }`.
+    ledare.Quantity at_most = 1 [(ledare.dimension) = "A/m"];
     // `narrow_poly`'s: the least width of a run whose DC drop is critical,
     // as a multiple of the poly layer's least width (`Layer.min_width_nm`).
     double least_width_multiple = 2;
     Unchecked unchecked = 3;
     // `narrow_poly`'s `drop`: the DC drop along a run, between its ends, at
-    // or above which it is critical, in mV.
-    double drop_mv = 4;
+    // or above which it is critical: `{ value: 1 unit: "mV" }`.
+    ledare.Quantity drop = 4 [(ledare.dimension) = "V"];
   }
 }
 

@@ -2027,7 +2027,10 @@ class TableTest(unittest.TestCase):
         estimate = text_format.Parse(
             """
             name: "estimated_resistor_mismatch"
-            mismatch { cell: "ppolyf_u_1k" coefficient_percent_um: 3.47 }
+            mismatch {
+              cell: "ppolyf_u_1k"
+              coefficient { value: 3.47 unit: "%*um" }
+            }
             """,
             estimate_part_pb2.EstimatePart(),
         )

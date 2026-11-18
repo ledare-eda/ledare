@@ -16,6 +16,7 @@ from blocks.voltage_divider.voltage_divider_pb2 import (
     VoltageDividerRequirements,
 )
 from ledare import units
+from ledare.quantity import quantity
 from ledare.schematic.schematic import Block
 from ledare.spec.conditions import Condition, corners, temperatures
 from ledare.spec.spec import (
@@ -99,7 +100,8 @@ class VoltageDividerSpec(
         resistor = self.pdk.resistor_class("poly_high").descriptor
         width = resistor.fixed_width_nm or resistor.min_width_nm
         squares = units.length_nm(p.unit_length) / width
-        unit = resistor.sheet_resistance.ohms * squares + resistor.end_resistance.ohms
+        sheet = quantity.value_in(resistor.sheet_resistance, "ohm")
+        unit = sheet * squares + quantity.value_in(resistor.end_resistance, "ohm")
         estimate = unit * (p.top_units + p.bottom_units)
         expect(measured.total_resistance, "total_resistance", "ohm").within_relative(
             estimate, 0.1

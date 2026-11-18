@@ -72,6 +72,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 
 from ledare.pdk import estimate_part_pb2, model_cards, pdk_pb2
+from ledare.quantity import quantity
 from ledare.sim import stress
 
 # What the estimate's lines read of the subcircuit's parameters, which its
@@ -370,11 +371,11 @@ class Stressing:
             if key in given:
                 raise StressModelsError(f"{estimate.name} gives {' '.join(key)} twice")
             given[key] = stress.Coefficients(
-                kvth0=entry.kvth0_v_m,
-                ku0=entry.ku0_m,
-                wkvth0=entry.wkvth0_m,
-                wku0=entry.wku0_m,
-                reference=entry.reference_m,
+                kvth0=quantity.value_in(entry.kvth0, "V*m"),
+                ku0=quantity.value_in(entry.ku0, "m"),
+                wkvth0=quantity.value_in(entry.wkvth0, "m"),
+                wku0=quantity.value_in(entry.wku0, "m"),
+                reference=quantity.value_in(entry.reference, "m"),
             )
         cells: dict[str, stress.Coefficients] = {}
         for device_class in descriptor.device_classes:

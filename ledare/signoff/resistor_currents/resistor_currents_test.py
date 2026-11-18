@@ -21,6 +21,7 @@ from ledare.circuit import circuit_pb2
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import pdk_pb2, signoff_pb2
 from ledare.pdk import signoff as signoff_lib
+from ledare.quantity.quantity import Quantity, value_in
 from ledare.signoff import items
 from ledare.signoff.electromigration.at import At
 from ledare.signoff.electromigration.entering import Measured, Waveforms
@@ -92,7 +93,7 @@ class PartsTest(unittest.TestCase):
                 found = resistor_currents.figure(
                     limits, "poly_high", "resistor_currents"
                 )
-                self.assertEqual(found.at_most_ma_per_um, ma)
+                self.assertEqual(value_in(found.at_most, "mA/um"), ma)
                 with self.assertRaisesRegex(
                     resistor_currents.ResistorCurrentsError,
                     r"no figure of resistor class poly_low, nor why "
@@ -119,12 +120,15 @@ class PartsTest(unittest.TestCase):
             resistor_currents.figure(
                 preferred.limits, "poly_low", "preferred_resistor_currents"
             )
-        self.assertEqual(found.at_most_ma_per_um, 0.1)
+        self.assertEqual(value_in(found.at_most, "mA/um"), 0.1)
         self.assertLess(
-            found.at_most_ma_per_um,
-            resistor_currents.figure(
-                _answer(SKY130).limits, "poly_high", "resistor_currents"
-            ).at_most_ma_per_um,
+            value_in(found.at_most, "mA/um"),
+            value_in(
+                resistor_currents.figure(
+                    _answer(SKY130).limits, "poly_high", "resistor_currents"
+                ).at_most,
+                "mA/um",
+            ),
         )
         self.assertIn("HRES.11", _preferred(GF180).unchecked.reason)
 
@@ -134,7 +138,7 @@ class PartsTest(unittest.TestCase):
         holds a current per um; a figure that the source leaves out holds
         nothing."""
         holding = signoff_pb2.ResistorCurrentFigure(
-            device_class="poly_high", at_most_ma_per_um=0.5
+            device_class="poly_high", at_most=Quantity(value=0.5, unit="mA/um")
         )
         for ma_per_um, over in ((0.5 * (1 + 5e-7), False), (0.501, True)):
             with self.subTest(ma_per_um=ma_per_um):
@@ -323,7 +327,8 @@ class MeasureTargetTest(unittest.TestCase):
                 kind=pdk_pb2.VoltageFigures.RELIABILITY,
                 resistors=[
                     signoff_pb2.ResistorCurrentFigure(
-                        device_class="poly_high", at_most_ma_per_um=0.1
+                        device_class="poly_high",
+                        at_most=Quantity(value=0.1, unit="mA/um"),
                     )
                 ],
             ),

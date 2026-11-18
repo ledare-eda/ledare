@@ -35,6 +35,7 @@ from python.runfiles import runfiles
 
 from ledare.pdk import estimate_part_pb2
 from ledare.pdk import pdk as pdk_lib
+from ledare.quantity import quantity
 from ledare.sim import mismatch
 
 _Estimate = TypeVar("_Estimate", bound=Message)
@@ -190,7 +191,7 @@ def own_figure(estimate: estimate_part_pb2.EstimatePart) -> float:
     it would change nothing. Raises ValueError for an estimate of neither."""
     kind = estimate.WhichOneof("fills")
     if kind == "mismatch":
-        return estimate.mismatch.coefficient_percent_um
+        return quantity.value_in(estimate.mismatch.coefficient, "%*um")
     if kind == "stress":
         return 1.0
     raise ValueError(f"{estimate.name} is no mismatch or stress that a run deals")
@@ -215,8 +216,14 @@ def dealt(
         form = estimate.mismatch
         if estimate.WhichOneof("fills") != "mismatch" or unit <= 0:
             raise ValueError(f"{estimate.name} is no mismatch that a netlist deals")
-        coefficient = overrides.get(estimate.name, form.coefficient_percent_um)
-        scale = None if estimate.name in declined else coefficient / 100 * 1e-6 / unit
+        scale = None
+        if estimate.name not in declined:
+            coefficient = (
+                overrides[estimate.name]
+                if estimate.name in overrides
+                else quantity.value_in(form.coefficient, "%*um")
+            )
+            scale = coefficient / 100 * 1e-6 / unit
         found.append(
             mismatch.Estimated(
                 estimate.name, form.cell, form.parameter, form.parallel, scale

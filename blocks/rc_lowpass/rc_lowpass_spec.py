@@ -13,6 +13,7 @@ from blocks.rc_lowpass.rc_lowpass_pb2 import (
     RcLowpassRequirements,
 )
 from ledare import units
+from ledare.quantity import quantity
 from ledare.spec.bench import BenchUse, use
 from ledare.spec.conditions import Condition, corners, temperatures
 from ledare.spec.spec import Spec, expect, spec
@@ -75,7 +76,9 @@ class RcLowpassSpec(
     def _plates_farads(self) -> float:
         """The capacitance of the capacitor's plates' area, at the density
         that the PDK gives its MIM capacitors."""
-        density = self.pdk.capacitor_class("mim").descriptor.density_ff_per_um2
+        density = quantity.value_in(
+            self.pdk.capacitor_class("mim").descriptor.density, "fF/um^2"
+        )
         width_um = units.length_nm(self.parameters.c_width) / 1000
         length_um = units.length_nm(self.parameters.c_length) / 1000
         return density * width_um * length_um * 1e-15

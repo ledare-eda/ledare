@@ -86,9 +86,15 @@ resistor_currents {
   limits {
     kind: RELIABILITY
     # HRES.11: 1 mA per um of width.
-    resistors { device_class: "poly_high" at_most_ma_per_um: 1 }
+    resistors {
+      device_class: "poly_high"
+      at_most { value: 1 unit: "mA/um" }
+    }
     # PRES.8: 1 mA per um of width.
-    resistors { device_class: "poly_p" at_most_ma_per_um: 1 }
+    resistors {
+      device_class: "poly_p"
+      at_most { value: 1 unit: "mA/um" }
+    }
   }
 }
 # PL.10 (7.7), "Maximum Poly2 current density", 1 mA/um for the 3.3, 5 and
@@ -102,7 +108,7 @@ poly_currents {
   source: "GF180MCU design manual, 7.7 (PL.10)"
   limits {
     # PL.10: 1 mA per um of width.
-    figure { at_most_ma_per_um: 1 }
+    figure { at_most { value: 1 unit: "mA/um" } }
   }
 }
 # 5.3 item 4, a guideline that the deck doesn't code (drm_05_3.rst): "Narrow
@@ -140,7 +146,12 @@ narrow_poly {
 # res_ff give `rsh_ppolyf_s` 7.3, 15 and 1. They give n+ poly 6.8, 15 and
 # 1 (`rsh_npolyf_s`), which the check doesn't tell apart, as it reads no
 # poly's implant: 7.3 holds n+ poly's drops about 7 % higher.
-poly_resistance { layer: "poly" typical_ohms: 7.3 high_ohms: 15 low_ohms: 1.0 }
+poly_resistance {
+  layer: "poly"
+  typical { value: 7.3 unit: "ohm" }
+  high { value: 15 unit: "ohm" }
+  low { value: 1.0 unit: "ohm" }
+}
 # The manual's resistor sections (10.1 and 10.3) state no current that
 # they prefer below a limit, as SkyWater's res_high_po does.
 preferred_resistor_currents {

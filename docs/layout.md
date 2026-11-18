@@ -1705,11 +1705,16 @@ diff -r scratch/before scratch/after
    readers load, ..."). Programs load both compiled, `<pdk>.binpb` and
    `<pdk>_signoff.binpb` (`:<pdk>_descriptor_binpb` and `:<pdk>_signoff_binpb`,
    for each PDK of `pdks.bzl`), so a file that doesn't parse fails at its
-   compile, naming the line. A PDK that recommends wider than least metal where
-   room allows, as GF180MCU's 5.3 item 2 does, gives Ledare's reading of it in
-   the optional `relaxed_line_width_percent`, and the conductors that its
-   end-pad guideline reads at each cut in the cut's `end_pad_layers`; G13 draws
-   nothing on a PDK that leaves both out (see
+   compile, naming the line. Its layout rules are whole nanometers (`*_nm`), and
+   its other figures quantities in the units that its sources state them,
+   `nominal_supply { value: 1.8 unit: "V" }`,
+   `density { value: 2.0 unit: "fF/um^2" }`, each of the dimension that its
+   field states, which the compile checks too (decisions/pdks_and_tools.md, "A
+   PDK's figures are quantities, ..."). A PDK that recommends wider than least
+   metal where room allows, as GF180MCU's 5.3 item 2 does, gives Ledare's
+   reading of it in the optional `relaxed_line_width_percent`, and the
+   conductors that its end-pad guideline reads at each cut in the cut's
+   `end_pad_layers`; G13 draws nothing on a PDK that leaves both out (see
    [G13: wider lines and end pads](#g13-wider-lines-and-end-pads)). Configure
    the DRC decks in `drc/<pdk>/decks.txtpb`; Ledare's `Verification` keeps only
    Magic's extraction setup and netgen's LVS setup. Its `tap_distance` gives
@@ -1720,15 +1725,19 @@ diff -r scratch/before scratch/after
    it within its devices' tap distance ..."). Its `electromigration` gives the
    limits (`ElectromigrationRules`) from its sources' limits and its
    extraction's resistances, with each source in a comment: a column of limits
-   for each temperature that a source tabulates, the layers that no source
-   limits (`unlimited`), and each conductor's and cut's resistance, typical,
-   high and low. `tech_test`'s `DescriptorTest` names each hazard that a
-   descriptor leaves unanswered, and requires electromigration limits, without
-   which the electromigration test fails (see [Checks](#checks)). Its
-   `simulation` section gives each MOSFET corner the sections of its models' own
-   library, and with each the sections of every corner of the resistors and
-   capacitors (`Corner.passive_corners`), which `pdk_test` and the conformance
-   suite (`//ledare/pdk:conformance_<pdk>`) check (decisions/pdks_and_tools.md,
+   for each temperature that a source tabulates,
+   `temperature { value: 125 unit: "degC" }`, each wire's per µm of its width,
+   `unidirectional { value: 0.67 unit: "mA/um" }`, and each cut's per cut,
+   `{ value: 0.18 unit: "mA" }`, which `Tech` holds to its layer's kind; the
+   layers that no source limits (`unlimited`); and each conductor's and cut's
+   resistance, typical, high and low, `typical { value: 0.09 unit: "ohm" }`.
+   `tech_test`'s `DescriptorTest` names each hazard that a descriptor leaves
+   unanswered, and requires electromigration limits, without which the
+   electromigration test fails (see [Checks](#checks)). Its `simulation` section
+   gives each MOSFET corner the sections of its models' own library, and with
+   each the sections of every corner of the resistors and capacitors
+   (`Corner.passive_corners`), which `pdk_test` and the conformance suite
+   (`//ledare/pdk:conformance_<pdk>`) check (decisions/pdks_and_tools.md,
    "Corners vary MOSFETs only; ..."). Its sign-off file's `device_sizes` gives
    each class's sizes: a MOSFET class by its models' bins, which
    `<pdk>_model_bins` extracts from the copy of its models that the simulations

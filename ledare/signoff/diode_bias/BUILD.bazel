@@ -39,6 +39,7 @@ py_library(
         "//ledare/pdk:figures",
         "//ledare/pdk:pdk_py_pb2",
         "//ledare/pdk:signoff_py_pb2",
+        "//ledare/quantity",
         "//ledare/signoff:holding",
         "//ledare/signoff:items",
         "//ledare/signoff:pool_measuring",

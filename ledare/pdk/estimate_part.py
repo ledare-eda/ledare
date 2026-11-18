@@ -25,7 +25,7 @@ def part(
     estimate: estimates_pb2.PdkEstimate, keep: Sequence[str], clear: Sequence[str]
 ) -> estimates_pb2.PdkEstimate:
     """`estimate`'s fields of `keep` alone, without those of `clear`, each a
-    path of fields ("mismatch.coefficient_percent_um"). A field that
+    path of fields ("mismatch.coefficient"). A field that
     `PdkEstimate` doesn't have is an error, so that a rename fails here."""
     descriptor = estimate.DESCRIPTOR
     assert descriptor is not None

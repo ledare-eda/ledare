@@ -15,7 +15,7 @@ from unittest import mock
 from google.protobuf import text_format
 
 from drc import rules_pb2 as drc_rules_pb2
-from ledare import listing, units_pb2
+from ledare import listing
 from ledare.circuit import circuit_pb2
 from ledare.layout import cell_pb2
 from ledare.pdk import (
@@ -34,6 +34,7 @@ from ledare.pdk import (
 )
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import signoff as signoff_lib
+from ledare.quantity.quantity import Quantity
 from ledare.signoff import report_pb2, table, verification_pb2
 from ledare.signoff.diode_bias import diode_bias_report_pb2
 from ledare.signoff.high_voltage_wells import high_voltage_wells_report_pb2
@@ -328,7 +329,7 @@ def _reports() -> table.Reports:
             pdk="sky130A",
             declared=_DECLARED,
             rule=high_voltage_well_rule_pb2.HighVoltageWellRule(
-                well="nwell", above=units_pb2.Voltage(volts=1.8), marker="hvi"
+                well="nwell", above=Quantity(value=1.8, unit="V"), marker="hvi"
             ),
             source="SkyWater's note on hvnwell",
         ),
@@ -2094,7 +2095,7 @@ class LinesTest(unittest.TestCase):
         nothing; and Not OK where its BUILD.bazel names the check in
         `unchecked`, which the check's test refuses."""
         rule = high_voltage_well_rule_pb2.HighVoltageWellRule(
-            well="nwell", above=units_pb2.Voltage(volts=1.8), marker="hvi"
+            well="nwell", above=Quantity(value=1.8, unit="V"), marker="hvi"
         )
         checks = (
             "hot_carriers",
