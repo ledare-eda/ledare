@@ -21,6 +21,7 @@ from blocks.inverter import inverter_parameters
 from blocks.inverter.inverter_layout import inverter_layout
 from blocks.inverter.inverter_pb2 import InverterParameters
 from ledare.pdk import pdk as pdk_lib
+from ledare.quantity.quantity import Quantity, value_in
 from ledare.spec import spec_report_pb2
 from ledare.sweep import sweep, sweep_pb2
 
@@ -54,7 +55,7 @@ def _loose_requirements() -> Path:
     sweep, which must give the layout generator the variant's parameters to
     measure the area, rather than the inverter's limit."""
     requirements = inverter_parameters.requirements("gf180mcuD")
-    requirements.max_area.square_meters = 1e-9
+    requirements.max_area.CopyFrom(Quantity(value=1e-9, unit="m^2"))
     path = Path(tempfile.mkdtemp()) / "requirements.txtpb"
     path.write_text(text_format.MessageToString(requirements))
     return path
@@ -177,7 +178,7 @@ class SweepInverterTest(unittest.TestCase):
             # the inverter's requirement on gf180mcuD.
             self.assertEqual(
                 spec_report.expectations[1].worst.limit.at_most,
-                inverter_parameters.requirements("gf180mcuD").max_delay.seconds,
+                value_in(inverter_parameters.requirements("gf180mcuD").max_delay, "s"),
             )
         (schematic_area, schematic_delay, _, schematic_energy) = (
             wide.schematic.expectations

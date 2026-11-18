@@ -9,6 +9,7 @@ import numpy as np
 from blocks.buck_stage.buck_stage_pb2 import BuckStageRequirements
 from ledare import analysis
 from ledare.circuit import circuit_pb2
+from ledare.quantity.quantity import value_in
 from ledare.schematic import parts
 from ledare.schematic.schematic import GROUND, Block, Netlist, ground
 from ledare.sim.simulator import Op, Tran
@@ -47,12 +48,12 @@ class Converter:
     def of(required: BuckStageRequirements) -> Converter:
         """The converter that the use's requirements state."""
         return Converter(
-            load_current_a=required.load_current.amperes,
-            frequency_hz=required.switching_frequency.hertz,
+            load_current_a=value_in(required.load_current, "A"),
+            frequency_hz=value_in(required.switching_frequency, "Hz"),
             duty_cycle=required.duty_cycle,
-            dead_time_s=required.dead_time.seconds,
-            inductor_h=required.inductor.henries,
-            capacitor_f=required.output_capacitor.farads,
+            dead_time_s=value_in(required.dead_time, "s"),
+            inductor_h=value_in(required.inductor, "H"),
+            capacitor_f=value_in(required.output_capacitor, "F"),
         )
 
     @property

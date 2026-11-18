@@ -30,6 +30,7 @@ proto_library(
     deps = [
         "//ledare:parameters_proto",
         "//ledare:units_proto",
+        "//ledare/quantity:quantity_proto",
     ],
 )
 
@@ -123,6 +124,7 @@ ledare_block(
     deps = [
         ":inverter_py_pb2",
         "//blocks:drivers",
+        "//ledare/quantity",
     ],
 )
 

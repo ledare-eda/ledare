@@ -3,6 +3,7 @@ edition = "2023";
 package blocks.voltage_divider;
 
 import "ledare/parameters.proto";
+import "ledare/quantity/quantity.proto";
 import "ledare/units.proto";
 
 message VoltageDividerParameters {
@@ -59,16 +60,28 @@ message VoltageDividerParameters {
 message VoltageDividerRequirements {
   // The most that the ratio may differ from bottom / (top + bottom), as a
   // fraction of it, over corners and temperatures.
-  double max_ratio_error = 1 [features.field_presence = LEGACY_REQUIRED];
+  ledare.Quantity max_ratio_error = 1 [
+    features.field_presence = LEGACY_REQUIRED,
+    (ledare.dimension) = "1"
+  ];
   // The most that the ratio's 3-sigma spread from its units' mismatch may
   // be, as a fraction of bottom / (top + bottom): of Monte Carlo samples
   // at the nominal condition, held by its 95 % upper bound.
-  double max_ratio_3sigma = 5 [features.field_presence = LEGACY_REQUIRED];
+  ledare.Quantity max_ratio_3sigma = 5 [
+    features.field_presence = LEGACY_REQUIRED,
+    (ledare.dimension) = "1"
+  ];
   // The most current that it draws from what drives `vin`, the supply in
   // the bench: what the divider costs.
-  ledare.Current max_current = 2 [features.field_presence = LEGACY_REQUIRED];
+  ledare.Quantity max_current = 2 [
+    features.field_presence = LEGACY_REQUIRED,
+    (ledare.dimension) = "A"
+  ];
   // The most area of the cell that the layout generator draws.
-  ledare.Area max_area = 3 [features.field_presence = LEGACY_REQUIRED];
+  ledare.Quantity max_area = 3 [
+    features.field_presence = LEGACY_REQUIRED,
+    (ledare.dimension) = "m^2"
+  ];
   // Where the use's chip runs for its lifetime, the junction temperature and
   // the supplies, which the electromigration check holds the layout's wires
   // and cuts to (ledare/signoff/electromigration): stated on each

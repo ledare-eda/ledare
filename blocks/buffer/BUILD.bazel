@@ -90,7 +90,10 @@ _PDKS = [
 # the inverter's 10 fF, as the buffer is for driving larger loads than an
 # inverter (README.md). Its README describes no use, so it is the
 # buffer's own.
-_LOAD = {"farads": 100e-15}
+_LOAD = {
+    "unit": "F",
+    "value": 100e-15,
+}
 
 # How often the input of the buffer and of its second stage cycles, a
 # rising and a falling edge each, without pause, on each process: the
@@ -102,8 +105,14 @@ _LOAD = {"farads": 100e-15}
 # `comparator_clock_period` (5 and 3 ns), which changes with it, as
 # rate_test checks.
 _RATE = {
-    "gf180mcuD": {"hertz": 200e6},
-    "sky130A": {"hertz": 333333333.3333333},
+    "gf180mcuD": {
+        "unit": "Hz",
+        "value": 200e6,
+    },
+    "sky130A": {
+        "unit": "Hz",
+        "value": 333333333.3333333,
+    },
 }
 
 # Where the chip of the buffer and of its second stage runs for its
@@ -166,7 +175,7 @@ proto_library(
     deps = [
         "//blocks/inverter:inverter_proto",
         "//ledare:parameters_proto",
-        "//ledare:units_proto",
+        "//ledare/quantity:quantity_proto",
     ],
 )
 
@@ -351,6 +360,7 @@ ledare_block(
     deps = [
         ":buffer_py_pb2",
         "//blocks:drivers",
+        "//ledare/quantity",
     ],
 )
 
@@ -394,5 +404,6 @@ py_test(
         ":buffer_parameters",
         ":inverter_x3_parameters",
         "//blocks/inverter:inverter_parameters",
+        "//ledare/quantity",
     ],
 )

@@ -14,6 +14,7 @@ from blocks.buck_stage.buck_stage_pb2 import (
     BuckStageParameters,
     BuckStageRequirements,
 )
+from ledare.quantity.quantity import Quantity, value_in
 from ledare.spec.conditions import Condition, corners, pvt, supplies, temperatures
 from ledare.spec.spec import (
     SUPPLY_WIRING,
@@ -56,29 +57,37 @@ class BuckStageSpec(
             bench.converter.period_s,
         )
 
+    def _drop_budget(self, condition: Condition) -> Quantity:
+        """The most that each switch may drop at the load current, the
+        requirements' fraction of the condition's supply."""
+        fraction = value_in(self.requirements.max_drop_per_supply, "1")
+        return Quantity(value=fraction * condition.vdd, unit="V")
+
     @spec(pvt, drop=(_bench, BuckStageBench.drop.call(high_side=True)))
     def test_high_side_drop(self, condition: Condition, drop: float) -> None:
         """How far MP drops the load's current, from vdd's pin to lx's: the
         switch's resistance and its wiring's together."""
         # MP passes the current from vdd to lx, so lx is below vdd: a floor
         # that checks the measurement (its sign).
-        expect(drop, "drop", "V").at_least(0)
+        drop_v = Quantity(value=drop, unit="V")
+        expect(drop_v, "drop").at_least(Quantity(value=0, unit="V"))
         # Its budget, which holds a PDK's guideline on a supply's wiring
         # too (`SUPPLY_WIRING`), as its wiring's extracted resistance adds
         # to it after layout.
-        expect(drop, "drop_budget", "V", holds=SUPPLY_WIRING).at_most(
-            self.requirements.max_drop_per_supply * condition.vdd
+        expect(drop_v, "drop_budget", holds=SUPPLY_WIRING).at_most(
+            self._drop_budget(condition)
         )
 
     @spec(pvt, drop=(_bench, BuckStageBench.drop.call(high_side=False)))
     def test_low_side_drop(self, condition: Condition, drop: float) -> None:
         """How far MN drops the load's current, from vss's pin to lx's."""
-        expect(drop, "drop", "V").at_least(0)
+        drop_v = Quantity(value=drop, unit="V")
+        expect(drop_v, "drop").at_least(Quantity(value=0, unit="V"))
         # Its budget, which holds a PDK's guideline on a supply's wiring
         # too (`SUPPLY_WIRING`), as its wiring's extracted resistance adds
         # to it after layout.
-        expect(drop, "drop_budget", "V", holds=SUPPLY_WIRING).at_most(
-            self.requirements.max_drop_per_supply * condition.vdd
+        expect(drop_v, "drop_budget", holds=SUPPLY_WIRING).at_most(
+            self._drop_budget(condition)
         )
 
     @spec(
@@ -92,27 +101,33 @@ class BuckStageSpec(
         required = self.requirements
         # lx falls below vss in each dead time, as the stage's statement of
         # MN's drain junction says: a floor that checks it.
-        expect(switching.undershoot_v, "undershoot", "V").between(
-            0, required.max_undershoot.volts
+        undershoot = Quantity(value=switching.undershoot_v, unit="V")
+        # The floor in the requirement's unit, as a range's bounds are in one.
+        expect(undershoot, "undershoot").between(
+            Quantity(value=0, unit=required.max_undershoot.unit),
+            required.max_undershoot,
         )
         # The bench's premises: the inductor carries the load's current,
         # within a tenth, as the stage's drops and the diode's lower the
         # output; it conducts continuously, its current never reversing; and
         # the period is periodic, its average current as the period
         # before's.
-        expect(switching.inductor_current_a, "inductor_current", "A").within_relative(
-            required.load_current.amperes, 0.1
+        inductor_current = Quantity(value=switching.inductor_current_a, unit="A")
+        expect(inductor_current, "inductor_current").within_relative(
+            required.load_current, 0.1
         )
-        expect(switching.inductor_minimum_a, "inductor_minimum", "A").at_least(0)
-        expect(switching.inductor_drift, "inductor_drift").at_most(_DRIFT)
-        expect(switching.energy_j, "energy", "J").at_least(0)
-        expect(switching.energy_j, "energy_budget", "J").at_most(
-            required.max_energy_per_cycle.joules
-        )
+        expect(
+            Quantity(value=switching.inductor_minimum_a, unit="A"), "inductor_minimum"
+        ).at_least(Quantity(value=0, unit="A"))
+        expect(
+            Quantity(value=switching.inductor_drift, unit="1"), "inductor_drift"
+        ).at_most(Quantity(value=_DRIFT, unit="1"))
+        energy = Quantity(value=switching.energy_j, unit="J")
+        expect(energy, "energy").at_least(Quantity(value=0, unit="J"))
+        expect(energy, "energy_budget").at_most(required.max_energy_per_cycle)
 
     @spec()
     def test_area(self, condition: Condition) -> None:
         """The area of the layout that the layout generator draws."""
-        expect(self.layout_size().area, "area", "m^2").at_most(
-            self.requirements.max_area.square_meters
-        )
+        area = Quantity(value=self.layout_size().area, unit="m^2")
+        expect(area, "area").at_most(self.requirements.max_area)

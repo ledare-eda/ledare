@@ -11,6 +11,7 @@ proto_library(
     deps = [
         "//ledare:parameters_proto",
         "//ledare:units_proto",
+        "//ledare/quantity:quantity_proto",
     ],
 )
 
@@ -91,7 +92,10 @@ ledare_block(
         "sky130A": "requirements/sky130A.txtpb",
     },
     spec = "buck_stage_spec:BuckStageSpec",
-    deps = [":buck_stage_py_pb2"],
+    deps = [
+        ":buck_stage_py_pb2",
+        "//ledare/quantity",
+    ],
 )
 
 # What each element of the routing pictures expands to, for reading them:

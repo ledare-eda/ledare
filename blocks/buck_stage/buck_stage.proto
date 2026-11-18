@@ -3,6 +3,7 @@ edition = "2023";
 package blocks.buck_stage;
 
 import "ledare/parameters.proto";
+import "ledare/quantity/quantity.proto";
 import "ledare/units.proto";
 
 message BuckStageParameters {
@@ -42,9 +43,15 @@ message BuckStageParameters {
 message BuckStageRequirements {
   // The current that the converter's load draws, the inductor's average
   // current, which each switch carries while it is on.
-  ledare.Current load_current = 1 [features.field_presence = LEGACY_REQUIRED];
+  ledare.Quantity load_current = 1 [
+    features.field_presence = LEGACY_REQUIRED,
+    (ledare.dimension) = "A"
+  ];
   // The rate at which the controller switches the stage.
-  ledare.Frequency switching_frequency = 2 [features.field_presence = LEGACY_REQUIRED];
+  ledare.Quantity switching_frequency = 2 [
+    features.field_presence = LEGACY_REQUIRED,
+    (ledare.dimension) = "Hz"
+  ];
   // The share of each period for which the controller holds the high-side
   // switch on, from pg's falling edge to its rising edge, at their
   // middles.
@@ -56,25 +63,46 @@ message BuckStageRequirements {
   // How long the controller holds both switches off between one's edge
   // and the other's, at each of the period's two transitions: the dead
   // time, in which the inductor's current flows through MN's body diode.
-  ledare.Duration dead_time = 4 [features.field_presence = LEGACY_REQUIRED];
+  ledare.Quantity dead_time = 4 [
+    features.field_presence = LEGACY_REQUIRED,
+    (ledare.dimension) = "s"
+  ];
   // The converter's inductor, from lx to its output.
-  ledare.Inductance inductor = 5 [features.field_presence = LEGACY_REQUIRED];
+  ledare.Quantity inductor = 5 [
+    features.field_presence = LEGACY_REQUIRED,
+    (ledare.dimension) = "H"
+  ];
   // The converter's output capacitor, from its output to vss, beside the
   // load.
-  ledare.Capacitance output_capacitor = 6 [features.field_presence = LEGACY_REQUIRED];
+  ledare.Quantity output_capacitor = 6 [
+    features.field_presence = LEGACY_REQUIRED,
+    (ledare.dimension) = "F"
+  ];
   // The most that each switch may drop at the load current, as a fraction
   // of the supply, which the spec multiplies by the supply at each
   // condition.
-  double max_drop_per_supply = 7 [features.field_presence = LEGACY_REQUIRED];
+  ledare.Quantity max_drop_per_supply = 7 [
+    features.field_presence = LEGACY_REQUIRED,
+    (ledare.dimension) = "1"
+  ];
   // The furthest that lx may fall below vss while MN's body diode carries
   // the inductor's current, in each dead time.
-  ledare.Voltage max_undershoot = 8 [features.field_presence = LEGACY_REQUIRED];
+  ledare.Quantity max_undershoot = 8 [
+    features.field_presence = LEGACY_REQUIRED,
+    (ledare.dimension) = "V"
+  ];
   // The most energy that a period of the converter may lose in the stage:
   // what the supply and the gates' drivers give it, less what it passes
   // on to the inductor.
-  ledare.Energy max_energy_per_cycle = 9 [features.field_presence = LEGACY_REQUIRED];
+  ledare.Quantity max_energy_per_cycle = 9 [
+    features.field_presence = LEGACY_REQUIRED,
+    (ledare.dimension) = "J"
+  ];
   // The most area of the cell that the layout generator draws.
-  ledare.Area max_area = 10 [features.field_presence = LEGACY_REQUIRED];
+  ledare.Quantity max_area = 10 [
+    features.field_presence = LEGACY_REQUIRED,
+    (ledare.dimension) = "m^2"
+  ];
   // Where the use's chip runs for its lifetime, the junction temperature
   // and the supplies, which the electromigration check holds the layout's
   // wires and cuts to, and the voltage check its devices.

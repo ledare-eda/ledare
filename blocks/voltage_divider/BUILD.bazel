@@ -96,6 +96,7 @@ proto_library(
     deps = [
         "//ledare:parameters_proto",
         "//ledare:units_proto",
+        "//ledare/quantity:quantity_proto",
     ],
 )
 

@@ -10,6 +10,7 @@ from __future__ import annotations
 
 from blocks.buffer.buffer_bench import BufferBench, Delays, TransferCurve
 from blocks.buffer.buffer_pb2 import BufferParameters, BufferRequirements
+from ledare.quantity.quantity import Quantity, value_in
 from ledare.spec.bench import BenchUse, use
 from ledare.spec.conditions import Condition, corners, supplies, temperatures
 from ledare.spec.spec import Activity, Spec, activity, expect, spec
@@ -35,10 +36,10 @@ class BufferSpec(
         gate's, copies of its first stage driving it from the bench's ideal
         edges in place of the driver that no use states (the bench's
         `cycling`)."""
-        period = 1 / self.requirements.rate.hertz
+        period = 1 / value_in(self.requirements.rate, "Hz")
         bench = self._bench(condition)
         return Activity(
-            bench.cycling(period, self.requirements.load.farads),
+            bench.cycling(period, value_in(self.requirements.load, "F")),
             bench.cycling_transient(period, _ACTIVITY_PERIODS),
             period,
         )
@@ -47,7 +48,7 @@ class BufferSpec(
         """The bench driving the requirements' load: its delays."""
         return use(
             self._bench(condition),
-            BufferBench.delays.call(self.requirements.load.farads),
+            BufferBench.delays.call(value_in(self.requirements.load, "F")),
         )
 
     def _energy_bench(self, condition: Condition) -> BenchUse[BufferBench]:
@@ -55,7 +56,7 @@ class BufferSpec(
         of the input takes."""
         return use(
             self._bench(condition),
-            BufferBench.energy_per_cycle.call(self.requirements.load.farads),
+            BufferBench.energy_per_cycle.call(value_in(self.requirements.load, "F")),
         )
 
     @spec(
@@ -64,35 +65,42 @@ class BufferSpec(
     )
     def test_static_levels(self, condition: Condition, curve: TransferCurve) -> None:
         vdd = condition.vdd
-        expect(curve.low, "output_low", "V").at_most(0.05 * vdd)
-        expect(curve.high, "output_high", "V").at_least(0.95 * vdd)
-        expect(curve.threshold, "switching_threshold", "V").between(
-            0.35 * vdd, 0.65 * vdd
+        expect(Quantity(value=curve.low, unit="V"), "output_low").at_most(
+            Quantity(value=0.05 * vdd, unit="V")
         )
-        expect(curve.gain, "peak_gain").at_least(20)
+        expect(Quantity(value=curve.high, unit="V"), "output_high").at_least(
+            Quantity(value=0.95 * vdd, unit="V")
+        )
+        expect(
+            Quantity(value=curve.threshold, unit="V"), "switching_threshold"
+        ).between(
+            Quantity(value=0.35 * vdd, unit="V"), Quantity(value=0.65 * vdd, unit="V")
+        )
+        expect(Quantity(value=curve.gain, unit="V/V"), "peak_gain").at_least(
+            Quantity(value=20, unit="V/V")
+        )
 
     @spec(corners(), delays=_delays_bench, energy=_energy_bench)
     def test_delay(self, condition: Condition, delays: Delays, energy: float) -> None:
         """The delays driving the load, and the energy that a cycle of the
         input takes from the supply."""
         required = self.requirements
-        load = required.load.farads
-        limit = required.max_delay.seconds
-        expect(delays.rising, "rising_delay", "s").at_most(limit)
-        expect(delays.falling, "falling_delay", "s").at_most(limit)
+        load = value_in(required.load, "F")
+        limit = required.max_delay
+        expect(Quantity(value=delays.rising, unit="s"), "rising_delay").at_most(limit)
+        expect(Quantity(value=delays.falling, unit="s"), "falling_delay").at_most(limit)
         load_cv2 = load * condition.vdd**2
         # When the input rises, the supply charges the load from ground to
         # its voltage, C V at V: so a cycle takes at least the load's C V^2,
         # a floor that checks the measurement (its sign, its window).
-        expect(energy, "energy", "J").at_least(load_cv2)
-        expect(energy, "energy_budget", "J").at_most(
-            required.max_energy_per_load_cv2 * load_cv2
-        )
+        cycle = Quantity(value=energy, unit="J")
+        expect(cycle, "energy").at_least(Quantity(value=load_cv2, unit="J"))
+        budget = value_in(required.max_energy_per_load_cv2, "1") * load_cv2
+        expect(cycle, "energy_budget").at_most(Quantity(value=budget, unit="J"))
 
     @spec()
     def test_area(self, condition: Condition) -> None:
         """The area of the layout that the layout generator draws: the two
         inverters' cells side by side, and the wires between them."""
-        expect(self.layout_size().area, "area", "m^2").at_most(
-            self.requirements.max_area.square_meters
-        )
+        area = Quantity(value=self.layout_size().area, unit="m^2")
+        expect(area, "area").at_most(self.requirements.max_area)

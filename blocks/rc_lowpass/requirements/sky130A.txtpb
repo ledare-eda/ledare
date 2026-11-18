@@ -10,7 +10,7 @@
 # the spread is that of temperature: at the worst temperature the cutoff
 # is 8.04 MHz before layout and 7.65 MHz after, 6.5 and 11.1 % below the
 # target of 8.6 MHz.
-max_cutoff_error: 0.15
+max_cutoff_error { value: 0.15 unit: "1" }
 
 # The filter is passive: what it costs what drives it is the capacitance
 # that the driver charges every time it moves the input, C V^2 for a swing
@@ -18,10 +18,10 @@ max_cutoff_error: 0.15
 # the limit was set, after layout, 858 fF, a quarter more, so that at a
 # given cutoff, a variant of a larger capacitor and a shorter resistor
 # pays for its capacitance.
-max_capacitance { farads: 1072.5e-15 }
+max_capacitance { value: 1072.5e-15 unit: "F" }
 
 # No use gives the filter room: 1.25 times the 696 um^2 (27.53 x
 # 25.29 um) that its cell took when the limit was set, a quarter more, so
 # that a search pays for the area that it adds, and a change of the
 # layout that makes the cell a little larger passes.
-max_area { square_meters: 870e-12 }
+max_area { value: 870e-12 unit: "m^2" }

@@ -10,7 +10,7 @@
 # units are alike, so the ratio is the target's before layout, and
 # 0.012 % from it after, the vias of its M3 pins in series with the chain
 # (0.046 % with 5 um units).
-max_ratio_error: 0.001
+max_ratio_error { value: 0.001 unit: "1" }
 
 # The ratio's spread from its units' mismatch: its 3-sigma, as a fraction
 # of bottom / (top + bottom), of the spec's 64 Monte Carlo samples at the
@@ -26,7 +26,7 @@ max_ratio_error: 0.001
 # redraw fails this limit about 0.3 % of the time, and would fail 1.25
 # times the samples' bound, 4.24 %, about 10 % of the time. The samples
 # vary the units by SKY130's models' res_high_po mismatch.
-max_ratio_3sigma: 0.0478
+max_ratio_3sigma { value: 0.0478 unit: "1" }
 
 # No use gives the divider a budget: it draws its input's voltage over its
 # resistance from what drives `vin`, the supply in the bench. 1.25 times
@@ -35,7 +35,7 @@ max_ratio_3sigma: 0.0478
 # 18.1 kOhm is lowest, with 5 um units), a quarter more, so that a variant
 # of shorter units, which take less area, pays for their current. With
 # 19 um units it draws 28.5 uA.
-max_current { amperes: 124.5e-6 }
+max_current { value: 124.5e-6 unit: "A" }
 
 # No use gives the divider room: 93 um^2, the user's decision of
 # 2026-11-02, today's cell's 92.68 um^2 with 19 um units, res_high_po's
@@ -43,7 +43,7 @@ max_current { amperes: 124.5e-6 }
 # that grows the cell fails test_area, and its limit goes back to the user.
 # The previous 80 um^2 was measured with the strips 0.21 um apart, which
 # broke those rules.
-max_area { square_meters: 93e-12 }
+max_area { value: 93e-12 unit: "m^2" }
 
 # Where the use's chip runs for its lifetime, at which the electromigration
 # check holds the layout's wires and cuts to the PDK's limits, and the
