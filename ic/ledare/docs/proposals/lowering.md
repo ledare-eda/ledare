@@ -777,39 +777,37 @@ the loop did, and its goldens move with it.
     drawing with its rooms stated as the solve took them reports the same
     levels, but the connections by one cut that a statement of single cuts
     names; where the rows don't move, the levels are the decide pass's optima
-    but for the constants that the solve leaves out (passes_tests' `reports`);
-    the drawing's wire length is the optimum only where the draw pass solves by
-    the metric: of differences alone, it places each coordinate at its least,
-    and program_wiring's wire is drawn 2000 nm long where the decide pass's
-    optimum is 1460 ("Open questions", "A draw pass of differences alone"). And
-    a failure at a limit on the metric's work names what spent it, the pass
-    whose metric met it, the limit at its value and each kind of the metric's
-    calls of CP-SAT with their calls and units (lowering.proto's `WorkLimit`;
-    decisions/authored_routing.md, "Budget the metric solve's work in CP-SAT's
-    deterministic time and its conflicts, ..."), and, where the pass's solve or
-    its proof met it, what the pass left its solve to choose, by the graph's
-    names, its pairs grouped by the IR's kinds of their items (lowering.proto's
-    `OpenChoices`; "A lowering's failure holds as records ..."). And the
-    lowering reports each pair whose every relation the differences rule out
-    before the solve, each relation with the rows that rule it out, in each
-    completing pass's discovery and, where the proof then lacks the pair, in its
-    Unproven, which says what those rows rule out in place of asking for an
-    order (decisions/authored_routing.md, "A picture's layout completes its
-    orders in the lowering's solve, ..."). And a drawing reports the value of
-    each room, order and gap that it took (`Drawn.choices`, `Choices`), beside
-    `cuts_chosen` and `orders_chosen`, which V1b's readers leave: each choice of
-    the vias' rooms by its name, with the vias that it drew, their nets and
-    their cuts, the way taken, the mode, by how many ways its options take
-    (every way, the heuristic mode's two, a statement's one), and its group
-    without statements; each order that the solve stated or chose, as `order`
-    states it, open where its pair was among the completion's candidates of two
-    or more relations, stated where a statement of an order gives it, its side
-    and its layers alike; and each gap between rows, by its two rows and their
-    frame, and between frames, by its two frames, where the drawing stands them,
-    with the first request's statement of the same gap, open where it is at
-    least a value. Stated back, by the statements that routing.md gives for each
-    kind, the report draws the same shapes and reports each choice stated
-    (requests_test's `StatedBackTest`, passes_tests'
+    but for the constants that the solve leaves out (passes_tests' `reports`), a
+    draw pass of differences alone's among them, which is solved exactly
+    (decisions/authored_routing.md, "The lowering's objective is lexicographic:
+    ..."). And a failure at a limit on the metric's work names what spent it,
+    the pass whose metric met it, the limit at its value and each kind of the
+    metric's calls of CP-SAT with their calls and units (lowering.proto's
+    `WorkLimit`; decisions/authored_routing.md, "Budget the metric solve's work
+    in CP-SAT's deterministic time and its conflicts, ..."), and, where the
+    pass's solve or its proof met it, what the pass left its solve to choose, by
+    the graph's names, its pairs grouped by the IR's kinds of their items
+    (lowering.proto's `OpenChoices`; "A lowering's failure holds as records
+    ..."). And the lowering reports each pair whose every relation the
+    differences rule out before the solve, each relation with the rows that rule
+    it out, in each completing pass's discovery and, where the proof then lacks
+    the pair, in its Unproven, which says what those rows rule out in place of
+    asking for an order (decisions/authored_routing.md, "A picture's layout
+    completes its orders in the lowering's solve, ..."). And a drawing reports
+    the value of each room, order and gap that it took (`Drawn.choices`,
+    `Choices`), beside `cuts_chosen` and `orders_chosen`, which V1b's readers
+    leave: each choice of the vias' rooms by its name, with the vias that it
+    drew, their nets and their cuts, the way taken, the mode, by how many ways
+    its options take (every way, the heuristic mode's two, a statement's one),
+    and its group without statements; each order that the solve stated or chose,
+    as `order` states it, open where its pair was among the completion's
+    candidates of two or more relations, stated where a statement of an order
+    gives it, its side and its layers alike; and each gap between rows, by its
+    two rows and their frame, and between frames, by its two frames, where the
+    drawing stands them, with the first request's statement of the same gap,
+    open where it is at least a value. Stated back, by the statements that
+    routing.md gives for each kind, the report draws the same shapes and reports
+    each choice stated (requests_test's `StatedBackTest`, passes_tests'
     `a_first_requests_choices_stated_back_...`); a room of one cut, which
     `single_cuts` pins, is then a choice for each of its vias, whose connections
     are the block's, so the cell's records and the objective's count of
@@ -1128,16 +1126,6 @@ names, comes after the lowering's swap to Rust, written there once
   binds a name to every row, rail, track and column, and names a via of a column
   by its column and its track, which an edit elsewhere doesn't move. The general
   IR keeps the clients' names as its own ("A program on a general IR").
-- **A draw pass of differences alone.** Where the draw pass's problem holds no
-  sum and no boundary's extent, its solve places each coordinate at its least
-  (`Constraints::solve`), not at the wire length's least among the layouts that
-  the decide pass's rooms and orders allow, which the contract's objective asks:
-  program_wiring's wire, two vias at 800 nm windows joined on m2, is drawn 2000
-  nm long where the decide pass's optimum is 1460, each via's pad at its
-  window's left edge, where the optimum stands the left via's at its window's
-  right. The drawing's reported wire length shows it (step 6). Solving such a
-  draw pass under the objective would move the layouts that draw so; which of
-  the 59 do isn't measured.
 - **Which orders are open, in a client's terms.** The order completion's
   candidates are the pairs that the separation proof can't relate in the
   discovery problem. So which orders a block leaves open isn't read from its

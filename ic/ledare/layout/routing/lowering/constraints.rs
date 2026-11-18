@@ -33,7 +33,9 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use differences::{Adjacency, Tied};
 use exact::{Ordered, floor_div, floor_div_wide};
-use metric::{CHOICE, Conflict, Determined, Error, Held, IntegerMetric, Row, Solver, Spent};
+use metric::{
+    CHOICE, Conflict, Determined, Error, Held, IntegerMetric, Row, Solver, Spent, listed,
+};
 use num_bigint::BigInt;
 use placing::Wide;
 
@@ -1261,9 +1263,17 @@ impl<S: Solver + Clone> Constraints<S> {
         metric
     }
 
-    /// Coordinates that meet every relation: the metric solve's where sums
-    /// or an extent need it, else each at the least that the differences
-    /// allow (`solve`), each exact.
+    /// Coordinates that meet every relation, the objective the least that
+    /// it can be, then the extent, then the ties in turn (`solve`), each
+    /// exact: the metric solve's where sums or an extent need it; else, of
+    /// differences alone, where they anchor every variable, a path of them
+    /// leading to it from the origin, the least point of those at the
+    /// objective's least (`least_optimum`), which is the point that the
+    /// metric's ties, each as low as it can be in turn, would give, found
+    /// without its box. A variable that the differences don't anchor is
+    /// `Unanchored` whatever the objective, as a run's end at a port alone
+    /// that nothing places (decisions/authored_routing.md, "A run may end
+    /// at a port alone where the picture places its end").
     pub fn solve(&mut self) -> Result<Vec<(String, i128)>, Error> {
         self.check_differences()?;
         if !self.sums.is_empty() || !self.extent.is_empty() {
@@ -1284,6 +1294,7 @@ impl<S: Solver + Clone> Constraints<S> {
         if !missing.is_empty() {
             return Err(Error::Unanchored(missing));
         }
+        let values = self.least_optimum()?;
         Ok(values.iter().map(|(n, v)| (n.clone(), *v)).collect())
     }
 
@@ -1375,6 +1386,75 @@ impl<S: Solver + Clone> Constraints<S> {
             off_grid: false,
             chooses: false,
         }
+    }
+
+    /// Of the points that meet the differences, which anchor every
+    /// variable, with the objective at its least, the least, each variable
+    /// as low as it can be at once, by the longest paths from the origin
+    /// along the differences and the reverses of those that every such
+    /// point holds tight (`least_optimum`, `differences::optimum` and
+    /// `least_holding`), exact; without an objective, the longest paths
+    /// from the origin (`from_variable`). The least point is the same in
+    /// whatever order a tie-break minimizes the variables, the graph's
+    /// (decisions/authored_routing.md, "The metric solve breaks its ties in
+    /// the graph's order") among them, as the points at the least are a
+    /// system of differences. An objective that has no least, its
+    /// variables bounded below as they are, is a fault of the lowering's:
+    /// each of its terms of differences alone is a wire's length, `after -
+    /// before`, whose own difference, `after >= before + grid`, bounds it,
+    /// so that a flow of one unit along each wire's difference is its
+    /// dual's (graph_footprints.rs, `segment_footprints`).
+    fn least_optimum(&mut self) -> Result<Ordered<String, i128>, Error> {
+        let costs: Vec<(&String, i64)> = self
+            .objective
+            .iter()
+            .filter(|(n, k)| **k != 0 && n.as_str() != "$zero")
+            .map(|(n, k)| (n, *k))
+            .collect();
+        if costs.is_empty() {
+            return self.from_variable("$zero");
+        }
+        // A variable of the objective's that no difference names is free.
+        let mut names: BTreeSet<&String> = self.variables.iter().collect();
+        names.extend(costs.iter().map(|(n, _)| *n));
+        let names: Vec<&String> = names.into_iter().collect();
+        let index: HashMap<&str, usize> = names
+            .iter()
+            .enumerate()
+            .map(|(i, n)| (n.as_str(), i))
+            .collect();
+        let edges: Vec<(usize, usize, i64)> = self
+            .edges
+            .iter()
+            .map(|e| {
+                (
+                    index[e.before.as_str()],
+                    index[e.after.as_str()],
+                    e.distance,
+                )
+            })
+            .collect();
+        let costs: Vec<(usize, i64)> = costs.iter().map(|(n, k)| (index[n.as_str()], *k)).collect();
+        let tight = match differences::optimum(names.len(), &edges, index["$zero"], &costs) {
+            differences::Optimum::Tight(tight) => tight,
+            differences::Optimum::Unbounded(moved) => {
+                let moved: Vec<String> = moved.iter().map(|&v| names[v].clone()).collect();
+                return Err(Error::Fault(format!(
+                    "the objective has no least over the differences: {} move without \
+                     bound, each step lowering it, where each wire's own difference bounds \
+                     its length: a fault of the lowering",
+                    listed(&moved)
+                )));
+            }
+        };
+        let least = differences::least_holding(names.len(), &edges, &tight, index["$zero"]);
+        let mut values = Ordered::new();
+        for (name, value) in names.iter().zip(least) {
+            if let Some(value) = value {
+                values.insert((*name).clone(), value);
+            }
+        }
+        Ok(values)
     }
 
     /// The longest paths from `start` by the differences (`from_variable`),

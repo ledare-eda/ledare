@@ -403,3 +403,326 @@ fn a_path_kept_grows_on_from_an_edge_added_and_one_lengthened_never_a_shorter() 
     assert_eq!(growing.distance(&"g", &"g", false), Some(0));
     assert_eq!(growing.distance(&"g", &"a", false), None);
 }
+
+/// The point that holds `edges`, each `(before, after, distance)`, with
+/// the edges `tight` held both ways, the origin `zero` at 0, each variable
+/// as low as it can be: the longest paths from the origin by Floyd and
+/// Warshall's closure, which shares nothing with `optimum`; None where it
+/// doesn't reach a variable.
+fn closure_least(
+    variables: usize,
+    edges: &[(usize, usize, i64)],
+    tight: &[usize],
+    zero: usize,
+) -> Vec<Option<i128>> {
+    let mut held = edges.to_vec();
+    held.extend(tight.iter().map(|&k| (edges[k].1, edges[k].0, -edges[k].2)));
+    let closure = closure(variables, &held).expect("the tight edges hold");
+    closure[zero].clone()
+}
+
+/// That `least_holding` gives `expected`, the point that holds `edges` with
+/// `tight` held both ways, as the closure does too (`closure_least`).
+fn assert_least(
+    variables: usize,
+    edges: &[(usize, usize, i64)],
+    tight: &[usize],
+    expected: &[Option<i128>],
+) {
+    assert_eq!(least_holding(variables, edges, tight, 0), expected);
+    assert_eq!(closure_least(variables, edges, tight, 0), expected);
+}
+
+#[test]
+fn a_wire_between_two_windows_is_as_short_as_their_inner_edges_let_it() {
+    // The origin 0, p in [-10, -4], q in [4, 10] and q >= p + 1, a wire
+    // from p to q whose length, q - p, the objective is. Its least, 8, is
+    // at p = -4 and q = 4 alone, each at its window's inner edge, which
+    // the edges p <= -4 (1) and q >= 4 (2) hold tight; the dual's flow, a
+    // unit out of p into q, takes the cheaper of its two paths, p to the
+    // origin to q, of 4 + 4, not the wire's own edge (4) of 1. The least
+    // point of the edges, where the objective counts for nothing, is p =
+    // -10 and q = 4, 14 long; a flow along each wire's own edge would
+    // hold q = p + 1, which no point in the windows holds.
+    let edges = [(0, 1, -10), (1, 0, 4), (0, 2, 4), (2, 0, -10), (1, 2, 1)];
+    let costs = [(2, 1), (1, -1)];
+    assert_eq!(optimum(3, &edges, 0, &costs), Optimum::Tight(vec![1, 2]));
+    assert_least(3, &edges, &[1, 2], &[Some(0), Some(-4), Some(4)]);
+}
+
+#[test]
+fn of_several_optima_the_least_holds_each_variable_as_low_as_it_can_be() {
+    // p in [-10, 0], q in [-5, 10] and q >= p + 1: the wire's least
+    // length is 1, at q = p + 1 for each p from -6 to 0, so the wire's own
+    // edge (4) is the one that the flow carries, of 1 where the way by the
+    // origin, p <= 0 then q >= -5, is of 0 - 5. Held tight, its least
+    // point is q = -5, p = -6: where q's window lets p be the least, not
+    // the edges' least point, p = -10 and q = -5, 5 long, nor any other
+    // optimum, such as p = 0 and q = 1, at which each step would stop
+    // that keeps every edge that the flow carries tight but doesn't lower
+    // the point.
+    let edges = [(0, 1, -10), (1, 0, 0), (0, 2, -5), (2, 0, -10), (1, 2, 1)];
+    let costs = [(1, -1), (2, 1)];
+    assert_eq!(optimum(3, &edges, 0, &costs), Optimum::Tight(vec![4]));
+    assert_least(3, &edges, &[4], &[Some(0), Some(-6), Some(-5)]);
+}
+
+#[test]
+fn the_costs_of_one_variable_add_up_and_the_origins_count_for_nothing() {
+    // a in [0, 10]: costs of a +1, -3 and +1 add up to -1, which raises
+    // a to 10, held by a <= 10 (1); a wrong solve that kept the last cost
+    // alone, +1, or the first, would hold a >= 0 (0). A cost of the
+    // origin, fixed at 0, changes nothing, of either sign.
+    let edges = [(0, 1, 0), (1, 0, -10)];
+    for origin in [-5, 0, 5] {
+        let costs = [(1, 1), (0, origin), (1, -3), (1, 1)];
+        assert_eq!(optimum(2, &edges, 0, &costs), Optimum::Tight(vec![1]));
+    }
+}
+
+#[test]
+fn a_variable_that_the_objective_holds_up_is_reached_by_the_tight_edges() {
+    // f has no lower bound, b none either, and a = 0: f <= a - 2, b <= a,
+    // neither reached from the origin, which the flow takes as any other
+    // (its caller refuses such a variable before it asks). The objective a
+    // - f, a wire from f to a, raises f to -2, tight against a (2), so
+    // that the least point reaches f there; b, which the objective doesn't
+    // name, is reached by nothing.
+    let edges = [(0, 1, 0), (1, 0, 0), (2, 1, 2), (3, 1, 0)];
+    let costs = [(1, 1), (2, -1)];
+    assert_eq!(optimum(4, &edges, 0, &costs), Optimum::Tight(vec![2]));
+    assert_least(4, &edges, &[2], &[Some(0), Some(0), Some(-2), None]);
+}
+
+#[test]
+fn an_objective_without_a_least_names_the_variables_that_lower_it() {
+    // a >= 0 and nothing above it, its cost -1: a moving up lowers the
+    // objective without bound, a alone, not the origin nor b, which no
+    // cost names, below b's own window.
+    let up = [(0, 1, 0), (0, 2, 3), (2, 0, -5)];
+    assert_eq!(optimum(3, &up, 0, &[(1, -1)]), Optimum::Unbounded(vec![1]));
+    // b <= 5, c <= b and nothing below either, c's cost 1, b's 0: c moving
+    // down lowers it, alone, as b may stay; d, of no edge, and the
+    // origin, which the search reaches, aren't among those that move.
+    let down = [(1, 0, -5), (2, 1, 0)];
+    assert_eq!(
+        optimum(4, &down, 0, &[(2, 1), (1, 0)]),
+        Optimum::Unbounded(vec![2])
+    );
+    // A cost on a variable of no edge, of either sign, moves it alone, up
+    // where the search reaches it from it, down where it reaches the
+    // origin and not it.
+    for cost in [-2, 2] {
+        assert_eq!(
+            optimum(4, &up, 0, &[(3, cost)]),
+            Optimum::Unbounded(vec![3])
+        );
+    }
+}
+
+#[test]
+fn distances_past_64_bits_are_added_exactly() {
+    // p in [2^62, 2^62 + 6], m >= p + 2^62, q >= m + 2^62 - 1, and a wire
+    // from p to w, w = 2^62 + 100, whose length w - p is the objective:
+    // p rises to 2^62 + 6, held by p <= 2^62 + 6 (1) and w >= 2^62 + 100
+    // (4), the cheaper way of a unit from p to w, of -94, than the wire's
+    // edge (6), of -1; m and q follow at their least, 2^63 + 6 and 3 *
+    // 2^62 + 5, past 64 bits, where the edges' least point has p at 2^62.
+    let big = 1_i64 << 62;
+    let edges = [
+        (0, 1, big),
+        (1, 0, -(big + 6)),
+        (1, 3, big),
+        (3, 2, big - 1),
+        (0, 4, big + 100),
+        (4, 0, -(big + 100)),
+        (1, 4, 1),
+    ];
+    let costs = [(4, 1), (1, -1)];
+    assert_eq!(optimum(5, &edges, 0, &costs), Optimum::Tight(vec![1, 4]));
+    let big = i128::from(big);
+    assert_least(
+        5,
+        &edges,
+        &[1, 4],
+        &[
+            Some(0),
+            Some(big + 6),
+            Some(3 * big + 5),
+            Some(2 * big + 6),
+            Some(big + 100),
+        ],
+    );
+}
+
+/// `wires` wires, each from p, held at 0, or within -10 and -4 where
+/// `windowed`, to q within 4 and 10, one at least: the origin 0, each wire's
+/// p at 1 + 2 i and q at 2 + 2 i, and the costs of their lengths, q - p.
+fn wires(count: usize, windowed: bool) -> Costed {
+    let (low, high) = if windowed { (-10, -4) } else { (0, 0) };
+    let mut edges = Vec::new();
+    let mut costs = Vec::new();
+    for i in 0..count {
+        let (p, q) = (1 + 2 * i, 2 + 2 * i);
+        edges.extend([
+            (0, p, low),
+            (p, 0, -high),
+            (0, q, 4),
+            (q, 0, -10),
+            (p, q, 1),
+        ]);
+        costs.extend([(q, 1), (p, -1)]);
+    }
+    (1 + 2 * count, edges, costs)
+}
+
+#[test]
+fn wires_from_terminals_to_windows_take_one_phase_however_many_they_are() {
+    // At the first point, the longest paths from every variable at 0, each
+    // p stands at 0, the origin at 0 where p is held there, else at 4,
+    // where p's window puts it past p, and each q at 4 past the origin, so
+    // that the edges from each p to the origin and from the origin to each
+    // q have no slack: the first search finds every q at
+    // distance 0, and one blocking flow sends every wire's unit, from its
+    // p by the origin to a q, all of them on paths of two edges. So one
+    // phase, whatever the count, where a unit a search took one search a
+    // wire, 256 for 256. Each q at the least is 4, held by the origin's
+    // edge to it, and each p at its window's top, 0 or -4.
+    for windowed in [false, true] {
+        for count in [1, 16, 256] {
+            let (variables, edges, costs) = wires(count, windowed);
+            let (found, phases) = solved(variables, &edges, 0, &costs);
+            assert_eq!(phases, 1, "{count} {windowed}");
+            let Optimum::Tight(tight) = found else {
+                panic!("a least");
+            };
+            let p = if windowed { -4 } else { 0 };
+            let mut expected = vec![Some(0)];
+            for _ in 0..count {
+                expected.extend([Some(p), Some(4)]);
+            }
+            assert_eq!(least_holding(variables, &edges, &tight, 0), expected);
+        }
+    }
+}
+
+/// A system with an objective: how many variables, the edges, each
+/// `(before, after, distance)`, and the costs, each `(variable, cost)`.
+type Costed = (usize, Vec<(usize, usize, i64)>, Vec<(usize, i64)>);
+
+/// System `case` of the random ones with an objective: 2 to 5 variables
+/// beside the origin, 0, each within [-3, 3] of it, and as many edges
+/// again to four times as many, each between two of them by a distance
+/// from -3 to 2, and a cost of each from -6 to 6, so that some systems
+/// hold and some don't, the least is at one point or several, and a step
+/// of the flow may send less than its source has, as an edge that it
+/// takes backward carries less.
+fn costed(case: u64) -> Costed {
+    let mut numbers = Numbers(case * 7_919 + 3);
+    let variables = 3 + (numbers.next() % 4) as usize;
+    let mut edges = Vec::new();
+    for v in 1..variables {
+        edges.push((0, v, -3));
+        edges.push((v, 0, -3));
+    }
+    let count = variables + (numbers.next() % (3 * variables as u64)) as usize;
+    for _ in 0..count {
+        let before = (numbers.next() % variables as u64) as usize;
+        let after = (numbers.next() % variables as u64) as usize;
+        edges.push((before, after, (numbers.next() % 6) as i64 - 3));
+    }
+    let costs = (0..variables)
+        .map(|v| (v, (numbers.next() % 13) as i64 - 6))
+        .collect();
+    (variables, edges, costs)
+}
+
+/// Every point of `variables` from -3 to 3, the origin at 0, that holds
+/// `edges`.
+fn feasible(variables: usize, edges: &[(usize, usize, i64)]) -> Vec<Vec<i64>> {
+    let mut points = Vec::new();
+    let mut point = vec![-3_i64; variables];
+    point[0] = 0;
+    loop {
+        if edges.iter().all(|&(b, a, d)| point[a] - point[b] >= d) {
+            points.push(point.clone());
+        }
+        let mut v = 1;
+        while v < variables && point[v] == 3 {
+            point[v] = -3;
+            v += 1;
+        }
+        if v == variables {
+            return points;
+        }
+        point[v] += 1;
+    }
+}
+
+#[test]
+fn the_tight_edges_hold_the_points_at_the_least_that_every_point_enumerates() {
+    // Each system's points, each variable in [-3, 3] as its edges to the
+    // origin hold it, enumerated: the least of the costs among them, and
+    // the points at it. Every point at it holds each tight edge tight, and
+    // the points that hold them tight are those at it; their least is a
+    // point at the least, each variable as low as it can be, which
+    // minimizing each in turn, in the order of the variables or reversed,
+    // reaches too.
+    let (mut held, mut several) = (0, 0);
+    for case in 0..4_000 {
+        let (variables, edges, costs) = costed(case);
+        if positive_cycle(variables, &edges, 0).is_some() {
+            continue;
+        }
+        held += 1;
+        let points = feasible(variables, &edges);
+        let cost = |p: &[i64]| -> i64 {
+            costs
+                .iter()
+                .filter(|&&(v, _)| v != 0)
+                .map(|&(v, k)| k * p[v])
+                .sum()
+        };
+        let least = points.iter().map(|p| cost(p)).min().expect("a point");
+        let at: Vec<&Vec<i64>> = points.iter().filter(|p| cost(p) == least).collect();
+        several += usize::from(at.len() > 1);
+        let Optimum::Tight(tight) = optimum(variables, &edges, 0, &costs) else {
+            panic!("case {case}: a least, as the box bounds every variable");
+        };
+        let holds = |p: &[i64]| {
+            tight
+                .iter()
+                .all(|&k| p[edges[k].1] - p[edges[k].0] == edges[k].2)
+        };
+        for p in &points {
+            assert_eq!(holds(p), cost(p) == least, "case {case}: {p:?}");
+        }
+        let lowest: Vec<Option<i128>> = (0..variables)
+            .map(|v| at.iter().map(|p| i128::from(p[v])).min())
+            .collect();
+        assert_eq!(
+            closure_least(variables, &edges, &tight, 0),
+            lowest,
+            "case {case}"
+        );
+        assert_eq!(
+            least_holding(variables, &edges, &tight, 0),
+            lowest,
+            "case {case}"
+        );
+        for order in [
+            (1..variables).collect::<Vec<_>>(),
+            (1..variables).rev().collect(),
+        ] {
+            let mut left = at.clone();
+            for v in order {
+                let low = left.iter().map(|p| p[v]).min().expect("a point");
+                left.retain(|p| p[v] == low);
+            }
+            let first: Vec<Option<i128>> = left[0].iter().map(|&x| Some(i128::from(x))).collect();
+            assert_eq!(first, lowest, "case {case}");
+        }
+    }
+    // Systems that hold, many of them with several points at the least.
+    assert!(held > 850 && several > 150, "{held} {several}");
+}

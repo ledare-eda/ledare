@@ -5340,41 +5340,42 @@ mod withins {
     #[test]
     fn a_via_held_within_an_object_stands_its_pads_on_its_layers_between_the_edges() {
         // program_wiring's wire: vp at p's window, -1400 to -600, joined
-        // by m2 to vq at q's. Nothing else placing it, the graph's order
-        // takes p's x as low as it can be, its m1 pad's left edge at the
-        // window's.
+        // by m2 to vq at q's, each at two cuts along y, its m1 pad 260 nm
+        // wide, its m2 pad 320. Nothing else placing it, the wire length
+        // takes vp's x as near vq as its window lets it, its m1 pad's right
+        // edge at the window's, -600, its left at -860.
         let m = program_wiring::wire();
-        assert_eq!(box_of(&drawn(&m), "vp", "m1").0, -1400);
-        // Held on m1 within a band from -1000 to -600, its m1 pad stands
-        // there, as far left as the band lets it, its left edge at the
-        // band's. Its m2 pad, wider along x, isn't held: it stands past
-        // the edge. Held on every layer, the m2 pad would stand at the
-        // edge, and the m1 pad inside it.
+        let (x0, _, x1, _) = box_of(&drawn(&m), "vp", "m1");
+        assert_eq!((x0, x1), (-860, -600));
+        // Held on m1 within a band from -1300 to -650, its m1 pad stands
+        // there, as near vq as the band lets it, its right edge at the
+        // band's, -650, its point at -780. Its m2 pad, wider along x, isn't
+        // held: it stands past the edge, to -780 + 160 = -620. Held on
+        // every layer, the m2 pad would stand at the edge, and the m1 pad
+        // inside it.
         let mut held = m.clone();
-        objects(&mut held).push(object("band", rect(-1000, -400, -600, 400)));
+        objects(&mut held).push(object("band", rect(-1300, -400, -650, 400)));
         graph(&mut held)
             .withins
             .push(within("c", "vp", "band", End::NEITHER, &["m1"]));
         let d = drawn(&held);
-        let (x0, _, x1, _) = box_of(&d, "vp", "m1");
-        assert_eq!(x0, -1000);
-        assert!(x1 <= -600, "{x1}");
-        assert!(box_of(&d, "vp", "m2").0 < -1000);
+        assert_eq!(box_of(&d, "vp", "m1").2, -650);
+        assert_eq!(box_of(&d, "vp", "m2").2, -620);
     }
 
     #[test]
     fn an_end_holds_the_pad_flush_or_within_a_grid_step_where_the_end_is_off_it() {
-        // vp held on m1 within a band from -1303 to -700, and vq within
-        // one from 700 to 1303: the graph's order takes each as far left
-        // as its band lets it, vp's pad's left edge at -1300, the least
-        // multiple of the 5 nm grid at or right of -1303 (a pad's edge
-        // stands at one, as the via's point and the pad's half-width do),
-        // and vq's at 700.
+        // vp held on m1 within a band from -1303 to -697, and vq within
+        // one from 697 to 1303: the wire length takes each as near the
+        // other as its band lets it, vp's pad's right edge at -700, the
+        // greatest multiple of the 5 nm grid at or left of -697 (a pad's
+        // edge stands at one, as the via's point and the pad's half-width
+        // do), and vq's left edge at 700, the least at or right of 697.
         let banded = |ends: [End; 2]| {
             let mut m = program_wiring::wire();
             objects(&mut m).extend([
-                object("left", rect(-1303, -400, -700, 400)),
-                object("right", rect(700, -400, 1303, 400)),
+                object("left", rect(-1303, -400, -697, 400)),
+                object("right", rect(697, -400, 1303, 400)),
             ]);
             graph(&mut m).withins.extend([
                 within("a", "vp", "left", ends[0], &["m1"]),
@@ -5384,8 +5385,8 @@ mod withins {
         };
         let d = banded([End::NEITHER, End::NEITHER]);
         assert_eq!(
-            (box_of(&d, "vp", "m1").0, box_of(&d, "vq", "m1").0),
-            (-1300, 700)
+            (box_of(&d, "vp", "m1").2, box_of(&d, "vq", "m1").0),
+            (-700, 700)
         );
         // At the bands' outer ends, vp at the left and vq at the right,
         // each pad's outer edge stands at the multiple of 5 nearest the
@@ -5622,16 +5623,17 @@ mod withins {
         // -4000 to 2000 and q's from -2000 to 4000, so that each via's m1
         // pad, 260 nm across, stands anywhere along most of them; held by
         // its points within a band from 0 to 1000. Both its ends' points,
-        // vp.x and vq.x, stand at or right of 0, and the graph's order
-        // takes vp, the left one, as low as it can be: at 0, the band's
-        // edge, and vq right of it, within the band. The wire runs right
-        // from vp and left from vq, so that its start is the left end in
-        // one and the right end in the other: an implementation that held
-        // its start alone would leave vp free in the second, and one that
-        // held its end alone in the first, which the graph's order takes
-        // as low as its window lets it, -4000 + 130 = -3870, past the
-        // band; one that held its shapes, the wire from vp.x - 70, would
-        // stand vp at 70.
+        // vp.x and vq.x, stand at or right of 0; the wire's length, vq.x -
+        // vp.x, is least wherever vq stands its least length right of vp,
+        // and of those points the graph's order takes vp, the left one, as
+        // low as it can be: at 0, the band's edge, and vq right of it,
+        // within the band. The wire runs right from vp and left from vq, so
+        // that its start is the left end in one and the right end in the
+        // other: an implementation that held its start alone would leave vp
+        // free in the second, and one that held its end alone in the first,
+        // and vq, held, at 0, the lowest that the band lets it, with vp its
+        // least length left of it, past the band; one that held its shapes,
+        // the wire from vp.x - 70, would stand vp at 70.
         use request_testing::graph::segment::Direction::LEFT;
         for (start, end, towards) in [("vp", "vq", RIGHT), ("vq", "vp", LEFT)] {
             let mut m = program_wiring::wire();
@@ -5660,13 +5662,13 @@ mod withins {
         // 260 nm across, a 150 nm cut and 55 nm of m1 either side, 130
         // about its point. In a band from -1000 to -900, 100 nm, the pad
         // fits nowhere. Held by its point, vp.x stands at or right of
-        // -1000 and at or left of -900, and the graph's order takes it as
-        // low as it can be, -1000: its pad stands from -1130 to -870, past
-        // both edges, 130 nm, half its width, past the left one, at its
-        // point, and 30 nm past the right one. Held by its m1 pad, as a
-        // pass that drew the pads exactly and ignored `points` would hold
-        // it, the same request is the solve's conflict, of the within's
-        // rows among others.
+        // -1000 and at or left of -900, and the wire's length, vq.x - vp.x,
+        // takes vp.x as high as it can be, nearest vq, -900: its pad stands
+        // from -1030 to -770, past both edges, 130 nm, half its width, past
+        // the right one, at its point, and 30 nm past the left one. Held by
+        // its m1 pad, as a pass that drew the pads exactly and ignored
+        // `points` would hold it, the same request is the solve's conflict,
+        // of the within's rows among others.
         use statements_rust_proto::ledare::two_cuts::Axis;
         let mut m = program_wiring::wire();
         two_cuts(&mut m, Axis::Y);
@@ -5674,7 +5676,7 @@ mod withins {
         graph(&mut m).withins.push(by_points("c", "vp", "band"));
         let d = drawn(&m);
         let pad = box_of(&d, "vp", "m1");
-        assert_eq!((x_of(&d, "vp"), pad.0, pad.2), (-1000, -1130, -870));
+        assert_eq!((x_of(&d, "vp"), pad.0, pad.2), (-900, -1030, -770));
         let w = &mut graph(&mut m).withins[0];
         w.points = false;
         w.layers = vec!["m1".into()];
@@ -5684,15 +5686,25 @@ mod withins {
 
     #[test]
     fn a_point_is_held_inside_an_edge_off_the_grid() {
-        // vp held by its point within a band from -1003 to -897, its
-        // edges off the 5 nm grid, on which the point stands: inside them,
-        // at or right of -1000, the least multiple of 5 at or right of
-        // -1003, and at or left of -900; the graph's order takes the least,
-        // -1000. Rounded outward, it would take -1005, past the band.
+        // vp held by its point within a band from -1003 to -897, and vq
+        // within one from 897 to 1003, their edges off the 5 nm grid, on
+        // which the points stand: inside them, vp at or left of -900, the
+        // greatest multiple of 5 at or left of -897, and vq at or right of
+        // 900, the least at or right of 897. The wire's length, vq.x -
+        // vp.x, takes vp as high and vq as low as they can be, each against
+        // the band's edge nearer the other: -900 and 900. Rounded outward,
+        // the right edge of vp's band would let it take -895, and the left
+        // of vq's let vq take 895, each past its band.
         let mut m = program_wiring::wire();
-        objects(&mut m).push(object("band", rect(-1003, -400, -897, 400)));
-        graph(&mut m).withins.push(by_points("c", "vp", "band"));
-        assert_eq!(x_of(&drawn(&m), "vp"), -1000);
+        objects(&mut m).extend([
+            object("left", rect(-1003, -400, -897, 400)),
+            object("right", rect(897, -400, 1003, 400)),
+        ]);
+        graph(&mut m)
+            .withins
+            .extend([by_points("c", "vp", "left"), by_points("d", "vq", "right")]);
+        let d = drawn(&m);
+        assert_eq!((x_of(&d, "vp"), x_of(&d, "vq")), (-900, 900));
         // A band from -1003 to -1001 holds no multiple of 5, so the point
         // stands nowhere: vp.x >= -1000 and vp.x <= -1005, on the grid
         // vp.x >= -200 and -vp.x >= 201, which the solve's conflict holds,
@@ -5866,9 +5878,9 @@ mod withins {
         // point, wider than vp's own m2 pad, 150 + 2 * 85 = 320 nm at one
         // cut or two along y (two along x's, 640, is wider than the band).
         // Held on m2 within a band from -1400 to -1000, vp's pad fits for
-        // vp.x from -1240 to -1160, and the graph's order takes the least,
-        // the pad from -1400 to -1080; the square, which is the wire's,
-        // would fit nowhere: 500 nm in a 400 nm band.
+        // vp.x from -1240 to -1160, and the wire length takes the greatest,
+        // nearest vq, the pad from -1320 to -1000; the square, which is the
+        // wire's, would fit nowhere: 500 nm in a 400 nm band.
         let wide = || {
             let mut m = program_wiring::wire();
             graph(&mut m).segments[0].width = 500;
@@ -5881,7 +5893,7 @@ mod withins {
             .push(within("c", "vp", "band", End::NEITHER, &["m2"]));
         let d = drawn(&m);
         let pad = box_of(&d, "vp", "m2");
-        assert_eq!((x_of(&d, "vp"), pad.0, pad.2), (-1240, -1400, -1080));
+        assert_eq!((x_of(&d, "vp"), pad.0, pad.2), (-1160, -1320, -1000));
         // At the right end of a band from -1400 to -600, the pad's right
         // edge at -600, its point 160 inside, -760: the square's right edge
         // stands at another offset, 250, which an end of both would refuse
@@ -6264,13 +6276,15 @@ mod reports {
         let (d, _) = drawn_with(&program_wiring::wire());
         assert_eq!((way_of(&d, "vp"), way_of(&d, "vq")), (Way::Y, Way::Y));
         // The draw pass's problem holds differences alone, no sum and no
-        // boundary's extent, so its solve places each coordinate at its
-        // least (`Constraints::solve`), not at the wire length's least: vp
-        // with its pad's left edge at its window's, -1400 + 130 = -1270,
-        // and vq at 600 + 130 = 730. The report is of what it drew: the
-        // one wire's length along x, 2000 nm, its two ends' distance, not
-        // the decide pass's optimum, nor in the grid's units (400).
-        assert_eq!((x_of(&d, "vp"), x_of(&d, "vq")), (-1270, 730));
+        // boundary's extent, which its solve takes at the wire length's
+        // least exactly (`Constraints::solve`): vp with its m1 pad's right
+        // edge at its window's, -600 - 130 = -730, and vq with its left at
+        // 600, 600 + 130 = 730, each nearest the other, where the
+        // differences' least point stands vp at -1400 + 130 = -1270. The
+        // report is of what it drew: the one wire's length along x, 1460
+        // nm, its two ends' distance, the decide pass's optimum, and not in
+        // the grid's units (292), nor the 2000 nm of the least point.
+        assert_eq!((x_of(&d, "vp"), x_of(&d, "vq")), (-730, 730));
         assert_eq!(
             d.objective,
             Objective {
@@ -6282,7 +6296,7 @@ mod reports {
                 // No native rows.
                 rows_span_height: None,
                 rows_span_width: None,
-                wire_length: 2000,
+                wire_length: 1460,
                 // No boundary.
                 bounded_edges: 0,
                 // Each via its own choice, no correspondence pairing them,
@@ -6692,10 +6706,9 @@ mod reports {
             }
             // The extent, a boundary's, makes the solve the metric's.
             assert_eq!(o.bounded_edges, level("the cell's extent") * grid, "{name}");
-            // The wire length: the optimum where the draw pass solves by
-            // the metric; else each coordinate stands at its least, which
-            // may make the wire longer than the optimum, never shorter, as
-            // the decide pass's problem holds the draw pass's.
+            // The wire length: the optimum, whether the draw pass solves
+            // by the metric or, of differences alone, exactly, without a
+            // solver.
             let draw = d.work.passes.last().expect("the draw pass");
             assert_eq!(draw.pass, Pass::Draw, "{name}");
             assert_eq!(
@@ -6703,22 +6716,18 @@ mod reports {
                 metric,
                 "{name}"
             );
-            let optimum = level("the wire length") * grid;
-            if metric {
-                assert_eq!(o.wire_length, optimum, "{name}");
-            } else {
-                assert!(o.wire_length >= optimum, "{name}");
-            }
+            assert_eq!(o.wire_length, level("the wire length") * grid, "{name}");
         }
-        // The wire on sky130A: drawn 2000 nm long, where its optimum is
-        // 1460, each via at its window's inner edge
+        // The wire on sky130A: drawn 1460 nm long, its optimum, each via
+        // at its window's inner edge, where the differences' least point
+        // gives 2000
         // (`a_drawings_wire_length_is_its_wires_length_where_it_drew_them`).
         let (d, events) = drawn_with(&wire_on("sky130A"));
         let optimum = decided_optima(&events)
             .into_iter()
             .find(|(n, _)| n == "the wire length")
             .map(|(_, v)| v * 5);
-        assert_eq!((d.objective.wire_length, optimum), (2000, Some(1460)));
+        assert_eq!((d.objective.wire_length, optimum), (1460, Some(1460)));
     }
 
     /// The work that `events` show of the passes `of`, each pass the

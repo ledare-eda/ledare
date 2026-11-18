@@ -1023,9 +1023,7 @@ cuts beyond a room of two, which it draws none of ("The lowering's objective is
 lexicographic: ..." says why), the orders' completion's statements until step
 10's later MRs of proposals/lowering.md: no client states a pair's relations or
 the one that it prefers, as the entries that state them say ("A picture's layout
-completes its orders in the lowering's solve, ..."), and a draw pass whose
-problem holds differences alone, which doesn't take the wire length's least
-("The lowering's objective is lexicographic: ..."). The decision's orders, and
+completes its orders in the lowering's solve, ..."). The decision's orders, and
 so a drawing's (`Routed.orders_chosen`), report every statement that the decide
 pass holds on its own, one of a pair whose every relation the differences rule
 out among them. A lowering that drew where the decide pass left such a statement
@@ -1246,14 +1244,45 @@ a statement of single cuts names, which the block accepts (passes_tests'
 envelopes where the drawing stands them, where the solve's terms are a stack's
 top row's offset and the last frame's offset across, which differ from them by
 constants of the rows' own sizes, and frames' height itself; and the wire length
-and the bounded edges' reach at the drawn point. Today's draw pass differs where
-its problem holds differences alone, no sum and no boundary's extent: its solve
-places each coordinate at its least (`Constraints::solve`), not at the wire
-length's least among the layouts that the decided rooms and orders allow, so its
-wire may be longer than this objective allows, which the drawing's report shows
-(proposals/lowering.md, "Open questions"): passes_tests' program_wiring wire,
-two vias at 800 nm windows joined on m2, is drawn 2000 nm long where the decide
-pass's optimum is 1460.
+and the bounded edges' reach at the drawn point.
+
+A pass whose problem holds differences alone, no sum and no boundary's extent,
+is solved exactly, without the metric (`Constraints::solve`,
+`differences::optimum`): the wire length's least over differences is a linear
+program whose dual is a least-cost flow, which the primal-dual method finds in
+integers, a phase for each distance that the flow's paths take, each a search
+and blocking flows along the edges of no slack; every point at the least holds
+the differences that the flow carries tight, and every point that holds them
+tight is at the least (complementary slackness), so the points at the least are
+a system of differences again, whose least point, by its longest paths from the
+origin, has every coordinate as low as it can be at once: the point that the
+graph's order's ties, each as low as it can be in turn, give in that order or
+any. It is exact in 128 bits past the metric's box, as the differences' paths
+are, and calls no solver. It reads the objective only where the differences
+anchor every coordinate, a path of them leading to it from the origin; one that
+they don't is `Unanchored` whatever the objective, as a run's end at a port
+alone that nothing places ("A run may end at a port alone where the picture
+places its end"). Such a problem is the current mirrors' draw pass but on
+sky130A's ratio1, whose boundary gives it an extent, and the authored voltage
+dividers' decide pass, which draws, as nothing is open: those 15 of the 59 block
+layouts draw what the metric's solve of the same problem draws, byte for byte,
+their wires 150 to 2720 nm shorter than at the differences' least point, their
+cells' boxes the same, and their checks hold. Its terms are wires' lengths
+alone, each bounded by its wire's own difference, so that its least always
+exists; one that didn't would be the lowering's fault (`Fault`). *Rejected:* the
+differences' least point, each coordinate at its least, which minimizes an
+objective of no negative coefficient alone, where a wire's length has -1 at its
+start, so that a via free in its window stood at the edge farthest from its
+partner (passes_tests' program_wiring wire, two vias at 800 nm windows joined on
+m2, 2000 nm long where its least is 1460); the metric's solve, exact within its
+box alone, which would answer a request whose coordinates pass the box, which
+the decks' 32 bits or 64 bits refuse in its own words, with a conflict with the
+box, and calls CP-SAT where integers suffice; the metric's solve where every
+coordinate stands within half its box, the differences' least point beyond (two
+solves of one problem, the second not at the objective's least); a unit of flow
+a search (successive shortest paths), whose searches each read the whole system,
+one a wire: 29 s for 16,000 wires that each join a fixed terminal to a window,
+where the metric's solve takes 2.5 s and the phases 0.12 s.
 
 The single cuts come before the span, as every connection is to have two cuts,
 and step 3's probe found the rooms chosen on rows placed outside the solve
@@ -2156,7 +2185,9 @@ value unique, whatever path the solver takes).
 
 **The metric solve breaks its ties in the graph's order.** Among the objective's
 optima (wire length, then the cell's extent), `IntegerMetric::solve` minimises
-each coordinate in turn, and the point it ends at depends on that order. The
+each coordinate in turn, and the point it ends at depends on that order; a
+problem of differences alone is solved without it, at the point that these ties
+give in any order ("The lowering's objective is lexicographic: ..."). The
 lowering gives the graph's (`Constraints.ties`): first the solve's own
 variables, the cell's edges by side (bottom, left, right, top) and the pulls of
 reaching ends by their correspondence's place in the graph and their pair's
@@ -3807,9 +3838,10 @@ image is an end (the middle tracks' stubs have none other).
 exports the wire that it touches and holds nothing in place: a run's end at a
 port alone (`@inp ━━•`) is a free point, which an order against what faces it
 places (the double tail's inputs' ends), or, where a symmetry declaration or an
-arrow has the lowering shorten the wires, the shortening of its run (the OTA's).
-Where neither places it, `draw` names the end where the picture draws it, with
-its port and what would place it: an arrow to the cell's edge, a label, or a via
+arrow makes the lowering's solve the metric's, the shortening of its run (the
+OTA's); a solve of differences alone places no point that they leave free. Where
+neither places it, `draw` names the end where the picture draws it, with its
+port and what would place it: an arrow to the cell's edge, a label, or a via
 that joins something placed. The lowering's error (`Unanchored`) carries the
 variables for it, each as its point and axis (`Unanchored.points`), and the
 expansion its free ends (`Expansion.free_ends`). *Rejected:* `expand` refusing

@@ -2,28 +2,36 @@
 //! variables, as the Constraints compute with them: the longest paths along
 //! them (`longest`), the paths between the classes of variables that
 //! equalities tie (`Tied`), the paths kept as differences are added, which
-//! the keep-off's propagation asks round after round (`Growing`), and
-//! Bellman-Ford's check that no cycle of them adds up to more than nothing,
-//! which stops once its passes repeat (`positive_cycle` and `period`;
-//! decisions/authored_routing.md, "An infeasible lowering reports a
-//! conflict: ...").
+//! the keep-off's propagation asks round after round (`Growing`), the
+//! edges that every least of a linear objective over them holds tight, by
+//! the least-cost flow of its dual (`optimum`), with the least point that
+//! holds them (`least_holding`), and Bellman-Ford's check that no cycle of
+//! them adds up to more than nothing, which stops once its passes repeat
+//! (`positive_cycle` and `period`; decisions/authored_routing.md, "An
+//! infeasible lowering reports a conflict: ...").
 //!
 //! `longest` visits outgoing edges in their adjacency's first-encounter
 //! order (`exact::Ordered`), and `Tied` builds its classes and adjacency in
 //! input-edge order; `Growing` gives lengths alone, which no order of
-//! relaxing the edges changes. The cycle check instead receives variables
-//! indexed in sorted-name order by `Constraints::check_differences`. The
-//! indices only identify variables: its passes relax edges in input order,
-//! which sets the predecessors and so the cycle that a conflict names. No
-//! traversal depends on a hash's iteration order (decisions.md, "Results
-//! are reproducible, ...").
+//! relaxing the edges changes. `optimum` takes the variables and the edges
+//! by index, in their order, and its search breaks a tie of distance by the
+//! lower index; the points at the least, which its caller reads, are the
+//! same whichever optimal flow it finds. The cycle check instead receives
+//! variables indexed in sorted-name order by
+//! `Constraints::check_differences`. The indices only identify variables:
+//! its passes relax edges in input order, which sets the predecessors and
+//! so the cycle that a conflict names. No traversal depends on a hash's
+//! iteration order (decisions.md, "Results are reproducible, ...").
 //!
 //! Each edge's distance is of 64 bits, as the Constraints hold it, and what
 //! the paths and passes add up of them is of 128 bits, which holds a sum
-//! of fewer than 2^64 of them exactly, as many as no lowering has; the
-//! crate's overflow checks make anything past that panic rather than wrap.
+//! of fewer than 2^64 of them exactly, as many as no lowering has, as are
+//! the flow's excesses, a cost's sum, and its point, which the search's
+//! distances lower; the crate's overflow checks make anything past that
+//! panic rather than wrap.
 
-use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
+use std::cmp::Reverse;
+use std::collections::{BTreeMap, BinaryHeap, HashMap, HashSet, VecDeque};
 use std::hash::Hash;
 
 use exact::{Ordered, floor_div_wide};
@@ -370,6 +378,380 @@ fn relax(
                 paths.insert(after, length);
                 if queued.insert(after) {
                     queue.push_back(after);
+                }
+            }
+        }
+    }
+}
+
+/// What a linear objective's least over differences is (`optimum`): the
+/// edges that every point at it holds tight, or no least.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Optimum {
+    /// The edges, by index, ascending, that a least-cost flow of the dual
+    /// carries: every point at the least that meets the edges holds each of
+    /// them tight, and every point that meets the edges and holds these
+    /// tight is at the least.
+    Tight(Vec<usize>),
+    /// No least: the variables, by index, ascending, that move together
+    /// without bound, the origin fixed, each step lowering the objective.
+    Unbounded(Vec<usize>),
+}
+
+/// The least of `costs`, each `(variable, coefficient)` by the variable's
+/// index, the coefficients of one variable added up, over `edges`, each
+/// `(before, after, distance)`, `after - before >= distance`, with the
+/// origin `zero` at 0, a variable of no edge free (`optimum`), exact; for
+/// edges without a cycle that adds up to more than nothing, which the
+/// caller checks first (`positive_cycle`).
+///
+/// It is the least of a linear program, whose dual is a flow: a flow on
+/// the edges, of no edge less than nothing, into each variable but the
+/// origin as much more than out of it as its cost, the origin taking up
+/// the rest, as much of `distance` as it can carry, each unit along an
+/// edge. The program's matrix, of differences, is totally unimodular, so
+/// that its least among the integers is its least, which duality makes
+/// that flow's most; and a point that meets the edges and a flow are each
+/// optimal only where every edge that the flow carries is tight at the
+/// point (complementary slackness), whichever optimal flow it is. So the
+/// points at the least are those that meet the edges and hold the edges
+/// that one optimal flow carries tight, a system of differences again: its
+/// least point, where each variable is the least that it can be at once,
+/// is what minimizing each in turn in any order gives, and its longest
+/// paths from the origin find it (decisions/authored_routing.md, "The
+/// lowering's objective is lexicographic: ...").
+///
+/// The flow is found by the primal-dual method: from none, each
+/// variable's excess the flow that it still has to send, its cost negated,
+/// the origin's the others' costs added up. Each edge costs its distance
+/// negated, which may be less than nothing, so the method reads each edge's
+/// slack at a point that meets every edge (the reduced cost of the
+/// potentials that the point negated gives), never less than nothing: the
+/// longest paths from every variable at 0 to begin with. Each phase
+/// searches, by Dijkstra's search from the variables with excess at once
+/// along the edges that can carry more, forward without bound and backward
+/// as much as they carry, for the nearest variable that lacks flow, and
+/// lowers the point by the search's distances, as far as that one's at
+/// most, which makes every edge on its cheapest paths of no slack and
+/// keeps every slack at least nothing; then it sends as much flow as the
+/// edges of no slack carry, a blocking flow at a time (`Flow::block`), so
+/// that the point goes on holding each edge that the flow carries tight.
+/// So the phases are as many as the distinct distances that the flow's
+/// paths take, not as the units that it sends: wires that each join a
+/// fixed terminal to a window take one phase however many they are, where
+/// sending a unit a search would take a search of the whole system a
+/// wire. Each phase sends one unit at least, so that there are no
+/// more phases than the excesses add up to, which a wire's length per
+/// segment, of 1 at each of its ends, bounds by the segments.
+/// Where flow remains to send but no variable that lacks flow can be
+/// reached, the variables that can be have no edge out of them, and to
+/// send more than they lack: moving them all up, or the others down where
+/// they hold the origin, lowers the objective without bound.
+pub fn optimum(
+    variables: usize,
+    edges: &[(usize, usize, i64)],
+    zero: usize,
+    costs: &[(usize, i64)],
+) -> Optimum {
+    solved(variables, edges, zero, costs).0
+}
+
+/// `optimum`'s result and the number of its phases, each one search
+/// (`solved`), which its tests read.
+fn solved(
+    variables: usize,
+    edges: &[(usize, usize, i64)],
+    zero: usize,
+    costs: &[(usize, i64)],
+) -> (Optimum, usize) {
+    // Each variable's cost negated, which the origin takes up: the
+    // origin's own cost, as its value is fixed, cancels.
+    let mut excess = vec![0_i128; variables];
+    for &(v, cost) in costs {
+        excess[v] -= i128::from(cost);
+        excess[zero] += i128::from(cost);
+    }
+    let mut flow = Flow::new(variables, edges);
+    let mut phases = 0;
+    while excess.iter().any(|&e| e > 0) {
+        phases += 1;
+        let Searched { distance, nearest } = flow.search(&excess);
+        let Some(lacking) = nearest else {
+            // The excesses add up to nothing, so some variable lacks flow,
+            // which none that has excess reaches: those reached, where the
+            // origin isn't among them, move up; else those from which one
+            // that lacks flow can be reached, which the origin isn't among,
+            // move down.
+            let moved = if distance[zero].is_none() {
+                (0..variables).filter(|&v| distance[v].is_some()).collect()
+            } else {
+                flow.reaching(&excess)
+            };
+            return (Optimum::Unbounded(moved), phases);
+        };
+        let far = distance[lacking].expect("the nearest is reached");
+        for (v, d) in distance.iter().enumerate() {
+            flow.point[v] -= d.map_or(far, |d| d.min(far));
+        }
+        flow.block(&mut excess);
+    }
+    let tight = (0..edges.len()).filter(|&k| flow.carried[k] > 0).collect();
+    (Optimum::Tight(tight), phases)
+}
+
+/// The least point of `edges`, each `(before, after, distance)`, with the
+/// edges `tight`, by index, held tight too, each also as its reverse, the
+/// origin `zero` at 0: each variable's longest path from the origin, None
+/// where none reaches it (`least_holding`), exact. Of `optimum`'s tight
+/// edges, the least point of those at the least; for edges that hold
+/// together, which an optimum's tight edges do, else a panic once the
+/// relaxation passes Bellman-Ford's bound, as `relax` says.
+pub fn least_holding(
+    variables: usize,
+    edges: &[(usize, usize, i64)],
+    tight: &[usize],
+    zero: usize,
+) -> Vec<Option<i128>> {
+    let mut adjacency: Vec<Vec<(usize, i128)>> = vec![Vec::new(); variables];
+    for &(before, after, distance) in edges {
+        adjacency[before].push((after, i128::from(distance)));
+    }
+    for &k in tight {
+        let (before, after, distance) = edges[k];
+        adjacency[after].push((before, -i128::from(distance)));
+    }
+    let paths = reached(zero, &adjacency);
+    (0..variables).map(|v| paths.get(&v).copied()).collect()
+}
+
+/// A flow on differences as `optimum` finds it: each edge's flow, and the
+/// point whose slacks the search reads.
+struct Flow<'e> {
+    edges: &'e [(usize, usize, i64)],
+    // The edges out of each variable and into it, by index.
+    out: Vec<Vec<usize>>,
+    into: Vec<Vec<usize>>,
+    carried: Vec<i128>,
+    point: Vec<i128>,
+}
+
+/// What a search found: each variable's distance from the variables with
+/// excess, None where it can't be reached, and the nearest that lacks
+/// flow.
+struct Searched {
+    distance: Vec<Option<i128>>,
+    nearest: Option<usize>,
+}
+
+impl<'e> Flow<'e> {
+    /// No flow on `edges`, at the longest paths from every one of the
+    /// variables at 0, a point that meets every edge.
+    fn new(variables: usize, edges: &'e [(usize, usize, i64)]) -> Self {
+        let mut out = vec![Vec::new(); variables];
+        let mut into = vec![Vec::new(); variables];
+        let mut adjacency = vec![Vec::new(); variables];
+        for (k, &(before, after, distance)) in edges.iter().enumerate() {
+            out[before].push(k);
+            into[after].push(k);
+            adjacency[before].push((after, i128::from(distance)));
+        }
+        let mut paths: HashMap<usize, i128> = (0..variables).map(|v| (v, 0)).collect();
+        relax(&mut paths, (0..variables).collect(), &adjacency);
+        let point = (0..variables).map(|v| paths[&v]).collect();
+        Flow {
+            edges,
+            out,
+            into,
+            carried: vec![0; edges.len()],
+            point,
+        }
+    }
+
+    /// Edge `k`'s slack at the point, never less than nothing.
+    fn slack(&self, k: usize) -> i128 {
+        let (before, after, distance) = self.edges[k];
+        self.point[after] - self.point[before] - i128::from(distance)
+    }
+
+    /// Dijkstra's search from every variable with `excess` at once, along
+    /// each edge forward and along each that carries flow backward, by its
+    /// slack, which is nothing backward: it stops at the first variable
+    /// that lacks flow that it settles, by distance and then by index, the
+    /// nearest.
+    fn search(&self, excess: &[i128]) -> Searched {
+        let variables = excess.len();
+        let mut distance: Vec<Option<i128>> = vec![None; variables];
+        let mut settled = vec![false; variables];
+        let mut heap = BinaryHeap::new();
+        for (v, &e) in excess.iter().enumerate() {
+            if e > 0 {
+                distance[v] = Some(0);
+                heap.push(Reverse((0, v)));
+            }
+        }
+        while let Some(Reverse((d, v))) = heap.pop() {
+            if settled[v] {
+                continue;
+            }
+            settled[v] = true;
+            if excess[v] < 0 {
+                return Searched {
+                    distance,
+                    nearest: Some(v),
+                };
+            }
+            for (k, ahead, next) in self.arcs(v) {
+                let slack = if ahead { self.slack(k) } else { -self.slack(k) };
+                let reaches = d + slack;
+                if !settled[next] && distance[next].is_none_or(|known| reaches < known) {
+                    distance[next] = Some(reaches);
+                    heap.push(Reverse((reaches, next)));
+                }
+            }
+        }
+        Searched {
+            distance,
+            nearest: None,
+        }
+    }
+
+    /// The variables, by index, ascending, from which a variable that
+    /// lacks flow by `excess` can be reached along the edges that can
+    /// carry more, as `search` goes along them.
+    fn reaching(&self, excess: &[i128]) -> Vec<usize> {
+        let mut found: Vec<bool> = excess.iter().map(|&e| e < 0).collect();
+        let mut queue: VecDeque<usize> = (0..excess.len()).filter(|&v| found[v]).collect();
+        while let Some(v) = queue.pop_front() {
+            // Forward along the edges into v, backward along those out of it
+            // that carry flow.
+            let forward = self.into[v].iter().map(|&k| self.edges[k].0);
+            let backward = self.out[v]
+                .iter()
+                .filter(|&&k| self.carried[k] > 0)
+                .map(|&k| self.edges[k].1);
+            for u in forward.chain(backward) {
+                if !found[u] {
+                    found[u] = true;
+                    queue.push_back(u);
+                }
+            }
+        }
+        (0..excess.len()).filter(|&v| found[v]).collect()
+    }
+
+    /// The edges that can carry more out of `v`, forward along those out of
+    /// it and backward along those into it that carry flow, each its index,
+    /// whether forward and the variable that it leads to, in that order.
+    fn arcs(&self, v: usize) -> impl Iterator<Item = (usize, bool, usize)> + '_ {
+        let forward = self.out[v].iter().map(|&k| (k, true, self.edges[k].1));
+        let backward = self.into[v]
+            .iter()
+            .filter(|&&k| self.carried[k] > 0)
+            .map(|&k| (k, false, self.edges[k].0));
+        forward.chain(backward)
+    }
+
+    /// Each variable's level, the fewest edges of no slack that can carry
+    /// more by which a variable with `excess` reaches it, up to the level
+    /// of the nearest that lacks flow, which it gives too; None where none
+    /// that lacks flow is reached (Dinic's levels).
+    fn levels(&self, excess: &[i128]) -> Option<(Vec<Option<usize>>, usize)> {
+        let mut level: Vec<Option<usize>> = vec![None; excess.len()];
+        let mut queue: VecDeque<usize> = VecDeque::new();
+        for (v, &e) in excess.iter().enumerate() {
+            if e > 0 {
+                level[v] = Some(0);
+                queue.push_back(v);
+            }
+        }
+        let mut last = None;
+        while let Some(v) = queue.pop_front() {
+            let at = level[v].expect("a queued variable has a level");
+            if last.is_some_and(|last| at >= last) {
+                continue;
+            }
+            if excess[v] < 0 {
+                last = Some(at);
+                continue;
+            }
+            for (k, _, w) in self.arcs(v) {
+                if self.slack(k) == 0 && level[w].is_none() {
+                    level[w] = Some(at + 1);
+                    queue.push_back(w);
+                }
+            }
+        }
+        last.map(|last| (level, last))
+    }
+
+    /// Sends as much flow as the edges of no slack carry from the variables
+    /// with `excess` to those that lack flow (`block`): Dinic's blocking
+    /// flows, each along the paths of the fewest such edges to the nearest
+    /// level of variables that lack flow, until no such path is left. Each
+    /// edge that it sends along is of no slack, so the point goes on
+    /// holding every edge that carries flow tight. A path sends as much as
+    /// its first variable has, as its last lacks, and as each edge on it
+    /// that goes backward carries; each edge out of a variable is tried in
+    /// turn, from where the last try stopped, and a variable from which no
+    /// path is left is passed over, so that a round's work is its paths'
+    /// lengths and its edges, not the units that it sends.
+    fn block(&mut self, excess: &mut [i128]) {
+        let variables = excess.len();
+        while let Some((level, last)) = self.levels(excess) {
+            // Each variable's edges, out of it then into it, by place, and
+            // the place of the next to try.
+            let arcs: Vec<Vec<(usize, bool, usize)>> =
+                (0..variables).map(|v| self.arcs(v).collect()).collect();
+            let mut next = vec![0_usize; variables];
+            let mut dead = vec![false; variables];
+            for first in 0..variables {
+                while excess[first] > 0 && !dead[first] {
+                    let mut path: Vec<(usize, bool)> = Vec::new();
+                    let mut v = first;
+                    let reached = loop {
+                        let at = level[v].expect("a variable on a path has a level");
+                        if at == last && excess[v] < 0 {
+                            break true;
+                        }
+                        let mut found = None;
+                        while at < last && next[v] < arcs[v].len() {
+                            let (k, ahead, w) = arcs[v][next[v]];
+                            let open = ahead || self.carried[k] > 0;
+                            if open && self.slack(k) == 0 && !dead[w] && level[w] == Some(at + 1) {
+                                found = Some((k, ahead, w));
+                                break;
+                            }
+                            next[v] += 1;
+                        }
+                        if let Some((k, ahead, w)) = found {
+                            path.push((k, ahead));
+                            v = w;
+                            continue;
+                        }
+                        // No path is left from v.
+                        dead[v] = true;
+                        match path.pop() {
+                            Some((k, ahead)) => {
+                                let (before, after, _) = self.edges[k];
+                                v = if ahead { before } else { after };
+                            }
+                            None => break false,
+                        }
+                    };
+                    if !reached {
+                        break;
+                    }
+                    let mut amount = excess[first].min(-excess[v]);
+                    for &(k, ahead) in &path {
+                        if !ahead {
+                            amount = amount.min(self.carried[k]);
+                        }
+                    }
+                    for &(k, ahead) in &path {
+                        self.carried[k] += if ahead { amount } else { -amount };
+                    }
+                    excess[first] -= amount;
+                    excess[v] += amount;
                 }
             }
         }
