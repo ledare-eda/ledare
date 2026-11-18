@@ -347,11 +347,11 @@ merge as npc.5 alone.
 
 ## Physical libraries
 
-The test `sky130_fd_pr_test` runs the own deck separately on all 266 physical
-top cells of the pinned device library (290 cells including children).
-Sixty-nine top cells have own or guideline findings, with every marker pinned in
-`sky130_fd_pr_findings.txtpb`. These are findings under the stated rule
-readings; they are not exemptions or suppressed outputs:
+The test `sky130_fd_pr_test` runs the own and guideline decks separately on all
+266 physical top cells of the pinned device library (290 cells including
+children). Sixty-nine top cells have own or guideline findings, with every
+marker pinned in `sky130_fd_pr_findings.txtpb`. These are findings under the
+stated rule readings; they are not exemptions or suppressed outputs:
 
 Selected cell/rule pairs are shown below; the findings file gives every cell,
 place and explanation.
@@ -435,11 +435,13 @@ minima. The exact cells and places are pinned in the standard-cell findings
 file. These are findings in the PDK library: the drawn layers meet each rule's
 context, and no rule exemption applies. No exemption was added.
 
-`sky130_fd_sc_hd_test` is tagged `manual`: integration must add the
-`sky130_fd_sc_hd` archive at ciel/open_pdks revision
-`f6eeac7dad085ffcc829ccfd721f7b4ce39edcf7` to the PDK pin, then remove that tag.
-Its expected GDS hash is in `sky130_fd_sc_hd_findings.txtpb`. Both library tests
-read the data in isolated Python (`python3 -I`).
+`sky130_fd_sc_hd_test` reads the pinned `sky130_fd_sc_hd` archive; its expected
+GDS hash is in `sky130_fd_sc_hd_findings.txtpb`. Both library tests run in the
+normal suite, each with eight shards of sorted top cells dealt round-robin. They
+pin the own and guideline decks' exact markers, including the absence of
+findings on other cells, rather than require the PDK libraries to be clean. Each
+shard verifies the complete GDS hash, top-cell count and findings inventory
+before scanning its cells in isolated Python (`python3 -I`).
 
 ### Block GDS measurement
 
