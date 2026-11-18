@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 import tempfile
 import unittest
 from pathlib import Path
@@ -520,6 +521,57 @@ class OwnTest(unittest.TestCase):
                 own = next(d for d in report.decks if d.configuration.id == "own")
                 rule = next(r for r in own.rules if r.name == "poly.12")
                 self.assertEqual(len(rule.violations), 1)
+
+    def test_rule_specific_sources_are_independent(self) -> None:
+        """Each filter exempts only its rule, in named tops and siblings.
+
+        Every top has all three defects. The mixed parent also retains an
+        ordinary child beside rotated, reflected exempt children. Reading
+        another top or sharing a source's selection changes these counts.
+        """
+        expected = {
+            "ordinary": (1, 1, 2),
+            "prefix_s8fgvr_n_fg2": (0, 1, 2),
+            "advSeal_6um_probe": (1, 0, 2),
+            "scs8probe_decap_only": (1, 1, 0),
+            "mixed_parent": (3, 3, 6),
+        }
+        children = []
+        for name in list(expected)[:-1]:
+            child = f.poly_tap(True, name)
+            for y, part in (
+                (20, f.implant_margin("diff", False, None)),
+                (70, f.fet_model_bin(100.005, kind="nfet")),
+            ):
+                part.flatten()
+                child.add(*(p.copy().translate(0, y) for p in part.polygons))
+            children.append(child)
+        parent = gdstk.Cell("mixed_parent")
+        for index, child in enumerate(children):
+            parent.add(
+                gdstk.Reference(
+                    child,
+                    (300 * index, 0),
+                    rotation=math.pi / 2,
+                    x_reflection=True,
+                )
+            )
+        gds = self.directory / "independent_sources.gds"
+        gdstk.Library().add(*children, parent).write_gds(str(gds))
+        resources = Resources.for_pdk("sky130A")
+        deck = next(
+            d.klayout_drc for d in configuration("sky130A").decks if d.id == "own"
+        )
+        for name, counts in expected.items():
+            with self.subTest(top=name):
+                rules = runner._klayout(
+                    resources, deck, gds, name, self.directory / name
+                )
+                found = {r.name: len(r.violations) for r in rules}
+                self.assertEqual(
+                    tuple(found[rule] for rule in ("poly.12", "n/psd.9", "poly.X.1")),
+                    counts,
+                )
 
     def huge_cases(self, metal: str, rule: str) -> None:
         reach = 0.28 if metal in ("m1", "m2") else 0.4

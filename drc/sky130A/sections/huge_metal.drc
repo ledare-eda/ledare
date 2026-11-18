@@ -11,10 +11,7 @@
 # attached edges both against metal beyond the halo and against another
 # attached edge inside it.
 # This is the manual's wider scope, not errors.csv's halo-only reading.
-def huge_attached_gaps(metal, reach, plain)
-  pdk_huge = metal.sized(-1.500).sized(1.500) & metal
-  radius = 1.500 - 1.dbu
-  huge = metal.sized(-radius).sized(radius) & metal
+def huge_attached_gaps(metal, reach, pdk_huge, huge, ordinary_space)
   halo = huge.sized(reach)
   pdk_halo = pdk_huge.sized(reach)
   attached = metal.not(huge).interacting(huge)
@@ -25,16 +22,16 @@ def huge_attached_gaps(metal, reach, plain)
     attached_edges.space(reach, euclidian)
   # Avoid repeating the ordinary spacing check or KLayout's huge-boundary
   # check where a longer edge also extends into one of those cases.
-  covered = metal.space(plain, euclidian).polygons(0.001) |
+  covered = ordinary_space |
     pdk_huge.edges.and(metal.edges).separation(metal.edges, reach, euclidian).polygons(0.001)
   missed.not_interacting(covered)
 end
 
-huge_attached_gaps(m1, 0.280, 0.140).output(
+huge_attached_gaps(m1, 0.280, *huge_metal_masks[:m1]).output(
   "m1.3a", "m1.3a, the package's coding: reads 'min. W and L 3' as including 3.000 um; attached huge-metal feature to metal beyond PDK halo < 0.280 um")
-huge_attached_gaps(m2, 0.280, 0.140).output(
+huge_attached_gaps(m2, 0.280, *huge_metal_masks[:m2]).output(
   "m2.3a", "m2.3a, the package's coding: reads 'min. W and L 3' as including 3.000 um; attached huge-metal feature to metal beyond PDK halo < 0.280 um")
-huge_attached_gaps(m3, 0.400, 0.300).output(
+huge_attached_gaps(m3, 0.400, *huge_metal_masks[:m3]).output(
   "m3.3c", "m3.3c, the package's coding: reads 'min. W and L 3' as including 3.000 um; attached huge-metal feature to metal beyond PDK halo < 0.400 um")
-huge_attached_gaps(m4, 0.400, 0.300).output(
+huge_attached_gaps(m4, 0.400, *huge_metal_masks[:m4]).output(
   "m4.5a", "m4.5a, the package's coding: reads 'min. W and L 3' as including 3.000 um; attached huge-metal feature to metal beyond PDK halo < 0.400 um")
