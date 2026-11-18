@@ -174,3 +174,13 @@ py_test(
         for estimate in estimates_of(pdk, fills)
     ],
 )
+
+py_test(
+    name = "recovery_test",
+    srcs = ["recovery_test.py"],
+    deps = [
+        ":sweep",
+        ":sweep_py_pb2",
+        "//tools/python:protobuf",
+    ],
+)
