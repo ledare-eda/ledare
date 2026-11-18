@@ -581,10 +581,10 @@ ledare_block(
         }
         for pdk in _MATCHING
     },
-    layout = "strongarm_layout:strongarm_layout",
     layout_deps = ["//ledare/layout/routing/pictures"],
     layout_golden = "golden/strongarm_layout_golden.txtpb",
-    layout_srcs = ["strongarm_layout.py"],
+    layout_py = "strongarm_layout:strongarm_layout",
+    layout_py_srcs = ["strongarm_layout.py"],
     parameters_files = _PARAMETERS_FILES,
     # What the SAR ADC states about its comparator
     # (blocks/cdac/requirements/sar_adc.bzl): the capacitor array's
@@ -729,13 +729,13 @@ ledare_variant(
 # `:strongarm_four_tracks_picture_explain` for the four tracks' picture.
 picture_explain(
     name = "strongarm_picture_explain",
-    layout = "strongarm_layout:strongarm_layout",
+    layout_py = "strongarm_layout:strongarm_layout",
     parameters = ":strongarm_parameters",
 )
 
 picture_explain(
     name = "strongarm_four_tracks_picture_explain",
-    layout = "strongarm_layout:strongarm_layout",
+    layout_py = "strongarm_layout:strongarm_layout",
     parameters = ":strongarm_four_tracks_parameters",
 )
 

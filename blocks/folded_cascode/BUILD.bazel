@@ -224,9 +224,9 @@ ledare_block(
             "M9/M10: same coupling": {"why": "x, the mirror's diode, is M7's drain, on M9's side, and has no mirror image (M8's drain is out), so in the channel between the mirror and the cascodes x's track and column stand among p1's, M9's drain's, on the left, and out's among p2's on the right: M9's drain couples 0.591 fF per finger to x, M10's 0.181 (README.md, Matching)"},
         },
     }},
-    layout = "folded_cascode_layout:folded_cascode_layout",
     layout_deps = ["//ledare/layout/routing/pictures"],
-    layout_srcs = ["folded_cascode_layout.py"],
+    layout_py = "folded_cascode_layout:folded_cascode_layout",
+    layout_py_srcs = ["folded_cascode_layout.py"],
     parameters_files = _PARAMETERS_FILES,
     # What the SAR ADC states about the switched-capacitor stage in front
     # of it, whose amplifier this is (blocks/cdac/requirements/sar_adc.bzl):
@@ -297,7 +297,7 @@ ledare_block(
 # `bazel run //blocks/folded_cascode:folded_cascode_picture_explain`.
 picture_explain(
     name = "folded_cascode_picture_explain",
-    layout = "folded_cascode_layout:folded_cascode_layout",
+    layout_py = "folded_cascode_layout:folded_cascode_layout",
     parameters = ":folded_cascode_parameters",
 )
 

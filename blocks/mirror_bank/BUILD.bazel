@@ -82,9 +82,9 @@ ledare_block(
         }
         for pdk in _PARAMETERS_FILES
     },
-    layout = "mirror_bank_layout:mirror_bank_layout",
     layout_deps = ["//ledare/layout/routing/pictures"],
-    layout_srcs = ["mirror_bank_layout.py"],
+    layout_py = "mirror_bank_layout:mirror_bank_layout",
+    layout_py_srcs = ["mirror_bank_layout.py"],
     parameters_files = _PARAMETERS_FILES,
     requirements_files = {
         "gf180mcuD": "requirements/gf180mcuD.txtpb",
@@ -145,6 +145,6 @@ py_test(
 # `bazel run //blocks/mirror_bank:mirror_bank_picture_explain`.
 picture_explain(
     name = "mirror_bank_picture_explain",
-    layout = "mirror_bank_layout:mirror_bank_layout",
+    layout_py = "mirror_bank_layout:mirror_bank_layout",
     parameters = ":mirror_bank_parameters",
 )

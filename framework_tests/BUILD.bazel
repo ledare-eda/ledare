@@ -1193,79 +1193,79 @@ check_arguments_test(
 # `<block>_picture_explain` binary prints it.
 picture_explain_test(
     name = "current_dac_picture_explain_test",
-    layout = "current_dac_layout:current_dac_layout",
+    layout_py = "current_dac_layout:current_dac_layout",
     parameters = "//blocks/current_dac:current_dac_parameters",
 )
 
 picture_explain_test(
     name = "current_mirror_picture_explain_test",
-    layout = "current_mirror_layout:current_mirror_layout",
+    layout_py = "current_mirror_layout:current_mirror_layout",
     parameters = "//blocks/current_mirror:current_mirror_parameters",
 )
 
 picture_explain_test(
     name = "ota_picture_explain_test",
-    layout = "ota_layout:ota_layout",
+    layout_py = "ota_layout:ota_layout",
     parameters = "//blocks/ota:ota_parameters",
 )
 
 picture_explain_test(
     name = "ota_low_offset_picture_explain_test",
-    layout = "ota_low_offset_layout:ota_low_offset_layout",
+    layout_py = "ota_low_offset_layout:ota_low_offset_layout",
     parameters = "//blocks/ota:ota_low_offset_parameters",
 )
 
 picture_explain_test(
     name = "double_tail_picture_explain_test",
-    layout = "double_tail_layout:double_tail_layout",
+    layout_py = "double_tail_layout:double_tail_layout",
     parameters = "//blocks/double_tail:double_tail_parameters",
 )
 
 picture_explain_test(
     name = "inverter_picture_explain_test",
-    layout = "inverter_layout:inverter_layout",
+    layout_py = "inverter_layout:inverter_layout",
     parameters = "//blocks/inverter:inverter_parameters",
 )
 
 picture_explain_test(
     name = "folded_cascode_picture_explain_test",
-    layout = "folded_cascode_layout:folded_cascode_layout",
+    layout_py = "folded_cascode_layout:folded_cascode_layout",
     parameters = "//blocks/folded_cascode:folded_cascode_parameters",
 )
 
 picture_explain_test(
     name = "mirror_bank_picture_explain_test",
-    layout = "mirror_bank_layout:mirror_bank_layout",
+    layout_py = "mirror_bank_layout:mirror_bank_layout",
     parameters = "//blocks/mirror_bank:mirror_bank_parameters",
 )
 
 picture_explain_test(
     name = "miller_ota_picture_explain_test",
-    layout = "miller_ota_layout:miller_ota_layout",
+    layout_py = "miller_ota_layout:miller_ota_layout",
     parameters = "//blocks/miller_ota:miller_ota_parameters",
 )
 
 picture_explain_test(
     name = "buck_stage_picture_explain_test",
-    layout = "buck_stage_layout:buck_stage_layout",
+    layout_py = "buck_stage_layout:buck_stage_layout",
     parameters = "//blocks/buck_stage:buck_stage_parameters",
 )
 
 picture_explain_test(
     name = "power_switch_picture_explain_test",
-    layout = "power_switch_layout:power_switch_layout",
+    layout_py = "power_switch_layout:power_switch_layout",
     parameters = "//blocks/power_switch:power_switch_parameters",
 )
 
 picture_explain_test(
     name = "preamp_picture_explain_test",
-    layout = "preamp_layout:preamp_layout",
+    layout_py = "preamp_layout:preamp_layout",
     parameters = "//blocks/preamp:preamp_parameters",
 )
 
 picture_explain_test(
     name = "resistor_preamp_picture_explain_test",
-    layout = "resistor_preamp_layout:resistor_preamp_layout",
+    layout_py = "resistor_preamp_layout:resistor_preamp_layout",
     parameters = "//blocks/resistor_preamp:resistor_preamp_parameters",
 )
 
@@ -1273,13 +1273,13 @@ picture_explain_test(
 # it draws.
 picture_explain_test(
     name = "voltage_divider_picture_explain_test",
-    layout = "voltage_divider_layout:voltage_divider_layout",
+    layout_py = "voltage_divider_layout:voltage_divider_layout",
     parameters = "//blocks/voltage_divider:voltage_divider_parameters",
 )
 
 picture_explain_test(
     name = "voltage_divider_units2_2_picture_explain_test",
-    layout = "voltage_divider_layout:voltage_divider_layout",
+    layout_py = "voltage_divider_layout:voltage_divider_layout",
     parameters = "//blocks/voltage_divider:voltage_divider_units2_2_parameters",
 )
 
@@ -1287,13 +1287,13 @@ picture_explain_test(
 # crossing it draws.
 picture_explain_test(
     name = "strongarm_picture_explain_test",
-    layout = "strongarm_layout:strongarm_layout",
+    layout_py = "strongarm_layout:strongarm_layout",
     parameters = "//blocks/strongarm:strongarm_parameters",
 )
 
 picture_explain_test(
     name = "strongarm_four_tracks_picture_explain_test",
-    layout = "strongarm_layout:strongarm_layout",
+    layout_py = "strongarm_layout:strongarm_layout",
     parameters = "//blocks/strongarm:strongarm_four_tracks_parameters",
 )
 

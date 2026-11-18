@@ -338,8 +338,8 @@ ledare_block(
         pdk: {"voltages": voltages}
         for pdk, voltages in excursions(_BUFFER_EXCURSIONS, "gates").items()
     },
-    layout = "buffer_layout:buffer_layout",
-    layout_srcs = ["buffer_layout.py"],
+    layout_py = "buffer_layout:buffer_layout",
+    layout_py_srcs = ["buffer_layout.py"],
     # No values of its own: its stages' are all its parameters.
     parameters = {pdk: {} for pdk in _PDKS},
     # Its load, rate and lifetime, which its second stage shares, over its

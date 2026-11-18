@@ -264,10 +264,10 @@ ledare_block(
         )},
         "sky130A": _OTA_MISMATCHES,
     },
-    layout = "ota_layout:ota_layout",
     layout_deps = ["//ledare/layout/routing/pictures"],
     layout_golden = "golden/ota_layout_golden.txtpb",
-    layout_srcs = ["ota_layout.py"],
+    layout_py = "ota_layout:ota_layout",
+    layout_py_srcs = ["ota_layout.py"],
     parameters_files = _PARAMETERS_FILES,
     requirements_files = {
         "gf180mcuD": "requirements/gf180mcuD.txtpb",
@@ -386,7 +386,6 @@ ledare_block(
             },
         },
     },
-    layout = "ota_low_offset_layout:ota_low_offset_layout",
     # The OTA's whole code too, as the low-offset OTA's matching check draws
     # the cells of each block whose code its own uses.
     layout_deps = [
@@ -394,7 +393,8 @@ ledare_block(
         "//ledare/layout/routing/pictures",
     ],
     layout_golden = "golden/ota_low_offset_layout_golden.txtpb",
-    layout_srcs = ["ota_low_offset_layout.py"],
+    layout_py = "ota_low_offset_layout:ota_low_offset_layout",
+    layout_py_srcs = ["ota_low_offset_layout.py"],
     parameters_files = _LOW_OFFSET_PARAMETERS_FILES,
     requirements_files = {
         "gf180mcuD": "requirements/ota_low_offset/gf180mcuD.txtpb",
@@ -492,13 +492,13 @@ py_test(
 # `bazel run //blocks/ota:ota_picture_explain`.
 picture_explain(
     name = "ota_picture_explain",
-    layout = "ota_layout:ota_layout",
+    layout_py = "ota_layout:ota_layout",
     parameters = ":ota_parameters",
 )
 
 # The low-offset OTA's: `bazel run //blocks/ota:ota_low_offset_picture_explain`.
 picture_explain(
     name = "ota_low_offset_picture_explain",
-    layout = "ota_low_offset_layout:ota_low_offset_layout",
+    layout_py = "ota_low_offset_layout:ota_low_offset_layout",
     parameters = ":ota_low_offset_parameters",
 )

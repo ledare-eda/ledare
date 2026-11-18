@@ -363,8 +363,8 @@ ledare_block(
         "gf180mcuD": {"redundant_cuts": _REDUNDANT_CUT_DECLINES["gf180mcuD"]},
         "sky130A": {"redundant_cuts": _REDUNDANT_CUT_DECLINES["sky130A"]},
     },
-    layout = "dac_comparator_layout:dac_comparator_layout",
-    layout_srcs = ["dac_comparator_layout.py"],
+    layout_py = "dac_comparator_layout:dac_comparator_layout",
+    layout_py_srcs = ["dac_comparator_layout.py"],
     # No values of its own: its children's are all its parameters.
     parameters = {pdk: {} for pdk in _PDKS},
     # Nothing declares its DC states or its activity, nor its use's

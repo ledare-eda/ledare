@@ -192,9 +192,9 @@ ledare_block(
             "why": _INN,
         }}},
     },
-    layout = "miller_ota_layout:miller_ota_layout",
     layout_deps = ["//ledare/layout/routing/pictures"],
-    layout_srcs = ["miller_ota_layout.py"],
+    layout_py = "miller_ota_layout:miller_ota_layout",
+    layout_py_srcs = ["miller_ota_layout.py"],
     parameters_files = _PARAMETERS_FILES,
     # What the SAR ADC states about the switched-capacitor stage in front
     # of it, whose amplifier this is (blocks/cdac/requirements/sar_adc.bzl):
@@ -272,7 +272,7 @@ ledare_block(
 # `bazel run //blocks/miller_ota:miller_ota_picture_explain`.
 picture_explain(
     name = "miller_ota_picture_explain",
-    layout = "miller_ota_layout:miller_ota_layout",
+    layout_py = "miller_ota_layout:miller_ota_layout",
     parameters = ":miller_ota_parameters",
 )
 

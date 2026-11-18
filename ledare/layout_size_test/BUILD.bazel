@@ -51,7 +51,7 @@ ledare_block(
     ],
     generator = "measured:measured",
     guideline_declines = _SINGLE_CUT_DECLINES["measured"],
-    layout = "measured:measured_layout",
+    layout_py = "measured:measured_layout",
     parameters_files = {"gf180mcuD": "parameters/gf180mcuD.txtpb"},
     spec = "measured_spec:MeasuredSpec",
     unchecked = {
