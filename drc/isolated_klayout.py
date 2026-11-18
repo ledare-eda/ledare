@@ -5,6 +5,7 @@ from __future__ import annotations
 import re
 import subprocess
 from dataclasses import dataclass
+from decimal import Decimal
 from pathlib import Path
 
 from drc import decks_pb2, report_pb2, runner
@@ -19,6 +20,46 @@ class Job:
     work: Path
 
 
+def _signature(path: Path) -> tuple[int, ...]:
+    status = path.stat()
+    return (
+        status.st_dev,
+        status.st_ino,
+        status.st_size,
+        status.st_mtime_ns,
+        status.st_ctime_ns,
+    )
+
+
+class LibraryInput:
+    """Metadata of one immutable multi-top GDS for exactly one `run` call.
+
+    Construct afresh for each batch. The caller may inspect `tops` to guard the
+    complete inventory before sharding, then select jobs from those actual tops.
+    Keep the input unchanged from construction through the run; no native layout
+    is retained or shared. The signature check detects file replacement/writes,
+    and a second run is refused rather than caching metadata across invocations.
+    """
+
+    def __init__(self, gds: Path) -> None:
+        self.gds = gds.resolve()
+        self._signature = _signature(self.gds)
+        self.dbu_um, tops = runner.layout_metadata(self.gds)
+        self.tops = tuple(tops)
+        self._used = False
+        self._check_unchanged()
+
+    def _check_unchanged(self) -> None:
+        if _signature(self.gds) != self._signature:
+            raise ValueError(f"Library input changed during its batch: {self.gds}")
+
+    def _claim(self) -> None:
+        if self._used:
+            raise ValueError("Construct a fresh LibraryInput for each batch")
+        self._used = True
+        self._check_unchanged()
+
+
 def _quote(value: str) -> str:
     """A literal Ruby string, including quotes, backslashes and interpolation."""
     if "\0" in value:
@@ -27,7 +68,11 @@ def _quote(value: str) -> str:
 
 
 def run(
-    resources: Resources, jobs: list[Job], work: Path
+    resources: Resources,
+    jobs: list[Job],
+    work: Path,
+    *,
+    library: LibraryInput | None = None,
 ) -> list[list[report_pb2.Rule]]:
     """Run each deck in a serial child of a pristine, initialized KLayout.
 
@@ -40,6 +85,10 @@ def run(
 
     A batch has one Resources context. Call separately for different reduced
     decks' resources; do not combine physical-library tops into a canvas.
+    By default every input must have exactly its job's single top. An explicit
+    LibraryInput permits selected tops of that one immutable library and reuses
+    its actual metadata, read once before the caller's inventory checks. Other
+    inputs' metadata is read afresh per run, once per distinct GDS.
     """
     if not jobs:
         raise ValueError("An isolated KLayout batch needs at least one job")
@@ -48,10 +97,22 @@ def run(
     directories = [job.work.absolute() for job in jobs]
     if len(set(directories)) != len(directories):
         raise ValueError("KLayout jobs need distinct work directories")
+    metadata: dict[Path, tuple[Decimal, tuple[str, ...]]] = {}
+    if library is not None:
+        library._claim()
+        metadata[library.gds] = (library.dbu_um, library.tops)
     program = []
     for index, (job, directory) in enumerate(zip(jobs, directories, strict=True)):
         gds = job.gds.resolve()
-        if runner.top_cells(gds) != [job.cell]:
+        if library is not None and gds != library.gds:
+            raise ValueError("Every library job must use the same immutable GDS")
+        if gds not in metadata:
+            dbu_um, tops = runner.layout_metadata(gds)
+            metadata[gds] = (dbu_um, tuple(tops))
+        tops = metadata[gds][1]
+        if library is not None and job.cell not in tops:
+            raise ValueError(f"Unknown library top {job.cell!r} in {gds}")
+        if library is None and tops != (job.cell,):
             raise ValueError(f"Expected single top {job.cell!r} in {gds}")
         directory.mkdir(parents=True, exist_ok=True)
         report = directory / "drc.lyrdb"
@@ -110,6 +171,8 @@ puts 'DRC_ISOLATED_DONE {index}'
         raise runner.ToolError(
             f"Incomplete KLayout batch; see {log}: {result.stderr[-1200:]}"
         )
+    if library is not None:
+        library._check_unchanged()
     results = []
     for job, directory in zip(jobs, directories, strict=True):
         report = directory / "drc.lyrdb"
@@ -130,6 +193,6 @@ puts 'DRC_ISOLATED_DONE {index}'
                 content = content.replace(absolute, portable)
         report.write_text(content)
         results.append(
-            runner.read_klayout(report, job.cell, runner.database_unit(job.gds))
+            runner.read_klayout(report, job.cell, metadata[job.gds.resolve()][0])
         )
     return results

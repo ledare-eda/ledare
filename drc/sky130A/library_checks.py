@@ -36,6 +36,13 @@ PR_POLY_MARKER = (
 )
 
 
+def shard_tops(tops: Sequence[str], count: int, index: int) -> list[str]:
+    """Deal the complete, sorted and already-guarded inventory round-robin."""
+    if count <= 0 or not 0 <= index < count:
+        raise ValueError(f"Invalid library shard {index} of {count}")
+    return list(tops[index::count])
+
+
 def check_primitive_inventory(tops: Sequence[str], decks: Sequence[str]) -> None:
     """The NPN and own deck remain required, before partitioning the tops."""
     if PR_NPN not in tops:

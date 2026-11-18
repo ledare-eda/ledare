@@ -1,4 +1,4 @@
-"""Run the own deck on every top cell in the pinned physical libraries."""
+"""Run own and guideline decks independently on every pinned library top."""
 
 from __future__ import annotations
 
@@ -10,7 +10,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from drc import runner
+from drc import isolated_klayout
 from drc.resources import Resources, configuration, locate
 from drc.sky130A import library_checks, library_findings_pb2
 
@@ -40,8 +40,8 @@ class LibraryTest(unittest.TestCase):
         self.assertEqual(
             hashlib.sha256(path.read_bytes()).hexdigest(), expected.gds_sha256
         )
-        dbu_um, tops = runner.layout_metadata(path)
-        tops.sort()
+        library = isolated_klayout.LibraryInput(path)
+        tops = sorted(library.tops)
         self.assertEqual(len(tops), expected.top_cells)
         self.assertFalse(
             {finding.cell for finding in expected.findings} - set(tops),
@@ -50,14 +50,10 @@ class LibraryTest(unittest.TestCase):
         self.assertTrue(all(f.explanation for f in expected.findings))
         shard_count = int(os.environ.get("TEST_TOTAL_SHARDS", "1"))
         shard_index = int(os.environ.get("TEST_SHARD_INDEX", "0"))
-        self.assertGreater(shard_count, 0)
-        self.assertTrue(0 <= shard_index < shard_count)
         if status_file := os.environ.get("TEST_SHARD_STATUS_FILE"):
             Path(status_file).touch()
         # Deal sorted tops round-robin. Filter their expected findings too,
         # after checking the complete inventory above, so no pin is lost.
-        selected = tops[shard_index::shard_count]
-        selected_names = set(selected)
         decks = [
             deck
             for deck in configuration("sky130A").decks
@@ -65,29 +61,39 @@ class LibraryTest(unittest.TestCase):
         ]
         if LIBRARY == "sky130_fd_pr":
             library_checks.check_primitive_inventory(tops, [deck.id for deck in decks])
+        selected = library_checks.shard_tops(tops, shard_count, shard_index)
+        selected_names = set(selected)
         actual: dict[tuple[str, str, str], list[str]] = {}
         with tempfile.TemporaryDirectory() as directory:
             # A library has multiple tops; check each without fabricating
-            # interactions between unrelated cells in an aggregate layout.
-            for cell in selected:
-                for deck in decks:
-                    rules = runner._klayout(
-                        resources,
-                        deck.klayout_drc,
-                        path,
-                        cell,
-                        Path(directory) / deck.id / cell,
-                        dbu_um=dbu_um,
-                    )
-                    if LIBRARY == "sky130_fd_pr" and deck.id == "own":
-                        library_checks.check_primitive_rules(cell, rules)
-                    for rule in rules:
-                        if rule.violations:
-                            actual[deck.id, cell, rule.name] = sorted(
-                                place.value
-                                for error in rule.violations
-                                for place in error.places
-                            )
+            # interactions between unrelated cells. Share native startup alone:
+            # every deck/top has a fresh fork, engine, layout and report.
+            jobs = [
+                isolated_klayout.Job(
+                    path,
+                    cell,
+                    deck.klayout_drc,
+                    Path(directory) / deck.id / cell,
+                )
+                for cell in selected
+                for deck in decks
+            ]
+            results = isolated_klayout.run(
+                resources, jobs, Path(directory) / "batch", library=library
+            )
+            for job, rules in zip(jobs, results, strict=True):
+                deck_id = next(
+                    deck.id for deck in decks if deck.klayout_drc == job.deck
+                )
+                if LIBRARY == "sky130_fd_pr" and deck_id == "own":
+                    library_checks.check_primitive_rules(job.cell, rules)
+                for rule in rules:
+                    if rule.violations:
+                        actual[deck_id, job.cell, rule.name] = sorted(
+                            place.value
+                            for error in rule.violations
+                            for place in error.places
+                        )
         pinned = {
             (f.deck or "own", f.cell, f.rule): sorted(f.markers)
             for f in expected.findings

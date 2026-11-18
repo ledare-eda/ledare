@@ -5,6 +5,7 @@ from __future__ import annotations
 import dataclasses
 import tempfile
 import unittest
+from decimal import Decimal
 from pathlib import Path
 from subprocess import CompletedProcess
 from unittest import mock
@@ -139,6 +140,163 @@ input(1, 0).output('all', 'both original named children')
         for jobs in ([], [job, job], [dataclasses.replace(job, cell="not_the_top")]):
             with self.subTest(jobs=jobs), self.assertRaises(ValueError):
                 isolated_klayout.run(self.resources, jobs, self.directory / "batch")
+
+    def test_library_tops_keep_independent_hierarchy_and_read_metadata_once(
+        self,
+    ) -> None:
+        layout = gdstk.read_gds(self.gds)
+        layout.new_cell("unrelated").add(
+            gdstk.rectangle((100, 100), (101, 101), layer=1)
+        )
+        layout.write_gds(self.gds)
+        job = self.job(
+            "library",
+            """
+source($input, $topcell)
+report('library selection', $report)
+deep
+input(1, 0).output('all', 'original cells and coordinates')
+""",
+        )
+        jobs = [
+            job,
+            dataclasses.replace(
+                job, cell="unrelated", work=self.directory / "unrelated"
+            ),
+            dataclasses.replace(job, work=self.directory / "repeat"),
+        ]
+        expected = [
+            runner._klayout(
+                self.resources, j.deck, j.gds, j.cell, self.directory / f"ordinary_{i}"
+            )
+            for i, j in enumerate(jobs)
+        ]
+        original = self.gds.read_bytes()
+        with mock.patch.object(
+            runner, "layout_metadata", wraps=runner.layout_metadata
+        ) as read:
+            library = isolated_klayout.LibraryInput(self.gds)
+            self.assertCountEqual(library.tops, ["fixture", "unrelated"])
+            actual = isolated_klayout.run(
+                self.resources, jobs, self.directory / "batch", library=library
+            )
+            self.assertEqual(read.call_count, 1)
+        self.assertEqual(actual, expected)
+        self.assertEqual(self.gds.read_bytes(), original)
+        self.assertEqual([len(r.violations) for r in actual[0]], [2])
+        self.assertEqual(actual[1][0].violations[0].places[0].cell, "unrelated")
+        with self.assertRaisesRegex(ValueError, "fresh LibraryInput"):
+            isolated_klayout.run(
+                self.resources, jobs, self.directory / "again", library=library
+            )
+
+    def test_library_opt_in_cannot_accept_non_tops_other_inputs_or_invalid_gds(
+        self,
+    ) -> None:
+        job = self.job("unused", "")
+        layout = gdstk.read_gds(self.gds)
+        layout.new_cell("another_top")
+        layout.write_gds(self.gds)
+        other = self.directory / "other.gds"
+        other.write_bytes(self.gds.read_bytes())
+        for jobs, library in (
+            ([job], None),
+            (
+                [dataclasses.replace(job, cell="keep_named_child")],
+                isolated_klayout.LibraryInput(self.gds),
+            ),
+            (
+                [dataclasses.replace(job, cell="missing")],
+                isolated_klayout.LibraryInput(self.gds),
+            ),
+            (
+                [dataclasses.replace(job, gds=other)],
+                isolated_klayout.LibraryInput(self.gds),
+            ),
+        ):
+            with (
+                self.subTest(jobs=jobs),
+                mock.patch.object(isolated_klayout.subprocess, "run") as launch,
+            ):
+                with self.assertRaises(ValueError):
+                    isolated_klayout.run(
+                        self.resources, jobs, self.directory / "batch", library=library
+                    )
+                launch.assert_not_called()
+        other.write_bytes(b"not GDS")
+        with self.assertRaisesRegex(ValueError, "cannot read"):
+            isolated_klayout.LibraryInput(other)
+
+    def test_metadata_is_fresh_between_calls_and_library_input_cannot_change(
+        self,
+    ) -> None:
+        job = self.job(
+            "first",
+            """
+source($input, $topcell)
+report('fresh input', $report)
+input(1, 0).output('all', 'current GDS')
+""",
+        )
+        library = isolated_klayout.LibraryInput(self.gds)
+        isolated_klayout.run(self.resources, [job], self.directory / "first_batch")
+        # Same path, different top, geometry and DBU: no path-global cache.
+        layout = gdstk.Library(precision=5e-10)
+        layout.new_cell("new_top").add(
+            gdstk.rectangle((-0.0005, -0.0015), (0.0025, 0.0035), layer=1)
+        )
+        layout.write_gds(self.gds)
+        with self.assertRaisesRegex(ValueError, "input changed"):
+            isolated_klayout.run(
+                self.resources, [job], self.directory / "stale", library=library
+            )
+        with self.assertRaisesRegex(ValueError, "single top"):
+            isolated_klayout.run(self.resources, [job], self.directory / "old_top")
+        current = dataclasses.replace(
+            job, cell="new_top", work=self.directory / "current"
+        )
+        expected = runner._klayout(
+            self.resources,
+            current.deck,
+            self.gds,
+            current.cell,
+            self.directory / "ordinary_current",
+        )
+        with mock.patch.object(
+            runner, "read_klayout", wraps=runner.read_klayout
+        ) as read:
+            actual = isolated_klayout.run(
+                self.resources, [current], self.directory / "new_batch"
+            )
+            self.assertEqual(read.call_args.args[2], Decimal("0.0005"))
+        self.assertEqual(actual, [expected])
+        fresh = isolated_klayout.LibraryInput(self.gds)
+        self.assertEqual(fresh.tops, ("new_top",))
+        self.assertEqual(fresh.dbu_um, Decimal("0.0005"))
+        self.assertEqual(
+            isolated_klayout.run(
+                self.resources,
+                [current],
+                self.directory / "new_library_batch",
+                library=fresh,
+            ),
+            [expected],
+        )
+
+    def test_library_input_write_during_execution_fails(self) -> None:
+        job = self.job(
+            "rewrites_input",
+            """
+File.open($input, 'ab') { |file| file.write('changed') }
+""",
+        )
+        with self.assertRaisesRegex(ValueError, "input changed"):
+            isolated_klayout.run(
+                self.resources,
+                [job],
+                self.directory / "batch",
+                library=isolated_klayout.LibraryInput(self.gds),
+            )
 
 
 if __name__ == "__main__":
