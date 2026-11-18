@@ -1,4 +1,4 @@
-"""The parity units partition the original visits and construct only their slice.
+"""The parity units partition the declared visits and construct only their slice.
 
 Use the real discovered test bodies for shard assignment. Small non-divisible
 corpora are compared with the original four generator loops, independently of
@@ -62,7 +62,7 @@ def _legacy(
 
 
 REPRESENTATIVES = {
-    "pairs": "geometry::Rect::overlaps",
+    "pairs": "geometry::Rect::union",
     "gaps": "geometry::Rect::facing_gap",
     "obstacles": "spacing::Obstacle::clears",
     "facings": "rows::facing::Facing::need",
@@ -78,7 +78,7 @@ def _suite() -> unittest.TestSuite:
 
 
 class MirroredShardingTest(unittest.TestCase):
-    def test_ranges_partition_every_original_outer_rectangle(self) -> None:
+    def test_ranges_partition_every_declared_outer_rectangle(self) -> None:
         self.assertEqual(
             {name: len(rects) for name, rects in cases.FAMILIES.items()},
             {"small": 36, "large": 1296, "random": 60},
@@ -87,16 +87,52 @@ class MirroredShardingTest(unittest.TestCase):
         for path, visits in cases.VISITS.items():
             units = [unit for unit in cases.UNITS if unit.path == path]
             self.assertTrue(units, path)
-            # The frozen pre-sharding inventory identifies the fourteen heavy
-            # paths independently of the implementation's generator mapping.
-            if visits < 1_000_000:
-                self.assertEqual(
-                    [(u.family, u.start, u.stop) for u in units], [("whole", 0, 0)]
+            # Classify paths independently of the generator dispatch. The six
+            # reduced comparisons remain sliced even though they are cheap.
+            method = path.removeprefix("geometry::Rect::")
+            comparisons = {
+                "overlaps",
+                "contains",
+                "meets",
+                "touches",
+                "Ord::cmp",
+                "PartialOrd::partial_cmp",
+            }
+            if method in comparisons:
+                sizes = dict.fromkeys(
+                    (
+                        "small",
+                        "negative_i64",
+                        "negative_float",
+                        "positive_float",
+                        "positive_i64",
+                        "signed",
+                        "wide",
+                    ),
+                    36,
                 )
-            else:
+                if method == "touches":
+                    sizes["random"] = 60
+            elif method in {
+                "union",
+                "squared_distance",
+                "distance",
+                "holds_middle",
+                "facing_gap",
+            } or path in {
+                "spacing::Obstacle::clears",
+                "rows::facing::Facing::need",
+                "rows::facing::Facing::faces",
+            }:
                 sizes = {"small": 36, "large": 1296, "random": 60}
                 if path == "spacing::Obstacle::clears":
                     del sizes["random"]
+            else:
+                self.assertEqual(
+                    [(u.family, u.start, u.stop) for u in units], [("whole", 0, 0)]
+                )
+                sizes = {}
+            if sizes:
                 self.assertEqual({u.family for u in units}, set(sizes))
                 for family, size in sizes.items():
                     outers = [
@@ -108,7 +144,7 @@ class MirroredShardingTest(unittest.TestCase):
                     self.assertEqual(outers, list(range(size)), (path, family))
             totals[path] = sum(unit.count for unit in units)
         self.assertEqual(dict(totals), cases.VISITS)
-        self.assertEqual(sum(totals.values()), 40_579_479)
+        self.assertEqual(sum(totals.values()), 30_530_439)
         self.assertEqual(len(totals), 71)
 
     def test_discovered_shards_partition_units_and_structural_tests_once(self) -> None:

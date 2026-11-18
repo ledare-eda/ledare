@@ -282,10 +282,44 @@ crates' `Shape`s, of which one could hold an untested copy); a scanner that
 parses Rust fully (a source heuristic, with its gaps listed, does what is
 needed, as the rule forbids what it misses).
 
-**Sharding a mirrored parity test preserves its visit inventory and each unit's
-generator order, with units named by method, case family and outer rectangle
-range.** The four large generators construct the selected outer slice directly,
-retaining every inner rectangle and family option. Whole methods leave
+**Only `Rect`'s `overlaps`, `contains`, `meets`, `touches`, `Ord::cmp` and
+`PartialOrd::partial_cmp` replace large Cartesian parity grids with complete
+edge orders and integer-conversion sentinels.** Two nonempty intervals have four
+endpoints. Ranking their distinct endpoints maps them strictly increasingly into
+0..3, preserves ties and gives exactly thirteen weak orders (the six relative
+relations, their reverses and equality). Do this independently on x and y: all
+36 small rectangles paired with all 36 cover all 169 combinations, with every
+original small input retained.
+
+In geometry.rs, `overlaps` is four strict endpoint comparisons, `contains` four
+nonstrict ones and `meets` four nonstrict cross-endpoint comparisons. A strictly
+increasing axis map preserves each comparison and their conjunctions. `touches`
+tests the signs of `min(highs) - max(lows)` on both axes: the magnitudes can
+change, but the signs cannot. Its i128 subtraction holds every i64 difference.
+Derived `Ord` and `PartialOrd` compare `(x0, y0, x1, y1)` lexicographically:
+each field compares endpoints on the same axis, so the first unequal field and
+its direction survive the two maps, even though x and y use different maps. This
+source argument governs the reduction; a change that introduces magnitude
+dependence must restore appropriate arithmetic cases.
+
+Rank coverage alone would miss an accidental float, narrow-integer or unsigned
+conversion. Repeat the complete small pattern on six four-coordinate corpora:
+adjacent values near each i64 end and each signed 2^53 boundary, values across
+zero, and adjacent pairs at opposite i64 ends. Every corpus retains ties,
+nesting, disjointness and their two-axis combinations. `touches` also keeps all
+original 60-by-60 random pairs for its wide arithmetic. The coverage tests name
+the thirteen orders independently, connect every old one-axis EDGES pair to
+them, check independent-axis lifts and reject bounded conversion/subtraction
+mutants. Other methods keep their original generators and visit inventories.
+*Rejected:* retaining redundant LARGE and random grids for order combinations;
+small inputs alone, or isolated identical large rectangles (miss conversion
+errors); reducing distance, midpoint, gaps, obstacles or facing arithmetic by
+this argument (their results depend on magnitude).
+
+**Sharding a mirrored parity test preserves its declared visit inventory and
+each unit's generator order, with units named by method, case family and outer
+rectangle range.** The four large generators construct the selected outer slice
+directly, retaining every inner rectangle and family option. Whole methods leave
 arithmetic and overflow work uneven; filtering a full generator in each shard
 repeats skipped construction. Named unittest methods let
 `sharded_unittest.main(by_test=True)` deal the units and retain selection and
