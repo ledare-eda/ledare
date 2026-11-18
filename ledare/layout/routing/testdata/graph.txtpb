@@ -1,0 +1,123 @@
+# proto-file: ledare/layout/routing/graph.proto
+# proto-message: ledare.routing.Graph
+#
+# A graph written by hand, of every kind of node and record and every field
+# of each, set and left at its default: graph_messages_test takes it to the
+# graph and back to the same message, and graph_rust_proto_test decodes it
+# and encodes it back to the same bytes.
+
+nodes { pin { name: "a" source: "M1.d" native_area: OFF } }
+nodes { pin { name: "b" source: "M2.d" native_area: REQUIRED } }
+nodes { pin { name: "c" source: "M3.g" native_area: AUTO } }
+nodes { junction { name: "turn" layer: "m2" } }
+nodes { junction { name: "far" layer: "m2" reaching: true } }
+nodes { via { name: "v" bottom: "m1" top: "m2" } }
+nodes { via { name: "w" bottom: "m1" top: "m2" at: "a" } }
+nodes {
+  via {
+    name: "landing"
+    bottom: "m2"
+    top: "m3"
+    on { first: "turn" second: "far" }
+  }
+}
+nodes { boundary { name: "edge" layer: "m3" side: TOP } }
+nodes { boundary { name: "floor" layer: "m3" side: BOTTOM } }
+segments { name: "s1" layer: "m2" start: "v" end: "turn" direction: RIGHT }
+segments {
+  name: "s2"
+  layer: "m2"
+  start: "turn"
+  end: "far"
+  direction: UP
+  width: 560
+}
+segments {
+  name: "s3"
+  layer: "m1"
+  start: "a"
+  end: "w"
+  direction: LEFT
+  continues: true
+}
+segments { name: "s4" layer: "m3" start: "landing" end: "edge" direction: DOWN }
+orders { direction: LEFT_TO_RIGHT items: "s1" items: "s4" }
+orders {
+  direction: BOTTOM_TO_TOP
+  items: "s3"
+  items: "s2"
+  name: "lifted"
+  layers: "m2"
+  layers: "m3"
+  own: true
+  label: "order.s3.s2"
+}
+orders { direction: TOP_TO_BOTTOM items: "edge" items: "s1" }
+exports { net: "x" segment: "s1" }
+exports { net: "y" segment: "s4" run: true }
+correspondences {
+  name: "mirror"
+  pairs { first: "a" second: "b" }
+  pairs { first: "c" second: "c" }
+  about { first: "a" second: "b" }
+  transform: MIRROR_X
+}
+correspondences {
+  name: "turned"
+  pairs { first: "v" second: "w" }
+  about { first: "a" second: "c" }
+  transform: HALF_TURN
+  free: Y
+  free: X
+}
+correspondences {
+  name: "flipped"
+  about { first: "b" second: "c" }
+  transform: MIRROR_Y
+}
+accesses { name: "up" pin: "a" landing: "w" side: UP }
+accesses {
+  name: "down"
+  pin: "b"
+  landing: "v"
+  side: DOWN
+  envelope: "s1"
+  envelope: "s3"
+}
+spacings { name: "apart" a: "x" b: "y" b: "z" times: 2 }
+spacings {
+  name: "stated"
+  a: "y"
+  b: "x"
+  times: 3
+  label: "spacing(\"y\", \"x\", times=3)"
+}
+widths { name: "wide" nets: "x" nm: 4000 }
+widths {
+  name: "wide_m2"
+  nets: "y"
+  nets: "z"
+  nm: 600
+  layers: "m2"
+  label: "width(\"y\", \"z\", 600, layers=\"m2\")"
+}
+same_metals { name: "off" members: "M1" members: "M2" coverage: NONE }
+same_metals { name: "even" members: "M3" members: "M4" coverage: EQUAL }
+withins { name: "inside" item: "s1" object: "row.a" end: NEITHER }
+withins {
+  name: "flush"
+  item: "w"
+  object: "native.a.rail"
+  end: RIGHT
+  layers: "m1"
+  label: "flush(w)"
+}
+withins {
+  name: "first"
+  item: "v"
+  object: "row.a"
+  end: LEFT
+  layers: "m1"
+  layers: "m2"
+}
+withins { name: "axis" item: "s2" object: "row.a" end: NEITHER points: true }

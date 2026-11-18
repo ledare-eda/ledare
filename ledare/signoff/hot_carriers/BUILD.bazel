@@ -1,0 +1,146 @@
+load("@protobuf//bazel:proto_library.bzl", "proto_library")
+load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
+load("@rules_python//python:py_library.bzl", "py_library")
+load("@rules_python//python:py_test.bzl", "py_test")
+
+package(default_visibility = ["//ledare:users"])
+
+# The hot carrier check's report, in a file of its own, which only the
+# check's program and the readers of reports load.
+proto_library(
+    name = "hot_carriers_report_proto",
+    srcs = ["hot_carriers_report.proto"],
+    deps = ["//ledare/pdk:estimated_figure_proto"],
+)
+
+py_proto_library(
+    name = "hot_carriers_report_py_pb2",
+    deps = [":hot_carriers_report_proto"],
+)
+
+# Each MOSFET at its class's least length against Ledare's figures of
+# GF180MCU's 14.1.4.1 a and e, a guideline, at the DC states and over the
+# activities that the electromigration check's pool simulates. A library
+# of its own, as the resistor current check is.
+py_library(
+    name = "hot_carriers",
+    srcs = ["hot_carriers.py"],
+    deps = [
+        ":hot_carriers_report_py_pb2",
+        "//ledare/circuit",
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/pdk",
+        "//ledare/pdk:check_estimates",
+        "//ledare/pdk:figures",
+        "//ledare/pdk:pdk_py_pb2",
+        "//ledare/pdk:signoff_py_pb2",
+        "//ledare/signoff:channels",
+        "//ledare/signoff:holding",
+        "//ledare/signoff:items",
+        "//ledare/signoff:pool_measuring",
+        "//ledare/signoff/electromigration:at",
+        "//ledare/signoff/electromigration:simulation",
+        "//ledare/signoff/symmetry:operating_point",
+        "//ledare/sim:tolerances",
+        "//ledare/spec",
+        "@pypi//numpy",
+    ],
+)
+
+# The hot carrier check's command line, the main module of blocks'
+# `<block>_<pdk>_hot_carriers_report` actions (see `_layout_checks` in
+# ledare/ledare.bzl).
+py_library(
+    name = "hot_carriers_main",
+    srcs = ["hot_carriers_main.py"],
+    deps = [
+        ":hot_carriers",
+        ":hot_carriers_report_py_pb2",
+        "//ledare:arguments",
+        "//ledare:parameters",
+        "//ledare:requirements",
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/pdk",
+        "//ledare/pdk:check_estimates",
+        "//ledare/pdk:estimates_py_pb2",
+        "//ledare/pdk:hot_carriers_estimates_listed",
+        "//ledare/pdk:signoff",
+        "//ledare/schematic",
+        "//ledare/signoff:channels",
+        "//ledare/signoff:pool",
+        "//ledare/signoff/electromigration:at",
+        "//ledare/signoff/electromigration:simulation",
+        "//ledare/spec",
+        "//ledare/spec:preparation",
+        "//ledare/spec:preparation_py_pb2",
+    ],
+)
+
+# The hot carrier test's verdict on its check's report, apart from the
+# action's program; the test's command line is ledare/signoff/reading.py's.
+py_library(
+    name = "hot_carriers_reading",
+    srcs = ["hot_carriers_reading.py"],
+    deps = [
+        ":hot_carriers_report_py_pb2",
+        "//ledare:listing",
+        "//ledare/signoff:holding",
+        "//ledare/signoff:pool_reading",
+    ],
+)
+
+# The hot carrier check's parts against Ledare's estimates on both PDKs,
+# on devices with currents and voltages made up for them, and the action's
+# program on the inverter of Ledare's electromigration tests, simulated in
+# process. Small: a few seconds.
+py_test(
+    name = "hot_carriers_test",
+    size = "small",
+    srcs = ["hot_carriers_test.py"],
+    deps = [
+        ":hot_carriers",
+        ":hot_carriers_main",
+        ":hot_carriers_report_py_pb2",
+        "//ledare:units",
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/layout",
+        "//ledare/pdk",
+        "//ledare/pdk:check_estimates",
+        "//ledare/pdk:gf180mcuD",
+        "//ledare/pdk:gf180mcuD_estimated_hot_carriers",
+        "//ledare/pdk:gf180mcuD_estimated_hot_carriers_current",
+        "//ledare/pdk:gf180mcuD_signoff",
+        "//ledare/pdk:pdk_py_pb2",
+        "//ledare/pdk:signoff",
+        "//ledare/pdk:signoff_py_pb2",
+        "//ledare/pdk:sky130A",
+        "//ledare/pdk:sky130A_estimated_hot_carriers",
+        "//ledare/pdk:sky130A_estimated_hot_carriers_current",
+        "//ledare/pdk:sky130A_signoff",
+        "//ledare/schematic",
+        "//ledare/signoff:channels",
+        "//ledare/signoff/electromigration:at",
+        "//ledare/signoff/electromigration:simulation",
+        "//ledare/signoff/electromigration:testing",
+        "//ledare/signoff/symmetry:operating_point",
+        "//ledare/sim:rawfile",
+        "//ledare/sim:simulator",
+        "//ledare/spec",
+        "//ledare/spec:preparation",
+        "//tools/python:protobuf",
+        "@pypi//numpy",
+    ],
+)
+
+# The hot carrier test's verdict on reports made up for it.
+py_test(
+    name = "hot_carriers_reading_test",
+    size = "small",
+    srcs = ["hot_carriers_reading_test.py"],
+    deps = [
+        ":hot_carriers_reading",
+        ":hot_carriers_report_py_pb2",
+        "//ledare:listing",
+        "//ledare/pdk:estimated_figure_py_pb2",
+    ],
+)

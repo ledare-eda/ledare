@@ -1,0 +1,80 @@
+load("@rules_python//python:py_library.bzl", "py_library")
+load("@rules_python//python:py_test.bzl", "py_test")
+
+package(default_visibility = ["//ledare:users"])
+
+py_library(
+    name = "drawing",
+    srcs = ["drawing.py"],
+    data = ["//ledare/schematic/parser:parse_drawing"],
+    deps = [
+        "//ledare/schematic/parser:drawing_py_pb2",
+        "@rules_python//python/runfiles",
+    ],
+)
+
+py_test(
+    name = "drawing_test",
+    size = "small",
+    srcs = ["drawing_test.py"],
+    deps = [":drawing"],
+)
+
+py_library(
+    name = "parts",
+    srcs = ["parts.py"],
+    deps = ["//ledare/circuit:circuit_py_pb2"],
+)
+
+py_library(
+    name = "schematic",
+    srcs = [
+        "intents.py",
+        "schematic.py",
+    ],
+    deps = [
+        ":drawing",
+        ":parts",
+        "//ledare:parameters_py_pb2",
+        "//ledare:units",
+        "//ledare/circuit",
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/pdk",
+        "//ledare/sim:gradient",
+        "//ledare/sim:mismatch",
+        "//tools/python:protobuf",
+    ],
+)
+
+py_test(
+    name = "schematic_test",
+    size = "small",
+    srcs = ["schematic_test.py"],
+    deps = [
+        ":parts",
+        ":schematic",
+        "//ledare:parameters_py_pb2",
+        "//ledare:units",
+        "//ledare:units_py_pb2",
+        "//ledare/circuit",
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/pdk",
+        "//ledare/pdk:gf180mcuD_descriptor",
+        "//ledare/pdk:sky130A_descriptor",
+    ],
+)
+
+py_test(
+    name = "dummy_switch_test",
+    size = "small",
+    srcs = ["dummy_switch_test.py"],
+    deps = [
+        ":schematic",
+        "//ledare:parameters_py_pb2",
+        "//ledare:units",
+        "//ledare/circuit",
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/pdk",
+        "//ledare/pdk:gf180mcuD_descriptor",
+    ],
+)

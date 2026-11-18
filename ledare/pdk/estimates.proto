@@ -1,0 +1,86 @@
+// Ledare's estimates of what a PDK doesn't publish, in
+// <pdk>_estimates.txtpb in ledare/pdk/, apart from the PDK's descriptor
+// and sign-off file, which hold the PDK's answers alone. Each fills a
+// figure that the PDK answers unchecked, or data that its models lack,
+// never what they give; every result that rests on one names it, and how
+// far to trust it (ledare/docs/decisions/pdks_and_tools.md,
+// "Estimates"). Each is compiled to a binary of its own,
+// `<pdk>_<name>.binpb`, of which a build step extracts the part that a
+// program reads and names to load (estimates.py). pdk.proto and
+// signoff.proto import nothing of this file, so that an edit of its
+// messages reruns only the compile, the estimates' test and the programs
+// that load a sign-off file and an estimate; a program that loads no
+// sign-off file reads the part as estimate_part.proto's `EstimatePart`,
+// and so imports nothing of this file nor of signoff.proto.
+
+syntax = "proto3";
+
+package ledare;
+
+import "ledare/pdk/estimate_part.proto";
+import "ledare/pdk/signoff.proto";
+
+// A PDK's estimates, by Ledare.
+message Estimates {
+  repeated PdkEstimate estimates = 1;
+}
+
+message PdkEstimate {
+  // `estimated_<what>`: the key by which the results that rest on it name
+  // it, as `ESTIMATES` in ledare/listing.bzl does.
+  string name = 1;
+  // What the results say that it estimates, after "Ledare's estimated" or
+  // "Ledare's roughly estimated": "resistor mismatch".
+  string phrase = 2;
+  // What the PDK publishes of it: "GF's model document gives ppolyf_u_1k
+  // no local statistical model, and its models draw none".
+  string missing = 3;
+  // What it rests on, whose words the results quote.
+  Basis basis = 4;
+  // How far to trust it, which every result that rests on it says.
+  Firmness firmness = 5;
+  // The basis in a few words, which the results quote after its kind's:
+  // "SKY130's res_high_po and res_xhigh_po".
+  string source = 6;
+  // Where the basis is published, so that a reader finds the figure: a
+  // document and its section, or a file and its lines.
+  repeated string citations = 7;
+  // How the figure follows from the basis, and any conversion of units.
+  string derivation = 8;
+  // What the candidate bases span, and how like the PDK's device the
+  // basis's is: "the candidates span 1.48 to 5.0 % um a device; none is of
+  // a 1 kOhm a square poly in GF's process".
+  string spread = 9;
+  // Figures of the PDKs that Ledare pins, which the estimates' test reads
+  // from their files, so that an update that changes one fails and the
+  // estimate's figure is chosen again: its basis, where that is a pinned
+  // PDK's figure, as SKY130's `body_pelgrom` for GF's ppolyf_u_1k, and
+  // the same PDK's figures that its choice weighed, as GF's `par_r` of its
+  // other poly resistors.
+  repeated PinnedFigure pins = 10;
+  oneof fills {
+    // A check's figures: hazards' answers, in their own messages, with only
+    // the figures that the PDK leaves out, a whole hazard that it answers
+    // unchecked, or a figure of one that it answers by its figures
+    // (ledare/pdk/check_estimates.py, which fills the catalogue from
+    // them).
+    Signoff signoff = 11;
+    // A model's data: a mismatch that the PDK's models don't draw.
+    MismatchEstimate mismatch = 12;
+    // A model's data: each finger's stress from the length of its
+    // diffusion, which the PDK's models leave out.
+    DiffusionStress stress = 13;
+  }
+}
+
+// A figure in a file of a PDK that Ledare pins, as it writes it.
+message PinnedFigure {
+  // From the PDKs' root, its variant first:
+  // "gf180mcuD/libs.tech/xyce/sm141064.xyce".
+  string file = 1;
+  // The definition and its parameter: "ppolyf_u" and "par_r".
+  string cell = 2;
+  string parameter = 3;
+  // "0.021".
+  string value = 4;
+}

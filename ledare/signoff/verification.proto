@@ -1,0 +1,35 @@
+// Results of checking a block's layout, each check's report in a file of
+// its own, which only its action and its readers load, so that a change to
+// one reruns only its check's actions and what reads it, no other check's,
+// no layout and no spec check (decisions/verification.md, "A report is in
+// a file that only its readers load"): DRC's
+// (signoff/drc/drc_report.proto), LVS's
+// (signoff/lvs/lvs_report.proto, which the spec checks read too), the
+// symmetry
+// check's (signoff/symmetry/symmetry_report.proto), the matching check's
+// (signoff/matching/matching_report.proto) and the electromigration
+// check's
+// (signoff/electromigration/electromigration_report.proto); the sign-off
+// report is
+// ledare/signoff/report.proto's. This file imports them all
+// publicly, so that code that reads every check's report, as the tests'
+// program (ledare/signoff/reading.py) and the sweep do, finds each here,
+// `verification_pb2.SymmetryReport`, as before.
+//
+// The checks of `ledare_block`'s layouts are build actions, each of which
+// writes its report in binary whether or not the layout passes
+// (`<block>_<pdk>_drc_report`, `_lvs_report`, `_symmetry_report`,
+// `_matching_report` and `_electromigration_report`), and a test that reads
+// it, judges it by what the block lists, and writes it as textproto to
+// Bazel's undeclared outputs, for people (decisions/verification.md, "Every
+// check of a layout is a build action that writes its report, ...").
+
+syntax = "proto3";
+
+package ledare;
+
+import public "ledare/signoff/drc/drc_report.proto";
+import public "ledare/signoff/electromigration/electromigration_report.proto";
+import public "ledare/signoff/lvs/lvs_report.proto";
+import public "ledare/signoff/matching/matching_report.proto";
+import public "ledare/signoff/symmetry/symmetry_report.proto";

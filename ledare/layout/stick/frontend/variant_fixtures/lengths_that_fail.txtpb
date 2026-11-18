@@ -1,0 +1,15 @@
+# proto-file: ledare/layout/stick/frontend/stick_test.proto
+# proto-message: ledare.stick_test.StickTestParameters
+# 0.5 nm, a set length with no value, 123.4 nm, NaN, and 1e19 nm, beyond a
+# 64-bit integer.
+gap { um: 0.0005 }
+width {}
+pins {
+  port: "out"
+  at { um: 0.1234 }
+}
+unit {
+  w { um: nan }
+  l { um: 1e16 }
+}
+set_share { numerator: 1 denominator: 2 }

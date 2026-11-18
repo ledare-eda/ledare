@@ -1,0 +1,612 @@
+# proto-file: ledare/layout/extraction_rules.proto
+# proto-message: ledare.ExtractionRules
+#
+# SkyWater's rules for parasitic extraction (docs/rules/rcx/
+# resistance-rules.csv and capacitance-rules.csv, google/skywater-pdk at
+# the commit that drc/sources.bzl pins), each held to its figures by
+# the fixtures of extraction_rules_test.py. The rules index
+# (ledare/pdk/sky130A_rules.txtpb) answers each rule here, and the rules
+# that no fixture can hold, as they ask of what Ledare doesn't draw. A
+# characterization is no rule's: it pins what Magic extracts beside a
+# reference of Ledare's, which no row of the index answers.
+#
+# A figure is SkyWater's rcx page's (docs/rules/rcx/resistance-values.tsv
+# and the capacitance tables beside it) where it gives one, but for its
+# contacts: its LICON contact, 15 ohms, and MCON contact, 152 ohms,
+# disagree with both the PDK's models (r+c/res_typical__cap_typical.spice:
+# rcp1 145.28 on poly, rcn 182 and rcp 600 on diffusion, rcl1 9.3 for an
+# mcon) and Magic's tech file, which agree exactly on the mcon and differ
+# on a licon (152 ohms on poly), so the contacts' figures are the
+# models', and the page's are listed as disagreeing
+# (drc/upstream_bugs.txtpb, "sky-rcx-contact-resistances").
+# Where a rule predicts none of something, a figure of what the fixture
+# would extract gives the tolerance its scale: the tech file's, which is
+# what the extraction would read. Updating those coefficients changes
+# that scale, not the rule's zero-capacitance expectation.
+#
+# The extraction reads a copy of the tech file that
+# tools/pdk/sky130_magic_extraction.patch patches; figures quoted from
+# sky130A-extract.tech are the unmodified installed file's nominal
+# ngspice figures, included by sky130A.tech.
+
+# Ledare's tolerance: 2 %, the accuracy that SkyWater asks of its own
+# extraction's resistances a square, "within 2% of the Sheet Rho Calc
+# using deltaW" (SR.X, resistance-rules.csv, record 5), read here for every
+# figure.
+tolerance: 0.02
+
+rules {
+  key: "docs/rules/rcx/resistance-rules.csv:CSV record 2 .X"
+  measures {
+    resistor_body { resistor_class: "poly_high" }
+    held: true
+  }
+}
+rules {
+  key: "docs/rules/rcx/resistance-rules.csv:CSV record 5 .X"
+  # Magic's tech file gives each layer one resistance a square, of the drawn
+  # width; the models' wires are narrower (metals) or wider (li) by their
+  # bias, which is up to 28 % of a metal1 wire's least width. The
+  # extraction's copy gives each its bias (`widthbias`, which
+  # tools/magic/extract_width_bias.patch adds; sky-magic-width-bias). The
+  # sheets' rows below are measured on a wide wire, where the bias is under
+  # a quarter of the tolerance: at the least width, the rule's sheet figure
+  # and its bias can't both hold.
+  measures {
+    width_bias {
+      layer: "li"
+      sheet {
+        value: 12.8
+        file: "docs/rules/rcx/resistance-values.tsv"
+        line: 3
+        words: "Local interconnect\t12800"
+      }
+      bias_nm {
+        value: 17
+        file: "sky130A/libs.tech/ngspice/sky130_fd_pr__model__r+c.model.spice"
+        line: 79
+        words: "li_dw = 0.017u"
+      }
+    }
+    held: true
+  }
+  measures {
+    width_bias {
+      layer: "m1"
+      sheet {
+        value: 0.125
+        file: "docs/rules/rcx/resistance-values.tsv"
+        line: 4
+        words: "Metal1\t125"
+      }
+      bias_nm {
+        value: -39
+        file: "sky130A/libs.tech/ngspice/sky130_fd_pr__model__r+c.model.spice"
+        line: 80
+        words: "m1_dw = -0.039u"
+      }
+    }
+    held: true
+  }
+  measures {
+    width_bias {
+      layer: "m2"
+      sheet {
+        value: 0.125
+        file: "docs/rules/rcx/resistance-values.tsv"
+        line: 5
+        words: "Metal2\t125"
+      }
+      bias_nm {
+        value: -39
+        file: "sky130A/libs.tech/ngspice/sky130_fd_pr__model__r+c.model.spice"
+        line: 81
+        words: "m2_dw = -0.039u"
+      }
+    }
+    held: true
+  }
+  measures {
+    width_bias {
+      layer: "m3"
+      sheet {
+        value: 0.047
+        file: "docs/rules/rcx/resistance-values.tsv"
+        line: 6
+        words: "Metal3\t47"
+      }
+      bias_nm {
+        value: -25
+        file: "sky130A/libs.tech/ngspice/sky130_fd_pr__model__r+c.model.spice"
+        line: 82
+        words: "m3_dw = -0.025u"
+      }
+    }
+    held: true
+  }
+}
+rules {
+  key: "docs/rules/rcx/resistance-rules.csv:CSV record 6 .met3"
+  measures {
+    sheet {
+      layer: "m3"
+      sheet {
+        value: 0.047
+        file: "docs/rules/rcx/resistance-values.tsv"
+        line: 6
+        words: "Metal3\t47"
+      }
+    }
+    held: true
+  }
+}
+rules {
+  key: "docs/rules/rcx/resistance-rules.csv:CSV record 7 .met2"
+  measures {
+    sheet {
+      layer: "m2"
+      sheet {
+        value: 0.125
+        file: "docs/rules/rcx/resistance-values.tsv"
+        line: 5
+        words: "Metal2\t125"
+      }
+    }
+    held: true
+  }
+}
+rules {
+  key: "docs/rules/rcx/resistance-rules.csv:CSV record 8 .met1"
+  measures {
+    sheet {
+      layer: "m1"
+      sheet {
+        value: 0.125
+        file: "docs/rules/rcx/resistance-values.tsv"
+        line: 4
+        words: "Metal1\t125"
+      }
+    }
+    held: true
+  }
+}
+rules {
+  key: "docs/rules/rcx/resistance-rules.csv:CSV record 9 .li1"
+  measures {
+    sheet {
+      layer: "li"
+      sheet {
+        value: 12.8
+        file: "docs/rules/rcx/resistance-values.tsv"
+        line: 3
+        words: "Local interconnect\t12800"
+      }
+    }
+    held: true
+    # The models' li, 4.7 % under the page's, which Magic's tech file has.
+    disagreeing {
+      value: 12.2
+      file: "sky130A/libs.tech/ngspice/r+c/res_typical__cap_typical.spice"
+      line: 23
+      words: "rl1=12.2"
+    }
+  }
+}
+rules {
+  key: "docs/rules/rcx/resistance-rules.csv:CSV record 10 .poly.1"
+  measures {
+    gate {
+      sheet {
+        value: 48.2
+        file: "docs/rules/rcx/resistance-values.tsv"
+        line: 2
+        words: "Poly\t48200"
+      }
+    }
+    held: true
+  }
+}
+rules {
+  key: "docs/rules/rcx/resistance-rules.csv:CSV record 12 .diff.1"
+  # The pinned tech file gives diffusion 120 ohms a square on n+ and 197 on
+  # p+ (sky130A-extract.tech, lines 100 and 101), which the extraction's copy
+  # takes to 1 mohm (tools/pdk/sky130_magic_extraction.patch), leaving it
+  # to the models through nrs and nrd (SR.diff.2).
+  measures {
+    diffusion {
+      sheet {
+        value: 120
+        file: "docs/rules/rcx/resistance-values.tsv"
+        line: 12
+        words: "N-diffusion\t120000"
+      }
+    }
+    held: true
+  }
+}
+rules {
+  key: "characterization: a drain's contact column"
+  characterization: true
+  # No rule's: the whole path from the li over the drain's middle contact
+  # to its terminal, against a reference of Ledare's, the ladder of its
+  # contacts and the li between them, as wide as made (SR.X), with no
+  # resistance in the diffusion (SR.diff.1, held by its diffusion's
+  # measure above). Magic's network divides the li over and between the
+  # contacts otherwise: 32.81 ohms against 32.03, 2.4 % over.
+  measures {
+    contact_column {
+      ohms {
+        value: 182
+        file: "sky130A/libs.tech/ngspice/r+c/res_typical__cap_typical.spice"
+        line: 15
+        words: "rcn=182"
+      }
+      sheet {
+        value: 12.8
+        file: "docs/rules/rcx/resistance-values.tsv"
+        line: 3
+        words: "Local interconnect\t12800"
+      }
+      bias_nm {
+        value: 17
+        file: "sky130A/libs.tech/ngspice/sky130_fd_pr__model__r+c.model.spice"
+        line: 79
+        words: "li_dw = 0.017u"
+      }
+    }
+    recorded: 32.81
+  }
+}
+rules {
+  key: "docs/rules/rcx/resistance-rules.csv:CSV record 13 .diff.2"
+  # Magic writes ad, as, pd, ps, w and l alone, and the extraction adds
+  # nrs and nrd from the geometry, Ledare's reading, as USC-206, whose
+  # equations the rule names, isn't in the pinned sources.
+  measures {
+    squares {}
+    held: true
+  }
+}
+rules {
+  key: "docs/rules/rcx/resistance-rules.csv:CSV record 17 .via"
+  measures {
+    cut {
+      cut: "via1"
+      below: "m1"
+      ohms {
+        value: 4.5
+        file: "docs/rules/rcx/resistance-values.tsv"
+        line: 20
+        words: "VIA\t4500"
+      }
+    }
+    held: true
+  }
+}
+rules {
+  key: "docs/rules/rcx/resistance-rules.csv:CSV record 18 .mcon"
+  measures {
+    cut {
+      cut: "mcon"
+      below: "li"
+      ohms {
+        value: 9.3
+        file: "sky130A/libs.tech/ngspice/r+c/res_typical__cap_typical.spice"
+        line: 31
+        words: "rcl1=9.3"
+      }
+    }
+    held: true
+    disagreeing {
+      value: 152
+      file: "docs/rules/rcx/resistance-values.tsv"
+      line: 19
+      words: "MCON contact\t152000"
+    }
+  }
+}
+rules {
+  key: "docs/rules/rcx/resistance-rules.csv:CSV record 19 .licon.1"
+  # The pinned tech file's poly contact is 4.6 % over the models', which
+  # the extraction's copy takes to the models'. The contacts of a precision
+  # resistor's heads have no resistance, as its model has them
+  # (passives_check_test).
+  measures {
+    cut {
+      cut: "contact"
+      below: "poly"
+      ohms {
+        value: 145.28
+        file: "sky130A/libs.tech/ngspice/r+c/res_typical__cap_typical.spice"
+        line: 30
+        words: "rcp1=145.28"
+      }
+    }
+    held: true
+    disagreeing {
+      value: 152
+      file: "sky130A/libs.tech/magic/sky130A-extract.tech"
+      line: 130
+      words: "contact pc,xpc\t\t\t152000"
+    }
+    disagreeing {
+      value: 15
+      file: "docs/rules/rcx/resistance-values.tsv"
+      line: 18
+      words: "LICON contact\t15000"
+    }
+  }
+}
+rules {
+  key: "docs/rules/rcx/resistance-rules.csv:CSV record 21 .licon.3"
+  measures {
+    cut {
+      cut: "contact"
+      below: "diff"
+      implant: "nplus"
+      ohms {
+        value: 182
+        file: "sky130A/libs.tech/ngspice/r+c/res_typical__cap_typical.spice"
+        line: 15
+        words: "rcn=182"
+      }
+    }
+    held: true
+    disagreeing {
+      value: 185
+      file: "sky130A/libs.tech/magic/sky130A-extract.tech"
+      line: 124
+      words: "contact ndc,nsc\t\t185000"
+    }
+    disagreeing {
+      value: 15
+      file: "docs/rules/rcx/resistance-values.tsv"
+      line: 18
+      words: "LICON contact\t15000"
+    }
+  }
+  # The pinned tech file's contact on p+ diffusion is 2.5 % under the
+  # models', which the extraction's copy takes to the models'.
+  measures {
+    cut {
+      cut: "contact"
+      below: "diff"
+      implant: "pplus"
+      ohms {
+        value: 600
+        file: "sky130A/libs.tech/ngspice/r+c/res_typical__cap_typical.spice"
+        line: 16
+        words: "rcp=600"
+      }
+    }
+    held: true
+    disagreeing {
+      value: 585
+      file: "sky130A/libs.tech/magic/sky130A-extract.tech"
+      line: 126
+      words: "contact pdc,psc\t\t585000"
+    }
+    disagreeing {
+      value: 15
+      file: "docs/rules/rcx/resistance-values.tsv"
+      line: 18
+      words: "LICON contact\t15000"
+    }
+  }
+}
+rules {
+  key: "docs/rules/rcx/capacitance-rules.csv:CSV record 2 .X.1"
+  measures {
+    contact_capacitance { cut: "via1" }
+    held: true
+  }
+  measures {
+    contact_capacitance { cut: "mcon" }
+    held: true
+  }
+}
+rules {
+  key: "docs/rules/rcx/capacitance-rules.csv:CSV record 5 .mos.1"
+  measures {
+    gate_area {
+      area_cap {
+        value: 105.860
+        file: "sky130A/libs.tech/magic/sky130A-extract.tech"
+        line: 296
+        words: "defaultareacap     *poly active 105.860"
+      }
+    }
+    held: true
+  }
+}
+rules {
+  key: "docs/rules/rcx/capacitance-rules.csv:CSV record 6 .mos.2"
+  # Magic's tech file gives li a fringe to poly, gates among it
+  # (`allpolynonres`, sky130A-extract.tech, line 314), at any distance
+  # within its halo (sky-magic-li-gate-fringe). The extraction's copy
+  # leaves out a gate within 0.055 um of li's edge (a fringe rule's least
+  # distance, which tools/magic/extract_sideoverlap_distance.patch adds);
+  # the drain's li 200 nm from the gate keeps its fringe to it.
+  measures {
+    local_beside_gate {
+      fringe {
+        value: 51.846
+        file: "docs/rules/rcx/capacitance-fringe-downward.tsv"
+        line: 2
+        words: "Local interconnect\t51.846"
+      }
+      beyond_nm: 200
+    }
+    held: true
+  }
+}
+rules {
+  key: "docs/rules/rcx/capacitance-rules.csv:CSV record 7 .mos.3"
+  measures {
+    gates_fringe {
+      sidewall {
+        value: 10.710
+        file: "sky130A/libs.tech/magic/sky130A-extract.tech"
+        line: 295
+        words: "defaultsidewall    *poly active 10.710 -0.063"
+      }
+    }
+    held: true
+  }
+}
+rules {
+  # "metops", which the pinned sources don't define, read as errors.csv
+  # names them: metop1 to metop8, the metal layers' shapes as SkyWater's
+  # deck derives them (lines 37 to 44, 152 to 159), merged.
+  key: "docs/rules/rcx/capacitance-rules.csv:CSV record 17 .res.4"
+  measures {
+    merged_metal { layer: "m1" }
+    held: true
+  }
+}
+rules {
+  key: "docs/rules/rcx/capacitance-rules.csv:CSV record 19 .res.6"
+  # res.6 to res.8 require no poly-psub capacitance from a precision
+  # resistor, including its heads. The nominal tech-file poly figures
+  # only scale the tolerance for that zero, not a nonzero expectation.
+  measures {
+    resistor_body_capacitance {
+      resistor_class: "poly_high"
+      area_cap {
+        value: 105.860
+        file: "sky130A/libs.tech/magic/sky130A-extract.tech"
+        line: 296
+        words: "defaultareacap     *poly active 105.860"
+      }
+      perimeter_cap {
+        value: 47.175
+        file: "sky130A/libs.tech/magic/sky130A-extract.tech"
+        line: 297
+        words: "defaultperimeter   *poly active 47.175"
+      }
+    }
+    held: true
+  }
+  # Magic reads a precision resistor's whole head as its contact to li
+  # (xpc), which has li's capacitance to the substrate, a contact's
+  # residues' always (sky-magic-resistor-head-capacitance). The
+  # extraction's copy reads the head's poly as a type of its own,
+  # xpolyhead, without capacitance, and xpc over the cut alone, which
+  # tools/magic/extresist_resistor_heads.patch makes part of the head.
+  measures {
+    resistor_head_capacitance {
+      resistor_class: "poly_high"
+      area_cap {
+        value: 105.860
+        file: "sky130A/libs.tech/magic/sky130A-extract.tech"
+        line: 296
+        words: "defaultareacap     *poly active 105.860"
+      }
+      perimeter_cap {
+        value: 47.175
+        file: "sky130A/libs.tech/magic/sky130A-extract.tech"
+        line: 297
+        words: "defaultperimeter   *poly active 47.175"
+      }
+    }
+    held: true
+  }
+}
+rules {
+  key: "docs/rules/rcx/capacitance-rules.csv:CSV record 20 .res.7"
+  # Which of xhrpoly_X_1 and xhrpoly_X_2 a res_high_po_0p35 is, the pinned
+  # sources don't say, so res.7 and res.8 are both measured.
+  measures {
+    resistor_region {
+      resistor_class: "poly_high"
+      within_nm: 500
+      area_cap {
+        value: 105.860
+        file: "sky130A/libs.tech/magic/sky130A-extract.tech"
+        line: 296
+        words: "defaultareacap     *poly active 105.860"
+      }
+      perimeter_cap {
+        value: 47.175
+        file: "sky130A/libs.tech/magic/sky130A-extract.tech"
+        line: 297
+        words: "defaultperimeter   *poly active 47.175"
+      }
+    }
+    held: true
+  }
+}
+rules {
+  key: "docs/rules/rcx/capacitance-rules.csv:CSV record 21 .res.8"
+  measures {
+    resistor_region {
+      resistor_class: "poly_high"
+      within_nm: 1180
+      area_cap {
+        value: 105.860
+        file: "sky130A/libs.tech/magic/sky130A-extract.tech"
+        line: 296
+        words: "defaultareacap     *poly active 105.860"
+      }
+      perimeter_cap {
+        value: 47.175
+        file: "sky130A/libs.tech/magic/sky130A-extract.tech"
+        line: 297
+        words: "defaultperimeter   *poly active 47.175"
+      }
+    }
+    held: true
+  }
+}
+
+# Engine/tech-file characterization only: upstream 9fd4ee57 removes the
+# second halving of sidewall coefficients, and fc5daa9e keeps fractional
+# offsets. The e7a6777d Ciel/open_pdks pin includes bb8c82ec's coefficient
+# recalculation. Recorded values are the paired upgrade's extracted
+# added-length slopes, in aF/um, checked against the nominal fits:
+# coefficient / (gap_um + offset_um). These engine measurements do not
+# independently calibrate the physical accuracy of those fits.
+rules {
+  key: "parallel_m1_sidewall"
+  characterization: true
+  measures {
+    parallel_wires {
+      layer: "m1"
+      coefficient {
+        value: 45.560
+        file: "sky130A/libs.tech/magic/sky130A-extract.tech"
+        line: 318
+        words: "defaultsidewall    allm1 metal1 45.560 0.268"
+      }
+      offset_um {
+        value: 0.268
+        file: "sky130A/libs.tech/magic/sky130A-extract.tech"
+        line: 318
+        words: "defaultsidewall    allm1 metal1 45.560 0.268"
+      }
+      gap_nm: 1000
+    }
+    held: true
+    recorded: 35.9306
+  }
+  measures {
+    parallel_wires {
+      layer: "m1"
+      coefficient {
+        value: 45.560
+        file: "sky130A/libs.tech/magic/sky130A-extract.tech"
+        line: 318
+        words: "defaultsidewall    allm1 metal1 45.560 0.268"
+      }
+      offset_um {
+        value: 0.268
+        file: "sky130A/libs.tech/magic/sky130A-extract.tech"
+        line: 318
+        words: "defaultsidewall    allm1 metal1 45.560 0.268"
+      }
+      gap_nm: 2000
+    }
+    held: true
+    recorded: 20.0882
+  }
+}

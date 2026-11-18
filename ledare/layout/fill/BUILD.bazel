@@ -1,0 +1,143 @@
+load("@rules_python//python:py_binary.bzl", "py_binary")
+load("@rules_python//python:py_library.bzl", "py_library")
+load("@rules_python//python:py_test.bzl", "py_test")
+
+package(default_visibility = ["//ledare:users"])
+
+# Each block's own fill, from its PDK's generator, and the marks that keep a
+# chip's fill off it (fill.py); `:fill_layout` runs it as the layout's
+# fill action.
+py_library(
+    name = "fill",
+    srcs = ["fill.py"],
+    deps = [
+        ":fill_cells",
+        "//ledare/circuit",
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/layout:cell_py_pb2",
+        "//ledare/layout:eda",
+        "//ledare/layout:gds",
+        "//ledare/pdk",
+        "//ledare/pdk:pdk_py_pb2",
+        "@pypi//gdstk",
+    ],
+)
+
+# What a block's own fill is called in its GDS, which extraction reads
+# without fill.py's tools.
+py_library(
+    name = "fill_cells",
+    srcs = ["fill_cells.py"],
+)
+
+# The layout's fill action (ledare/layout/layout.bzl): the PDK's fill of
+# a drawn layout. It carries every PDK's fill generator, as LVS's program
+# carries every PDK's Magic files.
+py_binary(
+    name = "fill_layout",
+    srcs = ["fill_layout.py"],
+    deps = [
+        ":fill",
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/layout:cell_py_pb2",
+        "//ledare/pdk",
+        "//ledare/pdk:gf180mcuD_fill",
+        "//ledare/pdk:sky130A_fill",
+    ],
+)
+
+# A block's fill by each PDK's own generator, on small fixtures: its ring,
+# marks, open layers, mirrored fill, the boundaries that a mirrored fill's
+# images would hide, and a parent's.
+[
+    py_test(
+        name = "fill_test_" + pdk,
+        size = "small",
+        srcs = ["fill_test.py"],
+        args = [
+            pdk,
+            "$(rlocationpath //tools/klayout:strmrun)",
+            "$(rlocationpath //tools/magic)",
+        ],
+        data = [
+            "//tools/klayout:strmrun",
+            "//tools/magic",
+        ],
+        main = "fill_test.py",
+        deps = [
+            ":fill",
+            "//ledare/layout:gds",
+            "//ledare/pdk",
+            "//ledare/pdk:" + pdk + "_fill",
+            "//ledare/pdk:pdk_py_pb2",
+            "@pypi//gdstk",
+            "@rules_python//python/runfiles",
+        ],
+    )
+    for pdk in ("gf180mcuD", "sky130A")
+]
+
+# A block's fill by each PDK's own generator, on fixtures of the test's
+# own, against the pattern of the PDK's fill rules that the rules index
+# answers as held by the generator's construction, and on gf180mcuD their
+# spaces from what a block draws: a block's fill, mirrored and not, and a
+# parent's. Medium: six runs of the generator, the parent's the largest,
+# each up to half a minute on sky130A; ten on gf180mcuD, under 20 s in all.
+[
+    py_test(
+        name = "fill_pattern_test_" + pdk,
+        size = "medium",
+        srcs = ["fill_pattern_test.py"],
+        args = [
+            pdk,
+            "$(rlocationpath //tools/klayout:strmrun)",
+            "$(rlocationpath //tools/magic)",
+        ],
+        data = [
+            "//tools/klayout:strmrun",
+            "//tools/magic",
+        ],
+        main = "fill_pattern_test.py",
+        deps = [
+            ":fill",
+            "//ledare/layout:gds",
+            "//ledare/pdk",
+            "//ledare/pdk:" + pdk + "_fill",
+            "@pypi//gdstk",
+            "@rules_python//python/runfiles",
+        ],
+    )
+    for pdk in ("gf180mcuD", "sky130A")
+]
+
+# The foundry's fill kept out of a cell's MIM capacitors' bottom plates and
+# of the areas that its block states, and out of nothing else.
+py_library(
+    name = "fill_exclusion",
+    srcs = ["fill_exclusion.py"],
+    deps = [
+        "//ledare/layout:cells",
+        "//ledare/layout:passive_shapes",
+        "//ledare/pdk:pdk_py_pb2",
+    ],
+)
+
+py_test(
+    name = "fill_exclusion_test",
+    size = "small",
+    srcs = ["fill_exclusion_test.py"],
+    deps = [
+        ":fill_exclusion",
+        "//ledare:units",
+        "//ledare:units_py_pb2",
+        "//ledare/layout",
+        "//ledare/layout:cells",
+        "//ledare/layout/routing/pictures",
+        "//ledare/layout/routing/pictures:capacitor_cases",
+        "//ledare/pdk",
+        "//ledare/pdk:gf180mcuD_descriptor",
+        "//ledare/pdk:pdk_py_pb2",
+        "//ledare/pdk:sky130A_descriptor",
+        "//ledare/schematic",
+    ],
+)

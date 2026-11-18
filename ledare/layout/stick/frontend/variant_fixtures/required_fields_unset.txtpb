@@ -1,0 +1,4 @@
+# proto-file: ledare/layout/stick/frontend/stick_test.proto
+# proto-message: ledare.stick_test.StickTestParameters
+# No gap and no unit: p().unit reads as a MosfetSize with no field set, as
+# Python reads it, whose fingers are their default, 1, and whose w is unset.

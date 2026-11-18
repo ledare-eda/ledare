@@ -511,7 +511,7 @@ mod tests {
 
     #[test]
     fn takes_other_packages() {
-        for package in ["", "ledare", "ic.blocks.buffer", "type"] {
+        for package in ["", "ledare", "blocks.buffer", "type"] {
             assert_eq!(check_package("x.proto", package), Ok(()));
         }
     }

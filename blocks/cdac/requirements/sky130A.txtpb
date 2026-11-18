@@ -1,0 +1,46 @@
+# proto-file: blocks/cdac/cdac.proto
+# proto-message: blocks.cdac.CdacRequirements
+#
+# What a use of the array requires on sky130A. The budget that the SAR ADC
+# gives it, min_width and stage_load, is SAR_ADC's (sar_adc.bzl), which
+# BUILD merges over this file. The rest are the array's: the wiring's share
+# of that load, and limits of its own, which bound what a search may add.
+
+# The array has no supply: what it costs is its capacitance, which the
+# switched-capacitor stage in front of the converter charges every sample,
+# and the SAR's switches every conversion, C V^2 for a full-scale step. The
+# stage's amplifier (blocks/folded_cascode, or its alternative
+# blocks/miller_ota) drives the array and the wiring between them as one
+# load, stage_load (1 pF on sky130A). So the array's capacitance, with its
+# top plate's to vss, which comes with it, may be at most that load less
+# this much for the wiring: about 1.2 mm of m3 at the 0.081 fF per um that
+# the folded cascode's README measures on gf180mcuD, between blocks that are
+# each less than 90 um on a side. Larger units, which match better, pay for
+# their capacitance.
+wiring_capacitance { farads: 100e-15 }
+
+# Without mismatch, the nonlinearity is the layout's: its wiring's
+# capacitance to the top plate, which adds to some bits more than others.
+# |DNL| and |INL| at most 0.05 LSB. Its origin isn't recorded: it has been
+# this since the block was added, as a constant of its spec.
+max_systematic_lsb: 0.05
+
+# At most 3 % of a step on the bottom plates is lost to the top plate's
+# capacitance to the substrate. Its origin isn't recorded: it has been this
+# since the block was added, as a constant of its spec.
+min_gain: 0.97
+
+# The 3-sigma spread of DNL and INL from the capacitors' mismatch, at most
+# 0.25 LSB. Its origin isn't recorded: it has been this since the block was
+# added, as a constant of its spec.
+max_mismatch_3sigma_lsb: 0.25
+
+# No floorplan gives the array room: it is the converter's largest block,
+# and the comparator stands in its column (see blocks/README.md, "Area
+# and power"). 1.25 times the 1790 um^2 (37.575 x 47.63 um) that its cell
+# took when the limit was set, a quarter more, so that a search pays for the
+# area that it adds beside the capacitors, and a change of the layout that
+# makes the cell a little larger passes. The cell is at least as wide as the
+# column that it gives the comparator and the preamplifier (min_width),
+# which a narrower array would take from them.
+max_area { square_meters: 2237.5e-12 }

@@ -1,0 +1,1326 @@
+# proto-file: ledare/pdk/pdk.proto
+# proto-message: ledare.Pdk
+#
+# sky130A. Its answers are SkyWater's, each with its source, as Ledare
+# reads them; what SkyWater doesn't publish, Ledare estimates apart, in
+# sky130A_estimates.txtpb, and names as its own in every result that
+# rests on it (decisions/pdks_and_tools.md, "Estimates").
+
+name: "sky130A"
+family: "sky130"
+grid_nm: 5
+
+device_classes {
+  name: "core"
+  description: "1.8 V core devices"
+  nominal_supply { volts: 1.8 }
+  nmos {
+    cell: "sky130_fd_pr__nfet_01v8"
+    min_length_nm: 150
+    min_finger_width_nm: 420
+  }
+  pmos {
+    cell: "sky130_fd_pr__pfet_01v8"
+    min_length_nm: 150
+    min_finger_width_nm: 420
+  }
+}
+device_classes {
+  name: "thick_oxide"
+  description: "5 V devices (g5v0d10v5)"
+  nominal_supply { volts: 5.0 }
+  nmos {
+    cell: "sky130_fd_pr__nfet_g5v0d10v5"
+    min_length_nm: 500
+    min_finger_width_nm: 420
+  }
+  pmos {
+    cell: "sky130_fd_pr__pfet_g5v0d10v5"
+    min_length_nm: 500
+    min_finger_width_nm: 420
+  }
+}
+
+resistor_classes {
+  name: "poly_high"
+  description: "High-resistance p+ poly resistor, 0.35 um wide"
+  cell: "sky130_fd_pr__res_high_po_0p35"
+  # Measured in the models: 6.14 kOhm at 5 um long, 22.7 kOhm at 20 um.
+  sheet_resistance { ohms: 387 }
+  end_resistance { ohms: 610 }
+  # rend, both heads with their contacts (rcon, 590 ohms).
+  heads_in_model: true
+  min_width_nm: 350
+  # Magic's DRC counts 80 nm at each end of the body as part of the heads,
+  # and needs the rest at least 0.35 um long (xhrpoly width).
+  min_length_nm: 510
+  fixed_width_nm: 350
+  # As the PDK's xschem symbol writes it: no w, which the model fixes and
+  # Magic's extraction leaves out (netgen would report a property error).
+  spice { length: "l" parallel: "mult" }
+}
+
+capacitor_classes {
+  name: "mim"
+  description: "MIM capacitor between metal 3 and the cap metal"
+  cell: "sky130_fd_pr__cap_mim_m3_1"
+  # Measured in the models: 813 fF at 20 x 20 um.
+  density_ff_per_um2: 2.0
+  # The PDK's generator's minimum; Magic's DRC allows 1 um (capm.1).
+  min_width_nm: 2000
+  min_length_nm: 2000
+  # Criteria page MiM_AR = 20; capm.6 in the package's own deck checks it.
+  max_aspect_ratio: 20
+  # As the PDK's xschem symbol writes it.
+  spice { width: "w" length: "l" parallel: "mf" }
+}
+
+# The N+ and P+ junction diodes of the low-voltage diffusions, the _05v5
+# cells of SkyWater's device details (docs/rules/device-details/diodes),
+# each marked by areaid.diode, which Magic's extraction and the KLayout
+# LVS take a diode by (sky130A.tech, "layer ndiode"; sky130.lvs,
+# ndiode_terminal_n). The least sides are the PDK's Magic generator's
+# (sky130A.tcl, sky130_fd_pr__diode_pw2nd_05v5_defaults, wmin and lmin).
+# As the PDK's xschem symbol writes them, X devices of the subcircuits of
+# sky130_fd_pr__model__r+c.model.spice, at their area in um^2 and their
+# perimeter in um, which ngspice takes as they are, the models' junction
+# parameters being per um^2 and per um; Magic writes them 1e12 and 1e6
+# times that, which Ledare divides out.
+diode_classes {
+  name: "ndiode"
+  description: "N+ diffusion to the p substrate"
+  cell: "sky130_fd_pr__diode_pw2nd_05v5"
+  junction: N_IN_SUBSTRATE
+  # A core MOSFET's junction: the 1.8 V devices' diff, not mvdiff.
+  junction_class: "core"
+  min_width_nm: 450
+  min_length_nm: 450
+  spice {
+    subcircuit: true
+    area: "area"
+    perimeter: "perim"
+    extracted_area_factor: 1000000000000
+    extracted_perimeter_factor: 1000000
+  }
+}
+diode_classes {
+  name: "pdiode"
+  description: "P+ diffusion to an n-well"
+  cell: "sky130_fd_pr__diode_pd2nw_05v5"
+  junction: P_IN_NWELL
+  # A core MOSFET's junction: the 1.8 V devices' diff, not mvdiff.
+  junction_class: "core"
+  min_width_nm: 450
+  min_length_nm: 450
+  spice {
+    subcircuit: true
+    area: "area"
+    perimeter: "perim"
+    extracted_area_factor: 1000000000000
+    extracted_perimeter_factor: 1000000
+  }
+}
+
+# The lengths of Ledare's rows of transistors (mos.dimensions in
+# ledare/layout): between two gates, a contact and licon.11 to each; at an
+# end, licon.11, a contact and licon.5a. Layout tests check them against the
+# rows and against Magic's extraction.
+source_drain { shared_nm: 280 end_nm: 265 }
+
+simulation {
+  mosfet_form: SUBCIRCUIT
+  length_unit_m: 1e-6
+  # BSIM4's stress from the diffusion's length: nfet_01v8's kvth0 9.8e-9,
+  # ku0 -2.7e-8 and kvsat 0.2 against saref and sbref of 1.04 to 3.0 um by
+  # bin (libs.ref/sky130_fd_pr/spice/*.pm3.spice), pfet_01v8's in
+  # libs.tech/ngspice/parameters/lod.spice.
+  diffusion_stress: true
+  # Each MOSFET card's rsh, 1.0, which no corner scales but the SRAM pass
+  # transistor's (rshn_mult).
+  diffusion_ohms_per_square: 1
+  # SKY130's library pairs each MOSFET corner with each corner of its
+  # resistors and capacitors in a section of its own, which includes the
+  # MOSFET corner's files in corners/ and the passive corner's in r+c/,
+  # and has no section of either alone: "ff_hl" is ff's MOSFETs with high
+  # resistance and low capacitance, "ff" ff's with typical ones, "hl" the
+  # typical MOSFETs' with hl's. So each passive corner of a MOSFET corner
+  # is the section of the two, and the MOSFET corner has no section of its
+  # own. Each r+c/ file sets the resistors and the capacitors together,
+  # with the metals' resistances and widths: "hh" takes the metals'
+  # resistances 70 % of the way to their extreme (met1 0.139 ohm a square
+  # in r+c/res_high__cap_high.spice, against 0.125 typical and 0.145 in
+  # "hl"), and "hl" all of the way. The high-resistance poly resistors'
+  # spread is the same in both, but generic poly (53.52 against 55.80 ohm
+  # a square), its contacts and the diffusion and well resistances differ.
+  #
+  # SKY130 names its mixed MOSFET corners PMOS first: its "fs" sections
+  # have a slow NMOS and a fast PMOS (checked by conformance_test).
+  # Ledare's names are NMOS first, as in GF180MCU, so they map to the
+  # opposite sections.
+  corners {
+    name: "ff"
+    passive_corners {
+      name: "hh"
+      libs {
+        file: "sky130A/libs.tech/ngspice/sky130.lib.spice"
+        section: "ff_hh"
+      }
+    }
+    passive_corners {
+      name: "hl"
+      libs {
+        file: "sky130A/libs.tech/ngspice/sky130.lib.spice"
+        section: "ff_hl"
+      }
+    }
+    passive_corners {
+      name: "lh"
+      libs {
+        file: "sky130A/libs.tech/ngspice/sky130.lib.spice"
+        section: "ff_lh"
+      }
+    }
+    passive_corners {
+      name: "ll"
+      libs {
+        file: "sky130A/libs.tech/ngspice/sky130.lib.spice"
+        section: "ff_ll"
+      }
+    }
+    passive_corners {
+      name: "tt"
+      libs { file: "sky130A/libs.tech/ngspice/sky130.lib.spice" section: "ff" }
+    }
+  }
+  corners {
+    name: "fs"
+    passive_corners {
+      name: "hh"
+      libs {
+        file: "sky130A/libs.tech/ngspice/sky130.lib.spice"
+        section: "sf_hh"
+      }
+    }
+    passive_corners {
+      name: "hl"
+      libs {
+        file: "sky130A/libs.tech/ngspice/sky130.lib.spice"
+        section: "sf_hl"
+      }
+    }
+    passive_corners {
+      name: "lh"
+      libs {
+        file: "sky130A/libs.tech/ngspice/sky130.lib.spice"
+        section: "sf_lh"
+      }
+    }
+    passive_corners {
+      name: "ll"
+      libs {
+        file: "sky130A/libs.tech/ngspice/sky130.lib.spice"
+        section: "sf_ll"
+      }
+    }
+    passive_corners {
+      name: "tt"
+      libs { file: "sky130A/libs.tech/ngspice/sky130.lib.spice" section: "sf" }
+    }
+  }
+  corners {
+    name: "sf"
+    passive_corners {
+      name: "hh"
+      libs {
+        file: "sky130A/libs.tech/ngspice/sky130.lib.spice"
+        section: "fs_hh"
+      }
+    }
+    passive_corners {
+      name: "hl"
+      libs {
+        file: "sky130A/libs.tech/ngspice/sky130.lib.spice"
+        section: "fs_hl"
+      }
+    }
+    passive_corners {
+      name: "lh"
+      libs {
+        file: "sky130A/libs.tech/ngspice/sky130.lib.spice"
+        section: "fs_lh"
+      }
+    }
+    passive_corners {
+      name: "ll"
+      libs {
+        file: "sky130A/libs.tech/ngspice/sky130.lib.spice"
+        section: "fs_ll"
+      }
+    }
+    passive_corners {
+      name: "tt"
+      libs { file: "sky130A/libs.tech/ngspice/sky130.lib.spice" section: "fs" }
+    }
+  }
+  corners {
+    name: "ss"
+    passive_corners {
+      name: "hh"
+      libs {
+        file: "sky130A/libs.tech/ngspice/sky130.lib.spice"
+        section: "ss_hh"
+      }
+    }
+    passive_corners {
+      name: "hl"
+      libs {
+        file: "sky130A/libs.tech/ngspice/sky130.lib.spice"
+        section: "ss_hl"
+      }
+    }
+    passive_corners {
+      name: "lh"
+      libs {
+        file: "sky130A/libs.tech/ngspice/sky130.lib.spice"
+        section: "ss_lh"
+      }
+    }
+    passive_corners {
+      name: "ll"
+      libs {
+        file: "sky130A/libs.tech/ngspice/sky130.lib.spice"
+        section: "ss_ll"
+      }
+    }
+    passive_corners {
+      name: "tt"
+      libs { file: "sky130A/libs.tech/ngspice/sky130.lib.spice" section: "ss" }
+    }
+  }
+  corners {
+    name: "tt"
+    passive_corners {
+      name: "hh"
+      libs { file: "sky130A/libs.tech/ngspice/sky130.lib.spice" section: "hh" }
+    }
+    passive_corners {
+      name: "hl"
+      libs { file: "sky130A/libs.tech/ngspice/sky130.lib.spice" section: "hl" }
+    }
+    passive_corners {
+      name: "lh"
+      libs { file: "sky130A/libs.tech/ngspice/sky130.lib.spice" section: "lh" }
+    }
+    passive_corners {
+      name: "ll"
+      libs { file: "sky130A/libs.tech/ngspice/sky130.lib.spice" section: "ll" }
+    }
+    passive_corners {
+      name: "tt"
+      libs { file: "sky130A/libs.tech/ngspice/sky130.lib.spice" section: "tt" }
+    }
+  }
+  mismatch_params { name: "mc_mm_switch" value: "1" }
+  process_params { name: "mc_pr_switch" value: "1" }
+  # Scales mismatch for parallel devices (m).
+  mosfet_parallel_param: "mult"
+  # What an extracted netlist's MOSFET may carry: Magic's w, l, ad, as, pd
+  # and ps, and the extraction's nrd, nrs, sa and sb.
+  mosfet_parameters: [
+    "w",
+    "l",
+    "ad",
+    "as",
+    "pd",
+    "ps",
+    "nrd",
+    "nrs",
+    "sa",
+    "sb"
+  ]
+  # As the PDK's xschem examples recommend.
+  spiceinit: "set ngbehavior=hsa"
+  nominal_temperature { celsius: 27 }
+  # With nf > 1, ngspice selects a model bin by total width but evaluates it
+  # per finger: currents can be off by an order of magnitude, or the model
+  # check fails ("Dsub is negative").
+  fingers_as_devices: true
+  # Loading the models takes about 1 s; mc_source takes milliseconds.
+  monte_carlo_session: 8
+  # The random parameters of each cell that varies, in its definitions
+  # (in every bin of a MOSFET's; the NMOS draws nfactor only in some of its
+  # files, not its corners'), which the copy of the models for Monte Carlo
+  # samples takes from each instance.
+  mismatch_cells {
+    cell: "sky130_fd_pr__nfet_01v8"
+    parameters: [ "nfactor", "toxe", "voff", "vth0" ]
+  }
+  mismatch_cells {
+    cell: "sky130_fd_pr__pfet_01v8"
+    parameters: [ "nfactor", "toxe", "voff", "vth0" ]
+  }
+  mismatch_cells {
+    cell: "sky130_fd_pr__nfet_g5v0d10v5"
+    parameters: [ "nfactor", "toxe", "voff", "vth0" ]
+  }
+  mismatch_cells {
+    cell: "sky130_fd_pr__pfet_g5v0d10v5"
+    parameters: [ "nfactor", "toxe", "voff", "vth0" ]
+  }
+  mismatch_cells {
+    cell: "sky130_fd_pr__res_high_po_0p35"
+    parameters: [ "res_match", "rend" ]
+  }
+  mismatch_cells {
+    cell: "sky130_fd_pr__cap_mim_m3_1"
+    parameters: [ "czero" ]
+  }
+}
+
+verification {
+  magicrc: "sky130A/libs.tech/magic/sky130A.magicrc"
+  # The copy that tools/pdk's extraction patch brings to the PDK's figures.
+  extraction_magicrc: "sky130A/libs.tech/magic_extraction/sky130A.magicrc"
+  netgen_setup: "sky130A/libs.tech/netgen/sky130A_setup.tcl"
+  # Open_PDKs' Magic fill style, of the tech file that reads every layout
+  # layer as drawn (sky130A-GDS.tech), as generate_fill.py runs it, but on
+  # the flattened block whole rather than in tiles: the script's tiles keep
+  # 1.5 um inside each tile, and it misplaces a tile whose cell's corner
+  # isn't at the origin (proposals/done/block_fill.md, "As built").
+  fill {
+    # Ledare's analog fill: of the style's passes, all of the diffusion's
+    # and the poly's, which keep 0.5 um and 1 um from diffusion and poly,
+    # and the coarse and medium passes of li1 and every metal, which keep
+    # 3 um from that layer's shapes, as commercial tools' analog fill
+    # modes keep fill back, without the fine and very fine passes, which
+    # put squares 0.5 and 0.3 um from wires; and those passes keep from the
+    # shapes of the layers above and below as from their own layer's
+    # (proposals/done/block_fill.md, "As built").
+    magic {
+      tech: "sky130A/libs.tech/magic/sky130A-GDS.tech"
+      style: "wafflefill()"
+      passes: [
+        "fomfill_pass1",   "fomfill_pass2",   "fomfill_coarse",
+        "fomfill_fine",    "polyfill_pass1",  "polyfill_coarse",
+        "polyfill_medium", "polyfill_fine",   "lifill_coarse",
+        "lifill_medium",   "met1fill_coarse", "met1fill_medium",
+        "met2fill_coarse", "met2fill_medium", "met3fill_coarse",
+        "met3fill_medium", "met4fill_coarse", "met4fill_medium",
+        "met5fill_coarse", "met5fill_medium"
+      ]
+      keep_outs {
+        type: "ALLLI"
+        also: [ "ALLM1" ]
+      }
+      keep_outs {
+        type: "ALLM1"
+        also: [ "ALLLI", "ALLM2" ]
+      }
+      keep_outs {
+        type: "ALLM2"
+        also: [ "ALLM1", "ALLM3" ]
+      }
+      keep_outs {
+        type: "ALLM3"
+        also: [ "ALLM2", "ALLM4" ]
+      }
+      keep_outs {
+        type: "ALLM4"
+        also: [ "ALLM3", "ALLM5" ]
+      }
+      keep_outs {
+        type: "ALLM5"
+        also: [ "ALLM4" ]
+      }
+    }
+    # A block whose schematic declares mirror images gets fill mirrored
+    # across its axis: the lattice isn't, and its squares coupled the
+    # mirror images of nets unequally (proposals/done/block_fill.md).
+    mirrored: true
+    # Ledare's choice of the style's passes (`magic`, above).
+    reading: "SkyWater's Magic fill style, its coarser passes kept from the metals beside, Ledare's choice"
+    # The style's diffusion, poly, li1 and metal fill, the "ALT" fill layers
+    # of datatype 99, which Magic reads as fill and the PDK's density deck
+    # (met_min_ca_density.lydrc) counts as metal. Extraction reads the li1,
+    # metal and poly fill as conductors: the poly fill keeps 1 um from the
+    # diffusion fill, so it is field poly. The diffusion fill is left out,
+    # as the substrate. While the style runs, each layer's waffle drop (li1
+    # and the PDK's li1.block, which the style reads too) blocks it, which
+    # the style grows by its pass's space: over a layer that a block leaves
+    # open, and as a ring at the box's edge, so that its squares keep that
+    # space from what stands beyond the box. So the ring is the grid's
+    # 5 nm, and space_nm none: a mirrored fill's squares keep the pass's
+    # space from the axis and the middle row, and twice it from their
+    # images.
+    layers {
+      gds { layer: 65 datatype: 99 }
+      layer: "diff"
+      block { layer: 22 datatype: 24 }
+      edge_nm: 5
+      # The style's guard bands, which keep its diffusion fill from an
+      # n-well's boundary, 340 nm outside and 180 nm inside (430 nm in a
+      # well with thick-oxide diffusion, which Ledare draws none of), and
+      # from a thick-oxide region's, 180 nm either side (sky130A-GDS.tech,
+      # well_guardband and hvi_guardband; gds_layers.csv's numbers).
+      boundaries {
+        gds { layer: 64 datatype: 20 }
+        name: "nwell"
+        outside_nm: 340
+        inside_nm: 180
+      }
+      boundaries {
+        gds { layer: 75 datatype: 20 }
+        name: "hvi"
+        outside_nm: 180
+        inside_nm: 180
+      }
+    }
+    layers {
+      gds { layer: 66 datatype: 99 }
+      extracted_as: "poly"
+      layer: "poly"
+      block { layer: 33 datatype: 24 }
+      edge_nm: 5
+    }
+    layers {
+      gds { layer: 67 datatype: 99 }
+      extracted_as: "li"
+      layer: "li"
+      block { layer: 67 datatype: 10 }
+      edge_nm: 5
+    }
+    layers {
+      gds { layer: 68 datatype: 99 }
+      extracted_as: "m1"
+      layer: "m1"
+      block { layer: 62 datatype: 24 }
+      edge_nm: 5
+    }
+    layers {
+      gds { layer: 69 datatype: 99 }
+      extracted_as: "m2"
+      layer: "m2"
+      block { layer: 105 datatype: 52 }
+      edge_nm: 5
+    }
+    layers {
+      gds { layer: 70 datatype: 99 }
+      extracted_as: "m3"
+      layer: "m3"
+      block { layer: 107 datatype: 24 }
+      edge_nm: 5
+    }
+    layers {
+      gds { layer: 71 datatype: 99 }
+      extracted_as: "m4"
+      layer: "m4"
+      block { layer: 112 datatype: 4 }
+      edge_nm: 5
+    }
+    layers {
+      gds { layer: 72 datatype: 99 }
+      extracted_as: "m5"
+      layer: "m5"
+      block { layer: 117 datatype: 4 }
+      edge_nm: 5
+    }
+    # The waffle drops over the block's box: SkyWater's own layers, which
+    # keep the foundry's waffle out, allowed in the die (x.15a), and which
+    # the style keeps its fill from, li1's by cmm1's.
+    marks {
+      gds { layer: 22 datatype: 24 }
+      name: "cfom.waffle_drop"
+      keeps: [ "diff" ]
+    }
+    marks {
+      gds { layer: 33 datatype: 24 }
+      name: "cp1m.waffle_drop"
+      keeps: [ "poly" ]
+    }
+    marks {
+      gds { layer: 62 datatype: 24 }
+      name: "cmm1.waffle_drop"
+      keeps: [ "li", "m1" ]
+    }
+    marks {
+      gds { layer: 105 datatype: 52 }
+      name: "cmm2.waffle_drop"
+      keeps: [ "m2" ]
+    }
+    marks {
+      gds { layer: 107 datatype: 24 }
+      name: "cmm3.waffle_drop"
+      keeps: [ "m3" ]
+    }
+    marks {
+      gds { layer: 112 datatype: 4 }
+      name: "cmm4.waffle_drop"
+      keeps: [ "m4" ]
+    }
+    marks {
+      gds { layer: 117 datatype: 4 }
+      name: "cmm5.waffle_drop"
+      keeps: [ "m5" ]
+    }
+  }
+}
+
+klayout_layer_properties: "sky130A/libs.tech/klayout/tech/sky130A.lyp"
+
+# The rules of Magic's drc(full) style (the PDK's signoff deck) that Ledare's
+# layout primitives need, for 1.8 V devices ("core"), with the rule names of
+# the tech file. Magic ignores NPC, which the KLayout deck above checks;
+# its values are from that deck. Vias' enclosures are of the cut, not of
+# Magic's via tiles.
+layout {
+  # The top plate of MIM capacitors, over met3: capm.1, capm.2a.
+  # areaid.diode, which marks a junction diode's diffusion (SkyWater's
+  # layer table, 81:23).
+  layers {
+    name: "areaid.diode"
+    gds { layer: 81 datatype: 23 }
+  }
+  layers {
+    name: "capm"
+    gds { layer: 89 datatype: 44 }
+    min_width_nm: 1000
+    min_space_nm: 840
+  }
+  # via3 on the top plate.
+  layers {
+    name: "capm_via"
+    gds { layer: 70 datatype: 44 }
+  }
+  layers {
+    name: "contact"
+    gds { layer: 66 datatype: 44 }
+  }
+  # diff/tap.1, diff/tap.3.
+  layers {
+    name: "diff"
+    gds { layer: 65 datatype: 20 }
+    min_width_nm: 150
+    min_space_nm: 270
+  }
+  # li.1, li.3, li.6.
+  layers {
+    name: "li"
+    gds { layer: 67 datatype: 20 }
+    pin { layer: 67 datatype: 16 }
+    label { layer: 67 datatype: 5 }
+    min_width_nm: 170
+    min_space_nm: 170
+    min_area_nm2: 56100
+  }
+  # met1.1, met1.2, met1.3b (wide metal: wider than 3 um), met1.6.
+  layers {
+    name: "m1"
+    gds { layer: 68 datatype: 20 }
+    pin { layer: 68 datatype: 16 }
+    label { layer: 68 datatype: 5 }
+    min_width_nm: 140
+    min_space_nm: 140
+    min_area_nm2: 83000
+    wide_width_nm: 3005
+    wide_space_nm: 280
+  }
+  # met2.1, met2.2, met2.3b, met2.6.
+  layers {
+    name: "m2"
+    gds { layer: 69 datatype: 20 }
+    pin { layer: 69 datatype: 16 }
+    label { layer: 69 datatype: 5 }
+    min_width_nm: 140
+    min_space_nm: 140
+    min_area_nm2: 67600
+    wide_width_nm: 3005
+    wide_space_nm: 280
+  }
+  # met3.1, met3.2, met3.3d, met3.6.
+  layers {
+    name: "m3"
+    gds { layer: 70 datatype: 20 }
+    pin { layer: 70 datatype: 16 }
+    label { layer: 70 datatype: 5 }
+    min_width_nm: 300
+    min_space_nm: 300
+    min_area_nm2: 240000
+    wide_width_nm: 3005
+    wide_space_nm: 400
+  }
+  # met4.1, met4.2, met4.4a, met4.5b.
+  layers {
+    name: "m4"
+    gds { layer: 71 datatype: 20 }
+    pin { layer: 71 datatype: 16 }
+    label { layer: 71 datatype: 5 }
+    min_width_nm: 300
+    min_space_nm: 300
+    min_area_nm2: 240000
+    wide_width_nm: 3005
+    wide_space_nm: 400
+  }
+  layers {
+    name: "m5"
+    gds { layer: 72 datatype: 20 }
+    pin { layer: 72 datatype: 16 }
+    label { layer: 72 datatype: 5 }
+    min_width_nm: 1600
+    min_space_nm: 1600
+    min_area_nm2: 4000000
+  }
+  layers {
+    name: "mcon"
+    gds { layer: 67 datatype: 44 }
+  }
+  # The foundry's npc.1, npc.2.
+  layers {
+    name: "npc"
+    gds { layer: 95 datatype: 20 }
+    min_width_nm: 270
+    min_space_nm: 270
+  }
+  # nsdm.1, nsdm.2, nsdm.10a.
+  layers {
+    name: "nplus"
+    gds { layer: 93 datatype: 44 }
+    min_width_nm: 380
+    min_space_nm: 380
+    min_area_nm2: 265000
+  }
+  # nwell.1, nwell.2a.
+  layers {
+    name: "nwell"
+    gds { layer: 64 datatype: 20 }
+    min_width_nm: 840
+    min_space_nm: 1270
+  }
+  # poly.1a, poly.2.
+  layers {
+    name: "poly"
+    gds { layer: 66 datatype: 20 }
+    min_width_nm: 150
+    min_space_nm: 210
+  }
+  # poly.res, over a resistor's body, whose length Magic extracts.
+  layers {
+    name: "polyres"
+    gds { layer: 66 datatype: 13 }
+  }
+  layers {
+    name: "pplus"
+    gds { layer: 94 datatype: 20 }
+    min_width_nm: 380
+    min_space_nm: 380
+    min_area_nm2: 265000
+  }
+  # The bodies of poly resistors, on poly.
+  layers {
+    name: "resistor"
+    gds { layer: 66 datatype: 20 }
+  }
+  # RPM, around precision poly resistors: rpm.1, rpm.2.
+  layers {
+    name: "rpm"
+    gds { layer: 86 datatype: 20 }
+    min_width_nm: 1270
+    min_space_nm: 840
+  }
+  # diff/tap.1, diff/tap.3, nsd.10b and psd.10b.
+  layers {
+    name: "tap"
+    gds { layer: 65 datatype: 44 }
+    min_width_nm: 150
+    min_space_nm: 270
+    min_area_nm2: 70110
+  }
+  layers {
+    name: "via1"
+    gds { layer: 68 datatype: 44 }
+  }
+  layers {
+    name: "via2"
+    gds { layer: 69 datatype: 44 }
+  }
+  layers {
+    name: "via3"
+    gds { layer: 70 datatype: 44 }
+  }
+  layers {
+    name: "via4"
+    gds { layer: 71 datatype: 44 }
+  }
+  # The waffle drops (gds_layers.csv, "waffle drop"), which keep the
+  # foundry's waffle, its fill, out of where they are drawn, and which x.15a
+  # allows in the die for FOM, poly and the metals. The PDK's fill
+  # generator reads them as obstructions (sky130A-GDS.tech). Ledare draws
+  # them over the areas that a block states fill-sensitive, and the fill
+  # over the block's box once it is filled (verification.fill).
+  layers {
+    name: "waffle_drop_diff"
+    gds { layer: 22 datatype: 24 }
+  }
+  layers {
+    name: "waffle_drop_m1"
+    gds { layer: 62 datatype: 24 }
+  }
+  layers {
+    name: "waffle_drop_m2"
+    gds { layer: 105 datatype: 52 }
+  }
+  layers {
+    name: "waffle_drop_m3"
+    gds { layer: 107 datatype: 24 }
+  }
+  layers {
+    name: "waffle_drop_m4"
+    gds { layer: 112 datatype: 4 }
+  }
+  layers {
+    name: "waffle_drop_m5"
+    gds { layer: 117 datatype: 4 }
+  }
+  layers {
+    name: "waffle_drop_poly"
+    gds { layer: 33 datatype: 24 }
+  }
+
+  # licon.1, licon.2.
+  cuts {
+    name: "contact"
+    below: [ "diff", "tap", "poly" ]
+    above: "li"
+    size_nm: 170
+    space_nm: 170
+  }
+  # mcon.1, mcon.2.
+  cuts { name: "mcon" below: "li" above: "m1" size_nm: 170 space_nm: 190 }
+  # via.1a, via.2.
+  cuts { name: "via1" below: "m1" above: "m2" size_nm: 150 space_nm: 170 }
+  # via2.1a, via2.2.
+  cuts { name: "via2" below: "m2" above: "m3" size_nm: 200 space_nm: 200 }
+  # via3.1, via3.2.
+  cuts { name: "via3" below: "m3" above: "m4" size_nm: 200 space_nm: 200 }
+  # via4.1, via4.2.
+  cuts { name: "via4" below: "m4" above: "m5" size_nm: 800 space_nm: 800 }
+  # via3 on a MIM capacitor's top plate: Magic's mimcc is the via grown by
+  # 60 nm, at least 0.32 um wide and 0.08 apart.
+  cuts { name: "capm_via" below: "capm" above: "m4" size_nm: 200 space_nm: 200 }
+
+  # licon.5a, licon.5c.
+  rules { layer: "diff" other: "contact" enclosure_nm: 40 end_enclosure_nm: 60 }
+  # licon.7.
+  rules { layer: "tap" other: "contact" enclosure_nm: 0 end_enclosure_nm: 120 }
+  # licon.8, licon.8a.
+  rules { layer: "poly" other: "contact" enclosure_nm: 50 end_enclosure_nm: 80 }
+  # li.5.
+  rules { layer: "li" other: "contact" enclosure_nm: 0 end_enclosure_nm: 80 }
+  # ct.4.
+  rules { layer: "li" other: "mcon" enclosure_nm: 0 }
+  # met1.4, met1.5.
+  rules { layer: "m1" other: "mcon" enclosure_nm: 30 end_enclosure_nm: 60 }
+  # via.4a, via.5a.
+  rules { layer: "m1" other: "via1" enclosure_nm: 55 end_enclosure_nm: 85 }
+  # met2.4, met2.5.
+  rules { layer: "m2" other: "via1" enclosure_nm: 55 end_enclosure_nm: 85 }
+  # via2.4, via2.5.
+  rules { layer: "m2" other: "via2" enclosure_nm: 40 end_enclosure_nm: 85 }
+  # met3.4.
+  rules { layer: "m3" other: "via2" enclosure_nm: 65 }
+  # via3.4, via3.5.
+  rules { layer: "m3" other: "via3" enclosure_nm: 60 end_enclosure_nm: 90 }
+  # met4.3.
+  rules { layer: "m4" other: "via3" enclosure_nm: 65 }
+  # via4.4.
+  rules { layer: "m4" other: "via4" enclosure_nm: 190 }
+  # met5.3.
+  rules { layer: "m5" other: "via4" enclosure_nm: 310 }
+  # licon.15.
+  rules { layer: "npc" other: "contact" enclosure_nm: 100 space_nm: 90 }
+  # poly.4 (field poly to diffusion); poly.8 (end cap).
+  rules { layer: "poly" other: "diff" space_nm: 75 extension_nm: 130 }
+  # poly.5.
+  rules { layer: "poly" other: "tap" space_nm: 55 }
+  # licon.14 and licon.9 with psdm.5a: a contact on poly to p-taps.
+  rules { layer: "contact" other: "tap" space_nm: 235 }
+  # diff/tap.3.
+  rules { layer: "tap" other: "diff" space_nm: 270 }
+  rules { layer: "diff" other: "tap" space_nm: 270 }
+  # nsd/psd enclosures (the foundry's nsdm.5a, psdm.5a).
+  rules { layer: "nplus" other: "diff" enclosure_nm: 125 }
+  rules { layer: "pplus" other: "diff" enclosure_nm: 125 }
+  rules { layer: "nplus" other: "tap" enclosure_nm: 125 }
+  rules { layer: "pplus" other: "tap" enclosure_nm: 125 }
+  # diff/tap.8 (p-diffusion inside), diff/tap.9 (n-diffusion outside).
+  rules { layer: "nwell" other: "diff" enclosure_nm: 180 space_nm: 340 }
+  # diff/tap.10 (n-taps inside), diff/tap.11 (p-taps outside).
+  rules { layer: "nwell" other: "tap" enclosure_nm: 180 space_nm: 130 }
+  # capm.3 (met3 around the top plate), capm.4 (the top plate around its
+  # vias), met4.3 (met4 around them).
+  rules { layer: "m3" other: "capm" enclosure_nm: 140 }
+  rules { layer: "capm" other: "capm_via" enclosure_nm: 140 }
+  rules { layer: "m4" other: "capm_via" enclosure_nm: 65 }
+
+  mos {
+    # licon.11.
+    contact_to_gate_nm: 55
+    # licon.14 is 0.19, but licon.9's 0.11 plus psdm.5a's 0.125 keeps
+    # contacts on poly 0.235 from p-diffusion.
+    poly_contact_to_diff_nm: 235
+    # licon.9: spacing, no overlap, between poly_licon outside RPM and PSDM.
+    poly_contact_to_pplus_nm: 110
+    # Butted diff and tap: difftap.3 and difftap.6, abutting diff and tap
+    # that don't extend beyond their abutting edge, and nsd/psd.6, the
+    # implants enclosing the butting edge by 0.
+    butted {
+      # poly.6: poly on diff to abutting tap, the least source.
+      gate_space_nm: 300
+      # licon.5b: a tap's licon to its diff-abutting edge.
+      contact_space_nm: 60
+      # difftap.4: a tap bound by one diffusion.
+      tap_length_nm: 290
+    }
+  }
+  metals: [ "m1", "m2", "m3", "m4", "m5" ]
+  # Over the areas that a block states fill-sensitive, the waffle drops,
+  # each a layer of its own: no SKY130 rule asks for an exclusion, so this
+  # is Ledare's reading (decisions/layout_library.md, "A block states where
+  # the foundry's fill is kept out, ..."). A MIM capacitor gets none: no
+  # rule keeps fill from under it.
+  stated_fill_exclusions: [
+    "waffle_drop_diff",
+    "waffle_drop_poly",
+    "waffle_drop_m1",
+    "waffle_drop_m2",
+    "waffle_drop_m3",
+    "waffle_drop_m4",
+    "waffle_drop_m5"
+  ]
+  stated_fill_exclusions_reading: "SkyWater's waffle drops, Ledare's reading, as no rule of SkyWater's asks for them"
+  # nwell.6, "min enclosure of nwellHole by dnwell", as the deck reads it:
+  # a hole in an n-well only over a deep n-well, so no n-well annulus
+  # around a ring of substrate taps. SKY130's latch-up rules are under
+  # NDA, so no second ring is asked (no `second_ring`).
+  nwell_hole_rule: "nwell.6"
+
+  # As the PDK's Magic generator (sky130_fd_pr__res_high_po_0p35_draw) draws
+  # it, with RPM 1.27 um wide. Magic makes the body of poly under poly.res,
+  # RPM, PSDM and NPC; the rest of the poly in RPM is the heads, which it
+  # takes as contacts.
+  resistors {
+    cell: "sky130_fd_pr__res_high_po_0p35"
+    head: "poly"
+    body: "resistor"
+    # A licon slot 0.19 x 2.0 um (licon.1b, licon.1c) from the body. Magic
+    # wants the heads 2.08 um long (its xpc rule), which is also poly's end
+    # enclosure of the slot.
+    contact_start_nm: 0
+    contact_end_nm: 2000
+    contact_slot_nm: 190
+    markers { layer: "polyres" part: BODY }
+    markers { layer: "rpm" part: STRIP sides_nm: 200 ends_nm: 200 }
+    markers { layer: "pplus" part: STRIP sides_nm: 110 ends_nm: 110 }
+    markers { layer: "npc" part: STRIP sides_nm: 95 ends_nm: 95 }
+    # poly.9, licon.2c and npc.5 (with npc.2).
+    space_nm: 480
+    # poly.9.
+    tap_space_nm: 480
+  }
+  # The diodes: the tap diff/tap.3 from the diode's diffusion, areaid.diode
+  # over the diffusion, the n-well around both by diff/tap.8 and
+  # diff/tap.10. The N+ diode's tap is a ring around it, as the PDK's Magic
+  # generator draws it (sky130A.tcl, sky130_fd_pr__diode_pw2nd_05v5_draw,
+  # its psd end), without which the KLayout LVS finds no N+ diode, as it
+  # takes the anode from the holes of the p-taps around it (sky130.lvs,
+  # ndiode_terminal_p).
+  diodes {
+    cell: "sky130_fd_pr__diode_pw2nd_05v5"
+    implant: "nplus"
+    markers { layer: "areaid.diode" }
+    tap_space_nm: 270
+    ring: true
+  }
+  diodes {
+    cell: "sky130_fd_pr__diode_pd2nw_05v5"
+    implant: "pplus"
+    well: "nwell"
+    markers { layer: "areaid.diode" }
+    tap_space_nm: 270
+  }
+  # The capm rules.
+  capacitors {
+    cell: "sky130_fd_pr__cap_mim_m3_1"
+    plate: "capm"
+    bottom: "m3"
+    plate_cut: "capm_via"
+    # capm.5 is 0.14 um; this keeps the met4 over the bottom plate's vias
+    # 0.4 um from the top plate's, as next to wide metal.
+    contact_space_nm: 400
+    # via3.4, via3.5.
+    contact_enclosure_nm: 90
+    # capm.2a.
+    plate_space_nm: 840
+    # capm.11: unrelated met3 1.34 um from the top plate, which met3
+    # encloses by 0.14.
+    space_nm: 1200
+    # capm.10: sky130A.lydrc codes capm.and(X).edges.not(capm.edges):
+    # no edge of these layers under capm; enclosure and abutment are fine.
+    # By the decks' reading one metal up, including met2 below met3,
+    # accepted by the user on 2026-11-02; not SkyWater's N/A figure.
+    no_straddle: "nwell"
+    no_straddle: "diff"
+    no_straddle: "tap"
+    no_straddle: "poly"
+    no_straddle: "li"
+    no_straddle: "m1"
+    no_straddle: "m2"
+  }
+}
+
+# What sign-off checks that a block's own layout or circuit can break, a
+# hazard a field (`Signoff` in signoff.proto;
+# ledare/docs/proposals/done/signoff.md, "A catalogue of hazards"), as
+# far as programs that draw or simulate read it (`DescriptorSignoff` in
+# pdk.proto, `IN_DESCRIPTOR` in pdk.py): the tap distance and the matched
+# cuts, by which the rows draw; the voltages, which cap the supplies that a
+# test states; and the electromigration limits, which the pool's planner
+# reads (pdk.py). The other hazards, which only checks and tests read, are
+# answered in sky130A_signoff.txtpb (decisions/pdks_and_tools.md, "A
+# sign-off answer is in a file that only its readers load"). Each is
+# answered by the figures that Ledare's check reads, with their source and
+# each with a comment naming its rule.
+signoff {
+  # SkyWater's layer table says of areaid.ld (81:14): "Low tap density (15um
+  # between taps) area. Must be at least 50um from padframe", whose "6um tap
+  # to diff rule will not be checked in this region" and "can only be used
+  # if there is low risk for latchup". So 6 um from a tap's contacts, around
+  # wells, holds a block wherever a chip places it, and the area's lower
+  # density only where its chip marks it, which no use states
+  # (proposals/done/signoff.md's decision 4). Magic's drc(full) codes LU.2,
+  # LU.2.1 and LU.3 as 15 um from a tap everywhere, its reading of the marked
+  # area's "15um between taps", and no 6 um: it writes areaid.ld over the GDS
+  # that it outputs, 250 um inside the top cell's edges, rather than reading
+  # it. So the rows and the sign-off check hold 6 um, and Magic 15 um.
+  tap_distance {
+    source: "SkyWater's layer table, areaid.ld (81:14): 6 um outside it"
+    limits {
+      # n-diffusion to a p-tap and p-diffusion to an n-tap, of 1.8 V
+      # devices.
+      rules {
+        device_class: "core"
+        steps { distance_nm: 6000 }
+      }
+      # Of 5 V devices too (mvndiff, mvpdiff), which Magic's LU.2 and LU.3
+      # hold as they hold 1.8 V ones.
+      rules {
+        device_class: "thick_oxide"
+        steps { distance_nm: 6000 }
+      }
+    }
+  }
+  # SkyWater's criteria page (docs/rules/assumptions.rst, Table 4, "Physical
+  # Criteria", assumptions/04-physical.csv, line 45) asks for li over mcon
+  # "for reproducible contact resistance": "Minimum mcon overlap onto LI for
+  # reproducible contact resistance", 0.12 um (TCONOVLP), read as li's
+  # enclosure of an mcon on every side, as GF180MCU's CO.6iii is read; the
+  # periphery rules' ct.4 asks 0, which the decks check, and no deck codes
+  # TCONOVLP (drc/sky130A/rules.txtpb). The periphery rules give no other
+  # enclosure of a contact or a via beyond what DRC checks. Ledare holds it
+  # on the cuts of matched devices alone, as it holds CO.6iii (decided by the
+  # user, 2026-10-30, and for TCONOVLP by proposals/done/pdk_rules.md's
+  # decision 10, G22): the mcons between the li straps and heads that the rows
+  # and the resistors draw over a matched device's contacts and their m1, at
+  # 0.12 um (ledare/signoff/matched_cuts/matched_cuts.py). The licons below
+  # and
+  # the vias above have no figure here, as the page and the periphery rules
+  # give none for their resistance. A guideline (decided by the user,
+  # 2026-11-06): a criterion for reproducible contact resistance, where ct.4
+  # asks 0 and no deck codes it, as GF180MCU's CO.6iii is one, though the DRC
+  # package's ledger reads its kind as a rule's. So a block may decline it with
+  # its reason (`no_matched_enclosures`). In the descriptor, as the rows read
+  # it.
+  matched_cuts {
+    source: "SkyWater's criteria page, Table 4, \"Physical Criteria\" "
+            "(assumptions/04-physical.csv, line 45): TCONOVLP, of the mcons "
+            "between a matched device's li and its m1"
+    guideline: true
+    limits { enclosures { cut: "mcon" layer: "li" enclosure_nm: 120 } }
+  }
+  # SkyWater's device details (google/skywater-pdk, docs/rules/
+  # device-details/<device>/index.rst) give each device's "Operating
+  # Voltages where SPICE models are valid", not limits for its life, which
+  # SkyWater states none of for its 1.8 V and 5 V devices: beyond them a
+  # simulation is outside what the models were fitted to, so the check
+  # holds blocks to them, labelled so (proposals/done/signoff.md's decision 3).
+  # Each is held by its magnitude: V_GS's range from 0 holds |V_GS|, and |V_GD|
+  # by the swap of drain and source, which magnitudes can't tell apart; V_DS's
+  # |V_DS|; and V_BS's the body's forward and reverse bias, at the source
+  # and at the drain alike (decision 11). They give nothing for V_GB, which
+  # the voltage check holds by Ledare's estimate, each class's V_GS figure,
+  # apart (sky130A_estimates.txtpb), and the cap of a test's supplies never.
+  # Breakdown is no hazard of its
+  # own: the high-voltage devices' failure points (hv.rst) are, as it says,
+  # not operating voltages, and lie at or above these ranges, and it gives
+  # none for the 1.8 V and 5 V devices.
+  voltages {
+    source: "SkyWater's device details: the operating voltages where the SPICE "
+            "models are valid"
+    limits {
+      kind: MODEL_VALIDITY
+      mosfets {
+        device_class: "core"
+        # nfet_01v8: V_DS 0 to 1.95 V, V_GS 0 to 1.95 V, V_BS +0.3 to
+        # -1.95 V.
+        nmos {
+          gate_source { at_most { volts: 1.95 } }
+          gate_drain { at_most { volts: 1.95 } }
+          gate_body { unchecked { reason: "SkyWater's ranges give none" } }
+          drain_source { at_most { volts: 1.95 } }
+          forward_bias { at_most { volts: 0.3 } }
+          reverse_bias { at_most { volts: 1.95 } }
+        }
+        # pfet_01v8: V_DS 0 to -1.95 V, V_GS 0 to -1.95 V, V_BS -0.1 to
+        # +1.95 V.
+        pmos {
+          gate_source { at_most { volts: 1.95 } }
+          gate_drain { at_most { volts: 1.95 } }
+          gate_body { unchecked { reason: "SkyWater's ranges give none" } }
+          drain_source { at_most { volts: 1.95 } }
+          forward_bias { at_most { volts: 0.1 } }
+          reverse_bias { at_most { volts: 1.95 } }
+        }
+      }
+      mosfets {
+        device_class: "thick_oxide"
+        # nfet_g5v0d10v5: V_DS 0 to 11.0 V, V_GS 0 to 5.5 V, V_BS 0 to
+        # -5.5 V, and no forward bias. Its ranges take V_GD to -11 V, at
+        # V_GS 0 and V_DS 11 V, but a magnitude can't tell that from drain
+        # and source swapped, the gate 11 V from its source, beyond V_GS's
+        # 5.5 V and the 7.3 V at which hv.rst's gate oxide fails: so
+        # |V_GD| holds V_GS's figure, which a block whose drain swings past
+        # 5.5 V with its gate low lists.
+        nmos {
+          gate_source { at_most { volts: 5.5 } }
+          gate_drain { at_most { volts: 5.5 } }
+          gate_body { unchecked { reason: "SkyWater's ranges give none" } }
+          drain_source { at_most { volts: 11.0 } }
+          forward_bias { at_most { volts: 0 } }
+          reverse_bias { at_most { volts: 5.5 } }
+        }
+        # pfet_g5v0d10v5: V_DS 0 to -11.0 V, V_GS 0 to -5.5 V, V_BS 0 to
+        # +5.5 V, held as the NMOS's.
+        pmos {
+          gate_source { at_most { volts: 5.5 } }
+          gate_drain { at_most { volts: 5.5 } }
+          gate_body { unchecked { reason: "SkyWater's ranges give none" } }
+          drain_source { at_most { volts: 11.0 } }
+          forward_bias { at_most { volts: 0 } }
+          reverse_bias { at_most { volts: 5.5 } }
+        }
+      }
+      resistors {
+        device_class: "poly_high"
+        # res_high: |V_r0 - V_r1| 0 to 5.0 V.
+        across { at_most { volts: 5.0 } }
+      }
+      capacitors {
+        device_class: "mim"
+        # cap_mim: |V_c0 - V_c1| 0 to 5.0 V.
+        across { at_most { volts: 5.0 } }
+      }
+      # The diodes: |V_d0 - V_d1| 0 to 5.0 V (docs/rules/device-details/
+      # diodes/index.rst, line 14).
+      diodes {
+        device_class: "ndiode"
+        across { at_most { volts: 5.0 } }
+      }
+      diodes {
+        device_class: "pdiode"
+        across { at_most { volts: 5.0 } }
+      }
+    }
+  }
+  # What the electromigration check holds layouts to, and the resistances
+  # that split a net's current over its metal
+  # (ledare/signoff/electromigration
+  # ).
+  #
+  # SkyWater publishes no electromigration rules: its rules' one line on it,
+  # periphery rule x.4, "Electrical DR cover layout guidelines for
+  # electromigration", is a guideline that DRC doesn't check (NC), with no
+  # value (google/skywater-pdk, docs/rules/periphery/p018-x_dotdash.csv). So
+  # the limits are those of its standard cells' tech LEF,
+  # sky130_fd_sc_hd__nom.tlef (fossi-foundation/
+  # skywater-pdk-libs-sky130_fd_sc_hd, tech/, commit 9cb2d7cb, which the
+  # pinned PDK's sky130A/.config/nodeinfo.json names), the same in its min
+  # and max corners' files and in every library's (hd, hdll, hs, ms, ls, lp,
+  # hvl): each layer's DCCURRENTDENSITY AVERAGE, "Iavg_max at Tj = 90oC", and
+  # each metal's ACCURRENTDENSITY RMS, "Irms_max at Tj = 90oC". Their origin
+  # is undocumented: they first appear in Google's commit "Adding complete
+  # technology LEF file" (2020), which doesn't say where they come from. It
+  # gives them at 90 C only, so the limits have one column, which covers a
+  # use at 90 C or cooler and no hotter one: no source says how they fall
+  # with temperature. Ledare's estimates add a column at 125 C and licon's
+  # figures (sky130A_estimates.txtpb), apart from these, which are the
+  # source's alone. And it gives a steady current's average
+  # (DCCURRENTDENSITY) but not a reversing one's, which a LEF writes as
+  # ACCURRENTDENSITY AVERAGE, as GF180MCU's standard cells' tech LEF writes
+  # its manual's bi-directional figures; so no limit here has a
+  # bidirectional figure (0).
+  #
+  # The cuts' figures are per cut, as the file's comments say ("mA per
+  # via"), though the LEF format gives a cut layer's DCCURRENTDENSITY in mA
+  # per um^2 of cut area (LEF/DEF 5.7 Language Reference, "Layer (Cut)"). So
+  # read, mcon's 0.36 would be 0.010 mA a 0.17 um cut and via's 0.29 0.0065
+  # mA a 0.15 um one, a sixtieth of the 0.39 mA that a least-width met1 may
+  # carry by the same file; and GF180MCU's standard cells' tech LEF
+  # (fossi-foundation/globalfoundries-pdk-libs-gf180mcu_fd_sc_mcu7t5v0,
+  # tech/gf180mcu_5LM_1TM_11K_7t_tech.lef, commit 0ef8889a, which the pinned
+  # gf180mcuD's nodeinfo.json names) writes its vias' DCCURRENTDENSITY
+  # AVERAGE 0.18, its design manual's figure per via at 125 C, not per um^2.
+  #
+  # The resistances are the pinned PDK's Magic tech file's
+  # (sky130A/libs.tech/magic/sky130A.tech, extract style ngspice): its default
+  # variant, (hrhc) and (hrlc) for the high corner, and (lrhc) and (lrlc) for
+  # the low; but for the MIM capacitor's top plate, which it gives none.
+  electromigration {
+    source: "SKY130's standard cells' tech LEF, sky130_fd_sc_hd__nom.tlef, at 90 C"
+    limits {
+      columns {
+        temperature { celsius: 90 }
+        # met1 to met5, per um of drawn width.
+        limits { layer: "m1" unidirectional_ma: 2.8 rms_ma: 6.1 }
+        limits { layer: "m2" unidirectional_ma: 2.8 rms_ma: 6.1 }
+        limits { layer: "m3" unidirectional_ma: 6.8 rms_ma: 14.9 }
+        limits { layer: "m4" unidirectional_ma: 6.8 rms_ma: 14.9 }
+        limits { layer: "m5" unidirectional_ma: 10.17 rms_ma: 22.34 }
+        # mcon, via (via1), via2, via3 and via4, per cut; the top plate's vias
+        # of MIM capacitors are drawn on via3's layer (70/44), with its figure.
+        limits { layer: "mcon" unidirectional_ma: 0.36 }
+        limits { layer: "via1" unidirectional_ma: 0.29 }
+        limits { layer: "via2" unidirectional_ma: 0.48 }
+        limits { layer: "via3" unidirectional_ma: 0.48 }
+        limits { layer: "via4" unidirectional_ma: 2.49 }
+        limits { layer: "capm_via" unidirectional_ma: 0.48 }
+      }
+      # Which the LEF doesn't limit: li1 and licon have no current density
+      # there, and the MIM capacitor's top plate isn't one of its layers.
+      unlimited: [ "li", "contact", "capm" ]
+
+      resistances {
+        layer: "li"
+        typical_ohms: 12.8
+        high_ohms: 17.0
+        low_ohms: 10.5
+      }
+      resistances {
+        layer: "m1"
+        typical_ohms: 0.125
+        high_ohms: 0.145
+        low_ohms: 0.105
+      }
+      resistances {
+        layer: "m2"
+        typical_ohms: 0.125
+        high_ohms: 0.145
+        low_ohms: 0.105
+      }
+      resistances {
+        layer: "m3"
+        typical_ohms: 0.047
+        high_ohms: 0.056
+        low_ohms: 0.038
+      }
+      resistances {
+        layer: "m4"
+        typical_ohms: 0.047
+        high_ohms: 0.056
+        low_ohms: 0.038
+      }
+      resistances {
+        layer: "m5"
+        typical_ohms: 0.029
+        high_ohms: 0.036
+        low_ohms: 0.021
+      }
+      # The tech file has no resistance of the MIM top plate (mimcap is in none
+      # of its `resist` lines). SkyWater's device details give RSCAPM, "MiM top
+      # plate sheet resistance", 5.8 ohms a square nominal, from 4.8 (LSL) to
+      # 6.8 (USL), in the MiM capacitors' electrical specs
+      # (google/skywater-pdk, docs/rules/device-details/cap_mim/
+      # cap_mim-table0.rst), the typical, low and high here.
+      resistances {
+        layer: "capm"
+        typical_ohms: 5.8
+        high_ohms: 6.8
+        low_ohms: 4.8
+      }
+      # The contacts on n-diffusion and n-taps (ndc, nsc), on p-diffusion and
+      # p-taps (pdc, psc), and on poly (pc), to li: the models' (rcn, rcp and
+      # rcp1 in r+c/res_typical__cap_typical.spice, res_high__cap_high.spice
+      # and res_low__cap_low.spice), which the parasitic extraction's copy of
+      # the tech file has (tools/pdk/sky130_magic_extraction.patch), where
+      # the pinned file's were 185, 585 and 152 typical.
+      resistances {
+        layer: "contact"
+        implant: "nplus"
+        typical_ohms: 182
+        high_ohms: 296.1
+        low_ohms: 103.6
+      }
+      resistances {
+        layer: "contact"
+        implant: "pplus"
+        typical_ohms: 600
+        high_ohms: 789
+        low_ohms: 411
+      }
+      resistances {
+        layer: "contact"
+        below: "poly"
+        typical_ohms: 145.28
+        high_ohms: 213.88
+        low_ohms: 61.28
+      }
+      resistances {
+        layer: "mcon"
+        typical_ohms: 9.3
+        high_ohms: 23
+        low_ohms: 1.6
+      }
+      # m2c.
+      resistances {
+        layer: "via1"
+        typical_ohms: 4.5
+        high_ohms: 15
+        low_ohms: 2.0
+      }
+      # m3c.
+      resistances {
+        layer: "via2"
+        typical_ohms: 3.41
+        high_ohms: 8.0
+        low_ohms: 0.5
+      }
+      resistances {
+        layer: "via3"
+        typical_ohms: 3.41
+        high_ohms: 8.0
+        low_ohms: 0.5
+      }
+      resistances {
+        layer: "via4"
+        typical_ohms: 0.38
+        high_ohms: 0.891
+        low_ohms: 0.012
+      }
+      # mimcc, the top plate's via3.
+      resistances {
+        layer: "capm_via"
+        typical_ohms: 4.5
+        high_ohms: 15
+        low_ohms: 2.0
+      }
+    }
+  }
+}

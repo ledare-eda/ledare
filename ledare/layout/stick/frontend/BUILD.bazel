@@ -1,0 +1,473 @@
+load("@protobuf//bazel:proto_library.bzl", "proto_library")
+load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
+load(":stick.bzl", "descriptor_set")
+
+package(default_visibility = ["//ledare:users"])
+
+# Stick's front end: reads a stick diagram and prints one, evaluates its
+# formulas in a variant, and checks it there (proposals/done/stick.md, "The
+# front end").
+rust_library(
+    name = "stick_frontend",
+    srcs = [
+        "checks.rs",
+        "diagnostic.rs",
+        "document.rs",
+        "edit.rs",
+        "evaluate.rs",
+        "facts.rs",
+        "lib.rs",
+        "print.rs",
+        "read.rs",
+        "report.rs",
+        "resolve.rs",
+        "schema.rs",
+        "shield.rs",
+        "symmetry.rs",
+        "tests.rs",
+        "typing.rs",
+        "variant.rs",
+    ],
+    deps = [
+        "//ledare/circuit:circuit_rust_proto",
+        "//ledare/circuit:net_images_rust_proto",
+        "//ledare/layout/rows:rows_rust",
+        "@crates//:buffa",
+        "@crates//:buffa-descriptor",
+        "@crates//:ruff_python_ast",
+        "@crates//:ruff_python_parser",
+        "@crates//:ruff_text_size",
+    ],
+)
+
+# The parameters that the fixtures' formulas read.
+proto_library(
+    name = "stick_test_proto",
+    testonly = True,
+    srcs = ["stick_test.proto"],
+    visibility = ["//visibility:private"],
+    deps = [
+        "//ledare:parameters_proto",
+        "//ledare:units_proto",
+    ],
+)
+
+descriptor_set(
+    name = "stick_test_descriptors",
+    testonly = True,
+    visibility = ["//visibility:private"],
+    deps = [":stick_test_proto"],
+)
+
+rust_test(
+    name = "stick_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":stick_frontend",
+    data = [":stick_test_descriptors"],
+    env = {"STICK_TEST_DESCRIPTORS": "$(rlocationpath :stick_test_descriptors)"},
+    deps = ["@rules_rust//rust/runfiles"],
+)
+
+# Ledare's fixtures, each read against stick_test.proto's parameters on
+# both PDKs: what each prints, or each rule of reading that it breaks, with
+# its diagnostics at their places, as fixtures_golden.txt holds them. After
+# a change that is meant to change them, update the golden file with
+# `bazel run //ledare/layout/stick/frontend:fixtures_test -- --update`.
+rust_test(
+    name = "fixtures_test",
+    size = "small",
+    srcs = ["fixtures_test.rs"],
+    args = [
+        "--descriptors=$(rlocationpath :stick_test_descriptors)",
+        "--golden=$(rlocationpath fixtures_golden.txt)",
+    ] + ["$(rlocationpath %s)" % fixture for fixture in glob(["fixtures/*.stk"])],
+    data = [
+        "fixtures_golden.txt",
+        ":stick_test_descriptors",
+    ] + glob(["fixtures/*.stk"]),
+    use_libtest_harness = False,
+    deps = [
+        ":stick_frontend",
+        "@rules_rust//rust/runfiles",
+    ],
+)
+
+# Each variant fixture's parameters in binary, as the build writes a
+# block's (name_<pdk>_parameters.binpb), encoded by protoc from the textproto
+# beside the fixture.
+_VARIANT_FIXTURES = [fixture.removesuffix(".stk") for fixture in glob(["variant_fixtures/*.stk"])]
+
+[
+    genrule(
+        name = fixture.removeprefix("variant_fixtures/") + "_parameters",
+        testonly = True,
+        srcs = [
+            fixture + ".txtpb",
+            ":stick_test_descriptors",
+        ],
+        outs = [fixture + ".binpb"],
+        cmd = "$(execpath @protobuf//:protoc) --descriptor_set_in=$(execpath :stick_test_descriptors) " +
+              "--encode=ledare.stick_test.StickTestParameters ledare/layout/stick/frontend/stick_test.proto " +
+              "< $(execpath %s.txtpb) > $@" % fixture,
+        tools = ["@protobuf//:protoc"],
+        visibility = ["//visibility:private"],
+    )
+    for fixture in _VARIANT_FIXTURES
+]
+
+# Ledare's variant fixtures, each evaluated in its variant, its parameters
+# and each of gf180mcuD and sky130A: each formula's value, or each formula
+# that fails, with its diagnostic at its place, as
+# variant_fixtures_golden.txt holds them. After a change that is meant to
+# change them, update the golden file with
+# `bazel run //ledare/layout/stick/frontend:variant_fixtures_test -- --update`.
+rust_test(
+    name = "variant_fixtures_test",
+    size = "small",
+    srcs = ["variant_fixtures_test.rs"],
+    args = [
+        "--descriptors=$(rlocationpath :stick_test_descriptors)",
+        "--golden=$(rlocationpath variant_fixtures_golden.txt)",
+    ] + [
+        "$(rlocationpath %s.stk):$(rlocationpath %s.binpb)" % (fixture, fixture)
+        for fixture in _VARIANT_FIXTURES
+    ],
+    data = [
+        "variant_fixtures_golden.txt",
+        ":stick_test_descriptors",
+    ] + glob(["variant_fixtures/*.stk"]) + [fixture + ".binpb" for fixture in _VARIANT_FIXTURES],
+    use_libtest_harness = False,
+    deps = [
+        ":stick_frontend",
+        "@rules_rust//rust/runfiles",
+    ],
+)
+
+# Makes a track edit on a stick diagram, read for its shape alone, with the
+# checks that its text shows: `move`, `merge` or `split`, to stdout or in
+# place (stick_format.md, "Editing tracks").
+rust_binary(
+    name = "stick_edit",
+    srcs = ["stick_edit.rs"],
+    deps = [":stick_frontend"],
+)
+
+# Formats a stick diagram: reads it from stdin and writes its canonical text
+# to stdout, or its diagnostics to stderr, under the name that `--name`
+# gives, and exits 1. //tools/format runs it on every .stk file.
+rust_binary(
+    name = "stick_fmt",
+    srcs = ["stick_fmt.rs"],
+    deps = [":stick_frontend"],
+)
+
+# The descriptors of pdk.proto, by which `PdkLayers` decodes a PDK's
+# descriptor (`//ledare/pdk:<pdk>_descriptor_binpb`).
+descriptor_set(
+    name = "pdk_descriptors",
+    deps = ["//ledare/pdk:pdk_proto"],
+)
+
+# Checks a stick diagram in every declared variant of its block, given its
+# descriptors and parameters message, and per variant its parameters, its
+# circuit from its schematic, its nets' images and its PDK's descriptor;
+# prints each diagnostic with its place and its variants, and the points
+# that no symmetry statement gives an image (proposals/done/stick.md, step 4).
+rust_binary(
+    name = "stick_check",
+    srcs = ["stick_check.rs"],
+    deps = [":stick_frontend"],
+)
+
+# The descriptors of the check fixtures' block: its circuit, its nets'
+# images and its PDK.
+descriptor_set(
+    name = "check_fixture_block_descriptors",
+    testonly = True,
+    visibility = ["//visibility:private"],
+    deps = [
+        "//ledare/circuit:circuit_proto",
+        "//ledare/circuit:net_images_proto",
+        "//ledare/pdk:pdk_proto",
+    ],
+)
+
+# The check fixtures' block in binary, as the build writes a block's
+# (name_<pdk>_schematic_circuit.binpb, name_<pdk>_net_images.binpb) and a
+# PDK's descriptor (<pdk>.binpb), encoded by protoc from its textprotos.
+[
+    genrule(
+        name = "check_fixture_" + name,
+        testonly = True,
+        srcs = [
+            "check_fixtures/%s.txtpb" % name,
+            ":check_fixture_block_descriptors",
+        ],
+        outs = ["check_fixtures/%s.binpb" % name],
+        cmd = "$(execpath @protobuf//:protoc) --descriptor_set_in=$(execpath :check_fixture_block_descriptors) " +
+              "--encode=%s %s < $(execpath check_fixtures/%s.txtpb) > $@" % (message, proto, name),
+        tools = ["@protobuf//:protoc"],
+        # The search's tests check their diagrams in this block too.
+        visibility = ["//ledare/layout/stick/search:__pkg__"],
+    )
+    for name, message, proto in [
+        ("circuit", "ledare.Package", "ledare/circuit/circuit.proto"),
+        ("net_images", "ledare.NetImages", "ledare/circuit/net_images.proto"),
+        ("pdk", "ledare.Pdk", "ledare/pdk/pdk.proto"),
+    ]
+]
+
+# Each check fixture's parameters in binary.
+_CHECK_FIXTURES = [
+    fixture.removesuffix(".stk")
+    for fixture in glob(["check_fixtures/*.stk"])
+]
+
+[
+    genrule(
+        name = fixture.removeprefix("check_fixtures/") + "_check_parameters",
+        testonly = True,
+        srcs = [
+            fixture + ".txtpb",
+            ":stick_test_descriptors",
+        ],
+        outs = [fixture + ".binpb"],
+        cmd = "$(execpath @protobuf//:protoc) --descriptor_set_in=$(execpath :stick_test_descriptors) " +
+              "--encode=ledare.stick_test.StickTestParameters ledare/layout/stick/frontend/stick_test.proto " +
+              "< $(execpath %s.txtpb) > $@" % fixture,
+        tools = ["@protobuf//:protoc"],
+        visibility = ["//visibility:private"],
+    )
+    for fixture in _CHECK_FIXTURES
+]
+
+# Ledare's check fixtures, each checked in its variant on gf180mcuD and
+# sky130A, a diagram of the block of check_fixtures/circuit.txtpb: each
+# check that it fails, with its diagnostics at their places, or the points
+# that its symmetry statements leave without an image, as
+# check_fixtures_golden.txt holds them. After a change that is meant to
+# change them, update the golden file with
+# `bazel run //ledare/layout/stick/frontend:check_fixtures_test -- --update`.
+rust_test(
+    name = "check_fixtures_test",
+    size = "small",
+    srcs = ["check_fixtures_test.rs"],
+    args = [
+        "--descriptors=$(rlocationpath :stick_test_descriptors)",
+        "--pdk-descriptors=$(rlocationpath :pdk_descriptors)",
+        "--circuit=$(rlocationpath check_fixtures/circuit.binpb)",
+        "--images=$(rlocationpath check_fixtures/net_images.binpb)",
+        "--pdk=$(rlocationpath check_fixtures/pdk.binpb)",
+        "--golden=$(rlocationpath check_fixtures_golden.txt)",
+    ] + [
+        "$(rlocationpath %s.stk):$(rlocationpath %s.binpb)" % (fixture, fixture)
+        for fixture in _CHECK_FIXTURES
+    ],
+    data = [
+        "check_fixtures/circuit.binpb",
+        "check_fixtures/net_images.binpb",
+        "check_fixtures/pdk.binpb",
+        "check_fixtures_golden.txt",
+        ":pdk_descriptors",
+        ":stick_test_descriptors",
+    ] + glob(["check_fixtures/*.stk"]) + [fixture + ".binpb" for fixture in _CHECK_FIXTURES],
+    use_libtest_harness = False,
+    deps = [
+        ":stick_frontend",
+        "@rules_rust//rust/runfiles",
+    ],
+)
+
+# stick_check on two check fixtures, one that passes and one that fails, and
+# with an argument that doesn't read: its exit codes and what it prints.
+rust_test(
+    name = "stick_check_test",
+    size = "small",
+    srcs = ["stick_check_test.rs"],
+    args = [
+        "--stick_check=$(rlocationpath :stick_check)",
+        "--descriptors=$(rlocationpath :stick_test_descriptors)",
+        "--pdk-descriptors=$(rlocationpath :pdk_descriptors)",
+        "--circuit=$(rlocationpath check_fixtures/circuit.binpb)",
+        "--images=$(rlocationpath check_fixtures/net_images.binpb)",
+        "--pdk=$(rlocationpath check_fixtures/pdk.binpb)",
+        "--passes=$(rlocationpath check_fixtures/passes.stk)",
+        "--passes_parameters=$(rlocationpath check_fixtures/passes.binpb)",
+        "--order=$(rlocationpath check_fixtures/order.stk)",
+        "--order_parameters=$(rlocationpath check_fixtures/order.binpb)",
+    ],
+    data = [
+        "check_fixtures/circuit.binpb",
+        "check_fixtures/net_images.binpb",
+        "check_fixtures/order.binpb",
+        "check_fixtures/order.stk",
+        "check_fixtures/passes.binpb",
+        "check_fixtures/passes.stk",
+        "check_fixtures/pdk.binpb",
+        ":pdk_descriptors",
+        ":stick_check",
+        ":stick_test_descriptors",
+    ],
+    use_libtest_harness = False,
+    deps = ["@rules_rust//rust/runfiles"],
+)
+
+# The edit fixtures' parameters in binary, one variant for every fixture.
+genrule(
+    name = "edit_fixture_parameters",
+    testonly = True,
+    srcs = [
+        "edit_fixtures/parameters.txtpb",
+        ":stick_test_descriptors",
+    ],
+    outs = ["edit_fixtures/parameters.binpb"],
+    cmd = "$(execpath @protobuf//:protoc) --descriptor_set_in=$(execpath :stick_test_descriptors) " +
+          "--encode=ledare.stick_test.StickTestParameters ledare/layout/stick/frontend/stick_test.proto " +
+          "< $(execpath edit_fixtures/parameters.txtpb) > $@",
+    tools = ["@protobuf//:protoc"],
+    visibility = ["//visibility:private"],
+)
+
+# Each edit fixture's cases: the edits that each makes in turn, in the words
+# that stick_edit takes, separated by `;`.
+_EDIT_CASES = {
+    "channel": [
+        "move t_outp --above=t_outn",
+        "move t_drains --above=t_gate",
+        "move t_outp --above=t_outn; move t_outp --below=t_outn",
+        "move t_inn --above=t_inp",
+        "move t_outn --below=t_inp",
+        "move t_outn --above=t_gate",
+        "move t_outn --above=t_outn",
+        # Labels named as the reader reads them: `t_ｏutp` reads as `t_outp`.
+        "move t_ｏutp --above=t_outn",
+        "move t_none --above=t_outn",
+        "move pair --above=t_outn",
+        "merge t_outn t_outp --order=upper,lower",
+        "merge t_outn t_outp --order=upper,lower; split t_outn t_outp --below --wires=2",
+        "merge t_outn t_outp --order=lower,upper",
+        "merge t_outn t_outp --order=upper",
+        "merge t_cross_vss t_cross_tail --order=upper,lower",
+        "merge t_outp t_outn --order=upper,lower",
+        "merge t_inp t_tail --order=upper,lower",
+        "merge t_outn t_inp --order=upper,lower",
+        "split t_drains t_drains_outp --below --wires=2",
+        "split t_drains t_drains_outn --above --wires=1",
+        "split t_drains t_outn --below --wires=2",
+        "split t_drains if --below --wires=2",
+        "split t_drains t_new --below --wires=1,2",
+        "split t_drains t_new --below --wires=3",
+        # Not a name, though Rust's predicates take it for one.
+        "split t_drains a² --below --wires=2",
+        # A name that reads as `t_fix`, which the label takes.
+        "split t_drains t_ﬁx --below --wires=2",
+        # A name that reads as `t_outn`, which is bound.
+        "split t_drains t_ｏutn --below --wires=2",
+    ],
+    # A `within` whose first has alternatives: the move takes `moving` out
+    # of gf180mcuD's lines.
+    "conditional_scope": [
+        "move moving --above=target",
+    ],
+    "entries": [
+        "merge t_inp t_inn --order=upper,lower",
+        "split t_drains t_drains_outp --below --wires=2",
+        "merge t_outn t_outp --order=upper,lower",
+        "merge t_inn t_tail --order=upper,lower",
+    ],
+    # A pin of a column of another frame, at a track whose joins with it a
+    # split puts on one track, or on both.
+    "foreign_both": [
+        "split t t_m3 --below --wires=2",
+    ],
+    "foreign_pin": [
+        "split t t_c --below --wires=2",
+    ],
+    # `left_of` between a track and a wire of its neighbour, which the merge
+    # would make one track that holds both.
+    "left_of": [
+        "merge t1 t2 --order=upper,lower",
+    ],
+    "mirror": [
+        "move t1 --below=t2",
+        "move t1 --below=t2; move t4 --above=t3",
+        "merge t1 t2 --order=upper,lower",
+        "merge t1 t2 --order=upper,lower; merge t3 t4 --order=lower,upper",
+        "merge t1 t2 --order=upper,lower; merge t3 t4 --order=upper,lower",
+    ],
+    "references": [
+        "merge t_a t_b --order=upper,lower,upper",
+        "merge t_a t_b --order=upper,upper,lower",
+        "merge t_b t_b2 --order=upper,lower",
+        "merge t_c t_d --order=upper,lower",
+        "move t_a --below=t_b",
+        "move t_b2 --above=t_a",
+        "split t_out t_out_p --below --wires=2",
+    ],
+    # `t2`'s joins have no image before the merge, and `t1`'s have one; after
+    # it, the same joins of `t2`'s have none, and `t1`'s keep theirs, which
+    # the points' identity, not their words, shows.
+    "unpaired_before": [
+        "merge t1 t2 --order=upper,lower",
+    ],
+}
+
+# Ledare's edit fixtures, each case made and checked in the fixtures'
+# variant on gf180mcuD and sky130A, a diagram of the check fixtures' block:
+# the lines that it changes, or each refusal with its diagnostics at their
+# places, as edit_fixtures_golden.txt holds them. After a change that is
+# meant to change them, update the golden file with
+# `bazel run //ledare/layout/stick/frontend:edit_fixtures_test -- --update`.
+rust_test(
+    name = "edit_fixtures_test",
+    size = "small",
+    srcs = ["edit_fixtures_test.rs"],
+    args = [
+        "--descriptors=$(rlocationpath :stick_test_descriptors)",
+        "--pdk-descriptors=$(rlocationpath :pdk_descriptors)",
+        "--circuit=$(rlocationpath check_fixtures/circuit.binpb)",
+        "--images=$(rlocationpath check_fixtures/net_images.binpb)",
+        "--pdk=$(rlocationpath check_fixtures/pdk.binpb)",
+        "--golden=$(rlocationpath edit_fixtures_golden.txt)",
+    ] + [
+        # In single quotes, as test arguments are tokenized as a shell does.
+        "'$(rlocationpath edit_fixtures/%s.stk):$(rlocationpath edit_fixtures/parameters.binpb):%s'" % (fixture, case)
+        for fixture, cases in _EDIT_CASES.items()
+        for case in cases
+    ],
+    data = [
+        "check_fixtures/circuit.binpb",
+        "check_fixtures/net_images.binpb",
+        "check_fixtures/pdk.binpb",
+        "edit_fixtures/parameters.binpb",
+        "edit_fixtures_golden.txt",
+        ":pdk_descriptors",
+        ":stick_test_descriptors",
+    ] + ["edit_fixtures/%s.stk" % fixture for fixture in _EDIT_CASES],
+    use_libtest_harness = False,
+    deps = [
+        ":stick_frontend",
+        "@rules_rust//rust/runfiles",
+    ],
+)
+
+# stick_edit on an edit fixture: a move to stdout and in place, a refused
+# merge, and an edit that doesn't parse: its exit codes and what it prints.
+rust_test(
+    name = "stick_edit_test",
+    size = "small",
+    srcs = ["stick_edit_test.rs"],
+    args = [
+        "--stick_edit=$(rlocationpath :stick_edit)",
+        "--fixture=$(rlocationpath edit_fixtures/channel.stk)",
+    ],
+    data = [
+        "edit_fixtures/channel.stk",
+        ":stick_edit",
+    ],
+    use_libtest_harness = False,
+    deps = ["@rules_rust//rust/runfiles"],
+)

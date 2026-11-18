@@ -1,0 +1,671 @@
+load("@protobuf//bazel:proto_library.bzl", "proto_library")
+load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
+load("@rules_python//python:py_binary.bzl", "py_binary")
+load("@rules_python//python:py_library.bzl", "py_library")
+load("@rules_python//python:py_test.bzl", "py_test")
+load("//ledare:dependency_test.bzl", "no_dependency_test")
+load("//ledare:listing.bzl", "UNSIMULATED")
+load("//ledare:parallel.bzl", "parallel_py_test")
+load(":gradient_cases.bzl", "gradient_cases_python")
+
+package(default_visibility = ["//ledare:users"])
+
+exports_files([
+    "gradient_cases.bzl",
+    "report.bzl",
+    "simulation.bzl",
+])
+
+gradient_cases_python(name = "_gradient_cases")
+
+# Specs, benches and conditions. scipy's quantiles, which bound a Monte
+# Carlo statistic, are a library of their own (quantiles.py), which
+# spec.py's `sigma` and `mean` import by name when called, and which this
+# library doesn't depend on: the programs that run a spec's tests depend on
+# it, or on a block, which carries it, and a spec check's planner, which
+# runs none, doesn't
+# (decisions/netlists_and_simulation.md, "A spec check's simulations and
+# reports are rules ..."). Not a type-only dependency (`pyi_deps`), whose
+# sources rules_python's binaries carry all the same.
+py_library(
+    name = "spec",
+    srcs = [
+        "bench.py",
+        "conditions.py",
+        "spec.py",
+        ":_gradient_cases",
+    ],
+    deps = [
+        "//ledare:parallel",
+        "//ledare:parameters",
+        "//ledare:parameters_py_pb2",
+        "//ledare:units",
+        "//ledare/circuit",
+        "//ledare/circuit:external_spice",
+        "//ledare/layout:names",
+        "//ledare/layout:parasitics",
+        "//ledare/pdk",
+        "//ledare/pdk:pdk_py_pb2",
+        "//ledare/quantity",
+        "//ledare/schematic",
+        "//ledare/sim:gradient",
+        "//ledare/sim:mismatch",
+        "//ledare/sim:session_py_pb2",
+        "//ledare/sim:simulator",
+        "//ledare/sim:tolerances",
+        "//ledare/spec:holds_py_pb2",
+        "//ledare/spec:measurement_py_pb2",
+        "//tools/python:protobuf",
+        "@pypi//numpy",
+    ],
+)
+
+# The quantiles that bound a Monte Carlo statistic (quantiles.py).
+py_library(
+    name = "quantiles",
+    srcs = ["quantiles.py"],
+    deps = ["@pypi//scipy"],
+)
+
+py_test(
+    name = "quantiles_test",
+    size = "small",
+    srcs = ["quantiles_test.py"],
+    deps = [
+        ":quantiles",
+        ":spec",
+    ],
+)
+
+# Without them, as a program that forgot them: bounding a statistic names
+# what to depend on.
+py_test(
+    name = "quantiles_missing_test",
+    size = "small",
+    srcs = ["quantiles_missing_test.py"],
+    deps = [":spec"],
+)
+
+# That the spec library and the runner carry neither scipy nor its
+# quantiles, which a spec's planner, of the runner and a block's code, would
+# otherwise load and hold in every planning action's sandbox; and that the
+# quantiles' library carries both, so that the test can tell
+# (decisions/netlists_and_simulation.md, "A spec check's simulations and
+# reports are rules ...").
+no_dependency_test(
+    name = "spec_scipy_imports_test",
+    size = "small",
+    forbidden_targets = [
+        ":quantiles",
+        "@pypi//scipy",
+    ],
+    programs = [
+        ":runner",
+        ":spec",
+    ],
+    why = "spec.py imports scipy's quantiles by name when `sigma` or `mean` is called, and doesn't depend on them, so that a spec check's planner carries no scipy; a program that runs a spec's tests depends on //ledare/spec:quantiles, or on a block, which carries them",
+)
+
+no_dependency_test(
+    name = "spec_scipy_imports_found_test",
+    size = "small",
+    expected = True,
+    forbidden_targets = [
+        ":quantiles",
+        "@pypi//scipy",
+    ],
+    programs = [":quantiles"],
+)
+
+py_library(
+    name = "runner",
+    srcs = ["runner.py"],
+    deps = [
+        ":measurement_py_pb2",
+        ":preparation",
+        ":preparation_py_pb2",
+        ":reports",
+        ":spec",
+        "//ledare:arguments",
+        "//ledare:parallel",
+        "//ledare:parameters",
+        "//ledare:requirements",
+        "//ledare:units",
+        "//ledare/circuit",
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/circuit:external_spice",
+        "//ledare/layout",
+        "//ledare/layout:cell_py_pb2",
+        "//ledare/layout:cells",
+        "//ledare/layout:extracted",
+        "//ledare/layout:extracted_marks",
+        "//ledare/layout:fingers",
+        "//ledare/layout:places",
+        "//ledare/pdk",
+        "//ledare/pdk:estimate_part_py_pb2",
+        "//ledare/pdk:estimates",
+        "//ledare/pdk:mismatch_estimates",
+        "//ledare/pdk:stress_estimates",
+        "//ledare/schematic",
+        "//ledare/signoff/lvs:lvs_report_py_pb2",
+        "//ledare/sim:netlister",
+        "//ledare/sim:stress",
+        "//ledare/spec:spec_report_py_pb2",
+        "//tools/python:protobuf",
+        "@rules_python//python/runfiles",
+    ],
+)
+
+# What a spec check's report holds beside its measurements and errors,
+# which the runner fills in. It is all that the runner imports of reports,
+# so that a change to how they are read reruns no planning.
+py_library(
+    name = "reports",
+    srcs = ["reports.py"],
+    deps = [
+        ":measurement_py_pb2",
+        ":spec_report_py_pb2",
+    ],
+)
+
+# Reading a spec check's reports: the spec test, which judges a check by
+# them, and how they are described and combined, for it and the datasheet.
+# It imports no block code and no PDK, but the descriptor's message, which a
+# report's cap on the supplies names, and the quantities' library, in whose
+# units it prints a margin, so that the test is small.
+py_library(
+    name = "reading",
+    srcs = ["reading.py"],
+    deps = [
+        ":measurement_py_pb2",
+        ":prefixes",
+        ":reports",
+        ":spec_report_py_pb2",
+        "//ledare:arguments",
+        "//ledare:listing",
+        "//ledare/pdk:pdk_py_pb2",
+        "//ledare/quantity",
+        "//tools/python:protobuf",
+        "@rules_python//python/runfiles",
+    ],
+)
+
+# The spec checks' tests' program, as `_spec_check` in ledare/ledare.bzl
+# makes it, which //ledare/signoff:reading_measuring_imports_test holds.
+py_binary(
+    name = "reading_program",
+    testonly = True,
+    main_module = "ledare.spec.reading",
+    tags = ["manual"],
+    deps = [":reading"],
+)
+
+# What a test holds a statistic of Monte Carlo samples to, from their
+# number (sampling_error.py); for tests alone.
+py_library(
+    name = "sampling_error",
+    testonly = True,
+    srcs = ["sampling_error.py"],
+    deps = [
+        ":spec",
+        "@pypi//numpy",
+        "@pypi//scipy",
+    ],
+)
+
+py_test(
+    name = "sampling_error_test",
+    size = "small",
+    srcs = ["sampling_error_test.py"],
+    deps = [
+        ":quantiles",
+        ":sampling_error",
+        ":spec",
+    ],
+)
+
+py_test(
+    name = "reports_test",
+    # It runs a check in five processes of its own, under four hash seeds,
+    # each about a second.
+    size = "small",
+    srcs = ["reports_test.py"],
+    deps = [
+        ":quantiles",
+        ":reading",
+        ":reports",
+        ":runner",
+        ":spec",
+        ":spec_report_py_pb2",
+        "//ledare:parameters_py_pb2",
+        "//ledare:units",
+        "//ledare/layout:places",
+        "//ledare/pdk",
+        "//ledare/pdk:sky130A_descriptor",
+        "//ledare/schematic",
+        "//ledare/sim:gradient",
+        "//tools/python:protobuf",
+    ],
+)
+
+# What a spec's report records of the scale of Ledare's estimate of the
+# stress that its sessions simulated, with a bench that simulates an
+# extracted inverter on gf180mcuD: five operating points.
+py_test(
+    name = "stress_evidence_test",
+    size = "small",
+    srcs = ["stress_evidence_test.py"],
+    deps = [
+        ":reading",
+        ":runner",
+        ":spec",
+        "//ledare:parameters_py_pb2",
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/layout:extracted",
+        "//ledare/pdk",
+        "//ledare/pdk:estimate_part_py_pb2",
+        "//ledare/pdk:gf180mcuD",
+        "//ledare/pdk:gf180mcuD_estimated_diffusion_stress",
+        "//ledare/pdk:stress_estimates",
+        "//ledare/schematic",
+        "//ledare/schematic:parts",
+        "//ledare/signoff/lvs:lvs_report_py_pb2",
+        "//ledare/sim:readback",
+        "//ledare/sim:simulator",
+        "//ledare/spec:measurement_py_pb2",
+        "//ledare/spec:spec_report_py_pb2",
+    ],
+)
+
+py_test(
+    name = "spec_test",
+    size = "small",
+    srcs = ["spec_test.py"],
+    deps = [
+        ":measurement_py_pb2",
+        ":preparation",
+        ":preparation_py_pb2",
+        ":quantiles",
+        ":reading",
+        ":reports",
+        ":runner",
+        ":spec",
+        "//ledare:parameters_py_pb2",
+        "//ledare:requirements",
+        "//ledare:requirements_test_py_pb2",
+        "//ledare:units",
+        "//ledare/layout",
+        "//ledare/layout:inverter_case",
+        "//ledare/signoff:verification_py_pb2",
+        "//ledare/pdk",
+        "//ledare/pdk:gf180mcuD_descriptor",
+        # The estimates that a run on gf180mcuD loads, which the test of a
+        # block's decline and scale of the stress's runs with.
+        "//ledare/pdk:gf180mcuD_estimated_diffusion_stress",
+        "//ledare/pdk:gf180mcuD_estimated_resistor_mismatch",
+        "//ledare/pdk:pdk_py_pb2",
+        "//ledare/pdk:sky130A",
+        "//ledare/quantity",
+        "//ledare/schematic",
+        "//ledare/sim:tolerances",
+        "//ledare/spec:spec_report_py_pb2",
+        "//tools/python:protobuf",
+    ],
+)
+
+py_test(
+    name = "hooks_test",
+    size = "small",
+    srcs = ["hooks_test.py"],
+    deps = [
+        ":spec",
+        "//ledare:parameters_py_pb2",
+        "//ledare/pdk",
+        "//ledare/pdk:gf180mcuD_descriptor",
+        "//ledare/schematic",
+    ],
+)
+
+py_test(
+    name = "gradient_test",
+    size = "small",
+    srcs = ["gradient_test.py"],
+    deps = [
+        ":spec",
+        "//ledare/pdk",
+        "//ledare/pdk:gf180mcuD_descriptor",
+        "//ledare/sim:gradient",
+    ],
+)
+
+py_test(
+    name = "coupling_test",
+    size = "small",
+    srcs = ["coupling_test.py"],
+    deps = [
+        ":spec",
+        "//ledare:parameters_py_pb2",
+        "//ledare/layout:extracted",
+        "//ledare/pdk",
+        "//ledare/pdk:gf180mcuD_descriptor",
+        "//ledare/schematic",
+        "//ledare/signoff:verification_py_pb2",
+    ],
+)
+
+parallel_py_test(
+    name = "monte_carlo_test",
+    # Simulates on SKY130, whose models take seconds to load.
+    size = "medium",
+    srcs = ["monte_carlo_test.py"],
+    workers = 4,
+    deps = [
+        ":spec",
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/pdk",
+        "//ledare/pdk:gf180mcuD",
+        "//ledare/pdk:sky130A",
+        "//ledare/schematic",
+        "//ledare/schematic:parts",
+        "//ledare/sim:simulator",
+    ],
+)
+
+# SI prefixes of measurements' units, for the datasheet and sweeps' tables.
+py_library(
+    name = "prefixes",
+    srcs = ["prefixes.py"],
+    deps = ["//ledare/quantity"],
+)
+
+py_binary(
+    name = "datasheet",
+    srcs = ["datasheet.py"],
+    deps = [
+        ":measurement_py_pb2",
+        ":prefixes",
+        ":reading",
+        "//ledare/spec:spec_report_py_pb2",
+        "//ledare/sweep:sweep_py_pb2",
+        "//tools/python:protobuf",
+    ],
+)
+
+# The main of the binary that renders a block's qualification table
+# (`name_qualification_table` of `ledare_block`).
+py_library(
+    name = "qualification",
+    srcs = ["qualification.py"],
+    deps = [
+        ":datasheet",
+        ":reading",
+        ":spec_report_py_pb2",
+        "//ledare:listing",
+        "//ledare/tables:table_file",
+        "//tools/python:protobuf",
+    ],
+)
+
+py_test(
+    name = "qualification_test",
+    size = "small",
+    srcs = ["qualification_test.py"],
+    deps = [
+        ":measurement_py_pb2",
+        ":qualification",
+        ":spec_report_py_pb2",
+        "//tools/python:protobuf",
+    ],
+)
+
+# What a report records of Ledare's estimates that the block declines or
+# overrides, and what the spec test refuses of it.
+py_test(
+    name = "chosen_test",
+    size = "small",
+    srcs = ["chosen_test.py"],
+    deps = [
+        ":preparation_py_pb2",
+        ":reading",
+        ":runner",
+        ":spec",
+        ":spec_report_py_pb2",
+        "//ledare/pdk",
+        "//ledare/pdk:gf180mcuD_descriptor",
+        "//ledare/pdk:gf180mcuD_estimated_resistor_mismatch",
+        "//ledare/pdk:mismatch_estimates",
+    ],
+)
+
+# What a spec check's report says that its netlist rests on, on both PDKs.
+py_test(
+    name = "resting_test",
+    size = "small",
+    srcs = ["resting_test.py"],
+    deps = [
+        ":runner",
+        ":spec",
+        ":spec_report_py_pb2",
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/layout:extracted_marks",
+        "//ledare/pdk",
+        "//ledare/pdk:estimate_part_py_pb2",
+        "//ledare/pdk:gf180mcuD_descriptor",
+        "//ledare/pdk:sky130A_descriptor",
+        "//ledare/schematic",
+    ],
+)
+
+py_test(
+    name = "datasheet_test",
+    size = "small",
+    srcs = ["datasheet_test.py"],
+    deps = [
+        ":datasheet",
+        ":measurement_py_pb2",
+        ":reading",
+        "//ledare/spec:spec_report_py_pb2",
+        "//ledare/sweep:sweep_py_pb2",
+        "//tools/python:protobuf",
+    ],
+)
+
+# That the kinds that a target may leave unsimulated are the same in
+# listing.bzl, which a BUILD file's `unsimulated` is checked against, in the
+# runner, which leaves their tests out, and in the tables' words: Python
+# can't load a .bzl file, so listing.bzl's kinds reach the test as its
+# arguments.
+py_test(
+    name = "unsimulated_kinds_test",
+    size = "small",
+    srcs = ["unsimulated_kinds_test.py"],
+    args = ["--kind=" + kind for kind in UNSIMULATED],
+    deps = [
+        ":reading",
+        ":runner",
+    ],
+)
+
+# What a spec's expectations record, which the spec library, and so block
+# code, imports: apart from the report, which only the spec checks'
+# programs and the readers of their reports import, so that a change to
+# what a report records reruns no layout.
+proto_library(
+    name = "measurement_proto",
+    srcs = ["measurement.proto"],
+    deps = [":holds_proto"],
+)
+
+py_proto_library(
+    name = "measurement_py_pb2",
+    deps = [":measurement_proto"],
+)
+
+# What a limit of a spec holds beside its use's requirement, which a
+# measurement records and a PDK's sign-off file names for its guidelines:
+# a file of its own, so that a change to either reruns neither's readers.
+proto_library(
+    name = "holds_proto",
+    srcs = ["holds.proto"],
+)
+
+py_proto_library(
+    name = "holds_py_pb2",
+    deps = [":holds_proto"],
+)
+
+# The runner plans simulations and writes spec reports. Reading extraction
+# marks must not pull the EDA tool runners into those actions' inputs.
+no_dependency_test(
+    name = "extracted_marks_imports_test",
+    size = "small",
+    forbidden = [
+        "ledare/layout/eda.py",
+        "ledare/layout/extraction.py",
+    ],
+    programs = [
+        ":runner",
+        "//ledare/layout:extracted",
+        "//ledare/layout:places",
+    ],
+    why = "Readers of extracted netlist marks may not depend on eda.py or extraction.py, so that an edit of how DRC, LVS or extraction runs reruns no spec planning or report action (decisions/verification.md, \"An extracted netlist's marks live apart from the EDA tool runners\")",
+)
+
+no_dependency_test(
+    name = "extracted_marks_imports_found_test",
+    size = "small",
+    expected = True,
+    forbidden = [
+        "ledare/layout/eda.py",
+        "ledare/layout/extraction.py",
+    ],
+    programs = ["//ledare/layout:extract"],
+)
+
+# That block code's libraries (//ledare/spec, //ledare/layout) carry
+# none of the report's generated code, so that a field of the report
+# reruns no layout and no check of one; and, the test of the test, that a
+# spec check's planner, which writes reports, carries it.
+no_dependency_test(
+    name = "spec_report_imports_test",
+    size = "small",
+    forbidden = ["ledare/spec/spec_report_pb2.py"],
+    programs = [
+        ":spec",
+        "//ledare/layout",
+    ],
+    why = "Block code's libraries (//ledare/spec, //ledare/layout) may not depend on :spec_report_py_pb2, so that a field of a spec check's report reruns no layout and no check of one; they write what measurement.proto holds (decisions/verification.md, \"A report is in a file that only its readers load\")",
+)
+
+no_dependency_test(
+    name = "spec_report_imports_found_test",
+    size = "small",
+    expected = True,
+    forbidden = ["ledare/spec/spec_report_pb2.py"],
+    programs = [":runner"],
+)
+
+proto_library(
+    name = "spec_report_proto",
+    srcs = ["spec_report.proto"],
+    deps = [
+        ":measurement_proto",
+        "//ledare/pdk:pdk_proto",
+        "//ledare/signoff/lvs:lvs_report_proto",
+    ],
+)
+
+py_proto_library(
+    name = "spec_report_py_pb2",
+    deps = [":spec_report_proto"],
+)
+
+alias(
+    name = "bench",
+    actual = ":spec",
+)
+
+proto_library(
+    name = "preparation_proto",
+    srcs = ["preparation.proto"],
+)
+
+py_proto_library(
+    name = "preparation_py_pb2",
+    deps = [":preparation_proto"],
+)
+
+# Simulates a session of several requests and each alone, on no PDK and
+# on both: three sessions alone and one combined a PDK, about 1 s each on
+# sky130A, and as many of a chunk of three Monte Carlo seeds.
+py_test(
+    name = "combined_test",
+    size = "small",
+    srcs = ["combined_test.py"],
+    deps = [
+        ":preparation",
+        ":preparation_py_pb2",
+        "//ledare:parameters_py_pb2",
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/pdk",
+        "//ledare/pdk:gf180mcuD",
+        "//ledare/pdk:sky130A",
+        "//ledare/schematic",
+        "//ledare/schematic:parts",
+        "//ledare/sim:kernel_lib",
+        "//ledare/sim:session_py_pb2",
+        "//ledare/sim:simulator",
+    ],
+)
+
+py_library(
+    name = "preparation",
+    srcs = ["preparation.py"],
+    # The merge tool, which `local` and `merge` run.
+    data = ["//ledare/spec/merge:preparation_merge"],
+    deps = [
+        ":bench",
+        ":preparation_py_pb2",
+        ":spec",
+        "//ledare:parallel",
+        "//ledare/pdk",
+        "//ledare/pdk:stress_estimates",
+        "//ledare/sim:kernel_lib",
+        "//ledare/sim:mismatch",
+        "//ledare/sim:rawfile",
+        "//ledare/sim:readback",
+        "//ledare/sim:session_cache",
+        "//ledare/sim:session_py_pb2",
+        "//ledare/sim:simulator",
+        "//ledare/sim:stress",
+        "//tools/python:protobuf",
+        "@rules_python//python/runfiles",
+    ],
+)
+
+py_test(
+    name = "preparation_test",
+    size = "small",
+    srcs = ["preparation_test.py"],
+    deps = [
+        ":measurement_py_pb2",
+        ":preparation",
+        ":preparation_py_pb2",
+        ":quantiles",
+        ":reading",
+        ":runner",
+        ":spec",
+        ":spec_report_py_pb2",
+        "//ledare:parameters_py_pb2",
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/pdk",
+        "//ledare/pdk:gf180mcuD_descriptor",
+        "//ledare/pdk:gf180mcuD_estimated_diffusion_stress_coefficients",
+        "//ledare/pdk:sky130A_descriptor",
+        "//ledare/schematic",
+        "//ledare/schematic:parts",
+        "//ledare/sim:kernel_lib",
+        "//ledare/sim:session_py_pb2",
+        "//ledare/sim:simulator",
+    ],
+)

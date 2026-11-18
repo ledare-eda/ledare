@@ -1,0 +1,9 @@
+KLayout's gsiClass.h uses std::is_polymorphic and must include its header.
+LLVM 23's libc++ no longer supplies it transitively through <memory>.
+
+diff --git a/src/gsi/gsi/gsiClass.h b/src/gsi/gsi/gsiClass.h
+--- a/src/gsi/gsi/gsiClass.h
++++ b/src/gsi/gsi/gsiClass.h
+@@ -44 +44,2 @@
+ #include <memory>
++#include <type_traits>

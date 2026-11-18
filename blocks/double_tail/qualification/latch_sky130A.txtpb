@@ -1,0 +1,31 @@
+# proto-file: ledare/sweep/sweep.proto
+# proto-message: ledare.Sweep
+pdk: "sky130A"
+tests: "test_area"
+tests: "test_decisions"
+tests: "test_coupling"
+tests: "test_systematic_offset"
+variants {
+  name: "latch1"
+  parameters: "switches { fingers: 1 } latch_p { w { um: 4 } } tail2 { w { um: 16 } }"
+}
+variants {
+  name: "latch1p5"
+  parameters: "switches { fingers: 1 } latch_p { w { um: 6 } } tail2 { w { um: 24 } }"
+}
+variants {
+  name: "latch1p75"
+  parameters: "switches { fingers: 1 } latch_p { w { um: 7 } } tail2 { w { um: 28 } }"
+}
+variants {
+  name: "latch2"
+  parameters: "switches { fingers: 1 } latch_p { w { um: 8 } } tail2 { w { um: 32 } }"
+}
+variants {
+  name: "switch3f2_latch1p5"
+  parameters: "switches { fingers: 2 } latch_p { w { um: 6 } } tail2 { w { um: 24 } }"
+}
+variants {
+  name: "switch3f2_latch1p75"
+  parameters: "switches { fingers: 2 } latch_p { w { um: 7 } } tail2 { w { um: 28 } }"
+}

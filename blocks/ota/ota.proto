@@ -1,0 +1,129 @@
+edition = "2023";
+
+package blocks.ota;
+
+import "ledare/circuit/circuit.proto";
+import "ledare/parameters.proto";
+import "ledare/units.proto";
+
+message OtaParameters {
+  // The NMOS input pair, M1 and M2.
+  ledare.MosfetSize input = 1 [features.field_presence = LEGACY_REQUIRED];
+  // The PMOS current-mirror load, M3 and M4.
+  ledare.MosfetSize load = 2 [features.field_presence = LEGACY_REQUIRED];
+  // The diode-connected NMOS M6 that the bias current flows through.
+  ledare.MosfetSize bias = 3 [features.field_presence = LEGACY_REQUIRED];
+  // The tail M5 is `tail_ratio` copies of M6, so the tail current is
+  // `tail_ratio` times the bias current.
+  int32 tail_ratio = 4 [default = 1];
+  // The bias current the OTA is sized for, which the spec feeds it.
+  ledare.Current bias_current = 5 [features.field_presence = LEGACY_REQUIRED];
+  // How well the input pair M1 and M2 must match, a matched group's level
+  // (see "Matching helpers and overrides" in ledare/docs/intents.md),
+  // which each variant sets for its target.
+  ledare.MatchGroup.Level input_matching = 6 [features.field_presence = LEGACY_REQUIRED];
+  // How well the load M3 and M4 must match.
+  ledare.MatchGroup.Level load_matching = 7 [features.field_presence = LEGACY_REQUIRED];
+
+  // The nets whose connections keep one cut where the layout would draw
+  // two, with why, which the layout generator states before it draws
+  // (ledare.SingleCuts): each variant states what it needs.
+  repeated ledare.SingleCuts single_cuts = 8 [(ledare.variant) = true];
+}
+
+// What a use requires of the OTA, the `ota` block and its variant
+// `ota_fast`: the load that it drives, and the limits of its spec.
+message OtaRequirements {
+  // The load that the OTA drives, as a follower of half the supply.
+  ledare.Capacitance load = 1 [features.field_presence = LEGACY_REQUIRED];
+  // The least open-loop DC gain, driving the load.
+  double min_dc_gain_db = 2 [features.field_presence = LEGACY_REQUIRED];
+  // The least unity-gain frequency and phase margin of the follower's own
+  // loop, with `inn` joined to `out`, driving the load.
+  ledare.Frequency min_unity_gain_frequency = 3 [features.field_presence = LEGACY_REQUIRED];
+  ledare.Angle min_phase_margin = 4 [features.field_presence = LEGACY_REQUIRED];
+  // The most 3-sigma offset from mismatch, over Monte Carlo samples at the
+  // nominal condition.
+  ledare.Voltage max_offset_3sigma = 5 [features.field_presence = LEGACY_REQUIRED];
+  // The most offset without mismatch, at every condition, and the most
+  // mean offset over the Monte Carlo samples.
+  ledare.Voltage max_systematic_offset = 6 [features.field_presence = LEGACY_REQUIRED];
+  // The most supply current, what the OTA may cost.
+  ledare.Current max_supply_current = 7 [features.field_presence = LEGACY_REQUIRED];
+  // The most area of the cell that the layout generator draws.
+  ledare.Area max_area = 8 [features.field_presence = LEGACY_REQUIRED];
+  // The output range that a use swings the output over: the range over
+  // which the open-loop gain is at least half its peak reaches from at most
+  // this fraction of the supply up to at least that one.
+  double max_output_low_per_supply = 9 [features.field_presence = LEGACY_REQUIRED];
+  double min_output_high_per_supply = 10 [features.field_presence = LEGACY_REQUIRED];
+  // Where the use's chip runs for its lifetime, the junction temperature and
+  // the supplies, which the electromigration check holds the layout's wires
+  // and cuts to (ledare/signoff/electromigration): stated on each
+  // process whose descriptor gives electromigration limits.
+  ledare.Lifetime lifetime = 11;
+}
+
+// What a use requires of ota_low_offset, the OTA as the buffer of a
+// ratiometric ADC's reference, half the supply: the load that it drives,
+// and the limits of its spec. The limits on its offsets that an LSB sets
+// are fractions of the reference, which the spec multiplies by the
+// reference at each condition.
+message OtaLowOffsetRequirements {
+  // The load that the OTA drives, as a follower of the reference.
+  ledare.Capacitance load = 1 [features.field_presence = LEGACY_REQUIRED];
+  // The least open-loop DC gain, driving the load.
+  double min_dc_gain_db = 2 [features.field_presence = LEGACY_REQUIRED];
+  // The least unity-gain frequency and phase margin of the follower's own
+  // loop, with `inn` joined to `out`, driving the load.
+  ledare.Frequency min_unity_gain_frequency = 3 [features.field_presence = LEGACY_REQUIRED];
+  ledare.Angle min_phase_margin = 4 [features.field_presence = LEGACY_REQUIRED];
+  // The most 3-sigma offset from mismatch, over Monte Carlo samples at the
+  // nominal condition, as a fraction of the reference. The offset that
+  // each gradient across the die causes may be a tenth of it, as in every
+  // spec.
+  double max_offset_3sigma_per_reference = 5 [features.field_presence = LEGACY_REQUIRED];
+  // The most offset without mismatch, at every condition, and the most
+  // mean offset over the Monte Carlo samples.
+  ledare.Voltage max_systematic_offset = 6 [features.field_presence = LEGACY_REQUIRED];
+  // The most that the offset without mismatch may move from the part that
+  // the divider absorbs, its value at the nominal condition scaled with
+  // the supply, as a fraction of the reference.
+  double max_systematic_drift_per_reference = 7 [features.field_presence = LEGACY_REQUIRED];
+  // How far either side of the reference the output must still amplify,
+  // with at least half its peak gain, as a fraction of the reference.
+  double min_output_range_per_reference = 8 [features.field_presence = LEGACY_REQUIRED];
+  // The most supply current, what the OTA may cost.
+  ledare.Current max_supply_current = 9 [features.field_presence = LEGACY_REQUIRED];
+  // The most area of the cell that the layout generator draws.
+  ledare.Area max_area = 10 [features.field_presence = LEGACY_REQUIRED];
+  // Where the use's chip runs for its lifetime, the junction temperature and
+  // the supplies, which the electromigration check holds the layout's wires
+  // and cuts to (ledare/signoff/electromigration): stated on each
+  // process whose descriptor gives electromigration limits.
+  ledare.Lifetime lifetime = 11;
+}
+
+// What OtaBench (ota_bench.py) measures beside single quantities, which it
+// returns as unit messages of ledare/units.proto, as its loop's figures
+// are here: a spec's expectation takes its unit from their types.
+
+// The loop gain of the OTA as a unity-gain follower, with `inn` joined to
+// `out`.
+message Loop {
+  // Where the loop gain falls to 1.
+  ledare.Frequency unity_gain_frequency = 1;
+  // 180 degrees plus the loop gain's phase at the unity-gain frequency.
+  ledare.Angle phase_margin = 2;
+}
+
+// The open-loop DC transfer curve, with `inn` at the common mode.
+message TransferCurve {
+  // The input differences (inp - inn) and the output's voltages, in volts.
+  repeated double difference = 1;
+  repeated double output = 2;
+  // The highest and lowest output at which the gain is at least half its
+  // peak: the output range over which the OTA still amplifies.
+  ledare.Voltage high = 3;
+  ledare.Voltage low = 4;
+}

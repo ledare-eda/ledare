@@ -1,0 +1,14 @@
+# proto-file: blocks/current_mirror/current_mirror.proto
+# proto-message: blocks.current_mirror.CurrentMirrorRequirements
+#
+# What current_mirror_ratio1, a size probe of the mirror at a ratio of 1,
+# requires on sky130A beyond the block's requirements, which it keeps
+# otherwise.
+
+# The 3-sigma spread of the ratio, as a fraction of `ratio`. No use gives
+# the unity-ratio mirror one, and the block's 15 % has no recorded origin;
+# with half the output's units, the ratio spreads more. So it is a
+# regression ceiling: 1.25 times the 95 % upper bound of the spread over
+# the spec's 40 samples when the limit was set, 15.16 % before layout (15.08 %
+# after), a quarter more.
+max_ratio_3sigma: 0.1895

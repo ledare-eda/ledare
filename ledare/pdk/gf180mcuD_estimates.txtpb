@@ -1,0 +1,636 @@
+# proto-file: ledare/pdk/estimates.proto
+# proto-message: ledare.Estimates
+
+# Ledare's estimates of what GF180MCU doesn't publish, which simulations and
+# checks use unless a block declines or overrides one, and which every
+# result that rests on one names (decisions/pdks_and_tools.md,
+# "Estimates"). They are not GF's: the PDK's answers are its descriptor's,
+# gf180mcuD.txtpb, and its sign-off file's, gf180mcuD_signoff.txtpb. Each
+# is compiled to a binary of its own, gf180mcuD_<name>.binpb, which a
+# program names to load (estimates.py), so that an edit of one reruns its
+# readers alone, and an edit that changes none, as a comment's, its compile
+# alone. The estimates' names, and the PDKs that have each, are `ESTIMATES`
+# in ledare/listing.bzl. The first two are a model's data; the others are a
+# check's figures, each of a figure that the descriptor answers unchecked,
+# with that answer's reason as what it publishes of it
+# (proposals/done/estimates.md, decision 9).
+
+estimates {
+  name: "estimated_resistor_mismatch"
+  phrase: "resistor mismatch"
+  missing: "GF's model document gives ppolyf_u_1k no local statistical model "
+           "(table 1.4.4), and its models draw no mismatch of it"
+  # The user's choice among the candidates (proposals/done/estimates.md,
+  # decision 9): SKY130's two high-resistance poly resistors, at about 390
+  # and 2000 Ohm a square, which bracket the 1k's 1000, share it, and IHP's
+  # process spec's 3.4 % um a device agrees.
+  basis: OTHER_PDK_FIGURE
+  firmness: MEASURED
+  source: "SKY130's res_high_po and res_xhigh_po"
+  citations: "sky130A/libs.ref/sky130_fd_pr/spice/"
+             "sky130_fd_pr__res_high_po_0p35.model.spice, lines 28 and 48"
+  citations: "sky130A/libs.ref/sky130_fd_pr/spice/"
+             "sky130_fd_pr__res_xhigh_po__base.model.spice, lines 34 and 43"
+  derivation: "body_pelgrom = 0.0347, with w and l in um, in both: 3.47 % um a "
+              "device, of the body alone, as ppolyf_u_1k's heads aren't varied"
+  spread: "the candidates span 1.48 to 5.0 % um a device; none is of a 1 kOhm a "
+          "square poly in GF's process"
+  # The basis: SKY130's figure, in both of its high-resistance poly
+  # resistors' models.
+  pins {
+    file: "sky130A/libs.ref/sky130_fd_pr/spice/"
+          "sky130_fd_pr__res_high_po_0p35.model.spice"
+    cell: "sky130_fd_pr__res_high_po_0p35"
+    parameter: "body_pelgrom"
+    value: "0.0347"
+  }
+  pins {
+    file: "sky130A/libs.ref/sky130_fd_pr/spice/"
+          "sky130_fd_pr__res_xhigh_po__base.model.spice"
+    cell: "sky130_fd_pr__res_xhigh_po__base"
+    parameter: "body_pelgrom"
+    value: "0.0347"
+  }
+  # The same PDK's figures that the choice weighed: GF's own poly
+  # resistors' pair coefficients, in its Xyce models, each a device's 0.7071
+  # times it, 1.48 and 4.11 % um.
+  pins {
+    file: "gf180mcuD/libs.tech/xyce/sm141064.xyce"
+    cell: "ppolyf_u"
+    parameter: "par_r"
+    value: "0.021"
+  }
+  pins {
+    file: "gf180mcuD/libs.tech/xyce/sm141064.xyce"
+    cell: "npolyf_u"
+    parameter: "par_r"
+    value: "0.05808"
+  }
+  # The copy's form, Ledare's choice: the body varies, as GF's Xyce models
+  # vary their other classes', over the effective area that they use, r_l
+  # times r_w. The heads, rt1 and rt2, are elements of a model of their own,
+  # ppolyf_u_1k_t, whose rsh is in a .model card that the copy can't
+  # multiply, so they don't vary: 170 Ohm together, the descriptor's
+  # end_resistance, against 1029 Ohm a square of body.
+  mismatch {
+    cell: "ppolyf_u_1k"
+    parameter: "r_rsh0"
+    area: [ "r_l", "r_w" ]
+    parallel: "par"
+    coefficient_percent_um: 3.47
+  }
+}
+
+# Each finger's stress from the length of its diffusion, which GF's cards
+# set to 0: BSIM4's stress form with SKY130's coefficients of the class of
+# the same role (decisions/pdks_and_tools.md, "An estimate from another
+# PDK's figures for a device class ..."), against the reference length that
+# GF's own cards state, which it assumes the geometry that GF characterised
+# its devices at, so that a finger drawn as the cards state moves by
+# nothing: with their coefficients at 0, nothing in the cards depends on it
+# (proposals/done/diffusion_stress.md, "gf180mcuD's stress, by Ledare's
+# estimate"). The spec checks give each finger of an extracted netlist its
+# shift, a source in series with its gate and its instance multiplier
+# (ledare/sim/stress.py); a block's own figure scales the coefficients.
+estimates {
+  name: "estimated_diffusion_stress"
+  phrase: "diffusion's stress"
+  missing: "GF's cards set BSIM4's stress coefficients, KU0, KVTH0 and KVSAT, "
+           "to 0, without a stated reason, so that a finger's SA and SB move "
+           "nothing"
+  basis: OTHER_PDK_FIGURE
+  firmness: ROUGH
+  source: "SKY130's coefficients"
+  citations: "sky130A/libs.ref/sky130_fd_pr/spice/"
+             "sky130_fd_pr__nfet_01v8__tt.pm3.spice, lines 288 to 307: saref "
+             "3.0e-6 in this bin, kvth0 9.8e-9, wkvth0 2.0e-7, ku0 -2.7e-8, wku0 "
+             "0.0, kvsat 0.2"
+  citations: "sky130A/libs.tech/ngspice/parameters/lod.spice, lines 14 to 18 "
+             "(pfet_01v8) and 27 to 42 (nfet_g5v0d10v5, pfet_g5v0d10v5)"
+  citations: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice: saref=4.4e-007 in "
+             "every card of nfet_03v3 and pfet_03v3 (first at line 887), "
+             "1e-006 in nfet_06v0's (line 37294), and none in pfet_06v0's, "
+             "whose default is 1e-6 (ngspice's b4v5set.c, line 1603)"
+  derivation: "per finger, OD = 1/(SA + L/2) + 1/(SB + L/2) against OD_ref = "
+              "2/(SAREF + L/2), SAREF GF's: Vth0 moves by KVTH0 / (1 + WKVTH0 / "
+              "W) (OD - OD_ref), raising an NMOS finger's |Vth| and lowering a "
+              "PMOS finger's, and the mobility by (1 + rho) / (1 + rho_ref), rho "
+              "= KU0 / (1 + WKU0 / W) OD, as BSIM4 does (b4v5temp.c); KVSAT's "
+              "own factor left out"
+  spread: "SKY130's coefficients of its other classes span 7.9e-9 to 3.5e-8 V m "
+          "of KVTH0 and -4.5e-8 to 7.0e-8 m of KU0; none is of GF's process, "
+          "whose cards give none"
+  # The basis: SKY130's figures, its core NMOS's in its cards, the others'
+  # in lod.spice, which its cards add.
+  pins {
+    file: "sky130A/libs.ref/sky130_fd_pr/spice/"
+          "sky130_fd_pr__nfet_01v8__tt.pm3.spice"
+    cell: "sky130_fd_pr__nfet_01v8__model.0"
+    parameter: "kvth0"
+    value: "9.8e-9"
+  }
+  pins {
+    file: "sky130A/libs.ref/sky130_fd_pr/spice/"
+          "sky130_fd_pr__nfet_01v8__tt.pm3.spice"
+    cell: "sky130_fd_pr__nfet_01v8__model.0"
+    parameter: "ku0"
+    value: "-2.7e-8"
+  }
+  pins {
+    file: "sky130A/libs.ref/sky130_fd_pr/spice/"
+          "sky130_fd_pr__nfet_01v8__tt.pm3.spice"
+    cell: "sky130_fd_pr__nfet_01v8__model.0"
+    parameter: "wkvth0"
+    value: "2.0e-7"
+  }
+  pins {
+    file: "sky130A/libs.tech/ngspice/parameters/lod.spice"
+    parameter: "sky130_fd_pr__pfet_01v8__kvth0_diff"
+    value: "3.29e-8"
+  }
+  pins {
+    file: "sky130A/libs.tech/ngspice/parameters/lod.spice"
+    parameter: "sky130_fd_pr__pfet_01v8__ku0_diff"
+    value: "4.5e-8"
+  }
+  pins {
+    file: "sky130A/libs.tech/ngspice/parameters/lod.spice"
+    parameter: "sky130_fd_pr__pfet_01v8__wkvth0_diff"
+    value: ".20e-6"
+  }
+  pins {
+    file: "sky130A/libs.tech/ngspice/parameters/lod.spice"
+    parameter: "sky130_fd_pr__pfet_01v8__wku0_diff"
+    value: ".25e-6"
+  }
+  pins {
+    file: "sky130A/libs.tech/ngspice/parameters/lod.spice"
+    parameter: "sky130_fd_pr__nfet_g5v0d10v5__kvth0_diff"
+    value: "11.0e-9"
+  }
+  pins {
+    file: "sky130A/libs.tech/ngspice/parameters/lod.spice"
+    parameter: "sky130_fd_pr__nfet_g5v0d10v5__ku0_diff"
+    value: "-4.5e-8"
+  }
+  pins {
+    file: "sky130A/libs.tech/ngspice/parameters/lod.spice"
+    parameter: "sky130_fd_pr__nfet_g5v0d10v5__wkvth0_diff"
+    value: ".65e-6"
+  }
+  pins {
+    file: "sky130A/libs.tech/ngspice/parameters/lod.spice"
+    parameter: "sky130_fd_pr__nfet_g5v0d10v5__wku0_diff"
+    value: ".2e-6"
+  }
+  pins {
+    file: "sky130A/libs.tech/ngspice/parameters/lod.spice"
+    parameter: "sky130_fd_pr__pfet_g5v0d10v5__kvth0_diff"
+    value: "3.5e-8"
+  }
+  pins {
+    file: "sky130A/libs.tech/ngspice/parameters/lod.spice"
+    parameter: "sky130_fd_pr__pfet_g5v0d10v5__ku0_diff"
+    value: "7.0e-8"
+  }
+  pins {
+    file: "sky130A/libs.tech/ngspice/parameters/lod.spice"
+    parameter: "sky130_fd_pr__pfet_g5v0d10v5__wkvth0_diff"
+    value: ".65e-6"
+  }
+  # The same PDK's figures that the choice weighed: GF's reference lengths,
+  # and its coefficients of 0.
+  pins {
+    file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+    cell: "nfet_03v3.0"
+    parameter: "saref"
+    value: "4.4e-007"
+  }
+  pins {
+    file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+    cell: "pfet_03v3.0"
+    parameter: "saref"
+    value: "4.4e-007"
+  }
+  pins {
+    file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+    cell: "nfet_06v0.0"
+    parameter: "saref"
+    value: "1e-006"
+  }
+  pins {
+    file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+    cell: "nfet_03v3.0"
+    parameter: "kvth0"
+    value: "0"
+  }
+  pins {
+    file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+    cell: "nfet_03v3.0"
+    parameter: "ku0"
+    value: "0"
+  }
+  stress {
+    classes {
+      device_class: "core"
+      polarity: "nmos"
+      kvth0_v_m: 9.8e-9
+      ku0_m: -2.7e-8
+      wkvth0_m: 2.0e-7
+      wku0_m: 0
+      reference_m: 4.4e-7
+    }
+    classes {
+      device_class: "core"
+      polarity: "pmos"
+      kvth0_v_m: 3.29e-8
+      ku0_m: 4.5e-8
+      wkvth0_m: 2.0e-7
+      wku0_m: 2.5e-7
+      reference_m: 4.4e-7
+    }
+    classes {
+      device_class: "thick_oxide"
+      polarity: "nmos"
+      kvth0_v_m: 1.1e-8
+      ku0_m: -4.5e-8
+      wkvth0_m: 6.5e-7
+      wku0_m: 2.0e-7
+      reference_m: 1e-6
+    }
+    classes {
+      device_class: "thick_oxide"
+      polarity: "pmos"
+      kvth0_v_m: 3.5e-8
+      ku0_m: 7.0e-8
+      wkvth0_m: 6.5e-7
+      wku0_m: 0
+      reference_m: 1e-6
+    }
+  }
+}
+
+# Each body junction's forward bias, which GF180MCU's design manual gives no
+# figure of (14.1): SKY130's V_BS ranges, where its models are valid, class
+# for class. Each descriptor names its classes by the same roles: `core`,
+# the process's thin-oxide devices, GF180MCU's 3.3 V ones and SKY130's
+# 1.8 V ones, and `thick_oxide`, its thick-oxide devices at a 5 V supply,
+# GF180MCU's 6 V devices and SKY130's g5v0d10v5, whose ranges allow no
+# forward bias. The reverse bias stays unchecked: no estimate of it was
+# decided. The PDK's own figures, their kind (limits for a device's life)
+# and their source stay the descriptor's, and the cap that a test's
+# supplies take reads the descriptor alone, which holds no forward bias.
+estimates {
+  name: "estimated_forward_bias"
+  phrase: "junctions' forward bias"
+  missing: "GF180MCU's design manual gives no figure for a junction's bias"
+  basis: OTHER_PDK_MODEL_RANGE
+  firmness: ROUGH
+  source: "SKY130's"
+  citations: "SkyWater's device details (google/skywater-pdk, docs/rules/"
+             "device-details), nfet_01v8: \"V_{BS} = +0.3 to -1.95V\"; "
+             "pfet_01v8: \"V_{BS} = -0.1 to +1.95V\"; nfet_g5v0d10v5 and "
+             "pfet_g5v0d10v5: V_BS from 0, as sky130A.txtpb quotes them"
+  derivation: "the forward end of each SKY130 device's V_BS range, where its "
+              "models are valid, read as a limit, for the GF180MCU class of the "
+              "same role: 0.3 V for the core NMOS, 0.1 V for the core PMOS, 0 V for "
+              "the thick-oxide devices, as sky130A's descriptor holds its own"
+  spread: "0.3 V for both polarities, the alternative weighed; or the current "
+          "that GF's own diode model gives at the excursion, which would need a "
+          "figure of current; IHP's models hold |V_SB| alone, with no forward "
+          "figure"
+  signoff {
+    voltages {
+      limits {
+        mosfets {
+          device_class: "core"
+          nmos { forward_bias { at_most { volts: 0.3 } } }
+          pmos { forward_bias { at_most { volts: 0.1 } } }
+        }
+        mosfets {
+          device_class: "thick_oxide"
+          nmos { forward_bias { at_most { volts: 0 } } }
+          pmos { forward_bias { at_most { volts: 0 } } }
+        }
+      }
+    }
+  }
+}
+
+# The voltage across a poly resistor's terminals, which GF180MCU's
+# electrical specifications give none of: SKY130's res_high_po's, where its
+# models are valid, for both of the descriptor's poly resistor classes,
+# `poly_high` (ppolyf_u_1k) and `poly_p` (ppolyf_u), as GF gives neither a
+# voltage. The use's highest supply against these classes stays
+# unchecked, as the voltage check holds it to the PDK's figures alone; each
+# resistor's own findings hold it.
+estimates {
+  name: "estimated_poly_resistor_voltage"
+  phrase: "poly resistors' voltage"
+  missing: "GF180MCU's electrical specifications give its poly resistors no "
+           "voltage"
+  basis: OTHER_PDK_MODEL_RANGE
+  firmness: ROUGH
+  source: "SKY130's res_high_po"
+  citations: "SkyWater's device details (google/skywater-pdk, docs/rules/"
+             "device-details/res_high): |V_r0 - V_r1| 0 to 5.0 V, as sky130A.txtpb "
+             "quotes it"
+  derivation: "res_high_po's 5.0 V across its terminals, where its models are "
+              "valid, read as a limit, for each of GF180MCU's poly resistors: "
+              "ppolyf_u_1k, the 1 kOhm a square high-resistance p+ poly, and "
+              "ppolyf_u, the unsalicided p+ poly"
+  spread: "the one basis found, of another process's resistor: GF180MCU gives "
+          "neither class a voltage, and no other PDK's figure was weighed"
+  signoff {
+    voltages {
+      limits {
+        resistors {
+          device_class: "poly_high"
+          across { at_most { volts: 5.0 } }
+        }
+        resistors {
+          device_class: "poly_p"
+          across { at_most { volts: 5.0 } }
+        }
+      }
+    }
+  }
+}
+
+# Each source or drain's widest stretch along its gate that no contact
+# reaches, which GF180MCU's DMF.4 ranks, a column of contacts across the
+# region the best and a contact at its corner the worst, and its DFM.10
+# warns of, a corner contact raising a drain's resistance, guidelines
+# without a figure: the most that a centred column at CO.2a's contact
+# space leaves, in DMF.4's own form (proposals/done/pdk_rules.md, decision 7,
+# its step G20). Of the sources and drains alone, as GF180MCU has no local
+# interconnect, whose squares SKY130's li.2 bounds. Measured first against
+# the rows, which draw such a column, centred, in every source and drain
+# (ledare/layout/devices/mos.py): of the 843 sources and drains of the 29
+# gf180mcuD layouts, 755 at CO.2a's 0.25 um, between two contacts, and 88
+# at their column's ends, 0.275 to 0.29 um, each too short to hold another
+# contact.
+estimates {
+  name: "estimated_contact_coverage"
+  phrase: "contact coverage"
+  missing: "GF180MCU's DMF.4 ranks a column of contacts across a source or drain "
+           "best and a contact at its corner worst, and its DFM.10 warns that a "
+           "corner contact raises a drain's resistance, guidelines without a "
+           "figure that its deck doesn't code; its contact rules, CO.1 to CO.11, "
+           "bound no diffusion that a contact doesn't cover"
+  basis: SAME_PDK_FIGURE
+  firmness: ROUGH
+  source: "GF180MCU's CO.4, CO.1 and CO.2a, a centred column of contacts at "
+          "CO.2a's space"
+  citations: "GF180MCU design manual, 5.2 (drm_05_2.rst, lines 32 and 74, with "
+             "dmf4.png and dmf10.png): DMF.4, \"layout-C is the best\", a column "
+             "of contacts across each region, the worst a contact at its corner; "
+             "DFM.10, \"T1 will have higher drain resistance due to contact at the "
+             "active corner\""
+  citations: "GF180MCU design manual, 7.12 (21_Contact_56.csv): CO.1, a contact's "
+             "size, 0.22 um; CO.2a, their space, 0.25 um; CO.4, COMP's overlap of "
+             "a contact, 0.07 um, as gf180mcuD.txtpb gives them"
+  derivation: "a column of contacts at CO.2a's space, centred along a region, as "
+              "DMF.4's layout-c and the rows draw one, leaves CO.2a's 0.25 um "
+              "between its contacts, and at each end CO.4's 0.07 um and less than "
+              "half of a contact and a space, CO.1 and CO.2a, 0.235 um, as a whole "
+              "one would hold another contact: 0.305 um at most. It assumes the "
+              "column centred: one pinned to an end of the region can leave up to "
+              "0.535 um at the other and fall short with no room for another "
+              "contact. So a region of any width meets it by a centred column, one "
+              "just under 0.83 um, which holds one contact, leaving up to 0.305 um "
+              "on each side of it; a corner contact falls short of it on a region "
+              "over 0.595 um along its gate, as DMF.4's layout-a and DFM.10's T1 "
+              "do, and a single centred one where a second fits with room to spare, "
+              "over 0.83 um, as layout-b. Neither it nor CO.2a's 0.25 um holds a "
+              "corner contact on every region wider than a contact, 0.36 um with "
+              "CO.4's enclosures: a corner contact passes up to 0.595 um at it, and "
+              "up to 0.54 um at 0.25 um"
+  spread: "CO.2a's 0.25 um alone, which no contacts meet on regions of some "
+          "widths, 0.72 to 0.83 um and 5 um among them; SKY130's licon.12, 5.7 um "
+          "(another PDK's rule, of the same quantity), which passes a corner "
+          "contact on any region narrower than that, so DMF.4 in part and DFM.10 "
+          "not at all"
+  signoff {
+    contact_coverage {
+      source: "GF180MCU design manual, 5.2 (DMF.4 and DFM.10)"
+      guideline: true
+      # The ledger's attributions of DMF.4 and DFM.10 (drc/gf180mcuD/
+      # rules.txtpb): both the package's reading of manufacturing yield, and
+      # DFM.10's own "matching".
+      purposes {
+        purpose: manufacturing_yield
+        source: package_reading
+        reason: "The package assigns manufacturing yield from the DFM guideline "
+                "context; this entry does not state that purpose."
+      }
+      purposes {
+        purpose: matching_variation
+        source: stated
+        manual_words: "matching"
+      }
+      limits {
+        # A column at CO.2a's space, past its end: CO.4's 0.07 um and half
+        # of CO.1's 0.22 um and CO.2a's 0.25 um.
+        diffusion_without_contact_nm: 305
+      }
+    }
+  }
+}
+
+# The width below which a run of poly is narrow, where its DC drop is
+# critical, which GF180MCU's 5.3 item 4 asks to avoid "in applications where
+# DC voltage drops are critical" without giving one: twice poly's least
+# width, after MP.9's "2 or 3X", the same manual's figure for matched
+# devices' least L and W, at its lower end, as the matching test reads it
+# (gf180mcuD_signoff.txtpb, `matching.sizes`). The least is the
+# descriptor's, PL.1's 0.18 um for 3.3 V devices; PL.1 gives 0.20 um in
+# 5 and 6 V areas, whose twice, 0.40 um, is within MP.9's 2 to 3 times of
+# 0.18 um, 0.36 to 0.54 um, so that one figure serves both, as the guideline
+# is of a salicided line, the same layer in either area. No source found
+# gives a width at which a salicided line's local increase in sheet
+# resistance sets in, which would be a better basis, and nothing that Ledare
+# simulates models that increase, so none was measured.
+estimates {
+  name: "estimated_narrow_poly"
+  phrase: "narrow poly"
+  missing: "GF180MCU's design manual, 5.3 item 4, gives no width below which "
+           "poly is narrow"
+  basis: SAME_PDK_FIGURE
+  firmness: ROUGH
+  source: "GF180MCU's MP.9"
+  citations: "GF180MCU design manual, 10.6.2 (MP.9, tables_clear/"
+             "37_Matched_pair_layout_guidelines_97.csv): \"Minimum device "
+             "dimensions (L and W) used for matched pair shall be 2 or 3X to the "
+             "minimum design rules in that technology for those devices\""
+  citations: "GF180MCU design manual, 5.3 item 4 (drm_05_3.rst): \"In "
+             "applications where DC voltage drops are critical, avoid using "
+             "narrow poly2 or diffusion lines\""
+  citations: "GF180MCU design manual, 7.7 (PL.1, tables_clear/16_Poly2_42.csv): "
+             "interconnect width 0.18 um for 3.3 V, 0.2 um for 5 V and 6 V"
+  derivation: "MP.9's least multiple, 2, of the poly layer's least width, "
+              "PL.1's 0.18 um (the descriptor's): a run of poly narrower than "
+              "0.36 um whose DC drop is critical is narrow"
+  spread: "MP.9 gives 2 or 3 times, for matched devices' least L and W, not "
+          "for a line's DC drop: 0.36 to 0.54 um, and twice PL.1's 0.20 um of "
+          "5 and 6 V areas, 0.40 um, within it; no source gives a width for 5.3 "
+          "item 4"
+  signoff { narrow_poly { limits { figure { least_width_multiple: 2 } } } }
+}
+
+# The DC drop between a run's ends at or above which it is critical, which
+# 5.3 item 4 names no figure of: 1 mV, a tenth of a small matched pair's
+# random offset, about 10 mV, the share of a pair's random spread by which
+# the symmetry test lets its members' drops differ (DROPS_FRACTION in
+# ledare/signoff/symmetry/mirror.py, 0.1). A gate strap beside metal of its
+# net
+# carries a share of the metal's current, whose drop is the metal's,
+# microvolts, and a run that carries leakage alone drops less, so neither is
+# critical; a resistor's head 1 um wide drops at most 0.8 mV at 0.25 mA over
+# the 0.43 um to its contacts at 7.3 ohms a square, 1.6 mV at 15, less as
+# its contacts take the current along their row.
+estimates {
+  name: "estimated_narrow_poly_drop"
+  phrase: "critical DC drop"
+  missing: "GF180MCU's design manual, 5.3 item 4, gives no DC drop at which one "
+           "is critical"
+  basis: RULE_OF_THUMB
+  firmness: ROUGH
+  source: "a tenth of a small matched pair's random offset"
+  citations: "GF180MCU design manual, 5.3 item 4 (drm_05_3.rst): \"In "
+             "applications where DC voltage drops are critical, avoid using "
+             "narrow poly2 or diffusion lines\""
+  citations: "ledare/signoff/symmetry/mirror.py, DROPS_FRACTION: two matched members' "
+             "drops may differ by a tenth of the random spread of their gate "
+             "voltages' difference"
+  derivation: "a small pair's random offset, about 10 mV, a tenth of it: a run "
+              "whose DC drop between its ends is 1 mV or more is critical"
+  spread: "a rule of thumb, of no measurement: a pair's offset spans about 1 to "
+          "10 mV by its size, which would put the figure at 0.1 to 1 mV; 1 mV, "
+          "its upper end, flags the fewest runs"
+  signoff { narrow_poly { limits { drop { drop_mv: 1 } } } }
+}
+
+# The gate area of a block's MOSFETs wired as capacitors, together, which
+# GF180MCU's 5.3 item 5 asks a design to keep from being large, with no
+# figure of large: Ledare's, from a gate oxide's defect density and a yield
+# that Ledare chooses to spend on them (proposals/done/pdk_rules.md, G19). The
+# check holds the total, as a random defect costs yield wherever it lands
+# (ledare/signoff/mos_capacitors/mos_capacitors.py).
+estimates {
+  name: "estimated_mos_capacitor_area"
+  phrase: "MOS capacitors' gate area"
+  missing: "GF180MCU's 5.3 item 5 asks to avoid large gate oxide areas as "
+           "decoupling capacitors, with no figure of large, and its documents "
+           "give no defect density of its gate oxide"
+  basis: RULE_OF_THUMB
+  firmness: ROUGH
+  source: "a gate oxide's defect density, 0.1 a cm^2, at a yield loss of Ledare's"
+  citations: "T. R. Bearda, \"Gate Oxide Evaluation by Characterisation of Oxide "
+             "Breakdown\", PhD thesis, KU Leuven and IMEC, 2001, chapter 1: \"In "
+             "presentday devices, the number of defect-induced gate oxide "
+             "breakdowns is required to be less than one per 10 cm^2\", as a search "
+             "engine's index of the thesis gives it; the PDF refused a download"
+  citations: "V. Sekar, \"How Foundries Calculate Die Yield\", Vik's Newsletter, "
+             "2024-09-15: \"D0 < 0.1 defects/cm2 results in a die yield of about "
+             "90%, which indicates a mature, manufacturable technology node\", of "
+             "every random defect, systematic ones left out, with the Poisson "
+             "yield, exp(-D0 A)"
+  derivation: "the Poisson yield, Y = exp(-D0 A), at D0 = 0.1 a cm^2, 1e-9 a um^2, "
+              "and a yield loss of 1e-5, Ledare's choice, so that a chip of a "
+              "hundred blocks loses 0.1 % to their MOS capacitors: A = -ln(1 - "
+              "1e-5) / 1e-9, about 10000 um^2"
+  spread: "the one figure found of a gate oxide's defects, which a die's D0 for "
+          "every defect bounds; the yield loss is Ledare's, and the figure moves "
+          "with it, ten times for ten times; GF180MCU's largest single MIM "
+          "(MIMTM.8b), 100 x 100 um^2, another dielectric, is the same area"
+  signoff {
+    mos_capacitor_area {
+      source: "GF180MCU design manual, 5.3 item 5"
+      guideline: true
+      limits { at_most_um2: 10000 }
+    }
+  }
+}
+
+# The current through a channel at or above which a FET conducts, which
+# GF180MCU's 14.1.4.1 a, b and e name none of: the constant-current
+# threshold's, 100 nA a square of the channel, its width over its length,
+# the current that a threshold voltage is commonly read at, so that a
+# device conducts at its threshold or above, and leakage, well below it,
+# doesn't (ledare/signoff/hot_carriers/hot_carriers.py).
+estimates {
+  name: "estimated_hot_carriers_current"
+  phrase: "conducting current"
+  missing: "GF180MCU's design manual, 14.1.4.1 a, b and e, gives no current at "
+           "which a FET conducts"
+  basis: RULE_OF_THUMB
+  firmness: ROUGH
+  source: "the constant-current threshold, 100 nA a square"
+  citations: "A. Ortiz-Conde, F. J. Garcia Sanchez, J. J. Liou, A. Cerdeira, M. "
+             "Estrada and Y. Yue, \"A review of recent MOSFET threshold voltage "
+             "extraction methods\", Microelectronics Reliability 42 (2002), "
+             "583-596: the constant-current method takes the threshold voltage "
+             "at a drain current whose \"typical value\" is (W/L) x 10^-7 A"
+  citations: "GF180MCU design manual, 14.1.4 (drm_14_1.rst): the rate of hot "
+             "carriers' damage \"is a function of the drain-to-source voltage and "
+             "the fraction of time a FET conducts\""
+  derivation: "100 nA times the channel's width, every finger's and multiple's, "
+              "over its length: a 1 um wide FET at 0.28 um conducts at 0.36 uA "
+              "or more"
+  spread: "a convention of threshold extraction, not of hot carriers: 10 nA a "
+          "square is also used, which would count weaker inversion as "
+          "conducting; below its threshold a FET's current, and its hot "
+          "carriers with it, fall off exponentially"
+  signoff { hot_carriers { limits { current { na_per_square: 100 } } } }
+}
+
+# The fraction of a class's most |V_DS| above which a least-length FET that
+# conducts is stressed, which 14.1.4.1 a, asking for FETs longer than the
+# least where it isn't necessary, names none of: half of it, a rule of
+# thumb of Ledare's. A hot carrier's energy comes from the channel's field
+# near its drain, which V_DS beyond the saturation voltage sets, and the
+# damage that it does falls off exponentially as that field falls (the
+# lucky-electron model), so that a FET that conducts at half of its most
+# V_DS ages far less than one at its most, where GF180MCU qualifies it.
+# The same fraction holds each way of e's FETs used in both directions, so
+# that a node kicked past a rail, which reverses a channel's current at a
+# few tens of mV, doesn't make one bidirectional
+# (ledare/signoff/hot_carriers/hot_carriers.py).
+estimates {
+  name: "estimated_hot_carriers"
+  phrase: "hot carriers' high V_DS"
+  missing: "GF180MCU's design manual, 14.1.4.1 a, gives no V_DS at which a "
+           "least-length FET is stressed"
+  basis: RULE_OF_THUMB
+  firmness: ROUGH
+  source: "half of a class's most V_DS"
+  citations: "GF180MCU design manual, 14.1.4.1 (drm_14_1.rst): the degradation "
+             "rate \"is a function of the drain-to-source voltage and the "
+             "fraction of time a FET conducts and generates hot carriers\"; "
+             "\"Hot carrier effect increases strongly with voltage\"; a: \"Use "
+             "minimum-channel FETs only when necessary\"; e: \"Longer than "
+             "minimum channel length should be used in circuits where NMOSFETs "
+             "are used in bi-directional mode\", and \"When source and drain are "
+             "exchanged, as in a pass gate, the degradation is more severe\""
+  citations: "C. Hu, S. C. Tam, F.-C. Hsu, P.-K. Ko, T.-Y. Chan and K. W. "
+             "Terrill, \"Hot-Electron-Induced MOSFET Degradation: Model, "
+             "Monitor, and Improvement\", IEEE Transactions on Electron Devices "
+             "32(2), 1985, 375-385: the lucky-electron model, in which the "
+             "substrate current, and the damage with it, falls off "
+             "exponentially with the inverse of the channel's field near the "
+             "drain"
+  derivation: "half of each class's most V_DS, the descriptor's drain_source "
+              "figure: 1.815 V of the 3.3 V devices' 3.63 V, 3.3 V of the 6 V "
+              "devices' 6.6 V"
+  spread: "a rule of thumb, of no measurement of this process: no source read "
+          "gives a V_DS below its most at which a FET's hot carriers are "
+          "negligible; GF180MCU's nominal supply, 1/1.1 of its most, would "
+          "flag only a FET that conducts beyond the nominal supply. The blocks "
+          "measured, on 2026-11-05: the logic gates' least-length FETs "
+          "conduct at 1.01 to 1.06 of their most V_DS, which any fraction "
+          "flags, the comparators' at 0.68 to 1.02, and the amplifiers' "
+          "biased ones at 0.45 to 0.68, which 0.5 divides; and every current "
+          "that reverses does so at 0.03 of its most or less"
+  signoff { hot_carriers { limits { drain { fraction: 0.5 } } } }
+}

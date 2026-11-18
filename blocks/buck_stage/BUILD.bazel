@@ -1,0 +1,114 @@
+load("@protobuf//bazel:proto_library.bzl", "proto_library")
+load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
+load("//blocks:voltages.bzl", "excursions")
+load("//ledare:ledare.bzl", "ledare_block", "picture_explain")
+
+package(default_visibility = ["//blocks:users"])
+
+proto_library(
+    name = "buck_stage_proto",
+    srcs = ["buck_stage.proto"],
+    deps = [
+        "//ledare:parameters_proto",
+        "//ledare:units_proto",
+    ],
+)
+
+py_proto_library(
+    name = "buck_stage_py_pb2",
+    deps = [":buck_stage_proto"],
+)
+
+_PARAMETERS_FILES = {
+    "gf180mcuD": "parameters/gf180mcuD.txtpb",
+    "sky130A": "parameters/sky130A.txtpb",
+}
+
+# What the activity's transient puts beyond the voltage figures that hold
+# DC (decisions/verification.md, "A switching block lists each node that
+# its activities kick past a rail, ..."), by PDK: lx, which MN's body diode
+# clamps below vss in each dead time, as voltages.bzl's reasons of the
+# "dead times" say, each `at_most` from the voltage test's failure. On
+# gf180mcuD MN's forward bias is the block's, as its schematic states the
+# junction (ForwardBiased), and only MP's voltages across lx are listed; on
+# sky130A, whose figure is the models' range, which a statement doesn't
+# lift, the forward bias is listed too (README.md, "Forward bias").
+_EXCURSIONS = {
+    "gf180mcuD": {
+        "lx": {"overshoot": 1.2},
+    },
+    "sky130A": {
+        "lx": {
+            "NMOS forward bias": 2.38,
+            "overshoot": 1.37,
+        },
+    },
+}
+
+# The room that the guard rings' check finds beside MN's rings on
+# gf180mcuD (GF180MCU's 14.3.4 items 4 and 5, guidelines without a
+# figure), for another row of contacts and beside the rings' metal, and why
+# the rings don't fill it (README.md, "Guard rings").
+_RING_CHANNELS = "the room is the channels that the routing takes within the ring, lx's 8 um track between MN's row and the ring's top tap and ng's below the row, and the n-well annulus's space beyond it"
+
+_RING_ROOM_WHY = _RING_CHANNELS + "; four rows of contacts on the top tap, where two left the room, left it too, with the cell's size unchanged, so more rows would fill a channel, not a lack of contacts"
+
+_RING_WIDTH_WHY = _RING_CHANNELS + ", beside the rings' rails and columns at their least height, which wider rails (`rail_width`) would take from the routing"
+
+_RING_ROOM = {
+    item: {"why": _RING_ROOM_WHY}
+    for item in (
+        "guard: left room",
+        "guard: right room",
+        "guard: top room",
+        "second: top room",
+    )
+} | {
+    "%s: %s width" % (ring, side): {"why": _RING_WIDTH_WHY}
+    for ring in ("guard", "second")
+    for side in ("top", "bottom", "left", "right")
+}
+
+ledare_block(
+    name = "buck_stage",
+    srcs = [
+        "buck_stage.py",
+        "buck_stage_bench.py",
+        "buck_stage_spec.py",
+    ],
+    generator = "buck_stage:buck_stage",
+    guideline_declines = {"gf180mcuD": {"guard_rings": _RING_ROOM}},
+    known_violations = {
+        pdk: {"voltages": voltages}
+        for pdk, voltages in excursions(_EXCURSIONS, "dead times").items()
+    },
+    layout = "buck_stage_layout:buck_stage_layout",
+    layout_deps = ["//ledare/layout/routing/pictures"],
+    layout_srcs = ["buck_stage_layout.py"],
+    parameters_files = _PARAMETERS_FILES,
+    requirements_files = {
+        "gf180mcuD": "requirements/gf180mcuD.txtpb",
+        "sky130A": "requirements/sky130A.txtpb",
+    },
+    spec = "buck_stage_spec:BuckStageSpec",
+    deps = [":buck_stage_py_pb2"],
+)
+
+# What each element of the routing pictures expands to, for reading them:
+# `bazel run //blocks/buck_stage:buck_stage_picture_explain`.
+picture_explain(
+    name = "buck_stage_picture_explain",
+    layout = "buck_stage_layout:buck_stage_layout",
+    parameters = ":buck_stage_parameters",
+)
+
+# The voltage check's report on gf180mcuD, private to this package as every
+# check's report is, for framework_tests's `buck_stage_forward_bias_test`,
+# which holds the block's statement of MN's drain on it, without it, and
+# with one of MP's drain added (README.md, "Forward bias").
+alias(
+    name = "buck_stage_gf180mcuD_voltages_report_for_framework_tests",
+    testonly = True,
+    actual = ":buck_stage_gf180mcuD_voltages_report",
+    visibility = ["//framework_tests:__pkg__"],
+)

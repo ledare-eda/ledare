@@ -1,0 +1,89 @@
+//! Stick's front end: it reads a stick diagram, a block's rows and routing
+//! stored as `<block>.stk`, into a [`Document`], and prints a document as the
+//! format's one canonical text.
+//!
+//! This crate is `stick_frontend`. Stick's expansion, in
+//! ledare/layout/stick/expansion/, compiles a [`Variant`] into the rows'
+//! declarations and the routing IR; it depends on this crate, never the
+//! reverse, which Bazel's visibility enforces
+//! (ledare/docs/decisions/authored_routing.md, "Stick's expansion depends on
+//! its front end, never the reverse, ...").
+//!
+//! The format is ledare/docs/stick_format.md, and the plan of this crate
+//! ledare/docs/proposals/done/stick.md, "The front end". A stick diagram is
+//! written in Python's expression syntax, with none of Python's meaning: Ruff's
+//! parser reads it, and its syntax tree stays inside [`read`].
+//!
+//! - [`Schema::new`] takes what types a block's formulas: its parameters'
+//!   descriptors and its PDKs.
+//! - [`read`] refuses everything that stick_format.md, "Reading refuses",
+//!   lists, each refusal a [`Diagnostic`] at its place in the text, so a
+//!   `Document` is a stick diagram whose names all resolve to things of the
+//!   kinds that their positions allow and whose formulas all type.
+//! - [`print`] is the formatter: `print(read(t))` is `t` for every canonical
+//!   text `t`, and `read(print(d))` is `d` but for text ranges.
+//! - [`format`] prints a text that it reads without a schema, which the
+//!   formatter of `//:format` does, as it knows no block.
+//!
+//! - [`switches`] evaluates each switch in a variant, its parameters and its
+//!   PDK, so each entry's presence, and [`evaluate`] each formula there, each
+//!   value with its [`Source`]: a formula that fails in the variant is its
+//!   diagnostic.
+//!
+//! - [`Facts`] are what the checks read of the block in a variant: its
+//!   circuit from its schematic, the images of its nets under its schematic's
+//!   pairs, and its PDK's layers.
+//! - [`resolve`] runs every check of stick_format.md's "Each variant checks"
+//!   on a document, its variant's switches and values, and its facts, and
+//!   gives a [`Variant`]: the entries that exist there, each reference to the
+//!   one definition that exists, each formula's value, and the points that no
+//!   symmetry statement gives an image. The expansion reads a `Variant`.
+//!
+//! - [`apply`] makes a track edit, a [`Edit`]: a track moved within its
+//!   list, two neighbouring tracks merged, or one split, on a document,
+//!   with the checks that the text alone shows, and [`edit`] makes a
+//!   sequence of them, checked besides in each variant
+//!   (stick_format.md, "Editing tracks").
+
+#![deny(missing_docs)]
+
+mod checks;
+mod diagnostic;
+mod document;
+mod edit;
+mod evaluate;
+mod facts;
+mod print;
+mod read;
+mod report;
+mod resolve;
+mod schema;
+mod shield;
+mod symmetry;
+mod typing;
+pub mod variant;
+
+#[cfg(test)]
+mod tests;
+
+pub use buffa_descriptor::DescriptorPool;
+pub use buffa_descriptor::reflect::DynamicMessage;
+pub use diagnostic::Diagnostic;
+pub use document::*;
+pub use edit::{Edit, Place, Refusal, Which, apply, bound_names, edit, edit_text};
+pub use evaluate::{EdgePin, Evaluated, Source, Switches, Value, Values, evaluate, switches};
+pub use facts::{Device, DeviceKind, Facts, MatchGroup, PdkLayers, Port, Role};
+pub use print::{WIDTH, print};
+pub use read::read;
+pub use report::{Report, VariantFacts, check_variants};
+pub use resolve::resolve;
+pub use schema::{Pdk, Schema};
+pub use variant::{Id, Unpaired, Variant};
+
+/// The canonical text of `text`, read for its shape alone: its words,
+/// keywords, positions, literals and labels, with no name resolved and no
+/// formula typed. For a text that [`read`] reads, it is `print(read(text))`.
+/// Or the diagnostics of why its shape doesn't read.
+pub fn format(text: &str) -> Result<String, Vec<Diagnostic>> {
+    read::read_shape(text).map(|document| print(&document))
+}

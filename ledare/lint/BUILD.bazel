@@ -1,0 +1,205 @@
+load("@protobuf//bazel:proto_library.bzl", "proto_library")
+load("@rules_python//python:py_binary.bzl", "py_binary")
+load("@rules_python//python:py_library.bzl", "py_library")
+load("@rules_python//python:py_test.bzl", "py_test")
+load(":pdk_names.bzl", "BLOCK_CODE")
+load(":pdk_names_analysis_test.bzl", "pdk_names_refused_test", "pdk_names_scanned_test")
+load(":quantity_dimensions.bzl", "every_proto")
+load(":quantity_dimensions_analysis_test.bzl", "quantity_dimensions_reached_test")
+
+package(default_visibility = ["//ledare:users"])
+
+py_library(
+    name = "purity",
+    srcs = ["purity.py"],
+)
+
+py_test(
+    name = "purity_test",
+    size = "small",
+    srcs = ["purity_test.py"],
+    deps = [":purity"],
+)
+
+# What differs between PDKs is in their files, and no Python of Ledare's
+# but its tests' names one, or its family: the check that the `pdk_names`
+# aspect (pdk_names.bzl) runs on each Python target (decisions/
+# pdks_and_tools.md, "Ledare's Python names no PDK, ...").
+py_library(
+    name = "pdk_names",
+    srcs = ["pdk_names.py"],
+    deps = ["//ledare/pdk:pdk_py_pb2"],
+)
+
+py_binary(
+    name = "pdk_names_tool",
+    main_module = "ledare.lint.pdk_names",
+    deps = [":pdk_names"],
+)
+
+py_test(
+    name = "pdk_names_test",
+    size = "small",
+    srcs = ["pdk_names_test.py"],
+    args = ["$(rlocationpaths //ledare/pdk:descriptors)"],
+    data = ["//ledare/pdk:descriptors"],
+    deps = [
+        ":pdk_names",
+        "//ledare/pdk:pdk_py_pb2",
+        "@rules_python//python/runfiles",
+    ],
+)
+
+# Every ledare.Quantity field of every proto states its dimension: the
+# check that the `quantity_dimensions` aspect (quantity_dimensions.bzl)
+# runs on each proto_library's own files (decisions/specs.md, "Every
+# Quantity field of every proto states its dimension, ...").
+py_library(
+    name = "quantity_dimensions",
+    srcs = ["quantity_dimensions.py"],
+    deps = [
+        "//ledare/quantity",
+        "//ledare/quantity:quantity_py_pb2",
+        "//tools/python:protobuf",
+    ],
+)
+
+py_binary(
+    name = "quantity_dimensions_tool",
+    main_module = "ledare.lint.quantity_dimensions",
+    deps = [":quantity_dimensions"],
+)
+
+py_test(
+    name = "quantity_dimensions_test",
+    size = "small",
+    srcs = ["quantity_dimensions_test.py"],
+    args = ["$(rlocationpath //ledare/quantity:quantity_test_proto)"],
+    data = ["//ledare/quantity:quantity_test_proto"],
+    deps = [
+        ":quantity_dimensions",
+        "//ledare/quantity:quantity_py_pb2",
+        "//tools/python:protobuf",
+        "@rules_python//python/runfiles",
+    ],
+)
+
+# Every .proto file of the source tree, a `manual` target's, one that no
+# target builds and one that git doesn't track in the directories that it
+# scans too, checked as the aspect checks a proto_library's, so
+# that `bazel test //...` leaves none unchecked; its exemptions, each of
+# which must still exempt something, show that it reads
+# quantity_test.proto.
+every_proto(
+    name = "every_proto",
+    srcs = ["@proto_sources//:files"],
+)
+
+# A proto that imports a well-known type, which every_proto, and the aspect
+# through this target, compile and check.
+proto_library(
+    name = "well_known_fixture_proto",
+    testonly = True,
+    srcs = ["testdata/well_known.proto"],
+    deps = [
+        "//ledare/quantity:quantity_proto",
+        "@protobuf//:duration_proto",
+    ],
+)
+
+# The aspect reaches a proto through each edge by which a rule does: a
+# buffa_rust_library's generated source and its `proto`, a
+# py_proto_library's `deps`, and a test's `data`.
+quantity_dimensions_reached_test(
+    name = "quantity_dimensions_reaches_buffas_proto_test",
+    reached = ["quantity_proto"],
+    target_under_test = "//ledare/quantity:quantity_rust_proto",
+)
+
+quantity_dimensions_reached_test(
+    name = "quantity_dimensions_reaches_py_protos_proto_test",
+    reached = [
+        "parameters_proto",
+        "quantity_proto",
+        "units_proto",
+    ],
+    target_under_test = "//ledare:parameters_py_pb2",
+)
+
+quantity_dimensions_reached_test(
+    name = "quantity_dimensions_reaches_data_test",
+    reached = ["quantity_test_proto"],
+    target_under_test = ":quantity_dimensions_test",
+)
+
+# The aspect's choice of what it reads, on fixtures that name a PDK, which
+# only these tests analyse (`manual`): a library's own sources, and its
+# dependencies' through a binary; not a testonly target's, nor a block's
+# code; and another kind's Python refused.
+py_library(
+    name = "pdk_names_fixture",
+    srcs = ["testdata/names_a_pdk.py"],
+    tags = ["manual"],
+)
+
+py_binary(
+    name = "pdk_names_fixture_binary",
+    srcs = ["testdata/names_no_pdk.py"],
+    main = "testdata/names_no_pdk.py",
+    tags = ["manual"],
+    deps = [":pdk_names_fixture"],
+)
+
+py_library(
+    name = "pdk_names_fixture_testonly",
+    testonly = True,
+    srcs = ["testdata/names_a_pdk_testonly.py"],
+    tags = ["manual"],
+)
+
+py_library(
+    name = "pdk_names_fixture_block_code",
+    srcs = ["testdata/names_a_pdk_block_code.py"],
+    tags = [
+        BLOCK_CODE,
+        "manual",
+    ],
+)
+
+filegroup(
+    name = "pdk_names_fixture_filegroup",
+    srcs = ["testdata/names_a_pdk.py"],
+    tags = ["manual"],
+)
+
+pdk_names_scanned_test(
+    name = "pdk_names_reads_a_library_test",
+    read = ["pdk_names_fixture"],
+    target_under_test = ":pdk_names_fixture",
+)
+
+pdk_names_scanned_test(
+    name = "pdk_names_reads_a_binarys_libraries_test",
+    read = [
+        "pdk_names_fixture",
+        "pdk_names_fixture_binary",
+    ],
+    target_under_test = ":pdk_names_fixture_binary",
+)
+
+pdk_names_scanned_test(
+    name = "pdk_names_skips_testonly_test",
+    read = [],
+    target_under_test = ":pdk_names_fixture_testonly",
+)
+
+pdk_names_scanned_test(
+    name = "pdk_names_skips_block_code_test",
+    read = [],
+    target_under_test = ":pdk_names_fixture_block_code",
+)
+
+pdk_names_refused_test(
+    name = "pdk_names_refuses_another_kinds_python_test",
+    target_under_test = ":pdk_names_fixture_filegroup",
+)

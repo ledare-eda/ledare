@@ -1,0 +1,27 @@
+"""A block without a layout, of which a variant that doesn't say so
+(`has_layout = False`) fails to build, and which a parent with a layout
+can't name as a child."""
+
+from __future__ import annotations
+
+from ledare.parameters_pb2 import NoParameters, NoRequirements
+from ledare.pdk.pdk import Pdk
+from ledare.schematic.schematic import Netlist, generator, inp, out
+from ledare.spec.conditions import Condition
+from ledare.spec.spec import Spec, expect, spec
+
+
+@generator(parameters=NoParameters, ports=[inp("a"), out("y")])
+def unlaid(p: NoParameters, pdk: Pdk, netlist: Netlist) -> None:
+    netlist.net("a")
+    netlist.net("y")
+
+
+class UnlaidSpec(
+    Spec[NoParameters, NoRequirements],
+    no_operating_point="a fixture of variants, which simulates nothing",
+    no_activity="a fixture of variants, which simulates nothing",
+):
+    @spec()
+    def test_modules(self, condition: Condition) -> None:
+        expect(len(self.dut.package.modules), "modules", "").at_least(1)

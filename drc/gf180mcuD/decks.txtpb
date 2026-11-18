@@ -1,0 +1,20 @@
+# proto-file: drc/decks.proto
+# proto-message: drc.Decks
+
+pdk: "gf180mcuD"
+decks {
+  id: "klayout_drc"
+  klayout_drc {
+    deck: "gf180mcuD/libs.tech/klayout/tech/drc/gf180mcu.drc"
+    variables { name: "variant" value: "D" }
+    variables { name: "decks" value: "all,-density" }
+  }
+}
+decks {
+  id: "own"
+  klayout_drc { package_deck: "gf180mcuD/own.drc" }
+}
+decks {
+  id: "guidelines"
+  klayout_drc { package_deck: "gf180mcuD/guidelines.drc" }
+}

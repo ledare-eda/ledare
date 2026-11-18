@@ -1,0 +1,277 @@
+# proto-file: ledare/layout/routing/lowering/lowering.proto
+# proto-message: ledare.lowering.Drawing
+#
+# A drawing request written by hand: its first request and its decision with
+# every field of each message of lowering.proto set, and some left at their
+# defaults or unset, but the decision's frames' offsets, as its rows stand in
+# no frame, which edits of message_edits.py and messages_tests.rs that frame
+# them set. messages_test takes it to the drawing and back to the same
+# message, and lowering_rust_proto_test decodes it and encodes it back to the
+# same bytes. Its PDK's descriptor and its module are small, as the conversion
+# copies them; its statements, graph and rows are each a few of their
+# messages' own (statements.txtpb, graph.txtpb, rows_messages_test).
+
+first {
+  rules { name: "toy" family: "toy" grid_nm: 5 }
+  circuit {
+    name: "pair"
+    module {
+      name: "pair"
+      kind: MANUFACTURABLE
+      ports { name: "a" direction: INOUT edge: LEFT }
+      ports { name: "b" direction: INOUT edge: RIGHT }
+      ports { name: "vss" direction: INOUT role: GROUND }
+    }
+    edges { port: "a" edge: LEFT }
+    edges { port: "b" edge: RIGHT }
+  }
+  stated { shielded { net: "a" by: "vss" } }
+  stated { two_cuts { at: "v" along: X } }
+  placed {
+    shapes {
+      layer: "m1"
+      net: "a"
+      rect { x0: -100 y0: 300 x1: 100 y1: 600 }
+      source: GENERATED
+    }
+    shapes {
+      layer: "m1"
+      net: "a"
+      rect { x0: -100 y0: 300 x1: 100 y1: 600 }
+      source: BLOCK
+      relaxed_strip: true
+    }
+    shapes {
+      layer: "nwell"
+      rect { x0: -700 y0: 50 x1: 700 y1: 950 }
+    }
+    extent { x0: -700 y0: 50 x1: 700 y1: 950 }
+    abutting: TOP
+    abutting: LEFT
+    pin_positions { port: "b" at: 400 }
+    pin_positions { port: "a" at: -400 }
+    matched_terminals {
+      layer: "m1"
+      net: "a"
+      rect { x0: -100 y0: 300 x1: 100 y1: 600 }
+      source: GENERATED
+    }
+    matched_terminals {
+      layer: "m1"
+      net: "b"
+      rect { x0: 200 y0: 300 x1: 400 y1: 600 }
+      source: GENERATED
+    }
+    frozen: true
+    native_rows {
+      rows {
+        name: "upper"
+        offset: 120
+        envelope { x0: -500 y0: 100 x1: 500 y1: 900 }
+      }
+    }
+  }
+  graph {
+    nodes { pin { name: "pa" source: "pa" native_area: AUTO } }
+    nodes { pin { name: "pb" source: "pb" native_area: AUTO } }
+    nodes { via { name: "v" bottom: "m1" top: "m2" at: "pa" } }
+    nodes { via { name: "u" bottom: "m1" top: "m2" at: "pb" } }
+    segments { name: "w" layer: "m2" start: "v" end: "u" direction: RIGHT }
+    orders {
+      direction: TOP_TO_BOTTOM
+      items: "row.upper"
+      items: "w"
+      items: "row.lower"
+    }
+  }
+  pins {
+    name: "pa"
+    shape {
+      layer: "m1"
+      net: "x"
+      rect { x0: -1200 y0: -800 x1: -800 y1: 1200 }
+    }
+  }
+  pins {
+    name: "pb"
+    shape {
+      layer: "m1"
+      net: "x"
+      rect { x0: 800 y0: -800 x1: 1200 y1: 1200 }
+    }
+  }
+  objects {
+    objects {
+      name: "row.upper"
+      rect { x0: -500 y0: 100 x1: 500 y1: 900 }
+      row: "upper"
+      role: BOUND
+    }
+    objects {
+      name: "R1.a"
+      rect { x0: 2000 y0: 0 x1: 2400 y1: 400 }
+      layers: "m1"
+      spaces { layer: "m1" nm: 230 }
+      net: "x"
+    }
+  }
+  widen: true
+  completion: REVERSED
+}
+decision {
+  chosen { choice: "v" option: 2 }
+  chosen { choice: "u" option: 1 }
+  row_offsets { row: "upper" offset: 1520 }
+  gaps: 1400
+  gaps: 0
+  orders {
+    direction: TOP_TO_BOTTOM
+    items: "row.upper"
+    items: "w"
+    items: "row.lower"
+    name: "completed"
+    layers: "m2"
+    own: true
+    label: "order.w"
+  }
+  apart: 800
+  clusters {
+    pairs { layer: "via1" vias: "u" vias: "v" }
+    gaps { layer: "via1" space: 360 past: 405 }
+    tight { via: "u" layer: "via1" }
+    before {
+      via: "v"
+      layer: "via1"
+      holders: "existing geometry"
+      holders: "row.upper"
+      crowded: true
+    }
+  }
+  crossings {
+    owner: "a"
+    layer: "m3"
+    band {
+      statement: "matched M1 M2"
+      row: "$row.upper"
+      y0: 0
+      y1: 280
+      frame: "$zero"
+    }
+  }
+  crossings {
+    owner: "b"
+    layer: "m3"
+    band {
+      statement: "matched M1 M2"
+      row: "$row.upper"
+      y0: 0
+      y1: 280
+      frame: "$zero"
+    }
+  }
+  choices {
+    name: "v"
+    members { via: "v" cuts: "via1" }
+    options { ways { cut: "via1" way: X } }
+    options { ways { cut: "via1" way: ONE_CUT } }
+    axis: "x"
+    left_out: Y
+    free: "v"
+  }
+  choices {
+    name: "u"
+    members { via: "u" cuts: "via1" cuts: "via2" }
+    options {
+      ways { cut: "via1" way: Y }
+      ways { cut: "via2" way: Y }
+    }
+    line: "y"
+    left_out: X
+    left_out: ONE_CUT
+  }
+  targets { via: "v" cuts: "via1" }
+  targets { via: "u" }
+  stated: "v"
+  discovery {
+    groups { vias: "u" vias: "v" }
+    passes {
+      candidates {
+        forced { direction: LEFT_TO_RIGHT items: "pa" items: "pb" }
+        pairs {
+          relations { direction: TOP_TO_BOTTOM items: "row.upper" items: "w" }
+          relations { direction: TOP_TO_BOTTOM items: "w" items: "row.upper" }
+        }
+        ruled_out {
+          items: "pa"
+          items: "pc"
+          relations {
+            order { direction: LEFT_TO_RIGHT items: "pa" items: "pc" own: true }
+            conflict {
+              rows {
+                terms { variable: "pc.x" coefficient: 1 }
+                terms { variable: "pa.x" coefficient: -1 }
+                lower: 20
+                reason: "pa left of pc"
+                names: "pa"
+                names: "pc"
+                axes: X
+                axes: X
+                edges: EDGE_NONE
+                edges: EDGE_NONE
+              }
+              rows {
+                terms { variable: "pa.x" coefficient: 1 }
+                terms { variable: "pc.x" coefficient: -1 }
+                lower: -12
+                reason: "pa at most 60 nm left of pc"
+                axes: X
+                axes: X
+                edges: EDGE_NONE
+                edges: EDGE_NONE
+              }
+              grid: 5
+              factors { factors: "1" factors: "1" }
+              of: 9
+            }
+          }
+        }
+      }
+      pass: SINGLE_CUT
+    }
+    passes {
+      clusters { gaps { layer: "via2" space: 400 past: 450 } }
+      candidates {}
+      pass: DECIDE
+    }
+    passes { pass: DRAW }
+  }
+  work {
+    passes {
+      pass: SINGLE_CUT
+      spent { call: SOLVE calls: 2 units: 0.5 }
+      spent { call: MINIMUM calls: 3 units: 0.25 }
+      units: 0.75
+    }
+    passes {
+      pass: DECIDE
+      spent { call: ANCHORED calls: 1 units: 0.125 }
+      spent { call: NARROW calls: 1 units: 2 }
+      units: 2.125
+    }
+    units: 2.875
+  }
+}
+native_rows {
+  rows {
+    name: "upper"
+    offset: 1520
+    envelope { x0: -500 y0: 1500 x1: 500 y1: 2300 }
+  }
+}
+shapes {
+  layer: "m1"
+  net: "a"
+  rect { x0: -100 y0: 1700 x1: 100 y1: 2000 }
+  source: GENERATED
+}
+extent { x0: -700 y0: 1450 x1: 700 y1: 2350 }

@@ -11,7 +11,7 @@ the names whole, and printvals and printvals_old each real value, and each
 part of a complex one, in 17 significant digits. Without it, nothing changes,
 to the byte: Ledare's read-back of what ngspice simulated of its estimate of
 each finger's stress lists every BSIM4 instance with it
-(ic/ledare/sim/readback.py).
+(ledare/sim/readback.py).
 
 --- a/src/frontend/device.c
 +++ b/src/frontend/device.c

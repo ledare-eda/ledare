@@ -1,0 +1,404 @@
+load("@protobuf//bazel:proto_library.bzl", "proto_library")
+load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
+load("@rules_python//python:py_test.bzl", "py_test")
+load("//ledare:ledare.bzl", "ledare_block")
+
+# The comparator's clkb columns end in a via of two cuts across them,
+# whose landings its own routes draw. This cell's pins copy the
+# comparator's, metal and all, and so cover them: a pin must be on metal
+# of this cell, and the flat extraction names the nets where the pins
+# stand, so a pin's metal that stopped above the via would move clkb's
+# node from where the comparator's pin puts it.
+package(default_visibility = ["//blocks:users"])
+
+# The routing parameters state why these single cuts remain; the BUILD
+# pins each guideline item and count for sign-off review.
+_REDUNDANT_CUT_DECLINES = {
+    "gf180mcuD": {
+        "XC/M1.d: contact": {
+            "at_most": 3,
+            "why": "MD9's and MD10's terminals, 0.7 um wide, as M9's and M10's, hold one contact, and a net whose contacts keep one cut is stated whole; second cuts on its vias make the cell 313.9 um^2 rather than 295.7 um^2, and the four tracks' 322.8 um^2, past the 321.25 um^2 that the use allows",
+        },
+        "XC/M1.d: via1": {
+            "at_most": 7,
+            "why": "MD9's and MD10's terminals, 0.7 um wide, as M9's and M10's, hold one contact, and a net whose contacts keep one cut is stated whole; second cuts on its vias make the cell 313.9 um^2 rather than 295.7 um^2, and the four tracks' 322.8 um^2, past the 321.25 um^2 that the use allows",
+        },
+        "XC/M1.d: via2": {
+            "at_most": 5,
+            "why": "MD9's and MD10's terminals, 0.7 um wide, as M9's and M10's, hold one contact, and a net whose contacts keep one cut is stated whole; second cuts on its vias make the cell 313.9 um^2 rather than 295.7 um^2, and the four tracks' 322.8 um^2, past the 321.25 um^2 that the use allows",
+        },
+        "XC/M10.d: contact": {
+            "at_most": 3,
+            "why": "MD9's and MD10's terminals, 0.7 um wide, as M9's and M10's, hold one contact, and a net whose contacts keep one cut is stated whole; second cuts on its vias make the cell 313.9 um^2 rather than 295.7 um^2, and the four tracks' 322.8 um^2, past the 321.25 um^2 that the use allows",
+        },
+        "XC/M10.d: via1": {
+            "at_most": 7,
+            "why": "MD9's and MD10's terminals, 0.7 um wide, as M9's and M10's, hold one contact, and a net whose contacts keep one cut is stated whole; second cuts on its vias make the cell 313.9 um^2 rather than 295.7 um^2, and the four tracks' 322.8 um^2, past the 321.25 um^2 that the use allows",
+        },
+        "XC/M10.d: via2": {
+            "at_most": 5,
+            "why": "MD9's and MD10's terminals, 0.7 um wide, as M9's and M10's, hold one contact, and a net whose contacts keep one cut is stated whole; second cuts on its vias make the cell 313.9 um^2 rather than 295.7 um^2, and the four tracks' 322.8 um^2, past the 321.25 um^2 that the use allows",
+        },
+        "b0n: via3": {
+            "at_most": 1,
+            "why": "the columns and the tracks that pass them stand at their least pitch, where a second cut's pads have no room",
+        },
+        "b0n: via4": {
+            "at_most": 1,
+            "why": "the columns and the tracks that pass them stand at their least pitch, where a second cut's pads have no room",
+        },
+        "b0p: via3": {
+            "at_most": 1,
+            "why": "the columns and the tracks that pass them stand at their least pitch, where a second cut's pads have no room",
+        },
+        "b0p: via4": {
+            "at_most": 1,
+            "why": "the columns and the tracks that pass them stand at their least pitch, where a second cut's pads have no room",
+        },
+        "b1n: via3": {
+            "at_most": 2,
+            "why": "the columns and the tracks that pass them stand at their least pitch, where a second cut's pads have no room",
+        },
+        "b1n: via4": {
+            "at_most": 2,
+            "why": "the columns and the tracks that pass them stand at their least pitch, where a second cut's pads have no room",
+        },
+        "b1p: via3": {
+            "at_most": 2,
+            "why": "the columns and the tracks that pass them stand at their least pitch, where a second cut's pads have no room",
+        },
+        "b1p: via4": {
+            "at_most": 2,
+            "why": "the columns and the tracks that pass them stand at their least pitch, where a second cut's pads have no room",
+        },
+        "b2n: via3": {
+            "at_most": 4,
+            "why": "the columns and the tracks that pass them stand at their least pitch, where a second cut's pads have no room",
+        },
+        "b2n: via4": {
+            "at_most": 4,
+            "why": "the columns and the tracks that pass them stand at their least pitch, where a second cut's pads have no room",
+        },
+        "b2p: via3": {
+            "at_most": 4,
+            "why": "the columns and the tracks that pass them stand at their least pitch, where a second cut's pads have no room",
+        },
+        "b2p: via4": {
+            "at_most": 4,
+            "why": "the columns and the tracks that pass them stand at their least pitch, where a second cut's pads have no room",
+        },
+        "b3n: via3": {
+            "at_most": 4,
+            "why": "the columns and the tracks that pass them stand at their least pitch, where a second cut's pads have no room",
+        },
+        "b3n: via4": {
+            "at_most": 4,
+            "why": "the columns and the tracks that pass them stand at their least pitch, where a second cut's pads have no room",
+        },
+        "b3p: via3": {
+            "at_most": 4,
+            "why": "the columns and the tracks that pass them stand at their least pitch, where a second cut's pads have no room",
+        },
+        "b3p: via4": {
+            "at_most": 4,
+            "why": "the columns and the tracks that pass them stand at their least pitch, where a second cut's pads have no room",
+        },
+        "b4n: via3": {
+            "at_most": 5,
+            "why": "the columns and the tracks that pass them stand at their least pitch, where a second cut's pads have no room",
+        },
+        "b4n: via4": {
+            "at_most": 5,
+            "why": "the columns and the tracks that pass them stand at their least pitch, where a second cut's pads have no room",
+        },
+        "b4p: via3": {
+            "at_most": 5,
+            "why": "the columns and the tracks that pass them stand at their least pitch, where a second cut's pads have no room",
+        },
+        "b4p: via4": {
+            "at_most": 5,
+            "why": "the columns and the tracks that pass them stand at their least pitch, where a second cut's pads have no room",
+        },
+        "bdn: via3": {
+            "at_most": 1,
+            "why": "the columns and the tracks that pass them stand at their least pitch, where a second cut's pads have no room",
+        },
+        "bdn: via4": {
+            "at_most": 1,
+            "why": "the columns and the tracks that pass them stand at their least pitch, where a second cut's pads have no room",
+        },
+        "bdp: via3": {
+            "at_most": 1,
+            "why": "the columns and the tracks that pass them stand at their least pitch, where a second cut's pads have no room",
+        },
+        "bdp: via4": {
+            "at_most": 1,
+            "why": "the columns and the tracks that pass them stand at their least pitch, where a second cut's pads have no room",
+        },
+        "clk: contact": {
+            "at_most": 2,
+            "why": "two cuts on the clock's vias put its metal over the input pair's gates, M1/M2's no unrelated conductors 8 % against 1 %",
+        },
+        "clk: via1": {
+            "at_most": 5,
+            "why": "two cuts on the clock's vias put its metal over the input pair's gates, M1/M2's no unrelated conductors 8 % against 1 %",
+        },
+        "clk: via2": {
+            "at_most": 6,
+            "why": "two cuts on the clock's vias put its metal over the input pair's gates, M1/M2's no unrelated conductors 8 % against 1 %",
+        },
+        "clkb: via1": {
+            "at_most": 2,
+            "why": "MD7's and MD8's gate vias on clkb's track stand between the outputs' gate accesses, on m1 0.45 um along the track, and the outputs' tracks, on m2 0.28 um below it: two cuts about a gate, along the track or across it, come nearer them than a spacing",
+        },
+        "outn: contact": {
+            "at_most": 4,
+            "why": "another net's native metal stands in the lanes of the outputs' accesses in the latch, beside a second cut's pads, or their constraints contradict with two cuts",
+        },
+        "outn: via1": {
+            "at_most": 6,
+            "why": "another net's native metal stands in the lanes of the outputs' accesses in the latch, beside a second cut's pads, or their constraints contradict with two cuts",
+        },
+        "outn: via2": {
+            "at_most": 6,
+            "why": "another net's native metal stands in the lanes of the outputs' accesses in the latch, beside a second cut's pads, or their constraints contradict with two cuts",
+        },
+        "outp: contact": {
+            "at_most": 4,
+            "why": "another net's native metal stands in the lanes of the outputs' accesses in the latch, beside a second cut's pads, or their constraints contradict with two cuts",
+        },
+        "outp: via1": {
+            "at_most": 6,
+            "why": "another net's native metal stands in the lanes of the outputs' accesses in the latch, beside a second cut's pads, or their constraints contradict with two cuts",
+        },
+        "outp: via2": {
+            "at_most": 6,
+            "why": "another net's native metal stands in the lanes of the outputs' accesses in the latch, beside a second cut's pads, or their constraints contradict with two cuts",
+        },
+        "vdd: contact": {
+            "at_most": 2,
+            "why": "two cuts' pads on the supply's vias can't be proven apart from the shapes beside them",
+        },
+        "vdd: via1": {
+            "at_most": 2,
+            "why": "two cuts' pads on the supply's vias can't be proven apart from the shapes beside them",
+        },
+        "vdd: via2": {
+            "at_most": 6,
+            "why": "two cuts' pads on the supply's vias can't be proven apart from the shapes beside them",
+        },
+        "vss: via3": {
+            "at_most": 22,
+            "why": "the columns and the tracks that pass them stand at their least pitch, where a second cut's pads have no room",
+        },
+        "vss: via4": {
+            "at_most": 22,
+            "why": "the columns and the tracks that pass them stand at their least pitch, where a second cut's pads have no room",
+        },
+    },
+    "sky130A": {
+        "XC/M1.d: via1": {
+            "at_most": 8,
+            "why": "the accesses to M1's and M10's drains stand between native pins that the rows fix, with no room for a second cut's pad",
+        },
+        "XC/M1.d: via2": {
+            "at_most": 5,
+            "why": "the accesses to M1's and M10's drains stand between native pins that the rows fix, with no room for a second cut's pad",
+        },
+        "XC/M10.d: via1": {
+            "at_most": 8,
+            "why": "the accesses to M1's and M10's drains stand between native pins that the rows fix, with no room for a second cut's pad",
+        },
+        "XC/M10.d: via2": {
+            "at_most": 5,
+            "why": "the accesses to M1's and M10's drains stand between native pins that the rows fix, with no room for a second cut's pad",
+        },
+        "b0n: via3": {
+            "at_most": 1,
+            "why": "the columns and the tracks that pass them stand at their least pitch, where a second cut's pads have no room",
+        },
+        "b0p: via3": {
+            "at_most": 1,
+            "why": "the columns and the tracks that pass them stand at their least pitch, where a second cut's pads have no room",
+        },
+        "b1n: via3": {
+            "at_most": 2,
+            "why": "the columns and the tracks that pass them stand at their least pitch, where a second cut's pads have no room",
+        },
+        "b1p: via3": {
+            "at_most": 2,
+            "why": "the columns and the tracks that pass them stand at their least pitch, where a second cut's pads have no room",
+        },
+        "b2n: via3": {
+            "at_most": 4,
+            "why": "the columns and the tracks that pass them stand at their least pitch, where a second cut's pads have no room",
+        },
+        "b2p: via3": {
+            "at_most": 4,
+            "why": "the columns and the tracks that pass them stand at their least pitch, where a second cut's pads have no room",
+        },
+        "b3n: via3": {
+            "at_most": 4,
+            "why": "the columns and the tracks that pass them stand at their least pitch, where a second cut's pads have no room",
+        },
+        "b3p: via3": {
+            "at_most": 4,
+            "why": "the columns and the tracks that pass them stand at their least pitch, where a second cut's pads have no room",
+        },
+        "b4n: via3": {
+            "at_most": 5,
+            "why": "the columns and the tracks that pass them stand at their least pitch, where a second cut's pads have no room",
+        },
+        "b4p: via3": {
+            "at_most": 5,
+            "why": "the columns and the tracks that pass them stand at their least pitch, where a second cut's pads have no room",
+        },
+        "bdn: via3": {
+            "at_most": 1,
+            "why": "the columns and the tracks that pass them stand at their least pitch, where a second cut's pads have no room",
+        },
+        "bdp: via3": {
+            "at_most": 1,
+            "why": "the columns and the tracks that pass them stand at their least pitch, where a second cut's pads have no room",
+        },
+        "clk: mcon": {
+            "at_most": 2,
+            "why": "second cuts on the clock's jogs contradict the routing's constraints, and the room for the rest makes the cell 179.22 um^2 rather than 170.40 um^2",
+        },
+        "clk: via1": {
+            "at_most": 3,
+            "why": "second cuts on the clock's jogs contradict the routing's constraints, and the room for the rest makes the cell 179.22 um^2 rather than 170.40 um^2",
+        },
+        "clk: via2": {
+            "at_most": 6,
+            "why": "second cuts on the clock's jogs contradict the routing's constraints, and the room for the rest makes the cell 179.22 um^2 rather than 170.40 um^2",
+        },
+        "outn: mcon": {
+            "at_most": 2,
+            "why": "another net's native metal stands in the lanes of the outputs' accesses in the latch, or pins that the rows fix stand either side; the room for the rest makes the cell 187.86 um^2 rather than 170.40 um^2",
+        },
+        "outn: via1": {
+            "at_most": 5,
+            "why": "another net's native metal stands in the lanes of the outputs' accesses in the latch, or pins that the rows fix stand either side; the room for the rest makes the cell 187.86 um^2 rather than 170.40 um^2",
+        },
+        "outn: via2": {
+            "at_most": 6,
+            "why": "another net's native metal stands in the lanes of the outputs' accesses in the latch, or pins that the rows fix stand either side; the room for the rest makes the cell 187.86 um^2 rather than 170.40 um^2",
+        },
+        "outp: mcon": {
+            "at_most": 2,
+            "why": "another net's native metal stands in the lanes of the outputs' accesses in the latch, or pins that the rows fix stand either side; the room for the rest makes the cell 187.86 um^2 rather than 170.40 um^2",
+        },
+        "outp: via1": {
+            "at_most": 5,
+            "why": "another net's native metal stands in the lanes of the outputs' accesses in the latch, or pins that the rows fix stand either side; the room for the rest makes the cell 187.86 um^2 rather than 170.40 um^2",
+        },
+        "outp: via2": {
+            "at_most": 6,
+            "why": "another net's native metal stands in the lanes of the outputs' accesses in the latch, or pins that the rows fix stand either side; the room for the rest makes the cell 187.86 um^2 rather than 170.40 um^2",
+        },
+        "topn: via1": {
+            "at_most": 1,
+            "why": "second cuts on the inputs' vias beside the clock's contradict the routing's constraints",
+        },
+        "topn: via2": {
+            "at_most": 1,
+            "why": "second cuts on the inputs' vias beside the clock's contradict the routing's constraints",
+        },
+        "topp: via1": {
+            "at_most": 1,
+            "why": "second cuts on the inputs' vias beside the clock's contradict the routing's constraints",
+        },
+        "topp: via2": {
+            "at_most": 1,
+            "why": "second cuts on the inputs' vias beside the clock's contradict the routing's constraints",
+        },
+        "vss: via3": {
+            "at_most": 22,
+            "why": "the columns and the tracks that pass them stand at their least pitch, where a second cut's pads have no room",
+        },
+    },
+}
+
+_PDKS = [
+    "gf180mcuD",
+    "sky130A",
+]
+
+proto_library(
+    name = "dac_comparator_proto",
+    srcs = ["dac_comparator.proto"],
+    deps = [
+        "//blocks/cdac:cdac_proto",
+        "//blocks/strongarm:strongarm_proto",
+    ],
+)
+
+py_proto_library(
+    name = "dac_comparator_py_pb2",
+    deps = [":dac_comparator_proto"],
+)
+
+# The DAC and the comparator composed, without a spec yet of what they do
+# together, the comparator's decisions on the codes that the bottom plates
+# switch (README.md). So its checks are its layout's and its children's,
+# and no other block can use it until it has one. Its parameters on each
+# PDK are its children's: the build fills in the array's and the
+# StrongARM's from their targets' built parameters, so that the cells
+# placed are the ones that the blocks' own tests check, and
+# `:dac_comparator_<pdk>_children` tests that the schematic places them so.
+ledare_block(
+    name = "dac_comparator",
+    # Small: its matching test draws the StrongARM's cell in its process,
+    # to compare it with the one placed, which derives its gaps in 9 and
+    # 18 lowerings, 1.2 and 1.5 s on a quiet machine (gap 21 of
+    # ledare/docs/proposals/routing_pictures.md).
+    srcs = ["dac_comparator.py"],
+    children = {
+        "comparator": "//blocks/strongarm",
+        "dac": "//blocks/cdac",
+    },
+    generator = "dac_comparator:dac_comparator",
+    guideline_declines = {
+        "gf180mcuD": {"redundant_cuts": _REDUNDANT_CUT_DECLINES["gf180mcuD"]},
+        "sky130A": {"redundant_cuts": _REDUNDANT_CUT_DECLINES["sky130A"]},
+    },
+    layout = "dac_comparator_layout:dac_comparator_layout",
+    layout_srcs = ["dac_comparator_layout.py"],
+    # No values of its own: its children's are all its parameters.
+    parameters = {pdk: {} for pdk in _PDKS},
+    # Nothing declares its DC states or its activity, nor its use's
+    # supplies, until it has a spec.
+    unchecked = {
+        "electromigration": "no spec yet, so nothing declares its DC states or its activity: a comparator and the capacitor arrays that it switches",
+        "high_voltage_wells": "no spec yet, so nothing declares its DC states, at which its wells' nets would be read",
+        "hot_carriers": "no spec yet, so nothing declares its DC states or its activity, at which its MOSFETs' currents and voltages would be read",
+        "narrow_poly": "no spec yet, so nothing declares its DC states, at which its poly's currents would be read",
+        "poly_currents": "no spec yet, so nothing declares its DC states, at which its poly's currents would be read",
+        "voltages": "no spec yet, so nothing declares its DC states or its activity, nor states its use's supplies",
+    },
+    deps = [
+        ":dac_comparator_py_pb2",
+        "//blocks/cdac:cdac_py_pb2",
+        "//blocks/strongarm:strongarm_py_pb2",
+    ],
+)
+
+# What the layout's own rules ask of the placement, which the block's checks
+# don't see: that the comparator's inputs meet the arrays' top plates by
+# abutment, and that the arrays are mirror images about its axis. Small:
+# it draws the layout, the StrongARM's with it (17 s in a `bazel test
+# //...` at a load average of 35 to 51 on 32 cores).
+py_test(
+    name = "dac_comparator_layout_test",
+    size = "small",
+    srcs = ["dac_comparator_layout_test.py"],
+    deps = [
+        ":dac_comparator_library",
+        ":dac_comparator_parameters",
+        "//ledare/layout:cells",
+        "//ledare/pdk",
+        "//ledare/pdk:gf180mcuD_descriptor",
+        "//ledare/pdk:sky130A_descriptor",
+    ],
+)

@@ -1,0 +1,121 @@
+edition = "2023";
+
+package blocks.strongarm;
+
+import "ledare/parameters.proto";
+import "ledare/units.proto";
+
+message StrongArmParameters {
+  // The input pair, M1 and M2.
+  ledare.MosfetSize input = 1 [features.field_presence = LEGACY_REQUIRED];
+  // The clocked tail transistor, M0.
+  ledare.MosfetSize tail = 2 [features.field_presence = LEGACY_REQUIRED];
+  // The cross-coupled latch: NMOS M3 and M4, PMOS M5 and M6.
+  ledare.MosfetSize latch_n = 3 [features.field_presence = LEGACY_REQUIRED];
+  ledare.MosfetSize latch_p = 4 [features.field_presence = LEGACY_REQUIRED];
+  // The PMOS switches that reset the outputs, M7 and M8.
+  ledare.MosfetSize reset = 5 [features.field_presence = LEGACY_REQUIRED];
+  // The PMOS switches that reset the internal nodes, the input pair's
+  // drains, M9 and M10: apart from the outputs' switches, as the internal
+  // nodes' reset sets how fast they rise back while the clock is low, which
+  // kicks the winning output above the supply through M3's or M4's gate.
+  ledare.MosfetSize internal_reset = 16 [features.field_presence = LEGACY_REQUIRED];
+  // The dummy switches (DummySwitch), which cancel the charge that the
+  // reset switches inject into the nodes that they reset as clk turns them
+  // off: PMOS on clkb, each with its drain and source both on its switch's
+  // node, beside it in the PMOS row, which turn on as the switches turn off
+  // and take that charge back. Each a ratio of its switch's width
+  // (dummy_switch_size): MD7 and MD8, on the outputs, of M7's and M8's,
+  // half for the half of a switch's channel that its node takes; MD9 and
+  // MD10, on the internal nodes, of M9's and M10's, wider, as the input
+  // pair's channel, forming as the tail falls, draws its electrons from
+  // those nodes too, which kicks them up (README.md, "Dummy switches").
+  // Both are required, as clkb, which only they use, is a port, and a drawn
+  // schematic's ports are the same for every variant: a sweep compares
+  // their ratios, not the block without them.
+  ledare.Ratio output_dummy_switches = 17 [features.field_presence = LEGACY_REQUIRED];
+  ledare.Ratio internal_dummy_switches = 18 [features.field_presence = LEGACY_REQUIRED];
+
+  // Where the inputs' pins stand along the bottom edge, for a parent that
+  // abuts the cell, as a SAR ADC's DAC does below it (see README.md,
+  // "Standing on the DAC"). Unset, the lowering places them, beside the
+  // tail's column.
+  repeated ledare.EdgePin pins = 13;
+
+  // How the outputs cross the axis above the PMOS row, from each one's
+  // gates' column to its trunk (strongarm_layout.py). It changes the layout
+  // but not the circuit, whose hash names the cell, as the inverter's well
+  // tap does.
+  enum OutputCrossing {
+    // On three levels between two vdd tracks, outn's route outp's turned
+    // half a turn, each output with the other beside it on one side and
+    // vdd on the other (ROUTING): the block's layout.
+    THREE_LEVELS = 0;
+    // On four tracks, as the rows engine crossed them, each output also
+    // running on the other's tracks to an end at nothing (FOUR_TRACKS): a
+    // picture's other crossing, whose runs end at nothing, which the
+    // variant strongarm_four_tracks keeps checked (decisions/blocks.md,
+    // "The StrongARM's default layout is its picture, ...").
+    FOUR_TRACKS = 1;
+  }
+  OutputCrossing output_crossing = 14;
+
+  // The nets whose connections keep one cut where the layout would draw
+  // two, with why, which the layout generator states before it draws
+  // (ledare.SingleCuts): each variant states what it needs.
+  repeated ledare.SingleCuts single_cuts = 15 [(ledare.variant) = true];
+
+  // The matched devices whose cuts keep their layers' own least
+  // enclosures, with why, which the layout generator states before it
+  // draws (ledare.NoMatchedEnclosures): each variant states what it needs.
+  repeated ledare.NoMatchedEnclosures no_matched_enclosures = 19 [(ledare.variant) = true];
+}
+
+// What a use requires of the StrongARM: what the SAR ADC states about its
+// comparator (SAR_ADC in blocks/cdac/requirements/sar_adc.bzl, which
+// BUILD puts here), and the limits of its own, which
+// requirements/<pdk>.txtpb give.
+message StrongArmRequirements {
+  // The most width of the cell: the capacitor array's column, on whose top
+  // edge the comparator stands.
+  ledare.Length max_width = 1 [features.field_presence = LEGACY_REQUIRED];
+  // The clock's period: the comparator resets while the clock is low and
+  // decides while it is high.
+  ledare.Duration clock_period = 2 [features.field_presence = LEGACY_REQUIRED];
+  // The load on each output.
+  ledare.Capacitance load = 3 [features.field_presence = LEGACY_REQUIRED];
+  // The smallest input that a use needs resolved, which the decision test
+  // gives of either sign in turn.
+  ledare.Voltage smallest_input = 4 [features.field_presence = LEGACY_REQUIRED];
+  // The longest that a decision of `smallest_input` may take, from the
+  // clock's rising edge until the outputs are half the supply apart.
+  ledare.Duration max_decision_time = 5 [features.field_presence = LEGACY_REQUIRED];
+  // The most energy that a decision may take from the supply and the
+  // clocks' drivers.
+  ledare.Energy max_energy = 6 [features.field_presence = LEGACY_REQUIRED];
+  // The most area of the cell that the layout generator draws.
+  ledare.Area max_area = 7 [features.field_presence = LEGACY_REQUIRED];
+  // A ceiling on the clock's wiring coupling into each output, which held
+  // that the picture kept the clock from the outputs, until clkb's track
+  // between them took most of what that bought (README.md, "The clock and
+  // the outputs").
+  reserved 8;
+  reserved max_clock_coupling;
+  // The most 3-sigma offset from mismatch, and the most mean offset, over
+  // Monte Carlo samples at the nominal condition.
+  ledare.Voltage max_offset_3sigma = 9 [features.field_presence = LEGACY_REQUIRED];
+  ledare.Voltage max_mean_offset = 10 [features.field_presence = LEGACY_REQUIRED];
+  // The most that the decision threshold without mismatch, over process,
+  // temperature and common mode, may be from zero, either way.
+  ledare.Voltage max_systematic_offset = 11 [features.field_presence = LEGACY_REQUIRED];
+  // How late clkb may be after clk, at either edge, as a fraction of the
+  // clock period, which the late-clkb test decides with: what the clock
+  // generator that makes both phases has to meet. An early clkb, ahead of
+  // clk, is neither allowed for nor tested.
+  double clkb_delay_period_fraction = 13 [features.field_presence = LEGACY_REQUIRED];
+  // Where the use's chip runs for its lifetime: the junction temperature and
+  // the supplies, at which the electromigration check holds the layout's
+  // wires and cuts to the PDK's limits over its activities
+  // (ledare/signoff/electromigration).
+  ledare.Lifetime lifetime = 12;
+}

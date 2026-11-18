@@ -88,7 +88,7 @@ mobility now moves with their `sa` and `sb`: a core NMOS finger 1 µm long, near
 threshold in the linear region, at 0.27 µm against 3 µm, moved by −9.8 % without
 the patch, its threshold's term alone, and by −14.7 % with it, where BSIM4's
 form, as Ledare's estimate of gf180mcuD's stress applies it, gives −14.8 %
-(`//ic/ledare/pdk:stress_bsim4_test`, which fails without the patch). GF180MCU's
+(`//ledare/pdk:stress_bsim4_test`, which fails without the patch). GF180MCU's
 cards set the stress's coefficients to 0 and leave the well proximity off, so
 their mobility is as before, and so is their mismatch, which multiplies it by
 `mulu0`, as Ledare's estimate of their stress does in its copies of the models.
@@ -104,10 +104,10 @@ so that no command of ngspice's lists every instance that it built, whole and
 exact: `@<instance>[<parameter>]` and `print` are exact, but take names that
 only such a listing would give. Ledare reads back what ngspice simulated of its
 estimate of each finger's stress by it, every BSIM4 instance after each seed's
-analyses (ic/ledare/sim/readback.py), so that the list comes from ngspice's
-state rather than from Ledare's reading of the text. Without `show_exact`,
-`show` and `showmod` print what they printed before, to the byte (nine forms of
-them on four of Ledare's decks, 4.35 MB, were the same), and
+analyses (ledare/sim/readback.py), so that the list comes from ngspice's state
+rather than from Ledare's reading of the text. Without `show_exact`, `show` and
+`showmod` print what they printed before, to the byte (nine forms of them on
+four of Ledare's decks, 4.35 MB, were the same), and
 [`show_exact_test`](show_exact_test.py), which fails without the patch, pins
 `show`'s default output for its deck. It isn't upstream; it would make a good
 upstream option of `show`'s.
@@ -138,9 +138,9 @@ does. They would make good upstream reports; not reported.
 
 `@ngspice//:cards` ([`cards.c`](cards.c)) is ngspice's own reader of a deck's
 cards, which Ledare's copies of the PDKs' models and its extraction of their
-model bins read the PDKs' model text with (ic/ledare/pdk/model_cards.py), so
-that what they edit and read is what ngspice reads, rather than an imitation of
-its reading:
+model bins read the PDKs' model text with (ledare/pdk/model_cards.py), so that
+what they edit and read is what ngspice reads, rather than an imitation of its
+reading:
 
 ```bash
 cards [--ngbehavior=<mode>] [--file=<path>]... [--kind=<prefix>]... <deck> <output>
@@ -210,4 +210,4 @@ its file's own).
 6. Run `//tools/ngspice:show_exact_test`. A release that changes `show`'s
    default output fails it: check the difference against an unpatched build of
    the release, and that Ledare's read-back still parses `show_exact`'s output
-   (ic/ledare/sim/readback.py, `shown`), before updating its `_DEFAULT`.
+   (ledare/sim/readback.py, `shown`), before updating its `_DEFAULT`.

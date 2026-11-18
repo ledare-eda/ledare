@@ -17,7 +17,7 @@ directory `bazel run` was invoked in.
 
 `//third_party/eda/tests:klayout_gf180_drc_test` runs GF180MCU's deck on a clean
 and a dirty layout. Ledare's layout tests run the decks that PDKs' descriptors
-name on every block (`ic/ledare/layout/eda.py`).
+name on every block (`ledare/layout/eda.py`).
 
 ## The build
 
@@ -44,6 +44,10 @@ initializers, so every library is `alwayslink`. Three modules define their
 "force link" variable in a header without `static`, unlike the others, which
 only works with one shared library per module;
 [`force_link.patch`](force_link.patch) adds it.
+
+[`type_traits.patch`](type_traits.patch) adds the missing `<type_traits>`
+include to `gsiClass.h`, which uses `std::is_polymorphic`. LLVM 23's libc++ no
+longer includes it transitively through `<memory>`.
 
 KLayout embeds the Ruby scripts of its DRC and LVS engines through Qt's resource
 system. Without Qt, `scripts/pyqrc.py` turns the `.qrc` files into C++, as
@@ -95,7 +99,8 @@ The deck's `workers` option forks Ruby processes, which works the same here.
 2. Compare the `.pro` files of the modules built here with the previous release:
    a new conditional source file belongs in an `exclude` list, a new module in
    `klayout.BUILD.bazel`.
-3. Check that `force_link.patch` still applies, or that upstream fixed it.
+3. Check that `force_link.patch` and `type_traits.patch` still apply, or that
+   upstream fixed them.
 4. For a new Ruby, update all three portable Ruby archives and
    `RUBY_VERSION_CODE` in `module.bzl` (`MAJOR * 10000 + MINOR * 100 + TEENY`
    from `RbConfig`), and the `lib/ruby/<version>` paths in both Ruby BUILD files

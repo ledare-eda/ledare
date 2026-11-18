@@ -1,0 +1,171 @@
+load("@rules_python//python:py_library.bzl", "py_library")
+load("@rules_python//python:py_test.bzl", "py_test")
+load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
+load("//ledare/pdk:pdks.bzl", "PDKS")
+
+package(default_visibility = ["//ledare:users"])
+
+# The devices' drawing from a PDK's rules: the primitives (arrays of cuts,
+# the metal around them and stacks of vias), rows of transistors and of
+# taps (mos), and resistors, capacitors and diodes (passives). `Layout`,
+# the rows' placement, the routing's lowering and sign-off draw with them;
+# they depend on the cells, their geometry and the rules, and on no user.
+# The modules convert their arguments and results and call the crate
+# `devices` through ledare.layout._core (proposals/done/rows_in_rust.md,
+# step 7).
+py_library(
+    name = "devices",
+    srcs = [
+        "mos.py",
+        "passives.py",
+        "primitives.py",
+    ],
+    deps = [
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/layout:cells",
+        "//ledare/layout:core_extension",
+        "//ledare/pdk:pdk_py_pb2",
+    ],
+)
+
+# The drawing in Rust (proposals/done/rows_in_rust.md, step 7): the crate
+# `devices`, on the rules of the crate `tech`, which the modules above call
+# through ledare.layout._core with the rules that their `Tech` holds.
+# Built with overflow checks, so that a length past 64 bits, which Python's
+# ints would hold and no layout reaches, panics rather than wraps.
+rust_library(
+    name = "devices_rust",
+    srcs = [
+        "devices.rs",
+        "devices_tests.rs",
+        "mos.rs",
+        "passives.rs",
+        "primitives.rs",
+    ],
+    crate_name = "devices",
+    crate_root = "devices.rs",
+    rustc_flags = ["-Coverflow-checks=on"],
+    deps = [
+        "//ledare/layout:geometry_rust",
+        "//ledare/layout:tech_rust",
+        "//ledare/pdk:pdk_rust_proto",
+    ],
+)
+
+# What the modules' tests and their callers' can't reach: Python's
+# divisions, words and orders, and the drawing's steps, on each PDK's
+# descriptor, the tap rows' cuts and the matched groups' contacts among
+# them.
+rust_test(
+    name = "devices_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":devices_rust",
+    data = ["//ledare/pdk:%s_descriptor_binpb" % pdk for pdk in PDKS],
+    env = {
+        pdk.upper(): "$(rlocationpath //ledare/pdk:%s_descriptor_binpb)" % pdk
+        for pdk in PDKS
+    },
+    deps = [
+        "@crates//:buffa",
+        "@rules_rust//rust/runfiles",
+    ],
+)
+
+py_test(
+    name = "primitives_test",
+    size = "small",
+    srcs = ["primitives_test.py"],
+    deps = [
+        ":devices",
+        "//ledare/layout:cells",
+        "//ledare/pdk",
+        "//ledare/pdk:gf180mcuD_descriptor",
+        "//ledare/pdk:pdk_py_pb2",
+        "//ledare/pdk:sky130A_descriptor",
+        "//tools/python:protobuf",
+    ],
+)
+
+py_test(
+    name = "mos_test",
+    size = "small",
+    srcs = ["mos_test.py"],
+    deps = [
+        ":devices",
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/layout:cells",
+        "//ledare/layout/rows:placement",
+        "//ledare/layout/rows:redrawing",
+        "//ledare/pdk",
+        "//ledare/pdk:sky130A_descriptor",
+    ],
+)
+
+py_test(
+    name = "passives_test",
+    size = "small",
+    srcs = ["passives_test.py"],
+    deps = [
+        ":devices",
+        "//ledare:units",
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/layout",
+        "//ledare/layout:cells",
+        "//ledare/pdk",
+        "//ledare/pdk:gf180mcuD_descriptor",
+        "//ledare/pdk:sky130A_descriptor",
+        "//ledare/schematic",
+    ],
+)
+
+# Resistors of each class and capacitors of several sizes through each PDK's
+# DRC and LVS. Medium: gf180mcuD's took 74 s and sky130A's 62 s in a run of
+# every test of //ledare/..., //framework_tests/... and the blocks'
+# that started at a load average of 10, on !335's code before it was rebased
+# onto main; four times 74 s, 296 s, is within medium's 300 s, by about 1 %.
+# gf180mcuD's took 141 s in one that started at 17, about 45 over its run
+# (2026-11-01). See decisions/netlists_and_simulation.md, "A test's size is
+# the least whose timeout ...".
+[
+    py_test(
+        name = "passives_check_test_" + pdk,
+        size = "medium",
+        srcs = ["passives_check_test.py"],
+        args = [
+            pdk,
+            "$(rlocationpath //tools/magic)",
+            "$(rlocationpath //tools/netgen)",
+        ],
+        data = [
+            "//tools/magic",
+            "//tools/netgen",
+        ],
+        main = "passives_check_test.py",
+        deps = [
+            "//ledare:units",
+            "//ledare:units_py_pb2",
+            "//ledare/layout",
+            "//ledare/layout:cells",
+            "//ledare/layout:eda",
+            "//ledare/layout:extracted_marks",
+            "//ledare/layout:extraction",
+            "//ledare/layout:gds",
+            "//ledare/layout:names",
+            "//ledare/pdk",
+            "//ledare/pdk:" + pdk + "_verification",
+            "//ledare/pdk:pdk_py_pb2",
+            "//ledare/schematic",
+            "//ledare/signoff/drc:drc_check",
+            "//ledare/signoff/lvs:lvs_check",
+            "//ledare/sim:netlister",
+            "@rules_python//python/runfiles",
+        ],
+    )
+    for pdk in [
+        "gf180mcuD",
+        "sky130A",
+    ]
+]

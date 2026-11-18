@@ -72,7 +72,7 @@ def buffa_rust_library(name, proto, deps = [], crate_name = None, tags = [], vis
     Each proto package is a module of the crate, nested by the package's parts:
     package `ledare` is `<crate>::ledare`. The types of the files that the
     proto_library imports are the crates' of `deps`, which name them by their
-    own modules: a field of type `ledare.Length` from //ic/ledare:units_proto
+    own modules: a field of type `ledare.Length` from //ledare:units_proto
     is `units_rust_proto::ledare::Length`, though the importing file is of
     package `ledare` too. A file that the proto_library imports is held by a
     crate of `deps`, or is google/protobuf/descriptor.proto, whose types are
@@ -111,7 +111,7 @@ def buffa_rust_library(name, proto, deps = [], crate_name = None, tags = [], vis
         visibility = visibility,
         # Not buffa-descriptor, which holds descriptor.proto's types: a file
         # may import descriptor.proto, as for custom options
-        # (ic/ledare/parameters.proto), but the generator refuses code that
+        # (ledare/parameters.proto), but the generator refuses code that
         # names its types.
         deps = deps + ["@crates//:buffa"],
         **kwargs

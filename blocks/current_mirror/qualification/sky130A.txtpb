@@ -1,0 +1,14 @@
+# proto-file: ledare/sweep/sweep.proto
+# proto-message: ledare.Sweep
+# Full existing spec, including Monte Carlo; no expectation is relaxed.
+# Odd/even finger variants probe construction limits as well as qualification.
+pdk: "sky130A"
+variants { name: "base" }
+variants { name: "width3p6" parameters: "w { um: 3.6 }" }
+variants { name: "width4p4" parameters: "w { um: 4.4 }" }
+variants { name: "length0p9" parameters: "l { um: 0.9 }" }
+variants { name: "length1p1" parameters: "l { um: 1.1 }" }
+variants { name: "fingers1" parameters: "fingers: 1" }
+variants { name: "fingers3" parameters: "fingers: 3 w { um: 3.6 }" }
+variants { name: "fingers4" parameters: "fingers: 4" }
+variants { name: "ratio1" parameters: "ratio: 1" }

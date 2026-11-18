@@ -1,0 +1,382 @@
+"""Tests intervening_rows.py, the substrate tie between a large
+fill-excluding marker and a channel near it, on shapes made up for it,
+against gf180mcuD's figures: the package's reading of DCF.8b and DCF.11b
+(drc/gf180mcuD/sections/dummy_rows.drc), its marker's size and the
+fill's reach at their boundaries, a row with gaps of up to 3 um, a row
+beside the marker or wholly past the channel's end, a tie in an n-well,
+a resistor's own channel, and sky130A, which asks for no row; and
+`Layout.finish`, which holds the rows to it, on rows of Ledare's own: an
+NMOS input near a capacitor 85 um square, turned either way and mirrored,
+refused without a tap row of vss between them and taken with one or
+with a guard ring around it, whose top tap stands between them, and a
+stated fill-excluded area of two capacitors, larger than 80 um both ways
+where neither is, whose tie must stand outside it."""
+
+from __future__ import annotations
+
+import random
+import unittest
+
+from ledare import units
+from ledare.layout import intervening_rows
+from ledare.layout.cell import Shape
+from ledare.layout.geometry import Rect
+from ledare.layout.layout import Layout, LayoutError, capacitors, ring, row, tap
+from ledare.pdk import pdk as pdk_lib
+from ledare.pdk import pdk_pb2
+from ledare.schematic.schematic import Block, Netlist, ground, inout
+
+GF_PDK = pdk_lib.load("gf180mcuD")
+GF = GF_PDK.descriptor.layout
+SKY = pdk_lib.load("sky130A").descriptor.layout
+
+UM = 1000
+# The marker: NDMY 85 um square, its top edge at y = 85 um.
+SIDE = 85 * UM
+
+
+def _marker(width: int = SIDE, height: int = SIDE, layer: str = "ndmy") -> Shape:
+    return Shape(layer, Rect(0, 0, width, height), "")
+
+
+def _channel(x0: int, y0: int, width: int = 4 * UM, gate: int = 500) -> list[Shape]:
+    """A transistor's diffusion, 1 um tall and `width` wide, from (x0, y0),
+    under a gate `gate` wide across it at its middle."""
+    middle = x0 + width // 2
+    return [
+        Shape("diff", Rect(x0, y0, x0 + width, y0 + UM), "d"),
+        Shape(
+            "poly",
+            Rect(middle - gate // 2, y0 - 300, middle + gate // 2, y0 + UM + 300),
+            "g",
+        ),
+    ]
+
+
+def _tie(x0: int, y0: int, x1: int, y1: int, contacted: bool = True) -> list[Shape]:
+    """A substrate tie on vss: p diffusion, its implant and a contact."""
+    shapes = [
+        Shape("tap", Rect(x0, y0, x1, y1), "vss"),
+        Shape("pplus", Rect(x0 - 200, y0 - 200, x1 + 200, y1 + 200), ""),
+    ]
+    if contacted:
+        shapes.append(
+            Shape("contact", Rect(x0 + 100, y0 + 100, x0 + 320, y0 + 320), "vss")
+        )
+    return shapes
+
+
+# The channel 5 um above the marker, its x within it; a tie 0.6 um tall
+# 2 um above the marker, from end to end of the marker.
+ABOVE = _channel(40 * UM, SIDE + 5 * UM)
+TIE = _tie(0, SIDE + 2 * UM, SIDE, SIDE + 2600)
+
+
+def _problems(*shapes: Shape, rules: pdk_pb2.LayoutRules = GF) -> list[str]:
+    return intervening_rows.unprotected("cell", list(shapes), rules)
+
+
+class UnprotectedTest(unittest.TestCase):
+    def test_a_channel_without_a_row_is_named(self) -> None:
+        (problem,) = _problems(_marker(), *ABOVE)
+        self.assertIn("is 5 um from the ndmy at (0, 0)-(85, 85) um,", problem)
+        self.assertIn("85 x 85 um", problem)
+        self.assertIn(
+            "(DCF.11b): state a tap of the substrate's net between them", problem
+        )
+        self.assertIn("keep the channel's diffusion 20 um from the marker", problem)
+
+    def test_a_row_between_them_answers_it(self) -> None:
+        self.assertEqual(_problems(_marker(), *ABOVE, *TIE), [])
+        # Its net names the tap row to state where it is missing.
+        (problem,) = _problems(_marker(), *ABOVE, *_tie(-30 * UM, 0, -29 * UM, UM))
+        self.assertIn('state tap("vss") between them', problem)
+
+    def test_res_mk_is_dcf_8b(self) -> None:
+        (problem,) = _problems(_marker(layer="res_mk"), *ABOVE)
+        self.assertIn("(DCF.8b)", problem)
+
+    def test_the_markers_size_both_ways(self) -> None:
+        self.assertEqual(_problems(_marker(height=80 * UM), *ABOVE), [])
+        self.assertEqual(_problems(_marker(width=80 * UM), *ABOVE), [])
+        self.assertEqual(len(_problems(_marker(80 * UM + 1, 80 * UM + 1), *ABOVE)), 1)
+
+    def test_the_fills_reach(self) -> None:
+        self.assertEqual(
+            len(_problems(_marker(), *_channel(40 * UM, SIDE + 19_999))), 1
+        )
+        self.assertEqual(_problems(_marker(), *_channel(40 * UM, SIDE + 20 * UM)), [])
+
+    def test_a_row_with_gaps_of_up_to_3_um(self) -> None:
+        # A gate 8 um wide, from x = 41 to 49 um, and a row in two pieces,
+        # split at x = 44 um.
+        wide = _channel(40 * UM, SIDE + 5 * UM, width=10 * UM, gate=8 * UM)
+        left = _tie(0, SIDE + 2 * UM, 44 * UM, SIDE + 2600)
+        for gap, found in ((3 * UM, 0), (3 * UM + 1, 1)):
+            with self.subTest(gap=gap):
+                right = _tie(44 * UM + gap, SIDE + 2 * UM, SIDE, SIDE + 2600)
+                self.assertEqual(len(_problems(_marker(), *wide, *left, *right)), found)
+
+    def test_the_row_spans_the_channel_from_its_near_end(self) -> None:
+        # A row that stops short of the channel's end, or starts past it,
+        # crosses nothing.
+        short = _tie(0, SIDE + 2 * UM, 42 * UM, SIDE + 2600)
+        self.assertEqual(len(_problems(_marker(), *ABOVE, *short)), 1)
+        late = _tie(41 * UM + 850, SIDE + 2 * UM, SIDE, SIDE + 2600)
+        self.assertEqual(len(_problems(_marker(), *ABOVE, *late)), 1)
+
+    def test_a_channel_beside_the_marker_needs_a_column(self) -> None:
+        """Beside it, the corridor runs in x: a tie standing between them
+        in x, along the channel's side in y, answers it; a row above the
+        marker doesn't."""
+        beside = _channel(SIDE + 6 * UM, 40 * UM)
+        self.assertEqual(len(_problems(_marker(), *beside, *TIE)), 1)
+        column = _tie(SIDE + 2 * UM, 30 * UM, SIDE + 2600, 50 * UM)
+        self.assertEqual(_problems(_marker(), *beside, *column), [])
+
+    def test_a_tie_in_an_n_well_or_without_a_contact_isnt_a_row(self) -> None:
+        well = Shape("nwell", Rect(-UM, SIDE + UM, SIDE + UM, SIDE + 3600), "vdd")
+        self.assertEqual(len(_problems(_marker(), *ABOVE, *TIE, well)), 1)
+        bare = _tie(0, SIDE + 2 * UM, SIDE, SIDE + 2600, contacted=False)
+        self.assertEqual(len(_problems(_marker(), *ABOVE, *bare)), 1)
+
+    def test_a_resistors_own_channel_isnt_one(self) -> None:
+        body = Shape(
+            "resistor", Rect(39 * UM, SIDE + 4 * UM, 45 * UM, SIDE + 7 * UM), ""
+        )
+        self.assertEqual(_problems(_marker(), *ABOVE, body), [])
+
+    def test_a_row_names_the_channel(self) -> None:
+        (problem,) = intervening_rows.unprotected(
+            "cell", [_marker(), *ABOVE], GF, lambda _: "pair"
+        )
+        self.assertIn("in row 'pair',", problem)
+
+    def test_sky130A_asks_for_none(self) -> None:
+        self.assertFalse(SKY.intervening_rows.markers)
+        self.assertEqual(_problems(_marker(), *ABOVE, rules=SKY), [])
+
+
+def _block(sides: tuple[tuple[float, float], ...] = ((85, 85),)) -> Block:
+    """An NMOS MN of two fingers, 2 um wide, from out to vss, its gate g,
+    and MIM capacitors CC1, ... of `sides`, in um, each from its own net to
+    out."""
+    core = GF_PDK.device_class("core")
+    netlist = Netlist()
+    netlist.add(
+        "MN",
+        core.nmos(w=units.um(2), l=core.min_length_nm, fingers=2),
+        d="out",
+        g="g",
+        s="vss",
+        b="vss",
+    )
+    nets = ["out", "g"]
+    for k, (width, length) in enumerate(sides, start=1):
+        cap = GF_PDK.capacitor_class("mim").capacitor(
+            w=units.um(width), l=units.um(length)
+        )
+        netlist.add(f"CC{k}", cap, a=f"c{k}", b="out")
+        nets.append(f"c{k}")
+    return netlist.build("near", [*(inout(n) for n in nets), ground("vss")])
+
+
+def _refusals(layout: Layout) -> list[str]:
+    """The intervening rows' lines of what `finish` refuses in `layout`, as
+    its rows stand unrouted, which it refuses for their opens too."""
+    with unittest.TestCase().assertRaises(LayoutError) as refused:
+        layout.finish()
+    return [line for line in str(refused.exception).splitlines() if "(DCF.11b)" in line]
+
+
+def _pairwise_groups(rects: list[Rect]) -> list[list[Rect]]:
+    """The regions of `rects` by comparing every pair, as `_merged` did
+    before its sweep."""
+    parent = list(range(len(rects)))
+
+    def find(i: int) -> int:
+        while parent[i] != i:
+            i = parent[i]
+        return i
+
+    for i, a in enumerate(rects):
+        for j in range(i):
+            if intervening_rows._joined(a, rects[j]):
+                parent[find(i)] = find(j)
+    groups: dict[int, list[Rect]] = {}
+    for i, rect in enumerate(rects):
+        groups.setdefault(find(i), []).append(rect)
+    return list(groups.values())
+
+
+class MergeTest(unittest.TestCase):
+    def test_the_sweep_groups_as_every_pair_does(self) -> None:
+        """On rectangles of a coarse grid, which touch at edges and corners
+        and overlap often, the sweep in x makes the regions that comparing
+        every pair makes, in the same order."""
+        rng = random.Random(26)
+        for _ in range(20):
+            rects = []
+            for _ in range(rng.randrange(1, 120)):
+                x, y = rng.randrange(0, 40), rng.randrange(0, 40)
+                w, h = rng.randrange(1, 6), rng.randrange(1, 6)
+                rects.append(Rect(x * UM, y * UM, (x + w) * UM, (y + h) * UM))
+            self.assertEqual(intervening_rows._merged(rects), _pairwise_groups(rects))
+
+    def test_thousands_of_rectangles(self) -> None:
+        """A grid of 4096 squares 1 um apart, each touching its diagonal
+        neighbours at nothing, and every other row shifted to touch them at
+        corners: 64 regions, the shifted rows joining their columns."""
+        apart = [
+            Rect(x * 2 * UM, y * 2 * UM, x * 2 * UM + UM, y * 2 * UM + UM)
+            for x in range(64)
+            for y in range(64)
+        ]
+        self.assertEqual(len(intervening_rows._merged(apart)), 4096)
+        corners = [
+            Rect(x * UM, y * UM, x * UM + UM, y * UM + UM)
+            for x in range(64)
+            for y in range(64)
+            if (x + y) % 2 == 0
+        ]
+        self.assertEqual(len(intervening_rows._merged(corners)), 1)
+
+
+class DeckReadingTest(unittest.TestCase):
+    """Where the deck's reading and a naive one differ: regions merged as
+    KLayout merges them, a corridor's sorted corners, and the deck's
+    separation, which a diffusion inside the marker has none of."""
+
+    def test_markers_that_touch_at_a_corner_are_one(self) -> None:
+        """NDMY (0, 0)-(50, 50) and (50, 50)-(100, 100) um, one region of
+        100 x 100 um as KLayout merges them, though neither is larger than
+        80 um alone: a channel above the second needs a row."""
+        low = Shape("ndmy", Rect(0, 0, 50 * UM, 50 * UM), "")
+        high = Shape("ndmy", Rect(50 * UM, 50 * UM, 100 * UM, 100 * UM), "")
+        channel = _channel(70 * UM, 105 * UM)
+        (problem,) = _problems(low, high, *channel)
+        self.assertIn("100 x 100 um", problem)
+        self.assertEqual(_problems(low, *channel), [])
+
+    def test_a_channel_inside_a_concave_markers_box(self) -> None:
+        """An L of NDMY, (0, 0)-(85, 10) and (0, 0)-(10, 85) um, and a
+        channel at (15, 40)-(15.5, 42), outside it but inside its box, 5 um
+        from its upright: the corridor between them, its corners sorted as
+        the deck's are, holds a tie at (11, 39)-(12, 43)."""
+        foot = Shape("ndmy", Rect(0, 0, 85 * UM, 10 * UM), "")
+        upright = Shape("ndmy", Rect(0, 0, 10 * UM, 85 * UM), "")
+        channel = [
+            Shape("diff", Rect(15 * UM, 40 * UM, 15500, 42 * UM), "d"),
+            Shape("poly", Rect(14 * UM, 40 * UM, 16500, 42 * UM), "g"),
+        ]
+        (problem,) = _problems(foot, upright, *channel)
+        self.assertIn("is 5 um from the ndmy", problem)
+        tie = _tie(11 * UM, 39 * UM, 12 * UM, 43 * UM)
+        self.assertEqual(_problems(foot, upright, *channel, *tie), [])
+
+    def test_a_channel_wholly_inside_the_marker_needs_none(self) -> None:
+        """NDMY (0, 0)-(100, 100) um over a transistor's diffusion at
+        (45, 45)-(49, 46): no edge of the diffusion faces one of the
+        marker's, as the deck's separation finds them, so no row."""
+        marker = Shape("ndmy", Rect(0, 0, 100 * UM, 100 * UM), "")
+        self.assertEqual(_problems(marker, *_channel(45 * UM, 45 * UM)), [])
+
+    def test_beside_a_marker_a_guard_rings_column_is_named(self) -> None:
+        (beside,) = _problems(_marker(), *_channel(SIDE + 6 * UM, 40 * UM))
+        self.assertIn("or a guard ring around the channel's rows, `ring(...)`", beside)
+        (above,) = _problems(_marker(), *ABOVE)
+        self.assertNotIn("guard ring", above)
+
+
+class FinishTest(unittest.TestCase):
+    def test_turned_and_mirrored_rows_need_a_tie_and_take_one(self) -> None:
+        """Each way that the input's row is turned, and mirrored, its
+        channels within 20 um of the capacitor are refused, naming the tap
+        row to state; that row, stated between them, answers it, and the
+        rows draw what they drew."""
+        for declared in (
+            row("MN", name="input", sd="up"),
+            row("MN", name="input", sd="down"),
+            row("MN | MN", name="input", sd="up"),
+        ):
+            with self.subTest(row=str(declared)):
+                bare = Layout(_block(), GF_PDK)
+                bare.place_rows(
+                    capacitors("CC1", name="cc", contacts="left"),
+                    declared,
+                    tap("vss", name="ground"),
+                )
+                refused = _refusals(bare)
+                self.assertTrue(refused)
+                for line in refused:
+                    self.assertIn("in row 'input',", line)
+                    self.assertIn('state tap("vss") between them', line)
+                tied = Layout(_block(), GF_PDK)
+                tied.place_rows(
+                    capacitors("CC1", name="cc", contacts="left"),
+                    tap("vss", name="tie"),
+                    declared,
+                    tap("vss", name="ground"),
+                )
+                self.assertEqual(_refusals(tied), [])
+
+    def test_a_guard_ring_is_a_tie(self) -> None:
+        """A ring of vss around the input (G6's `ring`), its top tap between
+        the input and the capacitor, is the row that the rule asks for."""
+        layout = Layout(_block(), GF_PDK)
+        layout.place_rows(
+            capacitors("CC1", name="cc", contacts="left"),
+            *ring(
+                tap("vss", name="ringtop"),
+                row("MN", name="input", sd="up"),
+                tap("vss", name="ringbottom"),
+                name="guard",
+            ),
+        )
+        self.assertEqual(_refusals(layout), [])
+
+    def test_a_fill_exclusion_within_80_um_one_way_needs_none(self) -> None:
+        # The fill exclusion over a capacitor 77 um wide, its bottom plate's,
+        # is 78.66 um wide.
+        layout = Layout(_block(((77, 85),)), GF_PDK)
+        layout.place_rows(
+            capacitors("CC1", name="cc", contacts="left"),
+            row("MN", name="input", sd="up"),
+            tap("vss", name="ground"),
+        )
+        self.assertEqual(_refusals(layout), [])
+
+    def test_a_stated_fill_excluded_area(self) -> None:
+        """Two capacitors 82 by 41 um, each's own fill exclusion within
+        80 um one way, in one stated area larger than 80 um both ways: the
+        input below needs a tie between it and the area, which one between
+        the capacitors, inside the area, isn't."""
+        sides = ((82, 41), (82, 41))
+        why = "a test of a stated area's tie"
+        for between, refused in (("inside", True), ("outside", False), ("", True)):
+            with self.subTest(tie=between):
+                layout = Layout(_block(sides), GF_PDK)
+                tie = (tap("vss", name="tie"),)
+                layout.place_rows(
+                    capacitors("CC1", name="cc1", contacts="left"),
+                    *(tie if between == "inside" else ()),
+                    capacitors("CC2", name="cc2", contacts="left"),
+                    *(tie if between == "outside" else ()),
+                    row("MN", name="input", sd="up"),
+                    tap("vss", name="ground"),
+                )
+                layout.exclude_fill("CC1", "CC2", why=why)
+                self.assertEqual(bool(_refusals(layout)), refused)
+        # Without the statement, neither capacitor's own needs one.
+        layout = Layout(_block(sides), GF_PDK)
+        layout.place_rows(
+            capacitors("CC1", name="cc1", contacts="left"),
+            capacitors("CC2", name="cc2", contacts="left"),
+            row("MN", name="input", sd="up"),
+            tap("vss", name="ground"),
+        )
+        self.assertEqual(_refusals(layout), [])
+
+
+if __name__ == "__main__":
+    unittest.main()

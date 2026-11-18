@@ -1,0 +1,30 @@
+load("@rules_python//python:py_library.bzl", "py_library")
+load("@rules_python//python:py_test.bzl", "py_test")
+
+package(default_visibility = ["//ledare:users"])
+
+py_library(
+    name = "guidelines",
+    srcs = ["guidelines.py"],
+    deps = [
+        "//drc:report_py_pb2",
+        "//drc:rules_py_pb2",
+        "//ledare/layout:cell_py_pb2",
+        "//ledare/signoff:report_py_pb2",
+        "//ledare/signoff/drc:drc_report_py_pb2",
+    ],
+)
+
+py_test(
+    name = "guidelines_test",
+    size = "small",
+    srcs = ["guidelines_test.py"],
+    deps = [
+        ":guidelines",
+        "//drc:report_py_pb2",
+        "//drc:rules_py_pb2",
+        "//ledare/layout:cell_py_pb2",
+        "//ledare/signoff:report_py_pb2",
+        "//ledare/signoff/drc:drc_report_py_pb2",
+    ],
+)

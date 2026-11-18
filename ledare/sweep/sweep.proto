@@ -1,0 +1,207 @@
+// Sweeps: a block checked against its spec for many variants of its
+// parameters at once, through layout, DRC, LVS, extraction and post-layout
+// simulation. See ledare/docs/sweeps.md.
+//
+// A sweep is a textproto written by hand; the sweep writes a SweepReport.
+
+syntax = "proto3";
+
+package ledare;
+
+import "ledare/signoff/diode_bias/diode_bias_report.proto";
+import "ledare/signoff/high_voltage_wells/high_voltage_wells_report.proto";
+import "ledare/signoff/hot_carriers/hot_carriers_report.proto";
+import "ledare/signoff/poly_currents/poly_currents_report.proto";
+import "ledare/signoff/report.proto";
+import "ledare/signoff/resistor_currents/resistor_currents_report.proto";
+import "ledare/signoff/voltages/voltages_report.proto";
+import "ledare/signoff/verification.proto";
+import "ledare/spec/spec_report.proto";
+
+message Sweep {
+  // The PDK, e.g. "gf180mcuD". The block's parameters for it are the base
+  // that variants change.
+  string pdk = 1;
+
+  // Variants, each a change to the block's parameters. Without axes, these
+  // are the sweep's variants; with axes, every combination of one value from
+  // each axis is applied to each of these (or, if there are none, to the
+  // block's parameters).
+  repeated Variant variants = 2;
+  repeated Axis axes = 3;
+
+  // The spec's tests to run, by method name (e.g. "test_decisions"); all of
+  // them if empty.
+  repeated string tests = 4;
+
+  // Check only the schematics: no GDS, DRC, LVS, extraction or post-layout
+  // spec tests, and of the sign-off checks only those that need no layout,
+  // the well bias, the device sizes, the MOS capacitors' gate area, the
+  // speed-critical fanout and the checks that read the electromigration
+  // check's pool but the high-voltage wells, which read the drawn marker.
+  // A spec that measures the layout (Spec.layout_size) still draws it.
+  bool schematic_only = 5;
+
+  // Ledare's estimates of what the PDK doesn't publish that the variants
+  // decline, by name, and the sweep's own figures in place of others', by
+  // name, in each one's unit (`ESTIMATES` in ledare/listing.bzl), beside
+  // what the block's BUILD.bazel declines and overrides, of which they take
+  // the place, without a reason: to measure what an estimate costs the
+  // block, or how it fares at another figure, which the sweep's legend and
+  // record say of every result (proposals/done/estimates.md, decision 2). An
+  // estimate that the PDK doesn't have, one both declined and overridden,
+  // and a figure that isn't above 0, or is the estimate's own, are errors.
+  repeated string declined_estimates = 6;
+  map<string, double> estimate_overrides = 7;
+}
+
+message Variant {
+  // Names the variant in tables and reports, and its output directory.
+  // Combinations of axis values are named by joining the values' names with
+  // "_".
+  string name = 1;
+
+  // A textproto of the block's parameters message, merged over the base: the
+  // fields it sets replace the base's, recursively into nested messages, and
+  // the rest keep the base's values. E.g. "tail { w { um: 4 } }" changes only
+  // the tail's width. Empty for the base itself.
+  string parameters = 2;
+
+  // Fields of the block's parameters to clear before `parameters` merge
+  // over them, each a path of field names joined by "." (e.g.
+  // "wire_width", "tail.w"): unset, or for a repeated field or a map,
+  // emptied, which a textproto can't say. With axes, a value's clears apply
+  // after the parts before it, as its parameters do.
+  repeated string clear = 3;
+}
+
+// One dimension of a grid of variants.
+message Axis {
+  repeated Variant values = 1;
+}
+
+message SweepReport {
+  // Bazel label of the block.
+  string block = 1;
+  string pdk = 2;
+  // In the order of the sweep's variants.
+  repeated VariantReport variants = 3;
+  // What the sweep's file declines and overrides of Ledare's estimates
+  // (`Sweep.declined_estimates`, `Sweep.estimate_overrides`), for every
+  // variant, so that its legend says whose each is; each variant's spec
+  // reports say what its samples dealt, by these or by the block's
+  // BUILD.bazel.
+  repeated string declined_estimates = 4;
+  map<string, double> estimate_overrides = 5;
+}
+
+message VariantReport {
+  string name = 1;
+  // The variant's complete parameters, as textproto.
+  string parameters = 2;
+  // Why the variant couldn't be checked, e.g. invalid parameters or an error
+  // in the layout generator; empty if it could.
+  string error = 3;
+
+  SpecReport schematic = 4;
+
+  // With a layout (not schematic_only): its size, in micrometers, how well
+  // its matched groups match, the current in its wires and cuts against the
+  // PDK's electromigration limits, its DRC and LVS reports, and, if it
+  // passes LVS, the spec report of its extracted netlist and whether the
+  // mirror images of its nets have the same parasitics.
+  double width_um = 5;
+  double height_um = 6;
+  DrcReport drc = 7;
+  LvsReport lvs = 8;
+  SpecReport extracted = 9;
+  SymmetryReport symmetry = 10;
+  MatchingReport matching = 11;
+  // At every DC state that the spec declares, at every condition that the
+  // electromigration test simulates, in process, without what the block
+  // lists for the check (known_violations, unchecked), which a sweep
+  // doesn't read; what kept it from measuring, an exception too, in its
+  // `error`.
+  ElectromigrationReport electromigration = 14;
+  // The sign-off checks of the cell and the circuit, as the block's
+  // sign-off test's action measures them (ledare/signoff/main.py),
+  // or, in a schematic_only sweep, those of the circuit alone, the well
+  // bias; without what the block lists (known_violations), which a sweep
+  // doesn't read. With every hazard that the PDK answers as unchecked.
+  SignoffReport signoff = 15;
+
+  // The checks that read the electromigration check's pool beside it, each
+  // in the field named by its key (`_POOL_CHECKS` in ledare/ledare.bzl;
+  // the sweep's `--pool-check`), as its program's function of what it
+  // measures from (`measure`), which its command line calls too, gives it
+  // of the variant's pool (`Pool` in sweep.py), which the electromigration
+  // check simulated, or a schematic_only sweep, which runs all but those
+  // that read the cells, simulated for them; without what the block lists.
+  // Where the pool couldn't be simulated, or the check failed, the report
+  // holds its cell, its process and why, in its `error`. A check that the
+  // sweep runs needs a field here, of its report's message, which has the
+  // strings `cell`, `pdk`, `error` and `unchecked`, why it had nothing to
+  // measure, as every such report has: the sweep checks it as it starts.
+  VoltagesReport voltages = 16;
+  ResistorCurrentsReport resistor_currents = 17;
+  HighVoltageWellsReport high_voltage_wells = 18;
+  // The current that the PDK prefers in a resistor, a guideline beside
+  // `resistor_currents`' figure, whose program and count are that check's.
+  ResistorCurrentsReport preferred_resistor_currents = 19;
+  // The current in a layout's poly, and the guideline beside it, narrow
+  // poly whose DC drop is critical, whose program and count are that
+  // check's.
+  PolyCurrentsReport poly_currents = 20;
+  PolyCurrentsReport narrow_poly = 21;
+  // A MOSFET at its least length that conducts at a high V_DS, or an NMOS
+  // at it whose current reverses, a guideline.
+  HotCarriersReport hot_carriers = 22;
+  // A diode forward-biased beyond its junction's figure, a guideline.
+  DiodeBiasReport diode_bias = 23;
+
+  // The cells that no target declares that the variant places, in its
+  // schematic and in the benches of its spec's tests, all of them, which
+  // the block's children test would fail for: a variant that changes a
+  // child's field places one. The variant is checked all the same; a
+  // winner that needs one makes it a target first: a child's module at
+  // other parameters as a ledare_variant of the child, which the block
+  // names in children, and another block's module that is no child by
+  // naming its target in children (see sweeps.md, "Children"). None for a
+  // variant that keeps its children's fields, unless a field of the
+  // block's own sizes another block's module.
+  repeated UndeclaredInstance undeclared = 12;
+  // Why those cells couldn't be found, e.g. a bench of a test, run or not,
+  // that raises at the variant's parameters, which the children test would
+  // fail with too; empty if they could. Not the variant's error: its
+  // checks run all the same.
+  string undeclared_error = 13;
+}
+
+// A module that another block's code made, placed at parameters that none
+// of the block's children has, as the children test names it
+// (ledare/children.py).
+message UndeclaredInstance {
+  // The module's first instance, by its path: in the schematic ("X2"), or
+  // in a bench, after what declares the bench and a colon
+  // ("bench test_delay/0/delays/0/0: XL").
+  string instance = 1;
+  // How many more instances of the module there are, by every path to it.
+  int32 more_instances = 2;
+  // The generator that made it, "module:function".
+  string generator = 3;
+  // If a child's generator made it, the nearest of those children, by the
+  // field of the block's parameters that it fills in (e.g. "second"): the
+  // one whose field the variant's parameters set to the module's, as a
+  // variant that changes that field places it, or else the first of those
+  // whose parameters differ from the module's in the fewest fields. Empty
+  // if no child's generator made it.
+  string child = 4;
+  // That child's target (e.g. "//blocks/buffer:inverter_x3"), or
+  // without one, that of the other block whose code the generator is,
+  // which the block names as no child.
+  string target = 5;
+  // How the module's parameters differ from the child's, each
+  // "<path>: <the module's value>, not <the child's>" (e.g.
+  // "wn.um: 3.0, not 2.52").
+  repeated string differences = 6;
+}

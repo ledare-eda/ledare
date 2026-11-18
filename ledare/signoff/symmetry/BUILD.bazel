@@ -1,0 +1,205 @@
+load("@protobuf//bazel:proto_library.bzl", "proto_library")
+load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
+load("@rules_python//python:py_library.bzl", "py_library")
+load("@rules_python//python:py_test.bzl", "py_test")
+load("//ledare:parallel.bzl", "parallel_py_test")
+
+package(default_visibility = ["//ledare:users"])
+
+py_library(
+    name = "mirror",
+    srcs = ["mirror.py"],
+    deps = [
+        ":mirror_rules",
+        "//ledare/circuit",
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/circuit:external_spice",
+        "//ledare/layout:names",
+        "//ledare/layout:parasitics",
+        "@pypi//numpy",
+        "@pypi//scipy",
+    ],
+)
+
+# The symmetry check's rules and the names of its groups, which its program
+# and its test's verdict (signoff/reading.py) share, without numpy and
+# scipy, which
+# mirror.py's measuring loads (decisions/verification.md, "No action's
+# program contains a test's judging code").
+py_library(
+    name = "mirror_rules",
+    srcs = ["mirror_rules.py"],
+    deps = ["//ledare/circuit:circuit_py_pb2"],
+)
+
+py_test(
+    name = "mirror_test",
+    size = "small",
+    srcs = ["mirror_test.py"],
+    deps = [
+        ":check",
+        ":mirror",
+        "//ledare:parameters_py_pb2",
+        "//ledare:units",
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/circuit:external_spice",
+        "//ledare/pdk",
+        "//ledare/pdk:gf180mcuD_descriptor",
+        "//ledare/schematic",
+        "//ledare/schematic:parts",
+        "//ledare/signoff:reading",
+        "//ledare/signoff:verification_py_pb2",
+        "//ledare/spec",
+        "@pypi//numpy",
+    ],
+)
+
+# The symmetry check of a block's layout: its report, which its action
+# writes, its pool's planner, and what a sweep measures with.
+py_library(
+    name = "check",
+    srcs = ["check.py"],
+    deps = [
+        ":calibration",
+        ":mirror",
+        ":operating_point",
+        ":symmetry_report_py_pb2",
+        "//ledare:arguments",
+        "//ledare:parameters",
+        "//ledare:requirements",
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/circuit:external_spice",
+        "//ledare/layout:eda",
+        "//ledare/layout:extracted_marks",
+        "//ledare/pdk",
+        "//ledare/pdk:estimate_part_py_pb2",
+        "//ledare/pdk:estimates",
+        "//ledare/pdk:mismatch_estimates",
+        "//ledare/schematic",
+        "//ledare/spec",
+        "//ledare/spec:preparation",
+        "//ledare/spec:preparation_py_pb2",
+        "@rules_python//python/runfiles",
+    ],
+)
+
+# The operating point at which the symmetry test compares the drops of
+# matched groups; see operating_point.py.
+py_library(
+    name = "operating_point",
+    srcs = ["operating_point.py"],
+    deps = [
+        ":mirror",
+        "//ledare/circuit",
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/layout:names",
+        "//ledare/pdk",
+        "//ledare/pdk:estimate_part_py_pb2",
+        "//ledare/pdk:estimates",
+        "//ledare/schematic",
+        "//ledare/schematic:parts",
+        "//ledare/sim:mismatch",
+        "//ledare/sim:session_cache",
+        "//ledare/sim:simulator",
+        "//ledare/spec",
+        "//ledare/spec:quantiles",
+        "@pypi//numpy",
+    ],
+)
+
+# Medium: two SKY130 Monte Carlos of 100 samples of passive units, held to
+# their models' spread, make it 33 s on a loaded machine.
+parallel_py_test(
+    name = "operating_point_test",
+    size = "medium",
+    srcs = ["operating_point_test.py"],
+    workers = 8,
+    deps = [
+        ":mirror",
+        ":operating_point",
+        "//ledare:parameters_py_pb2",
+        "//ledare:units",
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/pdk",
+        "//ledare/pdk:estimates",
+        "//ledare/pdk:gf180mcuD",
+        "//ledare/pdk:gf180mcuD_estimated_resistor_mismatch",
+        "//ledare/pdk:mismatch_estimates",
+        "//ledare/pdk:sky130A",
+        "//ledare/schematic",
+        "//ledare/schematic:parts",
+        "//ledare/sim:simulator",
+        "//ledare/spec",
+        "//ledare/spec:sampling_error",
+        "@pypi//numpy",
+    ],
+)
+
+proto_library(
+    name = "symmetry_report_proto",
+    srcs = ["symmetry_report.proto"],
+)
+
+py_proto_library(
+    name = "symmetry_report_py_pb2",
+    deps = [":symmetry_report_proto"],
+)
+
+proto_library(
+    name = "calibration_proto",
+    srcs = ["calibration.proto"],
+    deps = ["//ledare/circuit:circuit_proto"],
+)
+
+py_proto_library(
+    name = "calibration_py_pb2",
+    deps = [":calibration_proto"],
+)
+
+py_library(
+    name = "calibration",
+    srcs = ["calibration.py"],
+    deps = [
+        ":calibration_py_pb2",
+        ":mirror",
+        ":operating_point",
+        "//ledare/circuit",
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/circuit:external_spice",
+        "//ledare/layout:eda",
+        "//ledare/pdk",
+        "//ledare/pdk:estimate_part_py_pb2",
+        "//ledare/pdk:estimates",
+        "//ledare/sim:mismatch",
+        "//ledare/sim:simulator",
+        "//ledare/spec",
+        "//ledare/spec:preparation",
+        "//ledare/spec:preparation_py_pb2",
+        "//ledare/spec:quantiles",
+        "@pypi//numpy",
+    ],
+)
+
+py_test(
+    name = "calibration_test",
+    size = "small",
+    srcs = ["calibration_test.py"],
+    deps = [
+        ":calibration",
+        ":calibration_py_pb2",
+        ":mirror",
+        ":operating_point",
+        "//ledare:parameters_py_pb2",
+        "//ledare:units",
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/circuit:external_spice",
+        "//ledare/layout:names",
+        "//ledare/pdk",
+        "//ledare/pdk:gf180mcuD_descriptor",
+        "//ledare/pdk:sky130A_descriptor",
+        "//ledare/schematic",
+        "//ledare/spec",
+        "//ledare/spec:quantiles",
+        "@pypi//numpy",
+    ],
+)

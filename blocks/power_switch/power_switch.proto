@@ -1,0 +1,48 @@
+edition = "2023";
+
+package blocks.power_switch;
+
+import "ledare/parameters.proto";
+import "ledare/units.proto";
+
+message PowerSwitchParameters {
+  // The switch: a PMOS from vdd to vvdd, which sleep turns off. Its total
+  // width, split into fingers, and its length.
+  ledare.MosfetSize header = 1 [features.field_presence = LEGACY_REQUIRED];
+  // How wide the layout draws vdd's and vvdd's wires on m2 and m3, which
+  // carry the domain's current, and the pads there of the vias where they
+  // meet (width(...) in its picture). Unset, each layer's least width;
+  // set, more than 0.
+  ledare.Length wire_width = 2;
+  // How tall the layout draws the rail of the taps between the rows, which
+  // the sources strap to, and which carries the domain's current to vdd's
+  // column (place_rows's rail_widths). Unset, the least that holds a via's
+  // pad; set, more than 0.
+  ledare.Length rail_width = 3;
+}
+
+// What a use requires of the switch: the current of the domain that it
+// powers, and the limits of its spec.
+message PowerSwitchRequirements {
+  // The current that the domain draws through the switch while it is on:
+  // what its blocks may draw (SAR_ADC, which BUILD merges in).
+  ledare.Current load_current = 1 [features.field_presence = LEGACY_REQUIRED];
+  // The most that vvdd may stand below vdd at the load current, as a
+  // fraction of the supply, which the spec multiplies by the supply at
+  // each condition.
+  double max_drop_per_supply = 2 [features.field_presence = LEGACY_REQUIRED];
+  // The most current that the switch may let through while it is off,
+  // with the domain at ground, as a fraction of the load current, which
+  // the spec multiplies by it: what it costs while the domain sleeps.
+  double max_off_current_per_load = 3 [features.field_presence = LEGACY_REQUIRED];
+  // The most energy that a cycle of sleep, off and on again, may take
+  // from what drives the switch's gate.
+  ledare.Energy max_gate_energy = 4 [features.field_presence = LEGACY_REQUIRED];
+  // The most area of the cell that the layout generator draws.
+  ledare.Area max_area = 5 [features.field_presence = LEGACY_REQUIRED];
+  // Where the use's chip runs for its lifetime, the junction temperature and
+  // the supplies, which the electromigration check holds the layout's wires
+  // and cuts to (ledare/signoff/electromigration): stated on each
+  // process whose descriptor gives electromigration limits.
+  ledare.Lifetime lifetime = 6;
+}

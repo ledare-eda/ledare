@@ -38,7 +38,7 @@ def pyo3_module(name, module, srcs, deps = [], visibility = None, **kwargs):
     """A py_library, `name`, of the extension `module` of its package.
 
     `pyo3_extension` builds `<name>_pyo3`, a shared library of `srcs`
-    whose `#[pymodule]` is `module` (`_core` for ic.ledare.layout._core),
+    whose `#[pymodule]` is `module` (`_core` for ledare.layout._core),
     optimized, against the hermetic Python's limited API. Its stubs, which
     rules_rust_pyo3's stubgen writes from the library's introspection data,
     are written in the extension's configuration, optimized; ty finds a

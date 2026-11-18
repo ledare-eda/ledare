@@ -1,0 +1,14 @@
+# proto-file: ledare/sweep/sweep.proto
+# proto-message: ledare.Sweep
+
+# The picture's layout through DRC, LVS and extraction, with its area and
+# signed linearity sensitivity, whose report the characterization tool
+# reads (README.md, "Validation and reproduction"). The rows-engine
+# layout's alternatives that this sweep compared (grouped sources, no end
+# dummies, digital columns inside, sources to taps, open turning) have no
+# parameters now, as no layout draws them; their results are in README.md,
+# "The rows engine's alternatives".
+pdk: "sky130A"
+tests: "test_area"
+tests: "test_gradient"
+variants { name: "centroid" }

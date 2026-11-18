@@ -1,0 +1,812 @@
+load("@protobuf//bazel:proto_library.bzl", "proto_library")
+load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
+load("@rules_python//python:py_binary.bzl", "py_binary")
+load("@rules_python//python:py_test.bzl", "py_test")
+load("//blocks:butted_taps.bzl", "unbutted")
+load("//blocks:hot_carriers.bzl", "with_least_lengths")
+load("//blocks:voltages.bzl", "excursions")
+load("//blocks/cdac:requirements/sar_adc.bzl", "SAR_ADC")
+load("//ledare:ledare.bzl", "ledare_block", "ledare_variant", "picture_explain", "simulation_schedule")
+load("//ledare:parallel.bzl", "parallel_py_test")
+
+_SINGLE_CUT_DECLINES = {
+    "double_tail": {
+        "gf180mcuD": {"redundant_cuts": {
+            "fn: contact": {
+                "at_most": 1,
+                "why": "MD3's and MD4's outer terminals, 0.5 um wide, half the precharge's width, hold one contact, and a net whose contacts keep one cut is stated whole; second cuts at fn's and fp's vias take room that makes the cell 271.77 um^2 rather than 230.92 um^2",
+            },
+            "fn: via1": {
+                "at_most": 5,
+                "why": "MD3's and MD4's outer terminals, 0.5 um wide, half the precharge's width, hold one contact, and a net whose contacts keep one cut is stated whole; second cuts at fn's and fp's vias take room that makes the cell 271.77 um^2 rather than 230.92 um^2",
+            },
+            "fn: via2": {
+                "at_most": 3,
+                "why": "MD3's and MD4's outer terminals, 0.5 um wide, half the precharge's width, hold one contact, and a net whose contacts keep one cut is stated whole; second cuts at fn's and fp's vias take room that makes the cell 271.77 um^2 rather than 230.92 um^2",
+            },
+            "fp: contact": {
+                "at_most": 1,
+                "why": "MD3's and MD4's outer terminals, 0.5 um wide, half the precharge's width, hold one contact, and a net whose contacts keep one cut is stated whole; second cuts at fn's and fp's vias take room that makes the cell 271.77 um^2 rather than 230.92 um^2",
+            },
+            "fp: via1": {
+                "at_most": 5,
+                "why": "MD3's and MD4's outer terminals, 0.5 um wide, half the precharge's width, hold one contact, and a net whose contacts keep one cut is stated whole; second cuts at fn's and fp's vias take room that makes the cell 271.77 um^2 rather than 230.92 um^2",
+            },
+            "fp: via2": {
+                "at_most": 3,
+                "why": "MD3's and MD4's outer terminals, 0.5 um wide, half the precharge's width, hold one contact, and a net whose contacts keep one cut is stated whole; second cuts at fn's and fp's vias take room that makes the cell 271.77 um^2 rather than 230.92 um^2",
+            },
+            "outn: contact": {
+                "at_most": 1,
+                "why": "the latch's accesses to the outputs, and to fn and fp, stand between native pins that the rows fix or with another net's native metal in their lanes, or their constraints contradict with two cuts",
+            },
+            "outn: via1": {
+                "at_most": 5,
+                "why": "the latch's accesses to the outputs, and to fn and fp, stand between native pins that the rows fix or with another net's native metal in their lanes, or their constraints contradict with two cuts",
+            },
+            "outn: via2": {
+                "at_most": 4,
+                "why": "the latch's accesses to the outputs, and to fn and fp, stand between native pins that the rows fix or with another net's native metal in their lanes, or their constraints contradict with two cuts",
+            },
+            "outn: via3": {
+                "at_most": 1,
+                "why": "the latch's accesses to the outputs, and to fn and fp, stand between native pins that the rows fix or with another net's native metal in their lanes, or their constraints contradict with two cuts",
+            },
+            "outp: contact": {
+                "at_most": 1,
+                "why": "the latch's accesses to the outputs, and to fn and fp, stand between native pins that the rows fix or with another net's native metal in their lanes, or their constraints contradict with two cuts",
+            },
+            "outp: via1": {
+                "at_most": 5,
+                "why": "the latch's accesses to the outputs, and to fn and fp, stand between native pins that the rows fix or with another net's native metal in their lanes, or their constraints contradict with two cuts",
+            },
+            "outp: via2": {
+                "at_most": 4,
+                "why": "the latch's accesses to the outputs, and to fn and fp, stand between native pins that the rows fix or with another net's native metal in their lanes, or their constraints contradict with two cuts",
+            },
+            "outp: via3": {
+                "at_most": 1,
+                "why": "the latch's accesses to the outputs, and to fn and fp, stand between native pins that the rows fix or with another net's native metal in their lanes, or their constraints contradict with two cuts",
+            },
+            "tail2: via1": {
+                "at_most": 7,
+                "why": "the outputs' native m1 stands in the lanes of the PMOS row's tail2 vias",
+            },
+        }},
+        "sky130A": {"redundant_cuts": {
+            "clkb: via1": {
+                "at_most": 4,
+                "why": "two cuts' pads at M11's clkb gates can't be proven apart from the outputs' vias on the latch's m2, nor at MD3's and MD4's from clk's on the axis, which then keeps one cut; trying them makes the cell 173.11 um^2 rather than 171.70 um^2",
+            },
+            "clkb: via2": {
+                "at_most": 4,
+                "why": "two cuts' pads at M11's clkb gates can't be proven apart from the outputs' vias on the latch's m2, nor at MD3's and MD4's from clk's on the axis, which then keeps one cut; trying them makes the cell 173.11 um^2 rather than 171.70 um^2",
+            },
+            "fn: mcon": {
+                "at_most": 2,
+                "why": "MD3's and MD4's outer terminals, 0.5 um wide, half the precharge's width, hold one mcon, and a net whose contacts keep one cut is stated whole; second cuts at fn's and fp's vias take room that makes the cell 179.16 um^2 rather than 171.70 um^2",
+            },
+            "fn: via1": {
+                "at_most": 5,
+                "why": "MD3's and MD4's outer terminals, 0.5 um wide, half the precharge's width, hold one mcon, and a net whose contacts keep one cut is stated whole; second cuts at fn's and fp's vias take room that makes the cell 179.16 um^2 rather than 171.70 um^2",
+            },
+            "fn: via2": {
+                "at_most": 3,
+                "why": "MD3's and MD4's outer terminals, 0.5 um wide, half the precharge's width, hold one mcon, and a net whose contacts keep one cut is stated whole; second cuts at fn's and fp's vias take room that makes the cell 179.16 um^2 rather than 171.70 um^2",
+            },
+            "fp: mcon": {
+                "at_most": 2,
+                "why": "MD3's and MD4's outer terminals, 0.5 um wide, half the precharge's width, hold one mcon, and a net whose contacts keep one cut is stated whole; second cuts at fn's and fp's vias take room that makes the cell 179.16 um^2 rather than 171.70 um^2",
+            },
+            "fp: via1": {
+                "at_most": 5,
+                "why": "MD3's and MD4's outer terminals, 0.5 um wide, half the precharge's width, hold one mcon, and a net whose contacts keep one cut is stated whole; second cuts at fn's and fp's vias take room that makes the cell 179.16 um^2 rather than 171.70 um^2",
+            },
+            "fp: via2": {
+                "at_most": 3,
+                "why": "MD3's and MD4's outer terminals, 0.5 um wide, half the precharge's width, hold one mcon, and a net whose contacts keep one cut is stated whole; second cuts at fn's and fp's vias take room that makes the cell 179.16 um^2 rather than 171.70 um^2",
+            },
+            "outn: mcon": {
+                "at_most": 2,
+                "why": "the latch's accesses to the outputs stand between native pins that the rows fix or with another net's native metal in their lanes, and fn's and fp's vias beside them lose their room too",
+            },
+            "outn: via1": {
+                "at_most": 5,
+                "why": "the latch's accesses to the outputs stand between native pins that the rows fix or with another net's native metal in their lanes, and fn's and fp's vias beside them lose their room too",
+            },
+            "outn: via2": {
+                "at_most": 4,
+                "why": "the latch's accesses to the outputs stand between native pins that the rows fix or with another net's native metal in their lanes, and fn's and fp's vias beside them lose their room too",
+            },
+            "outn: via3": {
+                "at_most": 1,
+                "why": "the latch's accesses to the outputs stand between native pins that the rows fix or with another net's native metal in their lanes, and fn's and fp's vias beside them lose their room too",
+            },
+            "outp: mcon": {
+                "at_most": 2,
+                "why": "the latch's accesses to the outputs stand between native pins that the rows fix or with another net's native metal in their lanes, and fn's and fp's vias beside them lose their room too",
+            },
+            "outp: via1": {
+                "at_most": 5,
+                "why": "the latch's accesses to the outputs stand between native pins that the rows fix or with another net's native metal in their lanes, and fn's and fp's vias beside them lose their room too",
+            },
+            "outp: via2": {
+                "at_most": 4,
+                "why": "the latch's accesses to the outputs stand between native pins that the rows fix or with another net's native metal in their lanes, and fn's and fp's vias beside them lose their room too",
+            },
+            "outp: via3": {
+                "at_most": 1,
+                "why": "the latch's accesses to the outputs stand between native pins that the rows fix or with another net's native metal in their lanes, and fn's and fp's vias beside them lose their room too",
+            },
+            "tail1: via1": {
+                "at_most": 8,
+                "why": "another net's native metal stands in the lanes of the input pair's tail1 vias, or their pads can't be proven apart from it",
+            },
+            "tail2: via1": {
+                "at_most": 11,
+                "why": "vdd's native m1 stands in the lanes of the PMOS row's tail2 vias",
+            },
+        }},
+    },
+    "double_tail_authored": {
+        "gf180mcuD": {"redundant_cuts": {
+            "fn: contact": {
+                "at_most": 1,
+                "why": "MD3's and MD4's outer terminals, 0.5 um wide, half the precharge's width, hold one contact, and a net whose contacts keep one cut is stated whole; second cuts at fn's and fp's vias take room that makes the cell 263.11 um^2 rather than 256.21 um^2, and keeps clk's, clkb's and the inputs' vias at one cut",
+            },
+            "fn: via1": {
+                "at_most": 5,
+                "why": "MD3's and MD4's outer terminals, 0.5 um wide, half the precharge's width, hold one contact, and a net whose contacts keep one cut is stated whole; second cuts at fn's and fp's vias take room that makes the cell 263.11 um^2 rather than 256.21 um^2, and keeps clk's, clkb's and the inputs' vias at one cut",
+            },
+            "fn: via2": {
+                "at_most": 3,
+                "why": "MD3's and MD4's outer terminals, 0.5 um wide, half the precharge's width, hold one contact, and a net whose contacts keep one cut is stated whole; second cuts at fn's and fp's vias take room that makes the cell 263.11 um^2 rather than 256.21 um^2, and keeps clk's, clkb's and the inputs' vias at one cut",
+            },
+            "fp: contact": {
+                "at_most": 1,
+                "why": "MD3's and MD4's outer terminals, 0.5 um wide, half the precharge's width, hold one contact, and a net whose contacts keep one cut is stated whole; second cuts at fn's and fp's vias take room that makes the cell 263.11 um^2 rather than 256.21 um^2, and keeps clk's, clkb's and the inputs' vias at one cut",
+            },
+            "fp: via1": {
+                "at_most": 5,
+                "why": "MD3's and MD4's outer terminals, 0.5 um wide, half the precharge's width, hold one contact, and a net whose contacts keep one cut is stated whole; second cuts at fn's and fp's vias take room that makes the cell 263.11 um^2 rather than 256.21 um^2, and keeps clk's, clkb's and the inputs' vias at one cut",
+            },
+            "fp: via2": {
+                "at_most": 3,
+                "why": "MD3's and MD4's outer terminals, 0.5 um wide, half the precharge's width, hold one contact, and a net whose contacts keep one cut is stated whole; second cuts at fn's and fp's vias take room that makes the cell 263.11 um^2 rather than 256.21 um^2, and keeps clk's, clkb's and the inputs' vias at one cut",
+            },
+            "outn: contact": {
+                "at_most": 1,
+                "why": "the feedback's vias: two cuts' pads can't be proven apart from the shapes beside them, or contradict the routing's constraints",
+            },
+            "outn: via1": {
+                "at_most": 5,
+                "why": "the feedback's vias: two cuts' pads can't be proven apart from the shapes beside them, or contradict the routing's constraints",
+            },
+            "outn: via2": {
+                "at_most": 4,
+                "why": "the feedback's vias: two cuts' pads can't be proven apart from the shapes beside them, or contradict the routing's constraints",
+            },
+            "outn: via3": {
+                "at_most": 1,
+                "why": "the feedback's vias: two cuts' pads can't be proven apart from the shapes beside them, or contradict the routing's constraints",
+            },
+            "outp: contact": {
+                "at_most": 1,
+                "why": "the feedback's vias: two cuts' pads can't be proven apart from the shapes beside them, or contradict the routing's constraints",
+            },
+            "outp: via1": {
+                "at_most": 5,
+                "why": "the feedback's vias: two cuts' pads can't be proven apart from the shapes beside them, or contradict the routing's constraints",
+            },
+            "outp: via2": {
+                "at_most": 4,
+                "why": "the feedback's vias: two cuts' pads can't be proven apart from the shapes beside them, or contradict the routing's constraints",
+            },
+            "outp: via3": {
+                "at_most": 1,
+                "why": "the feedback's vias: two cuts' pads can't be proven apart from the shapes beside them, or contradict the routing's constraints",
+            },
+            "tail2: via1": {
+                "at_most": 7,
+                "why": "another net's native metal stands in the lanes of tail2's vias, beside a second cut's pads",
+            },
+        }},
+        "sky130A": {"redundant_cuts": {
+            "fn: mcon": {
+                "at_most": 2,
+                "why": "MD3's and MD4's outer terminals, 0.5 um wide, half the precharge's width, hold one mcon, and a net whose contacts keep one cut is stated whole; second cuts at fn's and fp's vias take room that makes the cell 193.74 um^2 rather than 178.16 um^2, and keeps clkb's vias at one cut",
+            },
+            "fn: via1": {
+                "at_most": 5,
+                "why": "MD3's and MD4's outer terminals, 0.5 um wide, half the precharge's width, hold one mcon, and a net whose contacts keep one cut is stated whole; second cuts at fn's and fp's vias take room that makes the cell 193.74 um^2 rather than 178.16 um^2, and keeps clkb's vias at one cut",
+            },
+            "fn: via2": {
+                "at_most": 3,
+                "why": "MD3's and MD4's outer terminals, 0.5 um wide, half the precharge's width, hold one mcon, and a net whose contacts keep one cut is stated whole; second cuts at fn's and fp's vias take room that makes the cell 193.74 um^2 rather than 178.16 um^2, and keeps clkb's vias at one cut",
+            },
+            "fp: mcon": {
+                "at_most": 2,
+                "why": "MD3's and MD4's outer terminals, 0.5 um wide, half the precharge's width, hold one mcon, and a net whose contacts keep one cut is stated whole; second cuts at fn's and fp's vias take room that makes the cell 193.74 um^2 rather than 178.16 um^2, and keeps clkb's vias at one cut",
+            },
+            "fp: via1": {
+                "at_most": 5,
+                "why": "MD3's and MD4's outer terminals, 0.5 um wide, half the precharge's width, hold one mcon, and a net whose contacts keep one cut is stated whole; second cuts at fn's and fp's vias take room that makes the cell 193.74 um^2 rather than 178.16 um^2, and keeps clkb's vias at one cut",
+            },
+            "fp: via2": {
+                "at_most": 3,
+                "why": "MD3's and MD4's outer terminals, 0.5 um wide, half the precharge's width, hold one mcon, and a net whose contacts keep one cut is stated whole; second cuts at fn's and fp's vias take room that makes the cell 193.74 um^2 rather than 178.16 um^2, and keeps clkb's vias at one cut",
+            },
+            "outn: mcon": {
+                "at_most": 2,
+                "why": "the feedback's and the gates' crossings stand between native pins that the rows fix, and with two cuts on them clkb's access loses its room too",
+            },
+            "outn: via1": {
+                "at_most": 5,
+                "why": "the feedback's and the gates' crossings stand between native pins that the rows fix, and with two cuts on them clkb's access loses its room too",
+            },
+            "outn: via2": {
+                "at_most": 4,
+                "why": "the feedback's and the gates' crossings stand between native pins that the rows fix, and with two cuts on them clkb's access loses its room too",
+            },
+            "outn: via3": {
+                "at_most": 1,
+                "why": "the feedback's and the gates' crossings stand between native pins that the rows fix, and with two cuts on them clkb's access loses its room too",
+            },
+            "outp: mcon": {
+                "at_most": 2,
+                "why": "the feedback's and the gates' crossings stand between native pins that the rows fix, and with two cuts on them clkb's access loses its room too",
+            },
+            "outp: via1": {
+                "at_most": 5,
+                "why": "the feedback's and the gates' crossings stand between native pins that the rows fix, and with two cuts on them clkb's access loses its room too",
+            },
+            "outp: via2": {
+                "at_most": 4,
+                "why": "the feedback's and the gates' crossings stand between native pins that the rows fix, and with two cuts on them clkb's access loses its room too",
+            },
+            "outp: via3": {
+                "at_most": 1,
+                "why": "the feedback's and the gates' crossings stand between native pins that the rows fix, and with two cuts on them clkb's access loses its room too",
+            },
+            "tail1: via1": {
+                "at_most": 8,
+                "why": "another net's native metal stands in the lanes of tail1's vias, or their pads can't be proven apart from it",
+            },
+            "tail2: via1": {
+                "at_most": 11,
+                "why": "another net's native metal stands in the lanes of tail2's vias, beside a second cut's pads",
+            },
+        }},
+    },
+}
+
+package(default_visibility = ["//blocks:users"])
+
+_PARAMETERS_FILES = {
+    "gf180mcuD": "parameters/gf180mcuD.txtpb",
+    "sky130A": "parameters/sky130A.txtpb",
+}
+
+proto_library(
+    name = "double_tail_proto",
+    srcs = ["double_tail.proto"],
+    deps = [
+        "//ledare:parameters_proto",
+        "//ledare:units_proto",
+    ],
+)
+
+py_proto_library(
+    name = "double_tail_py_pb2",
+    deps = [":double_tail_proto"],
+)
+
+_DUMMIES = "the layout doesn't put the rows' dummies at its rows' ends yet (row(..., dummies=1), proposals/done/matching.md, step 6): on the rows engine's layout (since removed), with a dummy at each end of every row the NMOS latch met this rule on gf180mcuD, but its row ends on the outputs, which the dummies would load, their gates routed to vss, and the cell was 32 % larger on gf180mcuD (19 % on sky130A); a parameter and a sweep after layout would have to show that worth it"
+
+# The input pair, drawn side by side, its tail between its halves.
+_SIDE_BY_SIDE = "a plain mirrored pair: the quad that the rows engine's layout drew (since removed), its nets crossing next to it, decided 11 % later after layout on gf180mcuD, in twice the area, over the area limit, and on sky130A didn't precharge fn and fp at the slow corners at 0.9 of the supply and decided wrongly at one of them, against an offset under the gradients that the specs assume that the plain pair keeps to 2.3 % of its limit or less (README.md, Plain pair or quad)"
+
+_PAIR = {
+    "M1/M2: common centroid": {"why": _SIDE_BY_SIDE},
+    "M1/M2: compactness": {"why": "the tail M0 is between the pair's halves, its clock's strap on the axis away from the inputs' gates; the rows engine's layout chose that order, as with the pair in the middle the inputs' columns ran beside the outputs' (README.md, The layout drawn)"},
+    "M1/M2: dummies": {"why": "each half's run of diffusion ends at the row's end and beside the tail M0, whose narrower fingers share none of it: the rows' dummies at the row's ends, which the layout doesn't choose yet, wouldn't reach M0's side"},
+    "M1/M2: interdigitation": {"why": _SIDE_BY_SIDE},
+}
+
+# The switches and the latch, each side's on its own side of the axis.
+_MIRRORED = "a single finger each side of the axis, mirrored, so that the two face opposite ways"
+
+_APART = "a single finger each side of the axis can't be interdigitated"
+
+_TWO_FINGERS = "two fingers each: interdigitated in their mirrored row, they would have one a place, which falls short of current direction instead"
+
+# The PMOS latch, two fingers each, alike on both PDKs and at both sizes.
+_LATCH = {"M9/M10: interdigitation": {"why": _TWO_FINGERS}}
+
+# On sky130A the NMOS latch's fingers are 1 um wide, and the switches' 1.5 um
+# (3 um at the authored construction's own sizes).
+_WIDTHS = "on sky130A the switches' %s um fingers share no diffusion with the NMOS latch's 1 um ones beside them, as the rows share it only between fingers of one width"
+
+_UNREACHED = ", which the rows' dummies at the row's ends wouldn't reach"
+
+# Why the drops of every group from moderate up go unchecked: the spec
+# refuses DC states, so the drops have nothing to read.
+_CLOCKED = "a clocked comparator has no DC operating point, so its spec refuses DC states (the symmetry test's pairs still compare the members' resistances as mirror images)"
+
+_UNCHECKED = {"drops": _CLOCKED}
+
+# The matched groups' lengths against Ledare's rough estimate of matched
+# sizes on sky130A, GF180MCU's MP.9 (ledare/pdk/sky130A_estimates.txtpb):
+# the pair's, the switches' and the latch's.
+_MP9_ESTIMATED = {
+    group + ": non-minimum size": {"why": "the pair's, the switches' and the latch's L, 0.15 um, sky130A's least, against the 0.30 um, twice it, of Ledare's rough estimate, GF180MCU's MP.9, as SkyWater publishes no matched-pair size guideline; listed as estimates' step 3 measured it, which changes no design: a longer L for them is a follow-up, which on gf180mcuD failed a decision and its energy (proposals/done/estimates.md, step 3)"}
+    for group in ("M1/M2", "M5/M6", "M7/M8", "M9/M10")
+}
+
+# What sky130A's rows fall short of, the switches two 1.5 um fingers each
+# side.
+_SKY130A = _PAIR | {
+    "M5/M6: dummies": {"why": _WIDTHS % "1.5"},
+    "M5/M6: interdigitation": {"why": _TWO_FINGERS},
+    "M7/M8: current direction": {"why": _MIRRORED},
+    "M7/M8: dummies": {"why": (_WIDTHS % "1.5") + _UNREACHED},
+    "M7/M8: interdigitation": {"why": _APART},
+} | _LATCH | _MP9_ESTIMATED
+
+# GF180MCU's MP.9, matched devices' L and W twice the least (0.56 um), which
+# the pair (0.5 um), the switches and the latch (0.28 um) fall short of on
+# gf180mcuD, listed for what lengthening them failed, as 8b-2's probe
+# measured before layout (proposals/done/signoff.md, step 8b-4).
+_MP9 = "a wrong decision and energy: the pair 0.5 um long and the switches and the latch 0.28 um, the least, against MP.9's 0.56 um; at 0.56 um with W kept the comparator decided wrongly at one condition and its precharge fell short at one, its decision taking 1.35 ns rather than 0.50, and with W/L kept its energy exceeded its budget at 11 conditions (4.16 pJ, from 2.48), its cell 291 um^2 rather than 205, before layout (proposals/done/signoff.md, step 8b-4)"
+
+# What both layouts fall short of at the parameter files' sizes, as the
+# matching test names each: they place the same rows. See README.md,
+# "Matching".
+_SHORTFALLS = {
+    "gf180mcuD": _PAIR | {
+        "M5/M6: interdigitation": {"why": _TWO_FINGERS},
+        "M7/M8: current direction": {"why": _MIRRORED},
+        "M7/M8: dummies": {"why": _DUMMIES},
+        "M7/M8: interdigitation": {"why": _APART},
+    } | _LATCH | {
+        "M1/M2: non-minimum size": {"why": _MP9},
+        "M5/M6: non-minimum size": {"why": _MP9},
+        "M7/M8: non-minimum size": {"why": _MP9},
+        "M9/M10: non-minimum size": {"why": _MP9},
+    },
+    "sky130A": _SKY130A,
+}
+
+# What the activities' transients put beyond the voltage figures that hold DC
+# (decisions/verification.md, "A switching block lists each node that its
+# activities kick past a rail, ..."), by PDK: each node that puts items over
+# their figures, as the voltage test's failure prints it, with an `at_most`
+# for each cause (signoff/voltages/voltages_reading.py's `CAUSES`), the
+# largest over
+# its items of that cause, each two of its tolerances above its worst ratio,
+# rounded up to a hundredth (signoff/voltages/voltages_reading.py's
+# `at_most`), of which
+# blocks/voltages.bzl makes an entry each with its cause's reason. They
+# depend on the activities' ideal clock edges, 2 % of a period, as no use
+# states what drives the clocks: a gate's edge adds items (README.md,
+# "Electromigration"), so the entries are no bound, and they change when a use
+# states the driver and the bench drives the clocks from it. The dummy
+# switches (dummy_switches) keep every PMOS junction's forward bias within
+# its 0.1 V, so the overshoots are all that is listed (README.md, "Dummy
+# switches").
+_EXCURSIONS = {
+    "gf180mcuD": {
+        "fn": {"overshoot": 1.03},
+        "fp": {"overshoot": 1.03},
+        "outn": {"overshoot": 1.03},
+        "outp": {"overshoot": 1.03},
+        "tail2": {"overshoot": 1.02},
+    },
+    "sky130A": {
+        "fn": {"overshoot": 1.05},
+        "fp": {"overshoot": 1.05},
+        "outn": {"overshoot": 1.05},
+        "outp": {"overshoot": 1.05},
+        "tail2": {"overshoot": 1.04},
+    },
+}
+
+_VOLTAGES = excursions(_EXCURSIONS, "ideal clocks")
+
+_ORIGINAL_GUIDELINES_DOUBLE_TAIL = {
+    "gf180mcuD": {"matching": {item: entry for item, entry in _SHORTFALLS["gf180mcuD"].items() if item.endswith(": non-minimum size")}},
+    "sky130A": {"matching": {item: entry for item, entry in _SHORTFALLS["sky130A"].items() if item.endswith(": non-minimum size")}},
+}
+
+# The MOSFETs at their classes' least lengths that the hot carrier check
+# finds conducting at a V_DS above Ledare's rough figure, a guideline's, by
+# PDK, each item as the hot carrier test's failure prints it, with its
+# `at_most`, two of its tolerances above its ratio, rounded up to a
+# hundredth, of which blocks/hot_carriers.bzl makes an entry each of
+# `guideline_declines`, Not OK: with the reason that the block's own
+# sources give for its least length, where they give one, or as the least
+# length as drawn, not yet weighed (proposals/done/pdk_rules.md, G21).
+# The same of double_tail_authored, whose devices and activities are the
+# block's.
+_HOT_CARRIERS = {
+    "gf180mcuD": {
+        "M0: V_DS": 1.49,
+        "M10: V_DS": 1.81,
+        "M11: V_DS": 1.53,
+        "M3: V_DS": 2.02,
+        "M4: V_DS": 2.02,
+        "M5: V_DS": 2.00,
+        "M6: V_DS": 2.00,
+        "M7: V_DS": 1.59,
+        "M8: V_DS": 1.59,
+        "M9: V_DS": 1.81,
+    },
+    "sky130A": {
+        "M10: V_DS": 1.91,
+        "M1: V_DS": 1.82,
+        "M2: V_DS": 1.82,
+        "M3: V_DS": 2.05,
+        "M4: V_DS": 2.05,
+        "M5: V_DS": 2.00,
+        "M6: V_DS": 2.00,
+        "M7: V_DS": 1.72,
+        "M8: V_DS": 1.72,
+        "M9: V_DS": 1.91,
+    },
+}
+
+# The double tail's least lengths that its sky130A parameters give a reason
+# for, measured, which each entry quotes.
+_HOT_CARRIER_REASONS = {"sky130A": {
+    item: why
+    for items, why in (
+        (
+            ("M1: V_DS", "M2: V_DS"),
+            "the least length for speed, as its parameters measured it (blocks/double_tail/parameters/sky130A.txtpb, `input`): \"a short pair is faster, and a wide one keeps the area for the offset: with a 1 um tail and 2 um switches, 4 x 0.15 um decided in 554 ps where 2 x 0.3 um, of the same area, took 601 ps\"; not yet weighed against hot-carrier aging (G21's estimate, 2026-11-05)",
+        ),
+        (
+            ("M5: V_DS", "M6: V_DS"),
+            "the least length for speed and offset, as its parameters measured it (blocks/double_tail/parameters/sky130A.txtpb, `switches`): \"Longer switches, though larger, were slower and had more offset (2 x 0.3 um: 29.1 mV and 688 ps, against 20.5 mV and 601 ps for 2 x 0.15 um, with the 2 x 0.3 um pair)\"; not yet weighed against hot-carrier aging (G21's estimate, 2026-11-05)",
+        ),
+    )
+    for item in items
+}}
+
+# The devices at its rows' outer ends whose sources are on their bodies,
+# which the butted taps' check finds on gf180mcuD (GF180MCU's LU.8), and
+# why the block doesn't butt them there (blocks/butted_taps.bzl).
+_UNBUTTED = {
+    "M7": {"why": "its NMOS latch's row, M7 and M8 at its outer ends, butted, costs the cell no area, but leaves M5 and M6, the switches between them in that row, a finger each at a diffusion's end, which their matched group's dummies rule refuses, and turns the authored construction's routes, which at latch_p fingers*2 then take no axis-side feedback (proposals/done/pdk_rules.md, G3)"},
+    "M8": {"why": "its NMOS latch's row, M7 and M8 at its outer ends, butted, costs the cell no area, but leaves M5 and M6, the switches between them in that row, a finger each at a diffusion's end, which their matched group's dummies rule refuses, and turns the authored construction's routes, which at latch_p fingers*2 then take no axis-side feedback (proposals/done/pdk_rules.md, G3)"},
+}
+
+ledare_block(
+    name = "double_tail",
+    srcs = [
+        "double_tail.py",
+        "double_tail_bench.py",
+        "double_tail_spec.py",
+    ],
+    generator = "double_tail:double_tail",
+    guideline_declines = unbutted(
+        with_least_lengths(
+            {
+                pdk: _ORIGINAL_GUIDELINES_DOUBLE_TAIL.get(pdk, {}) | _SINGLE_CUT_DECLINES["double_tail"].get(pdk, {})
+                for pdk in [
+                    "gf180mcuD",
+                    "sky130A",
+                ]
+                if pdk in _ORIGINAL_GUIDELINES_DOUBLE_TAIL or pdk in _SINGLE_CUT_DECLINES["double_tail"]
+            },
+            _HOT_CARRIERS,
+            _HOT_CARRIER_REASONS,
+        ),
+        _UNBUTTED,
+    ),
+    known_violations = {
+        pdk: {
+            "matching": {item: entry for item, entry in _SHORTFALLS[pdk].items() if not item.endswith(": non-minimum size")},
+            "voltages": _VOLTAGES[pdk],
+        }
+        for pdk in _SHORTFALLS
+    },
+    layout = "double_tail_layout:double_tail_layout",
+    layout_deps = [
+        "//ledare/layout/routing",
+        "//ledare/layout/routing/pictures",
+    ],
+    layout_golden = "golden/double_tail_layout_golden.txtpb",
+    layout_srcs = [
+        "double_tail_authored_layout.py",
+        "double_tail_layout.py",
+    ],
+    parameters_files = _PARAMETERS_FILES,
+    # What the SAR ADC states about its comparator
+    # (blocks/cdac/requirements/sar_adc.bzl), as for the StrongARM: the
+    # capacitor array's column, the clock, the load, the DAC that the
+    # inputs are, the smallest input, the time to decide it, and the
+    # offset; and where its chip runs for its lifetime.
+    requirements = {
+        process: {
+            "clock_period": SAR_ADC[process]["comparator_clock_period"],
+            "dac_capacitance": SAR_ADC[process]["comparator_dac_capacitance"],
+            "lifetime": SAR_ADC[process]["lifetime"],
+            "load": SAR_ADC[process]["comparator_load"],
+            "max_decision_time": SAR_ADC[process]["comparator_decision_time"],
+            "max_mean_offset": SAR_ADC[process]["comparator_mean_offset"],
+            "max_offset_3sigma": SAR_ADC[process]["comparator_offset_3sigma"],
+            "max_width": SAR_ADC[process]["column_width"],
+            "smallest_input": SAR_ADC[process]["comparator_smallest_input"],
+        }
+        for process in _PARAMETERS_FILES
+    },
+    requirements_files = {
+        "gf180mcuD": "requirements/gf180mcuD.txtpb",
+        "sky130A": "requirements/sky130A.txtpb",
+    },
+    simulations = simulation_schedule(stages = 4),
+    spec = "double_tail_spec:DoubleTailSpec",
+    unchecked = _UNCHECKED,
+    deps = [
+        ":double_tail_py_pb2",
+        ":measurements_py_pb2",
+        "//blocks:process",
+    ],
+)
+
+# What each element of the routing pictures expands to, for reading them:
+# `bazel run //blocks/double_tail:double_tail_picture_explain`.
+picture_explain(
+    name = "double_tail_picture_explain",
+    layout = "double_tail_layout:double_tail_layout",
+    parameters = ":double_tail_parameters",
+)
+
+# The pictures' kept form, and a pin of each port, drawn on both PDKs. The
+# tests of Ledare on these pictures are
+# //framework_tests:double_tail_picture_test. Small: drawing the
+# pictures on both PDKs took 4 s in a `bazel test //...` at a load average
+# of 35 to 51 on 32 cores.
+py_test(
+    name = "double_tail_layout_test",
+    size = "small",
+    srcs = ["double_tail_layout_test.py"],
+    deps = [
+        ":double_tail",
+        ":double_tail_authored_parameters",
+        ":double_tail_parameters",
+        ":double_tail_py_pb2",
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/layout",
+        "//ledare/layout/routing/pictures",
+        "//ledare/pdk:gf180mcuD_descriptor",
+        "//ledare/pdk:sky130A_descriptor",
+    ],
+)
+
+# That the authored construction places the pictures' rows and mirrors its
+# routes; that it draws the same whatever its objects are called is
+# //framework_tests:double_tail_authored_test's. Medium: it lowers the
+# construction three times on each PDK, and the pictures once, in 15 to 30 s at
+# a low load, and it timed out at small's 60 s in a `bazel test //...` that
+# started at a load average of 30 (2026-11-01). See
+# decisions/netlists_and_simulation.md, "A test's size is the least whose
+# timeout ...".
+py_test(
+    name = "double_tail_authored_layout_test",
+    size = "medium",
+    srcs = ["double_tail_authored_layout_test.py"],
+    deps = [
+        ":double_tail",
+        ":double_tail_authored_parameters",
+        ":double_tail_parameters",
+        ":double_tail_py_pb2",
+        "//ledare/layout",
+        "//ledare/layout/routing",
+        "//ledare/layout/routing:inspection",
+        "//ledare/pdk:gf180mcuD_descriptor",
+        "//ledare/pdk:sky130A_descriptor",
+    ],
+)
+
+# The nets whose connections keep one cut at its own routes, each with
+# what a second cut would cost there, measured (routing.md, "Single
+# cuts"), in place of the block's.
+_AUTHORED_SINGLE_CUTS = {
+    "gf180mcuD": [
+        {
+            "nets": [
+                "fn",
+                "fp",
+            ],
+            "why": "MD3's and MD4's outer terminals, 0.5 um wide, half the precharge's width, hold one contact, and a net whose contacts keep one cut is stated whole; second cuts at fn's and fp's vias take room that makes the cell 263.11 um^2 rather than 256.21 um^2, and keeps clk's, clkb's and the inputs' vias at one cut",
+        },
+        {
+            "nets": [
+                "outn",
+                "outp",
+            ],
+            "why": "the feedback's vias: two cuts' pads can't be proven apart from the shapes beside them, or contradict the routing's constraints",
+        },
+        {
+            "nets": ["tail2"],
+            "why": "another net's native metal stands in the lanes of tail2's vias, beside a second cut's pads",
+        },
+    ],
+    "sky130A": [
+        {
+            "nets": [
+                "fn",
+                "fp",
+            ],
+            "why": "MD3's and MD4's outer terminals, 0.5 um wide, half the precharge's width, hold one mcon, and a net whose contacts keep one cut is stated whole; second cuts at fn's and fp's vias take room that makes the cell 193.74 um^2 rather than 178.16 um^2, and keeps clkb's vias at one cut",
+        },
+        {
+            "nets": [
+                "outn",
+                "outp",
+            ],
+            "why": "the feedback's and the gates' crossings stand between native pins that the rows fix, and with two cuts on them clkb's access loses its room too",
+        },
+        {
+            "nets": ["tail1"],
+            "why": "another net's native metal stands in the lanes of tail1's vias, or their pads can't be proven apart from it",
+        },
+        {
+            "nets": ["tail2"],
+            "why": "another net's native metal stands in the lanes of tail2's vias, beside a second cut's pads",
+        },
+    ],
+}
+
+# Why its spec checks leave out the Monte Carlo and gradients' tests, which
+# take 54 of the 176 solver actions of each of the block's spec checks (its
+# execution log on 2026-10-31, against the variant's 122): it routes the
+# block's rows at the block's sizes, whose offsets the block's own tests
+# measure.
+_KEPT = "the authored routing API's example of routes that depend on the parameters, which nothing places: it routes the block's rows at the block's sizes, whose offset from mismatch and under the gradients the block's own tests measure; the threshold without mismatch, which its routes move, is a nominal test, which runs"
+
+# The authored construction, kept beside the pictures as the authored
+# routing API's example of routes that depend on the parameters
+# (double_tail_authored_layout.py), which the layout draws where the
+# parameters choose it (`routing: AUTHORED`), at the block's sizes. Its
+# whole suite runs, but for its spec's Monte Carlo and gradients
+# (`unsimulated`).
+# DRC and LVS of the size variants that take its routes' other sides, and
+# a golden of them, are Ledare's tests:
+# //framework_tests:double_tail_authored_variants_check_test_<pdk> and
+# :double_tail_authored_size_variants_golden.
+_ORIGINAL_GUIDELINES_DOUBLE_TAIL_AUTHORED = {
+    pdk: {"matching": {item: entry for item, entry in _SHORTFALLS[pdk].items() if item.endswith(": non-minimum size")}}
+    for pdk in _SHORTFALLS
+}
+
+ledare_variant(
+    name = "double_tail_authored",
+    block = ":double_tail",
+    guideline_declines = unbutted(
+        with_least_lengths(
+            {
+                pdk: _ORIGINAL_GUIDELINES_DOUBLE_TAIL_AUTHORED.get(pdk, {}) | _SINGLE_CUT_DECLINES["double_tail_authored"].get(pdk, {})
+                for pdk in [
+                    "gf180mcuD",
+                    "sky130A",
+                ]
+                if pdk in _ORIGINAL_GUIDELINES_DOUBLE_TAIL_AUTHORED or pdk in _SINGLE_CUT_DECLINES["double_tail_authored"]
+            },
+            _HOT_CARRIERS,
+            _HOT_CARRIER_REASONS,
+        ),
+        _UNBUTTED,
+    ),
+    known_violations = {
+        pdk: {
+            "matching": {item: entry for item, entry in _SHORTFALLS[pdk].items() if not item.endswith(": non-minimum size")},
+            "voltages": _VOLTAGES[pdk],
+        }
+        for pdk in _SHORTFALLS
+    },
+    layout_golden = "golden/double_tail_authored_layout_golden.txtpb",
+    parameters = {
+        pdk: {
+            "routing": "AUTHORED",
+            "single_cuts": _AUTHORED_SINGLE_CUTS[pdk],
+        }
+        for pdk in _PARAMETERS_FILES
+    },
+    unchecked = _UNCHECKED,
+    unsimulated = {
+        "gradients": _KEPT,
+        "monte_carlo": _KEPT,
+    },
+)
+
+# Keep the focused extracted-coupling regression alongside the full spec.
+py_test(
+    name = "double_tail_sky130A_coupling_test",
+    size = "small",
+    srcs = ["double_tail_coupling_test.py"],
+    data = [
+        "double_tail_sky130A.gds",
+        "double_tail_sky130A_extracted.spice",
+        "double_tail_sky130A_lvs_report.binpb",
+    ],
+    main = "double_tail_coupling_test.py",
+    deps = [
+        ":double_tail",
+        ":double_tail_parameters",
+        "//ledare/layout:extracted",
+        "//ledare/pdk",
+        "//ledare/pdk:sky130A",
+        "//ledare/signoff:verification_py_pb2",
+        "//ledare/spec:quantiles",
+        "//ledare/spec:runner",
+        "//ledare/spec:spec_report_py_pb2",
+        "@rules_python//python/runfiles",
+    ],
+)
+
+# The offset from the regeneration's start, which the gradient test
+# measures, against the decisions that it is the offset of, under
+# gradients and with an offset at the inputs. Large: each simulation on
+# sky130A loads its models, and the test took 46 to 60 s alone at a load
+# average of 60, but 214 to 240 s in a whole `bazel test //...` at 65,
+# near medium's 300 s, with a third of the cases. In three shards, one
+# per test class, they took 22 to 43 s at a load average of 15 and 27 to
+# 76 s at 50.
+parallel_py_test(
+    name = "double_tail_bench_test",
+    size = "large",
+    srcs = ["double_tail_bench_test.py"],
+    shard_count = 3,
+    workers = 4,
+    deps = [
+        ":double_tail",
+        ":double_tail_parameters",
+        "//ledare:parallel",
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/pdk",
+        "//ledare/pdk:gf180mcuD",
+        "//ledare/pdk:sky130A",
+        "//ledare/schematic",
+        "//ledare/schematic:parts",
+        "//ledare/sim:gradient",
+        "//ledare/spec",
+        "//ledare/spec:preparation",
+        "//ledare/spec:runner",
+        "//tools/python:sharded_unittest",
+    ],
+)
+
+proto_library(
+    name = "measurements_proto",
+    srcs = ["measurements.proto"],
+)
+
+py_proto_library(
+    name = "measurements_py_pb2",
+    deps = [":measurements_proto"],
+)
+
+# Inspection of either layout's routes, mirror image against mirror image,
+# for reading them: `bazel run //blocks/double_tail:double_tail_inspection
+# -- sky130A --out=$PWD/scratch/inspection` (qualification/README.md), at
+# the block's parameters, or with `--parameters-file=<absolute path>` at
+# others.
+py_binary(
+    name = "double_tail_inspection",
+    testonly = True,
+    srcs = ["double_tail_inspection.py"],
+    deps = [
+        ":double_tail",
+        ":double_tail_parameters",
+        ":double_tail_py_pb2",
+        "//ledare:parameters",
+        "//ledare/layout",
+        "//ledare/layout:gds",
+        "//ledare/layout/routing:inspection",
+        "//ledare/pdk:gf180mcuD_descriptor",
+        "//ledare/pdk:sky130A_descriptor",
+        "//tools/python:protobuf",
+    ],
+)

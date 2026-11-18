@@ -8,9 +8,9 @@ ty==0.0.84
 # Python protos: 6.33.x for 33.x. Update both together.
 protobuf==6.33.4
 
-# Writing and reading GDS files (ic/ledare/layout/gds.py, eda.py).
+# Writing and reading GDS files (ledare/layout/gds.py, eda.py).
 gdstk==0.9.62
-# Rendering layouts (ic/ledare/layout/render.py). The same version as the
+# Rendering layouts (ledare/layout/render.py). The same version as the
 # KLayout that runs DRC decks (MODULE.bazel).
 klayout==0.30.12
 

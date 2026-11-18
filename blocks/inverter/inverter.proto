@@ -1,0 +1,71 @@
+edition = "2023";
+
+package blocks.inverter;
+
+import "ledare/parameters.proto";
+import "ledare/units.proto";
+
+// A variant in another package may set the widths, which a parent that
+// drives another load chooses, and the well tap between the rows, which a
+// parent whose PDK's tap distance needs it sets (ledare.variant). They are
+// the inverter's public API: the buffer's second stage, inverter_x3, sets
+// all three. The length isn't exposed, as no variant in another package
+// sets it: only the inverter's own package may decide that it supports
+// another channel length.
+message InverterParameters {
+  // Total widths of the NMOS and PMOS transistors.
+  ledare.Length wn = 1 [
+    features.field_presence = LEGACY_REQUIRED,
+    (ledare.variant) = true
+  ];
+  ledare.Length wp = 2 [
+    features.field_presence = LEGACY_REQUIRED,
+    (ledare.variant) = true
+  ];
+  // The channel length of both.
+  ledare.Length l = 3 [features.field_presence = LEGACY_REQUIRED];
+  // Whether the layout draws a well tap between the PMOS and the NMOS as
+  // well, so that the PMOS has a tap on each side (inverter_layout.py's
+  // WELL_TAP picture): for a PMOS too wide for its one tap row to hold
+  // within the PDK's tap distance, as inverter_x3's on sky130A. Without it,
+  // at sky130A's 6 um, the rows hold a PMOS up to 5.67 um wide (2.7 times
+  // the parameters' widths) and refuse one of 5.78 um, 6.055 um from its
+  // tap at its furthest. A parent that needs it sets it on that PDK alone
+  // (decisions/blocks.md, "The inverter draws a well tap between its rows
+  // where its parameters ask, ..."). Unset, its rows have their two taps
+  // alone. It changes the layout but not the circuit, whose hash names the
+  // cell: one cell can't place the inverter at one size both with it and
+  // without.
+  bool well_tap_between_rows = 4 [(ledare.variant) = true];
+
+  // The nets whose connections keep one cut where the layout would draw
+  // two, with why, which the layout generator states before it draws
+  // (ledare.SingleCuts): each variant states what it needs.
+  repeated ledare.SingleCuts single_cuts = 5 [(ledare.variant) = true];
+}
+
+// What a use requires of the inverter: the load that it drives, how often
+// its input cycles and where its chip runs for its lifetime, and the
+// limits of its spec. A cycle's energy is a factor of the load's C V^2,
+// which the spec multiplies by the supply's at each condition.
+message InverterRequirements {
+  // The load of the delay test.
+  ledare.Capacitance load = 1 [features.field_presence = LEGACY_REQUIRED];
+  // The longest delay driving the load, the average of the rising and the
+  // falling one.
+  ledare.Duration max_delay = 2 [features.field_presence = LEGACY_REQUIRED];
+  // The most energy that a cycle of the input, a rising and a falling
+  // edge, may take from the supply, in units of the load's C V^2.
+  double max_energy_per_load_cv2 = 3 [features.field_presence = LEGACY_REQUIRED];
+  // The most area of the cell that the layout generator draws.
+  ledare.Area max_area = 4 [features.field_presence = LEGACY_REQUIRED];
+  // The most cycles of the input a second, a rising and a falling edge
+  // each, that the use sustains: the activity at which the
+  // electromigration check holds the layout's wires and cuts, driving
+  // `load`.
+  ledare.Frequency rate = 5 [features.field_presence = LEGACY_REQUIRED];
+  // Where the use's chip runs for its lifetime: the junction temperature and
+  // the supplies, at which the electromigration check holds the layout's
+  // wires and cuts to the PDK's limits (ledare/signoff/electromigration).
+  ledare.Lifetime lifetime = 6;
+}

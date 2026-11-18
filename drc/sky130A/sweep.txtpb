@@ -1,0 +1,2379 @@
+# proto-file: drc/sweep.proto
+# proto-message: drc.SourceSweep
+
+read_without_rules {
+  file: "docs/contents/cell-index.rst"
+  why: "Navigation or library reference, with no distinct design rule."
+}
+read_without_rules {
+  file: "docs/contents/file_types.rst"
+  why: "Navigation or library reference, with no distinct design rule."
+}
+read_without_rules {
+  file: "docs/contents/libraries.rst"
+  why: "Navigation or library reference, with no distinct design rule."
+}
+read_without_rules {
+  file: "docs/rules/antenna/definitions.csv"
+  why: "Reference parameters or layers; applicable requirements are answered by the primary periphery or device readings."
+}
+read_without_rules {
+  file: "docs/rules/background.rst"
+  why: "Reference or table wrapper; its rule-bearing content is read from the underlying CSV or cited page."
+}
+read_without_rules {
+  file: "docs/rules/device-details.rst"
+  why: "Combined device page duplicates the per-device index pages that hold its keyed readings."
+}
+read_without_rules {
+  file: "docs/rules/device-details/cap_mim/cap_mim-table0.rst"
+  why: "Sphinx include of device parameter values; the rule-bearing device prose is read from its parent page."
+}
+read_without_rules {
+  file: "docs/rules/device-details/cap_var/cap_var-table0.rst"
+  why: "Sphinx include of device parameter values; the rule-bearing device prose is read from its parent page."
+}
+read_without_rules {
+  file: "docs/rules/device-details/cap_vpp/cap_vpp-table0.rst"
+  why: "Sphinx include of device parameter values; the rule-bearing device prose is read from its parent page."
+}
+read_without_rules {
+  file: "docs/rules/device-details/diodes/diodes-table0.rst"
+  why: "Sphinx include of device parameter values; the rule-bearing device prose is read from its parent page."
+}
+read_without_rules {
+  file: "docs/rules/device-details/esd_nfet/esd_nfet-table0.rst"
+  why: "Sphinx include of device parameter values; the rule-bearing device prose is read from its parent page."
+}
+read_without_rules {
+  file: "docs/rules/device-details/nfet_01v8/nfet_01v8-table0.rst"
+  why: "Sphinx include of device parameter values; the rule-bearing device prose is read from its parent page."
+}
+read_without_rules {
+  file: "docs/rules/device-details/nfet_01v8_lvt/nfet_01v8_lvt-table0.rst"
+  why: "Sphinx include of device parameter values; the rule-bearing device prose is read from its parent page."
+}
+read_without_rules {
+  file: "docs/rules/device-details/nfet_01v8_lvt/nfet_01v8_lvt-table1.rst"
+  why: "Sphinx include of device parameter values; the rule-bearing device prose is read from its parent page."
+}
+read_without_rules {
+  file: "docs/rules/device-details/nfet_03v3_nvt-and-nfet_05v0_nvt/nfet_03v3_nvt-and-nfet_05v0_nvt-table0.rst"
+  why: "Sphinx include of device parameter values; the rule-bearing device prose is read from its parent page."
+}
+read_without_rules {
+  file: "docs/rules/device-details/nfet_20v0/nfet_20v0-table0.rst"
+  why: "Sphinx include of device parameter values; the rule-bearing device prose is read from its parent page."
+}
+read_without_rules {
+  file: "docs/rules/device-details/nfet_20v0_iso/nfet_20v0_iso-table0.rst"
+  why: "Sphinx include of device parameter values; the rule-bearing device prose is read from its parent page."
+}
+read_without_rules {
+  file: "docs/rules/device-details/nfet_20v0_nvt/nfet_20v0_nvt-table0.rst"
+  why: "Sphinx include of device parameter values; the rule-bearing device prose is read from its parent page."
+}
+read_without_rules {
+  file: "docs/rules/device-details/nfet_20v0_zvt/nfet_20v0_zvt-table0.rst"
+  why: "Sphinx include of device parameter values; the rule-bearing device prose is read from its parent page."
+}
+read_without_rules {
+  file: "docs/rules/device-details/nfet_g11v0d16v0/nfet_g11v0d16v0-table0.rst"
+  why: "Sphinx include of device parameter values; the rule-bearing device prose is read from its parent page."
+}
+read_without_rules {
+  file: "docs/rules/device-details/nfet_g5v0d10v5/nfet_g5v0d10v5-table0.rst"
+  why: "Sphinx include of device parameter values; the rule-bearing device prose is read from its parent page."
+}
+read_without_rules {
+  file: "docs/rules/device-details/npn_05v0/npn_05v0-table0.rst"
+  why: "Sphinx include of device parameter values; the rule-bearing device prose is read from its parent page."
+}
+read_without_rules {
+  file: "docs/rules/device-details/pfet_01v8/pfet_01v8-table0.rst"
+  why: "Sphinx include of device parameter values; the rule-bearing device prose is read from its parent page."
+}
+read_without_rules {
+  file: "docs/rules/device-details/pfet_01v8/pfet_01v8-table1.rst"
+  why: "Sphinx include of device parameter values; the rule-bearing device prose is read from its parent page."
+}
+read_without_rules {
+  file: "docs/rules/device-details/pfet_01v8_hvt/pfet_01v8_hvt-table0.rst"
+  why: "Sphinx include of device parameter values; the rule-bearing device prose is read from its parent page."
+}
+read_without_rules {
+  file: "docs/rules/device-details/pfet_01v8_hvt/pfet_01v8_hvt-table1.rst"
+  why: "Sphinx include of device parameter values; the rule-bearing device prose is read from its parent page."
+}
+read_without_rules {
+  file: "docs/rules/device-details/pfet_01v8_lvt/pfet_01v8_lvt-table0.rst"
+  why: "Sphinx include of device parameter values; the rule-bearing device prose is read from its parent page."
+}
+read_without_rules {
+  file: "docs/rules/device-details/pfet_01v8_lvt/pfet_01v8_lvt-table1.rst"
+  why: "Sphinx include of device parameter values; the rule-bearing device prose is read from its parent page."
+}
+read_without_rules {
+  file: "docs/rules/device-details/pfet_20v0/pfet_20v0-table0.rst"
+  why: "Sphinx include of device parameter values; the rule-bearing device prose is read from its parent page."
+}
+read_without_rules {
+  file: "docs/rules/device-details/pfet_g5v0d10v5/pfet_g5v0d10v5-table0.rst"
+  why: "Sphinx include of device parameter values; the rule-bearing device prose is read from its parent page."
+}
+read_without_rules {
+  file: "docs/rules/device-details/pfet_g5v0d10v5/pfet_g5v0d10v5-table1.rst"
+  why: "Sphinx include of device parameter values; the rule-bearing device prose is read from its parent page."
+}
+read_without_rules {
+  file: "docs/rules/device-details/pfet_g5v0d16v0/pfet_g5v0d16v0-table0.rst"
+  why: "Sphinx include of device parameter values; the rule-bearing device prose is read from its parent page."
+}
+read_without_rules {
+  file: "docs/rules/device-details/pnp_05v0/pnp_05v0-table0.rst"
+  why: "Sphinx include of device parameter values; the rule-bearing device prose is read from its parent page."
+}
+read_without_rules {
+  file: "docs/rules/device-details/res_generic/res_generic-table0.rst"
+  why: "Sphinx include of device parameter values; the rule-bearing device prose is read from its parent page."
+}
+read_without_rules {
+  file: "docs/rules/device-details/res_high/res_high-table0.rst"
+  why: "Sphinx include of device parameter values; the rule-bearing device prose is read from its parent page."
+}
+read_without_rules {
+  file: "docs/rules/device-details/special_sonosfet/special_sonosfet-table0.rst"
+  why: "Sphinx include of device parameter values; the rule-bearing device prose is read from its parent page."
+}
+read_without_rules {
+  file: "docs/rules/device-details/special_sonosfet/special_sonosfet-table1.rst"
+  why: "Sphinx include of device parameter values; the rule-bearing device prose is read from its parent page."
+}
+read_without_rules {
+  file: "docs/rules/device-details/special_sonosfet/special_sonosfet-table2.rst"
+  why: "Sphinx include of device parameter values; the rule-bearing device prose is read from its parent page."
+}
+read_without_rules {
+  file: "docs/rules/device-details/special_sram/special_sram-table0.rst"
+  why: "Sphinx include of device parameter values; the rule-bearing device prose is read from its parent page."
+}
+read_without_rules {
+  file: "docs/rules/device-details/special_sram/special_sram-table1.rst"
+  why: "Sphinx include of device parameter values; the rule-bearing device prose is read from its parent page."
+}
+read_without_rules {
+  file: "docs/rules/device-details/special_sram/special_sram-table2.rst"
+  why: "Sphinx include of device parameter values; the rule-bearing device prose is read from its parent page."
+}
+read_without_rules {
+  file: "docs/rules/errors.rst"
+  why: "Reference or table wrapper; its rule-bearing content is read from the underlying CSV or cited page."
+}
+read_without_rules {
+  file: "docs/rules/gds_layers.csv"
+  why: "Reference parameters or layers; applicable requirements are answered by the primary periphery or device readings."
+}
+read_without_rules {
+  file: "docs/rules/hv/table-1-key.rst"
+  why: "Reference or table wrapper; its rule-bearing content is read from the underlying CSV or cited page."
+}
+read_without_rules {
+  file: "docs/rules/hv/table-1.csv"
+  why: "Reference parameters or layers; applicable requirements are answered by the primary periphery or device readings."
+}
+read_without_rules {
+  file: "docs/rules/hv/table-2-key.rst"
+  why: "Reference or table wrapper; its rule-bearing content is read from the underlying CSV or cited page."
+}
+read_without_rules {
+  file: "docs/rules/hv/table-2.csv"
+  why: "Reference parameters or layers; applicable requirements are answered by the primary periphery or device readings."
+}
+read_without_rules {
+  file: "docs/rules/layers.rst"
+  why: "Reference or table wrapper; its rule-bearing content is read from the underlying CSV or cited page."
+}
+read_without_rules {
+  file: "docs/rules/layers/table-c4a-layer-description.csv"
+  why: "Reference parameters or layers; applicable requirements are answered by the primary periphery or device readings."
+}
+read_without_rules {
+  file: "docs/rules/layers/table-f2b-mask-key.rst"
+  why: "Reference or table wrapper; its rule-bearing content is read from the underlying CSV or cited page."
+}
+read_without_rules {
+  file: "docs/rules/masks.csv"
+  why: "Reference parameters or layers; applicable requirements are answered by the primary periphery or device readings."
+}
+read_without_rules {
+  file: "docs/rules/masks.rst"
+  why: "Reference or table wrapper; its rule-bearing content is read from the underlying CSV or cited page."
+}
+read_without_rules {
+  file: "docs/rules/periphery.rst"
+  why: "Reference or table wrapper; its rule-bearing content is read from the underlying CSV or cited page."
+}
+read_without_rules {
+  file: "docs/rules/summary/table-f3a-font-end-low-voltage.csv"
+  why: "Summary or connectivity reference that restates the primary periphery rules."
+}
+read_without_rules {
+  file: "docs/rules/summary/table-f3b-font-end-high-voltage.csv"
+  why: "Summary or connectivity reference that restates the primary periphery rules."
+}
+read_without_rules {
+  file: "docs/rules/summary/table-f3c-back-end-high-S8Dx.csv"
+  why: "Summary or connectivity reference that restates the primary periphery rules."
+}
+read_without_rules {
+  file: "docs/rules/summary/table-f3d-back-end-high-S8Tx.csv"
+  why: "Summary or connectivity reference that restates the primary periphery rules."
+}
+read_without_rules {
+  file: "docs/rules/summary/table-f4-connectivity-of-drawn-and-mask.csv"
+  why: "Summary or connectivity reference that restates the primary periphery rules."
+}
+read_without_rules {
+  file: "docs/rules/summary/table-f5-device-connectivity.csv"
+  why: "Summary or connectivity reference that restates the primary periphery rules."
+}
+read_without_rules {
+  file: "docs/rules/wlcsp.rst"
+  why: "Reference or table wrapper; its rule-bearing content is read from the underlying CSV or cited page."
+}
+no_rule_lines {
+  file: "docs/contents/libraries/foundry-provided.rst"
+  line: 249
+  why: "Library density estimate, not a design rule."
+}
+no_rule_lines {
+  file: "docs/contents/libraries/foundry-provided.rst"
+  line: 251
+  why: "Library density estimate, not a design rule."
+}
+no_rule_lines {
+  file: "docs/known_issues.rst"
+  line: 31
+  why: "Description of an upstream issue, not an additional design rule."
+}
+no_rule_lines {
+  file: "docs/known_issues.rst"
+  line: 48
+  why: "Description of an upstream issue, not an additional design rule."
+}
+no_rule_lines {
+  file: "docs/rules/antenna.rst"
+  line: 52
+  why: "Definition or documentation note; antenna limits are in the keyed tables."
+}
+no_rule_lines {
+  file: "docs/rules/antenna.rst"
+  line: 59
+  why: "Definition or documentation note; antenna limits are in the keyed tables."
+}
+no_rule_lines {
+  file: "docs/rules/assumptions.rst"
+  line: 24
+  why: "Explanation of the keyed assumptions, not an additional requirement."
+}
+no_rule_lines {
+  file: "docs/rules/device-details.rst"
+  line: 248
+  why: "The combined device page repeats the rule in a cited per-device index page."
+}
+no_rule_lines {
+  file: "docs/rules/device-details.rst"
+  line: 830
+  why: "The combined device page repeats the rule in a cited per-device index page."
+}
+no_rule_lines {
+  file: "docs/rules/device-details.rst"
+  line: 838
+  why: "The combined device page repeats the rule in a cited per-device index page."
+}
+no_rule_lines {
+  file: "docs/rules/device-details.rst"
+  line: 887
+  why: "The combined device page repeats the rule in a cited per-device index page."
+}
+no_rule_lines {
+  file: "docs/rules/device-details.rst"
+  line: 914
+  why: "The combined device page repeats the rule in a cited per-device index page."
+}
+no_rule_lines {
+  file: "docs/rules/device-details.rst"
+  line: 1028
+  why: "The combined device page repeats the rule in a cited per-device index page."
+}
+no_rule_lines {
+  file: "docs/rules/device-details.rst"
+  line: 1351
+  why: "The combined device page repeats the rule in a cited per-device index page."
+}
+no_rule_lines {
+  file: "docs/rules/hv.rst"
+  line: 71
+  why: "HV propagation explanation restating the keyed HV rules and tables."
+}
+no_rule_lines {
+  file: "docs/rules/hv.rst"
+  line: 75
+  why: "HV propagation explanation restating the keyed HV rules and tables."
+}
+no_rule_lines {
+  file: "docs/rules/hv.rst"
+  line: 85
+  why: "HV propagation explanation restating the keyed HV rules and tables."
+}
+no_rule_lines {
+  file: "docs/rules/hv.rst"
+  line: 119
+  why: "HV propagation explanation restating the keyed HV rules and tables."
+}
+no_rule_lines {
+  file: "docs/rules/hv.rst"
+  line: 120
+  why: "HV propagation explanation restating the keyed HV rules and tables."
+}
+no_rule_lines {
+  file: "docs/rules/hv/table-1-key.rst"
+  line: 3
+  why: "Footnote explaining HV table terms, not a separate requirement."
+}
+no_rule_lines {
+  file: "docs/rules/hv/table-2-key.rst"
+  line: 3
+  why: "Footnote explaining HV table terms, not a separate requirement."
+}
+no_rule_lines {
+  file: "docs/rules/layers/table-c3-device-lvs-other.csv"
+  line: 88
+  why: "Layer-purpose description, not a separate geometric requirement."
+}
+no_rule_lines {
+  file: "docs/rules/periphery-rules.rst"
+  line: 30
+  why: "Rendered duplicate of the split periphery CSV rules already keyed in the ledger."
+}
+no_rule_lines {
+  file: "docs/rules/periphery-rules.rst"
+  line: 78
+  why: "Rendered duplicate of the split periphery CSV rules already keyed in the ledger."
+}
+no_rule_lines {
+  file: "docs/rules/periphery-rules.rst"
+  line: 84
+  why: "Rendered duplicate of the split periphery CSV rules already keyed in the ledger."
+}
+no_rule_lines {
+  file: "docs/rules/periphery-rules.rst"
+  line: 102
+  why: "Rendered duplicate of the split periphery CSV rules already keyed in the ledger."
+}
+no_rule_lines {
+  file: "docs/rules/periphery-rules.rst"
+  line: 124
+  why: "Rendered duplicate of the split periphery CSV rules already keyed in the ledger."
+}
+no_rule_lines {
+  file: "docs/rules/periphery-rules.rst"
+  line: 129
+  why: "Rendered duplicate of the split periphery CSV rules already keyed in the ledger."
+}
+no_rule_lines {
+  file: "docs/rules/periphery-rules.rst"
+  line: 176
+  why: "Rendered duplicate of the split periphery CSV rules already keyed in the ledger."
+}
+no_rule_lines {
+  file: "docs/rules/periphery-rules.rst"
+  line: 181
+  why: "Rendered duplicate of the split periphery CSV rules already keyed in the ledger."
+}
+no_rule_lines {
+  file: "docs/rules/periphery-rules.rst"
+  line: 191
+  why: "Rendered duplicate of the split periphery CSV rules already keyed in the ledger."
+}
+no_rule_lines {
+  file: "docs/rules/periphery-rules.rst"
+  line: 196
+  why: "Rendered duplicate of the split periphery CSV rules already keyed in the ledger."
+}
+no_rule_lines {
+  file: "docs/rules/periphery-rules.rst"
+  line: 213
+  why: "Rendered duplicate of the split periphery CSV rules already keyed in the ledger."
+}
+no_rule_lines {
+  file: "docs/rules/periphery-rules.rst"
+  line: 281
+  why: "Rendered duplicate of the split periphery CSV rules already keyed in the ledger."
+}
+no_rule_lines {
+  file: "docs/rules/periphery-rules.rst"
+  line: 286
+  why: "Rendered duplicate of the split periphery CSV rules already keyed in the ledger."
+}
+no_rule_lines {
+  file: "docs/rules/periphery-rules.rst"
+  line: 297
+  why: "Rendered duplicate of the split periphery CSV rules already keyed in the ledger."
+}
+no_rule_lines {
+  file: "docs/rules/periphery-rules.rst"
+  line: 323
+  why: "Rendered duplicate of the split periphery CSV rules already keyed in the ledger."
+}
+no_rule_lines {
+  file: "docs/rules/periphery-rules.rst"
+  line: 328
+  why: "Rendered duplicate of the split periphery CSV rules already keyed in the ledger."
+}
+no_rule_lines {
+  file: "docs/rules/periphery-rules.rst"
+  line: 333
+  why: "Rendered duplicate of the split periphery CSV rules already keyed in the ledger."
+}
+no_rule_lines {
+  file: "docs/rules/periphery-rules.rst"
+  line: 338
+  why: "Rendered duplicate of the split periphery CSV rules already keyed in the ledger."
+}
+no_rule_lines {
+  file: "docs/rules/periphery-rules.rst"
+  line: 343
+  why: "Rendered duplicate of the split periphery CSV rules already keyed in the ledger."
+}
+no_rule_lines {
+  file: "docs/rules/periphery-rules.rst"
+  line: 348
+  why: "Rendered duplicate of the split periphery CSV rules already keyed in the ledger."
+}
+no_rule_lines {
+  file: "docs/rules/periphery-rules.rst"
+  line: 353
+  why: "Rendered duplicate of the split periphery CSV rules already keyed in the ledger."
+}
+no_rule_lines {
+  file: "docs/rules/periphery-rules.rst"
+  line: 358
+  why: "Rendered duplicate of the split periphery CSV rules already keyed in the ledger."
+}
+no_rule_lines {
+  file: "docs/rules/periphery-rules.rst"
+  line: 363
+  why: "Rendered duplicate of the split periphery CSV rules already keyed in the ledger."
+}
+no_rule_lines {
+  file: "docs/rules/periphery-rules.rst"
+  line: 368
+  why: "Rendered duplicate of the split periphery CSV rules already keyed in the ledger."
+}
+no_rule_lines {
+  file: "docs/rules/periphery-rules.rst"
+  line: 369
+  why: "Rendered duplicate of the split periphery CSV rules already keyed in the ledger."
+}
+no_rule_lines {
+  file: "docs/rules/periphery-rules.rst"
+  line: 379
+  why: "Rendered duplicate of the split periphery CSV rules already keyed in the ledger."
+}
+no_rule_lines {
+  file: "docs/rules/periphery-rules.rst"
+  line: 445
+  why: "Rendered duplicate of the split periphery CSV rules already keyed in the ledger."
+}
+no_rule_lines {
+  file: "docs/rules/periphery-rules.rst"
+  line: 496
+  why: "Rendered duplicate of the split periphery CSV rules already keyed in the ledger."
+}
+no_rule_lines {
+  file: "docs/rules/periphery-rules.rst"
+  line: 507
+  why: "Rendered duplicate of the split periphery CSV rules already keyed in the ledger."
+}
+no_rule_lines {
+  file: "docs/rules/periphery-rules.rst"
+  line: 518
+  why: "Rendered duplicate of the split periphery CSV rules already keyed in the ledger."
+}
+no_rule_lines {
+  file: "docs/rules/periphery-rules.rst"
+  line: 560
+  why: "Rendered duplicate of the split periphery CSV rules already keyed in the ledger."
+}
+no_rule_lines {
+  file: "docs/rules/periphery-rules.rst"
+  line: 606
+  why: "Rendered duplicate of the split periphery CSV rules already keyed in the ledger."
+}
+no_rule_lines {
+  file: "docs/rules/periphery-rules.rst"
+  line: 611
+  why: "Rendered duplicate of the split periphery CSV rules already keyed in the ledger."
+}
+no_rule_lines {
+  file: "docs/rules/periphery-rules.rst"
+  line: 800
+  why: "Rendered duplicate of the split periphery CSV rules already keyed in the ledger."
+}
+no_rule_lines {
+  file: "docs/rules/periphery-rules.rst"
+  line: 906
+  why: "Rendered duplicate of the split periphery CSV rules already keyed in the ledger."
+}
+no_rule_lines {
+  file: "docs/rules/periphery-rules.rst"
+  line: 992
+  why: "Rendered duplicate of the split periphery CSV rules already keyed in the ledger."
+}
+no_rule_lines {
+  file: "docs/rules/periphery-rules.rst"
+  line: 1002
+  why: "Rendered duplicate of the split periphery CSV rules already keyed in the ledger."
+}
+no_rule_lines {
+  file: "docs/rules/periphery-rules.rst"
+  line: 1103
+  why: "Rendered duplicate of the split periphery CSV rules already keyed in the ledger."
+}
+no_rule_lines {
+  file: "docs/rules/periphery-rules.rst"
+  line: 1108
+  why: "Rendered duplicate of the split periphery CSV rules already keyed in the ledger."
+}
+no_rule_lines {
+  file: "docs/rules/periphery-rules.rst"
+  line: 1194
+  why: "Rendered duplicate of the split periphery CSV rules already keyed in the ledger."
+}
+no_rule_lines {
+  file: "docs/rules/periphery-rules.rst"
+  line: 1199
+  why: "Rendered duplicate of the split periphery CSV rules already keyed in the ledger."
+}
+no_rule_lines {
+  file: "docs/rules/periphery-rules.rst"
+  line: 1204
+  why: "Rendered duplicate of the split periphery CSV rules already keyed in the ledger."
+}
+no_rule_lines {
+  file: "docs/rules/periphery-rules.rst"
+  line: 1219
+  why: "Rendered duplicate of the split periphery CSV rules already keyed in the ledger."
+}
+no_rule_lines {
+  file: "docs/rules/periphery-rules.rst"
+  line: 1234
+  why: "Rendered duplicate of the split periphery CSV rules already keyed in the ledger."
+}
+no_rule_lines {
+  file: "docs/rules/periphery-rules.rst"
+  line: 1294
+  why: "Rendered duplicate of the split periphery CSV rules already keyed in the ledger."
+}
+no_rule_lines {
+  file: "docs/rules/periphery-rules.rst"
+  line: 1345
+  why: "Rendered duplicate of the split periphery CSV rules already keyed in the ledger."
+}
+no_rule_lines {
+  file: "docs/rules/periphery-rules.rst"
+  line: 1350
+  why: "Rendered duplicate of the split periphery CSV rules already keyed in the ledger."
+}
+no_rule_lines {
+  file: "docs/rules/periphery-rules.rst"
+  line: 1355
+  why: "Rendered duplicate of the split periphery CSV rules already keyed in the ledger."
+}
+no_rule_lines {
+  file: "docs/rules/periphery-rules.rst"
+  line: 1482
+  why: "Rendered duplicate of the split periphery CSV rules already keyed in the ledger."
+}
+no_rule_lines {
+  file: "docs/rules/periphery-rules.rst"
+  line: 1487
+  why: "Rendered duplicate of the split periphery CSV rules already keyed in the ledger."
+}
+no_rule_lines {
+  file: "docs/rules/periphery-rules.rst"
+  line: 1572
+  why: "Rendered duplicate of the split periphery CSV rules already keyed in the ledger."
+}
+no_rule_lines {
+  file: "docs/rules/periphery-rules.rst"
+  line: 1592
+  why: "Rendered duplicate of the split periphery CSV rules already keyed in the ledger."
+}
+no_rule_lines {
+  file: "docs/rules/periphery-rules.rst"
+  line: 1662
+  why: "Rendered duplicate of the split periphery CSV rules already keyed in the ledger."
+}
+no_rule_lines {
+  file: "docs/rules/periphery-rules.rst"
+  line: 1667
+  why: "Rendered duplicate of the split periphery CSV rules already keyed in the ledger."
+}
+no_rule_lines {
+  file: "docs/rules/periphery-rules.rst"
+  line: 1678
+  why: "Rendered duplicate of the split periphery CSV rules already keyed in the ledger."
+}
+no_rule_lines {
+  file: "docs/rules/periphery-rules.rst"
+  line: 1683
+  why: "Rendered duplicate of the split periphery CSV rules already keyed in the ledger."
+}
+no_rule_lines {
+  file: "docs/rules/periphery-rules.rst"
+  line: 1785
+  why: "Rendered duplicate of the split periphery CSV rules already keyed in the ledger."
+}
+no_rule_lines {
+  file: "docs/rules/periphery-rules.rst"
+  line: 1790
+  why: "Rendered duplicate of the split periphery CSV rules already keyed in the ledger."
+}
+no_rule_lines {
+  file: "docs/rules/periphery-rules.rst"
+  line: 1795
+  why: "Rendered duplicate of the split periphery CSV rules already keyed in the ledger."
+}
+no_rule_lines {
+  file: "docs/rules/periphery-rules.rst"
+  line: 1800
+  why: "Rendered duplicate of the split periphery CSV rules already keyed in the ledger."
+}
+no_rule_lines {
+  file: "docs/rules/periphery-rules.rst"
+  line: 1871
+  why: "Rendered duplicate of the split periphery CSV rules already keyed in the ledger."
+}
+no_rule_lines {
+  file: "docs/rules/periphery-rules.rst"
+  line: 1922
+  why: "Rendered duplicate of the split periphery CSV rules already keyed in the ledger."
+}
+no_rule_lines {
+  file: "docs/rules/periphery-rules.rst"
+  line: 1927
+  why: "Rendered duplicate of the split periphery CSV rules already keyed in the ledger."
+}
+no_rule_lines {
+  file: "docs/rules/periphery-rules.rst"
+  line: 1962
+  why: "Rendered duplicate of the split periphery CSV rules already keyed in the ledger."
+}
+no_rule_lines {
+  file: "docs/rules/periphery-rules.rst"
+  line: 1972
+  why: "Rendered duplicate of the split periphery CSV rules already keyed in the ledger."
+}
+no_rule_lines {
+  file: "docs/rules/periphery-rules.rst"
+  line: 1977
+  why: "Rendered duplicate of the split periphery CSV rules already keyed in the ledger."
+}
+no_rule_lines {
+  file: "docs/rules/periphery-rules.rst"
+  line: 1982
+  why: "Rendered duplicate of the split periphery CSV rules already keyed in the ledger."
+}
+no_rule_lines {
+  file: "docs/rules/periphery-rules.rst"
+  line: 2018
+  why: "Rendered duplicate of the split periphery CSV rules already keyed in the ledger."
+}
+no_rule_lines {
+  file: "docs/rules/periphery-rules.rst"
+  line: 2025
+  why: "Rendered duplicate of the split periphery CSV rules already keyed in the ledger."
+}
+no_rule_lines {
+  file: "docs/rules/periphery-rules.rst"
+  line: 2050
+  why: "Rendered duplicate of the split periphery CSV rules already keyed in the ledger."
+}
+no_rule_lines {
+  file: "docs/rules/periphery-rules.rst"
+  line: 2055
+  why: "Rendered duplicate of the split periphery CSV rules already keyed in the ledger."
+}
+no_rule_lines {
+  file: "docs/rules/periphery-rules.rst"
+  line: 2060
+  why: "Rendered duplicate of the split periphery CSV rules already keyed in the ledger."
+}
+no_rule_lines {
+  file: "docs/rules/periphery-rules.rst"
+  line: 2115
+  why: "Rendered duplicate of the split periphery CSV rules already keyed in the ledger."
+}
+no_rule_lines {
+  file: "docs/rules/periphery-rules.rst"
+  line: 2161
+  why: "Rendered duplicate of the split periphery CSV rules already keyed in the ledger."
+}
+no_rule_lines {
+  file: "docs/rules/periphery-rules.rst"
+  line: 2166
+  why: "Rendered duplicate of the split periphery CSV rules already keyed in the ledger."
+}
+no_rule_lines {
+  file: "docs/rules/periphery-rules.rst"
+  line: 2171
+  why: "Rendered duplicate of the split periphery CSV rules already keyed in the ledger."
+}
+no_rule_lines {
+  file: "docs/rules/periphery-rules.rst"
+  line: 2176
+  why: "Rendered duplicate of the split periphery CSV rules already keyed in the ledger."
+}
+no_rule_lines {
+  file: "docs/rules/periphery-rules.rst"
+  line: 2181
+  why: "Rendered duplicate of the split periphery CSV rules already keyed in the ledger."
+}
+no_rule_lines {
+  file: "docs/rules/periphery-rules.rst"
+  line: 2186
+  why: "Rendered duplicate of the split periphery CSV rules already keyed in the ledger."
+}
+no_rule_lines {
+  file: "docs/rules/periphery-rules.rst"
+  line: 2206
+  why: "Rendered duplicate of the split periphery CSV rules already keyed in the ledger."
+}
+no_rule_lines {
+  file: "docs/rules/periphery-rules.rst"
+  line: 2211
+  why: "Rendered duplicate of the split periphery CSV rules already keyed in the ledger."
+}
+no_rule_lines {
+  file: "docs/rules/periphery-rules.rst"
+  line: 2216
+  why: "Rendered duplicate of the split periphery CSV rules already keyed in the ledger."
+}
+no_rule_lines {
+  file: "docs/rules/periphery-rules.rst"
+  line: 2221
+  why: "Rendered duplicate of the split periphery CSV rules already keyed in the ledger."
+}
+no_rule_lines {
+  file: "docs/rules/periphery-rules.rst"
+  line: 2226
+  why: "Rendered duplicate of the split periphery CSV rules already keyed in the ledger."
+}
+no_rule_lines {
+  file: "docs/rules/periphery-rules.rst"
+  line: 2231
+  why: "Rendered duplicate of the split periphery CSV rules already keyed in the ledger."
+}
+no_rule_lines {
+  file: "docs/rules/periphery-rules.rst"
+  line: 2257
+  why: "Rendered duplicate of the split periphery CSV rules already keyed in the ledger."
+}
+no_rule_lines {
+  file: "docs/rules/periphery-rules.rst"
+  line: 2264
+  why: "Rendered duplicate of the split periphery CSV rules already keyed in the ledger."
+}
+no_rule_lines {
+  file: "docs/rules/periphery-rules.rst"
+  line: 2289
+  why: "Rendered duplicate of the split periphery CSV rules already keyed in the ledger."
+}
+no_rule_lines {
+  file: "docs/rules/periphery-rules.rst"
+  line: 2294
+  why: "Rendered duplicate of the split periphery CSV rules already keyed in the ledger."
+}
+no_rule_lines {
+  file: "docs/rules/periphery-rules.rst"
+  line: 2299
+  why: "Rendered duplicate of the split periphery CSV rules already keyed in the ledger."
+}
+no_rule_lines {
+  file: "docs/rules/periphery-rules.rst"
+  line: 2354
+  why: "Rendered duplicate of the split periphery CSV rules already keyed in the ledger."
+}
+no_rule_lines {
+  file: "docs/rules/periphery-rules.rst"
+  line: 2425
+  why: "Rendered duplicate of the split periphery CSV rules already keyed in the ledger."
+}
+no_rule_lines {
+  file: "docs/rules/periphery-rules.rst"
+  line: 2430
+  why: "Rendered duplicate of the split periphery CSV rules already keyed in the ledger."
+}
+no_rule_lines {
+  file: "docs/rules/periphery-rules.rst"
+  line: 2435
+  why: "Rendered duplicate of the split periphery CSV rules already keyed in the ledger."
+}
+no_rule_lines {
+  file: "docs/rules/periphery-rules.rst"
+  line: 2455
+  why: "Rendered duplicate of the split periphery CSV rules already keyed in the ledger."
+}
+no_rule_lines {
+  file: "docs/rules/periphery-rules.rst"
+  line: 2460
+  why: "Rendered duplicate of the split periphery CSV rules already keyed in the ledger."
+}
+no_rule_lines {
+  file: "docs/rules/periphery-rules.rst"
+  line: 2465
+  why: "Rendered duplicate of the split periphery CSV rules already keyed in the ledger."
+}
+no_rule_lines {
+  file: "docs/rules/periphery-rules.rst"
+  line: 2470
+  why: "Rendered duplicate of the split periphery CSV rules already keyed in the ledger."
+}
+no_rule_lines {
+  file: "docs/rules/periphery-rules.rst"
+  line: 2475
+  why: "Rendered duplicate of the split periphery CSV rules already keyed in the ledger."
+}
+no_rule_lines {
+  file: "docs/rules/periphery-rules.rst"
+  line: 2501
+  why: "Rendered duplicate of the split periphery CSV rules already keyed in the ledger."
+}
+no_rule_lines {
+  file: "docs/rules/periphery-rules.rst"
+  line: 2508
+  why: "Rendered duplicate of the split periphery CSV rules already keyed in the ledger."
+}
+no_rule_lines {
+  file: "docs/rules/periphery-rules.rst"
+  line: 2543
+  why: "Rendered duplicate of the split periphery CSV rules already keyed in the ledger."
+}
+no_rule_lines {
+  file: "docs/rules/periphery-rules.rst"
+  line: 2548
+  why: "Rendered duplicate of the split periphery CSV rules already keyed in the ledger."
+}
+no_rule_lines {
+  file: "docs/rules/periphery-rules.rst"
+  line: 2553
+  why: "Rendered duplicate of the split periphery CSV rules already keyed in the ledger."
+}
+no_rule_lines {
+  file: "docs/rules/periphery-rules.rst"
+  line: 2608
+  why: "Rendered duplicate of the split periphery CSV rules already keyed in the ledger."
+}
+no_rule_lines {
+  file: "docs/rules/periphery-rules.rst"
+  line: 2654
+  why: "Rendered duplicate of the split periphery CSV rules already keyed in the ledger."
+}
+no_rule_lines {
+  file: "docs/rules/periphery-rules.rst"
+  line: 2659
+  why: "Rendered duplicate of the split periphery CSV rules already keyed in the ledger."
+}
+no_rule_lines {
+  file: "docs/rules/periphery-rules.rst"
+  line: 2674
+  why: "Rendered duplicate of the split periphery CSV rules already keyed in the ledger."
+}
+no_rule_lines {
+  file: "docs/rules/periphery-rules.rst"
+  line: 2684
+  why: "Rendered duplicate of the split periphery CSV rules already keyed in the ledger."
+}
+no_rule_lines {
+  file: "docs/rules/periphery-rules.rst"
+  line: 2689
+  why: "Rendered duplicate of the split periphery CSV rules already keyed in the ledger."
+}
+no_rule_lines {
+  file: "docs/rules/periphery-rules.rst"
+  line: 2694
+  why: "Rendered duplicate of the split periphery CSV rules already keyed in the ledger."
+}
+no_rule_lines {
+  file: "docs/rules/periphery-rules.rst"
+  line: 2699
+  why: "Rendered duplicate of the split periphery CSV rules already keyed in the ledger."
+}
+no_rule_lines {
+  file: "docs/rules/periphery-rules.rst"
+  line: 2771
+  why: "Rendered duplicate of the split periphery CSV rules already keyed in the ledger."
+}
+no_rule_lines {
+  file: "docs/rules/periphery-rules.rst"
+  line: 2802
+  why: "Rendered duplicate of the split periphery CSV rules already keyed in the ledger."
+}
+no_rule_lines {
+  file: "docs/rules/periphery-rules.rst"
+  line: 2809
+  why: "Rendered duplicate of the split periphery CSV rules already keyed in the ledger."
+}
+no_rule_lines {
+  file: "docs/rules/periphery-rules.rst"
+  line: 2824
+  why: "Rendered duplicate of the split periphery CSV rules already keyed in the ledger."
+}
+no_rule_lines {
+  file: "docs/rules/periphery-rules.rst"
+  line: 2894
+  why: "Rendered duplicate of the split periphery CSV rules already keyed in the ledger."
+}
+no_rule_lines {
+  file: "docs/rules/periphery-rules.rst"
+  line: 2940
+  why: "Rendered duplicate of the split periphery CSV rules already keyed in the ledger."
+}
+no_rule_lines {
+  file: "docs/rules/periphery-rules.rst"
+  line: 2945
+  why: "Rendered duplicate of the split periphery CSV rules already keyed in the ledger."
+}
+no_rule_lines {
+  file: "docs/rules/periphery-rules.rst"
+  line: 2950
+  why: "Rendered duplicate of the split periphery CSV rules already keyed in the ledger."
+}
+no_rule_lines {
+  file: "docs/rules/periphery-rules.rst"
+  line: 2955
+  why: "Rendered duplicate of the split periphery CSV rules already keyed in the ledger."
+}
+no_rule_lines {
+  file: "docs/rules/periphery-rules.rst"
+  line: 2960
+  why: "Rendered duplicate of the split periphery CSV rules already keyed in the ledger."
+}
+no_rule_lines {
+  file: "docs/rules/periphery-rules.rst"
+  line: 2991
+  why: "Rendered duplicate of the split periphery CSV rules already keyed in the ledger."
+}
+no_rule_lines {
+  file: "docs/rules/periphery-rules.rst"
+  line: 3063
+  why: "Rendered duplicate of the split periphery CSV rules already keyed in the ledger."
+}
+no_rule_lines {
+  file: "docs/rules/periphery-rules.rst"
+  line: 3252
+  why: "Rendered duplicate of the split periphery CSV rules already keyed in the ledger."
+}
+no_rule_lines {
+  file: "docs/rules/periphery-rules.rst"
+  line: 3272
+  why: "Rendered duplicate of the split periphery CSV rules already keyed in the ledger."
+}
+no_rule_lines {
+  file: "docs/rules/periphery-rules.rst"
+  line: 3288
+  why: "Rendered duplicate of the split periphery CSV rules already keyed in the ledger."
+}
+no_rule_lines {
+  file: "docs/rules/periphery-rules.rst"
+  line: 3293
+  why: "Rendered duplicate of the split periphery CSV rules already keyed in the ledger."
+}
+no_rule_lines {
+  file: "docs/rules/periphery-rules.rst"
+  line: 3298
+  why: "Rendered duplicate of the split periphery CSV rules already keyed in the ledger."
+}
+no_rule_lines {
+  file: "docs/rules/periphery-rules.rst"
+  line: 3349
+  why: "Rendered duplicate of the split periphery CSV rules already keyed in the ledger."
+}
+no_rule_lines {
+  file: "docs/rules/periphery-rules.rst"
+  line: 3359
+  why: "Rendered duplicate of the split periphery CSV rules already keyed in the ledger."
+}
+no_rule_lines {
+  file: "docs/rules/periphery-rules.rst"
+  line: 3369
+  why: "Rendered duplicate of the split periphery CSV rules already keyed in the ledger."
+}
+no_rule_lines {
+  file: "docs/rules/periphery-rules.rst"
+  line: 3425
+  why: "Rendered duplicate of the split periphery CSV rules already keyed in the ledger."
+}
+no_rule_lines {
+  file: "docs/rules/periphery-rules.rst"
+  line: 3491
+  why: "Rendered duplicate of the split periphery CSV rules already keyed in the ledger."
+}
+no_rule_lines {
+  file: "docs/rules/periphery-rules.rst"
+  line: 3496
+  why: "Rendered duplicate of the split periphery CSV rules already keyed in the ledger."
+}
+no_rule_lines {
+  file: "docs/rules/periphery-rules.rst"
+  line: 3501
+  why: "Rendered duplicate of the split periphery CSV rules already keyed in the ledger."
+}
+no_rule_lines {
+  file: "docs/rules/periphery-rules.rst"
+  line: 3592
+  why: "Rendered duplicate of the split periphery CSV rules already keyed in the ledger."
+}
+no_rule_lines {
+  file: "docs/rules/periphery-rules.rst"
+  line: 3597
+  why: "Rendered duplicate of the split periphery CSV rules already keyed in the ledger."
+}
+no_rule_lines {
+  file: "docs/rules/periphery-rules.rst"
+  line: 3683
+  why: "Rendered duplicate of the split periphery CSV rules already keyed in the ledger."
+}
+no_rule_lines {
+  file: "docs/rules/periphery-rules.rst"
+  line: 3688
+  why: "Rendered duplicate of the split periphery CSV rules already keyed in the ledger."
+}
+no_rule_lines {
+  file: "docs/rules/periphery-rules.rst"
+  line: 3714
+  why: "Rendered duplicate of the split periphery CSV rules already keyed in the ledger."
+}
+no_rule_lines {
+  file: "docs/rules/periphery-rules.rst"
+  line: 3719
+  why: "Rendered duplicate of the split periphery CSV rules already keyed in the ledger."
+}
+no_rule_lines {
+  file: "docs/rules/periphery-rules.rst"
+  line: 3724
+  why: "Rendered duplicate of the split periphery CSV rules already keyed in the ledger."
+}
+no_rule_lines {
+  file: "docs/rules/periphery-rules.rst"
+  line: 3780
+  why: "Rendered duplicate of the split periphery CSV rules already keyed in the ledger."
+}
+no_rule_lines {
+  file: "docs/rules/periphery-rules.rst"
+  line: 3785
+  why: "Rendered duplicate of the split periphery CSV rules already keyed in the ledger."
+}
+no_rule_lines {
+  file: "docs/rules/periphery-rules.rst"
+  line: 3795
+  why: "Rendered duplicate of the split periphery CSV rules already keyed in the ledger."
+}
+no_rule_lines {
+  file: "docs/rules/periphery-rules.rst"
+  line: 3800
+  why: "Rendered duplicate of the split periphery CSV rules already keyed in the ledger."
+}
+no_rule_lines {
+  file: "docs/rules/periphery-rules.rst"
+  line: 3835
+  why: "Rendered duplicate of the split periphery CSV rules already keyed in the ledger."
+}
+no_rule_lines {
+  file: "docs/rules/periphery-rules.rst"
+  line: 3896
+  why: "Rendered duplicate of the split periphery CSV rules already keyed in the ledger."
+}
+no_rule_lines {
+  file: "docs/rules/periphery-rules.rst"
+  line: 3916
+  why: "Rendered duplicate of the split periphery CSV rules already keyed in the ledger."
+}
+no_rule_lines {
+  file: "docs/rules/periphery-rules.rst"
+  line: 3921
+  why: "Rendered duplicate of the split periphery CSV rules already keyed in the ledger."
+}
+no_rule_lines {
+  file: "docs/rules/periphery-rules.rst"
+  line: 3931
+  why: "Rendered duplicate of the split periphery CSV rules already keyed in the ledger."
+}
+no_rule_lines {
+  file: "docs/rules/periphery-rules.rst"
+  line: 3936
+  why: "Rendered duplicate of the split periphery CSV rules already keyed in the ledger."
+}
+no_rule_lines {
+  file: "docs/rules/periphery-rules.rst"
+  line: 3941
+  why: "Rendered duplicate of the split periphery CSV rules already keyed in the ledger."
+}
+no_rule_lines {
+  file: "docs/rules/periphery-rules.rst"
+  line: 3946
+  why: "Rendered duplicate of the split periphery CSV rules already keyed in the ledger."
+}
+no_rule_lines {
+  file: "docs/rules/periphery-rules.rst"
+  line: 3951
+  why: "Rendered duplicate of the split periphery CSV rules already keyed in the ledger."
+}
+no_rule_lines {
+  file: "docs/rules/periphery-rules.rst"
+  line: 3956
+  why: "Rendered duplicate of the split periphery CSV rules already keyed in the ledger."
+}
+no_rule_lines {
+  file: "docs/rules/periphery-rules.rst"
+  line: 3992
+  why: "Rendered duplicate of the split periphery CSV rules already keyed in the ledger."
+}
+no_rule_lines {
+  file: "docs/rules/periphery-rules.rst"
+  line: 4002
+  why: "Rendered duplicate of the split periphery CSV rules already keyed in the ledger."
+}
+no_rule_lines {
+  file: "docs/rules/periphery-rules.rst"
+  line: 4007
+  why: "Rendered duplicate of the split periphery CSV rules already keyed in the ledger."
+}
+no_rule_lines {
+  file: "docs/rules/periphery-rules.rst"
+  line: 4012
+  why: "Rendered duplicate of the split periphery CSV rules already keyed in the ledger."
+}
+no_rule_lines {
+  file: "docs/rules/periphery-rules.rst"
+  line: 4027
+  why: "Rendered duplicate of the split periphery CSV rules already keyed in the ledger."
+}
+no_rule_lines {
+  file: "docs/rules/periphery-rules.rst"
+  line: 4048
+  why: "Rendered duplicate of the split periphery CSV rules already keyed in the ledger."
+}
+no_rule_lines {
+  file: "docs/rules/periphery-rules.rst"
+  line: 4053
+  why: "Rendered duplicate of the split periphery CSV rules already keyed in the ledger."
+}
+no_rule_lines {
+  file: "docs/rules/periphery-rules.rst"
+  line: 4109
+  why: "Rendered duplicate of the split periphery CSV rules already keyed in the ledger."
+}
+no_rule_lines {
+  file: "docs/rules/periphery-rules.rst"
+  line: 4114
+  why: "Rendered duplicate of the split periphery CSV rules already keyed in the ledger."
+}
+no_rule_lines {
+  file: "docs/rules/periphery-rules.rst"
+  line: 4119
+  why: "Rendered duplicate of the split periphery CSV rules already keyed in the ledger."
+}
+no_rule_lines {
+  file: "docs/rules/periphery-rules.rst"
+  line: 4124
+  why: "Rendered duplicate of the split periphery CSV rules already keyed in the ledger."
+}
+no_rule_lines {
+  file: "docs/rules/periphery-rules.rst"
+  line: 4129
+  why: "Rendered duplicate of the split periphery CSV rules already keyed in the ledger."
+}
+no_rule_lines {
+  file: "docs/rules/periphery-rules.rst"
+  line: 4134
+  why: "Rendered duplicate of the split periphery CSV rules already keyed in the ledger."
+}
+no_rule_lines {
+  file: "docs/rules/periphery-rules.rst"
+  line: 4165
+  why: "Rendered duplicate of the split periphery CSV rules already keyed in the ledger."
+}
+no_rule_lines {
+  file: "docs/rules/periphery-rules.rst"
+  line: 4170
+  why: "Rendered duplicate of the split periphery CSV rules already keyed in the ledger."
+}
+no_rule_lines {
+  file: "docs/rules/periphery/periphery.csv"
+  line: 19
+  why: "Rendered duplicate of the split periphery CSV rules already keyed in the ledger."
+}
+no_rule_lines {
+  file: "docs/rules/periphery/periphery.csv"
+  line: 42
+  why: "Rendered duplicate of the split periphery CSV rules already keyed in the ledger."
+}
+no_rule_lines {
+  file: "docs/rules/periphery/periphery.csv"
+  line: 57
+  why: "Rendered duplicate of the split periphery CSV rules already keyed in the ledger."
+}
+no_rule_lines {
+  file: "docs/rules/periphery/periphery.csv"
+  line: 64
+  why: "Rendered duplicate of the split periphery CSV rules already keyed in the ledger."
+}
+no_rule_lines {
+  file: "docs/rules/periphery/periphery.csv"
+  line: 72
+  why: "Rendered duplicate of the split periphery CSV rules already keyed in the ledger."
+}
+no_rule_lines {
+  file: "docs/rules/periphery/periphery.csv"
+  line: 73
+  why: "Rendered duplicate of the split periphery CSV rules already keyed in the ledger."
+}
+no_rule_lines {
+  file: "docs/rules/periphery/periphery.csv"
+  line: 130
+  why: "Rendered duplicate of the split periphery CSV rules already keyed in the ledger."
+}
+no_rule_lines {
+  file: "docs/rules/periphery/periphery.csv"
+  line: 470
+  why: "Rendered duplicate of the split periphery CSV rules already keyed in the ledger."
+}
+no_rule_lines {
+  file: "docs/rules/periphery/periphery.csv"
+  line: 828
+  why: "Rendered duplicate of the split periphery CSV rules already keyed in the ledger."
+}
+no_rule_lines {
+  file: "docs/rules/periphery/periphery.csv"
+  line: 912
+  why: "Rendered duplicate of the split periphery CSV rules already keyed in the ledger."
+}
+no_rule_lines {
+  file: "docs/rules/periphery/periphery.csv"
+  line: 993
+  why: "Rendered duplicate of the split periphery CSV rules already keyed in the ledger."
+}
+no_rule_lines {
+  file: "docs/rules/periphery/periphery.csv"
+  line: 1078
+  why: "Rendered duplicate of the split periphery CSV rules already keyed in the ledger."
+}
+no_rule_lines {
+  file: "docs/rules/periphery/periphery.csv"
+  line: 1241
+  why: "Rendered duplicate of the split periphery CSV rules already keyed in the ledger."
+}
+no_rule_lines {
+  file: "docs/rules/periphery/periphery.csv"
+  line: 1245
+  why: "Rendered duplicate of the split periphery CSV rules already keyed in the ledger."
+}
+no_rule_lines {
+  file: "docs/rules/periphery/periphery.csv"
+  line: 1587
+  why: "Rendered duplicate of the split periphery CSV rules already keyed in the ledger."
+}
+no_rule_lines {
+  file: "docs/rules/rcx.rst"
+  line: 34
+  why: "Sphinx editing TODO, not a design rule."
+}
+no_rule_lines {
+  file: "docs/rules/rcx.rst"
+  line: 56
+  why: "Sphinx editing TODO, not a design rule."
+}
+no_rule_lines {
+  file: "docs/rules/summary/table-f4-key.rst"
+  line: 5
+  why: "The same footnote is already cited by its footnote key in the ledger."
+}
+no_rule_lines {
+  file: "docs/rules/wlcsp.rst"
+  line: 4
+  why: "Sphinx editing TODO, not a design rule."
+}
+no_rule_records {
+  file: "docs/rules/antenna/table-Ia-antenna-rules-s8d.csv"
+  records: 1
+  records: 2
+  why: "Antenna table title, column header or section label, not a ratio rule."
+}
+no_rule_records {
+  file: "docs/rules/antenna/table-Ia-antenna-rules-s8d.csv"
+  records: 14
+  records: 16
+  records: 17
+  records: 18
+  records: 19
+  records: 20
+  records: 21
+  records: 22
+  records: 23
+  records: 24
+  why: "Derived antenna-length example under assumed minimum widths; the ratio rows carry the rules."
+}
+no_rule_records {
+  file: "docs/rules/antenna/table-Ib-antenna-rules-s8tnv-5r.csv"
+  records: 1
+  records: 2
+  records: 3
+  why: "Antenna table title, column header or section label, not a ratio rule."
+}
+no_rule_records {
+  file: "docs/rules/antenna/table-Ib-antenna-rules-s8tnv-5r.csv"
+  records: 15
+  records: 17
+  records: 18
+  records: 19
+  records: 20
+  records: 21
+  records: 22
+  records: 23
+  records: 24
+  records: 25
+  why: "Derived antenna-length example under assumed minimum widths; the ratio rows carry the rules."
+}
+no_rule_records {
+  file: "docs/rules/antenna/table-Ic-antenna-rules-s8tm.csv"
+  records: 1
+  records: 2
+  records: 3
+  why: "Antenna table title, column header or section label, not a ratio rule."
+}
+no_rule_records {
+  file: "docs/rules/antenna/table-Ic-antenna-rules-s8tm.csv"
+  records: 15
+  records: 17
+  records: 18
+  records: 19
+  records: 20
+  records: 21
+  records: 22
+  records: 23
+  records: 24
+  records: 25
+  why: "Derived antenna-length example under assumed minimum widths; the ratio rows carry the rules."
+}
+no_rule_records {
+  file: "docs/rules/antenna/table-Ie-antenna-rules-s8p.csv"
+  records: 1
+  records: 2
+  records: 3
+  why: "Antenna table title, column header or section label, not a ratio rule."
+}
+no_rule_records {
+  file: "docs/rules/antenna/table-Ie-antenna-rules-s8p.csv"
+  records: 19
+  records: 21
+  records: 22
+  records: 23
+  records: 24
+  records: 25
+  records: 26
+  records: 27
+  records: 28
+  records: 29
+  records: 30
+  records: 31
+  records: 32
+  records: 33
+  why: "Derived antenna-length example under assumed minimum widths; the ratio rows carry the rules."
+}
+no_rule_records {
+  file: "docs/rules/antenna/table-Ig-antenna-rules-s8p12.csv"
+  records: 1
+  records: 2
+  records: 3
+  why: "Antenna table title, column header or section label, not a ratio rule."
+}
+no_rule_records {
+  file: "docs/rules/antenna/table-Ig-antenna-rules-s8p12.csv"
+  records: 19
+  records: 21
+  records: 22
+  records: 23
+  records: 24
+  records: 25
+  records: 26
+  records: 27
+  records: 28
+  records: 29
+  records: 30
+  records: 31
+  records: 32
+  records: 33
+  why: "Derived antenna-length example under assumed minimum widths; the ratio rows carry the rules."
+}
+no_rule_records {
+  file: "docs/rules/assumptions/01-general.csv"
+  records: 1
+  why: "CSV column heading, not a rule."
+}
+no_rule_records {
+  file: "docs/rules/assumptions/01-general.csv"
+  records: 2
+  records: 4
+  why: "Process selection or header, not an additional layout rule."
+}
+no_rule_records {
+  file: "docs/rules/assumptions/02-mins.csv"
+  records: 1
+  why: "CSV column heading, not a rule."
+}
+no_rule_records {
+  file: "docs/rules/assumptions/04-physical.csv"
+  records: 1
+  why: "CSV column heading, not a rule."
+}
+no_rule_records {
+  file: "docs/rules/assumptions/04-physical.csv"
+  records: 2
+  records: 6
+  records: 7
+  records: 8
+  records: 9
+  records: 10
+  records: 11
+  records: 12
+  records: 13
+  records: 14
+  records: 15
+  records: 16
+  records: 17
+  records: 18
+  records: 19
+  records: 20
+  records: 21
+  records: 22
+  records: 23
+  records: 24
+  records: 25
+  records: 26
+  records: 27
+  records: 28
+  records: 29
+  records: 30
+  records: 31
+  records: 32
+  records: 33
+  records: 35
+  records: 36
+  records: 37
+  records: 38
+  records: 41
+  records: 44
+  records: 46
+  records: 47
+  records: 48
+  records: 49
+  records: 50
+  records: 51
+  records: 54
+  records: 55
+  records: 57
+  records: 58
+  records: 59
+  records: 62
+  records: 65
+  why: "Material or manufacturing parameter, not a separate layout criterion."
+}
+no_rule_records {
+  file: "docs/rules/assumptions/05-laser-fuse.csv"
+  records: 1
+  why: "CSV column heading, not a rule."
+}
+no_rule_records {
+  file: "docs/rules/assumptions/05-laser-fuse.csv"
+  records: 7
+  records: 8
+  records: 9
+  records: 11
+  records: 12
+  records: 14
+  records: 15
+  why: "Laser and material process parameter, not a separate drawn-layout criterion."
+}
+no_rule_records {
+  file: "docs/rules/assumptions/07-other.csv"
+  records: 1
+  why: "CSV column heading, not a rule."
+}
+no_rule_records {
+  file: "docs/rules/assumptions/07-other.csv"
+  records: 2
+  records: 3
+  records: 7
+  records: 8
+  records: 9
+  records: 15
+  records: 16
+  records: 17
+  records: 18
+  records: 19
+  records: 28
+  records: 29
+  records: 33
+  records: 34
+  records: 38
+  records: 41
+  records: 42
+  why: "Process derivation constant or figure already specified by a keyed periphery rule."
+}
+no_rule_records {
+  file: "docs/rules/assumptions/08-hv.csv"
+  records: 1
+  why: "CSV column heading, not a rule."
+}
+no_rule_records {
+  file: "docs/rules/assumptions/08-hv.csv"
+  records: 8
+  records: 9
+  records: 10
+  records: 11
+  records: 12
+  records: 13
+  records: 15
+  records: 17
+  why: "Process tolerance or figure already specified by a keyed HV periphery rule."
+}
+no_rule_records {
+  file: "docs/rules/assumptions/09-polyimide.csv"
+  records: 1
+  why: "CSV column heading, not a rule."
+}
+no_rule_records {
+  file: "docs/rules/assumptions/09-polyimide.csv"
+  records: 6
+  records: 7
+  records: 9
+  why: "Polyimide process bias or tolerance, not a separate drawn-layout rule."
+}
+no_rule_records {
+  file: "docs/rules/assumptions/10-vpp-capacitor.csv"
+  records: 1
+  why: "CSV column heading, not a rule."
+}
+no_rule_records {
+  file: "docs/rules/layers/table-c3-device-lvs-other.csv"
+  records: 1
+  records: 2
+  records: 3
+  records: 4
+  records: 5
+  records: 6
+  records: 7
+  records: 8
+  records: 9
+  records: 10
+  records: 11
+  records: 12
+  records: 13
+  records: 14
+  records: 15
+  records: 16
+  records: 17
+  records: 18
+  records: 19
+  records: 20
+  records: 21
+  records: 22
+  records: 23
+  records: 24
+  records: 25
+  records: 26
+  records: 27
+  records: 28
+  records: 29
+  records: 30
+  records: 31
+  records: 32
+  records: 33
+  records: 34
+  records: 35
+  records: 36
+  records: 37
+  records: 38
+  records: 39
+  records: 40
+  records: 41
+  records: 42
+  records: 43
+  records: 44
+  records: 45
+  records: 46
+  records: 47
+  records: 48
+  records: 49
+  records: 50
+  records: 51
+  records: 52
+  records: 53
+  records: 54
+  records: 55
+  records: 56
+  records: 57
+  records: 58
+  records: 59
+  records: 60
+  records: 61
+  records: 62
+  records: 63
+  records: 64
+  records: 65
+  records: 66
+  records: 67
+  records: 68
+  records: 69
+  records: 70
+  records: 71
+  records: 72
+  records: 73
+  records: 74
+  records: 75
+  records: 76
+  records: 77
+  records: 78
+  records: 79
+  records: 80
+  records: 81
+  records: 82
+  records: 83
+  records: 84
+  records: 85
+  records: 86
+  records: 87
+  records: 88
+  records: 89
+  records: 90
+  records: 91
+  records: 92
+  records: 93
+  records: 94
+  records: 95
+  records: 96
+  records: 97
+  records: 98
+  records: 99
+  records: 100
+  records: 101
+  records: 102
+  records: 103
+  records: 104
+  records: 105
+  records: 106
+  records: 108
+  records: 109
+  records: 110
+  records: 111
+  records: 112
+  records: 113
+  records: 114
+  records: 115
+  records: 116
+  records: 117
+  records: 118
+  records: 119
+  records: 120
+  records: 121
+  records: 122
+  records: 123
+  why: "Layer name, purpose or derivation definition, not an independent layout requirement."
+}
+no_rule_records {
+  file: "docs/rules/layers/table-c4b-layer-description.csv"
+  records: 1
+  records: 2
+  records: 3
+  records: 4
+  records: 5
+  records: 6
+  records: 7
+  records: 8
+  records: 9
+  records: 10
+  records: 11
+  records: 12
+  records: 13
+  records: 14
+  records: 15
+  records: 16
+  records: 17
+  records: 18
+  records: 19
+  records: 20
+  records: 21
+  records: 22
+  records: 23
+  records: 24
+  records: 25
+  records: 27
+  records: 28
+  records: 29
+  records: 30
+  records: 32
+  records: 33
+  records: 34
+  records: 36
+  records: 37
+  records: 38
+  records: 39
+  records: 40
+  records: 41
+  records: 42
+  records: 43
+  records: 44
+  records: 45
+  records: 50
+  records: 51
+  records: 52
+  records: 53
+  records: 55
+  records: 56
+  records: 57
+  records: 58
+  records: 59
+  records: 60
+  records: 61
+  records: 62
+  records: 63
+  records: 64
+  records: 65
+  records: 66
+  records: 67
+  records: 68
+  records: 69
+  records: 70
+  records: 71
+  records: 72
+  records: 73
+  records: 74
+  records: 75
+  records: 76
+  records: 77
+  records: 78
+  records: 79
+  records: 80
+  records: 81
+  records: 82
+  why: "Layer name, purpose or derivation definition, not an independent layout requirement."
+}
+no_rule_records {
+  file: "docs/rules/rcx/capacitance-rules.csv"
+  records: 1
+  records: 4
+  records: 13
+  records: 23
+  records: 29
+  records: 30
+  why: "RCX table section heading or empty-value label, not an extraction requirement."
+}
+no_rule_records {
+  file: "docs/rules/rcx/resistance-rules.csv"
+  records: 1
+  records: 4
+  records: 16
+  why: "RCX table section heading or empty-value label, not an extraction requirement."
+}
+no_rule_records {
+  file: "docs/rules/wlcsp/amkor.csv"
+  records: 1
+  records: 3
+  records: 4
+  records: 8
+  records: 9
+  records: 13
+  records: 14
+  records: 17
+  records: 18
+  records: 24
+  records: 25
+  why: "WLCSP layer-function description or table heading; keyed rows state the limits."
+}
+no_rule_records {
+  file: "docs/rules/wlcsp/deca.csv"
+  records: 1
+  records: 2
+  records: 6
+  records: 7
+  records: 14
+  records: 15
+  records: 23
+  records: 24
+  records: 28
+  records: 29
+  why: "WLCSP layer-function description or table heading; keyed rows state the limits."
+}
+
+no_rule_records {
+  file: "docs/rules/periphery/periphery.csv"
+  records: 2
+  records: 4
+  records: 6
+  records: 61
+  records: 62
+  records: 63
+  records: 64
+  records: 65
+  records: 66
+  records: 67
+  records: 68
+  records: 69
+  records: 70
+  records: 71
+  records: 72
+  records: 73
+  records: 74
+  records: 81
+  records: 118
+  records: 156
+  records: 206
+  records: 239
+  records: 246
+  records: 247
+  records: 292
+  records: 318
+  records: 359
+  records: 360
+  records: 396
+  records: 447
+  records: 448
+  records: 495
+  records: 528
+  records: 529
+  records: 567
+  records: 568
+  records: 594
+  records: 595
+  records: 621
+  records: 622
+  records: 699
+  records: 700
+  records: 722
+  records: 723
+  records: 742
+  records: 743
+  records: 782
+  records: 826
+  records: 874
+  records: 910
+  records: 954
+  records: 991
+  records: 1033
+  records: 1050
+  records: 1058
+  records: 1059
+  records: 1075
+  records: 1076
+  records: 1125
+  records: 1136
+  records: 1137
+  records: 1145
+  records: 1150
+  records: 1151
+  records: 1161
+  records: 1222
+  records: 1240
+  records: 1261
+  records: 1262
+  records: 1318
+  records: 1346
+  records: 1389
+  records: 1431
+  records: 1473
+  records: 1474
+  records: 1497
+  records: 1579
+  records: 1580
+  records: 1597
+  records: 1598
+  records: 1611
+  records: 1612
+  records: 1619
+  records: 1657
+  records: 1658
+  why: "Section titles, function summaries and flag definitions; the keyed split rows or separate notes hold the design requirements."
+}
+no_rule_lines {
+  file: "docs/contents/libraries.rst"
+  line: 44
+  why: "Library metadata or behavior, not a physical design-rule predicate."
+}
+no_rule_lines {
+  file: "docs/contents/libraries/foundry-provided.rst"
+  line: 189
+  why: "Library metadata or behavior, not a physical design-rule predicate."
+}
+no_rule_lines {
+  file: "docs/known_issues.rst"
+  line: 20
+  why: "Documentation or library availability notice, not a design rule."
+}
+no_rule_lines {
+  file: "docs/known_issues.rst"
+  line: 83
+  why: "Documentation or library availability notice, not a design rule."
+}
+no_rule_lines {
+  file: "docs/known_issues.rst"
+  line: 90
+  why: "Documentation or library availability notice, not a design rule."
+}
+no_rule_lines {
+  file: "docs/known_issues.rst"
+  line: 98
+  why: "Documentation or library availability notice, not a design rule."
+}
+no_rule_lines {
+  file: "docs/known_issues.rst"
+  line: 105
+  why: "Documentation or library availability notice, not a design rule."
+}
+no_rule_lines {
+  file: "docs/known_issues.rst"
+  line: 112
+  why: "Documentation or library availability notice, not a design rule."
+}
+no_rule_lines {
+  file: "docs/rules/antenna.rst"
+  line: 4
+  why: "Definition of the antenna metric; its numeric limits are keyed from the tables."
+}
+no_rule_lines {
+  file: "docs/rules/assumptions.rst"
+  line: 21
+  why: "Table heading; the underlying CSV criteria are keyed separately."
+}
+no_rule_lines {
+  file: "docs/rules/assumptions.rst"
+  line: 84
+  why: "Table heading; the underlying CSV criteria are keyed separately."
+}
+no_rule_lines {
+  file: "docs/rules/device-details.rst"
+  line: 283
+  why: "Combined device rendering or model list; distinct requirements are keyed on the device page or table."
+}
+no_rule_lines {
+  file: "docs/rules/device-details.rst"
+  line: 302
+  why: "Combined device rendering or model list; distinct requirements are keyed on the device page or table."
+}
+no_rule_lines {
+  file: "docs/rules/device-details.rst"
+  line: 326
+  why: "Combined device rendering or model list; distinct requirements are keyed on the device page or table."
+}
+no_rule_lines {
+  file: "docs/rules/device-details.rst"
+  line: 338
+  why: "Combined device rendering or model list; distinct requirements are keyed on the device page or table."
+}
+no_rule_lines {
+  file: "docs/rules/device-details.rst"
+  line: 1112
+  why: "Combined device rendering or model list; distinct requirements are keyed on the device page or table."
+}
+no_rule_lines {
+  file: "docs/rules/device-details.rst"
+  line: 1185
+  why: "Combined device rendering or model list; distinct requirements are keyed on the device page or table."
+}
+no_rule_lines {
+  file: "docs/rules/device-details.rst"
+  line: 1315
+  why: "Combined device rendering or model list; distinct requirements are keyed on the device page or table."
+}
+no_rule_lines {
+  file: "docs/rules/device-details.rst"
+  line: 1316
+  why: "Combined device rendering or model list; distinct requirements are keyed on the device page or table."
+}
+no_rule_lines {
+  file: "docs/rules/device-details.rst"
+  line: 1317
+  why: "Combined device rendering or model list; distinct requirements are keyed on the device page or table."
+}
+no_rule_lines {
+  file: "docs/rules/device-details/nfet_03v3_nvt/index.rst"
+  line: 40
+  why: "Device comparison note; the gate-length and voltage requirements are keyed separately."
+}
+no_rule_lines {
+  file: "docs/rules/device-details/nfet_05v0_nvt/index.rst"
+  line: 35
+  why: "Device comparison note; the gate-length and voltage requirements are keyed separately."
+}
+no_rule_lines {
+  file: "docs/rules/hv.rst"
+  line: 14
+  why: "Introduces voltage limits keyed from the HV criteria; no additional limit is stated here."
+}
+no_rule_lines {
+  file: "docs/rules/hv.rst"
+  line: 23
+  why: "Introduces voltage limits keyed from the HV criteria; no additional limit is stated here."
+}
+no_rule_lines {
+  file: "docs/rules/hv.rst"
+  line: 46
+  why: "Back-bias exception is included in the keyed hv.X.3 periphery rule."
+}
+no_rule_lines {
+  file: "docs/rules/hv.rst"
+  line: 73
+  why: "Heading or explanation of an HV predicate keyed in the detailed prose or tables."
+}
+no_rule_lines {
+  file: "docs/rules/hv.rst"
+  line: 88
+  why: "Restates the keyed hv.X.3 reverse-bias condition."
+}
+no_rule_lines {
+  file: "docs/rules/hv.rst"
+  line: 111
+  why: "Defines the HV gate term used by the keyed HV predicates."
+}
+no_rule_lines {
+  file: "docs/rules/hv.rst"
+  line: 115
+  why: "Defines the HV gate term used by the keyed HV predicates."
+}
+no_rule_lines {
+  file: "docs/rules/hv.rst"
+  line: 127
+  why: "Heading or explanation of an HV predicate keyed in the detailed prose or tables."
+}
+no_rule_lines {
+  file: "docs/rules/hv.rst"
+  line: 175
+  why: "Introduces voltage limits keyed from the HV criteria; no additional limit is stated here."
+}
+no_rule_lines {
+  file: "docs/rules/hv.rst"
+  line: 181
+  why: "Introduces voltage limits keyed from the HV criteria; no additional limit is stated here."
+}
+no_rule_lines {
+  file: "docs/rules/hv/table-1-key.rst"
+  line: 8
+  why: "Table footnote or layer meaning; the numeric HV criteria are keyed separately."
+}
+no_rule_lines {
+  file: "docs/rules/hv/table-2-key.rst"
+  line: 4
+  why: "Table footnote or layer meaning; the numeric HV criteria are keyed separately."
+}
+no_rule_lines {
+  file: "docs/rules/layers/table-f2a-lvs-key.rst"
+  line: 6
+  why: "Layer-key legend, not a separate physical rule."
+}
+no_rule_lines {
+  file: "docs/rules/periphery-rules.rst"
+  line: 18
+  why: "Flag legend explaining scope of the keyed periphery rules."
+}
+no_rule_lines {
+  file: "docs/rules/periphery-rules.rst"
+  line: 66
+  why: "Flag legend explaining scope of the keyed periphery rules."
+}
+no_rule_lines {
+  file: "docs/rules/periphery-rules.rst"
+  line: 90
+  why: "Flag legend explaining scope of the keyed periphery rules."
+}
+no_rule_lines {
+  file: "docs/rules/periphery-rules.rst"
+  line: 96
+  why: "Flag legend explaining scope of the keyed periphery rules."
+}
+no_rule_lines {
+  file: "docs/rules/periphery-rules.rst"
+  line: 156
+  why: "RST rendering of a keyed split periphery CSV rule or its exemption."
+}
+no_rule_lines {
+  file: "docs/rules/periphery-rules.rst"
+  line: 201
+  why: "RST rendering of a keyed split periphery CSV rule or its exemption."
+}
+no_rule_lines {
+  file: "docs/rules/periphery-rules.rst"
+  line: 208
+  why: "RST rendering of a keyed split periphery CSV rule or its exemption."
+}
+no_rule_lines {
+  file: "docs/rules/periphery-rules.rst"
+  line: 233
+  why: "RST rendering of a keyed split periphery CSV rule or its exemption."
+}
+no_rule_lines {
+  file: "docs/rules/periphery-rules.rst"
+  line: 271
+  why: "RST rendering of a keyed split periphery CSV rule or its exemption."
+}
+no_rule_lines {
+  file: "docs/rules/periphery-rules.rst"
+  line: 307
+  why: "RST rendering of a keyed split periphery CSV rule or its exemption."
+}
+no_rule_lines {
+  file: "docs/rules/periphery-rules.rst"
+  line: 315
+  why: "RST rendering of a keyed split periphery CSV rule or its exemption."
+}
+no_rule_lines {
+  file: "docs/rules/periphery-rules.rst"
+  line: 486
+  why: "RST rendering of a keyed split periphery CSV rule or its exemption."
+}
+no_rule_lines {
+  file: "docs/rules/periphery-rules.rst"
+  line: 491
+  why: "RST rendering of a keyed split periphery CSV rule or its exemption."
+}
+no_rule_lines {
+  file: "docs/rules/periphery-rules.rst"
+  line: 795
+  why: "RST rendering of a keyed split periphery CSV rule or its exemption."
+}
+no_rule_lines {
+  file: "docs/rules/periphery-rules.rst"
+  line: 815
+  why: "RST rendering of a keyed split periphery CSV rule or its exemption."
+}
+no_rule_lines {
+  file: "docs/rules/periphery-rules.rst"
+  line: 876
+  why: "RST rendering of a keyed split periphery CSV rule or its exemption."
+}
+no_rule_lines {
+  file: "docs/rules/periphery-rules.rst"
+  line: 881
+  why: "RST rendering of a keyed split periphery CSV rule or its exemption."
+}
+no_rule_lines {
+  file: "docs/rules/periphery-rules.rst"
+  line: 886
+  why: "RST rendering of a keyed split periphery CSV rule or its exemption."
+}
+no_rule_lines {
+  file: "docs/rules/periphery-rules.rst"
+  line: 1028
+  why: "RST rendering of a keyed split periphery CSV rule or its exemption."
+}
+no_rule_lines {
+  file: "docs/rules/periphery-rules.rst"
+  line: 1058
+  why: "RST rendering of a keyed split periphery CSV rule or its exemption."
+}
+no_rule_lines {
+  file: "docs/rules/periphery-rules.rst"
+  line: 1164
+  why: "RST rendering of a keyed split periphery CSV rule or its exemption."
+}
+no_rule_lines {
+  file: "docs/rules/periphery-rules.rst"
+  line: 1169
+  why: "RST rendering of a keyed split periphery CSV rule or its exemption."
+}
+no_rule_lines {
+  file: "docs/rules/periphery-rules.rst"
+  line: 1174
+  why: "RST rendering of a keyed split periphery CSV rule or its exemption."
+}
+no_rule_lines {
+  file: "docs/rules/periphery-rules.rst"
+  line: 1179
+  why: "RST rendering of a keyed split periphery CSV rule or its exemption."
+}
+no_rule_lines {
+  file: "docs/rules/periphery-rules.rst"
+  line: 1184
+  why: "RST rendering of a keyed split periphery CSV rule or its exemption."
+}
+no_rule_lines {
+  file: "docs/rules/periphery-rules.rst"
+  line: 1411
+  why: "RST rendering of a keyed split periphery CSV rule or its exemption."
+}
+no_rule_lines {
+  file: "docs/rules/periphery-rules.rst"
+  line: 1457
+  why: "RST rendering of a keyed split periphery CSV rule or its exemption."
+}
+no_rule_lines {
+  file: "docs/rules/periphery-rules.rst"
+  line: 1567
+  why: "RST rendering of a keyed split periphery CSV rule or its exemption."
+}
+no_rule_lines {
+  file: "docs/rules/periphery-rules.rst"
+  line: 1612
+  why: "RST rendering of a keyed split periphery CSV rule or its exemption."
+}
+no_rule_lines {
+  file: "docs/rules/periphery-rules.rst"
+  line: 1780
+  why: "RST rendering of a keyed split periphery CSV rule or its exemption."
+}
+no_rule_lines {
+  file: "docs/rules/periphery-rules.rst"
+  line: 1836
+  why: "RST rendering of a keyed split periphery CSV rule or its exemption."
+}
+no_rule_lines {
+  file: "docs/rules/periphery-rules.rst"
+  line: 1841
+  why: "RST rendering of a keyed split periphery CSV rule or its exemption."
+}
+no_rule_lines {
+  file: "docs/rules/periphery-rules.rst"
+  line: 1856
+  why: "RST rendering of a keyed split periphery CSV rule or its exemption."
+}
+no_rule_lines {
+  file: "docs/rules/periphery-rules.rst"
+  line: 1861
+  why: "RST rendering of a keyed split periphery CSV rule or its exemption."
+}
+no_rule_lines {
+  file: "docs/rules/periphery-rules.rst"
+  line: 1967
+  why: "RST rendering of a keyed split periphery CSV rule or its exemption."
+}
+no_rule_lines {
+  file: "docs/rules/periphery-rules.rst"
+  line: 2156
+  why: "RST rendering of a keyed split periphery CSV rule or its exemption."
+}
+no_rule_lines {
+  file: "docs/rules/periphery-rules.rst"
+  line: 2420
+  why: "RST rendering of a keyed split periphery CSV rule or its exemption."
+}
+no_rule_lines {
+  file: "docs/rules/periphery-rules.rst"
+  line: 2649
+  why: "RST rendering of a keyed split periphery CSV rule or its exemption."
+}
+no_rule_lines {
+  file: "docs/rules/periphery-rules.rst"
+  line: 2935
+  why: "RST rendering of a keyed split periphery CSV rule or its exemption."
+}
+no_rule_lines {
+  file: "docs/rules/periphery-rules.rst"
+  line: 3166
+  why: "RST rendering of a keyed split periphery CSV rule or its exemption."
+}
+no_rule_lines {
+  file: "docs/rules/periphery-rules.rst"
+  line: 3191
+  why: "RST rendering of a keyed split periphery CSV rule or its exemption."
+}
+no_rule_lines {
+  file: "docs/rules/periphery-rules.rst"
+  line: 3247
+  why: "RST rendering of a keyed split periphery CSV rule or its exemption."
+}
+no_rule_lines {
+  file: "docs/rules/periphery-rules.rst"
+  line: 3329
+  why: "RST rendering of a keyed split periphery CSV rule or its exemption."
+}
+no_rule_lines {
+  file: "docs/rules/periphery-rules.rst"
+  line: 3729
+  why: "RST rendering of a keyed split periphery CSV rule or its exemption."
+}
+no_rule_lines {
+  file: "docs/rules/periphery-rules.rst"
+  line: 3734
+  why: "RST rendering of a keyed split periphery CSV rule or its exemption."
+}
+no_rule_lines {
+  file: "docs/rules/periphery-rules.rst"
+  line: 3739
+  why: "RST rendering of a keyed split periphery CSV rule or its exemption."
+}
+no_rule_lines {
+  file: "docs/rules/periphery-rules.rst"
+  line: 3744
+  why: "RST rendering of a keyed split periphery CSV rule or its exemption."
+}
+no_rule_lines {
+  file: "docs/rules/periphery-rules.rst"
+  line: 3749
+  why: "RST rendering of a keyed split periphery CSV rule or its exemption."
+}
+no_rule_lines {
+  file: "docs/rules/periphery-rules.rst"
+  line: 3810
+  why: "RST rendering of a keyed split periphery CSV rule or its exemption."
+}
+no_rule_lines {
+  file: "docs/rules/periphery-rules.rst"
+  line: 3815
+  why: "RST rendering of a keyed split periphery CSV rule or its exemption."
+}
+no_rule_lines {
+  file: "docs/rules/periphery-rules.rst"
+  line: 3820
+  why: "RST rendering of a keyed split periphery CSV rule or its exemption."
+}
+no_rule_lines {
+  file: "docs/rules/periphery-rules.rst"
+  line: 3825
+  why: "RST rendering of a keyed split periphery CSV rule or its exemption."
+}
+no_rule_lines {
+  file: "docs/rules/periphery-rules.rst"
+  line: 3830
+  why: "RST rendering of a keyed split periphery CSV rule or its exemption."
+}
+no_rule_lines {
+  file: "docs/rules/periphery-rules.rst"
+  line: 3865
+  why: "RST rendering of a keyed split periphery CSV rule or its exemption."
+}
+no_rule_lines {
+  file: "docs/rules/periphery-rules.rst"
+  line: 4017
+  why: "RST rendering of a keyed split periphery CSV rule or its exemption."
+}
+no_rule_lines {
+  file: "docs/rules/periphery-rules.rst"
+  line: 4022
+  why: "RST rendering of a keyed split periphery CSV rule or its exemption."
+}
+no_rule_lines {
+  file: "docs/rules/periphery-rules.rst"
+  line: 4160
+  why: "RST rendering of a keyed split periphery CSV rule or its exemption."
+}
+no_rule_lines {
+  file: "docs/rules/device-details/cap_var/index.rst"
+  line: 20
+  why: "Catalogs the low-VT varactor model; its device restrictions are keyed separately."
+}
+no_rule_lines {
+  file: "docs/rules/device-details/cap_var/index.rst"
+  line: 21
+  why: "Catalogs the high-VT varactor model; its device restrictions are keyed separately."
+}

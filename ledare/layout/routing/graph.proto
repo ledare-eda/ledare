@@ -1,0 +1,290 @@
+// The routing IR as data (graph.py): the named straight-segment graph that
+// pictures, authored routing and stick diagrams expand into and the lowering
+// binds to the placed geometry (ledare/docs/proposals/lowering.md, "The
+// messages and the program").
+//
+// Each repeated field holds the graph's tuple in its order, which the
+// lowering's tie-breaks read: its nodes, then its segments, are the graph's
+// order. graph_messages.py converts a Graph both ways; the way back refuses
+// a oneof left unset, an enum left UNSPECIFIED or unknown, and a name that
+// the graph repeats where the lowering asks for unique names.
+
+syntax = "proto3";
+
+package ledare.routing;
+
+import "ledare/layout/cell.proto";
+
+message Graph {
+  repeated Node nodes = 1;
+  repeated Segment segments = 2;
+  repeated SpatialOrder orders = 3;
+  repeated Export exports = 4;
+  repeated Correspondence correspondences = 5;
+  repeated NativeAccess accesses = 6;
+  repeated Spacing spacings = 7;
+  repeated Width widths = 8;
+  repeated SameMetal same_metals = 9;
+  repeated Within withins = 10;
+}
+
+// A node of the graph, by its kind.
+message Node {
+  oneof kind {
+    Pin pin = 1;
+    Junction junction = 2;
+    Via via = 3;
+    Boundary boundary = 4;
+  }
+}
+
+// A node at a terminal of the placement: `source`, a pin of the lowering's
+// request.
+message Pin {
+  // Whether the node's metal is the native metal of its terminal.
+  enum NativeArea {
+    NATIVE_AREA_UNSPECIFIED = 0;
+    // Not required: a selected access sizes its landing, or a plain wire
+    // its run (False).
+    OFF = 1;
+    // Qualifying native metal required (True).
+    REQUIRED = 2;
+    // Native metal used where it is available, else as OFF ("auto").
+    AUTO = 3;
+  }
+
+  string name = 1;
+  string source = 2;
+  NativeArea native_area = 3;
+}
+
+// A node at a turn or a branch of segments on one layer.
+message Junction {
+  string name = 1;
+  string layer = 2;
+  // The end of one segment at nothing, which only its counterparts under
+  // the correspondences hold.
+  bool reaching = 3;
+}
+
+// A via between two layers.
+message Via {
+  string name = 1;
+  string bottom = 2;
+  string top = 3;
+  // The node that the via stands at, if any.
+  optional string at = 4;
+  // The two nodes of a horizontal track between which the via lands, if it
+  // lands on one.
+  Landing on = 5;
+}
+
+// The two nodes of a track that a via lands between, in either order
+// (Via.on).
+message Landing {
+  string first = 1;
+  string second = 2;
+}
+
+// The end of one segment at an edge of the cell.
+message Boundary {
+  enum Side {
+    SIDE_UNSPECIFIED = 0;
+    TOP = 1;
+    BOTTOM = 2;
+    LEFT = 3;
+    RIGHT = 4;
+  }
+
+  string name = 1;
+  string layer = 2;
+  Side side = 3;
+}
+
+message Segment {
+  enum Direction {
+    DIRECTION_UNSPECIFIED = 0;
+    RIGHT = 1;
+    LEFT = 2;
+    UP = 3;
+    DOWN = 4;
+  }
+
+  string name = 1;
+  string layer = 2;
+  string start = 3;
+  string end = 4;
+  Direction direction = 5;
+  // Across the segment, in nm; 0 for its layer's least width.
+  int64 width = 6;
+  // Whether the segment continues the tap row's rail of the pin at its
+  // start.
+  bool continues = 7;
+}
+
+// Items in order along an axis (routing/orders.py).
+message SpatialOrder {
+  enum Direction {
+    DIRECTION_UNSPECIFIED = 0;
+    LEFT_TO_RIGHT = 1;
+    BOTTOM_TO_TOP = 2;
+    TOP_TO_BOTTOM = 3;
+  }
+
+  Direction direction = 1;
+  repeated string items = 2;
+  string name = 3;
+  repeated string layers = 4;
+  // Whether the order keeps its items' own shapes apart alone, as the
+  // orders that the lowering completes do.
+  bool own = 5;
+  // How the lowering names the order in its reasons, as its client gives
+  // it; empty for the lowering's own name.
+  string label = 6;
+}
+
+// A port pin on a segment.
+message Export {
+  string net = 1;
+  string segment = 2;
+  // Whether the pin is the whole straight run that the segment is in.
+  bool run = 3;
+}
+
+// Node counterparts under a transform.
+message Correspondence {
+  enum Transform {
+    TRANSFORM_UNSPECIFIED = 0;
+    MIRROR_X = 1;
+    MIRROR_Y = 2;
+    HALF_TURN = 3;
+  }
+
+  enum Axis {
+    AXIS_UNSPECIFIED = 0;
+    X = 1;
+    Y = 2;
+  }
+
+  string name = 1;
+  repeated Pair pairs = 2;
+  // The two pins whose windows' centres' midpoint is the centre.
+  Pair about = 3;
+  Transform transform = 4;
+  // The axes on which the centre is wherever the pairs put it.
+  repeated Axis free = 5;
+}
+
+// Two names, a node and its counterpart, or two pins.
+message Pair {
+  string first = 1;
+  string second = 2;
+}
+
+// A straight escape whose landing stays in the native contact's clear lane.
+message NativeAccess {
+  enum Side {
+    SIDE_UNSPECIFIED = 0;
+    UP = 1;
+    DOWN = 2;
+  }
+
+  string name = 1;
+  string pin = 2;
+  string landing = 3;
+  Side side = 4;
+  repeated string envelope = 5;
+}
+
+// The bound of an access's landing by native metal in its lane.
+message AccessBound {
+  enum Side {
+    SIDE_UNSPECIFIED = 0;
+    ABOVE = 1;
+    BELOW = 2;
+  }
+
+  string access = 1;
+  ledare.Shape obstacle = 2;
+  Side side = 3;
+  int64 limit = 4;
+}
+
+// The metal of nets `a` kept `times` each metal's least spacing from that of
+// nets `b`.
+message Spacing {
+  string name = 1;
+  repeated string a = 2;
+  repeated string b = 3;
+  int64 times = 4;
+  // How the lowering names the spacing in its reasons; empty for its own.
+  string label = 5;
+}
+
+// The segments of nets `nets` drawn `nm` wide, on every metal from m2 up or
+// on `layers`.
+message Width {
+  string name = 1;
+  repeated string nets = 2;
+  int64 nm = 3;
+  repeated string layers = 4;
+  // How the lowering names the width in its reasons; empty for its own.
+  string label = 5;
+}
+
+// The same metal over the gates of matched devices `members`.
+message SameMetal {
+  enum Coverage {
+    COVERAGE_UNSPECIFIED = 0;
+    // No metal of any net over any member's gate ("none").
+    NONE = 1;
+    // The members' shares under each conductor alike ("equal").
+    EQUAL = 2;
+  }
+
+  string name = 1;
+  repeated string members = 2;
+  Coverage coverage = 3;
+}
+
+// An item of the graph held within an object of the placement across x: the
+// item's own shapes between the object's left and right edges, and at an
+// `end`, flush with that edge as near as the grid allows; or, where `points`
+// is set, the points that the item stands on, its shapes free to stand past
+// the edges (graph.py's `Within`). It keeps nothing apart.
+message Within {
+  enum End {
+    END_UNSPECIFIED = 0;
+    // Anywhere between the two edges ("neither").
+    NEITHER = 1;
+    // Flush with the left edge ("left").
+    LEFT = 2;
+    // Flush with the right edge ("right").
+    RIGHT = 3;
+  }
+
+  // Nonempty: its rows name it as their source.
+  string name = 1;
+  // A via or a segment of the graph; where `points` is set, a junction too,
+  // whose point it holds, as its shapes are those of the vias and the wires'
+  // ends that stand at it, none of its own.
+  string item = 2;
+  // An object of the lowering's request, by its name.
+  string object = 3;
+  End end = 4;
+  // The layers of the item's own shapes that it holds; all of them where
+  // empty.
+  repeated string layers = 5;
+  // How the lowering names it in its reasons, as its client gives it; empty
+  // for its own.
+  string label = 6;
+  // Set: it holds the item's points, not its shapes: a via's or a
+  // junction's point, and a segment's two ends' points, its axis, each
+  // between the object's edges, so that its wire and its pads may stand past
+  // them by up to half their width, and whether it holds depends on no
+  // width, the PDK's or a block's. With it, `end` is NEITHER and `layers` empty: the lowering
+  // refuses either else. A bool rather than an enum, whose zero would be
+  // UNSPECIFIED, which the graph refuses, where a message that leaves it
+  // unset holds the item's shapes.
+  bool points = 7;
+}

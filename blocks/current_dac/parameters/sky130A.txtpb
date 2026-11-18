@@ -1,0 +1,35 @@
+# proto-file: blocks/current_dac/current_dac.proto
+# proto-message: blocks.current_dac.CurrentDacParameters
+
+# The mirror bank's starting point, at the same current density. The
+# sweep and the DAC's own linearity/compliance tests check the addition
+# of the steering switches rather than importing the bank's verdict.
+unit {
+  w { um: 4 }
+  l { um: 8 }
+  fingers: 2
+}
+reference_units: 2
+reference_current { amperes: 5e-6 }
+steering {
+  w { um: 4 }
+  l { um: 0.5 }
+  fingers: 2
+}
+# vss's wires from m2 up, 0.5 um wide: at each layer's least width (an
+# m2 track 0.14 um wide), the sources' return put M1's and M2's sources
+# 48.7 uV apart, against the symmetry test's 65.4 uV, and at 0.5 um
+# 32.5 uV, for 0.4 % more area (README.md, "Layout findings", 8).
+vss_width { um: 0.5 }
+
+# The vias that keep one cut, each with why a second cut doesn't fit on
+# this layout, measured (routing.md, "Single cuts"; decisions/blocks.md,
+# "A block's parameters state the nets whose connections keep single
+# cuts, ..."). Every other connection of outn holds two cuts.
+single_cuts {
+  nets: [ "outn" ]
+  at: [ "via.Q.tapb+1" ]
+  why: "two cuts' pads on its via2 from swa's drains to outn's column, "
+       "beside tapb's row, can't be proven apart from the shapes beside "
+       "them"
+}

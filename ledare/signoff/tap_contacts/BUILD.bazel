@@ -1,0 +1,44 @@
+load("@rules_python//python:py_library.bzl", "py_library")
+load("@rules_python//python:py_test.bzl", "py_test")
+
+package(default_visibility = ["//ledare:users"])
+
+py_library(
+    name = "tap_contacts",
+    srcs = ["tap_contacts.py"],
+    deps = [
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/layout:cells",
+        "//ledare/layout:fingers",
+        "//ledare/layout/taps",
+        "//ledare/pdk:signoff_py_pb2",
+        "//ledare/signoff:report_py_pb2",
+        "//ledare/signoff/tap_distance",
+    ],
+)
+
+# The tap contacts' check of cells drawn with the rows and the layout's own
+# API on both PDKs, each region's taps' contacts against its channels, the
+# sign-off checks' report of them, and the sign-off test's verdict on it.
+py_test(
+    name = "tap_contacts_test",
+    size = "small",
+    srcs = ["tap_contacts_test.py"],
+    deps = [
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/layout",
+        "//ledare/layout:cells",
+        "//ledare/layout:inverter_case",
+        "//ledare/pdk",
+        "//ledare/pdk:gf180mcuD_signoff",
+        "//ledare/pdk:pdk_py_pb2",
+        "//ledare/pdk:signoff",
+        "//ledare/pdk:signoff_py_pb2",
+        "//ledare/pdk:sky130A_signoff",
+        "//ledare/signoff",
+        "//ledare/signoff:answers_reading",
+        "//ledare/signoff:estimated",
+        "//ledare/signoff:main",
+        "//ledare/signoff:report_py_pb2",
+    ],
+)

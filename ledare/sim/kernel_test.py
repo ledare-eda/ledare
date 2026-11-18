@@ -1,0 +1,139 @@
+"""`kernel.execute`, which runs the Rust kernel (ledare/sim/solver,
+whose kernel_test holds it to the Python kernel's bytes) for in-process
+callers: what it gives the kernel and ngspice, and what it raises."""
+
+from __future__ import annotations
+
+import os
+import struct
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+from ledare.sim import kernel, session_pb2
+
+_HEADER = (
+    b"Title: fixed\nPlotname: Operating Point\nFlags: real\nNo. Variables: 1\n"
+    b"No. Points: 1\nVariables:\n\t0\tv(out)\tvoltage\nBinary:\n"
+)
+
+
+def _raw() -> bytes:
+    return _HEADER.replace(
+        b"Plotname", b"Date: today\nCommand: x\nPlotname"
+    ) + struct.pack("<d", 1.25)
+
+
+def _request() -> session_pb2.SessionRequest:
+    return session_pb2.SessionRequest(
+        deck=f".include {kernel.MODELS}/model.spice\nwrite {kernel.OUTPUT}/point.raw\n",
+        spiceinit=["set ngbehavior=hsa"],
+        outputs=[session_pb2.Output(name="point.raw", plot_prefix="operating point")],
+    )
+
+
+class KernelTest(unittest.TestCase):
+    def setUp(self) -> None:
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.directory = Path(temporary.name)
+        (self.directory / "plot.raw").write_bytes(_raw())
+
+    def stand_in(self, script: str) -> str:
+        ngspice = self.directory / "ngspice"
+        ngspice.write_text(script)
+        ngspice.chmod(0o755)
+        return str(ngspice)
+
+    def test_execution_substitutes_paths_and_normalizes_outputs(self) -> None:
+        """The kernel gives ngspice the deck with its placeholders
+        substituted, the session's directory as `.`, where ngspice runs, the
+        caller's environment and the session's directory as its HOME, and
+        returns its plots without their volatile lines."""
+        ngspice = self.stand_in(
+            '#!/bin/sh\nset -e\ncp "$2" "$WHERE/deck"\n'
+            'echo "$HOME $MODEL_FLAG" > "$WHERE/seen"\n'
+            'cp "$WHERE/plot.raw" point.raw\n'
+        )
+        environment = {
+            "PATH": os.environ["PATH"],
+            "MODEL_FLAG": "value",
+            "WHERE": str(self.directory),
+        }
+        request = _request()
+        result = kernel.execute(
+            request, Path("/models"), ngspice, environment, timeout=17
+        )
+        self.assertEqual(result.request_digest, kernel.digest(request))
+        self.assertEqual(
+            [(wave.name, wave.raw) for wave in result.waveforms],
+            [("point.raw", _HEADER + struct.pack("<d", 1.25))],
+        )
+        home, flag = (self.directory / "seen").read_text().split()
+        self.assertEqual(flag, "value")
+        self.assertEqual(
+            (self.directory / "deck").read_text(),
+            ".include /models/model.spice\nwrite ./point.raw\n",
+        )
+        self.assertFalse(Path(home).exists())
+
+    def test_a_failed_session_raises_with_the_kernels_message(self) -> None:
+        ngspice = self.stand_in("#!/bin/sh\necho 'Error: no such model'\nexit 1\n")
+        with self.assertRaises(kernel.SimulationError) as raised:
+            kernel.execute(_request(), self.directory, ngspice, {}, timeout=None)
+        self.assertNotIsInstance(raised.exception, kernel.SimulationTimeout)
+        self.assertEqual(str(raised.exception), "ngspice failed:\nError: no such model")
+        request = _request()
+        request.outputs[0].name = "../escape.raw"
+        with self.assertRaisesRegex(kernel.SimulationError, "basenames"):
+            kernel.execute(request, self.directory, ngspice, {}, timeout=None)
+
+    def test_the_kernels_own_io_failure_raises_os_error(self) -> None:
+        """Where the kernel's own I/O fails, not the session, as where
+        ngspice isn't there, `execute` raises OSError, as the Python kernel
+        raised it, which session_cache doesn't keep, not SimulationError."""
+        missing = str(self.directory / "missing")
+        with self.assertRaises(OSError) as raised:
+            kernel.execute(_request(), self.directory, missing, {}, timeout=None)
+        self.assertNotIsInstance(raised.exception, kernel.SimulationError)
+        self.assertEqual(
+            str(raised.exception),
+            "can't run ngspice: No such file or directory (os error 2)",
+        )
+
+    def test_a_kernel_that_a_signal_stops_raises_os_error(self) -> None:
+        """A kernel that a signal stops, as one of a sweep that is
+        interrupted, says nothing of the session: `execute` raises OSError,
+        which session_cache doesn't keep, not SimulationError."""
+        stopped = self.directory / "stopped"
+        stopped.write_text("#!/bin/sh\nkill -TERM $$\n")
+        stopped.chmod(0o755)
+        with mock.patch.object(kernel, "_kernel", return_value=str(stopped)):
+            with self.assertRaises(OSError) as raised:
+                kernel.execute(_request(), self.directory, "ngspice", {}, timeout=None)
+        self.assertNotIsInstance(raised.exception, kernel.SimulationError)
+        self.assertEqual(str(raised.exception), "the kernel was stopped by SIGTERM")
+
+    def test_a_simulation_past_its_deadline_is_killed_and_fails(self) -> None:
+        """Given a deadline, as a sweep gives it (preparation.local), the
+        kernel bounds ngspice's time: past it, ngspice is killed, and
+        `execute` raises SimulationTimeout with what ngspice wrote. (The
+        stand-in execs its sleep, as //tools/ngspice's launcher execs
+        ngspice.)"""
+        ngspice = self.stand_in(
+            '#!/bin/sh\necho "$$" > "$PID_FILE"\necho started\nexec sleep 60\n'
+        )
+        pid = self.directory / "pid"
+        environment = {"PATH": os.environ["PATH"], "PID_FILE": str(pid)}
+        with self.assertRaisesRegex(
+            kernel.SimulationTimeout,
+            "^ngspice exceeded its 1 second timeout:\nstarted$",
+        ):
+            kernel.execute(_request(), self.directory, ngspice, environment, timeout=1)
+        with self.assertRaises(ProcessLookupError):
+            os.kill(int(pid.read_text()), 0)
+
+
+if __name__ == "__main__":
+    unittest.main()

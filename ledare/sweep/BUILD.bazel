@@ -1,0 +1,175 @@
+load("@protobuf//bazel:proto_library.bzl", "proto_library")
+load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
+load("@rules_python//python:py_library.bzl", "py_library")
+load("@rules_python//python:py_test.bzl", "py_test")
+load("//ledare:listing.bzl", "estimates_of")
+load("//ledare/pdk:pdks.bzl", "PDKS")
+
+package(default_visibility = ["//ledare:users"])
+
+proto_library(
+    name = "sweep_proto",
+    srcs = ["sweep.proto"],
+    deps = [
+        "//ledare/signoff:report_proto",
+        "//ledare/signoff:verification_proto",
+        "//ledare/signoff/diode_bias:diode_bias_report_proto",
+        "//ledare/signoff/high_voltage_wells:high_voltage_wells_report_proto",
+        "//ledare/signoff/hot_carriers:hot_carriers_report_proto",
+        "//ledare/signoff/poly_currents:poly_currents_report_proto",
+        "//ledare/signoff/resistor_currents:resistor_currents_report_proto",
+        "//ledare/signoff/voltages:voltages_report_proto",
+        "//ledare/spec:spec_report_proto",
+    ],
+)
+
+py_proto_library(
+    name = "sweep_py_pb2",
+    deps = [":sweep_proto"],
+)
+
+# The main module of ledare_block's name_sweep targets: sweep.py's command
+# line, with the numeric libraries' threads held to one, which `bazel run`
+# doesn't hold.
+py_library(
+    name = "main",
+    srcs = ["main.py"],
+    deps = [
+        ":sweep",
+        "//ledare:threads",
+    ],
+)
+
+# What a sweep checks, and its command line.
+py_library(
+    name = "sweep",
+    srcs = ["sweep.py"],
+    deps = [
+        "//ledare/signoff/electromigration:at",
+        "//ledare/pdk:signoff",
+        ":sweep_py_pb2",
+        "//ledare:arguments",
+        "//ledare:child",
+        "//ledare:children",
+        "//ledare:listing",
+        "//ledare:parameters",
+        "//ledare:requirements",
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/layout",
+        "//ledare/layout:cells",
+        "//ledare/signoff/symmetry:check",
+        "//ledare/signoff/drc:drc_check",
+        "//ledare/layout:dummies",
+        "//ledare/layout:extracted",
+        "//ledare/layout/fill",
+        "//ledare/layout:gds",
+        "//ledare/signoff/matching",
+        "//ledare/signoff/matching:matching_reading",
+        "//ledare/signoff/symmetry:mirror",
+        "//ledare/signoff/symmetry:operating_point",
+        "//ledare/signoff:answers_reading",
+        "//ledare/signoff:reading",
+        "//ledare/signoff:verification_py_pb2",
+        "//ledare/layout:verified",
+        "//ledare/signoff/electromigration",
+        "//ledare/signoff:main",
+        "//ledare/signoff:pool",
+        "//ledare/signoff:pool_measuring",
+        "//ledare/signoff:report_py_pb2",
+        "//ledare/pdk",
+        "//ledare/pdk:check_estimates",
+        "//ledare/pdk:electromigration_estimates_listed",
+        "//ledare/pdk:estimate_part_py_pb2",
+        "//ledare/pdk:estimated_figure_py_pb2",
+        "//ledare/pdk:mismatch_estimates",
+        "//ledare/pdk:stress_estimates",
+        "//ledare/pdk:pool_estimates_listed",
+        # The PDKs' sign-off files, whose `matching` the matching report
+        # holds a variant's groups to, and whose answers the sign-off
+        # checks and those that read the pool read.
+        "//ledare/pdk:gf180mcuD_signoff",
+        "//ledare/pdk:sky130A_signoff",
+        "//ledare/schematic",
+        "//ledare/sim:session_cache",
+        "//ledare/spec",
+        "//ledare/spec:prefixes",
+        "//ledare/spec:quantiles",
+        "//ledare/spec:reading",
+        "//ledare/spec:runner",
+        "//ledare/spec:spec_report_py_pb2",
+        "//tools/python:protobuf",
+        "@pypi//psutil",
+        "@rules_python//python/runfiles",
+    ],
+)
+
+# A variant's electromigration check simulates an inverter of Ledare's own
+# (ledare/signoff/electromigration/testing.py) at every MOSFET corner with
+# every passive corner and each supply of its use on gf180mcuD, in process,
+# and the pool of its DC state on sky130A, at its nominal supply alone.
+py_test(
+    name = "sweep_test",
+    # Medium: 37.5 s at a load average of 44, of which the sky130A case
+    # took 34.9 s alone at a load of 40 to 50, where the test took 9.7 s
+    # at a load of 47 without it (a small test's limit is 60 s). The
+    # inverter has no PDK resistor or capacitor, so its five passive
+    # corners simulate as one.
+    size = "medium",
+    srcs = ["sweep_test.py"],
+    deps = [
+        ":sweep",
+        ":sweep_py_pb2",
+        "//ledare:listing",
+        "//ledare:parameters",
+        "//ledare:parameters_py_pb2",
+        "//ledare:parameters_test_py_pb2",
+        "//ledare:units",
+        "//ledare:units_py_pb2",
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/layout:cells",
+        "//ledare/pdk",
+        "//ledare/pdk:estimate_part_py_pb2",
+        "//ledare/pdk:estimated_figure_py_pb2",
+        "//ledare/pdk:gf180mcuD",
+        "//ledare/pdk:gf180mcuD_signoff",
+        "//ledare/pdk:sky130A",
+        "//ledare/pdk:sky130A_descriptor",
+        "//ledare/pdk:sky130A_signoff",
+        "//ledare/schematic",
+        "//ledare/schematic:parts",
+        "//ledare/signoff",
+        "//ledare/signoff:fixtures",
+        "//ledare/signoff:narrow_poly_main",
+        "//ledare/signoff:pool",
+        "//ledare/signoff:report_py_pb2",
+        "//ledare/signoff:shortfalls",
+        "//ledare/signoff:verification_py_pb2",
+        "//ledare/signoff/electromigration:testing",
+        "//ledare/signoff/electromigration:testing_py_pb2",
+        "//ledare/signoff/high_voltage_wells:high_voltage_wells_main",
+        "//ledare/signoff/high_voltage_wells:high_voltage_wells_report_py_pb2",
+        "//ledare/signoff/hot_carriers:hot_carriers_report_py_pb2",
+        "//ledare/signoff/poly_currents:poly_currents_main",
+        "//ledare/signoff/resistor_currents:preferred_resistor_currents_main",
+        "//ledare/signoff/resistor_currents:resistor_currents_main",
+        "//ledare/signoff/resistor_currents:resistor_currents_report_py_pb2",
+        "//ledare/signoff/voltages:voltages_main",
+        "//ledare/signoff/voltages:voltages_report_py_pb2",
+        "//ledare/sim:kernel_lib",
+        "//ledare/sim:session_cache",
+        "//ledare/sim:session_py_pb2",
+        "//ledare/sim:simulator",
+        "//ledare/spec",
+        "//ledare/spec:measurement_py_pb2",
+        "//ledare/spec:spec_report_py_pb2",
+        "//tools/python:protobuf",
+    ] + [
+        # The sweeps' variants deal the estimates of a mismatch of each PDK,
+        # their extracted fingers take those of a finger's stress, and their
+        # checks hold those of a check's figures.
+        "//ledare/pdk:%s_%s" % (pdk, estimate)
+        for pdk in PDKS
+        for fills in ("mismatch", "stress", "signoff")
+        for estimate in estimates_of(pdk, fills)
+    ],
+)

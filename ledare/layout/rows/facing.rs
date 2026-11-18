@@ -1,0 +1,425 @@
+//! Which shapes of frames of native rows side by side face each other, and
+//! the space that placement keeps between them across ([`facing`]):
+//! rows/facing.py's, which calls it, what the rows' placement reads to
+//! place a frame beside the frames before it, and the routing lowering to
+//! hold the frames apart in its solve (decisions/authored_routing.md,
+//! "Frames side by side are placed in the one solve, ..."). It reads of
+//! each frame's rows only what [`Frame`] holds.
+
+use geometry::Rect;
+use spacing::{Obstacle, Shape, layer_space, obstacles_of};
+use tech::{LeastRows, Tech};
+
+use crate::{Edge, Edges};
+
+/// The implants that no rule spaces but that mustn't overlap: frames side
+/// by side keep them apart, as one frame's rows meet them halfway. Placed
+/// from envelope to envelope, which leave the rows' implants out, two
+/// frames' implants of two kinds could overlap where nothing else keeps
+/// them apart (on gf180mcuD an NMOS row's n+ reaches 0.23 um past its
+/// diffusion, a p-tap's p+ 0.16 um past its tap, which keep 0.28 um; on
+/// sky130A 0.125 and 0.125 um against 0.27, none). It is defensive: in the
+/// frames tried, frame_cases' and an NMOS row facing another frame's
+/// p-tap, an implant of the same kind, or a well, faces within its rule's
+/// reach wherever one of the other kind does, and keeps them further apart
+/// (on gf180mcuD two NMOS rows' n+, 0.4 um apart, keep their diffusion
+/// 0.86 um apart), so that none of their placements is set by it.
+const IMPLANTS: [&str; 2] = ["nplus", "pplus"];
+
+/// A row as [`facing`] reads it: its name, by which the shapes that it owns
+/// name it, how far up it was moved from its own coordinates, its envelope,
+/// and a passive row's drawing's clearance, 0 for other rows.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Row<'a> {
+    pub name: &'a str,
+    pub offset: i64,
+    pub envelope: Rect,
+    pub clearance: i64,
+}
+
+/// A frame's rows as placed, as [`facing`] reads them: the rows, every
+/// shape that they draw, and of each shape the row that owns it, by name,
+/// or its edges where no row owns it (an implant's, a well's or a guard
+/// ring's tap's), as a mapping keyed by the shape gives them.
+#[derive(Clone, Debug)]
+pub struct Frame<'a> {
+    pub rows: Vec<Row<'a>>,
+    pub shapes: Vec<Shape<'a>>,
+    pub owners: Vec<Option<&'a str>>,
+    pub edges: Vec<Option<Edges>>,
+}
+
+/// Two shapes of frames side by side that placement keeps apart: `left`,
+/// of an earlier frame, and `right`, of a later one, as they stand, each
+/// between its edges; the `space` that they keep; each one's bottom and
+/// top as the frames' rows move apart; and, for a MIM capacitor's top
+/// plate's projection against metal of its layer, which of the two the
+/// projection is (`plate`: "", "left" or "right").
+///
+/// Mirrored: `ledare.layout.rows.facing.Facing`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Facing {
+    pub left: Rect,
+    pub right: Rect,
+    pub space: i64,
+    pub left_edges: Edges,
+    pub right_edges: Edges,
+    pub plate: &'static str,
+}
+
+impl Facing {
+    /// How far right of the left shape the right one's frame stands it
+    /// where they keep apart across: `Facing.need`.
+    /// Its sum in 128 bits, as Python's ints hold it, which panics where
+    /// the answer passes 64.
+    pub fn need(&self) -> i64 {
+        let need = i128::from(self.left.x1) + i128::from(self.space) - i128::from(self.right.x0);
+        i64::try_from(need).expect("a need within 64 bits")
+    }
+
+    /// Whether the two face each other across y where they stand, nearer
+    /// than their space: `Facing.faces`, its sums in 128 bits.
+    pub fn faces(&self) -> bool {
+        let (a, b, space) = (&self.left, &self.right, i128::from(self.space));
+        i128::from(b.y0) < i128::from(a.y1) + space && i128::from(a.y0) < i128::from(b.y1) + space
+    }
+}
+
+/// Why [`facing`] has no answer.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Error {
+    /// A rule's.
+    Tech(tech::Error),
+    /// A shape that no row owns and that has no edges: its frame's index
+    /// among those given, the right frame's that of the left ones' count,
+    /// and its index among the frame's shapes. facing.py's
+    /// `AssertionError`.
+    Unowned { frame: usize, shape: usize },
+    /// A shape owned by a row that isn't among its frame's rows: Python's
+    /// `StopIteration`, of `next`.
+    NoRow(String),
+    /// A shape that its edges make empty where the rows stand, as Python's
+    /// `Rect` refuses it.
+    Empty(geometry::Empty),
+}
+
+impl From<tech::Error> for Error {
+    fn from(error: tech::Error) -> Self {
+        Error::Tech(error)
+    }
+}
+
+/// Every two shapes, one of a frame of `left` and one of `right`, which
+/// stands right of them, that placement keeps apart, whose need across
+/// ([`Facing::need`]) exceeds `nearer`, in facing.py's order: by the
+/// rules' space between their layers, implants and wells among them, and a
+/// MIM capacitor's top plate's projection kept from metal of its layer; by
+/// a passive row's drawing's clearance; and by n+ and p+ implants not
+/// overlapping. Only shapes within reach of each other across are paired.
+pub fn facing(
+    tech: &Tech,
+    least: LeastRows,
+    left: &[Frame<'_>],
+    right: &Frame<'_>,
+    nearer: i64,
+) -> Result<Vec<Facing>, Error> {
+    let mut found = Vec::new();
+    let right_sides = sides(tech, least, right, left.len())?;
+    for (k, frame) in left.iter().enumerate() {
+        let left_sides = sides(tech, least, frame, k)?;
+        facing_sides(tech, &left_sides, &right_sides, nearer, &mut found)?;
+        facing_passives(frame, k, right, left.len(), nearer, &mut found)?;
+    }
+    Ok(found)
+}
+
+/// How far the frame `right` must move right to keep the rules from the
+/// frames `left` of it (native.py's `_clearance`): shapes nearer each other
+/// across y than their space keep it across x; a MIM capacitor's top
+/// plate's projection is kept from metal of its layer that overlaps it,
+/// but where the metal encloses it whole.
+pub fn clearance(
+    tech: &Tech,
+    least: LeastRows,
+    left: &[Frame<'_>],
+    right: &Frame<'_>,
+) -> Result<i64, Error> {
+    let mut need = 0;
+    for f in facing(tech, least, left, right, 0)? {
+        if !f.plate.is_empty() {
+            let (plate, metal) = if f.plate == "left" {
+                (f.left, f.right)
+            } else {
+                (f.right, f.left)
+            };
+            if !plate.overlaps(&metal) || metal.contains(&plate) {
+                continue;
+            }
+        } else if !f.faces() {
+            continue;
+        }
+        need = need.max(f.need());
+    }
+    Ok(need)
+}
+
+/// A shape as [`facing`] reads it: its obstacle, or for an implant its
+/// layer, with its edges and its rectangle between them where the rows
+/// stand.
+struct Item<'a> {
+    obstacle: Obstacle<'a>,
+    edges: Edges,
+    rect: Rect,
+}
+
+/// A frame's shapes as [`facing`] reads them: each obstacle, and each of
+/// its implants, with its edges and its rectangle between them.
+struct Side<'a> {
+    obstacles: Vec<Item<'a>>,
+    implants: Vec<Item<'a>>,
+}
+
+/// The offset of row `name` among `rows`, as Python's dict of the rows'
+/// offsets by name gives it: the last row of that name's.
+fn offset_of(rows: &[Row<'_>], name: &str) -> Option<i64> {
+    rows.iter().rev().find(|r| r.name == name).map(|r| r.offset)
+}
+
+fn sides<'a>(
+    tech: &'a Tech,
+    least: LeastRows,
+    native: &Frame<'a>,
+    index: usize,
+) -> Result<Side<'a>, Error> {
+    let mut obstacles = Vec::new();
+    for o in obstacles_of(tech, &native.shapes, least)? {
+        let shape = if o.plate {
+            projected(tech, native, &o)
+        } else {
+            o.of
+        };
+        let (edges, rect) = read(native, index, shape)?;
+        obstacles.push(Item {
+            obstacle: o,
+            edges,
+            rect,
+        });
+    }
+    let mut implants = Vec::new();
+    for (i, s) in native.shapes.iter().enumerate() {
+        if IMPLANTS.contains(&s.layer) {
+            let (edges, rect) = read(native, index, i)?;
+            implants.push(Item {
+                obstacle: Obstacle {
+                    of: i,
+                    layer: s.layer,
+                    rect: s.rect,
+                    space: 0,
+                    joins: false,
+                    plate: false,
+                },
+                edges,
+                rect,
+            });
+        }
+    }
+    Ok(Side {
+        obstacles,
+        implants,
+    })
+}
+
+/// The index of the first of `native`'s shapes that is the top plate whose
+/// projection onto a no-straddle layer `plate` is: facing.py's
+/// `_projected`.
+fn projected(tech: &Tech, native: &Frame<'_>, plate: &Obstacle<'_>) -> usize {
+    let projected = &native.shapes[plate.of];
+    native
+        .shapes
+        .iter()
+        .position(|s| {
+            s.rect == projected.rect
+                && s.net == projected.net
+                && tech.pdk().layout.capacitors.iter().any(|rules| {
+                    s.layer == rules.plate && rules.no_straddle.iter().any(|l| l == plate.layer)
+                })
+        })
+        .unwrap_or(plate.of)
+}
+
+/// Shape `shape`'s edges, and its rectangle between them where the rows
+/// stand: facing.py's `_read` and `_edges`.
+fn read(native: &Frame<'_>, frame: usize, shape: usize) -> Result<(Edges, Rect), Error> {
+    let r = native.shapes[shape].rect;
+    let edges = match native.owners[shape] {
+        Some(owner) => {
+            let offset = native
+                .rows
+                .iter()
+                .find(|row| row.name == owner)
+                .map(|row| row.offset)
+                .ok_or_else(|| Error::NoRow(owner.to_string()))?;
+            (
+                (owner.to_string(), r.y0 - offset),
+                (owner.to_string(), r.y1 - offset),
+            )
+        }
+        None => native.edges[shape]
+            .clone()
+            .ok_or(Error::Unowned { frame, shape })?,
+    };
+    let ((low, bottom), (high, top)) = &edges;
+    let at = |name: &str| offset_of(&native.rows, name).unwrap_or(0);
+    let rect = Rect::checked(r.x0, at(low) + bottom, r.x1, at(high) + top).map_err(Error::Empty)?;
+    Ok((edges, rect))
+}
+
+/// The pairs of [`facing`] that the rules between their layers keep
+/// apart, and the implants': facing.py's `_facing_sides`.
+fn facing_sides(
+    tech: &Tech,
+    left: &Side<'_>,
+    right: &Side<'_>,
+    nearer: i64,
+    found: &mut Vec<Facing>,
+) -> Result<(), Error> {
+    // The right side's obstacles by layer, in the order of their layers'
+    // first, each layer's by their x0, as Python's stable sort keeps them.
+    let mut by_layer: Vec<(&str, Vec<&Item<'_>>)> = Vec::new();
+    let mut plates: Vec<&Item<'_>> = Vec::new();
+    for item in &right.obstacles {
+        if item.obstacle.plate {
+            plates.push(item);
+            continue;
+        }
+        let layer = item.obstacle.layer;
+        match by_layer.iter_mut().find(|(l, _)| *l == layer) {
+            Some((_, items)) => items.push(item),
+            None => by_layer.push((layer, vec![item])),
+        }
+    }
+    for (_, items) in &mut by_layer {
+        items.sort_by_key(|item| item.rect.x0);
+    }
+    let widest: Vec<i64> = by_layer
+        .iter()
+        .map(|(_, items)| items.iter().map(|i| i.obstacle.space).max().unwrap_or(0))
+        .collect();
+    for item in &left.obstacles {
+        let (o, a) = (&item.obstacle, item.rect);
+        if o.plate {
+            for other in &right.obstacles {
+                let b = other.rect;
+                if !other.obstacle.plate && other.obstacle.layer == o.layer && a.x1 - b.x0 > nearer
+                {
+                    found.push(pair(item, other, 0, "left"));
+                }
+            }
+            continue;
+        }
+        for ((layer, items), widest) in by_layer.iter().zip(&widest) {
+            let between = layer_space(tech, o.layer, layer)?;
+            let same = *layer == o.layer;
+            if between == 0 && !same {
+                continue;
+            }
+            let most = if same {
+                between.max(o.space).max(*widest)
+            } else {
+                between
+            };
+            if most == 0 {
+                continue;
+            }
+            // Only those that start left of where the largest space reaches.
+            let reach = a.x1 + most - nearer;
+            let end = items.partition_point(|i| i.rect.x0 < reach);
+            for other in &items[..end] {
+                let b = other.rect;
+                let space = if same {
+                    between.max(o.space).max(other.obstacle.space)
+                } else {
+                    between
+                };
+                if space != 0 && a.x1 + space - b.x0 > nearer {
+                    found.push(pair(item, other, space, ""));
+                }
+            }
+        }
+        for other in &plates {
+            if other.obstacle.layer == o.layer && a.x1 - other.rect.x0 > nearer {
+                found.push(pair(item, other, 0, "right"));
+            }
+        }
+    }
+    for s in &left.implants {
+        for t in &right.implants {
+            if t.obstacle.layer != s.obstacle.layer && s.rect.x1 - t.rect.x0 > nearer {
+                found.push(pair(s, t, 0, ""));
+            }
+        }
+    }
+    Ok(())
+}
+
+fn pair(a: &Item<'_>, b: &Item<'_>, space: i64, plate: &'static str) -> Facing {
+    Facing {
+        left: a.rect,
+        right: b.rect,
+        space,
+        left_edges: a.edges.clone(),
+        right_edges: b.edges.clone(),
+        plate,
+    }
+}
+
+/// A row's envelope's bottom and top, which move with it.
+fn envelope_edges(row: &Row<'_>) -> Edges {
+    let name = row.name.to_string();
+    let low: Edge = (name.clone(), row.envelope.y0 - row.offset);
+    (low, (name, row.envelope.y1 - row.offset))
+}
+
+/// The pairs of [`facing`] that a passive row's drawing's clearance keeps
+/// apart, its envelope from the other frame's shapes, each where its edges
+/// put it: facing.py's `_facing_passives`.
+fn facing_passives(
+    left: &Frame<'_>,
+    left_index: usize,
+    right: &Frame<'_>,
+    right_index: usize,
+    nearer: i64,
+    found: &mut Vec<Facing>,
+) -> Result<(), Error> {
+    for row in left.rows.iter().filter(|r| r.clearance != 0) {
+        for s in 0..right.shapes.len() {
+            let (edges, b) = read(right, right_index, s)?;
+            if row.envelope.x1 + row.clearance - b.x0 > nearer {
+                found.push(Facing {
+                    left: row.envelope,
+                    right: b,
+                    space: row.clearance,
+                    left_edges: envelope_edges(row),
+                    right_edges: edges,
+                    plate: "",
+                });
+            }
+        }
+    }
+    for row in right.rows.iter().filter(|r| r.clearance != 0) {
+        for s in 0..left.shapes.len() {
+            let (edges, a) = read(left, left_index, s)?;
+            if a.x1 + row.clearance - row.envelope.x0 > nearer {
+                found.push(Facing {
+                    left: a,
+                    right: row.envelope,
+                    space: row.clearance,
+                    left_edges: edges,
+                    right_edges: envelope_edges(row),
+                    plate: "",
+                });
+            }
+        }
+    }
+    Ok(())
+}

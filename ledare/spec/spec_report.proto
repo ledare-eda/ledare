@@ -1,0 +1,245 @@
+// The result of checking a block against its specification: every
+// expectation, evaluated at every condition, with its margin.
+//
+// Spec tests write one of these (as textproto) to Bazel's undeclared outputs.
+// Datasheets, margin tracking and optimizers read them. Only the spec
+// checks' programs and the readers of their reports import this file:
+// block code imports measurement.proto alone, each measurement at its
+// condition against its limit, which the spec library writes, so that a
+// change to what a report records reruns no layout and no check of one
+// (decisions/verification.md, "A report is in a file that only its readers
+// load").
+
+syntax = "proto3";
+
+package ledare;
+
+import "ledare/signoff/lvs/lvs_report.proto";
+import "ledare/pdk/pdk.proto";
+import "ledare/spec/measurement.proto";
+
+message SpecReport {
+  // Bazel label of the block, e.g. "//blocks/inverter:inverter".
+  string block = 1;
+  string pdk = 2;
+  // Name of the module under test, including its content hash.
+  string module = 3;
+
+  enum Netlist {
+    NETLIST_UNSPECIFIED = 0;
+    // The schematic, before layout.
+    SCHEMATIC = 1;
+    // The netlist extracted from the layout, with parasitic capacitances.
+    EXTRACTED = 2;
+  }
+  // Which netlist of the block was checked.
+  Netlist netlist = 7;
+
+  // For an EXTRACTED netlist, the LVS report of the layout it was extracted
+  // from, which passes: results of a layout that doesn't match its schematic
+  // don't describe the block. A post-layout report without one is
+  // unverified.
+  LvsReport lvs = 8;
+
+  // Per test and expectation label: the worst evaluation. Sorted by test,
+  // then label.
+  repeated ExpectationSummary expectations = 4;
+
+  // Every evaluation, in test, label and condition order.
+  repeated Measurement measurements = 5;
+
+  // What a test or check found wrong instead of a result, and why: a test
+  // that raised or made no expectation at a condition, and a check of the
+  // generator's determinism (test "determinism") or of the fingers' places
+  // (test "places") that failed or raised.
+  repeated TestError errors = 6;
+
+  // The highest supply at which the spec's tests simulate on the PDK, at
+  // which a supply that a test states above it is simulated; unset where the
+  // PDK's descriptor gives no figure for it (ledare/spec/conditions.py,
+  // `supply_cap`).
+  SupplyCap supply_cap = 9;
+
+  // The mismatches of Ledare's choosing that the run's Monte Carlo tests
+  // rest on, which no model of the PDK's draws: each of Ledare's estimates
+  // whose cell's units their samples have (ledare/pdk/estimates.proto),
+  // as they deal it, by the block's own figure where it gives one, or not
+  // at all, where it declines the estimate, and each that it declines or
+  // overrides, though nothing rests on it, in the order of their names;
+  // then each mismatch that Ledare reads from the PDK's documented
+  // matching, which the copy of the models adds (`MismatchCell.added`), in
+  // the order of their cells; each with the tests that rest on it
+  // (ledare/spec/runner.py, `record_chosen`).
+  repeated ChosenMismatch chosen = 10;
+
+  // What the run's netlist rests on that the PDK doesn't publish, or leaves
+  // out of what the PDK's models read, in the words that the results quote
+  // after a rating, each once (ledare/spec/runner.py, `record_resting`):
+  // of an extracted netlist, its transistors' nrs and nrd, Ledare's
+  // estimate where a source's or a drain's contacts don't span its width
+  // (ledare/layout/extraction.py), where it gives other squares than
+  // the wide-contact reading alone, with how many and the most that it adds
+  // to a terminal, as the netlist marks (`extracted_marks.ESTIMATED_SQUARES`);
+  // of a schematic's with transistors on a PDK whose models have the stress
+  // of the diffusion's length (`Simulation.diffusion_stress`), that its
+  // transistors have no sa or sb; and of each of Ledare's estimates of a
+  // finger's stress that `stressed` names, its words, after layout as the
+  // fingers take it and before layout as they lack it, but where the block
+  // declines it.
+  repeated string resting = 11;
+
+  // Of an extracted netlist, each of Ledare's estimates of a finger's
+  // stress that the PDK's models leave out (ledare/pdk/estimates.proto,
+  // `DiffusionStress`) that its fingers take, as the run took it, by the
+  // block's own scale of its coefficients where it gives one, or not at
+  // all, where it declines it, and each that it declines or scales, though
+  // no finger is of its classes, so that its test can refuse that; in the
+  // order of their names (ledare/spec/runner.py, `record_stressed`).
+  // None of a schematic's, whose fingers have no SA and SB.
+  repeated ChosenStress stressed = 12;
+}
+
+// One of Ledare's estimates of a finger's stress that an extracted
+// netlist's fingers take. It names the estimate in the words that the
+// results quote, as `ChosenMismatch` does, so that the report's readers
+// import nothing of estimates.proto.
+message ChosenStress {
+  // Its name, "estimated_diffusion_stress", and what it estimates,
+  // "diffusion's stress"; how far to trust it, "Ledare's rough estimate",
+  // and before its phrase, "Ledare's roughly estimated"; the kind of its
+  // basis, "another PDK's figure", its basis, "SKY130's coefficients", and
+  // what the PDK publishes of it.
+  string estimate = 1;
+  string phrase = 2;
+  string firmness = 3;
+  string estimated = 4;
+  string basis = 5;
+  string source = 6;
+  string missing = 7;
+  // How many of the netlist's fingers it shifts, or, where the block
+  // declines it, would shift: those of its classes' cells whose SA and SB
+  // are above 0 (ledare/sim/stress.py, `fingers`).
+  int32 fingers = 8;
+  // Whether the block declines it (`declined_estimates`), so that its
+  // fingers took none; and the block's own scale of its coefficients, by
+  // which they took it, where it gives one (`estimate_overrides`), 0 where
+  // it doesn't. Its reasons are its BUILD.bazel's, which reach the tests
+  // and tables alone.
+  bool declined = 9;
+  double own_scale = 10;
+  // What the check's sessions simulated of it, at every stage, as the
+  // netlister wrote each session's modules of SPICE text
+  // (`PreparedInvocation.stressed`), which the spec test holds to the
+  // block's choice (ledare/spec/reading.py, `estimate_problems`): how
+  // many distinct sessions simulate an extracted instance of the PDK's
+  // MOSFET classes' cells, how many such instances they have in all, how
+  // many of them carry a scale, and the scales that they carry, in order
+  // (ledare/spec/runner.py, `record_netlisted_stress`).
+  uint32 sessions = 11;
+  uint32 instances = 12;
+  uint32 scaled = 13;
+  repeated double scales = 14;
+  // What ngspice simulated of it, as each of those sessions read it back
+  // from ngspice's state after each seed's analyses
+  // (ledare/sim/readback.py), which the spec test holds to the block's
+  // choice (ledare/spec/reading.py, `estimate_problems`): how many of
+  // them read it back, how many BSIM4 instances they read, a sample's once,
+  // and how many of those took a stress, the scales that their delvto shows,
+  // in order, and the first of its problems, each naming the session, the
+  // instance and what ngspice had, and how many more there are
+  // (ledare/spec/runner.py, `record_read_back`). A session is a
+  // request's: one whose solver session shares its read-back with others'
+  // (a Monte Carlo seed's) counts it as its own.
+  uint32 read_back_sessions = 15;
+  uint32 read_back_instances = 16;
+  uint32 read_back_fingers = 17;
+  repeated double read_back_scales = 18;
+  repeated string read_back_problems = 19;
+}
+
+// A mismatch of Ledare's choosing that a spec's Monte Carlo tests rest on.
+// It names an estimate in the words that the results quote, so that the
+// report's readers, the tests and the tables, import nothing of
+// estimates.proto.
+message ChosenMismatch {
+  // Of Ledare's estimate: its name, "estimated_resistor_mismatch", and what
+  // it estimates, "resistor mismatch"; how far to trust it, as the results
+  // say it of the estimate, "Ledare's estimate", and before its phrase,
+  // "Ledare's estimated"; the kind of its basis, "another PDK's figure",
+  // and its basis in a few words, "SKY130's res_high_po and res_xhigh_po";
+  // and what the PDK publishes of it. Each is empty of Ledare's reading of
+  // the PDK's documented matching.
+  string estimate = 1;
+  string phrase = 2;
+  string firmness = 3;
+  string estimated = 4;
+  string basis = 5;
+  string source = 6;
+  string missing = 7;
+  // The class whose devices vary, "poly_high", and its cell, as the
+  // netlists name it.
+  string device_class = 8;
+  string cell = 9;
+  // A: a unit's relative standard deviation times the square root of its
+  // area, in % um: the estimate's, or Ledare's reading's.
+  double coefficient_percent_um = 10;
+  // The Monte Carlo tests whose samples have a unit of the cell, in the
+  // order of their names: which dealt it, or, where the block declines the
+  // estimate, which left it at its nominal value.
+  repeated string tests = 11;
+  // Of an estimate, whether the block declines it, as its BUILD.bazel
+  // lists (`declined_estimates`), so that the samples left its cell's units
+  // at their nominal values; and the block's own A in place of the
+  // estimate's, in % um, by which they dealt them, where it gives one
+  // (`estimate_overrides`), 0 where it doesn't. Its reasons are its
+  // BUILD.bazel's, which reach the tests and tables alone.
+  bool declined = 12;
+  double own_percent_um = 13;
+}
+
+// The highest supply that the PDK's voltage figures allow the devices whose
+// nominal supply a test's supplies are scales of, and the tests whose stated
+// supplies it lowers.
+message SupplyCap {
+  // The devices' class ("core") and its nominal supply, in volts.
+  string device_class = 1;
+  double nominal = 2;
+  // The highest supply, in volts: the least of the class's figures that a
+  // supply bounds (SUPPLY_BOUNDED in ledare/spec/conditions.py).
+  double highest = 3;
+  // `highest` over `nominal`, the scale at which a capped test simulates.
+  double scale = 4;
+  // What the figures are, and where they come from, as the descriptor
+  // answers `signoff.voltages`.
+  VoltageFigures.Kind kind = 5;
+  string source = 6;
+  // Each of the run's tests that states a supply above `highest`, in the
+  // order of their names.
+  repeated CappedTest capped = 7;
+}
+
+message CappedTest {
+  string test = 1;
+  // The scales of the nominal supply above the cap that it states, in
+  // increasing order, each simulated at `SupplyCap.scale`.
+  repeated double stated = 2;
+}
+
+message ExpectationSummary {
+  string test = 1;
+  string label = 2;
+  bool passed = 3;
+  int32 evaluations = 4;
+  int32 failures = 5;
+  // The evaluation with the smallest relative margin, or with the smallest
+  // margin where any evaluation records no relative margin
+    // (`Measurement.no_relative_margin`); one that isn't a number first, then
+  // one that failed before one that passed.
+  Measurement worst = 6;
+}
+
+message TestError {
+  string test = 1;
+  Condition condition = 2;
+  string message = 3;
+}

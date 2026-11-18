@@ -32,7 +32,7 @@ py_binary(
     data = ["@aspect_rules_lint//format:ruff"],
     main = "ruff_format.py",
     deps = [
-        "//ic/ledare/layout/routing/pictures:formatting",
+        "//ledare/layout/routing/pictures:formatting",
         "@rules_python//python/runfiles",
     ],
 )
@@ -66,9 +66,9 @@ py_binary(
 
 genrule(
     name = "stick_fmt_runfile",
-    srcs = ["//ic/ledare/layout/stick/frontend:stick_fmt"],
+    srcs = ["//ledare/layout/stick/frontend:stick_fmt"],
     outs = ["stick_fmt_runfile.py"],
-    cmd = "echo 'STICK_FMT_RUNFILE = \"$(rlocationpath //ic/ledare/layout/stick/frontend:stick_fmt)\"' > $@",
+    cmd = "echo 'STICK_FMT_RUNFILE = \"$(rlocationpath //ledare/layout/stick/frontend:stick_fmt)\"' > $@",
 )
 
 # Stick diagrams, .stk files, by Stick's own formatter.
@@ -78,7 +78,7 @@ py_binary(
         "stick_format.py",
         ":stick_fmt_runfile",
     ],
-    data = ["//ic/ledare/layout/stick/frontend:stick_fmt"],
+    data = ["//ledare/layout/stick/frontend:stick_fmt"],
     deps = [
         ":sources",
         "@rules_python//python/runfiles",

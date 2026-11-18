@@ -1,0 +1,13 @@
+// The parameters of the mismatched block's parent: the mismatched block's,
+// which the build fills in from its target (`children` in BUILD.bazel).
+
+edition = "2023";
+
+package ledare.known_failure_test;
+
+import "ledare/parameters.proto";
+
+message MismatchedParentParameters {
+  // The mismatched block, placed as X1.
+  ledare.NoParameters mismatched = 1 [features.field_presence = LEGACY_REQUIRED];
+}

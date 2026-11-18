@@ -1,0 +1,20 @@
+# proto-file: ledare/layout/golden.proto
+# proto-message: ledare.GoldenFile
+#
+# Golden hashes of what layout code draws, an entry per line: the
+# SHA-256 of the whole drawing and its pins, shapes and other data,
+# facts about it,
+# and the SHA-256 of its rows' description; or why it can't be
+# drawn. Written by
+#   //framework_tests:mirror_bank_size_variants_golden
+# After a change to what layout code draws, update every golden
+# file with
+#   bazel run //ledare/layout:golden_update
+# See "Changing what layout code draws" in ledare/docs/layout.md.
+
+entries { name: "gf180mcuD unit fingers+1" error: "LayoutError: the bank\'s picture is drawn for four reference fingers, one per place" }
+entries { name: "gf180mcuD unit fingers*2" error: "LayoutError: the bank\'s picture is drawn for four reference fingers, one per place" }
+entries { name: "gf180mcuD unit length*2" drawn { sha256: "5974be2fbdce9366a0950a0d40e1c575a49468d47e5a3bc7b8ac01f74db5fece" shapes: 4158 pins: 6 cells: 1 bbox { x0: -66.49 y0: -0.16 x1: 72.685 y1: 28.8 } description_sha256: "550581aae4e629b00bbe94d6f39f44f1a5340924abaece5dfdde1fc6ac8aed89" completed: 99 completed_sha256: "9f15e259bf17194c86d4e86238d0234f9fd2649358cd7050e9cfda75e07936b8" pins_sha256: "5bc60a9b20f7e3f90cf96a4adec751240a697d631c790ca819a3402812511e86" shapes_sha256: "afe479c1555e8ce404859ac8976dae175e2445562d79aa577b40c051823241e6" other_sha256: "4d94039b16378cdc49d8213d5b25dde3d23b830397622a53abb961f77c993ba1" } }
+entries { name: "sky130A unit fingers+1" error: "LayoutError: the bank\'s picture is drawn for four reference fingers, one per place" }
+entries { name: "sky130A unit fingers*2" error: "LayoutError: the bank\'s picture is drawn for four reference fingers, one per place" }
+entries { name: "sky130A unit length*2" drawn { sha256: "c15053008e30daacc043a91c2334b2282c031eb7a51553adc07799b6ccad8291" shapes: 9586 pins: 6 cells: 1 bbox { x0: -65.37 y0: -0.28 x1: 70.37 y1: 21.4 } description_sha256: "8a01f3413cbb4a62ed990cda3f269b520dfb7618c397672d4d431fda657a3074" completed: 45 completed_sha256: "5fb54e747d7f137ca4175a346f24cc143e0b5b53b29e17db696065c549b8a958" pins_sha256: "f1bd610330e643422fa5784456714d5b60576d7f8c7b9dbac50fc5c609eac9a1" shapes_sha256: "82be189a81f4cf4ceb255622a6a823673bf29c79be011de2e87da0ed915e2469" other_sha256: "ba964f3cd2c982b095100147c2e61ed3fcdbfc5a5055677ff3f9b8a5ea52b235" } }

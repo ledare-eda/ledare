@@ -468,7 +468,7 @@ TEST(ReproducersTest, LevelZeroPropagationThatCreepsEnds) {
 
 // One of the metric solve's first solves that crept so (README.md): the rows
 // of `Constraints` that a probe built, the same three rows among others, as
-// the metric solve (ic/ledare/layout/routing/lowering/cpsat.cc) solves them.
+// the metric solve (ledare/layout/routing/lowering/cpsat.cc) solves them.
 TEST(ReproducersTest, AMetricSolveThatCreepsEnds) {
   CpModelProto model;
   ASSERT_TRUE(google::protobuf::TextFormat::ParseFromString(
@@ -562,7 +562,7 @@ TEST(ReproducersTest, AMetricSolveThatCreepsEnds) {
 // order where it crosses a power of two. The rows x - y_i >= i + 1 for 23
 // values of i, every other under a literal of its own, and z_j - w_j >= j for
 // 8 values of j, over the box, solved as the metric solve
-// (ic/ledare/layout/routing/lowering/cpsat.cc) solves them: the pin's sum
+// (ledare/layout/routing/lowering/cpsat.cc) solves them: the pin's sum
 // crosses 2^-12 among x's rows, and its work takes two values, in 88 of the
 // 256 states and in 168. Each state is a thread of its own, whose count starts
 // at 0, which allocates t tables, t below 256, every value of the byte that

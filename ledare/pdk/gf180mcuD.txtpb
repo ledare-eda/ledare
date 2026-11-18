@@ -1,0 +1,1780 @@
+# proto-file: ledare/pdk/pdk.proto
+# proto-message: ledare.Pdk
+#
+# gf180mcuD: five metal layers, MIM option B. Its answers are GF's, each
+# with its source, as Ledare reads them; what GF doesn't publish, Ledare
+# estimates apart, in gf180mcuD_estimates.txtpb, and names as its own in
+# every result that rests on it (decisions/pdks_and_tools.md, "Estimates").
+
+name: "gf180mcuD"
+family: "gf180mcu"
+grid_nm: 5
+
+device_classes {
+  name: "core"
+  description: "3.3 V devices"
+  nominal_supply { volts: 3.3 }
+  nmos { cell: "nfet_03v3" min_length_nm: 280 min_finger_width_nm: 220 }
+  pmos { cell: "pfet_03v3" min_length_nm: 280 min_finger_width_nm: 220 }
+}
+device_classes {
+  name: "thick_oxide"
+  description: "6 V devices, normally used at 5 V"
+  nominal_supply { volts: 5.0 }
+  nmos { cell: "nfet_06v0" min_length_nm: 700 min_finger_width_nm: 300 }
+  pmos {
+    cell: "pfet_06v0"
+    # PL.2_MV of the DRC deck; the model's default is 0.55 too. (0.5 is
+    # pfet_05v0, which needs the V5_XTOR marker.)
+    min_length_nm: 550
+    min_finger_width_nm: 300
+  }
+}
+
+resistor_classes {
+  name: "poly_high"
+  description: "1 kOhm/sq high-resistance p+ poly resistor (3.3 V area)"
+  cell: "ppolyf_u_1k"
+  # Measured in the models: 5.32 kOhm at 5 um long, 20.7 kOhm at 20 um.
+  sheet_resistance { ohms: 1029 }
+  end_resistance { ohms: 170 }
+  # rt1 and rt2, the heads with their contacts.
+  heads_in_model: true
+  # HRES.2's least width. The manual gives no least length (10.3), so the
+  # class takes GF's Magic generator's (ppolyf_u_1k_defaults, lmin), which
+  # the device sizes' check holds (gf180mcuD_signoff.txtpb). A layout widens
+  # the salicide block of resistors shorter than about 1.1 um, for its
+  # minimum area (SB.13).
+  min_width_nm: 1000
+  min_length_nm: 1000
+  # As the PDK's xschem symbol writes it. The model's `par` does nothing.
+  spice { width: "r_width" length: "r_length" }
+}
+resistor_classes {
+  name: "poly_p"
+  description: "Unsalicided p+ poly resistor, about 350 Ohm/sq"
+  cell: "ppolyf_u"
+  # Measured in the models, at the least width: 2.50 kOhm at 5 um long,
+  # 9.50 kOhm at 20 um.
+  sheet_resistance { ohms: 374 }
+  end_resistance { ohms: 160 }
+  # rt1 and rt2, the heads with their contacts.
+  heads_in_model: true
+  # PRES.1's least width. The manual gives no least length (10.1), nor
+  # does the model document, so the class takes GF's Magic generator's
+  # (ppolyf_u_defaults, lmin), which the device sizes' check holds
+  # (gf180mcuD_signoff.txtpb), as `poly_high` does. A layout widens the
+  # salicide block of short resistors, for its minimum area (SB.13). At
+  # the least width a head holds one contact; two, which the redundant
+  # cuts' check asks for, take 0.83 um.
+  min_width_nm: 800
+  min_length_nm: 1000
+  # As the PDK's xschem symbol writes it. The model's `par` does nothing;
+  # the copy of the models reads it, which only Monte Carlo samples write
+  # (mismatch_cells).
+  spice { width: "r_width" length: "r_length" }
+}
+
+capacitor_classes {
+  name: "mim"
+  description: "2 fF/um^2 MIM capacitor (option B)"
+  # The spelling of the PDK's xschem symbol, which is the only one its netgen
+  # setup knows (in a case-sensitive Tcl search); ngspice ignores case.
+  cell: "cap_mim_2f0fF"
+  extracted_cell: "cap_mim_2f0_m4m5_noshield"
+  # Measured in the models: 815 fF at 20 x 20 um.
+  density_ff_per_um2: 2.0
+  # The signoff deck needs 25 um^2 (MIMTM.8a); Magic's DRC and the PDK's
+  # generator want both sides at least 5 um, MIMTM.8a in sides, which the
+  # class keeps, where the device sizes' check holds the area
+  # (gf180mcuD_signoff.txtpb).
+  min_width_nm: 5000
+  min_length_nm: 5000
+  # As the PDK's xschem symbol writes it. The model's `par` does nothing, and
+  # netgen reports it as a property error: only Monte Carlo samples write it,
+  # to count the units of the mismatch that Ledare adds (mismatch_cells).
+  spice { width: "c_width" length: "c_length" }
+}
+
+# The junction diodes of the 3.3 V area, which GF's design manual names
+# N+/LVPWELL, drawn in LVPWELL outside a deep n-well (`diodes` below), and
+# P+/Nwell (4.4's truth table, records 26 and 28), each marked by
+# DIODE_MK, which Magic's extraction and GF's KLayout LVS take a diode by
+# (gf180mcuD.tech, "layer ndiode"; diode_extraction.lvs). The least sides
+# are DF.9's least COMP area, 0.2025 um^2, in sides, as the MIM keeps
+# MIMTM.8a's area; GF's KLayout PCells allow 0.36 um
+# (pymacros/cells/diode.py, np_w and pn_w). As the PDK's xschem symbols
+# write them, D devices of models (sm141064's "dio" section, which the
+# "diode_typical" section loads), at their typical corner at every corner
+# (`simulation.diodes`).
+diode_classes {
+  name: "ndiode"
+  description: "N+ diffusion to the p substrate (3.3 V area)"
+  cell: "diode_nd2ps_03v3"
+  junction: N_IN_SUBSTRATE
+  # A core MOSFET's junction: the 3.3 V devices' COMP and implant.
+  junction_class: "core"
+  min_width_nm: 450
+  min_length_nm: 450
+  spice {
+    area: "area"
+    perimeter: "pj"
+    extracted_area_factor: 1
+    extracted_perimeter_factor: 1
+  }
+}
+diode_classes {
+  name: "pdiode"
+  description: "P+ diffusion to an n-well (3.3 V area)"
+  cell: "diode_pd2nw_03v3"
+  junction: P_IN_NWELL
+  # A core MOSFET's junction: the 3.3 V devices' COMP and implant.
+  junction_class: "core"
+  min_width_nm: 450
+  min_length_nm: 450
+  spice {
+    area: "area"
+    perimeter: "pj"
+    extracted_area_factor: 1
+    extracted_perimeter_factor: 1
+  }
+}
+
+# The lengths of Ledare's rows of transistors (mos.dimensions in
+# ledare/layout): between two gates, a contact and CO.7 to each; at an end,
+# CO.7, a contact and CO.4. Layout tests check them against the rows and
+# against Magic's extraction.
+source_drain { shared_nm: 520 end_nm: 440 }
+
+simulation {
+  # The "fets_mm" section (loaded by every corner) wraps each MOSFET model in
+  # a subcircuit of the same name, which adds mismatch; M devices would bypass
+  # it.
+  mosfet_form: SUBCIRCUIT
+  length_unit_m: 1
+  includes: "gf180mcuD/libs.tech/ngspice/design.ngspice"
+  # The MIM capacitors' models, whose sizes the passive corners' "mimcap_*"
+  # sections set.
+  always {
+    file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+    section: "cap_mim"
+  }
+
+  # The diodes' models at their typical corner, at every corner: GF gives
+  # its diodes corners of their own ("diode_ss", "diode_ff"), which pair
+  # with none of the MOSFETs' or the passives'.
+  diodes {
+    file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+    section: "diode_typical"
+  }
+  # Each MOSFET corner's section holds its MOSFETs alone. GF180MCU gives
+  # its resistors' ("res_*") corners and its MIM capacitors' ("mimcap_*")
+  # apart, "ss" for the high resistance or capacitance and "ff" for the low,
+  # so each passive corner, as SKY130 pairs them, is a resistors' section
+  # and a capacitors', the same with every MOSFET corner. The resistors'
+  # sections load the resistors' models (res_* includes the "res" section
+  # of sm141064.spice): loading the "res" section of sm141064.ngspice as
+  # well breaks them.
+  corners {
+    name: "ff"
+    libs { file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice" section: "ff" }
+    passive_corners {
+      name: "hh"
+      libs {
+        file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+        section: "res_ss"
+      }
+      libs {
+        file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+        section: "mimcap_ss"
+      }
+    }
+    passive_corners {
+      name: "hl"
+      libs {
+        file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+        section: "res_ss"
+      }
+      libs {
+        file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+        section: "mimcap_ff"
+      }
+    }
+    passive_corners {
+      name: "lh"
+      libs {
+        file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+        section: "res_ff"
+      }
+      libs {
+        file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+        section: "mimcap_ss"
+      }
+    }
+    passive_corners {
+      name: "ll"
+      libs {
+        file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+        section: "res_ff"
+      }
+      libs {
+        file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+        section: "mimcap_ff"
+      }
+    }
+    passive_corners {
+      name: "tt"
+      libs {
+        file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+        section: "res_typical"
+      }
+      libs {
+        file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+        section: "mimcap_typical"
+      }
+    }
+  }
+  corners {
+    name: "fs"
+    libs { file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice" section: "fs" }
+    passive_corners {
+      name: "hh"
+      libs {
+        file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+        section: "res_ss"
+      }
+      libs {
+        file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+        section: "mimcap_ss"
+      }
+    }
+    passive_corners {
+      name: "hl"
+      libs {
+        file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+        section: "res_ss"
+      }
+      libs {
+        file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+        section: "mimcap_ff"
+      }
+    }
+    passive_corners {
+      name: "lh"
+      libs {
+        file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+        section: "res_ff"
+      }
+      libs {
+        file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+        section: "mimcap_ss"
+      }
+    }
+    passive_corners {
+      name: "ll"
+      libs {
+        file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+        section: "res_ff"
+      }
+      libs {
+        file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+        section: "mimcap_ff"
+      }
+    }
+    passive_corners {
+      name: "tt"
+      libs {
+        file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+        section: "res_typical"
+      }
+      libs {
+        file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+        section: "mimcap_typical"
+      }
+    }
+  }
+  corners {
+    name: "sf"
+    libs { file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice" section: "sf" }
+    passive_corners {
+      name: "hh"
+      libs {
+        file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+        section: "res_ss"
+      }
+      libs {
+        file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+        section: "mimcap_ss"
+      }
+    }
+    passive_corners {
+      name: "hl"
+      libs {
+        file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+        section: "res_ss"
+      }
+      libs {
+        file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+        section: "mimcap_ff"
+      }
+    }
+    passive_corners {
+      name: "lh"
+      libs {
+        file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+        section: "res_ff"
+      }
+      libs {
+        file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+        section: "mimcap_ss"
+      }
+    }
+    passive_corners {
+      name: "ll"
+      libs {
+        file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+        section: "res_ff"
+      }
+      libs {
+        file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+        section: "mimcap_ff"
+      }
+    }
+    passive_corners {
+      name: "tt"
+      libs {
+        file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+        section: "res_typical"
+      }
+      libs {
+        file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+        section: "mimcap_typical"
+      }
+    }
+  }
+  corners {
+    name: "ss"
+    libs { file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice" section: "ss" }
+    passive_corners {
+      name: "hh"
+      libs {
+        file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+        section: "res_ss"
+      }
+      libs {
+        file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+        section: "mimcap_ss"
+      }
+    }
+    passive_corners {
+      name: "hl"
+      libs {
+        file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+        section: "res_ss"
+      }
+      libs {
+        file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+        section: "mimcap_ff"
+      }
+    }
+    passive_corners {
+      name: "lh"
+      libs {
+        file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+        section: "res_ff"
+      }
+      libs {
+        file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+        section: "mimcap_ss"
+      }
+    }
+    passive_corners {
+      name: "ll"
+      libs {
+        file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+        section: "res_ff"
+      }
+      libs {
+        file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+        section: "mimcap_ff"
+      }
+    }
+    passive_corners {
+      name: "tt"
+      libs {
+        file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+        section: "res_typical"
+      }
+      libs {
+        file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+        section: "mimcap_typical"
+      }
+    }
+  }
+  corners {
+    name: "tt"
+    libs {
+      file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+      section: "typical"
+    }
+    passive_corners {
+      name: "hh"
+      libs {
+        file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+        section: "res_ss"
+      }
+      libs {
+        file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+        section: "mimcap_ss"
+      }
+    }
+    passive_corners {
+      name: "hl"
+      libs {
+        file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+        section: "res_ss"
+      }
+      libs {
+        file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+        section: "mimcap_ff"
+      }
+    }
+    passive_corners {
+      name: "lh"
+      libs {
+        file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+        section: "res_ff"
+      }
+      libs {
+        file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+        section: "mimcap_ss"
+      }
+    }
+    passive_corners {
+      name: "ll"
+      libs {
+        file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+        section: "res_ff"
+      }
+      libs {
+        file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+        section: "mimcap_ff"
+      }
+    }
+    passive_corners {
+      name: "tt"
+      libs {
+        file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+        section: "res_typical"
+      }
+      libs {
+        file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+        section: "mimcap_typical"
+      }
+    }
+  }
+  mismatch_params { name: "sw_stat_mismatch" value: "1" }
+  process_params { name: "sw_stat_global" value: "1" }
+  # Scales mismatch for parallel devices (m).
+  mosfet_parallel_param: "par"
+  # What an extracted netlist's MOSFET may carry: Magic's w, l, ad, as, pd
+  # and ps, and the extraction's nrd, nrs, sa and sb.
+  mosfet_parameters: [
+    "w",
+    "l",
+    "ad",
+    "as",
+    "pd",
+    "ps",
+    "nrd",
+    "nrs",
+    "sa",
+    "sb"
+  ]
+  # The "fets_mm" section, which every MOSFET corner's section and
+  # "statistical" load from sm141064.spice, wraps each MOSFET model in the
+  # subcircuit that the netlists call, which shifts its instance by
+  # `delvto` and `mulu0` for its mismatch; Ledare's copies of the models
+  # add its estimate of the diffusion's stress to both
+  # (gf180mcuD_estimates.txtpb, ledare/pdk/stress_models.py).
+  stress_subcircuits {
+    section {
+      file: "gf180mcuD/libs.tech/ngspice/sm141064.spice"
+      section: "fets_mm"
+    }
+    delvto: "mis_vth*sw_stat_mismatch"
+    mulu0: "1-mis_k*sw_stat_mismatch"
+  }
+  # Loading the models takes about 0.01 s, but each session is a solver
+  # action, whose start, the kernel's, takes about 0.15 s, most of a
+  # sample's time; mc_source takes milliseconds.
+  monte_carlo_session: 8
+  # The random parameters of each cell that varies, in its definition,
+  # which the copy of the models for Monte Carlo samples takes from each
+  # instance. GF's ngspice models draw no resistor's mismatch, but the
+  # copy draws `poly_p`'s, ppolyf_u's, as GF's Xyce models do (below).
+  # ppolyf_u_1k, `poly_high`, has none in either, as GF's model document
+  # marks its local statistical model N (table 1.4.4): its mismatch is
+  # Ledare's estimate (gf180mcuD_estimates.txtpb).
+  mismatch_cells {
+    cell: "nfet_03v3"
+    parameters: [ "mis_k", "mis_vth" ]
+  }
+  mismatch_cells {
+    cell: "pfet_03v3"
+    parameters: [ "mis_k", "mis_vth" ]
+  }
+  mismatch_cells {
+    cell: "nfet_06v0"
+    parameters: [ "mis_k", "mis_vth" ]
+  }
+  mismatch_cells {
+    cell: "pfet_06v0"
+    parameters: [ "mis_k", "mis_vth" ]
+  }
+  # The models vary the MIM capacitors with the die alone
+  # (mc_c_cox_2p0ff), so the copy adds their mismatch. The PDK's electrical
+  # specification gives only "Matching (adjacent capacitors), C = 1 pF: at
+  # most 1 %" (section 6.2, MIM Capacitor, the same for every option),
+  # which Ledare reads as 3 sigma of the two capacitors' difference: a
+  # sigma of 1/3 % / sqrt(2) = 0.236 % for one of 500 um^2, 1 pF at
+  # 2 fF/um^2, so A = 0.236 % x sqrt(500 um^2) = 5.27 % um: pessimistic
+  # if the 1 % is a limit that the capacitors' spread keeps well within
+  # (decisions/netlists_and_simulation.md).
+  mismatch_cells {
+    cell: "cap_mim_2f0fF"
+    added {
+      parameter: "c_c0"
+      area: "c_area"
+      parallel: "par"
+      coefficient_percent_um: 5.27
+    }
+  }
+  # GF's model document gives ppolyf_u a local statistical model (table
+  # 1.4.4, Y), and its Xyce models draw its body's mismatch from a pair's
+  # coefficient, par_r = 0.021 (libs.tech/xyce/sm141064.xyce, line 38370):
+  # mis_r = agauss(0, 0.7071*par_r*1e-06/sqrt(par*(r_l)*(r_w)), 1), and
+  # the body's resistance times 1 + mis_r, a unit's 1.48 % um. Its ngspice
+  # models set mis_r to 0, as they have since their first release (commit
+  # 92ec4b2e5e, 2022-07-20), for no reason that is known, so the copy puts
+  # GF's back (decisions/netlists_and_simulation.md, "A cell whose models
+  # set to 0 a mismatch that the PDK's other models draw ..."). The Xyce
+  # models draw nplus_u's, pplus_u's and npolyf_u's alike; no class names
+  # them.
+  mismatch_cells {
+    cell: "ppolyf_u"
+    restored {
+      parameter: "mis_r"
+      area: [ "r_l", "r_w" ]
+      parallel: "par"
+      pair_coefficient_um: 0.021
+    }
+  }
+  # As the PDK's xschem examples recommend.
+  spiceinit: "set ngbehavior=hsa"
+  nominal_temperature { celsius: 25 }
+  # Each of the 198 MOSFET cards' rsh in sm141064.ngspice.
+  diffusion_ohms_per_square: 7
+}
+
+verification {
+  magicrc: "gf180mcuD/libs.tech/magic/gf180mcuD.magicrc"
+  # The copy that tools/pdk's extraction patch brings to the PDK's figures.
+  extraction_magicrc: "gf180mcuD/libs.tech/magic_extraction/gf180mcuD.magicrc"
+  netgen_setup: "gf180mcuD/libs.tech/netgen/gf180mcuD_setup.tcl"
+  # The PDK's KLayout fill scripts, filling to the block's box: without
+  # `no_scribe_line` they leave the 26 um of a scribe line empty at its
+  # edges. tools/pdk patches them to take their thread count as a number
+  # and to leave no unplaced fill cell, and to keep out of the blockages
+  # below (proposals/done/block_fill.md).
+  fill {
+    klayout {
+      script: "gf180mcuD/libs.tech/klayout/tech/scripts/fill_all.rb"
+      variables { name: "no_scribe_line" value: "true" }
+    }
+    # COMP_Dummy, Poly2_Dummy and Metal1_Dummy to Metal5_Dummy (the design
+    # manual's drawn layers, 06_Drawn_layer10.csv). Extraction reads the
+    # dummy metal as metal; the dummy COMP is the substrate, and the dummy
+    # poly2 stands on it (DPF.1), over gate oxide, so both are left out.
+    # Each ring is the largest space that the scripts keep their fill from
+    # anything that a block draws, and that the manual asks: a neighbour
+    # may draw it at its edge. Each space is the scripts' design space
+    # between squares (DCF.2a, DPF.2a, DM.2a).
+    layers {
+      gds { layer: 22 datatype: 4 }
+      layer: "diff"
+      block { layer: 22 datatype: 5 }
+      # DCF.6b, dummy COMP to DNWELL; to COMP, NDMY and RES_MK 3.5 um.
+      edge_nm: 4000
+      space_nm: 3000
+      # DCF.6a to DCF.6d: dummy COMP to the Nwell, DNWELL, LVPWELL and
+      # Dualgate boundaries, from either side (51_Dummy_COMP_136.csv; the
+      # layers' numbers 06_Drawn_layer10.csv's).
+      boundaries {
+        gds { layer: 21 datatype: 0 }
+        name: "Nwell"
+        outside_nm: 1300
+        inside_nm: 1300
+      }
+      boundaries {
+        gds { layer: 12 datatype: 0 }
+        name: "DNWELL"
+        outside_nm: 4000
+        inside_nm: 4000
+      }
+      boundaries {
+        gds { layer: 204 datatype: 0 }
+        name: "LVPWELL"
+        outside_nm: 1300
+        inside_nm: 1300
+      }
+      boundaries {
+        gds { layer: 55 datatype: 0 }
+        name: "Dualgate"
+        outside_nm: 1300
+        inside_nm: 1300
+      }
+    }
+    layers {
+      gds { layer: 30 datatype: 4 }
+      layer: "poly"
+      block { layer: 30 datatype: 5 }
+      # DPF.11, dummy poly2 to NDMY; to RES_MK 19.7 um (DPF.8).
+      edge_nm: 29700
+      space_nm: 2400
+      # DPF.6a to DPF.6d: dummy poly2 to the wells' boundaries
+      # (52_Dummy_Poly2_141.csv).
+      boundaries {
+        gds { layer: 21 datatype: 0 }
+        name: "Nwell"
+        outside_nm: 1000
+        inside_nm: 1000
+      }
+      boundaries {
+        gds { layer: 12 datatype: 0 }
+        name: "DNWELL"
+        outside_nm: 2000
+        inside_nm: 2000
+      }
+      boundaries {
+        gds { layer: 204 datatype: 0 }
+        name: "LVPWELL"
+        outside_nm: 1000
+        inside_nm: 1000
+      }
+      boundaries {
+        gds { layer: 55 datatype: 0 }
+        name: "Dualgate"
+        outside_nm: 1000
+        inside_nm: 1000
+      }
+    }
+    layers {
+      gds { layer: 34 datatype: 4 }
+      extracted_as: "m1"
+      layer: "m1"
+      block { layer: 34 datatype: 5 }
+      # DM.8, dummy metal to FuseTop (a MIM capacitor) and PMNDMY; to metal
+      # 2 um (DM.3).
+      edge_nm: 6000
+      space_nm: 1200
+    }
+    layers {
+      gds { layer: 36 datatype: 4 }
+      extracted_as: "m2"
+      layer: "m2"
+      block { layer: 36 datatype: 5 }
+      edge_nm: 6000
+      space_nm: 1200
+    }
+    layers {
+      gds { layer: 42 datatype: 4 }
+      extracted_as: "m3"
+      layer: "m3"
+      block { layer: 42 datatype: 5 }
+      edge_nm: 6000
+      space_nm: 1200
+    }
+    layers {
+      gds { layer: 46 datatype: 4 }
+      extracted_as: "m4"
+      layer: "m4"
+      block { layer: 46 datatype: 5 }
+      edge_nm: 6000
+      space_nm: 1200
+    }
+    layers {
+      gds { layer: 81 datatype: 4 }
+      extracted_as: "m5"
+      layer: "m5"
+      block { layer: 81 datatype: 5 }
+      edge_nm: 6000
+      space_nm: 1200
+    }
+    # The Place & Route blockages of every metal and the PR boundary, the
+    # design manual's EDA marks: the block's own fill fills each metal, so
+    # no chip routing or fill goes over it. COMP_BLK and Poly2_BLK, which
+    # the manual doesn't define, keep a chip's dummy COMP and poly2 out, as
+    # the patched scripts read them, and are stripped once the chip's (or a
+    # parent's) fill is done, so that no foundry sees them.
+    marks {
+      gds { layer: 34 datatype: 5 }
+      name: "Metal1_BLK"
+      keeps: [ "m1" ]
+    }
+    marks {
+      gds { layer: 36 datatype: 5 }
+      name: "Metal2_BLK"
+      keeps: [ "m2" ]
+    }
+    marks {
+      gds { layer: 42 datatype: 5 }
+      name: "Metal3_BLK"
+      keeps: [ "m3" ]
+    }
+    marks {
+      gds { layer: 46 datatype: 5 }
+      name: "Metal4_BLK"
+      keeps: [ "m4" ]
+    }
+    marks {
+      gds { layer: 81 datatype: 5 }
+      name: "Metal5_BLK"
+      keeps: [ "m5" ]
+    }
+    marks {
+      gds { layer: 53 datatype: 5 }
+      name: "MetalT_BLK"
+    }
+    marks {
+      gds { layer: 0 datatype: 0 }
+      name: "PR_bndry"
+    }
+    marks {
+      gds { layer: 22 datatype: 5 }
+      name: "COMP_BLK"
+      keeps: [ "diff" ]
+      stripped: true
+    }
+    marks {
+      gds { layer: 30 datatype: 5 }
+      name: "Poly2_BLK"
+      keeps: [ "poly" ]
+      stripped: true
+    }
+    # As on sky130A: the scripts' lattice isn't mirrored, and its squares
+    # coupled the preamplifier's inputs to vss unequally
+    # (proposals/done/block_fill.md).
+    mirrored: true
+    reading: "GF180MCU's fill scripts"
+  }
+}
+
+klayout_layer_properties: "gf180mcuD/libs.tech/klayout/tech/gf180mcu.lyp"
+
+# The rules of the PDK's KLayout signoff deck (gf180mcu.drc, variant D) that
+# Ledare's layout primitives need, for 3.3 V devices ("core"). Rule names are
+# the deck's. On D, Metal5 is the 11 kA top metal (MT rules); MetalTop (53/0)
+# and Via5 are for six metals and aren't read.
+layout {
+  # Design manual 5.3 item 2 recommends 10% to 20% above minimum line
+  # and space values where density is not limited. Ledare reads the low
+  # end of that range for G13's lines, rounded up to the 5 nm grid.
+  relaxed_line_width_percent: 10
+  relaxed_line_width_source: "the low end of GF180MCU 5.3 item 2's 10 % to 20 %"
+  # DMF.6 asks for a longer end cap (Y2 > Y1) and gives no figure: Ledare
+  # reads 5.3 item 2's relaxed dimensions there too.
+  relaxed_end_cap_percent: 10
+  relaxed_end_cap_source: "the low end of GF180MCU 5.3 item 2's 10 % to 20 %, for DMF.6's longer end cap"
+  relaxed_enclosure_percent: 10
+  relaxed_enclosure_source: "the low end of GF180MCU 5.3 item 3's 10 % to 20 %"
+  # 5.3 item 2's spaces, which DFM.2 asks of a least-width pair too: the
+  # layout draws two nets' metal that much further apart than the least,
+  # which stays the PDK's. DFM.7 and DFM.8 ask poly "slightly bigger than
+  # minimum" from COMP, and DFM.11 the wider gate further from a step,
+  # without figures: Ledare reads 5.3 item 2's relaxed dimensions there.
+  relaxed_space_percent: 10
+  relaxed_space_source: "the low end of GF180MCU 5.3 item 2's 10 % to 20 %"
+  relaxed_poly_to_diffusion_percent: 10
+  relaxed_poly_to_diffusion_source: "the low end of GF180MCU 5.3 item 2's 10 % to 20 %, for DFM.7's and DFM.8's poly to COMP"
+  relaxed_step_percent: 10
+  relaxed_step_source: "the low end of GF180MCU 5.3 item 2's 10 % to 20 %, for DFM.11's wider gate from a step"
+  # CAP_MK, which must cover the top plate of MIM capacitors (MIMTM.7).
+  layers {
+    name: "cap_mk"
+    gds { layer: 117 datatype: 5 }
+  }
+  # FuseTop, the top plate of MIM capacitors (option B) over Metal4.
+  # MIMTM.6.
+  layers {
+    name: "capm"
+    gds { layer: 75 datatype: 0 }
+    min_space_nm: 600
+  }
+  # Via4 on the top plate.
+  layers {
+    name: "capm_via"
+    gds { layer: 41 datatype: 0 }
+  }
+  layers {
+    name: "contact"
+    gds { layer: 33 datatype: 0 }
+  }
+  # COMP. Area DF.9; width DF.1a; space DF.3a.
+  layers {
+    name: "diff"
+    gds { layer: 22 datatype: 0 }
+    min_width_nm: 220
+    min_space_nm: 280
+    min_area_nm2: 202500
+  }
+  # DIODE_MK, which marks a junction diode's diffusion (the design
+  # manual's drawn layers, 06_Drawn_layer10.csv; 4.4's truth table).
+  layers {
+    name: "diode_mk"
+    gds { layer: 115 datatype: 5 }
+  }
+  # RESISTOR, around high-resistance poly resistors. HRES.1.
+  layers {
+    name: "hres"
+    gds { layer: 62 datatype: 0 }
+    min_space_nm: 400
+  }
+  # Latchup_MK, "Marking layer for I/O latch-up rule check" (the design
+  # manual's drawn layers, 06_Drawn_layer10.csv), over a diffusion that the
+  # circuit may forward-bias at zero overlap (14.3; IO.0 b), which the
+  # layout draws by the block's statement (`LayoutRules.latchup_mark`).
+  # Neither the pinned deck nor Magic's extraction reads it but its grid.
+  layers {
+    name: "latchup_mk"
+    gds { layer: 137 datatype: 5 }
+  }
+  # LVPWELL, the p-well, which GF's KLayout LVS takes an N+ diode's anode
+  # from (diode_extraction.lvs, lvpwell_con; 4.4's truth table, N+/LVPWELL,
+  # LVPWELL = 1): LPW.1, LPW.2b (on one potential).
+  layers {
+    name: "lvpwell"
+    gds { layer: 204 datatype: 0 }
+    min_width_nm: 600
+    min_space_nm: 860
+  }
+  # Metal1: M1.1, M1.2a, M1.2b (next to metal wider than 10 um both ways),
+  # M1.3. Pins and labels share one layer.
+  layers {
+    name: "m1"
+    gds { layer: 34 datatype: 0 }
+    pin { layer: 34 datatype: 10 }
+    label { layer: 34 datatype: 10 }
+    min_width_nm: 230
+    min_space_nm: 230
+    min_area_nm2: 144400
+    wide_width_nm: 10005
+    wide_space_nm: 300
+  }
+  # M2.1, M2.2a, M2.2b, M2.3, and the same for Metal3 and Metal4.
+  layers {
+    name: "m2"
+    gds { layer: 36 datatype: 0 }
+    pin { layer: 36 datatype: 10 }
+    label { layer: 36 datatype: 10 }
+    min_width_nm: 280
+    min_space_nm: 280
+    min_area_nm2: 144400
+    wide_width_nm: 10005
+    wide_space_nm: 300
+  }
+  layers {
+    name: "m3"
+    gds { layer: 42 datatype: 0 }
+    pin { layer: 42 datatype: 10 }
+    label { layer: 42 datatype: 10 }
+    min_width_nm: 280
+    min_space_nm: 280
+    min_area_nm2: 144400
+    wide_width_nm: 10005
+    wide_space_nm: 300
+  }
+  layers {
+    name: "m4"
+    gds { layer: 46 datatype: 0 }
+    pin { layer: 46 datatype: 10 }
+    label { layer: 46 datatype: 10 }
+    min_width_nm: 280
+    min_space_nm: 280
+    min_area_nm2: 144400
+    wide_width_nm: 10005
+    wide_space_nm: 300
+  }
+  # The top metal: MT.1, MT.2a, MT.2b, MT.4.
+  layers {
+    name: "m5"
+    gds { layer: 81 datatype: 0 }
+    pin { layer: 81 datatype: 10 }
+    label { layer: 81 datatype: 10 }
+    min_width_nm: 440
+    min_space_nm: 460
+    min_area_nm2: 562500
+    wide_width_nm: 10005
+    wide_space_nm: 600
+  }
+  # MIM_L_MK, "Min length marking layer for MIM Capacitor" (the design
+  # manual's drawn layers, 06_Drawn_layer10.csv), which marks a MIM
+  # capacitor's length (MIMTM.12). The PDK's KLayout LVS deck takes a
+  # capacitor only where its top plate meets CAP_MK and MIM_L_MK
+  # (mimcap_derivations.lvs); Magic's extraction ignores it.
+  layers {
+    name: "mim_l_mk"
+    gds { layer: 117 datatype: 10 }
+  }
+  # NDMY, "Dummy Active Exclude Mark layer" (the design manual's drawn
+  # layers, 06_Drawn_layer10.csv), which keeps dummy COMP out, and dummy
+  # poly2 29.7 um away (DPF.11); DE.2's least size. DCF.1a asks
+  # for dummy COMP in every gap of 20 um or more between COMP, unless
+  # NDMY covers it; the pinned deck checks the cell's extent less a 10 um
+  # border (dummy_comp.rb), so it finds such a gap in a cell without
+  # diffusion that is 40 um or more across. DE.4: shapes closer than
+  # 20 um must merge.
+  # DE.3 (as the deck checks it): a shape is at most 15000 um^2.
+  layers {
+    name: "ndmy"
+    gds { layer: 111 datatype: 5 }
+    min_width_nm: 800
+    min_space_nm: 20000
+  }
+  # NP.1, NP.2, NP.8a.
+  layers {
+    name: "nplus"
+    gds { layer: 32 datatype: 0 }
+    min_width_nm: 400
+    min_space_nm: 400
+    min_area_nm2: 350000
+  }
+  # NW.1a; NW.2b (between wells on different nets).
+  layers {
+    name: "nwell"
+    gds { layer: 21 datatype: 0 }
+    min_width_nm: 860
+    min_space_nm: 1400
+  }
+  # PMNDMY, "Dummy Poly & Metal Exclude Mark" (06_Drawn_layer10.csv),
+  # which keeps dummy poly2 and dummy metal out (drm_13.rst, items c and
+  # e); DE.2's least size, as NDMY's. Magic reads it as a fill block
+  # (gf180mcuD.tech, FILLOBS2), which its extraction ignores.
+  layers {
+    name: "pmndmy"
+    gds { layer: 152 datatype: 5 }
+    min_width_nm: 800
+  }
+  # Poly2: PL.1 (interconnect), PL.3a.
+  layers {
+    name: "poly"
+    gds { layer: 30 datatype: 0 }
+    min_width_nm: 180
+    min_space_nm: 240
+  }
+  # PP.1, PP.2, PP.8a.
+  layers {
+    name: "pplus"
+    gds { layer: 31 datatype: 0 }
+    min_width_nm: 400
+    min_space_nm: 400
+    min_area_nm2: 350000
+  }
+  # RES_MK, over a resistor's body.
+  layers {
+    name: "res_mk"
+    gds { layer: 110 datatype: 5 }
+  }
+  # The bodies of poly resistors, on Poly2.
+  layers {
+    name: "resistor"
+    gds { layer: 30 datatype: 0 }
+  }
+  # SAB, the salicide block: SB.1, SB.2, SB.13.
+  layers {
+    name: "sab"
+    gds { layer: 49 datatype: 0 }
+    min_width_nm: 420
+    min_space_nm: 420
+    min_area_nm2: 2000000
+  }
+  # Taps are COMP too.
+  layers {
+    name: "tap"
+    gds { layer: 22 datatype: 0 }
+    min_width_nm: 220
+    min_space_nm: 280
+    min_area_nm2: 202500
+  }
+  layers {
+    name: "via1"
+    gds { layer: 35 datatype: 0 }
+  }
+  layers {
+    name: "via2"
+    gds { layer: 38 datatype: 0 }
+  }
+  layers {
+    name: "via3"
+    gds { layer: 40 datatype: 0 }
+  }
+  layers {
+    name: "via4"
+    gds { layer: 41 datatype: 0 }
+  }
+
+  # CO.1 (exactly 0.22), CO.2a; CO.2b, in an array of 4 x 4 contacts or
+  # more, which the decks read as contacts within 0.32 um of each other,
+  # a cluster at least 1.50 um across both ways (contact.rb:39-51,
+  # cuts.drc:3-10).
+  cuts {
+    name: "contact"
+    below: [ "diff", "tap", "poly" ]
+    above: "m1"
+    end_pad_layers: "poly"
+    size_nm: 220
+    space_nm: 250
+    array_space_nm: 280
+    array_cuts: 4
+    array_reach_nm: 320
+    array_extent_nm: 1500
+  }
+  # V*.1 (exactly 0.26), V*.2a; V*.2b, in an array of 4 x 4 cuts or more.
+  # How the decks read an array (array_reach_nm, array_extent_nm): the
+  # PDK's grows each via by 0.20 um, merges and shrinks them back, and
+  # takes a cluster of 16 vias at least 1.86 um across both ways for one,
+  # but for a cluster with a part narrower than that
+  # (libs.tech/klayout/tech/drc/rule_decks/via.rb:42-46); the DRC
+  # package's own deck, which Ledare runs too, reads them alike from
+  # 1.82 um, of a cluster with narrow parts, which the PDK's drops, only
+  # its 4 x 4 cores, and holds every via within 0.40 um of such an array's
+  # to 0.36 um corner to corner (drc's gf180mcuD/sections/cuts.drc:12-36),
+  # so the figures are the two decks' together, but that the lowering keeps
+  # apart the cuts of a cluster's narrow parts, which neither deck reads as
+  # an array, whether or not the cluster has a core. Both decks read a part
+  # narrower than 1.86 um along 1.86 um or more as narrow (array_narrow_nm;
+  # via.rb:45, cuts.drc:21), and the package's holds a cluster with one in
+  # the squares 1.81 um across that fit in it, its cores (cuts.drc:26). The
+  # lowering draws no contacts, and the rows keep their own (decisions/
+  # rows.md, "A tap row draws as many rows of contacts as it states, ..."):
+  # a guard ring's column stands its contacts past the contacts' reach from
+  # a tap row's.
+  cuts {
+    name: "via1"
+    below: "m1"
+    above: "m2"
+    end_pad_layers: [ "m1", "m2" ]
+    size_nm: 260
+    space_nm: 260
+    array_space_nm: 360
+    array_cuts: 4
+    array_reach_nm: 400
+    array_extent_nm: 1820
+    array_narrow_nm: 1860
+  }
+  cuts {
+    name: "via2"
+    below: "m2"
+    above: "m3"
+    end_pad_layers: [ "m2", "m3" ]
+    size_nm: 260
+    space_nm: 260
+    array_space_nm: 360
+    array_cuts: 4
+    array_reach_nm: 400
+    array_extent_nm: 1820
+    array_narrow_nm: 1860
+  }
+  cuts {
+    name: "via3"
+    below: "m3"
+    above: "m4"
+    end_pad_layers: [ "m3", "m4" ]
+    size_nm: 260
+    space_nm: 260
+    array_space_nm: 360
+    array_cuts: 4
+    array_reach_nm: 400
+    array_extent_nm: 1820
+    array_narrow_nm: 1860
+  }
+  cuts {
+    name: "via4"
+    below: "m4"
+    above: "m5"
+    end_pad_layers: [ "m4", "m5" ]
+    size_nm: 260
+    space_nm: 260
+    array_space_nm: 360
+    array_cuts: 4
+    array_reach_nm: 400
+    array_extent_nm: 1820
+    array_narrow_nm: 1860
+  }
+  # Via4 on a MIM capacitor's top plate: V4.1 (exactly 0.26), MIMTM.9.
+  cuts { name: "capm_via" below: "capm" above: "m5" size_nm: 260 space_nm: 500 }
+
+  # CO.4, CO.3.
+  rules { layer: "diff" other: "contact" enclosure_nm: 70 }
+  rules { layer: "tap" other: "contact" enclosure_nm: 70 }
+  rules { layer: "poly" other: "contact" enclosure_nm: 70 }
+  # CO.6; CO.6a and CO.6b at the ends.
+  rules { layer: "m1" other: "contact" enclosure_nm: 5 end_enclosure_nm: 60 }
+  # V1.3a; V1.3c and V1.3d at the ends.
+  rules { layer: "m1" other: "via1" enclosure_nm: 0 end_enclosure_nm: 60 }
+  # V*.3b/V*.4a; V*.3c/3d and V*.4b/4c at the ends.
+  rules { layer: "m2" other: "via1" enclosure_nm: 10 end_enclosure_nm: 60 }
+  rules { layer: "m2" other: "via2" enclosure_nm: 10 end_enclosure_nm: 60 }
+  rules { layer: "m3" other: "via2" enclosure_nm: 10 end_enclosure_nm: 60 }
+  rules { layer: "m3" other: "via3" enclosure_nm: 10 end_enclosure_nm: 60 }
+  rules { layer: "m4" other: "via3" enclosure_nm: 10 end_enclosure_nm: 60 }
+  rules { layer: "m4" other: "via4" enclosure_nm: 10 end_enclosure_nm: 60 }
+  rules { layer: "m5" other: "via4" enclosure_nm: 10 end_enclosure_nm: 60 }
+  # PL.5a (field poly to COMP); PL.4 (end cap).
+  rules { layer: "poly" other: "diff" space_nm: 100 extension_nm: 220 }
+  # PL.5a: field poly to taps, which are COMP too.
+  rules { layer: "poly" other: "tap" space_nm: 100 }
+  # CO.8: a contact on poly to taps.
+  rules { layer: "contact" other: "tap" space_nm: 170 }
+  # DF.3a: taps and diffusion are both COMP.
+  rules { layer: "tap" other: "diff" space_nm: 280 }
+  rules { layer: "diff" other: "tap" space_nm: 280 }
+  # NP.5a/PP.5a enclose gates by 0.23, which reach the COMP's edges; 0.16
+  # (NP.5b/PP.5b) would do elsewhere.
+  rules { layer: "nplus" other: "diff" enclosure_nm: 230 }
+  rules { layer: "pplus" other: "diff" enclosure_nm: 230 }
+  # NP.5b/PP.5b, NP.5di/PP.5dii near well edges.
+  rules { layer: "nplus" other: "tap" enclosure_nm: 160 }
+  rules { layer: "pplus" other: "tap" enclosure_nm: 160 }
+  # LVPWELL around an N+ diode and its tap, as GF's KLayout PCells draw it
+  # (draw_diode.py, lvpwell_enc_ncmp and lvpwell_enc_pcmp outside a deep
+  # n-well).
+  rules { layer: "lvpwell" other: "diff" enclosure_nm: 160 }
+  rules { layer: "lvpwell" other: "tap" enclosure_nm: 160 }
+  # DF.4c (PCOMP inside), DF.16 (NCOMP outside).
+  rules { layer: "nwell" other: "diff" enclosure_nm: 430 space_nm: 430 }
+  # DF.4d (n-taps inside), DF.17 (p-taps outside).
+  rules { layer: "nwell" other: "tap" enclosure_nm: 120 space_nm: 120 }
+  # MIMTM.3 (Metal4 around the top plate), MIMTM.4 (the top plate around
+  # its vias), V4.4a-c (Metal5 around them).
+  rules { layer: "m4" other: "capm" enclosure_nm: 600 }
+  rules { layer: "capm" other: "capm_via" enclosure_nm: 400 }
+  rules { layer: "m5" other: "capm_via" enclosure_nm: 10 end_enclosure_nm: 60 }
+
+  mos {
+    # CO.7; fingers are at least 0.36 wide (a contact and CO.4 on each
+    # side), so their COMP is no narrower at the contacts.
+    contact_to_gate_nm: 150
+    # CO.8.
+    poly_contact_to_diff_nm: 170
+    # NP.12, PP.12.
+    implant_gate_poly_nm: 320
+    # Butted COMP: DF.3b, NCOMP to PCOMP 0 for butted COMP, the implants
+    # meeting at the butting edge (NP.3d, PP.3d, NP.3e, PP.3e).
+    butted {
+      # NP.4a, PP.4a: an implant at a butting edge parallel to the other
+      # channel's gate 0.32 from it.
+      gate_space_nm: 320
+      # CO.5a, CO.5b: an implant's overlap of a contact on butted COMP.
+      contact_space_nm: 100
+      # NP.6, PP.6: an implant's overlap of COMP butted to the other COMP.
+      tap_length_nm: 220
+      # DF.11.
+      edge_length_nm: 300
+    }
+  }
+  metals: [ "m1", "m2", "m3", "m4", "m5" ]
+  # NDMY over every MIM's bottom plate and the areas that a block states
+  # fill-sensitive, PMNDMY over those areas alone: DM.8 keeps dummy metal
+  # 6 um from a MIM's FuseTop, and DPF.11 dummy poly2 29.7 um from NDMY,
+  # so a MIM needs no PMNDMY, which DE.1 asks "only if necessary".
+  fill_exclusion: "ndmy"
+  latchup_mark: "latchup_mk"
+  # The I/O latch-up rules (tables_clear/56_IO_Latch-up1_156.csv and
+  # 56_IO_Latch-up2_158.csv), which 14.3 asks of a forward-biased
+  # diffusion in the core: IO.1 (a2) and IO.3 (a2), the second ring at
+  # most 15 um from the marked diffusion; IO.2 and IO.4, "Minimum
+  # recommended Nwell guard ring width" and "PCOMP guard ring width",
+  # 2 um, the "ratio of total contact area to the active area of the guard
+  # ring ... more than 5%"; IO.1 (b), within 15 um of a marked NCOMP, an
+  # n-well tap at most 2 um from PCOMP in the n-well; and IO.3 (b), within
+  # 10 um of a marked PCOMP, a substrate tap at most 5 um from NCOMP
+  # outside n-wells.
+  second_ring {
+    space_nm: 15000
+    width_nm: 2000
+    contact_ratio: 0.05
+    near_nmos { within_nm: 15000 distance_nm: 2000 }
+    near_pmos { within_nm: 10000 distance_nm: 5000 }
+    source: "GF180MCU design manual, the I/O latch-up rules (IO.1 to IO.4)"
+  }
+  stated_fill_exclusions: [ "pmndmy" ]
+  # DCF.8b and DCF.11b, "For DRC": "There must be at least one row of dummy
+  # COMP (or substrate tie) between RES_MK layer [NDMY layer] and the
+  # transistor channel active if RES_MK layer's [NDMY layer's] both side
+  # (x and y) dimensions are greater than" 80 um (51_Dummy_COMP_136.csv,
+  # records 22 and 26), as the DRC package's own deck reads them: within
+  # DCF.1a's 20 um, the least gap between COMP that the fill fills, with
+  # gaps of DCF.2a's 3 um, the space between the fill's squares
+  # (drc/gf180mcuD/sections/dummy_rows.drc).
+  intervening_rows {
+    markers { layer: "res_mk" rule: "DCF.8b" }
+    markers { layer: "ndmy" rule: "DCF.11b" }
+    marker_side_nm: 80000
+    reach_nm: 20000
+    gap_nm: 3000
+  }
+
+  # The HRES rules, as the PDK's Magic generator (ppolyf_u_1k_draw) draws
+  # them. Magic makes the body of POLY, SAB, RESISTOR and RES_MK together;
+  # the heads are plain poly.
+  resistors {
+    cell: "ppolyf_u_1k"
+    head: "poly"
+    body: "resistor"
+    # A row of contacts 0.43 um from the body (the generator's
+    # res_to_endcont), 0.22 from the salicide block (HRES.8).
+    contact_start_nm: 320
+    contact_end_nm: 540
+    # HRES.12a: RES_MK is as long as the body, and covers it.
+    markers { layer: "res_mk" part: BODY sides_nm: 280 }
+    # HRES.9; HRES.10: 0.1 um into the heads' implant.
+    markers { layer: "sab" part: BODY sides_nm: 280 ends_nm: 100 }
+    # HRES.7: 0.2 um around the heads' contacts.
+    markers { layer: "pplus" part: HEADS sides_nm: 200 ends_nm: 200 }
+    # HRES.4.
+    markers { layer: "hres" part: STRIP sides_nm: 400 ends_nm: 400 }
+    # HRES.3. Resistors between 0.4 and 1.2 um apart fail PP.2, SB.2 or
+    # HRES.1 unless their markers merge.
+    space_nm: 400
+    # HRES.4 and HRES.6 (RESISTOR to COMP).
+    tap_space_nm: 700
+  }
+  # The PRES rules (10.1), and the contacts where the PDK's Magic
+  # generator (ppolyf_u_draw) puts them. Magic reads the body as POLY under
+  # SAB, PPLUS and RES_MK, without RESISTOR; the heads are plain p+ poly.
+  resistors {
+    cell: "ppolyf_u"
+    head: "poly"
+    body: "resistor"
+    # A row of contacts 0.22 um from the salicide block (PRES.7), which is
+    # as long as the body, their centres 0.33 um from it (the generator's
+    # sblk_to_cont); Magic's DRC wants them within 0.44 um of it.
+    contact_start_nm: 220
+    contact_end_nm: 440
+    # PRES.9: RES_MK is as long as the resistor, which the salicide block
+    # sets, and covers its width. It reaches past the sides as the salicide
+    # block does, as `poly_high`'s does, which PRES.9a allows; Magic's
+    # generator draws it on the body alone.
+    markers { layer: "res_mk" part: BODY sides_nm: 280 }
+    # PRES.6, and as long as the body (PRES.9).
+    markers { layer: "sab" part: BODY sides_nm: 280 }
+    # PRES.5: 0.3 um around the poly, the heads too.
+    markers { layer: "pplus" part: STRIP sides_nm: 300 ends_nm: 300 }
+    # PRES.2. Resistors between 0.4 and 1.0 um apart fail PP.2 or SB.2
+    # unless their markers merge.
+    space_nm: 400
+    # PRES.3 (Poly2 resistor to COMP).
+    tap_space_nm: 600
+  }
+  # The diodes, as GF's KLayout PCells draw them (pymacros/cells/
+  # draw_diode.py, draw_diode_nd2ps and draw_diode_pd2nw): the tap 0.48 um
+  # from the diode's COMP (their `comp_spacing`), DIODE_MK over the
+  # diode's COMP, the n-well around both by DF.4c and DF.4d; and LVPWELL
+  # around the N+ diode and its tap, without which GF's KLayout LVS finds
+  # no N+ diode, as its PCell draws it only in a deep n-well.
+  diodes {
+    cell: "diode_nd2ps_03v3"
+    implant: "nplus"
+    well: "lvpwell"
+    markers { layer: "diode_mk" }
+    tap_space_nm: 480
+  }
+  diodes {
+    cell: "diode_pd2nw_03v3"
+    implant: "pplus"
+    well: "nwell"
+    markers { layer: "diode_mk" }
+    tap_space_nm: 480
+  }
+  # The MIMTM rules (option B on five metals: Metal4 and FuseTop, from
+  # Metal5).
+  capacitors {
+    cell: "cap_mim_2f0fF"
+    plate: "capm"
+    bottom: "m4"
+    plate_cut: "capm_via"
+    # MIMTM.7. Magic drops Via4s inside CAP_MK over Metal4, so it covers the
+    # top plate only, not the bottom plate's vias.
+    markers { layer: "cap_mk" }
+    # MIMTM.5; the Metal5 over the bottom plate's vias is then 0.6 um from
+    # the top plate's, as next to wide metal (MT.2b).
+    contact_space_nm: 400
+    # MIMTM.2.
+    contact_enclosure_nm: 400
+    # MIMTM.6.
+    plate_space_nm: 600
+    # MIMTM.1.
+    space_nm: 1200
+    # MIMTM.12: MIM_L_MK 0.1 um deep along the top plate's edge at y = 0,
+    # across its width, as the PDK's MIM generators draw it
+    # (libs.tech/klayout/tech/pymacros/cells/draw_cap_mim.py, `l_mk_w`, and
+    # klayout_api_cells/draw_cap_mim.py, `mim_l_mk_width`).
+    length_marker { layer: "mim_l_mk" depth_nm: 100 }
+  }
+}
+
+# What sign-off checks that a block's own layout or circuit can break, a
+# hazard a field (`Signoff` in signoff.proto;
+# ledare/docs/proposals/done/signoff.md, "A catalogue of hazards"), as
+# far as programs that draw or simulate read it (`DescriptorSignoff` in
+# pdk.proto, `IN_DESCRIPTOR` in pdk.py): the tap distance and the matched
+# cuts, by which the rows draw; the voltages, which cap the supplies that a
+# test states; and the electromigration limits, which the pool's planner
+# reads (pdk.py). The other hazards, which only checks and tests read, are
+# answered in gf180mcuD_signoff.txtpb (decisions/pdks_and_tools.md, "A
+# sign-off answer is in a file that only its readers load"). Each is
+# answered by the figures that Ledare's check reads, with their source and
+# each with a comment naming its rule.
+signoff {
+  # DF.13 and DF.14 (the design manual's 7.5): from an n-well tap to PCOMP
+  # in its n-well, and from a substrate tap to NCOMP outside n-wells, which
+  # the deck codes as DF.13_LV and DF.14_LV for 3.3 V devices and DF.13_MV
+  # and DF.14_MV for 5/6 V ones, to a diffusion's nearest point. And LU.3
+  # and LU.4 (14.3.1; tables_clear/55_Latch-up_152.csv), rules that the
+  # deck doesn't code: from a substrate tap to every point of the boundary
+  # of NCOMP outside n-wells, and from an n-well tap to every point of
+  # PCOMP in its n-well, by y, the least space from an n-well to NCOMP
+  # outside n-wells within 50 um. The least that any of them allows holds
+  # (ledare/layout/taps/taps.py). LU.1 and LU.2 are for devices in
+  # deep n-wells, which the descriptor has none of; LU.5's guard ring
+  # around native NMOS for native devices, of which it has none either.
+  tap_distance {
+    source: "GF180MCU design manual, 7.5 (DF.13 and DF.14) and 14.3.1 (LU.3 and "
+            "LU.4)"
+    limits {
+      # DF.13 and DF.14 for 3.3 V devices.
+      rules {
+        device_class: "core"
+        steps { distance_nm: 20000 }
+      }
+      # LU.3 and LU.4 for 3.3 V devices: 15 um where y < 1 um, 30 um where
+      # 1 um <= y < 2 um, and 50 um beyond, y within 50 um of the
+      # diffusion.
+      rules {
+        device_class: "core"
+        steps { distance_nm: 15000 }
+        steps { well_space_nm: 1000 distance_nm: 30000 }
+        steps { well_space_nm: 2000 distance_nm: 50000 }
+        well_space_within_nm: 50000
+      }
+      # DF.13 and DF.14 for 5/6 V devices, which no row draws.
+      rules {
+        device_class: "thick_oxide"
+        steps { distance_nm: 15000 }
+      }
+      # LU.3 and LU.4 for 5/6 V devices: 15 um at every y.
+      rules {
+        device_class: "thick_oxide"
+        steps { distance_nm: 15000 }
+      }
+    }
+  }
+  # CO.6iii (7.12), "Minimum Metal1 overlap of contact on all sides for
+  # minimum contact resistance variation (guideline)", 0.12 um, and the
+  # third items of Vn.3 and Vn.4 (7.14, "Vian (where n = 1 to 5)"), "Minimum
+  # Metaln overlap of Vian on all sides for minimum Vian resistance
+  # variation (guideline)" and "Minimum Metal[n+1] overlap of Vian on all
+  # sides for minimum Vian resistance variation (guideline)", 0.12 um each,
+  # which the mandatory deck doesn't code (drm_16, "Rules not coded");
+  # the package's guideline deck checks the geometry. Ledare holds
+  # them on the cuts of matched devices alone, transistors and resistors:
+  # their contacts, under the Metal1 straps and heads that the rows and the
+  # resistors draw at 0.12 um, and every Via1 on the Metal1 that joins them,
+  # whose Metal1 and Metal2 the lowering draws at 0.12 um (decided by the
+  # user, 2026-10-30 and 2026-10-31;
+  # ledare/signoff/matched_cuts/matched_cuts.py), so the answer is the
+  # descriptor's, as they read it. The vias beyond that Metal2 are the
+  # routing's, which a device's guideline doesn't hold, so Via2 to Via4 have
+  # no figure here.
+  matched_cuts {
+    source: "GF180MCU design manual, 7.12 (CO.6iii) and 7.14 (Vn.3iii and Vn.4iii, "
+            "of Via1, the first via above a matched device's Metal1)"
+    guideline: true
+    limits {
+      enclosures { cut: "contact" layer: "m1" enclosure_nm: 120 }
+      # Vn.3iii, n = 1: Metal1 over Via1.
+      enclosures { cut: "via1" layer: "m1" enclosure_nm: 120 }
+      # Vn.4iii, n = 1: Metal2 over Via1.
+      enclosures { cut: "via1" layer: "m2" enclosure_nm: 120 }
+    }
+  }
+  # The design manual's 14.1 gives the MOSFETs' figures, for their life: the
+  # gate's DC maximum to any other node of the FET (14.1.4.2), so |V_GB| as
+  # well as |V_GS| and |V_GD|, and V_DS at most Vddmax, 1.1 of the supply,
+  # for hot carriers (14.1.2 and 14.1.4.1). The gate may exceed its DC
+  # maximum periodically, at a duty cycle that TDDB lifetime would set and
+  # that the manual doesn't give (`aging`, in gf180mcuD_signoff.txtpb).
+  # It gives no figure for a junction's forward or reverse bias (LU.9 and
+  # LU.10 say it in words), nor do its electrical specifications for a
+  # poly resistor's voltage. The voltage check holds the forward bias and
+  # the poly resistors' voltage by Ledare's estimates, SKY130's ranges,
+  # apart (gf180mcuD_estimates.txtpb), and the cap of a test's supplies
+  # never.
+  # Breakdown is no hazard of its own: the manual's BVDSS, BVox and
+  # n-well-to-substrate figures, 10 V or more, are characterisation
+  # minimums, not limits, far above the figures that these hold a device to.
+  voltages {
+    source: "GF180MCU design manual, 14.1"
+    limits {
+      kind: RELIABILITY
+      mosfets {
+        device_class: "core"
+        # 14.1.4.2: 3.63 V for thin oxide; 14.1.2: Vddmax, 1.1 x 3.3 V.
+        nmos {
+          gate_source { at_most { volts: 3.63 } }
+          gate_drain { at_most { volts: 3.63 } }
+          gate_body { at_most { volts: 3.63 } }
+          drain_source { at_most { volts: 3.63 } }
+          forward_bias {
+            unchecked {
+              reason: "GF180MCU's design manual gives no figure for a junction's bias"
+            }
+          }
+          reverse_bias {
+            unchecked {
+              reason: "GF180MCU's design manual gives no figure for a junction's bias"
+            }
+          }
+        }
+        pmos {
+          gate_source { at_most { volts: 3.63 } }
+          gate_drain { at_most { volts: 3.63 } }
+          gate_body { at_most { volts: 3.63 } }
+          drain_source { at_most { volts: 3.63 } }
+          forward_bias {
+            unchecked {
+              reason: "GF180MCU's design manual gives no figure for a junction's bias"
+            }
+          }
+          reverse_bias {
+            unchecked {
+              reason: "GF180MCU's design manual gives no figure for a junction's bias"
+            }
+          }
+        }
+      }
+      mosfets {
+        device_class: "thick_oxide"
+        # 14.1.4.2: "6.5V/6V for 5V/6V process thick gate": 6 V for
+        # nfet_06v0 and pfet_06v0, the 6 V process's devices, which the
+        # descriptor uses at 5 V (6.5 V is the 5 V process's, whose
+        # nfet_05v0 and pfet_05v0 need the V5_XTOR marker); and 6 V is the
+        # lower of the two, which holds whichever the sentence means.
+        # 14.1.2: Vddmax, 1.1 x 6 V, the devices' supply in that process.
+        nmos {
+          gate_source { at_most { volts: 6.0 } }
+          gate_drain { at_most { volts: 6.0 } }
+          gate_body { at_most { volts: 6.0 } }
+          drain_source { at_most { volts: 6.6 } }
+          forward_bias {
+            unchecked {
+              reason: "GF180MCU's design manual gives no figure for a junction's bias"
+            }
+          }
+          reverse_bias {
+            unchecked {
+              reason: "GF180MCU's design manual gives no figure for a junction's bias"
+            }
+          }
+        }
+        pmos {
+          gate_source { at_most { volts: 6.0 } }
+          gate_drain { at_most { volts: 6.0 } }
+          gate_body { at_most { volts: 6.0 } }
+          drain_source { at_most { volts: 6.6 } }
+          forward_bias {
+            unchecked {
+              reason: "GF180MCU's design manual gives no figure for a junction's bias"
+            }
+          }
+          reverse_bias {
+            unchecked {
+              reason: "GF180MCU's design manual gives no figure for a junction's bias"
+            }
+          }
+        }
+      }
+      resistors {
+        device_class: "poly_high"
+        # 6.1A gives the 1 kOhm/sq poly resistor its sheet resistance and
+        # coefficients, and no voltage.
+        across {
+          unchecked {
+            reason: "GF180MCU's electrical specifications give its 1 kOhm/sq poly "
+                    "resistor no voltage"
+          }
+        }
+      }
+      resistors {
+        device_class: "poly_p"
+        # 5.1 gives the unsalicided P+ poly its sheet resistance, and no
+        # section a voltage.
+        across {
+          unchecked {
+            reason: "GF180MCU's electrical specifications give its unsalicided p+ "
+                    "poly resistor no voltage"
+          }
+        }
+      }
+      capacitors {
+        device_class: "mim"
+        # 6.2(c), the 2 fF/um^2 MIM (option B's): "Max Operating voltage
+        # across MIM Cap", 6.6 V (docs/analog/spice/elec_specs/tables_clear/
+        # 6_Passive_Elements6.csv).
+        across {
+          at_most { volts: 6.6 }
+          source: "GF180MCU electrical specifications, 6.2(c), for the MIM capacitor"
+        }
+      }
+      # The diodes: neither the manual nor the electrical specifications
+      # give a junction a voltage; 5's junction breakdown voltages are
+      # characterisation minimums, as BVDSS is.
+      diodes {
+        device_class: "ndiode"
+        across {
+          unchecked {
+            reason: "GF180MCU's design manual gives no figure for a junction's bias"
+          }
+        }
+      }
+      diodes {
+        device_class: "pdiode"
+        across {
+          unchecked {
+            reason: "GF180MCU's design manual gives no figure for a junction's bias"
+          }
+        }
+      }
+    }
+  }
+  # What the electromigration check holds layouts to, and the resistances
+  # that split a net's current over its metal
+  # (ledare/signoff/electromigration
+  # ).
+  #
+  # The limits are the design manual's section 14.2, "Electro-migration"
+  # (google/gf180mcu-pdk, docs/physical_verification/design_manual/
+  # drm_14_2.rst, its tables in tables_clear/54_Electro-migration1_150.csv
+  # and ..._2_151.csv), for "electro-migration life time of T0.1 > 100K Hours"
+  # at each junction temperature, T0.1 the time to 0.1 % cumulative failures:
+  # Table 14.3, "Maximum Line Current Density per Drawn Width", mA per um, and
+  # Table 14.4, "Maximum Contact/Via Current", mA per contact or via, each
+  # unidirectional ("the steady value of direct current or the time average
+  # value of current always pulsed in the same direction") and bi-directional
+  # (averaged over the direction with the higher peak). Both are averages: the
+  # manual gives no RMS limit. Its formula of 14.2.2 gives thin metal's
+  # columns but not the others (a via's 0.28 mA at 110 C gives 0.188 at
+  # 125 C against the table's 0.18), so the tables are the source.
+  electromigration {
+    source: "GF180MCU design manual, 14.2: Tables 14.3 and 14.4"
+    limits {
+      columns {
+        temperature { celsius: 85 }
+        # Table 14.3: Metal 1 to Top Metal - 1 (m1 to m4), and MetalTop 11 kA,
+        # gf180mcuD's Metal5.
+        limits { layer: "m1" unidirectional_ma: 2.09 bidirectional_ma: 3.14 }
+        limits { layer: "m2" unidirectional_ma: 2.09 bidirectional_ma: 3.14 }
+        limits { layer: "m3" unidirectional_ma: 2.09 bidirectional_ma: 3.14 }
+        limits { layer: "m4" unidirectional_ma: 2.09 bidirectional_ma: 3.14 }
+        limits { layer: "m5" unidirectional_ma: 4.5 bidirectional_ma: 7 }
+        # Table 14.4: the COMP contact (on diffusion and taps), the POLY2
+        # contact, and Via1 to Via4, 0.26 um, as the table's Via1/2/3/4/5; the
+        # top plate's vias of MIM capacitors are Via4s (41/0).
+        limits {
+          layer: "contact"
+          below: "poly"
+          unidirectional_ma: 0.43
+          bidirectional_ma: 0.65
+        }
+        limits {
+          layer: "contact"
+          unidirectional_ma: 0.58
+          bidirectional_ma: 0.87
+        }
+        limits { layer: "via1" unidirectional_ma: 0.58 bidirectional_ma: 0.87 }
+        limits { layer: "via2" unidirectional_ma: 0.58 bidirectional_ma: 0.87 }
+        limits { layer: "via3" unidirectional_ma: 0.58 bidirectional_ma: 0.87 }
+        limits { layer: "via4" unidirectional_ma: 0.58 bidirectional_ma: 0.87 }
+        limits {
+          layer: "capm_via"
+          unidirectional_ma: 0.58
+          bidirectional_ma: 0.87
+        }
+      }
+      columns {
+        temperature { celsius: 110 }
+        limits { layer: "m1" unidirectional_ma: 1 bidirectional_ma: 1.5 }
+        limits { layer: "m2" unidirectional_ma: 1 bidirectional_ma: 1.5 }
+        limits { layer: "m3" unidirectional_ma: 1 bidirectional_ma: 1.5 }
+        limits { layer: "m4" unidirectional_ma: 1 bidirectional_ma: 1.5 }
+        limits { layer: "m5" unidirectional_ma: 2.2 bidirectional_ma: 3 }
+        limits {
+          layer: "contact"
+          below: "poly"
+          unidirectional_ma: 0.21
+          bidirectional_ma: 0.3
+        }
+        limits {
+          layer: "contact"
+          unidirectional_ma: 0.28
+          bidirectional_ma: 0.42
+        }
+        limits { layer: "via1" unidirectional_ma: 0.28 bidirectional_ma: 0.42 }
+        limits { layer: "via2" unidirectional_ma: 0.28 bidirectional_ma: 0.42 }
+        limits { layer: "via3" unidirectional_ma: 0.28 bidirectional_ma: 0.42 }
+        limits { layer: "via4" unidirectional_ma: 0.28 bidirectional_ma: 0.42 }
+        limits {
+          layer: "capm_via"
+          unidirectional_ma: 0.28
+          bidirectional_ma: 0.42
+        }
+      }
+      columns {
+        temperature { celsius: 125 }
+        limits { layer: "m1" unidirectional_ma: 0.67 bidirectional_ma: 1 }
+        limits { layer: "m2" unidirectional_ma: 0.67 bidirectional_ma: 1 }
+        limits { layer: "m3" unidirectional_ma: 0.67 bidirectional_ma: 1 }
+        limits { layer: "m4" unidirectional_ma: 0.67 bidirectional_ma: 1 }
+        limits { layer: "m5" unidirectional_ma: 1.5 bidirectional_ma: 2.2 }
+        limits {
+          layer: "contact"
+          below: "poly"
+          unidirectional_ma: 0.14
+          bidirectional_ma: 0.21
+        }
+        limits {
+          layer: "contact"
+          unidirectional_ma: 0.18
+          bidirectional_ma: 0.28
+        }
+        limits { layer: "via1" unidirectional_ma: 0.18 bidirectional_ma: 0.28 }
+        limits { layer: "via2" unidirectional_ma: 0.18 bidirectional_ma: 0.28 }
+        limits { layer: "via3" unidirectional_ma: 0.18 bidirectional_ma: 0.28 }
+        limits { layer: "via4" unidirectional_ma: 0.18 bidirectional_ma: 0.28 }
+        limits {
+          layer: "capm_via"
+          unidirectional_ma: 0.18
+          bidirectional_ma: 0.28
+        }
+      }
+      # The top plate of MIM capacitors (FuseTop), which the manual's tables
+      # don't name.
+      unlimited: "capm"
+
+      # The resistances of the pinned PDK's Magic tech file
+      # (gf180mcuD/libs.tech/magic/gf180mcuD.tech, extract style ngspice): its
+      # default variant, (hrhc) and (hrlc) for the high corner, and (lrhc) and
+      # (lrlc) for the low. The low variants give every contact and via 0 ohms,
+      # which reads as no lower bound given, while their metals, 76 mohm a
+      # square against 90, are a corner, so each cut's low is its typical
+      # value.
+      resistances {
+        layer: "m1"
+        typical_ohms: 0.090
+        high_ohms: 0.104
+        low_ohms: 0.076
+      }
+      resistances {
+        layer: "m2"
+        typical_ohms: 0.090
+        high_ohms: 0.104
+        low_ohms: 0.076
+      }
+      resistances {
+        layer: "m3"
+        typical_ohms: 0.090
+        high_ohms: 0.104
+        low_ohms: 0.076
+      }
+      resistances {
+        layer: "m4"
+        typical_ohms: 0.090
+        high_ohms: 0.104
+        low_ohms: 0.076
+      }
+      resistances {
+        layer: "m5"
+        typical_ohms: 0.040
+        high_ohms: 0.049
+        low_ohms: 0.031
+      }
+      # The MIM capacitor's top plate is among Metal4's types there (allm4).
+      resistances {
+        layer: "capm"
+        typical_ohms: 0.090
+        high_ohms: 0.104
+        low_ohms: 0.076
+      }
+      # The contacts on n-diffusion and n-taps (ndc, nsc), on p-diffusion and
+      # p-taps (pdc, psc), and on poly (pc).
+      resistances {
+        layer: "contact"
+        implant: "nplus"
+        typical_ohms: 6.3
+        high_ohms: 15
+        low_ohms: 6.3
+      }
+      resistances {
+        layer: "contact"
+        implant: "pplus"
+        typical_ohms: 5.2
+        high_ohms: 15
+        low_ohms: 5.2
+      }
+      # On poly, GF's M1-Poly (salicided) contact, 5.9 ohms, at most 15
+      # (analog electrical specification, General Specification 2), which
+      # the parasitic extraction's copy of the tech file has
+      # (tools/pdk/gf180mcu_magic_extraction.patch), where the pinned file's
+      # was 8.0.
+      resistances {
+        layer: "contact"
+        below: "poly"
+        typical_ohms: 5.9
+        high_ohms: 15
+        low_ohms: 5.9
+      }
+      resistances {
+        layer: "via1"
+        typical_ohms: 4.5
+        high_ohms: 15
+        low_ohms: 4.5
+      }
+      resistances {
+        layer: "via2"
+        typical_ohms: 4.5
+        high_ohms: 15
+        low_ohms: 4.5
+      }
+      resistances {
+        layer: "via3"
+        typical_ohms: 4.5
+        high_ohms: 15
+        low_ohms: 4.5
+      }
+      resistances {
+        layer: "via4"
+        typical_ohms: 4.5
+        high_ohms: 15
+        low_ohms: 4.5
+      }
+      # mimcc.
+      resistances {
+        layer: "capm_via"
+        typical_ohms: 4.5
+        high_ohms: 15
+        low_ohms: 4.5
+      }
+    }
+  }
+}

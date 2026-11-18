@@ -1,0 +1,173 @@
+# proto-file: ledare/quantity/registry.proto
+# proto-message: ledare.registry.Registry
+
+# The units that quantities are stated in (proposals/units.md, "The
+# registry"; decisions/specs.md, "Quantities and units"), compiled to
+# registry.binpb, which the crate `quantity` compiles in, so that block code
+# reads no file. A unit expression is of these symbols, each with at most one
+# prefix where it takes one, as quantity.rs's grammar reads them.
+
+# The base dimensions: SI's that analog figures use; angle, which SI counts
+# as a number but which a phase margin needs kept apart from a gain; and a
+# converter's step, which converts to no other. Each with its normative unit,
+# which has no prefix: mass's is the gram, so that the kilogram is a
+# prefixed gram, and temperature's degC, an absolute temperature, whose
+# differences are in K (below). The power degree is how a power depends on
+# the dimension: a level's logarithm is 20 log10 of a ratio of a unit of
+# degree 1/2, 10 log10 of one of degree 1.
+dimensions { name: "length" unit: "m" prefixes: true }
+dimensions { name: "mass" unit: "g" prefixes: true power_degree: "1" }
+dimensions { name: "time" unit: "s" prefixes: true }
+dimensions { name: "current" unit: "A" prefixes: true power_degree: "1/2" }
+dimensions { name: "temperature" unit: "degC" }
+dimensions { name: "angle" unit: "rad" prefixes: true }
+dimensions { name: "step" unit: "LSB" }
+
+# The normative units of the products of base dimensions that SI names, each
+# defined in the units before it. A product with a mass converts by its
+# factor: the watt is 1000 g*m^2/s^3, as the gram is the normative unit.
+units {
+  symbol: "W"
+  name: "watt"
+  prefixes: true
+  normative { factor: 1000 of: "g*m^2/s^3" }
+}
+units {
+  symbol: "J"
+  name: "joule"
+  prefixes: true
+  normative { factor: 1 of: "W*s" }
+}
+units {
+  symbol: "V"
+  name: "volt"
+  prefixes: true
+  normative { factor: 1 of: "W/A" }
+}
+units {
+  symbol: "C"
+  name: "coulomb"
+  prefixes: true
+  normative { factor: 1 of: "A*s" }
+}
+units {
+  symbol: "F"
+  name: "farad"
+  prefixes: true
+  normative { factor: 1 of: "C/V" }
+}
+units {
+  symbol: "ohm"
+  name: "ohm"
+  prefixes: true
+  normative { factor: 1 of: "V/A" }
+}
+units {
+  symbol: "S"
+  name: "siemens"
+  prefixes: true
+  normative { factor: 1 of: "A/V" }
+}
+units {
+  symbol: "H"
+  name: "henry"
+  prefixes: true
+  normative { factor: 1 of: "ohm*s" }
+}
+units {
+  symbol: "Hz"
+  name: "hertz"
+  prefixes: true
+  normative { factor: 1 of: "1/s" }
+}
+
+# A difference of temperatures, the unit of a temperature's margin, spread
+# or tolerance. degC alone is an absolute temperature; in a compound it
+# reads as K, so that ppm/degC is ppm/K. No absolute temperature is stated
+# in kelvin.
+units {
+  symbol: "K"
+  name: "kelvin"
+  prefixes: true
+  temperature { difference_of: "degC" }
+}
+
+# Scales, which take no prefix.
+units {
+  symbol: "%"
+  name: "percent"
+  scale { factor: 0.01 of: "1" }
+}
+units {
+  symbol: "ppm"
+  name: "part per million"
+  scale { factor: 1e-06 of: "1" }
+}
+units {
+  symbol: "deg"
+  name: "degree"
+  # π/180.
+  scale { factor: 0.017453292519943295 of: "rad" }
+}
+
+# Levels, which take no prefix. dB is a level of a ratio of a unit to
+# itself, as V/V or W/W, whose unit says its degree; the others are against
+# a stated reference. Those of voltages are of RMS values.
+units {
+  symbol: "dB"
+  name: "decibel"
+  level { ratio {} }
+}
+units {
+  symbol: "dBV"
+  name: "decibel-volt"
+  level { reference: "V" }
+}
+units {
+  symbol: "dBu"
+  name: "decibel-unloaded"
+  # √0.6 V, the RMS voltage that dissipates 1 mW in 600 ohm.
+  level { reference: "V" factor: 0.7745966692414834 }
+}
+units {
+  symbol: "dBm"
+  name: "decibel-milliwatt"
+  level { reference: "mW" }
+}
+units {
+  symbol: "dBW"
+  name: "decibel-watt"
+  level { reference: "W" }
+}
+
+# The units that write the normative unit of a dimension that no unit
+# names, as the product of their powers in this order: V*m for a gradient
+# sensitivity of a voltage, LSB*m/V, V/Hz^(1/2), with the volt in place of the
+# gram and a positive power of the second as Hz in the denominator.
+composition: [ "LSB", "V", "A", "s", "m", "K", "rad" ]
+
+# SI's prefixes, from q to Q, with u for micro.
+prefixes { symbol: "q" name: "quecto" exponent: -30 }
+prefixes { symbol: "r" name: "ronto" exponent: -27 }
+prefixes { symbol: "y" name: "yocto" exponent: -24 }
+prefixes { symbol: "z" name: "zepto" exponent: -21 }
+prefixes { symbol: "a" name: "atto" exponent: -18 }
+prefixes { symbol: "f" name: "femto" exponent: -15 }
+prefixes { symbol: "p" name: "pico" exponent: -12 }
+prefixes { symbol: "n" name: "nano" exponent: -9 }
+prefixes { symbol: "u" name: "micro" exponent: -6 }
+prefixes { symbol: "m" name: "milli" exponent: -3 }
+prefixes { symbol: "c" name: "centi" exponent: -2 }
+prefixes { symbol: "d" name: "deci" exponent: -1 }
+prefixes { symbol: "da" name: "deca" exponent: 1 }
+prefixes { symbol: "h" name: "hecto" exponent: 2 }
+prefixes { symbol: "k" name: "kilo" exponent: 3 }
+prefixes { symbol: "M" name: "mega" exponent: 6 }
+prefixes { symbol: "G" name: "giga" exponent: 9 }
+prefixes { symbol: "T" name: "tera" exponent: 12 }
+prefixes { symbol: "P" name: "peta" exponent: 15 }
+prefixes { symbol: "E" name: "exa" exponent: 18 }
+prefixes { symbol: "Z" name: "zetta" exponent: 21 }
+prefixes { symbol: "Y" name: "yotta" exponent: 24 }
+prefixes { symbol: "R" name: "ronna" exponent: 27 }
+prefixes { symbol: "Q" name: "quetta" exponent: 30 }

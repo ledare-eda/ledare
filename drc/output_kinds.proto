@@ -1,0 +1,28 @@
+// What the runner copies from a PDK's ledger into each reported rule, for
+// every output that the ledger maps, written as a binary proto at build
+// time by output_kinds.py from the PDK's rules.txtpb.
+syntax = "proto3";
+
+package drc;
+
+import "drc/rules.proto";
+
+message OutputKinds {
+  // Sorted by deck and name; each pair once.
+  repeated OutputKind outputs = 1;
+}
+
+message OutputKind {
+  // The deck's ID in the PDK's deck configuration (DeckCoverage.deck).
+  string deck = 1;
+  // The output's exact name in its deck (RuleOutput.name).
+  string name = 2;
+  // A rule if any entry citing the output is one, a guideline otherwise.
+  RuleKind kind = 3;
+  // Of a guideline, the purposes of every entry citing it, sorted; none
+  // for a rule.
+  repeated GuidelinePurpose purposes = 4;
+  // DeckCoverage.title and RuleOutput.guideline.
+  string title = 5;
+  string guideline = 6;
+}

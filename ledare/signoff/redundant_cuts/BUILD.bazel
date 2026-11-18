@@ -1,0 +1,43 @@
+load("@rules_python//python:py_library.bzl", "py_library")
+load("@rules_python//python:py_test.bzl", "py_test")
+
+package(default_visibility = ["//ledare:users"])
+
+py_library(
+    name = "redundant_cuts",
+    srcs = ["redundant_cuts.py"],
+    deps = [
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/layout:cells",
+        "//ledare/layout:cut_connections",
+        "//ledare/pdk:signoff_py_pb2",
+        "//ledare/signoff:report_py_pb2",
+    ],
+)
+
+# The redundant cuts' check: each connection by one cut where a second
+# fits, on cells drawn with the layout's own API, and the inverter of
+# Ledare's layout tests on sky130A, whose taps the rows fill with mcons.
+py_test(
+    name = "redundant_cuts_test",
+    size = "small",
+    srcs = ["redundant_cuts_test.py"],
+    deps = [
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/layout",
+        "//ledare/layout:cells",
+        "//ledare/layout:inverter_case",
+        "//ledare/layout/routing",
+        "//ledare/layout/routing:segment_cases",
+        "//ledare/pdk",
+        "//ledare/pdk:gf180mcuD_signoff",
+        "//ledare/pdk:pdk_py_pb2",
+        "//ledare/pdk:signoff",
+        "//ledare/pdk:signoff_py_pb2",
+        "//ledare/pdk:sky130A_signoff",
+        "//ledare/signoff",
+        "//ledare/signoff:estimated",
+        "//ledare/signoff:main",
+        "//ledare/signoff:report_py_pb2",
+    ],
+)

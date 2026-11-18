@@ -2,11 +2,11 @@
 
 ## Before changing Ledare
 
-Read [ic/ledare/docs/concepts.md](ic/ledare/docs/concepts.md) and
-[ic/ledare/docs/decisions.md](ic/ledare/docs/decisions.md), the ideas and the
+Read [ledare/docs/concepts.md](ledare/docs/concepts.md) and
+[ledare/docs/decisions.md](ledare/docs/decisions.md), the ideas and the
 decisions that every change must respect. Then find the change in the table
 below, and read its guide and its area decisions. Of an area file in
-[ic/ledare/docs/decisions/](ic/ledare/docs/decisions/), read:
+[ledare/docs/decisions/](ledare/docs/decisions), read:
 
 - the sections that the file's opening says every change there reads, and the
   section for your change (the table names some): for a block, "All blocks" and
@@ -17,28 +17,28 @@ below, and read its guide and its area decisions. Of an area file in
 
 | Kind of change | Guide | Area decisions |
 | -- | -- | -- |
-| Add a block, change its parameters or requirements, or declare a variant | [writing_a_block.md](ic/ledare/docs/writing_a_block.md) | [blocks.md](ic/ledare/docs/decisions/blocks.md), [specs.md](ic/ledare/docs/decisions/specs.md) |
-| Draw or edit a schematic | [schematic_syntax.md](ic/ledare/docs/schematic_syntax.md) | [schematics.md](ic/ledare/docs/decisions/schematics.md) |
-| Declare symmetry, matching or coupling intent | [intents.md](ic/ledare/docs/intents.md) | [schematics.md, Intents](ic/ledare/docs/decisions/schematics.md#intents) and [Symmetry and matching](ic/ledare/docs/decisions/schematics.md#symmetry-and-matching), [Verification](ic/ledare/docs/decisions/verification.md) for its checks |
-| Write a bench, spec or simulation preparation | [simulations.md](ic/ledare/docs/simulations.md) | [specs.md](ic/ledare/docs/decisions/specs.md), [Netlists and simulation](ic/ledare/docs/decisions/netlists_and_simulation.md) |
-| Place passives or child blocks, or change cells and pins | [layout.md](ic/ledare/docs/layout.md) | [Layout library](ic/ledare/docs/decisions/layout_library.md) |
-| Write, edit or expand a routing picture | [pictures.md](ic/ledare/docs/pictures.md) | [Authored routing, Routing pictures](ic/ledare/docs/decisions/authored_routing.md#routing-pictures) |
-| Place native rows or frames | [routing.md, Native transistor rows](ic/ledare/docs/routing.md#native-transistor-rows) | [Authored routing, Native rows and frames](ic/ledare/docs/decisions/authored_routing.md#native-rows-and-frames) |
-| Write or lower authored routing in Python | [routing.md](ic/ledare/docs/routing.md) | [Authored routing](ic/ledare/docs/decisions/authored_routing.md) |
-| Change the rows' placement: row and tap declarations, fingers, taps, dummies | [layout.md, Rows](ic/ledare/docs/layout.md#rows) | [Rows' placement](ic/ledare/docs/decisions/rows.md) |
-| Change DRC, LVS, extraction or matching checks | [layout.md, Checks](ic/ledare/docs/layout.md#checks) | [Verification](ic/ledare/docs/decisions/verification.md) |
-| Explore parameters with a sweep | [sweeps.md](ic/ledare/docs/sweeps.md) | [specs.md, Sweeps](ic/ledare/docs/decisions/specs.md#sweeps) |
-| Change what the sign-off or qualification tables or the blocks' areas say, or the tool that renders them | [Rendering the tables](ic/ledare/docs/writing_a_block.md#rendering-the-tables), [Sign-off tables](ic/ledare/docs/writing_a_block.md#sign-off-tables), [Qualification tables](ic/ledare/docs/writing_a_block.md#qualification-tables) | [verification.md, The sign-off table](ic/ledare/docs/decisions/verification.md#the-sign-off-table), [specs.md, Qualification tables](ic/ledare/docs/decisions/specs.md#qualification-tables) |
-| Change PDK descriptors or EDA tooling | [layout.md, Adding a PDK](ic/ledare/docs/layout.md#adding-a-pdk) | [PDKs and tools](ic/ledare/docs/decisions/pdks_and_tools.md) |
-| Anything else (the netlister, the circuit format or parser, the build macros, golden tests, ...) | The guide that covers it | The files that [decisions.md](ic/ledare/docs/decisions.md)'s table names for it |
+| Add a block, change its parameters or requirements, or declare a variant | [writing_a_block.md](ledare/docs/writing_a_block.md) | [blocks.md](ledare/docs/decisions/blocks.md), [specs.md](ledare/docs/decisions/specs.md) |
+| Draw or edit a schematic | [schematic_syntax.md](ledare/docs/schematic_syntax.md) | [schematics.md](ledare/docs/decisions/schematics.md) |
+| Declare symmetry, matching or coupling intent | [intents.md](ledare/docs/intents.md) | [schematics.md, Intents](ledare/docs/decisions/schematics.md#intents) and [Symmetry and matching](ledare/docs/decisions/schematics.md#symmetry-and-matching), [Verification](ledare/docs/decisions/verification.md) for its checks |
+| Write a bench, spec or simulation preparation | [simulations.md](ledare/docs/simulations.md) | [specs.md](ledare/docs/decisions/specs.md), [Netlists and simulation](ledare/docs/decisions/netlists_and_simulation.md) |
+| Place passives or child blocks, or change cells and pins | [layout.md](ledare/docs/layout.md) | [Layout library](ledare/docs/decisions/layout_library.md) |
+| Write, edit or expand a routing picture | [pictures.md](ledare/docs/pictures.md) | [Authored routing, Routing pictures](ledare/docs/decisions/authored_routing.md#routing-pictures) |
+| Place native rows or frames | [routing.md, Native transistor rows](ledare/docs/routing.md#native-transistor-rows) | [Authored routing, Native rows and frames](ledare/docs/decisions/authored_routing.md#native-rows-and-frames) |
+| Write or lower authored routing in Python | [routing.md](ledare/docs/routing.md) | [Authored routing](ledare/docs/decisions/authored_routing.md) |
+| Change the rows' placement: row and tap declarations, fingers, taps, dummies | [layout.md, Rows](ledare/docs/layout.md#rows) | [Rows' placement](ledare/docs/decisions/rows.md) |
+| Change DRC, LVS, extraction or matching checks | [layout.md, Checks](ledare/docs/layout.md#checks) | [Verification](ledare/docs/decisions/verification.md) |
+| Explore parameters with a sweep | [sweeps.md](ledare/docs/sweeps.md) | [specs.md, Sweeps](ledare/docs/decisions/specs.md#sweeps) |
+| Change what the sign-off or qualification tables or the blocks' areas say, or the tool that renders them | [Rendering the tables](ledare/docs/writing_a_block.md#rendering-the-tables), [Sign-off tables](ledare/docs/writing_a_block.md#sign-off-tables), [Qualification tables](ledare/docs/writing_a_block.md#qualification-tables) | [verification.md, The sign-off table](ledare/docs/decisions/verification.md#the-sign-off-table), [specs.md, Qualification tables](ledare/docs/decisions/specs.md#qualification-tables) |
+| Change PDK descriptors or EDA tooling | [layout.md, Adding a PDK](ledare/docs/layout.md#adding-a-pdk) | [PDKs and tools](ledare/docs/decisions/pdks_and_tools.md) |
+| Anything else (the netlister, the circuit format or parser, the build macros, golden tests, ...) | The guide that covers it | The files that [decisions.md](ledare/docs/decisions.md)'s table names for it |
 
 ## Before changing the DRC package
 
-Read [ic/drc/README.md](ic/drc/README.md), what the package runs and how, and
-[ic/drc/docs/decisions.md](ic/drc/docs/decisions.md), the decisions that every
-change to its decks, runners, reports or configuration must respect. How Ledare
-uses the package is Ledare's change: see the table's row for DRC, LVS,
-extraction or matching checks.
+Read [drc/README.md](drc/README.md), what the package runs and how, and
+[drc/docs/decisions.md](drc/docs/decisions.md), the decisions that every change
+to its decks, runners, reports or configuration must respect. How Ledare uses
+the package is Ledare's change: see the table's row for DRC, LVS, extraction or
+matching checks.
 
 ## Recording decisions
 
@@ -46,7 +46,7 @@ Every agent reads concepts.md and decisions.md before every change, and of an
 area file what governs its change, so keep them short and each decision
 findable:
 
-- Record a design decision in its area's file in `ic/ledare/docs/decisions/`, in
+- Record a design decision in its area's file in `ledare/docs/decisions/`, in
   the section for its topic, with the reason and the rejected alternatives. Open
   it with the decision as one bold sentence, so that its title alone tells a
   reader whether it governs their change. A decision is a choice that later
@@ -82,7 +82,7 @@ findable:
 - Trust Bazel's cache; do not force cached tests to rerun.
 - Keep comments and docstrings current. Editing one reruns the Python actions
   and tests that carry its file, but no solver action, unless the file is the
-  solver kernel's (ic/ledare/sim/solver, session.proto): a solver action's key
+  solver kernel's (ledare/sim/solver, session.proto): a solver action's key
   holds the request's bytes, the copy of the models and the kernel, and an edit
   that changes neither a request nor a copy's bytes leaves them alone. A test
   that simulates in its own process reruns as any test does.
@@ -92,60 +92,59 @@ findable:
 
 Each block's and variant's sign-off table, its qualification table, and the
 blocks' measured areas are rendered from build outputs, and are in no file of
-the source tree: `bazel run //ic/blocks:tables -- --output=<dir>` writes them
-all into a new directory, at each block's package (`//ic/blocks/<block>/...`
-after `--` for some; Ledare's fixtures with
-`bazel run //ic/ledare/tables:render -- //ic/ledare/... --output=<dir>`). Run it
-when you judge it useful, for instance at the commit before your change and
-after it, to say in the MR description what the change moved of a block's
-sign-off, figures or area; it isn't a step of every change. See
-[Rendering the tables](ic/ledare/docs/writing_a_block.md#rendering-the-tables).
+the source tree: `bazel run //blocks:tables -- --output=<dir>` writes them all
+into a new directory, at each block's package (`//blocks/<block>/...` after `--`
+for some; Ledare's fixtures with
+`bazel run //ledare/tables:render -- //ledare/... --output=<dir>`). Run it when
+you judge it useful, for instance at the commit before your change and after it,
+to say in the MR description what the change moved of a block's sign-off,
+figures or area; it isn't a step of every change. See
+[Rendering the tables](ledare/docs/writing_a_block.md#rendering-the-tables).
 
 ## Exploring a block's parameters
 
 Use the block's sweep binary rather than editing its parameter files one variant
-at a time:
-`bazel run //ic/blocks/<block>:<block>_sweep -- scratch/<sweep>.txtpb` checks
-many variants at once, through layout, DRC, LVS and post-layout simulation, with
-the spec's own tests and conditions. See
-[ic/ledare/docs/sweeps.md](ic/ledare/docs/sweeps.md). Don't edit a block's
-sources while a sweep of it runs: it reads some of them as it goes, so some
-later variants would run the edited code.
+at a time: `bazel run //blocks/<block>:<block>_sweep -- scratch/<sweep>.txtpb`
+checks many variants at once, through layout, DRC, LVS and post-layout
+simulation, with the spec's own tests and conditions. See
+[ledare/docs/sweeps.md](ledare/docs/sweeps.md). Don't edit a block's sources
+while a sweep of it runs: it reads some of them as it goes, so some later
+variants would run the edited code.
 
 ## When a layout fails
 
 Fix the shorts and opens that `Layout.finish` names before running DRC and LVS;
-see [When a layout fails](ic/ledare/docs/layout.md#when-a-layout-fails).
+see [When a layout fails](ledare/docs/layout.md#when-a-layout-fails).
 
 ## Editing a routing picture
 
 Edit a block's routing pictures (in its `*_layout.py`) with
-`bazel run //ic/ledare/layout/routing/pictures:edit -- ...`: insert or delete
+`bazel run //ledare/layout/routing/pictures:edit -- ...`: insert or delete
 columns and lines, move or swap columns, `check`, `ruler`. An edit that would
 change what the picture says is refused, but the tool checks only the constant
 it edits: after editing a stacked or overlaid picture, run `check` and the
 block's tests. After changing a block's picture, run
-`bazel test //ic/framework_tests/...` too, whose tests pin what the blocks'
-pictures mean. See [ic/ledare/docs/pictures.md](ic/ledare/docs/pictures.md).
+`bazel test //framework_tests/...` too, whose tests pin what the blocks'
+pictures mean. See [ledare/docs/pictures.md](ledare/docs/pictures.md).
 
 ## Looking at a layout
 
 Look at a block's layout when working on it:
-`bazel build //ic/blocks/<block>:<block>_<pdk>_render` (tagged `manual`, so
-build it by name) writes `bazel-bin/ic/blocks/<block>/<block>_<pdk>.png`; read
-it as an image. To zoom in, see "Looking at a layout" in
-[ic/ledare/docs/writing_a_block.md](ic/ledare/docs/writing_a_block.md).
+`bazel build //blocks/<block>:<block>_<pdk>_render` (tagged `manual`, so build
+it by name) writes `bazel-bin/blocks/<block>/<block>_<pdk>.png`; read it as an
+image. To zoom in, see "Looking at a layout" in
+[ledare/docs/writing_a_block.md](ledare/docs/writing_a_block.md).
 
 ## Where a test goes
 
 A test of a block (its rules, its bench, a layout that it keeps) goes in the
-block's package. A test of Ledare goes in `ic/ledare`, with a fixture of
-Ledare's own that copies no block, or, where it needs a real block as a specimen
+block's package. A test of Ledare goes in `ledare`, with a fixture of Ledare's
+own that copies no block, or, where it needs a real block as a specimen
 (explain, edit invariance, what the lowering completes on a block), in
-`ic/framework_tests` (see its README.md). `ic/ledare` never depends on
-`ic/blocks`, nor `ic/blocks` on `ic/framework_tests`; visibility enforces it.
-`//ic/ledare/...` doesn't run the framework tests: after a change to Ledare, run
-`bazel test //ic/framework_tests/...` too.
+`framework_tests` (see its README.md). `ledare` never depends on `blocks`, nor
+`blocks` on `framework_tests`; visibility enforces it. `//ledare/...` doesn't
+run the framework tests: after a change to Ledare, run
+`bazel test //framework_tests/...` too.
 
 ## Scratch code
 
@@ -158,14 +157,14 @@ py_binary(
     name = "probe",
     srcs = ["probe.py"],
     tags = ["manual", "no-typecheck"],
-    deps = ["//ic/blocks/ota"],
+    deps = ["//blocks/ota"],
 )
 ```
 
-A block is used as `//ic/blocks/<block>`. A block that is known to fail
-post-layout (`known_postlayout_failures` in its `BUILD.bazel`) can't be used by
-other targets, but scratch code can use its library,
-`//ic/blocks/<block>:<block>_library`.
+A block is used as `//blocks/<block>`. A block that is known to fail post-layout
+(`known_postlayout_failures` in its `BUILD.bazel`) can't be used by other
+targets, but scratch code can use its library,
+`//blocks/<block>:<block>_library`.
 
 Run the probe with `bazel run //scratch:probe -- ...`. Before committing, move
 anything worth keeping out of `scratch/` and drop the tags.
@@ -184,7 +183,7 @@ with `--build_runfile_links`, as `.bazelrc` builds no runfiles trees.
   Append `-- path/to/file ...` to limit either to some files. Stick diagrams,
   `.stk` files, are formatted by Stick's own formatter, and checked in their
   blocks' variants as
-  [stick_format.md, Reading and checking](ic/ledare/docs/stick_format.md#reading-and-checking)
+  [stick_format.md, Reading and checking](ledare/docs/stick_format.md#reading-and-checking)
   says.
 
 ## Conventions

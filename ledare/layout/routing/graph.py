@@ -1,0 +1,305 @@
+"""Named straight-segment graph after construction expansion.
+
+Layers, connectivity, local orders and point correspondence are already chosen.
+The graph contains no placed coordinates; lower() binds it to native geometry.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Sequence
+from dataclasses import dataclass, field
+from pprint import pformat
+from typing import Literal
+
+from ledare.layout.cell import Shape
+from ledare.layout.errors import LayoutError
+from ledare.layout.routing.orders import SpatialOrder, without_empty_label
+
+Direction = Literal["right", "left", "up", "down"]
+# An edge of the cell, which a Boundary node reaches.
+Side = Literal["top", "bottom", "left", "right"]
+
+
+@dataclass(frozen=True)
+class Pin:
+    name: str
+    source: str
+    # True requires qualifying native metal; auto uses it when available,
+    # otherwise a selected access sizes its landing (or a plain wire its run).
+    native_area: bool | Literal["auto"] = False
+
+
+@dataclass(frozen=True)
+class Junction:
+    name: str
+    layer: str
+    # The end of one segment at nothing, which only its counterparts under
+    # the correspondences hold: the lowering doesn't shorten its segment,
+    # and draws it as near each counterpart as the other relations allow.
+    reaching: bool = False
+
+
+@dataclass(frozen=True)
+class Via:
+    name: str
+    bottom: str
+    top: str
+    at: str | None = None
+    # A landing on a horizontal track, between two of its nodes, in either
+    # order: the via stands on the track's line, at or between their x,
+    # and its pad on ``bottom``, the track's layer, is the track's metal.
+    on: tuple[str, str] | None = None
+
+
+@dataclass(frozen=True)
+class Boundary:
+    """The end of one segment at an edge of the cell, on ``side``: the end
+    of its metal is where the cell's bounding box ends on that side, beyond
+    everything else drawn before lowering, native shapes of every layer
+    included, or as far as the segment's minimum area needs."""
+
+    name: str
+    layer: str
+    side: Side
+
+
+Node = Pin | Junction | Via | Boundary
+
+
+@dataclass(frozen=True)
+class Segment:
+    name: str
+    layer: str
+    start: str
+    end: str
+    direction: Direction
+    # Across the segment, in nm; 0 for its layer's least width.
+    width: int = 0
+    # Whether the segment continues the tap row's rail of the pin at its
+    # start, along it, beyond the rail's end on its side: the pin stands
+    # there, in the rail's middle, and the segment is as tall as the rail,
+    # so that what else touches the rail joins it through the rail's metal
+    # (a rail taken on to the cell's edge); or goes on, the same way, from
+    # the end of a segment that does, past a via there.
+    continues: bool = False
+
+    @property
+    def horizontal(self) -> bool:
+        return self.direction in ("right", "left")
+
+
+@dataclass(frozen=True)
+class Export:
+    """A port pin on a selected segment, or on a Pin node's native window.
+    With ``run``, the pin is the whole straight run that the segment is in,
+    as the lowering draws it: a column through vias, a strap that spans the
+    cell or a column from a contact to an edge, is one pin, not one per
+    segment."""
+
+    net: str
+    segment: str
+    run: bool = False
+
+
+@dataclass(frozen=True)
+class Correspondence:
+    """Node counterparts about the midpoint of two native pin-window centres.
+
+    mirror_x reflects x and preserves y; mirror_y does the converse. half_turn
+    reflects both. This constrains point geometry, not electrical matching.
+    A node paired with itself is its own image, which it holds on the
+    centre, as a picture's point on its axis. On an axis in ``free``, the
+    centre isn't the pins' midpoint but wherever the pairs put it, the same
+    for all of them: a half turn of a crossing between rows, whose middle no
+    pair of contacts gives.
+    """
+
+    name: str
+    pairs: tuple[tuple[str, str], ...]
+    about: tuple[str, str]
+    transform: Literal["mirror_x", "mirror_y", "half_turn"] = "half_turn"
+    free: tuple[Literal["x", "y"], ...] = ()
+
+
+@dataclass(frozen=True)
+class NativeAccess:
+    """A straight escape whose landing stays in the native contact's clear lane."""
+
+    name: str
+    pin: str
+    landing: str
+    side: Literal["up", "down"]
+    envelope: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class AccessBound:
+    access: str
+    obstacle: Shape
+    side: Literal["above", "below"]
+    limit: int
+
+
+@dataclass(frozen=True)
+class Spacing:
+    """The shapes of nets ``a`` kept from those of nets ``b``, on each metal
+    from m2 up, at least ``times`` that layer's least spacing apart, edge to
+    edge: every order between an item of one and an item of the other keeps
+    it where their shapes face on one layer, and the separation proof asks
+    it of every pair of their shapes on one layer."""
+
+    name: str
+    a: tuple[str, ...]
+    b: tuple[str, ...]
+    times: int
+    # How the lowering names the spacing in its reasons, as its client gives
+    # it, a picture's statement as written; empty, ``spacing <name>``. No
+    # part of its equality, as an order's label (SpatialOrder.label).
+    label: str = field(default="", compare=False)
+
+    def __repr__(self) -> str:
+        return without_empty_label(self)
+
+
+@dataclass(frozen=True)
+class Width:
+    """The segments of nets ``nets`` on each metal from m2 up, or on the
+    metals ``layers`` names, drawn ``nm`` wide, rather than at their
+    layers' least width: a stated choice, which the lowering draws, never
+    one that it makes; their segments on other metals keep their least.
+    Where such segments meet at a via, the via's cuts between their layers
+    are arrays that fill them."""
+
+    name: str
+    nets: tuple[str, ...]
+    nm: int
+    layers: tuple[str, ...] = ()
+    # How the lowering names the width in its reasons, as its client gives
+    # it, a picture's statement as written; empty, ``width <name>``. No
+    # part of its equality, as an order's label (SpatialOrder.label).
+    label: str = field(default="", compare=False)
+
+    def __repr__(self) -> str:
+        return without_empty_label(self)
+
+
+@dataclass(frozen=True)
+class SameMetal:
+    """The same metal over the gates of matched devices ``members``, the
+    module's, held by ``coverage``: "none", no metal of any net over any
+    member's gate, on any conductor that the matching test reads, which
+    the lowering keeps every shape that it draws off, as constraints of its
+    solve: a shape that the other constraints don't keep off a member's
+    gate stands in one of the places beside it, or between two gates where
+    it fits, which the solve chooses, as it chooses coordinates; where no
+    place can hold, the constraints contradict. "equal", the members'
+    shares of their gate area under each of those conductors within the
+    matching test's tolerance of each other: the solve places each shape
+    of a fixed extent that crosses a row of their gates, a column along x
+    or a track along y, so that they are, and keeps any other shape off
+    them, as for "none"."""
+
+    name: str
+    members: tuple[str, ...]
+    coverage: str
+
+
+@dataclass(frozen=True)
+class Within:
+    """The via or segment ``item`` held within the placement's object
+    ``object`` across x: the item's own shapes, a via's own pads and cuts
+    about its point, not the squares of the wires' ends that meet it, a
+    segment's wire without its ends' pads, on ``layers`` where it names
+    them, stand between the object's left and right edges. At an ``end``,
+    "left" or "right", their outer edge on that side is flush with the
+    object's, or less than a grid step inside it, where the grid doesn't
+    reach the edge exactly. A via's pads are those of the room for its cuts
+    that the lowering takes. With ``points``, it holds the item's points
+    instead, a via's point and a segment's two ends' points, its axis,
+    each between the edges, so that its wire and its pads may stand past
+    them by up to half their width, whatever the widths; it then takes no
+    ``end`` but "neither" and no ``layers``, as a point flush with an edge
+    would put half the item past it and a point has no layer. With
+    ``points``, the item may be a junction too, whose point it holds; a
+    junction has no shapes of its own to hold, as those that stand at it
+    are its vias' and its wires' ends'. The edges
+    are the object's as the rows place it, which moves with its row and
+    frame, never the metal drawn there. It keeps nothing apart, so it is
+    no order (decisions/authored_routing.md, "A column written within a
+    band's ends is held there by the IR's own relation, ...")."""
+
+    name: str
+    item: str
+    object: str
+    end: Literal["neither", "left", "right"] = "neither"
+    layers: tuple[str, ...] = ()
+    # How the lowering names it in its reasons, as its client gives it;
+    # empty, ``within <name>``. No part of its equality, as an order's
+    # label (SpatialOrder.label).
+    label: str = field(default="", compare=False)
+    points: bool = False
+
+    def __repr__(self) -> str:
+        return without_empty_label(self)
+
+
+@dataclass(frozen=True)
+class Graph:
+    nodes: tuple[Node, ...]
+    segments: tuple[Segment, ...]
+    orders: tuple[SpatialOrder, ...] = ()
+    exports: tuple[Export, ...] = ()
+    correspondences: tuple[Correspondence, ...] = ()
+    accesses: tuple[NativeAccess, ...] = ()
+    spacings: tuple[Spacing, ...] = ()
+    widths: tuple[Width, ...] = ()
+    same_metals: tuple[SameMetal, ...] = ()
+    withins: tuple[Within, ...] = ()
+
+    def python(self) -> str:
+        body = pformat(self, width=88, sort_dicts=False)
+        return (
+            "from ledare.layout.routing.graph import Graph, Pin, Junction, Via, Boundary, Segment, Export, Correspondence, NativeAccess, Spacing, Width, SameMetal, Within\n"
+            "from ledare.layout.routing.orders import SpatialOrder\n\n"
+            "def build() -> Graph:\n"
+            + "\n".join("    " + line for line in ("return " + body).splitlines())
+            + "\n"
+        )
+
+
+@dataclass(frozen=True)
+class Leg:
+    name: str
+    direction: Direction
+
+
+@dataclass(frozen=True)
+class Path:
+    name: str
+    nodes: tuple[Junction, ...]
+    segments: tuple[Segment, ...]
+
+    def segment(self, leg: str) -> str:
+        name = f"{self.name}.{leg}"
+        if name not in {s.name for s in self.segments}:
+            raise LayoutError(f"{self.name}: unknown leg {leg}")
+        return name
+
+    def turn(self, after: str) -> str:
+        name = f"{self.name}.after_{after}"
+        if name not in {n.name for n in self.nodes}:
+            raise LayoutError(f"{self.name}: no turn after {after}")
+        return name
+
+
+def path(name: str, start: str, end: str, *, layer: str, legs: Sequence[Leg]) -> Path:
+    """Pure named expansion. Layer transitions remain explicit Via nodes."""
+    if not legs or len({leg.name for leg in legs}) != len(legs):
+        raise LayoutError(f"{name}: path needs nonempty, uniquely named legs")
+    nodes = tuple(Junction(f"{name}.after_{leg.name}", layer) for leg in legs[:-1])
+    ends = (start, *(n.name for n in nodes), end)
+    segments = tuple(
+        Segment(f"{name}.{leg.name}", layer, ends[i], ends[i + 1], leg.direction)
+        for i, leg in enumerate(legs)
+    )
+    return Path(name, nodes, segments)

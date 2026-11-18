@@ -1,0 +1,144 @@
+// Ledare's answer to the PDK rule ledger and to published guidance.
+syntax = "proto3";
+
+package ledare;
+
+import "drc/rules.proto";
+
+message RulesIndex {
+  string pdk = 1;
+  // Guidance rows have parts or a whole answer. Coverage rows have a case.
+  repeated RuleAnswer rules = 2;
+  // The title of the level-3 heading of ledare/docs/proposals/done/
+  // pdk_rules.md's inventory under which this PDK's guidance rows are
+  // listed, up to the next heading of that level or above.
+  string inventory = 3;
+  // Each flagged ledger entry that a guidance row of another ID answers.
+  repeated FlaggedRow flagged_rows = 4;
+  // The inventory's cells, in its section, that name several rows.
+  repeated InventoryGroup groups = 5;
+  // The device library's prefix, which the ledger's device classes carry
+  // and the descriptor's classes and cells don't: "gf180mcu_fd_pr__".
+  string library_prefix = 6;
+}
+
+// A cell of the inventory's first column, as the section gives it, and the
+// rule IDs that it names; another cell names one, itself.
+message InventoryGroup {
+  string label = 1;
+  repeated string ids = 2;
+}
+
+// A flagged ledger entry whose published ID isn't its guidance row's, as
+// where the manual lists the entry again in a table of its own.
+message FlaggedRow {
+  // The ID of one or more ledger entries with a flagged case.
+  string ledger_id = 1;
+  // The ID of the guidance row that answers them.
+  string row = 2;
+}
+
+message RuleAnswer {
+  // Published ID or, for prose, the source's short name.
+  string id = 1;
+  // A ledger source-place key where one exists; otherwise a source path.
+  string source = 2;
+  string words = 3;
+  oneof answer {
+    FourParts parts = 4;
+    WholeAnswer whole = 5;
+    LedgerCase ledger_case = 6;
+  }
+  // Exact words of the cited ledger entry, whose package test pins the
+  // published source; for a proposal-only section, its table cell.
+  string source_quote = 7;
+  // A guideline's purpose and the manual or package reading that assigns it.
+  // The coverage test pins these to the ledger's classification.
+  repeated drc.PurposeAttribution purposes = 8;
+}
+
+message FourParts {
+  Part intent = 1;
+  Part technique = 2;
+  Part check = 3;
+  Part outcome = 4;
+}
+
+message Part {
+  // The proposal's full answer, including scopes where it is mixed.
+  string answer = 1;
+  repeated Reference refs = 2;
+  repeated string later_steps = 3;
+}
+
+message Reference {
+  oneof target {
+    // Key of CHECKS in ledare/listing.bzl.
+    string check = 1;
+    // Repository-relative path.
+    string file = 2;
+    DocumentHeading heading = 3;
+    // Exact key of an drc RuleEntry. Its cases say what remains.
+    string ledger_key = 4;
+  }
+}
+
+message DocumentHeading {
+  string file = 1;
+  string title = 2;
+}
+
+message LedgerCase {
+  string key = 1;
+  string name = 2;
+  oneof answer {
+    // CHECKS key; Layout.finish, which is an invariant before DRC; lvs,
+    // Ledare's LVS of every layout, which no block lists; or extraction,
+    // Ledare's extraction, which a fixture of Ledare's holds to the rule
+    // (ledare/layout/extraction_rules/<pdk>.txtpb).
+    string has_check = 3;
+    string not_yet = 4;
+    WholeAnswer whole = 5;
+  }
+}
+
+message WholeAnswer {
+  oneof answer {
+    string chip = 1;
+    Absent absent = 2;
+    string unchecked = 3;
+    // A permission or definition that asks nothing of a block's layout.
+    string no_requirement = 4;
+  }
+}
+
+message Absent {
+  string reason = 1;
+  repeated MissingLayer layers = 2;
+  repeated string classes = 3;
+}
+
+message MissingLayer {
+  string name = 1;
+  uint32 gds_layer = 2;
+  uint32 gds_datatype = 3;
+}
+
+message RulesSteps {
+  repeated RuleStep steps = 1;
+}
+
+message RuleStep {
+  string id = 1;
+  string work = 2;
+  string owner = 3;
+  // The whole check part has landed for what Ledare's descriptor draws.
+  bool check_built = 4;
+  // Landed portions of a step whose remaining cases still need work.
+  repeated BuiltPart built_parts = 5;
+}
+
+message BuiltPart {
+  string work = 1;
+  string mr = 2;
+}

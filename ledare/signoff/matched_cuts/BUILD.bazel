@@ -1,0 +1,51 @@
+load("@rules_python//python:py_library.bzl", "py_library")
+load("@rules_python//python:py_test.bzl", "py_test")
+
+package(default_visibility = ["//ledare:users"])
+
+py_library(
+    name = "matched_cuts",
+    srcs = ["matched_cuts.py"],
+    deps = [
+        "//ledare/circuit",
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/layout:cells",
+        "//ledare/layout:cut_connections",
+        "//ledare/layout:fingers",
+        "//ledare/pdk:pdk_py_pb2",
+        "//ledare/signoff:items",
+        "//ledare/signoff:report_py_pb2",
+        "//ledare/signoff/tap_distance",
+    ],
+)
+
+# The matched cuts' check: the metal around a cut on every side, on shapes
+# made up for it, and the cuts of matched transistors and resistors drawn by
+# the rows and the resistors on both PDKs, with the least metal too, as the
+# conformance fixture draws them.
+py_test(
+    name = "matched_cuts_test",
+    size = "small",
+    srcs = ["matched_cuts_test.py"],
+    deps = [
+        "//ledare:units_py_pb2",
+        "//ledare/layout",
+        "//ledare/layout:cells",
+        "//ledare/layout:fingers",
+        "//ledare/layout:relaxed_rules",
+        "//ledare/layout/taps:tap_distance_testing",
+        "//ledare/pdk",
+        "//ledare/pdk:gf180mcuD",
+        "//ledare/pdk:gf180mcuD_signoff",
+        "//ledare/pdk:signoff",
+        "//ledare/pdk:sky130A",
+        "//ledare/pdk:sky130A_signoff",
+        "//ledare/schematic",
+        "//ledare/signoff",
+        "//ledare/signoff:answers_reading",
+        "//ledare/signoff:estimated",
+        "//ledare/signoff:fixtures",
+        "//ledare/signoff:main",
+        "//ledare/signoff:report_py_pb2",
+    ],
+)

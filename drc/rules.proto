@@ -1,0 +1,205 @@
+// Published rules and a source reading of the configured decks.
+syntax = "proto3";
+
+package drc;
+
+import "drc/decks.proto";
+import "drc/upstream_bugs.proto";
+
+message RuleLedger {
+  string pdk = 1;
+  // Manual repository, revision and scope of this reading.
+  string manual = 2;
+  string revision = 3;
+  string scope = 4;
+  repeated DeckReading decks = 5;
+  repeated RuleEntry rules = 6;
+}
+
+// Test-only allowance while the manual inventory and reading are completed.
+message NotYetRead {
+  repeated string keys = 1;
+}
+
+message DeckReading {
+  // Includes switches: changing the configuration invalidates the reading.
+  Deck configuration = 1;
+  repeated DeckFile files = 2;
+}
+
+message RuleEntry {
+  // Unique source-place key. Table IDs can occur in several rows.
+  string key = 1;
+  // The published table ID, empty only for a rule stated in prose.
+  string id = 2;
+  SourcePlace source = 3;
+  string section = 4;
+  string words = 5;
+  // Kept as published, including N/A and non-numeric figures.
+  string figure = 6;
+  string unit = 7;
+  repeated string flags = 8;
+  // The configured decks together. Unset means not yet read.
+  Coverage coverage = 9;
+  repeated DeckCoverage decks = 10;
+  repeated UncheckedCase cases = 11;
+  Needs needs = 12;
+  Reading reading = 13;
+  repeated string upstream_bugs = 14;
+  // Package-relative fixture sources, optionally suffixed with ::test_name.
+  repeated string fixtures = 15;
+  string interpretation = 16;
+  // Why no GDS of this variant can break a not_applicable entry.
+  string not_applicable_because = 17;
+  // Named exemption contexts are relevant to interpretation, not required
+  // features of a layout that can violate this rule.
+  repeated string exemptions = 18;
+  // Explain a true exception to the mechanical needs/words checks. The
+  // source words remain authoritative; this is not an exemption context.
+  string needs_validation_override = 19;
+  // Zero keeps inventories that have not classified guidelines as rules.
+  RuleKind kind = 20;
+  repeated GuidelinePurpose purposes = 21;
+  // Manual words stating the purpose, or an explicit statement that it does not.
+  string purpose_words = 22;
+  // Why guideline or recommendation words do not classify this whole entry.
+  string kind_override_because = 23;
+  // One attribution per purpose. A package reading needs its rationale;
+  // a stated purpose uses the short manual phrase in purpose_words.
+  repeated PurposeAttribution purpose_attributions = 24;
+}
+
+enum RuleKind {
+  rule = 0;
+  guideline = 1;
+}
+
+enum GuidelinePurpose {
+  purpose_unspecified = 0;
+  manufacturing_yield = 1;
+  matching_variation = 2;
+  electrical_performance = 3;
+  reliability = 4;
+  rf_noise = 5;
+  other_purpose = 6;
+}
+
+enum PurposeSource {
+  purpose_source_unspecified = 0;
+  stated = 1;
+  package_reading = 2;
+}
+
+message PurposeAttribution {
+  GuidelinePurpose purpose = 1;
+  PurposeSource source = 2;
+  // Why the package assigns a purpose that this entry does not state.
+  string reason = 3;
+  // The shortest phrase in this entry that states the purpose.
+  string manual_words = 4;
+}
+
+enum Coverage {
+  coverage_unspecified = 0;
+  full = 1;
+  partial = 2;
+  none = 3;
+  not_applicable = 4;
+}
+
+message SourcePlace {
+  // Relative to the manual repository, or to PDK_ROOT for deck outputs.
+  string file = 1;
+  // CSV record (header is record 1), table part, or prose section/item.
+  string place = 2;
+}
+
+message DeckCoverage {
+  // ID in this PDK's deck configuration.
+  string deck = 1;
+  Coverage coverage = 2;
+  repeated RuleOutput outputs = 3;
+  // A deck's limits can be covered by another deck in a full entry.
+  string missing = 4;
+  repeated string notes = 5;
+  // The guideline deck's short name for what its outputs check of this
+  // entry, which the report carries: the check, not its verdict or
+  // figure. Each of that deck's readings with outputs has one, the same
+  // in every entry that cites an output; no other deck's reading has one.
+  string title = 6;
+}
+
+message RuleOutput {
+  // Exact KLayout category or Magic message as written in the tech file.
+  // Magic's %d/%a substitutions are intentionally kept in this name.
+  string name = 1;
+  string file = 2;
+  uint32 line = 3;
+  // For an output declaration spanning several lines; inclusive.
+  uint32 end_line = 4;
+  // Of the guideline deck's output, the published guideline ID that it
+  // reports, which the report carries: its name, or the start of its name
+  // before a layer's suffix ("SH.2" of "SH.2_COMP"). The same in every
+  // entry that cites the output; no other deck's output has one.
+  string guideline = 5;
+}
+
+message UncheckedCase {
+  // Stable, short name local to this entry; users answer rules themselves.
+  string name = 1;
+  enum Reason {
+    reason_unspecified = 0;
+    not_geometric = 1;
+    needs_annotations = 2;
+    whole_chip = 3;
+    flagged = 4;
+    other_check = 5;
+    no_figure = 6;
+    not_coded = 7;
+    // A process criterion's pair has a published layout rule instead.
+    published_layout_rule = 8;
+    // The published layout rule expressly excludes this context.
+    explicit_exemption = 9;
+  }
+  Reason reason = 2;
+  string words = 3;
+  // Prerequisites of this case in addition to its rule's needs.
+  Needs needs = 4;
+}
+
+message Needs {
+  // All listed features are required for this rule to apply to a layout.
+  // Each any_of group additionally requires at least one of its features.
+  repeated NeededLayer layers = 1;
+  repeated string areas = 2;
+  repeated string device_classes = 3;
+  string scope = 4;
+  // Explicitly state why no feature prerequisite is needed. Mutually
+  // exclusive with required features and any_of groups.
+  string none_required_because = 5;
+  repeated NeedAnyOf any_of = 6;
+}
+
+message NeedAnyOf {
+  repeated NeededLayer layers = 1;
+  repeated string areas = 2;
+  repeated string device_classes = 3;
+}
+
+message NeededLayer {
+  string name = 1;
+  optional uint32 layer = 2;
+  optional uint32 datatype = 3;
+}
+
+message Reading {
+  enum Confidence {
+    confidence_unspecified = 0;
+    high = 1;
+    medium = 2;
+    low = 3;
+  }
+  Confidence confidence = 1;
+  string confidence_because = 2;
+  bool followed_up = 3;
+}
