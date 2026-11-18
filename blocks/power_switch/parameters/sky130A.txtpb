@@ -1,0 +1,21 @@
+# proto-file: blocks/power_switch/power_switch.proto
+# proto-message: blocks.power_switch.PowerSwitchParameters
+#
+# 600 um of PMOS, 120 fingers 5 um wide, which drop 9.55 mV at the worst
+# condition before layout, of the 16.2 mV that the spec allows, leaving
+# the rest to the wiring. The channel is longer than the least, 0.18 um,
+# as at 0.15 um the switch leaks 104 uA into the sleeping domain at the
+# fast corner and 125 C, ten times what its requirements allow; at 0.18 um
+# it leaks 5.62 uA (README.md, "Spec").
+header {
+  w { um: 600 }
+  l { um: 0.18 }
+  fingers: 120
+}
+
+# The supplies' wires on m2 and m3 and the rail that the sources strap to,
+# which carry the domain's current, and the arrays of cuts where they meet:
+# at their least widths the drop after layout is 26.4 mV (README.md,
+# "Widths").
+wire_width { um: 1.5 }
+rail_width { um: 1.5 }

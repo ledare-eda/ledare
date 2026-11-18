@@ -1,0 +1,444 @@
+//! The rows' shapes: each transistor row drawn by the
+//! devices' `mos_row` in its own coordinates, centred on x = 0 with its
+//! sources and drains up ([`build_mos`]), and each tap row 1 um wide from x
+//! = 0 ([`upright`], both); then turned over for sources and drains down
+//! ([`turned`], and [`facing`] for every row as its declaration turns it)
+//! and moved into place ([`shifted`]).
+//!
+//! A row that isn't mirrored is centred on the middle of its diffusion,
+//! rounded down to the grid. A symmetric row is drawn half by half, each
+//! from its own transistors and ending at x = 0, the axis, and the right
+//! half is mirrored (x to -x): the halves' shapes are mirror images, with
+//! each half's own nets. Where the halves' diffusion doesn't meet at the
+//! axis, their straps nearest it keep [`axis_clearance`] from it. A row's
+//! dummies stand at its outer ends.
+//!
+//! Every answer is Python's: the shapes, terminals and fingers in the order
+//! that the Python building that this replaced made them, its divisions rounded down as Python's `//`
+//! rounds, and its errors its words.
+
+use devices::mos::{self, Dummy, Group, RowOptions, TapOptions, Terminal};
+use devices::{Rect, Shape, ceil, floor, primitives};
+use tech::{LeastRows, Tech};
+
+use crate::planning::{MosRow, Row};
+use crate::text::set_order;
+use crate::{Error, Result, strictly};
+
+/// How far from the axis the straps of a mirrored row's halves keep, where
+/// their diffusion doesn't meet at it: far enough for "m2" tracks that
+/// reach half a via pad past mirror images' straps, x and -x, towards the
+/// axis to keep the space of "m2" across it, on the grid. A `matched`
+/// strap's first via1 has its "m2" pad enclose it by the PDK's figure for a
+/// matched device's cuts (`Tech::matched_enclosure`), as the lowering draws
+/// it, which reaches further where the figure is the larger.
+pub fn axis_clearance(tech: &Tech, least: LeastRows, matched: bool) -> Result<i64> {
+    let via1 = primitives::via_pad(tech, "m2", "via1", true)?;
+    let via2 = primitives::via_pad(tech, "m2", "via2", true)?;
+    let mut widest = via1.width().max(via2.width());
+    if matched && tech.holds_matched_cuts()? {
+        let figure = tech.snap_up(tech.matched_enclosure("m2", "via1")?)?;
+        widest = widest.max(tech.cut("via1")?.size_nm + 2 * figure);
+    }
+    let space = tech.drawn_space("m2", None, least)?;
+    Ok(tech.snap_up(floor(widest, 2)? + ceil(space, 2)?)?)
+}
+
+/// `r` mirrored about x = 0.
+fn mirrored_rect(r: &Rect) -> Result<Rect> {
+    Ok(Rect::checked(-r.x1, r.y0, -r.x0, r.y1)?)
+}
+
+/// `r` turned over about y = 0.
+fn flipped_rect(r: &Rect) -> Result<Rect> {
+    Ok(Rect::checked(r.x0, -r.y1, r.x1, -r.y0)?)
+}
+
+fn mirrored(shapes: &[Shape]) -> Result<Vec<Shape>> {
+    shapes
+        .iter()
+        .map(|s| {
+            Ok(Shape {
+                layer: s.layer.clone(),
+                rect: mirrored_rect(&s.rect)?,
+                net: s.net.clone(),
+            })
+        })
+        .collect()
+}
+
+/// `shapes` without those equal to one before them.
+fn unique(shapes: Vec<Shape>) -> Vec<Shape> {
+    let mut seen: std::collections::HashSet<(String, Rect, String)> =
+        std::collections::HashSet::new();
+    shapes
+        .into_iter()
+        .filter(|s| seen.insert((s.layer.clone(), s.rect, s.net.clone())))
+        .collect()
+}
+
+/// What a row asks of its widths besides its groups: the groups' widths
+/// in the order in which Python's set of them iterates, which says the
+/// first too narrow for its contacts (`RowOptions::widths`), of a row's
+/// groups and of its images.
+#[derive(Clone, Debug, Default)]
+pub struct Widths {
+    pub groups: Vec<i64>,
+    pub images: Vec<i64>,
+}
+
+/// Each of `rows` drawn in its own coordinates: transistor rows centred on
+/// x = 0 with their sources and drains up ([`build_mos`]), their heads on
+/// the nets of `single` one cut, and tap rows 1 um wide from x = 0. Each
+/// transistor row's widths are `widths`', in its order among them.
+pub fn upright(
+    tech: &Tech,
+    least: LeastRows,
+    rows: &[Row],
+    single: &[String],
+    widths: &[Widths],
+) -> Result<Vec<mos::Row>> {
+    let mut widths = widths.iter();
+    rows.iter()
+        .map(|row| match row {
+            Row::Mos(row) => {
+                let found = widths
+                    .next()
+                    .ok_or_else(|| Error::value("a transistor row's widths"))?;
+                build_mos(tech, least, row, single, found)
+            }
+            Row::Tap(row) => Ok(mos::tap_row(
+                tech,
+                least,
+                &row.kind,
+                &row.net,
+                0,
+                1000,
+                TapOptions {
+                    rail_width: 0,
+                    contact_rows: 1,
+                    array_across: false,
+                    height: 0,
+                },
+            )?),
+        })
+        .collect()
+}
+
+/// A transistor row, centred on x = 0, sources and drains up, its heads on
+/// the nets of `single` one cut (`mos::mos_row`). A dummy group that it was
+/// given stands by its index among the row's groups and then its images.
+pub fn build_mos(
+    tech: &Tech,
+    least: LeastRows,
+    row: &MosRow,
+    single: &[String],
+    widths: &Widths,
+) -> Result<mos::Row> {
+    let options = |widths: &[i64]| RowOptions {
+        axis: None,
+        join: false,
+        clearance: 0,
+        dummies: row.dummies,
+        single: single.to_vec(),
+        marks: row.marks.clone(),
+        butted: row.butted,
+        widths: widths.to_vec(),
+    };
+    if !row.symmetric {
+        let built = mos::mos_row(tech, least, &row.groups, &options(&widths.groups))?;
+        let shift = -tech.snap_down(floor(built.active.x0 + built.active.x1, 2)?)?;
+        return Ok(shifted(&built, shift, 0));
+    }
+    // Each half from its own devices, the right one mirrored: the halves'
+    // shapes are mirror images, with each half's own nets, where they share
+    // diffusion alike (they may not where nets have no image). Across the
+    // axis, the diffusion is shared if both halves end on one net, and the
+    // heads are joined if both end on one gate net with as many groups on
+    // their last head: a joined head is symmetric about the axis, so one
+    // longer on one side would reach over the other side's other gates.
+    let (last, image_last) = match (row.groups.last(), row.images.last()) {
+        (Some(last), Some(image_last)) => (last, image_last),
+        _ => {
+            return Err(Error::Devices(devices::Error::Index(
+                "list index out of range".into(),
+            )));
+        }
+    };
+    let axis = if last.last()? == image_last.last()? && last.width == image_last.width {
+        "shared"
+    } else {
+        "gap"
+    };
+    let join = last.g == image_last.g
+        && head_run(&row.groups, &row.marks)? == head_run(&row.images, &row.marks)?;
+    let clearance = axis_clearance(tech, least, last.matched || image_last.matched)?;
+    let mut halves = Vec::with_capacity(2);
+    for (groups, widths) in [(&row.groups, &widths.groups), (&row.images, &widths.images)] {
+        let mut asked = options(widths);
+        asked.axis = Some(axis.to_string());
+        asked.join = join;
+        asked.clearance = clearance;
+        let half = mos::mos_row(tech, least, groups, &asked)?;
+        let end = half.end;
+        halves.push(shifted(&half, -end, 0));
+    }
+    let right = halves.pop().expect("two halves");
+    let left = halves.pop().expect("two halves");
+    let mut shapes = left.shapes.clone();
+    shapes.extend(mirrored(&right.shapes)?);
+    let mut shapes = unique(shapes);
+    // Each half's nitride poly cut keeps apart from its own mirror image
+    // (npc.2); where the halves differ, they may be too close to each other.
+    let cuts: Vec<Rect> = shapes
+        .iter()
+        .filter(|s| s.layer == "npc")
+        .map(|s| s.rect)
+        .collect();
+    if cuts.len() == 2 && !cuts[0].touches(&cuts[1]) {
+        let space = u128::from(tech.space("npc", None)?.unsigned_abs());
+        let near = cuts[0]
+            .squared_distance(&cuts[1])
+            .is_some_and(|squared| squared < space * space);
+        if near {
+            shapes.retain(|s| s.layer != "npc");
+            let bound = devices::bounding(cuts)?;
+            shapes.push(Shape::new("npc", bound, ""));
+        }
+    }
+    // A half whose heads hold their two cuts in a row ends higher than one
+    // whose heads hold them in two (`mos::_head`): its gates' straps reach
+    // down to the row's edge all the same, as each half's do to its own.
+    let bottom = left.bottom.min(right.bottom);
+    let mut terminals: Vec<Terminal> = Vec::new();
+    let sides = left
+        .terminals
+        .iter()
+        .map(|t| (t, false))
+        .chain(right.terminals.iter().map(|t| (t, true)));
+    for (t, image) in sides {
+        let r = t.strap;
+        let (x0, x1) = if image { (-r.x1, -r.x0) } else { (r.x0, r.x1) };
+        let y0 = if t.side == "gate" { bottom } else { r.y0 };
+        let placed = Terminal {
+            strap: Rect::checked(x0, y0, x1, r.y1)?,
+            ..t.clone()
+        };
+        if !terminals.contains(&placed) {
+            terminals.push(placed);
+        }
+    }
+    let mut fingers: Vec<(String, i64)> = Vec::new();
+    for half in [&left, &right] {
+        for (device, count) in &half.fingers {
+            match fingers.iter_mut().find(|(d, _)| d == device) {
+                Some((_, total)) => *total += count,
+                None => fingers.push((device.clone(), *count)),
+            }
+        }
+    }
+    let active = Rect::checked(
+        left.active.x0.min(-right.active.x1),
+        left.active.y0,
+        left.active.x1.max(-right.active.x0),
+        left.active.y1,
+    )?;
+    // The right half's dummy groups that it was given stand by their index
+    // among the images, after the groups.
+    let given = row.groups.len();
+    let mut dummies = left.dummies.clone();
+    dummies.extend(right.dummies.iter().map(|d| match d {
+        Dummy::Given(i) => Dummy::Given(given + i),
+        made => made.clone(),
+    }));
+    let mut butts = left.butts.clone();
+    for r in &right.butts {
+        butts.push(mirrored_rect(r)?);
+    }
+    Ok(mos::Row {
+        shapes,
+        terminals,
+        bottom,
+        top: left.top.max(right.top),
+        active,
+        kind: left.kind.clone(),
+        net: String::new(),
+        rail: None,
+        contact_rows: 1,
+        fingers,
+        dummies,
+        end: 0,
+        butts,
+    })
+}
+
+/// How many groups at the end of a row share the last one's head: as
+/// `mos::mos_row` joins them, neighbours that share diffusion, as the marks
+/// between them say (`mos::shares`), and a gate net.
+fn head_run(groups: &[Group], marks: &[String]) -> Result<usize> {
+    let none = vec![String::new(); groups.len().saturating_sub(1)];
+    let between = if marks.is_empty() { &none } else { marks };
+    let mut count = 1;
+    while count < groups.len() {
+        let (a, b) = (
+            &groups[groups.len() - count - 1],
+            &groups[groups.len() - count],
+        );
+        let mark = between.get(groups.len() - count - 1).ok_or_else(|| {
+            Error::Devices(devices::Error::Index("list index out of range".into()))
+        })?;
+        if !(mos::shares(a, b, mark)? && a.g == b.g) {
+            break;
+        }
+        count += 1;
+    }
+    Ok(count)
+}
+
+/// `row` moved by (dx, dy), its coordinates moved and every other field
+/// kept, a tap's rows of contacts among them.
+pub fn shifted(row: &mos::Row, dx: i64, dy: i64) -> mos::Row {
+    mos::Row {
+        shapes: row
+            .shapes
+            .iter()
+            .map(|s| Shape {
+                layer: s.layer.clone(),
+                rect: s.rect.moved(dx, dy),
+                net: s.net.clone(),
+            })
+            .collect(),
+        terminals: row
+            .terminals
+            .iter()
+            .map(|t| Terminal {
+                strap: t.strap.moved(dx, dy),
+                ..t.clone()
+            })
+            .collect(),
+        bottom: row.bottom + dy,
+        top: row.top + dy,
+        active: row.active.moved(dx, dy),
+        rail: row.rail.map(|r| r.moved(dx, dy)),
+        end: row.end + dx,
+        butts: row.butts.iter().map(|r| r.moved(dx, dy)).collect(),
+        ..row.clone()
+    }
+}
+
+/// `row` turned over (y to -y): sources and drains down, every other field
+/// kept, a tap's rows of contacts among them.
+pub fn turned(row: &mos::Row) -> Result<mos::Row> {
+    Ok(mos::Row {
+        shapes: row
+            .shapes
+            .iter()
+            .map(|s| {
+                Ok(Shape {
+                    layer: s.layer.clone(),
+                    rect: flipped_rect(&s.rect)?,
+                    net: s.net.clone(),
+                })
+            })
+            .collect::<Result<_>>()?,
+        terminals: row
+            .terminals
+            .iter()
+            .map(|t| {
+                Ok(Terminal {
+                    strap: flipped_rect(&t.strap)?,
+                    ..t.clone()
+                })
+            })
+            .collect::<Result<_>>()?,
+        bottom: -row.top,
+        top: -row.bottom,
+        active: flipped_rect(&row.active)?,
+        rail: row.rail.as_ref().map(flipped_rect).transpose()?,
+        butts: row.butts.iter().map(flipped_rect).collect::<Result<_>>()?,
+        ..row.clone()
+    })
+}
+
+/// Which of `rows`, as `drawn` upright, `drawn` of them, are turned over
+/// ([`turned`]): each transistor row whose sources and drains face down;
+/// the rest stand as drawn.
+pub fn facing(rows: &[Row], drawn: usize) -> Result<Vec<bool>> {
+    strictly(rows.len(), drawn)?;
+    Ok(rows
+        .iter()
+        .map(|row| matches!(row, Row::Mos(row) if !row.up))
+        .collect())
+}
+
+/// The transistor row of `row`, a plan that a cell records, drawn again as
+/// the rows draw it ([`build_mos`]), of its widths in the order of Python's
+/// sets of them, as the placement draws a row (`text::set_order`), its heads
+/// on the nets of `single` one cut, turned over where its sources and
+/// drains face down ([`turned`]), and moved so that its diffusion's lower
+/// left corner stands at (`x0`, `y0`) ([`shifted`]): as sign-off's check of
+/// a source's distance to its taps draws again a row that a cell records
+/// (ledare/signoff/source_taps/source_taps.py).
+pub fn redrawn(
+    tech: &Tech,
+    least: LeastRows,
+    row: &MosRow,
+    single: &[String],
+    (x0, y0): (i64, i64),
+) -> Result<mos::Row> {
+    let widths = Widths {
+        groups: set_order(row.groups.iter().map(|g| g.width)),
+        images: set_order(row.images.iter().map(|g| g.width)),
+    };
+    let mut built = build_mos(tech, least, row, single, &widths)?;
+    if !row.up {
+        built = turned(&built)?;
+    }
+    let (dx, dy) = (x0 - built.active.x0, y0 - built.active.y0);
+    Ok(shifted(&built, dx, dy))
+}
+
+/// A dummy MOSFET's nets and size, which [`gathered`] gathers by: its d, g,
+/// s, b, cell, device class, polarity, finger width and length.
+pub type DummyKey = (
+    String,
+    String,
+    String,
+    String,
+    String,
+    String,
+    i64,
+    i64,
+    i64,
+);
+
+/// Of `dummies`, each by its key and its fingers, those of one key as one,
+/// in the order of Python's str of their keys: the first of each, by its
+/// index, and their fingers added up.
+pub fn gathered(dummies: &[(DummyKey, i64)]) -> Vec<(usize, i64)> {
+    let mut found: Vec<(&DummyKey, usize, i64)> = Vec::new();
+    for (i, (key, fingers)) in dummies.iter().enumerate() {
+        match found.iter_mut().find(|(k, _, _)| *k == key) {
+            Some((_, _, total)) => *total += fingers,
+            None => found.push((key, i, *fingers)),
+        }
+    }
+    let mut keyed: Vec<(String, usize, i64)> = found
+        .into_iter()
+        .map(|(key, i, total)| (key_str(key), i, total))
+        .collect();
+    // A stable sort, as Python's `sorted(found, key=str)`.
+    keyed.sort_by(|a, b| a.0.cmp(&b.0));
+    keyed.into_iter().map(|(_, i, total)| (i, total)).collect()
+}
+
+/// A key as Python's str of its tuple writes it.
+fn key_str(key: &DummyKey) -> String {
+    let (d, g, s, b, cell, class, polarity, width, length) = key;
+    let words = [d, g, s, b, cell, class].map(|w| python_format::repr(w));
+    format!("({}, {polarity}, {width}, {length})", words.join(", "))
+}
+
+#[cfg(test)]
+#[path = "building_tests.rs"]
+mod tests;

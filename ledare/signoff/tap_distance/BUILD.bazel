@@ -1,0 +1,45 @@
+load("@rules_python//python:py_library.bzl", "py_library")
+load("@rules_python//python:py_test.bzl", "py_test")
+
+package(default_visibility = ["//ledare:users"])
+
+py_library(
+    name = "tap_distance",
+    srcs = ["tap_distance.py"],
+    deps = [
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/layout:cells",
+        "//ledare/layout:fingers",
+        "//ledare/layout/taps",
+        "//ledare/signoff:items",
+        "//ledare/signoff:report_py_pb2",
+    ],
+)
+
+# The tap distance's check of finished cells, drawn with the rows and the
+# layout's own API on both PDKs, the sign-off checks' report of them, and
+# the sign-off test's verdict on it.
+py_test(
+    name = "tap_distance_test",
+    size = "small",
+    srcs = ["tap_distance_test.py"],
+    deps = [
+        "//ledare:units",
+        "//ledare:units_py_pb2",
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/layout",
+        "//ledare/layout:cells",
+        "//ledare/layout:inverter_case",
+        "//ledare/layout/taps",
+        "//ledare/layout/taps:tap_distance_testing",
+        "//ledare/pdk",
+        "//ledare/pdk:gf180mcuD_signoff",
+        "//ledare/pdk:sky130A_signoff",
+        "//ledare/schematic",
+        "//ledare/signoff",
+        "//ledare/signoff:answers_reading",
+        "//ledare/signoff:estimated",
+        "//ledare/signoff:main",
+        "//ledare/signoff:report_py_pb2",
+    ],
+)

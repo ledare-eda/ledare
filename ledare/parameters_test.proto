@@ -1,0 +1,135 @@
+// Parameters for parameters_test: nested messages, an enum, repeated
+// fields of messages and of numbers, a map, and a scalar of each kind, as
+// blocks' parameters messages have them, and bytes, which they don't, for
+// the values that BUILD states inline; and for merged_parameters_test, two
+// fields that a variant in another package may set (ledare.variant), and
+// oneofs whose members are exposed alike or not, each with a quantity, an
+// area, which the loader holds whole and to its dimension; and weights that
+// may not be negative (ledare.at_least), for the ranges that both check.
+
+edition = "2023";
+
+package ledare.parameters_test;
+
+import "ledare/parameters.proto";
+import "ledare/quantity/quantity.proto";
+import "ledare/units.proto";
+
+message Size {
+  ledare.Length w = 1 [features.field_presence = LEGACY_REQUIRED];
+  int32 fingers = 2 [default = 1];
+}
+
+message Pin {
+  string port = 1 [features.field_presence = LEGACY_REQUIRED];
+  ledare.Length at = 2;
+}
+
+message Parameters {
+  enum InputPair {
+    INPUT_PAIR_UNSPECIFIED = 0;
+    PLAIN = 1;
+    QUAD = 2;
+  }
+
+  Size input = 1 [features.field_presence = LEGACY_REQUIRED];
+  Size tail = 2 [(ledare.variant) = true];
+  InputPair input_pair = 3 [(ledare.variant) = true];
+  repeated Pin pins = 4;
+  repeated int32 weights = 5 [(ledare.at_least) = 0];
+  bool dummies = 6;
+  double ratio = 7 [default = 1];
+  string name = 8;
+  map<string, double> gains = 9;
+  bytes blob = 10;
+
+  extensions 100 to 199;
+}
+
+// Extensions of the parameters, which a variant in another package may set
+// by their own (ledare.variant), never by a short name that a field of the
+// message shares: `tail`, unexposed, though the field `tail` is exposed, and
+// `widened`, exposed.
+extend Parameters {
+  int32 tail = 100;
+  int32 widened = 101 [(ledare.variant) = true];
+}
+
+// A oneof whose members are both exposed, one whose members aren't, and
+// one exposed unalike, which a variant could clear a member of by setting
+// the other.
+message ExposedOneof {
+  oneof size {
+    ledare.Length w = 1 [(ledare.variant) = true];
+    ledare.Quantity area = 2 [
+      (ledare.variant) = true,
+      (ledare.dimension) = "m^2"
+    ];
+  }
+}
+
+message UnexposedOneof {
+  oneof size {
+    ledare.Length w = 1;
+    ledare.Quantity area = 2 [(ledare.dimension) = "m^2"];
+  }
+}
+
+message MixedOneof {
+  oneof size {
+    ledare.Length w = 1 [(ledare.variant) = true];
+    ledare.Quantity area = 2 [(ledare.dimension) = "m^2"];
+  }
+}
+
+// Numbers that their fields bound (ledare.at_least, ledare.at_most): in the
+// message, in a nested one, repeated, and in a repeated message.
+message Count {
+  int32 n = 1 [(ledare.at_least) = 1, (ledare.at_most) = 8, default = 1];
+}
+
+message Ranged {
+  int32 units = 1 [(ledare.at_least) = 1, default = 2];
+  double fraction = 2 [(ledare.at_least) = 0, (ledare.at_most) = 1];
+  repeated int32 weights = 3 [(ledare.at_least) = 0];
+  Count count = 4;
+  repeated Count counts = 5;
+}
+
+// A bounded field without a default, which reads 0 unset.
+message Unset {
+  int32 legs = 1 [(ledare.at_least) = 1];
+}
+
+// A oneof whose bounded member isn't set when the other is.
+message Either {
+  oneof size {
+    int32 fingers = 1 [(ledare.at_least) = 1];
+    ledare.Length w = 2;
+  }
+}
+
+// Ranges on fields that can't take them: a unit message, a float.
+message Unbounded {
+  ledare.Length w = 1 [(ledare.at_least) = 0];
+}
+
+message Floating {
+  float f = 1 [(ledare.at_most) = 0.1];
+}
+
+// Quantities as a file or a snippet sets them, each once, which the loader
+// checks as parsed: singular, in a map, in a message, and in an extension,
+// which a message's descriptor doesn't list; and a number.
+message Quantities {
+  ledare.Quantity area = 1 [(ledare.dimension) = "m^2"];
+  map<string, ledare.Quantity> areas = 2 [(ledare.dimension) = "m^2"];
+  ledare.Lifetime lifetime = 3;
+  int32 count = 4;
+
+  extensions 100 to 199;
+}
+
+extend Quantities {
+  ledare.Quantity capacitance = 100 [(ledare.dimension) = "F"];
+}

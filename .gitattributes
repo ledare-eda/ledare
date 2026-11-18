@@ -1,20 +1,20 @@
 # Generated layout snapshots keep one entry per line for review; see
-# ic/ledare/docs/decisions/layout_library.md, "Golden hashes pin the blocks' layouts".
+# ledare/docs/decisions/layout_library.md, "Golden hashes pin the blocks' layouts".
 *_golden.txtpb rules-lint-ignored
 
 # DRC coverage documents are generated and checked against their generator.
-ic/drc/*/coverage.md rules-lint-ignored
+drc/*/coverage.md rules-lint-ignored
 
 # The PDK rule indices cite this completed inventory by exact source line.
-ic/ledare/docs/proposals/done/pdk_rules.md rules-lint-ignored
+ledare/docs/proposals/done/pdk_rules.md rules-lint-ignored
 
 # GitLab highlights stick diagrams as Python, whose expression syntax they are
-# written in (ic/ledare/docs/stick_format.md).
+# written in (ledare/docs/stick_format.md).
 *.stk gitlab-language=python
 
 # Stick's fixtures are texts that don't read or aren't canonical, as
-# ic/ledare/layout/stick/frontend:fixtures_test reads them.
-ic/ledare/layout/stick/frontend/fixtures/*.stk rules-lint-ignored
+# ledare/layout/stick/frontend:fixtures_test reads them.
+ledare/layout/stick/frontend/fixtures/*.stk rules-lint-ignored
 
 # Binary protos are binary, whatever their bytes: one without a NUL byte
 # would otherwise be diffed and merged as text.

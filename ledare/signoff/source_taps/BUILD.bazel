@@ -1,0 +1,44 @@
+load("@rules_python//python:py_library.bzl", "py_library")
+load("@rules_python//python:py_test.bzl", "py_test")
+
+package(default_visibility = ["//ledare:users"])
+
+py_library(
+    name = "source_taps",
+    srcs = ["source_taps.py"],
+    deps = [
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/layout:cells",
+        "//ledare/layout:fingers",
+        "//ledare/layout/devices",
+        "//ledare/layout/rows:placement",
+        "//ledare/layout/rows:redrawing",
+        "//ledare/layout/taps",
+        "//ledare/pdk:signoff_py_pb2",
+        "//ledare/signoff:report_py_pb2",
+    ],
+)
+
+# The source's distance to its taps' check of rows that the rows stack
+# beside their taps and apart from them, on both PDKs, and its run by each
+# PDK's answer in the sign-off checks' report.
+py_test(
+    name = "source_taps_test",
+    size = "small",
+    srcs = ["source_taps_test.py"],
+    deps = [
+        "//ledare/layout",
+        "//ledare/layout:cells",
+        "//ledare/layout:fingers",
+        "//ledare/layout/devices",
+        "//ledare/pdk",
+        "//ledare/pdk:gf180mcuD_signoff",
+        "//ledare/pdk:signoff",
+        "//ledare/pdk:signoff_py_pb2",
+        "//ledare/pdk:sky130A_signoff",
+        "//ledare/schematic",
+        "//ledare/signoff",
+        "//ledare/signoff:estimated",
+        "//ledare/signoff:main",
+    ],
+)

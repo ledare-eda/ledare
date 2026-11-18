@@ -1,0 +1,44 @@
+# proto-file: blocks/inverter/inverter.proto
+# proto-message: blocks.inverter.InverterRequirements
+#
+# What the buffer requires on gf180mcuD of its second stage, inverter_x3
+# (BUILD.bazel), the inverter three times as wide, which drives the
+# buffer's load: the buffer's conditions, and the stage's limits there,
+# where the inverter's own are for 10 fF (blocks/inverter/requirements/).
+#
+# Its load, rate and lifetime are the buffer's, _SHARED in BUILD.bazel,
+# which merges them over this file. Its limits are its own.
+
+# The longest delay, the average of the rising and the falling one from a
+# 20 ps input edge. No use gives the stage one, as none gives the buffer:
+# 1.25 times the 154.4 ps that its cell took alone after layout, at the
+# worst corner (ss), driving the buffer's 100 fF, when the limit was set,
+# a quarter more, as for the inverter's own and the buffer's: the worst
+# delay in the spec report of inverter_x3_gf180mcuD_postlayout. Before
+# layout it takes 149.3 ps. The buffer's delay is the first stage's and
+# then this one's, so a quarter more in each stage is about a quarter more
+# in the buffer, over its 288 ps, its 360 ps limit
+# (requirements/gf180mcuD.txtpb), which the buffer's own test checks.
+# Not a share of the buffer's limit in proportion to what the stages take
+# alone, which add to 244 ps where in the buffer they take 288 ps, as
+# this stage's input there is the first stage's slower edge: such a share
+# would pass this stage where the buffer fails (decisions/specs.md, "A
+# delay limit that no use gives ...").
+max_delay { seconds: 193e-12 }
+
+# A cycle's energy, in units of the load's C V^2: the inverter's budget,
+# the load's and as much again for the stage's own, its drains'
+# capacitance, the current through both transistors at each edge and its
+# wiring, at the buffer's load, as the buffer's own budget is. At these
+# widths the inverter fails it for its 10 fF, as it does from twice its
+# widths (241 fJ after layout at twice, against 218; its README, "What it
+# costs"), as its own capacitance is more than that load; at the
+# buffer's 100 fF, a fanout of 6.3 (the buffer's README, "What it
+# costs"), its own is a small part.
+max_energy_per_load_cv2: 2.0
+
+# No use gives the stage room, as none gives the buffer: 1.25 times the
+# 46.3 um^2 (3.42 x 13.525 um) that its cell took when the limit was set,
+# a quarter more, as for the inverter. With the inverter's 38.25 um^2 for
+# the first stage, the stages' limits are within the buffer's 167.5 um^2.
+max_area { square_meters: 57.875e-12 }

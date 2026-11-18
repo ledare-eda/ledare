@@ -1,0 +1,96 @@
+load("@rules_python//python:py_library.bzl", "py_library")
+load("@rules_python//python:py_test.bzl", "py_test")
+load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
+load("//ledare/pdk:pdks.bzl", "PDKS")
+
+package(default_visibility = ["//ledare:users"])
+
+# Shared tap geometry for drawing and the tap-distance sign-off check:
+# each point of a transistor's diffusion's distance to its taps' contacts
+# around n-wells, its space to an n-well, and what the PDK's rules allow
+# there. It depends only on the cells, with no catalogue, report or verdict
+# code; it computes in the crate `taps`, through ledare.layout._core.
+py_library(
+    name = "taps",
+    srcs = ["taps.py"],
+    deps = ["//ledare/layout:cells"],
+)
+
+# The tap distance, of taps.py, in Rust (proposals/done/rows_in_rust.md, step
+# 8): the crate `taps`, on geometry's rectangles and the rules of the crate
+# `tech`, which taps.py calls through ledare.layout._core.
+rust_library(
+    name = "taps_rust",
+    srcs = [
+        "taps.rs",
+        "taps_tests.rs",
+    ],
+    crate_name = "taps",
+    deps = [
+        "//ledare/layout:geometry_rust",
+        "//ledare/layout:python_format_rust",
+        "//ledare/layout:tech_rust",
+    ],
+)
+
+# What taps_test.py and the tap distance's callers' tests can't reach: the
+# arithmetic held to Python's bit for bit, the orders of its ties, the
+# seams between wells and the limit's ties, on gf180mcuD's descriptor and
+# changes of it; and the searches against each point's exact distance, on
+# tap rows that the devices' crate draws on each PDK.
+rust_test(
+    name = "taps_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":taps_rust",
+    data = ["//ledare/pdk:%s_descriptor_binpb" % pdk for pdk in PDKS],
+    env = {
+        pdk.upper(): "$(rlocationpath //ledare/pdk:%s_descriptor_binpb)" % pdk
+        for pdk in PDKS
+    },
+    deps = [
+        "//ledare/layout/devices:devices_rust",
+        "//ledare/pdk:pdk_rust_proto",
+        "@crates//:buffa",
+        "@rules_rust//rust/runfiles",
+    ],
+)
+
+py_test(
+    name = "taps_test",
+    size = "small",
+    srcs = ["taps_test.py"],
+    deps = [
+        ":taps",
+        "//ledare/layout:cells",
+        "//ledare/layout/devices",
+        "//ledare/pdk",
+        "//ledare/pdk:gf180mcuD_descriptor",
+        "//ledare/pdk:pdk_py_pb2",
+        "//ledare/pdk:sky130A_descriptor",
+        "@pypi//numpy",
+    ],
+)
+
+# PDKs at another tap distance than their descriptors give, for Ledare's
+# tests and probes: `fixture_pdk`, sky130A at Magic's 15 um for a fixture
+# whose subject isn't the tap distance and which its descriptor's 6 um
+# would refuse (decisions/rows.md, "A fixture of Ledare's whose subject
+# isn't the tap distance draws sky130A at Magic's 15 um, ..."). Test-only,
+# so that no action's program draws at a figure that its descriptor
+# doesn't give, and visible to Ledare's packages alone, so that no block's
+# test draws at 15 um.
+py_library(
+    name = "tap_distance_testing",
+    testonly = True,
+    srcs = ["tap_distance_testing.py"],
+    visibility = ["//ledare:__subpackages__"],
+    deps = [
+        "//ledare/pdk",
+        "//ledare/pdk:figures",
+        "//ledare/pdk:pdk_py_pb2",
+        "//ledare/pdk:sky130A_descriptor",
+    ],
+)

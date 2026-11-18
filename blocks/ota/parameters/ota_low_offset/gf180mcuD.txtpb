@@ -1,0 +1,73 @@
+# proto-file: blocks/ota/ota.proto
+# proto-message: blocks.ota.OtaParameters
+
+# The offset from mismatch is mostly the pair's, so its area sets it: over
+# 100 Monte Carlo samples, with the load below, 32 x 2 um gave 2.75 mV at
+# 3 sigma, 48 x 2 um 2.26 mV and 64 x 2 um 1.97 mV, against the limit of
+# 3.22 mV and the base OTA's 5.1 mV at 12 x 2 um; 32 x 3 um, 2.27 mV, made
+# the layout 57 um wide rather than 42 (in sixteen fingers). 48 x 2 um for
+# a margin of 30 %: the post-layout samples draw other random values, which
+# moved the 3-sigma offset by -12 to +21 % in the pictures tried. Eight
+# fingers 6 um wide, two in each place of the quad: the same offset as
+# sixteen 3 um wide, and with the substrate tap row that sky130A's picture
+# needs between the load and the pair, a layout of 28.0 x 36.9 um rather
+# than 41.5 x 30.8 um, with 3 to 5 fF less wiring on each of x, out and the
+# inputs.
+input {
+  w { um: 48 }
+  l { um: 2 }
+  fingers: 8
+}
+# Long, for a small share of the offset (the load's, referred to the
+# input, falls with its area): 8 x 8 um gave 2.23 mV with the pair above,
+# against 2.26 mV. Four fingers, one in each place of the load's quad.
+load {
+  w { um: 6 }
+  l { um: 6 }
+  fingers: 4
+}
+# As in the base OTA: a 20 uA tail from 10 uA of bias.
+bias {
+  w { um: 4 }
+  l { um: 1 }
+  fingers: 2
+}
+tail_ratio: 2
+bias_current { amperes: 10e-6 }
+# Precise: the offset from mismatch is the target. The load is long so
+# that its part is small, about 6 % of the variance if that part scales
+# with its area (8 x 8 um against 6 x 6 um, above), but a gradient across
+# it moves it more the larger it is. The layout draws both as
+# cross-coupled quads (see README.md, "Matching").
+input_matching: PRECISE
+load_matching: PRECISE
+
+# The nets whose connections keep one cut, each with what a second cut
+# would cost on this layout, measured (routing.md, "Single cuts";
+# decisions/blocks.md, "A block's parameters state the nets whose
+# connections keep single cuts, ...").
+single_cuts {
+  nets: [ "out" ]
+  why: "the output's landings stand between native pins that the rows "
+       "fix, or contradict the routing's constraints with two cuts, "
+       "and leave the pairs' gate vias no room either"
+}
+single_cuts {
+  nets: [ "tail" ]
+  why: "with two cuts on the tail's vias M1's and M2's drains couple "
+       "to it 0.1577 and 0.17 fF a finger, 0.0122 fF apart, past the "
+       "0.0117 fF that the symmetry test allows"
+}
+single_cuts {
+  nets: [ "vss" ]
+  why: "two cuts' pads on the supply's landings can't be proven apart "
+       "from the shapes beside them, and the room for the rest makes "
+       "the cell 1068.02 um^2 rather than 1027.31 um^2, M1/M2's "
+       "compactness 5.28 against 5"
+}
+single_cuts {
+  nets: [ "x" ]
+  why: "x's landings stand between native pins that the rows fix, or "
+       "contradict the routing's constraints with two cuts, and leave "
+       "the pairs' gate vias no room either"
+}

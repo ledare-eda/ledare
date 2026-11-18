@@ -1,0 +1,261 @@
+// A layout's sign-off report on a PDK: what the checks of the hazards of
+// the descriptor's catalogue found, and the hazards that it answers as
+// unchecked (ledare/signoff/report.py). In a file of its own, as
+// each check's readers load only theirs (decisions/verification.md, "A
+// report is in a file that only its readers load").
+
+syntax = "proto3";
+
+package ledare;
+
+import "ledare/layout/cell.proto";
+import "ledare/pdk/estimated_figure.proto";
+
+// What the checks of the hazards that sign-off checks found in a block's
+// layout and circuit on a PDK (ledare/signoff), the hazards of
+// the descriptor's catalogue (`Signoff` in ledare/pdk/signoff.proto),
+// and each hazard that the descriptor answers as unchecked, with its
+// reason; see ledare/docs/proposals/done/signoff.md, "The generic
+// checks". A hazard that a deck answers is DRC's (DrcReport,
+// ledare/signoff/drc/drc_report.proto).
+message SignoffReport {
+  string cell = 1;
+  string pdk = 2;
+  // What each check found, hazard by hazard in the catalogue's order: each
+  // item that falls short, worst first, and, of a check that holds a
+  // figure, its worst item where none does, so that a reader sees how near
+  // it came.
+  repeated SignoffFinding findings = 3;
+  // In the catalogue's order.
+  repeated UncheckedHazard unchecked = 4;
+  // Was a string, `error`, in a draft of step 5a.
+  reserved 5;
+  // What kept a check from measuring the cell, a hazard each, which fails
+  // the test: of the tap distance, the transistors' fingers that can't be
+  // recognised (FingerError), which it names its items by, and so of the
+  // tap contacts; of the well bias, a module of SPICE text, whose bodies it
+  // can't see; of the device sizes, a module of SPICE text, a device of a
+  // class that the PDK's answer doesn't name, or a transistor whose cell
+  // has no bins.
+  repeated SignoffError errors = 6;
+  // The hazards whose check ran without error, by their fields of
+  // `Signoff`, in the catalogue's order: those that the descriptor answers
+  // by what Ledare's check reads, and that no error kept from measuring.
+  // So a check of a rule that finds nothing reads as passed, not as one
+  // that didn't run.
+  repeated string checked = 7;
+  // The redundant cuts' stated answers: the single cuts on nets that the
+  // block states keep them (`single_cuts`), by item, which the check takes
+  // as the block's answer rather than as findings, and the sign-off table
+  // names with the reason.
+  repeated StatedSingleCuts stated = 8;
+  // The figures that the checks held where the PDK gives none, each one of
+  // Ledare's estimates, by hazard, in the catalogue's order, with how many
+  // items the check held to it: so that the report says whose each figure
+  // is, the PDK's, whose source its findings give, or Ledare's, and the
+  // test holds what the block declines or overrides of them. The checks
+  // measure against every estimate, as what the block declines or
+  // overrides reaches its test and table alone.
+  repeated EstimatedFigure estimated = 9;
+  // Every cut within a matching intent that the package's guideline deck
+  // also judges, including those that meet the figure. This lets the DRC
+  // reader compare the two judges at the same cut.
+  repeated MatchedCutJudgement matched_cut_guidelines = 10;
+  // G13's check's findings in the block's cells: least-width metal lines
+  // left below the PDK's relaxed figure (`relaxed_line_width_percent`)
+  // although the finished cell has room for it, with what explains each.
+  repeated G13LineFinding g13_lines = 11;
+  // The end-pad pass's outcome at each cut's end that it read.
+  repeated EndPadFinding end_pads = 12;
+  repeated StatedLeastWidth stated_least_widths = 13;
+  repeated StatedNoEndPad stated_no_end_pads = 14;
+  // The matched cuts' stated answers: each statement of the block's cells
+  // that their matched devices' cuts keep their layers' own least
+  // enclosures (`no_matched_enclosures`), with the cuts that it waives,
+  // which the check takes as the block's answer rather than as findings,
+  // and the sign-off table names with the reason.
+  repeated StatedMatchedCuts stated_matched_cuts = 15;
+  // The block's cells' statements that their rows keep poly to diffusion
+  // or a step's wider gate at the PDK's least (cell.proto's `least_rows`),
+  // which the sign-off table names with their reasons.
+  repeated StatedLeastRows stated_least_rows = 16;
+  // The block's cells' statements that gaps between their native rows are
+  // held equal (cell.proto's `gaps_alike`), each gap with its width as the
+  // rows stand, which the sign-off table lists with their reasons.
+  repeated StatedGapsAlike stated_gaps_alike = 17;
+}
+
+message StatedGapsAlike {
+  // The path of the instances that place the cell whose statement it is
+  // ("X1", "X1/X3"); "" for the block's own.
+  string path = 1;
+  // Each gap, by the row above it and the row below it, with its width in
+  // nm as the cell measured it, between the rows' envelopes as they
+  // finally stand (cell.proto's `GapAlike`).
+  repeated StatedGap gaps = 2;
+  string why = 3;
+}
+
+message StatedGap {
+  string upper = 1;
+  string lower = 2;
+  int64 width = 3;
+}
+
+message StatedLeastRows {
+  // The path of the instances that place the cell whose statement it is
+  // ("X1", "X1/X3"); "" for the block's own.
+  string path = 1;
+  // "poly", "diff" or both.
+  repeated string layers = 2;
+  string why = 3;
+}
+
+message StatedMatchedCuts {
+  // The path of the instances that place the cell whose statement it is,
+  // as items name a placed block's devices ("X1", "X1/X3"); "" for the
+  // block's own.
+  string path = 1;
+  // Its devices, as items name them ("M1", "X1:M1"): those that it names,
+  // or every matched transistor and resistor of its cell's module.
+  repeated string devices = 2;
+  // How many cuts that fall short of the PDK's figure it waives, each cut
+  // once: those that every matched device whose metal they serve declines,
+  // and that one of its devices serves, so that a cut that two statements
+  // waive together counts in both.
+  int32 cuts = 3;
+  // The statement's reason.
+  string why = 4;
+}
+
+message StatedLeastWidth {
+  string cell = 1;
+  string net = 2;
+  string layer = 3;
+  Rect line = 4;
+  string why = 5;
+}
+
+message StatedNoEndPad {
+  string cell = 1;
+  string net = 2;
+  string metal = 3;
+  Shape cut = 4;
+  string why = 5;
+}
+
+message EndPadFinding {
+  string cell = 1;
+  Shape cut = 2;
+  string metal = 3;
+  bool drawn = 4;
+  string blocker = 5;
+  string statement_why = 6;
+}
+
+message G13LineFinding {
+  string cell = 1;
+  string net = 2;
+  string layer = 3;
+  Rect line = 4;
+  int64 target_width_nm = 5;
+  int64 drawn_width_nm = 6;
+  string statement = 7;
+  string why = 8;
+  // As cell.proto's G13Line's.
+  string kind = 9;
+}
+
+message MatchedCutJudgement {
+  string device = 1;
+  string output = 2;
+  Rect cut = 3;
+  int64 enclosure_nm = 4;
+  int64 required_nm = 5;
+}
+
+message StatedSingleCuts {
+  // A net and a cut's layer, as the redundant cuts name their items
+  // ("inn: via1").
+  string item = 1;
+  // How many connections by one cut it has.
+  int32 cuts = 2;
+  // The statement's reason.
+  string why = 3;
+  // The vias that drew those cuts, where the statement names the vias that
+  // keep one cut (`SingleCuts.at`), by their routing objects' names,
+  // sorted; empty where it states its nets whole.
+  repeated string at = 4;
+}
+
+// Why a check couldn't measure the cell.
+message SignoffError {
+  // The hazard, by its field of `Signoff`, e.g. "tap_distance".
+  string hazard = 1;
+  string reason = 2;
+}
+
+// An item that a check measured: where it is, its worst value against the
+// figure that holds it, and where it is that.
+message SignoffFinding {
+  // The hazard, by its field of `Signoff`, e.g. "voltages".
+  string hazard = 1;
+  // What the check measures there, as a block lists it in
+  // known_violations: a device and a quantity ("M3: V_GS"), a device's
+  // diffusion or its body, by the device ("M3", "XC:M3", by the path of the
+  // block placed as XC), a net and a layer ("vdd: m3", "vss: li"), a region
+  // of the tap contacts ("substrate", "n-well of M7").
+  string item = 2;
+  // Where in the cell, in um; unset for a check that reads the circuit
+  // alone.
+  optional double x_um = 3;
+  optional double y_um = 4;
+  // The worst value, the figure that holds it, in `unit`, and their ratio,
+  // above 1 where the item falls short; all 0 for a check that holds no
+  // figure but a rule, which reports only what breaks it. Of a figure that is
+  // the least that the value may be (`at_least`), the ratio is the figure's
+  // to the value, so that it is above 1 where the item falls short too.
+  double value = 5;
+  double limit = 6;
+  double ratio = 7;
+  string unit = 8;
+  // Where simulated: the DC state or the activity, by the name of the
+  // spec's method that builds it, and the condition, as
+  // `Condition.describe` says it. Empty for a check of the drawn cell or
+  // the circuit.
+  string state = 9;
+  string condition = 10;
+  // The figure's source, as the descriptor gives it, and whether the
+  // source states it as a guideline.
+  string source = 11;
+  bool guideline = 12;
+  // What chose the figure among the source's, where it depends on the
+  // item: of the tap distance, the space from an n-well to n-diffusion
+  // near it ("n-well 0.76 um from n-diffusion"); of a check of a rule, how
+  // the item breaks it: of the well bias, where its body is and the rule
+  // that it breaks ("its body, an n-well, on tail, no port; LU.9 asks for a
+  // SUPPLY port's net"). Empty where the figure is the same for every item.
+  string context = 13;
+  // Of the tap distance, that space, y, in um, where a rule of the item's
+  // class steps by it, as `context` says it in words.
+  optional double well_space_um = 14;
+  // Whether `limit` is the least that the value may be, as GF180MCU's LU.7
+  // asks of the tap contacts, rather than the most.
+  bool at_least = 15;
+  // Of a least, whether the value may be at it, as GF180MCU's CO.6iii's
+  // "minimum" overlap may, where LU.7's "more than 3%" may not: so that a
+  // ratio of 1 falls short only where this is unset.
+  bool may_equal = 16;
+  // The estimate whose figure or rule holds it, where it is one of Ledare's
+  // (`SignoffReport.estimated`), by its name, "estimated_well_bias"; empty
+  // where the PDK's, whose `source` says it.
+  string estimate = 17;
+}
+
+// A hazard that the descriptor answers as unchecked.
+message UncheckedHazard {
+  // By its field of `Signoff`, e.g. "well_bias".
+  string hazard = 1;
+  // The descriptor's reason.
+  string reason = 2;
+}

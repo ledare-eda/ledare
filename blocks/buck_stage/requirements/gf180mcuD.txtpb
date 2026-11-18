@@ -1,0 +1,57 @@
+# proto-file: blocks/buck_stage/buck_stage.proto
+# proto-message: blocks.buck_stage.BuckStageRequirements
+#
+# What a converter from the 3.3 V core supply to half of it requires of
+# its stage on gf180mcuD. No use states one yet: each value is a choice,
+# whose reason its comment gives (README.md, "Use").
+
+# 5 mA, as much as the switches carry within their drops in a few
+# thousand um^2: MP 900 um and MN 304 um, where the power switch's 250 um
+# carries 0.8 mA (README.md, "Sizes").
+load_current { amperes: 5e-3 }
+
+# 4 MHz, a period of 250 ns, in which the stage loses at most 130 pJ after
+# layout, 7 % of the 2.0 nJ that the converter delivers, the gates' charge
+# among it (README.md, "Use").
+switching_frequency { hertz: 4e6 }
+
+# Half the supply at the output.
+duty_cycle: 0.5
+
+# 5 ns, 2 % of a period at each transition, in which MN's body diode
+# carries the inductor's current.
+dead_time { seconds: 5e-9 }
+
+# The output filter, damped by its load, so that the bench's converter,
+# which has no control loop, settles in a few periods (README.md,
+# "Bench"): its corner at 0.73 MHz, a fifth of the switching rate, with
+# a Q of 0.72 into the 330 ohm load; the inductor's ripple 2.1 mA from
+# peak to peak, 41 % of the load's current, so that the inductor's current
+# never reverses.
+inductor { henries: 100e-6 }
+output_capacitor { farads: 470e-12 }
+
+# Each switch's drop at the load's current, pin to pin, at most 2 % of the
+# supply, so that the two lose at most 4 % of the output's power.
+max_drop_per_supply: 0.02
+
+# MN's body diode clamps lx in the dead times at most 0.78 V below vss
+# before layout and 0.88 V after, with the wiring's drop, worst at -40 C;
+# 1 V, a check that the diode clamps it.
+max_undershoot { volts: 1.0 }
+
+# No use gives the stage a budget: 1.25 times the 130.4 pJ that a period
+# lost after layout at the worst condition when the limit was set
+# (117.3 pJ before layout), a quarter more.
+max_energy_per_cycle { joules: 163e-12 }
+
+# No use gives the stage room: 1.25 times the 5009 um^2 (80.94 x
+# 61.89 um) that its cell took when the limit was set, a quarter more.
+max_area { square_meters: 6262e-12 }
+
+# A converter's chip at 125 C, the hottest that GF180MCU's design range
+# states, at 0.9 to 1.1 of its supply.
+lifetime {
+  temperature { value: 125 unit: "degC" }
+  supply_scales: [ 0.9, 1.0, 1.1 ]
+}

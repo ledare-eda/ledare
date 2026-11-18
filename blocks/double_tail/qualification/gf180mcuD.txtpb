@@ -1,0 +1,4 @@
+# proto-file: ledare/sweep/sweep.proto
+# proto-message: ledare.Sweep
+pdk: "gf180mcuD"
+variants { name: "base" }

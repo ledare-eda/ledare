@@ -363,8 +363,8 @@ The nominal cell area changes from 1536.67 to 1555.32 µm² on SKY130 and from
 via rooms. The layout and size-variant goldens record the intentional geometry
 and pin changes.
 
-The complete `//ic/blocks/mirror_bank/...` and `//ic/framework_tests/...` run
-passes **152 tests: 41 bank tests and 111 framework tests**. This includes both
+The complete `//blocks/mirror_bank/...` and `//framework_tests/...` run passes
+**152 tests: 41 bank tests and 111 framework tests**. This includes both
 post-layout specifications, output-step and mismatch checks, electromigration,
 matched and redundant cuts, shield checks, edit invariance and drawing goldens.
 Both final layouts were rendered and inspected. Qualification is for the
@@ -385,7 +385,7 @@ one test at a time. The final complete run uses the same limits:
 timeout -k 60 -s INT 2400 bazel --host_jvm_args=-Xmx4g test --jobs=2 \
   --local_resources=cpu=2 --local_resources=memory=4096 \
   --local_test_jobs=1 --keep_going \
-  //ic/blocks/mirror_bank/... //ic/framework_tests/...
+  //blocks/mirror_bank/... //framework_tests/...
 ```
 
 Scratch trials were rejected rather than accommodated by new exceptions. Local

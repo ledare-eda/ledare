@@ -1,0 +1,58 @@
+# proto-file: blocks/ota/ota.proto
+# proto-message: blocks.ota.OtaRequirements
+#
+# What a use of the base OTA requires on gf180mcuD. Its README describes no
+# use, so these are the OTA's own.
+
+# The load that the OTA drives, as a follower of half the supply.
+load { farads: 1e-12 }
+
+# The least gain, and the least unity-gain frequency and phase margin of the
+# follower's own loop, as in use. Their origin isn't recorded: they have
+# been these since the block was added, as constants of its spec, which then
+# read the unity-gain frequency and the phase margin from the open-loop
+# bench; the loop's unity-gain frequency is 2.4 to 2.9 % below the bench's
+# here. At the worst condition the loop's are 12.52 MHz and 81.6 degrees
+# before layout and 12.39 MHz and 81.1 degrees after.
+min_dc_gain_db: 45.0
+min_unity_gain_frequency { hertz: 10e6 }
+min_phase_margin { degrees: 60.0 }
+
+max_offset_3sigma { volts: 10e-3 }
+# Without mismatch: the follower's offset from the OTA's finite gain.
+max_systematic_offset { volts: 5e-3 }
+
+# The output range that a use swings the output over, where the open-loop
+# gain is at least half its peak: from at most 0.4 of the supply up to at
+# least 0.7 of it. Its origin isn't recorded: it has been this since the
+# block was added, as a constant of its spec. The low end is worst at ff
+# and 125 C, 1.140 V before layout and 1.137 V after, 0.35 of the 3.3 V
+# supply, and the high end at ss and 125 C, 2.687 and 2.683 V, 0.81 of it.
+max_output_low_per_supply: 0.4
+min_output_high_per_supply: 0.7
+
+# The supply current that the OTA may draw: its 30 uA (10 uA of bias, and
+# twice that in the tail), within the 10 % by which its tail and bias
+# currents vary, as ota_fast and ota_low_offset are held to. The spec's
+# check of the supply current against the parameters' bias says that the
+# tail is a current source; this limit is what the OTA may cost, which
+# sizes that raise the bias would otherwise pass.
+max_supply_current { amperes: 33e-6 }
+
+# No use gives the OTA room: 1.25 times the 430 um^2 (31.46 x 13.68 um)
+# that its cell took when the limit was set, a quarter more, so that a
+# search pays for the area that it adds, and a change of the layout that
+# makes the cell a little larger passes.
+max_area { square_meters: 537.5e-12 }
+
+# Where the use's chip runs for its lifetime, at which the electromigration
+# check holds the layout's wires and cuts to the PDK's limits. No use states
+# its lifetime or its supply, so these are the hottest temperature at which
+# any block's spec checks that it works, 125 C, and the supply's tolerance
+# in `pvt` (ledare/spec/conditions.py), 0.9 to 1.1 of the nominal
+# (ledare/docs/proposals/done/electromigration.md, "The temperature and
+# the supplies").
+lifetime {
+  temperature { value: 125 unit: "degC" }
+  supply_scales: [ 0.9, 1.0, 1.1 ]
+}

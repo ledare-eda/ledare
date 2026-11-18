@@ -1,0 +1,23 @@
+# proto-file: ledare/layout/stick/frontend/stick_test.proto
+# proto-message: ledare.stick_test.StickTestParameters
+crossing: FOUR_TRACKS
+gap { um: 0.25 }
+unit {
+  w { nm: 1000 }
+  l { nm: 500 }
+  fingers: 3
+}
+pins {
+  port: "out"
+  at { um: 1.5 }
+}
+pins {
+  port: "vss"
+  at { nm: -200 }
+}
+# 9210000000000000000 nm, which a 64-bit integer holds.
+pins {
+  port: "in"
+  at { um: 9.21e15 }
+}
+set_share { numerator: 1 denominator: 2 }

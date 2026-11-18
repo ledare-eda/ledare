@@ -1,0 +1,870 @@
+load("@protobuf//bazel:proto_library.bzl", "proto_library")
+load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
+load("@rules_python//python:py_binary.bzl", "py_binary")
+load("@rules_python//python:py_library.bzl", "py_library")
+load("@rules_python//python:py_test.bzl", "py_test")
+load("//ledare:dependency_test.bzl", "no_dependency_test")
+load("//ledare:listing.bzl", "CHECKS", "estimates_of", "estimates_planned", "estimates_read_by")
+load("//ledare/pdk:pdks.bzl", "PDKS")
+load(":heavy.bzl", "HEAVY", "MEASURING")
+
+package(default_visibility = ["//ledare:users"])
+
+# The tests of a block's layout's checks (`ledare_block`'s): each reads its
+# check's report and judges it, in a program that no check's action
+# contains, so that an edit of how a test judges reruns tests alone
+# (decisions/verification.md, "No action's program contains a test's
+# judging code"); but for those whose verdicts read the PDK's sign-off
+# answers, :answers_reading's, which this program doesn't carry
+# (`reading_signoff_imports_test`).
+py_library(
+    name = "reading",
+    srcs = ["reading.py"],
+    deps = [
+        ":pool_reading",
+        ":report_files",
+        ":verification_py_pb2",
+        "//ledare:arguments",
+        "//ledare:listing",
+        "//ledare/signoff/diode_bias:diode_bias_reading",
+        "//ledare/signoff/diode_bias:diode_bias_report_py_pb2",
+        "//ledare/signoff/electromigration:report",
+        "//ledare/signoff/high_voltage_wells:high_voltage_wells_reading",
+        "//ledare/signoff/high_voltage_wells:high_voltage_wells_report_py_pb2",
+        "//ledare/signoff/hot_carriers:hot_carriers_reading",
+        "//ledare/signoff/hot_carriers:hot_carriers_report_py_pb2",
+        "//ledare/signoff/matching:matching_reading",
+        "//ledare/signoff/matching:matching_rules",
+        "//ledare/signoff/poly_currents:poly_currents_reading",
+        "//ledare/signoff/poly_currents:poly_currents_report_py_pb2",
+        "//ledare/signoff/resistor_currents:resistor_currents_reading",
+        "//ledare/signoff/resistor_currents:resistor_currents_report_py_pb2",
+        "//ledare/signoff/symmetry:mirror_rules",
+        "//ledare/signoff/voltages:voltages_reading",
+        "//ledare/signoff/voltages:voltages_report_py_pb2",
+    ],
+)
+
+# The tests of a block's layout's checks whose verdicts read the PDK's
+# sign-off answers: DRC's and the sign-off checks'.
+py_library(
+    name = "answers_reading",
+    srcs = ["answers_reading.py"],
+    deps = [
+        ":catalogue",
+        ":report_files",
+        ":report_py_pb2",
+        ":verification_py_pb2",
+        "//ledare:arguments",
+        "//ledare:listing",
+        "//ledare/layout:cell_py_pb2",
+        "//ledare/pdk",
+        "//ledare/pdk:estimated_figure_py_pb2",
+        "//ledare/pdk:pdk_py_pb2",
+        "//ledare/pdk:signoff",
+        "//ledare/pdk:signoff_py_pb2",
+        "//ledare/signoff/drc:klayout_report",
+        "//ledare/signoff/guidelines",
+    ],
+)
+
+# The files of the tests of a layout's checks, which both of their programs
+# read and write.
+py_library(
+    name = "report_files",
+    srcs = ["report_files.py"],
+    deps = [
+        "//tools/python:protobuf",
+        "@rules_python//python/runfiles",
+    ],
+)
+
+# That the tests whose verdicts don't read the PDK's sign-off answers carry
+# none of signoff.proto's code, so that a new hazard reruns none of them;
+# and that the others' program carries it, so that a rename can't pass the
+# test silently.
+no_dependency_test(
+    name = "reading_signoff_imports_test",
+    size = "small",
+    forbidden = ["ledare/pdk/signoff_pb2.py"],
+    programs = [":reading"],
+    why = "The tests of a layout's checks whose verdicts don't read the PDK's sign-off answers may not depend on //ledare/pdk:signoff_py_pb2, so that a new hazard reruns none of them (decisions/verification.md, \"The tests of a layout's checks whose verdicts read the PDK's sign-off answers have a program of their own, ...\")",
+)
+
+no_dependency_test(
+    name = "reading_signoff_imports_found_test",
+    size = "small",
+    expected = True,
+    forbidden = ["ledare/pdk/signoff_pb2.py"],
+    programs = [":answers_reading"],
+)
+
+# The programs of the tests of a layout's checks and of the spec checks,
+# which read reports alone, carry none of the checks' measuring, which
+# brings numpy, scipy, gdstk and ngspice into a program, nor those
+# libraries, nor any PDK's files or Ledare's copies of the models
+# (heavy.bzl), so that each of those tests, about ten a block on each PDK,
+# starts without them and its runfiles hold thousands of files fewer
+# (decisions/verification.md, "No action's program contains a test's
+# judging code"); and each module's or library's own library, or a program
+# that needs it, carries it, so that a rename, or a library whose files
+# moved, can't pass the test silently. The test holds the programs as the
+# macros make them (`_check_test` in ledare/ledare.bzl), with what they
+# carry beside the library, as a binary's runfiles carry its dependencies'
+# sources, which a library's don't show, and
+# //framework_tests:reading_tests_imports_test holds a real block's
+# tests. Never built: the test reads what they would carry when the build
+# is analysed.
+py_binary(
+    name = "reading_program",
+    testonly = True,
+    main_module = "ledare.signoff.reading",
+    tags = ["manual"],
+    deps = [":reading"],
+)
+
+py_binary(
+    name = "answers_reading_program",
+    testonly = True,
+    main_module = "ledare.signoff.answers_reading",
+    tags = ["manual"],
+    deps = [":answers_reading"] + ["//ledare/pdk:" + pdk + "_signoff" for pdk in PDKS],
+)
+
+no_dependency_test(
+    name = "reading_measuring_imports_test",
+    size = "small",
+    forbidden = MEASURING,
+    forbidden_targets = HEAVY,
+    programs = [
+        ":answers_reading_program",
+        ":reading_program",
+        "//ledare/spec:reading_program",
+    ],
+    why = "The tests of a layout's checks and of the spec checks read reports alone, and may not carry what measures, which brings numpy, scipy, gdstk and ngspice into each of their runfiles, nor a PDK's files: what a check and its test share goes in a library of its own, as signoff/symmetry/mirror_rules.py and signoff/drc/klayout_report.py hold theirs (decisions/verification.md, \"No action's program contains a test's judging code\")",
+)
+
+no_dependency_test(
+    name = "reading_measuring_imports_found_test",
+    size = "small",
+    expected = True,
+    forbidden = MEASURING,
+    forbidden_targets = HEAVY,
+    programs = [
+        "//ledare/layout:eda",
+        "//ledare/layout:extraction",
+        "//ledare/signoff/symmetry:mirror",
+        "//ledare/signoff/electromigration",
+        "//ledare/layout/routing",
+        "//ledare/pdk:gf180mcuD",
+        "//ledare/pdk:sky130A",
+        "//ledare/sim:simulator",
+        "//ledare/spec",
+    ],
+)
+
+# The checks' reports, each in a file of its own, which its check's action
+# and its readers load, so that a change to one reruns only its check's
+# actions and what reads it (decisions/verification.md, "A report is in a
+# file that only its readers load"); and all of them, publicly imported,
+# for code that reads every check's report, as the tests' program and the
+# sweep do.
+proto_library(
+    name = "verification_proto",
+    srcs = ["verification.proto"],
+    deps = [
+        "//ledare/signoff/drc:drc_report_proto",
+        "//ledare/signoff/electromigration:electromigration_report_proto",
+        "//ledare/signoff/lvs:lvs_report_proto",
+        "//ledare/signoff/matching:matching_report_proto",
+        "//ledare/signoff/symmetry:symmetry_report_proto",
+    ],
+)
+
+py_proto_library(
+    name = "verification_py_pb2",
+    deps = [":verification_proto"],
+)
+
+# The units of a cell's PDK resistors and MIM capacitors, each of a device,
+# for the checks of matching.
+py_library(
+    name = "passive_units",
+    srcs = ["passive_units.py"],
+    deps = [
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/layout:cells",
+        "//ledare/layout:passive_shapes",
+        "//ledare/pdk:pdk_py_pb2",
+    ],
+)
+
+# Recognises the strips and plates of resistors and capacitors drawn as
+# Layout draws them on each PDK, and drawn with shapes.
+py_test(
+    name = "passive_units_test",
+    size = "small",
+    srcs = ["passive_units_test.py"],
+    deps = [
+        ":passive_units",
+        "//ledare:units",
+        "//ledare/layout",
+        "//ledare/layout:cells",
+        "//ledare/pdk",
+        "//ledare/pdk:gf180mcuD_descriptor",
+        "//ledare/pdk:sky130A_descriptor",
+        "//ledare/schematic",
+    ],
+)
+
+# The sign-off report, in a file of its own, which only the sign-off
+# checks and their readers load (decisions/verification.md, "A report is in
+# a file that only its readers load").
+proto_library(
+    name = "report_proto",
+    srcs = ["report.proto"],
+    deps = [
+        "//ledare/layout:cell_proto",
+        "//ledare/pdk:estimated_figure_proto",
+    ],
+)
+
+py_proto_library(
+    name = "report_py_pb2",
+    deps = [":report_proto"],
+)
+
+# The catalogue's hazards as the descriptors answer them, in a library of
+# its own: the DRC test judges by it (`claims`), so no action's program may
+# contain it, and a check of this package that the rows call (step 5 of
+# proposals/done/signoff.md), a library of its own, mustn't bring it into a
+# layout's (decisions/verification.md, "No action's program contains a
+# test's judging code").
+py_library(
+    name = "catalogue",
+    srcs = ["catalogue.py"],
+    deps = [
+        ":hazards",
+        "//drc:decks_py_pb2",
+        "//ledare/pdk:pdk_py_pb2",
+        "//ledare/pdk:signoff_py_pb2",
+    ],
+)
+
+# The catalogue's hazards, found by reflection, with a descriptor's
+# answers: what the checks' report and the catalogue's judging both read,
+# in a library that judges nothing.
+py_library(
+    name = "hazards",
+    srcs = ["hazards.py"],
+    deps = [
+        "//ledare/pdk:pdk_py_pb2",
+        "//ledare/pdk:signoff_py_pb2",
+    ],
+)
+
+# The checks of the hazards that sign-off checks, which the steps of
+# ledare/docs/proposals/done/signoff.md add, a module each, and their
+# report. Their action's program loads it, so it holds no judging code: not the
+# catalogue, which the DRC test judges by.
+py_library(
+    name = "signoff",
+    srcs = [
+        "__init__.py",
+        "report.py",
+    ],
+    deps = [
+        ":hazards",
+        ":items",
+        ":passive_units",
+        ":report_py_pb2",
+        "//ledare/circuit",
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/layout:cells",
+        "//ledare/layout:cut_connections",
+        "//ledare/layout:fingers",
+        "//ledare/layout/rows:placement",
+        "//ledare/layout/taps",
+        "//ledare/pdk",
+        "//ledare/pdk:model_bins",
+        "//ledare/pdk:model_bins_py_pb2",
+        "//ledare/pdk:pdk_py_pb2",
+        "//ledare/pdk:signoff_py_pb2",
+        "//ledare/signoff/butted_taps",
+        "//ledare/signoff/contact_coverage",
+        "//ledare/signoff/device_sizes",
+        "//ledare/signoff/guard_rings",
+        "//ledare/signoff/matched_cuts",
+        "//ledare/signoff/mos_capacitors",
+        "//ledare/signoff/redundant_cuts",
+        "//ledare/signoff/resistor_routing",
+        "//ledare/signoff/source_taps",
+        "//ledare/signoff/speed_critical_fanout",
+        "//ledare/signoff/tap_contacts",
+        "//ledare/signoff/tap_distance",
+        "//ledare/signoff/u_shaped_diffusion",
+        "//ledare/signoff/well_bias",
+    ],
+)
+
+# How every check of a hazard names a device in its items, "M3", "X1:M3", in
+# a library of its own that depends on nothing, so that the sign-off checks'
+# program and the voltage check's, which share no other library of this
+# package, name a device one way.
+py_library(
+    name = "items",
+    srcs = ["items.py"],
+)
+
+# How a check holds a simulated value to a figure, within the tolerance of
+# the analysis that gave it, in a unit, at its reltol: a library of its own
+# that depends on the simulator's tolerances alone, so that a test's verdict
+# that holds a value within its tolerance, as the voltage test's, holds none
+# of the checks' measuring, nor numpy, whose arrays it holds by what it
+# asks of them (`_Quantity`).
+py_library(
+    name = "holding",
+    srcs = ["holding.py"],
+    deps = ["//ledare/sim:tolerances"],
+)
+
+# What the checks that read the electromigration check's pool beside it
+# share of how they measure: what the spec declares, why a check has nothing
+# to measure, and the errors that a report records. In the actions'
+# programs alone.
+py_library(
+    name = "pool_measuring",
+    srcs = ["pool_measuring.py"],
+    deps = [
+        "//ledare:requirements",
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/layout:cells",
+        "//ledare/signoff/electromigration:simulation",
+        "//ledare/spec",
+    ],
+)
+
+# What the programs of the checks that read the electromigration check's
+# pool share: what a check measures from, the cells and the circuit that the
+# layout action drew, the block's spec and the pool, which their command
+# line loads and a sweep gives, and what a check reads of the pool, its
+# benches bound to its results. No check's code.
+py_library(
+    name = "pool",
+    srcs = ["pool.py"],
+    deps = [
+        "//ledare:arguments",
+        "//ledare:parameters",
+        "//ledare:requirements",
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/layout:cell_py_pb2",
+        "//ledare/layout:cells",
+        "//ledare/pdk",
+        "//ledare/pdk:check_estimates",
+        "//ledare/pdk:estimate_part_py_pb2",
+        "//ledare/pdk:pool_estimates_listed",
+        "//ledare/schematic",
+        "//ledare/signoff/electromigration:simulation",
+        "//ledare/spec",
+        "//ledare/spec:preparation",
+        "//ledare/spec:preparation_py_pb2",
+        "//tools/python:protobuf",
+    ],
+)
+
+# That what the checks measure from has no field with a default, which is
+# what makes both their command line and a sweep give every field.
+py_test(
+    name = "pool_test",
+    size = "small",
+    srcs = ["pool_test.py"],
+    deps = [
+        ":pool",
+        "//ledare/layout:cells",
+        "//ledare/pdk",
+        "//ledare/pdk:sky130A",
+        "//ledare/pdk:sky130A_estimated_electromigration_at_125c",
+    ],
+)
+
+# What the tests of the checks that read the electromigration check's pool,
+# that check's own among them, share of their verdicts, apart from the
+# actions' programs: what the target lists for a check, and the verdict on
+# its opt-out.
+py_library(
+    name = "pool_reading",
+    srcs = ["pool_reading.py"],
+    deps = ["//ledare:listing"],
+)
+
+# The command line of the check of narrow runs of poly whose DC drop is
+# critical, a guideline, the main module of blocks'
+# `<block>_<pdk>_narrow_poly_report` actions: the poly current check's,
+# given its hazard and Ledare's estimates of its figures.
+py_library(
+    name = "narrow_poly_main",
+    srcs = ["narrow_poly_main.py"],
+    deps = [
+        ":pool",
+        "//ledare/pdk",
+        "//ledare/pdk:check_estimates",
+        "//ledare/pdk:estimates_py_pb2",
+        "//ledare/pdk:narrow_poly_estimates_listed",
+        "//ledare/signoff/poly_currents",
+        "//ledare/signoff/poly_currents:poly_currents_main",
+    ],
+)
+
+# Each MOSFET's channel current over each activity's period, from a pool
+# of the hot carrier check's own: the electromigration check's transient,
+# saving every device's currents too, so that no other request changes.
+py_library(
+    name = "channels",
+    srcs = ["channels.py"],
+    deps = [
+        "//ledare/signoff/electromigration:at",
+        "//ledare/signoff/electromigration:simulation",
+        "//ledare/signoff/symmetry:operating_point",
+        "//ledare/sim:session_py_pb2",
+        "//ledare/sim:simulator",
+        "//ledare/spec",
+        "//ledare/spec:preparation",
+        "//ledare/spec:preparation_py_pb2",
+        "@pypi//numpy",
+    ],
+)
+
+# What a sweep counts of the reports of the checks that read the
+# electromigration check's pool beside it, each report's shortfalls as the
+# target's known_violations keys them, which `_POOL_CHECKS` in
+# ledare/ledare.bzl names (`shortfalls`): the sweep's alone, apart from
+# the checks' programs and tests, so that an edit of it reruns neither.
+py_library(
+    name = "shortfalls",
+    srcs = ["shortfalls.py"],
+    deps = [
+        "//ledare:listing",
+        "//ledare/signoff/diode_bias:diode_bias_report_py_pb2",
+        "//ledare/signoff/high_voltage_wells:high_voltage_wells_report_py_pb2",
+        "//ledare/signoff/hot_carriers:hot_carriers_reading",
+        "//ledare/signoff/hot_carriers:hot_carriers_report_py_pb2",
+        "//ledare/signoff/poly_currents:poly_currents_report_py_pb2",
+        "//ledare/signoff/resistor_currents:resistor_currents_report_py_pb2",
+        "//ledare/signoff/voltages:voltages_reading",
+        "//ledare/signoff/voltages:voltages_report_py_pb2",
+    ],
+)
+
+py_test(
+    name = "shortfalls_test",
+    size = "small",
+    srcs = ["shortfalls_test.py"],
+    deps = [
+        ":shortfalls",
+        "//ledare:listing",
+        "//ledare/signoff/high_voltage_wells:high_voltage_wells_report_py_pb2",
+        "//ledare/signoff/poly_currents:poly_currents_report_py_pb2",
+        "//ledare/signoff/resistor_currents:resistor_currents_report_py_pb2",
+        "//ledare/signoff/voltages:voltages_report_py_pb2",
+    ],
+)
+
+# A value's tolerance and a value held to a limit, on values made up for
+# them.
+py_test(
+    name = "holding_test",
+    size = "small",
+    srcs = ["holding_test.py"],
+    deps = [
+        ":holding",
+        "//ledare/sim:tolerances",
+        "@pypi//numpy",
+    ],
+)
+
+# The shared measuring steps of the checks that read the pool, on the
+# inverter of Ledare's electromigration tests' specs, with one check's
+# report.
+py_test(
+    name = "pool_measuring_test",
+    size = "small",
+    srcs = ["pool_measuring_test.py"],
+    deps = [
+        ":pool_measuring",
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/pdk:pdk_py_pb2",
+        "//ledare/pdk:signoff_py_pb2",
+        "//ledare/signoff/electromigration:testing",
+        "//ledare/signoff/voltages:voltages_report_py_pb2",
+    ],
+)
+
+# The shared verdicts of their tests, on reports made up for them, and,
+# by each check's verdict, the opt-out of a block without its subject.
+py_test(
+    name = "pool_reading_test",
+    size = "small",
+    srcs = ["pool_reading_test.py"],
+    deps = [
+        ":pool_reading",
+        "//ledare:listing",
+        "//ledare/signoff/diode_bias:diode_bias_reading",
+        "//ledare/signoff/diode_bias:diode_bias_report_py_pb2",
+        "//ledare/signoff/high_voltage_wells:high_voltage_wells_reading",
+        "//ledare/signoff/high_voltage_wells:high_voltage_wells_report_py_pb2",
+        "//ledare/signoff/hot_carriers:hot_carriers_reading",
+        "//ledare/signoff/hot_carriers:hot_carriers_report_py_pb2",
+        "//ledare/signoff/poly_currents:poly_currents_reading",
+        "//ledare/signoff/poly_currents:poly_currents_report_py_pb2",
+        "//ledare/signoff/resistor_currents:resistor_currents_reading",
+        "//ledare/signoff/resistor_currents:resistor_currents_report_py_pb2",
+        "//ledare/signoff/voltages:voltages_reading",
+        "//ledare/signoff/voltages:voltages_report_py_pb2",
+    ],
+)
+
+# The sign-off checks' command line, which a layout's
+# `:<block>_<pdk>_signoff_report` action runs (`:report`), and which the
+# conformance suite calls for each fixture as the action does.
+# It measures with the bins of every PDK's models, which the device sizes'
+# check holds a transistor to (`model_bins.load`), so that each program and
+# test that measures as the action does carries them.
+py_library(
+    name = "main",
+    srcs = ["main.py"],
+    deps = [
+        ":passive_units",
+        ":report_py_pb2",
+        ":signoff",
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/layout:cell_py_pb2",
+        "//ledare/layout:cells",
+        "//ledare/layout:fingers",
+        "//ledare/layout/taps",
+        "//ledare/pdk",
+        "//ledare/pdk:check_estimates",
+        "//ledare/pdk:estimates_py_pb2",
+        "//ledare/pdk:model_bins",
+        "//ledare/pdk:model_bins_py_pb2",
+        "//ledare/pdk:pdk_py_pb2",
+        "//ledare/pdk:signoff",
+        "//ledare/pdk:signoff_estimates_listed",
+        "//ledare/pdk:signoff_py_pb2",
+    ] + ["//ledare/pdk:" + pdk + "_model_bins" for pdk in PDKS],
+)
+
+# The program of the sign-off checks' report action (layout.bzl's
+# `layout_signoff`), with every PDK's descriptor and sign-off file, whose
+# answers its checks read and its report lists as unchecked, as DRC's
+# carries every PDK's decks, and Ledare's estimates of what each leaves out
+# of its checks' figures (`ESTIMATE_READERS` in ledare/listing.bzl).
+py_binary(
+    name = "report",
+    main_module = "ledare.signoff.main",
+    deps = [
+        ":estimated",
+        ":main",
+    ] + ["//ledare/pdk:" + pdk + "_signoff" for pdk in PDKS],
+)
+
+# Ledare's estimates of the sign-off checks' figures that the PDKs leave
+# out, each from its library, which the program and the tests that measure
+# as it does carry.
+py_library(
+    name = "estimated",
+    deps = [
+        "//ledare/pdk:%s_%s" % (pdk, estimate)
+        for pdk in PDKS
+        for estimate in estimates_read_by(pdk, "signoff")
+    ],
+)
+
+# Ledare's estimates that the pool's planning reads, a column of the
+# electromigration limits above a PDK's hottest, each from its library,
+# which every program that reads the pool loads, and so the tests that run
+# one's command line.
+py_library(
+    name = "planned",
+    deps = [
+        "//ledare/pdk:%s_%s" % (pdk, estimate)
+        for pdk in PDKS
+        for estimate in estimates_planned(pdk)
+    ],
+)
+
+# Draws a block of two inverters on gf180mcuD and measures it twice.
+py_test(
+    name = "gaps_alike_test",
+    size = "small",
+    srcs = ["gaps_alike_test.py"],
+    deps = [
+        ":main",
+        ":table",
+        "//ledare:units",
+        "//ledare:units_py_pb2",
+        "//ledare/layout",
+        "//ledare/layout:inverter_case",
+        "//ledare/layout/routing/pictures",
+        "//ledare/pdk",
+        "//ledare/pdk:gf180mcuD_descriptor",
+        "//ledare/pdk:gf180mcuD_signoff",
+        "//ledare/schematic",
+        "//ledare/signoff:estimated",
+    ],
+)
+
+py_test(
+    name = "report_test",
+    size = "small",
+    srcs = ["report_test.py"],
+    deps = [
+        ":signoff",
+        "//ledare/pdk:pdk_py_pb2",
+        "//ledare/pdk:signoff_py_pb2",
+        "//tools/python:protobuf",
+    ],
+)
+
+# A block of Ledare's own for the tests of the checks that read the
+# electromigration check's pool beside the voltage check: an inverter with a
+# poly resistor for its load, and its spec, which declares a DC state.
+py_library(
+    name = "testing",
+    testonly = True,
+    srcs = ["testing.py"],
+    deps = [
+        "//ledare:units",
+        "//ledare:units_py_pb2",
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/pdk",
+        "//ledare/schematic",
+        "//ledare/schematic:parts",
+        "//ledare/signoff/electromigration:testing",
+        "//ledare/signoff/electromigration:testing_py_pb2",
+        "//ledare/spec",
+    ],
+)
+
+# The conformance suite's fixtures: a layout per hazard that breaks it,
+# drawn from a PDK's rules, and the voltage check's devices, DC states and
+# activities' periods beyond its descriptor's figures.
+py_library(
+    name = "fixtures",
+    testonly = True,
+    srcs = ["fixtures.py"],
+    deps = [
+        "//ledare:units",
+        "//ledare/circuit",
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/layout",
+        "//ledare/layout:cells",
+        "//ledare/layout/devices",
+        "//ledare/layout/taps:tap_distance_testing",
+        "//ledare/pdk",
+        "//ledare/pdk:high_voltage_well_rule_py_pb2",
+        "//ledare/pdk:model_bins",
+        "//ledare/pdk:pdk_py_pb2",
+        "//ledare/pdk:signoff_py_pb2",
+        "//ledare/schematic",
+        "//ledare/schematic:parts",
+        "//ledare/signoff/electromigration:at",
+        "//ledare/signoff/electromigration:simulation",
+        "//ledare/signoff/electromigration:testing",
+        "//ledare/signoff/resistor_currents",
+        "//ledare/signoff/symmetry:operating_point",
+        "//ledare/signoff/voltages",
+        "@pypi//numpy",
+    ] + ["//ledare/pdk:" + pdk + "_model_bins" for pdk in PDKS],
+)
+
+# Whether each PDK's answers to the hazards catch what they claim to: each
+# fixture checked as the descriptor answers its hazard, by the deck that it
+# names, which must check every rule that the answer names and report one
+# of them, by Ledare's check, or as unchecked. One target for each PDK of
+# pdks.bzl, with the tools that the layout tests get. Small: one DRC of
+# each fixture that a deck's answer claims, and the sign-off checks of each,
+# a few seconds.
+[
+    py_test(
+        name = "conformance_" + pdk,
+        size = "small",
+        srcs = ["conformance_test.py"],
+        args = [pdk],
+        main = "conformance_test.py",
+        deps = [
+            ":answers_reading",
+            ":catalogue",
+            ":fixtures",
+            ":main",
+            ":report_py_pb2",
+            ":signoff",
+            ":verification_py_pb2",
+            "//ledare:listing",
+            "//ledare/layout:cells",
+            "//ledare/layout:gds",
+            "//ledare/pdk",
+            "//ledare/pdk:narrow_poly_estimates_listed",
+            "//ledare/pdk:poly_currents_estimates_listed",
+            "//ledare/signoff/drc:drc_check",
+            "//ledare/signoff/drc:klayout_report",
+            "//ledare/signoff/electromigration",
+            "//ledare/signoff/electromigration:poly",
+            "//ledare/signoff/high_voltage_wells",
+            "//ledare/signoff/lvs:lvs_check",
+            "//ledare/signoff/matching",
+            "//ledare/signoff/poly_currents",
+            "//ledare/signoff/resistor_currents",
+            "//ledare/signoff/symmetry:operating_point",
+            "//ledare/signoff/voltages",
+            "//ledare/signoff/voltages:voltages_reading",
+            "//ledare/signoff/voltages:voltages_report_py_pb2",
+            "//ledare/pdk:" + pdk + "_signoff",
+            "//ledare/pdk:" + pdk + "_verification",
+            "//ledare/pdk:check_estimates",
+            "//ledare/pdk:electromigration_estimates_listed",
+            "//ledare/pdk:estimate_part_py_pb2",
+            "//ledare/pdk:estimates_py_pb2",
+            "//ledare/pdk:matching_estimates_listed",
+            "//ledare/pdk:pdk_py_pb2",
+            "//ledare/pdk:pool_estimates_listed",
+            "//ledare/pdk:signoff",
+            "//ledare/pdk:signoff_estimates_listed",
+            "//ledare/pdk:signoff_py_pb2",
+            "//ledare/pdk:voltages_estimates_listed",
+        ] + [
+            # Ledare's estimates of the checks' figures that the PDK leaves
+            # out, which the checks hold, and so the fixtures.
+            "//ledare/pdk:%s_%s" % (pdk, estimate)
+            for estimate in estimates_of(pdk, "signoff")
+        ],
+    )
+    for pdk in PDKS
+]
+
+# That the keys of CHECKS that DRC's action runs, but `drc`, are the
+# hazards that every PDK's descriptor answers by a deck: Starlark can't
+# read a descriptor, so the keys reach the test as its arguments.
+py_test(
+    name = "deck_checks_test",
+    size = "small",
+    srcs = ["deck_checks_test.py"],
+    args = PDKS + [
+        "--deck=" + check
+        for check, rules in CHECKS.items()
+        if rules.deck and check != "drc"
+    ],
+    deps = [
+        ":catalogue",
+        "//ledare/pdk",
+        "//ledare/pdk:signoff",
+    ] + ["//ledare/pdk:" + pdk + "_signoff" for pdk in PDKS],
+)
+
+# The sign-off table of a block or a variant: the main of the binary that
+# renders it (`name_signoff_table` in ledare.bzl), which reads every check's
+# report and judges it as its test does, with the tests' own verdicts, by
+# what the block lists. A test's program, which no action's contains
+# (decisions/verification.md, "No action's program contains a test's
+# judging code").
+py_library(
+    name = "table",
+    srcs = ["table.py"],
+    deps = [
+        ":answers_reading",
+        ":catalogue",
+        ":pool_reading",
+        ":reading",
+        ":report_py_pb2",
+        ":verification_py_pb2",
+        "//drc:rules_py_pb2",
+        "//ledare:arguments",
+        "//ledare:listing",
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/layout:cell_py_pb2",
+        "//ledare/pdk",
+        "//ledare/pdk:check_estimates",
+        "//ledare/pdk:electromigration_estimates_listed",
+        "//ledare/pdk:estimated_figure_py_pb2",
+        "//ledare/pdk:estimates",
+        "//ledare/pdk:estimates_py_pb2",
+        "//ledare/pdk:hot_carriers_estimates_listed",
+        "//ledare/pdk:matching_estimates_listed",
+        "//ledare/pdk:narrow_poly_estimates_listed",
+        "//ledare/pdk:pdk_py_pb2",
+        "//ledare/pdk:poly_currents_estimates_listed",
+        "//ledare/pdk:signoff",
+        "//ledare/pdk:signoff_estimates_listed",
+        "//ledare/pdk:signoff_py_pb2",
+        "//ledare/pdk:voltages_estimates_listed",
+        "//ledare/signoff/diode_bias:diode_bias_reading",
+        "//ledare/signoff/diode_bias:diode_bias_report_py_pb2",
+        "//ledare/signoff/drc:klayout_report",
+        "//ledare/signoff/electromigration:report",
+        "//ledare/signoff/guidelines",
+        "//ledare/signoff/high_voltage_wells:high_voltage_wells_reading",
+        "//ledare/signoff/high_voltage_wells:high_voltage_wells_report_py_pb2",
+        "//ledare/signoff/hot_carriers:hot_carriers_reading",
+        "//ledare/signoff/hot_carriers:hot_carriers_report_py_pb2",
+        "//ledare/signoff/matching:matching_reading",
+        "//ledare/signoff/poly_currents:poly_currents_reading",
+        "//ledare/signoff/poly_currents:poly_currents_report_py_pb2",
+        "//ledare/signoff/resistor_currents:resistor_currents_reading",
+        "//ledare/signoff/resistor_currents:resistor_currents_report_py_pb2",
+        "//ledare/signoff/symmetry:mirror_rules",
+        "//ledare/signoff/voltages:voltages_reading",
+        "//ledare/signoff/voltages:voltages_report_py_pb2",
+        "//ledare/spec:holds_py_pb2",
+        "//ledare/spec:reading",
+        "//ledare/spec:reports",
+        "//ledare/spec:spec_report_py_pb2",
+        "//ledare/tables:table_file",
+        "//tools/python:protobuf",
+        "@rules_python//python/runfiles",
+    ],
+)
+
+# The table's lines on reports made up for it, against the PDKs' answers,
+# and what its binary prints and writes, on files of the test's own.
+py_test(
+    name = "table_test",
+    size = "small",
+    srcs = ["table_test.py"],
+    deps = [
+        ":estimated",
+        ":report_py_pb2",
+        ":table",
+        ":verification_py_pb2",
+        "//ledare:listing",
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/pdk",
+        "//ledare/pdk:check_estimates",
+        "//ledare/pdk:electromigration_estimates_listed",
+        "//ledare/pdk:estimated_figure_py_pb2",
+        "//ledare/pdk:estimates",
+        "//ledare/pdk:estimates_py_pb2",
+        "//ledare/pdk:gf180mcuD_signoff",
+        "//ledare/pdk:high_voltage_well_rule_py_pb2",
+        "//ledare/pdk:hot_carriers_estimates_listed",
+        "//ledare/pdk:matching_estimates_listed",
+        "//ledare/pdk:pdk_py_pb2",
+        "//ledare/pdk:signoff",
+        "//ledare/pdk:signoff_estimates_listed",
+        "//ledare/pdk:signoff_py_pb2",
+        "//ledare/pdk:sky130A_signoff",
+        "//ledare/pdk:voltages_estimates_listed",
+        "//ledare/signoff/diode_bias:diode_bias_report_py_pb2",
+        "//ledare/signoff/hot_carriers:hot_carriers_report_py_pb2",
+        "//ledare/signoff/poly_currents:poly_currents_report_py_pb2",
+        "//ledare/signoff/voltages:voltages_report_py_pb2",
+        "//ledare/spec:holds_py_pb2",
+        "//ledare/spec:measurement_py_pb2",
+        "//ledare/spec:spec_report_py_pb2",
+        "//tools/python:protobuf",
+    ] + [
+        # Every PDK's estimates of the checks' figures, which the table
+        # reads to fill what the PDK leaves out.
+        "//ledare/pdk:%s_%s" % (pdk, estimate)
+        for pdk in PDKS
+        for estimate in estimates_of(pdk, "signoff")
+    ],
+)

@@ -1,0 +1,275 @@
+# proto-file: ledare/layout/extraction_rules.proto
+# proto-message: ledare.ExtractionRules
+#
+# GF180MCU publishes no rules for its parasitic extraction, but its
+# electrical specification gives figures that the extraction can be held
+# to (docs/analog/spice/elec_specs, google/gf180mcu-pdk at the commit that
+# drc/sources.bzl pins): each here is `published`, which no row of the
+# rules index answers. One that the extraction doesn't hold is an upstream
+# finding (drc/upstream_bugs.txtpb). The extraction reads a copy of the
+# tech file that tools/pdk/gf180mcu_magic_extraction.patch patches;
+# figures quoted from gf180mcuD-extract.tech are the unmodified installed
+# file's nominal ngspice figures, included by gf180mcuD.tech.
+
+# Ledare's tolerance, as SKY130's file states it: 2 %.
+tolerance: 0.02
+
+rules {
+  key: "docs/analog/spice/elec_specs/tables_clear/5_General_Specification2.csv:3"
+  published: true
+  # The pinned tech file's poly contact, 8.0 ohms, is 36 % over GF's 5.9
+  # (gf180-magic-poly-contact), which the extraction's copy takes to GF's.
+  measures {
+    cut {
+      cut: "contact"
+      below: "poly"
+      ohms {
+        value: 5.9
+        file: "docs/analog/spice/elec_specs/tables_clear/5_General_Specification2.csv"
+        line: 3
+        words: "M1-Poly (salicided),,0.22 x0.22,--,5.9,15"
+      }
+    }
+    held: true
+    disagreeing {
+      value: 8.0
+      file: "gf180mcuD/libs.tech/magic/gf180mcuD-extract.tech"
+      line: 107
+      words: " contact pc\t\t\t  8000"
+    }
+  }
+}
+rules {
+  key: "docs/analog/spice/elec_specs/tables_clear/5_General_Specification2.csv:4"
+  published: true
+  measures {
+    cut {
+      cut: "contact"
+      below: "diff"
+      implant: "nplus"
+      ohms {
+        value: 6.3
+        file: "docs/analog/spice/elec_specs/tables_clear/5_General_Specification2.csv"
+        line: 4
+        words: "M1-N+ (salicided),,0.22 x0.22,--,6.3,15"
+      }
+    }
+    held: true
+  }
+}
+rules {
+  key: "docs/analog/spice/elec_specs/tables_clear/5_General_Specification2.csv:5"
+  published: true
+  measures {
+    cut {
+      cut: "contact"
+      below: "diff"
+      implant: "pplus"
+      ohms {
+        value: 5.2
+        file: "docs/analog/spice/elec_specs/tables_clear/5_General_Specification2.csv"
+        line: 5
+        words: "M1-P+ (salicided),,0.22 x0.22,--,5.2,15"
+      }
+    }
+    held: true
+  }
+}
+rules {
+  key: "docs/analog/spice/elec_specs/tables_clear/5_General_Specification2.csv:6"
+  published: true
+  measures {
+    cut {
+      cut: "via1"
+      below: "m1"
+      ohms {
+        value: 4.5
+        file: "docs/analog/spice/elec_specs/tables_clear/5_General_Specification2.csv"
+        line: 6
+        words: "Via 1,,0.26 x 0.26,--,4.5,15"
+      }
+    }
+    held: true
+  }
+}
+rules {
+  key: "docs/analog/spice/elec_specs/tables_clear/5_General_Specification1.csv:12"
+  published: true
+  measures {
+    sheet {
+      layer: "m1"
+      sheet {
+        value: 0.09
+        file: "docs/analog/spice/elec_specs/tables_clear/5_General_Specification1.csv"
+        line: 12
+        words: "Metal 1,,,76,90,104"
+      }
+    }
+    held: true
+  }
+}
+rules {
+  key: "docs/analog/spice/elec_specs/tables_clear/5_General_Specification1.csv:3"
+  published: true
+  # The extraction gives n+ diffusion no resistance of its own, as its copy
+  # gives diffusion 1 mohm a square where the pinned file gives GF's 6.3
+  # and 7.0 (the figure, what the diffusion would add), and the
+  # transistors their squares.
+  measures {
+    diffusion {
+      sheet {
+        value: 6.3
+        file: "docs/analog/spice/elec_specs/tables_clear/5_General_Specification1.csv"
+        line: 3
+        words: "Wide N+ DIF (salicided),,5 um (measured @I=100uA),1,6.3,15"
+      }
+    }
+    held: true
+  }
+  measures {
+    squares {}
+    held: true
+  }
+  # Through the squares, the models give it their rsh, 7 ohms a square,
+  # 11 % over GF's 6.3 (gf180-model-diffusion-sheet).
+  measures {
+    model_diffusion {
+      sheet {
+        value: 6.3
+        file: "docs/analog/spice/elec_specs/tables_clear/5_General_Specification1.csv"
+        line: 3
+        words: "Wide N+ DIF (salicided),,5 um (measured @I=100uA),1,6.3,15"
+      }
+      model_sheet {
+        value: 7
+        file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+        line: 885
+        words: "+ rsh=7"
+      }
+    }
+  }
+}
+rules {
+  key: "docs/analog/spice/elec_specs/tables_clear/5_General_Specification1.csv:5"
+  published: true
+  # An n+ gate's poly: the pinned tech file has one poly, at p+ poly's 7.3
+  # ohms a square, 7.4 % over n+ poly's 6.8 (gf180-magic-npoly-sheet),
+  # which the extraction's copy takes to GF's for the n-channel gates;
+  # poly outside the channels keeps 7.3.
+  measures {
+    gate {
+      sheet {
+        value: 6.8
+        file: "docs/analog/spice/elec_specs/tables_clear/5_General_Specification1.csv"
+        line: 5
+        words: "Wide N+ Poly (salicided),,5 um (measured @I=100uA),1,6.8,15"
+      }
+    }
+    held: true
+    disagreeing {
+      value: 7.3
+      file: "gf180mcuD/libs.tech/magic/gf180mcuD-extract.tech"
+      line: 77
+      words: " resist (allpolynonres)/active    7300"
+    }
+  }
+}
+
+# Engine/tech-file characterization only: upstream 9fd4ee57 removes the
+# second halving of sidewall coefficients, and fc5daa9e keeps fractional
+# offsets. The e7a6777d Ciel/open_pdks pin includes bb8c82ec's coefficient
+# recalculation. Recorded values are the paired upgrade's extracted
+# added-length slopes, in aF/um, checked against the nominal fits:
+# coefficient / (gap_um + offset_um). These engine measurements do not
+# independently calibrate the physical accuracy of those fits.
+rules {
+  key: "parallel_m1_sidewall"
+  characterization: true
+  measures {
+    parallel_wires {
+      layer: "m1"
+      coefficient {
+        value: 33.896
+        file: "gf180mcuD/libs.tech/magic/gf180mcuD-extract.tech"
+        line: 273
+        words: "defaultsidewall    allm1 metal1  33.896 0.034"
+      }
+      offset_um {
+        value: 0.034
+        file: "gf180mcuD/libs.tech/magic/gf180mcuD-extract.tech"
+        line: 273
+        words: "defaultsidewall    allm1 metal1  33.896 0.034"
+      }
+      gap_nm: 1000
+    }
+    held: true
+    recorded: 32.7814
+  }
+  measures {
+    parallel_wires {
+      layer: "m1"
+      coefficient {
+        value: 33.896
+        file: "gf180mcuD/libs.tech/magic/gf180mcuD-extract.tech"
+        line: 273
+        words: "defaultsidewall    allm1 metal1  33.896 0.034"
+      }
+      offset_um {
+        value: 0.034
+        file: "gf180mcuD/libs.tech/magic/gf180mcuD-extract.tech"
+        line: 273
+        words: "defaultsidewall    allm1 metal1  33.896 0.034"
+      }
+      gap_nm: 2000
+    }
+    held: true
+    recorded: 16.6647
+  }
+}
+
+# The revised M1 offset is positive. Poly retains a negative offset, so
+# this separate characterization keeps that engine path covered.
+rules {
+  key: "parallel_poly_sidewall"
+  characterization: true
+  measures {
+    parallel_wires {
+      layer: "poly"
+      coefficient {
+        value: 11.156
+        file: "gf180mcuD/libs.tech/magic/gf180mcuD-extract.tech"
+        line: 266
+        words: "defaultsidewall    *poly active  11.156 -0.082"
+      }
+      offset_um {
+        value: -0.082
+        file: "gf180mcuD/libs.tech/magic/gf180mcuD-extract.tech"
+        line: 266
+        words: "defaultsidewall    *poly active  11.156 -0.082"
+      }
+      gap_nm: 1000
+    }
+    held: true
+    recorded: 12.1525
+  }
+  measures {
+    parallel_wires {
+      layer: "poly"
+      coefficient {
+        value: 11.156
+        file: "gf180mcuD/libs.tech/magic/gf180mcuD-extract.tech"
+        line: 266
+        words: "defaultsidewall    *poly active  11.156 -0.082"
+      }
+      offset_um {
+        value: -0.082
+        file: "gf180mcuD/libs.tech/magic/gf180mcuD-extract.tech"
+        line: 266
+        words: "defaultsidewall    *poly active  11.156 -0.082"
+      }
+      gap_nm: 2000
+    }
+    held: true
+    recorded: 5.81649
+  }
+}

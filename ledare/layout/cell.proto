@@ -1,0 +1,342 @@
+// Layouts as data: cells of shapes on named layers, each shape with the net
+// it belongs to.
+//
+// A Library is to layout what a circuit Package is to schematics: a closed
+// set of cells, one per module of the circuit, named after the module, so
+// that LVS pairs each cell with its subcircuit. Layout generators build
+// cells with ledare/layout (Python), and the framework writes them to GDS
+// (ledare/layout/gds.py); nothing else about GDS leaks into the data.
+//
+// Coordinates are integer nanometers, and every shape is on the PDK's
+// manufacturing grid. Layer names are Ledare's, mapped to GDS layers by the
+// PDK's descriptor (`LayoutRules` in ledare/pdk/pdk.proto): "m1" is the
+// first metal on every PDK.
+//
+// Repeated fields are in the order the generator made them; the order has no
+// meaning. See ledare/docs/layout.md.
+
+syntax = "proto3";
+
+package ledare;
+
+import "ledare/circuit/circuit.proto";
+import "ledare/parameters.proto";
+
+message Library {
+  // Sorted by name; names are unique.
+  repeated Cell cells = 1;
+  // The cell the library is about, e.g. the block's.
+  string top = 2;
+  // The PDK the cells are drawn for, e.g. "gf180mcuD".
+  string pdk = 3;
+}
+
+message Cell {
+  // The name of the circuit module the cell lays out, e.g.
+  // "inverter_1a2b3c4d5e6f".
+  string name = 1;
+
+  oneof body {
+    Geometry geometry = 2;
+    // A cell drawn elsewhere (by hand, or by another tool), as GDS.
+    ExternalGds external_gds = 3;
+  }
+}
+
+// What a cell is made of.
+message Geometry {
+  repeated Shape shapes = 1;
+  // Other cells placed in this one: the blocks the module instantiates.
+  repeated Placement placements = 2;
+  // Where the module's ports are, for LVS and for the cells that place this
+  // one.
+  repeated Pin pins = 3;
+  // Transistor fingers that the cell draws and its module's netlist
+  // doesn't have: dummies, which stand beside a row's end fingers so that
+  // those have the neighbours that the others have. Each is a MOSFET of the
+  // module's nets, its source and drain on one net and its gate on its
+  // bulk, so that it conducts nothing and stays off; `fingers` of one
+  // size and on one set of nets, multiplier 1, named by the layout
+  // (`dummy1`, ...; no device of the module has the name). LVS compares
+  // the cell with its module's subcircuit and these devices added to it,
+  // and the checks that compare the cell's devices with the schematic's
+  // take a device on a dummy's nets as one (see layout.md, "Checks").
+  repeated Device dummies = 4;
+  // The nets whose connections the block states keep single cuts, each
+  // statement with its reason (`Layout.single_cuts`): the redundant cuts'
+  // check takes a single cut on one of them, in this cell, as the block's
+  // stated answer, which the sign-off table names; of a statement that
+  // names its vias (`at`), the cuts of those vias alone (`named_cuts`).
+  repeated SingleCuts single_cuts = 5;
+  // The cuts that the routing's vias that a statement of single cuts names
+  // drew (`SingleCuts.at`), each with its via's name, as the lowering
+  // knows the owner of each shape that it draws: the redundant cuts' check
+  // reads the cell, not the routing, so the cell says which of its cuts
+  // those vias drew.
+  repeated NamedCut named_cuts = 6;
+  // G13's block-stated exceptions, scoped to nets and conductor layers.
+  repeated RelaxationStatement least_widths = 7;
+  repeated RelaxationStatement no_end_pads = 8;
+  // G13's check's findings in the cell: its least-width metal lines that
+  // the finished cell leaves below the relaxed figure although it has room
+  // for the whole of it (relaxed_rules.room_findings).
+  repeated G13Line g13_lines = 9;
+  // The end-pad pass's latest outcome at each cut's end that it read.
+  repeated EndPadOutcome end_pad_outcomes = 10;
+  // Why the width pass left each of the cell's least-width lines that it
+  // didn't widen by the whole figure so.
+  repeated G13Outcome g13_outcomes = 11;
+  // The guard rings that the block states around its rows
+  // (`Layout.place_rows`'s `ring`), each as drawn: the guard rings' check
+  // reads the cell, not the rows (ledare/signoff/guard_rings/guard_rings.py).
+  repeated GuardRing guard_rings = 12;
+  // The matched devices whose cuts the block states keep their layers' own
+  // least enclosures, each statement with its reason
+  // (`Layout.no_matched_enclosures`): the matched cuts' check takes their
+  // shortfalls, in this cell, as the block's stated answer, which the
+  // sign-off table names.
+  repeated NoMatchedEnclosures no_matched_enclosures = 13;
+  // The block's statements that its rows keep their poly-to-diffusion
+  // space or a step's wider gate at the PDK's least (`least_spaces` of
+  // the layers "poly" or "diff", of no net), rather than at Ledare's
+  // relaxed figures (Tech.relaxed_space, tech.rs's
+  // Tech::relaxed_step_end), which the sign-off table names with their
+  // reasons.
+  repeated RelaxationStatement least_rows = 14;
+  // The layers that the block leaves open for what places it, each
+  // statement with its reason (`Layout.leave_open`): its fill draws no
+  // squares and no mark on them, so that a parent may route and fill over
+  // it there, which the block's own results leave out.
+  repeated OpenLayers open_layers = 15;
+  // Whether the block's drawing is its own image top to bottom, as its
+  // picture declares as a whole (mirror_y without `within` or `frame`):
+  // its fill is too (ledare/layout/fill/fill.py).
+  bool top_to_bottom = 16;
+  // The rows' tap rows, each as the rows finally stand: the source's
+  // distance to its taps' check rebuilds a tap of the rows as they draw it,
+  // its rail as tall as it records, rather than read the metal over it,
+  // which routing may widen (ledare/signoff/source_taps/source_taps.py).
+  repeated TapRow tap_rows = 17;
+  // The rows' transistor rows, each as planned and as it finally stands,
+  // which that check draws again as the rows draw it
+  // (rows/building.rs's `redrawn`), rather than read the metal over it.
+  repeated TransistorRow transistor_rows = 18;
+  // The matched groups over whose gates the block states it allows other
+  // nets' conductors, each statement with its reason
+  // (`Layout.allow_unrelated_conductors`): the routing lowering didn't keep
+  // other nets' routing off their gates, and the matching test reports
+  // each with its group, which the sign-off table names.
+  repeated AllowUnrelatedConductors allow_unrelated_conductors = 19;
+  // Each statement that gaps between the native rows are held equal, with
+  // each gap as the rows finally stand and the reason (`Layout.state` of
+  // `alike(...)`, which a routing picture's draw states of the gaps that
+  // the picture's declarations keep each other's images), which the
+  // sign-off table names.
+  repeated GapsAlike gaps_alike = 20;
+}
+
+// A statement that gaps between native rows are held equal, as a cell
+// records it: each gap, by the row above it and the row below it, and its
+// width as the rows finally stand, and why.
+message GapsAlike {
+  repeated GapAlike gaps = 1;
+  string why = 2;
+}
+
+message GapAlike {
+  string upper = 1;
+  string lower = 2;
+  // The gap as drawn, in nm: the upper row's envelope's bottom less the
+  // lower row's top, as the rows finally stand in the cell, not the
+  // statement's or the solve's value.
+  int64 width = 3;
+}
+
+// A matched group over whose gates a block allows other nets' conductors,
+// as it states it (`Layout.allow_unrelated_conductors`): its members, all
+// of a matched group that asks for no unrelated conductors, and why.
+message AllowUnrelatedConductors {
+  repeated string members = 1;
+  string why = 2;
+}
+
+// A transistor row of the rows as a cell records it: its diffusion as
+// placed, and its plan (`native.MosRow`): its groups, left to right, of
+// its left half where it is symmetric, with its right half's before
+// mirroring, its sources and drains up or down, its dummy fingers at each
+// outer end, whether taps butt its outer ends, and the marks between its
+// groups.
+message TransistorRow {
+  Rect active = 1;
+  repeated RowGroup groups = 2;
+  bool symmetric = 3;
+  repeated RowGroup images = 4;
+  bool up = 5;
+  int32 dummies = 6;
+  bool butted = 7;
+  repeated string marks = 8;
+}
+
+// A group of a transistor row's plan (`mos.Group`): fingers of a device,
+// by its name, side by side, the drain at the left end where flipped,
+// its cuts enclosed as a matched device's where matched.
+message RowGroup {
+  string device = 1;
+  int32 fingers = 2;
+  bool flipped = 3;
+  bool matched = 4;
+}
+
+// A tap row of the rows as a cell records it: its tap as placed, the rows
+// of contacts across it and its rail's height, the least that holds its
+// contacts and a via's pad, or taller, as the block states
+// (`tap(..., rail_width=...)`) or a matched group's net asks.
+message TapRow {
+  Rect tap = 1;
+  int32 contact_rows = 2;
+  int64 rail_height_nm = 3;
+}
+
+message OpenLayers {
+  repeated string layers = 1;
+  string why = 2;
+}
+
+// A guard ring as a cell records it: its taps' net, around the devices of
+// the rows that it surrounds, and its sides' taps as drawn.
+message GuardRing {
+  // The ring's name, as the block states it: "pair_ring".
+  string name = 1;
+  // The net of its taps, the bulk of the devices that it surrounds.
+  string net = 2;
+  // Whether its taps are a well's, n+ in an n-well around PMOS rows, rather
+  // than the substrate's, p+ around NMOS rows.
+  bool well = 3;
+  // The devices of the rows that it surrounds, by their names.
+  repeated string devices = 4;
+  // Its sides' taps: its top and bottom tap rows' and its left and right
+  // columns', the columns' between the tap rows.
+  Rect top = 5;
+  Rect bottom = 6;
+  Rect left = 7;
+  Rect right = 8;
+  // The rows of contacts that its taps hold across them.
+  int32 contact_rows = 9;
+  // The ring that it surrounds, a ring of the other region's taps, which
+  // makes it a second ring (`Taps.around`); empty for a ring of rows. The
+  // well bias's check holds a second ring's net to a supply port's or a
+  // ground port's, as it holds a body's (signoff/well_bias/well_bias.py).
+  string around = 10;
+}
+
+message G13Outcome {
+  Shape line = 1;
+  string reason = 2;
+}
+
+message EndPadOutcome {
+  Shape cut = 1;
+  string metal = 2;
+  bool drawn = 3;
+  string blocker = 4;
+  string statement_why = 5;
+}
+
+message G13Line {
+  Shape line = 1;
+  int64 target_width_nm = 2;
+  int64 drawn_width_nm = 3;
+  // What explains the finding: "least_widths", the block's statement,
+  // with its reason in `why`; "outcome", the width pass's, with its
+  // reason; or "", nothing, which fails the sign-off.
+  string statement = 4;
+  string why = 5;
+  // What the finding relaxes: "", a least-width line's width; "end_cap",
+  // a gate's end cap, `line` the gate's poly, the widths the relaxed and
+  // the drawn end cap past the diffusion; "enclosure", a cut's enclosure,
+  // `line` the cut on the metal's layer, the widths the relaxed and the
+  // drawn enclosure at its ends; "space", two nets' metal nearer than the
+  // relaxed space, `line` the cell's own shape of the pair, the widths
+  // the relaxed space and the space that it stands at from the other's.
+  string kind = 6;
+}
+
+message RelaxationStatement {
+  // Empty nets or layers mean the whole cell or every applicable layer.
+  repeated string nets = 1;
+  repeated string layers = 2;
+  string why = 3;
+}
+
+// A cut that a via named by a statement of single cuts drew
+// (`Geometry.named_cuts`).
+message NamedCut {
+  // The via, by its routing object's name ("via.E.sink1+3").
+  string via = 1;
+  // The cut, of its cut layer ("via1"), as `Geometry.shapes` has it.
+  Shape cut = 2;
+}
+
+// An axis-aligned rectangle, x0 < x1 and y0 < y1, in nm.
+message Rect {
+  int64 x0 = 1;
+  int64 y0 = 2;
+  int64 x1 = 3;
+  int64 y1 = 4;
+}
+
+message Shape {
+  // A layer of the PDK's LayoutRules, e.g. "m2", "poly", "nwell".
+  string layer = 1;
+  // The net the shape is part of, for shapes on conductors and cuts; empty
+  // for wells, implants and markers, and for diffusion under a gate (a
+  // transistor's channel). Nets are the module's nets.
+  string net = 2;
+  Rect rect = 3;
+  // Recorded when Ledare draws the shape, for attributing guideline
+  // landings. UNKNOWN includes external and older cell data.
+  enum Source {
+    UNKNOWN = 0;
+    GENERATED = 1;
+    BLOCK = 2;
+  }
+  Source source = 4;
+  // An added strip of G13 metal, not an independently routed wire.
+  bool relaxed_strip = 5;
+}
+
+// A cell placed in another: first rotated counterclockwise about the
+// origin, after mirroring about the x axis if `mirror`, then moved by
+// (x, y).
+message Placement {
+  // The instance's name in the module's netlist, e.g. "X1".
+  string name = 1;
+  // The placed cell's name.
+  string cell = 2;
+  int64 x = 3;
+  int64 y = 4;
+  // 0, 90, 180 or 270.
+  int32 rotation = 5;
+  bool mirror = 6;
+}
+
+// A port of the module on a shape: the pin layer of a conductor over `rect`,
+// labelled with the port's name.
+message Pin {
+  string net = 1;
+  // A conductor, e.g. "m3".
+  string layer = 2;
+  Rect rect = 3;
+}
+
+// A cell whose shapes are in a GDS file rather than in the library, for
+// layouts that aren't generated by Ledare.
+message ExternalGds {
+  // The GDS file's contents.
+  bytes gds = 1;
+  // The cell in it; its subcells come along. It must be named after the
+  // module (the Cell's name).
+  string cell = 2;
+  // The module's ports, as in Geometry, for the cells that place this one.
+  repeated Pin pins = 3;
+}

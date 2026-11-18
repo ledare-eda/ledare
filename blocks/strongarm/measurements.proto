@@ -1,0 +1,19 @@
+syntax = "proto3";
+package blocks.strongarm;
+
+message RegenerationState {
+  double centre_v = 1;
+  double step_v = 2;
+  uint32 refinements = 3;
+  double offset_v = 4;
+}
+
+message ThresholdState {
+  repeated double differences = 1;
+  bool fine = 2;
+  double lower = 3;
+  double upper = 4;
+  uint32 undecided = 5;
+  // The scan of the fine scan's bracket, at its ends' step.
+  bool edges = 6;
+}

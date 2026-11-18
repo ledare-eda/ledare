@@ -1,0 +1,45 @@
+// Quantities for quantity_test, as a block's requirements message holds
+// them: singular, repeated, in a map, in a nested message and in
+// extensions, of stated dimensions and of "any".
+
+edition = "2023";
+
+package ledare.quantity_test;
+
+import "ledare/quantity/quantity.proto";
+
+message Stage {
+  ledare.Quantity max_delay = 1 [(ledare.dimension) = "s"];
+}
+
+message Requirements {
+  ledare.Quantity min_gain = 1 [(ledare.dimension) = "V/V"];
+  ledare.Quantity load = 2 [(ledare.dimension) = "F"];
+  repeated ledare.Quantity currents = 3 [(ledare.dimension) = "A"];
+  Stage stage = 4;
+  repeated Stage stages = 5;
+  map<string, ledare.Quantity> dimensions = 6 [(ledare.dimension) = "any"];
+  ledare.Quantity condition = 7 [(ledare.dimension) = "any"];
+  ledare.Quantity temperature = 8 [(ledare.dimension) = "degC"];
+  ledare.Quantity drift = 9 [(ledare.dimension) = "dB/K"];
+  ledare.Quantity fraction = 10 [(ledare.dimension) = "1"];
+
+  extensions 100 to 199;
+}
+
+// Quantities in extensions, which a message's descriptor doesn't list.
+extend Requirements {
+  ledare.Quantity capacitance = 100 [(ledare.dimension) = "F"];
+  repeated ledare.Quantity levels = 101 [(ledare.dimension) = "V"];
+}
+
+// A Quantity field that states no dimension, which the check refuses.
+message Undeclared {
+  ledare.Quantity load = 1;
+}
+
+// A field whose dimension is a level, which the check refuses: a dimension
+// is stated by a unit that is no level.
+message LevelDimension {
+  ledare.Quantity power = 1 [(ledare.dimension) = "dBm"];
+}

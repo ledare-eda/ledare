@@ -1,0 +1,137 @@
+load("@protobuf//bazel:proto_library.bzl", "proto_library")
+load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
+load("@rules_python//python:py_binary.bzl", "py_binary")
+load("@rules_python//python:py_library.bzl", "py_library")
+load("@rules_python//python:py_test.bzl", "py_test")
+load("@rules_rust//rust:defs.bzl", "rust_test")
+load("//tools/buffa:defs.bzl", "buffa_rust_library")
+load("//tools/proto:binary_proto.bzl", "binary_proto")
+
+package(default_visibility = ["//ledare:users"])
+
+exports_files(["testdata/inverter.txtpb"])
+
+py_library(
+    name = "circuit",
+    srcs = [
+        "canonical.py",
+        "devices.py",
+        "electrical.py",
+        "floating.py",
+        "intents.py",
+        "symmetry.py",
+        "validate.py",
+    ],
+    deps = ["//ledare/circuit:circuit_py_pb2"],
+)
+
+# The grammar of a module of external SPICE's text, which Ledare parses and
+# writes into the decks that ngspice reads (external_spice.py).
+py_library(
+    name = "external_spice",
+    srcs = ["external_spice.py"],
+    deps = ["//ledare/pdk:pdk_py_pb2"],
+)
+
+py_test(
+    name = "external_spice_test",
+    size = "small",
+    srcs = ["external_spice_test.py"],
+    deps = [
+        ":external_spice",
+        "//ledare/pdk",
+        "//ledare/pdk:gf180mcuD_descriptor",
+        "//ledare/pdk:pdk_py_pb2",
+        "//ledare/pdk:sky130A_descriptor",
+    ],
+)
+
+py_test(
+    name = "circuit_test",
+    size = "small",
+    srcs = ["circuit_test.py"],
+    data = [
+        "testdata/dummy_switch.txtpb",
+        "testdata/inverter.txtpb",
+    ],
+    deps = [
+        ":circuit",
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/pdk:pdk_py_pb2",
+        "//ledare/pdk:signoff_py_pb2",
+        "//tools/python:protobuf",
+        "@rules_python//python/runfiles",
+    ],
+)
+
+proto_library(
+    name = "circuit_proto",
+    srcs = ["circuit.proto"],
+)
+
+py_proto_library(
+    name = "circuit_py_pb2",
+    deps = [":circuit_proto"],
+)
+
+# The circuit's messages in Rust, for the code that reads a circuit with fixed
+# types: the Stick front end's checks (proposals/done/stick.md).
+buffa_rust_library(
+    name = "circuit_rust_proto",
+    proto = ":circuit_proto",
+)
+
+# The images of a block's nets under its schematic's pairs, which the action
+# that writes its circuit from its schematic writes beside it
+# (ledare/schematic_circuit.py), for Stick's checks.
+proto_library(
+    name = "net_images_proto",
+    srcs = ["net_images.proto"],
+)
+
+py_proto_library(
+    name = "net_images_py_pb2",
+    deps = [":net_images_proto"],
+)
+
+buffa_rust_library(
+    name = "net_images_rust_proto",
+    proto = ":net_images_proto",
+)
+
+py_binary(
+    name = "circuit_compiler",
+    testonly = True,
+    srcs = ["//tools/proto:binary_proto.py"],
+    main = "//tools/proto:binary_proto.py",
+    deps = [
+        ":circuit_py_pb2",
+        "//tools/python:protobuf",
+    ],
+)
+
+binary_proto(
+    name = "inverter_binpb",
+    testonly = True,
+    src = "testdata/inverter.txtpb",
+    out = "inverter.binpb",
+    compiler = ":circuit_compiler",
+    message = "ledare.circuit.circuit_pb2.Package",
+)
+
+# That circuit_rust_proto decodes a circuit that Python encoded, and encodes
+# it back to the same bytes.
+rust_test(
+    name = "circuit_rust_proto_test",
+    size = "small",
+    srcs = ["circuit_rust_proto_test.rs"],
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    compile_data = [":inverter_binpb"],
+    rustc_env = {"INVERTER": "$(execpath :inverter_binpb)"},
+    deps = [
+        ":circuit_rust_proto",
+        "@crates//:buffa",
+    ],
+)

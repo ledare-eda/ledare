@@ -1,0 +1,131 @@
+// The part of one of Ledare's estimates that a program reads, which a build
+// step extracts from its compiled `PdkEstimate` (estimates.proto,
+// estimate_part.py): its figure and the words that the results quote,
+// field for field and number for number the estimate's, so that the one
+// parses what the other wrote. A program that doesn't load a PDK's sign-off
+// file, a spec check's planner, the copy of the models or the voltage
+// check, reads it so, and imports nothing of signoff.proto: a check's
+// figures of a hazard that the descriptor answers are its
+// `DescriptorSignoff`, whose fields are the catalogue's (`Signoff` in
+// signoff.proto) by name, number and message (pdk_test.py), as a program
+// that draws or simulates reads the descriptor's half of the catalogue
+// (decisions/pdks_and_tools.md, "A sign-off answer is in a file that only
+// its readers load, ..." and "Estimates"). A program that loads a sign-off
+// file reads the part as a `PdkEstimate`, whose `signoff` is the whole
+// catalogue's.
+
+syntax = "proto3";
+
+package ledare;
+
+import "ledare/pdk/pdk.proto";
+
+message EstimatePart {
+  // As `PdkEstimate`'s.
+  string name = 1;
+  string phrase = 2;
+  string missing = 3;
+  Basis basis = 4;
+  Firmness firmness = 5;
+  string source = 6;
+  oneof fills {
+    // A check's figures of the hazards that the descriptor answers, as the
+    // voltage check reads them; `PdkEstimate.signoff`, the catalogue, of
+    // every hazard.
+    DescriptorSignoff signoff = 11;
+    MismatchEstimate mismatch = 12;
+    DiffusionStress stress = 13;
+  }
+}
+
+// What an estimate rests on; the words that the results quote.
+enum Basis {
+  BASIS_UNSPECIFIED = 0;
+  // "the same PDK's figure": for another device or condition, as GF's
+  // matching of ppolyf_u for its ppolyf_u_1k, or a spread between the
+  // PDK's own corners.
+  SAME_PDK_FIGURE = 1;
+  // "another PDK's figure": for a like device, as SKY130's res_high_po's
+  // mismatch for GF's ppolyf_u_1k.
+  OTHER_PDK_FIGURE = 2;
+  // "another PDK's rule": a rule or a guideline that another PDK states
+  // for its own case, as GF180MCU's LU.9 and LU.10 for sky130A.
+  OTHER_PDK_RULE = 3;
+  // "another PDK's model range": where another PDK's models are valid,
+  // read as a limit.
+  OTHER_PDK_MODEL_RANGE = 4;
+  // "another PDK's formula": as GF180MCU's derating of its
+  // electromigration limits with temperature.
+  OTHER_PDK_FORMULA = 5;
+  // "a published measurement": of a like process, in a paper or a book.
+  MEASUREMENT = 6;
+  // "a rule of thumb": practice, or physics, without a measurement of a
+  // like process.
+  RULE_OF_THUMB = 7;
+}
+
+// How far to trust an estimate.
+enum Firmness {
+  FIRMNESS_UNSPECIFIED = 0;
+  // "Ledare's estimate": a measured figure of a like device, the same
+  // PDK's or another's, or a published measurement, used within the range
+  // in which it was measured.
+  MEASURED = 1;
+  // "Ledare's rough estimate": anything else that gives a basis: a rule,
+  // a model's range read as a limit, a formula beyond its range, a global
+  // spread read as a local one, a rule of thumb.
+  ROUGH = 2;
+}
+
+// How the copy of the models varies a cell whose models draw no mismatch,
+// and by how much: its value times 1 + mm_<parameter> / sqrt(area n),
+// where a Monte Carlo sample's netlist writes mm_<parameter> as the
+// coefficient, in the netlists' unit of length, times the unit's dealt
+// standard normal value, and n, the units, as `parallel`
+// (ledare/pdk/mismatch_models.py, ledare/sim/netlister.py). So the
+// copy reads its form alone, and only the requests of circuits that have
+// the cell read its coefficient.
+message MismatchEstimate {
+  // As the netlists name it, "ppolyf_u_1k".
+  string cell = 1;
+  // The parameter of its definitions whose value varies, assigned once on
+  // a .param line: "r_rsh0".
+  string parameter = 2;
+  // The parameters whose product is a unit's area, in the netlists' unit
+  // of length squared: "r_l" and "r_w".
+  repeated string area = 3;
+  // The parameter that counts its units, which the definition declares
+  // and doesn't use: "par".
+  string parallel = 4;
+  // A: a unit's relative standard deviation times the square root of its
+  // area, in % um.
+  double coefficient_percent_um = 5;
+}
+
+// A model's data: each MOSFET finger's stress from the length of its
+// diffusion, which the PDK's models leave out, by BSIM4's stress form with
+// another PDK's coefficients, which the spec checks give each finger of an
+// extracted netlist as a source in series with its gate and its instance
+// multiplier (ledare/sim/stress.py). The finger's SA and SB are on its
+// line (ledare/layout/extraction.py); a schematic's fingers have none.
+message DiffusionStress {
+  repeated ClassStress classes = 1;
+}
+
+// The coefficients of one device class's fingers of one polarity.
+message ClassStress {
+  // The descriptor's device class by its role, "core", and the polarity,
+  // "nmos" or "pmos".
+  string device_class = 1;
+  string polarity = 2;
+  // BSIM4's KVTH0, in V m, and KU0, in m.
+  double kvth0_v_m = 3;
+  double ku0_m = 4;
+  // WKVTH0 and WKU0, in m, with WLODVTH and WLODKU0 1 and WLOD 0.
+  double wkvth0_m = 5;
+  double wku0_m = 6;
+  // The diffusion length against which the coefficients shift a finger,
+  // SAREF = SBREF, in m: that which the PDK's own cards of the class state,
+  // which the estimate assumes the geometry that their figures describe.
+  double reference_m = 7;
+}

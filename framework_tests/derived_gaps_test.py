@@ -1,0 +1,305 @@
+"""Rows with derived gaps draw the cells that they draw stated.
+
+A layout's gaps between its native rows that it leaves to the lowering
+(`auto`, `at_least`) widen to the room that its routing needs, the
+lowering's solve deciding them with its vias' cuts, so that the layout
+draws what its gaps draw stated, and what they and its vias' cuts draw
+stated as chosen (decisions/authored_routing.md, "A gap between native
+rows is pinned, or at least a value, ...", "The lowering makes room for a
+second cut at every via ..."). This test holds the blocks' layouts whose
+rows' gaps derive to it (`LAYOUTS`): it draws each from its parameters
+library's parameters, as the layout action does, then again with the gaps
+that the first draw derived pinned in its `place_rows` or `place_frames`
+(derived_gaps.py in ledare/layout/routing/pictures), where its
+lowerings reported that they stood the rows, and again with the rooms of
+its vias' cuts and its open orders stated too as its lowerings reported
+them pinned (`chosen`, routing/pins.py's `pinning`: `two_cuts`, and
+`single_cuts` at the vias that the solve took one cut at, but at those
+that the block states itself, and `order`), and with those rooms alone
+stated, the gaps and the orders left to the lowering, and compares the
+cells,
+byte for byte as the action writes them, the gaps where each placed the
+rows, and the orders that `draw` completed. The folded cascode's layout,
+which states its rooms, is drawn open against them in a shard of its own.
+
+It and that package's derived_gaps_test, on Ledare's picture fixtures,
+complement each other, and `//ledare/...` doesn't run this one: an
+order that `draw` kept from nearer rows moved a frames fixture's cells
+where no block's cells moved, though it added orders to the low-offset
+OTA's on sky130A, which this test compares; and one kept differently moved
+the current DAC's cells on sky130A where no fixture's moved.
+"""
+
+from __future__ import annotations
+
+import importlib
+import unittest
+from dataclasses import dataclass, replace
+from unittest import mock
+
+from google.protobuf.message import Message
+
+from ledare.layout.layout import LayoutGenerator, TwoCuts
+from ledare.layout.routing.pictures.derived_gaps import (
+    chosen,
+    compared,
+    orders_taken,
+    pinned_gaps,
+    stated,
+    ways_taken,
+)
+from ledare.layout.techniques import SingleCuts
+from ledare.pdk import pdk as pdk_lib
+from tools.python import sharded_unittest
+
+
+@dataclass(frozen=True)
+class Target:
+    """A block's or a variant's layout on a PDK: its name, its layout
+    generator (module:attribute) and its parameters library (module)."""
+
+    name: str
+    pdk: str
+    generator: str
+    parameters: str
+
+
+def _layouts(
+    package: str, generator: str, *names: str, pdks: tuple[str, ...] = ()
+) -> list[Target]:
+    found = pdks or ("gf180mcuD", "sky130A")
+    return [
+        Target(
+            name,
+            pdk,
+            f"blocks.{generator}",
+            f"blocks.{package}.{name}_parameters",
+        )
+        for name in names
+        for pdk in found
+    ]
+
+
+_INVERTER = "inverter.inverter_layout:inverter_layout"
+_MIRROR = "current_mirror.current_mirror_layout:current_mirror_layout"
+_STRONGARM = "strongarm.strongarm_layout:strongarm_layout"
+_DOUBLE_TAIL = "double_tail.double_tail_layout:double_tail_layout"
+
+# Every block's and variant's layout whose rows' gaps derive, but the folded
+# cascode's, whose open draw against its pinned one is a shard of its own
+# (`DerivedGapsFoldedCascode`): drawn four times, as these are, it would take
+# a group's time twice over. The buffer's and the
+# DAC comparator's own cells place their children's cells and no rows of
+# their own, which inverter_x3's and the StrongARM's entries cover. A new
+# block's layout of such rows goes here, in a group: each group is a class,
+# which the test's shards deal one each, and they are balanced by the draws'
+# times (BUILD.bazel).
+LAYOUTS: dict[str, list[Target]] = {
+    "A": [
+        *_layouts(
+            "current_dac",
+            "current_dac.current_dac_layout:current_dac_layout",
+            "current_dac",
+            pdks=("gf180mcuD",),
+        ),
+        *_layouts(
+            "preamp",
+            "preamp.preamp_layout:preamp_layout",
+            "preamp",
+            pdks=("gf180mcuD",),
+        ),
+        *_layouts(
+            "power_switch",
+            "power_switch.power_switch_layout:power_switch_layout",
+            "power_switch",
+        ),
+        *_layouts("inverter", _INVERTER, "inverter"),
+        *_layouts("buffer", _INVERTER, "inverter_x3"),
+    ],
+    "B": [
+        *_layouts(
+            "ota", "ota.ota_low_offset_layout:ota_low_offset_layout", "ota_low_offset"
+        ),
+        *_layouts(
+            "miller_ota",
+            "miller_ota.miller_ota_layout:miller_ota_layout",
+            "miller_ota",
+            pdks=("sky130A",),
+        ),
+        *_layouts("double_tail", _DOUBLE_TAIL, "double_tail"),
+    ],
+    "C": [
+        *_layouts(
+            "current_dac",
+            "current_dac.current_dac_layout:current_dac_layout",
+            "current_dac",
+            pdks=("sky130A",),
+        ),
+        *_layouts(
+            "miller_ota",
+            "miller_ota.miller_ota_layout:miller_ota_layout",
+            "miller_ota",
+            pdks=("gf180mcuD",),
+        ),
+        *_layouts(
+            "mirror_bank",
+            "mirror_bank.mirror_bank_layout:mirror_bank_layout",
+            "mirror_bank",
+            pdks=("sky130A",),
+        ),
+        *_layouts("ota", "ota.ota_layout:ota_layout", "ota", "ota_fast"),
+    ],
+    "D": [
+        *_layouts(
+            "resistor_preamp",
+            "resistor_preamp.resistor_preamp_layout:resistor_preamp_layout",
+            "resistor_preamp",
+            pdks=("sky130A",),
+        ),
+        *_layouts(
+            "mirror_bank",
+            "mirror_bank.mirror_bank_layout:mirror_bank_layout",
+            "mirror_bank",
+            pdks=("gf180mcuD",),
+        ),
+        *_layouts("strongarm", _STRONGARM, "strongarm", "strongarm_four_tracks"),
+        *_layouts("double_tail", _DOUBLE_TAIL, "double_tail_authored"),
+        *_layouts(
+            "current_mirror",
+            _MIRROR,
+            "current_mirror",
+            "current_mirror_length0p9",
+            "current_mirror_length1p1",
+            "current_mirror_ratio1",
+            "current_mirror_width3p6",
+            "current_mirror_width4p4",
+        ),
+    ],
+}
+
+# The layouts that draw other cells at their gaps stated than at their
+# derived ones, each with why and how its cells differ, which the test
+# holds them to, so that an entry goes once its layout draws the same.
+UNLIKE: dict[tuple[str, str], tuple[str, str]] = {}
+
+
+class DerivedGapsTest(unittest.TestCase):
+    """A group of layouts, each drawn at its derived gaps and at them
+    stated."""
+
+    group: str
+
+    def test_draw_the_cells_that_their_gaps_draw_stated(self) -> None:
+        for target in LAYOUTS[self.group]:
+            with self.subTest(layout=target.name, pdk=target.pdk):
+                self._check(target)
+
+    def _check(self, target: Target) -> None:
+        module, _, attribute = target.generator.partition(":")
+        found = getattr(importlib.import_module(module), attribute)
+        assert isinstance(found, LayoutGenerator)
+        generator: LayoutGenerator[Message] = found
+        pdk = pdk_lib.load(target.pdk)
+        params = importlib.import_module(target.parameters).parameters(target.pdk)
+        derived = generator.draw(params, pdk)
+        native = derived.native_rows
+        assert native is not None, f"{target.name} places no native rows"
+        pins = chosen(derived)
+        derived_gaps = pinned_gaps(pins, native)
+        self.assertTrue(
+            derived_gaps.free,
+            f"{target.name} pins every gap between its rows: take it out of LAYOUTS",
+        )
+        with stated(derived_gaps) as changed:
+            pinned = generator.draw(params, pdk)
+        self.assertEqual(len(changed), 1, changed)
+        result = compared(derived, pinned, pdk.name)
+        # The gaps as stated stand where the derived ones did.
+        self.assertEqual(result.stated_gaps, replace(derived_gaps, free=False))
+        self.assertTrue(result.same_orders, "the solve took other orders")
+        expected = UNLIKE.get((target.name, target.pdk))
+        if expected is None:
+            self.assertTrue(
+                result.same_cells,
+                f"{target.name} draws other cells at its derived gaps than at "
+                f"those gaps stated, {derived_gaps}: {result.unlike}",
+            )
+        else:
+            self.assertFalse(
+                result.same_cells,
+                f"{target.name} draws the same cells at its gaps stated now: "
+                "take it out of UNLIKE",
+            )
+            # The cell's name holds its circuit's hash.
+            self.assertEqual(
+                result.unlike,
+                expected[1].replace(f"{target.name}_<hash>", derived.cell.name),
+            )
+            return
+        # And with the rooms of the vias' cuts that the solve chose stated
+        # too, each group's whole, and the open orders that it took, as
+        # reported (`chosen`): every open choice of the lowering's as full
+        # auto chose it, which draws the same cell (proposals/lowering.md,
+        # "The lockfile", the invariant).
+        with stated(derived_gaps, pins.statements) as changed:
+            fixed = generator.draw(params, pdk)
+        self.assertEqual(len(changed), 1, changed)
+        result = compared(derived, fixed, pdk.name)
+        self.assertTrue(
+            result.same_cells,
+            f"{target.name} draws other cells with its gaps and its vias' cuts "
+            f"stated as chosen, {derived_gaps}: {result.unlike}",
+        )
+        self.assertEqual(ways_taken(fixed), ways_taken(derived))
+        # And with those rooms stated alone, the gaps and the orders left to
+        # the lowering, as a block that pins its rooms does: the same cell,
+        # by the same orders.
+        with stated(derived_gaps, pins.rooms, pin=False) as changed:
+            alone = generator.draw(params, pdk)
+        self.assertEqual(len(changed), 1, changed)
+        result = compared(derived, alone, pdk.name)
+        self.assertTrue(
+            result.same_cells,
+            f"{target.name} draws other cells with its vias' cuts alone stated "
+            f"as chosen: {result.unlike}",
+        )
+        self.assertEqual(orders_taken(alone), orders_taken(derived))
+
+
+class DerivedGapsFoldedCascode(unittest.TestCase):
+    """The folded cascode's layout on gf180mcuD drawn open, its statements
+    of rooms dropped, then with each via's room stated as that solve chose
+    it: the same rooms, cell and orders, so that its pins are what the
+    solve derives (proposals/lowering.md, "The lockfile", the invariant).
+    The block states the rooms that its open solve chose before the rows'
+    latch-up distance was a step of the solve's (`ALONG_X`, `ALONG_Y`),
+    whose cell it keeps (its README, "Single cuts"). In a shard of its own,
+    as its open draw takes as long as a group of the others (BUILD.bazel)."""
+
+    def test_its_open_solve_draws_what_its_pins_draw(self) -> None:
+        module = importlib.import_module("blocks.folded_cascode.folded_cascode_layout")
+        params = importlib.import_module(
+            "blocks.folded_cascode.folded_cascode_parameters"
+        ).parameters("gf180mcuD")
+        pdk = pdk_lib.load("gf180mcuD")
+        rest = tuple(s for s in module.cut_statements() if not isinstance(s, TwoCuts))
+        with mock.patch.object(module, "cut_statements", lambda: rest):
+            opened = module.folded_cascode_layout.draw(params, pdk)
+        # Each room as reported pinned (`chosen`), none of one cut.
+        rooms = chosen(opened).rooms
+        self.assertEqual([r for r in rooms if isinstance(r, SingleCuts)], [])
+        with mock.patch.object(module, "cut_statements", lambda: (*rooms, *rest)):
+            pinned = module.folded_cascode_layout.draw(params, pdk)
+        result = compared(opened, pinned, pdk.name)
+        self.assertTrue(result.same_cells, result.unlike)
+        self.assertEqual(orders_taken(pinned), orders_taken(opened))
+
+
+for _group in LAYOUTS:
+    globals()[f"DerivedGaps{_group}"] = type(
+        f"DerivedGaps{_group}", (DerivedGapsTest,), {"group": _group}
+    )
+del DerivedGapsTest
+
+if __name__ == "__main__":
+    sharded_unittest.main()

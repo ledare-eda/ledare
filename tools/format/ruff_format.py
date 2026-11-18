@@ -25,7 +25,7 @@ def _pictures(files: Sequence[str], *, check: bool) -> int:
     if not pictures:
         return 0
     # Imported only when needed: it brings the layout library with it.
-    from ic.ledare.layout.routing.pictures.formatting import format_files
+    from ledare.layout.routing.pictures.formatting import format_files
 
     return format_files(pictures, check=check)
 

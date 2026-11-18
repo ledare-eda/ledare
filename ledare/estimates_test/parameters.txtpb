@@ -1,0 +1,4 @@
+# proto-file: ledare/parameters.proto
+# proto-message: ledare.NoParameters
+#
+# The resistor's size is the generator's, the conformance test's.

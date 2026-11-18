@@ -1,0 +1,71 @@
+edition = "2023";
+
+package blocks.preamp;
+
+import "ledare/parameters.proto";
+import "ledare/units.proto";
+
+message PreampParameters {
+  // The NMOS input pair, M1 and M2.
+  ledare.MosfetSize input = 1 [features.field_presence = LEGACY_REQUIRED];
+  // The diode-connected PMOS loads, M3 and M4.
+  ledare.MosfetSize load = 2 [features.field_presence = LEGACY_REQUIRED];
+  // The diode-connected NMOS M5 that the bias current flows through.
+  ledare.MosfetSize bias = 3 [features.field_presence = LEGACY_REQUIRED];
+  // The tail M0 is `tail_ratio` copies of M5, so the tail current is
+  // `tail_ratio` times the bias current.
+  int32 tail_ratio = 4 [default = 1];
+  // The bias current the preamplifier is sized for, which the spec feeds it.
+  ledare.Current bias_current = 5 [features.field_presence = LEGACY_REQUIRED];
+
+  // The nets whose connections keep one cut where the layout would draw
+  // two, with why, which the layout generator states before it draws
+  // (ledare.SingleCuts): each variant states what it needs.
+  repeated ledare.SingleCuts single_cuts = 6 [(ledare.variant) = true];
+}
+
+// What a use requires of the preamplifier: what the SAR ADC states about
+// it and the comparator that it drives (SAR_ADC in
+// blocks/cdac/requirements/sar_adc.bzl, which BUILD puts here), and the
+// costs of its own, which requirements/<pdk>.txtpb give.
+message PreampRequirements {
+  // The most width of the cell: the capacitor array's column, between the
+  // array and the comparator on its top edge.
+  ledare.Length max_width = 1 [features.field_presence = LEGACY_REQUIRED];
+  // The comparator's clock period: the outputs settle in half of it,
+  // while the comparator resets, and recover from a large input within
+  // one.
+  ledare.Duration clock_period = 2 [features.field_presence = LEGACY_REQUIRED];
+  // The smallest input that the comparator resolves: after a large input,
+  // an input this small of the other sign makes the outputs differ by at
+  // least as much, in its direction, half a period later.
+  ledare.Voltage smallest_input = 3 [features.field_presence = LEGACY_REQUIRED];
+  // The load on each output, the comparator's input.
+  ledare.Capacitance load = 4 [features.field_presence = LEGACY_REQUIRED];
+  // The least differential gain, driving the load.
+  double min_gain_db = 5 [features.field_presence = LEGACY_REQUIRED];
+  // The range of the outputs' common mode, as fractions of the supply.
+  double min_output_common_mode_per_supply = 6 [features.field_presence = LEGACY_REQUIRED];
+  double max_output_common_mode_per_supply = 7 [features.field_presence = LEGACY_REQUIRED];
+  // The large input, as a fraction of the supply, for a clock period,
+  // after which `smallest_input` of the other sign follows.
+  double large_input_per_supply = 8 [features.field_presence = LEGACY_REQUIRED];
+  // The comparator's most 3-sigma offset from mismatch, and the most
+  // 3-sigma input-referred offset of the preamplifier's, over Monte Carlo
+  // samples at each corner and temperature, as a fraction of it.
+  ledare.Voltage comparator_offset_3sigma = 9 [features.field_presence = LEGACY_REQUIRED];
+  double max_offset_3sigma_per_comparator_offset = 10 [features.field_presence = LEGACY_REQUIRED];
+  // The most mean offset over those samples.
+  ledare.Voltage max_mean_offset = 11 [features.field_presence = LEGACY_REQUIRED];
+  // The most offset without mismatch, at every condition.
+  ledare.Voltage max_systematic_offset = 12 [features.field_presence = LEGACY_REQUIRED];
+  // The most supply current, what the preamplifier may cost.
+  ledare.Current max_supply_current = 13 [features.field_presence = LEGACY_REQUIRED];
+  // The most area of the cell that the layout generator draws.
+  ledare.Area max_area = 14 [features.field_presence = LEGACY_REQUIRED];
+  // Where the use's chip runs for its lifetime, the junction temperature and
+  // the supplies, which the electromigration check holds the layout's wires
+  // and cuts to (ledare/signoff/electromigration): stated on each
+  // process whose descriptor gives electromigration limits.
+  ledare.Lifetime lifetime = 15;
+}

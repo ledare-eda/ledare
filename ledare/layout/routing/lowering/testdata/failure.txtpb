@@ -1,0 +1,73 @@
+# proto-file: ledare/layout/routing/lowering/lowering.proto
+# proto-message: ledare.lowering.Failure
+#
+# A failed lowering's conflict written by hand with every field set but its
+# kind, whose text its conflict is: a choice's sum of its binaries, a row of
+# one of its options and a difference, with factors of either sign, after
+# its lead; a note; an order that it stated; and a shape that crosses a
+# matched band. message_edits.py edits it into what the way back refuses,
+# and into each other kind of failure.
+
+conflict {
+  conflict {
+    rows {
+      terms { variable: "$choice.v.0" coefficient: 1 }
+      terms { variable: "$choice.v.1" coefficient: 1 }
+      lower: 1
+      upper: 1
+      reason: "one of v"
+      axes: AXIS_NONE
+      axes: AXIS_NONE
+      edges: EDGE_NONE
+      edges: EDGE_NONE
+    }
+    rows {
+      terms { variable: "p.x" coefficient: 1 }
+      terms { variable: "q.x" coefficient: -1 }
+      terms { variable: "$choice.v.0" coefficient: 5 }
+      lower: 2
+      reason: "p beside q"
+      names: "p"
+      names: "q"
+      source: "c"
+      axes: X
+      axes: X
+      axes: AXIS_NONE
+      edges: EDGE_NONE
+      edges: EDGE_NONE
+      edges: EDGE_NONE
+    }
+    rows {
+      terms { variable: "p.x" coefficient: -1 }
+      terms { variable: "q.x" coefficient: 1 }
+      upper: 3
+      reason: "q beside p"
+      names: "q"
+      names: "p"
+      axes: X
+      axes: X
+      edges: EDGE_NONE
+      edges: EDGE_NONE
+    }
+    grid: 5
+    factors { factors: "1" factors: "2" factors: "-3" }
+    of: 12
+  }
+  reason: "the rows"
+  lead: CONFLICT
+  notes: "a note"
+  orders { direction: LEFT_TO_RIGHT items: "p" items: "q" }
+  crossings {
+    crossings {
+      owner: "a"
+      layer: "m3"
+      band {
+        statement: "matched M1 M2"
+        row: "$row.upper"
+        y0: 0
+        y1: 280
+        frame: "$zero"
+      }
+    }
+  }
+}

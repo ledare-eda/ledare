@@ -1,0 +1,132 @@
+load("@protobuf//bazel:proto_library.bzl", "proto_library")
+load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
+load("@rules_python//python:py_library.bzl", "py_library")
+load("@rules_python//python:py_test.bzl", "py_test")
+
+package(default_visibility = ["//ledare:users"])
+
+# The resistor current check's report, in a file of its own, which only the
+# check's program and the readers of reports load.
+proto_library(
+    name = "resistor_currents_report_proto",
+    srcs = ["resistor_currents_report.proto"],
+    deps = ["//ledare/pdk:pdk_proto"],
+)
+
+py_proto_library(
+    name = "resistor_currents_report_py_pb2",
+    deps = [":resistor_currents_report_proto"],
+)
+
+# Each resistor's current per um of its width against the PDK's figure, at
+# the DC states that the electromigration check's pool simulates, which it
+# reads with that pool's code alone, and its peak over the activities,
+# unchecked. A library of its own, as the voltage check is.
+py_library(
+    name = "resistor_currents",
+    srcs = ["resistor_currents.py"],
+    deps = [
+        ":resistor_currents_report_py_pb2",
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/layout:cells",
+        "//ledare/pdk",
+        "//ledare/pdk:figures",
+        "//ledare/pdk:pdk_py_pb2",
+        "//ledare/pdk:signoff_py_pb2",
+        "//ledare/signoff:holding",
+        "//ledare/signoff:items",
+        "//ledare/signoff:pool_measuring",
+        "//ledare/signoff/electromigration:at",
+        "//ledare/signoff/electromigration:simulation",
+        "//ledare/signoff/symmetry:operating_point",
+        "//ledare/sim:tolerances",
+        "//ledare/spec",
+    ],
+)
+
+# The resistor current check's command line, the main module of blocks'
+# `<block>_<pdk>_resistor_currents_report` actions (see `_layout_checks` in
+# ledare/ledare.bzl).
+py_library(
+    name = "resistor_currents_main",
+    srcs = ["resistor_currents_main.py"],
+    deps = [
+        ":resistor_currents",
+        ":resistor_currents_report_py_pb2",
+        "//ledare/pdk:signoff",
+        "//ledare/signoff:pool",
+        "//ledare/signoff/electromigration:simulation",
+    ],
+)
+
+# The command line of the check of the current that the PDK prefers, a
+# guideline, the main module of blocks'
+# `<block>_<pdk>_preferred_resistor_currents_report` actions: the resistor
+# current check's, given its hazard.
+py_library(
+    name = "preferred_resistor_currents_main",
+    srcs = ["preferred_resistor_currents_main.py"],
+    deps = [
+        ":resistor_currents_main",
+        "//ledare/signoff:pool",
+    ],
+)
+
+# The resistor current test's verdict on its check's report, apart from the
+# action's program; the test's command line is ledare/signoff/reading.py's.
+py_library(
+    name = "resistor_currents_reading",
+    srcs = ["resistor_currents_reading.py"],
+    deps = [
+        ":resistor_currents_report_py_pb2",
+        "//ledare:listing",
+        "//ledare/pdk:pdk_py_pb2",
+        "//ledare/signoff:pool_reading",
+    ],
+)
+
+# The check's parts against both PDKs' figures, with currents made up for
+# it, and the action's program on the loaded inverter, simulated in
+# process at its nominal supply. Small: a few seconds.
+py_test(
+    name = "resistor_currents_test",
+    size = "small",
+    srcs = ["resistor_currents_test.py"],
+    deps = [
+        ":preferred_resistor_currents_main",
+        ":resistor_currents",
+        ":resistor_currents_main",
+        ":resistor_currents_report_py_pb2",
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/pdk",
+        "//ledare/pdk:gf180mcuD",
+        "//ledare/pdk:gf180mcuD_signoff",
+        "//ledare/pdk:pdk_py_pb2",
+        "//ledare/pdk:signoff",
+        "//ledare/pdk:signoff_py_pb2",
+        "//ledare/pdk:sky130A_signoff",
+        "//ledare/signoff:estimated",
+        "//ledare/signoff:items",
+        "//ledare/signoff:testing",
+        "//ledare/signoff/electromigration:at",
+        "//ledare/signoff/electromigration:simulation",
+        "//ledare/signoff/electromigration:testing",
+        "//ledare/signoff/symmetry:operating_point",
+        "//ledare/spec",
+        "//tools/python:protobuf",
+        "@pypi//numpy",
+    ],
+)
+
+# The test's verdict on reports made up for it.
+py_test(
+    name = "resistor_currents_reading_test",
+    size = "small",
+    srcs = ["resistor_currents_reading_test.py"],
+    deps = [
+        ":resistor_currents_reading",
+        ":resistor_currents_report_py_pb2",
+        "//ledare:listing",
+        "//ledare/pdk:pdk_py_pb2",
+    ],
+)

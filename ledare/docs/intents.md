@@ -1,0 +1,464 @@
+# Schematic intents
+
+`intents` states what must hold for a valid implementation of the schematic.
+These declarations constrain every layout variant; a layout chooses the
+techniques that satisfy them. Functional limits remain in the ordinary Spec.
+
+```python
+from ledare.schematic.intents import (
+    ParasiticSymmetry, Symmetric, WiringDropMatch,
+    moderate_match, precise_match,
+)
+
+INPUT_PAIR = ("M1", "M2")
+LATCH_PAIR = ("M3", "M4")
+
+@schematic(
+    ...,
+    intents=[
+        Symmetric(INPUT_PAIR),
+        Symmetric(LATCH_PAIR),
+        ParasiticSymmetry(),
+        *precise_match(INPUT_PAIR),
+        *moderate_match(LATCH_PAIR),
+    ],
+)
+```
+
+`Symmetric` must describe a symmetry of the circuit. Use `Mirrored` for alike
+parts the layout must mirror in an asymmetric circuit. Both preserve the
+physical relationship; neither implies electrical equality. A ratioed mirror can
+be a matched group without either structural declaration.
+
+Validation requires at least two members of one kind and one unit in each
+matched group. Members are MOSFETs of one polarity, cell, finger width and
+length, PDK resistors or capacitors of one cell and size, or instances of one
+module. Their whole numbers of units can state a ratio as well as a match, and a
+part can belong to overlapping groups with different presets. Intents on the
+same members combine additively, independently of declaration order, and
+identical intents are deduplicated. The resulting intents are module content and
+affect its hash; whether a helper or a handwritten declaration contributed them
+does not.
+
+## Matching helpers and overrides
+
+The helpers return tuples, expanded with `*` into `intents`. They use Hastings's
+(*The Art of Analog Layout*) grades as cumulative presets of checkable
+properties. A preset does not predict a mismatch: physical models do not cover
+every effect of these techniques.
+
+| Preset | Typical use | Geometric requirements added | Default electrical requirements |
+| -- | -- | -- | -- |
+| `minimal_match` | Devices whose mismatch is a small part of the block's error: bias and tail mirrors, cascodes, switches | Unit devices drawn alike, gates in one direction, next to each other, in one connected n-well or none (GF180MCU's MP.13), with their contacts placed alike in their sources and drains (GF180MCU's DFM.10) | None |
+| `moderate_match` | Input pairs of amplifiers whose spec limits the offset, mirrors that set ratios, loads, latches, switches whose mismatch is a fair part of an offset | Also: interdigitation or common centroid, the same current direction, end dummies, equal diffusion lengths and metal coverage, no MIM capacitor over the gates (GF180MCU's G.MIM), fingers' L and W a multiple of their class's least where the PDK states one (GF180MCU's MP.9, twice), the same wiring to the nets that the members share (GF180MCU's MP.6) | Matched wiring drops |
+| `precise_match` | Comparator and low-offset input pairs, references, DAC sources and capacitors | Also: common centroid with equal second moments (a quad, or ABBA BAAB in one row; one-row ABBA meets moderate), compact placement, equal well edges, no unrelated conductors over or under the gates, strips and plates (GF180MCU's MP.10) | Matched wiring drops and per-unit coupling |
+
+An electrical override selects the helper's electrical contribution:
+
+```python
+*precise_match(INPUT_PAIR, electrical=(WiringDropMatch(),))
+```
+
+This emits all precise geometric requirements and matched wiring drops.
+`electrical=()` emits geometry alone; omitting the argument emits the preset's
+usual electrical requirements. An override with explicit members must name the
+same group. `WiringDropMatch()` without members is a template for an override; a
+standalone declaration must supply members.
+
+A geometric override leaves some of the preset's geometric intents out, by their
+classes:
+
+```python
+*minimal_match(("M8", "M5", "M7"), without=(SameWell,))
+```
+
+This emits minimal's unit devices, gate direction and distance, but not the same
+well: the Miller OTA's bias mirror, whose M7 needs its mirror's units, drawn one
+way and near them, but not its n-well. A class that isn't one of the preset's
+geometric intents, or one that leaves out all of them, is an error. Reports and
+the sign-off table label such a group by its set of intents, however the block
+wrote it: "minimal without same well", the preset nearest the set, counting what
+it leaves out and what it adds, less what it leaves out. A set that adds to its
+nearest preset, as `minimal_match` with `CommonCentroid` beside it, reads
+"custom"; ties go to the smaller preset.
+
+Every other declaration still applies. For example, `ParasiticSymmetry()` still
+requires capacitance equality under the mirror mapping even when a helper omits
+`EqualCouplingPerUnit`. Likewise, removing mirror equality does not remove an
+independent group coupling requirement. To refine the complete contract, inspect
+all its effective intents, including overlapping groups.
+
+Individual properties can also be stated directly:
+
+```python
+intents=[
+    *minimal_match(INPUT_PAIR),
+    CommonCentroid(INPUT_PAIR),
+    WiringDropMatch(INPUT_PAIR),
+]
+```
+
+The geometric declarations are `UnitDevices`, `GateDirection`, `Proximity`,
+`SameWell`, `SameContactPositions`, `CurrentDirection`, `Interdigitation`,
+`EndDummies`, `EqualDiffusionLengths`, `EqualMetalCoverage`, `NoMimAbove`,
+`NonMinimumSize`, `EqualWiring`, `CommonCentroid`, `EqualSecondMoments`,
+`CompactPlacement`, `EqualWellEdges`, and `NoUnrelatedConductors`. `SameWell`
+asks that every member's fingers and resistor strips lie in one connected
+n-well, its shapes overlapping or touching, or every one in none, none across a
+well's edge, as GF180MCU's MP.13 asks of matched pairs, on every PDK: members in
+two wells apart fall short; every preset includes it, and it doesn't apply to a
+capacitor's plates. `SameContactPositions` asks that every member's contacts
+stand alike in its sources, and in its drains: their number, equal, and within
+10 nm the offset of each side's contacts from the middle of the gate's width,
+the widest stretch along it without one and the nearest and farthest ones'
+distances from the gate, each member's sources and drains compared with the
+others' as whole distributions, per unit, as GF180MCU's DFM.10 warns that a
+contact at one member's diffusion's corner raises its drain resistance; every
+preset includes it, and it doesn't apply to a resistor's strips or a capacitor's
+plates. `NoMimAbove` asks that no MIM capacitor's top plate stand over any
+member's gate, as GF180MCU's G.MIM and G.MIMTM ask of matched circuitry;
+`NonMinimumSize` that every member's fingers be at least a multiple of their
+class's least L and W, which the PDK's sign-off file states (GF180MCU's MP.9,
+twice; on sky130A, Ledare's estimate of it); and `EqualWiring` that each
+member's wiring to each net that the members share, its units' metal's, cuts'
+and poly's resistance to the net's pins, in parallel and per unit, be within 10
+% of the largest member's, as GF180MCU's MP.6 asks that a matched pair's
+connections be similar, a tolerance of Ledare's own; the moderate and precise
+presets include the three. The resistance stands in for MP.6's widths and
+lengths and doesn't establish them: a wire twice as wide and twice as long has
+the same resistance and another capacitance, which the symmetry test's coupling
+compares where a group asks for it, and a contact's resistance dilutes a
+difference in the metal. `NoUnrelatedConductors` asks that no other net's metal,
+poly or diffusion lie over or under 1 % of any member's gates, strips or plates,
+as GF180MCU's MP.10 asks. Each names a checked property, not a particular
+arrangement of rows. Existing checks and their tolerances are described in
+[proposals/done/matching.md](proposals/done/matching.md). A group of resistors
+or of MIM capacitors asks for the same properties, which the matching test
+measures on its strips and plates; one that its kind can't break, such as a
+plate's current direction, passes, and its report says why.
+
+## Electrical scope and verification
+
+`ParasiticSymmetry` requires wiring parasitics to match under the mirror mapping
+established by `Symmetric` and `Mirrored`. It compares capacitances between
+corresponding nets and resistances between corresponding terminals.
+
+`ParasiticSymmetry()` requests both capacitance and wiring resistance symmetry.
+`ParasiticSymmetry(capacitance=False)` requests only resistance;
+`ParasiticSymmetry(resistance=False)` requests only capacitance. Both false is
+an error. `nets=("inp", "inn")` selects comparisons touching either named local
+net, on either side of the mirror comparison. Unknown nets are errors. An empty
+selection means the entire flattened circuit. Separate declarations combine
+additively. These scopes select equality requirements, not behavioral budgets.
+
+For symmetry everywhere except particular capacitance comparisons, name the
+exceptions directly:
+
+```python
+ParasiticSymmetry(
+    exclude_capacitances=(("outp", "vdd"), ("outp", "vss")),
+)
+```
+
+Each unordered pair identifies its comparison with its mirror image. Naming
+`("vdd", "outn")` means the same exception as `("outp", "vdd")` when `outp` and
+`outn` are mirror images and `vdd` is its own. All resistance comparisons and
+all other capacitance comparisons remain required, including coupling to newly
+introduced nets and extraction-only substrate nodes. With a `nets` selection,
+the exclusions refine only that selected scope.
+
+Exclusions apply to the declaration that contains them. Another declaration can
+still require the comparison, and an independent `EqualCouplingPerUnit`
+requirement still applies. Declarations combine by union, in either order: an
+unrestricted `ParasiticSymmetry()` beside the declaration above restores both
+equalities. The canonical proto records the combined scope and only the
+exceptions that no declaration requires, with duplicate and mirror-equivalent
+pairs normalized. Exclusions affect the circuit hash.
+
+Exclusions must name two distinct local schematic nets and a nontrivial mirror
+comparison within the declaration's scope. Unknown nets, a capacitor that is its
+own mirror image, nets with no usable mirror mapping, and exclusions with
+`capacitance=False` are errors. Invalid declarations remain errors even
+alongside a broader valid declaration.
+
+`WiringDropMatch` compares wiring drops on a group's shared nets, at the typical
+DC state that the spec declares, with unit mismatch calibration.
+`EqualCouplingPerUnit` compares drain wiring capacitance per finger to those
+shared nets. The tolerances and comparisons are unchanged. A group of resistors
+or capacitors is compared by each member's own ends: the share of its voltage
+that its wiring takes, and per unit the coupling of its end that the members
+don't share to the net that they share, each to a tenth of two units' random
+spread, a resistor's coupling to the capacitances' tolerance. A geometric preset
+label in a report describes geometry only; the listed electrical rules state
+what was actually requested. Where the spec declares no DC state, the drops have
+nothing to read, and the block's target says so once, in its BUILD.bazel:
+`unchecked = {"drops": "why"}`; a group whose drops fall short, or whose members
+are off at the typical state, is listed by group under `drops` in its
+`known_violations`, and a shortfall of the coupling as `M1/M2: same coupling`
+under `symmetry` (see [Symmetry](writing_a_block.md#symmetry)).
+
+A child's intents remain part of its module. Geometric matching checks continue
+to examine placed children in their parent environment. Electrical group checks
+remain local to each block's own verification. A parent's explicit
+`ParasiticSymmetry` can additionally constrain its flattened circuit; it is an
+independent parent intent. This feature does not propagate standalone behavioral
+guarantees into a parent or allocate error budgets across hierarchy.
+
+No behavior decorator or extra Spec test is introduced. Removing an equality
+intent changes the contract but provides no performance evidence by itself: all
+ordinary pre-layout and extracted Spec tests remain required. Existing blocks
+migrate with their old intents intact. Adopting intentional asymmetry, including
+StrongARM two-track crossings, is a separate evidence-backed change to a block's
+intents.
+
+## Sensitive nets and aggressors
+
+`Sensitive("inp")` and `Aggressor("out")` classify local nets for extracted
+wiring-coupling measurements. Add them to `intents=`, or use
+`netlist.add_intents(Sensitive("inp"), Aggressor("out"))`. Parameter-dependent
+declarations use the same `intents=` function as other intents. A net can be
+both; the double tail's integrating nodes and outputs are examples.
+
+`Block.sensitive` includes bias ports and `Block.aggressors` includes clock
+ports. These defaults are read from port roles, not stored as added intents.
+Explicit declarations affect the module's content hash; defaults change no
+existing identity. Validation requires existing local nets, rejects supply and
+ground classifications, and requires a sensitive net's structural mirror image
+to be sensitive too. Aggressors need not include their images.
+
+`Spec.coupling(net)` returns farads by aggressor, excluding the victim and its
+image. For a victim with a distinct structural image it returns
+`C(aggressor, net) - C(aggressor, image)`, or with `difference=False`
+`C(aggressor, net)` alone, what moves both alike (a clock into a latch's
+outputs); for a single-ended victim it returns the absolute capacitance. Values
+include extracted wiring only and are zero before layout. Querying a net that is
+not sensitive is an error. Extracted blocks retain source-schematic metadata so
+internal names and images remain available. A child's classifications remain
+local to that child.
+
+Classifications select a measurement. They selected the rows engine's default
+column-placement priority too (sensitive units first, unclassified next,
+aggressors last), until it was deleted (!230); a picture states its columns'
+order. These classifications carry no numerical acceptance limit, geometric
+spacing guarantee or waiver of another intent. The Spec explicitly records any
+coupling bound and supplies swings or other weights. There is no automatic
+coverage check requiring a bound for every sensitive net. Behavioral benches
+still check the resulting kickback, offset or settling. See
+[the coupling proposal](proposals/coupling.md#step-1-as-built) for the adopted
+blocks' regression ceilings and the implemented explicit shielding design.
+
+## Speed-critical nets
+
+`SpeedCritical("clk")` states that the block's use needs a net's edges fast, as
+a comparator's clock, whose edge starts the decision that its spec times. Add it
+to `intents=` where the block's README, spec or requirements say so; no port's
+role implies it, a clock's neither:
+
+```python
+from ledare.schematic.intents import SpeedCritical
+
+@schematic(..., intents=[SpeedCritical("clk"), ...])
+```
+
+The sign-off checks hold each stated net's fanout, the devices whose gates it
+drives, to the PDK's figure, GF180MCU's 14.1.4.1 c, "In the event of high fanout
+(>10), speed-critical circuits should preferably be partitioned so that each
+driver has smaller number of fanouts", and on sky130A, which gives none,
+Ledare's estimate of it, GF180MCU's: a guideline, in the table's Guidelines part
+([layout.md, Checks](layout.md#checks)). A device counts once, whatever its
+fingers or multiplier, as a logic gate's input does, and so does each device of
+a placed block whose port is on the net, at every level. The count stops at the
+net: it counts the gates on the named net itself, never through a resistor or a
+conducting channel, so a clock that a resistor or a pass device carries on to
+eleven gates counts none of them, and the net beyond needs a statement of its
+own. A child's statement stays its own: its net is held within it, named by its
+path, `X1/clk`, in its parent's check too.
+
+Validation refuses a net that the module doesn't have, and a supply or a ground.
+A statement is module content, as the other intents are: it changes the module's
+name, so the simulations of the block and of every block that places it rerun.
+`describe_intents` lists it, and `Block.speed_critical` gives the stated nets:
+
+```text
+speed: clk: speed-critical (from SpeedCritical)
+```
+
+## Resistance-critical nets
+
+`ResistanceCritical("isense")` states that the block's use needs the resistance
+of a net's cuts to vary little, as a sense resistor's, a reference's or a
+degeneration's. Add it to `intents=` where the block's README, spec or
+requirements say so:
+
+```python
+from ledare.schematic.intents import ResistanceCritical
+
+@schematic(..., intents=[ResistanceCritical("isense"), ...])
+```
+
+Every transistor with its source or drain on the net, and every PDK resistor
+with an end on it, then has its cuts drawn and held as a matched device's
+([layout.md, Checks](layout.md#checks)): the metal around its contacts and first
+vias that the PDK asks for "for minimum contact resistance variation",
+GF180MCU's CO.6iii and its Vn.3iii and Vn.4iii at Via1, and SKY130's TCONOVLP,
+li around an mcon. A device's cuts at both its ends are drawn so, as its current
+passes through both; a gate carries none, so a net that only gates are on is
+refused, as are a net that the module doesn't have and a supply or a ground. A
+child's devices are its own statement's. It costs area: drawn so, a large power
+switch on sky130A grew by a quarter. A cut's variation matters where few cuts
+carry the current and the resistance that they add is a fair part of what the
+circuit measures; a poly resistor of kilohms, or a drop through many cuts in
+parallel, gains little. A statement is module content: it renames the module,
+and `describe_intents` lists it, `Block.resistance_critical` giving the stated
+nets:
+
+```text
+resistance: isense: resistance-critical (from ResistanceCritical)
+```
+
+## Forward-biased junctions
+
+`ForwardBiased("M1", "d", "a pad drives the output beyond the supplies")` states
+that the circuit may forward-bias a MOSFET's junction with its body, at its
+drain (`"d"`) or its source (`"s"`), with why, where the block's sources say so.
+The layout marks the junction's run of diffusion by the PDK's layer for it
+(GF180MCU's Latchup_MK) and refuses the device unless its row stands in a guard
+ring (`ring`, see layout.md), and on gf180mcuD in a second ring of the other
+region's taps around that, with the other polarity's diffusion near it close to
+its taps. On gf180mcuD the voltage check takes a stated junction's forward bias
+as the block's; it fails a junction past its figure that the block doesn't
+state, whatever known_violations lists, and a statement of which the bench gives
+no evidence, unless known_violations lists its item with the evidence that the
+bench lacks. A diode can't be stated: the diode bias check holds every diode
+reverse-biased.
+
+## Aging-critical devices
+
+`AgingCritical("MN")` states that the block's use needs a MOSFET's parameters,
+its linear-region drive current or its transconductance, stable over its life.
+Review each device that works in its linear region, as a switch or a bias
+stack's transistor does, and each whose transconductance sets a figure of the
+spec, and state those whose use needs them stable, with a comment beside each
+that says why:
+
+```python
+from ledare.schematic.intents import AgingCritical
+
+@schematic(..., intents=[AgingCritical("MN"), ...])
+```
+
+Today only the hot carrier check reads it (NBTI and TDDB aren't checked), for
+GF180MCU's 14.1.4.1 b: a stated device at its class's least length that conducts
+at a high |V_DS| is a finding of its own, `MN: aging-critical`, which a block
+lists only with a reason about the device's stability. A longer device passes.
+Either polarity may be stated; a placed block's statement is named by its path,
+`X1:MN`. `describe_intents` lists it, and `Block.aging_critical` gives the
+stated devices. See [schematics.md](decisions/schematics.md#intents), "A block
+states as `AgingCritical(device)` ...", and
+[verification.md](decisions/verification.md#the-hot-carrier-check).
+
+## Dummy switches
+
+A dummy switch cancels a clocked switch's charge injection and clock
+feedthrough. As a switch turns off, it pushes the charge of its channel, and of
+its gate's overlap, into its nodes; a dummy switch beside it, its drain and
+source both on one of those nodes and its gate on the complement of the switch's
+clock, turns on at the same edge and takes about as much back. It is a device of
+the schematic, simulated before and after layout like any other, so draw it, and
+state what it is for:
+
+```python
+from ledare import units
+from ledare.schematic.intents import DummySwitch, dummy_switch_size
+from ledare.schematic.schematic import clock
+
+ports = [
+    ...,
+    clock("clk", complement="clkb"),
+    clock("clkb", complement="clk"),
+    ...,
+]
+
+def intents(p: Params) -> list[Intent]:
+    found = [...]
+    if p.HasField("dummy_switches"):
+        ratio = units.fraction(p.dummy_switches)
+        found.append(
+            DummySwitch("MD11", switch="M11", node="tail2", ratio=ratio)
+        )
+    return found
+
+@schematic(..., ports=ports, drawing=drawing, intents=intents)
+def block(p: Params, pdk: Pdk) -> dict[str, Part]:
+    core = pdk.device_class("core")
+    parts = {"M11": core.pmos_of(p.tail2), ...}
+    if p.HasField("dummy_switches"):
+        ratio = units.fraction(p.dummy_switches)
+        parts["MD11"] = core.pmos_of(dummy_switch_size(p.tail2, ratio))
+    return parts
+```
+
+- **The ratio** is the dummy's whole width (fingers' width times their number
+  and the multiplier) to its switch's, at the switch's length, stated as an
+  exact `Fraction`. Half is the usual choice, for a switch whose charge splits
+  evenly between its two nodes; a dummy switch may be wider where it also takes
+  other devices' charge. `dummy_switch_size` gives the dummy's size from the
+  switch's: the ratio times its fingers, of its width, where that is a whole
+  number, so that the rows share their diffusion at one width, else as many
+  fingers, each the ratio as wide.
+- **The parameters** choose it: a `ledare.Ratio` field of the block's own
+  (`dummy_switches { numerator: 1 denominator: 2 }`), unset for none, which the
+  drawing (a function of the parameters, as `drawing=` takes one), the intents
+  and the layout's rows read, so that a sweep compares the block with and
+  without it, and at other ratios. Where the complement is a port of the block's
+  own, as the StrongARM's `clkb`, the field may be required instead of unset for
+  none, which would leave that port nothing to drive in the schematic without
+  the dummies (decisions/schematics.md, "A dummy switch is a device of the
+  schematic ...").
+- **The clock** of the switch is a clock port whose complement both ports state,
+  each naming the other, as above. Validation refuses a complement that one port
+  states alone, and one that names a third port as its own.
+
+Validation refuses a dummy of another polarity, cell, length or bulk than its
+switch, a node that isn't the switch's drain or source, a dummy whose drain and
+source aren't both on the node, a gate that isn't on the complement of the
+switch's clock, and a width that isn't the ratio of the switch's.
+`Layout.finish` refuses a layout whose dummy doesn't stand beside its switch:
+each group of the dummy's fingers needs a finger next to one of its switch's,
+sharing the node's diffusion, as a row puts it
+(`row("MD11 M11 M9 | M10 M11 MD11", ...)`; see
+[layout.md, Rows](layout.md#rows)). A dummy switch whose fingers are narrower
+than its switch's shares that diffusion where the row marks the two with `~`,
+stepped between their widths: `row("MD3 ~ M3 | M4 ~ MD4", ...)`.
+
+A dummy switch is not a dummy of the rows (`row(..., dummies=n)`), whose gates
+are on the bulk and which the schematic doesn't have. `describe_intents` lists
+it:
+
+```text
+structural: MD11/M11: dummy switch on tail2, 1/2 as wide (from DummySwitch)
+```
+
+## Inspecting the contract
+
+`block.intents` returns immutable records with `category`, `subject`, `property`
+and `sources`. `block.describe_intents()` prints that same inventory:
+
+```text
+structural: M1/M2: symmetry (from Symmetric)
+geometric: M1/M2: common centroid (from precise_match)
+electrical: M1/M2: same drops (from precise_match)
+```
+
+The actual inventory includes every effective intent, not just these example
+lines. Equivalent intents are deduplicated with all contributing sources
+retained. An empty subject on mirror equality means all mirror-related nets.
+Capacitance intents expose their effective `exclude_capacitances`; the
+description prints these after `except`. The canonical circuit proto stores the
+effective properties, so checkers and downstream tools can inspect the contract
+without running the authoring helpers. Provenance does not change the module's
+identity.
+
+For parameter-dependent declarations, pass a function returning intents to
+`@schematic(intents=...)`; see the OTA. For generated circuits, call
+`netlist.add_intents(*precise_match(members))`; see the CDAC and current DAC.

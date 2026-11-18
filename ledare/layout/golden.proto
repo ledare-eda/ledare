@@ -1,0 +1,135 @@
+// Golden files: hashes of what layout code draws, so that a change to it
+// that should draw the same (a refactor, a port) can be shown to, and one
+// that draws something else shows which layouts changed.
+//
+// A test draws its entries (a block's layout on each PDK, with variants of
+// its sizes; or pictures of rows), puts each in its canonical form, a
+// Drawing, and compares the SHA-256 of what the Drawing draws, and those
+// of its rows' description and of the orders that its pictures' draw
+// completed, with the golden file's, a textproto GoldenFile beside the
+// test. See "Changing what layout code draws" in
+// ledare/docs/layout.md, and ledare/layout/golden.py.
+
+syntax = "proto3";
+
+package ledare;
+
+import "ledare/layout/cell.proto";
+
+// A golden file, written by the test it belongs to (with --update) and
+// reviewed as its diff: one entry per line, in the order the test draws
+// them.
+message GoldenFile {
+  repeated Golden entries = 1;
+}
+
+// What a test drew for one entry.
+message Golden {
+  // Unique in its file, e.g. "sky130A", "sky130A latch_n fingers+1",
+  // "gf180mcuD random 17".
+  string name = 1;
+  oneof result {
+    Drawn drawn = 2;
+    // Why it can't be drawn: the error's type and text, e.g. "LayoutError:
+    // ota_7694ef19bb9d: M6 has 3 fingers, ...". It is compared word for
+    // word, with its numbers as Python's "%g" prints them (e.g. "the
+    // nearest `tap vss` row is 21.11 um away"), so a port has to give the
+    // same type names and text, and a change that rewords an error shows it
+    // as another error.
+    string error = 3;
+  }
+}
+
+// A hash of what was drawn and one of the rows' description, and facts
+// about what was drawn for people to read in a diff, which a failing test
+// compares one by one. The description is hashed apart so that a change
+// that rewords it, and draws the same, changes only `description_sha256`;
+// but an entry that Layout.finish fails pins its error, which ends with the
+// description (none of the pinned errors is one yet).
+message Drawn {
+  // The SHA-256 of the entry's Drawing without its description and its
+  // completed orders, in lowercase hex: what was drawn. It is of the bytes
+  // that Python's protobuf writes with `deterministic=True`, which a port
+  // has to write too, whatever its protobuf library does, as protobuf
+  // doesn't promise them across languages: the binary encoding with each
+  // message's fields in the order of their numbers; a scalar field that is
+  // 0 or empty left out; a message field written whenever it is set, even
+  // if empty (a shape's rect, a cell's geometry, the bbox); an int64 below
+  // 0 as a varint of 10 bytes; and no unknown fields.
+  string sha256 = 1;
+  // Shapes and pins in all the cells, each cell counted once.
+  optional int32 shapes = 2;
+  optional int32 pins = 3;
+  // The top cell and the cells below it.
+  optional int32 cells = 4;
+  // The top cell's bounding box, in um.
+  BoxUm bbox = 5;
+  // The SHA-256 of the Drawing's description, in UTF-8, in lowercase hex;
+  // empty if it has none.
+  string description_sha256 = 6;
+  // How many orders the layout's own routing pictures' draw completed,
+  // not those of the blocks it places, which their own entries count, and
+  // the SHA-256 of them (Drawing.completed), a line each, in UTF-8, in
+  // lowercase hex: so that a changed entry says whether those orders
+  // changed, where a change of the rows' gaps or of what is beside a
+  // column moves what no constraint fixes. Unset and empty where draw
+  // completed none, as for a layout without pictures of its own.
+  optional int32 completed = 7;
+  string completed_sha256 = 8;
+  // Component hashes of the same canonical Drawing, for diagnosing a
+  // change; sha256 above remains the complete drawing hash. Each component
+  // keeps cell names and body kinds. Pins keeps pins and placements;
+  // shapes keeps shapes, placements and external GDS bytes and cell name;
+  // other keeps everything except pins, shapes, placements and external
+  // GDS bytes/cell name (notably devices, dummies and bbox). Placements are
+  // in both pins and shapes, including translation, rotation and mirror,
+  // so moving a child cannot look like unchanged geometry or pins.
+  // Description and completed orders remain separate from all of these.
+  // Empty only in old golden files, which must be updated.
+  string pins_sha256 = 9;
+  string shapes_sha256 = 10;
+  string other_sha256 = 11;
+}
+
+message BoxUm {
+  optional double x0 = 1;
+  optional double y0 = 2;
+  optional double x1 = 3;
+  optional double y1 = 4;
+}
+
+// The canonical form of what was drawn: what the hashes are of. Nothing in
+// it depends on the order in which shapes, pins or instances were added,
+// and nothing but the description depends on how Python formats numbers.
+message Drawing {
+  // The top cell and every cell below it, sorted by name, each with its
+  // shapes sorted by (layer, net, x0, y0, x1, y1), its placements by name,
+  // its pins by (net, layer, x0, y0, x1, y1) and its dummies (which a cell
+  // without dummies doesn't write, so that its bytes are as they were
+  // before cells reported them) by name; a cell drawn elsewhere
+  // (ExternalGds) with its pins sorted the same way. Rows drawn on their own
+  // are one cell without a name. A block's cells are named after the hash
+  // of their schematic's circuit, so a change to a schematic that draws the
+  // same shapes changes the Drawing all the same.
+  repeated Cell cells = 1;
+  // What was drawn of each device of the top cell (fingers of a
+  // transistor, strips or plates of a resistor or capacitor), sorted by
+  // device.
+  repeated DeviceDrawn devices = 2;
+  // The top cell's bounding box, or the rows', in nm.
+  Rect bbox = 3;
+  // The rows' description, as `describe()` gives it; empty without rows.
+  // It is hashed apart from the rest (Drawn.description_sha256). It prints
+  // columns' positions in um with Python's "%g".
+  string description = 4;
+  // The orders that the layout's own routing pictures' draw completed
+  // from the lowering's proof (Layout.completed), each as explain prints an
+  // order, sorted; hashed apart from the rest (Drawn.completed_sha256),
+  // so that the drawing's hash says whether what was drawn changed.
+  repeated string completed = 5;
+}
+
+message DeviceDrawn {
+  string device = 1;
+  int32 count = 2;
+}

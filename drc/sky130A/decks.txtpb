@@ -1,0 +1,23 @@
+# proto-file: drc/decks.proto
+# proto-message: drc.Decks
+
+pdk: "sky130A"
+decks {
+  id: "klayout_drc"
+  klayout_drc {
+    deck: "sky130A/libs.tech/klayout/drc/sky130A_mr.drc"
+    variables { name: "feol" value: "true" }
+    variables { name: "beol" value: "true" }
+    variables { name: "offgrid" value: "true" }
+    variables { name: "seal" value: "false" }
+    variables { name: "thr" value: "1" }
+  }
+}
+decks {
+  id: "own"
+  klayout_drc { package_deck: "sky130A/own.drc" }
+}
+decks {
+  id: "guidelines"
+  klayout_drc { package_deck: "sky130A/guidelines.drc" }
+}

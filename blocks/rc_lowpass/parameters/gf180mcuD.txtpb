@@ -1,0 +1,9 @@
+# proto-file: blocks/rc_lowpass/rc_lowpass.proto
+# proto-message: blocks.rc_lowpass.RcLowpassParameters
+
+# About 10.5 kOhm (1029 Ohm/sq at 1 um wide, plus 170 Ohm of ends) and
+# 815 fF (2 fF/um^2, plus the edges).
+r_length { um: 10 }
+c_width { um: 20 }
+c_length { um: 20 }
+target_cutoff { hertz: 18.7e6 }

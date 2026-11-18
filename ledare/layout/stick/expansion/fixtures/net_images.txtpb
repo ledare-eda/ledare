@@ -1,0 +1,7 @@
+# proto-file: ledare/circuit/net_images.proto
+# proto-message: ledare.NetImages
+# The images of circuit.txtpb's nets under its pairs.
+images { net: "inn" image: "inp" }
+images { net: "inp" image: "inn" }
+images { net: "outn" image: "outp" }
+images { net: "outp" image: "outn" }

@@ -1,0 +1,50 @@
+# proto-file: blocks/buck_stage/buck_stage.proto
+# proto-message: blocks.buck_stage.BuckStageRequirements
+#
+# What a converter from the 1.8 V core supply to half of it requires of
+# its stage on sky130A. No use states one yet: each value is a choice,
+# whose reason its comment gives (README.md, "Use").
+
+# 5 mA, as on gf180mcuD (README.md, "Sizes").
+load_current { amperes: 5e-3 }
+
+# 4 MHz, a period of 250 ns, as on gf180mcuD.
+switching_frequency { hertz: 4e6 }
+
+# Half the supply at the output.
+duty_cycle: 0.5
+
+# 5 ns, 2 % of a period at each transition.
+dead_time { seconds: 5e-9 }
+
+# The output filter, damped by its load as on gf180mcuD: its corner at
+# 0.81 MHz, with a Q of 0.75 into the 180 ohm load; the inductor's ripple
+# 2.4 mA from peak to peak, 48 % of the load's current.
+inductor { henries: 47e-6 }
+output_capacitor { farads: 820e-12 }
+
+# Each switch's drop at the load's current, pin to pin, at most 2 % of the
+# supply.
+max_drop_per_supply: 0.02
+
+# MN's body diode clamps lx in the dead times at most 0.72 V below vss
+# before layout and 0.77 V after, worst at -40 C; 1 V, a check that the
+# diode clamps it.
+max_undershoot { volts: 1.0 }
+
+# No use gives the stage a budget: 1.25 times the 88.2 pJ that a period
+# lost after layout at the worst condition when the limit was set (71.9 pJ
+# before layout), a quarter more.
+max_energy_per_cycle { joules: 110.2e-12 }
+
+# No use gives the stage room: 1.25 times the 2546 um^2 (104.94 x
+# 24.26 um) that its cell took when the limit was set, a quarter more.
+max_area { square_meters: 3182e-12 }
+
+# A converter's chip at 90 C, the temperature of SKY130's own
+# electromigration limits, at 0.9 to 1.083 of its supply, where SKY130's
+# models of its 1.8 V devices hold.
+lifetime {
+  temperature { value: 90 unit: "degC" }
+  supply_scales: [ 0.9, 1.0, 1.083 ]
+}

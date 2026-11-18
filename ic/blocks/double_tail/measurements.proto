@@ -1,9 +1,0 @@
-syntax = "proto3";
-package ic.blocks.double_tail;
-
-message RegenerationState {
-  double centre_v = 1;
-  double step_v = 2;
-  uint32 refinements = 3;
-  double offset_v = 4;
-}

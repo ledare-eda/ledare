@@ -1,0 +1,247 @@
+"""Ledare's copies of a PDK's models, which its simulations include.
+
+A copy holds the PDK's model files, its ngspice setup and its libraries'
+SPICE files, laid out as the PDK's root, with each section of every
+library in a file of its own, which decks include, and every `.lib`
+reference an `.include` of one (sections.py): `<pdk>_models`, which
+simulations simulate with, and `<pdk>_mismatch_models`, `--mismatch`, for
+Monte Carlo samples, in which the cells that vary take their mismatch from
+each instance (mismatch_models.py), those of Ledare's estimates of a
+mismatch that the models don't draw too, each `--estimate`, its compiled
+binary (estimates.proto). Both write Ledare's estimate of each finger's
+stress, where the models leave it out, into the subcircuits that the
+descriptor names (`Simulation.stress_subcircuits`), its coefficients from
+`--stress`, the part of the estimate that holds them (stress_models.py),
+before the mismatch is dealt. A file without any of them is copied as it
+is.
+
+It reads each file's cards as ngspice's own reader reads them in the
+descriptor's compatibility (model_cards.py), with the PDK's own files that it
+includes, never one that the copy rewrites, so that the copy doesn't depend on
+the files' order, and reads again what it edited, to split it; it writes the
+copy's texts once every file is read. Every file is split, which refuses a
+library directive that Ledare doesn't know (`.libsave`). It fails to build if
+ngspice can't read a file or the reader refuses one (model_cards.py), if a
+library can't be split (sections.py), if a
+reference names a section that its library doesn't define, if two of
+its files would be one, a section's and a file of the PDK's or two
+sections' (section `a.b` of `lib.spice` and section `b` of
+`lib.spice.a`), or if a section or an include that the descriptor names,
+of every corner or of a MOSFET corner or of a passive corner with it,
+isn't in the copy, or if the subcircuits aren't as the descriptor states
+them (stress_models.py).
+
+    models --descriptor=<pdk>.binpb --root=<PDK_ROOT's directory>
+        --variant=<pdk> --output=<directory>
+        [--stress=<pdk>_<name>_coefficients.binpb]
+        [--mismatch [--estimate=<pdk>_<name>.binpb ...]]
+"""
+
+from __future__ import annotations
+
+import argparse
+import posixpath
+import shutil
+import sys
+from collections.abc import Sequence
+from pathlib import Path
+
+from ledare.pdk import (
+    estimate_part_pb2,
+    model_cards,
+    pdk_pb2,
+    section_files,
+    sections,
+)
+from ledare.pdk.mismatch_models import Dealing
+from ledare.pdk.stress_models import Stressing
+
+
+class ModelsError(ValueError):
+    """A PDK's models that Ledare can't copy as its simulations need."""
+
+
+def model_files(root: Path, variant: str) -> list[Path]:
+    """The model files of `variant` under `root`: its ngspice setup and its
+    libraries' SPICE files, as the PDK's `<variant>_simulation` has them."""
+    return sorted(
+        path
+        for pattern in (
+            f"{variant}/libs.tech/ngspice/**/*",
+            f"{variant}/libs.ref/*/spice/**/*",
+        )
+        for path in root.glob(pattern)
+        if path.is_file()
+    )
+
+
+def copy(
+    root: Path,
+    variant: str,
+    output: Path,
+    dealing: Dealing | None = None,
+    named: Sequence[tuple[str, str]] = (),
+    includes: Sequence[str] = (),
+    stressing: Stressing | None = None,
+    behaviour: str | None = None,
+) -> None:
+    """Copies the PDK's root marker and the model files of `variant` under
+    `root` to `output`, each library's sections also in files of their
+    own, with `stressing` the estimate of the stress written into its
+    subcircuits and then with `dealing` the cells' mismatch dealt, each
+    reading a file as ngspice reads it in the compatibility `behaviour`
+    (model_cards.py), its includes the PDK's own files; and checks that each
+    section that `named`
+    names, as (its library, relative to `root`, the section), and each
+    file of `includes` is in the copy."""
+    output.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(root / "PDK_ROOT", output / "PDK_ROOT")
+    # Each library's sections, and each reference, as (the file that
+    # makes it, the library and the section), by paths relative to `root`.
+    defined: dict[str, set[str]] = {}
+    references: list[tuple[str, str, str]] = []
+    # What each file of the copy is, by its path, so that no two are one.
+    written: dict[str, str] = {}
+
+    def claim(name: str, what: str) -> None:
+        if name in written:
+            raise ModelsError(f"{what} would be {name}, which is {written[name]}")
+        written[name] = what
+
+    def write(target: Path, text: str) -> None:
+        target.write_bytes(text.encode("utf-8", errors="surrogateescape"))
+
+    names = [path.relative_to(root).as_posix() for path in model_files(root, variant)]
+    # Every file first, as the PDK has it, so that each reading below follows
+    # a file's includes into the PDK's own files, as ngspice reads the PDK,
+    # and never into one that the copy has rewritten, whatever the files'
+    # order: a file's edits are in its place only while its own text is read
+    # again, and what the copy writes is written once every file is read.
+    for name in names:
+        claim(name, "a file of the PDK's")
+        target = output / name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(root / name, target)
+    # What the copy writes in place of the PDK's text, by each file's path.
+    rewritten: dict[str, str] = {}
+    for name in names:
+        target = output / name
+        reading = model_cards.read_file(target, behaviour)
+        text = original = reading.text
+        # A file whose cards hold no library directive is read once: an edit
+        # writes none, so that its split is None before and after it.
+        directives = any(
+            card.command.startswith((".lib", ".endl")) for card in reading.cards
+        )
+        stressed = stressing.stressed(name, reading) if stressing is not None else None
+        if stressed is not None:
+            text = stressed
+            write(target, text)
+            reading = model_cards.read_file(target, behaviour)
+        dealt = dealing.deal(reading) if dealing is not None else None
+        if dealt is not None:
+            text = dealt
+            write(target, text)
+            if directives:
+                reading = model_cards.read_file(target, behaviour)
+        # Every file, which refuses a library directive that it doesn't know,
+        # as `.libsave`.
+        split = sections.split(reading, name)
+        if text != original:
+            shutil.copyfile(root / name, target)
+        if split is None:
+            if text != original:
+                rewritten[name] = text
+            continue
+        rewritten[name] = split.text
+        directory = posixpath.dirname(name)
+        references += [
+            (name, posixpath.normpath(posixpath.join(directory, file)), section)
+            for file, section in split.references
+        ]
+        defined[name] = set(split.sections)
+        for section, body in split.sections.items():
+            own = section_files.section_file(name, section)
+            claim(own, f"section {section} of {name}")
+            rewritten[own] = body
+    for name, text in rewritten.items():
+        write(output / name, text)
+    if stressing is not None:
+        stressing.check()
+    if dealing is not None:
+        dealing.check()
+    for name, library, section in references:
+        if section.lower() not in defined.get(library, ()):
+            raise ModelsError(
+                f"{name} refers to section {section} of {library}, which no library "
+                "of the models defines"
+            )
+    for library, section in named:
+        if section.lower() not in defined.get(posixpath.normpath(library), ()):
+            raise ModelsError(
+                f"the descriptor names section {section} of {library}, which no "
+                "library of the models defines"
+            )
+    for include in includes:
+        if not (output / include).is_file():
+            raise ModelsError(
+                f"the descriptor includes {include}, which isn't a model file"
+            )
+
+
+def main(argv: Sequence[str]) -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--descriptor", required=True)
+    parser.add_argument("--root", required=True)
+    parser.add_argument("--variant", required=True)
+    parser.add_argument("--output", required=True)
+    parser.add_argument("--mismatch", action="store_true")
+    # Ledare's estimates of a mismatch that the models don't draw, whose
+    # form the copy for Monte Carlo samples takes, each its binary.
+    parser.add_argument("--estimate", action="append", default=[])
+    # Ledare's estimates of a finger's stress that the models leave out,
+    # the part of each that holds its coefficients, which both copies write
+    # into the subcircuits that the descriptor names.
+    parser.add_argument("--stress", action="append", default=[])
+    args = parser.parse_args(argv)
+    if args.estimate and not args.mismatch:
+        parser.error("--estimate goes with --mismatch")
+    descriptor = pdk_pb2.Pdk.FromString(Path(args.descriptor).read_bytes())
+    estimated = [
+        estimate_part_pb2.EstimatePart.FromString(Path(path).read_bytes())
+        for path in args.estimate
+    ]
+    stressed = [
+        estimate_part_pb2.EstimatePart.FromString(Path(path).read_bytes())
+        for path in args.stress
+    ]
+    simulation = descriptor.simulation
+    named = [
+        (library.file, library.section)
+        for library in [
+            *simulation.always,
+            *simulation.diodes,
+            *(library for corner in simulation.corners for library in corner.libs),
+            *(
+                library
+                for corner in simulation.corners
+                for passives in corner.passive_corners
+                for library in passives.libs
+            ),
+        ]
+    ]
+    copy(
+        Path(args.root),
+        args.variant,
+        Path(args.output),
+        Dealing.of(descriptor, estimated) if args.mismatch else None,
+        named,
+        list(simulation.includes),
+        Stressing.of(descriptor, stressed),
+        model_cards.ngbehavior(simulation.spiceinit),
+    )
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

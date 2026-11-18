@@ -1,0 +1,47 @@
+"""Measurements of a current mirror."""
+
+from __future__ import annotations
+
+from ledare.circuit import circuit_pb2
+from ledare.schematic import parts
+from ledare.schematic.schematic import GROUND, Block, Netlist, ground
+from ledare.sim.simulator import Op
+from ledare.spec.bench import Bench, MeasurementData, Simulation, measurement
+from ledare.spec.conditions import Condition
+
+
+class CurrentMirrorBench(Bench):
+    def __init__(self, dut: Block, condition: Condition) -> None:
+        self.dut = dut
+        self.condition = condition
+
+    def testbench(self, input_current: float, output_voltage: float) -> Block:
+        """The mirror with `input_current` into its input and the output
+        held at `output_voltage`."""
+        netlist = Netlist(kind=circuit_pb2.Module.TESTBENCH)
+        netlist.add("DUT", self.dut, iin="iin", iout="iout", vss=GROUND)
+        netlist.add("VDD", parts.vsource(self.condition.vdd), p="vdd", n=GROUND)
+        netlist.add("IIN", parts.isource(input_current), p="vdd", n="iin")
+        netlist.add("VOUT", parts.vsource(output_voltage), p="iout", n=GROUND)
+        return netlist.build("testbench", [ground(GROUND)])
+
+    def _prepare_output_current(
+        self, input_current: float, output_voltage: float
+    ) -> Simulation:
+        return Simulation(
+            bench=self.testbench(input_current, output_voltage),
+            condition=self.condition,
+            analyses=(Op(),),
+        )
+
+    @measurement(prepare=_prepare_output_current)
+    def output_current(
+        self, data: MeasurementData, input_current: float, output_voltage: float
+    ) -> float:
+        """The current the mirror sinks at its output, in amperes, with
+        `input_current` into its input and the output held at
+        `output_voltage`."""
+        result = data.sessions[0][0]
+        # The source's current flows from p through it to n; the mirror draws
+        # current out of p.
+        return -result.scalar_i("VOUT")

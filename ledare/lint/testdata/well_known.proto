@@ -1,0 +1,14 @@
+// A proto that imports a well-known type, which every_proto compiles from the
+// pinned protobuf's, beside a quantity of a stated dimension.
+
+edition = "2023";
+
+package ledare.lint_test;
+
+import "google/protobuf/duration.proto";
+import "ledare/quantity/quantity.proto";
+
+message Timed {
+  google.protobuf.Duration timeout = 1;
+  ledare.Quantity delay = 2 [(ledare.dimension) = "s"];
+}

@@ -1,0 +1,46 @@
+# proto-file: ledare/sweep/sweep.proto
+# proto-message: ledare.Sweep
+
+# Secondary sensitivity study, not process corners: independent +/-10/20%
+# resistance and capacitor area at nominal passive models, all MOS PVT.
+# Capacitor edges are snapped to the 5 nm grid, so area ratios are approximate.
+# RZ lengths include both heads (effective added length about 0.552 um).
+# Fixed-layout process validation uses sky130A_passives.txtpb instead.
+# Geometry proxies may exceed the compensation placement's available height,
+# so this study does not draw or extract them and does not select an area.
+pdk: "sky130A"
+schematic_only: true
+tests: "test_frequency_response"
+variants {
+  name: "selected"
+  parameters: "source_ratio: 9 driver { w { um: 36 } l { um: 1 } fingers: 8 } rz_multiplier: 3 compensation_gap { um: 5 }"
+}
+axes {
+  values { name: "r80" parameters: "rz_length { um: 3.330 }" }
+  values { name: "r90" parameters: "rz_length { um: 3.815 }" }
+  values { name: "r100" parameters: "rz_length { um: 4.3 }" }
+  values { name: "r110" parameters: "rz_length { um: 4.785 }" }
+  values { name: "r120" parameters: "rz_length { um: 5.270 }" }
+}
+axes {
+  values {
+    name: "c80"
+    parameters: "cc_width { um: 17.440 } cc_length { um: 17.440 }"
+  }
+  values {
+    name: "c90"
+    parameters: "cc_width { um: 18.500 } cc_length { um: 18.500 }"
+  }
+  values {
+    name: "c100"
+    parameters: "cc_width { um: 19.5 } cc_length { um: 19.5 }"
+  }
+  values {
+    name: "c110"
+    parameters: "cc_width { um: 20.450 } cc_length { um: 20.450 }"
+  }
+  values {
+    name: "c120"
+    parameters: "cc_width { um: 21.360 } cc_length { um: 21.360 }"
+  }
+}

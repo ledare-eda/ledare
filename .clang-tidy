@@ -7,7 +7,7 @@ Checks: >
   -google-readability-todo
 WarningsAsErrors: "*"
 # The repository's own headers, not those of its dependencies.
-HeaderFilterRegex: "^(\\./)?(ic|scratch|tools)/"
+HeaderFilterRegex: "^(\\./)?(blocks|drc|framework_tests|ledare|scratch|tools)/"
 CheckOptions:
   - {key: readability-identifier-naming.ClassCase, value: CamelCase}
   - {key: readability-identifier-naming.StructCase, value: CamelCase}

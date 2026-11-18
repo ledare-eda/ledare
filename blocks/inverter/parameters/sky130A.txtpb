@@ -1,0 +1,17 @@
+# proto-file: blocks/inverter/inverter.proto
+# proto-message: blocks.inverter.InverterParameters
+
+# The NMOS 1.3 um wide, from 0.84, brings the switching threshold back
+# inside its window, 0.35 to 0.65 of the supply, before and after layout:
+# since each extracted finger's mobility takes its diffusion's stress
+# (tools/ngspice/README.md, "Patches"), the threshold after layout stood
+# at 0.653 at sf, 125 C and 0.9 of the supply, past its window. At 1.3 um
+# it is 0.393 to 0.581 of the supply before layout and 0.432 to 0.624
+# after it, 17 % of the window's half inside its upper end and 29 %
+# inside its lower, which the width hardly moves, as fs, -40 C and 0.9 of
+# the supply put the inverter near its threshold: the narrowest NMOS of
+# its sweep, with the PMOS kept, that leaves more than 15 % at both ends
+# (README.md, "Switching threshold").
+wn { um: 1.3 }
+wp { um: 2.1 }
+l { um: 0.15 }

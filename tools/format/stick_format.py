@@ -1,5 +1,5 @@
 """Format .stk files, stick diagrams, with Stick's own formatter, stick_fmt
-(ic/ledare/docs/stick_format.md, "Formatting")."""
+(ledare/docs/stick_format.md, "Formatting")."""
 
 import argparse
 import difflib

@@ -1,0 +1,970 @@
+# Ledare design decisions: schematics and circuits
+
+The circuit format, schematics and their intents: symmetry, matching and
+coupling declarations.
+
+Its sections are by topic: a change reads the one for it, and any entry
+elsewhere whose title governs it (AGENTS.md, "Before changing Ledare"). Entries
+refer to others by title, in this directory or in
+[../decisions.md](../decisions.md), which holds the decisions that apply across
+Ledare. See "Recording decisions" in AGENTS.md before adding one.
+
+## Intents
+
+**Schematic intents compose through `intents=`.** Structural symmetry
+(`Symmetric`, `Mirrored`), geometric matching and electrical matching are
+independent requirements. `minimal_match`, `moderate_match` and `precise_match`
+are ordinary immutable helpers that emit the usual analog-design bundles. Their
+`electrical=` argument replaces only that helper's electrical contribution:
+omitted means the preset, an empty tuple means none. It cannot subtract a
+requirement contributed elsewhere. Expand before hashing into explicit geometric
+and electrical properties in the circuit proto; checkers consume those fields,
+never infer requirements from a grade. Reports may derive a geometric preset
+label for readability, a preset less some of its intents too, and "custom" for
+other combinations (below, "A matching helper leaves out ..."). Identical
+requirements deduplicate, requirements on the same members combine by union, and
+declaration order is immaterial. `Block.intents` and `describe_intents()` expose
+the effective contract and every contributing helper/declaration. Provenance
+stays outside the circuit hash, so equivalent handwritten and helper
+declarations have the same identity.
+
+Code generators call `Netlist.add_intents`; the verb makes its mutation
+explicit. The decorator's `intents=` remains a declarative argument. *Rejected:*
+`Netlist.intents`, which reads like an accessor.
+
+The expanded declarations are called intents too. A declaration's `expand()`
+gives the circuit's `Intent` messages (`circuit_pb2.Netlist.intents`), always
+written `circuit_pb2.Intent` to tell them from the declarations' base class; the
+Python API presents them as `EffectiveIntent` records (`Block.intents`), and
+`ledare/circuit/intents.py` holds the circuit's matching properties, their
+presets and `classified_nets`. "Requirements" is left for what a use of a block
+asks of it, its conditions and limits (proposed in !154), and "constraint" for
+layout's (the router's and its solver's). *Rejected:* calling the expanded
+declarations requirements (one word would name what a schematic states and what
+a use asks of a block); calling them constraints, as the proto did (one word
+would name them and the router's constraints); aliasing the proto class to
+another name (two names for one thing).
+
+`Symmetric` and `Mirrored` validate the physical relationship without implicit
+electrical equality. `ParasiticSymmetry` and the matching helpers' electrical
+contributions declare those checks separately. A group coupling check may reuse
+the mirror comparison only while an active electrical equality requirement
+covers it. Structural correspondence alone cannot make that independent
+requirement disappear. `ParasiticSymmetry` can select C or R and comparisons
+touching named local nets; multiple declarations add requirements. A parent can
+impose its own equality on its flattened circuit; a child's declarations remain
+in its module and its own checks. This does not export behavioral budgets or
+prove performance in a new parent environment.
+
+The electrical intent is named `ParasiticSymmetry`: it states the required
+property of wiring parasitics under the declared mirror correspondence.
+*Rejected:* `MirrorEquivalent` (suggests a broader equivalence than the C/R
+checks establish); `MirrorParasiticsMatch` ("mirror parasitics" does not clearly
+express that correspondence).
+
+*Rejected:* keeping implicit electrical effects in multiple grade consumers
+(overrides would be incomplete or depend on checker knowledge); a public
+string-grade helper (named helpers read directly and support their own
+signatures); fixed helpers without electrical overrides (cannot express the
+intentional refinements that motivated this split); separate arguments with
+projections of a shared preset (easy to omit its electrical projection);
+last-declaration-wins overrides (order-dependent and can erase independent
+requirements); hashing provenance (equivalent contracts would name different
+circuits). Fitted capacitance acceptance budgets, behavior decorators,
+sensitivity models and causal diagnostics are not part of this change. The
+ordinary Spec continues to judge circuit behavior; characterizations and layout
+techniques can proceed independently.
+
+**A matching helper leaves out some of its preset's geometric intents with
+`without=`, by their classes, and a report labels a group by its set of intents,
+"minimal without same well" where the set is the preset nearest it less some of
+its intents, "custom" where it adds to its nearest (decided by the user,
+2026-11-05).** `without=` is `electrical=`'s geometric counterpart:
+`minimal_match(("M8", "M5", "M7"), without=(SameWell,))` is minimal but the same
+well, as the Miller OTA's bias mirror asks. A class that isn't one of the
+preset's geometric intents is an error, and so is leaving out every one of them,
+as a group needs a property that a check acts on ("A matched group is two or
+more parts of one kind and one unit", below). The label is circuit/intents.py's
+`geometric_grade`, from the set alone, as the set alone is the module's content:
+the preset nearest the set, counting the intents that it leaves out and adds
+together, ties to the smaller; "P without X" where that preset holds the set, X
+what the set leaves of it in the intents' order; "custom" where the set adds to
+it, so that a preset with a higher preset's intent beside it reads custom, not
+the higher preset less many. The presets nest, so of those that hold a set the
+smallest leaves out the fewest. The matching test holds such a group to each
+level up to its preset less what it leaves out and says that it meets one named
+so (signoff/matching/matching_rules.py's `meets`). An empty set, a group of
+electrical intents alone, is "custom". *Rejected:* listing the intents by hand
+(what the Miller OTA did: three declarations for one preset less one, which read
+"custom" and hid that the group is minimal but the same well); a label from the
+call site (the helper's call is provenance, outside the module's content, so two
+declarations of one set would read differently); the preset with the fewest left
+out alone (every geometric set lies within precise, so nothing would read
+custom, and a minimal group with a common centroid would read "precise without"
+eleven intents).
+
+**Parasitic symmetry supports named capacitance exceptions, local to each
+requirement.** `ParasiticSymmetry(exclude_capacitances=(("outp", "vdd"),))`
+removes the equality of that unordered net pair and its mirror image from this
+declaration only. All other selected capacitance and resistance comparisons
+remain, including those involving new nets or extraction-only substrate nodes. A
+`nets` inclusion list can further limit the scope. Another declaration requiring
+the same comparison restores it, and an independent group coupling requirement
+still runs when mirror equality no longer covers it. This preserves !83's
+additive, order-independent composition.
+
+The circuit proto stores named net pairs, not an enumeration of all other nets.
+Canonicalization merges the scopes by property, retaining an exception only if
+no contributing declaration requires that comparison. Reversed pairs, either
+mirror side, duplicates and declaration order give the same contract and hash.
+Contract inspection exposes the effective exclusions and their contributing
+declarations. Invalid exclusions are preserved for validation even alongside an
+unrestricted requirement: both nets must exist, differ, and identify a
+nontrivial mirror comparison within the declaration's scope; capacitance must be
+enabled. Partial mirrored maps use the same symmetric fallback as the checker.
+
+*Rejected:* global removal intents or last-declaration-wins overrides (could
+erase another declaration's requirement); excluding whole nets (would also
+remove unrelated couplings); compiling exceptions to an inclusion list (new nets
+would silently escape the contract); accepting misspelled, out-of-scope or
+self-mirrored exclusions as no-ops (would hide a mistaken contract); adding
+resistance exceptions without a use case.
+
+**Coupling classifications use the typed intents API and an explicit Spec
+query.** `Sensitive(net)` and `Aggressor(net)` produce local net intents;
+`Netlist.add_intents` and parameter-dependent `intents=` compose them just like
+other declarations. Canonicalization deduplicates them independently of order.
+Bias and clock ports supply sensitive and aggressor defaults, respectively, read
+from roles without adding intents or changing undeclared modules' identities.
+Contract inspection includes those defaults and their sources in the coupling
+category. Validation rejects unknown and supply/ground nets and requires
+sensitive nets to be closed under their structural mirror map; aggressors need
+not be. These are classifications, with no implied equality, numerical noise
+limit, routing rule or mandatory Spec-coverage requirement.
+
+`Spec.coupling` uses the shared SI-unit wiring-capacitance query. It returns
+each classified aggressor's absolute coupling to a single-ended victim or signed
+difference to a mirrored victim and its image, excluding that pair as
+aggressors; asked with `difference=False`, a mirrored victim's absolute coupling
+too, as a spec bounds what moves both alike (the StrongARM's clock into its
+outputs), which the difference cancels. Missing capacitances and schematic
+wiring are zero; a query of an unclassified victim is an error even before
+layout. Extracted `Block`s retain their source schematic as non-circuit
+metadata, so declarations, internal and flat net names and structural images
+survive the ExternalSpice replacement. Diagnostic copies keep that
+correspondence while still discarding physical provenance. The metadata neither
+alters the simulated circuit nor claims that a diagnostic is verified. A bare
+external block without that source cannot silently report zero. Child
+classifications remain local; propagation and budgets across hierarchy are
+deferred.
+
+The mirror bank and double tail declare their nets and add nominal Spec
+expectations. Verified extractions reproduce the coupling proposal's values:
+11.05026 and 19.28045 fF summed into the bank's bias, and 0.0612474 and
+0.0940644 fC weighted into each double-tail input difference on GF180MCU and
+SKY130. Fixed ceilings, about a quarter more, are 13.8/24.1 fF and 0.077/0.118
+fC. The latter explicitly assumes half of a 0.1 VDD differential swing per
+output, half of 45 mV per integrating node, and VDD per clock. These are
+regression comparisons, not an application allocation or a waveform model.
+Behavioral checks still judge kickback, offset and settling. The cheap query
+needs no solver request; those benches use the declared simulation API. No
+shapes change; the two blocks' explicit intents change module names and golden
+hashes.
+
+The SKY130 double tail's full post-layout spec runs under `bazel test //...`,
+its coupling ceilings with it, as no post-layout test is manual
+(verification.md, "A post-layout shortfall is listed by expectation, ..."). A
+separate test, `double_tail_sky130A_coupling_test`, still runs only
+`test_coupling` against the generated extraction, its passing LVS report and the
+actual GDS digest, through the filtered `run_spec` API, and holds what the spec
+doesn't: that the extracted coupling into each input is above zero, so that an
+extraction that lost the coupling capacitors, which the ceiling alone would
+pass, fails it.
+
+Shields and spacing are stack-local routing choices within `Plan.placement`:
+local axes and routing belong to `Stack`, while `Plan` retains object identities
+and immutable placement edits. Their rules and checks are in rows.md, "Coupling
+techniques".
+
+*Rejected:* reviving separate `sensitive=`/`aggressors=` keywords or mutation
+methods (would duplicate the authoring API); storing role defaults as new
+intents (would rename every existing bias/clock block); treating these
+classifications as an automatic quantitative guarantee (no limit or timing is
+declared); adding an unstated requirement that every classification has a Spec
+bound (outside the proposal's step 1); reconstructing an extracted block's
+schematic from a generator (loses hand-built circuits and their correspondence);
+copying capacitance parsing into Spec (would drift from mirror and diagnostic
+queries); automatically propagating child budgets (no hierarchy allocation);
+silently dropping unknown victims or missing source metadata (would hide broken
+checks); a plan-global shield axis or routing order (conflicts with explicit
+stacks); implementing routing techniques before their own steps.
+
+**A dummy switch is a device of the schematic that `DummySwitch` names with its
+switch, its node and its ratio; validation holds its nets, clocks and width, and
+`Layout.finish` holds it beside its switch.** A dummy switch cancels a clocked
+switch's charge injection and clock feedthrough, as practitioners use it: a
+MOSFET whose drain and source are both on one of the switch's nodes, gated by
+the complement of the switch's clock, takes from that node as it turns on the
+charge that the switch pushes into it as it turns off. The technique and its
+device are a "dummy switch"; "the dummy" stands for one only beside its named
+switch, as the statement's fields and messages pair them ("the dummy and its
+switch"); and it never takes the words of the rows' dummies
+(`row(..., dummies=n)`, `EndDummies`, the matching test's "dummies"), whose
+gates are on the bulk.
+
+- The dummy is simulated before layout and after it, as any device, so the
+  schematic draws it, and the spec's simulations reward it (the voltage check's
+  forward bias, the energy, the kickback).
+  `DummySwitch("MD3", switch="M3", node="fn", ratio=Fraction(1, 2))` states what
+  it is for, expanded into the circuit's `Intent` as `DummySwitch`
+  (circuit.proto), its ratio in lowest terms, so that it names the module as its
+  other content does.
+
+- The ratio is the dummy's whole width (its fingers' times their number and its
+  multiplier) to its switch's, at one length, stated, never inferred from the
+  sizes and never by default. Half is the textbook's, for a switch whose charge
+  splits evenly between its nodes; the StrongARM's dummies on its internal nodes
+  are twice their switches' width, as they also take the input pair's charge.
+  `dummy_switch_size` gives the dummy's `MosfetSize` from its switch's: the
+  ratio times its fingers, of its width, where that is a whole number, so that
+  the two share diffusion at one width, else as many fingers, each the ratio as
+  wide. A block's parameters choose a dummy switch with a `ledare.Ratio` field
+  of its own, unset for none, which its drawing, intents and rows read as
+  functions of the parameters ("A drawing may be a function of the parameters,
+  ..."), so that a sweep compares the block with and without it, and at other
+  ratios. A block may require the field instead, where the drawn schematic's own
+  port is the complement that gates its dummies, rather than leave it unset for
+  none, which would leave that port with nothing to drive: the StrongARM's
+  `clkb` (blocks.md, "The StrongARM's reset switches have dummy switches on
+  `clkb`, ..."); a sweep then compares it at other ratios only.
+
+- A clock port's complement is stated on both ports, each naming the other
+  (`Port.complement`), so that "the opposite clock" is something a check reads,
+  and so that one circuit has one spelling, which reads the same from either
+  port:
+
+  ```python
+  clock("clk", complement="clkb"), clock("clkb", complement="clk")
+  ```
+
+  The switch's clock and the dummy's are the module's clock ports, which state
+  their role and complement: an internal clock net, such as a buffered or a
+  bootstrapped gate, states neither, so a switch on one is refused. A block that
+  needs one would extend the statement to name its clocks.
+
+- Validation refuses a ratio that isn't a positive fraction in lowest terms; a
+  dummy or a switch that isn't a MOSFET, or that is the other; a dummy of
+  another polarity, cell, length or bulk than its switch; a node that isn't the
+  switch's drain or source, or that is a supply or ground; a dummy whose drain
+  and source aren't both on the node; a switch whose gate isn't a clock port
+  with a stated complement, or a dummy whose gate isn't on it; a width that
+  isn't the ratio of the switch's; a device stated the dummy of two switches or
+  nodes, and two dummies of one switch on one node. A complement must name
+  another clock port, which names it back: validation refuses one that a port
+  states alone, naming both ports and the statement that the other lacks, and
+  one that names a third port as its own complement.
+
+- `Layout.finish` checks, from the drawn cell, whatever drew it, that each group
+  of a dummy's fingers, those joined one to the next by its node's diffusion,
+  has a finger beside one of its switch's, the region between them of the node's
+  diffusion where both fingers are (`stray_dummy_switches`,
+  layout/techniques.py): so that the dummy's clock edge reaches it when the
+  switch's reaches the switch, and the dummy adds little junction to the node. A
+  dummy that a layout can't put there fails to draw, as an undummied row does.
+
+*Rejected:* a statement in the rows only (the schematic must have the device,
+for the spec to simulate and reward it); a part type for the dummy (a part in a
+drawing can't name its switch); half by rule, or by default (the StrongARM's
+internal nodes need twice; a default would decide what the block's author
+didn't); the dummy's size as a `MosfetSize` parameter of its own (a sweep that
+resized the switch would have to resize its dummy too, or be refused); "any
+other clock port" for the opposite clock (weaker as soon as a block has three
+clocks); a complement that either port states, or both (a statement on one port
+reads as a relation one way, clkb clk's complement but clk not clkb's, and which
+port states it is arbitrary; one circuit would have three spellings, each its
+own hash); a helper that makes both ports at once (it needs a splat in
+`ports=[...]` and an edge for each port, for what the two `clock` calls state
+and validation's message spells out); a dummy switch on an internal clock net
+(nothing in the circuit says which net is a clock and which its complement); a
+check of the dummy's place in the sign-off checks, with a listable shortfall (no
+block would accept a dummy switch apart from its switch: it would then state
+none); naming it after the rows' dummies; the ratio unset for none in every
+block, where the block's own port is the complement (the StrongARM's `clkb`
+would have nothing to drive in the schematic without its dummies, a port of no
+use that every variant still has).
+
+**A block states the junctions that its circuit may forward-bias as intents,
+`ForwardBiased(device, terminal, why)`, a MOSFET's junction with its body at its
+drain or its source, with why, where its sources say that a node goes beyond its
+supplies: the layout marks and rings it by the statement, never by a simulation
+(G7 of proposals/done/pdk_rules.md).** GF180MCU's 14.3 asks that a diffusion
+"expected ... to be forward biased" be marked by Latchup_MK and follow the I/O
+latch-up rules. Which junctions a circuit forward-biases is the circuit's, as a
+speed-critical net is its use's, and a check reads it from the circuit, so it is
+an intent (`circuit_pb2.ForwardBiased`), module content that names the module;
+the layout and the voltage check read it (rows.md, "A stated forward-biased
+junction's diffusion is marked ..."; verification.md, "A block's statements of
+its forward-biased junctions ..."). A placed block's statement is its own, about
+its own devices. Validation refuses a part that isn't a MOSFET of the module, a
+terminal but "d" or "s", and an empty reason. A diode is no junction to state:
+G15's `diode_bias` holds every diode reverse-biased, so that 14.3.3's diode
+under DC forward bias is one that no block may have. The buck stage states one,
+MN's drain, which its `lx` pulls below vss in each dead time (blocks.md, "Buck
+stage"); G7 found no other block's junction forward-biased past its figure on
+gf180mcuD. *Rejected:* a statement of the layout's, as `exclude_fill` is (the
+voltage check reads the circuit, not the cell, and a junction's bias is the
+circuit's, whatever its layout); marking the junctions that the simulations
+forward-bias (the layout draws by the statement, so that a use's corner the
+bench doesn't simulate is still marked where the circuit's author knows of it);
+a net rather than a junction (a node's junctions are several devices', and only
+some may be in rows to ring).
+
+**A block states its speed-critical nets as intents, `SpeedCritical(net)`,
+module content that names the module, and only where its README, spec or
+requirements say that its use needs the net's edges fast.** GF180MCU's 14.1.4.1
+c asks that speed-critical circuits of high fanout be partitioned
+(verification.md, "Each net that a block states speed-critical ..."), and only
+the block's use knows which of its nets are. The statement is a property of the
+circuit that a check reads from the circuit, as `Sensitive` and `Aggressor` are,
+so it is an intent (`circuit_pb2.SpeedCritical`), expanded into the module's
+netlist, deduplicated and ordered by canonicalization, in `intents=` or
+`Netlist.add_intents`, a function of the parameters where a variant's nets
+differ. Validation refuses a net that the module doesn't have, and a supply or a
+ground, whose edges no use needs fast. No port's role implies it: a clock port
+is an aggressor by default, which selects a coupling measurement and renames
+nothing, but a clock is speed-critical only where the block's use says so. As
+content, a statement renames the module that makes it and every module that
+places it, so their simulations rerun once. `describe_intents` lists it in a
+category of its own, `speed`, and `Block.speed_critical` gives the stated nets.
+A block states one where its own documents say so, quoting them in a comment
+beside it.
+
+*Rejected:* a key of the block's BUILD.bazel, as `single_cuts` is a parameter
+(the fanout is the circuit's, which every variant of the circuit has, and a
+check of the circuit reads it from the circuit, as a parent's check reads its
+child's); a hook of the spec (the sign-off action reads the circuit, not the
+spec, and a block without a spec has nets too); provenance, outside the hash (a
+statement would change what the block's checks hold without changing its name,
+as no other intent does); a default for clock ports (a rule would decide what
+only the use knows).
+
+**A block states as `AgingCritical(device)` each MOSFET whose parameters its use
+needs stable over its life.** GF180MCU's 14.1.4.1 b asks a longer channel than
+the least of an NMOS whose "linear region drive current or Tran conductance" is
+critical and that sees a high V_DS, and only the block's use knows which of its
+devices need it, as only it knows which nets are speed-critical. It is a
+property of the circuit, which a check reads from the circuit, so it takes
+`SpeedCritical`'s form: an intent (`circuit_pb2.AgingCritical`), module content
+that renames the module and every module that places it, in `intents=` or
+`Netlist.add_intents`. Validation refuses a name that the module doesn't have
+and a part that is no MOSFET; a PMOS may be stated, as the need is the block's
+whatever the polarity. A child's statement stays its own, held where the child
+is placed, by its path, `X1:M3`. `describe_intents` lists it under `aging`, and
+`Block.aging_critical` gives the stated devices. Today only the hot carrier
+check reads it (verification.md, "A MOSFET at its class's least channel length
+that ..."); NBTI and TDDB aren't checked. The author reviews each device that
+works in its linear region or whose transconductance sets a figure of the spec,
+and states those whose use needs them stable, with a comment beside each that
+says why, whatever the block's documents call them. *Rejected:* an entry of the
+block's BUILD.bazel (the check reads the circuit, and an entry there is a
+shortfall that the block accepts, not a need); a field of the spec (a block
+without a spec has devices too); NMOS alone (one PDK's reading in the circuit
+format); the name `DriftCritical` ("drift" reads to analog designers as offset
+drift with temperature, which no check here touches); a statement only where a
+block's documents call a device critical (a block whose documents never use the
+word would state nothing).
+
+`EqualWiring`, MP.6's, is decided beside its rule: verification.md, "A matched
+group from moderate up asks for the same wiring, ...".
+
+**A block states its resistance-critical nets as intents,
+`ResistanceCritical(net)`, and every transistor whose source or drain, and every
+PDK resistor one of whose ends, is on one has its cuts drawn and held as a
+matched device's; no block states one.** GF180MCU's CO.6iii, Vn.3iii and Vn.4iii
+ask for 0.12 um of metal around a contact and a via "for minimum contact
+resistance variation", and SKY130's TCONOVLP for li around an mcon "for
+reproducible contact resistance", guidelines that Ledare holds on matched
+devices' cuts, where a cut's variation is mismatch (verification.md, "The
+matched cuts hold each matched device's contacts ..."). A net elsewhere whose
+cuts' variation matters, a sense resistor's, a reference's or a degeneration's,
+is the block's use's to say, as a speed-critical net is, so it is an intent of
+the same form (`circuit_pb2.ResistanceCritical`), module content, in `intents=`
+or `Netlist.add_intents`. The name is the field's: layout engineers mark the
+nets whose resistance a circuit's accuracy rests on as resistance-critical, as
+they mark those whose delay matters speed-critical, which `SpeedCritical` names.
+A device is the unit, as the rows, the resistors and the check draw and hold a
+matched device's cuts together, and as the net's current passes through a
+device's cuts at both its ends, a sense resistor's two heads, a degeneration's
+transistor's source and its resistor's head: each device that carries the net's
+current (`intents.carrying`) joins the matched groups' members in
+`intents.enclosed_as_matched`, which the rows, the resistors, the lowering's
+first vias and the matched cuts' check read, on each PDK where it gives a
+figure, gf180mcuD's contacts and first via1s and sky130A's mcons. A gate carries
+no current, so a net that only gates are on is refused, as are a net that the
+module doesn't have and a supply or a ground, whose every device would be drawn
+so; a placed block's devices are its own statement's. A block that declines the
+figure (`no_matched_enclosures`) declines it of matched groups alone.
+`describe_intents` lists it in a category of its own, `resistance`, and
+`Block.resistance_critical` gives the stated nets. No block states one: G9
+measured the candidates that their specs and READMEs suggest, drawn so. The
+Miller OTA's nulling resistor RZ, about 1.8 kOhm, and the RC low-pass's poly
+resistor are each far larger than their cuts, whose variation their poly's own
+spread outweighs; drawn so, RZ cost nothing and the low-pass's area didn't
+change. The power switch's and the buck stage's drops, which their specs bound
+over corners, pass through many cuts in parallel, whose variation averages;
+drawn so, sky130A's power switch grew 23.4 % and its buck stage 25.9 %, each
+past its area ceiling, and gf180mcuD's 3.5 % and 0.4 %. A block states one where
+its own documents name such a net, quoting them beside it.
+
+*Rejected:* the net's cuts alone, region by region (the rows and the check take
+a device's cuts as one, and its current passes through its cuts at both its
+ends); a statement of devices (the use says which signal's resistance matters, a
+net, as for a speed-critical one); a key of the block's BUILD.bazel (the reasons
+of `SpeedCritical`'s); Via2 to Via4 on every matched device's net at the figure,
+decision 4's other reading in proposals/done/pdk_rules.md (verification.md, "A
+matched device's vias above its first via1s keep ...": its cost, measured);
+every cut at the figure (proposals/done/signoff.md's decision 15).
+
+## Symmetry and matching
+
+**Symmetry is declared in the schematic, as pairs of mirror images.** A module
+lists the devices or instances that are each other's mirror image (`Symmetric`
+in `intents=` or `Netlist.add_intents`, expanded to a `SymmetryPair` intent); a
+part in no pair is its own. The pairs map each net to its mirror image, and
+validation checks that the map is a symmetry of the circuit: each net has one
+mirror image, which maps back to it, paired parts are the same but for their
+nets, and a port's mirror image is a port. A part's two ends (a MOSFET's source
+and drain, a resistor's or capacitor's) may be either way round in its mirror
+image, as they are in the circuit, so a switch or a capacitor between the two
+sides is its own mirror image, with its ends swapped; which way round is found
+from the other nets' images. An instance that is its own mirror image maps its
+ports by its module's own symmetry, so a symmetric block can sit on the axis of
+its parent; a module without pairs claims no symmetry, so it can use a symmetric
+block any way. After layout, an electrical `ParasiticSymmetry` intent selects
+comparisons under this map; structural correspondence alone imposes no
+electrical equality. *Rejected:* deriving the map from the rows picture's axis
+(a mirrored pair is not always a symmetry: a current mirror's two transistors
+are matched, but one is diode-connected; and a symmetry is a property of the
+circuit, which the schematic can check before there is a layout).
+
+**A circuit that isn't symmetric declares mirrored pairs, and the nets that they
+give mirror images are checked.** A five-transistor OTA's current mirror load
+has its diode on one side, so no pairs are a symmetry of it, but its layout
+mirrors the input pair and the load to match them, and the input pair's
+parasitics matter: the tail's resistances from the two sources, the inputs'
+capacitances. Its schematic declares them as mirrored pairs, an intent of their
+own (`Mirrored` in `intents=` or `Netlist.add_intents`, expanded to
+`MirroredPair`); a `MatchGroup`, of two parts or more, still says only that
+parts must be matched, arranged however the layout likes. `symmetry.partial`
+maps each net that has a mirror image when the symmetric and the mirrored pairs
+are pairs and every other part is its own mirror image: a net whose terminals
+map it to more than one net has none, and neither have the nets it would map to,
+as in the rows (see "Nets whose terminals mirror to more than one net are routed
+as they come"). In the OTA, `inp` and `inn` are each other's, the tail, the bias
+and the supplies their own, and `x` (the diode's gate and drain) and `out` have
+none. A part's ends go the way round that leaves the most nets a mirror image
+(`_most_mirrored`): a search in which a part whose ends go only one way round
+without giving a net a second mirror image goes that way, and the others try
+both ways, as written first; it keeps the first map that leaves the most nets
+one, and gives up after 1000 tries with the best so far. Validation checks that
+mirrored parts are alike, as symmetric pairs' are, that a part is in one pair at
+most, that a port's mirror image is a port, and that no mirrored pair is in a
+symmetry of the circuit (`complete`) with the symmetric pairs, the other
+mirrored pairs as pairs or their own mirror images, and the pairs of resistors,
+capacitors or blocks that it needs: such a pair must be declared symmetric, with
+those, so that `Mirrored` can't weaken the checks of a symmetric circuit, as a
+differential pair declared mirrored without its loads would (the loads, their
+own mirror images, would take its outputs' images). Every other transistor is
+its own mirror image there, as a rows picture says which transistors it mirrors,
+and the schematic must declare those (above): a differential pair whose cascodes
+are drawn as a common centroid row is a mirrored pair, though with the cascodes
+it would be a symmetry. The symmetry test compares the nets that have a mirror
+image where `ParasiticSymmetry` asks it to, and, for any module with pairs,
+lists those without one (`unmirrored` in its report), so that a reader sees what
+wasn't compared. An instance on its parent's axis still maps by its block's
+symmetric pairs only, as its parent maps its ports by them; the block's own test
+checks its mirrored pairs. With symmetric and mirrored pairs, the symmetric ones
+are a symmetry by themselves, with the mirrored parts their own mirror images,
+and the test compares the parasitics of a net that the mirrored pairs give no
+mirror image through it: the tail of a differential pair, fed by a current
+mirror that the layout mirrors to match it, whose diode is on one side, has none
+by the mirrored pairs, but its resistances from the pair's sources matter as
+much as without them. *Rejected:* making symmetric pairs partial instead, so
+that they needn't be a symmetry (validation would no longer catch a wrong pair,
+such as one whose sides' gates are swapped); a `MatchGroup` of two (a group of
+two meant something other than a group of three, so a one-bit capacitor array
+and a divider of one unit on each side of its output, whose layouts don't mirror
+the two parts that they match, had to leave their groups out, and any block that
+matches exactly two parts would trip over it); comparing nothing for a circuit
+that isn't symmetric, as before (the OTA's tail and inputs went unchecked,
+though its offset depends on them); taking a part's ends as written where the
+nets' mirror images so far don't say which way round they are, as the first
+version did (whether a net was compared depended on the name of an equalising
+resistor, or on which way round a resistor's ends were written); comparing only
+through the map with both kinds of pairs (declaring a bias mirror as a mirrored
+pair, as a picture's check asks, cost the tail the checks that the symmetry gave
+it); a validation that searches for a symmetry of the declared pairs alone (a
+differential pair declared mirrored without its resistor loads passed, and its
+outputs went uncompared) or that lets every other part be paired (a pair whose
+cascodes are a common centroid row could be declared neither way).
+
+**Mirrored pairs keep their structural intent, with a name distinct from
+matching.** `Mirrored` declares a physical mirror relationship; matching helpers
+declare a group's properties however the layout arranges its members. The layout
+chooses the axis, finger arrangement, spacing and routing within those
+requirements. A passing simulation does not waive the relationship: its models
+and conditions need not cover everything that structure protects against.
+Accepting another relationship changes the schematic's contract. Electrical
+equalities require their own intents. *Rejected:* the pair's former name
+`matched`, or an alias of it (easily confused with matching; two names for one
+declaration); deriving the requirement from the layout (changing the drawing
+could remove its checks); replacing pairs with groups and simulation (groups do
+not declare a net mirror map, and simulation does not prove the structural
+relationship).
+
+**Matched groups say which parts must match, with explicit properties.**
+`minimal_match`, `moderate_match` and `precise_match` emit cumulative bundles of
+geometric and electrical requirements. Each expands before hashing into a
+`MatchGroup` with named properties; no level is stored on the group. Checkers
+consume those properties rather than inferring rules from a grade. A group may
+also request properties individually, and intents on the same members combine by
+union. Parameter-dependent `intents=` functions can choose different presets for
+a family of uses.
+
+Groups constrain matching independently of structural pairs. The random part of
+mismatch is measured by the spec's Monte Carlo populations; geometric intent
+asks for checkable layout properties while physical models are incomplete. The
+helper defaults and electrical overrides are in
+[intents.md](../intents.md#matching-helpers-and-overrides). *Rejected:* a target
+mismatch in millivolts or percent on a layout group (no model connects every
+layout effect to it); a stored grade interpreted by every checker (overrides
+would be incomplete); groups inferred from topology or layout (the
+implementation could erase its own requirement); last-declaration-wins semantics
+(could remove independent requirements).
+
+**A matched group is two or more parts of one kind and one unit.** Validation
+requires distinct members of the module, all MOSFETs, all PDK resistors, all PDK
+capacitors, or instances of one module. MOSFET members have the same polarity,
+cell, finger width and length; passives the same cell, width and length. Members
+may have different whole numbers of units (a MOSFET's fingers times its
+multiplier, or a passive's multiplier), so a group states a ratio as well as a
+match. Checks compare members per unit. Properties on identical member sets
+merge; overlapping groups can impose independent requirements. Validation also
+rejects a group with no properties, which says nothing that a check can act on
+(the merge leaves it out, so that validation sees it), a property value that the
+circuit doesn't define (proto3 keeps it; left to the checks, an invalid circuit
+would pass validation), and two unmerged groups with the same members, as a
+group's members name it in reports and in a target's `known_violations`
+(`M1/M2: dummies`). *Rejected:* equal total sizes only (would exclude ratioed
+mirrors and arrays); mixed device kinds (have no common unit); duplicate groups
+with competing grades (explicit properties combine unambiguously instead).
+
+**A family's preset choices are typed parameters that expand into intents.** The
+OTA's `input_matching` and `load_matching` use `ledare.MatchGroup.Level` in the
+parameter message. Its `intents=` function maps each valid enum to a matching
+helper; unknown and unspecified values fail. The circuit stores the expanded
+properties, not the parameter enum. Each parameter file states its choices and
+why its use needs them. *Rejected:* string choices (misspellings surface late);
+a second enum of identical choices (duplicates the preset vocabulary); implicit
+defaults (a new variant could inherit a contract its use never chose); member
+lists in parameters (which parts form a group belongs to the schematic).
+
+## Circuits and drawings
+
+**Circuits are fully elaborated, with geometry in integer nanometers.** A
+circuit has no parameters or expressions: generators compute every value, so
+hashing is exact, netlisting trivial and LVS straightforward, and sweeps and
+Monte Carlo belong to simulation requests. Sizes and shapes are integer
+nanometers, which keeps floating-point noise out of netlists and hashes and lets
+the PDK refuse an off-grid size when a device is made, before DRC; a MOSFET's
+width is its finger's (netlists_and_simulation.md, "MOSFET width is stored per
+finger"). Ideal elements belong to testbench modules: validation rejects them in
+a manufacturable module, and a manufacturable module's instance of a testbench
+module, so none reaches a manufacturable module through an instance either.
+
+**Our own circuit schema, modeled on VLSIR.** VLSIR's structure is right: a
+package of modules referenced by name, ports in order, connections by port name.
+But its devices are untyped key-value parameters with string expressions. We
+keep the structure and type the devices.
+
+**ASCII drawings for hand-designed cells, code for generated structure.** Both
+produce the same circuit representation. Drawings are readable for humans in a
+way connection lists are not; generated structure (arrays, binary weighting) is
+clearer as code. *Rejected:* code only (hard for humans to follow even for small
+cells).
+
+**Rust for the ASCII schematic parser.** It is a self-contained, compiler-like
+component that will grow, which is where strong typing pays off most. Python
+calls it as a subprocess with protos in and out; the parse result depends only
+on the drawing, so it is cached per drawing. *Rejected:* a Python port (weaker
+typing for the most algorithmic code); keeping retone's C++ (depends on retone's
+`common/` and Abseil); a PyO3 extension (more build complexity, and ty would
+need hand-written stubs).
+
+**A diode's pins are `a`, its anode, and `c`, its cathode, which a drawing
+labels.** A drawing's unlabelled connections fill an element's pins in the order
+in which the parser finds its wires, which says nothing of a diode's polarity,
+so schematic_syntax.md asks for both labels (`[g]---cD1a---[vss]`); LVS catches
+a diode drawn the other way round, as both decks take the anode from the
+substrate or the well. *Rejected:* the parser refusing an unlabelled diode (a
+change of the Rust parser, which names no element's kind, for what LVS already
+holds); pins named for the symbols of one PDK (GF's `p` and `m`, SKY130's `d0`
+and `d1`).
+
+**Source locations are excluded from the content hash.** Editing whitespace in a
+drawing shouldn't invalidate cached simulations.
+
+**Code for wiring that only connects pins to named nets.** If every pin in a
+drawing only has a wire to a net label (or is a bracketed pin on its own net),
+write the connections with `Netlist.add` or `Netlist.place`. This applies to
+benches and generators alike. Such a drawing is already a connection list,
+spread across an aligned picture and a separate parts dictionary; code keeps
+each part, its value and its connections together. Keep drawings whose
+arrangement and wires help a reader follow the topology, as in the inverter's
+schematic. Testbench netlists use `Module.TESTBENCH` and build with
+`ground(GROUND)`, just as drawn benches do, preserving names used by analyses
+and probes. *Rejected:* ASCII for every hand-written circuit (alignment work
+without the readability benefit when every wire ends at a label); code for every
+bench (a bench may have topology worth drawing); a new wiring API (the existing
+`Netlist` already expresses these connections).
+
+**A bracketed pin in a pin list is on the net of the same name.**
+`X1(a [vdd] [vss])` connects the pins without wires. In hierarchical cells, most
+wires otherwise go to supplies and ports with the pin's own name, and they
+buried the few connections that show the circuit. The bracket is the existing
+net label, so the syntax adds no new idea, and it only works for pins whose name
+is the net's, so a drawing can't become a connection list. *Rejected:* naming
+another net (`a=[mid]`), which would allow writing a whole cell as a connection
+list; connecting pins named like a supply implicitly, as global nets do, which
+hides connections that are easy to get wrong.
+
+**A block's parameters contain the parameters of the blocks inside it, which the
+build fills in from their targets.** A parameter message has fields of the inner
+blocks' parameter types (a buffer's `first` and `second` are
+`InverterParameters`), so required fields are checked at every depth and a sweep
+or an optimizer sees every size. A parent names each such field's block, a
+target, in `children`; its `<name>_<pdk>_parameters` fills the field in from
+that target's built parameters, which the parent's own files may not set, and
+every block's `<name>_<pdk>_children` test fails if its schematic or a bench
+places another block's module at parameters that no child has, so that every
+cell placed is one that its own tests check. A module of the block's own code is
+its own. *Rejected:* a generator that computes another block's parameters (no
+target checks the cell that it places); block code that reads the inner block's
+files (file I/O). The next entry says how.
+
+**A parent names its children's targets; the build fills in their fields, and a
+test checks the instances.** A block's parameters contain those of the blocks
+inside it (above), and `ledare_block`'s `children` maps each such field, a
+message of a block's parameters type, to the target of the block placed with it,
+its `name`, as `{"mismatched": ":mismatched"}` in ledare/known_failure_test. The
+block's LedareBlockInfo names its children, each with its label, generator,
+processes and built parameter files, so that a check, and a variant's
+parameters, are built from the block's target alone. `name_<pdk>_parameters` is
+then `_block_parameters`, a rule of ledare.bzl that reads each child's built
+parameters on the process from its LedareBlockInfo and has the parent's
+`name_merged_parameters` parse the parent's file and values without the check of
+required fields, set each child's field from the child's file, and then check
+the whole. It fails if the parent's file or values set a child's field, which
+would state the child's sizes twice, if the field isn't a message of the type
+that the child's generator takes, or if the child has no parameters on the
+process. The children are among the dependencies of the parent's code,
+`name_code`, so that the merger imports their generators and an unfinished child
+fails the parent's `name`, printing its entries, as it fails the rule.
+
+Every block's `name_<pdk>_children` builds the block's schematic from the
+complete parameters, and its spec's benches, as the first stage of each
+measurement builds them at each condition, and every DC state that its spec
+declares at the nominal condition; it fails, naming the instance by its path and
+how its parameters differ from the nearest child's, if a module that another
+block's code made doesn't have the generator, the same object, and the
+parameters of one of the children (ledare/children.py), and for a child whose
+use runs cooler than the block's (`cooler`; specs.md, "A child's use runs no
+cooler than its parent's, ..."), for which it reads each child's spec and
+requirements too. A module is classified in that order: a child's (a child's
+generator at its parameters), whose inside its own tests check; misplaced (a
+child's generator at other parameters); the block's own (its generator, wherever
+that is defined, as `ota_low_offset`'s is the OTA's), whose inside the test
+checks but not its parameters, so an array's unit cell needs no target; and
+misplaced if another block that the block depends on declares the generator, or
+else defines it in its sources, which the `_depended_on` aspect gathers from
+those blocks' LedareBlockInfo and PyInfo, and the block's own otherwise, as a
+helper's. A target of the same block's code, LedareBlockInfo's `owner`, is no
+other block, so a variant's block's helpers are the variant's own. A generator
+knows the module that defines it (`Generator.module`) for that last rule.
+Nothing is simulated, so a later stage of a measurement, and a DC state at
+another condition, must not place a block that the first stage and the nominal
+one don't. A block that names no children has the test too, so a parent that
+forgets them fails. An undeclared instance takes no entry of `known_violations`,
+as a post-layout shortfall does, because declaring a variant of the child at the
+sizes that the parent needs is the fix. A child fills in one message: a repeated
+field or a map, which no parent has, can't be named by one target, and the
+merger refuses one; a list of targets that the macro flattens could name a
+repeated field's elements. A block without a spec, as `dac_comparator` is, has
+no benches, so the test builds its schematic alone. A sweep reports rather than
+fails, as it may vary a child's fields: its arguments carry the children on each
+process and the other blocks, as the test's do; it classifies each variant's
+schematic and benches alike (`undeclared` in children.py), names in the
+variant's report each module that the test would fail for, compared with the
+child whose field the variant changed where that holds its parameters, and
+checks the variant all the same, also where its benches can't be built, which
+the report says. A winner that needs such a cell makes it a target before it is
+adopted: a child's module at other parameters as a variant of the child, another
+block's module that is no child by naming its target in `children` (sweeps.md,
+"Children"). *Rejected:* a composition script per parent, as
+`composed_parameters.py` was (a tool of each parent's own, and nothing checked
+that the cells placed were the children's); the parent restating its children's
+sizes (written twice, at sizes that no target checks); the test only for a
+parent that names children (a parent that forgets them would pass); comparing
+circuits rather than generators and parameters (a parameter that only the layout
+reads, `pins`, makes another cell of one circuit); the block's own modules
+first, as the test first classified them (a child whose generator's module
+counted as the block's was never checked); classifying by module alone (a
+declared generator that a shared helper or factory defines would be the block's
+own, and the block's own generator in a helper library in `deps` another
+block's); the check in the action that builds the parameters, which every target
+of the parent needs (one finding would stop all of them, and building the
+benches needs the spec and its requirements, which the parameters don't); the
+children from the macro's attribute alone (a variant, in another package, has
+only the block's target); simulating later stages to find their benches (the
+test would need the pools' results); a sweep that refuses or skips a variant
+that places such a cell (a parent's sweep is how its children's sizes are
+explored, before one is declared), or that doesn't name it (its winner would
+fail the children test only once adopted, and the `match` column counts the
+cell's shortfalls as the parent's, without saying which cell it is); a sweep
+that classifies only the benches of the tests that it runs (a winner's children
+test builds them all).
+
+**A block at other sizes, or for another use, is a variant of it; another block
+only where its measurements or layout differ.** A spec has one set of limits per
+PDK and a block one set of parameters per PDK, so the same circuit at other
+sizes, or for a use with other conditions and limits, needs a target of its own,
+which runs the whole suite there. Where the spec measures it as it measures the
+block, and the block's layout generator draws it, though its parameters may
+choose another of its layout's arrangements (the StrongARM's stated `pins`, the
+inverter's well tap that `inverter_x3` sets on sky130A; layout_library.md, "A
+child's layout never depends on its parent, ..."), that target is a
+`ledare_variant` of the block: a declared parameter set, with requirements of
+its own and every check of its block, at its parameters and requirements, under
+its own name (`current_mirror_ratio1_sky130A_postlayout`). It has no code: its
+`name` forwards the block's target, so a parent imports the block's code through
+it, and its checks read the block's generator, spec and layout generator from
+the block's LedareBlockInfo (blocks.md, "A variant is made from its block's
+target, ..."). A size that keeps the block's requirements lives with the block
+(the current mirror's five, the voltage divider's `units2_2`); a variant for one
+parent's use lives with that parent, which names it as its child (the buffer's
+second stage, `inverter_x3`). How it may differ from its block is the next
+entry's. Where how a target is measured differs, or it needs a layout generator
+of its own, it is a `ledare_block` of its own, declared in the first one's
+package: `ota_low_offset` measures its offset's drift and its offset under
+gradients, which the OTA's spec doesn't, and draws its own layout, while
+`ota_fast`, which the OTA's spec measures as it needs, is a variant (blocks.md,
+"ota_fast is a variant of the OTA; ..."). Such a block has its own spec,
+parameters and, if it draws with one of its own, layout generator in its `srcs`,
+and the first block's library in its `deps` for the schematic and the bench.
+Declarations in one package can use each other's targets. Each file is in one
+block's `srcs`, so that it has one owner and one purity test; Bazel would accept
+a file in two (the macro's `exports_files` of it twice), so that is a
+convention, not a check. The generator and the layout generator are named by
+module, which the library provides, so they may be in another block's library in
+`deps`, as `ota_low_offset` uses the base OTA's schematic and bench, whose
+purity test checks them. `ledare_block` and `ledare_variant` name a target's
+golden test and file after it (`ota_fast_layout_golden.txtpb`), at the path that
+`layout_golden =` gives if set (the OTAs' and the current mirror's are in
+`golden/`), so each pins what its layout generator draws from its own sizes. The
+schematic's mirrored pairs come with it, so every variant's picture must mirror
+them, whether its target needs matching or not. *Rejected:* a block per size, as
+the current mirror's five were (each restated the block's generator, spec and
+layout, and had code, binaries and a purity test of no sources of its own);
+variants as parameter files under one block (one spec, one set of limits, and no
+checks at the variants' sizes); spec subclasses for another use (subclasses of a
+class with state are fragile); per-block variant macros, or a struct of a
+block's arguments (boilerplate in every block, and a package naming another
+package's sources); a package per variant (the variants' parameters and results
+apart from the block they size, which they are compared with); a copy of the
+schematic per variant (two drawings to keep alike).
+
+**A variant states its parameters as what differs from its block's, and outside
+the block's package only the fields that the block exposes.** Where a target's
+parameters differ from a block's in a field or two, it states those fields
+rather than copies of the files: a variant's merge over its block's (above).
+`ledare_block` and `ledare_variant` take four attributes, each keyed by process
+(the PDK's name): `parameters_files` and `requirements_files`, textproto files,
+and `parameters` and `requirements`, Starlark dicts such as
+`{"sky130A": {"w": {"um": 3.6}}, ...}`. Per process, a block's file comes first,
+then its dict, then a parent's children's fields, which neither may set (above);
+a variant's block's built file comes first, then the variant's file, merged over
+it as a sweep's variant merges (`parameters.replaced`), so that its `[]` leaves
+the block's values where the dict's empties them, then its dict, then the
+block's children's fields, filled in again. A block's processes are the keys
+that it names, each a PDK of `ledare/pdk/pdks.bzl`, checked when the BUILD file
+loads, as a misspelled one would leave the PDK meant with its file's values; its
+parameters and requirements name the same ones, and there is no value for all
+processes. A variant's are the keys of its four dicts, each one of its block's,
+which its rules check, and `{}` keeps a process as the block has it. The step
+that builds `<name>_<pdk>_parameters` or `_requirements` maps each dict onto the
+message by its descriptor, with `json_format.ParseDict`: nested dicts become
+messages, lists repeated fields, enum names their values, and `{"um": 3.6}` a
+`Length`. A key replaces the file's value, a list or a map too (`[]` and a map's
+`{}` empty them), and a dict for a message is merged field by field, as a
+sweep's variant merges, though its `pins: []` leaves the base's values, but for
+a quantity, which merges whole (specs.md, "A BUILD file states a quantity whole,
+..."); no value unsets a field, so a block that needs one unset has files of its
+own. The step imports the block's generator or spec from `<name>_code`, the
+block's code, which `name` forwards (`name` depends on the built parameters,
+which its LedareBlockInfo holds), so that a block whose generator is in its own
+`srcs` states values too; a variant's runs the block's binary, which its
+LedareBlockInfo names. A check before it holds each value to its field's kind
+and the keys to the fields' names, so that a misspelled or ill-typed field fails
+that build, naming the target, the process and the field's path. A dict reaches
+the step as `json.encode` on its command line, an action's argument, not a file
+format, so the rule against JSON files stands. In the package of the block whose
+parameters message it is, which LedareBlockInfo's `owner` names (the block's own
+label, which a variant copies, so that a variant of a variant, or of an alias,
+is judged by the block that owns the message, not by the target that it names),
+a variant may set any parameter: the block's author declares it. Elsewhere, it
+may set only the fields of the block's parameters message that the block
+exposes, `[(ledare.variant) = true]` (an option of `ledare/parameters.proto`),
+each whole, and the step fails, naming the field and the fields that the block
+exposes, if its file or its dict sets another. The members of a oneof are
+exposed alike, or the step fails: setting an exposed member would clear an
+unexposed one. A block exposes the sizes that a parent would choose, not the
+choices that its layout and spec rest on: the exposed fields are its public API,
+which other packages' variants depend on, and which it changes as it would an
+API, so the user decides on them. It exposes a field once a variant in another
+package needs it, not before: the inverter exposes its widths, which the
+buffer's second stage sets, and not its length, which no variant elsewhere sets,
+so that no other package changes its channel length before the inverter's
+package decides that it supports another. Only the fields of the parameters
+message are read, not those of the messages in it, so a top-level field is
+exposed whole or not at all. Deferred: an option that lists a top-level field's
+sub-paths that variants may set (`(ledare.variant_paths) = "w"`), for a size
+message such as `ledare.MosfetSize`, of which a block would expose the width
+alone; no block needs it yet. A variant may change any requirement, tighter or
+looser, with no option: what a use requires is the use's to state, and the
+variant's checks hold it to that. No variant sets a field that one of its
+block's children fills in, which is the child's target's. *Rejected:* copied
+parameter files (the base's comments and sizes, kept alike by hand); inline
+textproto snippets, `overrides`, which this replaced (a dict can be computed, by
+comprehensions and from `.bzl` constants, and its errors name the field's path);
+`proto.encode_text` on structs (neither runs in BUILD files, it quotes enum
+names, which the parser refuses, and it encodes nested dicts as maps);
+`ParseDict` alone (it also takes the fields' JSON names, `inputPair`, numbers as
+strings, a bool as a number, an enum's number, and None, which clears a field);
+a value for all processes (which processes a block has would be implicit);
+appending a repeated field's values to the base's, as `MergeFrom` does (a base
+that states pins would get each port's twice); merging when a test reads the
+file (each tool that reads parameter files would need the values, and a typo
+would fail every test rather than one build); choosing in the layout code by the
+block's name (a choice that no parameter file states, which sweeps and goldens
+wouldn't see); every field settable from any package (a block's every parameter
+would be its API, and its owner couldn't change a layout choice without breaking
+another package's variant); every size that a parent might choose exposed before
+a variant needs it, as the inverter's length was proposed (an API without a
+user, which another package could start to depend on without the block's owner
+deciding that the block supports it); the exposed fields listed in BUILD (beside
+neither the message nor its descriptor, which the step checks against, and in
+every block's BUILD file); the option read at every depth (a message type that
+blocks share, `ledare.MosfetSize`, would expose its fields in every block that
+has one, and a child's fields are the child's); a requirement option like the
+parameters' (a use states what it requires, which the block can't foresee).
+
+**Typed device terminals.** A MOSFET has `d`, `g`, `s`, `b` fields rather than a
+generic terminal list.
+
+**Code that branches on a device's kind matches every kind, and what is a kind's
+alone is in `devices.KINDS`.** `devices.kind` returns `devices.Kind`, a
+`Literal` of `Device`'s oneof, which a test holds to the proto. A site that does
+something different by kind is a `match` with a case for every kind, those that
+it leaves alone in a case of their own with whatever message it gives them, and
+`typing.assert_never` last; a fact of a kind that a site reads as data (its
+terminals, its ends that are the same either way round, whether it is ideal, the
+descriptor's, the device sizes' and the voltage figures' fields of its classes,
+its SPICE letter and its extracted netlist's, whether it is a passive of units)
+is a field of its entry of `devices.KINDS`, which has no defaults. A new kind is
+then a change that ty and the tests enumerate: each match that lacks its case
+fails ty, the table's entry fails until it states every fact, and a test ties
+the table to `Kind` and to the protos' fields that it names. G15's junction
+diodes (!424) had to find every site by grep, and one that is missed fails
+silently, as a chain's `else` or a set of kinds treats the new kind as another.
+A test of one kind alone, as a filter of MOSFETs, stays a comparison: a new kind
+is none of it. Logic stays where it is: the table holds facts, never a choice
+that a site makes. *Rejected:* `if`/`elif` chains with a fallback and sets of
+kinds (a new kind silently takes the fallback or is left out); a wildcard case
+(ty can't name the site); each module's own dict of a kind's facts (the same
+fact in several places, each to be found); the facts as options of the proto (a
+generated table for what only Python reads).
+
+**Scalar nets only (for now).** SPICE and LVS are scalar. Buses can be added as
+authoring syntax that expands to scalar names.
+
+**Post-layout netlists stay as SPICE files.** A module can refer to an external
+SPICE subcircuit, so pre- and post-layout spec runs differ only in which module
+the testbench instantiates.
+
+**Module names start with a letter.** A module's name is its generator's name
+and a hash, and also the name of its layout's cell. Magic keeps a cell named
+`_chain_<hash>`, but its netlists call it `x_chain_<hash>`, for LVS and
+extraction alike, so LVS fails and the extracted netlist doesn't fit the
+schematic. Validation rejects such modules wherever they are made, layout or
+not. (Other names, such as capitalised ones, Magic keeps.)
+
+**A gate needs a path to a port through channels and resistors.** Validation
+rejects a manufacturable module with a floating gate: in a graph of its nets,
+each MOSFET's drain and source and each resistor's ends are joined and its ports
+are driven, and a gate floats on a net in a part of the graph that no port is in
+(ledare/circuit/floating.py). Only capacitors, if anything, set such a net: it
+has no DC potential, and in processing it collects charge that nothing drains.
+Electrical rule checkers (Calibre PERC, CVC) report it, GF180MCU's ANT.16 calls
+a failing antenna node with no connection to COMP an error, and neither PDK's
+decks check the circuit (proposals/done/signoff.md, "Floating gates"). It needs
+no figure from a PDK, so it is an invariant on every PDK, as a short is, and
+fails where the mistake is made, naming the module, the nets and the gates on
+them (`X1/M2` for a child's).
+
+- **A switch that is off is still a path**: a node sampled through it is defined
+  while it conducts.
+- **A module is checked with what it places**, each child joining its ports as
+  its own channels and resistors do, so a parent finds a child's input that only
+  the parent's capacitor feeds. A child's own floating gate is the child's
+  problem alone, not repeated in each parent.
+- **The check can't see through SPICE text.** A module of SPICE text, as an
+  extracted layout is, joins all of its ports, the most that what it holds could
+  join, as it makes no potential of its own. So a parent's gate that only such a
+  child's port reaches passes wherever another of its ports reaches a parent's
+  port, as its supplies always do. Seeing through it would take the reach of the
+  schematic that it was extracted from, which `extracted.block` holds
+  (`Block.schematic`) and validation, reading the package alone, doesn't; a
+  manufacturable module that places one, which none does yet, would need it.
+  *Rejected:* each of its ports driven (never stricter than joining them, and
+  blind also where none of them reaches a parent's port); none of its ports
+  joined (it would refuse every gate that an extracted child drives, as an
+  extracted inverter drives the next one's).
+- **Testbench modules aren't checked**: their sources drive what a bench means
+  them to.
+- **A node meant to float**, a floating-gate device or a capacitively coupled
+  input with no reset, would need an intent, `Floating(net, why)`, once a block
+  has one.
+
+*Rejected:* a gate's net without a drain, source or resistor's end on it (it
+passes a net that a drain reaches from another floating net); checking each
+module alone, its ports driven (a child's input that its parent feeds through a
+capacitor alone would pass in both); a switch as no path (every sampled node
+would float); a check after layout or a test per block (the mistake is the
+schematic's, and validation finds it when the module is built, in every target
+that builds it); entries in a block's lists (an invariant takes none).
+
+**A drawing may be a function of the parameters, for variants that have parts
+that others don't.** The mirror bank's schematic dummy MD was a part only when
+its parameters chose the schematic's dummies over the rows'
+(`dummies: SCHEMATIC`), and the resistor-load preamplifier's replica only with
+`replica_bias`, until their pictures became their layouts and those choices
+went, and a drawing's elements must be the function's parts, each way. So
+`@schematic(drawing=...)` takes the drawing, or a function from the parameters
+to it, as `intents=` takes the declarations: the preamplifier's drew its core,
+and the replica or the diode below it. The drawing's text is no part of the
+circuit, so a variant drawn with a function names the module that the same parts
+drawn once would. *Rejected:* the schematic as code (`@generator`), whose
+connection lists are what drawings are for; two schematics (a parameter that
+only one of them reads, and the units drawn twice); MD always in the schematic,
+with the layout drawing it only for some variants (`finish` and LVS would find a
+device that the layout doesn't draw).

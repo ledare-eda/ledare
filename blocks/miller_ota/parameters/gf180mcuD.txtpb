@@ -1,0 +1,122 @@
+# proto-file: blocks/miller_ota/miller_ota.proto
+# proto-message: blocks.miller_ota.MillerOtaParameters
+
+# Worst cases over the spec's conditions, before layout, unless said;
+# alternatives were measured at the corners, -40 and 125 C and 0.9 and 1.1
+# of the supply.
+
+# 60 uA per side. With CC below, the unity-gain frequency is at least
+# 96.2 MHz (at ss, 125 C and 0.9 of the supply), against 66.2 MHz, and the
+# 3-sigma offset 7.85 mV against 16.5 mV, at 0.5 um long. Eight fingers,
+# four in each of the pair's places in its row. 0.56 um long, twice the
+# least, as GF180MCU's MP.9 asks of a matched pair (proposals/done/signoff.md,
+# step 8b-4): at it, with W kept, the unity-gain frequency is at least 91.3 MHz
+# before layout and 89.5 MHz after, against 96.2 and 94.3 MHz at 0.5 um, and
+# the cell 2073 um^2 rather than 2046 um^2.
+input {
+  w { um: 48 }
+  l { um: 0.56 }
+  fingers: 8
+}
+# 1 um long, as on sky130A; the gain has 23 dB to spare here.
+load {
+  w { um: 16 }
+  l { um: 1 }
+  fingers: 4
+}
+# 20 uA, an output of four of blocks/mirror_bank's 5 uA units, at the
+# density of the folded-cascode OTA's PMOS bias diode. Two fingers, one
+# each side of the axis.
+bias {
+  w { um: 16 }
+  l { um: 0.5 }
+  fingers: 2
+}
+# The tail, 120 uA.
+tail_ratio: 6
+# M7, 360 uA. The output's full scale is 1.82 V at 1.1 of the supply, and
+# M7's current sets how fast it rises: with 15, 16, 18 and 20 copies the
+# rising slew rate is 0.91, 0.94, 1.08 and 1.23 of the limit at ss, -40 C
+# and 1.1 of the supply, and the supply current at most 458, 479, 521 and
+# 563 uA, against 560 uA: 18 meets both, with 3.8 % (slew rate) and 7.4 %
+# (current) to spare after layout.
+source_ratio: 18
+# 0.5 um long, where the mirror is 1 um: the offset without mismatch is
+# 0.25 mV at most (at ff, 125 C and 1.1 of the supply, against 1.82 mV;
+# 0.23 mV against 1.49 mV at 0.9 of it), and the gain has 23 dB to spare.
+driver {
+  w { um: 60 }
+  l { um: 0.5 }
+  fingers: 12
+}
+# 0.66 pF, with RZ below: the phase margin is at least 68.2 deg (at sf,
+# 125 C and 0.9 of the supply). 20 x 20 um (0.81 pF) gave 75.7 deg, but the
+# unity-gain frequency fell to 83.1 MHz and the rising step settled in
+# 40.8 ns rather than 37.4 ns.
+cc_width { um: 18 }
+cc_length { um: 18 }
+# About 1.7 kohm (1029 ohm/sq, plus 170 ohm of heads). 1 um long
+# (1.2 kohm) left the phase margin 60.4 deg at sf, 125 C and 0.9 of the
+# supply.
+rz_length { um: 1.5 }
+rz_width { um: 1 }
+bias_current { amperes: 20e-6 }
+# The second stage at least 5.86 um from the core, between their rows'
+# envelopes, which the n-wells reach 0.38 um past on each side (0.43 um
+# before the m1 around the matched contacts of step 8c widened the rows'
+# ends): so that its well stands at least 5 um from the input pair's,
+# 5.1 um, as the rows engine's least gap of 5 um between its frames'
+# boxes, wells included, kept it, the pair's well-edge sums within the
+# precise level's tolerance (README.md, "Layout").
+stage_gap { um: 5.86 }
+
+# vdd's and vss's wires from m2 up, and out's on m2 and m3, 0.9 um wide,
+# for GF180MCU's electromigration limits at the use's 125 C (README.md,
+# "Electromigration"): 0.67 mA per um of m2 and m3, and 0.18 mA a cut of
+# via1 and via2. A parent may join a supply at one strap, which then
+# carries vdd's 0.521 mA at ff and 1.1 of the supply, 0.58 mA per um, 0.86
+# of the limit (0.78 um would reach it), and where a strap lands on a rail
+# up to 0.43 mA, which needs three cuts at each level: two 0.26 um cuts
+# 0.26 um apart, in pads 0.06 um beyond them, need 0.90 um, and where two
+# wires of this width meet, or one meets a rail as tall (rail_width), the
+# lowering fills the square with 2 x 2 cuts, 0.109 mA each at most, 0.60;
+# at 0.88 um each such via would be one cut, 2.38 of the limit. out's
+# strap carries the second stage's 0.377 mA between its drains' tracks,
+# whose landings take 2 x 2 cuts of via2 too (0.52); its run onto CC's
+# bottom plate is m5, which the plate's 0.44 um window holds at its least.
+wire_width { um: 0.9 }
+# Each tap row's m1 rail 0.9 um tall, from 0.38: a strap that lands on it
+# takes two rows of cuts, as wire_width says, and the core's top rail
+# carries up to 0.40 mA along it where vdd's strap is joined alone, 0.66 of
+# the limit (0.60 um would reach it), and the second stage's ground rail
+# 0.38 mA, 0.63.
+rail_width { um: 0.9 }
+
+# The nets whose connections keep one cut, each with what a second cut
+# would cost on this layout, measured (routing.md, "Single cuts";
+# decisions/blocks.md, "A block's parameters state the nets whose
+# connections keep single cuts, ...").
+single_cuts {
+  nets: [ "inn", "inp" ]
+  why: "second cuts on the inputs' vias leave the bias source's gate "
+       "access no room for its own, the routing's constraints "
+       "contradicting"
+}
+single_cuts {
+  nets: [ "n" ]
+  why: "a second cut's pad on the compensation resistor's landing fits "
+       "its pin's window neither way"
+}
+single_cuts {
+  nets: [ "x" ]
+  why: "second cuts on x's vias leave the bias source's gate access no "
+       "room for its own, the routing's constraints contradicting"
+}
+single_cuts {
+  nets: [ "y" ]
+  why: "the load's vias to y stand between native pins that the rows "
+       "fix, and second cuts on the rest leave the bias source's gate "
+       "access no room for its own; as the statement names the net, its "
+       "via down into RZ and the driver's gate landing, which no second "
+       "cut was tried on, keep one too"
+}

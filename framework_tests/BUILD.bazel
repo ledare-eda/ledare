@@ -1,0 +1,2319 @@
+load("@rules_python//python:py_binary.bzl", "py_binary")
+load("@rules_python//python:py_library.bzl", "py_library")
+load("@rules_python//python:py_test.bzl", "py_test")
+load("@rules_rust//rust:defs.bzl", "rust_test")
+load("//ledare:dependency_test.bzl", "no_dependency_test")
+load("//ledare:layout_check_test.bzl", "check_arguments_test")
+load("//ledare:ledare.bzl", "layout_golden_test", "picture_explain_test", "rules_for_tests")
+load("//ledare/known_failure_test:known_failure_test.bzl", "fails_to_build_test")
+load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
+load("//ledare/signoff:heavy.bzl", "HEAVY", "MEASURING")
+
+# Tests of Ledare that use real blocks as specimens (README.md). Nothing
+# depends on them: not Ledare, which never depends on blocks, nor the blocks.
+package(default_visibility = ["//visibility:private"])
+
+# The PDKs that the golden tests draw the blocks on. A block's BUILD file
+# can't tell another package which PDKs it has, so they are stated here.
+_PDKS = [
+    "gf180mcuD",
+    "sky130A",
+]
+
+# A real block whose extracted resistor topology used to vary by process.
+# Eight extractions per PDK, serial within each test.
+[
+    py_test(
+        name = "extraction_determinism_test_" + pdk,
+        # About 4 s in the full suite; four times that fits one minute.
+        size = "small",
+        srcs = ["extraction_determinism_test.py"],
+        args = [
+            pdk,
+            "$(rlocationpath //tools/magic)",
+        ],
+        data = ["//tools/magic"],
+        main = "extraction_determinism_test.py",
+        deps = [
+            "//blocks/strongarm",
+            "//blocks/strongarm:strongarm_parameters",
+            "//ledare/layout:cells",
+            "//ledare/layout:extraction",
+            "//ledare/layout:gds",
+            "//ledare/pdk",
+            "//ledare/pdk:" + pdk,
+            "@rules_python//python/runfiles",
+        ],
+    )
+    for pdk in _PDKS
+]
+
+# The current mirror's layout, and its picture with the output on m3.
+py_library(
+    name = "current_mirror_case",
+    testonly = True,
+    srcs = ["current_mirror_case.py"],
+    deps = [
+        "//blocks/current_mirror",
+        "//blocks/current_mirror:current_mirror_parameters",
+        "//blocks/current_mirror:current_mirror_py_pb2",
+        "//ledare/layout",
+        "//ledare/layout:cells",
+        "//ledare/layout/routing/pictures",
+        "//ledare/pdk",
+        "//ledare/schematic",
+    ],
+)
+
+py_test(
+    name = "current_mirror_case_test",
+    size = "small",
+    srcs = ["current_mirror_case_test.py"],
+    deps = [
+        ":current_mirror_case",
+        "//ledare/pdk:gf180mcuD_descriptor",
+        "//ledare/pdk:sky130A_descriptor",
+    ],
+)
+
+py_test(
+    name = "current_mirror_picture_test",
+    size = "small",
+    srcs = ["current_mirror_picture_test.py"],
+    deps = [
+        ":current_mirror_case",
+        "//blocks/current_mirror",
+        "//blocks/current_mirror:current_mirror_length0p9_parameters",
+        "//blocks/current_mirror:current_mirror_length1p1_parameters",
+        "//blocks/current_mirror:current_mirror_parameters",
+        "//blocks/current_mirror:current_mirror_py_pb2",
+        "//blocks/current_mirror:current_mirror_ratio1_parameters",
+        "//blocks/current_mirror:current_mirror_width3p6_parameters",
+        "//blocks/current_mirror:current_mirror_width4p4_parameters",
+        "//ledare/layout",
+        "//ledare/layout:cells",
+        "//ledare/layout/routing:renaming",
+        "//ledare/layout/routing/pictures",
+        "//ledare/layout/routing/pictures:testing",
+        "//ledare/pdk:gf180mcuD_descriptor",
+        "//ledare/pdk:sky130A_descriptor",
+    ],
+)
+
+[
+    py_test(
+        name = "current_mirror_check_test_" + pdk,
+        size = "medium",
+        srcs = ["current_mirror_check_test.py"],
+        args = [
+            pdk,
+            "$(rlocationpath //tools/magic)",
+            "$(rlocationpath //tools/netgen)",
+        ],
+        data = [
+            "//tools/magic",
+            "//tools/netgen",
+        ],
+        main = "current_mirror_check_test.py",
+        deps = [
+            ":current_mirror_case",
+            "//ledare/layout:cells",
+            "//ledare/layout:dummies",
+            "//ledare/layout:gds",
+            "//ledare/signoff/drc:drc_check",
+            "//ledare/signoff/lvs:lvs_check",
+            "//ledare/pdk:" + pdk + "_verification",
+            "@rules_python//python/runfiles",
+        ],
+    )
+    for pdk in [
+        "sky130A",
+        "gf180mcuD",
+    ]
+]
+
+py_test(
+    name = "current_mirror_golden_test",
+    size = "small",
+    srcs = ["current_mirror_golden_test.py"],
+    args = [
+        "--golden=$(rlocationpath current_mirror_golden.txtpb)",
+        "--source=framework_tests/current_mirror_golden.txtpb",
+        "--target=//framework_tests:current_mirror_golden_test",
+    ],
+    data = ["current_mirror_golden.txtpb"],
+    tags = ["layout_golden"],
+    deps = [
+        ":current_mirror_case",
+        "//ledare/layout:golden",
+        "//ledare/pdk:gf180mcuD_descriptor",
+        "//ledare/pdk:sky130A_descriptor",
+    ],
+)
+
+py_test(
+    name = "ota_picture_test",
+    size = "small",
+    srcs = ["ota_picture_test.py"],
+    deps = [
+        "//blocks/ota",
+        "//blocks/ota:ota_parameters",
+        "//blocks/ota:ota_py_pb2",
+        "//ledare/layout",
+        "//ledare/layout/routing",
+        "//ledare/layout/routing:renaming",
+        "//ledare/layout/routing/pictures",
+        "//ledare/layout/routing/pictures:testing",
+        "//ledare/pdk:gf180mcuD_descriptor",
+        "//ledare/pdk:sky130A_descriptor",
+    ],
+)
+
+# The inverter's two pictures (blocks/inverter), ROUTING at its widths
+# and WELL_TAP at inverter_x3's, with the well tap. Small: it expands each
+# again for each edit that the edit tools accept on it, in about a second.
+py_test(
+    name = "inverter_picture_test",
+    size = "small",
+    srcs = ["inverter_picture_test.py"],
+    deps = [
+        "//blocks/inverter",
+        "//blocks/inverter:inverter_parameters",
+        "//blocks/inverter:inverter_py_pb2",
+        "//ledare/layout",
+        "//ledare/layout/routing/pictures",
+        "//ledare/layout/routing/pictures:testing",
+        "//ledare/pdk",
+        "//ledare/pdk:gf180mcuD_descriptor",
+        "//ledare/pdk:sky130A_descriptor",
+    ],
+)
+
+# Medium: it draws the switch on both PDKs at its widths and at least
+# width, and expands the picture again for each edit that the edit tools
+# accept on it, in 17 to 39 s at a low load, and it timed out at small's
+# 60 s in a `bazel test //...` that started at a load average of 30
+# (2026-11-01). See decisions/netlists_and_simulation.md, "A test's size
+# is the least whose timeout ...".
+py_test(
+    name = "power_switch_picture_test",
+    size = "medium",
+    srcs = ["power_switch_picture_test.py"],
+    deps = [
+        "//blocks/power_switch",
+        "//blocks/power_switch:power_switch_parameters",
+        "//blocks/power_switch:power_switch_py_pb2",
+        "//ledare/layout",
+        "//ledare/layout/routing:renaming",
+        "//ledare/layout/routing/pictures",
+        "//ledare/layout/routing/pictures:testing",
+        "//ledare/pdk:gf180mcuD_descriptor",
+        "//ledare/pdk:sky130A_descriptor",
+    ],
+)
+
+# The buck stage's pictures (blocks/buck_stage), stacked, on each PDK:
+# every edit and move of columns that the tools accept, and its layout
+# under other names. Medium: 72 s at a low load (2026-11-06). See
+# decisions/netlists_and_simulation.md, "A test's size is the least whose
+# timeout ...".
+py_test(
+    name = "buck_stage_picture_test",
+    size = "medium",
+    srcs = ["buck_stage_picture_test.py"],
+    deps = [
+        "//blocks/buck_stage",
+        "//blocks/buck_stage:buck_stage_parameters",
+        "//blocks/buck_stage:buck_stage_py_pb2",
+        "//ledare/layout",
+        "//ledare/layout/routing:renaming",
+        "//ledare/layout/routing/pictures",
+        "//ledare/layout/routing/pictures:testing",
+        "//ledare/pdk:gf180mcuD_descriptor",
+        "//ledare/pdk:sky130A_descriptor",
+    ],
+)
+
+# The low-offset OTA's picture (blocks/ota). Large: it draws the layout
+# on both PDKs, each in one lowering (five or six when gap 21 of
+# ledare/docs/proposals/routing_pictures.md counted them), lowers it four
+# times more on gf180mcuD under other names, and expands the picture again
+# for each edit, move and swap of columns that the edit tools accept, on
+# both PDKs: 118 to 135 s at a low load (2026-11-01). See
+# decisions/netlists_and_simulation.md, "A test's size is the least whose
+# timeout ...".
+py_test(
+    name = "ota_low_offset_picture_test",
+    size = "large",
+    srcs = ["ota_low_offset_picture_test.py"],
+    deps = [
+        "//blocks/ota:ota_low_offset",
+        "//blocks/ota:ota_low_offset_parameters",
+        "//blocks/ota:ota_py_pb2",
+        "//ledare/layout",
+        "//ledare/layout/routing",
+        "//ledare/layout/routing:renaming",
+        "//ledare/layout/routing/pictures",
+        "//ledare/layout/routing/pictures:testing",
+        "//ledare/pdk",
+        "//ledare/pdk:gf180mcuD_descriptor",
+        "//ledare/pdk:sky130A_descriptor",
+    ],
+)
+
+# The current DAC's picture (blocks/current_dac). Large: it draws the
+# layout on both PDKs six times each, each in one lowering (on gf180mcuD
+# in 27, about 3 s, before the orders joined the lowering's one solve,
+# step 3 of proposals/lowering.md), lowers it under other names, and
+# expands the picture again for each edit, move and swap of columns that
+# the edit tools accept, on both PDKs: 133 s at a load average of 19 to 44
+# on 32 cores, which a medium test's 300 s wouldn't leave room for under a
+# heavy load. Its edits alone, run on their own at a load average of 20 to
+# 29, took 101 s, and 64 s once the edit tool kept its parse of the
+# unedited picture for all the edits that the test tries, and the test
+# reused each edit's parse of the edited one. Unsplit, it took 164 s at a
+# load average of 30; in five shards, a class each, the edits of lines and
+# columns took 43 s, the moves and swaps 26 s, the draws 17 s, the
+# relabelled picture 11 s and the reversed names 9 s, at a load average of
+# 3 to 7, and the edits 56 s in a run of `bazel test //...`. Large still:
+# a full run under a heavy load has made a test take four times as long as
+# alone (strongarm_bench_test), which would take the edits near medium's
+# 300 s; and with the orders in the one solve, a draw takes 32 s on
+# gf180mcuD and 25 s on sky130A, and the draws' class took 157 s run
+# beside nine other tests (2026-11-11).
+py_test(
+    name = "current_dac_picture_test",
+    size = "large",
+    srcs = ["current_dac_picture_test.py"],
+    shard_count = 5,
+    deps = [
+        "//blocks/current_dac",
+        "//blocks/current_dac:current_dac_parameters",
+        "//blocks/current_dac:current_dac_py_pb2",
+        "//ledare/layout",
+        "//ledare/layout/routing",
+        "//ledare/layout/routing:renaming",
+        "//ledare/layout/routing/pictures",
+        "//ledare/layout/routing/pictures:testing",
+        "//ledare/pdk",
+        "//ledare/pdk:gf180mcuD_descriptor",
+        "//ledare/pdk:sky130A_descriptor",
+        "//tools/python:sharded_unittest",
+    ],
+)
+
+# The Miller OTA's pictures (blocks/miller_ota), a picture per PDK.
+# Large: it draws each layout five times, 1 to 3 s each on sky130A and 2.6
+# to 4 s on gf180mcuD, each in one lowering (5 before the orders joined the
+# lowering's one solve), and expands each picture again for each edit, move
+# and swap of columns that the edit tools accept, some thousands of tries.
+py_test(
+    name = "miller_ota_picture_test",
+    size = "large",
+    srcs = ["miller_ota_picture_test.py"],
+    deps = [
+        "//blocks/miller_ota",
+        "//blocks/miller_ota:miller_ota_parameters",
+        "//blocks/miller_ota:miller_ota_py_pb2",
+        "//ledare/layout",
+        "//ledare/layout/routing",
+        "//ledare/layout/routing:renaming",
+        "//ledare/layout/routing/pictures",
+        "//ledare/layout/routing/pictures:testing",
+        "//ledare/pdk",
+        "//ledare/pdk:gf180mcuD_descriptor",
+        "//ledare/pdk:sky130A_descriptor",
+    ],
+)
+
+# Large: it draws the bank on both PDKs, from its picture, and expands the
+# picture again for each edit, move and swap of columns that the edit tools
+# accept on it, on both PDKs, in 82 to 99 s at a low load, and 292 s, of
+# medium's 300 s, in a `bazel test //...` that started at a load average
+# of 30 (2026-11-01). See decisions/netlists_and_simulation.md, "A test's
+# size is the least whose timeout ...".
+py_test(
+    name = "mirror_bank_picture_test",
+    size = "large",
+    srcs = ["mirror_bank_picture_test.py"],
+    deps = [
+        "//blocks/mirror_bank",
+        "//blocks/mirror_bank:mirror_bank_parameters",
+        "//blocks/mirror_bank:mirror_bank_py_pb2",
+        "//ledare/layout",
+        "//ledare/layout/routing:renaming",
+        "//ledare/layout/routing/pictures",
+        "//ledare/layout/routing/pictures:testing",
+        "//ledare/pdk:gf180mcuD_descriptor",
+        "//ledare/pdk:sky130A_descriptor",
+    ],
+)
+
+# That real blocks' Monte Carlo samples deal the same units before and
+# after layout, the buffer's inverters and the preamplifier's quads.
+py_test(
+    name = "mismatch_units_test",
+    size = "small",
+    srcs = ["mismatch_units_test.py"],
+    deps = [
+        "//blocks/buffer",
+        "//blocks/buffer:buffer_parameters",
+        "//blocks/preamp",
+        "//blocks/preamp:preamp_parameters",
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/circuit:external_spice",
+        "//ledare/layout",
+        "//ledare/layout:places",
+        "//ledare/pdk",
+        "//ledare/pdk:gf180mcuD",
+        "//ledare/schematic",
+        "//ledare/sim:mismatch",
+        "//ledare/sim:netlister",
+        "//tools/python:protobuf",
+    ],
+)
+
+# The preamplifier's picture (blocks/preamp). Large: it expands the
+# picture again for each edit, move and swap of columns that the edit tools
+# accept, in 94 to 101 s at a low load (2026-11-01). See
+# decisions/netlists_and_simulation.md, "A test's size is the least whose
+# timeout ...".
+py_test(
+    name = "preamp_picture_test",
+    size = "large",
+    srcs = ["preamp_picture_test.py"],
+    deps = [
+        "//blocks/preamp",
+        "//blocks/preamp:preamp_parameters",
+        "//blocks/preamp:preamp_py_pb2",
+        "//ledare/layout",
+        "//ledare/layout/routing",
+        "//ledare/layout/routing:renaming",
+        "//ledare/layout/routing/pictures",
+        "//ledare/layout/routing/pictures:testing",
+        "//ledare/pdk",
+        "//ledare/pdk:gf180mcuD_descriptor",
+    ],
+)
+
+# The resistor-load preamplifier's picture (blocks/resistor_preamp).
+# Large: it draws the layout five times, about 1.5 s each, and expands the
+# picture again for each edit, move and swap of columns that the edit tools
+# accept, in it and its two overlays, some 6,800 tries, most of them an
+# overlay's, which composing refuses at once: 108 to 168 s at a load
+# average of 5 to 40 on 32 cores, which a medium test's 300 s wouldn't
+# leave room for under a heavy load.
+py_test(
+    name = "resistor_preamp_picture_test",
+    size = "large",
+    srcs = ["resistor_preamp_picture_test.py"],
+    deps = [
+        "//blocks/resistor_preamp",
+        "//blocks/resistor_preamp:resistor_preamp_parameters",
+        "//blocks/resistor_preamp:resistor_preamp_py_pb2",
+        "//ledare/layout",
+        "//ledare/layout/routing",
+        "//ledare/layout/routing:renaming",
+        "//ledare/layout/routing/pictures",
+        "//ledare/layout/routing/pictures:testing",
+        "//ledare/pdk",
+        "//ledare/pdk:sky130A_descriptor",
+    ],
+)
+
+# The voltage divider's pictures (blocks/voltage_divider), a picture of
+# each chain that its targets declare on each PDK, gf180mcuD's with two
+# overlays. Small: each draws in one lowering, in milliseconds, and the
+# edits of its eight pictures, a few thousand tries, take about 7 s.
+py_test(
+    name = "voltage_divider_picture_test",
+    size = "small",
+    srcs = ["voltage_divider_picture_test.py"],
+    deps = [
+        "//blocks/voltage_divider",
+        "//blocks/voltage_divider:voltage_divider_parameters",
+        "//blocks/voltage_divider:voltage_divider_py_pb2",
+        "//blocks/voltage_divider:voltage_divider_units2_2_parameters",
+        "//ledare/layout",
+        "//ledare/layout/routing",
+        "//ledare/layout/routing:renaming",
+        "//ledare/layout/routing/pictures",
+        "//ledare/layout/routing/pictures:testing",
+        "//ledare/pdk",
+        "//ledare/pdk:gf180mcuD_descriptor",
+        "//ledare/pdk:sky130A_descriptor",
+    ],
+)
+
+# The lowering's first request of every block's and variant's layout that
+# lowers, each stopped there, before any solve, for the tests of its
+# messages.
+py_library(
+    name = "lowering_requests",
+    testonly = True,
+    srcs = ["lowering_requests.py"],
+    deps = [
+        "//blocks/buck_stage",
+        "//blocks/buck_stage:buck_stage_parameters",
+        "//blocks/buffer:inverter_x3_parameters",
+        "//blocks/current_dac",
+        "//blocks/current_dac:current_dac_parameters",
+        "//blocks/current_mirror",
+        "//blocks/current_mirror:current_mirror_length0p9_parameters",
+        "//blocks/current_mirror:current_mirror_length1p1_parameters",
+        "//blocks/current_mirror:current_mirror_parameters",
+        "//blocks/current_mirror:current_mirror_ratio1_parameters",
+        "//blocks/current_mirror:current_mirror_width3p6_parameters",
+        "//blocks/current_mirror:current_mirror_width4p4_parameters",
+        "//blocks/double_tail",
+        "//blocks/double_tail:double_tail_authored_parameters",
+        "//blocks/double_tail:double_tail_parameters",
+        "//blocks/folded_cascode:folded_cascode_library",
+        "//blocks/folded_cascode:folded_cascode_parameters",
+        "//blocks/inverter",
+        "//blocks/inverter:inverter_parameters",
+        "//blocks/miller_ota",
+        "//blocks/miller_ota:miller_ota_parameters",
+        "//blocks/mirror_bank",
+        "//blocks/mirror_bank:mirror_bank_parameters",
+        "//blocks/ota",
+        "//blocks/ota:ota_fast_parameters",
+        "//blocks/ota:ota_low_offset",
+        "//blocks/ota:ota_low_offset_parameters",
+        "//blocks/ota:ota_parameters",
+        "//blocks/power_switch",
+        "//blocks/power_switch:power_switch_parameters",
+        "//blocks/preamp",
+        "//blocks/preamp:preamp_parameters",
+        "//blocks/resistor_preamp",
+        "//blocks/resistor_preamp:resistor_preamp_parameters",
+        "//blocks/strongarm",
+        "//blocks/strongarm:strongarm_four_tracks_parameters",
+        "//blocks/strongarm:strongarm_parameters",
+        "//blocks/voltage_divider",
+        "//blocks/voltage_divider:voltage_divider_authored_parameters",
+        "//blocks/voltage_divider:voltage_divider_parameters",
+        "//blocks/voltage_divider:voltage_divider_units2_2_authored_parameters",
+        "//blocks/voltage_divider:voltage_divider_units2_2_parameters",
+        "//ledare/layout",
+        "//ledare/layout/routing",
+        "//ledare/layout/routing/lowering",
+        "//ledare/pdk",
+        "//ledare/pdk:gf180mcuD",
+        "//ledare/pdk:sky130A",
+        "//tools/python:protobuf",
+    ],
+)
+
+# Every block's routing graph, of each layout that lowers, on each of its
+# PDKs, through its message and back (graph_messages_test.py).
+py_test(
+    name = "graph_messages_test",
+    size = "small",
+    srcs = ["graph_messages_test.py"],
+    deps = [
+        ":lowering_requests",
+        "//ledare/layout/routing:ir",
+    ],
+)
+
+# Records the lowering's requests, on demand, as the program is handed them
+# (lowering_requests_record.py): every layout's and every test's of the
+# lowering's and the pictures' packages, outside the source tree.
+py_binary(
+    name = "lowering_requests_record",
+    testonly = True,
+    srcs = ["lowering_requests_record.py"],
+    deps = [
+        ":lowering_requests",
+        "//ledare/layout/routing/lowering:lowering_corpus_py_pb2",
+        "//ledare/layout/routing/lowering:lowering_py_pb2",
+        "//ledare/layout/routing/lowering:recording",
+        "//ledare/layout/routing/lowering:tests",
+        "//ledare/layout/routing/pictures:tests",
+    ],
+)
+
+# Every block's first request, of each layout that lowers, on each of its
+# PDKs, through its message and back (lowering_messages_test.py).
+py_test(
+    name = "lowering_messages_test",
+    size = "small",
+    srcs = ["lowering_messages_test.py"],
+    deps = [
+        ":lowering_requests",
+        "//ledare/layout/routing/lowering",
+    ],
+)
+
+# Every block's statements, of each layout that lowers, on each of its PDKs,
+# through their messages and back (statements_messages_test.py).
+py_test(
+    name = "statements_messages_test",
+    size = "small",
+    srcs = ["statements_messages_test.py"],
+    deps = [
+        ":lowering_requests",
+        "//ledare/layout:statements",
+    ],
+)
+
+# Rows with derived gaps draw the cells that they draw stated
+# (decisions/authored_routing.md, "A gap between native rows is pinned, or
+# at least a value, ..."): each block's and variant's layout whose rows'
+# gaps derive (derived_gaps_test.py's LAYOUTS, which says why the folded
+# cascode's isn't among them) drawn, then again with the gaps that its
+# lowerings reported pinned, with its rooms and open orders too, as
+# reported, and with its rooms alone; and the folded cascode's open draw
+# against its pinned one. It
+# complements //ledare/layout/routing/pictures:derived_gaps_test, on
+# Ledare's fixtures, and //ledare/... doesn't run it. Large, in five
+# shards, a group of layouts each, balanced by the draws' times, and the
+# folded cascode in a shard of its own: the groups took 70 to 100 s by
+# unittest and the folded cascode's 132 s, at a load average of 2 to 3
+# (2026-11-11), which a loaded machine's slower draws, as the groups' took
+# 33 to 45 s with three draws each at a load of 20 to 23, would take past
+# medium's 300 s. See decisions/netlists_and_simulation.md, "A test's size
+# is the least whose timeout ...".
+py_test(
+    name = "derived_gaps_test",
+    size = "large",
+    srcs = ["derived_gaps_test.py"],
+    shard_count = 5,
+    deps = [
+        "//blocks/buffer:inverter_x3_parameters",
+        "//blocks/current_dac",
+        "//blocks/current_dac:current_dac_parameters",
+        "//blocks/current_mirror",
+        "//blocks/current_mirror:current_mirror_length0p9_parameters",
+        "//blocks/current_mirror:current_mirror_length1p1_parameters",
+        "//blocks/current_mirror:current_mirror_parameters",
+        "//blocks/current_mirror:current_mirror_ratio1_parameters",
+        "//blocks/current_mirror:current_mirror_width3p6_parameters",
+        "//blocks/current_mirror:current_mirror_width4p4_parameters",
+        "//blocks/double_tail",
+        "//blocks/double_tail:double_tail_authored_parameters",
+        "//blocks/double_tail:double_tail_parameters",
+        "//blocks/folded_cascode:folded_cascode_library",
+        "//blocks/folded_cascode:folded_cascode_parameters",
+        "//blocks/inverter",
+        "//blocks/inverter:inverter_parameters",
+        "//blocks/miller_ota",
+        "//blocks/miller_ota:miller_ota_parameters",
+        "//blocks/mirror_bank",
+        "//blocks/mirror_bank:mirror_bank_parameters",
+        "//blocks/ota",
+        "//blocks/ota:ota_fast_parameters",
+        "//blocks/ota:ota_low_offset",
+        "//blocks/ota:ota_low_offset_parameters",
+        "//blocks/ota:ota_parameters",
+        "//blocks/power_switch",
+        "//blocks/power_switch:power_switch_parameters",
+        "//blocks/preamp",
+        "//blocks/preamp:preamp_parameters",
+        "//blocks/resistor_preamp",
+        "//blocks/resistor_preamp:resistor_preamp_parameters",
+        "//blocks/strongarm",
+        "//blocks/strongarm:strongarm_four_tracks_parameters",
+        "//blocks/strongarm:strongarm_parameters",
+        "//ledare/layout",
+        "//ledare/layout:techniques",
+        "//ledare/layout/routing/pictures:derived_gaps",
+        "//ledare/pdk",
+        "//ledare/pdk:gf180mcuD",
+        "//ledare/pdk:sky130A",
+        "//tools/python:protobuf",
+        "//tools/python:sharded_unittest",
+    ],
+)
+
+# The folded cascode's picture (blocks/folded_cascode), in five shards,
+# a test class each: the expansion's (the symmetry report, and every edit
+# of a line or a column that the edit tools accept, of 783 tries), the
+# moves' (every move and swap of columns that they accept, of 22,100), the
+# block's draw (its gaps derived, auto), the relabelled picture's (drawn
+# twice at the block's gaps, stated) and the reversed names' (drawn once,
+# then its graph lowered twice). The edits are split by kind as, in one
+# shard, they set the critical path of a full run after a change to the
+# pictures library, 277 s of its 286 s. Run side by side at a load average
+# of 34 to 36 on 32 threads, the unsplit check took 448 s, and its two
+# shards 281 s (the edits of lines and columns) and 178 s (the moves and
+# swaps); at that load the draws' shards took 22 to 25 s, before two cuts
+# by default (!325), since which the block's draw takes about 160 s alone.
+# The five run side by side on 2026-11-01, at a load average of 2 to 5 on
+# 32 threads, took 140 s (the edits), 82 s (the moves), 166 s (the
+# block's draw), 116 s (the relabelled picture) and 169 s (the reversed
+# names); in a full run the block's draw took 190 s. Enormous still: in a
+# full run under a heavier load, when the current DAC's picture test took
+# 387 s rather than its usual 64 to 122 s, the longer edits' shard took
+# 470 s, half of the 900 s that a large test gets. With the block's vias
+# that keep one cut stated by name (!332), whose draw takes 1.64 times the
+# solves, a run of //ledare/... and //framework_tests/... that
+# started at a load of 8 took 163 s (the edits), 104 s (the moves), 289 s
+# (the block's draw), 91 s (the relabelled picture) and 112 s (the
+# reversed names): four times the draw's shard is 1156 s, past a large
+# test's 900 s. With the orders in the lowering's one solve (step 3 of
+# proposals/lowering.md), the block's draw took 20 to 35 s, and the three
+# draws' classes 121 s together, run beside other tests (2026-11-11),
+# which no full run has timed yet.
+py_test(
+    name = "folded_cascode_picture_test",
+    size = "enormous",
+    srcs = ["folded_cascode_picture_test.py"],
+    shard_count = 5,
+    deps = [
+        "//blocks/folded_cascode:folded_cascode_library",
+        "//blocks/folded_cascode:folded_cascode_parameters",
+        "//blocks/folded_cascode:folded_cascode_py_pb2",
+        "//ledare/layout",
+        "//ledare/layout/routing",
+        "//ledare/layout/routing:renaming",
+        "//ledare/layout/routing/pictures",
+        "//ledare/layout/routing/pictures:testing",
+        "//ledare/pdk",
+        "//ledare/pdk:gf180mcuD_descriptor",
+        "//tools/python:sharded_unittest",
+    ],
+)
+
+# The StrongARM's two pictures (blocks/strongarm), in seven shards, a
+# test class each: the default's, the four tracks', the edits', and for
+# each picture its drawing with its objects' names reversed and its
+# drawing relabelled, which draw it twice on both PDKs. They draw the
+# pictures on both PDKs, each drawing in one lowering (22 on gf180mcuD and
+# 11 on sky130A while draw() lowered again for each order that it completed
+# and each step that widened the rows' gaps), and expand each picture again
+# for each edit, on both PDKs. Large: unsharded, at a load near 6, they
+# took 495 s, the edits' 70 s, the four tracks' 181 s, of which 104 s
+# relabelled and 70 s reversed, and the default's 244 s, of which 167 s
+# relabelled and 51 s reversed (2026-11-06); in three shards, at a load
+# near 46, the four tracks' and the default's took 867 s and timed out at
+# large's 900 s, where in a run at a load near 30 they took 266 and 379 s
+# (2026-11-06), and the longest 417 s at a load near 40 (2026-11-04); in
+# seven shards, the longest took 232 s in a `bazel test //...`
+# (2026-11-06). See
+# decisions/netlists_and_simulation.md, "A test's size is the least whose
+# timeout ...".
+py_test(
+    name = "strongarm_picture_test",
+    size = "large",
+    srcs = ["strongarm_picture_test.py"],
+    shard_count = 7,
+    deps = [
+        "//blocks/strongarm",
+        "//blocks/strongarm:strongarm_four_tracks_parameters",
+        "//blocks/strongarm:strongarm_parameters",
+        "//blocks/strongarm:strongarm_py_pb2",
+        "//ledare/layout",
+        "//ledare/layout/routing",
+        "//ledare/layout/routing:renaming",
+        "//ledare/layout/routing/pictures",
+        "//ledare/layout/routing/pictures:testing",
+        "//ledare/pdk",
+        "//ledare/pdk:gf180mcuD_descriptor",
+        "//ledare/pdk:sky130A_descriptor",
+        "//tools/python:sharded_unittest",
+    ],
+)
+
+# The double tail's pictures (blocks/double_tail). Large: it expands the
+# pictures again for each edit, move and swap of columns that the edit tools
+# accept, on both PDKs, and draws them on both, with the dummy switches and
+# without: 81 s alone at a load average of 17 (2026-11-04), past small's
+# 60 s; 119 s in a full run at G13's relaxed spaces, and 94 to 135 s alone
+# since the lowering draws a via's second cut at the least space turned
+# before it keeps one cut, which took it past medium's 300 s in a full run
+# (2026-11-08).
+py_test(
+    name = "double_tail_picture_test",
+    size = "large",
+    srcs = ["double_tail_picture_test.py"],
+    deps = [
+        "//blocks/double_tail",
+        "//blocks/double_tail:double_tail_parameters",
+        "//blocks/double_tail:double_tail_py_pb2",
+        "//ledare/layout",
+        "//ledare/layout/routing:renaming",
+        "//ledare/layout/routing/pictures",
+        "//ledare/layout/routing/pictures:testing",
+        "//ledare/pdk:gf180mcuD_descriptor",
+        "//ledare/pdk:sky130A_descriptor",
+    ],
+)
+
+# The double tail's authored construction (blocks/double_tail). Medium:
+# it lowers the construction three times on each PDK, with the dummy
+# switches and without, in 49 s alone at a load average of 17
+# (2026-11-04); with one of them, it timed out at small's 60 s in a
+# `bazel test //...` that started at a load average of 30 (2026-11-01). See
+# decisions/netlists_and_simulation.md, "A test's size is the least whose
+# timeout ...".
+py_test(
+    name = "double_tail_authored_test",
+    size = "medium",
+    srcs = ["double_tail_authored_test.py"],
+    deps = [
+        "//blocks/double_tail",
+        "//blocks/double_tail:double_tail_parameters",
+        "//blocks/double_tail:double_tail_py_pb2",
+        "//ledare/layout",
+        "//ledare/layout/routing:renaming",
+        "//ledare/pdk:gf180mcuD_descriptor",
+        "//ledare/pdk:sky130A_descriptor",
+    ],
+)
+
+# DRC and LVS of the double tail's authored construction at the size
+# variants of the block's sizes, with its dummy switches or without them,
+# that take the other side of each of its routes that depend on the
+# parameters (VARIANTS in the test, which checks that each takes its
+# branches), the authored routing API's branches by the sizes. Medium:
+# the layouts' DRC and LVS, one after the other, took 16 to 19 s on
+# gf180mcuD and 13 to 14 s on sky130A at a low load, and 36 s on sky130A
+# in a `bazel test //...` that started at a load average of 30
+# (2026-11-01); the PDKs' tests share gf180mcuD's size. See
+# decisions/netlists_and_simulation.md, "A test's size is the least whose
+# timeout ...".
+[
+    py_test(
+        name = "double_tail_authored_variants_check_test_" + pdk,
+        size = "medium",
+        srcs = ["double_tail_authored_variants_check_test.py"],
+        args = [
+            pdk,
+            "$(rlocationpath //tools/magic)",
+            "$(rlocationpath //tools/netgen)",
+        ],
+        data = [
+            "//tools/magic",
+            "//tools/netgen",
+        ],
+        main = "double_tail_authored_variants_check_test.py",
+        deps = [
+            "//blocks/double_tail",
+            "//blocks/double_tail:double_tail_authored_parameters",
+            "//ledare/layout",
+            "//ledare/layout:block_golden",
+            "//ledare/layout:cells",
+            "//ledare/layout:dummies",
+            "//ledare/layout:gds",
+            "//ledare/layout/routing",
+            "//ledare/pdk",
+            "//ledare/signoff/drc:drc_check",
+            "//ledare/signoff/lvs:lvs_check",
+            "//ledare/pdk:" + pdk + "_verification",
+            "@rules_python//python/runfiles",
+        ],
+    )
+    for pdk in [
+        "gf180mcuD",
+        "sky130A",
+    ]
+]
+
+# The size variants of the picture layouts, and of the double tail's
+# authored construction: what each draws when one ledare.MosfetSize field
+# of its parameters has one more finger, twice the fingers, each half as
+# wide, or twice the length, on each PDK, as hashes beside the blocks' own
+# goldens, which pin their parameters (decisions/layout_library.md, "The
+# picture layouts' size variants are Ledare's tests, of three changes").
+# They show what a change to Ledare draws at sizes that no block declares,
+# and how far each picture draws beyond its block's sizes. Each varies its
+# block's built parameters, which it reads, with the block's layout
+# generator, from the block's target (its LedareBlockInfo), as the block's
+# own golden does; the StrongARM's four tracks and the authored
+# construction from their variants', whose parameters choose them. Each
+# variant derives its gaps (auto), in several lowerings, and one that fails
+# says what can't hold whatever the gaps, a solve narrowed to a conflict.
+# Bazel spreads the entries of the double tail's two layouts and of the
+# StrongARM's two pictures over two shards each, the current DAC's over
+# three, the Miller OTA's over four, as unsplit they took over 60 s at a
+# load average of 45 to 50, and the low-offset OTA's over four, as its
+# rows of sixteen fingers double on sky130A. Their sizes follow
+# decisions/netlists_and_simulation.md, "A test's size is the least whose
+# timeout ...", by their longest shards' times at a low load
+# (2026-11-01): the OTA's, the fast OTA's, the bank's and the
+# preamplifiers' took 7 to 14 s, so they are small; the double tail's
+# authored construction's 14 to 30 s, the Miller OTA's 23 to 46 s, the
+# StrongARM's 40 and 42 s, the double tail's 56 s and the low-offset OTA's
+# 58 to 63 s, so they are medium; and the current DAC's, which solves
+# again for each via that the lowering turns to make room for second cuts,
+# 55 to 92 s, so it is large. In a `bazel test //...` that started at a
+# load average of 30, the authored construction's and the Miller OTA's
+# timed out at small's 60 s, and the current DAC's at medium's 300 s.
+_SIZE_CHANGES = [
+    "fingers+1",
+    "fingers*2",
+    "length*2",
+]
+
+layout_golden_test(
+    name = "ota_size_variants_golden",
+    block = "//blocks/ota",
+    changes = _SIZE_CHANGES,
+    golden = "golden/ota_size_variants_golden.txtpb",
+    processes = _PDKS,
+)
+
+layout_golden_test(
+    name = "ota_fast_size_variants_golden",
+    block = "//blocks/ota:ota_fast",
+    changes = _SIZE_CHANGES,
+    golden = "golden/ota_fast_size_variants_golden.txtpb",
+    processes = _PDKS,
+)
+
+layout_golden_test(
+    name = "ota_low_offset_size_variants_golden",
+    # Its longest shard took 58 to 63 s at a low load (above).
+    size = "medium",
+    block = "//blocks/ota:ota_low_offset",
+    changes = _SIZE_CHANGES,
+    golden = "golden/ota_low_offset_size_variants_golden.txtpb",
+    processes = _PDKS,
+    shard_count = 4,
+)
+
+layout_golden_test(
+    name = "current_dac_size_variants_golden",
+    # Its longest shard took 55 to 92 s at a low load (above).
+    size = "large",
+    block = "//blocks/current_dac",
+    changes = _SIZE_CHANGES,
+    golden = "golden/current_dac_size_variants_golden.txtpb",
+    processes = _PDKS,
+    shard_count = 3,
+)
+
+layout_golden_test(
+    name = "miller_ota_size_variants_golden",
+    # Its longest shard took 23 to 46 s at a low load (above).
+    size = "medium",
+    block = "//blocks/miller_ota",
+    changes = _SIZE_CHANGES,
+    golden = "golden/miller_ota_size_variants_golden.txtpb",
+    processes = _PDKS,
+    shard_count = 4,
+)
+
+layout_golden_test(
+    name = "mirror_bank_size_variants_golden",
+    block = "//blocks/mirror_bank",
+    changes = _SIZE_CHANGES,
+    golden = "golden/mirror_bank_size_variants_golden.txtpb",
+    processes = _PDKS,
+)
+
+layout_golden_test(
+    name = "preamp_size_variants_golden",
+    block = "//blocks/preamp",
+    changes = _SIZE_CHANGES,
+    golden = "golden/preamp_size_variants_golden.txtpb",
+    processes = ["gf180mcuD"],
+)
+
+layout_golden_test(
+    name = "resistor_preamp_size_variants_golden",
+    block = "//blocks/resistor_preamp",
+    changes = _SIZE_CHANGES,
+    golden = "golden/resistor_preamp_size_variants_golden.txtpb",
+    processes = ["sky130A"],
+)
+
+layout_golden_test(
+    name = "strongarm_size_variants_golden",
+    size = "medium",
+    block = "//blocks/strongarm",
+    changes = _SIZE_CHANGES,
+    golden = "golden/strongarm_size_variants_golden.txtpb",
+    processes = _PDKS,
+    shard_count = 2,
+)
+
+layout_golden_test(
+    name = "strongarm_four_tracks_size_variants_golden",
+    size = "medium",
+    block = "//blocks/strongarm:strongarm_four_tracks_library",
+    changes = _SIZE_CHANGES,
+    golden = "golden/strongarm_four_tracks_size_variants_golden.txtpb",
+    processes = _PDKS,
+    shard_count = 2,
+)
+
+# Ten of the pictures' variants and twelve of the authored construction's
+# record the keep-off of the input pair's matched group, M1/M2, which asks
+# for no unrelated conductors (GF180MCU's MP.10): a clock column whose x its
+# gate fixes, D or E in the pictures (clk_rise0 or clkb_fall0 authored), at
+# input length*2, tail1 fingers*2, precharge length*2, latch_p fingers+1 and
+# latch_p length*2 and tail2 length*2 on gf180mcuD, tail1 length*2 too in
+# the authored construction, and at input fingers+1, input fingers*2, input
+# length*2 and tail1 length*2 on sky130A, tail1 fingers*2 too in the
+# authored construction, crosses M1's or M2's gates by more than 1 % of a
+# member's gate area. On main they drew so, breaking MP.10 unseen, as size
+# variants get no sign-off; the block's own sizes meet it. A turn of each
+# such column over the input row, which the lowering then places clear of
+# the gates, draws them all, but costs the block's own sizes: above the
+# input row, the tap distance on gf180mcuD and 1 um of width on sky130A;
+# under latch_n, 0.2 um of height on sky130A.
+layout_golden_test(
+    name = "double_tail_size_variants_golden",
+    size = "medium",
+    block = "//blocks/double_tail:double_tail",
+    changes = _SIZE_CHANGES,
+    golden = "golden/double_tail_size_variants_golden.txtpb",
+    processes = _PDKS,
+    shard_count = 2,
+)
+
+# The authored construction from the variant's sizes, the block's, whose
+# entries record the same keep-off (above).
+layout_golden_test(
+    name = "double_tail_authored_size_variants_golden",
+    # Its longest shard took 14 to 30 s at a low load (above).
+    size = "medium",
+    block = "//blocks/double_tail:double_tail_authored_library",
+    changes = _SIZE_CHANGES,
+    golden = "golden/double_tail_authored_size_variants_golden.txtpb",
+    processes = _PDKS,
+    shard_count = 2,
+)
+
+# The separation proof's soundness (decisions/authored_routing.md, "The
+# separation proof holds whatever the solve prefers, ..."): each picture
+# layout, a block's or a variant's on each of its PDKs and its size
+# variants, drawn with the order completion perturbed, each choice's
+# relations reversed, must draw and finish wherever it does under the
+# completion's rule (proof_soundness_test.py). Of the
+# layouts whose size variants a golden test above draws, from that test's
+# arguments, sharded as it is; the double tail's authored construction
+# completes no order, which the perturbation would leave as it is. Their
+# sizes follow decisions/netlists_and_simulation.md, "A test's size is the
+# least whose timeout ...", by their longest shards' times in two runs of 165
+# and 243 tests that started at a low load: the OTA's, the fast OTA's and the
+# preamplifier's took 12 to 15 s, so they are small; the
+# StrongARM's 51 s, the Miller OTA's and the low-offset OTA's 54 s, the mirror
+# bank's 55 s, the four tracks' 59 s and the resistor preamplifier's 60 s, so
+# they are medium; and the double tail's 78 s and the current DAC's 199 s, so
+# they are large.
+[
+    py_test(
+        name = layout + "_proof_soundness_test",
+        size = size,
+        srcs = ["proof_soundness_test.py"],
+        args = ["@$(rlocationpath :" + layout + "_size_variants_golden_arguments)"],
+        data = [":" + layout + "_size_variants_golden_arguments"],
+        main = "proof_soundness_test.py",
+        shard_count = shards,
+        deps = [
+            block,
+            "//ledare:arguments",
+            "//ledare:parameters",
+            "//ledare/layout",
+            "//ledare/layout:block_golden",
+            "//ledare/layout:cells",
+            "//ledare/layout:golden",
+            "//ledare/layout:statements",
+            "//ledare/layout/routing",
+            "//ledare/layout/routing:ir",
+            "//ledare/layout/routing/lowering",
+            "//ledare/layout/routing/lowering:array_conformance_py",
+            "//ledare/pdk",
+            "//tools/python:protobuf",
+            "@rules_python//python/runfiles",
+        ] + ["//ledare/pdk:" + pdk + "_descriptor" for pdk in processes],
+    )
+    for layout, (block, processes, size, shards) in {
+        "current_dac": ("//blocks/current_dac", _PDKS, "large", 3),
+        "double_tail": ("//blocks/double_tail:double_tail", _PDKS, "large", 2),
+        "miller_ota": ("//blocks/miller_ota", _PDKS, "medium", 4),
+        "mirror_bank": ("//blocks/mirror_bank", _PDKS, "medium", 1),
+        "ota": ("//blocks/ota", _PDKS, "small", 1),
+        "ota_fast": ("//blocks/ota:ota_fast", _PDKS, "small", 1),
+        "ota_low_offset": ("//blocks/ota:ota_low_offset", _PDKS, "medium", 4),
+        "preamp": (
+            "//blocks/preamp",
+            ["gf180mcuD"],
+            "small",
+            1,
+        ),
+        "resistor_preamp": (
+            "//blocks/resistor_preamp",
+            ["sky130A"],
+            "medium",
+            1,
+        ),
+        "strongarm": ("//blocks/strongarm", _PDKS, "medium", 2),
+        "strongarm_four_tracks": (
+            "//blocks/strongarm:strongarm_four_tracks_library",
+            _PDKS,
+            "medium",
+            2,
+        ),
+    }.items()
+]
+
+# And of the other picture layouts, the blocks' and the variants' whose
+# sizes no golden test varies, from their parameters on each PDK, given
+# here: the layout generator, blocks.<package>.<package>_layout's
+# <package>_layout, and the built parameters of <name> on each PDK, a PDK
+# a shard. Sized alike: in the same runs, the current mirrors', the
+# inverter's and the voltage dividers' took 1 to 2 s and the power switch's
+# 7 s, so they are small; the buck stage's 62 s, so it is medium; and the
+# folded cascode's 105 s, so it is large.
+[
+    py_test(
+        name = name + "_proof_soundness_test",
+        size = size,
+        srcs = ["proof_soundness_test.py"],
+        args = ["--layout=blocks.%s.%s_layout:%s_layout" % (package, package, package)] + [
+            "--parameters-file=%s=$(rlocationpath //blocks/%s:%s_%s_parameters)" % (
+                pdk,
+                package,
+                name,
+                pdk,
+            )
+            for pdk in processes
+        ],
+        data = [
+            "//blocks/%s:%s_%s_parameters" % (package, name, pdk)
+            for pdk in processes
+        ],
+        main = "proof_soundness_test.py",
+        shard_count = len(processes),
+        deps = [
+            block,
+            "//ledare:arguments",
+            "//ledare:parameters",
+            "//ledare/layout",
+            "//ledare/layout:block_golden",
+            "//ledare/layout:cells",
+            "//ledare/layout:golden",
+            "//ledare/layout:statements",
+            "//ledare/layout/routing",
+            "//ledare/layout/routing:ir",
+            "//ledare/layout/routing/lowering",
+            "//ledare/layout/routing/lowering:array_conformance_py",
+            "//ledare/pdk",
+            "//tools/python:protobuf",
+            "@rules_python//python/runfiles",
+        ] + ["//ledare/pdk:" + pdk + "_descriptor" for pdk in processes],
+    )
+    for name, (package, block, processes, size) in {
+        "buck_stage": ("buck_stage", "//blocks/buck_stage", _PDKS, "medium"),
+        "current_mirror": ("current_mirror", "//blocks/current_mirror", _PDKS, "small"),
+        "current_mirror_length0p9": (
+            "current_mirror",
+            "//blocks/current_mirror",
+            _PDKS,
+            "small",
+        ),
+        "current_mirror_length1p1": (
+            "current_mirror",
+            "//blocks/current_mirror",
+            _PDKS,
+            "small",
+        ),
+        "current_mirror_ratio1": (
+            "current_mirror",
+            "//blocks/current_mirror",
+            _PDKS,
+            "small",
+        ),
+        "current_mirror_width3p6": (
+            "current_mirror",
+            "//blocks/current_mirror",
+            _PDKS,
+            "small",
+        ),
+        "current_mirror_width4p4": (
+            "current_mirror",
+            "//blocks/current_mirror",
+            _PDKS,
+            "small",
+        ),
+        "folded_cascode": (
+            "folded_cascode",
+            "//blocks/folded_cascode:folded_cascode_library",
+            ["gf180mcuD"],
+            "large",
+        ),
+        "inverter": ("inverter", "//blocks/inverter", _PDKS, "small"),
+        "power_switch": ("power_switch", "//blocks/power_switch", _PDKS, "small"),
+        "voltage_divider": ("voltage_divider", "//blocks/voltage_divider", _PDKS, "small"),
+        "voltage_divider_units2_2": (
+            "voltage_divider",
+            "//blocks/voltage_divider",
+            _PDKS,
+            "small",
+        ),
+    }.items()
+]
+
+# The arguments that a golden test's rule writes of a variant, from its
+# LedareBlockInfo, as of a block: its block's layout generator and its own
+# parameters, which choose the layout's other technique (the four tracks'
+# crossing, the authored construction).
+check_arguments_test(
+    name = "strongarm_four_tracks_size_variants_golden_arguments_test",
+    arguments = [
+        "--layout=blocks.strongarm.strongarm_layout:strongarm_layout",
+        "--source=framework_tests/golden/strongarm_four_tracks_size_variants_golden.txtpb",
+        "--target=//framework_tests:strongarm_four_tracks_size_variants_golden",
+        "--parameters-file=gf180mcuD=_main/blocks/strongarm/strongarm_four_tracks_gf180mcuD_parameters.txtpb",
+        "--parameters-file=sky130A=_main/blocks/strongarm/strongarm_four_tracks_sky130A_parameters.txtpb",
+    ] + ["--changes=" + change for change in _SIZE_CHANGES] + [
+        "--golden=_main/framework_tests/golden/strongarm_four_tracks_size_variants_golden.txtpb",
+    ],
+    files = [
+        "--golden",
+        "--parameters-file",
+    ],
+    target_under_test = ":strongarm_four_tracks_size_variants_golden_arguments",
+)
+
+check_arguments_test(
+    name = "double_tail_authored_size_variants_golden_arguments_test",
+    arguments = [
+        "--layout=blocks.double_tail.double_tail_layout:double_tail_layout",
+        "--source=framework_tests/golden/double_tail_authored_size_variants_golden.txtpb",
+        "--target=//framework_tests:double_tail_authored_size_variants_golden",
+        "--parameters-file=gf180mcuD=_main/blocks/double_tail/double_tail_authored_gf180mcuD_parameters.txtpb",
+        "--parameters-file=sky130A=_main/blocks/double_tail/double_tail_authored_sky130A_parameters.txtpb",
+    ] + ["--changes=" + change for change in _SIZE_CHANGES] + [
+        "--golden=_main/framework_tests/golden/double_tail_authored_size_variants_golden.txtpb",
+    ],
+    files = [
+        "--golden",
+        "--parameters-file",
+    ],
+    target_under_test = ":double_tail_authored_size_variants_golden_arguments",
+)
+
+# Each picture layout's explanation on every PDK, as its block's
+# `<block>_picture_explain` binary prints it.
+picture_explain_test(
+    name = "current_dac_picture_explain_test",
+    layout = "current_dac_layout:current_dac_layout",
+    parameters = "//blocks/current_dac:current_dac_parameters",
+)
+
+picture_explain_test(
+    name = "current_mirror_picture_explain_test",
+    layout = "current_mirror_layout:current_mirror_layout",
+    parameters = "//blocks/current_mirror:current_mirror_parameters",
+)
+
+picture_explain_test(
+    name = "ota_picture_explain_test",
+    layout = "ota_layout:ota_layout",
+    parameters = "//blocks/ota:ota_parameters",
+)
+
+picture_explain_test(
+    name = "ota_low_offset_picture_explain_test",
+    layout = "ota_low_offset_layout:ota_low_offset_layout",
+    parameters = "//blocks/ota:ota_low_offset_parameters",
+)
+
+picture_explain_test(
+    name = "double_tail_picture_explain_test",
+    layout = "double_tail_layout:double_tail_layout",
+    parameters = "//blocks/double_tail:double_tail_parameters",
+)
+
+picture_explain_test(
+    name = "inverter_picture_explain_test",
+    layout = "inverter_layout:inverter_layout",
+    parameters = "//blocks/inverter:inverter_parameters",
+)
+
+picture_explain_test(
+    name = "folded_cascode_picture_explain_test",
+    layout = "folded_cascode_layout:folded_cascode_layout",
+    parameters = "//blocks/folded_cascode:folded_cascode_parameters",
+)
+
+picture_explain_test(
+    name = "mirror_bank_picture_explain_test",
+    layout = "mirror_bank_layout:mirror_bank_layout",
+    parameters = "//blocks/mirror_bank:mirror_bank_parameters",
+)
+
+picture_explain_test(
+    name = "miller_ota_picture_explain_test",
+    layout = "miller_ota_layout:miller_ota_layout",
+    parameters = "//blocks/miller_ota:miller_ota_parameters",
+)
+
+picture_explain_test(
+    name = "buck_stage_picture_explain_test",
+    layout = "buck_stage_layout:buck_stage_layout",
+    parameters = "//blocks/buck_stage:buck_stage_parameters",
+)
+
+picture_explain_test(
+    name = "power_switch_picture_explain_test",
+    layout = "power_switch_layout:power_switch_layout",
+    parameters = "//blocks/power_switch:power_switch_parameters",
+)
+
+picture_explain_test(
+    name = "preamp_picture_explain_test",
+    layout = "preamp_layout:preamp_layout",
+    parameters = "//blocks/preamp:preamp_parameters",
+)
+
+picture_explain_test(
+    name = "resistor_preamp_picture_explain_test",
+    layout = "resistor_preamp_layout:resistor_preamp_layout",
+    parameters = "//blocks/resistor_preamp:resistor_preamp_parameters",
+)
+
+# The divider's pictures, each at the parameters of the target whose chain
+# it draws.
+picture_explain_test(
+    name = "voltage_divider_picture_explain_test",
+    layout = "voltage_divider_layout:voltage_divider_layout",
+    parameters = "//blocks/voltage_divider:voltage_divider_parameters",
+)
+
+picture_explain_test(
+    name = "voltage_divider_units2_2_picture_explain_test",
+    layout = "voltage_divider_layout:voltage_divider_layout",
+    parameters = "//blocks/voltage_divider:voltage_divider_units2_2_parameters",
+)
+
+# The StrongARM's pictures, each at the parameters of the target whose
+# crossing it draws.
+picture_explain_test(
+    name = "strongarm_picture_explain_test",
+    layout = "strongarm_layout:strongarm_layout",
+    parameters = "//blocks/strongarm:strongarm_parameters",
+)
+
+picture_explain_test(
+    name = "strongarm_four_tracks_picture_explain_test",
+    layout = "strongarm_layout:strongarm_layout",
+    parameters = "//blocks/strongarm:strongarm_four_tracks_parameters",
+)
+
+# The sweep (ledare/sweep) of a real block, the inverter, through layout
+# and post-layout simulation. Medium: 10 to 20 s at a low load
+# (2026-11-01). See decisions/netlists_and_simulation.md, "A test's size
+# is the least whose timeout ...".
+py_test(
+    name = "sweep_inverter_test",
+    size = "medium",
+    srcs = ["sweep_inverter_test.py"],
+    args = [
+        "$(rlocationpath //tools/magic)",
+        "$(rlocationpath //tools/netgen)",
+        "$(rlocationpath //tools/klayout:strmrun)",
+    ],
+    data = [
+        "//blocks/inverter:inverter_sweep",
+        "//tools/klayout:strmrun",
+        "//tools/magic",
+        "//tools/netgen",
+    ],
+    # Two variant processes, each running one simulation at a time.
+    tags = ["cpu:2"],
+    deps = [
+        "//blocks/inverter",
+        "//blocks/inverter:inverter_parameters",
+        "//blocks/inverter:inverter_py_pb2",
+        "//ledare/pdk",
+        "//ledare/pdk:gf180mcuD",
+        "//ledare/pdk:gf180mcuD_signoff",
+        "//ledare/signoff:shortfalls",
+        "//ledare/signoff/high_voltage_wells:high_voltage_wells_main",
+        "//ledare/signoff/resistor_currents:resistor_currents_main",
+        "//ledare/signoff/voltages:voltages_main",
+        "//ledare/spec:spec_report_py_pb2",
+        "//ledare/sweep",
+        "//ledare/sweep:sweep_py_pb2",
+        "//tools/python:protobuf",
+        "@rules_python//python/runfiles",
+    ],
+)
+
+# The buffer's sweep, from the file of arguments that its target writes, as
+# `bazel run` runs it: a variant that widens the second stage places a cell
+# that no target declares, which the report names. It checks the
+# schematics only: the area, which simulates nothing, and of the sign-off
+# checks those that need no layout, the voltages and the resistor currents
+# among them, which read the electromigration check's pool, which a
+# schematic_only sweep simulates for them; and its binary's `--help`,
+# through its main module, which holds its threads. Large: 57 to 84 s at a
+# low load, most of it that pool, the buffer's activity at its use's
+# conditions on sky130A, for each of its three variants at one worker. It
+# took 191 s in a `bazel test //...` that started at a load average of 30
+# (2026-11-01). See decisions/netlists_and_simulation.md, "A test's size
+# is the least whose timeout ...".
+py_test(
+    name = "sweep_buffer_test",
+    size = "large",
+    srcs = ["sweep_buffer_test.py"],
+    data = ["//blocks/buffer:buffer_sweep"],
+    deps = [
+        "//blocks/buffer",
+        "//blocks/buffer:inverter_x3_parameters",
+        "//ledare/pdk:sky130A",
+        "//ledare/pdk:sky130A_signoff",
+        "//ledare/signoff:report_py_pb2",
+        "//ledare/signoff:shortfalls",
+        "//ledare/signoff/high_voltage_wells:high_voltage_wells_main",
+        "//ledare/signoff/resistor_currents:resistor_currents_main",
+        "//ledare/signoff/voltages:voltages_main",
+        "//ledare/sweep",
+        "//ledare/sweep:sweep_py_pb2",
+        "//tools/python:protobuf",
+        "@rules_python//python/runfiles",
+    ],
+)
+
+# A block without a spec can't be used by other blocks until it has one,
+# as nothing can judge it: its `name` fails to build, saying so, and so
+# does its GDS, while its own DRC and LVS check its layout.
+fails_to_build_test(
+    name = "without_spec_test",
+    message = "//blocks/dac_comparator:dac_comparator has no spec, so nothing can judge it, and no other block can use it until it has one",
+    target_under_test = "//blocks/dac_comparator",
+)
+
+fails_to_build_test(
+    name = "without_spec_gds_test",
+    message = "//blocks/dac_comparator:dac_comparator has no spec, so nothing can judge it, and its layout can't be used until it has one",
+    target_under_test = "//blocks/dac_comparator:dac_comparator_gf180mcuD_gds",
+)
+
+# The children test's arguments of a parent with a layout whose children
+# have layouts and state lifetimes, the buffer's on gf180mcuD, which no
+# fixture of Ledare's is: each child's use, its spec and its requirements
+# (`--child-use`), which `cooler` reads, and no reason that the buffer has
+# no electromigration check, as it has one. Written apart from the
+# buffer's own, which are private to its package, by the same rule.
+rules_for_tests.children_arguments(
+    name = "buffer_children_arguments",
+    testonly = True,
+    block = "//blocks/buffer",
+    pdk = "gf180mcuD",
+    tags = ["manual"],
+)
+
+check_arguments_test(
+    name = "buffer_children_arguments_test",
+    arguments = [
+        "--block=//blocks/buffer:buffer",
+        "--generator=blocks.buffer.buffer:buffer",
+        "--pdk=gf180mcuD",
+        "--parameters-file=_main/blocks/buffer/buffer_gf180mcuD_parameters.txtpb",
+        "--spec=blocks.buffer.buffer_spec:BufferSpec",
+        "--requirements-file=_main/blocks/buffer/buffer_gf180mcuD_requirements.txtpb",
+        "--child=first|//blocks/inverter:inverter|blocks.inverter.inverter:inverter|_main/blocks/inverter/inverter_gf180mcuD_parameters.txtpb",
+        "--child-use=first|blocks.inverter.inverter_spec:InverterSpec|_main/blocks/inverter/inverter_gf180mcuD_requirements.txtpb",
+        "--child=second|//blocks/buffer:inverter_x3|blocks.inverter.inverter:inverter|_main/blocks/buffer/inverter_x3_gf180mcuD_parameters.txtpb",
+        "--child-use=second|blocks.inverter.inverter_spec:InverterSpec|_main/blocks/buffer/inverter_x3_gf180mcuD_requirements.txtpb",
+        "--other=//blocks/inverter:inverter|blocks.inverter.inverter:inverter|blocks.inverter.inverter,blocks.inverter.inverter_bench,blocks.inverter.inverter_layout,blocks.inverter.inverter_spec",
+        "--other=//blocks/buffer:inverter_x3|blocks.inverter.inverter:inverter|blocks.inverter.inverter,blocks.inverter.inverter_bench,blocks.inverter.inverter_layout,blocks.inverter.inverter_spec",
+    ],
+    files = [
+        "--child",
+        "--child-use",
+        "--parameters-file",
+        "--requirements-file",
+    ],
+    target_under_test = ":buffer_children_arguments",
+)
+
+# The inverter's tests that read reports, of its spec checks and its
+# layout's checks, and its tables' writers, carry none of what measures, nor
+# a PDK's files or Ledare's copies of the models (ledare/signoff/heavy.bzl,
+# whose items //ledare/signoff:reading_measuring_imports_found_test shows
+# exist): the programs as the block's macro makes them, which
+# //ledare/signoff:reading_measuring_imports_test holds in programs of
+# Ledare's own, so that a dependency that the macro adds to them fails here.
+_READING_TESTS = [
+    "",
+    "_diode_bias",
+    "_drc",
+    "_electromigration",
+    "_high_voltage_wells",
+    "_hot_carriers",
+    "_lvs",
+    "_matching",
+    "_narrow_poly",
+    "_poly_currents",
+    "_postlayout",
+    "_preferred_resistor_currents",
+    "_resistor_currents",
+    "_signoff",
+    "_symmetry",
+    "_voltages",
+]
+
+no_dependency_test(
+    name = "reading_tests_imports_test",
+    size = "small",
+    forbidden = MEASURING,
+    forbidden_targets = HEAVY,
+    programs = [
+        "//blocks/inverter:inverter_qualification_table",
+        "//blocks/inverter:inverter_signoff_table",
+    ] + [
+        "//blocks/inverter:inverter_%s%s" % (pdk, test)
+        for pdk in _PDKS
+        for test in _READING_TESTS
+    ],
+    why = "A block's tests that read its checks' reports, and its tables' writers, may not carry what measures, which brings numpy, scipy, gdstk and ngspice into each of their runfiles, nor a PDK's files (decisions/verification.md, \"No action's program contains a test's judging code\")",
+)
+
+# The voltage check's holding of a block's statements of its forward-biased
+# junctions, on the buck stage's report on gf180mcuD: with its statement of
+# MN's drain, without it, and with one of MP's drain, which is stale.
+py_test(
+    name = "buck_stage_forward_bias_test",
+    size = "small",
+    srcs = ["buck_stage_forward_bias_test.py"],
+    args = ["$(rlocationpath //blocks/buck_stage:buck_stage_gf180mcuD_voltages_report_for_framework_tests)"],
+    data = ["//blocks/buck_stage:buck_stage_gf180mcuD_voltages_report_for_framework_tests"],
+    deps = [
+        "//ledare:listing",
+        "//ledare/signoff:report_files",
+        "//ledare/signoff/voltages:voltages_reading",
+        "//ledare/signoff/voltages:voltages_report_py_pb2",
+    ],
+)
+
+# The stick diagrams of !481's exploration
+# (ledare/docs/proposals/done/stick.md, "Steps"), in stick/, each read with
+# its block's schema: its parameters message, by its full name, typed by the
+# descriptors of the block's proto and its imports, and the PDKs that its
+# parameters files are keyed by.
+_STICK_DIAGRAMS = {
+    "buck_stage": ("blocks.buck_stage.BuckStageParameters", _PDKS),
+    "current_dac": ("blocks.current_dac.CurrentDacParameters", _PDKS),
+    "folded_cascode": (
+        "blocks.folded_cascode.FoldedCascodeParameters",
+        ["gf180mcuD"],
+    ),
+    "miller_ota": ("blocks.miller_ota.MillerOtaParameters", _PDKS),
+    "mirror_bank": ("blocks.mirror_bank.MirrorBankParameters", _PDKS),
+    "strongarm": ("blocks.strongarm.StrongArmParameters", _PDKS),
+    "voltage_divider": ("blocks.voltage_divider.VoltageDividerParameters", _PDKS),
+}
+
+[
+    descriptor_set(
+        name = block + "_parameters_descriptors",
+        testonly = True,
+        deps = ["//blocks/%s:%s_proto" % (block, block)],
+    )
+    for block in _STICK_DIAGRAMS
+]
+
+# Each diagram's block's declared variants, by their targets' names in the
+# block's package: the block and its ledare_variants, each on the block's
+# PDKs. No other package declares a variant of the seven.
+_STICK_VARIANTS = {
+    "buck_stage": ["buck_stage"],
+    "current_dac": ["current_dac"],
+    "folded_cascode": ["folded_cascode"],
+    "miller_ota": ["miller_ota"],
+    "mirror_bank": ["mirror_bank"],
+    "strongarm": [
+        "strongarm",
+        "strongarm_four_tracks",
+    ],
+    "voltage_divider": [
+        "voltage_divider",
+        "voltage_divider_authored",
+        "voltage_divider_units2_2",
+        "voltage_divider_units2_2_authored",
+    ],
+}
+
+_STICK_VARIANT_FILES = {
+    (block, variant, pdk): [
+        "//blocks/%s:%s_%s_parameters_binary" % (block, variant, pdk),
+        "//blocks/%s:%s_%s_schematic_circuit.binpb" % (block, variant, pdk),
+        "//blocks/%s:%s_%s_net_images.binpb" % (block, variant, pdk),
+        "//ledare/pdk:%s_descriptor_binpb" % pdk,
+    ]
+    for block, (_, pdks) in _STICK_DIAGRAMS.items()
+    for variant in _STICK_VARIANTS[block]
+    for pdk in pdks
+}
+
+# The variants in which a diagram fails, each with the one diagnostic that
+# the test holds it to, so that no other failure hides behind it.
+_STICK_FAILURES = {
+    # Its `require(gf180, ...)`: the diagram is of the gf180mcuD picture only.
+    # The block's sky130A picture is another construction, two frames (the
+    # core, with the second stage in its rows, and the compensation) where
+    # gf180mcuD's are three, and a frame can't take `when`
+    # (proposals/done/stick.md, "Open questions", "Frames per variant"), so
+    # one diagram can't hold both until it can.
+    ("miller_ota", "sky130A"): "this `require` fails, where pdk() = \"sky130A\": this document is the gf180mcuD picture only",
+}
+
+# That each reads, prints back to itself byte for byte, and passes every
+# check in each declared variant of its block, which it resolves as
+# `stick_check` does (proposals/done/stick.md, steps 2 to 4), and that the
+# points that its symmetry statements leave without an image are those that
+# stick/<block>_unpaired.txt pins. After a change that is meant to change
+# them, update the golden files with
+# `bazel run //framework_tests:stick_diagrams_test -- --update`.
+#
+# The voltage divider's `*_authored` variants are checked as every other:
+# the diagram's `require` admits their units, so it is a diagram of them,
+# though their layout is drawn by the authored construction in Python, not
+# from a picture that it describes (proposals/stick_blocks.md, "Open
+# questions", blocks that draw a picture and authored routing). The test
+# holds what the front end checks of them, not that the layout drawn is the
+# diagram's.
+rust_test(
+    name = "stick_diagrams_test",
+    size = "small",
+    srcs = ["stick_diagrams_test.rs"],
+    args = [
+        "$(rlocationpath stick/%s.stk):$(rlocationpath :%s_parameters_descriptors):%s:%s" % (
+            block,
+            block,
+            message,
+            ",".join(pdks),
+        )
+        for block, (message, pdks) in _STICK_DIAGRAMS.items()
+    ] + [
+        "--pdk-descriptors=$(rlocationpath //ledare/layout/stick/frontend:pdk_descriptors)",
+    ] + [
+        "--variant=%s:%s:%s:%s" % (
+            block,
+            variant,
+            pdk,
+            ":".join(["$(rlocationpath %s)" % f for f in files]),
+        )
+        for (block, variant, pdk), files in _STICK_VARIANT_FILES.items()
+    ] + [
+        "--unpaired=%s:$(rlocationpath stick/%s_unpaired.txt)" % (block, block)
+        for block in _STICK_DIAGRAMS
+    ] + [
+        # In single quotes, as test arguments are tokenized as a shell does.
+        "'--fails=%s:%s:%s'" % (variant, pdk, message)
+        for (variant, pdk), message in _STICK_FAILURES.items()
+    ],
+    data = ["stick/%s.stk" % block for block in _STICK_DIAGRAMS] + [
+        "stick/%s_unpaired.txt" % block
+        for block in _STICK_DIAGRAMS
+    ] + [
+        ":%s_parameters_descriptors" % block
+        for block in _STICK_DIAGRAMS
+    ] + [
+        "//ledare/layout/stick/frontend:pdk_descriptors",
+    ] + depset([f for files in _STICK_VARIANT_FILES.values() for f in files]).to_list(),
+    use_libtest_harness = False,
+    deps = [
+        "//ledare/layout/stick/frontend:stick_frontend",
+        "@rules_rust//rust/runfiles",
+    ],
+)
+
+# The track merges known to pack the StrongARM and the folded cascode
+# better (proposals/stick_blocks.md, step 6b), each made on its diagram by
+# Stick's track edits, which accept it: it passes their checks of the text
+# and of each declared variant of the block, and the merged diagram every
+# check of each variant (stick_format.md, "Editing tracks"). The diagrams
+# stay as they are: a merge is the designer's to accept, from the search.
+_STICK_EDITS = {
+    "folded_cascode": [
+        "merge drain0 t_bnc_bp_tail --order=lower,lower,upper,lower,lower",
+    ],
+    "strongarm": [
+        "merge t_M1_d_M10_d t_outp_outn_latch --order=upper,lower,lower,upper",
+    ],
+}
+
+# A merge that the edits refuse on a real diagram: its order writes M10.d's
+# wire before outp's and outn's, which its text stands right of them.
+_STICK_EDITS_REFUSED = {
+    "strongarm": [
+        "merge t_M1_d_M10_d t_outp_outn_latch --order=upper,upper,lower,lower",
+    ],
+}
+
+rust_test(
+    name = "stick_edits_test",
+    size = "small",
+    srcs = ["stick_edits_test.rs"],
+    args = [
+        "--diagram=%s:$(rlocationpath stick/%s.stk):$(rlocationpath :%s_parameters_descriptors):%s:%s" % (
+            block,
+            block,
+            block,
+            _STICK_DIAGRAMS[block][0],
+            ",".join(_STICK_DIAGRAMS[block][1]),
+        )
+        for block in _STICK_EDITS
+    ] + [
+        "--pdk-descriptors=$(rlocationpath //ledare/layout/stick/frontend:pdk_descriptors)",
+    ] + [
+        "--variant=%s:%s:%s:%s" % (
+            block,
+            variant,
+            pdk,
+            ":".join(["$(rlocationpath %s)" % f for f in files]),
+        )
+        for (block, variant, pdk), files in _STICK_VARIANT_FILES.items()
+        if block in _STICK_EDITS
+    ] + [
+        # In single quotes, as test arguments are tokenized as a shell does.
+        "'--edit=%s:%s'" % (block, words)
+        for block, edits in _STICK_EDITS.items()
+        for words in edits
+    ] + [
+        "'--refused=%s:%s'" % (block, words)
+        for block, edits in _STICK_EDITS_REFUSED.items()
+        for words in edits
+    ],
+    data = ["stick/%s.stk" % block for block in _STICK_EDITS] + [
+        ":%s_parameters_descriptors" % block
+        for block in _STICK_EDITS
+    ] + [
+        "//ledare/layout/stick/frontend:pdk_descriptors",
+    ] + depset([
+        f
+        for (block, _, _), files in _STICK_VARIANT_FILES.items()
+        if block in _STICK_EDITS
+        for f in files
+    ]).to_list(),
+    use_libtest_harness = False,
+    deps = [
+        "//ledare/layout/stick/frontend:stick_frontend",
+        "@rules_rust//rust/runfiles",
+    ],
+)
+
+# Each diagram's rows' declarations in each declared variant of its block
+# that it passes in (proposals/stick_blocks.md, step 1), as the expansion
+# writes them, a binary ledare.rows.Declarations, and beside them the
+# statements that the rows draw by, a binary ledare.Statements.
+_STICK_DECLARATIONS = {
+    key: files
+    for key, files in _STICK_VARIANT_FILES.items()
+    if (
+        key[1],
+        key[2],
+    ) not in _STICK_FAILURES
+}
+
+[
+    genrule(
+        name = "%s_%s_stick_declarations" % (variant, pdk),
+        testonly = True,
+        srcs = [
+            "stick/%s.stk" % block,
+            ":%s_parameters_descriptors" % block,
+            "//ledare/layout/stick/frontend:pdk_descriptors",
+        ] + files,
+        outs = [
+            "stick/%s_%s_declarations.binpb" % (variant, pdk),
+            "stick/%s_%s_statements.binpb" % (variant, pdk),
+        ],
+        cmd = " ".join([
+            "$(execpath //ledare/layout/stick/expansion:stick_declarations)",
+            "--diagram=$(execpath stick/%s.stk)" % block,
+            "--descriptors=$(execpath :%s_parameters_descriptors)" % block,
+            "--message=" + _STICK_DIAGRAMS[block][0],
+            "--pdks=" + ",".join(_STICK_DIAGRAMS[block][1]),
+            "--pdk-descriptors=$(execpath //ledare/layout/stick/frontend:pdk_descriptors)",
+            "--variant=%s:%s:%s" % (
+                variant,
+                pdk,
+                ":".join(["$(execpath %s)" % f for f in files]),
+            ),
+            "--output=$(execpath stick/%s_%s_declarations.binpb)" % (variant, pdk),
+            "--statements=$(execpath stick/%s_%s_statements.binpb)" % (variant, pdk),
+        ]),
+        tools = ["//ledare/layout/stick/expansion:stick_declarations"],
+    )
+    for (block, variant, pdk), files in _STICK_DECLARATIONS.items()
+]
+
+# That each diagram's rows' declarations, in each declared variant of its
+# block that it passes in, are what the block's Python declares, but for
+# the differences that stick_declarations_test.py pins with their reasons
+# (proposals/stick_blocks.md, step 1). Each layout is drawn only as far as
+# its rows' placement's request, which it stops at, as lowering_requests.py
+# stops at the lowering's, but the voltage divider's authored variants',
+# which make none and are drawn whole: small, as the 20 draws took 0.8 s in
+# all (2026-11-14).
+py_test(
+    name = "stick_declarations_test",
+    size = "small",
+    srcs = ["stick_declarations_test.py"],
+    args = [
+        "--declarations=%s:%s:%s:$(rlocationpath stick/%s_%s_declarations.binpb)" % (
+            block,
+            variant,
+            pdk,
+            variant,
+            pdk,
+        )
+        for (block, variant, pdk) in _STICK_DECLARATIONS
+    ],
+    data = [
+        "stick/%s_%s_declarations.binpb" % (variant, pdk)
+        for (_, variant, pdk) in _STICK_DECLARATIONS
+    ],
+    deps = [
+        "//blocks/buck_stage",
+        "//blocks/buck_stage:buck_stage_parameters",
+        "//blocks/current_dac",
+        "//blocks/current_dac:current_dac_parameters",
+        "//blocks/folded_cascode:folded_cascode_library",
+        "//blocks/folded_cascode:folded_cascode_parameters",
+        "//blocks/miller_ota",
+        "//blocks/miller_ota:miller_ota_parameters",
+        "//blocks/mirror_bank",
+        "//blocks/mirror_bank:mirror_bank_parameters",
+        "//blocks/strongarm",
+        "//blocks/strongarm:strongarm_four_tracks_parameters",
+        "//blocks/strongarm:strongarm_parameters",
+        "//blocks/voltage_divider",
+        "//blocks/voltage_divider:voltage_divider_authored_parameters",
+        "//blocks/voltage_divider:voltage_divider_parameters",
+        "//blocks/voltage_divider:voltage_divider_units2_2_authored_parameters",
+        "//blocks/voltage_divider:voltage_divider_units2_2_parameters",
+        "//ledare/layout",
+        "//ledare/layout/rows:declared",
+        "//ledare/layout/rows:inputs",
+        "//ledare/layout/rows:placement",
+        "//ledare/layout/rows:placement_py_pb2",
+        "//ledare/pdk",
+        "//ledare/pdk:gf180mcuD",
+        "//ledare/pdk:sky130A",
+        "//tools/python:protobuf",
+        "@rules_python//python/runfiles",
+    ],
+)
+
+# The harness that draws the seven diagrams end to end, in each declared
+# variant of their blocks that they pass in (proposals/stick_blocks.md,
+# "The harness"): the rows placed from step 1's declarations, the graph
+# that stick_expand makes on them, lowered once, the cell finished and
+# checked by DRC and LVS (stick_layouts.py), and the variants that fail,
+# each with what it fails with (stick_layouts_failures.py). It imports the
+# blocks by name: each test depends on its block's.
+py_library(
+    name = "stick_layouts",
+    testonly = True,
+    srcs = [
+        "stick_layouts.py",
+        "stick_layouts_failures.py",
+    ],
+    deps = [
+        "//ledare/layout",
+        "//ledare/layout:abutment",
+        "//ledare/layout:cells",
+        "//ledare/layout:dummies",
+        "//ledare/layout:gds",
+        "//ledare/layout:statements_py_pb2",
+        "//ledare/layout/routing",
+        "//ledare/layout/routing:tool_limits",
+        "//ledare/layout/rows:placement_py_pb2",
+        "//ledare/layout/stick/expansion:expansion_py_pb2",
+        "//ledare/pdk",
+        "//ledare/signoff/drc:drc_check",
+        "//ledare/signoff/lvs:lvs_check",
+        "//tools/python:protobuf",
+    ],
+)
+
+# The block's targets that the harness imports of each diagram's block:
+# its layout generator, and each variant's parameters library.
+_STICK_BLOCK_DEPS = {
+    block: [
+        "//blocks/folded_cascode:folded_cascode_library" if block == "folded_cascode" else "//blocks/" + block,
+    ] + [
+        "//blocks/%s:%s_parameters" % (block, variant)
+        for variant in _STICK_VARIANTS[block]
+    ]
+    for block in _STICK_DIAGRAMS
+}
+
+# Each variant's files as the harness takes them (stick_layouts.Variant):
+# its diagram's declarations and the statements that its rows draw by, then
+# what stick_expand reads of it.
+_STICK_LAYOUT_FILES = {
+    key: [
+        "stick/%s_%s_declarations.binpb" % (
+            key[1],
+            key[2],
+        ),
+        "stick/%s_%s_statements.binpb" % (
+            key[1],
+            key[2],
+        ),
+    ] + files
+    for key, files in _STICK_DECLARATIONS.items()
+}
+
+# Each block's variants on each PDK that the diagram passes in.
+_STICK_CHECKED = {
+    (block, pdk): [v for (b, v, p) in _STICK_DECLARATIONS if b == block and p == pdk]
+    for block, (_, pdks) in _STICK_DIAGRAMS.items()
+    for pdk in pdks
+    if (block, pdk) != ("miller_ota", "sky130A")
+}
+
+# Each block's variants on each PDK drawn once by the harness, checked
+# against the list, the cells that they lower held to the test's golden,
+# golden/stick_<block>_<pdk>_layouts.txtpb, which `--update` writes, and
+# checked by DRC and LVS (stick_layouts_check_test.py). Tagged
+# layout_golden, so that golden_update writes their goldens.
+#
+# Each block's tests' size, which its PDKs' tests share, by the longest
+# that they took in four runs that started at load averages of 2 to 9.7 on
+# 32 cores (2026-11-15), of the twelve at once, alone or beside the other
+# stick tests, and decisions/netlists_and_simulation.md, "A test's size is
+# the least whose timeout ...": the current DAC's 262 s on gf180mcuD and
+# 252 s on sky130A and the buck stage's 124 and 230 s, so enormous, as four
+# times 230 s is more than large's 900 s; the StrongARM's 76 s on each, so
+# large; the mirror bank's 59 and 63 s, so medium; and the voltage
+# divider's, at most 8 s, so small; the folded cascode's and the Miller OTA's
+# beside their entries, from later runs. Nearly
+# all of each is the lowering (stick_layouts.stage_times in each test's
+# log): the voltage divider's variants, the only ones that reach DRC and
+# LVS, took under 1 s for each. The twelve took 1068 s of CPU in all. A
+# block's variants on a PDK are one test, unsharded, as its golden holds
+# only those that lower: the slowest, the buck stage's and the current
+# DAC's, are one variant each.
+_STICK_CHECK_SIZES = {
+    "buck_stage": "enormous",
+    "current_dac": "enormous",
+    # Its lowering took 119 s, and 155 s with its statements stated (2f,
+    # beside the other ten check tests), so large; the harness stops a
+    # lowering at 600 s of CPU time (stick_layouts.LOWERING_CPU), which
+    # large's 900 s holds at a low load, so that one that no longer
+    # finishes fails its variant within the test.
+    "folded_cascode": "large",
+    # Its lowering took 54 s once its correspondence's pairs stood at their
+    # contacts' mirror places, which four times holds in medium's 300 s.
+    "miller_ota": "medium",
+    "mirror_bank": "medium",
+    "strongarm": "large",
+    "voltage_divider": "small",
+}
+
+[
+    py_test(
+        name = "stick_%s_check_test_%s" % (block, pdk),
+        size = _STICK_CHECK_SIZES[block],
+        srcs = ["stick_layouts_check_test.py"],
+        args = [
+            "--golden=$(rlocationpath golden/stick_%s_%s_layouts.txtpb)" % (block, pdk),
+            "--source=framework_tests/golden/stick_%s_%s_layouts.txtpb" % (block, pdk),
+            "--target=//framework_tests:stick_%s_check_test_%s" % (block, pdk),
+            "--stick_expand=$(rlocationpath //ledare/layout/stick/expansion:stick_expand)",
+            "--pdk-descriptors=$(rlocationpath //ledare/layout/stick/frontend:pdk_descriptors)",
+            "--magic=$(rlocationpath //tools/magic)",
+            "--netgen=$(rlocationpath //tools/netgen)",
+            "--diagram=%s:$(rlocationpath stick/%s.stk):$(rlocationpath :%s_parameters_descriptors):%s:%s" % (
+                block,
+                block,
+                block,
+                _STICK_DIAGRAMS[block][0],
+                ",".join(_STICK_DIAGRAMS[block][1]),
+            ),
+        ] + [
+            "--variant=%s:%s:%s:%s" % (
+                block,
+                variant,
+                pdk,
+                ":".join([
+                    "$(rlocationpath %s)" % f
+                    for f in _STICK_LAYOUT_FILES[(block, variant, pdk)]
+                ]),
+            )
+            for variant in variants
+        ],
+        data = [
+            "golden/stick_%s_%s_layouts.txtpb" % (block, pdk),
+            "stick/%s.stk" % block,
+            ":%s_parameters_descriptors" % block,
+            "//ledare/layout/stick/expansion:stick_expand",
+            "//ledare/layout/stick/frontend:pdk_descriptors",
+            "//tools/magic",
+            "//tools/netgen",
+        ] + depset([
+            f
+            for variant in variants
+            for f in _STICK_LAYOUT_FILES[(block, variant, pdk)]
+        ]).to_list(),
+        main = "stick_layouts_check_test.py",
+        tags = ["layout_golden"],
+        deps = [
+            ":stick_layouts",
+            "//ledare/layout:block_golden",
+            "//ledare/layout:fingers",
+            "//ledare/layout:golden",
+            "//ledare/pdk:%s_verification" % pdk,
+            "@rules_python//python/runfiles",
+        ] + _STICK_BLOCK_DEPS[block],
+    )
+    for (block, pdk), variants in _STICK_CHECKED.items()
+]
+
+# A golden of the seven diagrams' expansions in each of their 20 variants,
+# without lowering, a text file each in golden/stick_expansions/
+# (stick_expansions_golden_test.py), so that a change to a variant's graph
+# shows in review even while its lowering fails. Small: its 20 expansions,
+# each placing its rows and running stick_expand, took 2.5 s in all
+# (2026-11-15).
+py_test(
+    name = "stick_expansions_golden",
+    size = "small",
+    srcs = ["stick_expansions_golden_test.py"],
+    args = [
+        "--stick_expand=$(rlocationpath //ledare/layout/stick/expansion:stick_expand)",
+        "--pdk-descriptors=$(rlocationpath //ledare/layout/stick/frontend:pdk_descriptors)",
+    ] + [
+        "--diagram=%s:$(rlocationpath stick/%s.stk):$(rlocationpath :%s_parameters_descriptors):%s:%s" % (
+            block,
+            block,
+            block,
+            message,
+            ",".join(pdks),
+        )
+        for block, (message, pdks) in _STICK_DIAGRAMS.items()
+    ] + [
+        "--variant=%s:%s:%s:%s" % (
+            block,
+            variant,
+            pdk,
+            ":".join(["$(rlocationpath %s)" % f for f in files]),
+        )
+        for (block, variant, pdk), files in _STICK_LAYOUT_FILES.items()
+    ] + [
+        "--file=$(rlocationpath %s)" % f
+        for f in glob(
+            ["golden/stick_expansions/*.txt"],
+            allow_empty = True,
+        )
+    ],
+    data = [
+        "//ledare/layout/stick/expansion:stick_expand",
+        "//ledare/layout/stick/frontend:pdk_descriptors",
+    ] + [
+        "stick/%s.stk" % block
+        for block in _STICK_DIAGRAMS
+    ] + [
+        ":%s_parameters_descriptors" % block
+        for block in _STICK_DIAGRAMS
+    ] + glob(
+        ["golden/stick_expansions/*.txt"],
+        allow_empty = True,
+    ) + depset([f for files in _STICK_LAYOUT_FILES.values() for f in files]).to_list(),
+    main = "stick_expansions_golden_test.py",
+    tags = ["layout_golden"],
+    deps = [
+        ":stick_layouts",
+        "@rules_python//python/runfiles",
+    ] + depset([d for deps in _STICK_BLOCK_DEPS.values() for d in deps]).to_list(),
+)
+
+# The comparison of each variant's layout drawn from its diagram with its
+# block's picture layout: the cell's area, and per net the graph's vias and
+# segments by layer (stick_layouts_compare.py). No test: run it with
+# `bazel run`, and give its table in the MR's description.
+py_binary(
+    name = "stick_layouts_compare",
+    testonly = True,
+    srcs = ["stick_layouts_compare.py"],
+    args = [
+        "--stick_expand=$(rlocationpath //ledare/layout/stick/expansion:stick_expand)",
+        "--pdk-descriptors=$(rlocationpath //ledare/layout/stick/frontend:pdk_descriptors)",
+    ] + [
+        "--diagram=%s:$(rlocationpath stick/%s.stk):$(rlocationpath :%s_parameters_descriptors):%s:%s" % (
+            block,
+            block,
+            block,
+            message,
+            ",".join(pdks),
+        )
+        for block, (message, pdks) in _STICK_DIAGRAMS.items()
+    ] + [
+        "--variant=%s:%s:%s:%s" % (
+            block,
+            variant,
+            pdk,
+            ":".join(["$(rlocationpath %s)" % f for f in files]),
+        )
+        for (block, variant, pdk), files in _STICK_LAYOUT_FILES.items()
+    ],
+    data = [
+        "//ledare/layout/stick/expansion:stick_expand",
+        "//ledare/layout/stick/frontend:pdk_descriptors",
+    ] + [
+        "stick/%s.stk" % block
+        for block in _STICK_DIAGRAMS
+    ] + [
+        ":%s_parameters_descriptors" % block
+        for block in _STICK_DIAGRAMS
+    ] + depset([f for files in _STICK_LAYOUT_FILES.values() for f in files]).to_list(),
+    deps = [
+        ":stick_layouts",
+        "//ledare/layout:cells",
+        "//ledare/layout/routing",
+        "//ledare/layout/routing/lowering",
+        "//ledare/pdk",
+        "@rules_python//python/runfiles",
+    ] + depset([d for deps in _STICK_BLOCK_DEPS.values() for d in deps]).to_list(),
+)
+
+# The harness's own functions, without a block, on real reports of netgen
+# (netgen_reports/), and that the failure list names only the variants that
+# it draws (stick_layouts_test.py).
+py_test(
+    name = "stick_layouts_test",
+    size = "small",
+    srcs = ["stick_layouts_test.py"],
+    args = [
+        "--variant=%s:%s:%s" % key
+        for key in _STICK_LAYOUT_FILES
+    ],
+    data = glob(["netgen_reports/*.report"]),
+    deps = [
+        ":stick_layouts",
+        ":stick_layouts_compare",
+        "//ledare/layout:cells",
+        "//ledare/layout/routing",
+        "@rules_python//python/runfiles",
+    ],
+)
+
+# The program that draws one declared variant of a block from a stick
+# diagram and writes its draw report (draw_report.proto, which the search
+# owns in ledare/layout/stick/search), which the search for a better
+# track order reads of each lowering (proposals/stick_blocks.md, step 6b).
+# Every variant's files that the program reads of the diagrams' blocks, and
+# the programs that it runs.
+_STICK_DRAW_DATA = [
+    ":%s_parameters_descriptors" % block
+    for block in _STICK_DIAGRAMS
+] + [
+    "//ledare/layout/stick/expansion:stick_declarations",
+    "//ledare/layout/stick/expansion:stick_expand",
+    "//ledare/layout/stick/frontend:pdk_descriptors",
+] + depset([f for files in _STICK_VARIANT_FILES.values() for f in files]).to_list()
+
+py_library(
+    name = "stick_draw_report_library",
+    testonly = True,
+    srcs = ["stick_draw_report.py"],
+    data = _STICK_DRAW_DATA,
+    deps = [
+        ":stick_layouts",
+        "//ledare/layout/routing/lowering",
+        "//ledare/layout/routing/lowering:lowering_py_pb2",
+        "//ledare/layout/stick/expansion:expansion_py_pb2",
+        "//ledare/layout/stick/search:draw_report_py_pb2",
+        "//tools/python:protobuf",
+        "@rules_python//python/runfiles",
+    ] + depset([d for deps in _STICK_BLOCK_DEPS.values() for d in deps]).to_list(),
+)
+
+# Draws one variant of a block from a diagram, any file, and writes its
+# draw report: `bazel run //framework_tests:stick_draw_report --
+# --block=B --pdk=P --diagram=PATH [--variant=V] [--check] [--output=PATH]`.
+py_binary(
+    name = "stick_draw_report",
+    testonly = True,
+    srcs = ["stick_draw_report.py"],
+    args = [
+        "--magic=$(rlocationpath //tools/magic)",
+        "--netgen=$(rlocationpath //tools/netgen)",
+    ],
+    data = [
+        "//tools/magic",
+        "//tools/netgen",
+    ],
+    deps = [
+        ":stick_draw_report_library",
+        "//ledare/pdk:gf180mcuD_verification",
+        "//ledare/pdk:sky130A_verification",
+    ],
+)
+
+# The boundary of a tool's limits (//ledare/layout/routing:tool_limits and
+# its source, tool_limits.py, decisions/authored_routing.md, "Budget the
+# metric solve's work in CP-SAT's deterministic time and its conflicts, ..."):
+# what of the two each of a block's, a picture's and authored routing's
+# libraries may see by Bazel's visibility, and the stick harness, which may
+# see both. Read by tool_limits_visibility_test.
+genquery(
+    name = "tool_limits_visible",
+    expression = " + ".join([
+        "visible(%s, %s)" % (seer, seen)
+        for seer in [
+            "//blocks/strongarm",
+            "//ledare/layout/routing/pictures",
+            "//ledare/layout",
+        ]
+        for seen in [
+            "//ledare/layout/routing:tool_limits",
+            "//ledare/layout/routing:tool_limits.py",
+        ]
+    ]),
+    opts = ["--output=label"],
+    scope = [
+        "//blocks/strongarm",
+        "//ledare/layout",
+        "//ledare/layout/routing/pictures",
+        "//ledare/layout/routing:tool_limits",
+        "//ledare/layout/routing:tool_limits.py",
+    ],
+)
+
+genquery(
+    name = "tool_limits_visible_to_the_harness",
+    expression = "visible(//framework_tests:stick_layouts, //ledare/layout/routing:tool_limits + //ledare/layout/routing:tool_limits.py)",
+    opts = ["--output=label"],
+    scope = [
+        ":stick_layouts",
+        "//ledare/layout/routing:tool_limits",
+        "//ledare/layout/routing:tool_limits.py",
+    ],
+)
+
+# That the lowering at a tool's limits is beyond what a block's code can
+# depend on, and within what the designer's tools here can
+# (`tool_limits_visible` and `..._to_the_harness`, Bazel's own judgement of
+# visibility, which refuses such a dependency when the build is analysed).
+py_test(
+    name = "tool_limits_visibility_test",
+    size = "small",
+    srcs = ["tool_limits_visibility_test.py"],
+    args = [
+        "$(rlocationpath :tool_limits_visible)",
+        "$(rlocationpath :tool_limits_visible_to_the_harness)",
+    ],
+    data = [
+        ":tool_limits_visible",
+        ":tool_limits_visible_to_the_harness",
+    ],
+    deps = ["@rules_python//python/runfiles"],
+)
+
+# The draw report's program's own functions, without a block: the failures'
+# kinds, the limits that a lowering solved at, where the tracks and columns
+# stand by the lowering's points, and its blocks' PDKs, which the test's
+# arguments give as the BUILD file does.
+py_test(
+    name = "stick_draw_report_test",
+    size = "small",
+    srcs = ["stick_draw_report_test.py"],
+    args = [
+        "--pdks=%s:%s" % (
+            block,
+            ",".join(pdks),
+        )
+        for block, (_, pdks) in _STICK_DIAGRAMS.items()
+    ] + [
+        "--variants=%s:%s" % (
+            block,
+            ",".join(names),
+        )
+        for block, names in _STICK_VARIANTS.items()
+    ] + [
+        "--undrawn=%s:%s" % (block, pdk)
+        for variant, pdk in _STICK_FAILURES
+        for block, names in _STICK_VARIANTS.items()
+        if variant in names
+    ],
+    deps = [
+        ":stick_draw_report_library",
+        "//ledare/layout",
+        "//ledare/layout/routing/lowering",
+        "//ledare/layout/stick/expansion:expansion_py_pb2",
+    ],
+)
+
+# The program on the voltage divider on gf180mcuD, whose draw is the
+# quickest: its report of the checked-in diagram, checked by DRC and LVS;
+# the same of a copy outside the source tree, but its CPU times; and of a
+# copy that doesn't check, its declarations' diagnostics. Its three draws
+# and one DRC and LVS took 2.1 s (2026-11-15), so small.
+py_test(
+    name = "stick_draw_report_voltage_divider_test",
+    size = "small",
+    srcs = ["stick_draw_report_voltage_divider_test.py"],
+    args = [
+        "--program=$(rlocationpath :stick_draw_report)",
+        "--diagram=$(rlocationpath stick/voltage_divider.stk)",
+        "--magic=$(rlocationpath //tools/magic)",
+        "--netgen=$(rlocationpath //tools/netgen)",
+    ],
+    data = [
+        "stick/voltage_divider.stk",
+        ":stick_draw_report",
+        "//tools/magic",
+        "//tools/netgen",
+    ],
+    deps = [
+        ":stick_draw_report_library",
+        "//ledare/layout/stick/search:draw_report_py_pb2",
+        "//tools/python:protobuf",
+        "@rules_python//python/runfiles",
+    ],
+)
+
+# The search for a better track order of a block's diagram, in every
+# declared variant that it is of (stick_search.py, which runs
+# //ledare/layout/stick/search's program with the variants' files and the
+# draw program): `bazel run //framework_tests:stick_search --
+# --block=B --output=DIR [--for=PDK] [--allow-loss=PERCENT]
+# [--singles=none] [--apply] [--diagram=PATH] [--jobs=N]
+# [--limits=WORK,CONFLICTS,BUDGET]`, the limits its freed draws' alone.
+# Manual, as the designer runs it, never a build.
+py_binary(
+    name = "stick_search",
+    testonly = True,
+    srcs = ["stick_search.py"],
+    data = [
+        ":stick_draw_report",
+        "//ledare/layout/stick/search:stick_search",
+    ],
+    tags = ["manual"],
+    deps = [
+        ":stick_draw_report_library",
+        "//ledare/layout/stick/search:search_report_py_pb2",
+        "//tools/python:protobuf",
+        "@rules_python//python/runfiles",
+    ],
+)
+
+# The search end to end on the voltage divider's eight declared variants,
+# its draws one at a time, as a test uses one CPU: its diagram has no
+# tracks, so the search draws each variant strictly and proposes nothing,
+# and `--apply` leaves the diagram's copy as it was
+# (stick_search_voltage_divider_test.py). It took 7.1 s (2026-11-15),
+# beside a search of 24 draws at once, so small.
+py_test(
+    name = "stick_search_voltage_divider_test",
+    size = "small",
+    srcs = ["stick_search_voltage_divider_test.py"],
+    args = [
+        "--search=$(rlocationpath :stick_search)",
+        "--diagram=$(rlocationpath stick/voltage_divider.stk)",
+    ],
+    data = [
+        "stick/voltage_divider.stk",
+        ":stick_search",
+    ],
+    deps = [
+        "//ledare/layout/stick/search:search_report_py_pb2",
+        "//tools/python:protobuf",
+        "@rules_python//python/runfiles",
+    ],
+)

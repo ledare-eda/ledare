@@ -1,0 +1,21 @@
+# proto-file: ledare/sweep/sweep.proto
+# proto-message: ledare.Sweep
+# The whole spec; no expectation is relaxed. Base and units2_2 are the
+# qualified variants, declared targets (voltage_divider and
+# voltage_divider_units2_2) that bazel test //... checks; the others are
+# sweep points, checked only here, which probe the spec's budgets
+# (README.md). The pictures draw the targets' chains only, so the points
+# vary the units' length; the authored construction's sweep of other
+# chains is in README.md.
+pdk: "sky130A"
+variants { name: "base" }
+# The even chain at its target's 14 um (voltage_divider_units2_2 in
+# BUILD.bazel), where the base's units are 19 um, and as its target with
+# no single cuts, where the base states vss's.
+variants {
+  name: "units2_2"
+  parameters: "top_units: 2 bottom_units: 2 unit_length { um: 14 }"
+  clear: "single_cuts"
+}
+variants { name: "length2" parameters: "unit_length { um: 2 }" }
+variants { name: "length20" parameters: "unit_length { um: 20 }" }

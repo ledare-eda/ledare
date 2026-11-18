@@ -1,0 +1,239 @@
+load("@protobuf//bazel:proto_library.bzl", "proto_library")
+load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
+load("@rules_python//python:py_binary.bzl", "py_binary")
+load("@rules_python//python:py_test.bzl", "py_test")
+load("//blocks:butted_taps.bzl", "unbutted")
+load("//blocks:source_taps.bzl", "far_sources")
+load("//ledare:ledare.bzl", "ledare_block", "picture_explain")
+
+package(default_visibility = ["//blocks:users"])
+
+# The routing parameters state why these single cuts remain; the BUILD
+# pins each guideline item and count for sign-off review.
+_REDUNDANT_CUT_DECLINES = {
+    "sky130A": {
+        "outn: via2": {
+            "at_most": 1,
+            "why": "two cuts' pads on its via2 from swa's drains to outn's column, beside tapb's row, can't be proven apart from the shapes beside them",
+        },
+    },
+}
+
+_PARAMETERS_FILES = {
+    "gf180mcuD": "parameters/gf180mcuD.txtpb",
+    "sky130A": "parameters/sky130A.txtpb",
+}
+
+proto_library(
+    name = "current_dac_proto",
+    srcs = ["current_dac.proto"],
+    deps = [
+        "//ledare:parameters_proto",
+        "//ledare:units_proto",
+    ],
+)
+
+py_test(
+    name = "current_dac_test",
+    # It draws the DAC three times on each PDK, in 86 to 142 s at a low
+    # load, and it timed out at medium's 300 s in a `bazel test //...` that
+    # started at a load average of 30 (2026-11-01). See
+    # decisions/netlists_and_simulation.md, "A test's size is the least
+    # whose timeout ...".
+    size = "large",
+    srcs = ["current_dac_test.py"],
+    deps = [
+        ":current_dac",
+        ":current_dac_parameters",
+        ":current_dac_py_pb2",
+        "//ledare/layout",
+        "//ledare/layout:fingers",
+        "//ledare/layout/routing/pictures",
+        "//ledare/pdk",
+        "//ledare/pdk:gf180mcuD",
+        "//ledare/pdk:sky130A",
+        "//ledare/spec",
+    ],
+)
+
+# The bench's reductions, and its stimulus simulated on both PDKs. One
+# after another, its simulations of the stimulus, a code's transitions
+# and their edge took 194 s at a load average of 30. In four shards, which
+# give the transitions (TransitionTest), the edge (EdgeTest) and the
+# stimulus (BenchTest) one each, and the full-scale transition with a
+# finite receiver (FiniteReceiverTest) the last, they took 60 s, 45 s,
+# 30 s and 1 s at a load average of 3 to 7, and the longest 77 s in a run
+# of `bazel test //...`. Large still: a full run under a heavy load has
+# made a test take four times as long as alone (strongarm_bench_test),
+# which would take the longest near medium's 300 s.
+py_test(
+    name = "current_dac_bench_test",
+    size = "large",
+    srcs = ["current_dac_bench_test.py"],
+    shard_count = 4,
+    deps = [
+        ":current_dac",
+        ":current_dac_parameters",
+        "//ledare/pdk",
+        "//ledare/pdk:gf180mcuD",
+        "//ledare/pdk:sky130A",
+        "//ledare/sim:simulator",
+        "//ledare/spec",
+        "//ledare/spec:preparation",
+        "//tools/python:sharded_unittest",
+        "@pypi//numpy",
+    ],
+)
+
+py_proto_library(
+    name = "current_dac_py_pb2",
+    deps = [":current_dac_proto"],
+)
+
+# Reads a completed physical sweep, checks its GDS/LVS/extraction
+# provenance and characterizes the verified cells and explicit what-ifs, at
+# the block's requirements on the sweep's process.
+# This tool's file I/O is outside the pure block sources below.
+py_binary(
+    name = "current_dac_characterize",
+    # It reads the block's requirements from its parameters library.
+    testonly = True,
+    srcs = ["characterize.py"],
+    main = "characterize.py",
+    deps = [
+        ":current_dac",
+        ":current_dac_parameters",
+        ":current_dac_py_pb2",
+        "//ledare:parameters",
+        "//ledare/circuit:external_spice",
+        "//ledare/layout:extracted",
+        "//ledare/layout:names",
+        "//ledare/layout:parasitics",
+        "//ledare/pdk",
+        "//ledare/pdk:gf180mcuD",
+        "//ledare/pdk:sky130A",
+        "//ledare/schematic",
+        "//ledare/signoff:verification_py_pb2",
+        "//ledare/spec",
+        "//ledare/spec:preparation",
+        "//ledare/spec:runner",
+        "//ledare/sweep:sweep_py_pb2",
+        "//tools/python:protobuf",
+        "@pypi//numpy",
+    ],
+)
+
+py_test(
+    name = "characterize_test",
+    size = "small",
+    srcs = ["characterize_test.py"],
+    deps = [
+        ":current_dac_characterize",
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/layout:extracted",
+        "//ledare/pdk",
+        "//ledare/pdk:gf180mcuD_descriptor",
+        "//ledare/schematic",
+        "//ledare/signoff:verification_py_pb2",
+    ],
+)
+
+# What the six-row source array falls short of by its places, rather than
+# lower matching intent, and what its drains' wiring does; see README.md,
+# "Layout findings".
+_SOURCE_MISMATCHES = {
+    "matching": {
+        "M0/M1/M2/M3/M4: dispersion": {"why": "each source has the same centroid, but M0, M1 and M4 are centre fingers and M2 and M3 outer fingers; their second moments along x differ by 114 to 115 % of the group's mean squared radius; the spec measures linear gradients, not the quadratic term that equal second moments cancel"},
+        "M0/M1/M2/M3/M4: same diffusion lengths": {"why": "M0, M1 and M4 occupy centre units, while M2 and M3 occupy outer pairs: end dummies give every gate neighbours but leave the centre units with longer diffusion beyond them (32.6 to 32.7 % difference in the stress metric)"},
+    },
+    "symmetry": {
+        "M0/M1/M2/M3/M4: same coupling": {"why": "the source drains' routes have comparable lengths but different finger counts and destinations: M1, M2 and M3 feed steering pairs, M4 a fixed switch and M0 its bias diode, each bit's drains leaving the array for a column beside it; capacitance per finger to vss differs (up to 0.740 fF on GF180MCU and 0.793 fF on SKY130), while their DC wiring drops meet their limits"},
+    },
+}
+
+# The devices at its rows' outer ends whose sources are on their bodies,
+# which the butted taps' check finds on gf180mcuD (GF180MCU's LU.8), and
+# why the block doesn't butt them there (blocks/butted_taps.bzl).
+_UNBUTTED = {
+    "M2": {"why": "its sources' row stands beside its facing row, as the array's rows stand in pairs (r5 and r4, r3 and r2, r1 and r0), NMOS beside NMOS, and a butted row stands beside no row of its implant, whose band the taps' implant would cut (proposals/done/pdk_rules.md, G3)"},
+    "M3": {"why": "its sources' row stands beside its facing row, as the array's rows stand in pairs (r5 and r4, r3 and r2, r1 and r0), NMOS beside NMOS, and a butted row stands beside no row of its implant, whose band the taps' implant would cut (proposals/done/pdk_rules.md, G3)"},
+}
+
+# The switches whose sources, off their body, stand further from their
+# tap rows than the rows would stack one, which the source's distance to
+# its taps finds on gf180mcuD (GF180MCU's 14.3.4 item 3), and what stands
+# between (blocks/source_taps.bzl).
+_SWITCH_TRACKS = "its switches' row turns its gates down to its own tap row below it, and the gate tracks of %s, which the picture draws between them, stand in the gap, which the lowering widens for them; the tap row above stands beyond the outputs' tracks and the bit's"
+
+_FAR_SOURCES = {
+    "MAn": _SWITCH_TRACKS % "a, an and vdd, MD's gate",
+    "MAp": _SWITCH_TRACKS % "a, an and vdd, MD's gate",
+    "MBn": _SWITCH_TRACKS % "b and bn",
+    "MBp": _SWITCH_TRACKS % "b and bn",
+    "MCn": _SWITCH_TRACKS % "c and cn",
+    "MCp": _SWITCH_TRACKS % "c and cn",
+    "MD": _SWITCH_TRACKS % "a, an and vdd, its own gate",
+}
+
+# The sources' wiring to the nets that fall short of the same wiring on
+# each PDK, by their place in the array (README.md, "Layout findings").
+_GATES = "ibias reaches the sources' gates from its column on the axis (I), which lands on every row's gates there and on M0's drains, so a gate's wiring to the pin grows with its distance from the axis along its row's gate bar: %s; no current crosses the gates"
+
+_SOURCE_WIRING = {
+    "gf180mcuD": _GATES % "M0's gates 7.2 ohms a finger, M1's 7.62, M4's 7.7, M3's 9.2 and M2's 9.45" + "; and vss's track over each row of sources is fed from vss's columns at both ends of the rows (U and V), so a source's wiring to vss's pin depends on where along the rows its fingers stand, M2's outer pairs 4.39 ohms a finger, M0's and M1's centre fingers 5.63 and 5.66, 22.4 % apart; the symmetry test's same drops, which weigh the sources' wiring by their currents, are within their limits",
+    "sky130A": _GATES % "M0's gates 13.9 ohms a finger, M1's and M4's 14, M3's and M2's 18" + ", and their same drops are within the symmetry test's limits",
+}
+
+ledare_block(
+    name = "current_dac",
+    srcs = [
+        "current_dac.py",
+        "current_dac_bench.py",
+        "current_dac_spec.py",
+    ],
+    generator = "current_dac:current_dac",
+    guideline_declines = far_sources(
+        unbutted(
+            {
+                "sky130A": {"redundant_cuts": _REDUNDANT_CUT_DECLINES["sky130A"]},
+            },
+            _UNBUTTED,
+        ),
+        _FAR_SOURCES,
+    ),
+    known_violations = {
+        pdk: {
+            "matching": dict(
+                _SOURCE_MISMATCHES["matching"].items() + [
+                    (
+                        "M0/M1/M2/M3/M4: same wiring",
+                        {"why": why},
+                    ),
+                ],
+            ),
+            "symmetry": _SOURCE_MISMATCHES["symmetry"],
+        }
+        for pdk, why in _SOURCE_WIRING.items()
+    },
+    layout = "current_dac_layout:current_dac_layout",
+    layout_deps = ["//ledare/layout/routing/pictures"],
+    layout_srcs = ["current_dac_layout.py"],
+    parameters_files = _PARAMETERS_FILES,
+    requirements_files = {
+        "gf180mcuD": "requirements/gf180mcuD.txtpb",
+        "sky130A": "requirements/sky130A.txtpb",
+    },
+    spec = "current_dac_spec:CurrentDacSpec",
+    deps = [
+        ":current_dac_py_pb2",
+        "//blocks:process",
+    ],
+)
+
+# What each element of the routing picture expands to, for reading it:
+# `bazel run //blocks/current_dac:current_dac_picture_explain`.
+picture_explain(
+    name = "current_dac_picture_explain",
+    layout = "current_dac_layout:current_dac_layout",
+    parameters = ":current_dac_parameters",
+)

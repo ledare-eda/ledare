@@ -1,9 +1,0 @@
-# proto-file: ic/ledare/sweep/sweep.proto
-# proto-message: ledare.Sweep
-pdk: "sky130A"
-tests: "test_area"
-variants {
-  name: "one_short"
-  parameters: "switches { w { um: 1.5 } fingers: 1 }"
-}
-variants { name: "two_tall" parameters: "switches { w { um: 6 } fingers: 2 }" }

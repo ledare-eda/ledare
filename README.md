@@ -1,6 +1,6 @@
 # mic
 
-Analog integrated circuit design with [Ledare](ic/ledare/docs/concepts.md): a
+Analog integrated circuit design with [Ledare](ledare/docs/concepts.md): a
 library and workflow for designing analog blocks like software, with reviewed
 code, automated tests and reusable blocks, on open source PDKs (SKY130 and
 GF180MCU) and an open source toolchain.
@@ -9,8 +9,10 @@ GF180MCU) and an open source toolchain.
 
 | Directory | Contents |
 | -- | -- |
-| `ic/ledare/` | The Ledare library; start with [docs/concepts.md](ic/ledare/docs/concepts.md) |
-| `ic/blocks/` | Circuit blocks |
+| `ledare/` | The Ledare library; start with [docs/concepts.md](ledare/docs/concepts.md) |
+| `blocks/` | Circuit blocks |
+| `drc/` | Independent geometric DRC runner, decks and rule ledgers |
+| `framework_tests/` | Tests of Ledare that use real blocks |
 | `tools/ngspice/` | ngspice, built from source |
 | `tools/magic/`, `tools/tcl/` | Magic, and the Tcl it runs in, built from source |
 | `tools/netgen/` | netgen LVS, built from pinned source with Tcl |

@@ -1,0 +1,81 @@
+# proto-file: blocks/current_dac/current_dac.proto
+# proto-message: blocks.current_dac.CurrentDacRequirements
+#
+# What a use of the DAC requires on gf180mcuD: a chosen example interface,
+# not a requirement of the repository's SAR ADC (README.md). The application
+# updates the code at 1 MS/s and reads the differential current 500 ns after
+# its complementary control edges finish. Endpoint gain and offset may be
+# calibrated; DNL and INL leave room for mismatch and die gradients.
+
+# The receiver keeps both outputs between 0.35 and 0.65 of the supply.
+# Each boundary and the middle get the entire code transfer, rather than
+# only the endpoints.
+lowest_output_per_supply: 0.35
+highest_output_per_supply: 0.65
+
+# Each output sees 100 ohms to an ideal source at the middle of the range,
+# half the supply, in the code updates: a defined input impedance with at
+# most 4 mV of nominal DC drop. This measures the DAC's recovery under that
+# load; it does not establish a TIA's bandwidth or closed-loop response. A
+# static case puts the same resistance to the middle of the range, so that
+# the dynamic receiver's code-dependent DC drops can't be fitted away by
+# comparing each transient only to its own loaded DC point.
+receiver_resistance { ohms: 100.0 }
+
+# The selected error allocation: 0.05 LSB systematic, 0.25 LSB random at
+# three sigma, 0.025 LSB from each of the two gradients that every spec
+# assumes (a tenth of the random allocation) and 0.05 LSB at sampling,
+# 0.40 LSB in all, below half an LSB after gain and offset calibration. An
+# engineering allocation for this example, not a proof of joint yield or
+# a manufactured process distribution.
+max_systematic_error_lsb: 0.05
+max_matching_3sigma_lsb: 0.25
+
+# Separate absolute checks prevent endpoint normalization from concealing
+# a weak current source or an incorrectly scaled array. Three percent of
+# gain and 0.15 LSB of offset can be removed by the parent's endpoint trim.
+max_gain_error: 0.03
+max_offset_lsb: 0.15
+
+# The 45 uA design current (nine reference currents of 5 uA), plus 10 %:
+# the reference, both outputs and vdd, without the external decoder's
+# power.
+max_current { amperes: 49.5e-6 }
+
+# ibias stays at least 0.4 V below the supply. Its origin isn't recorded:
+# it has been this since the block was added, as a constant of its spec.
+# It equals the mirror bank's, whose units the DAC's sources keep, and
+# which says why there: the room that a PMOS current source feeding the
+# reference current into ibias needs.
+min_source_headroom { volts: 0.4 }
+
+# A 1 MS/s code period leaves 500 ns after the control edges for recovery.
+# The current must then stay in band for the rest of the observation
+# window.
+max_settling_time { seconds: 500e-9 }
+max_sampled_error_lsb: 0.05
+
+# An update's digital drive may cost at most one extra 5 uA reference leg
+# over the 1 us period, 16.5 pJ at gf180mcuD's 3.3 V. This is a chosen fixed
+# example budget, including vdd's dummy-switch gate; it does not scale with
+# a variant's bias or the PVT supply. DC current is separate.
+max_drive_energy { joules: 16.5e-12 }
+
+# No parent supplies a floorplan: the rows-engine layout's cell when the
+# limit was set, 4058 um^2, rounded up to whole square micrometres,
+# with a quarter more; the routing picture's, the default since, takes
+# 3164 um^2. A regression ceiling, not an area budget inferred from a
+# converter (see blocks/README.md, "Area and power").
+max_area { square_meters: 5072.5e-12 }
+
+# Where the use's chip runs for its lifetime, at which the electromigration
+# check holds the layout's wires and cuts to the PDK's limits. No use states
+# its lifetime or its supply, so these are the hottest temperature at which
+# any block's spec checks that it works, 125 C, and the supply's tolerance
+# in `pvt` (ledare/spec/conditions.py), 0.9 to 1.1 of the nominal
+# (ledare/docs/proposals/done/electromigration.md, "The temperature and
+# the supplies").
+lifetime {
+  temperature { value: 125 unit: "degC" }
+  supply_scales: [ 0.9, 1.0, 1.1 ]
+}

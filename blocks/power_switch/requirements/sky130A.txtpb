@@ -1,0 +1,29 @@
+# proto-file: blocks/power_switch/power_switch.proto
+# proto-message: blocks.power_switch.PowerSwitchRequirements
+#
+# What the SAR ADC's analog domain requires of its switch on sky130A
+# (README.md, "Spec"). The domain's current, which the switch carries, is
+# what its blocks may draw, SAR_ADC's (blocks/cdac/requirements/
+# sar_adc.bzl), which BUILD merges over this file.
+
+# The most drop, pin to pin, at the domain's current: 1 % of the supply, a
+# choice, as no use gives it a budget. It is counted inside the supply's
+# range: the domain's blocks are checked from 0.9 of the supply at their
+# own pins, so with the switch in front of them, the supply ahead of it
+# keeps at least 1 % more, 0.909 of nominal, for the domain to stay where
+# its blocks were checked (README.md, "Spec").
+max_drop_per_supply: 0.01
+
+# The most that the switch may leak into the sleeping domain, a fraction of
+# the domain's current: a hundredth, so that the domain asleep costs a
+# hundredth of what it does awake.
+max_off_current_per_load: 0.01
+
+# No use gives the gate's driver a budget: 1.25 times the 3.03 pJ that a
+# cycle of sleep took after layout at the worst condition when the limit
+# was set (2.85 pJ before layout), a quarter more, as for its area.
+max_gate_energy { joules: 3.785e-12 }
+
+# No use gives the switch room: 1.25 times the 497 um^2 (30.835 x
+# 16.12 um) that its cell took when the limit was set, a quarter more.
+max_area { square_meters: 621.5e-12 }

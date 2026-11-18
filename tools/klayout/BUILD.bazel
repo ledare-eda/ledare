@@ -9,6 +9,7 @@ exports_files([
     "ruby.BUILD.bazel",
     "ruby_macos.BUILD.bazel",
     "strmrun.sh.tpl",
+    "type_traits.patch",
 ])
 
 config_setting(

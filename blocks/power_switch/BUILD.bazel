@@ -1,0 +1,96 @@
+load("@protobuf//bazel:proto_library.bzl", "proto_library")
+load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
+load("@rules_python//python:py_test.bzl", "py_test")
+load("//blocks:butted_taps.bzl", "unbutted")
+load("//blocks/cdac:requirements/sar_adc.bzl", "SAR_ADC")
+load("//ledare:ledare.bzl", "ledare_block", "picture_explain")
+
+package(default_visibility = ["//blocks:users"])
+
+proto_library(
+    name = "power_switch_proto",
+    srcs = ["power_switch.proto"],
+    deps = [
+        "//ledare:parameters_proto",
+        "//ledare:units_proto",
+    ],
+)
+
+py_proto_library(
+    name = "power_switch_py_pb2",
+    deps = [":power_switch_proto"],
+)
+
+_PARAMETERS_FILES = {
+    "gf180mcuD": "parameters/gf180mcuD.txtpb",
+    "sky130A": "parameters/sky130A.txtpb",
+}
+
+# The devices at its rows' outer ends whose sources are on their bodies,
+# which the butted taps' check finds on gf180mcuD (GF180MCU's LU.8), and
+# why the block doesn't butt them there (blocks/butted_taps.bzl).
+_UNBUTTED = {
+    "MP": {"why": "its rows, butted at both ends, made the cell 2.1 % larger on gf180mcuD, 451 against 441 um^2, for a guideline that states no figure; its tap rows hold its tap distance and LU.7 (proposals/done/pdk_rules.md, G3)"},
+}
+
+ledare_block(
+    name = "power_switch",
+    srcs = [
+        "power_switch.py",
+        "power_switch_bench.py",
+        "power_switch_spec.py",
+    ],
+    generator = "power_switch:power_switch",
+    guideline_declines = unbutted(
+        {},
+        _UNBUTTED,
+    ),
+    layout = "power_switch_layout:power_switch_layout",
+    layout_deps = ["//ledare/layout/routing/pictures"],
+    layout_srcs = ["power_switch_layout.py"],
+    parameters_files = _PARAMETERS_FILES,
+    # The SAR ADC's analog domain, which the switch powers, draws what its
+    # blocks may: the stage's amplifier and the preamplifier
+    # (blocks/cdac/requirements/sar_adc.bzl). Provisional on sky130A,
+    # where the preamplifier's is an exploration ceiling. And where the
+    # converter's chip runs for its lifetime.
+    requirements = {
+        process: {
+            "lifetime": SAR_ADC[process]["lifetime"],
+            "load_current": {
+                "amperes": SAR_ADC[process]["stage_supply_current"]["amperes"] +
+                           SAR_ADC[process]["preamplifier_supply_current"]["amperes"],
+            },
+        }
+        for process in _PARAMETERS_FILES
+    },
+    requirements_files = {
+        "gf180mcuD": "requirements/gf180mcuD.txtpb",
+        "sky130A": "requirements/sky130A.txtpb",
+    },
+    spec = "power_switch_spec:PowerSwitchSpec",
+    deps = [":power_switch_py_pb2"],
+)
+
+# What each element of the routing picture expands to, for reading it:
+# `bazel run //blocks/power_switch:power_switch_picture_explain`.
+picture_explain(
+    name = "power_switch_picture_explain",
+    layout = "power_switch_layout:power_switch_layout",
+    parameters = ":power_switch_parameters",
+)
+
+py_test(
+    name = "power_switch_layout_test",
+    size = "small",
+    srcs = ["power_switch_layout_test.py"],
+    deps = [
+        ":power_switch",
+        ":power_switch_py_pb2",
+        "//ledare:parameters_py_pb2",
+        "//ledare:units_py_pb2",
+        "//ledare/layout",
+        "//ledare/pdk",
+        "//ledare/pdk:gf180mcuD_descriptor",
+    ],
+)

@@ -1,0 +1,148 @@
+// Messages shared by blocks' parameter and requirement definitions.
+//
+// Parameter protos use editions rather than proto3 so that they can declare
+// required fields (LEGACY_REQUIRED, checked when a parameter file is loaded)
+// and defaults ([default = ...]); in proto3 an unset number reads as 0. The
+// options below (ledare.at_least, ledare.at_most) are checked alike.
+
+edition = "2023";
+
+package ledare;
+
+import "google/protobuf/descriptor.proto";
+import "ledare/quantity/quantity.proto";
+import "ledare/units.proto";
+
+extend google.protobuf.FieldOptions {
+  // A field of a block's parameters message that a ledare_variant in
+  // another package may set, `[(ledare.variant) = true]`: a size that a
+  // parent would choose, such as the inverter's widths. A variant in the
+  // block's own package may set any field. Only the fields of the message
+  // that the block's generator takes are read, and an exposed field may be
+  // set whole, as a message's every field. The fields that blocks expose
+  // are their public API, so that a variant elsewhere depends only on what
+  // the block offers (see "Variants" in ledare/docs/writing_a_block.md).
+  bool variant = 50000;
+
+  // The least and the most that a number field of a block's parameters or
+  // requirements may be, `int32 top_units = 2 [(ledare.at_least) = 1]`,
+  // where a value outside them would make another circuit, or another
+  // layout, than the one the field means: the voltage divider's schematic
+  // reads 0 units as one. Each value of a repeated field is checked, and in
+  // a message that is set, a field that isn't at its default (a oneof's
+  // member only where it is set). A value outside them is an error, naming
+  // the field, wherever the parameters are built: a file read, a
+  // ledare_variant's values, a sweep's variant. Integer and double fields
+  // only: a float isn't the decimal that its file states, and a unit
+  // message (ledare.Length) can't be bounded yet.
+  double at_least = 50001;
+  double at_most = 50002;
+}
+
+// The parameters of a generator that has none.
+message NoParameters {}
+
+// The requirements of a spec that reads none, such as the specs of Ledare's
+// fixtures. A block with a spec declares a message of its own, possibly
+// empty, for what a use requires of it, the conditions (a load) and the
+// limits (a delay, an area), beside its parameters message (see "Spec" in
+// ledare/docs/writing_a_block.md).
+message NoRequirements {}
+
+// Where a use's chip runs for its lifetime, at which the electromigration
+// check holds the block's wires and cuts to their limits (ledare/signoff/electromigration
+// ) and the voltage check its devices to the PDK's figures
+// (ledare/signoff/voltages/voltages.py): a field of a block's requirements
+// message, `ledare.Lifetime lifetime = 7;`, which the checks find by its
+// type among the message's top-level fields, never by its name. Each use
+// states it in its requirements file, or in a `.bzl` constant that a family
+// of blocks shares, with comments that give each value's source, and each
+// check fails, naming the target, the process and the field, for a use that
+// leaves it out, unless its target's `unchecked` names the check.
+message Lifetime {
+  // The junction temperature at which the use's chip runs for its
+  // lifetime, at which the electromigration check takes the limits and
+  // both checks simulate the block: `{ value: 125 unit: "degC" }`.
+  ledare.Quantity temperature = 1 [(ledare.dimension) = "degC"];
+  // The supplies that it runs at, as fractions of the nominal supply of the
+  // spec's device class, as `supplies()` takes them, the highest of which
+  // the voltage check holds every class of the block's devices to.
+  repeated double supply_scales = 2;
+}
+
+// The size of a MOSFET.
+message MosfetSize {
+  // Total width; split into `fingers`.
+  Length w = 1 [features.field_presence = LEGACY_REQUIRED];
+  Length l = 2 [features.field_presence = LEGACY_REQUIRED];
+  int32 fingers = 3 [default = 1];
+  // Parallel devices.
+  int32 multiplier = 4 [default = 1];
+}
+
+// Nets of a block whose connections keep one cut where its layout would
+// draw two, and why, as a block's parameters state them for its variant
+// (decisions/verification.md, "The redundant cuts hold every connection to
+// two cuts ..."): the trade-off made in the open where space or a spec
+// forbids the second cut, which the sign-off table names. A block's
+// parameters hold them in one top-level repeated field, which the layout
+// generator finds by its type and states before it draws
+// (`Layout.state`): the rows' heads and the routing lowering make no room
+// for a second cut on those nets, and the redundant cuts' check takes their
+// single cuts as the block's answer. With `at`, only the routing's vias
+// that it names keep one cut: every other connection of the nets holds
+// two, and the check accepts the single cuts of those vias alone.
+message SingleCuts {
+  // The block's nets.
+  repeated string nets = 1;
+  // Why they keep single cuts.
+  string why = 2;
+  // The vias of the nets that keep one cut, by the names of the routing
+  // objects, as errors and explain name them: a picture's as pictures.md's
+  // "How elements are named" gives them ("via.E.sink1+3"), authored
+  // routing's by its own. Empty, every connection of the nets.
+  repeated string at = 3;
+}
+
+// Matched devices of a block whose cuts keep their layers' own least
+// enclosures, where the PDK asks for more around a matched device's cuts,
+// and why, as a block's parameters state them for its variant on a PDK
+// (decisions/verification.md, "The matched cuts hold each matched device's
+// contacts ..."): the guideline declined in the open where the block's
+// spec or its picture forbids what the figure costs, which the sign-off
+// table names. A block's parameters hold them in one top-level repeated
+// field, which the layout generator finds by its type and states before it
+// draws (`Layout.state`, `no_matched_enclosures`): the rows and the resistors
+// draw those devices' cuts as any other device's, and the matched cuts'
+// check takes their shortfalls as the block's answer.
+message NoMatchedEnclosures {
+  // The matched devices, a matched group whole; empty, every matched
+  // device of the block.
+  repeated string devices = 1;
+  // Why they keep their layers' least enclosures.
+  string why = 2;
+}
+
+// Where a port's pin stands along the edge where a parent joins the port
+// (the schematic's `edge` on it): part of the block's layout, stated before
+// any parent exists, so that a parent can place the block for its pins to
+// meet a neighbour's. A block offers it as a repeated field of its
+// parameters message, `repeated ledare.EdgePin pins`, one per port, written
+// `pins { port: "inp" at { nm: -560 } }`, which its layout gives to
+// Layout.pins_at; the framework finds the field by its type. The lowering
+// of authored routing puts each stated port's exported wire's end at its
+// edge there, in the block's own solve, and Layout.finish checks that the
+// drawn pins are where they are stated (see "Stated pin positions" in
+// ledare/docs/layout.md). A block's parameter files state the places
+// that the parent it is drawn for needs. A variant for another parent
+// states others, in its ledare_variant's `parameters`, where `"pins": []`
+// leaves them to the lowering.
+message EdgePin {
+  // The port, which the schematic joins at an edge.
+  string port = 1 [features.field_presence = LEGACY_REQUIRED];
+  // Where the centre of the pin stands along its edge, in the cell's own
+  // frame, from its origin: its x for the top and bottom edges, its y for
+  // the left and right. A cell of rows has its axis at x = 0, and y = 0 at
+  // the bottom of its lowest row's diffusion.
+  Length at = 2 [features.field_presence = LEGACY_REQUIRED];
+}

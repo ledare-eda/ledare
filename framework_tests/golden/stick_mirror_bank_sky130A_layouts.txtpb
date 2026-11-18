@@ -1,0 +1,28 @@
+# proto-file: ledare/layout/golden.proto
+# proto-message: ledare.GoldenFile
+#
+# Golden hashes of what layout code draws, an entry per line: the
+# SHA-256 of the whole drawing and its pins, shapes and other data,
+# facts about it,
+# and the SHA-256 of its rows' description; or why it can't be
+# drawn. Written by
+#   //framework_tests:stick_mirror_bank_check_test_sky130A
+# After a change to what layout code draws, update every golden
+# file with
+#   bazel run //ledare/layout:golden_update
+# See "Changing what layout code draws" in ledare/docs/layout.md.
+
+entries {
+  name: "mirror_bank sky130A"
+  drawn {
+    sha256: "8ff122ccb00cd611641266dd01e394c6be76599552d13256ca5afd24584ac837"
+    shapes: 5561
+    pins: 6
+    cells: 1
+    bbox { x0: -33.37 y0: -0.28 x1: 37.135 y1: 20.28 }
+    description_sha256: "0cd8a954c96a9bf53db39b3480bf20290f5ed65b8f1ebb5d4a6231f008cb058b"
+    pins_sha256: "763430562d6aec6159a15521d23b44f9157a90f8a087ccec15bc6db3c68f2d26"
+    shapes_sha256: "b4f4509cf239bc8ddd999a23f515afe4a780030ea418333b072e00628b4f67ac"
+    other_sha256: "610e6acb9e066f75234919d308659937de2957c2a06c18b8907ad965cdba55ed"
+  }
+}

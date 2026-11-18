@@ -1,0 +1,14 @@
+// The requirements message of Ledare's electromigration fixtures
+// (testing.py).
+edition = "2023";
+
+package ledare.electromigration.testing;
+
+import "ledare/parameters.proto";
+
+// A use that states where its chip runs for its lifetime, in a field of
+// any name.
+message Use {
+  ledare.Lifetime lifetime = 1;
+  double load = 2;
+}

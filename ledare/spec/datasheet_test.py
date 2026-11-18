@@ -1,0 +1,541 @@
+"""Tests for rendering spec reports as datasheets."""
+
+from __future__ import annotations
+
+import contextlib
+import io
+import os
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+from google.protobuf import text_format
+
+from ledare.spec import datasheet, measurement_pb2, reading, spec_report_pb2
+from ledare.sweep import sweep_pb2
+
+_REPORT = """
+block: "//blocks/inverter:inverter"
+pdk: "sky130A"
+expectations {
+  test: "test_delay"
+  label: "delay"
+  passed: true
+  evaluations: 5
+  worst { value: 4.4e-11 unit: "s" limit { at_most: 1e-10 } }
+}
+expectations {
+  test: "test_static_levels"
+  label: "switching_threshold"
+  passed: false
+  evaluations: 20
+  failures: 1
+  worst { value: 1.1 unit: "V" limit { between { low: 0.567 high: 1.053 } } }
+}
+"""
+
+# What a report's Monte Carlo tests rest on of Ledare's choosing: its
+# estimate of a resistor's mismatch, and its reading of a capacitor's.
+_CHOSEN = """
+chosen {
+  estimate: "estimated_resistor_mismatch"
+  phrase: "resistor mismatch"
+  firmness: "Ledare's estimate"
+  estimated: "Ledare's estimated"
+  basis: "another PDK's figure"
+  source: "SKY130's res_high_po and res_xhigh_po"
+  missing: "GF publishes none"
+  device_class: "poly_high"
+  cell: "ppolyf_u_1k"
+  coefficient_percent_um: 3.47
+  tests: "test_delay"
+}
+chosen {
+  device_class: "mim"
+  cell: "cap_mim_2f0fF"
+  coefficient_percent_um: 5.27
+  tests: ["test_delay", "test_static_levels"]
+}
+"""
+
+
+class DatasheetTest(unittest.TestCase):
+    def test_combines_condition_shards_and_keeps_the_worst(self) -> None:
+        first = text_format.Parse(_REPORT, spec_report_pb2.SpecReport())
+        second = spec_report_pb2.SpecReport()
+        second.CopyFrom(first)
+        first.expectations[0].worst.relative_margin = 0.5
+        second.expectations[0].worst.relative_margin = -0.2
+        second.expectations[0].worst.value = 1.2e-10
+        second.expectations[0].passed = False
+        second.expectations[0].failures = 2
+        text = datasheet.render([first, second])
+        self.assertIn("| Test | Expectation | sky130A |", text)
+        self.assertNotIn("sky130A | sky130A", text)
+        self.assertIn("120 ps (≤ 100 ps; **FAIL**, 10 conditions)", text)
+        combined = reading.merge([second, first])[0]
+        self.assertEqual(combined.expectations[0].failures, 2)
+        self.assertEqual(combined.expectations[0].worst.value, 1.2e-10)
+        self.assertEqual(first.expectations[0].evaluations, 5)
+
+    def test_a_nan_margin_remains_the_worst_across_shards(self) -> None:
+        first = text_format.Parse(_REPORT, spec_report_pb2.SpecReport())
+        second = spec_report_pb2.SpecReport()
+        second.CopyFrom(first)
+        second.expectations[0].worst.relative_margin = float("nan")
+        second.expectations[0].worst.value = float("nan")
+        for shards in ([first, second], [second, first]):
+            self.assertIn("nan", datasheet.render(shards))
+
+    def test_render(self) -> None:
+        report = text_format.Parse(_REPORT, spec_report_pb2.SpecReport())
+        text = datasheet.render([report])
+        self.assertIn("| Test | Expectation | sky130A |", text)
+        self.assertIn("| delay | delay | 44 ps (≤ 100 ps; pass, 5 conditions) |", text)
+        self.assertIn("1.1 V (567 mV to 1.053 V; **FAIL**, 20 conditions)", text)
+
+    def test_it_says_which_tests_the_spec_checks_leave_out(self) -> None:
+        report = text_format.Parse(_REPORT, spec_report_pb2.SpecReport())
+        self.assertNotIn("Unchecked", datasheet.render([report]))
+        text = datasheet.render(
+            [report], reading.unsimulated(["monte_carlo|kept", "gradients|kept"])
+        )
+        self.assertIn(
+            "Unchecked: the block's spec checks leave out some of its tests, "
+            "which have no rows. Its tests of Monte Carlo samples and under the "
+            "gradients across the die aren't simulated, as its BUILD.bazel "
+            "lists: kept.",
+            text,
+        )
+        for line in ("statistics|kept", "monte_carlo", "monte_carlo| "):
+            with self.subTest(line=line):
+                with self.assertRaisesRegex(ValueError, "isn't <kind>|<why>"):
+                    reading.unsimulated([line])
+
+    def test_a_statistic_of_samples_shows_its_estimate_and_bound(self) -> None:
+        report = text_format.Parse(_REPORT, spec_report_pb2.SpecReport())
+        worst = report.expectations[0].worst
+        worst.value = 1.3e-10
+        worst.sampled.estimate = 1.08e-10
+        worst.sampled.samples = 50
+        worst.sampled.confidence = 0.95
+        text = datasheet.render([report])
+        self.assertIn(
+            "| delay | delay | 108 ps, 95% bound 130 ps of 50 samples (≤ 100 ps; ",
+            text,
+        )
+
+    def test_several_values_show_which_one_is_the_worst(self) -> None:
+        report = text_format.Parse(_REPORT, spec_report_pb2.SpecReport())
+        worst = report.expectations[0].worst
+        worst.every.key = "3"
+        worst.every.count = 8
+        text = datasheet.render([report])
+        self.assertIn(
+            "| delay | delay | 44 ps, the worst of 8, at [3] (≤ 100 ps; ", text
+        )
+        # Of statistics, after the estimate and its bound.
+        worst.value = 1.3e-10
+        worst.sampled.estimate = 1.08e-10
+        worst.sampled.samples = 50
+        worst.sampled.confidence = 0.95
+        self.assertIn(
+            "| delay | delay | 108 ps, 95% bound 130 ps of 50 samples, the worst of "
+            "8, at [3] (≤ 100 ps; ",
+            datasheet.render([report]),
+        )
+
+    def test_post_layout_column(self) -> None:
+        schematic = text_format.Parse(_REPORT, spec_report_pb2.SpecReport())
+        extracted = spec_report_pb2.SpecReport()
+        extracted.CopyFrom(schematic)
+        extracted.netlist = spec_report_pb2.SpecReport.EXTRACTED
+        extracted.lvs.netlists_match = extracted.lvs.properties_match = True
+        extracted.expectations[0].worst.value = 5.8e-11
+        text = datasheet.render([schematic, extracted])
+        self.assertIn("| Test | Expectation | sky130A | sky130A post-layout |", text)
+        self.assertIn(
+            "| delay | delay | 44 ps (≤ 100 ps; pass, 5 conditions) | 58 ps", text
+        )
+        self.assertNotIn("UNVERIFIED", text)
+
+    def test_it_states_the_cap_on_the_supplies_once_a_pdk(self) -> None:
+        """Where the cap lowers a test's supplies, the table says so after
+        its rows, once for a PDK's reports before and after layout; a cap
+        that lowers none, as gf180mcuD's 1.1 of nominal, goes unsaid."""
+        schematic = text_format.Parse(_REPORT, spec_report_pb2.SpecReport())
+        text_format.Parse(
+            """
+            supply_cap {
+              device_class: "core" nominal: 1.8 highest: 1.95
+              scale: 1.0833333333333333 kind: MODEL_VALIDITY source: "the models"
+              capped { test: "test_delay" stated: 1.1 }
+              capped { test: "test_static_levels" stated: 1.1 }
+            }
+            """,
+            schematic,
+        )
+        extracted = spec_report_pb2.SpecReport()
+        extracted.CopyFrom(schematic)
+        extracted.netlist = spec_report_pb2.SpecReport.EXTRACTED
+        extracted.lvs.netlists_match = extracted.lvs.properties_match = True
+        uncapped = spec_report_pb2.SpecReport()
+        uncapped.CopyFrom(schematic)
+        uncapped.pdk = "gf180mcuD"
+        uncapped.ClearField("supply_cap")
+        text_format.Merge(
+            """
+            supply_cap {
+              device_class: "core" nominal: 3.3 highest: 3.63 scale: 1.1
+              kind: RELIABILITY source: "the manual"
+            }
+            """,
+            uncapped,
+        )
+        text = datasheet.render([schematic, extracted, uncapped])
+        stated = (
+            "On sky130A, a supply above 1.95 V, 1.083 of the core devices' "
+            "nominal 1.8 V, is capped there, the highest that sky130A's voltage "
+            "figures allow them, where its models of them are valid (the "
+            "models): delay and static_levels state 1.1 of nominal."
+        )
+        self.assertEqual(text.count(stated), 1)
+        self.assertNotIn("On gf180mcuD", text)
+        self.assertIn(stated, datasheet.render([schematic]))
+        self.assertNotIn("capped", datasheet.render([uncapped]))
+
+    def test_it_marks_the_rows_that_rest_on_a_chosen_mismatch(self) -> None:
+        """Each row of a test whose samples rest on a mismatch of Ledare's
+        choosing, an estimate or a reading of the PDK's documented
+        matching, is marked, each mark's sentence a note after the table,
+        once for a PDK's reports before and after layout."""
+        schematic = text_format.Parse(_REPORT, spec_report_pb2.SpecReport())
+        schematic.pdk = "gf180mcuD"
+        text_format.Merge(_CHOSEN, schematic)
+        extracted = spec_report_pb2.SpecReport()
+        extracted.CopyFrom(schematic)
+        extracted.netlist = spec_report_pb2.SpecReport.EXTRACTED
+        extracted.lvs.netlists_match = extracted.lvs.properties_match = True
+        text = datasheet.render([schematic, extracted])
+        self.assertIn("| delay†‡ | delay |", text)
+        self.assertIn("| static_levels‡ | switching_threshold |", text)
+        estimate, reading_ = reading.describe_chosen(schematic)
+        self.assertEqual(text.count(f"\n† {estimate}\n"), 1)
+        self.assertEqual(text.count(f"\n‡ {reading_}\n"), 1)
+        self.assertTrue(text.endswith(f"‡ {reading_}\n"))
+        self.assertEqual(
+            estimate,
+            "On gf180mcuD, the Monte Carlo tests' samples vary `poly_high` by "
+            "Ledare's estimated resistor mismatch, 3.47 % µm (another PDK's "
+            "figure: SKY130's res_high_po and res_xhigh_po), as GF publishes "
+            "none: delay.",
+        )
+        self.assertEqual(
+            reading_,
+            "On gf180mcuD, the Monte Carlo tests' samples vary `mim` by the "
+            "mismatch that Ledare reads from the PDK's documented matching, "
+            "5.27 % µm, as the PDK's models draw none: delay and static_levels.",
+        )
+        self.assertNotIn(
+            "†",
+            datasheet.render(
+                [text_format.Parse(_REPORT, spec_report_pb2.SpecReport())]
+            ),
+        )
+
+    def test_it_marks_the_rows_that_a_decline_or_an_override_moves(
+        self,
+    ) -> None:
+        """A row whose samples would rest on an estimate but for the block's
+        decline, or rest on the block's own figure in its place, is marked
+        too, its note saying so, with the block's reason; of a sweep's
+        variant, the sweep's file's call, which gives none; and one that
+        nothing rests on, which the spec test refuses, marks no row."""
+        report = text_format.Parse(_REPORT, spec_report_pb2.SpecReport())
+        report.pdk = "gf180mcuD"
+        text_format.Merge(_CHOSEN, report)
+        del report.chosen[1:]
+        report.chosen[0].declined = True
+        text = datasheet.render(
+            [report], reasons={"gf180mcuD": {"estimated_resistor_mismatch": "why"}}
+        )
+        self.assertIn("| delay† | delay |", text)
+        self.assertIn(
+            "\n† On gf180mcuD, the Monte Carlo tests' samples leave `poly_high` at "
+            "nominal, declining Ledare's estimated resistor mismatch, 3.47 % µm "
+            "(another PDK's figure: SKY130's res_high_po and res_xhigh_po): delay. "
+            "Its BUILD.bazel declines it: why.\n",
+            text,
+        )
+        report.chosen[0].declined = False
+        report.chosen[0].own_percent_um = 2.5
+        text = datasheet.render(
+            [report], swept={"gf180mcuD": ["estimated_resistor_mismatch"]}
+        )
+        self.assertIn(
+            "\n† On gf180mcuD, the Monte Carlo tests' samples vary `poly_high` by "
+            "the sweep's own resistor mismatch, 2.5 % µm, in place of Ledare's "
+            "estimate, 3.47 % µm (another PDK's figure: SKY130's res_high_po and "
+            "res_xhigh_po): delay. The sweep's file gives that figure.\n",
+            text,
+        )
+        del report.chosen[0].tests[:]
+        self.assertNotIn("†", datasheet.render([report]))
+
+    def test_post_layout_without_lvs_is_unverified(self) -> None:
+        extracted = text_format.Parse(_REPORT, spec_report_pb2.SpecReport())
+        extracted.netlist = spec_report_pb2.SpecReport.EXTRACTED
+        for lvs in (None, "netlists_match: false properties_match: true"):
+            if lvs is not None:
+                text_format.Parse(lvs, extracted.lvs)
+            text = datasheet.render([extracted])
+            self.assertIn("| sky130A post-layout, **UNVERIFIED** |", text)
+            self.assertIn("without a passing LVS report", text)
+
+    def test_refuses_different_blocks_or_variants_in_one_column(self) -> None:
+        first = text_format.Parse(_REPORT, spec_report_pb2.SpecReport())
+        second = spec_report_pb2.SpecReport()
+        second.CopyFrom(first)
+        second.block = "//another:block"
+        with self.assertRaisesRegex(ValueError, "one block"):
+            datasheet.render([first, second])
+        second.block = first.block
+        second.module = "another_variant"
+        with self.assertRaisesRegex(ValueError, "different modules"):
+            datasheet.render([first, second])
+
+    def test_input_order_does_not_change_the_document(self) -> None:
+        first = text_format.Parse(_REPORT, spec_report_pb2.SpecReport())
+        second = spec_report_pb2.SpecReport()
+        second.CopyFrom(first)
+        second.pdk = "gf180mcuD"
+        self.assertEqual(
+            datasheet.render([first, second]), datasheet.render([second, first])
+        )
+
+    def test_failed_evaluations_remain_visible(self) -> None:
+        first = text_format.Parse(_REPORT, spec_report_pb2.SpecReport())
+        second = spec_report_pb2.SpecReport(block=first.block, pdk="gf180mcuD")
+        second.errors.add(test="test_delay", message="could not measure delay")
+        rendered = datasheet.render([first, second])
+        self.assertIn("**ERROR**", rendered)
+        self.assertIn("The spec's tests and checks record 1 error:", rendered)
+        self.assertIn("gf180mcuD, test_delay: could not measure delay", rendered)
+
+    def test_errors_are_listed_as_the_logs_give_them(self) -> None:
+        # A test that made no expectation at a condition, and a generator
+        # that isn't deterministic, raise nothing; each is listed with its
+        # condition, if it has one, as the test's log gives it.
+        report = text_format.Parse(_REPORT, spec_report_pb2.SpecReport())
+        report.errors.add(
+            test="test_delay",
+            condition=measurement_pb2.Condition(
+                corner="ss", temperature_c=125, supply=1.62
+            ),
+            message="made no expectations",
+        )
+        report.errors.add(test="determinism", message="it is not deterministic")
+        rendered = datasheet.render([report])
+        self.assertIn("The spec's tests and checks record 2 errors:", rendered)
+        self.assertIn(
+            "- sky130A, test_delay [ss, 125 °C, vdd 1.62 V]: made no expectations",
+            rendered,
+        )
+        self.assertIn("- sky130A, determinism: it is not deterministic", rendered)
+        self.assertNotIn("raised", rendered)
+        self.assertNotIn("test logs", rendered)
+
+    def _sweep(self, root: Path, value: str = "4.4e-11") -> Path:
+        """A sweep's report of one variant, `base`, in `root`."""
+        sweep = sweep_pb2.SweepReport(block="//blocks/inverter:inverter", pdk="sky130A")
+        variant = sweep.variants.add(name="base", width_um=2, height_um=3)
+        variant.schematic.CopyFrom(
+            text_format.Parse(
+                _REPORT.replace("4.4e-11", value), spec_report_pb2.SpecReport()
+            )
+        )
+        path = root / "report.txtpb"
+        path.write_text(text_format.MessageToString(sweep))
+        return path
+
+    def test_writes_and_checks_a_sweep_variants_file(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            self._sweep(root)
+            output = root / "datasheet.md"
+            args = [
+                "report.txtpb",
+                "--sweep-variant=base",
+                "--output",
+                "datasheet.md",
+            ]
+            with mock.patch.dict(os.environ, {"BUILD_WORKING_DIRECTORY": directory}):
+                self.assertEqual(datasheet.main(args), 0)
+            generated = output.read_text()
+            self.assertTrue(
+                generated.startswith(
+                    "<!-- Generated by //ledare/spec:datasheet; do not edit by "
+                    "hand. -->\n\n# base\n"
+                )
+            )
+            self.assertIn("5 conditions", generated)
+            with mock.patch.dict(os.environ, {"BUILD_WORKING_DIRECTORY": directory}):
+                self.assertEqual(datasheet.main([*args, "--check"]), 0)
+                self._sweep(root, "5.5e-11")
+                with contextlib.redirect_stderr(io.StringIO()):
+                    self.assertEqual(datasheet.main([*args, "--check"]), 1)
+            self.assertEqual(output.read_text(), generated)
+
+    def test_writes_no_file_of_spec_reports(self) -> None:
+        """A table of spec reports comes from its block's
+        `<name>_qualification_table`, which builds them, never from files
+        that an earlier build left."""
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "spec_report.txtpb").write_text(_REPORT)
+            printed = io.StringIO()
+            with (
+                mock.patch.dict(os.environ, {"BUILD_WORKING_DIRECTORY": directory}),
+                contextlib.redirect_stderr(printed),
+                self.assertRaises(SystemExit),
+            ):
+                datasheet.main(["spec_report.txtpb", "--output", "datasheet.md"])
+            self.assertIn("_qualification_table", printed.getvalue())
+            self.assertFalse((root / "datasheet.md").exists())
+
+    def test_a_missing_report_does_not_erase_a_file(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            output = root / "datasheet.md"
+            output.write_text("Keep this.")
+            with contextlib.redirect_stderr(io.StringIO()):
+                self.assertEqual(
+                    datasheet.main(
+                        [
+                            str(root / "missing"),
+                            "--sweep-variant=base",
+                            "--output",
+                            str(output),
+                        ]
+                    ),
+                    1,
+                )
+            self.assertEqual(output.read_text(), "Keep this.")
+
+    def test_sweep_variant_keeps_failures_and_lvs_verification(self) -> None:
+        sweep = sweep_pb2.SweepReport(block="//blocks/inverter:inverter", pdk="sky130A")
+        variant = sweep.variants.add(name="base", width_um=2, height_um=3)
+        variant.drc.violations = 1
+        variant.lvs.netlists_match = True  # Properties fail.
+        variant.extracted.CopyFrom(
+            text_format.Parse(_REPORT, spec_report_pb2.SpecReport())
+        )
+        variant.extracted.netlist = spec_report_pb2.SpecReport.EXTRACTED
+        variant.extracted.lvs.CopyFrom(variant.lvs)
+        rendered = datasheet.render_variant([sweep], "base")
+        self.assertIn("| sky130A | 2 × 3 | 1 | **FAIL** |", rendered)
+        self.assertIn("UNVERIFIED", rendered)
+        self.assertIn("**FAIL**, 20 conditions", rendered)
+        variant.extracted.lvs.properties_match = True
+        with self.assertRaisesRegex(ValueError, "inconsistent LVS"):
+            datasheet.render_variant([sweep], "base")
+        variant.extracted.lvs.CopyFrom(variant.lvs)
+        with self.assertRaisesRegex(ValueError, "one SweepReport per PDK"):
+            datasheet.render_variant([sweep, sweep], "base")
+        variant.error = "extraction failed"
+        with self.assertRaisesRegex(ValueError, "variant has errors"):
+            datasheet.render_variant([sweep], "base")
+        with self.assertRaisesRegex(ValueError, "expected one variant"):
+            datasheet.render_variant([sweep], "missing")
+
+    def test_a_label_in_two_units_shows_its_error_not_a_pass(self) -> None:
+        """An offset recorded in mV at one corner and in V at another, in a
+        sweep's report, whose summary its run dropped, or in two shards,
+        each with its summary, shows its error, once, and no pass."""
+        problem = (
+            "test_offset/offset is recorded in mV and in V: a label's "
+            "measurements are in one unit at every condition, its limit's"
+        )
+
+        def measured(
+            corner: str, unit: str, value: float
+        ) -> measurement_pb2.Measurement:
+            measurement = measurement_pb2.Measurement(
+                test="test_offset",
+                label="offset",
+                value=value,
+                unit=unit,
+                passed=True,
+                margin=1.0,
+                relative_margin=0.5,
+                quantity=True,
+            )
+            measurement.condition.corner = corner
+            measurement.limit.at_most = 2 * value
+            return measurement
+
+        shards = []
+        for corner, unit, value in (("ss", "mV", 1.0), ("ff", "V", 0.001)):
+            shard = spec_report_pb2.SpecReport(block="//blocks/ota:ota", pdk="sky130A")
+            shard.measurements.append(measured(corner, unit, value))
+            reading.reports_lib.summarize(shard)
+            shards.append(shard)
+        swept = spec_report_pb2.SpecReport(block="//blocks/ota:ota", pdk="sky130A")
+        for shard in shards:
+            swept.measurements.extend(shard.measurements)
+        reading.reports_lib.summarize(swept)
+        for name, reports in (("shards", shards), ("a sweep's report", [swept])):
+            with self.subTest(name):
+                text = datasheet.render(reports)
+                self.assertNotIn("pass", text)
+                self.assertIn(f"test_offset: {problem}", text)
+                self.assertEqual(text.count(problem), 1)
+
+    def test_quantities(self) -> None:
+        self.assertEqual(datasheet._quantity(27e-18, "F"), "27 aF")
+        self.assertEqual(datasheet._quantity(42.2e-15, "J"), "42.2 fJ")
+        self.assertEqual(datasheet._quantity(8.6e6, "Hz"), "8.6 MHz")
+        self.assertEqual(datasheet._quantity(0.0278, "V"), "27.8 mV")
+        self.assertEqual(datasheet._quantity(2.04, ""), "2.04")
+        # A prefix of a unit with a power is raised to it, and the value
+        # keeps its digits before the point.
+        self.assertEqual(datasheet._quantity(4.302e-10, "m^2"), "430.2 µm^2")
+        self.assertEqual(datasheet._quantity(3.5362e-9, "m^2"), "3536 µm^2")
+        self.assertEqual(datasheet._quantity(1.2345e-8, "m^2"), "12345 µm^2")
+        self.assertEqual(datasheet._quantity(2.5e-7, "m^2"), "250000 µm^2")
+        self.assertEqual(datasheet._quantity(1.2e-6, "m^2"), "1.2 mm^2")
+        # The power is the first symbol's, which the prefix belongs to.
+        self.assertEqual(datasheet._quantity(1e-4, "A/V^2"), "100 µA/V^2")
+        self.assertEqual(datasheet._quantity(1e-16, "V^2/Hz"), "100 nV^2/Hz")
+        # A legacy unit that takes no prefix as recorded: "0.3 LSB", which
+        # printed "300 mLSB".
+        self.assertEqual(datasheet._quantity(40.0, "dB"), "40 dB")
+        self.assertEqual(datasheet._quantity(0.3, "LSB"), "0.3 LSB")
+        # A quantity's figure takes the library's prefix, or none: 0.5 dBm
+        # isn't 500 mdBm, nor 0.002 m^(1/2) 2 mm^(1/2).
+        for value, unit, text in (
+            (0.5, "mV", "500 uV"),
+            (430.2, "um^2", "430.2 um^2"),
+            (1.2345e-8, "m^2", "12345 um^2"),
+            (2.76e-5, "V/(%/mm)", "27.6 uV/(%/mm)"),
+            (0.5, "dBm", "0.5 dBm"),
+            (0.5, "V/V", "0.5 V/V"),
+            (40.0, "dB", "40 dB"),
+            (0.3, "LSB", "0.3 LSB"),
+            (0.002, "m^(1/2)", "0.002 m^(1/2)"),
+            (1e-15, "V*qm^13", "1e-15 V*qm^13"),
+            (1e-310, "m^34", "1e-310 m^34"),
+            (1e308, "km", "1e+308 km"),
+            # A number's unit, 1, is left out, and one that starts with a
+            # digit is set apart.
+            (0.025, "1", "0.025"),
+            (0.5, "1/K", "0.5 1/K"),
+        ):
+            with self.subTest(unit=unit):
+                self.assertEqual(datasheet._quantity(value, unit, quantity=True), text)
+        self.assertEqual(datasheet._quantity(0.025, "1"), "0.025")
+
+
+if __name__ == "__main__":
+    unittest.main()

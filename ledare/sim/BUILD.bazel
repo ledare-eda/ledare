@@ -1,0 +1,295 @@
+load("@protobuf//bazel:proto_library.bzl", "proto_library")
+load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
+load("@rules_python//python:py_library.bzl", "py_library")
+load("@rules_python//python:py_test.bzl", "py_test")
+load("@rules_rust_prost//:defs.bzl", "rust_prost_library")
+load(":tool_files.bzl", "tool_files")
+
+package(default_visibility = ["//ledare:users"])
+
+proto_library(
+    name = "session_proto",
+    srcs = ["session.proto"],
+)
+
+py_proto_library(
+    name = "session_py_pb2",
+    deps = [":session_proto"],
+)
+
+rust_prost_library(
+    name = "session_rust_proto",
+    proto = ":session_proto",
+)
+
+# The kernel's constants, and `execute`, which runs the Rust kernel
+# (ledare/sim/solver) for in-process callers.
+py_library(
+    name = "kernel_lib",
+    srcs = ["kernel.py"],
+    data = ["//ledare/sim/solver:kernel"],
+    deps = [
+        ":session_py_pb2",
+        "@rules_python//python/runfiles",
+    ],
+)
+
+# The kernel's files and its runfiles', which every solver action's key
+# holds (kernel_closure_test).
+tool_files(
+    name = "kernel_closure",
+    tool = "//ledare/sim/solver:kernel",
+)
+
+py_test(
+    name = "kernel_closure_test",
+    size = "small",
+    srcs = ["kernel_closure_test.py"],
+    data = [":kernel_closure"],
+    deps = ["@rules_python//python/runfiles"],
+)
+
+# The deadline case waits for its 1 s deadline.
+py_test(
+    name = "kernel_test",
+    size = "small",
+    srcs = ["kernel_test.py"],
+    deps = [
+        ":kernel_lib",
+        ":session_py_pb2",
+    ],
+)
+
+py_library(
+    name = "gradient",
+    srcs = ["gradient.py"],
+)
+
+py_library(
+    name = "mismatch",
+    srcs = ["mismatch.py"],
+)
+
+# Ledare's estimate of each finger's stress from the length of its
+# diffusion, for a PDK whose models leave it out (stress.py).
+py_library(
+    name = "stress",
+    srcs = ["stress.py"],
+    deps = ["//ledare/circuit:external_spice"],
+)
+
+# What ngspice simulated of Ledare's estimate of each finger's stress, read
+# back from its state, and its check against `stress.shift`.
+py_library(
+    name = "readback",
+    srcs = ["readback.py"],
+    deps = [
+        ":kernel_lib",
+        ":session_py_pb2",
+        ":stress",
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/pdk:pdk_py_pb2",
+    ],
+)
+
+py_test(
+    name = "readback_test",
+    size = "small",
+    srcs = ["readback_test.py"],
+    deps = [
+        ":readback",
+        ":session_py_pb2",
+        ":stress",
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/pdk",
+        "//ledare/pdk:gf180mcuD_descriptor",
+        "//ledare/pdk:gf180mcuD_estimated_diffusion_stress",
+        "//ledare/pdk:pdk_py_pb2",
+        "//ledare/pdk:stress_estimates",
+    ],
+)
+
+py_test(
+    name = "stress_test",
+    size = "small",
+    srcs = ["stress_test.py"],
+    deps = [
+        ":stress",
+        "//ledare/circuit:external_spice",
+        "//ledare/pdk",
+        "//ledare/pdk:gf180mcuD_descriptor",
+    ],
+)
+
+py_test(
+    name = "mismatch_test",
+    size = "small",
+    srcs = ["mismatch_test.py"],
+    deps = [
+        ":mismatch",
+        "//ledare/spec",
+        "//ledare/spec:quantiles",
+        "//ledare/spec:sampling_error",
+    ],
+)
+
+py_library(
+    name = "netlister",
+    srcs = ["netlister.py"],
+    deps = [
+        ":gradient",
+        ":mismatch",
+        ":stress",
+        "//ledare/circuit",
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/circuit:external_spice",
+        "//ledare/pdk:pdk_py_pb2",
+    ],
+)
+
+py_library(
+    name = "rawfile",
+    srcs = ["rawfile.py"],
+    deps = ["@pypi//numpy"],
+)
+
+# Solver sessions' results that a sweep's variants share. Not the
+# kernel's, so editing it reruns no solver action; but the simulator and
+# preparation import it, so it reruns every pool's planning and merging,
+# the spec reports, the layouts and their LVS.
+py_library(
+    name = "session_cache",
+    srcs = ["session_cache.py"],
+    deps = [
+        ":kernel_lib",
+        ":session_py_pb2",
+    ],
+)
+
+py_test(
+    name = "session_cache_test",
+    size = "small",
+    srcs = ["session_cache_test.py"],
+    deps = [
+        ":kernel_lib",
+        ":session_cache",
+        ":session_py_pb2",
+        "//ledare:parallel",
+    ],
+)
+
+# The tolerances to which ngspice converges each analysis, which the
+# simulator's commands select and the checks that hold a simulated value to
+# a figure, and their tests, read (tolerances.py).
+py_library(
+    name = "tolerances",
+    srcs = ["tolerances.py"],
+)
+
+py_library(
+    name = "simulator",
+    srcs = ["simulator.py"],
+    data = ["//tools/ngspice"],
+    deps = [
+        ":gradient",
+        ":kernel_lib",
+        ":mismatch",
+        ":netlister",
+        ":rawfile",
+        ":readback",
+        ":session_cache",
+        ":session_py_pb2",
+        ":tolerances",
+        "//ledare/circuit",
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/pdk",
+        "//ledare/pdk:pdk_py_pb2",
+        "//ledare/pdk:section_files",
+        "//ledare/pdk:stress_estimates",
+        "//ledare/schematic",
+        "@pypi//numpy",
+        "@rules_python//python/runfiles",
+    ],
+)
+
+py_test(
+    name = "netlister_test",
+    size = "small",
+    srcs = ["netlister_test.py"],
+    data = [
+        "testdata/inverter_sky130.spice",
+        "//ledare/circuit:testdata/inverter.txtpb",
+    ],
+    deps = [
+        ":netlister",
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/pdk",
+        "//ledare/pdk:gf180mcuD",
+        "//ledare/pdk:pdk_py_pb2",
+        "//ledare/pdk:sky130A",
+        "//tools/python:protobuf",
+        "@rules_python//python/runfiles",
+    ],
+)
+
+# What the netlister writes of a module of SPICE text, held to ngspice: a
+# deck of the written cards simulates with the nodes, values and instance
+# parameters that Ledare parsed, for every character of the grammar's
+# alphabet in every position of a word (external_spice_ngspice_test.py).
+py_test(
+    name = "external_spice_ngspice_test",
+    size = "small",
+    srcs = ["external_spice_ngspice_test.py"],
+    data = ["//tools/ngspice"],
+    deps = [
+        ":netlister",
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/circuit:external_spice",
+        "//ledare/pdk",
+        "//ledare/pdk:gf180mcuD",
+        "//ledare/pdk:section_files",
+        "//ledare/pdk:sky130A",
+        "//ledare/schematic",
+        "//ledare/schematic:parts",
+        "@rules_python//python/runfiles",
+    ],
+)
+
+py_test(
+    name = "instance_parameters_test",
+    size = "small",
+    srcs = ["instance_parameters_test.py"],
+    deps = [
+        ":netlister",
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/pdk",
+        "//ledare/pdk:gf180mcuD",
+        "//ledare/pdk:gf180mcuD_model_sources",
+        "//ledare/pdk:pdk_py_pb2",
+        "//ledare/pdk:sky130A",
+        "//ledare/pdk:sky130A_model_sources",
+    ],
+)
+
+py_test(
+    name = "simulator_test",
+    size = "medium",
+    srcs = ["simulator_test.py"],
+    deps = [
+        ":gradient",
+        ":kernel_lib",
+        ":readback",
+        ":session_py_pb2",
+        ":simulator",
+        ":tolerances",
+        "//ledare:parameters_py_pb2",
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/pdk",
+        "//ledare/pdk:gf180mcuD",
+        "//ledare/pdk:sky130A",
+        "//ledare/pdk:stress_estimates",
+        "//ledare/schematic",
+        "//ledare/schematic:parts",
+        "@pypi//numpy",
+    ],
+)

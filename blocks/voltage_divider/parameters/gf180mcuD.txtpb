@@ -1,0 +1,36 @@
+# proto-file: blocks/voltage_divider/voltage_divider.proto
+# proto-message: blocks.voltage_divider.VoltageDividerParameters
+
+# 6 um rather than 5, for the electromigration limits of GF180MCU at the
+# use's 125 C (README.md, "Electromigration"): each head of a unit holds
+# one row of two contacts across its strip, at the PDK's least width, and
+# a wider strip, which holds more, draws as much more current at a length,
+# so that only the chain's length lowers a contact's share. Across the
+# supply at 1.1 of it, with low resistances, 5 um units drew 0.306 mA,
+# 0.153 mA a contact, 1.09 of its limit; 6 um units draw 0.256 mA, 0.92.
+unit_length { um: 6 }
+top_units: 2
+bottom_units: 1
+
+# Every wire of the chain from m2 up 0.46 um wide: it carries 0.256 mA at
+# most, 0.56 mA per um, 0.83 of the 0.67 mA per um that GF180MCU's design
+# manual allows at 125 C, which 0.38 um would reach. No use asks for more
+# margin, and the heads' contacts, at 0.92, set the block's worst; a wider
+# wire would cost area for nothing (at 0.56 um, 0.68 of the limit, each
+# cell was about 1.8 um^2 larger). Where the chain rises from a head,
+# each of the head's two landings is a cut of via1 (and on vin's and vss's
+# heads, of via2), 0.72 of its limit. Two landings fill a head's 0.81 um of
+# m1, so the width reaches beyond it towards a neighbour of another net:
+# 0.62 um is the widest that fits there, as 0.64 um falls 10 nm short.
+wire_width { um: 0.46 }
+
+# The vias that keep one cut, each with why a second cut doesn't fit on
+# this layout, measured (routing.md, "Single cuts"; decisions/blocks.md,
+# "A block's parameters state the nets whose connections keep single
+# cuts, ..."). Every other connection of vss holds two cuts.
+single_cuts {
+  nets: [ "vss" ]
+  at: [ "chain.landing" ]
+  why: "a second cut's pad on the landing on the substrate tap's rail "
+       "fits its pin's window neither way"
+}

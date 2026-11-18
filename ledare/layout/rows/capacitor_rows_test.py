@@ -1,0 +1,345 @@
+"""Capacitor rows in native placement (`native.capacitors`): drawn as
+`passives.capacitor` draws a MIM capacitor, centred on the axis by its top
+plates, its terminals the metal above its bottom plate, its bound keeping
+other metal of the plate's layer the drawing's clearance; stacked among the
+rows by the rules between their shapes and that clearance, the rows'
+implants and wells ending where a capacitor row stands."""
+
+from __future__ import annotations
+
+import unittest
+from collections.abc import Sequence
+from typing import Any, cast
+
+from ledare import units
+from ledare.circuit import circuit_pb2
+from ledare.layout.devices import passives
+from ledare.layout.geometry import Rect
+from ledare.layout.rows import native, testing
+from ledare.layout.rows.declarations import DeclarationError, RowsError, row, tap
+from ledare.layout.tech import Tech
+from ledare.pdk import pdk as pdk_lib
+from ledare.schematic.schematic import Netlist, ground, inout, supply
+
+_IMPLANTS = ("nplus", "pplus", "nwell")
+
+
+def _block(
+    pdk: pdk_lib.Pdk, multiplier: int = 1
+) -> tuple[
+    dict[str, circuit_pb2.Mosfet],
+    dict[str, circuit_pb2.PdkResistor],
+    dict[str, circuit_pb2.PdkCapacitor],
+]:
+    """An inverter's MOSFETs, a second PMOS beside them, MP2, a MIM
+    capacitor 6 by 5 um from y to a, CC, of ``multiplier`` top plates, a
+    second one, C2, and a resistor 2 um long from vdd to y, R1."""
+    core = pdk.device_class("core")
+    least = core.min_length_nm
+    mim = pdk.capacitor_class("mim")
+    netlist = Netlist()
+    netlist.add("MP", core.pmos(w=2000, l=least), d="y", g="a", s="vdd", b="vdd")
+    netlist.add("MN", core.nmos(w=1000, l=least), d="y", g="a", s="vss", b="vss")
+    netlist.add("MP2", core.pmos(w=2000, l=least), d="y", g="a", s="vdd", b="vdd")
+    cap = mim.capacitor(w=units.um(6), l=units.um(5), multiplier=multiplier)
+    netlist.add("CC", cap, a="y", b="a")
+    netlist.add("C2", mim.capacitor(w=units.um(6), l=units.um(5)), a="y", b="vss")
+    unit = pdk.resistor_class("poly_high").resistor(l=units.um(2))
+    netlist.add("R1", unit, a="vdd", b="y", body="vss")
+    block = netlist.build(
+        "capacitor_rows",
+        [inout("a"), inout("y"), supply("vdd"), ground("vss")],
+    )
+    devices = block.module.netlist.devices
+    mosfets = {d.name: d.mosfet for d in devices if d.HasField("mosfet")}
+    resistors = {d.name: d.pdk_resistor for d in devices if d.HasField("pdk_resistor")}
+    capacitors = {
+        d.name: d.pdk_capacitor for d in devices if d.HasField("pdk_capacitor")
+    }
+    return mosfets, resistors, capacitors
+
+
+def _place(
+    tech: Tech,
+    rows: Sequence[native.Native],
+    multiplier: int = 1,
+    gaps: Sequence[native.Gap] = (),
+) -> native.NativeRows:
+    mosfets, resistors, capacitors = _block(tech.pdk, multiplier)
+    return testing.place(
+        tech, rows, mosfets, resistors=resistors, capacitors=capacitors, gaps=gaps
+    )
+
+
+def _above(tech: Tech) -> str:
+    """The metal above the capacitor's bottom plate, its terminals'."""
+    (rules,) = tech.rules.capacitors
+    return tech.conductors[tech.conductors.index(rules.bottom) + 1]
+
+
+def _apart(a: Rect, b: Rect) -> int:
+    """How far apart two rectangles are, along the axis that parts them
+    more; negative where they overlap."""
+    return max(a.x0 - b.x1, b.x0 - a.x1, a.y0 - b.y1, b.y0 - a.y1)
+
+
+class RowStringTest(unittest.TestCase):
+    def test_a_row_names_one_capacitor_and_its_contacts_side(self) -> None:
+        cc = native.capacitors("CC", name="cc", contacts="left")
+        self.assertEqual((cc.names, cc.name, cc.contacts), (("CC",), "cc", "left"))
+        self.assertEqual(cc.images(), {})
+        self.assertEqual(repr(cc), "capacitors('CC', name='cc', contacts='left')")
+
+    def test_a_row_that_isnt_one_is_refused(self) -> None:
+        for names, contacts, message in (
+            ("", "left", "names no capacitor"),
+            ("C1 C2", "left", "names 2 capacitors; a row draws one capacitor"),
+            ("C1 | C2", "left", r'it has no axis, "\|"'),
+            ("C1", "up", "contacts is 'up'; its bottom plate's cuts stand"),
+        ):
+            with self.subTest(names=names, contacts=contacts):
+                with self.assertRaisesRegex(RowsError, message):
+                    native.capacitors(names, name="c", contacts=cast(Any, contacts))
+
+
+class PlacementTest(unittest.TestCase):
+    def test_a_capacitor_alone(self) -> None:
+        # Drawn as passives.capacitor draws it, its top plates centred on
+        # the axis; its terminals the metal above its bottom plate; its
+        # bound the box of its conductors and cuts, which keeps other metal
+        # of the bottom plate's layer the drawing's clearance.
+        for pdk in testing.PDKS:
+            for contacts in ("left", "right"):
+                with self.subTest(pdk=pdk, contacts=contacts):
+                    tech = testing.tech(pdk)
+                    (rules,) = tech.rules.capacitors
+                    cc = native.capacitors("CC", name="cc", contacts=contacts)
+                    result = _place(tech, (cc,))
+                    placed = result.row(cc)
+                    _, _, capacitors = _block(tech.pdk)
+                    drawing = passives.capacitor(tech, "CC", capacitors["CC"], contacts)
+                    plates = [s.rect for s in result.shapes if s.layer == rules.plate]
+                    middle = Rect.bounding(plates).x0 + Rect.bounding(plates).x1
+                    self.assertLess(abs(middle), 2 * tech.grid)
+                    dx = result.shapes[0].rect.x0 - drawing.shapes[0].rect.x0
+                    self.assertEqual(
+                        sorted(
+                            (s.layer, s.rect.moved(-dx, 0), s.net)
+                            for s in result.shapes
+                        ),
+                        sorted((s.layer, s.rect, s.net) for s in drawing.shapes),
+                    )
+                    self.assertEqual(result.plates, {"CC": 1})
+                    self.assertEqual((result.fingers, result.strips), ({}, {}))
+                    self.assertEqual(result.reaches, ())
+                    self.assertIsNone(placed.rail)
+                    a, b = placed.terminal("CC", "a"), placed.terminal("CC", "b")
+                    assert a is not None and b is not None
+                    self.assertEqual(
+                        [c.name for c in placed.contacts],
+                        ["cc.CC.b", "cc.CC.a"]
+                        if contacts == "left"
+                        else ["cc.CC.a", "cc.CC.b"],
+                    )
+                    for c, net in ((a, "y"), (b, "a")):
+                        self.assertEqual(
+                            (c.kind, c.up, c.shape.layer, c.shape.net),
+                            ("terminal", None, _above(tech), net),
+                        )
+                        self.assertEqual(result.pins[c.name], c.shape)
+                        self.assertEqual(result.anchors[c.name], "cc")
+                        self.assertEqual(result.anchors[c.obstacle], "cc")
+                    bottom = next(
+                        s.rect for s in result.shapes if s.layer == rules.bottom
+                    )
+                    self.assertEqual(result.objects["row.cc"], bottom)
+                    self.assertEqual(placed.active, bottom)
+                    self.assertEqual(
+                        placed.envelope, Rect.bounding(s.rect for s in result.shapes)
+                    )
+                    layers = result.object_layers["row.cc"]
+                    self.assertIn(rules.bottom, layers)
+                    self.assertIn(_above(tech), layers)
+                    self.assertFalse(set(layers) & {"cap_mk", "ndmy"})
+                    self.assertEqual(
+                        result.object_spaces,
+                        {
+                            "row.cc": {
+                                rules.bottom: rules.space_nm,
+                                **{layer: 0 for layer in rules.no_straddle},
+                            }
+                        },
+                    )
+                    self.assertEqual(set(result.owners), set(result.shapes))
+
+    def test_top_plates_side_by_side_are_centred(self) -> None:
+        tech = testing.tech("sky130A")
+        cc = native.capacitors("CC", name="cc", contacts="right")
+        result = _place(tech, (cc,), multiplier=2)
+        self.assertEqual(result.plates, {"CC": 2})
+        plates = [s.rect for s in result.shapes if s.layer == "capm"]
+        self.assertEqual(len(plates), 2)
+        box = Rect.bounding(plates)
+        self.assertLess(abs(box.x0 + box.x1), 2 * tech.grid)
+
+    def test_a_capacitor_over_a_resistor(self) -> None:
+        # Two passive rows keep the larger of their clearances between
+        # their boxes: the capacitor's, its bottom plate's space.
+        for pdk in testing.PDKS:
+            with self.subTest(pdk=pdk):
+                tech = testing.tech(pdk)
+                (rules,) = tech.rules.capacitors
+                result = _place(
+                    tech,
+                    (
+                        native.capacitors("CC", name="cc", contacts="left"),
+                        native.resistors("R1", name="r"),
+                    ),
+                )
+                upper, lower = result.rows
+                self.assertEqual(upper.envelope.y0 - lower.envelope.y1, rules.space_nm)
+                self.assertEqual(result.stated, (native.auto,))
+
+    def test_a_row_between_rows_ends_their_implants_and_wells(self) -> None:
+        for pdk in testing.PDKS:
+            with self.subTest(pdk=pdk):
+                tech = testing.tech(pdk)
+                (rules,) = tech.rules.capacitors
+                cc = native.capacitors("CC", name="cc", contacts="left")
+                result = _place(
+                    tech,
+                    (
+                        tap("vdd", name="power"),
+                        row("MP", name="pmos", sd="down"),
+                        cc,
+                        row("MN", name="nmos", sd="up"),
+                        tap("vss", name="ground"),
+                    ),
+                    gaps=(0, 0, 2000, 0),
+                )
+                placed = result.row(cc)
+                self.assertGreaterEqual(
+                    placed.envelope.y0 - result.rows[3].envelope.y1, 2000
+                )
+                # Every other shape, the rows' implants and wells among
+                # them, keeps the drawing's clearance from it.
+                ours = {s for s, r in result.owners.items() if r == "cc"}
+                others = [s for s in result.shapes if s not in ours]
+                self.assertTrue(any(s.layer in _IMPLANTS for s in others))
+                for s in others:
+                    self.assertGreaterEqual(
+                        _apart(s.rect, placed.envelope), rules.space_nm, s
+                    )
+                wells = [s for s in result.shapes if s.layer == "nwell"]
+                self.assertEqual(len(wells), 1)
+                self.assertTrue(wells[0].rect.contains(result.rows[1].active))
+                self.assertGreater(wells[0].rect.y0, placed.envelope.y1)
+
+    def test_a_row_of_a_capacitor_ends_a_well(self) -> None:
+        # Outside wells, as it is drawn, a capacitor row ends a run of rows
+        # in a well, as a row of resistors does.
+        for pdk in testing.PDKS:
+            with self.subTest(pdk=pdk):
+                tech = testing.tech(pdk)
+                with self.assertRaisesRegex(
+                    DeclarationError,
+                    "vdd is the bulk of PMOS transistors, so these are a well's "
+                    "taps, but no PMOS row is in their well; put the row next to "
+                    "a PMOS row, or to a well's taps next to one, with no passive "
+                    "row between them, which ends a well",
+                ):
+                    _place(
+                        tech,
+                        (
+                            tap("vdd", name="power"),
+                            native.capacitors("CC", name="cc", contacts="left"),
+                            row("MP", name="pmos", sd="down"),
+                            row("MN", name="nmos", sd="up"),
+                            tap("vss", name="ground"),
+                        ),
+                    )
+                # A PMOS row below it, whose well's taps stand above it.
+                with self.assertRaisesRegex(
+                    DeclarationError,
+                    r"no `?tap\(\"vdd\"\)`? row reaches these PMOS transistors' bulk "
+                    r"in their well; add `?tap\(\"vdd\"\)`? in their well, next to "
+                    "this row or to another in it, with no passive row between "
+                    "them, which ends a well",
+                ):
+                    _place(
+                        tech,
+                        (
+                            tap("vdd", name="power"),
+                            row("MP", name="pmos", sd="down"),
+                            native.capacitors("CC", name="cc", contacts="left"),
+                            row("MP2", name="pmos2", sd="down"),
+                            row("MN", name="nmos", sd="up"),
+                            tap("vss", name="ground"),
+                        ),
+                    )
+                # Each well with its own tap, either side of the capacitor.
+                result = _place(
+                    tech,
+                    (
+                        tap("vdd", name="power"),
+                        row("MP", name="pmos", sd="down"),
+                        native.capacitors("CC", name="cc", contacts="right"),
+                        row("MP2", name="pmos2", sd="down"),
+                        tap("vdd", name="power2"),
+                        row("MN", name="nmos", sd="up"),
+                        tap("vss", name="ground"),
+                    ),
+                )
+                self.assertEqual(
+                    len([s for s in result.shapes if s.layer == "nwell"]), 2
+                )
+                reaches = {(r.lower, r.upper) for r in result.reaches}
+                self.assertIn(("pmos", "power"), reaches)
+                self.assertIn(("power2", "pmos2"), reaches)
+
+    def test_rows_that_cant_be_placed(self) -> None:
+        tech = testing.tech("gf180mcuD")
+        cc = native.capacitors("CC", name="cc", contacts="left")
+        cases: tuple[tuple[tuple[native.Native, ...], str], ...] = (
+            (
+                (native.capacitors("C9", name="x", contacts="left"),),
+                r"capacitors\('C9', name='x', contacts='left'\): C9 is no capacitor "
+                "of the schematic",
+            ),
+            (
+                (native.capacitors("R1", name="x", contacts="left"),),
+                "R1 is no capacitor of the schematic",
+            ),
+            (
+                (native.resistors("CC", name="x"),),
+                "CC is no resistor of the schematic",
+            ),
+            (
+                (cc, native.capacitors("CC", name="again", contacts="right")),
+                "draws CC in two passive rows; a resistor or a capacitor is drawn once",
+            ),
+            ((cc, cc), "place_rows repeats row name 'cc'"),
+        )
+        for rows, message in cases:
+            with self.subTest(message=message):
+                with self.assertRaisesRegex(RowsError, message):
+                    _place(tech, rows)
+        # A tap row with no transistors is no more placed beside a capacitor:
+        # a problem of the rows as a whole, which the error lists, the
+        # capacitor's row among them.
+        with self.assertRaises(DeclarationError) as raised:
+            _place(tech, (cc, tap("vss", name="ground")))
+        self.assertEqual([p.path for p in raised.exception.problems], [""])
+        self.assertEqual(
+            str(raised.exception),
+            "place_rows(...): no row has transistors; list the schematic's "
+            "MOSFETs in rows\n"
+            "\n"
+            "Rows:\n"
+            "    capacitors('CC', name='cc', contacts='left'),  # rows[0]\n"
+            '    tap("vss", name="ground"),  # rows[1]',
+        )
+
+
+if __name__ == "__main__":
+    unittest.main()
