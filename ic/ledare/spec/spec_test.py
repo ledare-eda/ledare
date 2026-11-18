@@ -5,9 +5,11 @@ from __future__ import annotations
 import contextlib
 import io
 import math
+import re
 import tempfile
 import unittest
 from pathlib import Path
+from typing import Any, cast
 
 from google.protobuf import text_format
 
@@ -18,7 +20,7 @@ from ic.ledare.layout.layout import Cell, Layout, LayoutGenerator, layout
 from ic.ledare.parameters_pb2 import NoParameters, NoRequirements
 from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.pdk import pdk_pb2
-from ic.ledare.quantity.quantity import Quantity, value_in
+from ic.ledare.quantity.quantity import Quantity, QuantityError, value_in
 from ic.ledare.requirements_test_pb2 import Requirements
 from ic.ledare.schematic.schematic import (
     Block,
@@ -67,6 +69,9 @@ from ic.ledare.spec.spec import (
     every,
     expect,
     expect_true,
+    gradient_conditions,
+    gradient_sensitivities,
+    gradient_sensitivity,
     mean,
     measurements_of,
     parameters_type,
@@ -905,6 +910,945 @@ class EachTest(unittest.TestCase):
             expect_true(each([True]), "ports")  # ty: ignore[invalid-argument-type]
         with self.assertRaisesRegex(ValueError, "^each: no values"):
             each([])
+
+
+def _q(value: float, unit: str) -> Quantity:
+    return Quantity(value=value, unit=unit)
+
+
+def _recording() -> list[measurement_pb2.Measurement]:
+    """The measurements of a recording of a test at the nominal condition."""
+    (condition,) = nominal.resolve(_sky130())
+    return record("test_x", condition).measurements
+
+
+class QuantityExpectationTest(unittest.TestCase):
+    """`expect` of quantities (proposals/units.md, "Expectations"): the
+    value converted into its limit's unit, compared there and recorded in
+    it; margins in that unit, and relative margins where it has a true
+    zero."""
+
+    def test_the_value_is_recorded_in_the_limits_unit(self) -> None:
+        measurements = _recording()
+        self.assertTrue(expect(_q(1.5e-3, "V"), "offset").at_most(_q(2, "mV")))
+        # A gain measured in V/V, held to a requirement in dB.
+        self.assertTrue(expect(_q(100, "V/V"), "dc_gain").at_least(_q(30, "dB")))
+        offset, gain = measurements
+        self.assertEqual((offset.unit, offset.limit.at_most), ("mV", 2.0))
+        self.assertAlmostEqual(offset.value, 1.5)
+        self.assertAlmostEqual(offset.margin, 0.5)
+        self.assertAlmostEqual(offset.relative_margin, 0.25)
+        # The requirement's 30 stays 30: the value is converted.
+        self.assertEqual((gain.unit, gain.limit.at_least), ("dB", 30.0))
+        self.assertAlmostEqual(gain.value, 40.0)
+        self.assertAlmostEqual(gain.margin, 10.0)
+        self.assertTrue(gain.no_relative_margin)
+        self.assertEqual(reading.describe_value(gain), "40 dB")
+        self.assertEqual(reading.describe_margin(gain), "+10 dB")
+        self.assertEqual(reading.describe_margin(offset), "+25.0%")
+
+    def test_margins_and_relative_margins_by_kind(self) -> None:
+        """A margin is a difference in the limit's unit, in dB of a level
+        and in K of degC; a relative margin is recorded where 0 in the
+        limit's unit is no quantity: V, uA, %, LSB, not dB, dBm or degC."""
+        measurements = _recording()
+        cases = [
+            ("V", _q(1.1, "V"), "at_least", (_q(1.0, "V"),), 1.1, 0.1, 0.1),
+            ("uA", _q(5e-6, "A"), "at_most", (_q(10, "uA"),), 5.0, 5.0, 0.5),
+            ("%", _q(0.004, "1"), "at_most", (_q(1, "%"),), 0.4, 0.6, 0.6),
+            (
+                "LSB",
+                _q(0.3, "LSB"),
+                "within",
+                (_q(0, "LSB"), _q(0.5, "LSB")),
+                0.3,
+                0.2,
+                0.4,
+            ),
+            ("dB", _q(1000, "V/V"), "at_least", (_q(50, "dB"),), 60.0, 10.0, None),
+            (
+                "dBm",
+                _q(2e-3, "W"),
+                "at_most",
+                (_q(10, "dBm"),),
+                10 * math.log10(2),
+                10 - 10 * math.log10(2),
+                None,
+            ),
+            ("degC", _q(85, "degC"), "at_most", (_q(125, "degC"),), 85.0, 40.0, None),
+        ]
+        for kind, value, method, limit, recorded, margin, relative in cases:
+            with self.subTest(kind):
+                self.assertTrue(getattr(expect(value, kind), method)(*limit))
+                measurement = measurements[-1]
+                self.assertEqual(measurement.unit, limit[0].unit)
+                self.assertAlmostEqual(measurement.value, recorded)
+                self.assertAlmostEqual(measurement.margin, margin)
+                if relative is None:
+                    self.assertTrue(measurement.no_relative_margin)
+                    self.assertIsNone(reports.relative_margin(measurement))
+                else:
+                    self.assertFalse(measurement.no_relative_margin)
+                    self.assertAlmostEqual(measurement.relative_margin, relative)
+        degc = measurements[-1]
+        self.assertEqual(reading.describe_margin(degc), "+40 K")
+
+    def test_a_measurement_that_records_no_relative_margin_says_so(self) -> None:
+        """A quantity whose limit's unit has no true zero is marked as
+        recording no relative margin, and printed by its margin, its
+        margin of 0 too; a number's relative margin is never inferred from
+        a missing field, and one of 0 isn't written, as it wasn't."""
+        measurements = _recording()
+        self.assertTrue(expect_true(True, "numbers"))
+        self.assertTrue(expect(_q(1, "V"), "volts").at_least(_q(1, "V")))
+        # A number at 2 V in [0, +inf]: a margin of 2 V, relative to the
+        # range's finite end, 0, as at_least(0) is: 2.
+        self.assertTrue(expect(2.0, "open_range", "V").between(0.0, math.inf))
+        self.assertTrue(expect(_q(100, "V/V"), "gain").at_least(_q(40, "dB")))
+        numbers, volts, open_range, gain = measurements
+        self.assertEqual(reports.relative_margin(open_range), 2.0)
+        for recorded in (numbers, volts):
+            with self.subTest(recorded.label):
+                self.assertFalse(recorded.no_relative_margin)
+                self.assertNotIn(
+                    "relative_margin", text_format.MessageToString(recorded)
+                )
+                self.assertEqual(reports.relative_margin(recorded), 0.0)
+                self.assertEqual(reading.describe_margin(recorded), "+0.0%")
+        self.assertEqual(open_range.margin, 2.0)
+        self.assertTrue(gain.no_relative_margin)
+        self.assertEqual(gain.margin, 0.0)
+        self.assertIsNone(reports.relative_margin(gain))
+        self.assertEqual(reading.describe_margin(gain), "+0 dB")
+        self.assertIn("no_relative_margin: true", text_format.MessageToString(gain))
+
+    def test_a_value_at_an_infinite_bound_has_a_margin_of_zero(self) -> None:
+        """A gain of 0 is -inf dB, at an inclusive bound of -inf dB: it
+        passes with a margin of 0, where -inf less -inf would be NaN."""
+        measurements = _recording()
+        self.assertTrue(expect(_q(0, "V/V"), "gain").at_least(_q(-math.inf, "dB")))
+        self.assertTrue(expect(math.inf, "inf", "s").at_most(math.inf))
+        self.assertTrue(
+            expect(_q(0, "V/V"), "range").between(_q(-math.inf, "dB"), _q(0, "dB"))
+        )
+        for recorded in measurements:
+            with self.subTest(recorded.label):
+                self.assertEqual(recorded.margin, 0.0)
+                self.assertTrue(recorded.passed)
+
+    def test_a_sampled_range_checks_the_bound_that_its_margin_scores(self) -> None:
+        """Of a statistic held to a range, the bound nearer failing is the
+        one that its margins score so, with an infinite end: a mean whose
+        upper bound is at +inf W, the range's open end, and whose lower
+        bound is below the range, fails by its lower bound, where a
+        difference of the ends, inf - inf, would pick the upper and pass."""
+        levels = Estimate(
+            estimate=3025.0, lower=2900.0, upper=3300.0, samples=2, unit="dBm"
+        )
+        measurements = _recording()
+        self.assertFalse(
+            expect(levels, "power").between(_q(1e290, "W"), _q(math.inf, "W"))
+        )
+        (measurement,) = measurements
+        self.assertLess(measurement.margin, 0)
+        self.assertAlmostEqual(measurement.value / 1e287, 1.0)
+        # Legacy numbers pick as they did: the bound whose end is nearer.
+        self.assertTrue(
+            expect(Estimate(1.0, 0.8, 1.3, 10), "range", "V").between(0.5, 1.5)
+        )
+        self.assertEqual(measurements[-1].value, 1.3)
+
+    def test_an_open_range_is_relative_to_its_finite_end(self) -> None:
+        """A range with one infinite end is relative to its finite end, as
+        the one-sided limit is, so a passing 1 uA in [0, +inf] uA has a
+        relative margin of 1 and a failing -0.1 uA of -0.1; and a failing
+        measurement ranks worse than a passing one, however their figures
+        tie."""
+        report = spec_report_pb2.SpecReport()
+        for condition, current in zip(
+            corners("tt", "ss").resolve(_sky130()), (1, -0.1)
+        ):
+            recording = record("test_bias", condition)
+            expect(_q(current, "uA"), "current").between(
+                _q(0, "uA"), _q(math.inf, "uA")
+            )
+            report.measurements.extend(recording.measurements)
+        passing, failing = report.measurements
+        self.assertEqual(
+            (passing.relative_margin, failing.relative_margin), (1.0, -0.1)
+        )
+        reports.summarize(report)
+        (summary,) = report.expectations
+        self.assertEqual((summary.failures, summary.worst.value), (1, -0.1))
+        # Figures that tie, a passing +0 and a failing -0, as of old records.
+        tied = spec_report_pb2.SpecReport()
+        tied.measurements.add(test="t", label="x", relative_margin=0.0, passed=True)
+        tied.measurements.add(test="t", label="x", relative_margin=-0.0, passed=False)
+        reports.summarize(tied)
+        self.assertFalse(tied.expectations[0].worst.passed)
+
+    def test_a_margin_keeps_its_signed_zero(self) -> None:
+        """A legacy margin is the subtraction, a signed zero as it gives it,
+        so that a report keeps its bytes; only the same infinity at both
+        is 0."""
+        measurements = _recording()
+        self.assertTrue(expect(-0.0, "zero", "V").at_least(0.0))
+        (zero,) = measurements
+        self.assertEqual(math.copysign(1.0, zero.margin), -1.0)
+        self.assertIn("margin: -0", text_format.MessageToString(zero))
+
+    def test_a_statistic_converts_the_bound_that_its_limit_checks(self) -> None:
+        """The mean of 1 and 100 V/V is at most 363 V/V at 95 %, so at most
+        60 dB, though its lower bound, -262 V/V, has no level; a limit that
+        checks that bound raises."""
+        gains = [_q(1, "V/V"), _q(100, "V/V")]
+        centre = mean(gains)
+        self.assertLess(centre.lower, 0)
+        measurements = _recording()
+        self.assertTrue(expect(centre, "gain_mean").at_most(_q(60, "dB")))
+        (measurement,) = measurements
+        self.assertAlmostEqual(measurement.value, 20 * math.log10(centre.upper))
+        with self.assertRaisesRegex(QuantityError, "^gain_mean: .* has no level"):
+            expect(centre, "gain_mean").at_least(_q(0, "dB"))
+        with self.assertRaisesRegex(QuantityError, "^gain_mean: .* has no level"):
+            expect(centre, "gain_mean").between(_q(0, "dB"), _q(60, "dB"))
+        self.assertEqual(len(measurements), 1)
+
+    def test_refusals(self) -> None:
+        measurements = _recording()
+        with self.assertRaisesRegex(
+            QuantityError,
+            r"^offset: a value in A is held to a limit in V, of another dimension$",
+        ):
+            expect(_q(1, "A"), "offset").at_most(_q(1, "V"))
+        with self.assertRaisesRegex(
+            QuantityError, r"^dc_gain: -1 V/V has no level in dB"
+        ):
+            expect(_q(-1, "V/V"), "dc_gain").at_least(_q(30, "dB"))
+        for limit, what in (
+            (1.0, "a number"),
+            (0, "a number"),
+            (units_pb2.Voltage(volts=1), "a Voltage"),
+        ):
+            with (
+                self.subTest(what),
+                self.assertRaisesRegex(
+                    TypeError,
+                    rf"^offset: a quantity is held to a quantity, not to {what}: "
+                    r"make one, as Quantity\(value=\.\.\., unit=\.\.\.\)$",
+                ),
+            ):
+                expect(_q(1, "V"), "offset").at_most(limit)
+        with self.assertRaisesRegex(
+            TypeError, r"^offset: a number is held to a number or a unit message, "
+        ):
+            expect(1.0, "offset", "V").at_most(_q(1, "V"))
+        with self.assertRaisesRegex(
+            TypeError, r"^offset: a Voltage is held to a number or a unit message, "
+        ):
+            expect(units_pb2.Voltage(volts=1), "offset").at_most(_q(1, "V"))
+        with self.assertRaisesRegex(
+            ValueError,
+            r"^offset: a quantity states its unit, so it takes none, not 'V'$",
+        ):
+            expect(_q(1, "V"), "offset", "V")
+        with self.assertRaisesRegex(
+            QuantityError, r"^offset: a quantity without its unit$"
+        ):
+            expect(Quantity(value=1), "offset")
+        with self.assertRaisesRegex(
+            QuantityError, r"^offset: its limit is a quantity without its value$"
+        ):
+            expect(_q(1, "V"), "offset").at_most(Quantity(unit="V"))
+        # A range's bounds are in one unit.
+        with self.assertRaisesRegex(
+            ValueError, r"^swing: a range's bounds are in one unit, not in mV and V$"
+        ):
+            expect(_q(0.5, "V"), "swing").between(_q(100, "mV"), _q(1, "V"))
+        # A relative tolerance about a level or degC means nothing.
+        for target, difference in ((_q(40, "dB"), "dB"), (_q(27, "degC"), "K")):
+            with (
+                self.subTest(target.unit),
+                self.assertRaisesRegex(
+                    ValueError,
+                    rf"^x: a tolerance relative to a target in {target.unit} means "
+                    rf"nothing, .* state it in {difference}, within",
+                ),
+            ):
+                expect(target, "x").within_relative(target, 0.05)
+        # A tolerance is in the unit of its target's differences.
+        for target, tolerance, difference in (
+            (_q(27, "degC"), _q(5, "degC"), "K"),
+            (_q(40, "dB"), _q(1, "V/V"), "dB"),
+            (_q(1, "V"), _q(10, "mV"), "V"),
+        ):
+            with (
+                self.subTest(tolerance.unit),
+                self.assertRaisesRegex(
+                    ValueError,
+                    rf"^x: a tolerance about a target in {target.unit} is in "
+                    rf"{difference}, the unit of its differences, not in "
+                    rf"{re.escape(tolerance.unit)}$",
+                ),
+            ):
+                expect(target, "x").within(target, tolerance)
+        self.assertEqual(list(measurements), [])
+
+    def test_within_takes_a_tolerance_in_its_targets_differences(self) -> None:
+        measurements = _recording()
+        self.assertTrue(
+            expect(_q(28, "degC"), "temperature").within(_q(25, "degC"), _q(5, "K"))
+        )
+        self.assertTrue(
+            expect(_q(101, "V/V"), "gain").within(_q(40, "dB"), _q(1, "dB"))
+        )
+        self.assertTrue(
+            expect(_q(1.04, "V"), "level").within_relative(_q(1, "V"), 0.05)
+        )
+        temperature, gain, level = measurements
+        self.assertEqual(
+            (
+                temperature.unit,
+                temperature.limit.between.low,
+                temperature.limit.between.high,
+            ),
+            ("degC", 20.0, 30.0),
+        )
+        self.assertAlmostEqual(temperature.margin, 2.0)
+        self.assertTrue(temperature.no_relative_margin)
+        self.assertEqual(
+            (gain.unit, gain.limit.between.low, gain.limit.between.high),
+            ("dB", 39.0, 41.0),
+        )
+        self.assertAlmostEqual(gain.value, 20 * math.log10(101))
+        self.assertAlmostEqual(gain.margin, 41 - 20 * math.log10(101))
+        self.assertAlmostEqual(level.relative_margin, 0.2)
+
+    def test_what_a_limit_holds_reads_the_quantitys_unit(self) -> None:
+        measurements = _recording()
+        self.assertTrue(
+            expect(_q(50, "mV"), "drop_budget", holds=SUPPLY_WIRING).at_most(
+                _q(0.1, "V")
+            )
+        )
+        self.assertEqual(
+            (measurements[-1].unit, measurements[-1].value, measurements[-1].holds),
+            ("V", 0.05, SUPPLY_WIRING),
+        )
+        with self.assertRaisesRegex(
+            ValueError, r"^drop_budget: only a drop .* not a value in mA$"
+        ):
+            expect(_q(1, "mA"), "drop_budget", holds=SUPPLY_WIRING)
+        with self.assertRaisesRegex(
+            ValueError, r"^drop_budget: a drop that holds a supply's wiring"
+        ):
+            expect(_q(-5, "mV"), "drop_budget", holds=SUPPLY_WIRING)
+        spread = 3 * sigma([_q(x, "mV") for x in _SAMPLES])
+        self.assertTrue(
+            expect(spread, "ratio_3sigma", holds=RESISTOR_SIZE).at_most(_q(10, "mV"))
+        )
+        with self.assertRaisesRegex(ValueError, r"^ratio_3sigma: only a spread"):
+            expect(_q(1, "V"), "ratio_3sigma", holds=RESISTOR_SIZE)
+
+
+class QuantityWorstTest(unittest.TestCase):
+    """The worst of a label's measurements is picked by relative margin,
+    or by margin where one records none, in a report and as shards merge,
+    a margin that isn't a number first."""
+
+    @staticmethod
+    def _report(
+        *figures: tuple[str, float, float | None],
+    ) -> spec_report_pb2.SpecReport:
+        """A shard's report of measurements of a gain in dB, each at its
+        corner with its margin and relative margin, or with none, marked."""
+        report = spec_report_pb2.SpecReport(block="b", pdk="sky130A")
+        for corner, margin, relative in figures:
+            measurement = report.measurements.add(
+                test="test_gain",
+                label="gain",
+                unit="dB",
+                value=40 + margin,
+                margin=margin,
+                passed=margin >= 0,
+            )
+            measurement.condition.corner = corner
+            measurement.limit.at_least = 40
+            # Quantities all, as a label's measurements are, some recording
+            # no relative margin, as these fixtures mix them.
+            measurement.quantity = True
+            if relative is None:
+                measurement.no_relative_margin = True
+            else:
+                measurement.relative_margin = relative
+        reports.summarize(report)
+        return report
+
+    def test_by_margin_where_there_is_no_relative_margin(self) -> None:
+        report = self._report(("ss", 3.0, None), ("tt", 1.0, None), ("ff", 2.0, None))
+        self.assertEqual(report.expectations[0].worst.condition.corner, "tt")
+        # By relative margin where each has one, though their margins rank
+        # them otherwise.
+        relative = self._report(("ss", 3.0, 0.1), ("tt", 1.0, 0.5), ("ff", 2.0, 0.2))
+        self.assertEqual(relative.expectations[0].worst.condition.corner, "ss")
+        # By margin where any has none.
+        mixed = self._report(("ss", 3.0, 0.1), ("tt", 1.0, None))
+        self.assertEqual(mixed.expectations[0].worst.condition.corner, "tt")
+        # A margin that isn't a number before any, -inf too, in either order.
+        for figures in (
+            (("ss", -math.inf, None), ("tt", math.nan, None)),
+            (("tt", math.nan, None), ("ss", -math.inf, None)),
+        ):
+            with self.subTest(figures[0][0]):
+                nan = self._report(*figures)
+                self.assertEqual(nan.expectations[0].worst.condition.corner, "tt")
+
+    def test_merging_shards_is_summarizing_their_measurements(self) -> None:
+        """A merge's summaries are those of all its shards' measurements:
+        one shard's measurements that record relative margins, ranked by
+        them alone, and another's, which records none, are ranked by margin
+        together, so the 1 dB of the first shard is the worst, not the 3 dB
+        that their shards' worsts would give."""
+        legacy = self._report(("ss", 10.0, 0.1), ("tt", 1.0, 0.5))
+        self.assertEqual(legacy.expectations[0].worst.margin, 10.0)
+        quantity = self._report(("ff", 3.0, None))
+        raw = spec_report_pb2.SpecReport(block="b", pdk="sky130A")
+        raw.measurements.extend([*legacy.measurements, *quantity.measurements])
+        reports.summarize(raw)
+        for order, shards in (
+            ("legacy first", [legacy, quantity]),
+            ("quantity first", [quantity, legacy]),
+        ):
+            with self.subTest(order):
+                (merged,) = reading.merge(shards)
+                (summary,) = merged.expectations
+                self.assertEqual(summary.worst.margin, 1.0)
+                self.assertEqual(summary, raw.expectations[0])
+        tt = self._report(("tt", 1.0, None))
+        ss = self._report(("ss", 3.0, None))
+        for order, shards in (("tt first", [tt, ss]), ("ss first", [ss, tt])):
+            with self.subTest(order):
+                (merged,) = reading.merge(shards)
+                (summary,) = merged.expectations
+                self.assertEqual(summary.worst.condition.corner, "tt")
+                self.assertEqual(summary.evaluations, 2)
+        for shards in (
+            [
+                self._report(("ss", -math.inf, None)),
+                self._report(("tt", math.nan, None)),
+            ],
+            [
+                self._report(("tt", math.nan, None)),
+                self._report(("ss", -math.inf, None)),
+            ],
+        ):
+            (merged,) = reading.merge(shards)
+            self.assertTrue(math.isnan(merged.expectations[0].worst.margin))
+
+        # Summaries without their measurements, as a table's fixture's: by
+        # the same order, in either.
+        def alone(
+            *figures: tuple[str, float, float | None],
+        ) -> spec_report_pb2.SpecReport:
+            report = self._report(*figures)
+            del report.measurements[:]
+            return report
+
+        for order in (
+            (("ss", 3.0, None), ("tt", 1.0, None)),
+            (("tt", 1.0, None), ("ss", 3.0, None)),
+        ):
+            with self.subTest(order[0][0]):
+                (merged,) = reading.merge([alone(order[0]), alone(order[1])])
+                self.assertEqual(merged.expectations[0].worst.condition.corner, "tt")
+        printed = io.StringIO()
+        with contextlib.redirect_stdout(printed):
+            reading.print_summary(self._report(("ss", 3.0, None), ("tt", 1.0, None)))
+        self.assertIn(
+            "PASS test_gain/gain: worst 41 dB (>= 40, margin +1 dB) over 2 conditions",
+            printed.getvalue(),
+        )
+
+    def test_a_merge_keeps_every_shards_counts(self) -> None:
+        """A shard that holds its measurements, merged with one of its
+        summary alone, keeps the second's failure and evaluations; summaries
+        ranked alike merge exactly in any order; summaries ranked by
+        relative margin and by margin can't give the worst of all, and
+        raise, in any order."""
+        passing = self._report(("ss", 1.0, 0.1))
+        failing = self._report(("ff", -2.0, -0.2))
+        del failing.measurements[:]
+        for shards in ([passing, failing], [failing, passing]):
+            (merged,) = reading.merge(shards)
+            (summary,) = merged.expectations
+            self.assertEqual(
+                (summary.passed, summary.evaluations, summary.failures),
+                (False, 2, 1),
+            )
+            self.assertEqual(summary.worst.condition.corner, "ff")
+            # Merged again, as the datasheet merges what it is given: the
+            # one measurement is fewer than the summary's two evaluations,
+            # so the summary stands.
+            (again,) = reading.merge([merged])
+            self.assertEqual(
+                (again.expectations[0].evaluations, again.expectations[0].failures),
+                (2, 1),
+            )
+        alone = []
+        for figures in (("aa", 3.0, None), ("bb", 1.0, 0.5), ("cc", 10.0, 0.1)):
+            report = self._report(figures)
+            del report.measurements[:]
+            alone.append(report)
+        for shards in (alone, alone[::-1]):
+            with self.assertRaisesRegex(
+                ValueError, r"^test_gain/gain: its shards' summaries can't be merged"
+            ):
+                reading.merge(shards)
+        (merged,) = reading.merge(alone[1:])
+        self.assertEqual(merged.expectations[0].worst.condition.corner, "cc")
+        (merged,) = reading.merge(alone[:0:-1])
+        self.assertEqual(merged.expectations[0].worst.condition.corner, "cc")
+
+    def test_a_label_is_in_one_unit_at_every_condition(self) -> None:
+        """Two conditions that record one label in two units, in a report or
+        in shards of their own, leave it no summary but its test's error,
+        once, through every summary and merge, so that the spec test and the
+        tables show the error, not a pass."""
+        problem = (
+            "test_offset/offset is recorded in mV and in V: a label's measurements "
+            "are in one unit at every condition, its limit's"
+        )
+        shards = []
+        for condition in corners("ss", "ff").resolve(_sky130()):
+            recording = record("test_offset", condition)
+            limit = _q(2, "mV") if condition.corner == "ss" else _q(0.002, "V")
+            expect(_q(1e-3, "V"), "offset").at_most(limit)
+            shard = spec_report_pb2.SpecReport(block="b", pdk="sky130A")
+            shard.measurements.extend(recording.measurements)
+            reports.summarize(shard)
+            self.assertEqual(len(shard.expectations), 1)
+            shards.append(shard)
+        whole = spec_report_pb2.SpecReport(block="b", pdk="sky130A")
+        for shard in shards:
+            whole.measurements.extend(shard.measurements)
+        reports.summarize(whole)
+        for name, merging in (("shards", shards), ("a report", [whole])):
+            with self.subTest(name):
+                (merged,) = reading.merge(merging)
+                self.assertEqual(list(merged.expectations), [])
+                self.assertEqual(
+                    [(e.test, e.message) for e in merged.errors],
+                    [("test_offset", problem)],
+                )
+                # Merged again, and summarized, as the spec test does: once.
+                (again,) = reading.merge([merged])
+                reports.summarize(again)
+                self.assertEqual(len(again.errors), 1)
+                self.assertEqual(
+                    reading.problems(again, {}), [f"test_offset: {problem}"]
+                )
+        # The legacy unit "no unit" isn't "", and a label is all quantities
+        # or none.
+        raw = spec_report_pb2.SpecReport()
+        raw.measurements.add(test="t", label="x", unit="")
+        raw.measurements.add(test="t", label="x", unit="no unit")
+        raw.measurements.add(test="t", label="y", unit="V")
+        raw.measurements.add(test="t", label="y", unit="V", quantity=True)
+        self.assertEqual(
+            reports.unit_problems(raw),
+            {
+                ("t", "x"): "t/x is recorded in no unit and in no unit: a label's "
+                "measurements are in one unit at every condition, its limit's",
+                ("t", "y"): "t/y is recorded as a quantity at some conditions and "
+                "as a number at others: a label's measurements are all quantities "
+                "or none",
+            },
+        )
+
+    def test_a_run_in_process_refuses_a_label_in_two_units(self) -> None:
+        report = runner.run_spec(
+            _TwoUnitsSpec,
+            _empty_block(),
+            _sky130(),
+            NoParameters(),
+            spec_report_pb2.SpecReport(),
+            estimated=(),
+            stressed=(),
+        )
+        self.assertEqual(list(report.expectations), [])
+        (error,) = report.errors
+        self.assertEqual(error.test, "test_offset")
+        self.assertIn("is recorded in mV and in V", error.message)
+
+
+class _TwoUnitsSpec(
+    Spec[NoParameters, NoRequirements],
+    no_operating_point="a fixture of specs, which simulates nothing",
+    no_activity="a fixture of specs, which simulates nothing",
+):
+    """A label recorded in mV at one corner and in V at another."""
+
+    @spec(corners("ss", "ff"))
+    def test_offset(self, condition: Condition) -> None:
+        limit = _q(2, "mV") if condition.corner == "ss" else _q(0.002, "V")
+        expect(_q(1e-3, "V"), "offset").at_most(limit)
+
+
+# Gains of 50 samples, about 100 V/V, whose levels are about 40 dB.
+_GAINS = [_q(100 * (1 + 0.01 * ((k % 5) - 2)), "V/V") for k in range(50)]
+
+
+class QuantityStatisticsTest(unittest.TestCase):
+    """A statistic of quantities is of their values in one unit, the
+    normative unit unless the spec names another, and keeps its unit as it
+    scales, shifts and takes its absolute value."""
+
+    def test_samples_are_in_their_normative_unit(self) -> None:
+        offsets = [_q(x, "mV") for x in _SAMPLES[:3]] + [
+            _q(x / 1e3, "V") for x in _SAMPLES[3:]
+        ]
+        spread = sigma(offsets)
+        self.assertEqual((spread.unit, spread.difference), ("V", True))
+        self.assertAlmostEqual(spread.estimate, 1e-3)
+        centre = mean(offsets)
+        self.assertEqual((centre.unit, centre.difference), ("V", False))
+        self.assertAlmostEqual(centre.estimate, 0.1e-3)
+        # Or in the unit that the spec names.
+        self.assertAlmostEqual(sigma(offsets, unit="uV").estimate, 1e3)
+        self.assertEqual(sigma(offsets, unit="uV").unit, "uV")
+        measurements = _recording()
+        self.assertTrue(expect(3 * spread, "offset_3sigma").at_most(_q(10, "mV")))
+        (measurement,) = measurements
+        self.assertEqual(measurement.unit, "mV")
+        self.assertAlmostEqual(measurement.sampled.estimate, 3.0)
+        self.assertAlmostEqual(measurement.value, 3 * spread.upper * 1e3)
+
+    def test_a_mean_of_levels_isnt_the_level_of_their_mean(self) -> None:
+        linear = mean(_GAINS)
+        levels = mean(_GAINS, unit="dB")
+        self.assertEqual((linear.unit, levels.unit), ("V/V", "dB"))
+        self.assertAlmostEqual(linear.estimate, 100.0)
+        self.assertLess(levels.estimate, 20 * math.log10(linear.estimate))
+        # The spread of gains in dB is the spread of their levels, a
+        # difference in dB, held to a limit in dB alone.
+        spread = sigma(_GAINS, unit="dB")
+        self.assertEqual((spread.unit, spread.difference), ("dB", True))
+        measurements = _recording()
+        self.assertTrue(expect(3 * spread, "gain_3sigma").at_most(_q(1, "dB")))
+        self.assertTrue(measurements[-1].no_relative_margin)
+        with self.assertRaisesRegex(
+            QuantityError,
+            r"^gain_3sigma: a difference of levels, in dB, .* not in V/V, which "
+            r"would read it as a level$",
+        ):
+            expect(3 * spread, "gain_3sigma").at_most(_q(1.2, "V/V"))
+        # A mean of levels may be held in V/V, as a level converts.
+        self.assertTrue(expect(levels, "gain_mean").at_least(_q(90, "V/V")))
+        self.assertEqual(measurements[-1].unit, "V/V")
+        # Samples in dB alone establish no normative unit: the spec names
+        # one. Those that establish one do, whatever their order.
+        with self.assertRaisesRegex(
+            QuantityError, r"^sigma: samples in dB establish no normative unit; "
+        ):
+            sigma([_q(40, "dB"), _q(41, "dB")])
+        for samples in (
+            [_q(100, "V/V"), _q(40, "dB"), _q(10, "V/V")],
+            [_q(40, "dB"), _q(100, "V/V"), _q(10, "V/V")],
+        ):
+            with self.subTest(samples[0].unit):
+                self.assertEqual(mean(samples).unit, "V/V")
+                self.assertAlmostEqual(mean(samples).estimate, 70.0)
+        with self.assertRaisesRegex(
+            QuantityError, r"^mean: samples in V, A disagree on their normative unit"
+        ):
+            mean([_q(1, "V"), _q(1, "A")])
+
+    def test_an_estimate_of_a_number_states_its_unit_before_dividing(self) -> None:
+        """A statistic of numbers has no unit to convert, so it divides by a
+        quantity only once the spec states its unit: a 3-sigma offset of
+        0.0015 V over 1 mV is 1.5, not 0.0015; then a divisor in dB, a
+        level, is refused as it is of any estimate."""
+        offset = Estimate(estimate=0.0015, lower=0.001, upper=0.002, samples=50)
+        with self.assertRaisesRegex(
+            TypeError, r"^an estimate of a number divides by a number: .*\.stated"
+        ):
+            offset / _q(1, "mV")
+        self.assertAlmostEqual((offset.stated("V") / _q(1, "mV")).estimate, 1.5)
+        gain = Estimate(estimate=100, lower=90, upper=110, samples=50)
+        with self.assertRaisesRegex(ValueError, "has no ratio to a quantity in dB"):
+            gain.stated("V/V") / _q(40, "dB")
+
+    def test_a_spread_stated_in_a_unit_is_a_difference_of_it(self) -> None:
+        """A spread of numbers stated in dB is a difference of levels, held
+        to a limit in dB alone, never converted as a level; one stated in
+        degC or dBm is refused, as its differences are in K or dB."""
+        spread = 3 * sigma([40.0, 40.5, 39.5, 40.25, 39.75])
+        stated = spread.stated("dB")
+        self.assertEqual((stated.unit, stated.difference), ("dB", True))
+        measurements = _recording()
+        self.assertTrue(expect(stated, "gain_3sigma").at_most(_q(10, "dB")))
+        with self.assertRaisesRegex(QuantityError, "would read it as a level$"):
+            expect(stated, "gain_3sigma").at_most(_q(1.2, "V/V"))
+        self.assertEqual(len(measurements), 1)
+        for unit, difference in (("degC", "K"), ("dBm", "dB")):
+            with (
+                self.subTest(unit),
+                self.assertRaisesRegex(
+                    ValueError,
+                    rf"^a spread is a difference, whose unit is {difference}",
+                ),
+            ):
+                spread.stated(unit)
+        self.assertFalse(mean([40.0, 41.0]).stated("dB").difference)
+
+    def test_a_difference_shifts_and_divides_by_a_difference(self) -> None:
+        """A spread of levels, a difference in dB, shifts by a difference in
+        dB alone and divides by one, never by a gain in V/V, which as a
+        level would be 40 dB; a mean of levels less a gain is a
+        difference."""
+        spread = sigma(_GAINS, unit="dB")
+        for name, operation in (
+            ("plus a gain", lambda: spread + _q(100, "V/V")),
+            ("less a gain", lambda: spread - _q(100, "V/V")),
+        ):
+            with (
+                self.subTest(name),
+                self.assertRaisesRegex(
+                    ValueError,
+                    r"^an estimate in dB, a difference, shifts by a difference of "
+                    r"its unit, in dB, not",
+                ),
+            ):
+                operation()
+        for divisor in (_q(100, "V/V"), _q(10, "dBm")):
+            with (
+                self.subTest(divisor.unit),
+                self.assertRaisesRegex(
+                    ValueError,
+                    r"^an estimate that is a difference, in dB, divides by a "
+                    rf"difference of its unit, not by a value in {divisor.unit}$",
+                ),
+            ):
+                spread / divisor
+        self.assertEqual((spread + _q(1, "dB")).unit, "dB")
+        self.assertAlmostEqual((spread / _q(2, "dB")).estimate, spread.estimate / 2)
+        levels = mean(_GAINS, unit="dB")
+        drop = levels - _q(100, "V/V")
+        self.assertEqual((drop.unit, drop.difference), ("dB", True))
+        self.assertAlmostEqual(drop.estimate, levels.estimate - 40)
+        with self.assertRaisesRegex(ValueError, "not by a value in V/V"):
+            levels + _q(100, "V/V")
+        with self.assertRaisesRegex(ValueError, "has no ratio to a quantity in dB"):
+            levels / _q(40, "dB")
+        # A level less a value of its level is a difference, which shifts by
+        # differences alone; a level takes no scale nor absolute value.
+        tilt = mean([_q(40, "dB"), _q(41, "dB")], unit="dB") - _q(40, "dB")
+        self.assertEqual((tilt.unit, tilt.difference), ("dB", True))
+        self.assertAlmostEqual(tilt.estimate, 0.5)
+        self.assertEqual((2 * tilt).unit, "dB")
+        with self.assertRaisesRegex(ValueError, "not by a value in V/V$"):
+            tilt + _q(100, "V/V")
+        for name, operation in (
+            ("scale", lambda: 2 * mean([_q(40, "dB"), _q(41, "dB")], unit="dB")),
+            (
+                "absolute value",
+                lambda: abs(mean([_q(40, "dB"), _q(41, "dB")], unit="dB")),
+            ),
+        ):
+            with (
+                self.subTest(name),
+                self.assertRaisesRegex(
+                    ValueError, rf"^an estimate in dB, a level, takes no {name}"
+                ),
+            ):
+                operation()
+        # A spread in a linear unit divides by a linear quantity.
+        self.assertAlmostEqual(
+            (sigma([_q(x, "mV") for x in _SAMPLES]) / _q(1, "mV")).estimate, 1.0
+        )
+
+    def test_temperatures_spread_in_kelvin(self) -> None:
+        temperatures = [_q(25 + x, "degC") for x in _SAMPLES]
+        self.assertEqual(sigma(temperatures).unit, "K")
+        centre = mean(temperatures)
+        self.assertEqual(centre.unit, "degC")
+        for name, operation in (
+            ("scale", lambda: 3 * centre),
+            ("absolute value", lambda: abs(centre)),
+        ):
+            with (
+                self.subTest(name),
+                self.assertRaisesRegex(
+                    ValueError, rf"an estimate in degC, .* takes no {name}"
+                ),
+            ):
+                operation()
+        # Less a temperature, a difference, in K; shifted by one, in degC.
+        drift = abs(centre - _q(25, "degC"))
+        self.assertEqual((drift.unit, drift.difference), ("K", True))
+        self.assertAlmostEqual(drift.estimate, 0.1)
+        self.assertEqual((centre + _q(1, "K")).unit, "degC")
+        with self.assertRaisesRegex(
+            ValueError,
+            r"shifts by a difference of its unit, in K, .* not by a value in degC$",
+        ):
+            centre + _q(1, "degC")
+        measurements = _recording()
+        self.assertTrue(expect(drift, "drift").at_most(_q(5, "K")))
+        self.assertEqual(measurements[-1].unit, "K")
+        with self.assertRaisesRegex(QuantityError, "of another dimension"):
+            expect(drift, "drift").at_most(_q(5, "degC"))
+
+    def test_an_estimate_keeps_its_unit(self) -> None:
+        offsets = [_q(x, "mV") for x in _SAMPLES]
+        spread = sigma(offsets)
+        self.assertEqual((3 * spread).unit, "V")
+        self.assertEqual((spread / 2).unit, "V")
+        self.assertEqual(abs(mean(offsets)).unit, "V")
+        shifted = mean(offsets) + _q(1, "mV")
+        self.assertEqual(shifted.unit, "V")
+        self.assertAlmostEqual(shifted.estimate, 1.1e-3)
+        self.assertFalse(shifted.spread)
+        self.assertEqual((mean(offsets) - _q(1, "mV")).unit, "V")
+        with self.assertRaisesRegex(TypeError, "shifts by a quantity, not by a number"):
+            mean(offsets) + 1.0
+        with self.assertRaisesRegex(
+            ValueError,
+            r"^an estimate in V shifts by a difference of its unit, in V, not by a "
+            r"value in A$",
+        ):
+            mean(offsets) + _q(1, "A")
+        # Divided by a quantity, an estimate of a number, whose unit the
+        # spec states.
+        relative = 3 * spread / _q(10, "mV")
+        self.assertEqual(relative.unit, "")
+        self.assertAlmostEqual(relative.estimate, 0.3)
+        stated = relative.stated("1")
+        self.assertEqual(stated.unit, "1")
+        self.assertTrue(stated.spread)
+        measurements = _recording()
+        self.assertTrue(expect(stated, "ratio_3sigma").at_most(_q(100, "%")))
+        self.assertEqual(measurements[-1].unit, "%")
+        with self.assertRaisesRegex(ValueError, "an estimate in V has its unit"):
+            spread.stated("mV")
+        with self.assertRaisesRegex(
+            TypeError, "an estimate of a number shifts by a number"
+        ):
+            sigma(_SAMPLES) + _q(1, "V")
+        with self.assertRaisesRegex(
+            TypeError, "^sigma: the samples are all quantities"
+        ):
+            sigma([_q(1, "V"), 2.0, 3.0])
+        with self.assertRaisesRegex(TypeError, "^mean: a unit names"):
+            mean(_SAMPLES, unit="V")
+
+
+class QuantityEachEveryTest(unittest.TestCase):
+    def test_every_of_quantities(self) -> None:
+        measurements = _recording()
+        values = every([_q(1, "mV"), _q(0.003, "V"), _q(2000, "uV")])
+        self.assertFalse(expect(values, "offset").at_most(_q(2.5, "mV")))
+        (measurement,) = measurements
+        self.assertEqual((measurement.every.key, measurement.unit), ("1", "mV"))
+        self.assertAlmostEqual(measurement.value, 3.0)
+        with self.assertRaisesRegex(TypeError, "^every: the values are all quantities"):
+            every([_q(1, "mV"), 2.0])
+        spreads = every(
+            [
+                3 * sigma([_q(x, "mV") for x in _SAMPLES]),
+                2 * sigma([_q(x, "V") for x in _SAMPLES]),
+            ]
+        )
+        self.assertFalse(expect(spreads, "spread").at_most(_q(10, "mV")))
+        self.assertEqual(
+            (measurements[-1].every.key, measurements[-1].unit), ("1", "mV")
+        )
+
+    def test_each_of_quantities(self) -> None:
+        measurements = _recording()
+        swings = each({"low": _q(0.41, "V"), "high": _q(390, "mV")})
+        self.assertTrue(
+            expect(swings, "swing_{}").at_least(
+                {"low": _q(0.4, "V"), "high": _q(300, "mV")}
+            )
+        )
+        self.assertFalse(expect(swings, "headroom_{}").at_least(_q(400, "mV")))
+        self.assertEqual(
+            [(m.label, m.unit, m.passed) for m in measurements],
+            [
+                ("swing_low", "V", True),
+                ("swing_high", "mV", True),
+                ("headroom_low", "mV", True),
+                ("headroom_high", "mV", False),
+            ],
+        )
+        self.assertAlmostEqual(measurements[2].value, 410.0)
+        # A key whose value is of another dimension than its limit refuses
+        # the statement whole.
+        with self.assertRaisesRegex(
+            QuantityError, "^current_b: a value in A is held to a limit in V"
+        ):
+            expect(each({"a": _q(1, "V"), "b": _q(1, "A")}), "current_{}").at_most(
+                _q(2, "V")
+            )
+        self.assertEqual(len(measurements), 4)
+
+
+def _linear_offset(condition: Condition) -> float:
+    """An offset in V that moves by 2 uV per mV/mm (V/m) of NMOS threshold
+    along x, and by 3 uV per %/mm of PMOS current factor along y."""
+    gradient = condition.gradient
+    assert gradient is not None
+    per = {("threshold", "nmos"): (2e-6, 0.0), ("current_factor", "pmos"): (0.0, 3e-6)}
+    x, y = per.get((gradient.parameter, gradient.polarity), (0.0, 0.0))
+    size = gradient.size if gradient.parameter == "threshold" else gradient.size / 10
+    return 1e-3 + size * (x * gradient.dx + y * gradient.dy)
+
+
+class QuantityGradientTest(unittest.TestCase):
+    """A gradient sensitivity's unit is its values' differences' over the
+    gradient's, combined as expressions."""
+
+    def test_the_units_of_a_gradient_sensitivity(self) -> None:
+        conditions = gradient_conditions(next(iter(nominal.resolve(_sky130()))))
+        numbers = [_linear_offset(c) for c in conditions]
+        plain = gradient_sensitivity(numbers)
+        given = gradient_sensitivity([_q(1e3 * x, "mV") for x in numbers])
+        threshold, current_factor = given.threshold, given.current_factor
+        self.assertEqual(threshold.worst.unit, "V/(V/m)")
+        self.assertEqual(current_factor.worst.unit, "V/(%/mm)")
+        self.assertAlmostEqual(threshold.worst.value, plain.threshold.worst)
+        self.assertAlmostEqual(current_factor.worst.value, plain.current_factor.worst)
+        self.assertAlmostEqual(threshold.nmos_x.value, 2e-6)
+        self.assertAlmostEqual(current_factor.pmos_y.value, 3e-6)
+        measurements = _recording()
+        self.assertTrue(
+            expect(threshold.worst, "offset_per_threshold_gradient").at_most(
+                _q(300, "um")
+            )
+        )
+        self.assertTrue(
+            expect(current_factor.worst, "offset_per_current_factor_gradient").at_most(
+                _q(3, "mV/(%/mm)")
+            )
+        )
+        length, per_percent = measurements
+        self.assertEqual(length.unit, "um")
+        self.assertAlmostEqual(length.value, 2.0)
+        self.assertAlmostEqual(per_percent.value, 3e-3)
+        # Of levels, as the spec names, and of temperatures, per their
+        # differences.
+        gains = [{"out": _q(100 * (1 + x), "V/V")} for x in numbers]
+        (level,) = gradient_sensitivities(gains, unit="dB").values()
+        self.assertEqual(level.current_factor.worst.unit, "dB/(%/mm)")
+        temperatures = gradient_sensitivity([_q(25 + x, "degC") for x in numbers])
+        self.assertEqual(temperatures.threshold.worst.unit, "K/(V/m)")
+        # Of a slope, its level over both denominators.
+        drifts = gradient_sensitivity([_q(x, "dB/K") for x in numbers])
+        self.assertEqual(drifts.threshold.worst.unit, "dB/(K*(V/m))")
+        self.assertEqual(drifts.current_factor.worst.unit, "dB/(K*(%/mm))")
+        with self.assertRaisesRegex(TypeError, "the samples are all quantities"):
+            gradient_sensitivity(cast(Any, [*numbers[:15], _q(1, "V")]))
 
 
 class _ExampleSpec(

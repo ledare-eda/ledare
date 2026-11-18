@@ -150,6 +150,21 @@ pub fn has_true_zero(unit: &str) -> Result<bool, Error> {
     ))
 }
 
+/// What kind of unit `unit` is: `"level"` of a level alone or of a
+/// density, as `dB`, `dBm` and `dBm/Hz`; `"slope"` of a difference of
+/// levels per unit, as `dB/K`; `"absolute"` of an absolute temperature,
+/// `degC` alone; `"linear"` of every other, as `V`, `K`, `V/V` and `LSB`.
+/// What arithmetic on a statistic means depends on it, never on a
+/// spelling.
+pub fn kind(unit: &str) -> Result<&'static str, Error> {
+    Ok(match parse(unit)?.kind {
+        Kind::Level(_) => "level",
+        Kind::Slope(_) => "slope",
+        Kind::Absolute(_) => "absolute",
+        Kind::Linear(_) => "linear",
+    })
+}
+
 /// The normative unit of `unit`'s values, the same for every unit of its
 /// dimension (`unit::normative`): the unit that the registry names for it,
 /// as `W` of `V*A` and of `kg*m^2/s^3`, `A` of `uA`, `1` of `%`, `K` of
@@ -197,38 +212,263 @@ pub fn normative(unit: &str) -> Result<String, Error> {
 }
 
 /// The product of the units `a` and `b`, as an expression: `a*b`, each in
-/// parentheses where it is a quotient. An error where the product is no
-/// unit, as a level's.
+/// parentheses where it is a quotient; of a level over a unit, a slope or a
+/// density, and a linear unit, the level over its denominator over the
+/// other, `dB/K` times `s` being `dB/(K/s)`, as a level stands alone or
+/// over a unit. An error where the product is no unit, as a level's, or
+/// where the expression would read as another unit than the product means
+/// (`composed`): `dB/K` times `K`, a difference of levels, isn't `dB/(K/K)`,
+/// a slope over a ratio.
 pub fn product(a: &str, b: &str) -> Result<String, Error> {
     let (a, b) = (parse(a)?, parse(b)?);
+    let slope = |level: &expression::Expr, per: &expression::Expr, of: &Unit, by: &Unit| {
+        let text = format!("{level}/({per}/{})", factor(by));
+        let expected = of
+            .kind
+            .per()
+            .zip(dimension_of(by))
+            .and_then(|(per, by)| per.times(&by, -Rational::ONE));
+        composed(
+            &text,
+            a.text.as_str(),
+            "*",
+            b.text.as_str(),
+            expected.as_ref(),
+        )
+    };
+    match (level_over(&a), level_over(&b)) {
+        (Some((level, per)), None) => slope(level, per, &a, &b),
+        (None, Some((level, per))) => slope(level, per, &b, &a),
+        _ => {
+            let text = format!(
+                "{}*{}",
+                written(&a, matches!(a.expr, expression::Expr::Quotient(..))),
+                written(&b, matches!(b.expr, expression::Expr::Quotient(..)))
+            );
+            check_unit(&text)?;
+            Ok(text)
+        }
+    }
+}
+
+/// The quotient of the units `a` and `b`, as an expression, which keeps a
+/// ratio as written: `V/V` over `%/mm` is `(V/V)/(%/mm)`, `dB` over `K` the
+/// slope `dB/K`, and a level over a unit, a slope or a density, over a
+/// linear unit is the level over the product of the two, `dB/K` over `V/m`
+/// being `dB/(K*(V/m))`, as a level stands alone or over a unit. An error
+/// where the quotient is no unit, as a level's product, or where the
+/// expression would read as another unit than the quotient means
+/// (`composed`): `dB/(Hz*m)`, a slope, over `%/mm` isn't `dB/((Hz*m)*(%/mm))`,
+/// which reads as a density, an absolute level per hertz.
+pub fn quotient(a: &str, b: &str) -> Result<String, Error> {
+    let (a, b) = (parse(a)?, parse(b)?);
+    if let Some((level, per)) = level_over(&a) {
+        let text = format!(
+            "{level}/({per}*{})",
+            written(&b, matches!(b.expr, expression::Expr::Quotient(..)))
+        );
+        let expected = a
+            .kind
+            .per()
+            .zip(dimension_of(&b))
+            .and_then(|(per, by)| per.times(&by, Rational::ONE));
+        return composed(&text, &a.text, "/", &b.text, expected.as_ref());
+    }
+    if let Kind::Level(_) = a.kind {
+        // A level alone over a unit: a density or a slope over it.
+        let text = format!("{}/{}", a.text, factor(&b));
+        let expected = dimension_of(&b);
+        let built = parse(&text)?;
+        if built.kind.per() != expected.as_ref() {
+            return Err(Error(format!(
+                "{} over {} has no unit: {text} reads as another",
+                a.text, b.text
+            )));
+        }
+        return Ok(text);
+    }
     let text = format!(
-        "{}*{}",
+        "{}/{}",
         written(&a, matches!(a.expr, expression::Expr::Quotient(..))),
-        written(&b, matches!(b.expr, expression::Expr::Quotient(..)))
+        factor(&b)
     );
     check_unit(&text)?;
     Ok(text)
 }
 
-/// The quotient of the units `a` and `b`, as an expression, which keeps a
-/// ratio as written: `V/V` over `%/mm` is `(V/V)/(%/mm)`, `dB` over `K` the
-/// slope `dB/K`. An error where the quotient is no unit, as a level's
-/// product.
-pub fn quotient(a: &str, b: &str) -> Result<String, Error> {
-    let (a, b) = (parse(a)?, parse(b)?);
-    let text = format!(
-        "{}/{}",
-        written(&a, matches!(a.expr, expression::Expr::Quotient(..))),
-        written(
-            &b,
-            matches!(
-                b.expr,
-                expression::Expr::Quotient(..) | expression::Expr::Product(_)
-            )
-        )
-    );
+/// `text`, built of `a` and `b` by `operator`, where it reads as their
+/// product or quotient means of a level over a unit: a difference of
+/// levels, a slope, over `per`, the composed denominator; else an error,
+/// where the grammar can't express it, as over a density's dimension,
+/// which reads as an absolute level, or over none, which cancels.
+fn composed(
+    text: &str,
+    a: &str,
+    operator: &str,
+    b: &str,
+    per: Option<&unit::Dimension>,
+) -> Result<String, Error> {
+    let built = parse(text)?;
+    match (&built.kind, per) {
+        (Kind::Slope(linear), Some(per)) if &linear.dimension == per && !per.is_none() => {
+            Ok(text.to_string())
+        }
+        _ => Err(Error(format!(
+            "{a}{operator}{b} is a difference of levels per a unit, which no unit \
+             writes here: {text} reads as another"
+        ))),
+    }
+}
+
+/// The dimension of a linear unit or of an absolute temperature, as in a
+/// compound; None of a level or a slope.
+fn dimension_of(unit: &Unit) -> Option<unit::Dimension> {
+    match &unit.kind {
+        Kind::Linear(linear) => Some(linear.dimension.clone()),
+        Kind::Absolute(index) => Some(unit::Dimension::base(*index)),
+        Kind::Level(_) | Kind::Slope(_) => None,
+    }
+}
+
+/// The level of `unit`, a level over a unit, a slope or a density, and its
+/// denominator, each as written; None of any other unit.
+fn level_over(unit: &Unit) -> Option<(&expression::Expr, &expression::Expr)> {
+    if !matches!(unit.kind, Kind::Slope(_) | Kind::Level(_)) {
+        return None;
+    }
+    match unit.expr.ungrouped() {
+        expression::Expr::Quotient(level, per) => Some((level, per)),
+        _ => None,
+    }
+}
+
+/// `unit` as a factor, after a solidus: in parentheses where it is a
+/// product or a quotient.
+fn factor(unit: &Unit) -> String {
+    written(
+        unit,
+        matches!(
+            unit.expr,
+            expression::Expr::Quotient(..) | expression::Expr::Product(_)
+        ),
+    )
+}
+
+/// The unit of `unit`'s values without the prefix of its leading symbol, as
+/// tables write a figure in it and prefix that symbol again to suit the
+/// figure: `V` of `mV`, `m^2` of `um^2`, `V/(%/mm)` of `uV/(%/mm)`, a unit
+/// without a prefix itself. None where its leading symbol takes no prefix
+/// (`LSB`, `%`, `deg`, `1`) or its exponent isn't whole (`m^(1/2)`, whose
+/// prefix the exponent would take a root of), or it is a level, a slope, an absolute
+/// temperature or has a ratio (`V/V`, `mV/V`), on which a prefix would read
+/// as another unit, as `mdBm` or `mV/V` of `V/V`, so that a table writes
+/// those as recorded. The leading symbol is the expression's first, alone,
+/// under an exponent, first in a product or of a quotient's numerator,
+/// never in parentheses.
+pub fn unprefixed(unit: &str) -> Result<Option<String>, Error> {
+    let parsed = parse(unit)?;
+    match &parsed.kind {
+        Kind::Linear(linear) if !linear.dimension.has_ratio() => {}
+        _ => return Ok(None),
+    }
+    let mut expr = parsed.expr;
+    let Some((atom, exponent)) = leading(&mut expr) else {
+        return Ok(None);
+    };
+    if !exponent.is_integer() || !registry().takes_prefixes(&atom.symbol) {
+        return Ok(None);
+    }
+    atom.prefix = None;
+    let text = expr.to_string();
     check_unit(&text)?;
-    Ok(text)
+    Ok(Some(text))
+}
+
+/// The leading symbol of `expr` (`unprefixed`), and the exponent that
+/// applies to it.
+fn leading(expr: &mut expression::Expr) -> Option<(&mut expression::Atom, Rational)> {
+    match expr {
+        expression::Expr::Atom(atom) => Some((atom, Rational::ONE)),
+        expression::Expr::Power(base, exponent) => match base.as_mut() {
+            expression::Expr::Atom(atom) => Some((atom, *exponent)),
+            _ => None,
+        },
+        expression::Expr::Product(factors) => match factors.first_mut()? {
+            expression::Expr::Product(_) | expression::Expr::Quotient(..) => None,
+            first => leading(first),
+        },
+        expression::Expr::Quotient(numerator, _) => leading(numerator),
+        expression::Expr::One | expression::Expr::Group(_) => None,
+    }
+}
+
+/// `value` in `unit` as a table writes it: in `unit` with the engineering
+/// prefix on its leading symbol (`unprefixed`) that puts the value in
+/// [1, 1000), or [1, 1000^n) where the symbol's whole exponent n is above 1,
+/// as 430 um^2 is, converted straight from `unit`. Where the symbol takes no
+/// prefix, its exponent isn't whole, the unit is a level, a slope, an
+/// absolute temperature or has a ratio, or the prefixed unit doesn't parse,
+/// isn't of `unit`'s dimension, or doesn't put the value there, as past the
+/// registry's prefixes or bounds, the value and `unit` as they are: 0.5 dBm
+/// stays 0.5 dBm, 2 m^(1/2) stays 2 m^(1/2), and 1e308 km stays so.
+pub fn with_prefix(value: f64, unit: &str) -> (f64, String) {
+    prefixed(value, unit).unwrap_or_else(|| (value, unit.to_string()))
+}
+
+fn prefixed(value: f64, unit: &str) -> Option<(f64, String)> {
+    if value == 0.0 || !value.is_finite() {
+        return None;
+    }
+    let parsed = parse(unit).ok()?;
+    match &parsed.kind {
+        Kind::Linear(linear) if !linear.dimension.has_ratio() => {}
+        _ => return None,
+    }
+    let registry = registry();
+    let mut expr = parsed.expr.clone();
+    let (atom, exponent) = leading(&mut expr)?;
+    if !exponent.is_integer() || !registry.takes_prefixes(&atom.symbol) {
+        return None;
+    }
+    let power = i32::try_from(exponent.num()).ok()?;
+    let current = atom.prefix.as_ref().map_or(0, |prefix| prefix.exponent);
+    let written = |prefix: Option<expression::Prefix>| {
+        let mut expr = parsed.expr.clone();
+        let (atom, _) = leading(&mut expr)?;
+        atom.prefix = prefix;
+        Some(expr.to_string())
+    };
+    // The value's decades in the unit without the prefix, which no
+    // conversion computes, so that none overflows.
+    let decades = value.abs().log10() + f64::from(current) * f64::from(power);
+    let step = f64::from(3 * power);
+    let first = 3 * (decades / step).floor() as i32;
+    let top = 1000f64.powi(power);
+    // The nearest multiple of 3, and those either side of it, where the
+    // logarithm rounds across a decade.
+    for exponent in [first, first - 3, first + 3] {
+        let prefix = match exponent {
+            0 => None,
+            _ => match registry.prefix(exponent) {
+                Some(prefix) => Some(prefix.clone()),
+                None => continue,
+            },
+        };
+        let text = written(prefix)?;
+        let Ok(candidate) = parse(&text) else {
+            continue;
+        };
+        if unit::plan(&parsed, &candidate, registry).is_err() {
+            continue;
+        }
+        let Ok(shown) = convert(value, unit, &text) else {
+            continue;
+        };
+        if shown.is_normal() && (1.0..top).contains(&shown.abs()) {
+            return Some((shown, text));
+        }
+    }
+    None
 }
 
 /// `unit` as written, in parentheses where `wrapped`.

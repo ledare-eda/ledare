@@ -424,11 +424,17 @@ class InverterSpec(
 
 - `expect(value, label, unit)` followed by `at_least`, `at_most`, `between`,
   `within` or `within_relative`; `expect_true(...)` for functional checks. A
-  value that is a unit message, as a measurement returns one, takes no unit:
-  `expect(loop.phase_margin, "phase_margin").at_least(required.min_phase_margin)`
-  holds it to a limit of its type, and a limit that the spec computes is made
-  into one, `Voltage(volts=0.95 * condition.vdd)`
-  ([decisions/specs.md](decisions/specs.md#expectations)). Keep labels stable:
+  value that is a quantity (`ledare.Quantity`, of `ic.ledare.quantity.quantity`)
+  takes no unit:
+  `expect(Quantity(value=gain, unit="V/V"), "dc_gain").at_least(required.min_dc_gain)`
+  holds it to a limit that is a quantity, and records it in the limit's unit, dB
+  where the requirement states dB; a limit that the spec computes is made into
+  one, `Quantity(value=0.95 * condition.vdd, unit="V")`
+  ([decisions/specs.md](decisions/specs.md#expectations)). Until the specs are
+  ported to quantities, a unit message, as a measurement returns one, takes no
+  unit either and is held to a limit of its type,
+  `Voltage(volts=0.95 * condition.vdd)`, and a number states its unit. Keep
+  labels stable:
   reports track them over time. A label names what is measured, not a
   requirement's value (the inverter's `delay`, not `delay_10ff`), as a variant
   measures at its own.
@@ -484,7 +490,9 @@ class InverterSpec(
   `expect(3 * sigma(offsets), "offset_3sigma", "V").at_most(limit)` checks the
   95 % upper bound of the standard deviation, which is 1.2 times the estimate at
   50 samples, so a limit met by less than that margin needs more samples or more
-  margin ([decisions/specs.md](decisions/specs.md#monte-carlo-statistics)).
+  margin ([decisions/specs.md](decisions/specs.md#monte-carlo-statistics)). A
+  statistic of quantities is in their normative unit, unless it names another:
+  `sigma(gains, unit="dB")` is the spread of their levels, in dB.
 
 - Where the spread that a statistic bounds is the one that the block's
   resistors' mismatch gives what its use requires, as the voltage divider's

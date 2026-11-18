@@ -286,6 +286,11 @@ impl Dimension {
         self.base.is_empty() && self.ratios.is_empty()
     }
 
+    /// Whether it has a ratio, as `V/V` and `(V/V)*m` have.
+    pub fn has_ratio(&self) -> bool {
+        !self.ratios.is_empty()
+    }
+
     /// Whether it is of ratios alone, as `V/V` or `(V/V)*(A/A)`.
     fn is_ratio(&self) -> bool {
         self.base.is_empty() && !self.ratios.is_empty()
@@ -476,6 +481,19 @@ pub enum Kind {
     Level(Level),
     /// A difference of levels per unit of the denominator, a slope.
     Slope(Linear),
+}
+
+impl Kind {
+    /// The dimension of a level's denominator, of a slope or a density, or
+    /// none of a level alone; None of a linear unit or an absolute
+    /// temperature.
+    pub fn per(&self) -> Option<&Dimension> {
+        match self {
+            Kind::Level(level) => Some(&level.per),
+            Kind::Slope(linear) => Some(&linear.dimension),
+            Kind::Linear(_) | Kind::Absolute(_) => None,
+        }
+    }
 }
 
 /// A unit expression, as written, read and understood.

@@ -18,8 +18,9 @@ and temperature, and a test of Monte Carlo samples or gradients reads
 `offset`, which simulates nothing else (decisions/specs.md, "A test of
 Monte Carlo samples or gradients reads ..."). Each returns a unit message
 of ic/ledare/units.proto, or a message of ota.proto whose figures are, but
-`dc_gain_db`, a number of dB, which no unit message holds (decisions/specs.md,
-"A measurement returns its figures as unit messages ...").
+`dc_gain_db`, a number of dB, which no unit message holds, as `expect` takes
+them until they become quantities (decisions/specs.md, "A measurement's
+figures reach `expect` as quantities, ...").
 """
 
 from __future__ import annotations

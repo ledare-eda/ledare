@@ -424,8 +424,182 @@ fn products_and_quotients_are_expressions() {
     // A level stands alone or over a unit.
     assert!(product("dB", "K").is_err());
     assert!(quotient("K", "dB").is_err());
-    assert!(quotient("dB/K", "s").is_err());
     assert!(product("volt", "A").is_err());
+}
+
+#[test]
+fn a_level_over_a_unit_stays_over_one_unit() {
+    // A slope or a density over another unit is its level over the product
+    // of the two denominators, as a level stands alone or over a unit: a
+    // slope's gradient sensitivity.
+    assert_eq!(quotient("dB/K", "s").unwrap(), "dB/(K*s)");
+    assert_eq!(quotient("dB/K", "V/m").unwrap(), "dB/(K*(V/m))");
+    assert_eq!(quotient("dB/K", "%/mm").unwrap(), "dB/(K*(%/mm))");
+    assert_eq!(quotient("dBm/Hz", "K").unwrap(), "dBm/(Hz*K)");
+    assert_eq!(quotient("dB/(K*s)", "m").unwrap(), "dB/((K*s)*m)");
+    assert_eq!(quotient("dBV/Hz^(1/2)", "K").unwrap(), "dBV/(Hz^(1/2)*K)");
+    // A slope times a unit is its level over its denominator over the unit.
+    assert_eq!(product("dB/K", "s").unwrap(), "dB/(K/s)");
+    assert_eq!(product("m", "dB/K").unwrap(), "dB/(K/m)");
+    assert_eq!(product("dB/K", "V/m").unwrap(), "dB/(K/(V/m))");
+    close(convert(1.0, "dB/(K*(V/m))", "dB/(K*(mV/mm))").unwrap(), 1.0);
+    close(convert(1.0, "dB/(K*s)", "dB/(K*ms)").unwrap(), 1e-3);
+    // Every quotient of a linear unit, a level alone or an absolute
+    // temperature by a linear unit is a unit; of a slope or a density, it
+    // is one that reads as what it means, or an error where none can, as
+    // where the denominators cancel (a density over seconds).
+    let denominators = ["s", "K", "V/m", "%/mm", "A*s", "Hz^(1/2)", "m^2", "V/V"];
+    for unit in [
+        "V",
+        "mV",
+        "V/V",
+        "dB",
+        "dBm",
+        "degC",
+        "K",
+        "LSB",
+        "%",
+        "1",
+        "V/(%/mm)",
+        "(V/V)/(%/mm)",
+        "A*s",
+        "V^2/Hz",
+    ] {
+        for per in denominators {
+            let built = quotient(unit, per).unwrap_or_else(|e| panic!("{unit} over {per}: {e}"));
+            check_unit(&built).unwrap();
+        }
+    }
+    for unit in ["dB/K", "dBm/Hz", "dBV/Hz^(1/2)"] {
+        for per in denominators {
+            match quotient(unit, per) {
+                Ok(built) => assert_eq!(kind(&built).unwrap(), "slope", "{unit} over {per}"),
+                Err(error) => assert!(error.to_string().contains("reads as another")),
+            }
+        }
+    }
+    assert!(quotient("dBm/Hz", "s").is_err());
+    // Two levels make none.
+    assert!(product("dB/K", "dB/K").is_err());
+    assert!(quotient("dB/K", "dB").is_err());
+}
+
+#[test]
+fn a_product_or_quotient_reads_as_what_it_means_or_is_refused() {
+    // A slope times its denominator is a difference of levels, not a slope
+    // over a ratio of temperatures.
+    let refused = product("dB/K", "K").unwrap_err().to_string();
+    assert!(refused.contains("dB/(K/K) reads as another"), "{refused}");
+    // A slope over a unit that makes its denominator a frequency would read
+    // as a density, an absolute level per hertz.
+    let refused = quotient("dB/(Hz*m)", "%/mm").unwrap_err().to_string();
+    assert!(refused.contains("reads as another"), "{refused}");
+    assert_eq!(kind("dB/((Hz*m)*(%/mm))").unwrap(), "level");
+    // A density over a unit is a slope of it.
+    assert_eq!(kind(&quotient("dBm/Hz", "K").unwrap()).unwrap(), "slope");
+    // The gradient sensitivities of linear values and of levels stay.
+    assert_eq!(quotient("V", "%/mm").unwrap(), "V/(%/mm)");
+    assert_eq!(quotient("dB", "%/mm").unwrap(), "dB/(%/mm)");
+    assert_eq!(quotient("dB", "V/m").unwrap(), "dB/(V/m)");
+    assert_eq!(quotient("dB/K", "%/mm").unwrap(), "dB/(K*(%/mm))");
+}
+
+#[test]
+fn the_kinds_of_units() {
+    for (unit, expected) in [
+        ("dB", "level"),
+        ("dBm", "level"),
+        ("dBm/Hz", "level"),
+        ("dB/K", "slope"),
+        ("degC", "absolute"),
+        ("K", "linear"),
+        ("V", "linear"),
+        ("V/V", "linear"),
+        ("LSB", "linear"),
+        ("degC/(%/mm)", "linear"),
+    ] {
+        assert_eq!(kind(unit).unwrap(), expected, "{unit}");
+    }
+}
+
+#[test]
+fn a_table_prefixes_the_leading_symbol_where_it_takes_one() {
+    let shown = |value: f64, unit: &str| {
+        let (value, unit) = with_prefix(value, unit);
+        (format!("{value:.4}"), unit)
+    };
+    let pair = |value: &str, unit: &str| (value.to_string(), unit.to_string());
+    assert_eq!(shown(0.5, "mV"), pair("500.0000", "uV"));
+    assert_eq!(shown(0.0278, "V"), pair("27.8000", "mV"));
+    assert_eq!(shown(430.2, "um^2"), pair("430.2000", "um^2"));
+    assert_eq!(shown(4.302e-10, "m^2"), pair("430.2000", "um^2"));
+    assert_eq!(shown(1.2345e-8, "m^2"), pair("12345.0000", "um^2"));
+    assert_eq!(shown(2.76e-5, "V/(%/mm)"), pair("27.6000", "uV/(%/mm)"));
+    assert_eq!(shown(8.6e6, "Hz"), pair("8.6000", "MHz"));
+    // As recorded: no prefix, an exponent that isn't whole, a level, a
+    // ratio, a step, a unit that the prefix would put past the registry's
+    // bounds, a value that the prefixes don't reach, a subnormal one.
+    for (value, unit) in [
+        (0.5, "dBm"),
+        (40.0, "dB"),
+        (0.5, "V/V"),
+        (0.3, "LSB"),
+        (25.0, "degC"),
+        (0.002, "m^(1/2)"),
+        (1e-15, "V*qm^13"),
+        (1e-310, "m^34"),
+        (1e308, "km"),
+        (1e-40, "V"),
+        (0.0, "mV"),
+        (f64::NAN, "V"),
+    ] {
+        let (shown, written) = with_prefix(value, unit);
+        assert_eq!(written, unit, "{value} {unit}");
+        assert!(
+            shown == value || (shown.is_nan() && value.is_nan()),
+            "{value} {unit}"
+        );
+    }
+}
+
+#[test]
+fn a_unit_without_its_leading_prefix() {
+    let unprefixed = |unit: &str| super::unprefixed(unit).unwrap();
+    assert_eq!(unprefixed("mV").as_deref(), Some("V"));
+    assert_eq!(unprefixed("V").as_deref(), Some("V"));
+    assert_eq!(unprefixed("um^2").as_deref(), Some("m^2"));
+    assert_eq!(unprefixed("m^2").as_deref(), Some("m^2"));
+    assert_eq!(unprefixed("s").as_deref(), Some("s"));
+    assert_eq!(unprefixed("kohm").as_deref(), Some("ohm"));
+    assert_eq!(unprefixed("mK").as_deref(), Some("K"));
+    // The leading symbol's alone, in a compound.
+    assert_eq!(unprefixed("uV/(%/mm)").as_deref(), Some("V/(%/mm)"));
+    assert_eq!(unprefixed("m/V").as_deref(), Some("m/V"));
+    assert_eq!(unprefixed("mV^2/Hz").as_deref(), Some("V^2/Hz"));
+    assert_eq!(unprefixed("nA*s").as_deref(), Some("A*s"));
+    // None where a prefix would read as another unit, or none is taken.
+    for unit in [
+        "dBm",
+        "dB",
+        "dB/K",
+        "dBm/Hz",
+        "V/V",
+        "mV/V",
+        "(V/V)/(%/mm)",
+        "LSB",
+        "LSB*m/V",
+        "%",
+        "deg",
+        "1",
+        "1/K",
+        "degC",
+        "(mV/A)^2",
+        "(V*A)",
+        "m^(1/2)",
+    ] {
+        assert_eq!(super::unprefixed(unit).unwrap(), None, "{unit}");
+    }
+    assert!(super::unprefixed("volt").is_err());
 }
 
 #[test]

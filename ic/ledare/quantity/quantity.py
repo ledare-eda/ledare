@@ -94,6 +94,39 @@ def normative(unit: str) -> str:
     return _call(_quantity.normative, unit)
 
 
+def unprefixed(unit: str) -> str | None:
+    """The unit of `unit`'s values without the prefix of its leading
+    symbol, as a table writes a figure in it and prefixes that symbol again
+    to suit the figure: "V" of "mV", "m^2" of "um^2", "V/(%/mm)" of
+    "uV/(%/mm)", `unit` itself where it has none. None where its leading
+    symbol takes no prefix ("LSB", "%", "deg"), or it is a level, a slope,
+    an absolute temperature or has a ratio ("dBm", "dB/K", "degC", "V/V"),
+    on which a prefix would read as another unit, as "mdBm": a table
+    writes those as recorded."""
+    return _call(_quantity.unprefixed, unit)
+
+
+def kind(unit: str) -> str:
+    """What kind of unit `unit` is: "level" of a level alone or of a
+    density ("dB", "dBm", "dBm/Hz"), "slope" of a difference of levels per
+    unit ("dB/K"), "absolute" of an absolute temperature ("degC" alone),
+    and "linear" of every other ("V", "K", "V/V", "LSB"). What arithmetic on
+    a statistic means depends on it, never on a spelling."""
+    return _call(_quantity.kind, unit)
+
+
+def with_prefix(value: float, unit: str) -> tuple[float, str]:
+    """`value` in `unit` as a table writes it: with the engineering prefix
+    on the unit's leading symbol that puts the value in [1, 1000), or
+    [1, 1000^n) under a whole exponent n, converted from `unit`: (500.0,
+    "uV") of (0.5, "mV"). Where none applies, the value and `unit` as they
+    are: of a unit whose leading symbol takes no prefix or has an exponent
+    that isn't whole, of a level, a slope, an absolute temperature or a
+    ratio ("dBm", "dB/K", "degC", "V/V", "LSB"), or where the prefixed unit
+    doesn't parse or doesn't put the value there. Never raises."""
+    return _quantity.with_prefix(value, unit)
+
+
 def product(a: str, b: str) -> str:
     """The product of the units `a` and `b`, as an expression."""
     return _call(_quantity.product, a, b)
@@ -101,7 +134,11 @@ def product(a: str, b: str) -> str:
 
 def quotient(a: str, b: str) -> str:
     """The quotient of the units `a` and `b`, as an expression, which keeps
-    a ratio as written: "V/V" over "%/mm" is "(V/V)/(%/mm)"."""
+    a ratio as written: "V/V" over "%/mm" is "(V/V)/(%/mm)", and a slope
+    or a density over a unit is its level over the product of the two,
+    "dB/K" over "V/m" being "dB/(K*(V/m))". Raises where the expression
+    would read as another unit than the quotient means, as a slope over a
+    density's dimension, which reads as a density."""
     return _call(_quantity.quotient, a, b)
 
 

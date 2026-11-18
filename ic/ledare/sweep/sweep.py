@@ -1127,15 +1127,27 @@ def _run(
 _PREFIXES = [(1e-15, "f"), (1e-12, "p"), (1e-9, "n"), (1e-6, "µ"), (1e-3, "m")]
 
 
-def quantity(value: float, unit: str) -> str:
+def quantity(value: float, unit: str, of_quantity: bool = False) -> str:
     """`value` with an SI prefix and three significant digits, e.g. 1.34n s
     -> "1.34ns". The prefix of a unit with a power is raised to it
     (`prefixes.power`), and the value keeps its digits before the point:
-    3.5362e-9 m^2 -> "3536µm^2"."""
+    3.5362e-9 m^2 -> "3536µm^2"; a unit that takes no prefix, as dB or LSB,
+    is written as recorded (`prefixes.unprefixed`). Of a quantity
+    (`Measurement.quantity`, `of_quantity`), the prefix that the library
+    chooses (`prefixes.quantity_text`), as "500uV" of 0.5 mV and "0.5dBm"
+    of 0.5 dBm."""
+    if of_quantity:
+        return prefixes.quantity_text(value, unit, 3, space="")
     if math.isnan(value) or math.isinf(value):
         return f"{value}"
     if not unit:
         return f"{value:.3g}"
+    # A unit that takes no prefix, as dBm, dB, V/V or LSB, as recorded; a
+    # prefixed one from its unit without the prefix.
+    written = prefixes.unprefixed(value, unit)
+    if written is None:
+        return prefixes.joined(f"{value:.3g}", unit, space="")
+    value, unit = written
     power = prefixes.power(unit)
     scale, prefix = 1.0, ""
     if value and abs(value) < 1:
@@ -1153,7 +1165,8 @@ def _cell(report: spec_report_pb2.SpecReport, test: str, label: str) -> str:
     number of failing conditions if it fails."""
     for summary in report.expectations:
         if (summary.test, summary.label) == (test, label):
-            text = quantity(summary.worst.value, summary.worst.unit)
+            worst = summary.worst
+            text = quantity(worst.value, worst.unit, worst.quantity)
             return text if summary.passed else f"{text}!{summary.failures}"
     if any(error.test == test for error in report.errors):
         return "error"
@@ -1290,8 +1303,9 @@ def table(
     places, if any does, or "error" if they couldn't be found, and each
     expectation's worst value in the schematic and post-layout; then the cap
     on the supplies that the spec's tests state, where it lowers any, as the
-    qualification table says it, once; then those cells' instances, and why
-    they couldn't be found."""
+    qualification table says it, once; then the errors of the variants'
+    spec tests, as a label recorded in two units, which no column shows;
+    then those cells' instances, and why they couldn't be found."""
     expectations: list[tuple[str, str]] = []
     for variant in report.variants:
         for spec_report in (variant.schematic, variant.extracted):
@@ -1397,6 +1411,23 @@ def table(
         for sentence in describe_stressed(variant.extracted, swept=swept, counted=False)
     )
     estimated = estimated_columns(report)
+    # The errors of the variants' spec tests, once each by variant, stage,
+    # test and last line, as a column shows a label only where a summary
+    # names it: a test that raised at some conditions, or a label recorded
+    # in two units, which has no summary (`reports.refuse_mixed_units`).
+    failed = list(
+        dict.fromkeys(
+            f"  {variant.name}, {when}: {error.test}: "
+            + (error.message.splitlines() or [""])[-1]
+            for variant in report.variants
+            for when, spec_report in (
+                ("schematic", variant.schematic),
+                ("post-layout", variant.extracted),
+            )
+            for error in spec_report.errors
+        )
+    )
+    errors = ["", "Spec errors:", *failed] if failed else []
     instances = (
         [
             "",
@@ -1419,6 +1450,7 @@ def table(
             *(line for found in capped for line in ("", found)),
             *(line for found in chosen for line in ("", found)),
             *(line for found in estimated for line in ("", found)),
+            *errors,
             *instances,
         ]
     )

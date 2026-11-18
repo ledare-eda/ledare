@@ -1,9 +1,13 @@
 # Proposal: quantities and their units
 
-Status: step 1, the library, is done (`ic/ledare/quantity`; its decisions are
-decisions/specs.md's "Quantities and units"). Step 3 has begun: the loader's
-checks run wherever parameters and requirements are read or merged, an aspect
-holds every `Quantity` field to its dimension, and `ledare.Lifetime`'s
+Status: steps 1 and 2 are done: the library (`ic/ledare/quantity`; its decisions
+are decisions/specs.md's "Quantities and units"), and `expect`'s quantities,
+beside its numbers with unit strings and its unit messages, which step 3 removes
+(decisions/specs.md's "Expectations" and "Monte Carlo statistics"). Reports are
+byte-identical; tables no longer prefix units that take no prefix, so that a
+legacy "0.3 LSB" prints as recorded, not "300 mLSB". Step 3 has begun: the
+loader's checks run wherever parameters and requirements are read or merged, an
+aspect holds every `Quantity` field to its dimension, and `ledare.Lifetime`'s
 temperature and the quantities of Ledare's fixtures are ported. It replaces the
 messages of `ic/ledare/units.proto`, one for each quantity, which the OTA's
 measurements return since !641, and `expect`'s numbers with unit strings.
@@ -184,11 +188,13 @@ none needs a conversion.
   is a difference in the limit's unit: in dB for a level (a dBm figure's too),
   in `K` for `degC`. A relative margin is recorded for every unit whose zero is
   none of the quantity, as `V`, `uA`, `%` and `LSB`, and not for levels or
-  `degC`. `measurement.proto`'s `relative_margin`, a proto3 double, becomes
-  `optional`, so that one not recorded isn't read as 0, as NaN already means the
-  worst. The worst of a label's measurements, which reports pick by relative
-  margin (`ic/ledare/spec/reports.py`, and `reading.py` as it merges shards and
-  prints them), is picked by margin where there is none.
+  `degC`. A measurement that records none says so, `measurement.proto`'s
+  `no_relative_margin`, rather than leaving its relative margin unset, which is
+  one of 0, proto3's default (decisions/specs.md, "A margin is the signed
+  distance from the value to the bound that applies, ..."): no reader infers it
+  from a missing field. The worst of a label's measurements, which reports pick
+  by relative margin (`ic/ledare/spec/reports.py`, and `reading.py` as it merges
+  shards and prints them), is picked by margin where any is marked.
 - **Computed limits are made by hand.** A limit that the spec computes is made
   into a quantity where it's computed, `Quantity(value=0.95 * vdd, unit="V")`,
   unchecked, until the data format's expressions combine units. No Python
@@ -213,9 +219,9 @@ none needs a conversion.
 - **The prefix that a table prints.** A report records a figure in its spec's
   unit, prefix and all, and tables choose the prefix that suits each figure that
   they print, as they do today (`ic/ledare/spec/prefixes.py`,
-  `ic/ledare/signoff/datasheet.py`, `ic/ledare/sweep/sweep.py`), on the units
-  that take one, so that 0.5 dBm doesn't print as 500 mdBm. Which prefix a
-  reader sees is the GUI's to choose, later.
+  `ic/ledare/spec/datasheet.py`, `ic/ledare/sweep/sweep.py`), on the units that
+  take one, so that 0.5 dBm doesn't print as 500 mdBm. Which prefix a reader
+  sees is the GUI's to choose, later.
 - **Arithmetic on quantities,** as above.
 - **`LSB` in amperes or volts, and `dBFS` and `dBc`** (the user's decision of
   2026-11-18). No spec converts a step today, and no block measures a level

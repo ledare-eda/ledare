@@ -110,17 +110,20 @@ class OtaBench(Bench):
         return units_pb2.Current(amperes=-data.sessions[0][0].scalar_i("VDD"))
 ```
 
-A measurement returns its figures as unit messages of `ic/ledare/units.proto`
+A test gives `expect` each figure as a quantity (`ledare.Quantity`), without a
+unit, which it holds to a limit that is a quantity, as a requirement's field is,
+converting the figure into the limit's unit; a limit that the spec computes is
+made into one, `Quantity(value=0.95 * condition.vdd, unit="V")`, and a statistic
+of quantities has their unit
+([decisions/specs.md](decisions/specs.md), "A measurement's figures reach
+`expect` as quantities, ..."). Until the specs are ported to quantities, a
+measurement returns its figures as unit messages of `ic/ledare/units.proto`
 (`Voltage`, `Current`, `Frequency`), or as a message of its block's proto whose
-figures are, as the OTA's `loop` returns its `Loop`, a frequency and an angle. A
-test gives a unit message to `expect` without a unit, which takes it from the
-type and holds it to a limit of that type, as a requirement's field is; a limit
-that the spec computes is made into one, `Voltage(volts=0.95 * condition.vdd)`.
-A statistic of samples takes their numbers and states its unit:
+figures are, as the OTA's `loop` returns its `Loop`, a frequency and an angle,
+which `expect` takes without a unit and holds to a limit of their type, and a
+statistic of samples takes their numbers and states its unit:
 `expect(3 * sigma([o.volts for o in offsets]), "offset_3sigma", "V")`, as does a
-figure that no unit message holds, as the OTA's gain in dB
-([decisions/specs.md](decisions/specs.md), "A measurement returns its figures as
-unit messages ...").
+figure that no unit message holds, as the OTA's gain in dB.
 
 A test of Monte Carlo samples or gradients reads a measurement that simulates
 only what it reads, as the OTA's `test_offset` reads `offset`, since each sample
@@ -143,7 +146,8 @@ live in `ic.ledare.sim.simulator`; it exposes no public immediate simulator.
 Simulation results provide `v`, `i`, `scalar_v`, `scalar_i` and `x` as before.
 Vectors are read-only. A measurement's result is never serialized: the test
 receives what it returns. Benches that return dataclasses of numbers, such as
-`Weights`, state their units with `expect` until they return unit messages.
+`Weights`, state their units with `expect` until their specs make quantities of
+them.
 
 Preparation and reading are pure computation. Bench constructors contain
 configuration, not mutable execution state. Configuration uses values, circuit

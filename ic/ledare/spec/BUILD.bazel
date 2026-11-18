@@ -46,6 +46,7 @@ py_library(
         "//ic/ledare/layout:parasitics",
         "//ic/ledare/pdk",
         "//ic/ledare/pdk:pdk_py_pb2",
+        "//ic/ledare/quantity",
         "//ic/ledare/schematic",
         "//ic/ledare/sim:gradient",
         "//ic/ledare/sim:mismatch",
@@ -170,17 +171,20 @@ py_library(
 # Reading a spec check's reports: the spec test, which judges a check by
 # them, and how they are described and combined, for it and the datasheet.
 # It imports no block code and no PDK, but the descriptor's message, which a
-# report's cap on the supplies names, so that the test is small.
+# report's cap on the supplies names, and the quantities' library, in whose
+# units it prints a margin, so that the test is small.
 py_library(
     name = "reading",
     srcs = ["reading.py"],
     deps = [
         ":measurement_py_pb2",
+        ":prefixes",
         ":reports",
         ":spec_report_py_pb2",
         "//ic/ledare:arguments",
         "//ic/ledare:listing",
         "//ic/ledare/pdk:pdk_py_pb2",
+        "//ic/ledare/quantity",
         "//tools/python:protobuf",
         "@rules_python//python/runfiles",
     ],
@@ -371,6 +375,7 @@ parallel_py_test(
 py_library(
     name = "prefixes",
     srcs = ["prefixes.py"],
+    deps = ["//ic/ledare/quantity"],
 )
 
 py_binary(

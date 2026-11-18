@@ -1348,8 +1348,36 @@ class TableTest(unittest.TestCase):
             # The power is the first symbol's, which the prefix belongs to.
             (1e-4, "A/V^2", "100µA/V^2"),
             (1e-16, "V^2/Hz", "100nV^2/Hz"),
+            # A unit that takes no prefix as recorded, a legacy "0.3 LSB" too.
+            (40.0, "dB", "40dB"),
+            (0.3, "LSB", "0.3LSB"),
+            (0.025, "1", "0.025"),
+            (0.5, "1/K", "0.5 1/K"),
         ):
             self.assertEqual(sweep.quantity(value, unit), text)
+        # A quantity's figure takes the library's prefix, or none.
+        for value, unit, text in (
+            (0.5, "mV", "500uV"),
+            (2.5, "um^2", "2.5um^2"),
+            (4.3015e-10, "m^2", "430um^2"),
+            (3.5362e-9, "m^2", "3536um^2"),
+            (2.76e-5, "V/(%/mm)", "27.6uV/(%/mm)"),
+            (0.5, "dBm", "0.5dBm"),
+            (0.5, "V/V", "0.5V/V"),
+            (40.0, "dB", "40dB"),
+            (0.3, "LSB", "0.3LSB"),
+            (0.002, "m^(1/2)", "0.002m^(1/2)"),
+            (1e-15, "V*qm^13", "1e-15V*qm^13"),
+            (1e-310, "m^34", "1e-310m^34"),
+            (1e308, "km", "1e+308km"),
+            (float("nan"), "V", "nanV"),
+            # A number's unit, 1, is left out, and one that starts with a
+            # digit is set apart from the value.
+            (0.025, "1", "0.025"),
+            (0.5, "1/K", "0.5 1/K"),
+        ):
+            with self.subTest(unit=unit):
+                self.assertEqual(sweep.quantity(value, unit, of_quantity=True), text)
 
     def test_table_shows_worst_values_and_failures(self) -> None:
         def spec(value: float, passed: bool) -> spec_report_pb2.SpecReport:
@@ -1514,6 +1542,31 @@ class TableTest(unittest.TestCase):
         )
         self.assertEqual(lines[3].split()[:2], ["broken", "error:"])
         self.assertIn("ValueError: no", lines[3])
+
+    def test_spec_errors_are_listed_below_the_table(self) -> None:
+        """A label that every variant records in two units has no summary,
+        so no column; its error is listed below the table, once by variant,
+        stage and test."""
+        problem = (
+            "test_offset/offset is recorded in mV and in V: a label's "
+            "measurements are in one unit at every condition, its limit's"
+        )
+        errored = spec_report_pb2.SpecReport(
+            errors=[spec_report_pb2.TestError(test="test_offset", message=problem)] * 2
+        )
+        report = sweep_pb2.SweepReport(
+            variants=[
+                sweep_pb2.VariantReport(name="base", schematic=errored),
+                sweep_pb2.VariantReport(name="wide", schematic=errored),
+            ]
+        )
+        text = sweep.table(report, (), {})
+        self.assertNotIn("offset", text.splitlines()[0])
+        self.assertIn(
+            f"Spec errors:\n  base, schematic: test_offset: {problem}\n"
+            f"  wide, schematic: test_offset: {problem}",
+            text,
+        )
 
     def test_undeclared_instances(self) -> None:
         """A column of how many cells that no target declares each variant
