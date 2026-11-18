@@ -17,23 +17,23 @@
 # the folded cascode's README measures on gf180mcuD, between blocks that are
 # each less than 90 um on a side. Larger units, which match better, pay for
 # their capacitance.
-wiring_capacitance { farads: 100e-15 }
+wiring_capacitance { value: 100e-15 unit: "F" }
 
 # Without mismatch, the nonlinearity is the layout's: its wiring's
 # capacitance to the top plate, which adds to some bits more than others.
 # |DNL| and |INL| at most 0.05 LSB. Its origin isn't recorded: it has been
 # this since the block was added, as a constant of its spec.
-max_systematic_lsb: 0.05
+max_systematic { value: 0.05 unit: "LSB" }
 
 # At most 3 % of a step on the bottom plates is lost to the top plate's
 # capacitance to the substrate. Its origin isn't recorded: it has been this
 # since the block was added, as a constant of its spec.
-min_gain: 0.97
+min_gain { value: 0.97 unit: "V/V" }
 
 # The 3-sigma spread of DNL and INL from the capacitors' mismatch, at most
 # 0.25 LSB. Its origin isn't recorded: it has been this since the block was
 # added, as a constant of its spec.
-max_mismatch_3sigma_lsb: 0.25
+max_mismatch_3sigma { value: 0.25 unit: "LSB" }
 
 # No floorplan gives the array room: it is the converter's largest block,
 # and the comparator stands in its column (see blocks/README.md, "Area
@@ -43,4 +43,4 @@ max_mismatch_3sigma_lsb: 0.25
 # makes the cell a little larger passes. The cell is at least as wide as the
 # column that it gives the comparator and the preamplifier (min_width),
 # which a narrower array would take from them.
-max_area { square_meters: 2237.5e-12 }
+max_area { value: 2237.5e-12 unit: "m^2" }

@@ -17,7 +17,6 @@ from blocks.strongarm.strongarm_pb2 import (
     StrongArmParameters,
     StrongArmRequirements,
 )
-from ledare import units
 from ledare.quantity.quantity import Quantity, value_in
 from ledare.spec.bench import BenchUse, use
 from ledare.spec.conditions import Condition, corners, sweep, temperatures
@@ -52,7 +51,7 @@ from ledare.spec.spec import (
 # (strongarm_bench.py, `_EDGE_STEP`): at the fine step alone the four
 # tracks' read 150 uV after layout on sky130A once each finger had its
 # diffusion's stress, where the ends found so give 134 uV.
-_MAX_THRESHOLD_HALF_WIDTH_V = 150e-6
+_MAX_THRESHOLD_HALF_WIDTH = Quantity(value=150e-6, unit="V")
 
 # The common mode at which test_offset and test_gradient measure the
 # offset, as a fraction of the supply: where a capacitor DAC's top plates
@@ -105,14 +104,14 @@ class StrongArmSpec(
         return StrongArmBench(
             self.dut,
             condition,
-            self.requirements.clock_period.seconds,
-            load_farads=self.requirements.load.farads,
+            value_in(self.requirements.clock_period, "s"),
+            load_farads=value_in(self.requirements.load, "F"),
             clkb_delay_s=clkb_delay_s,
         )
 
     def _sequence(self) -> list[float]:
         """The smallest input, alternately positive and negative."""
-        smallest = self.requirements.smallest_input.volts
+        smallest = value_in(self.requirements.smallest_input, "V")
         return [smallest, -smallest, smallest, -smallest]
 
     # The input range is half the supply, where a capacitor DAC's top plates
@@ -139,24 +138,29 @@ class StrongArmSpec(
             every(c.decision == (1 if c.input_difference > 0 else -1) for c in cycles),
             "correct_decisions",
         )
-        expect(every(c.decision_time for c in cycles), "decision_time", "s").at_most(
-            required.max_decision_time.seconds
-        )
+        expect(
+            every(Quantity(value=c.decision_time, unit="s") for c in cycles),
+            "decision_time",
+        ).at_most(required.max_decision_time)
         # The first cycle starts from the initial operating point.
         expect(
-            every([c.reset_level for c in cycles[1:]], start=1), "reset_level", "V"
-        ).at_least(0.95 * condition.vdd)
+            every(
+                [Quantity(value=c.reset_level, unit="V") for c in cycles[1:]], start=1
+            ),
+            "reset_level",
+        ).at_least(Quantity(value=0.95 * condition.vdd, unit="V"))
         # Each cycle after the first recharges the output that the decision
         # before pulled to ground, its load's C V from the supply, and the
         # comparator's own nodes besides: so a decision takes more than the
         # load's C V^2, a floor that checks the measurement's sign (a
         # window that misses a phase can still clear it: the load's is less
         # than a tenth of a decision's energy).
-        energies = every([c.energy for c in cycles[1:]], start=1)
-        expect(energies, "energy", "J").at_least(
-            required.load.farads * condition.vdd**2
+        energies = every(
+            [Quantity(value=c.energy, unit="J") for c in cycles[1:]], start=1
         )
-        expect(energies, "energy_budget", "J").at_most(required.max_energy.joules)
+        load_cv2 = value_in(required.load, "F") * condition.vdd**2
+        expect(energies, "energy").at_least(Quantity(value=load_cv2, unit="J"))
+        expect(energies, "energy_budget").at_most(required.max_energy)
 
     def _activity(
         self, condition: Condition, sign: int, common_mode: float
@@ -171,7 +175,8 @@ class StrongArmSpec(
         "Electromigration"), but each end of the input range is declared,
         and each sign, as the layout isn't symmetric."""
         bench = self._bench(condition)
-        inputs = [sign * self.requirements.smallest_input.volts] * _ACTIVITY_PERIODS
+        smallest = value_in(self.requirements.smallest_input, "V")
+        inputs = [sign * smallest] * _ACTIVITY_PERIODS
         return Activity(
             bench.testbench(inputs, common_mode * condition.vdd),
             bench.transient(_ACTIVITY_PERIODS),
@@ -225,7 +230,9 @@ class StrongArmSpec(
 
     def _late_clkb_bench(self, condition: Condition) -> BenchUse[StrongArmBench]:
         required = self.requirements
-        delay = required.clkb_delay_period_fraction * required.clock_period.seconds
+        delay = value_in(required.clkb_delay_period_fraction, "1") * value_in(
+            required.clock_period, "s"
+        )
         common_mode = value_in(condition["common_mode"], "1") * condition.vdd
         return use(
             self._bench(condition, delay),
@@ -250,11 +257,11 @@ class StrongArmSpec(
         """The width and area of the layout that the layout generator
         draws."""
         size = self.layout_size()
-        expect(size.width, "width", "m").at_most(
-            units.length_m(self.requirements.max_width)
+        expect(Quantity(value=size.width, unit="m"), "width").at_most(
+            self.requirements.max_width
         )
-        expect(size.area, "area", "m^2").at_most(
-            self.requirements.max_area.square_meters
+        expect(Quantity(value=size.area, unit="m^2"), "area").at_most(
+            self.requirements.max_area
         )
 
     def _systematic_offset_bench(
@@ -279,12 +286,16 @@ class StrongArmSpec(
         The full resolved bracket must lie within the regression guard;
         unresolved cycles widen it and may fail the precision guard.
         """
-        limit = self.requirements.max_systematic_offset.volts
-        expect(bracket.lower, "threshold_lower", "V").at_least(-limit)
-        expect(bracket.upper, "threshold_upper", "V").at_most(limit)
-        expect(bracket.half_width, "threshold_half_width", "V").at_most(
-            _MAX_THRESHOLD_HALF_WIDTH_V
+        limit = self.requirements.max_systematic_offset
+        expect(Quantity(value=bracket.lower, unit="V"), "threshold_lower").at_least(
+            Quantity(value=-value_in(limit, "V"), unit="V")
         )
+        expect(Quantity(value=bracket.upper, unit="V"), "threshold_upper").at_most(
+            limit
+        )
+        expect(
+            Quantity(value=bracket.half_width, unit="V"), "threshold_half_width"
+        ).at_most(_MAX_THRESHOLD_HALF_WIDTH)
 
     def _offset_bench(self, condition: Condition) -> BenchUse[StrongArmBench]:
         return use(
@@ -302,11 +313,12 @@ class StrongArmSpec(
         The offset grows with the common mode, beyond the limit at 0.8 of
         the supply; a preamplifier, which alone drives the inputs that high,
         divides it by its gain (see README.md)."""
-        expect(3 * sigma(offsets), "offset_3sigma", "V").at_most(
-            self.requirements.max_offset_3sigma.volts
+        volts = [Quantity(value=offset, unit="V") for offset in offsets]
+        expect(3 * sigma(volts), "offset_3sigma").at_most(
+            self.requirements.max_offset_3sigma
         )
-        expect(abs(mean(offsets)), "offset_mean", "V").at_most(
-            self.requirements.max_mean_offset.volts
+        expect(abs(mean(volts)), "offset_mean").at_most(
+            self.requirements.max_mean_offset
         )
 
     def _gradient_bench(self, condition: Condition) -> BenchUse[StrongArmBench]:
@@ -335,15 +347,24 @@ class StrongArmSpec(
         layout, on sky130A only, 0.09 to 0.10 um and 0.24 to 0.26 uV per
         %/mm, in twice the area (see README.md, "Gradients" and "Plain pair
         or quad")."""
-        gradient = gradient_sensitivity(offsets)
-        budget = _GRADIENT_SHARE * self.requirements.max_offset_3sigma.volts
-        expect(gradient.threshold.worst, "offset_per_threshold_gradient", "m").at_most(
-            budget / process.THRESHOLD_GRADIENT_V_PER_M[self.pdk.name]
+        gradient = gradient_sensitivity(
+            [Quantity(value=offset, unit="V") for offset in offsets]
+        )
+        budget = _GRADIENT_SHARE * value_in(self.requirements.max_offset_3sigma, "V")
+        # The threshold's sensitivity is in V/(V/m), a length, which the
+        # limit states in m; the current factor's in V/(%/mm).
+        expect(gradient.threshold.worst, "offset_per_threshold_gradient").at_most(
+            Quantity(
+                value=budget / process.THRESHOLD_GRADIENT_V_PER_M[self.pdk.name],
+                unit="m",
+            )
         )
         expect(
-            gradient.current_factor.worst,
-            "offset_per_current_factor_gradient",
-            "V/(%/mm)",
+            gradient.current_factor.worst, "offset_per_current_factor_gradient"
         ).at_most(
-            budget / process.CURRENT_FACTOR_GRADIENT_PERCENT_PER_MM[self.pdk.name]
+            Quantity(
+                value=budget
+                / process.CURRENT_FACTOR_GRADIENT_PERCENT_PER_MM[self.pdk.name],
+                unit="V/(%/mm)",
+            )
         )

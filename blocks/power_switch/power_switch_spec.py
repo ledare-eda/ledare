@@ -13,6 +13,7 @@ from blocks.power_switch.power_switch_pb2 import (
     PowerSwitchParameters,
     PowerSwitchRequirements,
 )
+from ledare.quantity.quantity import Quantity, value_in
 from ledare.schematic.schematic import Block
 from ledare.spec.bench import BenchUse, use
 from ledare.spec.conditions import Condition, corners, pvt, temperatures
@@ -36,12 +37,12 @@ class PowerSwitchSpec(
         """The switch on, the domain drawing the load current, as
         test_drop simulates it."""
         bench = self._bench(condition)
-        return bench.on(self.requirements.load_current.amperes)
+        return bench.on(value_in(self.requirements.load_current, "A"))
 
     def _drop_bench(self, condition: Condition) -> BenchUse[PowerSwitchBench]:
         return use(
             self._bench(condition),
-            PowerSwitchBench.drop.call(self.requirements.load_current.amperes),
+            PowerSwitchBench.drop.call(value_in(self.requirements.load_current, "A")),
         )
 
     @spec(pvt, drop=_drop_bench)
@@ -49,14 +50,16 @@ class PowerSwitchSpec(
         """How far the domain's supply stands below vdd at its current,
         pin to pin, the switch's resistance and its wiring's together."""
         required = self.requirements
+        measured = Quantity(value=drop, unit="V")
         # The switch passes the current from vdd to vvdd, so vvdd is below
         # vdd: a floor that checks the measurement (its sign).
-        expect(drop, "drop", "V").at_least(0)
+        expect(measured, "drop").at_least(Quantity(value=0, unit="V"))
         # Its budget, which holds a PDK's guideline on a supply's wiring
         # too (`SUPPLY_WIRING`), as its wiring's extracted resistance adds
         # to it after layout.
-        expect(drop, "drop_budget", "V", holds=SUPPLY_WIRING).at_most(
-            required.max_drop_per_supply * condition.vdd
+        budget = value_in(required.max_drop_per_supply, "1") * condition.vdd
+        expect(measured, "drop_budget", holds=SUPPLY_WIRING).at_most(
+            Quantity(value=budget, unit="V")
         )
 
     @spec(pvt, current=(_bench, PowerSwitchBench.off_current.call()))
@@ -64,29 +67,33 @@ class PowerSwitchSpec(
         """What the switch leaks into the domain while it is off, the domain
         at ground: its cost while the domain sleeps."""
         required = self.requirements
-        expect(current, "off_current", "A").at_least(0)
-        expect(current, "supply_current_budget", "A").at_most(
-            required.max_off_current_per_load * required.load_current.amperes
+        leaked = Quantity(value=current, unit="A")
+        expect(leaked, "off_current").at_least(Quantity(value=0, unit="A"))
+        budget = value_in(required.max_off_current_per_load, "1") * value_in(
+            required.load_current, "A"
+        )
+        expect(leaked, "supply_current_budget").at_most(
+            Quantity(value=budget, unit="A")
         )
 
     def _gate_bench(self, condition: Condition) -> BenchUse[PowerSwitchBench]:
         return use(
             self._bench(condition),
-            PowerSwitchBench.gate_energy.call(self.requirements.load_current.amperes),
+            PowerSwitchBench.gate_energy.call(
+                value_in(self.requirements.load_current, "A")
+            ),
         )
 
     @spec(corners() * temperatures(-40, 125), energy=_gate_bench)
     def test_gate_energy(self, condition: Condition, energy: float) -> None:
         """The energy that a cycle of sleep, off and on again, takes from
         what drives the gate."""
-        expect(energy, "energy", "J").at_least(0)
-        expect(energy, "energy_budget", "J").at_most(
-            self.requirements.max_gate_energy.joules
-        )
+        taken = Quantity(value=energy, unit="J")
+        expect(taken, "energy").at_least(Quantity(value=0, unit="J"))
+        expect(taken, "energy_budget").at_most(self.requirements.max_gate_energy)
 
     @spec()
     def test_area(self, condition: Condition) -> None:
         """The area of the layout that the layout generator draws."""
-        expect(self.layout_size().area, "area", "m^2").at_most(
-            self.requirements.max_area.square_meters
-        )
+        area = Quantity(value=self.layout_size().area, unit="m^2")
+        expect(area, "area").at_most(self.requirements.max_area)

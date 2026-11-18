@@ -13,6 +13,7 @@ proto_library(
     deps = [
         "//ledare:parameters_proto",
         "//ledare:units_proto",
+        "//ledare/quantity:quantity_proto",
     ],
 )
 
@@ -53,13 +54,16 @@ ledare_block(
     # blocks may: the stage's amplifier and the preamplifier
     # (blocks/cdac/requirements/sar_adc.bzl). Provisional on sky130A,
     # where the preamplifier's is an exploration ceiling. And where the
-    # converter's chip runs for its lifetime.
+    # converter's chip runs for its lifetime. The current is a quantity in
+    # amperes, the sum of SAR_ADC's two unit messages' amperes until SAR_ADC
+    # states quantities.
     requirements = {
         process: {
             "lifetime": SAR_ADC[process]["lifetime"],
             "load_current": {
-                "amperes": SAR_ADC[process]["stage_supply_current"]["amperes"] +
-                           SAR_ADC[process]["preamplifier_supply_current"]["amperes"],
+                "unit": "A",
+                "value": SAR_ADC[process]["stage_supply_current"]["amperes"] +
+                         SAR_ADC[process]["preamplifier_supply_current"]["amperes"],
             },
         }
         for process in _PARAMETERS_FILES
@@ -69,7 +73,10 @@ ledare_block(
         "sky130A": "requirements/sky130A.txtpb",
     },
     spec = "power_switch_spec:PowerSwitchSpec",
-    deps = [":power_switch_py_pb2"],
+    deps = [
+        ":power_switch_py_pb2",
+        "//ledare/quantity",
+    ],
 )
 
 # What each element of the routing picture expands to, for reading it:

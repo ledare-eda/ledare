@@ -20,7 +20,6 @@ from blocks.double_tail.double_tail_pb2 import (
     DoubleTailParameters,
     DoubleTailRequirements,
 )
-from ledare import units
 from ledare.quantity.quantity import Quantity, value_in
 from ledare.spec.bench import BenchUse, use
 from ledare.spec.conditions import (
@@ -130,14 +129,17 @@ class DoubleTailSpec(
             "clkb": condition.vdd,
         }
         charges = {
-            net: sum(
-                abs(c) * swings[aggressor]
-                for aggressor, c in self.coupling(net).items()
+            net: Quantity(
+                value=sum(
+                    abs(c) * swings[aggressor]
+                    for aggressor, c in self.coupling(net).items()
+                ),
+                unit="C",
             )
             for net in ("inp", "inn")
         }
-        expect(each(charges), "{}_coupling", "C").at_most(
-            self.requirements.max_input_coupling.coulombs
+        expect(each(charges), "{}_coupling").at_most(
+            self.requirements.max_input_coupling
         )
 
     def _bench(
@@ -147,15 +149,15 @@ class DoubleTailSpec(
         return DoubleTailBench(
             self.dut,
             condition,
-            required.clock_period.seconds,
-            required.dac_capacitance.farads,
-            load_farads=required.load.farads,
+            value_in(required.clock_period, "s"),
+            value_in(required.dac_capacitance, "F"),
+            load_farads=value_in(required.load, "F"),
             clkb_delay_s=clkb_delay_s,
         )
 
     def _inputs(self, *signs: int) -> list[float]:
         """The smallest input, with each of `signs` in turn."""
-        smallest = self.requirements.smallest_input.volts
+        smallest = value_in(self.requirements.smallest_input, "V")
         return [sign * smallest for sign in signs]
 
     def _decisions_bench(self, condition: Condition) -> BenchUse[DoubleTailBench]:
@@ -177,36 +179,51 @@ class DoubleTailSpec(
             every(c.decision == (1 if c.input_difference > 0 else -1) for c in cycles),
             "correct_decisions",
         )
-        expect(every(c.decision_time for c in cycles), "decision_time", "s").at_most(
-            required.max_decision_time.seconds
+        expect(
+            every(Quantity(value=c.decision_time, unit="s") for c in cycles),
+            "decision_time",
+        ).at_most(required.max_decision_time)
+        kickback = Quantity(
+            value=value_in(required.smallest_input, "V")
+            * value_in(required.max_kickback_per_smallest_input, "1"),
+            unit="V",
         )
-        kickback = (
-            required.smallest_input.volts * required.max_kickback_per_smallest_input
-        )
-        expect(every(c.kickback for c in cycles), "kickback", "V").at_most(kickback)
+        expect(
+            every(Quantity(value=c.kickback, unit="V") for c in cycles), "kickback"
+        ).at_most(kickback)
         residuals = {
-            n: abs(c.residual) for n, c in enumerate(cycles) if c.residual is not None
+            n: Quantity(value=abs(c.residual), unit="V")
+            for n, c in enumerate(cycles)
+            if c.residual is not None
         }
-        expect(every(residuals), "residual", "V").at_most(kickback)
+        expect(every(residuals), "residual").at_most(kickback)
         # The first cycle starts from the initial operating point.
         vdd = condition.vdd
         expect(
-            every([c.reset_level for c in cycles[1:]], start=1), "reset_level", "V"
-        ).at_most(_RESET_FRACTION * vdd)
+            every(
+                [Quantity(value=c.reset_level, unit="V") for c in cycles[1:]], start=1
+            ),
+            "reset_level",
+        ).at_most(Quantity(value=_RESET_FRACTION * vdd, unit="V"))
         expect(
-            every([c.precharge_level for c in cycles[1:]], start=1),
+            every(
+                [Quantity(value=c.precharge_level, unit="V") for c in cycles[1:]],
+                start=1,
+            ),
             "precharge_level",
-            "V",
-        ).at_least((1 - _RESET_FRACTION) * vdd)
+        ).at_least(Quantity(value=(1 - _RESET_FRACTION) * vdd, unit="V"))
         # Each decision pulls an output up from ground, where the reset left
         # it, its load's C V from the supply, and the comparator's own nodes
         # besides: so a decision takes more than the load's C V^2, a floor
         # that checks the measurement's sign (a window that misses a phase
         # can still clear it: the load's is less than a tenth of a
         # decision's energy).
-        energies = every([c.energy for c in cycles[1:]], start=1)
-        expect(energies, "energy", "J").at_least(required.load.farads * vdd**2)
-        expect(energies, "energy_budget", "J").at_most(required.max_energy.joules)
+        energies = every(
+            [Quantity(value=c.energy, unit="J") for c in cycles[1:]], start=1
+        )
+        load_cv2 = value_in(required.load, "F") * vdd**2
+        expect(energies, "energy").at_least(Quantity(value=load_cv2, unit="J"))
+        expect(energies, "energy_budget").at_most(required.max_energy)
 
     def _activity(
         self, condition: Condition, sign: int, common_mode: float
@@ -279,17 +296,19 @@ class DoubleTailSpec(
         """The width and area of the layout that the layout generator
         draws."""
         size = self.layout_size()
-        expect(size.width, "width", "m").at_most(
-            units.length_m(self.requirements.max_width)
+        expect(Quantity(value=size.width, unit="m"), "width").at_most(
+            self.requirements.max_width
         )
-        expect(size.area, "area", "m^2").at_most(
-            self.requirements.max_area.square_meters
+        expect(Quantity(value=size.area, unit="m^2"), "area").at_most(
+            self.requirements.max_area
         )
 
     def _late_clkb_bench(self, condition: Condition) -> BenchUse[DoubleTailBench]:
         required = self.requirements
         common_mode = value_in(condition["common_mode"], "1") * condition.vdd
-        delay = required.clkb_delay_period_fraction * required.clock_period.seconds
+        delay = value_in(required.clkb_delay_period_fraction, "1") * value_in(
+            required.clock_period, "s"
+        )
         sequence = self._inputs(1, -1, 1, -1)
         return use(
             self._bench(condition, delay),
@@ -320,8 +339,9 @@ class DoubleTailSpec(
     def test_systematic_offset(self, condition: Condition, offset: float) -> None:
         """Without mismatch, the offset that the layout's asymmetry gives
         (the schematic is symmetric)."""
-        expect(offset, "systematic_offset", "V").within(
-            0, self.requirements.max_systematic_offset.volts
+        expect(Quantity(value=offset, unit="V"), "systematic_offset").within(
+            Quantity(value=0, unit=self.requirements.max_systematic_offset.unit),
+            self.requirements.max_systematic_offset,
         )
 
     def _offset_bench(self, condition: Condition) -> BenchUse[DoubleTailBench]:
@@ -341,11 +361,12 @@ class DoubleTailSpec(
         StrongARM's limits bound the difference between the inputs at clk's
         rising edge, as the bench measures it: the inputs' own capacitance
         takes a share of each of the DAC's steps."""
-        expect(3 * sigma(offsets), "offset_3sigma", "V").at_most(
-            self.requirements.max_offset_3sigma.volts
+        volts = [Quantity(value=offset, unit="V") for offset in offsets]
+        expect(3 * sigma(volts), "offset_3sigma").at_most(
+            self.requirements.max_offset_3sigma
         )
-        expect(abs(mean(offsets)), "offset_mean", "V").at_most(
-            self.requirements.max_mean_offset.volts
+        expect(abs(mean(volts)), "offset_mean").at_most(
+            self.requirements.max_mean_offset
         )
 
     def _gradient_bench(self, condition: Condition) -> BenchUse[DoubleTailBench]:
@@ -376,15 +397,24 @@ class DoubleTailSpec(
         um on sky130A), and of the current factor's nothing on gf180mcuD
         (11.5 to 12.4 uV per %/mm) and little on sky130A (see README.md,
         "Gradients" and "Plain pair or quad")."""
-        gradient = gradient_sensitivity(offsets)
-        budget = _GRADIENT_SHARE * self.requirements.max_offset_3sigma.volts
-        expect(gradient.threshold.worst, "offset_per_threshold_gradient", "m").at_most(
-            budget / process.THRESHOLD_GRADIENT_V_PER_M[self.pdk.name]
+        gradient = gradient_sensitivity(
+            [Quantity(value=offset, unit="V") for offset in offsets]
+        )
+        budget = _GRADIENT_SHARE * value_in(self.requirements.max_offset_3sigma, "V")
+        # The threshold's sensitivity is in V/(V/m), a length, which the
+        # limit states in m; the current factor's in V/(%/mm).
+        expect(gradient.threshold.worst, "offset_per_threshold_gradient").at_most(
+            Quantity(
+                value=budget / process.THRESHOLD_GRADIENT_V_PER_M[self.pdk.name],
+                unit="m",
+            )
         )
         expect(
-            gradient.current_factor.worst,
-            "offset_per_current_factor_gradient",
-            "V/(%/mm)",
+            gradient.current_factor.worst, "offset_per_current_factor_gradient"
         ).at_most(
-            budget / process.CURRENT_FACTOR_GRADIENT_PERCENT_PER_MM[self.pdk.name]
+            Quantity(
+                value=budget
+                / process.CURRENT_FACTOR_GRADIENT_PERCENT_PER_MM[self.pdk.name],
+                unit="V/(%/mm)",
+            )
         )

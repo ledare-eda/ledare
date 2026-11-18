@@ -3,6 +3,7 @@ edition = "2023";
 package blocks.strongarm;
 
 import "ledare/parameters.proto";
+import "ledare/quantity/quantity.proto";
 import "ledare/units.proto";
 
 message StrongArmParameters {
@@ -78,23 +79,44 @@ message StrongArmParameters {
 message StrongArmRequirements {
   // The most width of the cell: the capacitor array's column, on whose top
   // edge the comparator stands.
-  ledare.Length max_width = 1 [features.field_presence = LEGACY_REQUIRED];
+  ledare.Quantity max_width = 1 [
+    features.field_presence = LEGACY_REQUIRED,
+    (ledare.dimension) = "m"
+  ];
   // The clock's period: the comparator resets while the clock is low and
   // decides while it is high.
-  ledare.Duration clock_period = 2 [features.field_presence = LEGACY_REQUIRED];
+  ledare.Quantity clock_period = 2 [
+    features.field_presence = LEGACY_REQUIRED,
+    (ledare.dimension) = "s"
+  ];
   // The load on each output.
-  ledare.Capacitance load = 3 [features.field_presence = LEGACY_REQUIRED];
+  ledare.Quantity load = 3 [
+    features.field_presence = LEGACY_REQUIRED,
+    (ledare.dimension) = "F"
+  ];
   // The smallest input that a use needs resolved, which the decision test
   // gives of either sign in turn.
-  ledare.Voltage smallest_input = 4 [features.field_presence = LEGACY_REQUIRED];
+  ledare.Quantity smallest_input = 4 [
+    features.field_presence = LEGACY_REQUIRED,
+    (ledare.dimension) = "V"
+  ];
   // The longest that a decision of `smallest_input` may take, from the
   // clock's rising edge until the outputs are half the supply apart.
-  ledare.Duration max_decision_time = 5 [features.field_presence = LEGACY_REQUIRED];
+  ledare.Quantity max_decision_time = 5 [
+    features.field_presence = LEGACY_REQUIRED,
+    (ledare.dimension) = "s"
+  ];
   // The most energy that a decision may take from the supply and the
   // clocks' drivers.
-  ledare.Energy max_energy = 6 [features.field_presence = LEGACY_REQUIRED];
+  ledare.Quantity max_energy = 6 [
+    features.field_presence = LEGACY_REQUIRED,
+    (ledare.dimension) = "J"
+  ];
   // The most area of the cell that the layout generator draws.
-  ledare.Area max_area = 7 [features.field_presence = LEGACY_REQUIRED];
+  ledare.Quantity max_area = 7 [
+    features.field_presence = LEGACY_REQUIRED,
+    (ledare.dimension) = "m^2"
+  ];
   // A ceiling on the clock's wiring coupling into each output, which held
   // that the picture kept the clock from the outputs, until clkb's track
   // between them took most of what that bought (README.md, "The clock and
@@ -103,16 +125,28 @@ message StrongArmRequirements {
   reserved max_clock_coupling;
   // The most 3-sigma offset from mismatch, and the most mean offset, over
   // Monte Carlo samples at the nominal condition.
-  ledare.Voltage max_offset_3sigma = 9 [features.field_presence = LEGACY_REQUIRED];
-  ledare.Voltage max_mean_offset = 10 [features.field_presence = LEGACY_REQUIRED];
+  ledare.Quantity max_offset_3sigma = 9 [
+    features.field_presence = LEGACY_REQUIRED,
+    (ledare.dimension) = "V"
+  ];
+  ledare.Quantity max_mean_offset = 10 [
+    features.field_presence = LEGACY_REQUIRED,
+    (ledare.dimension) = "V"
+  ];
   // The most that the decision threshold without mismatch, over process,
   // temperature and common mode, may be from zero, either way.
-  ledare.Voltage max_systematic_offset = 11 [features.field_presence = LEGACY_REQUIRED];
+  ledare.Quantity max_systematic_offset = 11 [
+    features.field_presence = LEGACY_REQUIRED,
+    (ledare.dimension) = "V"
+  ];
   // How late clkb may be after clk, at either edge, as a fraction of the
   // clock period, which the late-clkb test decides with: what the clock
   // generator that makes both phases has to meet. An early clkb, ahead of
   // clk, is neither allowed for nor tested.
-  double clkb_delay_period_fraction = 13 [features.field_presence = LEGACY_REQUIRED];
+  ledare.Quantity clkb_delay_period_fraction = 13 [
+    features.field_presence = LEGACY_REQUIRED,
+    (ledare.dimension) = "1"
+  ];
   // Where the use's chip runs for its lifetime: the junction temperature and
   // the supplies, at which the electromigration check holds the layout's
   // wires and cuts to the PDK's limits over its activities

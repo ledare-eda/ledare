@@ -33,6 +33,7 @@ from ledare.layout import extracted
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import stress_estimates
 from ledare.pdk.pdk import Pdk
+from ledare.quantity.quantity import value_in
 from ledare.schematic.schematic import Block
 from ledare.signoff import report_files
 from ledare.signoff.lvs import lvs_report_pb2
@@ -136,9 +137,9 @@ class HistoryTest(unittest.TestCase):
         bench = _CaptureBench(
             dut,
             condition,
-            required.clock_period.seconds,
-            required.load.farads,
-            max_step_s=required.clock_period.seconds / steps,
+            value_in(required.clock_period, "s"),
+            value_in(required.load, "F"),
+            max_step_s=value_in(required.clock_period, "s") / steps,
             method=method,
         )
         for small in (-0.25e-3, 0.25e-3):
