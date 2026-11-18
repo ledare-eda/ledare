@@ -859,7 +859,8 @@ fn solve_choices(
 /// single-cut pass (`dry`) fixes the rows where it put them, with the
 /// variables of its own that place them (`own_variables`); else each
 /// choice's one option. A decide pass ends at its solve, with what it
-/// decided (`Chosen::Decided`, `decided_pass`).
+/// decided (`Chosen::Decided`, `decided_pass`). Refused where the rows'
+/// span can't be held (`row_places::span_held`).
 #[allow(clippy::too_many_arguments)]
 fn decide<S: Solver + Clone>(
     constraints: &mut Constraints<S>,
@@ -875,6 +876,12 @@ fn decide<S: Solver + Clone>(
     drawing: bool,
     own_variables: &[String],
 ) -> Result<Chosen, Error> {
+    // The rows' span joins the objective here alone, where a pass optimizes
+    // it: a build reads its relations, as a room's completion, which
+    // `lower` ends before the solve, and takes what the span can't hold.
+    if let Some(placed) = placed_in_solve(held_rows) {
+        row_places::span_held(placed)?;
+    }
     let free_rows = &held_rows.free_rows;
     let first_option = |name: &str| -> usize {
         let (k, _) = decision

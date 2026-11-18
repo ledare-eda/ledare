@@ -90,7 +90,9 @@ class Row:
     """A row as placed (the placement's `NativeRow`): its name, the
     declaration's; how far up it was moved from its own coordinates
     (``offset``), which everything of it moves with; its envelope; the frame
-    that it is in, "" where one frame is placed; its tap's rail, None where
+    that it is in, by name, "" where placement placed one frame, and where
+    a request gives no frames any one name, which names no frame of its;
+    its tap's rail, None where
     it has none; its contacts, left to right; and a passive row's drawing's
     clearance, 0 for other rows."""
 

@@ -1556,6 +1556,7 @@ rust_library(
         ":results_rust",
         ":shapes_rust",
         "//ic/ledare/layout:geometry_rust",
+        "//ic/ledare/layout:python_format_rust",
         "//ic/ledare/layout:spacing_rust",
         "//ic/ledare/layout:tech_rust",
         "//ic/ledare/layout/routing:graph_rust_proto",

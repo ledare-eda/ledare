@@ -1200,6 +1200,30 @@ fn accepted_drawing_edits_preserve_the_fields_their_rules_allow() {
             }),
         ),
         (
+            "two rows of one frame's name with no frames",
+            Box::new(|m| {
+                for r in both_rows(m) {
+                    r.rows[0].frame = "f".into();
+                    r.rows.push(view::Row {
+                        frame: "f".into(),
+                        ..row("lower")
+                    });
+                    r.least.push(0);
+                }
+            }),
+        ),
+        (
+            "two rows of two frames' names with no frames",
+            Box::new(|m| {
+                for r in both_rows(m) {
+                    r.rows.push(view::Row {
+                        frame: "f".into(),
+                        ..row("lower")
+                    });
+                }
+            }),
+        ),
+        (
             "a chosen option of no choice",
             Box::new(|m| {
                 decision(m).chosen.push(lowering::Chosen {
@@ -1381,6 +1405,46 @@ fn accepted_drawing_edits_preserve_the_fields_their_rules_allow() {
                     assert_eq!(r.least, [0]);
                     assert_eq!(r.stated, [Gap::Pinned(0)]);
                     assert_eq!(r.rows[1].envelope, Rect::new(0, 0, 10, 10));
+                }
+            }
+            "two rows of one frame's name with no frames" => {
+                // Rows of one frame, though it names none, read as one stack:
+                // their one gap pairs them (`adjacent`), as it pairs rows of
+                // none (''), so `least` holds it, and the name is kept. A
+                // check that refused any frame but '' where none stand would
+                // refuse what the lowering reads as it reads ''.
+                for r in [
+                    taken.first.placed.native_rows.as_ref().expect("rows"),
+                    &taken.native_rows,
+                ] {
+                    assert!(r.frames.is_empty());
+                    assert_eq!(
+                        r.rows.iter().map(|r| r.frame.as_str()).collect::<Vec<_>>(),
+                        ["f", "f"]
+                    );
+                    assert_eq!(r.adjacent(), [(0, 1)]);
+                    assert_eq!(r.least, [0]);
+                }
+            }
+            "two rows of two frames' names with no frames" => {
+                // Rows of none ('') above f, though no frame stands: their
+                // gaps pair neighbours of one frame, none, which `least`,
+                // empty, lists. The decoding takes them, as a drawing that
+                // moves no row draws them; where the solve moves them as one
+                // stack, its span refuses them (row_places.rs's `span_held`).
+                // A decoding that refused rows of two frames where none
+                // stand would refuse them here.
+                for r in [
+                    taken.first.placed.native_rows.as_ref().expect("rows"),
+                    &taken.native_rows,
+                ] {
+                    assert!(r.frames.is_empty());
+                    assert_eq!(
+                        r.rows.iter().map(|r| r.frame.as_str()).collect::<Vec<_>>(),
+                        ["", "f"]
+                    );
+                    assert!(r.adjacent().is_empty());
+                    assert!(r.least.is_empty());
                 }
             }
             "a chosen option of no choice" => {
