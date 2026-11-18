@@ -30,6 +30,7 @@ from blocks.strongarm.strongarm_spec import StrongArmSpec
 from ledare.circuit import circuit_pb2
 from ledare.parallel import map_conditions
 from ledare.pdk import pdk as pdk_lib
+from ledare.quantity.quantity import value_in
 from ledare.schematic import parts
 from ledare.schematic.schematic import Block
 from ledare.sim import rawfile
@@ -185,8 +186,8 @@ class ClkbTest(unittest.TestCase):
         return StrongArmBench(
             strongarm(strongarm_parameters.parameters(pdk.name), pdk),
             condition,
-            requirements.clock_period.seconds,
-            load_farads=requirements.load.farads,
+            value_in(requirements.clock_period, "s"),
+            load_farads=value_in(requirements.load, "F"),
             clkb_delay_s=delay,
         )
 

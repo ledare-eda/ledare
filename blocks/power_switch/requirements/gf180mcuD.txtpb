@@ -12,18 +12,18 @@
 # own pins, so with the switch in front of them, the supply ahead of it
 # keeps at least 1 % more, 0.909 of nominal, for the domain to stay where
 # its blocks were checked (README.md, "Spec").
-max_drop_per_supply: 0.01
+max_drop_per_supply { value: 0.01 unit: "1" }
 
 # The most that the switch may leak into the sleeping domain, a fraction of
 # the domain's current: a hundredth, so that the domain asleep costs a
 # hundredth of what it does awake.
-max_off_current_per_load: 0.01
+max_off_current_per_load { value: 0.01 unit: "1" }
 
 # No use gives the gate's driver a budget: 1.25 times the 4.43 pJ that a
 # cycle of sleep took after layout at the worst condition when the limit
 # was set (4.19 pJ before layout), a quarter more, as for its area.
-max_gate_energy { joules: 5.54e-12 }
+max_gate_energy { value: 5.54e-12 unit: "J" }
 
 # No use gives the switch room: 1.25 times the 384 um^2 (24.02 x
 # 15.99 um) that its cell took when the limit was set, a quarter more.
-max_area { square_meters: 480.5e-12 }
+max_area { value: 480.5e-12 unit: "m^2" }

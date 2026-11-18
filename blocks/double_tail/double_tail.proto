@@ -3,6 +3,7 @@ edition = "2023";
 package blocks.double_tail;
 
 import "ledare/parameters.proto";
+import "ledare/quantity/quantity.proto";
 import "ledare/units.proto";
 
 message DoubleTailParameters {
@@ -72,48 +73,90 @@ message DummySwitches {
 message DoubleTailRequirements {
   // The most width of the cell: the capacitor array's column, on whose top
   // edge the comparator stands.
-  ledare.Length max_width = 1 [features.field_presence = LEGACY_REQUIRED];
+  ledare.Quantity max_width = 1 [
+    features.field_presence = LEGACY_REQUIRED,
+    (ledare.dimension) = "m"
+  ];
   // The clock's period: the comparator resets while clk is low and decides
   // while it is high.
-  ledare.Duration clock_period = 2 [features.field_presence = LEGACY_REQUIRED];
+  ledare.Quantity clock_period = 2 [
+    features.field_presence = LEGACY_REQUIRED,
+    (ledare.dimension) = "s"
+  ];
   // The load on each output.
-  ledare.Capacitance load = 3 [features.field_presence = LEGACY_REQUIRED];
+  ledare.Quantity load = 3 [
+    features.field_presence = LEGACY_REQUIRED,
+    (ledare.dimension) = "F"
+  ];
   // The capacitance of the DAC's top plate that each input is, which turns
   // the comparator's kickback into a voltage.
-  ledare.Capacitance dac_capacitance = 4 [features.field_presence = LEGACY_REQUIRED];
+  ledare.Quantity dac_capacitance = 4 [
+    features.field_presence = LEGACY_REQUIRED,
+    (ledare.dimension) = "F"
+  ];
   // The smallest input that a use needs resolved, which the decision tests
   // give of either sign.
-  ledare.Voltage smallest_input = 5 [features.field_presence = LEGACY_REQUIRED];
+  ledare.Quantity smallest_input = 5 [
+    features.field_presence = LEGACY_REQUIRED,
+    (ledare.dimension) = "V"
+  ];
   // The longest that a decision of `smallest_input` may take, from clk's
   // rising edge until the outputs are half the supply apart, with the
   // clocks' nominal timing.
-  ledare.Duration max_decision_time = 6 [features.field_presence = LEGACY_REQUIRED];
+  ledare.Quantity max_decision_time = 6 [
+    features.field_presence = LEGACY_REQUIRED,
+    (ledare.dimension) = "s"
+  ];
   // The most kickback, how far the comparator moves the difference between
   // its inputs from clk's rising edge until its latch has committed, and
   // the most residual, how far they have moved by the next rising edge, as
   // fractions of `smallest_input`.
-  double max_kickback_per_smallest_input = 7 [features.field_presence = LEGACY_REQUIRED];
+  ledare.Quantity max_kickback_per_smallest_input = 7 [
+    features.field_presence = LEGACY_REQUIRED,
+    (ledare.dimension) = "1"
+  ];
   // How late clkb may fall after clk rises, as a fraction of the clock
   // period, which the late-clkb test decides with: what the clock
   // generator that makes both phases has to meet.
-  double clkb_delay_period_fraction = 8 [features.field_presence = LEGACY_REQUIRED];
+  ledare.Quantity clkb_delay_period_fraction = 8 [
+    features.field_presence = LEGACY_REQUIRED,
+    (ledare.dimension) = "1"
+  ];
   // The most 3-sigma offset from mismatch, and the most mean offset, over
   // Monte Carlo samples at the nominal condition, on the difference
   // between the inputs at clk's rising edge, as the bench measures it: the
   // inputs' own capacitance takes a share of each of the DAC's steps.
-  ledare.Voltage max_offset_3sigma = 9 [features.field_presence = LEGACY_REQUIRED];
-  ledare.Voltage max_mean_offset = 10 [features.field_presence = LEGACY_REQUIRED];
+  ledare.Quantity max_offset_3sigma = 9 [
+    features.field_presence = LEGACY_REQUIRED,
+    (ledare.dimension) = "V"
+  ];
+  ledare.Quantity max_mean_offset = 10 [
+    features.field_presence = LEGACY_REQUIRED,
+    (ledare.dimension) = "V"
+  ];
   // The most offset without mismatch, at the decision tests' common modes.
-  ledare.Voltage max_systematic_offset = 11 [features.field_presence = LEGACY_REQUIRED];
+  ledare.Quantity max_systematic_offset = 11 [
+    features.field_presence = LEGACY_REQUIRED,
+    (ledare.dimension) = "V"
+  ];
   // The most energy that a decision may take from the supply and the
   // clocks' drivers.
-  ledare.Energy max_energy = 12 [features.field_presence = LEGACY_REQUIRED];
+  ledare.Quantity max_energy = 12 [
+    features.field_presence = LEGACY_REQUIRED,
+    (ledare.dimension) = "J"
+  ];
   // The most area of the cell that the layout generator draws.
-  ledare.Area max_area = 13 [features.field_presence = LEGACY_REQUIRED];
+  ledare.Quantity max_area = 13 [
+    features.field_presence = LEGACY_REQUIRED,
+    (ledare.dimension) = "m^2"
+  ];
   // The most charge that the aggressors' wiring couples into each input's
   // differential signal, each weighted by its swing before the latch
   // commits.
-  ledare.Charge max_input_coupling = 14 [features.field_presence = LEGACY_REQUIRED];
+  ledare.Quantity max_input_coupling = 14 [
+    features.field_presence = LEGACY_REQUIRED,
+    (ledare.dimension) = "C"
+  ];
   // Where the use's chip runs for its lifetime: the junction temperature and
   // the supplies, at which the electromigration check holds the layout's
   // wires and cuts to the PDK's limits over its activities

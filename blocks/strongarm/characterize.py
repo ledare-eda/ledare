@@ -25,6 +25,7 @@ from ledare.circuit.external_spice import Card, Spice
 from ledare.layout import extracted, names, parasitics
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk.pdk import Pdk
+from ledare.quantity.quantity import value_in
 from ledare.schematic.schematic import Block
 from ledare.sim.simulator import IntegrationMethod
 from ledare.spec import runner
@@ -126,7 +127,7 @@ def characterize(
         # The clock and the load that the spec's bench has, from the block's
         # requirements on the process.
         requirements = strongarm_parameters.requirements(pdk.name)
-        period = requirements.clock_period.seconds
+        period = value_in(requirements.clock_period, "s")
         methods: dict[int, IntegrationMethod] = {
             case.TRAPEZOIDAL: "trapezoidal",
             case.GEAR: "gear",
@@ -135,7 +136,7 @@ def characterize(
             dut,
             condition,
             period,
-            requirements.load.farads,
+            value_in(requirements.load, "F"),
             max_step_s=period / (case.steps_per_period or 400),
             method=methods[case.integration],
         )

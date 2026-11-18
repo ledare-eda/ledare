@@ -3,6 +3,7 @@ edition = "2023";
 package blocks.power_switch;
 
 import "ledare/parameters.proto";
+import "ledare/quantity/quantity.proto";
 import "ledare/units.proto";
 
 message PowerSwitchParameters {
@@ -26,20 +27,35 @@ message PowerSwitchParameters {
 message PowerSwitchRequirements {
   // The current that the domain draws through the switch while it is on:
   // what its blocks may draw (SAR_ADC, which BUILD merges in).
-  ledare.Current load_current = 1 [features.field_presence = LEGACY_REQUIRED];
+  ledare.Quantity load_current = 1 [
+    features.field_presence = LEGACY_REQUIRED,
+    (ledare.dimension) = "A"
+  ];
   // The most that vvdd may stand below vdd at the load current, as a
   // fraction of the supply, which the spec multiplies by the supply at
   // each condition.
-  double max_drop_per_supply = 2 [features.field_presence = LEGACY_REQUIRED];
+  ledare.Quantity max_drop_per_supply = 2 [
+    features.field_presence = LEGACY_REQUIRED,
+    (ledare.dimension) = "1"
+  ];
   // The most current that the switch may let through while it is off,
   // with the domain at ground, as a fraction of the load current, which
   // the spec multiplies by it: what it costs while the domain sleeps.
-  double max_off_current_per_load = 3 [features.field_presence = LEGACY_REQUIRED];
+  ledare.Quantity max_off_current_per_load = 3 [
+    features.field_presence = LEGACY_REQUIRED,
+    (ledare.dimension) = "1"
+  ];
   // The most energy that a cycle of sleep, off and on again, may take
   // from what drives the switch's gate.
-  ledare.Energy max_gate_energy = 4 [features.field_presence = LEGACY_REQUIRED];
+  ledare.Quantity max_gate_energy = 4 [
+    features.field_presence = LEGACY_REQUIRED,
+    (ledare.dimension) = "J"
+  ];
   // The most area of the cell that the layout generator draws.
-  ledare.Area max_area = 5 [features.field_presence = LEGACY_REQUIRED];
+  ledare.Quantity max_area = 5 [
+    features.field_presence = LEGACY_REQUIRED,
+    (ledare.dimension) = "m^2"
+  ];
   // Where the use's chip runs for its lifetime, the junction temperature and
   // the supplies, which the electromigration check holds the layout's wires
   // and cuts to (ledare/signoff/electromigration): stated on each

@@ -7,6 +7,7 @@ load("//blocks:hot_carriers.bzl", "with_least_lengths")
 load("//blocks:source_taps.bzl", "far_sources")
 load("//blocks:voltages.bzl", "excursions")
 load("//blocks/cdac:requirements/sar_adc.bzl", "SAR_ADC")
+load("//blocks/cdac:requirements/sar_adc_quantity.bzl", "sar_adc_quantity")
 load("//ledare:ledare.bzl", "ledare_block", "ledare_variant", "picture_explain", "simulation_schedule")
 load("//ledare:parallel.bzl", "parallel_py_test")
 
@@ -350,6 +351,7 @@ proto_library(
     deps = [
         "//ledare:parameters_proto",
         "//ledare:units_proto",
+        "//ledare/quantity:quantity_proto",
     ],
 )
 
@@ -587,17 +589,19 @@ ledare_block(
     # What the SAR ADC states about its comparator
     # (blocks/cdac/requirements/sar_adc.bzl): the capacitor array's
     # column, the clock, the load, the smallest input, the time to decide
-    # it, and the offset; and where its chip runs for its lifetime.
+    # it, and the offset; and where its chip runs for its lifetime. Each
+    # but the lifetime is a quantity, which sar_adc_quantity makes of
+    # SAR_ADC's unit messages until SAR_ADC states quantities.
     requirements = {
         process: {
-            "clock_period": SAR_ADC[process]["comparator_clock_period"],
+            "clock_period": sar_adc_quantity(SAR_ADC[process]["comparator_clock_period"]),
             "lifetime": SAR_ADC[process]["lifetime"],
-            "load": SAR_ADC[process]["comparator_load"],
-            "max_decision_time": SAR_ADC[process]["comparator_decision_time"],
-            "max_mean_offset": SAR_ADC[process]["comparator_mean_offset"],
-            "max_offset_3sigma": SAR_ADC[process]["comparator_offset_3sigma"],
-            "max_width": SAR_ADC[process]["column_width"],
-            "smallest_input": SAR_ADC[process]["comparator_smallest_input"],
+            "load": sar_adc_quantity(SAR_ADC[process]["comparator_load"]),
+            "max_decision_time": sar_adc_quantity(SAR_ADC[process]["comparator_decision_time"]),
+            "max_mean_offset": sar_adc_quantity(SAR_ADC[process]["comparator_mean_offset"]),
+            "max_offset_3sigma": sar_adc_quantity(SAR_ADC[process]["comparator_offset_3sigma"]),
+            "max_width": sar_adc_quantity(SAR_ADC[process]["column_width"]),
+            "smallest_input": sar_adc_quantity(SAR_ADC[process]["comparator_smallest_input"]),
         }
         for process in _PARAMETERS_FILES
     },
@@ -612,6 +616,7 @@ ledare_block(
         ":measurements_py_pb2",
         ":strongarm_py_pb2",
         "//blocks:process",
+        "//ledare/quantity",
     ],
 )
 
@@ -756,6 +761,7 @@ parallel_py_test(
         "//ledare/pdk",
         "//ledare/pdk:gf180mcuD",
         "//ledare/pdk:sky130A",
+        "//ledare/quantity",
         "//ledare/schematic",
         "//ledare/schematic:parts",
         "//ledare/sim:gradient",
@@ -799,6 +805,7 @@ py_binary(
         "//ledare/pdk",
         "//ledare/pdk:gf180mcuD",
         "//ledare/pdk:sky130A",
+        "//ledare/quantity",
         "//ledare/schematic",
         "//ledare/sim:simulator",
         "//ledare/spec",
@@ -909,6 +916,7 @@ py_test(
         "//ledare/pdk",
         "//ledare/pdk:sky130A",
         "//ledare/pdk:stress_estimates",
+        "//ledare/quantity",
         "//ledare/schematic",
         "//ledare/signoff:report_files",
         "//ledare/signoff/lvs:lvs_report_py_pb2",
