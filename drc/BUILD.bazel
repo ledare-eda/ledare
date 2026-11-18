@@ -8,6 +8,32 @@ load(":defs.bzl", "drc_check")
 
 package(default_visibility = ["//visibility:public"])
 
+py_library(
+    name = "isolated_klayout",
+    testonly = True,
+    srcs = ["isolated_klayout.py"],
+    deps = [
+        ":decks_py_pb2",
+        ":report_py_pb2",
+        ":resources",
+        ":runner",
+    ],
+)
+
+py_test(
+    name = "isolated_klayout_test",
+    # Real decks exercise process globals, deep/source/connection isolation.
+    size = "medium",
+    srcs = ["isolated_klayout_test.py"],
+    deps = [
+        ":decks_py_pb2",
+        ":isolated_klayout",
+        ":resources",
+        ":runner",
+        "@pypi//gdstk",
+    ],
+)
+
 exports_files([
     "defs.bzl",
     "needs_names_test.py",

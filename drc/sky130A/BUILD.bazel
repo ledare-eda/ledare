@@ -1005,17 +1005,22 @@ py_library(
 
 py_test(
     name = "own_magic_poly_test",
-    # All 117 synthetic contexts run both decks. The 266 library tops and
-    # their exact poly-marker guard share sky130_fd_pr_test's full deck.
+    # 15 serial process batches keep all 117 separate GDS/deck contexts. The
+    # 266 library tops and their exact poly guard share sky130_fd_pr_test.
+    # Four whole-method shards: at most 39 contexts, 7.6s warm; retain cold/load
+    # margin. Each shard runs only one deck child at a time (one CPU).
     size = "medium",
     srcs = ["own_magic_poly_test.py"],
     data = [":own"],
+    shard_count = 4,
     deps = [
         ":fixtures",
         ":fixtures_magic_assumptions",
         ":fixtures_magic_poly",
+        "//drc:isolated_klayout",
         "//drc:resources",
         "//drc:runner",
+        "//tools/python:sharded_unittest",
         "@pypi//gdstk",
     ],
 )
