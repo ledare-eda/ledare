@@ -1,0 +1,769 @@
+# Proposal: measurements as a library, benches as data
+
+Status: accepted, from the user's direction and decisions of 2026-11-18 (the
+user's decisions, at the end). Step 1, the quantity crate's expression evaluator
+and type checker, is in progress; nothing else is built.
+
+## Why
+
+- **Every block writes its bench in Python.** The 17 benches
+  (`blocks/*/*_bench.py`) are 4,222 lines with 53 `@measurement`s, and the 18
+  specs that read them 3,585 more. Each bench builds its testbenches, states its
+  analyses and reads its figures in one class.
+- **Much of it is written twice.** The OTA's `_unity_gain` and the folded
+  cascode's and the Miller OTA's `open_loop` find the unity-gain frequency and
+  the phase margin with the same lines; the inverter's and the buffer's
+  `energy_per_cycle` are the same function; the double tail and the StrongARM
+  each read a comparator's cycles and find its regeneration offset by the same
+  centring; the folded cascode's `settling` is the Miller OTA's `step` without
+  its slew rates (the inventory below).
+- **The chain from a bench to an expectation is typed only as it runs.** A
+  test's annotations are its own, as ty can't see through `@spec`
+  ([decisions/specs.md](../decisions/specs.md#a-specs-class), "A test receives
+  each measurement's result by the name that declares it"), and a figure's
+  dimension is known when it reaches `expect`, after its simulation. A spec that
+  holds a phase margin to a limit in seconds fails at the end of a pool.
+- **Specs and benches are to become data,** read and checked in Rust, while
+  measurements may stay in Python (the user's decisions of 2026-11-16 and
+  2026-11-18, [done/units.md](done/units.md), "Why"), and what a measurement
+  declares was left as a project of its own ([done/units.md](done/units.md),
+  "What stays out", "What a measurement is"). This is that project.
+
+## The aim
+
+Specs and benches become plain data files. The only custom Python is in defining
+new types of measurement, which come from a library; a bench instantiates
+measurements from that library (the user's decision of 2026-11-18).
+
+## Today's bench, in three layers
+
+A bench class bundles three layers that can be separated:
+
+| Layer | What it is | Where it is today | The OTA's |
+| -- | -- | -- | -- |
+| Fixture | The testbench circuit: the DUT, its sources, loads and feedback, built from parameters | `Netlist.add` calls in methods such as `follower_testbench`, from the bench's constructor's arguments | The follower: the supply, the bias current, the input at half the supply, the load, and the inductor and capacitor that close the loop at DC |
+| Plan | The analyses: Op, Ac, Dc, transient; occasionally a search of several stages through `advance` and state | `_prepare_*` methods returning `Simulation`s or `Step`s | `Op()` for the offset, `Ac(1 Hz, 10 GHz, 20)` for the gain |
+| Extraction | Reading figures out of the results | The `@measurement` readers | `v(inp) - v(out)`; the gain's magnitude at 1 Hz |
+
+The layers are tangled in places: a reader reads the bench's own state
+(`self.condition.vdd`, `self.common_mode`), a reader calls another measurement's
+reader (`type(self)._cycle.read(...)`), and a result's methods take arguments
+that the spec passes after the simulation (`CodeTransition.settling(band)`,
+`OutputStep.current_error(output, after_s)`).
+
+## The target layers
+
+Four layers, of which only the first is Python (the user's decision of
+2026-11-18).
+
+### Measurement types: the library
+
+A measurement type is Python in a library, and is the only code that a new kind
+of measurement needs. It declares:
+
+- **A parameter schema and a result schema,** proto messages whose quantities
+  state their dimensions (`(ledare.dimension)`), as every proto's do; arrays are
+  repeated fields, a per-cycle record a repeated message, figures by name a map.
+- **The fixture interface that it needs,** explicitly, never by a convention on
+  nets' names (the user's decision of 2026-11-18): the roles that each instance
+  binds to its fixture's nets and elements, as "in+, in−, out, supply" for an
+  amplifier's offset, or "the output, the source that the AC analysis drives"
+  for an open-loop response.
+- **The simulations that it plans,** from its parameters, the fixture and the
+  condition: today's `prepare`, and for a search of several stages, today's
+  `advance` and its state message.
+- **Its extraction,** from the completed results to its result message: today's
+  reader.
+
+A type is declared by a Bazel rule, so that a block's writer can declare one in
+the block's package as the library declares its own (the user's decision of
+2026-11-18):
+
+```python
+ledare_measurement(
+    name = "open_loop_response",
+    src = "open_loop_response.py",
+    parameters = ":open_loop_parameters",
+    result = ":open_loop_result",
+)
+```
+
+and a bench names the types that it instantiates in its `deps`, as a block names
+its children, so that the library is Ledare's types and every block's, and a new
+kind of measurement is a rule in the package that needs it.
+
+`MeasurementType` is an interface, in the manner of a Java interface: it
+declares what a type gives (`interface`, `plan`, `extract`) and has no methods
+of its own, so that a type inherits nothing but the obligation to give them (a
+`typing.Protocol`, or a class whose methods are all abstract). No behaviour is
+shared by inheritance; what types share, as the crossing of a gain with 1, is a
+function that they call (the user's decision of 2026-11-18). A sketch of a type:
+
+```python
+class OpenLoopResponse(MeasurementType[OpenLoopParameters, OpenLoopResult]):
+    """The gain from a fixture's AC source to its output: at the lowest
+    frequency, where it falls to 1, and the phase margin there."""
+
+    interface = Interface(nets=("output",))
+
+    def plan(self, p: OpenLoopParameters, fixture: Fixture) -> Plan:
+        return Plan(
+            analyses=(
+                Ac(value_in(p.start, "Hz"), value_in(p.stop, "Hz"), p.per_decade),
+            )
+        )
+
+    def extract(
+        self, p: OpenLoopParameters, fixture: Fixture, results: Results
+    ) -> OpenLoopResult: ...
+```
+
+```proto
+message OpenLoopParameters {
+  ledare.Quantity start = 1 [(ledare.dimension) = "Hz"];
+  ledare.Quantity stop = 2 [(ledare.dimension) = "Hz"];
+  int32 per_decade = 3;
+  // The fixture closes the loop, so the response is T, and the gain T / (1 - T).
+  bool closed = 4;
+}
+
+message OpenLoopResult {
+  ledare.Quantity dc_gain = 1 [(ledare.dimension) = "V/V"];
+  ledare.Quantity unity_gain_frequency = 2 [(ledare.dimension) = "Hz"];
+  ledare.Quantity phase_margin = 3 [(ledare.dimension) = "rad"];
+}
+```
+
+A figure that the extraction can't find, as a unity-gain frequency where the
+gain never reaches 1, is left unset, and an expectation that reads it records an
+error, as a reader that raises fails its test case today.
+
+### Fixtures: data
+
+A fixture is a testbench's topology and its elements' values. A testbench is
+topology that a person designs, and it is drawn as one of Ledare's ASCII
+schematics, which is what the framework has; the user will work on a replacement
+for them later (the user's decision of 2026-11-18)
+([schematic_syntax.md](../schematic_syntax.md)), whose drawings take their sizes
+from outside the drawing; here, each element's kind and value are an expression
+beside it: `condition.vdd / 2`, `parameters.bias_current`, `requirements.load`.
+By convention a block's schematic is drawn only where its routing is more than
+each wire from a device to a net, and code builds the rest; a fixture in a bench
+of data has no code to build it, so a drawing may still be its clearest form,
+written inline in the bench's file as a string, so that a bench is one file. The
+OTA's follower, in its bench's file:
+
+```python
+follower = fixture(
+    drawing = """
+   [vdd]    [vdd]     [inp]    [out]    [out]    [inn]
+     |        |         |        |        |        |
+     p        p         p        a        a        a
+    VDD     IBIAS      VIN       CL       LF       CF
+     n        n         n        b        b        b
+     |        |         |        |        |        |
+   [vss]   [ibias]    [vss]    [vss]    [inn]    [vss]
+
+      DUT([inp] [inn] [out] [ibias] [vdd] [vss])
+""",
+    ground = "vss",
+    values = {
+        "VDD": vsource(condition.vdd),
+        "IBIAS": isource(parameters.bias_current),
+        "VIN": vsource(condition.vdd / 2, ac = q("1 V")),
+        "CL": capacitor(requirements.load),
+        "LF": inductor(q("1e9 H")),
+        "CF": capacitor(q("1 F")),
+    },
+)
+```
+
+`q("1 V")` is a quantity literal: a call, so that a quantity reads as one, and
+plain strings stay names of nets, elements and fixtures beside it in the same
+arguments, as `amplifier_offset("follower", inp = "inp", ...)` writes them. A
+fixture may take parameters of its own, as the folded cascode's follower takes
+the level at which it holds its output, and the current DAC's testbench its
+code. Some fixtures repeat: the CDAC's source on each bottom plate, the current
+DAC's six controls, the mirror bank's four ammeters; some drive a PWL source
+from a list, as the comparators' input differences; and the inverter's and
+buffer's activities drive their input through copies of the DUT's first stage
+(`blocks/drivers.py`). A fixed count of parts is drawn, a stimulus is the
+type's, and fixtures that a program generates and stimuli from files come later
+(the user's decisions, 1).
+
+### Benches: data
+
+A bench is its fixtures and its measurement instances. An instance is a type, a
+fixture, the bindings of the type's roles to the fixture's nets and elements,
+and the type's parameters as expressions. The OTA's, in outline:
+
+```python
+bench(
+    fixtures = {"follower": follower, "loop": loop, "open": open_loop},
+    measurements = {
+        "offset": amplifier_offset("follower", inp = "inp", held = "out"),
+        "supply_current": operating_point("follower", currents = ["VDD"]),
+        "dc_gain": open_loop_response(
+            "follower", output = "out",
+            start = q("1 Hz"), stop = q("10 GHz"), per_decade = 20,
+        ),
+        "loop": open_loop_response(
+            "loop", output = "out", closed = True,
+            start = q("1 Hz"), stop = q("10 GHz"), per_decade = 20,
+        ),
+        "transfer_curve": amplifier_swing(
+            "open", source = "VIN", span = q("0.2 V"), step = q("0.0001 V"),
+        ),
+    },
+)
+```
+
+**One simulation, several instances.** A bench declares each figure's instance
+on its own, and never how simulations are shared: the planner gives one
+simulation to the instances on one fixture, at one condition, whose analyses it
+can run together, as canonical requests share solver actions today
+([decisions.md](../decisions.md), "Bench solver work is declared before checks
+run"). So the folded cascode's and the Miller OTA's `open_loop`, the OTA's
+`loop` and the preamplifier's `measure`, which read several figures from one
+simulation today, become instances of several types, whether or not the planner
+joins their analyses into the requests that they make today. A port may change a
+request and rerun its simulations (the user's decision of 2026-11-18): a library
+whose types follow today's benches' bundling to keep their requests would be
+designed by those benches' accidents.
+
+### Specs: data
+
+A spec is its conditions, references to its bench's measurement instances, and
+expectations, as today's `@spec` tests are; it names Monte Carlo and gradients
+around an instance; and it names, as fixtures, the DC states and activities that
+the layout's checks read
+([decisions/specs.md](../decisions/specs.md#hooks-dc-states-and-activities)).
+What a spec reads that no bench measures, a layout's size, an extracted
+coupling, the gradients that `blocks/process.py` assumes, is the framework's,
+named in expressions. The OTA's frequency response and offset, in outline:
+
+```python
+spec(
+    operating_points = {"follower": dc_state("follower", typical = True)},
+    tests = {
+        "frequency_response": test(
+            conditions = pvt(),
+            measures = {"dc_gain": bench.dc_gain, "loop": bench.loop},
+            expect = [
+                at_least(dc_gain, requirements.min_dc_gain, label = "dc_gain"),
+                at_least(
+                    loop.response.unity_gain_frequency,
+                    requirements.min_unity_gain_frequency,
+                    label = "unity_gain_frequency",
+                ),
+                at_least(
+                    loop.response.phase_margin,
+                    requirements.min_phase_margin,
+                    label = "phase_margin",
+                ),
+            ],
+        ),
+        "offset": test(
+            measures = {"offsets": monte_carlo(bench.offset, samples = 50)},
+            expect = [
+                at_most(
+                    3 * sigma(offsets.offset),
+                    requirements.max_offset_3sigma,
+                    label = "offset_3sigma",
+                ),
+            ],
+        ),
+    },
+)
+```
+
+A test is named by a string, without today's `test_` prefix, which reports
+record (`test_frequency_response`) and every reader strips (the datasheet,
+reading.py, BUILD files' listings, `"frequency_response: dc_gain"`). Dropping it
+changes every report's `test` field and nothing else, so it is a step of its
+own, after the port, rather than inside one whose reports are compared with the
+Python's. Whether a name may be prose, `"frequency response"`, is open: names
+join labels in BUILD files' keys and appear on command lines, where snake case
+reads more simply. Labels stay as they are.
+
+### Typed throughout
+
+With every result's schema declared, the chain is typed before anything
+simulates: a checker, or a GUI, knows that `loop.response.phase_margin` is an
+angle and `requirements.min_phase_margin` one too, that `requirements.load` fits
+a capacitor, and that a bench's instance binds every role that its type needs. A
+spec that holds a figure to a limit of another dimension is refused when it is
+read, not after its pool.
+
+## Expressions
+
+- **The quantity crate evaluates them.** The crate, being built now, takes a
+  Rust tree (AST) of an expression, and its type checker runs before it
+  evaluates (the user's decisions of 2026-11-18). So fixtures' values,
+  instances' parameters and expectations are checked for their dimensions when
+  they are read, and evaluated per condition when planned.
+- **Files are parsed by Ruff's Python parser,** as Stick's `.stk` files are
+  ([done/stick.md](done/stick.md), "Parsing"), in a Starlark-like subset of
+  Python's syntax; no parser of expressions is written (the user's decision of
+  2026-11-18). A crate of its own beside the quantity crate turns Ruff's tree of
+  an expression into the evaluator's, with each node's place in the file, so
+  that bench and spec files share it, and the quantity crate stays free of a
+  parser (the user's decision of 2026-11-18; step 1).
+- **The model of a file is a proto message** (the user's decision of
+  2026-11-18), which a GUI can edit as forms, with expressions as text fields.
+  The Starlark-like surface compiles to it, as Stick's surface compiles to its
+  IR; where Stick's model is its crate's types ([done/stick.md](done/stick.md),
+  "Not chosen"), this one is a proto, as Ledare's data formats are.
+- **What the specs need of them.** Today's specs compute: field access and
+  indexing (`cycles[1:]`), comprehensions and conditionals
+  (`every(c.decision == (1 if c.input_difference > 0 else -1) for c in cycles)`),
+  mappings for `each`, `sigma`, `mean` and the gradient sensitivities, tables of
+  cases indexed by a condition (the current DAC's `_OUTPUT_CASES`), and the
+  framework's figures. The evaluator's scope is step 1's; what it lacks shows in
+  the port and is added there.
+
+## Granularity
+
+The library's types are structured: an amplifier's open-loop response giving its
+gain, unity-gain frequency and phase margin; an amplifier's offset in a fixture.
+The alternative is generic waveform primitives, as Cadence ADE's calculator's
+(`cross`, `ymax`, `value`, `integ`), from which a bench composes each figure.
+
+For structured types:
+
+- A type carries its fixture interface and its result schema, so a bench is a
+  list of named instances, and a spec reads named figures of stated dimensions.
+- The hard cases are written and tested once: a crossing that never comes, a
+  metastable cycle, the sign of ngspice's source currents, a warm-up cycle, a
+  window that wraps a period's start.
+- Monte Carlo and gradients wrap an instance whose result is a figure, so a spec
+  writes `sigma(offsets.offset)`, not a comprehension over waveforms.
+- The inventory shows the reuse: 41 of the 48 measurements that specs read fall
+  to 14 types.
+
+Against them:
+
+- A new kind of measurement needs Python, though not a change to Ledare: a block
+  declares its own type with `ledare_measurement`, in its package.
+- A type gathers options to cover its users' differences: the comparators'
+  cycles read their reset level as the higher output in the double tail and the
+  lower in the StrongARM; the logic transfers find their thresholds two ways.
+- A type's plan is its own, so that one simulation read for several types needs
+  the planner to share it.
+
+For primitives: no Python for a new figure, and designers know them. Against
+them: an extraction becomes long expressions in data (the double tail's cycles
+are 80 lines of Python, nine figures a cycle with windows and edge cases); the
+checker sees waveforms rather than a phase margin; nothing states what a fixture
+must provide; the evaluator needs arrays, windows, interpolation and failures;
+and every primitive reimplements numpy's arithmetic in Rust, whose figures would
+differ from today's in their last digits throughout.
+
+The proposal takes structured types, with one generic type, the operating point:
+a DC state's figures are arithmetic of node voltages and source currents (a
+drop, a ratio, a total current, a resistance), so the type gives those by name
+and expressions combine them. A few waveform functions (`value_at`, `crossing`,
+`integral`, `settling_time`) might join the expressions later, on results that
+carry waveforms, as the switched-capacitor step's do, for a figure that no type
+gives.
+
+## What stays as it is
+
+- **Monte Carlo and gradients stay the framework's:** they wrap a measurement
+  instance, as `MonteCarlo` and `Gradients` wrap a declaration today, with their
+  seeds, cases, statistics and confidence bounds
+  ([decisions/specs.md](../decisions/specs.md), "Monte Carlo statistics" and
+  "Gradients").
+- **A search of several stages becomes a custom measurement type,** whose plan
+  is its first `Step` and whose `advance` is today's, with its state message
+  (the user's decision of 2026-11-18); the pools' stages
+  (`simulation_schedule(stages = ...)`) bound it as they do
+  ([simulations.md](../simulations.md#adaptive-measurements)).
+- `expect` and its forms, the reports, their tables, conditions and their
+  sweeps, the pools, planning, merging and the solver.
+
+## Simulations and figures through the port
+
+A port may change a simulation's request, and so rerun its solver actions (the
+user's decision of 2026-11-18): a fixture may name its elements otherwise, a
+type may plan its own analyses where a bench shared one, and the planner joins
+what it can. What a port keeps is each report's figures. Where a port keeps a
+request, as it does by default, its solver actions keep their cache
+([decisions/netlists_and_simulation.md](../decisions/netlists_and_simulation.md#running-bench-measurements-in-bazel));
+a request holds the netlist, the analyses, the probes and the models, so a
+request is kept where:
+
+- a fixture keeps its elements' names and order, and the DUT's instance and its
+  nets;
+- a value evaluates to the double that today's Python computes: addition,
+  subtraction, multiplication and division round alike in Rust and Python, and a
+  value is written in the unit in which the bench computes it today
+  (`q("1e9 H")`, `q("0.0001 V")`), so that no conversion moves a bit;
+- an instance plans today's analyses, in today's order.
+
+A measurement's key is its type, its parameters, its fixture and the condition,
+where today it is the bench's class, the method, its arguments and the bench's
+configuration. Planning's identity names benches and methods today
+(`_entry_identity` in `ledare/spec/preparation.py`), so the planning actions
+rerun once at each port, which takes seconds; the solver actions, keyed by their
+requests, don't. Each port's MR says which requests it changed, and why.
+
+The extraction starts as today's Python, moved into types, so the figures that
+reach `expect` are today's. Where two benches compute a figure differently, the
+type may unify them, moving figures in their last digits, or keep both ways as a
+parameter; a port that moves any figure names each in its MR, and why.
+
+## The runner, in Rust from the start
+
+The runner that reads benches and specs as data is Rust from the start, as the
+user plans for the runner as a whole (the user's decision of 2026-11-18). The
+Python spec framework that it would otherwise lean on is about 7,000 lines:
+`spec.py` (`expect`, its limits and margins, `every` and `each`, the statistics
+and their confidence bounds, the gradient sensitivities), `runner.py`,
+`preparation.py`, `reading.py` (merges and summaries) and `conditions.py`. Two
+implementations of those semantics, Rust's for specs as data and Python's for
+the specs not yet ported, would have to agree to the bit through the port, so:
+
+- **The expectation core moves to Rust first, behind its Python API:** `expect`
+  and its forms, margins, statistics, merges and the writing of reports become a
+  crate, which `spec.py` and `reading.py` call, as the rows' placement and the
+  lowering moved with their Python's APIs kept
+  ([done/rows_in_rust.md](done/rows_in_rust.md),
+  [done/lowering_in_rust.md](done/lowering_in_rust.md)). Both runners then share
+  one implementation, and the Python one shrinks as blocks are ported.
+- **Measurement types run as programs of their own.** `ledare_measurement`
+  builds each type into a Python program that, given its parameters, its fixture
+  and the condition as protos, gives its simulations' requests, and given their
+  results, its result: Bazel actions with protos in and out, as the runner's
+  work is declared today, so that Python is only in types, and the netlister,
+  Python today, stays inside a type's plan until it is ported. One program
+  serves every instance of its type in an action. *Not chosen:* Python embedded
+  in the Rust runner through PyO3 (faster per call, but new infrastructure, and
+  the runner bound to an interpreter).
+- **Sweeps,** which run specs in process today, move to the runner too, once the
+  blocks they sweep are data.
+
+### Where the code lives
+
+Under `ledare/spec/`, beside today's spec framework (the user's decision of
+2026-11-18):
+
+| Directory | What |
+| -- | -- |
+| `ledare/quantity/` | The expression evaluator and its type checker, and the conversion from Ruff's tree (step 1) |
+| `ledare/spec/` | The expectation core: Rust crates beside `spec.py`, `reports.py` and `reading.py`, which become their wrappers, as a ported piece's crate stands beside the Python that it replaces |
+| `ledare/spec/format/` | The file format that benches and specs share: the model's protos (benches, fixtures, specs), the reader of Ruff's tree into them, and their type checker, as Stick's front end is in `ledare/layout/stick/frontend` |
+| `ledare/spec/runner/` | The Rust runner and its Bazel rules: planning, pools, reports. It holds no Python while `ledare/spec/runner.py` lives, whose module would shadow the directory's |
+| `ledare/spec/measurements/` | Ledare's library of measurement types, Python with their protos, the types' interface, and `ledare_measurement` |
+| `blocks/<block>/` | Each block's bench and spec files, beside its schematic and layout; their extension is to be chosen, as Stick's is `.stk` |
+
+## Inventory
+
+### The measurements
+
+Every `@measurement` of the 17 benches. "Op ×8" is eight simulations of one
+stage; a stage of several analyses lists them. Result fields are `Quantity`
+unless the table says doubles or arrays; units are the bench's.
+
+| # | Bench | Measurement | What it measures | Analyses | Stages | Result today | Target |
+| -- | -- | -- | -- | -- | -- | -- | -- |
+| 1 | buck_stage | `drop(high_side)` | The conducting switch's drop at the load's current, vdd to lx or vss to lx | Op | 1 | `Quantity` V | OperatingPoint; the drop an expression |
+| 2 | buck_stage | `switching` | The converter's last period: lx below vss and above vdd, the energy lost, the inductor's mean and least current and its drift | Tran, 12 periods | 1 | dataclass `Switching`: undershoot V, rise_above_supply V, energy J, inductor_current A, inductor_minimum A, inductor_drift 1 | Custom: a converter's periodic state; one user |
+| 3 | buffer | `transfer_curve` | End levels, the input at which the output crosses half the supply, peak gain | Dc | 1 | dataclass `TransferCurve`: low, high, threshold V, gain V/V | LogicTransfer |
+| 4 | buffer | `_cycle(load)` | The cycle's transient, which 5 and 6 read | Tran | 1 | `Result` | None: a helper; 5 and 6 share its fixture and plan |
+| 5 | buffer | `energy_per_cycle(load)` | The supply's energy over a cycle of the input | Tran | 1 | `Quantity` J | EnergyPerCycle |
+| 6 | buffer | `delays(load)` | Delays at half the supply, output rising and falling | Tran | 1 | dataclass `Delays`: rising, falling s | PropagationDelay |
+| 7 | cdac | `weights` | Each bit's weight by reciprocity; the array's and the top plate's parasitic capacitance | Ac, one point | 1 | dataclass `Weights`: bits, dummy (doubles), array F, parasitic F; properties gain V/V, capacitance F, DNL and INL and their magnitudes (LSB) | Custom: a source per plate and reciprocity; one user |
+| 8 | current_dac | `operating_point(code, ...)` | One code's output currents, the reference's input voltage, the supply's current | Op | 1 | dataclass `OperatingPoint`: outp, outn A, input_voltage V, supply_current A; differential A | OperatingPoint |
+| 9 | current_dac | `transfer(...)` | The eight codes' currents: endpoint DNL and INL, gain error, offset, each code's current and headroom | Op ×8, one testbench a code | 1 | dataclass `TransferCurve`: four arrays (doubles), reference; properties dnl, inl LSB, gain_error 1, offset LSB, current_budget A, input_voltage V; `linearity()` | Custom: a DAC's code transfer; one user |
+| 10 | current_dac | `transition(before, after, ...)` | A code's update into the receiver: the error at a time, settling into a band, drive energy, bias kick | Tran; Op of the final code | 1 | dataclass `CodeTransition`: time, outp, outn, bias (arrays), final current, reference (doubles), drive_energy J; bias_kick V; methods error, absolute_error LSB, settling s, residual_charge C | CurrentSettling, against the final DC point |
+| 11 | current_mirror | `output_current(input, output_voltage)` | The output's current | Op | 1 | `Quantity` A | OperatingPoint |
+| 12 | current_mirror | `current_ratio(input, output_voltage)` | The output's current over the input's, from 11's request | Op | 1 | `Quantity` A/A | OperatingPoint; the ratio an expression |
+| 13 | double_tail | `_simulate(...)` | The cycles' transient and the clock's edges | Tran | 1 | `Result` and times | None: a helper |
+| 14 | double_tail | `cycles(differences, common_mode)` | Each cycle's decision, its time, reset and precharge levels, kickback, residual and energy | Tran | 1 | list of dataclass `Cycle`: input_difference, input_at_edge (doubles), decision (int), decision_time s, reset_level V, precharge_level V, kickback V, residual V or None, energy J | ComparatorCycles |
+| 15 | double_tail | `offset(common_mode, span, steps)` | Where the decisions change sign, in the inputs' difference at the clock's edge | Tran | 1 | `Quantity` V | ComparatorOffset |
+| 16 | double_tail | `regeneration_offset(common_mode)` | The offset from where regeneration starts, centred up to three times | Tran a stage | ≤4 | `Quantity` V; state `RegenerationState` | RegenerationOffset |
+| 17 | folded_cascode | `open_loop(output_level)` | Offset, supply current, DC gain, unity-gain frequency and phase margin, the output held at a level | Op, Ac | 1 | dataclass `OpenLoop`: offset V, supply_current A, dc_gain V/V, unity_gain_frequency Hz, phase_margin deg | AmplifierOffset, OperatingPoint and OpenLoopResponse, on one fixture |
+| 18 | folded_cascode | `offset(output_level)` | The input-referred offset | Op | 1 | `Quantity` V | AmplifierOffset |
+| 19 | folded_cascode | `settling(...)` | The switched-capacitor stage's settling, each way | Tran | 1 | dataclass `Settling`: rising, falling s; low, high (doubles); time, output (arrays) | SwitchedCapacitorStep |
+| 20 | inverter | `transfer_curve` | End levels, the input at which the output equals it, peak gain's magnitude | Dc | 1 | dataclass `TransferCurve`: high, low, threshold V, gain V/V | LogicTransfer |
+| 21 | inverter | `_cycle(load)` | The cycle's transient, which 22 and 23 read | Tran | 1 | `Result` | None: a helper |
+| 22 | inverter | `energy_per_cycle(load)` | The supply's energy over a cycle of the input | Tran | 1 | `Quantity` J | EnergyPerCycle |
+| 23 | inverter | `propagation_delay(load)` | The mean of the rising and falling delays | Tran | 1 | `Quantity` s | PropagationDelay; the mean an expression |
+| 24 | miller_ota | `open_loop(output_level)` | As 17 | Op, Ac | 1 | dataclass `OpenLoop`, as 17's | As 17 |
+| 25 | miller_ota | `offset(output_level)` | The input-referred offset | Op | 1 | `Quantity` V | AmplifierOffset |
+| 26 | miller_ota | `step(...)` | The switched-capacitor stage's slew rate and settling, each way | Tran | 1 | dataclass `Step`: slew_rising, slew_falling V/s, settling_rising, settling_falling s; low, high (doubles); time, output (arrays) | SwitchedCapacitorStep |
+| 27 | mirror_bank | `operating_point(output_voltage)` | Each output's current, the reference's voltage | Op | 1 | dataclass `OperatingPoint`: currents (by output) A, input_voltage V, reference (double); ratios A/A, normalized_ratios 1, total_current A | OperatingPoint; ratios and total expressions |
+| 28 | mirror_bank | `output_curve(stop)` | The outputs' currents as their voltage sweeps; where each stays in a band | Dc | 1 | dataclass `OutputCurve`: voltage, currents (arrays); method span V | Custom: an output's compliance; one user |
+| 29 | mirror_bank | `output_step(output, ...)` | One output ramped: the others' current errors and settling, the bias kick | Tran | 1 | dataclass `OutputStep`: time, voltage, bias, currents (arrays); bias_kick V; methods current_error, absolute_current_error 1, settling s | CurrentSettling, against the initial currents |
+| 30 | ota | `offset` | The follower's offset, v(inp) − v(out) | Op | 1 | `Quantity` V | AmplifierOffset |
+| 31 | ota | `systematic_drift(nominal_common_mode)` | The offset less its nominal value scaled with the supply | Op ×2: the condition, the nominal one | 1 | `Quantity` V | AmplifierOffset at the condition and at the nominal one; the drift an expression |
+| 32 | ota | `supply_current` | The supply's current, from 30's request | Op | 1 | `Quantity` A | OperatingPoint |
+| 33 | ota | `dc_gain` | The open-loop gain at 1 Hz | Ac | 1 | `Quantity` V/V | OpenLoopResponse |
+| 34 | ota | `loop` | The follower's loop gain, T / (1 − T): unity-gain frequency, phase margin | Op, Ac | 1 | proto `Loop`: unity_gain_frequency Hz, phase_margin (angle) | OpenLoopResponse, closed, and OperatingPoint, on one fixture |
+| 35 | ota | `transfer_curve(span, step)` | The outputs over which the gain is at least half its peak | Dc | 1 | proto `TransferCurve`: difference, output (repeated doubles), high, low V | Custom: an amplifier's swing; one user |
+| 36 | power_switch | `drop(load_current)` | vdd − vvdd, the switch on | Op | 1 | `Quantity` V | OperatingPoint; the drop an expression |
+| 37 | power_switch | `off_current` | Leakage into a domain held at ground | Op | 1 | `Quantity` A | OperatingPoint |
+| 38 | power_switch | `gate_energy(load_current)` | The gate's driver's energy over a cycle of sleep | Tran | 1 | `Quantity` J | EnergyPerCycle, of the gate's source |
+| 39 | preamp | `measure` | Differential gain and bandwidth, output common mode, supply current, offset | Op, Ac, Dc | 1 | dataclass `Measurements`: gain V/V, bandwidth Hz, output_common_mode V, supply_current A, offset V | OperatingPoint, LowPassResponse and SweptOffset, on one fixture |
+| 40 | preamp | `offset` | The input difference at which the outputs are equal | Dc | 1 | `Quantity` V | SweptOffset |
+| 41 | preamp | `recovery(period, large, small)` | The outputs' difference half a period after a small input follows a large one | Tran | 1 | `Quantity` V | InputRecovery |
+| 42 | rc_lowpass | `frequency_response(start, stop)` | The response's arrays, which 43 and 45 read | Ac | 1 | tuple of arrays | None: a helper that no spec reads |
+| 43 | rc_lowpass | `cutoff_frequency(start, stop)` | The −3 dB frequency | Ac | 1 | `Quantity` Hz | LowPassResponse |
+| 44 | rc_lowpass | `input_capacitance(frequency)` | The input's capacitance, from its current far below the cutoff | Ac, one point | 1 | `Quantity` F | Custom: an input's capacitance; one user |
+| 45 | rc_lowpass | `passband_gain(frequency)` | The gain at a frequency, computed in dB | Ac | 1 | `Quantity` dB | LowPassResponse |
+| 46 | resistor_preamp | `headroom` | The voltages of ibias and two internal nodes | Op, probes | 1 | dict of `Quantity` V | OperatingPoint |
+| 47 | resistor_preamp | `checked_recovery(period, large, small)` | 41's figure, and each node's least and greatest voltage | Tran, probes | 1 | dataclass `Recovery`: output V, nodes (pairs of V) | InputRecovery, with nodes to bound |
+| 48 | strongarm | `_simulate(...)` | The cycles' transient and the clock's edges | Tran | 1 | `Result` and times | None: a helper |
+| 49 | strongarm | `cycles(differences, common_mode)` | Each cycle's decision, its time, reset level and energy | Tran | 1 | list of dataclass `Cycle`: input_difference (double), decision (int), decision_time s, reset_level V, energy J | ComparatorCycles |
+| 50 | strongarm | `offset(common_mode, span, steps)` | Where the decisions change sign, in the sources' difference | Tran | 1 | `Quantity` V | ComparatorOffset |
+| 51 | strongarm | `decision_threshold(common_mode)` | A bracket of the threshold from decisions: a coarse scan, a fine one, then each end | Tran a stage, two in the last | ≤3 | dataclass `OffsetBracket`: lower, upper, midpoint, half_width V, undecided (int); state `ThresholdState` | Custom, of several stages; one user |
+| 52 | strongarm | `regeneration_offset(common_mode)` | As 16 | Tran a stage | ≤4 | `Quantity` V; state `RegenerationState` | RegenerationOffset |
+| 53 | voltage_divider | `measure` | Ratio, total resistance and current, across the supply | Op | 1 | dataclass `DividerMeasurement`: ratio 1, total_resistance ohm, current A | OperatingPoint; ratio and resistance expressions |
+
+In sum:
+
+- **5 are helpers** (4, 13, 21, 42, 48), measurements only so that others could
+  read their data. They go: instances on one fixture with one plan share a
+  request, as 5 and 6 do today through 4.
+- **41 are instances of 14 library types,** 3 of them (17, 24, 39) several types
+  read from one simulation today, and 2 (16, 52) of the one library type of
+  several stages.
+- **7 are custom types of one user** (2, 7, 9, 28, 35, 44, 51), one of them (51)
+  of several stages.
+- **3 search over several stages** (16, 51, 52). The user's direction makes each
+  a custom type; the regeneration offset has two users, which share one.
+- 24 results are a `Quantity`, 19 dataclasses, 2 lists of dataclasses (14, 49),
+  2 messages of a block's proto (34, 35), 1 a dict (46), and the helpers' 5 a
+  `Result` (4, 21), a tuple of arrays (42) or a tuple with a `Result` (13, 48).
+
+### The recurring kinds, counted
+
+| Kind | Count given | Counted | Note |
+| -- | -- | -- | -- |
+| Offset | 6 | 6 named `offset`, in three kinds | An operating point's (OTA, folded cascode, Miller OTA), a DC sweep's crossing (preamplifier; the resistor preamplifier reads it too), and a clocked scan's (double tail, StrongARM). With the regeneration offsets, the OTA's drift, the StrongARM's threshold and the offsets inside 17, 24 and 39, 12 readings of an offset |
+| Transfer curve | 3 | 2 + 1 | The inverter's and the buffer's are one kind, which finds its threshold two ways; the OTA's is an amplifier's swing. The current DAC's `transfer` and the mirror bank's `output_curve` are other kinds |
+| Open-loop response | 1 | 4, in 3 benches | The OTA's `dc_gain` and `loop`, and 17 and 24 |
+| Energy per cycle | 2 | 3 | The power switch's gate energy is the same reading of another source over another window. The comparators' cycles and the buck stage carry energies of their own |
+| Supply drop | 2 | 2 | The power switch's and the buck stage's: one subtraction on an operating point each, too thin for a type |
+| Cycles | 2 | 2 | Double tail and StrongARM, whose extractions differ in four places (ComparatorCycles below) |
+| Operating point | 2 | 10 alone, 3 more read from shared simulations, in 11 benches | Two are named `operating_point`; the supply currents, drops, ratios, headroom and divider are readings of one too |
+| Settling | — | 4, of two kinds | A switched-capacitor stage's voltage (folded cascode, Miller OTA), and currents after a step (current DAC, mirror bank) |
+| Propagation delay | — | 2 | Inverter, buffer |
+| Slew rate | — | 1 | The Miller OTA's, inside its step |
+| Supply current | — | 1 alone, 4 inside others | The OTA's alone; inside 8, 17, 24 and 39. Every one a source's current at an operating point |
+
+### The library types
+
+Each with at least two users among the target's benches, counting the resistor
+preamplifier's, which reads the preamplifier's measurements today through its
+subclass. Its roles are what an instance binds of its fixture.
+
+| Type | Parameters | Roles | Result | Users |
+| -- | -- | -- | -- | -- |
+| OperatingPoint | The nets whose voltages, and the sources whose currents, it reads; probes inside the DUT | The nets and sources read | `voltages`, `currents`: maps of V and A, a source's current into the circuit | buck_stage, current_dac, current_mirror, mirror_bank, ota, power_switch, resistor_preamp, voltage_divider; folded_cascode, miller_ota and preamp beside other types on one fixture |
+| AmplifierOffset | — | in+; the input that the fixture's feedback holds (the OTA's `out`, the others' `inn`) | `offset` V | ota (2), folded_cascode, miller_ota |
+| OpenLoopResponse | start, stop, points a decade; `closed` (the response is T, the gain T / (1 − T)) | output; the AC source | `dc_gain` V/V, `unity_gain_frequency` Hz, `phase_margin` rad | ota (2), folded_cascode, miller_ota |
+| LowPassResponse | start, stop, points a decade | output, or a differential pair | `gain` V/V at the start, `bandwidth` Hz at −3 dB | rc_lowpass (2), preamp, resistor_preamp |
+| SweptOffset | span, step | the swept source; the differential output | `offset` V | preamp, resistor_preamp |
+| LogicTransfer | points; inverting; the threshold, where the output equals the input or crosses half the supply | in, out; the swept source | `high`, `low`, `threshold` V, `gain` V/V | inverter, buffer |
+| EnergyPerCycle | the window; the source | the source whose charge it integrates | `energy` J | inverter, buffer, power_switch |
+| PropagationDelay | inverting; the level, half the supply | in, out | `rising`, `falling` s | inverter, buffer |
+| ComparatorCycles | the differences, the common mode, the clock's period and edges; the reset level as the higher or lower output; where the input is read | inp, inn, clk, clkb, outp, outn, the supply; internal probes | repeated `Cycle`: input_difference V, decision, decision_time s, reset_level V, energy J, and where the fixture gives them input_at_edge, precharge_level, kickback, residual V | double_tail, strongarm |
+| ComparatorOffset | the common mode, span, steps; the input as set or as read at the edge | as ComparatorCycles | `offset` V | double_tail, strongarm |
+| RegenerationOffset | the common mode, the first span, the step, the centring tolerance and count, the fraction of the supply read; several stages | as ComparatorCycles | `offset` V | double_tail, strongarm |
+| SwitchedCapacitorStep | low, high, sampling and feedback capacitors, settling time, tolerance | the stepped source, out | `settling_rising`, `settling_falling` s, `slew_rising`, `slew_falling` V/s, `low`, `high` V, `time`, `output` (repeated doubles) | folded_cascode, miller_ota |
+| CurrentSettling | the ramp, its time and the observation's; the reference, the initial currents or a final DC point; the scale, fractional or LSB; the times at which errors are read and the bands of settling | the ramped source; the outputs' ammeters; the bias net | `bias_kick` V; by output, `error` at each time and `settling` s in each band; for the DAC, drive energy J and residual charge C | current_dac, mirror_bank |
+| InputRecovery | period, large and small inputs; nodes to bound | inp, inn sources; outp, outn | `recovery` V; by node, least and greatest V | preamp, resistor_preamp |
+
+ComparatorCycles and CurrentSettling are the weakest: their two users differ in
+fixtures, references and arithmetic (the double tail integrates the supply's and
+the clocks' currents summed, the StrongARM each apart and then sums), so that
+each difference is either unified, moving figures that the port names, or a
+parameter. Each may instead stay two custom types, which the comparators' port
+decides.
+
+The arguments that a spec passes to a result's methods today
+(`CodeTransition.settling(band)`, `OutputStep.current_error(output, after_s)`,
+`OutputCurve.span(...)`) become the instance's parameters, and the result's
+fields hold their figures. They don't reach the request, so they move no solver
+action.
+
+### Custom types
+
+| Type | Measurement | Why custom |
+| -- | -- | -- |
+| ConverterPeriod | buck_stage `switching` | A buck converter's periodic state: one user |
+| CapacitorWeights | cdac `weights` | A source per plate and reciprocity; DNL and INL of the weights' levels; one user |
+| CodeTransfer | current_dac `transfer` | A testbench a code; endpoint DNL and INL, gain error and offset; one user. The CDAC's DNL and INL are the same arithmetic on other levels, which an expression function could share |
+| OutputCompliance | mirror_bank `output_curve` | The band around half the sweep in which an output's current stays; one user |
+| AmplifierSwing | ota `transfer_curve` | Where the open-loop gain is at least half its peak; one user |
+| InputCapacitance | rc_lowpass `input_capacitance` | The imaginary part of the input's current over 2πf; one user |
+| DecisionThreshold | strongarm `decision_threshold` | Three stages of scans; one user |
+
+## Steps
+
+Each leaves main green, and every report keeps its figures, labels, units and
+conditions, or the step's MR names each that moved and why. A step may change
+requests and rerun simulations (the user's decision of 2026-11-18).
+
+1. **The quantity crate's expression evaluator and type checker** (in progress):
+   a Rust tree of an expression, typed before it is evaluated, and the crate
+   that turns Ruff's tree of an expression into it. Done when the crate checks
+   and evaluates the expressions of the OTA's bench and specs (step 5) from
+   trees built in its tests, and gives Python's doubles for their arithmetic.
+
+2. **Declared schemas on today's measurements, moving nothing else.**
+
+   - `@measurement(..., result=<type>)`: every result is a proto message whose
+     quantities state their dimensions, or a `Quantity` of a stated dimension:
+
+     ```python
+     @measurement(prepare=_prepare_loop, result=Loop)
+     def loop(self, data: MeasurementData) -> Loop: ...
+
+     @measurement(prepare=_prepare_operating_point, result=dimension("V"))
+     def offset(self, data: MeasurementData) -> Quantity: ...
+     ```
+
+   - Today's dataclass results become messages of their block's proto: their
+     properties become fields that the reader fills, lists repeated fields
+     (`Cycles { repeated Cycle cycles }`), dicts maps, arrays repeated doubles,
+     and a result's methods with arguments the measurement's parameters, which
+     its prepare takes and ignores.
+
+   - The five helpers stop being measurements: their readers become functions
+     that the measurements call on their data. `strongarm/characterize.py`,
+     which declares `_simulate` for its raw waveforms, reads them through the
+     preparation executor.
+
+   - The framework checks each result against its declared type when it reads it
+     (`Catalog.read`): its message type, and every quantity's dimension, through
+     `quantity.check`.
+
+   Done when every `@measurement` in `blocks` and in Ledare's fixtures declares
+   its result, the runner checks them, no dataclass result is left, and every
+   report the same figures. It replaces decisions/specs.md's "A measurement
+   gives its figures as quantities, ...", whose rejected "every result a proto
+   message now" it becomes, and simulations.md's text on results. It is useful
+   whatever the final design is.
+
+3. **The expectation core in Rust, behind its Python API** (The runner, in Rust
+   from the start). Done when `expect`, its forms, the statistics, merges and
+   the writing of reports are a crate in `ledare/spec/`, which `spec.py` and
+   `reading.py` call, and every report is the same bytes.
+
+4. **Fixture, plan and extraction apart, inside today's Python benches.** Each
+   testbench is a function of the fixture's parameters and the condition; each
+   preparation a fixture and its analyses; each reader a function of its
+   parameters and its data, reading no other state of its bench. Done when every
+   bench is written so, and the reports keep their figures.
+
+5. **A pilot: the OTA as data.** One fixture file and the first library types,
+   AmplifierOffset, OperatingPoint and OpenLoopResponse, and the OTA's custom
+   AmplifierSwing; the format's protos, its reader and type checker
+   (`ledare/spec/format`); the types as programs of their own; and the Rust
+   runner (`ledare/spec/runner`) reading the OTA's and the low-offset OTA's
+   bench and specs, on the expectation core of step 3. Both forms run side by
+   side, checked by a test against each other. Done when its reports hold the
+   Python's figures on both PDKs, or its MR names each that moved; then the
+   Python bench and specs go. It edits decisions.md's "Python for block code"
+   and "Bench solver work is declared before checks run", their entries in
+   decisions/blocks.md, decisions/netlists_and_simulation.md and
+   decisions/specs.md, and AGENTS.md's row for benches and specs, which gains
+   the format's guide.
+
+6. **The blocks, one by one,** a library type extracted when its second user
+   comes, and the searches of several stages ported as custom types. A suggested
+   order: the voltage divider, the current mirror, the RC low-pass, the power
+   switch; the folded cascode and the Miller OTA; the inverter and the buffer;
+   the preamplifiers; the comparators; the current DAC and the mirror bank; the
+   CDAC and the buck stage. Each port's bench tests (`*_bench_test.py`) become
+   its types' tests in the library, and its `characterize.py` reads instances.
+   Done when no block has a bench or a spec in Python, and each port kept its
+   reports' figures, or named each that it moved.
+
+## Rejected
+
+- **Waveform primitives as the library** (Granularity).
+- **A dry check of Python specs,** each test run on stand-ins for its results to
+  type-check its expectations without simulating: `expect` refuses a mismatch on
+  every run already, and the type checker on specs as data does the rest, so it
+  would be machinery written to be discarded (the user's decision of
+  2026-11-18).
+- **Declared schemas alone, benches kept in Python** (step 2 as the end): the
+  chain is typed, but each block keeps its own Python, which is what the aim
+  removes.
+- **A parser of expressions of Ledare's own:** the files' parser builds the
+  crate's trees (the user's decision of 2026-11-18).
+- **The model as the compiler's types,** as Stick's: a GUI edits a proto as
+  forms (the user's decision of 2026-11-18).
+- **Requests kept byte-identical through the port,** no solver action rerun: it
+  would bind the library's types to today's benches' accidents, as readings
+  bundled in one simulation (`together`, an earlier draft's), and rerunning a
+  block's simulations once at its port is cheap beside a library designed around
+  them (the user's decision of 2026-11-18).
+
+## The user's decisions
+
+1. **Fixtures are drawn as ASCII schematics,** decided: it is what the framework
+   has, and the user will work on a replacement later (the user's decision of
+   2026-11-18). A fixture of a fixed count of repeated parts draws each, as the
+   current DAC's six controls and the mirror bank's four ammeters; a stimulus,
+   as the comparators' input sequences or the DAC's control levels per code,
+   isn't topology, and is the type's, which drives a source that the fixture
+   gives it as a role (2). Later, not now (the user's decision of 2026-11-18):
+   - **Fixtures that a program generates,** as a block's schematic can be: a
+     sandboxed Python program whose only input is the block and its parameters
+     and whose only output is a schematic proto, so that a fixture is a
+     schematic proto however it is made. It gives the parts whose count a
+     parameter sets, as the CDAC's source on each of its plates, which until
+     then a custom type of the CDAC's builds.
+   - **Stimuli from files,** inputs that Bazel declares, which a user may
+     generate with a genrule: a waveform that a source role takes from a file
+     rather than from its type.
+2. **A type declares its fixture interface explicitly, as fields of its
+   parameters,** decided: each role is a field of the type's parameters message
+   whose type is a reference to a fixture's net or element (`ledare.Net`,
+   `ledare.Source` or the like), never a net that a fixture must name by
+   convention (the user's decision of 2026-11-18). An instance binds its roles
+   as it sets its other parameters,
+   `amplifier_offset("follower", inp = "inp", held = "out", ...)`, and the type
+   checker checks each reference against its fixture: that it names a net, or an
+   element of the role's kind. *Not chosen:* the roles as fields of
+   `ledare_measurement` (build metadata, untyped, apart from the schema that
+   holds the rest of what an instance gives).
+3. **Parameters are expressions,** decided: the quantity crate's type checker
+   checks them when a file is read, and the planner evaluates them at each
+   condition through the crate, from Python until the runner is ported to Rust,
+   which the user plans (the user's decision of 2026-11-18).
+4. **Granularity,** decided: structured types, with one generic type, the
+   operating point; waveform functions join the expressions only when a figure
+   needs one that no type gives (the user's decision of 2026-11-18).
+5. **Where a type's schemas live,** decided: with the type, which
+   `ledare_measurement(parameters = ..., result = ...)` names, so Ledare's
+   types' protos are in Ledare and a block's own types' in its package (the
+   user's decision of 2026-11-18).
+6. **Where a custom type lives** is decided: in any package, declared by
+   `ledare_measurement` and named by a bench's `deps` (the user's decision of
+   2026-11-18), with its schemas (5).
+7. **A spec names a measurement instance by its name in the bench alone,**
+   decided: every variant is an instance of its own, as the folded cascode's
+   open loop at its low and high outputs, `open_loop_low` and `open_loop_high`,
+   and the current DAC's four transitions (the user's decision of 2026-11-18).
+   What a spec computes for a call today from its requirements, as a
+   comparator's sequence of smallest inputs, moves into the bench's expressions,
+   which see the same scope, its parameters, requirements and condition. A
+   compact way to declare a family of instances may come later, if the
+   repetition hurts. *Not chosen:* a spec overriding an instance's parameters,
+   or instances with free parameters that a spec fills in (each puts a
+   measurement's parameters in the spec, between bench and spec).
+8. **A quantity is written `q("0.95 V")`,** decided: a call of one string, so
+   that a quantity reads as one beside the names of nets and fixtures, which are
+   plain strings in the same arguments (the user's decision of 2026-11-18). The
+   parser is Ruff's, as Stick's is.
+9. **Unified or kept apart,** decided case by case at each port: two users'
+   arithmetic of a figure is unified where the difference is incidental, its MR
+   naming the figures that move, and kept as a parameter where it is physical,
+   as the comparators' reset levels read from different outputs of different
+   topologies (the user's decision of 2026-11-18).
