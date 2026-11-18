@@ -14,7 +14,6 @@ from __future__ import annotations
 
 import hashlib
 import os
-import signal
 import struct
 import subprocess
 import tempfile
@@ -59,16 +58,46 @@ _SHOWN = (
     b"     delvto -0.018635401198551532\n      mulu0 1.0579297627554511\n"
 )
 
-# Execs its sleep, as //tools/ngspice's launcher execs ngspice.
-_SLEEPING = '#!/bin/sh\necho started\necho "and more" >&2\nexec sleep 60\n'
+# Writes its output, then a line to $REACHED, then execs its sleep, as
+# //tools/ngspice's launcher execs ngspice.
+_SLEEPING = (
+    '#!/bin/sh\necho started\necho "and more" >&2\necho reached > "$REACHED"\n'
+    "exec sleep 60\n"
+)
 
-# Start a process that holds ngspice's pipes, as a deck's `shell` command
-# may, and write its pid to $HELD; then sleep until killed at the deadline,
-# as the stand-in above, or exit.
+# Starts a process that holds ngspice's pipes, as a deck's `shell` command
+# may: a sleep of 60 s, which a subshell that doesn't hold them kills as
+# soon as $RELEASE is gone.
+_HOLDER = (
+    "(sleep 60 & exec >/dev/null 2>&1; i=0\n"
+    'while [ -e "$RELEASE" ] && [ "$i" -lt 600 ]; do sleep 0.1; i=$((i + 1)); done\n'
+    "kill $!) &\n"
+)
+
+# Write their output, start the holder, and write its pid to $HELD; then
+# sleep until killed at the deadline, as the stand-in above, or exit.
 _HOLDING = {
-    "killed": '#!/bin/sh\necho started\nsleep 60 &\necho "$!" > "$HELD"\nexec sleep 60\n',
-    "exited": '#!/bin/sh\necho done\nsleep 60 &\necho "$!" > "$HELD"\nexit 0\n',
+    "killed": f'#!/bin/sh\necho started\n{_HOLDER}echo "$!" > "$HELD"\nexec sleep 60\n',
+    "exited": f'#!/bin/sh\necho done\n{_HOLDER}echo "$!" > "$HELD"\nexit 0\n',
 }
+
+# The deadlines, in seconds, that a test of the deadline gives in turn,
+# until its stand-in has written its marker ($REACHED, $HELD) in the first
+# half of one: a loaded machine may not run the stand-in that far by a
+# second. The last leaves the test well within its timeout (BUILD.bazel).
+_DEADLINES = (1, 2, 4, 8, 16)
+
+
+def _in_time(marker: Path, started: int, deadline: int) -> bool:
+    """Whether the stand-in wrote `marker`, a line, in the first half of its
+    `deadline`, which began after `started` (`time.time_ns`). What it wrote
+    before then the kernel has read by its deadline: it had the other half
+    to read it."""
+    try:
+        text, written = marker.read_text(), marker.stat().st_mtime_ns
+    except FileNotFoundError:
+        return False
+    return text.endswith("\n") and written - started < deadline * 500_000_000
 
 
 def _plot(
@@ -439,13 +468,29 @@ class KernelTest(unittest.TestCase):
                 )
 
     def test_a_simulation_past_its_deadline_is_killed_and_fails(self) -> None:
+        """Past its deadline, the kernel kills ngspice, exits with status 3
+        and says what ngspice wrote. The test retries with a longer deadline
+        (`_DEADLINES`) until the stand-in had written its output in time, as
+        on a loaded machine it may not have written anything by a deadline
+        of a second."""
         ngspice = self.stand_in(_SLEEPING)
         request = _request(_Case())
-        environment = {"PATH": "/usr/bin:/bin"}
-        status, message = self.simulate(request, ngspice, environment, 1)
-        self.assertEqual(status, 3)
+        reached = self.directory / "reached"
+        environment = {"PATH": "/usr/bin:/bin", "REACHED": str(reached)}
+        for deadline in _DEADLINES:
+            reached.unlink(missing_ok=True)
+            started = time.time_ns()
+            status, message = self.simulate(request, ngspice, environment, deadline)
+            self.assertEqual(status, 3, message)
+            if _in_time(reached, started, deadline):
+                break
+        else:
+            self.fail(
+                f"the stand-in wrote nothing in time by deadlines of {_DEADLINES} s"
+            )
         self.assertEqual(
-            message, "ngspice exceeded its 1 second timeout:\nstarted\nand more"
+            message,
+            f"ngspice exceeded its {deadline} second timeout:\nstarted\nand more",
         )
 
     def test_a_process_that_holds_the_pipes_keeps_the_kernel_to_its_deadline(
@@ -455,25 +500,51 @@ class KernelTest(unittest.TestCase):
         read, without waiting for a process that ngspice started, which
         holds its pipes; and it fails, as the Python's `subprocess.run`
         failed it, an ngspice that exited while such a process held them
-        past the deadline."""
+        past the deadline. Each case retries with a longer deadline
+        (`_DEADLINES`) until the stand-in had started that process and
+        written its pid in time, as on a loaded machine it may not have got
+        that far by a deadline of a second. Each attempt has its own
+        release file, which the test removes as the kernel returns, and
+        which ends the holder at once, whether or not the stand-in had
+        written its pid; a kernel that waited for the pipes would wait for
+        the holder's 60 s, as the release comes only after it returns."""
         for case, script in _HOLDING.items():
             with self.subTest(case=case):
                 ngspice = self.stand_in(script)
                 held = self.directory / f"held_{case}"
-                environment = {"PATH": "/usr/bin:/bin", "HELD": str(held)}
-                started = time.monotonic()
-                status, message = self.simulate(
-                    _request(_Case()), ngspice, environment, 1
-                )
-                elapsed = time.monotonic() - started
-                os.kill(int(held.read_text()), signal.SIGKILL)
-                self.assertEqual(status, 3)
+                for deadline in _DEADLINES:
+                    held.unlink(missing_ok=True)
+                    release = self.directory / f"release_{case}_{deadline}"
+                    release.touch()
+                    environment = {
+                        "PATH": "/usr/bin:/bin",
+                        "HELD": str(held),
+                        "RELEASE": str(release),
+                    }
+                    started, began = time.time_ns(), time.monotonic()
+                    try:
+                        status, message = self.simulate(
+                            _request(_Case()), ngspice, environment, deadline
+                        )
+                    finally:
+                        # Ends the holder, whether or not its pid was written.
+                        release.unlink()
+                    elapsed = time.monotonic() - began
+                    self.assertEqual(status, 3, message)
+                    # Not the 60 s for which the process that holds them
+                    # sleeps.
+                    self.assertLess(elapsed, 30)
+                    if _in_time(held, started, deadline):
+                        break
+                else:
+                    self.fail(
+                        f"the stand-in wrote no pid in time by deadlines of {_DEADLINES} s"
+                    )
                 written = "started" if case == "killed" else "done"
                 self.assertEqual(
-                    message, f"ngspice exceeded its 1 second timeout:\n{written}"
+                    message,
+                    f"ngspice exceeded its {deadline} second timeout:\n{written}",
                 )
-                # Not the 60 s for which the process that holds them sleeps.
-                self.assertLess(elapsed, 30)
 
     def test_the_kernels_own_io_failures_exit_with_a_status_of_their_own(
         self,
