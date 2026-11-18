@@ -77,7 +77,7 @@ import operator
 from collections import Counter
 from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field, replace
-from typing import TYPE_CHECKING, Any, Generic, TypeVar, assert_never
+from typing import Any, Generic, TypeVar, assert_never
 
 from google.protobuf.message import Message
 
@@ -117,6 +117,7 @@ from ic.ledare.layout.cell import (
     TapRowRecord,
     TransistorRowRecord,
 )
+from ic.ledare.layout.choices import Choices
 from ic.ledare.layout.connectivity import PlacedPin
 from ic.ledare.layout.devices import mos, passives, primitives
 from ic.ledare.layout.errors import LayoutError
@@ -199,9 +200,6 @@ from ic.ledare.parameters_pb2 import (
 from ic.ledare.parameters_pb2 import SingleCuts as ParametersSingleCuts
 from ic.ledare.pdk.pdk import Pdk
 from ic.ledare.schematic.schematic import Block, Generator, SchematicError
-
-if TYPE_CHECKING:
-    from ic.ledare.layout.routing.lowering.results import Choices
 
 __all__ = [
     "AtLeast",
@@ -1431,16 +1429,6 @@ class Snapshot:
         return self._moved(self.again.placed(self.native_rows, gaps, apart))
 
 
-def _no_choices() -> Choices:
-    """No open choice's value, what a `Routed` that no lowering made
-    holds. Its class is imported where it is called: importing it as this
-    module loads would load ``routing``, its package's parent, which
-    imports this module."""
-    from ic.ledare.layout.routing.lowering.results import Choices
-
-    return Choices()
-
-
 @dataclass(frozen=True)
 class Routed:
     """What a routing lowering drew on a snapshot (`routing.lower`), which
@@ -1455,7 +1443,7 @@ class Routed:
     "one"; the vias that statements of single cuts name that its graph held,
     with the cuts that they drew; the statements of orders whose two
     objects it held; and each open choice's value as it drew it
-    (`routing.lowering.results.Choices`), none where no lowering made it."""
+    (`choices.Choices`), none where no lowering made it."""
 
     snapshot: Snapshot
     shapes: tuple[Shape, ...]
@@ -1469,7 +1457,7 @@ class Routed:
     vias_found: frozenset[str] = frozenset()
     named_cuts: tuple[NamedCut, ...] = ()
     orders_found: tuple[Ordered, ...] = ()
-    choices: Choices = field(default_factory=_no_choices)
+    choices: Choices = field(default_factory=Choices)
 
 
 class Layout:
