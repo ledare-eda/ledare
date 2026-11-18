@@ -5,7 +5,7 @@ import os
 import threading
 import unittest
 from collections.abc import Callable
-from dataclasses import replace
+from dataclasses import FrozenInstanceError, fields, replace
 from pathlib import Path
 from unittest import mock
 
@@ -406,7 +406,9 @@ class SampleSchedulingTest(unittest.TestCase):
             self.assertEqual(map_conditions(outer, [0, 1]), [list(range(1, 20))] * 2)
 
 
-def _capture_requests[T](function: Callable[[], T]) -> tuple[T, set[bytes]]:
+def _capture_requests[T](
+    function: Callable[[], T], sessions: int
+) -> tuple[T, set[bytes]]:
     """Run the real solver from an empty cache, recording complete requests."""
     simulator.clear_cache()
     with mock.patch.object(kernel, "execute", wraps=kernel.execute) as execute:
@@ -415,10 +417,59 @@ def _capture_requests[T](function: Callable[[], T]) -> tuple[T, set[bytes]]:
         call.args[0].SerializeToString(deterministic=True)
         for call in execute.call_args_list
     }
-    # Nineteen samples occupy three complete eight-seed sessions, each
-    # simulated exactly once, including the final session's unused seeds.
-    assert len(execute.call_args_list) == len(requests) == 3
+    # Each complete session runs once, including unused final seeds.
+    assert len(execute.call_args_list) == len(requests) == sessions
     return result, requests
+
+
+class CalibrationConditionTest(unittest.TestCase):
+    def test_preserves_dimensions_and_the_original_condition(self) -> None:
+        for name in ("sky130A", "gf180mcuD"):
+            condition = Condition(
+                pdk_lib.load(name),
+                corner="ff",
+                temperature_c=85,
+                supply_scale=0.9,
+                sample=34,
+                mismatch=True,
+                process=True,
+                values=(("bias", 1e-6, "A"),),
+                passive_corner="hl",
+                estimated=tuple(
+                    estimates.dealt(
+                        pdk_lib.load(name), mismatch_estimates.load(pdk_lib.load(name))
+                    )
+                ),
+            )
+            calibrated = operating_point.calibration_condition(condition)
+            self.assertEqual(
+                [getattr(calibrated, field.name) for field in fields(Condition)],
+                [getattr(condition, field.name) for field in fields(Condition)],
+            )
+            self.assertEqual(condition.monte_carlo_session, (4, 1))
+            self.assertEqual(calibrated.monte_carlo_session, (1, 1))
+            self.assertEqual(calibrated.proto(), condition.proto())
+            self.assertEqual(
+                replace(calibrated, sample=32).monte_carlo_session, (0, 31)
+            )
+            with self.assertRaises(FrozenInstanceError):
+                setattr(calibrated, "sample", 1)
+
+    def test_respects_unbatched_and_larger_pdk_sessions(self) -> None:
+        pdk = pdk_lib.load("gf180mcuD")
+        for size, expected in ((0, 1), (1, 1), (8, 32), (64, 64)):
+            descriptor = type(pdk.descriptor)()
+            descriptor.CopyFrom(pdk.descriptor)
+            descriptor.simulation.monte_carlo_session = size
+            condition = Condition(pdk_lib.Pdk(descriptor), sample=65)
+            with self.subTest(size=size):
+                self.assertEqual(
+                    operating_point.calibration_condition(
+                        condition
+                    ).monte_carlo_session,
+                    divmod(64, expected),
+                )
+                self.assertEqual(condition.monte_carlo_session, divmod(64, size or 1))
 
 
 class CalibrationSchedulingTest(unittest.TestCase):
@@ -433,25 +484,36 @@ class CalibrationSchedulingTest(unittest.TestCase):
                 condition = Condition(pdk)
                 unit = _unit(pdk, circuit_pb2.NMOS)
                 bench = operating_point.unit_bench(unit, 5e-6)
-                expected = _capture_requests(
-                    lambda: sigma(
-                        [
-                            Quantity(
-                                value=operating_point.unit_difference(at, bench),
-                                unit="V",
-                            )
-                            for at in _monte_carlo_conditions(condition, 19)
-                        ]
+                population: list[Quantity] = []
+
+                def sample_order() -> spec_lib.Estimate:
+                    population.extend(
+                        Quantity(
+                            value=operating_point.unit_difference(at, bench), unit="V"
+                        )
+                        for at in _monte_carlo_conditions(condition, 35)
                     )
-                )
-                with mock.patch.object(
-                    operating_point, "map_conditions", wraps=map_conditions
-                ) as mapped:
+                    return sigma(population)
+
+                expected = _capture_requests(sample_order, sessions=5)
+                with (
+                    mock.patch.object(
+                        operating_point, "map_conditions", wraps=map_conditions
+                    ) as mapped,
+                    mock.patch.object(operating_point, "sigma", wraps=sigma) as reduced,
+                ):
                     found = _capture_requests(
-                        lambda: operating_point.unit_sigma(condition, unit, 5e-6, 19)
+                        lambda: operating_point.unit_sigma(condition, unit, 5e-6, 35),
+                        sessions=2,
                     )
-                self.assertEqual(found, expected)
-                self.assertEqual(mapped.call_args.args[1][:3], [0, 8, 16])
+                self.assertEqual(found[0], expected[0])
+                # Compare every original sample, not just its statistic.
+                self.assertEqual(reduced.call_args.args[0], population)
+                self.assertEqual(mapped.call_args.args[1][:2], [0, 32])
+                # Smaller later requests retain the same canonical chunks.
+                with mock.patch.object(kernel, "execute", wraps=kernel.execute) as run:
+                    operating_point.unit_sigma(condition, unit, 5e-6, 8)
+                run.assert_not_called()
 
     def test_passive_requests_estimate_and_mean_match_sample_order(self) -> None:
         for name, length in (("sky130A", 19), ("gf180mcuD", 6)):
@@ -464,29 +526,50 @@ class CalibrationSchedulingTest(unittest.TestCase):
                         pdk.resistor_class("poly_high").resistor(l=units.um(length))
                     )
                 )
+                population: list[tuple[float, float]] = []
 
                 def sample_order() -> tuple[spec_lib.Estimate, float]:
-                    samples = [
+                    population.extend(
                         operating_point.passive_difference(
                             replace(at, estimated=tuple(estimated)), unit
                         )
-                        for at in _monte_carlo_conditions(condition, 19)
-                    ]
+                        for at in _monte_carlo_conditions(condition, 35)
+                    )
                     return sigma(
-                        [Quantity(value=d, unit="1") for d, _ in samples]
-                    ), float(np.mean([v for _, v in samples]))
+                        [Quantity(value=d, unit="1") for d, _ in population]
+                    ), float(np.mean([v for _, v in population]))
 
-                expected = _capture_requests(sample_order)
-                with mock.patch.object(
-                    operating_point, "map_conditions", wraps=map_conditions
-                ) as mapped:
+                expected = _capture_requests(sample_order, sessions=5)
+                original = operating_point.passive_difference
+                measured: dict[int, tuple[float, float]] = {}
+
+                def difference(
+                    at: Condition, device: circuit_pb2.Device
+                ) -> tuple[float, float]:
+                    found = original(at, device)
+                    measured[at.sample] = found
+                    return found
+
+                with (
+                    mock.patch.object(
+                        operating_point, "map_conditions", wraps=map_conditions
+                    ) as mapped,
+                    mock.patch.object(
+                        operating_point, "passive_difference", side_effect=difference
+                    ),
+                ):
                     found = _capture_requests(
                         lambda: operating_point.passive_spread(
-                            condition, unit, estimated, 19
-                        )
+                            condition, unit, estimated, 35
+                        ),
+                        sessions=2,
                     )
-                self.assertEqual(found, expected)
-                self.assertEqual(mapped.call_args.args[1][:3], [0, 8, 16])
+                self.assertEqual(found[0], expected[0])
+                self.assertEqual([measured[k] for k in range(1, 36)], population)
+                self.assertEqual(mapped.call_args.args[1][:2], [0, 32])
+                with mock.patch.object(kernel, "execute", wraps=kernel.execute) as run:
+                    operating_point.passive_spread(condition, unit, estimated, 8)
+                run.assert_not_called()
 
 
 class CalibrationCacheTest(unittest.TestCase):
@@ -501,11 +584,16 @@ class CalibrationCacheTest(unittest.TestCase):
         evaluate: Callable[[int], spec_lib.Estimate | tuple[spec_lib.Estimate, float]],
         unit: str,
     ) -> None:
-        first = _monte_carlo_conditions(condition, 1)[0]
+        first = _monte_carlo_conditions(
+            operating_point.calibration_condition(condition), 1
+        )[0]
         plots = first._simulator._simulate(bench, analyses, ())
         self.addCleanup(simulator.clear_cache)
         size = len(plots)
-        capacity = simulator.cache_capacity()
+        # Exercise the real cache/lock/request logic around a small owner's
+        # capacity. The generic scheduler tests separately read its actual
+        # 64-entry default; avoid thousands of repeated deck constructions.
+        capacity = 4
         cases = [
             (workers, capacity, samples)
             for workers in (1, 8)

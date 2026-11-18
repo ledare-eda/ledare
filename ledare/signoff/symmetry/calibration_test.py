@@ -87,7 +87,7 @@ def _a_sample_a_session(pdk: pdk_lib.Pdk) -> pdk_lib.Pdk:
 class CalibrationTest(unittest.TestCase):
     def setUp(self) -> None:
         # Sessions of one sample, which the batches deal in turn;
-        # test_sky130_sessions_stay_in_one_action takes sessions of eight.
+        # test_sky130_sessions_stay_in_one_action takes calibration chunks.
         self.pdk = _a_sample_a_session(pdk_lib.load("gf180mcuD"))
         self.dut, self.spice, self.currents = _fixture(self.pdk)
         self.instance = BiasedSpec(self.dut, self.pdk, NoParameters())
@@ -172,11 +172,75 @@ class CalibrationTest(unittest.TestCase):
         self.pdk = pdk_lib.load("sky130A")
         self.dut, self.spice, self.currents = _fixture(self.pdk)
         self.instance = BiasedSpec(self.dut, self.pdk, NoParameters())
-        planned = self._plan()
+        planned = self._plan(samples=67)
         batches = self._batches(planned, 16)
-        self.assertEqual([len(item.differences) for item in batches[:3]], [8, 8, 3])
+        self.assertEqual([len(item.differences) for item in batches[:3]], [32, 32, 3])
         self.assertEqual(sum(bool(item.differences) for item in batches), 3)
         calibration.collect(planned, batches, self.pdk, self.dut.package, self.spice)
+
+    def test_declared_and_serial_calibration_requests_match(self) -> None:
+        """The pool and serial batches own the same complete seed chunks,
+        including both kinds of unit and an incomplete final population."""
+        for name in ("sky130A", "gf180mcuD"):
+            self.pdk = pdk_lib.load(name)
+            self.dut, self.spice, self.currents = _fixture(self.pdk)
+            self.instance = BiasedSpec(self.dut, self.pdk, NoParameters())
+            planned = self._plan(samples=35)
+            part = self.pdk.resistor_class("poly_high").resistor(l=units.um(6))
+            passive = part.device("R", {pin: pin for pin in part.pins})
+            planned.calibrations.add(passive=passive)
+            bench = calibration._CalibrationBench(
+                self.pdk, self.instance, self.dut.package, self.spice, None
+            )
+            with mock.patch.object(calibration, "plan", return_value=planned):
+                prepared = bench._plan()
+            assert isinstance(prepared, calibration.Step)
+            expected = [
+                simulation.lowered().request.SerializeToString(deterministic=True)
+                for simulation in prepared.simulations
+            ]
+            found: dict[tuple[int, int], bytes] = {}
+
+            def unit_difference(at: Condition, unit: Block) -> float:
+                found[0, at.sample] = at._simulator.lowered(
+                    unit, (operating_point.Op(),), ()
+                ).request.SerializeToString(deterministic=True)
+                return float(at.sample)
+
+            def passive_difference(
+                at: Condition, unit: circuit_pb2.Device
+            ) -> tuple[float, float]:
+                found[1, at.sample] = at._simulator.lowered(
+                    operating_point.passive_bench(unit),
+                    operating_point.passive_analyses(unit),
+                    (),
+                ).request.SerializeToString(deterministic=True)
+                return float(at.sample), 1.0
+
+            with (
+                mock.patch.object(
+                    operating_point, "unit_difference", side_effect=unit_difference
+                ),
+                mock.patch.object(
+                    operating_point,
+                    "passive_difference",
+                    side_effect=passive_difference,
+                ),
+            ):
+                batches = [
+                    calibration.batch(planned, self.pdk, index, 5) for index in range(5)
+                ]
+            self.assertEqual(
+                [found[group, sample] for group in range(2) for sample in range(1, 36)],
+                expected,
+            )
+            # Four whole sessions are assigned; the fifth action is empty.
+            self.assertEqual(
+                [len(batch.differences) for batch in batches], [32, 3, 32, 3, 0]
+            )
+            calibration.collect(
+                planned, batches, self.pdk, self.dut.package, self.spice
+            )
 
     def test_no_operating_point_and_off_groups_need_no_samples(self) -> None:
         for instance in (None, UnbiasedSpec(self.dut, self.pdk, NoParameters())):
