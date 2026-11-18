@@ -128,7 +128,14 @@ dBΩ) or a fraction has no dB.
   power gain of 100 `W/W` is 20 dB, and 100 `V^2/V^2` is 20 dB, as it is the
   same power ratio as 10 `V/V`. So the measured value's unit says which, and a
   spec writes dB. A field of dimension `V/V` takes `V/V` and `dB`, not `1` or
-  `A/A`; one of dimension `1` takes `1`, `%` and `ppm`, and no dB.
+  `A/A`; one of dimension `1` takes `1`, `%` and `ppm`, and no dB. As a rule of
+  thumb, a signal's transfer, as a gain, an attenuation or a rejection ratio, is
+  in `V/V`, `A/A` or `W/W`, which datasheets state in dB. A fraction is in `1`,
+  as a duty cycle, a relative mismatch, or the double tail's swept
+  `common_mode`, a fraction of its supply, though that is a ratio of volts, as
+  it places a bias rather than transferring a signal; datasheets state the first
+  two in `%`. A level of a fraction isn't stated: no one writes a common mode at
+  half the supply as −6 dB of it.
 - **Densities:** a level over `Hz` or `Hz^(1/2)` is a level of a density, as
   datasheets write them: `dBm/Hz` is 10 log10(x / 1 mW/Hz), and `dBV/Hz^(1/2)`
   is 20 log10(x / 1 V/Hz^(1/2)).
