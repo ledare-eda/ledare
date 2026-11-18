@@ -186,7 +186,7 @@ message Loop {
 message TransferCurve {
   // The input differences (inp - inn) and the output's voltages, in volts:
   // arrays of figures, which stay doubles until a measurement declares
-  // what it returns (proposals/units.md, "What stays out").
+  // what it returns (proposals/done/units.md, "What stays out").
   repeated double difference = 1;
   repeated double output = 2;
   // The highest and lowest output at which the gain is at least half its

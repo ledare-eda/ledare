@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from ledare.parameters_pb2 import NoParameters, NoRequirements
+from ledare.quantity.quantity import Quantity
 from ledare.spec.conditions import Condition
 from ledare.spec.spec import Spec, expect, spec
 
@@ -17,4 +18,7 @@ class MeasuredSpec(
         # The cell of one transistor and its tap is about 10 um^2 on
         # gf180mcuD; the bounds are loose, as what is tested is that the
         # spec tests measure the layout at all.
-        expect(self.layout_size().area, "area", "m^2").between(1e-12, 100e-12)
+        area = Quantity(value=self.layout_size().area, unit="m^2")
+        expect(area, "area").between(
+            Quantity(value=1e-12, unit="m^2"), Quantity(value=100e-12, unit="m^2")
+        )

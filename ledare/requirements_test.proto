@@ -1,11 +1,9 @@
 // Requirements for requirements_test: a load and a limit, as a block's
 // requirements message has them, a factor that a file may leave out, of
 // at least 1, and quantities in a nested message and in a repeated field,
-// each of its stated dimension, which the loader checks; unit messages, in a
-// nested message and in a repeated field, which `_unset_units` checks until
-// none is left (docs/proposals/units.md, step 3); and uses that state where
-// their chip runs for its lifetime, or don't, which `lifetime` finds by its
-// type.
+// each of its stated dimension, which the loader checks; and uses that state
+// where their chip runs for its lifetime, or don't, which `lifetime` finds by
+// its type.
 
 edition = "2023";
 
@@ -13,11 +11,9 @@ package ledare.requirements_test;
 
 import "ledare/parameters.proto";
 import "ledare/quantity/quantity.proto";
-import "ledare/units.proto";
 
 message Stage {
   ledare.Quantity max_delay = 1 [(ledare.dimension) = "s"];
-  ledare.Voltage swing = 2;
 }
 
 message Requirements {
@@ -32,7 +28,6 @@ message Requirements {
   double factor = 3 [default = 2, (ledare.at_least) = 1];
   Stage stage = 4;
   repeated ledare.Quantity levels = 5 [(ledare.dimension) = "V"];
-  repeated ledare.Voltage swings = 6;
 }
 
 // A use that states where its chip runs for its lifetime, in a field of

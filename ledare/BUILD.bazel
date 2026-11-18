@@ -387,7 +387,6 @@ proto_library(
     srcs = ["requirements_test.proto"],
     deps = [
         ":parameters_proto",
-        ":units_proto",
         "//ledare/quantity:quantity_proto",
     ],
 )

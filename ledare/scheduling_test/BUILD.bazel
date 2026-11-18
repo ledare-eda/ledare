@@ -18,6 +18,7 @@ ledare_block(
     parameters_files = {"gf180mcuD": "parameters.txtpb"},
     shard_count = 2,
     spec = "scheduled:ScheduledSpec",
+    deps = ["//ledare/quantity"],
 )
 
 # The same code, with its parameters stated inline (an empty dict, as its

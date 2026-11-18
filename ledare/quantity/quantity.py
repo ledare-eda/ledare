@@ -1,4 +1,4 @@
-"""Quantities and their units in Python (proposals/units.md; decisions/specs.md,
+"""Quantities and their units in Python (proposals/done/units.md; decisions/specs.md,
 "Quantities and units"): `value_in`, the units' API that expectations read,
 and the loader's checks of a message's quantities. Every answer about a unit
 is the crate `quantity`'s, through ledare.quantity._quantity, which only
@@ -92,18 +92,6 @@ def normative(unit: str) -> str:
     "dBm"). Raises QuantityError for "dB", a level of a ratio whose unit it
     doesn't say."""
     return _call(_quantity.normative, unit)
-
-
-def unprefixed(unit: str) -> str | None:
-    """The unit of `unit`'s values without the prefix of its leading
-    symbol, as a table writes a figure in it and prefixes that symbol again
-    to suit the figure: "V" of "mV", "m^2" of "um^2", "V/(%/mm)" of
-    "uV/(%/mm)", `unit` itself where it has none. None where its leading
-    symbol takes no prefix ("LSB", "%", "deg"), or it is a level, a slope,
-    an absolute temperature or has a ratio ("dBm", "dB/K", "degC", "V/V"),
-    on which a prefix would read as another unit, as "mdBm": a table
-    writes those as recorded."""
-    return _call(_quantity.unprefixed, unit)
 
 
 def kind(unit: str) -> str:

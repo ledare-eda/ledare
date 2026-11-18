@@ -284,6 +284,7 @@ ledare_block(
     # For known_failure_test's parent with a layout, whose child it can't
     # be.
     visibility = ["//ledare/known_failure_test:__pkg__"],
+    deps = ["//ledare/quantity"],
 )
 
 rules_for_tests.block_parameters(

@@ -3,12 +3,15 @@ from __future__ import annotations
 import math
 import unittest
 
+from ledare.quantity.quantity import Quantity
 from ledare.spec import sampling_error
 from ledare.spec.sampling_error import assert_mean, assert_sigma
 from ledare.spec.spec import sigma
 
-# Five samples of mean 0.1 and standard deviation 1.
+# Five samples of mean 0.1 and standard deviation 1, and as quantities, of
+# which `sigma` is.
 _SAMPLES = [0.1 + x for x in (-1.0, -1.0, 0.0, 1.0, 1.0)]
+_QUANTITIES = [Quantity(value=x, unit="1") for x in _SAMPLES]
 
 
 class SamplingErrorTest(unittest.TestCase):
@@ -36,7 +39,7 @@ class SamplingErrorTest(unittest.TestCase):
         4 degrees are 0.063922 and 19.997; a multiple of the estimate
         scales the interval."""
         low, high = math.sqrt(4 / 19.997355), math.sqrt(4 / 0.0639220)
-        spread = sigma(_SAMPLES)
+        spread = sigma(_QUANTITIES)
         for expected in (1.001 * low, 0.999 * high):
             assert_sigma(spread, expected)
             assert_sigma(3 * spread, 3 * expected)
@@ -56,7 +59,7 @@ class SamplingErrorTest(unittest.TestCase):
         populations' lies between the estimates' over the square roots
         of F's 99.95th and 0.05th percentiles of 4 and 9 degrees, 15.106
         and 0.014502."""
-        spread = sigma(_SAMPLES)
+        spread = sigma(_QUANTITIES)
         low, high = 1 / math.sqrt(15.105957), 1 / math.sqrt(0.0145022)
         for other in (1.001 * low, 0.999 * high):
             assert_sigma(spread, other, of=10)
@@ -77,7 +80,7 @@ class SamplingErrorTest(unittest.TestCase):
             assert_mean([1.0], 1.0)
         for expected, of in ((1.0, 1), (0.0, 10)):
             with self.subTest(of=of), self.assertRaises(ValueError):
-                assert_sigma(sigma(_SAMPLES), expected, of=of)
+                assert_sigma(sigma(_QUANTITIES), expected, of=of)
 
 
 if __name__ == "__main__":

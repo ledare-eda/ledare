@@ -35,9 +35,7 @@ def _parsed[M: Message](name: str, message: M) -> M:
 def _answers(pdk: str) -> tuple[signoff_pb2.Signoff, pdk_pb2.Pdk]:
     answers = _parsed(f"ledare/pdk/{pdk}_signoff.txtpb", signoff_pb2.Signoff())
     descriptor = _parsed(f"ledare/pdk/{pdk}.txtpb", pdk_pb2.Pdk())
-    estimates = _parsed(
-        f"ledare/pdk/{pdk}_estimates.txtpb", estimates_pb2.Estimates()
-    )
+    estimates = _parsed(f"ledare/pdk/{pdk}_estimates.txtpb", estimates_pb2.Estimates())
     for estimate in estimates.estimates:
         if estimate.HasField("signoff"):
             for field, value in estimate.signoff.ListFields():

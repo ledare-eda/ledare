@@ -24,7 +24,7 @@ expectations {
   label: "delay"
   passed: true
   evaluations: 5
-  worst { value: 4.4e-11 unit: "s" limit { at_most: 1e-10 } }
+  worst { value: 4.4e-11 unit: "s" limit { at_most: 1e-10 } quantity: true }
 }
 expectations {
   test: "test_static_levels"
@@ -32,7 +32,7 @@ expectations {
   passed: false
   evaluations: 20
   failures: 1
-  worst { value: 1.1 unit: "V" limit { between { low: 0.567 high: 1.053 } } }
+  worst { value: 1.1 unit: "V" limit { between { low: 0.567 high: 1.053 } } quantity: true }
 }
 """
 
@@ -496,25 +496,9 @@ class DatasheetTest(unittest.TestCase):
                 self.assertEqual(text.count(problem), 1)
 
     def test_quantities(self) -> None:
-        self.assertEqual(datasheet._quantity(27e-18, "F"), "27 aF")
-        self.assertEqual(datasheet._quantity(42.2e-15, "J"), "42.2 fJ")
-        self.assertEqual(datasheet._quantity(8.6e6, "Hz"), "8.6 MHz")
-        self.assertEqual(datasheet._quantity(0.0278, "V"), "27.8 mV")
-        self.assertEqual(datasheet._quantity(2.04, ""), "2.04")
-        # A prefix of a unit with a power is raised to it, and the value
-        # keeps its digits before the point.
-        self.assertEqual(datasheet._quantity(4.302e-10, "m^2"), "430.2 µm^2")
-        self.assertEqual(datasheet._quantity(3.5362e-9, "m^2"), "3536 µm^2")
-        self.assertEqual(datasheet._quantity(1.2345e-8, "m^2"), "12345 µm^2")
-        self.assertEqual(datasheet._quantity(2.5e-7, "m^2"), "250000 µm^2")
-        self.assertEqual(datasheet._quantity(1.2e-6, "m^2"), "1.2 mm^2")
-        # The power is the first symbol's, which the prefix belongs to.
-        self.assertEqual(datasheet._quantity(1e-4, "A/V^2"), "100 µA/V^2")
-        self.assertEqual(datasheet._quantity(1e-16, "V^2/Hz"), "100 nV^2/Hz")
-        # A legacy unit that takes no prefix as recorded: "0.3 LSB", which
-        # printed "300 mLSB".
-        self.assertEqual(datasheet._quantity(40.0, "dB"), "40 dB")
-        self.assertEqual(datasheet._quantity(0.3, "LSB"), "0.3 LSB")
+        # A functional check's number, of no unit, as recorded.
+        self.assertEqual(datasheet._quantity(1.0, ""), "1")
+        self.assertEqual(datasheet._quantity(0.0, ""), "0")
         # A quantity's figure takes the library's prefix, or none: 0.5 dBm
         # isn't 500 mdBm, nor 0.002 m^(1/2) 2 mm^(1/2).
         for value, unit, text in (

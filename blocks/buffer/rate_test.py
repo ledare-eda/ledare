@@ -16,17 +16,18 @@ import unittest
 
 from blocks.buffer import buffer_parameters, inverter_x3_parameters
 from blocks.inverter import inverter_parameters
-from ledare.quantity.quantity import value_in
+from ledare.quantity.quantity import Quantity, value_in
 
-# The SAR ADC's comparator clock period on each process, in seconds, from
-# the test's arguments.
-_CLOCK: dict[str, float] = {}
+# The SAR ADC's comparator clock period on each process, from the test's
+# arguments.
+_CLOCK: dict[str, Quantity] = {}
 
 
 class RateTest(unittest.TestCase):
     def test_each_rate_is_the_comparator_clock(self) -> None:
         self.assertEqual(sorted(_CLOCK), sorted(inverter_parameters.PROCESSES))
-        for pdk, period in _CLOCK.items():
+        for pdk, clock in _CLOCK.items():
+            period = value_in(clock, "s")
             for target, requirements in (
                 ("//blocks/inverter", inverter_parameters.requirements(pdk)),
                 ("//blocks/buffer", buffer_parameters.requirements(pdk)),
@@ -48,10 +49,11 @@ class RateTest(unittest.TestCase):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    # <pdk>=<seconds>
+    # <pdk>=<value>,<unit>
     parser.add_argument("--clock-period", action="append", default=[])
     args, rest = parser.parse_known_args()
     for entry in args.clock_period:
-        pdk, _, seconds = entry.partition("=")
-        _CLOCK[pdk] = float(seconds)
+        pdk, _, stated = entry.partition("=")
+        value, _, unit = stated.partition(",")
+        _CLOCK[pdk] = Quantity(value=float(value), unit=unit)
     unittest.main(argv=[sys.argv[0], *rest])

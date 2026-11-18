@@ -19,6 +19,7 @@ from ledare.layout import eda
 from ledare.pdk import estimate_part_pb2
 from ledare.pdk import estimates as estimates_lib
 from ledare.pdk import pdk as pdk_lib
+from ledare.quantity.quantity import Quantity
 from ledare.schematic.schematic import Block
 from ledare.signoff.symmetry import calibration_pb2, mirror, operating_point
 from ledare.sim.mismatch import Estimated
@@ -250,14 +251,18 @@ def collect(
         if item.HasField("passive"):
             units[item.passive.SerializeToString(deterministic=True)] = (
                 mirror.PassiveUnit(
-                    sigma([d.relative for d in population]).lower,
+                    sigma(
+                        [Quantity(value=d.relative, unit="1") for d in population]
+                    ).lower,
                     sum(d.value for d in population) / len(population),
                     item.resting,
                 )
             )
         else:
             key = item.unit.SerializeToString(deterministic=True), item.amperes
-            sigmas[key] = sigma([d.volts for d in population]).lower
+            sigmas[key] = sigma(
+                [Quantity(value=d.volts, unit="V") for d in population]
+            ).lower
 
     def lower(unit: circuit_pb2.Mosfet, amperes: float) -> float:
         return sigmas[unit.SerializeToString(deterministic=True), amperes]

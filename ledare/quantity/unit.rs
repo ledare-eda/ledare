@@ -1,6 +1,6 @@
 //! What a unit expression means: its kind, of the three that derived units
 //! have, its dimension and its factor, the conversions between units and a
-//! dimension's normative unit (proposals/units.md, "The registry" and
+//! dimension's normative unit (proposals/done/units.md, "The registry" and
 //! "Levels").
 //!
 //! A dimension is a product of base dimensions and of ratios, each to a

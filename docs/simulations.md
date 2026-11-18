@@ -18,8 +18,8 @@ class OtaSpec(
 ):
     def _bench(self, condition: Condition) -> OtaBench:
         return OtaBench(
-            self.dut, condition, self.parameters.bias_current.amperes,
-            condition.vdd / 2, self.requirements.load.farads,
+            self.dut, condition, value_in(self.parameters.bias_current, "A"),
+            condition.vdd / 2, value_in(self.requirements.load, "F"),
         )
 
     @operating_point(typical=True)
@@ -27,21 +27,21 @@ class OtaSpec(
         """The follower of half the supply, as test_gain simulates it."""
         return self._bench(condition).follower_testbench()
 
-    @spec(pvt, dc_gain_db=(_bench, OtaBench.dc_gain_db.call()))
-    def test_gain(self, condition: Condition, dc_gain_db: float) -> None:
-        expect(dc_gain_db, "gain", "dB").at_least(40)
+    @spec(pvt, dc_gain=(_bench, OtaBench.dc_gain.call()))
+    def test_gain(self, condition: Condition, dc_gain: Quantity) -> None:
+        expect(dc_gain, "dc_gain").at_least(self.requirements.min_dc_gain)
 ```
 
-`OtaBench.dc_gain_db.call()` is a typed declaration, not an invocation; the test
-receives what `OtaBench.dc_gain_db` returns, a `float`, as its parameter
-`dc_gain_db`. The `@operating_point` method is a hook that checks of the layout
-read, the OTA's DC state, which builds its testbench without simulating it;
-every spec declares its block's DC states or refuses them, and its activities,
-`@activity` methods that build a testbench, its transient and the period that it
-ends with, or refuses them, as the OTA, biased at DC, does; and a block with a
-differential pair at its inputs marks the hooks that hold each input above the
-other, `steered=`, or refuses, as the OTA, a follower, does
-([writing_a_block.md](writing_a_block.md#spec)).
+`OtaBench.dc_gain.call()` is a typed declaration, not an invocation; the test
+receives what `OtaBench.dc_gain` returns, a `Quantity` in V/V, as its parameter
+`dc_gain`, which `expect` holds to the requirement in dB. The `@operating_point`
+method is a hook that checks of the layout read, the OTA's DC state, which
+builds its testbench without simulating it; every spec declares its block's DC
+states or refuses them, and its activities, `@activity` methods that build a
+testbench, its transient and the period that it ends with, or refuses them, as
+the OTA, biased at DC, does; and a block with a differential pair at its inputs
+marks the hooks that hold each input above the other, `steered=`, or refuses, as
+the OTA, a follower, does ([writing_a_block.md](writing_a_block.md#spec)).
 
 Each name declares one measurement, so a test that reads several declares a name
 for each, in any order:
@@ -49,11 +49,11 @@ for each, in any order:
 ```python
 @spec(
     pvt,
-    dc_gain_db=(_bench, OtaBench.dc_gain_db.call()),
+    dc_gain=(_bench, OtaBench.dc_gain.call()),
     loop=(_bench, OtaBench.loop.call()),
 )
 def test_frequency_response(
-    self, condition: Condition, dc_gain_db: float, loop: Loop
+    self, condition: Condition, dc_gain: Quantity, loop: Loop
 ) -> None:
 ```
 
@@ -79,7 +79,9 @@ def _swing(self, condition: Condition) -> BenchUse[OtaBench]:
 
 @spec(pvt, curve=_swing)
 def test_swing(self, condition: Condition, curve: TransferCurve) -> None:
-    expect(curve.high, "high").at_least(Voltage(volts=0.7 * condition.vdd))
+    expect(curve.high, "high").at_least(
+        Quantity(value=0.7 * condition.vdd, unit="V")
+    )
 ```
 
 The results are read before the test runs, so a reader that raises fails the
@@ -101,13 +103,13 @@ class OtaBench(Bench):
         )
 
     @measurement(prepare=_prepare_operating_point)
-    def offset(self, data: MeasurementData) -> units_pb2.Voltage:
+    def offset(self, data: MeasurementData) -> Quantity:
         op = data.sessions[0][0]
-        return units_pb2.Voltage(volts=op.scalar_v("inp") - op.scalar_v("out"))
+        return Quantity(value=op.scalar_v("inp") - op.scalar_v("out"), unit="V")
 
     @measurement(prepare=_prepare_operating_point)
-    def supply_current(self, data: MeasurementData) -> units_pb2.Current:
-        return units_pb2.Current(amperes=-data.sessions[0][0].scalar_i("VDD"))
+    def supply_current(self, data: MeasurementData) -> Quantity:
+        return Quantity(value=-data.sessions[0][0].scalar_i("VDD"), unit="A")
 ```
 
 A test gives `expect` each figure as a quantity (`ledare.Quantity`), without a
@@ -115,14 +117,14 @@ unit, which it holds to a limit that is a quantity, as a requirement's field is,
 converting the figure into the limit's unit; a limit that the spec computes is
 made into one, `Quantity(value=0.95 * condition.vdd, unit="V")`, and a statistic
 of quantities has their unit ([decisions/specs.md](decisions/specs.md), "A
-measurement's figures reach `expect` as quantities, ..."). Until the specs are
-ported to quantities, a measurement returns its figures as unit messages of
-`ledare/units.proto` (`Voltage`, `Current`, `Frequency`), or as a message of its
-block's proto whose figures are, as the OTA's `loop` returns its `Loop`, a
-frequency and an angle, which `expect` takes without a unit and holds to a limit
-of their type, and a statistic of samples takes their numbers and states its
-unit: `expect(3 * sigma([o.volts for o in offsets]), "offset_3sigma", "V")`, as
-does a figure that no unit message holds, as the OTA's gain in dB.
+measurement's figures reach `expect` as quantities, ..."). A measurement returns
+its figures as quantities, or as a message of its block's proto whose figures
+are, as the OTA's `loop` returns its `Loop`, a frequency and an angle, each a
+`Quantity` field that states its dimension; one that returns a number, as the
+DACs' DNL and INL, leaves its spec to make a quantity of it, in the unit that
+the bench computes it in, where it calls `expect`. A statistic of samples takes
+quantities, `expect(3 * sigma(offsets), "offset_3sigma")`, and `expect` refuses
+a number, a unit string beside the value and a message that isn't a quantity.
 
 A test of Monte Carlo samples or gradients reads a measurement that simulates
 only what it reads, as the OTA's `test_offset` reads `offset`, since each sample
@@ -134,7 +136,7 @@ sessions: measurements that prepare the same request read one simulation of it,
 as `offset` and `supply_current` do, and the requests of a testbench's operating
 points and AC analyses that differ only in those analyses and its own sources'
 DC values simulate in one session, a Monte Carlo chunk's seed by seed
-([Bazel ownership and caching](#bazel-ownership-and-caching)), as `dc_gain_db`'s
+([Bazel ownership and caching](#bazel-ownership-and-caching)), as `dc_gain`'s
 does with their operating point at each corner and temperature. So a bench
 needn't set sources between operating points to share a session: the current
 DAC's transfer prepares each code's own testbench.
@@ -144,8 +146,9 @@ DAC's transfer prepares each code's own testbench.
 in `ledare.sim.simulator`; it exposes no public immediate simulator. Simulation
 results provide `v`, `i`, `scalar_v`, `scalar_i` and `x` as before. Vectors are
 read-only. A measurement's result is never serialized: the test receives what it
-returns. Benches that return dataclasses of numbers, such as `Weights`, state
-their units with `expect` until their specs make quantities of them.
+returns. A bench that returns numbers, as a dataclass of them such as `Weights`,
+leaves their units to its spec, which makes each a quantity, in the unit that
+the bench computes it in, where it calls `expect`.
 
 Preparation and reading are pure computation. Bench constructors contain
 configuration, not mutable execution state. Configuration uses values, circuit
@@ -170,25 +173,24 @@ Wrap a measurement's declaration in `MonteCarlo` or `Gradients`, from
 
 ```python
 @spec(offsets=MonteCarlo((_bench, OtaBench.offset.call()), samples=50))
-def test_offset(self, condition: Condition, offsets: Samples[Voltage]) -> None:
-    volts = [offset.volts for offset in offsets]
-    expect(3 * sigma(volts), "offset_3sigma", "V").at_most(
+def test_offset(self, condition: Condition, offsets: Samples[Quantity]) -> None:
+    expect(3 * sigma(offsets), "offset_3sigma").at_most(
         self.requirements.max_offset_3sigma
     )
-    expect(abs(mean(volts)), "offset_mean", "V").at_most(
+    expect(abs(mean(offsets)), "offset_mean").at_most(
         self.requirements.max_systematic_offset
     )
 ```
 
-Reduce samples with `sigma` and `mean`, from `ledare.spec.spec`: they return an
-`Estimate`, which scales, shifts and takes an absolute value as the statistic
-does, and `expect` checks its one-sided bound at `CONFIDENCE`, 95 %, towards the
-limit, not the estimate (a standard deviation of 50 samples is held to its limit
-at 1.2 times the estimate). The report gives both
-([decisions/specs.md](decisions/specs.md), "Monte Carlo statistics"). `expect`
-raises for a statistic of samples that don't spread, which measure no mismatch:
-leave out what is the same in every sample, such as an endpoint line's errors at
-its own codes.
+Reduce samples, quantities, with `sigma` and `mean`, from `ledare.spec.spec`:
+they return an `Estimate` in the samples' normative unit, which scales, shifts
+and takes an absolute value as the statistic does, and `expect` checks its
+one-sided bound at `CONFIDENCE`, 95 %, towards the limit, not the estimate (a
+standard deviation of 50 samples is held to its limit at 1.2 times the
+estimate). The report gives both ([decisions/specs.md](decisions/specs.md),
+"Monte Carlo statistics"). `expect` raises for a statistic of samples that don't
+spread, which measure no mismatch: leave out what is the same in every sample,
+such as an endpoint line's errors at its own codes.
 
 Every sample is prepared exactly once and supplied in sample order. Sample k has
 seed k; mismatch defaults to true and process variation to false. Each device's
@@ -218,11 +220,12 @@ and Ledare's estimate, with the tests that rest on them
 figure that the copy puts back.
 
 `Gradients(declaration)` supplies the sixteen signed cases in the framework's
-stable order. Use `gradient_sensitivity(offsets)` for a `Samples` of scalar
-values, or `gradient_sensitivities([...])` for mappings of values. These
-preserve the original central differences, reference gradients and units. Case
-IDs do not change random seeds. There is no condition sampling or simulation
-callback API inside a check.
+stable order. Use `gradient_sensitivity(offsets)` for a `Samples` of quantities,
+or `gradient_sensitivities([...])` for mappings of them. These preserve the
+original central differences and reference gradients, and give each sensitivity
+in its values' unit over the gradient's, an offset's in `V/(V/m)` and
+`V/(%/mm)`. Case IDs do not change random seeds. There is no condition sampling
+or simulation callback API inside a check.
 
 ## Adaptive measurements
 

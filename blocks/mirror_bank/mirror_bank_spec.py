@@ -112,7 +112,7 @@ class MirrorBankSpec(
         current that the bank takes, the reference's and the outputs'."""
         required = self.requirements
         reference = self._reference()
-        # Transfers of current, in A/A (proposals/units.md, "Levels").
+        # Transfers of current, in A/A (proposals/done/units.md, "Levels").
         ratios = {
             net: Quantity(value=point.currents[net] / reference, unit="A/A")
             for net, _ in OUTPUTS.values()

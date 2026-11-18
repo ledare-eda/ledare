@@ -34,6 +34,7 @@ def _report(pdk: str, value: float) -> spec_report_pb2.SpecReport:
                     unit="s",
                     limit=measurement_pb2.Limit(at_most=1e-10),
                     relative_margin=0.5,
+                    quantity=True,
                 ),
             )
         ],

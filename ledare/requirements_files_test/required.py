@@ -4,7 +4,8 @@ takes a level from them, and a test a limit."""
 from ledare.circuit import circuit_pb2
 from ledare.parameters_pb2 import NoParameters
 from ledare.pdk.pdk import Pdk
-from ledare.quantity.quantity import value_in
+from ledare.quantity import quantity
+from ledare.quantity.quantity import Quantity, value_in
 from ledare.requirements_files_test.required_pb2 import Required
 from ledare.schematic import parts
 from ledare.schematic.schematic import (
@@ -65,8 +66,11 @@ class RequiredSpec(
 
     @spec(level=_level_bench)
     def test_level(self, condition: Condition, level: float) -> None:
-        volts = value_in(self.requirements.level, "V")
-        expect(level, "level", "V").within(volts, 1e-9)
-        expect(level, "max_level", "V").at_most(
-            value_in(self.requirements.max_level, "V")
+        stated = self.requirements.level
+        measured = Quantity(value=level, unit="V")
+        # Within 1 nV, in the unit that the requirement states the level in.
+        tolerance = Quantity(
+            value=quantity.convert(1e-9, "V", stated.unit), unit=stated.unit
         )
+        expect(measured, "level").within(stated, tolerance)
+        expect(measured, "max_level").at_most(self.requirements.max_level)

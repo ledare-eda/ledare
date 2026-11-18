@@ -42,13 +42,15 @@ number field that means something only within a range states it, so that a value
 outside it is an error naming the field wherever the parameters are built, a
 file, a variant or a sweep's variant, rather than another circuit:
 `int32 top_units = 2 [(ledare.at_least) = 1];`, with `(ledare.at_most)` for the
-most: on integer and double fields, not yet on unit messages. Import
-`ledare/parameters.proto`, with `//ledare:parameters_proto` in the block's
-`proto_library`'s deps.
+most: on integer and double fields. Import `ledare/parameters.proto`, with
+`//ledare:parameters_proto` in the block's `proto_library`'s deps.
 
-Use `ledare.Length` and the other unit messages of `ledare/units.proto` for
-physical values, and `ledare.MosfetSize` (`ledare/parameters.proto`) for
-transistor sizes. There is one parameter file per supported PDK:
+Use `ledare.Length` (`ledare/units.proto`), whole nanometers, for the sizes that
+the layout draws, `ledare.MosfetSize` (`ledare/parameters.proto`) for transistor
+sizes, and a `ledare.Quantity` (`ledare/quantity/quantity.proto`) for any other
+figure, as a bias current, whose field states its dimension
+(`ledare.Quantity reference_current = 4 [(ledare.dimension) = "A"];`, see
+[Requirements](#requirements)). There is one parameter file per supported PDK:
 
 ```text
 # proto-file: blocks/inverter/inverter.proto
@@ -69,10 +71,22 @@ parameters' (in `inverter.proto`), with a file per PDK:
 
 ```proto
 message InverterRequirements {
-  ledare.Capacitance load = 1 [features.field_presence = LEGACY_REQUIRED];
-  ledare.Duration max_delay = 2 [features.field_presence = LEGACY_REQUIRED];
-  double max_energy_per_load_cv2 = 3 [features.field_presence = LEGACY_REQUIRED];
-  ledare.Area max_area = 4 [features.field_presence = LEGACY_REQUIRED];
+  ledare.Quantity load = 1 [
+    features.field_presence = LEGACY_REQUIRED,
+    (ledare.dimension) = "F"
+  ];
+  ledare.Quantity max_delay = 2 [
+    features.field_presence = LEGACY_REQUIRED,
+    (ledare.dimension) = "s"
+  ];
+  ledare.Quantity max_energy_per_load_cv2 = 3 [
+    features.field_presence = LEGACY_REQUIRED,
+    (ledare.dimension) = "1"
+  ];
+  ledare.Quantity max_area = 4 [
+    features.field_presence = LEGACY_REQUIRED,
+    (ledare.dimension) = "m^2"
+  ];
 }
 ```
 
@@ -81,19 +95,19 @@ message InverterRequirements {
 # proto-message: blocks.inverter.InverterRequirements
 
 # The load of the delay test, 10 fF.
-load { farads: 10e-15 }
+load { value: 10e-15 unit: "F" }
 
 # The longest delay, ... No use gives the inverter one: 1.25 times the
 # 57.7 ps that its cell took after layout, at the worst corner (ss), ...
-max_delay { seconds: 72.125e-12 }
+max_delay { value: 72.125e-12 unit: "s" }
 
 # A cycle's energy, in units of the load's C V^2: the load's, and as much
 # again for the inverter's own, ...
-max_energy_per_load_cv2: 2.0
+max_energy_per_load_cv2 { value: 2.0 unit: "1" }
 
 # No use gives the inverter room: 1.25 times the 24.4 um^2 (3.64 x
 # 6.71 um) that its cell took when the limit was set, a quarter more, ...
-max_area { square_meters: 30.5e-12 }
+max_area { value: 30.5e-12 unit: "m^2" }
 ```
 
 - The comments say where each value comes from: the use that gives it, or where
@@ -116,7 +130,16 @@ max_area { square_meters: 30.5e-12 }
   process is one value, with where it comes from in its comment, as `max_area`
   is.
 
-- Values are in SI units, as measurements are (`Area` in square meters).
+- Every figure is a `ledare.Quantity`, a value and its unit, whose field states
+  its dimension (`(ledare.dimension) = "F"`); a fraction is in `1`, and a
+  signal's gain in `V/V`, which a file may state in `dB`. A file states each in
+  the unit most common for it, `{ value: 10 unit: "fF" }` as well as
+  `{ value: 10e-15 unit: "F" }`; the loader refuses a quantity without its value
+  or its unit, or of another dimension than its field's, and a spec reads it in
+  the unit that it names, `value_in(required.load, "F")`
+  (`ledare/quantity/quantity.py`). Its report states a figure in the unit of the
+  limit that the requirement states. A count that configures a block, as a
+  converter's bits, stays an integer.
 
 - BUILD can state requirements inline too, in `ledare_block`'s `requirements`, a
   dict per PDK that merges over the file, as `parameters` does over the
@@ -148,7 +171,7 @@ max_area { square_meters: 30.5e-12 }
 
 - Make every field required: if the file and the dict together leave one out,
   the build fails, where a limit of 0 would pass or fail without a word. So does
-  a unit without its value, `max_area {}`.
+  a quantity without its value or its unit, `max_area {}`.
 
 - A sweep varies the parameters only: every variant has the block's
   requirements.
@@ -179,7 +202,7 @@ max_area { square_meters: 30.5e-12 }
   ```
 
   The temperature is a quantity in `degC`, which the build refuses without its
-  unit or in another dimension; a BUILD file states it as
+  unit or in another dimension; a BUILD file states it, as any quantity, as
   `{"unit": "degC", "value": 125.0}`.
 
   How often an activity's input cycles is the use's too, a requirement such as
@@ -393,16 +416,19 @@ class InverterSpec(
     def _delay_bench(self, condition: Condition) -> BenchUse[InverterBench]:
         return use(
             self._bench(condition),
-            InverterBench.propagation_delay.call(self.requirements.load.farads),
+            InverterBench.propagation_delay.call(value_in(self.requirements.load, "F")),
         )
 
     @spec(pvt, curve=(_bench, InverterBench.transfer_curve.call()))
     def test_static_levels(self, condition: Condition, curve: TransferCurve) -> None:
-        expect(curve.high, "output_high", "V").at_least(0.95 * condition.vdd)
+        expect(Quantity(value=curve.high, unit="V"), "output_high").at_least(
+            Quantity(value=0.95 * condition.vdd, unit="V")
+        )
 
     @spec(corners(), delay=_delay_bench)
     def test_delay(self, condition: Condition, delay: float) -> None:
-        expect(delay, "delay", "s").at_most(self.requirements.max_delay.seconds)
+        delay_s = Quantity(value=delay, unit="s")
+        expect(delay_s, "delay").at_most(self.requirements.max_delay)
 ```
 
 - Conditions combine with `*`: `corners()` (the MOSFETs'), `passive_corners()`
@@ -426,26 +452,33 @@ class InverterSpec(
   supplies (`lifetime`, above) aren't capped: the voltage test holds them to the
   figures.
 
-- `expect(value, label, unit)` followed by `at_least`, `at_most`, `between`,
-  `within` or `within_relative`; `expect_true(...)` for functional checks. A
-  value that is a quantity (`ledare.Quantity`, of `ledare.quantity.quantity`)
-  takes no unit:
+- `expect(value, label)` followed by `at_least`, `at_most`, `between`, `within`
+  or `within_relative`; `expect_true(...)` for functional checks. The value is a
+  quantity (`ledare.Quantity`, of `ledare.quantity.quantity`):
   `expect(Quantity(value=gain, unit="V/V"), "dc_gain").at_least(required.min_dc_gain)`
   holds it to a limit that is a quantity, and records it in the limit's unit, dB
-  where the requirement states dB; a limit that the spec computes is made into
-  one, `Quantity(value=0.95 * condition.vdd, unit="V")`
-  ([decisions/specs.md](decisions/specs.md#expectations)). Until the specs are
-  ported to quantities, a unit message, as a measurement returns one, takes no
-  unit either and is held to a limit of its type,
-  `Voltage(volts=0.95 * condition.vdd)`, and a number states its unit. Keep
-  labels stable: reports track them over time. A label names what is measured,
-  not a requirement's value (the inverter's `delay`, not `delay_10ff`), as a
-  variant measures at its own.
+  where the requirement states dB. A measurement that returns a number is made a
+  quantity in the unit that its bench computes it in, a fraction's in `1`, and a
+  limit that the spec computes is made into one,
+  `Quantity(value=0.95 * condition.vdd, unit="V")`. A range's end beside a
+  requirement's quantity is in the requirement's unit,
+  `Quantity(value=0, unit=required.max_undershoot.unit)`, so that a variant that
+  states the requirement in another unit still holds. `within`'s tolerance is in
+  its target's difference unit (`quantity.difference_unit`: dB about a level, K
+  about `degC`, the target's own unit otherwise), so a target made beside a
+  tolerance that a requirement states is in the unit whose difference that is,
+  `Quantity(value=0, unit=required.max_offset.unit)` for an offset. `expect`
+  refuses a number, a unit string beside the value and any message that isn't a
+  quantity, naming what to write instead
+  ([decisions/specs.md](decisions/specs.md#expectations)). Keep labels stable:
+  reports track them over time. A label names what is measured, not a
+  requirement's value (the inverter's `delay`, not `delay_10ff`), as a variant
+  measures at its own.
 
 - Hold several values to one limit with `every`, never `max` or `min`:
-  `expect(every(c.decision_time for c in cycles), "decision_time", "s")` holds
-  every one to the limit that follows and records the one nearest failing, which
-  the limit picks, with a mapping's key or a position (from `start`,
+  `expect(every(c.decision_time for c in cycles), "decision_time")` holds every
+  one to the limit that follows and records the one nearest failing, which the
+  limit picks, with a mapping's key or a position (from `start`,
   `every([c.energy for c in cycles[1:]], start=1)`), so that the report says
   which cycle it was. `expect_true(every(...), label)` holds every condition
   true ([decisions/specs.md](decisions/specs.md#expectations)).
@@ -453,9 +486,9 @@ class InverterSpec(
 - State a requirement on values that the report names apart with `each`, never a
   `for` loop: `expect(each(ratios), "ratio_{}").within_relative(weights, tol)`
   records a measurement a key, `ratio_outa` to `ratio_outd`, its label naming it
-  by its key in `{}`. A limit is a number, the same for every key, or a mapping
-  of one to each key (the values' own keys, or their positions), and a key's
-  value may be several:
+  by its key in `{}`. A limit is a quantity, the same for every key, or a
+  mapping of one to each key (the values' own keys, or their positions), and a
+  key's value may be several:
   `each({"dnl": every(dnl_spreads), "inl": every(inl_spreads)})`
   ([decisions/specs.md](decisions/specs.md#expectations)).
 
@@ -489,13 +522,15 @@ class InverterSpec(
   over them. There are no inline simulation or condition sampling callbacks. See
   [simulations.md](simulations.md).
 
-- Reduce Monte Carlo samples with `sigma` and `mean`:
-  `expect(3 * sigma(offsets), "offset_3sigma", "V").at_most(limit)` checks the
-  95 % upper bound of the standard deviation, which is 1.2 times the estimate at
-  50 samples, so a limit met by less than that margin needs more samples or more
+- Reduce Monte Carlo samples, quantities, with `sigma` and `mean`:
+  `expect(3 * sigma(offsets), "offset_3sigma").at_most(limit)` checks the 95 %
+  upper bound of the standard deviation, which is 1.2 times the estimate at 50
+  samples, so a limit met by less than that margin needs more samples or more
   margin ([decisions/specs.md](decisions/specs.md#monte-carlo-statistics)). A
-  statistic of quantities is in their normative unit, unless it names another:
-  `sigma(gains, unit="dB")` is the spread of their levels, in dB.
+  statistic is in its samples' normative unit, unless it names another:
+  `sigma(gains, unit="dB")` is the spread of their levels, in dB. Divided by a
+  quantity, as by a target, it is a number, whose unit the spec states,
+  `(3 * sigma(ratios) / target).stated("1")`.
 
 - Where the spread that a statistic bounds is the one that the block's
   resistors' mismatch gives what its use requires, as the voltage divider's
@@ -567,10 +602,10 @@ class InverterSpec(
   ```python
   @activity
   def cycling(self, condition: Condition) -> Activity:
-      period = 1 / self.requirements.rate.hertz
+      period = 1 / value_in(self.requirements.rate, "Hz")
       bench = self._bench(condition)
       return Activity(
-          bench.cycling(period, self.requirements.load.farads),
+          bench.cycling(period, value_in(self.requirements.load, "F")),
           bench.cycling_transient(period, 2),
           period,
       )
@@ -631,9 +666,9 @@ in the schematic's `intents=`; bias ports and clock ports supply those defaults.
 ```python
 @spec()
 def test_coupling(self, condition: Condition) -> None:
-    coupling = self.coupling("ibias")
-    expect(sum(abs(c) for c in coupling.values()), "ibias_coupling", "F").at_most(
-        self.requirements.max_ibias_coupling.farads
+    coupling = sum(abs(c) for c in self.coupling("ibias").values())
+    expect(Quantity(value=coupling, unit="F"), "ibias_coupling").at_most(
+        self.requirements.max_ibias_coupling
     )
 ```
 
@@ -660,17 +695,17 @@ measurements under gradients:
 
 ```python
 @spec(offsets=Gradients((_bench, OtaBench.offset.call())))
-def test_gradient(self, condition: Condition, offsets: Samples[Voltage]) -> None:
-    gradient = gradient_sensitivity([offset.volts for offset in offsets])
-    budget = _GRADIENT_SHARE * self.requirements.max_offset_3sigma.volts
-    expect(gradient.threshold.worst, "offset_per_threshold_gradient", "m").at_most(
-        budget / process.THRESHOLD_GRADIENT_V_PER_M[self.pdk.name]
+def test_gradient(self, condition: Condition, offsets: Samples[Quantity]) -> None:
+    gradient = gradient_sensitivity(list(offsets))
+    budget = _GRADIENT_SHARE * value_in(self.requirements.max_offset_3sigma, "V")
+    threshold = budget / process.THRESHOLD_GRADIENT_V_PER_M[self.pdk.name]
+    current_factor = budget / process.CURRENT_FACTOR_GRADIENT_PERCENT_PER_MM[self.pdk.name]
+    expect(gradient.threshold.worst, "offset_per_threshold_gradient").at_most(
+        Quantity(value=threshold, unit="m")
     )
     expect(
-        gradient.current_factor.worst,
-        "offset_per_current_factor_gradient",
-        "V/(%/mm)",
-    ).at_most(budget / process.CURRENT_FACTOR_GRADIENT_PERCENT_PER_MM[self.pdk.name])
+        gradient.current_factor.worst, "offset_per_current_factor_gradient"
+    ).at_most(Quantity(value=current_factor, unit="V/(%/mm)"))
 ```
 
 `Gradients(declaration)` prepares sixteen conditions, each with a `Gradient` of
@@ -740,24 +775,25 @@ block's limits and where they come from.
   @spec()
   def test_area(self, condition: Condition) -> None:
       size = self.layout_size()
-      expect(size.width, "width", "m").at_most(
-          units.length_m(self.requirements.max_width)
+      expect(Quantity(value=size.width, unit="m"), "width").at_most(
+          self.requirements.max_width
       )
-      expect(size.area, "area", "m^2").at_most(
-          self.requirements.max_area.square_meters
+      expect(Quantity(value=size.area, unit="m^2"), "area").at_most(
+          self.requirements.max_area
       )
   ```
 
-  `units.length_m` gives a length in meters as `layout_size()` gives the cell's,
-  the double nearest to its nanometers (`units.nm_to_m`), so that a cell exactly
-  as wide as its limit meets it. Where a limit is room that another block gives,
-  both blocks' requirements take it from one place, a `.bzl` file that their
-  BUILD files load, and the giver's spec holds it too: the column width of
-  `SAR_ADC` (`blocks/cdac/requirements/sar_adc.bzl`) is the StrongARM's
-  `max_width` and the capacitor array's `min_width`, so that a narrower array
-  can't leave the comparator a column that it no longer has. Datasheets and
-  sweeps' tables give the limits in µm and µm². A block without a layout
-  generator has no layout to measure, and no area limit until it has one:
+  `layout_size()` gives the cell's size in meters, the double nearest to its
+  nanometers (`units.nm_to_m`), and the requirement states its width in µm,
+  `{ value: 37.575 unit: "um" }`, into which `expect` converts it exactly, so
+  that a cell exactly as wide as its limit meets it. Where a limit is room that
+  another block gives, both blocks' requirements take it from one place, a
+  `.bzl` file that their BUILD files load, and the giver's spec holds it too:
+  the column width of `SAR_ADC` (`blocks/cdac/requirements/sar_adc.bzl`) is the
+  StrongARM's `max_width` and the capacitor array's `min_width`, so that a
+  narrower array can't leave the comparator a column that it no longer has.
+  Datasheets and sweeps' tables give the limits in µm and µm². A block without a
+  layout generator has no layout to measure, and no area limit until it has one:
   `layout_size()` raises, and an area test that it passes would claim nothing.
 
 - **Power.** A bench measures it, and the spec bounds it with a fixed limit: the
@@ -775,8 +811,9 @@ block's limits and where they come from.
   does, 33 µA in its requirement files:
 
   ```python
-  expect(supply_current, "supply_current_budget", "A").at_most(
-      self.requirements.max_supply_current.amperes
+  current = Quantity(value=supply_current, unit="A")
+  expect(current, "supply_current_budget").at_most(
+      self.requirements.max_supply_current
   )
   ```
 
@@ -797,13 +834,14 @@ sign-off table rates: say so with the limit, `holds=SUPPLY_WIRING`, as the power
 switch does. State the drop positive, from the supply's side, its port above the
 load's, as `expect` refuses one below zero by more than the simulator's noise, 2
 uV, twice ngspice's vntol, and bound it from above (`at_most`, `between`,
-`within`). `expect` checks only that it is in V, a sanity check of its unit:
-that it is a drop of the supply at the use's current, its wiring included, is
-yours to assert (decisions/verification.md, "A guideline of the PDK's that only
-a limit of the block's spec can hold ..."):
+`within`). `expect` checks only that it is of a voltage's dimension, a sanity
+check of its unit: that it is a drop of the supply at the use's current, its
+wiring included, is yours to assert (decisions/verification.md, "A guideline of
+the PDK's that only a limit of the block's spec can hold ..."):
 
 ```python
-expect(drop, "drop_budget", "V", holds=SUPPLY_WIRING).at_most(budget)
+drop = Quantity(value=supply - load, unit="V")
+expect(drop, "drop_budget", holds=SUPPLY_WIRING).at_most(budget)
 ```
 
 A floor that checks a cost's measurement has the measurement's plain name, as

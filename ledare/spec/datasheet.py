@@ -36,44 +36,15 @@ from ledare.spec.reading import (
 )
 from ledare.sweep import sweep_pb2
 
-_PREFIXES = (
-    (1e-18, "a"),
-    (1e-15, "f"),
-    (1e-12, "p"),
-    (1e-9, "n"),
-    (1e-6, "µ"),
-    (1e-3, "m"),
-    (1.0, ""),
-    (1e3, "k"),
-    (1e6, "M"),
-    (1e9, "G"),
-)
-
 
 def _quantity(value: float, unit: str, quantity: bool = False) -> str:
-    """A value with an SI prefix, e.g. 4.4e-11 s -> "44 ps". Of a quantity
-    (`Measurement.quantity`), the prefix that the library chooses
-    (`prefixes.quantity_text`), as "500 uV" of 0.5 mV and "0.5 dBm" of 0.5
-    dBm. Of a number with its spec's unit, the prefix of a unit with a power
-    is raised to it (`prefixes.power`), and the value keeps its digits
-    before the point: 4.3e-10 m^2 -> "430 µm^2", 1.2345e-8 m^2 -> "12345
-    µm^2"; a unit that takes no prefix, as dB or LSB, is written as
-    recorded (`prefixes.unprefixed`)."""
+    """A value with its unit. Of a quantity (`Measurement.quantity`), the
+    prefix that the library chooses (`prefixes.quantity_text`), as "44 ps"
+    of 4.4e-11 s, "500 uV" of 0.5 mV and "0.5 dBm" of 0.5 dBm. A
+    functional check's number, which has no unit, as recorded, "1"; every other figure that a report of this revision holds is a quantity. A number with a unit string, which only a report that an earlier revision saved holds, as the command line may read, prints as recorded too."""
     if quantity:
         return prefixes.quantity_text(value, unit, 4)
-    written = prefixes.unprefixed(value, unit) if unit else None
-    if written is None or value == 0:
-        return prefixes.joined(f"{value:.4g}", unit)
-    value, unit = written
-    n = prefixes.power(unit)
-    scale, prefix = _PREFIXES[0]
-    for candidate, candidate_prefix in _PREFIXES:
-        if abs(value) >= candidate**n:
-            scale, prefix = candidate, candidate_prefix
-    scaled = value / scale**n
-    if abs(scaled) >= 1e4:
-        return f"{scaled:.0f} {prefix}{unit}"
-    return f"{scaled:.4g} {prefix}{unit}"
+    return prefixes.joined(f"{value:.4g}", unit)
 
 
 def _limit(limit: measurement_pb2.Limit, unit: str, quantity: bool = False) -> str:

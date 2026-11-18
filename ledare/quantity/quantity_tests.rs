@@ -1,4 +1,4 @@
-//! The kinds that proposals/units.md's step 1 lists: scales; prefixes,
+//! The kinds that proposals/done/units.md's step 1 lists: scales; prefixes,
 //! under an exponent and inside a compound, and the units that take none;
 //! degC and K, alone and in compounds; the degrees of V, A, W, J and ohm;
 //! V/V and W/W; densities and slopes; zero and negative levels; LSB, alone

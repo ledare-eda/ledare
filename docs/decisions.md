@@ -116,6 +116,16 @@ and a new kind states each of its facts.
 
 ## Specs and simulation
 
+**Every figure that a spec compares or a block is given is a `ledare.Quantity`,
+a value and its unit, whose field states its dimension
+(`[(ledare.dimension) = "F"]`), and code reads it through `value_in` in the unit
+that it names.** A new proto field of a figure, anywhere in Ledare, is one: an
+aspect fails the build on a `Quantity` field without its dimension, the loader
+refuses a quantity of another dimension, and `expect` takes nothing else, a
+functional check aside. Exact sizes that layout code reads stay `ledare.Length`
+and `ledare.Ratio`. [Details](decisions/specs.md#quantities-and-units);
+[expectations](decisions/specs.md#expectations).
+
 **Specs record values, limits and margins at declared conditions.** Expectations
 collect results instead of aborting at the first failure, so reports also serve
 qualification, sweeps and optimization.

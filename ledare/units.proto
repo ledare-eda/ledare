@@ -1,8 +1,9 @@
-// Physical quantities for files that humans write, such as block parameters
-// and requirements.
-// Each is a typed wrapper, so that a voltage cannot be given where a length is
-// expected. The circuit representation itself uses plain integer nanometers and
-// SI doubles; see circuit.proto.
+// Exact sizes for files that humans write, such as block parameters: a
+// length in whole nanometers and an exact fraction of sizes, which layout
+// code reads. Every other figure, one that a spec compares or a block is
+// given, is a ledare.Quantity (ledare/quantity/quantity.proto), whose field
+// states its dimension. The circuit representation itself uses plain integer
+// nanometers and SI doubles; see circuit.proto.
 
 edition = "2023";
 
@@ -15,57 +16,6 @@ message Length {
     int64 nm = 1;
     double um = 2;
   }
-}
-
-message Voltage {
-  double volts = 1;
-}
-
-message Current {
-  double amperes = 1;
-}
-
-message Resistance {
-  double ohms = 1;
-}
-
-message Capacitance {
-  double farads = 1;
-}
-
-message Inductance {
-  double henries = 1;
-}
-
-message Charge {
-  double coulombs = 1;
-}
-
-message Frequency {
-  double hertz = 1;
-}
-
-message Duration {
-  double seconds = 1;
-}
-
-message Temperature {
-  double celsius = 1;
-}
-
-message Energy {
-  double joules = 1;
-}
-
-// In square meters, as every measurement is in SI units: 24.4e-12 is
-// 24.4 um^2.
-message Area {
-  double square_meters = 1;
-}
-
-// In degrees, as phase margins are stated.
-message Angle {
-  double degrees = 1;
 }
 
 // An exact fraction, as a block's parameters state a ratio of sizes, such

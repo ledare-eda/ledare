@@ -1,4 +1,4 @@
-//! Quantities and their units (proposals/units.md, "The library";
+//! Quantities and their units (proposals/done/units.md, "The library";
 //! decisions/specs.md, "Quantities and units"): the registry
 //! (registry.txtpb, compiled in), the grammar of unit expressions
 //! (expression.rs), dimensions, power degrees and conversions of the three

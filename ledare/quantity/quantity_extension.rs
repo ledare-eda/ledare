@@ -1,5 +1,5 @@
 //! `ledare.quantity._quantity`: quantities' units, of the crate
-//! `quantity` (proposals/units.md, "The library"), an extension of its own,
+//! `quantity` (proposals/done/units.md, "The library"), an extension of its own,
 //! so that specs don't import the layout's `_core`. Only quantity.py imports
 //! it. Each function takes units as their expressions and calls the crate;
 //! an error is a `ValueError` with the crate's words, which quantity.py
@@ -72,14 +72,6 @@ mod _quantity {
     #[pyfunction]
     fn normative(unit: &str) -> PyResult<String> {
         raised(quantity::normative(unit))
-    }
-
-    /// The unit of `unit`'s values without the prefix of its leading
-    /// symbol, which tables prefix again; None where a prefix on it would
-    /// read as another unit, or it takes none.
-    #[pyfunction]
-    fn unprefixed(unit: &str) -> PyResult<Option<String>> {
-        raised(quantity::unprefixed(unit))
     }
 
     /// `value` in `unit` with the engineering prefix that a table writes it

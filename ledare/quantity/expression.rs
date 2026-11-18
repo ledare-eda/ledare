@@ -1,4 +1,4 @@
-//! The grammar of unit expressions (proposals/units.md, "The library"):
+//! The grammar of unit expressions (proposals/done/units.md, "The library"):
 //!
 //! ```text
 //! expression := term ( "/" factor )?

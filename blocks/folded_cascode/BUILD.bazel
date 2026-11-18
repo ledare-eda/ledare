@@ -234,52 +234,20 @@ ledare_block(
     # capacitors, the output's range, the offset as fractions of it, the
     # phase margin, the supply current that the stage's amplifier may draw,
     # and where the chip runs for its lifetime.
-    # SAR_ADC still states its figures in the old form, which each becomes
-    # here a quantity in the unit that it states.
     requirements = {
         process: {
             "converter_bits": SAR_ADC[process]["converter_bits"],
-            "feedback_capacitance": {
-                "unit": "F",
-                "value": SAR_ADC[process]["stage_feedback_capacitance"]["farads"],
-            },
-            "highest_output_per_supply": {
-                "unit": "1",
-                "value": SAR_ADC[process]["stage_highest_output_per_supply"],
-            },
+            "feedback_capacitance": SAR_ADC[process]["stage_feedback_capacitance"],
+            "highest_output_per_supply": SAR_ADC[process]["stage_highest_output_per_supply"],
             "lifetime": SAR_ADC[process]["lifetime"],
-            "load": {
-                "unit": "F",
-                "value": SAR_ADC[process]["stage_load"]["farads"],
-            },
-            "lowest_output_per_supply": {
-                "unit": "1",
-                "value": SAR_ADC[process]["stage_lowest_output_per_supply"],
-            },
-            "max_offset_3sigma_per_full_scale": {
-                "unit": "1",
-                "value": SAR_ADC[process]["stage_offset_3sigma_per_full_scale"],
-            },
-            "max_settling_time": {
-                "unit": "s",
-                "value": SAR_ADC[process]["stage_settling_time"]["seconds"],
-            },
-            "max_supply_current": {
-                "unit": "A",
-                "value": SAR_ADC[process]["stage_supply_current"]["amperes"],
-            },
-            "max_systematic_offset_per_full_scale": {
-                "unit": "1",
-                "value": SAR_ADC[process]["stage_systematic_offset_per_full_scale"],
-            },
-            "min_phase_margin": {
-                "unit": "deg",
-                "value": SAR_ADC[process]["stage_phase_margin"]["degrees"],
-            },
-            "sampling_capacitance": {
-                "unit": "F",
-                "value": SAR_ADC[process]["stage_sampling_capacitance"]["farads"],
-            },
+            "load": SAR_ADC[process]["stage_load"],
+            "lowest_output_per_supply": SAR_ADC[process]["stage_lowest_output_per_supply"],
+            "max_offset_3sigma_per_full_scale": SAR_ADC[process]["stage_offset_3sigma_per_full_scale"],
+            "max_settling_time": SAR_ADC[process]["stage_settling_time"],
+            "max_supply_current": SAR_ADC[process]["stage_supply_current"],
+            "max_systematic_offset_per_full_scale": SAR_ADC[process]["stage_systematic_offset_per_full_scale"],
+            "min_phase_margin": SAR_ADC[process]["stage_phase_margin"],
+            "sampling_capacitance": SAR_ADC[process]["stage_sampling_capacitance"],
         }
         for process in _PARAMETERS_FILES
     },

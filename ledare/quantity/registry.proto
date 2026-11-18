@@ -1,5 +1,5 @@
 // The registry of units, registry.txtpb, which the crate `quantity` compiles
-// in (proposals/units.md, "The registry"). The crate checks it when it first
+// in (proposals/done/units.md, "The registry"). The crate checks it when it first
 // reads it, and its test that it reads: every symbol once, each definition in
 // symbols defined before it, one normative unit for each dimension, levels of
 // power degree 1/2 or 1, no symbol that a prefix and another symbol

@@ -50,17 +50,11 @@ from ledare.spec.spec import Spec, requirements_type
 
 class RequirementError(ValueError):
     """A requirement file that does not parse, lacks required fields,
-    holds a number outside the range that its field states, sets a unit
-    without its value, or holds a quantity that its field doesn't take; or
+    holds a number outside the range that its field states, or holds a
+    quantity without its value or its unit, or one that its field doesn't
+    take; or
     requirements that state no lifetime where a check needs one
     (`lifetime`)."""
-
-
-# The unit messages, `Capacitance { farads: ... }` and the others, which
-# `_unset_units` checks until every figure is a quantity
-# (docs/proposals/units.md, step 3); a quantity's halves are
-# `quantity.check`'s, which `parameters.check_fields` calls.
-_UNITS = "ledare/units.proto"
 
 
 def parse(
@@ -77,10 +71,9 @@ def parse(
     and every bounded number within its range, also in nested messages
     (`parameters.check_fields`), that every quantity has its value and its
     unit, of its field's dimension, and merges whole (`quantity.check`,
-    `check_override`, `check_values`, which parameters.py calls), and that
-    every unit message that it sets has its value: `min_phase_margin {}`
-    reads as 0 degrees, which a limit of 0 passes or fails without a word.
-    With `base`, a variant's block's requirements, `text` merges over those
+    `check_override`, `check_values`, which parameters.py calls), so that
+    `min_phase_margin {}` is refused rather than read as a limit of 0. With
+    `base`, a variant's block's requirements, `text` merges over those
     first, as a sweep's variant merges (`parameters.replaced`). Errors name
     `source`, or, in `values`, `values_source`."""
     try:
@@ -97,9 +90,6 @@ def parse(
             parameters.check_fields(requirements, source)
     except parameters.ParameterError as error:
         raise RequirementError(str(error)) from error
-    unset = _unset_units(requirements, "")
-    if unset:
-        raise RequirementError(f"{source}: units without a value: {', '.join(unset)}")
     return requirements
 
 
@@ -185,27 +175,6 @@ def lifetime(requirements: Message, target: str, pdk: str) -> Lifetime:
                 f"{scale:g} twice: each supply once"
             )
     return use
-
-
-def _unset_units(message: Message, path: str) -> list[str]:
-    """The paths of the unit messages that `message` sets, at any depth,
-    without their value. Edition 2023's fields have explicit presence, so
-    a unit's value is set if it is present, 0 included. A quantity, which
-    is no unit message, holds no message to look into."""
-    unset: list[str] = []
-    for field, value in message.ListFields():
-        kind = field.message_type
-        if kind is None or kind.GetOptions().map_entry:
-            continue
-        items = list(value) if field.is_repeated else [value]
-        for index, item in enumerate(items):
-            name = path + field.name + (f"[{index}]" if field.is_repeated else "")
-            if kind.file.name == _UNITS:
-                if not item.ListFields():
-                    unset.append(name)
-            else:
-                unset += _unset_units(item, name + ".")
-    return unset
 
 
 def read(

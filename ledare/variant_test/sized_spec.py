@@ -4,7 +4,7 @@ only the schematic meets."""
 
 from __future__ import annotations
 
-from ledare.quantity.quantity import value_in
+from ledare.quantity.quantity import Quantity, value_in
 from ledare.spec.conditions import Condition
 from ledare.spec.spec import Spec, expect, expect_true, spec
 from ledare.variant_test.sized_pb2 import SizedParameters, SizedRequirements
@@ -17,11 +17,16 @@ class SizedSpec(
 ):
     @spec()
     def test_area(self, condition: Condition) -> None:
-        # No least area where the use states none.
-        least = self.requirements.min_area
-        expect(self.layout_size().area, "area", "m^2").between(
-            value_in(least, "m^2") if self.requirements.HasField("min_area") else 0.0,
-            value_in(self.requirements.max_area, "m^2"),
+        # The range in the unit of the most area that the use states; no
+        # least area where it states none.
+        most = self.requirements.max_area
+        least = (
+            value_in(self.requirements.min_area, most.unit)
+            if self.requirements.HasField("min_area")
+            else 0.0
+        )
+        expect(Quantity(value=self.layout_size().area, unit="m^2"), "area").between(
+            Quantity(value=least, unit=most.unit), most
         )
 
     @spec()

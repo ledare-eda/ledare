@@ -91,13 +91,6 @@ class UnitsTest(unittest.TestCase):
         # A slope over a unit stays a level over one unit.
         self.assertEqual(quantity.quotient("dB/K", "V/m"), "dB/(K*(V/m))")
 
-    def test_a_unit_without_its_leading_prefix(self) -> None:
-        """What a table prefixes again: dBm, V/V, dB and LSB take none."""
-        self.assertEqual(quantity.unprefixed("mV"), "V")
-        self.assertEqual(quantity.unprefixed("um^2"), "m^2")
-        for unit in ("dBm", "V/V", "dB", "LSB"):
-            self.assertIsNone(quantity.unprefixed(unit), unit)
-
     def test_any(self) -> None:
         self.assertEqual(quantity.ANY, "any")
 

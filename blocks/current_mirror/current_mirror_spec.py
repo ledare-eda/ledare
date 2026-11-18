@@ -76,7 +76,7 @@ class CurrentMirrorSpec(
     )
     def test_ratio(self, condition: Condition, output: float) -> None:
         ratio = output / value_in(condition["iin"], "A")
-        # A transfer of current, in A/A (proposals/units.md, "Levels").
+        # A transfer of current, in A/A (proposals/done/units.md, "Levels").
         expect(Quantity(value=ratio, unit="A/A"), "current_ratio").within_relative(
             Quantity(value=self.parameters.ratio, unit="A/A"),
             value_in(self.requirements.max_ratio_error, "1"),

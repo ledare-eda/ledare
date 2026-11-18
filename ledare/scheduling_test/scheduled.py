@@ -5,6 +5,7 @@ from dataclasses import replace
 from ledare.circuit import circuit_pb2
 from ledare.parameters_pb2 import NoParameters, NoRequirements
 from ledare.pdk.pdk import Pdk
+from ledare.quantity.quantity import Quantity
 from ledare.schematic import parts
 from ledare.schematic.schematic import (
     GROUND,
@@ -58,6 +59,10 @@ class ScheduledBench(Bench):
         return data.sessions[0][0].scalar_v("value")
 
 
+def _volts(value: float) -> Quantity:
+    return Quantity(value=value, unit="V")
+
+
 class ScheduledSpec(
     Spec[NoParameters, NoRequirements],
     no_operating_point="a fixture of scheduling, whose bench is a source alone",
@@ -68,13 +73,15 @@ class ScheduledSpec(
 
     @spec(temperatures(0, 1, 2, 3, 4, 5))
     def test_conditions(self, condition: Condition) -> None:
-        expect(condition.temperature_c, "temperature").between(0, 5)
+        temperature = Quantity(value=condition.temperature_c, unit="degC")
+        expect(temperature, "temperature").between(
+            Quantity(value=0, unit="degC"), Quantity(value=5, unit="degC")
+        )
 
     @spec(values=MonteCarlo((_bench, ScheduledBench.value.call()), 12))
     def test_statistic(self, condition: Condition, values: Samples[float]) -> None:
-        expect(sum(value - condition.temperature_c for value in values), "sum").between(
-            78, 78
-        )
+        total = sum(value - condition.temperature_c for value in values)
+        expect(_volts(total), "sum").between(_volts(78), _volts(78))
 
     @spec(
         temperatures(0, 1, 2),
@@ -83,12 +90,17 @@ class ScheduledSpec(
     def test_keyed_statistic(
         self, condition: Condition, values: Samples[float]
     ) -> None:
-        expect(sum(values), "sum").within(15 + 5 * condition.temperature_c, 0)
+        expect(_volts(sum(values)), "sum").within(
+            _volts(15 + 5 * condition.temperature_c), _volts(0)
+        )
 
     @spec(values=Gradients((_bench, ScheduledBench.value.call())))
     def test_gradient(self, condition: Condition, values: Samples[float]) -> None:
-        gradient = gradient_sensitivity(values)
-        expect(gradient.threshold.nmos_x, "threshold").within(1e-6, 1e-12)
+        gradient = gradient_sensitivity([_volts(value) for value in values])
+        per = gradient.threshold.nmos_x.unit
+        expect(gradient.threshold.nmos_x, "threshold").within(
+            Quantity(value=1e-6, unit=per), Quantity(value=1e-12, unit=per)
+        )
 
     @spec(temperatures(0, 1), values=Gradients((_bench, ScheduledBench.value.call())))
     def test_gradient_grouped(

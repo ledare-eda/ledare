@@ -6,6 +6,7 @@ from __future__ import annotations
 
 from ledare.parameters_pb2 import NoParameters, NoRequirements
 from ledare.pdk.pdk import Pdk
+from ledare.quantity.quantity import Quantity
 from ledare.schematic.schematic import Netlist, generator, inp, out
 from ledare.spec.conditions import Condition
 from ledare.spec.spec import Spec, expect, spec
@@ -24,4 +25,5 @@ class UnlaidSpec(
 ):
     @spec()
     def test_modules(self, condition: Condition) -> None:
-        expect(len(self.dut.package.modules), "modules", "").at_least(1)
+        modules = Quantity(value=len(self.dut.package.modules), unit="1")
+        expect(modules, "modules").at_least(Quantity(value=1, unit="1"))
