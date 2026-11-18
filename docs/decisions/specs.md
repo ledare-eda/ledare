@@ -725,18 +725,18 @@ check belongs in the block's spec, where every use gets it, and the limit in the
 requirements, as data).
 
 **A test receives each measurement's result by the name that declares it.**
-`@spec(pvt, dc_gain_db=(_bench, OtaBench.dc_gain_db.call()))` passes what
-`OtaBench.dc_gain_db` returns to the test's parameter `dc_gain_db`, and
-`MonteCarlo` or `Gradients` around a declaration passes the population's
-`Samples`, one result a sample. A name declares one call: a tuple of a bench
-factory and the call, or a method that returns `use(bench, call)` where the
-call's arguments depend on the condition or the spec. As the class is defined,
-`@spec` refuses a tuple of another form, a declaration that is neither, and a
-test whose parameters after `condition` aren't the declared names, each passed
-by keyword; a factory that returns other than one call is refused where the
-spec's measurements are resolved, which calls it. `conditions` is positional
-only, so no name is reserved. The runner reads the results before the test runs,
-which never sees a bench. A test so states each measurement once, and then
+`@spec(pvt, dc_gain=(_bench, OtaBench.dc_gain.call()))` passes what
+`OtaBench.dc_gain` returns to the test's parameter `dc_gain`, and `MonteCarlo`
+or `Gradients` around a declaration passes the population's `Samples`, one
+result a sample. A name declares one call: a tuple of a bench factory and the
+call, or a method that returns `use(bench, call)` where the call's arguments
+depend on the condition or the spec. As the class is defined, `@spec` refuses a
+tuple of another form, a declaration that is neither, and a test whose
+parameters after `condition` aren't the declared names, each passed by keyword;
+a factory that returns other than one call is refused where the spec's
+measurements are resolved, which calls it. `conditions` is positional only, so
+no name is reserved. The runner reads the results before the test runs, which
+never sees a bench. A test so states each measurement once, and then
 expectations on results, a step towards specs that a document could state: a
 test that received its bench called each measurement again with its
 declaration's arguments, which had to match, six of them in the current DAC's

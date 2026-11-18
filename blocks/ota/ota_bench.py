@@ -7,20 +7,21 @@ at its DC level for AC analysis, so that the loop is closed at DC (which
 sets the operating point whatever the offset) and open at every frequency
 the AC analysis looks at, which gives the open-loop gain at DC. With `inn`
 held, its capacitance doesn't load the output, as it does in a follower,
-where `inn` is the output, so `dc_gain_db`'s analysis gives no unity-gain
+where `inn` is the output, so `dc_gain`'s analysis gives no unity-gain
 frequency or phase margin: `loop` measures the follower's loop gain with
 `inn` joined to `out`, from which the specs read them.
 
 Each figure is a measurement of its own, `offset`, `supply_current` and
-`dc_gain_db`: the first two read one operating point, which merging
-simulates in one session with `dc_gain_db`'s AC analysis at each corner
+`dc_gain`: the first two read one operating point, which merging
+simulates in one session with `dc_gain`'s AC analysis at each corner
 and temperature, and a test of Monte Carlo samples or gradients reads
 `offset`, which simulates nothing else (decisions/specs.md, "A test of
-Monte Carlo samples or gradients reads ..."). Each returns a unit message
-of ledare/units.proto, or a message of ota.proto whose figures are, but
-`dc_gain_db`, a number of dB, which no unit message holds, as `expect` takes
-them until they become quantities (decisions/specs.md, "A measurement's
-figures reach `expect` as quantities, ...").
+Monte Carlo samples or gradients reads ..."). Each returns a quantity
+(`ledare.Quantity`) in the unit that it computes it in, or a message of
+ota.proto whose figures are, the gain a ratio of voltages in V/V, which
+`expect` converts into the unit of its limit, as a requirement's dB
+(decisions/specs.md, "A measurement's figures reach `expect` as
+quantities, ...").
 """
 
 from __future__ import annotations
@@ -28,8 +29,9 @@ from __future__ import annotations
 import numpy as np
 
 from blocks.ota.ota_pb2 import Loop, TransferCurve
-from ledare import analysis, units_pb2
+from ledare import analysis
 from ledare.circuit import circuit_pb2
+from ledare.quantity.quantity import Quantity
 from ledare.schematic import parts
 from ledare.schematic.schematic import GROUND, Block, Netlist, ground
 from ledare.sim.simulator import Ac, Dc, Op
@@ -80,7 +82,7 @@ class OtaBench(Bench):
 
     def follower_testbench(self) -> Block:
         """The OTA as a follower of the common-mode level, closed at DC and
-        open at the frequencies that `dc_gain_db` analyses."""
+        open at the frequencies that `dc_gain` analyses."""
         netlist = Netlist(kind=circuit_pb2.Module.TESTBENCH)
         netlist.add(
             "DUT",
@@ -106,20 +108,20 @@ class OtaBench(Bench):
         )
 
     @measurement(prepare=_prepare_operating_point)
-    def offset(self, data: MeasurementData) -> units_pb2.Voltage:
+    def offset(self, data: MeasurementData) -> Quantity:
         """The follower's input-referred offset: v(inp) - v(out), the
         differential input the OTA needs to hold its output at the input's
         level, from its operating point alone."""
         op = data.sessions[0][0]
-        return units_pb2.Voltage(volts=op.scalar_v("inp") - op.scalar_v("out"))
+        return Quantity(value=op.scalar_v("inp") - op.scalar_v("out"), unit="V")
 
     @measurement(prepare=_prepare_operating_point)
-    def supply_current(self, data: MeasurementData) -> units_pb2.Current:
+    def supply_current(self, data: MeasurementData) -> Quantity:
         """The follower's current from the supply, including the bias
         current, from the operating point that `offset` reads."""
         # The source's current flows from p through it to n; the OTA draws
         # current out of p.
-        return units_pb2.Current(amperes=-data.sessions[0][0].scalar_i("VDD"))
+        return Quantity(value=-data.sessions[0][0].scalar_i("VDD"), unit="A")
 
     def _prepare_dc_gain(self) -> Simulation:
         return Simulation(
@@ -129,11 +131,12 @@ class OtaBench(Bench):
         )
 
     @measurement(prepare=_prepare_dc_gain)
-    def dc_gain_db(self, data: MeasurementData) -> float:
+    def dc_gain(self, data: MeasurementData) -> Quantity:
         """The follower's open-loop gain from inp to out at the lowest
-        frequency, in dB, from an AC analysis alone."""
+        frequency, its magnitude, a ratio of voltages, from an AC analysis
+        alone."""
         (ac,) = data.sessions[0]
-        return float(analysis.db(np.asarray(ac.v("out")))[0])
+        return Quantity(value=float(np.abs(np.asarray(ac.v("out")))[0]), unit="V/V")
 
     def _prepare_loop(self) -> Simulation:
         netlist = Netlist(kind=circuit_pb2.Module.TESTBENCH)
@@ -172,8 +175,8 @@ class OtaBench(Bench):
         closed = np.asarray(ac.v("out"))
         unity_gain_hz, phase_margin_deg = _unity_gain(ac.x, closed / (1 - closed))
         return Loop(
-            unity_gain_frequency=units_pb2.Frequency(hertz=unity_gain_hz),
-            phase_margin=units_pb2.Angle(degrees=phase_margin_deg),
+            unity_gain_frequency=Quantity(value=unity_gain_hz, unit="Hz"),
+            phase_margin=Quantity(value=phase_margin_deg, unit="deg"),
         )
 
     def _prepare_transfer_curve(self, span: float, step: float) -> Simulation:
@@ -215,6 +218,6 @@ class OtaBench(Bench):
         return TransferCurve(
             difference=difference.tolist(),
             output=output.tolist(),
-            high=units_pb2.Voltage(volts=float(amplifying.max())),
-            low=units_pb2.Voltage(volts=float(amplifying.min())),
+            high=Quantity(value=float(amplifying.max()), unit="V"),
+            low=Quantity(value=float(amplifying.min()), unit="V"),
         )

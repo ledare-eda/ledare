@@ -159,8 +159,8 @@ proto_library(
     srcs = ["ota.proto"],
     deps = [
         "//ledare:parameters_proto",
-        "//ledare:units_proto",
         "//ledare/circuit:circuit_proto",
+        "//ledare/quantity:quantity_proto",
     ],
 )
 
@@ -274,7 +274,10 @@ ledare_block(
         "sky130A": "requirements/sky130A.txtpb",
     },
     spec = "ota_spec:OtaSpec",
-    deps = [":ota_py_pb2"],
+    deps = [
+        ":ota_py_pb2",
+        "//ledare/quantity",
+    ],
 )
 
 # The same OTA, sized for bandwidth into a smaller load: a variant, with
@@ -402,6 +405,7 @@ ledare_block(
         ":ota_py_pb2",
         ":ota_schematic",
         "//blocks:process",
+        "//ledare/quantity",
     ],
 )
 

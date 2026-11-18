@@ -28,7 +28,7 @@ bias {
 }
 # A 20 uA tail from 10 uA of bias.
 tail_ratio: 2
-bias_current { amperes: 10e-6 }
+bias_current { value: 10e-6 unit: "A" }
 # The offset from mismatch, which the spec limits beside the gain and the
 # bandwidth, is the pair's and the load's: both moderate, as an amplifier's
 # whose offset is one of its targets (see README.md, "Matching").

@@ -10,6 +10,7 @@ from __future__ import annotations
 
 from blocks.ota.ota_bench import OtaBench
 from blocks.ota.ota_pb2 import Loop, OtaParameters, OtaRequirements, TransferCurve
+from ledare.quantity.quantity import Quantity, value_in
 from ledare.schematic.schematic import Block
 from ledare.spec.conditions import Condition, corners, temperatures
 from ledare.spec.spec import (
@@ -22,7 +23,6 @@ from ledare.spec.spec import (
     sigma,
     spec,
 )
-from ledare.units_pb2 import Current, Voltage
 
 
 class OtaSpec(
@@ -41,9 +41,9 @@ class OtaSpec(
         return OtaBench(
             self.dut,
             condition,
-            self.parameters.bias_current.amperes,
+            value_in(self.parameters.bias_current, "A"),
             condition.vdd / 2,
-            self.requirements.load.farads,
+            value_in(self.requirements.load, "F"),
         )
 
     @operating_point(typical=True)
@@ -55,16 +55,18 @@ class OtaSpec(
 
     @spec(
         corners() * temperatures(-40, 27, 125),
-        dc_gain_db=(_bench, OtaBench.dc_gain_db.call()),
+        dc_gain=(_bench, OtaBench.dc_gain.call()),
         loop=(_bench, OtaBench.loop.call()),
     )
     def test_frequency_response(
-        self, condition: Condition, dc_gain_db: float, loop: Loop
+        self, condition: Condition, dc_gain: Quantity, loop: Loop
     ) -> None:
         """Open-loop gain, and the unity-gain frequency and phase margin of
         the loop, driving the load, as a follower of half the supply."""
         required = self.requirements
-        expect(dc_gain_db, "dc_gain", "dB").at_least(required.min_dc_gain_db)
+        # The gain, measured in V/V, is held to the requirement in dB, which
+        # its report records.
+        expect(dc_gain, "dc_gain").at_least(required.min_dc_gain)
         # The follower's own loop, as in use, whose output `inn`'s
         # capacitance loads, which the open-loop bench leaves out, as it
         # holds `inn`: the loop's unity-gain frequency is 2.4 to 7.0 % below
@@ -81,18 +83,20 @@ class OtaSpec(
         offset=(_bench, OtaBench.offset.call()),
     )
     def test_operating_point(
-        self, condition: Condition, supply_current: Current, offset: Voltage
+        self, condition: Condition, supply_current: Quantity, offset: Quantity
     ) -> None:
         """The supply current, and the offset without mismatch."""
         required = self.requirements
-        bias = self.parameters.bias_current.amperes
-        expected = Current(amperes=bias * (1 + self.parameters.tail_ratio))
+        bias = value_in(self.parameters.bias_current, "A")
+        expected = Quantity(value=bias * (1 + self.parameters.tail_ratio), unit="A")
         expect(supply_current, "supply_current").within_relative(expected, 0.2)
         expect(supply_current, "supply_current_budget").at_most(
             required.max_supply_current
         )
+        # The target in the tolerance's unit, as `within` holds them in one.
         expect(offset, "systematic_offset").within(
-            Voltage(volts=0), required.max_systematic_offset
+            Quantity(value=0, unit=required.max_systematic_offset.unit),
+            required.max_systematic_offset,
         )
 
     @spec(
@@ -108,29 +112,24 @@ class OtaSpec(
         # of output at 30 to 51 dB.
         vdd = condition.vdd
         required = self.requirements
-        expect(curve.high, "output_high").at_least(
-            Voltage(volts=required.min_output_high_per_supply * vdd)
-        )
-        expect(curve.low, "output_low").at_most(
-            Voltage(volts=required.max_output_low_per_supply * vdd)
-        )
+        high = value_in(required.min_output_high_per_supply, "1")
+        low = value_in(required.max_output_low_per_supply, "1")
+        expect(curve.high, "output_high").at_least(Quantity(value=high * vdd, unit="V"))
+        expect(curve.low, "output_low").at_most(Quantity(value=low * vdd, unit="V"))
 
     @spec()
     def test_area(self, condition: Condition) -> None:
         """The area of the layout that the layout generator draws."""
-        expect(self.layout_size().area, "area", "m^2").at_most(
+        expect(Quantity(value=self.layout_size().area, unit="m^2"), "area").at_most(
             self.requirements.max_area
         )
 
     @spec(offsets=MonteCarlo((_bench, OtaBench.offset.call()), 50))
-    def test_offset(self, condition: Condition, offsets: Samples[Voltage]) -> None:
+    def test_offset(self, condition: Condition, offsets: Samples[Quantity]) -> None:
         """Input-referred offset from device mismatch, over Monte Carlo
         samples at the nominal condition."""
         required = self.requirements
-        volts = [offset.volts for offset in offsets]
-        expect(3 * sigma(volts), "offset_3sigma", "V").at_most(
-            required.max_offset_3sigma
-        )
-        expect(abs(mean(volts)), "offset_mean", "V").at_most(
+        expect(3 * sigma(offsets), "offset_3sigma").at_most(required.max_offset_3sigma)
+        expect(abs(mean(offsets)), "offset_mean").at_most(
             required.max_systematic_offset
         )

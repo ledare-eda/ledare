@@ -39,7 +39,7 @@ bias {
   fingers: 2
 }
 tail_ratio: 2
-bias_current { amperes: 10e-6 }
+bias_current { value: 10e-6 unit: "A" }
 # Precise: the offset from mismatch is the target, and the load is about a
 # third of its variance on sky130A; the layout draws both as cross-coupled
 # quads (see README.md, "Matching").

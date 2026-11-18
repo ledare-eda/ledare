@@ -29,6 +29,7 @@ from blocks.ota.ota_pb2 import (
     OtaParameters,
     TransferCurve,
 )
+from ledare.quantity.quantity import Quantity, value_in
 from ledare.schematic.schematic import Block
 from ledare.spec.bench import BenchUse, use
 from ledare.spec.conditions import Condition, corners, supplies, temperatures
@@ -44,7 +45,6 @@ from ledare.spec.spec import (
     sigma,
     spec,
 )
-from ledare.units_pb2 import Current, Voltage
 
 # Enough samples to know the 3-sigma offset to about 7 %.
 _SAMPLES = 100
@@ -79,9 +79,9 @@ class OtaLowOffsetSpec(
         return OtaBench(
             self.dut,
             condition,
-            self.parameters.bias_current.amperes,
+            value_in(self.parameters.bias_current, "A"),
             self._reference(condition),
-            self.requirements.load.farads,
+            value_in(self.requirements.load, "F"),
         )
 
     @operating_point(typical=True)
@@ -93,17 +93,17 @@ class OtaLowOffsetSpec(
 
     @spec(
         corners() * temperatures(-40, 27, 125),
-        dc_gain_db=(_bench, OtaBench.dc_gain_db.call()),
+        dc_gain=(_bench, OtaBench.dc_gain.call()),
         loop=(_bench, OtaBench.loop.call()),
     )
     def test_frequency_response(
-        self, condition: Condition, dc_gain_db: float, loop: Loop
+        self, condition: Condition, dc_gain: Quantity, loop: Loop
     ) -> None:
         """Open-loop gain, and the unity-gain frequency and phase margin of
         the loop, driving the load, as a follower of the reference, as the
         base OTA's spec measures them."""
         required = self.requirements
-        expect(dc_gain_db, "dc_gain", "dB").at_least(required.min_dc_gain_db)
+        expect(dc_gain, "dc_gain").at_least(required.min_dc_gain)
         expect(loop.unity_gain_frequency, "unity_gain_frequency").at_least(
             required.min_unity_gain_frequency
         )
@@ -126,28 +126,33 @@ class OtaLowOffsetSpec(
     def test_operating_point(
         self,
         condition: Condition,
-        supply_current: Current,
-        offset: Voltage,
-        nominal: Voltage,
+        supply_current: Quantity,
+        offset: Quantity,
+        nominal: Quantity,
     ) -> None:
         """The supply current, and the offset without mismatch: its value,
         and how far it is from the part the divider absorbs, its value at
         the nominal condition scaled with the supply."""
         required = self.requirements
-        absorbed = condition.supply_scale * nominal.volts
-        bias = self.parameters.bias_current.amperes
-        expected = Current(amperes=bias * (1 + self.parameters.tail_ratio))
+        absorbed = condition.supply_scale * value_in(nominal, "V")
+        bias = value_in(self.parameters.bias_current, "A")
+        expected = Quantity(value=bias * (1 + self.parameters.tail_ratio), unit="A")
         expect(supply_current, "supply_current").within_relative(expected, 0.2)
         expect(supply_current, "supply_current_budget").at_most(
             required.max_supply_current
         )
+        # The target in the tolerance's unit, as `within` holds them in one.
         expect(offset, "systematic_offset").within(
-            Voltage(volts=0), required.max_systematic_offset
+            Quantity(value=0, unit=required.max_systematic_offset.unit),
+            required.max_systematic_offset,
         )
-        drift = required.max_systematic_drift_per_reference * self._reference(condition)
-        expect(Voltage(volts=offset.volts - absorbed), "systematic_drift").within(
-            Voltage(volts=0), Voltage(volts=drift)
-        )
+        drift = value_in(
+            required.max_systematic_drift_per_reference, "1"
+        ) * self._reference(condition)
+        expect(
+            Quantity(value=value_in(offset, "V") - absorbed, unit="V"),
+            "systematic_drift",
+        ).within(Quantity(value=0, unit="V"), Quantity(value=drift, unit="V"))
 
     @spec(
         corners() * temperatures(-40, 27, 125),
@@ -160,56 +165,58 @@ class OtaLowOffsetSpec(
         # the base OTA's, and on sky130A's extracted netlist each curve took
         # 50 s rather than 100 s with steps of 20 uV.
         reference = self._reference(condition)
-        output_range = self.requirements.min_output_range_per_reference
+        output_range = value_in(self.requirements.min_output_range_per_reference, "1")
         expect(curve.high, "output_high").at_least(
-            Voltage(volts=(1 + output_range) * reference)
+            Quantity(value=(1 + output_range) * reference, unit="V")
         )
         expect(curve.low, "output_low").at_most(
-            Voltage(volts=(1 - output_range) * reference)
+            Quantity(value=(1 - output_range) * reference, unit="V")
         )
 
     @spec()
     def test_area(self, condition: Condition) -> None:
         """The area of the layout that the layout generator draws."""
-        expect(self.layout_size().area, "area", "m^2").at_most(
+        expect(Quantity(value=self.layout_size().area, unit="m^2"), "area").at_most(
             self.requirements.max_area
         )
 
     @spec(offsets=MonteCarlo((_bench, OtaBench.offset.call()), _SAMPLES))
-    def test_offset(self, condition: Condition, offsets: Samples[Voltage]) -> None:
+    def test_offset(self, condition: Condition, offsets: Samples[Quantity]) -> None:
         """Input-referred offset from device mismatch, over Monte Carlo
         samples at the nominal condition."""
         required = self.requirements
         reference = self._reference(condition)
-        volts = [offset.volts for offset in offsets]
-        expect(3 * sigma(volts), "offset_3sigma", "V").at_most(
-            required.max_offset_3sigma_per_reference * reference
+        fraction = value_in(required.max_offset_3sigma_per_reference, "1")
+        expect(3 * sigma(offsets), "offset_3sigma").at_most(
+            Quantity(value=fraction * reference, unit="V")
         )
-        expect(abs(mean(volts)), "offset_mean", "V").at_most(
+        expect(abs(mean(offsets)), "offset_mean").at_most(
             required.max_systematic_offset
         )
 
     @spec(offsets=Gradients((_bench, OtaBench.offset.call())))
-    def test_gradient(self, condition: Condition, offsets: Samples[Voltage]) -> None:
+    def test_gradient(self, condition: Condition, offsets: Samples[Quantity]) -> None:
         """Offset per unit of a linear gradient across the die, of threshold
         and of current factor, worst over its direction, NMOS and PMOS each
         with its own (see `per_gradient`): what the pair's and the load's
         quads cancel, which Monte Carlo mismatch doesn't model. A plain
         pair in the quads' places gives 69.6 um on sky130A, beyond its
         limit, and 11.7 um on gf180mcuD, within it (see README.md)."""
-        gradient = gradient_sensitivity([offset.volts for offset in offsets])
+        # The offsets are in V, so the sensitivities are in V/(V/m), a
+        # length, which its limit states in m, and in V/(%/mm).
+        gradient = gradient_sensitivity(list(offsets))
         budget = (
             _GRADIENT_SHARE
-            * self.requirements.max_offset_3sigma_per_reference
+            * value_in(self.requirements.max_offset_3sigma_per_reference, "1")
             * self._reference(condition)
         )
-        expect(gradient.threshold.worst, "offset_per_threshold_gradient", "m").at_most(
-            budget / process.THRESHOLD_GRADIENT_V_PER_M[self.pdk.name]
-        )
-        expect(
-            gradient.current_factor.worst,
-            "offset_per_current_factor_gradient",
-            "V/(%/mm)",
-        ).at_most(
+        threshold = budget / process.THRESHOLD_GRADIENT_V_PER_M[self.pdk.name]
+        current_factor = (
             budget / process.CURRENT_FACTOR_GRADIENT_PERCENT_PER_MM[self.pdk.name]
         )
+        expect(gradient.threshold.worst, "offset_per_threshold_gradient").at_most(
+            Quantity(value=threshold, unit="m")
+        )
+        expect(
+            gradient.current_factor.worst, "offset_per_current_factor_gradient"
+        ).at_most(Quantity(value=current_factor, unit="V/(%/mm)"))
