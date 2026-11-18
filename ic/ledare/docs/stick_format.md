@@ -869,8 +869,9 @@ ends against each other. Two entries of one kind are never neighbours (they
 would say no more than one).
 
 A column written after `left_end(r)` and before `right_end(r)` that reaches the
-height of `r` stands within `r`'s width. One written before the `left_end` or
-after the `right_end` stands outside.
+height of `r` stands within `r`'s width: its centre line stands within it, and
+its wire may stand past the end by up to half its width. One written before the
+`left_end` or after the `right_end` stands outside.
 
 #### What the order binds
 

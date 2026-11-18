@@ -69,6 +69,14 @@ converted by graph_messages.py and lowered by routing/lowered.py, as
   piece alone;
 - order_through.stk: a trunk and its landing joined through a contact
   between them on one wire, ordered by the path of its pieces alone;
+- column_within.stk: a column written within a wide row's ends and
+  before a narrow row's, held within the wide one's by its centre line and
+  drawn past the narrow one's end, and a column within the narrow row's
+  ends whose wire, wider than the row, overhangs its end while its centre
+  line stands within it;
+- junction_within.stk: a column of no run, joined on its own layer by a
+  strap on its band's line alone, whose junction there a within holds by
+  its point;
 - order_landings.stk: two columns whose runs meet at one line alone, both
   landed among the contacts in a wire's brackets there, which no piece
   orders, so that their order is stated.
@@ -535,6 +543,52 @@ class LoweredTest(unittest.TestCase):
                 self.assertLess(at["vss_left.top"][0], at["vss_col@t_vss"][0])
                 self.assertLess(at["vss_col@t_vss"][0], at["vss_right.top"][0])
 
+    def test_a_column_lowers_within_its_bands_ends_by_its_centre_line(
+        self,
+    ) -> None:
+        for pdk in ("gf180mcuD", "sky130A"):
+            with self.subTest(pdk=pdk):
+                graph, _, at = self.lowered("column_within", pdk)
+                held = {(w.item.split("/")[0], w.object) for w in graph.withins}
+                self.assertEqual(
+                    held,
+                    {
+                        ("outn_col", "row.pair"),
+                        ("outn_col", "row.ground"),
+                        ("bias_col", "row.pair"),
+                        ("bias_col", "row.tail"),
+                    },
+                )
+                self.assertTrue(all(w.points for w in graph.withins))
+                objects = objects_of(self.rows)
+                pair, tail = objects["row.pair"].rect, objects["row.tail"].rect
+                # Written within the wide row's ends and before the narrow
+                # one's: its centre line within the wide row, past the narrow
+                # one's left end.
+                outn = at["outn_col.bottom"][0]
+                self.assertLessEqual(pair.x0, outn)
+                self.assertLess(outn, tail.x0)
+                # Its 5 um wire wider than the narrow row: its centre line
+                # within the row, its wire past one of its ends.
+                bias = at["bias_col.top"][0]
+                self.assertLessEqual(tail.x0, bias)
+                self.assertLessEqual(bias, tail.x1)
+                half = 2500
+                self.assertTrue(bias - half < tail.x0 or tail.x1 < bias + half)
+
+    def test_a_column_of_no_run_lowers_held_by_its_junctions_point(self) -> None:
+        for pdk in ("gf180mcuD", "sky130A"):
+            with self.subTest(pdk=pdk):
+                graph, _, at = self.lowered("junction_within", pdk)
+                junction = "bias_col@strap.bias.tail.gate-bias_col"
+                self.assertEqual(
+                    {(w.item, w.object, w.points) for w in graph.withins},
+                    {(junction, "row.tail", True)},
+                )
+                tail = objects_of(self.rows)["row.tail"].rect
+                self.assertLessEqual(tail.x0, at[junction][0])
+                self.assertLessEqual(at[junction][0], tail.x1)
+
     def test_two_tracks_whose_wires_pass_lower_in_their_order(self) -> None:
         for pdk in ("gf180mcuD", "sky130A"):
             with self.subTest(pdk=pdk):
@@ -899,6 +953,7 @@ def main() -> None:
         "--capacitor",
         "--terminals",
         "--lone_terminal",
+        "--column_within",
         "--columns",
         "--layer_change",
         "--landings",
@@ -931,6 +986,7 @@ def main() -> None:
         "--mirror_y",
         "--half_turn",
         "--half_turns",
+        "--junction_within",
         "--passive_mirror",
         "--pinned_images",
         "--ends",

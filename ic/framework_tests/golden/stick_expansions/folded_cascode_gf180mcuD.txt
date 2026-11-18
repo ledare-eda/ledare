@@ -5749,6 +5749,215 @@ widths:
 same metals:
   same_metal(["MB1", "MB2"], coverage = "none", why = "so that the tracks from MB6's and MB2's drains, inside the NMOS cascodes' row, stand clear of MB2's narrower fingers"): [MB1, MB2] coverage none
   same_metal(["MB3", "M0"], coverage = "equal", why = "bnc's and bp's columns cross MB3's gates; MB3's share of m3 is to match M0's, which the straps cover"): [MB3, M0] coverage equal
+withins:
+  left_end(sink1), bnc_left, right_end(sink1)/bnc_left/t_bnc_ncas_2-t_bnc_ncas: bnc_left/t_bnc_ncas_2-t_bnc_ncas within row.sink1, by its points, labelled left_end(sink1), bnc_left, right_end(sink1)
+  left_end(vss_sink), bnc_left, right_end(vss_sink)/bnc_left/t_bnc_ncas_2-t_bnc_ncas: bnc_left/t_bnc_ncas_2-t_bnc_ncas within row.vss_sink, by its points, labelled left_end(vss_sink), bnc_left, right_end(vss_sink)
+  left_end(sink2), bnc_left, right_end(sink2)/bnc_left/t_bnc_ncas_2-t_bnc_ncas: bnc_left/t_bnc_ncas_2-t_bnc_ncas within row.sink2, by its points, labelled left_end(sink2), bnc_left, right_end(sink2)
+  left_end(tail_tap), bnc_left, right_end(tail_tap)/bnc_left/t_bnc_ncas_2-t_bnc_ncas: bnc_left/t_bnc_ncas_2-t_bnc_ncas within row.tail_tap, by its points, labelled left_end(tail_tap), bnc_left, right_end(tail_tap)
+  left_end(vss_tail), bnc_left, right_end(vss_tail)/bnc_left/t_bnc_ncas_2-t_bnc_ncas: bnc_left/t_bnc_ncas_2-t_bnc_ncas within row.vss_tail, by its points, labelled left_end(vss_tail), bnc_left, right_end(vss_tail)
+  left_end(tail), bnc_left, right_end(tail)/bnc_left/t_bnc_ncas_2-t_bnc_ncas: bnc_left/t_bnc_ncas_2-t_bnc_ncas within row.tail, by its points, labelled left_end(tail), bnc_left, right_end(tail)
+  left_end(sink1), bp_left, right_end(sink1)/bp_left/t_bp_tail-t_bp_ncas: bp_left/t_bp_tail-t_bp_ncas within row.sink1, by its points, labelled left_end(sink1), bp_left, right_end(sink1)
+  left_end(vss_sink), bp_left, right_end(vss_sink)/bp_left/t_bp_tail-t_bp_ncas: bp_left/t_bp_tail-t_bp_ncas within row.vss_sink, by its points, labelled left_end(vss_sink), bp_left, right_end(vss_sink)
+  left_end(sink2), bp_left, right_end(sink2)/bp_left/t_bp_tail-t_bp_ncas: bp_left/t_bp_tail-t_bp_ncas within row.sink2, by its points, labelled left_end(sink2), bp_left, right_end(sink2)
+  left_end(tail_tap), bp_left, right_end(tail_tap)/bp_left/t_bp_tail-t_bp_ncas: bp_left/t_bp_tail-t_bp_ncas within row.tail_tap, by its points, labelled left_end(tail_tap), bp_left, right_end(tail_tap)
+  left_end(vss_tail), bp_left, right_end(vss_tail)/bp_left/t_bp_tail-t_bp_ncas: bp_left/t_bp_tail-t_bp_ncas within row.vss_tail, by its points, labelled left_end(vss_tail), bp_left, right_end(vss_tail)
+  left_end(tail), bp_left, right_end(tail)/bp_left/t_bp_tail-t_bp_ncas: bp_left/t_bp_tail-t_bp_ncas within row.tail, by its points, labelled left_end(tail), bp_left, right_end(tail)
+  left_end(pcas), bpc_left, right_end(pcas)/bpc_left/t_bpc_pcas-casx: bpc_left/t_bpc_pcas-casx within row.pcas, by its points, labelled left_end(pcas), bpc_left, right_end(pcas)
+  left_end(vdd_mid), bpc_left, right_end(vdd_mid)/bpc_left/t_bpc_pcas-casx: bpc_left/t_bpc_pcas-casx within row.vdd_mid, by its points, labelled left_end(vdd_mid), bpc_left, right_end(vdd_mid)
+  left_end(vss_mid), bpc_left, right_end(vss_mid)/bpc_left/t_bpc_pcas-casx: bpc_left/t_bpc_pcas-casx within row.vss_mid, by its points, labelled left_end(vss_mid), bpc_left, right_end(vss_mid)
+  left_end(vss_sink), f2_left, right_end(vss_sink)/f2_left/t_f2_f1_sink2-t_f2_f1_sink1: f2_left/t_f2_f1_sink2-t_f2_f1_sink1 within row.vss_sink, by its points, labelled left_end(vss_sink), f2_left, right_end(vss_sink)
+  left_end(sink2), f2_left, right_end(sink2)/f2_left/t_f2_f1_sink2-t_f2_f1_sink1: f2_left/t_f2_f1_sink2-t_f2_f1_sink1 within row.sink2, by its points, labelled left_end(sink2), f2_left, right_end(sink2)
+  left_end(quad1), f2_left, right_end(quad1)/f2_left/t_f2_f1_sink2-t_f2_f1_sink1: f2_left/t_f2_f1_sink2-t_f2_f1_sink1 within row.quad1, by its points, labelled left_end(quad1), f2_left, right_end(quad1)
+  left_end(ncas), f1_left, right_end(ncas)/f1_left/t_f1_f2_sink1-fold: f1_left/t_f1_f2_sink1-fold within row.ncas, by its points, labelled left_end(ncas), f1_left, right_end(ncas)
+  left_end(sink1), f1_left, right_end(sink1)/f1_left/t_f1_f2_sink1-fold: f1_left/t_f1_f2_sink1-fold within row.sink1, by its points, labelled left_end(sink1), f1_left, right_end(sink1)
+  left_end(vss_sink), f1_left, right_end(vss_sink)/f1_left/t_f1_f2_sink1-fold: f1_left/t_f1_f2_sink1-fold within row.vss_sink, by its points, labelled left_end(vss_sink), f1_left, right_end(vss_sink)
+  left_end(sink2), f1_left, right_end(sink2)/f1_left/t_f1_f2_sink1-fold: f1_left/t_f1_f2_sink1-fold within row.sink2, by its points, labelled left_end(sink2), f1_left, right_end(sink2)
+  left_end(quad1), f1_left, right_end(quad1)/f1_left/t_f1_f2_sink1-fold: f1_left/t_f1_f2_sink1-fold within row.quad1, by its points, labelled left_end(quad1), f1_left, right_end(quad1)
+  left_end(quad2), inp_left, right_end(quad2)/inp_left/t_inp_inn_quad2-t_inp_inn_quad1: inp_left/t_inp_inn_quad2-t_inp_inn_quad1 within row.quad2, by its points, labelled left_end(quad2), inp_left, right_end(quad2)
+  left_end(quad1), tail_left, right_end(quad1)/tail_left/tail2-tail1: tail_left/tail2-tail1 within row.quad1, by its points, labelled left_end(quad1), tail_left, right_end(quad1)
+  left_end(quad2), tail_left, right_end(quad2)/tail_left/tail2-tail1: tail_left/tail2-tail1 within row.quad2, by its points, labelled left_end(quad2), tail_left, right_end(quad2)
+  left_end(tail_tap), tail_left, right_end(tail_tap)/tail_left/tail2-tail1: tail_left/tail2-tail1 within row.tail_tap, by its points, labelled left_end(tail_tap), tail_left, right_end(tail_tap)
+  left_end(vss_tail), tail_left, right_end(vss_tail)/tail_left/tail2-tail1: tail_left/tail2-tail1 within row.vss_tail, by its points, labelled left_end(vss_tail), tail_left, right_end(vss_tail)
+  left_end(tail), tail_left, right_end(tail)/tail_left/tail2-tail1: tail_left/tail2-tail1 within row.tail, by its points, labelled left_end(tail), tail_left, right_end(tail)
+  left_end(vdd_top), inn_pin, right_end(vdd_top)/inn_pin/t_inp_inn_quad1-top: inn_pin/t_inp_inn_quad1-top within row.vdd_top, by its points, labelled left_end(vdd_top), inn_pin, right_end(vdd_top)
+  left_end(mirror), inn_pin, right_end(mirror)/inn_pin/t_inp_inn_quad1-top: inn_pin/t_inp_inn_quad1-top within row.mirror, by its points, labelled left_end(mirror), inn_pin, right_end(mirror)
+  left_end(pcas), inn_pin, right_end(pcas)/inn_pin/t_inp_inn_quad1-top: inn_pin/t_inp_inn_quad1-top within row.pcas, by its points, labelled left_end(pcas), inn_pin, right_end(pcas)
+  left_end(vdd_mid), inn_pin, right_end(vdd_mid)/inn_pin/t_inp_inn_quad1-top: inn_pin/t_inp_inn_quad1-top within row.vdd_mid, by its points, labelled left_end(vdd_mid), inn_pin, right_end(vdd_mid)
+  left_end(vss_mid), inn_pin, right_end(vss_mid)/inn_pin/t_inp_inn_quad1-top: inn_pin/t_inp_inn_quad1-top within row.vss_mid, by its points, labelled left_end(vss_mid), inn_pin, right_end(vss_mid)
+  left_end(ncas), inn_pin, right_end(ncas)/inn_pin/t_inp_inn_quad1-top: inn_pin/t_inp_inn_quad1-top within row.ncas, by its points, labelled left_end(ncas), inn_pin, right_end(ncas)
+  left_end(sink1), inn_pin, right_end(sink1)/inn_pin/t_inp_inn_quad1-top: inn_pin/t_inp_inn_quad1-top within row.sink1, by its points, labelled left_end(sink1), inn_pin, right_end(sink1)
+  left_end(vss_sink), inn_pin, right_end(vss_sink)/inn_pin/t_inp_inn_quad1-top: inn_pin/t_inp_inn_quad1-top within row.vss_sink, by its points, labelled left_end(vss_sink), inn_pin, right_end(vss_sink)
+  left_end(sink2), inn_pin, right_end(sink2)/inn_pin/t_inp_inn_quad1-top: inn_pin/t_inp_inn_quad1-top within row.sink2, by its points, labelled left_end(sink2), inn_pin, right_end(sink2)
+  left_end(quad1), inn_pin, right_end(quad1)/inn_pin/t_inp_inn_quad1-top: inn_pin/t_inp_inn_quad1-top within row.quad1, by its points, labelled left_end(quad1), inn_pin, right_end(quad1)
+  left_end(quad2), inn_pin, right_end(quad2)/inn_pin/t_inp_inn_quad1-top: inn_pin/t_inp_inn_quad1-top within row.quad2, by its points, labelled left_end(quad2), inn_pin, right_end(quad2)
+  left_end(tail_tap), inn_pin, right_end(tail_tap)/inn_pin/t_inp_inn_quad1-top: inn_pin/t_inp_inn_quad1-top within row.tail_tap, by its points, labelled left_end(tail_tap), inn_pin, right_end(tail_tap)
+  left_end(vss_tail), inn_pin, right_end(vss_tail)/inn_pin/t_inp_inn_quad1-top: inn_pin/t_inp_inn_quad1-top within row.vss_tail, by its points, labelled left_end(vss_tail), inn_pin, right_end(vss_tail)
+  left_end(tail), inn_pin, right_end(tail)/inn_pin/t_inp_inn_quad1-top: inn_pin/t_inp_inn_quad1-top within row.tail, by its points, labelled left_end(tail), inn_pin, right_end(tail)
+  left_end(vdd_bot), inn_pin, right_end(vdd_bot)/inn_pin/t_inp_inn_quad1-top: inn_pin/t_inp_inn_quad1-top within row.vdd_bot, by its points, labelled left_end(vdd_bot), inn_pin, right_end(vdd_bot)
+  left_end(vdd_top), vss_left, right_end(vdd_top)/vss_left/vss_mid-top: vss_left/vss_mid-top within row.vdd_top, by its points, labelled left_end(vdd_top), vss_left, right_end(vdd_top)
+  left_end(mirror), vss_left, right_end(mirror)/vss_left/vss_mid-top: vss_left/vss_mid-top within row.mirror, by its points, labelled left_end(mirror), vss_left, right_end(mirror)
+  left_end(pcas), vss_left, right_end(pcas)/vss_left/vss_mid-top: vss_left/vss_mid-top within row.pcas, by its points, labelled left_end(pcas), vss_left, right_end(pcas)
+  left_end(vdd_mid), vss_left, right_end(vdd_mid)/vss_left/vss_mid-top: vss_left/vss_mid-top within row.vdd_mid, by its points, labelled left_end(vdd_mid), vss_left, right_end(vdd_mid)
+  left_end(vss_mid), vss_left, right_end(vss_mid)/vss_left/vss_mid-top: vss_left/vss_mid-top within row.vss_mid, by its points, labelled left_end(vss_mid), vss_left, right_end(vss_mid)
+  left_end(ncas), vss_left, right_end(ncas)/vss_left/vss_mid-top: vss_left/vss_mid-top within row.ncas, by its points, labelled left_end(ncas), vss_left, right_end(ncas)
+  left_end(sink1), vss_left, right_end(sink1)/vss_left/vss_mid-top: vss_left/vss_mid-top within row.sink1, by its points, labelled left_end(sink1), vss_left, right_end(sink1)
+  left_end(vss_sink), vss_left, right_end(vss_sink)/vss_left/vss_mid-top: vss_left/vss_mid-top within row.vss_sink, by its points, labelled left_end(vss_sink), vss_left, right_end(vss_sink)
+  left_end(sink2), vss_left, right_end(sink2)/vss_left/vss_mid-top: vss_left/vss_mid-top within row.sink2, by its points, labelled left_end(sink2), vss_left, right_end(sink2)
+  left_end(quad1), vss_left, right_end(quad1)/vss_left/vss_mid-top: vss_left/vss_mid-top within row.quad1, by its points, labelled left_end(quad1), vss_left, right_end(quad1)
+  left_end(quad2), vss_left, right_end(quad2)/vss_left/vss_mid-top: vss_left/vss_mid-top within row.quad2, by its points, labelled left_end(quad2), vss_left, right_end(quad2)
+  left_end(tail_tap), vss_left, right_end(tail_tap)/vss_left/vss_mid-top: vss_left/vss_mid-top within row.tail_tap, by its points, labelled left_end(tail_tap), vss_left, right_end(tail_tap)
+  left_end(vss_tail), vss_left, right_end(vss_tail)/vss_left/vss_mid-top: vss_left/vss_mid-top within row.vss_tail, by its points, labelled left_end(vss_tail), vss_left, right_end(vss_tail)
+  left_end(tail), vss_left, right_end(tail)/vss_left/vss_mid-top: vss_left/vss_mid-top within row.tail, by its points, labelled left_end(tail), vss_left, right_end(tail)
+  left_end(vdd_bot), vss_left, right_end(vdd_bot)/vss_left/vss_mid-top: vss_left/vss_mid-top within row.vdd_bot, by its points, labelled left_end(vdd_bot), vss_left, right_end(vdd_bot)
+  left_end(vdd_top), x, right_end(vdd_top)/x/gate-top: x/gate-top within row.vdd_top, by its points, labelled left_end(vdd_top), x, right_end(vdd_top)
+  left_end(mirror), x, right_end(mirror)/x/gate-top: x/gate-top within row.mirror, by its points, labelled left_end(mirror), x, right_end(mirror)
+  left_end(pcas), x, right_end(pcas)/x/gate-top: x/gate-top within row.pcas, by its points, labelled left_end(pcas), x, right_end(pcas)
+  left_end(vdd_mid), x, right_end(vdd_mid)/x/gate-top: x/gate-top within row.vdd_mid, by its points, labelled left_end(vdd_mid), x, right_end(vdd_mid)
+  left_end(vss_mid), x, right_end(vss_mid)/x/gate-top: x/gate-top within row.vss_mid, by its points, labelled left_end(vss_mid), x, right_end(vss_mid)
+  left_end(ncas), x, right_end(ncas)/x/gate-top: x/gate-top within row.ncas, by its points, labelled left_end(ncas), x, right_end(ncas)
+  left_end(sink1), x, right_end(sink1)/x/gate-top: x/gate-top within row.sink1, by its points, labelled left_end(sink1), x, right_end(sink1)
+  left_end(vss_sink), x, right_end(vss_sink)/x/gate-top: x/gate-top within row.vss_sink, by its points, labelled left_end(vss_sink), x, right_end(vss_sink)
+  left_end(sink2), x, right_end(sink2)/x/gate-top: x/gate-top within row.sink2, by its points, labelled left_end(sink2), x, right_end(sink2)
+  left_end(quad1), x, right_end(quad1)/x/gate-top: x/gate-top within row.quad1, by its points, labelled left_end(quad1), x, right_end(quad1)
+  left_end(quad2), x, right_end(quad2)/x/gate-top: x/gate-top within row.quad2, by its points, labelled left_end(quad2), x, right_end(quad2)
+  left_end(tail_tap), x, right_end(tail_tap)/x/gate-top: x/gate-top within row.tail_tap, by its points, labelled left_end(tail_tap), x, right_end(tail_tap)
+  left_end(vss_tail), x, right_end(vss_tail)/x/gate-top: x/gate-top within row.vss_tail, by its points, labelled left_end(vss_tail), x, right_end(vss_tail)
+  left_end(tail), x, right_end(tail)/x/gate-top: x/gate-top within row.tail, by its points, labelled left_end(tail), x, right_end(tail)
+  left_end(vdd_bot), x, right_end(vdd_bot)/x/gate-top: x/gate-top within row.vdd_bot, by its points, labelled left_end(vdd_bot), x, right_end(vdd_bot)
+  left_end(vdd_top), vdd_left, right_end(vdd_top)/vdd_left/vdd_top-top: vdd_left/vdd_top-top within row.vdd_top, by its points, labelled left_end(vdd_top), vdd_left, right_end(vdd_top)
+  left_end(mirror), vdd_left, right_end(mirror)/vdd_left/vdd_top-top: vdd_left/vdd_top-top within row.mirror, by its points, labelled left_end(mirror), vdd_left, right_end(mirror)
+  left_end(pcas), vdd_left, right_end(pcas)/vdd_left/vdd_top-top: vdd_left/vdd_top-top within row.pcas, by its points, labelled left_end(pcas), vdd_left, right_end(pcas)
+  left_end(vdd_mid), vdd_left, right_end(vdd_mid)/vdd_left/vdd_top-top: vdd_left/vdd_top-top within row.vdd_mid, by its points, labelled left_end(vdd_mid), vdd_left, right_end(vdd_mid)
+  left_end(vss_mid), vdd_left, right_end(vss_mid)/vdd_left/vdd_top-top: vdd_left/vdd_top-top within row.vss_mid, by its points, labelled left_end(vss_mid), vdd_left, right_end(vss_mid)
+  left_end(ncas), vdd_left, right_end(ncas)/vdd_left/vdd_top-top: vdd_left/vdd_top-top within row.ncas, by its points, labelled left_end(ncas), vdd_left, right_end(ncas)
+  left_end(sink1), vdd_left, right_end(sink1)/vdd_left/vdd_top-top: vdd_left/vdd_top-top within row.sink1, by its points, labelled left_end(sink1), vdd_left, right_end(sink1)
+  left_end(vss_sink), vdd_left, right_end(vss_sink)/vdd_left/vdd_top-top: vdd_left/vdd_top-top within row.vss_sink, by its points, labelled left_end(vss_sink), vdd_left, right_end(vss_sink)
+  left_end(sink2), vdd_left, right_end(sink2)/vdd_left/vdd_top-top: vdd_left/vdd_top-top within row.sink2, by its points, labelled left_end(sink2), vdd_left, right_end(sink2)
+  left_end(quad1), vdd_left, right_end(quad1)/vdd_left/vdd_top-top: vdd_left/vdd_top-top within row.quad1, by its points, labelled left_end(quad1), vdd_left, right_end(quad1)
+  left_end(quad2), vdd_left, right_end(quad2)/vdd_left/vdd_top-top: vdd_left/vdd_top-top within row.quad2, by its points, labelled left_end(quad2), vdd_left, right_end(quad2)
+  left_end(tail_tap), vdd_left, right_end(tail_tap)/vdd_left/vdd_top-top: vdd_left/vdd_top-top within row.tail_tap, by its points, labelled left_end(tail_tap), vdd_left, right_end(tail_tap)
+  left_end(vss_tail), vdd_left, right_end(vss_tail)/vdd_left/vdd_top-top: vdd_left/vdd_top-top within row.vss_tail, by its points, labelled left_end(vss_tail), vdd_left, right_end(vss_tail)
+  left_end(tail), vdd_left, right_end(tail)/vdd_left/vdd_top-top: vdd_left/vdd_top-top within row.tail, by its points, labelled left_end(tail), vdd_left, right_end(tail)
+  left_end(vdd_bot), vdd_left, right_end(vdd_bot)/vdd_left/vdd_top-top: vdd_left/vdd_top-top within row.vdd_bot, by its points, labelled left_end(vdd_bot), vdd_left, right_end(vdd_bot)
+  left_end(vdd_top), ibias_left, right_end(vdd_top)/ibias_left/bias-top: ibias_left/bias-top within row.vdd_top, by its points, labelled left_end(vdd_top), ibias_left, right_end(vdd_top)
+  left_end(mirror), ibias_left, right_end(mirror)/ibias_left/bias-top: ibias_left/bias-top within row.mirror, by its points, labelled left_end(mirror), ibias_left, right_end(mirror)
+  left_end(pcas), ibias_left, right_end(pcas)/ibias_left/bias-top: ibias_left/bias-top within row.pcas, by its points, labelled left_end(pcas), ibias_left, right_end(pcas)
+  left_end(vdd_mid), ibias_left, right_end(vdd_mid)/ibias_left/bias-top: ibias_left/bias-top within row.vdd_mid, by its points, labelled left_end(vdd_mid), ibias_left, right_end(vdd_mid)
+  left_end(vss_mid), ibias_left, right_end(vss_mid)/ibias_left/bias-top: ibias_left/bias-top within row.vss_mid, by its points, labelled left_end(vss_mid), ibias_left, right_end(vss_mid)
+  left_end(ncas), ibias_left, right_end(ncas)/ibias_left/bias-top: ibias_left/bias-top within row.ncas, by its points, labelled left_end(ncas), ibias_left, right_end(ncas)
+  left_end(sink1), ibias_left, right_end(sink1)/ibias_left/bias-top: ibias_left/bias-top within row.sink1, by its points, labelled left_end(sink1), ibias_left, right_end(sink1)
+  left_end(vss_sink), ibias_left, right_end(vss_sink)/ibias_left/bias-top: ibias_left/bias-top within row.vss_sink, by its points, labelled left_end(vss_sink), ibias_left, right_end(vss_sink)
+  left_end(sink2), ibias_left, right_end(sink2)/ibias_left/bias-top: ibias_left/bias-top within row.sink2, by its points, labelled left_end(sink2), ibias_left, right_end(sink2)
+  left_end(quad1), ibias_left, right_end(quad1)/ibias_left/bias-top: ibias_left/bias-top within row.quad1, by its points, labelled left_end(quad1), ibias_left, right_end(quad1)
+  left_end(quad2), ibias_left, right_end(quad2)/ibias_left/bias-top: ibias_left/bias-top within row.quad2, by its points, labelled left_end(quad2), ibias_left, right_end(quad2)
+  left_end(tail_tap), ibias_left, right_end(tail_tap)/ibias_left/bias-top: ibias_left/bias-top within row.tail_tap, by its points, labelled left_end(tail_tap), ibias_left, right_end(tail_tap)
+  left_end(vss_tail), ibias_left, right_end(vss_tail)/ibias_left/bias-top: ibias_left/bias-top within row.vss_tail, by its points, labelled left_end(vss_tail), ibias_left, right_end(vss_tail)
+  left_end(tail), ibias_left, right_end(tail)/ibias_left/bias-top: ibias_left/bias-top within row.tail, by its points, labelled left_end(tail), ibias_left, right_end(tail)
+  left_end(vdd_bot), ibias_left, right_end(vdd_bot)/ibias_left/bias-top: ibias_left/bias-top within row.vdd_bot, by its points, labelled left_end(vdd_bot), ibias_left, right_end(vdd_bot)
+  left_end(vdd_top), ibias_right, right_end(vdd_top)/ibias_right/bias-top: ibias_right/bias-top within row.vdd_top, by its points, labelled left_end(vdd_top), ibias_right, right_end(vdd_top)
+  left_end(mirror), ibias_right, right_end(mirror)/ibias_right/bias-top: ibias_right/bias-top within row.mirror, by its points, labelled left_end(mirror), ibias_right, right_end(mirror)
+  left_end(pcas), ibias_right, right_end(pcas)/ibias_right/bias-top: ibias_right/bias-top within row.pcas, by its points, labelled left_end(pcas), ibias_right, right_end(pcas)
+  left_end(vdd_mid), ibias_right, right_end(vdd_mid)/ibias_right/bias-top: ibias_right/bias-top within row.vdd_mid, by its points, labelled left_end(vdd_mid), ibias_right, right_end(vdd_mid)
+  left_end(vss_mid), ibias_right, right_end(vss_mid)/ibias_right/bias-top: ibias_right/bias-top within row.vss_mid, by its points, labelled left_end(vss_mid), ibias_right, right_end(vss_mid)
+  left_end(ncas), ibias_right, right_end(ncas)/ibias_right/bias-top: ibias_right/bias-top within row.ncas, by its points, labelled left_end(ncas), ibias_right, right_end(ncas)
+  left_end(sink1), ibias_right, right_end(sink1)/ibias_right/bias-top: ibias_right/bias-top within row.sink1, by its points, labelled left_end(sink1), ibias_right, right_end(sink1)
+  left_end(vss_sink), ibias_right, right_end(vss_sink)/ibias_right/bias-top: ibias_right/bias-top within row.vss_sink, by its points, labelled left_end(vss_sink), ibias_right, right_end(vss_sink)
+  left_end(sink2), ibias_right, right_end(sink2)/ibias_right/bias-top: ibias_right/bias-top within row.sink2, by its points, labelled left_end(sink2), ibias_right, right_end(sink2)
+  left_end(quad1), ibias_right, right_end(quad1)/ibias_right/bias-top: ibias_right/bias-top within row.quad1, by its points, labelled left_end(quad1), ibias_right, right_end(quad1)
+  left_end(quad2), ibias_right, right_end(quad2)/ibias_right/bias-top: ibias_right/bias-top within row.quad2, by its points, labelled left_end(quad2), ibias_right, right_end(quad2)
+  left_end(tail_tap), ibias_right, right_end(tail_tap)/ibias_right/bias-top: ibias_right/bias-top within row.tail_tap, by its points, labelled left_end(tail_tap), ibias_right, right_end(tail_tap)
+  left_end(vss_tail), ibias_right, right_end(vss_tail)/ibias_right/bias-top: ibias_right/bias-top within row.vss_tail, by its points, labelled left_end(vss_tail), ibias_right, right_end(vss_tail)
+  left_end(tail), ibias_right, right_end(tail)/ibias_right/bias-top: ibias_right/bias-top within row.tail, by its points, labelled left_end(tail), ibias_right, right_end(tail)
+  left_end(vdd_bot), ibias_right, right_end(vdd_bot)/ibias_right/bias-top: ibias_right/bias-top within row.vdd_bot, by its points, labelled left_end(vdd_bot), ibias_right, right_end(vdd_bot)
+  left_end(vdd_top), vdd_right, right_end(vdd_top)/vdd_right/vdd_top-top: vdd_right/vdd_top-top within row.vdd_top, by its points, labelled left_end(vdd_top), vdd_right, right_end(vdd_top)
+  left_end(mirror), vdd_right, right_end(mirror)/vdd_right/vdd_top-top: vdd_right/vdd_top-top within row.mirror, by its points, labelled left_end(mirror), vdd_right, right_end(mirror)
+  left_end(pcas), vdd_right, right_end(pcas)/vdd_right/vdd_top-top: vdd_right/vdd_top-top within row.pcas, by its points, labelled left_end(pcas), vdd_right, right_end(pcas)
+  left_end(vdd_mid), vdd_right, right_end(vdd_mid)/vdd_right/vdd_top-top: vdd_right/vdd_top-top within row.vdd_mid, by its points, labelled left_end(vdd_mid), vdd_right, right_end(vdd_mid)
+  left_end(vss_mid), vdd_right, right_end(vss_mid)/vdd_right/vdd_top-top: vdd_right/vdd_top-top within row.vss_mid, by its points, labelled left_end(vss_mid), vdd_right, right_end(vss_mid)
+  left_end(ncas), vdd_right, right_end(ncas)/vdd_right/vdd_top-top: vdd_right/vdd_top-top within row.ncas, by its points, labelled left_end(ncas), vdd_right, right_end(ncas)
+  left_end(sink1), vdd_right, right_end(sink1)/vdd_right/vdd_top-top: vdd_right/vdd_top-top within row.sink1, by its points, labelled left_end(sink1), vdd_right, right_end(sink1)
+  left_end(vss_sink), vdd_right, right_end(vss_sink)/vdd_right/vdd_top-top: vdd_right/vdd_top-top within row.vss_sink, by its points, labelled left_end(vss_sink), vdd_right, right_end(vss_sink)
+  left_end(sink2), vdd_right, right_end(sink2)/vdd_right/vdd_top-top: vdd_right/vdd_top-top within row.sink2, by its points, labelled left_end(sink2), vdd_right, right_end(sink2)
+  left_end(quad1), vdd_right, right_end(quad1)/vdd_right/vdd_top-top: vdd_right/vdd_top-top within row.quad1, by its points, labelled left_end(quad1), vdd_right, right_end(quad1)
+  left_end(quad2), vdd_right, right_end(quad2)/vdd_right/vdd_top-top: vdd_right/vdd_top-top within row.quad2, by its points, labelled left_end(quad2), vdd_right, right_end(quad2)
+  left_end(tail_tap), vdd_right, right_end(tail_tap)/vdd_right/vdd_top-top: vdd_right/vdd_top-top within row.tail_tap, by its points, labelled left_end(tail_tap), vdd_right, right_end(tail_tap)
+  left_end(vss_tail), vdd_right, right_end(vss_tail)/vdd_right/vdd_top-top: vdd_right/vdd_top-top within row.vss_tail, by its points, labelled left_end(vss_tail), vdd_right, right_end(vss_tail)
+  left_end(tail), vdd_right, right_end(tail)/vdd_right/vdd_top-top: vdd_right/vdd_top-top within row.tail, by its points, labelled left_end(tail), vdd_right, right_end(tail)
+  left_end(vdd_bot), vdd_right, right_end(vdd_bot)/vdd_right/vdd_top-top: vdd_right/vdd_top-top within row.vdd_bot, by its points, labelled left_end(vdd_bot), vdd_right, right_end(vdd_bot)
+  left_end(vdd_top), out, right_end(vdd_top)/out/casx-top: out/casx-top within row.vdd_top, by its points, labelled left_end(vdd_top), out, right_end(vdd_top)
+  left_end(mirror), out, right_end(mirror)/out/casx-top: out/casx-top within row.mirror, by its points, labelled left_end(mirror), out, right_end(mirror)
+  left_end(pcas), out, right_end(pcas)/out/casx-top: out/casx-top within row.pcas, by its points, labelled left_end(pcas), out, right_end(pcas)
+  left_end(vdd_mid), out, right_end(vdd_mid)/out/casx-top: out/casx-top within row.vdd_mid, by its points, labelled left_end(vdd_mid), out, right_end(vdd_mid)
+  left_end(vss_mid), out, right_end(vss_mid)/out/casx-top: out/casx-top within row.vss_mid, by its points, labelled left_end(vss_mid), out, right_end(vss_mid)
+  left_end(ncas), out, right_end(ncas)/out/casx-top: out/casx-top within row.ncas, by its points, labelled left_end(ncas), out, right_end(ncas)
+  left_end(sink1), out, right_end(sink1)/out/casx-top: out/casx-top within row.sink1, by its points, labelled left_end(sink1), out, right_end(sink1)
+  left_end(vss_sink), out, right_end(vss_sink)/out/casx-top: out/casx-top within row.vss_sink, by its points, labelled left_end(vss_sink), out, right_end(vss_sink)
+  left_end(sink2), out, right_end(sink2)/out/casx-top: out/casx-top within row.sink2, by its points, labelled left_end(sink2), out, right_end(sink2)
+  left_end(quad1), out, right_end(quad1)/out/casx-top: out/casx-top within row.quad1, by its points, labelled left_end(quad1), out, right_end(quad1)
+  left_end(quad2), out, right_end(quad2)/out/casx-top: out/casx-top within row.quad2, by its points, labelled left_end(quad2), out, right_end(quad2)
+  left_end(tail_tap), out, right_end(tail_tap)/out/casx-top: out/casx-top within row.tail_tap, by its points, labelled left_end(tail_tap), out, right_end(tail_tap)
+  left_end(vss_tail), out, right_end(vss_tail)/out/casx-top: out/casx-top within row.vss_tail, by its points, labelled left_end(vss_tail), out, right_end(vss_tail)
+  left_end(tail), out, right_end(tail)/out/casx-top: out/casx-top within row.tail, by its points, labelled left_end(tail), out, right_end(tail)
+  left_end(vdd_bot), out, right_end(vdd_bot)/out/casx-top: out/casx-top within row.vdd_bot, by its points, labelled left_end(vdd_bot), out, right_end(vdd_bot)
+  left_end(vdd_top), vss_right, right_end(vdd_top)/vss_right/vss_mid-top: vss_right/vss_mid-top within row.vdd_top, by its points, labelled left_end(vdd_top), vss_right, right_end(vdd_top)
+  left_end(mirror), vss_right, right_end(mirror)/vss_right/vss_mid-top: vss_right/vss_mid-top within row.mirror, by its points, labelled left_end(mirror), vss_right, right_end(mirror)
+  left_end(pcas), vss_right, right_end(pcas)/vss_right/vss_mid-top: vss_right/vss_mid-top within row.pcas, by its points, labelled left_end(pcas), vss_right, right_end(pcas)
+  left_end(vdd_mid), vss_right, right_end(vdd_mid)/vss_right/vss_mid-top: vss_right/vss_mid-top within row.vdd_mid, by its points, labelled left_end(vdd_mid), vss_right, right_end(vdd_mid)
+  left_end(vss_mid), vss_right, right_end(vss_mid)/vss_right/vss_mid-top: vss_right/vss_mid-top within row.vss_mid, by its points, labelled left_end(vss_mid), vss_right, right_end(vss_mid)
+  left_end(ncas), vss_right, right_end(ncas)/vss_right/vss_mid-top: vss_right/vss_mid-top within row.ncas, by its points, labelled left_end(ncas), vss_right, right_end(ncas)
+  left_end(sink1), vss_right, right_end(sink1)/vss_right/vss_mid-top: vss_right/vss_mid-top within row.sink1, by its points, labelled left_end(sink1), vss_right, right_end(sink1)
+  left_end(vss_sink), vss_right, right_end(vss_sink)/vss_right/vss_mid-top: vss_right/vss_mid-top within row.vss_sink, by its points, labelled left_end(vss_sink), vss_right, right_end(vss_sink)
+  left_end(sink2), vss_right, right_end(sink2)/vss_right/vss_mid-top: vss_right/vss_mid-top within row.sink2, by its points, labelled left_end(sink2), vss_right, right_end(sink2)
+  left_end(quad1), vss_right, right_end(quad1)/vss_right/vss_mid-top: vss_right/vss_mid-top within row.quad1, by its points, labelled left_end(quad1), vss_right, right_end(quad1)
+  left_end(quad2), vss_right, right_end(quad2)/vss_right/vss_mid-top: vss_right/vss_mid-top within row.quad2, by its points, labelled left_end(quad2), vss_right, right_end(quad2)
+  left_end(tail_tap), vss_right, right_end(tail_tap)/vss_right/vss_mid-top: vss_right/vss_mid-top within row.tail_tap, by its points, labelled left_end(tail_tap), vss_right, right_end(tail_tap)
+  left_end(vss_tail), vss_right, right_end(vss_tail)/vss_right/vss_mid-top: vss_right/vss_mid-top within row.vss_tail, by its points, labelled left_end(vss_tail), vss_right, right_end(vss_tail)
+  left_end(tail), vss_right, right_end(tail)/vss_right/vss_mid-top: vss_right/vss_mid-top within row.tail, by its points, labelled left_end(tail), vss_right, right_end(tail)
+  left_end(vdd_bot), vss_right, right_end(vdd_bot)/vss_right/vss_mid-top: vss_right/vss_mid-top within row.vdd_bot, by its points, labelled left_end(vdd_bot), vss_right, right_end(vdd_bot)
+  left_end(vdd_top), inp_pin, right_end(vdd_top)/inp_pin/t_inp_inn_quad1-top: inp_pin/t_inp_inn_quad1-top within row.vdd_top, by its points, labelled left_end(vdd_top), inp_pin, right_end(vdd_top)
+  left_end(mirror), inp_pin, right_end(mirror)/inp_pin/t_inp_inn_quad1-top: inp_pin/t_inp_inn_quad1-top within row.mirror, by its points, labelled left_end(mirror), inp_pin, right_end(mirror)
+  left_end(pcas), inp_pin, right_end(pcas)/inp_pin/t_inp_inn_quad1-top: inp_pin/t_inp_inn_quad1-top within row.pcas, by its points, labelled left_end(pcas), inp_pin, right_end(pcas)
+  left_end(vdd_mid), inp_pin, right_end(vdd_mid)/inp_pin/t_inp_inn_quad1-top: inp_pin/t_inp_inn_quad1-top within row.vdd_mid, by its points, labelled left_end(vdd_mid), inp_pin, right_end(vdd_mid)
+  left_end(vss_mid), inp_pin, right_end(vss_mid)/inp_pin/t_inp_inn_quad1-top: inp_pin/t_inp_inn_quad1-top within row.vss_mid, by its points, labelled left_end(vss_mid), inp_pin, right_end(vss_mid)
+  left_end(ncas), inp_pin, right_end(ncas)/inp_pin/t_inp_inn_quad1-top: inp_pin/t_inp_inn_quad1-top within row.ncas, by its points, labelled left_end(ncas), inp_pin, right_end(ncas)
+  left_end(sink1), inp_pin, right_end(sink1)/inp_pin/t_inp_inn_quad1-top: inp_pin/t_inp_inn_quad1-top within row.sink1, by its points, labelled left_end(sink1), inp_pin, right_end(sink1)
+  left_end(vss_sink), inp_pin, right_end(vss_sink)/inp_pin/t_inp_inn_quad1-top: inp_pin/t_inp_inn_quad1-top within row.vss_sink, by its points, labelled left_end(vss_sink), inp_pin, right_end(vss_sink)
+  left_end(sink2), inp_pin, right_end(sink2)/inp_pin/t_inp_inn_quad1-top: inp_pin/t_inp_inn_quad1-top within row.sink2, by its points, labelled left_end(sink2), inp_pin, right_end(sink2)
+  left_end(quad1), inp_pin, right_end(quad1)/inp_pin/t_inp_inn_quad1-top: inp_pin/t_inp_inn_quad1-top within row.quad1, by its points, labelled left_end(quad1), inp_pin, right_end(quad1)
+  left_end(quad2), inp_pin, right_end(quad2)/inp_pin/t_inp_inn_quad1-top: inp_pin/t_inp_inn_quad1-top within row.quad2, by its points, labelled left_end(quad2), inp_pin, right_end(quad2)
+  left_end(tail_tap), inp_pin, right_end(tail_tap)/inp_pin/t_inp_inn_quad1-top: inp_pin/t_inp_inn_quad1-top within row.tail_tap, by its points, labelled left_end(tail_tap), inp_pin, right_end(tail_tap)
+  left_end(vss_tail), inp_pin, right_end(vss_tail)/inp_pin/t_inp_inn_quad1-top: inp_pin/t_inp_inn_quad1-top within row.vss_tail, by its points, labelled left_end(vss_tail), inp_pin, right_end(vss_tail)
+  left_end(tail), inp_pin, right_end(tail)/inp_pin/t_inp_inn_quad1-top: inp_pin/t_inp_inn_quad1-top within row.tail, by its points, labelled left_end(tail), inp_pin, right_end(tail)
+  left_end(vdd_bot), inp_pin, right_end(vdd_bot)/inp_pin/t_inp_inn_quad1-top: inp_pin/t_inp_inn_quad1-top within row.vdd_bot, by its points, labelled left_end(vdd_bot), inp_pin, right_end(vdd_bot)
+  left_end(quad1), tail_right, right_end(quad1)/tail_right/tail2-tail1: tail_right/tail2-tail1 within row.quad1, by its points, labelled left_end(quad1), tail_right, right_end(quad1)
+  left_end(quad2), tail_right, right_end(quad2)/tail_right/tail2-tail1: tail_right/tail2-tail1 within row.quad2, by its points, labelled left_end(quad2), tail_right, right_end(quad2)
+  left_end(tail_tap), tail_right, right_end(tail_tap)/tail_right/tail2-tail1: tail_right/tail2-tail1 within row.tail_tap, by its points, labelled left_end(tail_tap), tail_right, right_end(tail_tap)
+  left_end(vss_tail), tail_right, right_end(vss_tail)/tail_right/tail2-tail1: tail_right/tail2-tail1 within row.vss_tail, by its points, labelled left_end(vss_tail), tail_right, right_end(vss_tail)
+  left_end(tail), tail_right, right_end(tail)/tail_right/tail2-tail1: tail_right/tail2-tail1 within row.tail, by its points, labelled left_end(tail), tail_right, right_end(tail)
+  left_end(quad2), inn_right, right_end(quad2)/inn_right/t_inp_inn_quad2-t_inp_inn_quad1: inn_right/t_inp_inn_quad2-t_inp_inn_quad1 within row.quad2, by its points, labelled left_end(quad2), inn_right, right_end(quad2)
+  left_end(ncas), f2_right, right_end(ncas)/f2_right/t_f1_f2_sink1-fold: f2_right/t_f1_f2_sink1-fold within row.ncas, by its points, labelled left_end(ncas), f2_right, right_end(ncas)
+  left_end(sink1), f2_right, right_end(sink1)/f2_right/t_f1_f2_sink1-fold: f2_right/t_f1_f2_sink1-fold within row.sink1, by its points, labelled left_end(sink1), f2_right, right_end(sink1)
+  left_end(vss_sink), f2_right, right_end(vss_sink)/f2_right/t_f1_f2_sink1-fold: f2_right/t_f1_f2_sink1-fold within row.vss_sink, by its points, labelled left_end(vss_sink), f2_right, right_end(vss_sink)
+  left_end(sink2), f2_right, right_end(sink2)/f2_right/t_f1_f2_sink1-fold: f2_right/t_f1_f2_sink1-fold within row.sink2, by its points, labelled left_end(sink2), f2_right, right_end(sink2)
+  left_end(quad1), f2_right, right_end(quad1)/f2_right/t_f1_f2_sink1-fold: f2_right/t_f1_f2_sink1-fold within row.quad1, by its points, labelled left_end(quad1), f2_right, right_end(quad1)
+  left_end(vss_sink), f1_right, right_end(vss_sink)/f1_right/t_f2_f1_sink2-t_f2_f1_sink1: f1_right/t_f2_f1_sink2-t_f2_f1_sink1 within row.vss_sink, by its points, labelled left_end(vss_sink), f1_right, right_end(vss_sink)
+  left_end(sink2), f1_right, right_end(sink2)/f1_right/t_f2_f1_sink2-t_f2_f1_sink1: f1_right/t_f2_f1_sink2-t_f2_f1_sink1 within row.sink2, by its points, labelled left_end(sink2), f1_right, right_end(sink2)
+  left_end(quad1), f1_right, right_end(quad1)/f1_right/t_f2_f1_sink2-t_f2_f1_sink1: f1_right/t_f2_f1_sink2-t_f2_f1_sink1 within row.quad1, by its points, labelled left_end(quad1), f1_right, right_end(quad1)
+  left_end(pcas), bpc_right, right_end(pcas)/bpc_right/t_bpc_pcas-casx: bpc_right/t_bpc_pcas-casx within row.pcas, by its points, labelled left_end(pcas), bpc_right, right_end(pcas)
+  left_end(vdd_mid), bpc_right, right_end(vdd_mid)/bpc_right/t_bpc_pcas-casx: bpc_right/t_bpc_pcas-casx within row.vdd_mid, by its points, labelled left_end(vdd_mid), bpc_right, right_end(vdd_mid)
+  left_end(vss_mid), bpc_right, right_end(vss_mid)/bpc_right/t_bpc_pcas-casx: bpc_right/t_bpc_pcas-casx within row.vss_mid, by its points, labelled left_end(vss_mid), bpc_right, right_end(vss_mid)
+  left_end(sink1), bp_right, right_end(sink1)/bp_right/t_bp_tail-t_bp_ncas: bp_right/t_bp_tail-t_bp_ncas within row.sink1, by its points, labelled left_end(sink1), bp_right, right_end(sink1)
+  left_end(vss_sink), bp_right, right_end(vss_sink)/bp_right/t_bp_tail-t_bp_ncas: bp_right/t_bp_tail-t_bp_ncas within row.vss_sink, by its points, labelled left_end(vss_sink), bp_right, right_end(vss_sink)
+  left_end(sink2), bp_right, right_end(sink2)/bp_right/t_bp_tail-t_bp_ncas: bp_right/t_bp_tail-t_bp_ncas within row.sink2, by its points, labelled left_end(sink2), bp_right, right_end(sink2)
+  left_end(tail_tap), bp_right, right_end(tail_tap)/bp_right/t_bp_tail-t_bp_ncas: bp_right/t_bp_tail-t_bp_ncas within row.tail_tap, by its points, labelled left_end(tail_tap), bp_right, right_end(tail_tap)
+  left_end(vss_tail), bp_right, right_end(vss_tail)/bp_right/t_bp_tail-t_bp_ncas: bp_right/t_bp_tail-t_bp_ncas within row.vss_tail, by its points, labelled left_end(vss_tail), bp_right, right_end(vss_tail)
+  left_end(tail), bp_right, right_end(tail)/bp_right/t_bp_tail-t_bp_ncas: bp_right/t_bp_tail-t_bp_ncas within row.tail, by its points, labelled left_end(tail), bp_right, right_end(tail)
+  left_end(sink1), bnc_right, right_end(sink1)/bnc_right/t_bnc_ncas_2-t_bnc_ncas: bnc_right/t_bnc_ncas_2-t_bnc_ncas within row.sink1, by its points, labelled left_end(sink1), bnc_right, right_end(sink1)
+  left_end(vss_sink), bnc_right, right_end(vss_sink)/bnc_right/t_bnc_ncas_2-t_bnc_ncas: bnc_right/t_bnc_ncas_2-t_bnc_ncas within row.vss_sink, by its points, labelled left_end(vss_sink), bnc_right, right_end(vss_sink)
+  left_end(sink2), bnc_right, right_end(sink2)/bnc_right/t_bnc_ncas_2-t_bnc_ncas: bnc_right/t_bnc_ncas_2-t_bnc_ncas within row.sink2, by its points, labelled left_end(sink2), bnc_right, right_end(sink2)
+  left_end(tail_tap), bnc_right, right_end(tail_tap)/bnc_right/t_bnc_ncas_2-t_bnc_ncas: bnc_right/t_bnc_ncas_2-t_bnc_ncas within row.tail_tap, by its points, labelled left_end(tail_tap), bnc_right, right_end(tail_tap)
+  left_end(vss_tail), bnc_right, right_end(vss_tail)/bnc_right/t_bnc_ncas_2-t_bnc_ncas: bnc_right/t_bnc_ncas_2-t_bnc_ncas within row.vss_tail, by its points, labelled left_end(vss_tail), bnc_right, right_end(vss_tail)
+  left_end(tail), bnc_right, right_end(tail)/bnc_right/t_bnc_ncas_2-t_bnc_ncas: bnc_right/t_bnc_ncas_2-t_bnc_ncas within row.tail, by its points, labelled left_end(tail), bnc_right, right_end(tail)
 statements:
   widened [vdd, vss] 900 nm
   same metal [MB1, MB2] coverage none
@@ -11307,18 +11516,226 @@ provenance:
   width(["vdd", "vss"], p().supply_width): folded_cascode.stk:277:9: the statement width(["vdd", "vss"], p().supply_width)
   same_metal(["MB1", "MB2"], coverage = "none", why = "so that the tracks from MB6's and MB2's drains, inside the NMOS cascodes' row, stand clear of MB2's narrower fingers"): folded_cascode.stk:279:9: the statement same_metal(["MB1", "MB2"], coverage = "none", why = "so that the tracks from MB6's and MB2's drains, inside the NMOS cascodes' row, stand clear of MB2's narrower fingers")
   same_metal(["MB3", "M0"], coverage = "equal", why = "bnc's and bp's columns cross MB3's gates; MB3's share of m3 is to match M0's, which the straps cover"): folded_cascode.stk:284:9: the statement same_metal(["MB3", "M0"], coverage = "equal", why = "bnc's and bp's columns cross MB3's gates; MB3's share of m3 is to match M0's, which the straps cover")
+  left_end(sink1), bnc_left, right_end(sink1)/bnc_left/t_bnc_ncas_2-t_bnc_ncas: folded_cascode.stk:19:17: the hold of `bnc_left` within the width of `sink1`, as `columns` writes it between the band's ends
+  left_end(vss_sink), bnc_left, right_end(vss_sink)/bnc_left/t_bnc_ncas_2-t_bnc_ncas: folded_cascode.stk:19:17: the hold of `bnc_left` within the width of `vss_sink`, as `columns` writes it between the band's ends
+  left_end(sink2), bnc_left, right_end(sink2)/bnc_left/t_bnc_ncas_2-t_bnc_ncas: folded_cascode.stk:19:17: the hold of `bnc_left` within the width of `sink2`, as `columns` writes it between the band's ends
+  left_end(tail_tap), bnc_left, right_end(tail_tap)/bnc_left/t_bnc_ncas_2-t_bnc_ncas: folded_cascode.stk:19:17: the hold of `bnc_left` within the width of `tail_tap`, as `columns` writes it between the band's ends
+  left_end(vss_tail), bnc_left, right_end(vss_tail)/bnc_left/t_bnc_ncas_2-t_bnc_ncas: folded_cascode.stk:19:17: the hold of `bnc_left` within the width of `vss_tail`, as `columns` writes it between the band's ends
+  left_end(tail), bnc_left, right_end(tail)/bnc_left/t_bnc_ncas_2-t_bnc_ncas: folded_cascode.stk:19:17: the hold of `bnc_left` within the width of `tail`, as `columns` writes it between the band's ends
+  left_end(sink1), bp_left, right_end(sink1)/bp_left/t_bp_tail-t_bp_ncas: folded_cascode.stk:20:17: the hold of `bp_left` within the width of `sink1`, as `columns` writes it between the band's ends
+  left_end(vss_sink), bp_left, right_end(vss_sink)/bp_left/t_bp_tail-t_bp_ncas: folded_cascode.stk:20:17: the hold of `bp_left` within the width of `vss_sink`, as `columns` writes it between the band's ends
+  left_end(sink2), bp_left, right_end(sink2)/bp_left/t_bp_tail-t_bp_ncas: folded_cascode.stk:20:17: the hold of `bp_left` within the width of `sink2`, as `columns` writes it between the band's ends
+  left_end(tail_tap), bp_left, right_end(tail_tap)/bp_left/t_bp_tail-t_bp_ncas: folded_cascode.stk:20:17: the hold of `bp_left` within the width of `tail_tap`, as `columns` writes it between the band's ends
+  left_end(vss_tail), bp_left, right_end(vss_tail)/bp_left/t_bp_tail-t_bp_ncas: folded_cascode.stk:20:17: the hold of `bp_left` within the width of `vss_tail`, as `columns` writes it between the band's ends
+  left_end(tail), bp_left, right_end(tail)/bp_left/t_bp_tail-t_bp_ncas: folded_cascode.stk:20:17: the hold of `bp_left` within the width of `tail`, as `columns` writes it between the band's ends
+  left_end(pcas), bpc_left, right_end(pcas)/bpc_left/t_bpc_pcas-casx: folded_cascode.stk:22:17: the hold of `bpc_left` within the width of `pcas`, as `columns` writes it between the band's ends
+  left_end(vdd_mid), bpc_left, right_end(vdd_mid)/bpc_left/t_bpc_pcas-casx: folded_cascode.stk:22:17: the hold of `bpc_left` within the width of `vdd_mid`, as `columns` writes it between the band's ends
+  left_end(vss_mid), bpc_left, right_end(vss_mid)/bpc_left/t_bpc_pcas-casx: folded_cascode.stk:22:17: the hold of `bpc_left` within the width of `vss_mid`, as `columns` writes it between the band's ends
+  left_end(vss_sink), f2_left, right_end(vss_sink)/f2_left/t_f2_f1_sink2-t_f2_f1_sink1: folded_cascode.stk:23:17: the hold of `f2_left` within the width of `vss_sink`, as `columns` writes it between the band's ends
+  left_end(sink2), f2_left, right_end(sink2)/f2_left/t_f2_f1_sink2-t_f2_f1_sink1: folded_cascode.stk:23:17: the hold of `f2_left` within the width of `sink2`, as `columns` writes it between the band's ends
+  left_end(quad1), f2_left, right_end(quad1)/f2_left/t_f2_f1_sink2-t_f2_f1_sink1: folded_cascode.stk:23:17: the hold of `f2_left` within the width of `quad1`, as `columns` writes it between the band's ends
+  left_end(ncas), f1_left, right_end(ncas)/f1_left/t_f1_f2_sink1-fold: folded_cascode.stk:24:17: the hold of `f1_left` within the width of `ncas`, as `columns` writes it between the band's ends
+  left_end(sink1), f1_left, right_end(sink1)/f1_left/t_f1_f2_sink1-fold: folded_cascode.stk:24:17: the hold of `f1_left` within the width of `sink1`, as `columns` writes it between the band's ends
+  left_end(vss_sink), f1_left, right_end(vss_sink)/f1_left/t_f1_f2_sink1-fold: folded_cascode.stk:24:17: the hold of `f1_left` within the width of `vss_sink`, as `columns` writes it between the band's ends
+  left_end(sink2), f1_left, right_end(sink2)/f1_left/t_f1_f2_sink1-fold: folded_cascode.stk:24:17: the hold of `f1_left` within the width of `sink2`, as `columns` writes it between the band's ends
+  left_end(quad1), f1_left, right_end(quad1)/f1_left/t_f1_f2_sink1-fold: folded_cascode.stk:24:17: the hold of `f1_left` within the width of `quad1`, as `columns` writes it between the band's ends
+  left_end(quad2), inp_left, right_end(quad2)/inp_left/t_inp_inn_quad2-t_inp_inn_quad1: folded_cascode.stk:25:17: the hold of `inp_left` within the width of `quad2`, as `columns` writes it between the band's ends
+  left_end(quad1), tail_left, right_end(quad1)/tail_left/tail2-tail1: folded_cascode.stk:27:17: the hold of `tail_left` within the width of `quad1`, as `columns` writes it between the band's ends
+  left_end(quad2), tail_left, right_end(quad2)/tail_left/tail2-tail1: folded_cascode.stk:27:17: the hold of `tail_left` within the width of `quad2`, as `columns` writes it between the band's ends
+  left_end(tail_tap), tail_left, right_end(tail_tap)/tail_left/tail2-tail1: folded_cascode.stk:27:17: the hold of `tail_left` within the width of `tail_tap`, as `columns` writes it between the band's ends
+  left_end(vss_tail), tail_left, right_end(vss_tail)/tail_left/tail2-tail1: folded_cascode.stk:27:17: the hold of `tail_left` within the width of `vss_tail`, as `columns` writes it between the band's ends
+  left_end(tail), tail_left, right_end(tail)/tail_left/tail2-tail1: folded_cascode.stk:27:17: the hold of `tail_left` within the width of `tail`, as `columns` writes it between the band's ends
+  left_end(vdd_top), inn_pin, right_end(vdd_top)/inn_pin/t_inp_inn_quad1-top: folded_cascode.stk:29:17: the hold of `inn_pin` within the width of `vdd_top`, as `columns` writes it between the band's ends
+  left_end(mirror), inn_pin, right_end(mirror)/inn_pin/t_inp_inn_quad1-top: folded_cascode.stk:29:17: the hold of `inn_pin` within the width of `mirror`, as `columns` writes it between the band's ends
+  left_end(pcas), inn_pin, right_end(pcas)/inn_pin/t_inp_inn_quad1-top: folded_cascode.stk:29:17: the hold of `inn_pin` within the width of `pcas`, as `columns` writes it between the band's ends
+  left_end(vdd_mid), inn_pin, right_end(vdd_mid)/inn_pin/t_inp_inn_quad1-top: folded_cascode.stk:29:17: the hold of `inn_pin` within the width of `vdd_mid`, as `columns` writes it between the band's ends
+  left_end(vss_mid), inn_pin, right_end(vss_mid)/inn_pin/t_inp_inn_quad1-top: folded_cascode.stk:29:17: the hold of `inn_pin` within the width of `vss_mid`, as `columns` writes it between the band's ends
+  left_end(ncas), inn_pin, right_end(ncas)/inn_pin/t_inp_inn_quad1-top: folded_cascode.stk:29:17: the hold of `inn_pin` within the width of `ncas`, as `columns` writes it between the band's ends
+  left_end(sink1), inn_pin, right_end(sink1)/inn_pin/t_inp_inn_quad1-top: folded_cascode.stk:29:17: the hold of `inn_pin` within the width of `sink1`, as `columns` writes it between the band's ends
+  left_end(vss_sink), inn_pin, right_end(vss_sink)/inn_pin/t_inp_inn_quad1-top: folded_cascode.stk:29:17: the hold of `inn_pin` within the width of `vss_sink`, as `columns` writes it between the band's ends
+  left_end(sink2), inn_pin, right_end(sink2)/inn_pin/t_inp_inn_quad1-top: folded_cascode.stk:29:17: the hold of `inn_pin` within the width of `sink2`, as `columns` writes it between the band's ends
+  left_end(quad1), inn_pin, right_end(quad1)/inn_pin/t_inp_inn_quad1-top: folded_cascode.stk:29:17: the hold of `inn_pin` within the width of `quad1`, as `columns` writes it between the band's ends
+  left_end(quad2), inn_pin, right_end(quad2)/inn_pin/t_inp_inn_quad1-top: folded_cascode.stk:29:17: the hold of `inn_pin` within the width of `quad2`, as `columns` writes it between the band's ends
+  left_end(tail_tap), inn_pin, right_end(tail_tap)/inn_pin/t_inp_inn_quad1-top: folded_cascode.stk:29:17: the hold of `inn_pin` within the width of `tail_tap`, as `columns` writes it between the band's ends
+  left_end(vss_tail), inn_pin, right_end(vss_tail)/inn_pin/t_inp_inn_quad1-top: folded_cascode.stk:29:17: the hold of `inn_pin` within the width of `vss_tail`, as `columns` writes it between the band's ends
+  left_end(tail), inn_pin, right_end(tail)/inn_pin/t_inp_inn_quad1-top: folded_cascode.stk:29:17: the hold of `inn_pin` within the width of `tail`, as `columns` writes it between the band's ends
+  left_end(vdd_bot), inn_pin, right_end(vdd_bot)/inn_pin/t_inp_inn_quad1-top: folded_cascode.stk:29:17: the hold of `inn_pin` within the width of `vdd_bot`, as `columns` writes it between the band's ends
+  left_end(vdd_top), vss_left, right_end(vdd_top)/vss_left/vss_mid-top: folded_cascode.stk:30:17: the hold of `vss_left` within the width of `vdd_top`, as `columns` writes it between the band's ends
+  left_end(mirror), vss_left, right_end(mirror)/vss_left/vss_mid-top: folded_cascode.stk:30:17: the hold of `vss_left` within the width of `mirror`, as `columns` writes it between the band's ends
+  left_end(pcas), vss_left, right_end(pcas)/vss_left/vss_mid-top: folded_cascode.stk:30:17: the hold of `vss_left` within the width of `pcas`, as `columns` writes it between the band's ends
+  left_end(vdd_mid), vss_left, right_end(vdd_mid)/vss_left/vss_mid-top: folded_cascode.stk:30:17: the hold of `vss_left` within the width of `vdd_mid`, as `columns` writes it between the band's ends
+  left_end(vss_mid), vss_left, right_end(vss_mid)/vss_left/vss_mid-top: folded_cascode.stk:30:17: the hold of `vss_left` within the width of `vss_mid`, as `columns` writes it between the band's ends
+  left_end(ncas), vss_left, right_end(ncas)/vss_left/vss_mid-top: folded_cascode.stk:30:17: the hold of `vss_left` within the width of `ncas`, as `columns` writes it between the band's ends
+  left_end(sink1), vss_left, right_end(sink1)/vss_left/vss_mid-top: folded_cascode.stk:30:17: the hold of `vss_left` within the width of `sink1`, as `columns` writes it between the band's ends
+  left_end(vss_sink), vss_left, right_end(vss_sink)/vss_left/vss_mid-top: folded_cascode.stk:30:17: the hold of `vss_left` within the width of `vss_sink`, as `columns` writes it between the band's ends
+  left_end(sink2), vss_left, right_end(sink2)/vss_left/vss_mid-top: folded_cascode.stk:30:17: the hold of `vss_left` within the width of `sink2`, as `columns` writes it between the band's ends
+  left_end(quad1), vss_left, right_end(quad1)/vss_left/vss_mid-top: folded_cascode.stk:30:17: the hold of `vss_left` within the width of `quad1`, as `columns` writes it between the band's ends
+  left_end(quad2), vss_left, right_end(quad2)/vss_left/vss_mid-top: folded_cascode.stk:30:17: the hold of `vss_left` within the width of `quad2`, as `columns` writes it between the band's ends
+  left_end(tail_tap), vss_left, right_end(tail_tap)/vss_left/vss_mid-top: folded_cascode.stk:30:17: the hold of `vss_left` within the width of `tail_tap`, as `columns` writes it between the band's ends
+  left_end(vss_tail), vss_left, right_end(vss_tail)/vss_left/vss_mid-top: folded_cascode.stk:30:17: the hold of `vss_left` within the width of `vss_tail`, as `columns` writes it between the band's ends
+  left_end(tail), vss_left, right_end(tail)/vss_left/vss_mid-top: folded_cascode.stk:30:17: the hold of `vss_left` within the width of `tail`, as `columns` writes it between the band's ends
+  left_end(vdd_bot), vss_left, right_end(vdd_bot)/vss_left/vss_mid-top: folded_cascode.stk:30:17: the hold of `vss_left` within the width of `vdd_bot`, as `columns` writes it between the band's ends
+  left_end(vdd_top), x, right_end(vdd_top)/x/gate-top: folded_cascode.stk:31:17: the hold of `x` within the width of `vdd_top`, as `columns` writes it between the band's ends
+  left_end(mirror), x, right_end(mirror)/x/gate-top: folded_cascode.stk:31:17: the hold of `x` within the width of `mirror`, as `columns` writes it between the band's ends
+  left_end(pcas), x, right_end(pcas)/x/gate-top: folded_cascode.stk:31:17: the hold of `x` within the width of `pcas`, as `columns` writes it between the band's ends
+  left_end(vdd_mid), x, right_end(vdd_mid)/x/gate-top: folded_cascode.stk:31:17: the hold of `x` within the width of `vdd_mid`, as `columns` writes it between the band's ends
+  left_end(vss_mid), x, right_end(vss_mid)/x/gate-top: folded_cascode.stk:31:17: the hold of `x` within the width of `vss_mid`, as `columns` writes it between the band's ends
+  left_end(ncas), x, right_end(ncas)/x/gate-top: folded_cascode.stk:31:17: the hold of `x` within the width of `ncas`, as `columns` writes it between the band's ends
+  left_end(sink1), x, right_end(sink1)/x/gate-top: folded_cascode.stk:31:17: the hold of `x` within the width of `sink1`, as `columns` writes it between the band's ends
+  left_end(vss_sink), x, right_end(vss_sink)/x/gate-top: folded_cascode.stk:31:17: the hold of `x` within the width of `vss_sink`, as `columns` writes it between the band's ends
+  left_end(sink2), x, right_end(sink2)/x/gate-top: folded_cascode.stk:31:17: the hold of `x` within the width of `sink2`, as `columns` writes it between the band's ends
+  left_end(quad1), x, right_end(quad1)/x/gate-top: folded_cascode.stk:31:17: the hold of `x` within the width of `quad1`, as `columns` writes it between the band's ends
+  left_end(quad2), x, right_end(quad2)/x/gate-top: folded_cascode.stk:31:17: the hold of `x` within the width of `quad2`, as `columns` writes it between the band's ends
+  left_end(tail_tap), x, right_end(tail_tap)/x/gate-top: folded_cascode.stk:31:17: the hold of `x` within the width of `tail_tap`, as `columns` writes it between the band's ends
+  left_end(vss_tail), x, right_end(vss_tail)/x/gate-top: folded_cascode.stk:31:17: the hold of `x` within the width of `vss_tail`, as `columns` writes it between the band's ends
+  left_end(tail), x, right_end(tail)/x/gate-top: folded_cascode.stk:31:17: the hold of `x` within the width of `tail`, as `columns` writes it between the band's ends
+  left_end(vdd_bot), x, right_end(vdd_bot)/x/gate-top: folded_cascode.stk:31:17: the hold of `x` within the width of `vdd_bot`, as `columns` writes it between the band's ends
+  left_end(vdd_top), vdd_left, right_end(vdd_top)/vdd_left/vdd_top-top: folded_cascode.stk:36:17: the hold of `vdd_left` within the width of `vdd_top`, as `columns` writes it between the band's ends
+  left_end(mirror), vdd_left, right_end(mirror)/vdd_left/vdd_top-top: folded_cascode.stk:36:17: the hold of `vdd_left` within the width of `mirror`, as `columns` writes it between the band's ends
+  left_end(pcas), vdd_left, right_end(pcas)/vdd_left/vdd_top-top: folded_cascode.stk:36:17: the hold of `vdd_left` within the width of `pcas`, as `columns` writes it between the band's ends
+  left_end(vdd_mid), vdd_left, right_end(vdd_mid)/vdd_left/vdd_top-top: folded_cascode.stk:36:17: the hold of `vdd_left` within the width of `vdd_mid`, as `columns` writes it between the band's ends
+  left_end(vss_mid), vdd_left, right_end(vss_mid)/vdd_left/vdd_top-top: folded_cascode.stk:36:17: the hold of `vdd_left` within the width of `vss_mid`, as `columns` writes it between the band's ends
+  left_end(ncas), vdd_left, right_end(ncas)/vdd_left/vdd_top-top: folded_cascode.stk:36:17: the hold of `vdd_left` within the width of `ncas`, as `columns` writes it between the band's ends
+  left_end(sink1), vdd_left, right_end(sink1)/vdd_left/vdd_top-top: folded_cascode.stk:36:17: the hold of `vdd_left` within the width of `sink1`, as `columns` writes it between the band's ends
+  left_end(vss_sink), vdd_left, right_end(vss_sink)/vdd_left/vdd_top-top: folded_cascode.stk:36:17: the hold of `vdd_left` within the width of `vss_sink`, as `columns` writes it between the band's ends
+  left_end(sink2), vdd_left, right_end(sink2)/vdd_left/vdd_top-top: folded_cascode.stk:36:17: the hold of `vdd_left` within the width of `sink2`, as `columns` writes it between the band's ends
+  left_end(quad1), vdd_left, right_end(quad1)/vdd_left/vdd_top-top: folded_cascode.stk:36:17: the hold of `vdd_left` within the width of `quad1`, as `columns` writes it between the band's ends
+  left_end(quad2), vdd_left, right_end(quad2)/vdd_left/vdd_top-top: folded_cascode.stk:36:17: the hold of `vdd_left` within the width of `quad2`, as `columns` writes it between the band's ends
+  left_end(tail_tap), vdd_left, right_end(tail_tap)/vdd_left/vdd_top-top: folded_cascode.stk:36:17: the hold of `vdd_left` within the width of `tail_tap`, as `columns` writes it between the band's ends
+  left_end(vss_tail), vdd_left, right_end(vss_tail)/vdd_left/vdd_top-top: folded_cascode.stk:36:17: the hold of `vdd_left` within the width of `vss_tail`, as `columns` writes it between the band's ends
+  left_end(tail), vdd_left, right_end(tail)/vdd_left/vdd_top-top: folded_cascode.stk:36:17: the hold of `vdd_left` within the width of `tail`, as `columns` writes it between the band's ends
+  left_end(vdd_bot), vdd_left, right_end(vdd_bot)/vdd_left/vdd_top-top: folded_cascode.stk:36:17: the hold of `vdd_left` within the width of `vdd_bot`, as `columns` writes it between the band's ends
+  left_end(vdd_top), ibias_left, right_end(vdd_top)/ibias_left/bias-top: folded_cascode.stk:37:17: the hold of `ibias_left` within the width of `vdd_top`, as `columns` writes it between the band's ends
+  left_end(mirror), ibias_left, right_end(mirror)/ibias_left/bias-top: folded_cascode.stk:37:17: the hold of `ibias_left` within the width of `mirror`, as `columns` writes it between the band's ends
+  left_end(pcas), ibias_left, right_end(pcas)/ibias_left/bias-top: folded_cascode.stk:37:17: the hold of `ibias_left` within the width of `pcas`, as `columns` writes it between the band's ends
+  left_end(vdd_mid), ibias_left, right_end(vdd_mid)/ibias_left/bias-top: folded_cascode.stk:37:17: the hold of `ibias_left` within the width of `vdd_mid`, as `columns` writes it between the band's ends
+  left_end(vss_mid), ibias_left, right_end(vss_mid)/ibias_left/bias-top: folded_cascode.stk:37:17: the hold of `ibias_left` within the width of `vss_mid`, as `columns` writes it between the band's ends
+  left_end(ncas), ibias_left, right_end(ncas)/ibias_left/bias-top: folded_cascode.stk:37:17: the hold of `ibias_left` within the width of `ncas`, as `columns` writes it between the band's ends
+  left_end(sink1), ibias_left, right_end(sink1)/ibias_left/bias-top: folded_cascode.stk:37:17: the hold of `ibias_left` within the width of `sink1`, as `columns` writes it between the band's ends
+  left_end(vss_sink), ibias_left, right_end(vss_sink)/ibias_left/bias-top: folded_cascode.stk:37:17: the hold of `ibias_left` within the width of `vss_sink`, as `columns` writes it between the band's ends
+  left_end(sink2), ibias_left, right_end(sink2)/ibias_left/bias-top: folded_cascode.stk:37:17: the hold of `ibias_left` within the width of `sink2`, as `columns` writes it between the band's ends
+  left_end(quad1), ibias_left, right_end(quad1)/ibias_left/bias-top: folded_cascode.stk:37:17: the hold of `ibias_left` within the width of `quad1`, as `columns` writes it between the band's ends
+  left_end(quad2), ibias_left, right_end(quad2)/ibias_left/bias-top: folded_cascode.stk:37:17: the hold of `ibias_left` within the width of `quad2`, as `columns` writes it between the band's ends
+  left_end(tail_tap), ibias_left, right_end(tail_tap)/ibias_left/bias-top: folded_cascode.stk:37:17: the hold of `ibias_left` within the width of `tail_tap`, as `columns` writes it between the band's ends
+  left_end(vss_tail), ibias_left, right_end(vss_tail)/ibias_left/bias-top: folded_cascode.stk:37:17: the hold of `ibias_left` within the width of `vss_tail`, as `columns` writes it between the band's ends
+  left_end(tail), ibias_left, right_end(tail)/ibias_left/bias-top: folded_cascode.stk:37:17: the hold of `ibias_left` within the width of `tail`, as `columns` writes it between the band's ends
+  left_end(vdd_bot), ibias_left, right_end(vdd_bot)/ibias_left/bias-top: folded_cascode.stk:37:17: the hold of `ibias_left` within the width of `vdd_bot`, as `columns` writes it between the band's ends
+  left_end(vdd_top), ibias_right, right_end(vdd_top)/ibias_right/bias-top: folded_cascode.stk:44:17: the hold of `ibias_right` within the width of `vdd_top`, as `columns` writes it between the band's ends
+  left_end(mirror), ibias_right, right_end(mirror)/ibias_right/bias-top: folded_cascode.stk:44:17: the hold of `ibias_right` within the width of `mirror`, as `columns` writes it between the band's ends
+  left_end(pcas), ibias_right, right_end(pcas)/ibias_right/bias-top: folded_cascode.stk:44:17: the hold of `ibias_right` within the width of `pcas`, as `columns` writes it between the band's ends
+  left_end(vdd_mid), ibias_right, right_end(vdd_mid)/ibias_right/bias-top: folded_cascode.stk:44:17: the hold of `ibias_right` within the width of `vdd_mid`, as `columns` writes it between the band's ends
+  left_end(vss_mid), ibias_right, right_end(vss_mid)/ibias_right/bias-top: folded_cascode.stk:44:17: the hold of `ibias_right` within the width of `vss_mid`, as `columns` writes it between the band's ends
+  left_end(ncas), ibias_right, right_end(ncas)/ibias_right/bias-top: folded_cascode.stk:44:17: the hold of `ibias_right` within the width of `ncas`, as `columns` writes it between the band's ends
+  left_end(sink1), ibias_right, right_end(sink1)/ibias_right/bias-top: folded_cascode.stk:44:17: the hold of `ibias_right` within the width of `sink1`, as `columns` writes it between the band's ends
+  left_end(vss_sink), ibias_right, right_end(vss_sink)/ibias_right/bias-top: folded_cascode.stk:44:17: the hold of `ibias_right` within the width of `vss_sink`, as `columns` writes it between the band's ends
+  left_end(sink2), ibias_right, right_end(sink2)/ibias_right/bias-top: folded_cascode.stk:44:17: the hold of `ibias_right` within the width of `sink2`, as `columns` writes it between the band's ends
+  left_end(quad1), ibias_right, right_end(quad1)/ibias_right/bias-top: folded_cascode.stk:44:17: the hold of `ibias_right` within the width of `quad1`, as `columns` writes it between the band's ends
+  left_end(quad2), ibias_right, right_end(quad2)/ibias_right/bias-top: folded_cascode.stk:44:17: the hold of `ibias_right` within the width of `quad2`, as `columns` writes it between the band's ends
+  left_end(tail_tap), ibias_right, right_end(tail_tap)/ibias_right/bias-top: folded_cascode.stk:44:17: the hold of `ibias_right` within the width of `tail_tap`, as `columns` writes it between the band's ends
+  left_end(vss_tail), ibias_right, right_end(vss_tail)/ibias_right/bias-top: folded_cascode.stk:44:17: the hold of `ibias_right` within the width of `vss_tail`, as `columns` writes it between the band's ends
+  left_end(tail), ibias_right, right_end(tail)/ibias_right/bias-top: folded_cascode.stk:44:17: the hold of `ibias_right` within the width of `tail`, as `columns` writes it between the band's ends
+  left_end(vdd_bot), ibias_right, right_end(vdd_bot)/ibias_right/bias-top: folded_cascode.stk:44:17: the hold of `ibias_right` within the width of `vdd_bot`, as `columns` writes it between the band's ends
+  left_end(vdd_top), vdd_right, right_end(vdd_top)/vdd_right/vdd_top-top: folded_cascode.stk:45:17: the hold of `vdd_right` within the width of `vdd_top`, as `columns` writes it between the band's ends
+  left_end(mirror), vdd_right, right_end(mirror)/vdd_right/vdd_top-top: folded_cascode.stk:45:17: the hold of `vdd_right` within the width of `mirror`, as `columns` writes it between the band's ends
+  left_end(pcas), vdd_right, right_end(pcas)/vdd_right/vdd_top-top: folded_cascode.stk:45:17: the hold of `vdd_right` within the width of `pcas`, as `columns` writes it between the band's ends
+  left_end(vdd_mid), vdd_right, right_end(vdd_mid)/vdd_right/vdd_top-top: folded_cascode.stk:45:17: the hold of `vdd_right` within the width of `vdd_mid`, as `columns` writes it between the band's ends
+  left_end(vss_mid), vdd_right, right_end(vss_mid)/vdd_right/vdd_top-top: folded_cascode.stk:45:17: the hold of `vdd_right` within the width of `vss_mid`, as `columns` writes it between the band's ends
+  left_end(ncas), vdd_right, right_end(ncas)/vdd_right/vdd_top-top: folded_cascode.stk:45:17: the hold of `vdd_right` within the width of `ncas`, as `columns` writes it between the band's ends
+  left_end(sink1), vdd_right, right_end(sink1)/vdd_right/vdd_top-top: folded_cascode.stk:45:17: the hold of `vdd_right` within the width of `sink1`, as `columns` writes it between the band's ends
+  left_end(vss_sink), vdd_right, right_end(vss_sink)/vdd_right/vdd_top-top: folded_cascode.stk:45:17: the hold of `vdd_right` within the width of `vss_sink`, as `columns` writes it between the band's ends
+  left_end(sink2), vdd_right, right_end(sink2)/vdd_right/vdd_top-top: folded_cascode.stk:45:17: the hold of `vdd_right` within the width of `sink2`, as `columns` writes it between the band's ends
+  left_end(quad1), vdd_right, right_end(quad1)/vdd_right/vdd_top-top: folded_cascode.stk:45:17: the hold of `vdd_right` within the width of `quad1`, as `columns` writes it between the band's ends
+  left_end(quad2), vdd_right, right_end(quad2)/vdd_right/vdd_top-top: folded_cascode.stk:45:17: the hold of `vdd_right` within the width of `quad2`, as `columns` writes it between the band's ends
+  left_end(tail_tap), vdd_right, right_end(tail_tap)/vdd_right/vdd_top-top: folded_cascode.stk:45:17: the hold of `vdd_right` within the width of `tail_tap`, as `columns` writes it between the band's ends
+  left_end(vss_tail), vdd_right, right_end(vss_tail)/vdd_right/vdd_top-top: folded_cascode.stk:45:17: the hold of `vdd_right` within the width of `vss_tail`, as `columns` writes it between the band's ends
+  left_end(tail), vdd_right, right_end(tail)/vdd_right/vdd_top-top: folded_cascode.stk:45:17: the hold of `vdd_right` within the width of `tail`, as `columns` writes it between the band's ends
+  left_end(vdd_bot), vdd_right, right_end(vdd_bot)/vdd_right/vdd_top-top: folded_cascode.stk:45:17: the hold of `vdd_right` within the width of `vdd_bot`, as `columns` writes it between the band's ends
+  left_end(vdd_top), out, right_end(vdd_top)/out/casx-top: folded_cascode.stk:46:17: the hold of `out` within the width of `vdd_top`, as `columns` writes it between the band's ends
+  left_end(mirror), out, right_end(mirror)/out/casx-top: folded_cascode.stk:46:17: the hold of `out` within the width of `mirror`, as `columns` writes it between the band's ends
+  left_end(pcas), out, right_end(pcas)/out/casx-top: folded_cascode.stk:46:17: the hold of `out` within the width of `pcas`, as `columns` writes it between the band's ends
+  left_end(vdd_mid), out, right_end(vdd_mid)/out/casx-top: folded_cascode.stk:46:17: the hold of `out` within the width of `vdd_mid`, as `columns` writes it between the band's ends
+  left_end(vss_mid), out, right_end(vss_mid)/out/casx-top: folded_cascode.stk:46:17: the hold of `out` within the width of `vss_mid`, as `columns` writes it between the band's ends
+  left_end(ncas), out, right_end(ncas)/out/casx-top: folded_cascode.stk:46:17: the hold of `out` within the width of `ncas`, as `columns` writes it between the band's ends
+  left_end(sink1), out, right_end(sink1)/out/casx-top: folded_cascode.stk:46:17: the hold of `out` within the width of `sink1`, as `columns` writes it between the band's ends
+  left_end(vss_sink), out, right_end(vss_sink)/out/casx-top: folded_cascode.stk:46:17: the hold of `out` within the width of `vss_sink`, as `columns` writes it between the band's ends
+  left_end(sink2), out, right_end(sink2)/out/casx-top: folded_cascode.stk:46:17: the hold of `out` within the width of `sink2`, as `columns` writes it between the band's ends
+  left_end(quad1), out, right_end(quad1)/out/casx-top: folded_cascode.stk:46:17: the hold of `out` within the width of `quad1`, as `columns` writes it between the band's ends
+  left_end(quad2), out, right_end(quad2)/out/casx-top: folded_cascode.stk:46:17: the hold of `out` within the width of `quad2`, as `columns` writes it between the band's ends
+  left_end(tail_tap), out, right_end(tail_tap)/out/casx-top: folded_cascode.stk:46:17: the hold of `out` within the width of `tail_tap`, as `columns` writes it between the band's ends
+  left_end(vss_tail), out, right_end(vss_tail)/out/casx-top: folded_cascode.stk:46:17: the hold of `out` within the width of `vss_tail`, as `columns` writes it between the band's ends
+  left_end(tail), out, right_end(tail)/out/casx-top: folded_cascode.stk:46:17: the hold of `out` within the width of `tail`, as `columns` writes it between the band's ends
+  left_end(vdd_bot), out, right_end(vdd_bot)/out/casx-top: folded_cascode.stk:46:17: the hold of `out` within the width of `vdd_bot`, as `columns` writes it between the band's ends
+  left_end(vdd_top), vss_right, right_end(vdd_top)/vss_right/vss_mid-top: folded_cascode.stk:47:17: the hold of `vss_right` within the width of `vdd_top`, as `columns` writes it between the band's ends
+  left_end(mirror), vss_right, right_end(mirror)/vss_right/vss_mid-top: folded_cascode.stk:47:17: the hold of `vss_right` within the width of `mirror`, as `columns` writes it between the band's ends
+  left_end(pcas), vss_right, right_end(pcas)/vss_right/vss_mid-top: folded_cascode.stk:47:17: the hold of `vss_right` within the width of `pcas`, as `columns` writes it between the band's ends
+  left_end(vdd_mid), vss_right, right_end(vdd_mid)/vss_right/vss_mid-top: folded_cascode.stk:47:17: the hold of `vss_right` within the width of `vdd_mid`, as `columns` writes it between the band's ends
+  left_end(vss_mid), vss_right, right_end(vss_mid)/vss_right/vss_mid-top: folded_cascode.stk:47:17: the hold of `vss_right` within the width of `vss_mid`, as `columns` writes it between the band's ends
+  left_end(ncas), vss_right, right_end(ncas)/vss_right/vss_mid-top: folded_cascode.stk:47:17: the hold of `vss_right` within the width of `ncas`, as `columns` writes it between the band's ends
+  left_end(sink1), vss_right, right_end(sink1)/vss_right/vss_mid-top: folded_cascode.stk:47:17: the hold of `vss_right` within the width of `sink1`, as `columns` writes it between the band's ends
+  left_end(vss_sink), vss_right, right_end(vss_sink)/vss_right/vss_mid-top: folded_cascode.stk:47:17: the hold of `vss_right` within the width of `vss_sink`, as `columns` writes it between the band's ends
+  left_end(sink2), vss_right, right_end(sink2)/vss_right/vss_mid-top: folded_cascode.stk:47:17: the hold of `vss_right` within the width of `sink2`, as `columns` writes it between the band's ends
+  left_end(quad1), vss_right, right_end(quad1)/vss_right/vss_mid-top: folded_cascode.stk:47:17: the hold of `vss_right` within the width of `quad1`, as `columns` writes it between the band's ends
+  left_end(quad2), vss_right, right_end(quad2)/vss_right/vss_mid-top: folded_cascode.stk:47:17: the hold of `vss_right` within the width of `quad2`, as `columns` writes it between the band's ends
+  left_end(tail_tap), vss_right, right_end(tail_tap)/vss_right/vss_mid-top: folded_cascode.stk:47:17: the hold of `vss_right` within the width of `tail_tap`, as `columns` writes it between the band's ends
+  left_end(vss_tail), vss_right, right_end(vss_tail)/vss_right/vss_mid-top: folded_cascode.stk:47:17: the hold of `vss_right` within the width of `vss_tail`, as `columns` writes it between the band's ends
+  left_end(tail), vss_right, right_end(tail)/vss_right/vss_mid-top: folded_cascode.stk:47:17: the hold of `vss_right` within the width of `tail`, as `columns` writes it between the band's ends
+  left_end(vdd_bot), vss_right, right_end(vdd_bot)/vss_right/vss_mid-top: folded_cascode.stk:47:17: the hold of `vss_right` within the width of `vdd_bot`, as `columns` writes it between the band's ends
+  left_end(vdd_top), inp_pin, right_end(vdd_top)/inp_pin/t_inp_inn_quad1-top: folded_cascode.stk:48:17: the hold of `inp_pin` within the width of `vdd_top`, as `columns` writes it between the band's ends
+  left_end(mirror), inp_pin, right_end(mirror)/inp_pin/t_inp_inn_quad1-top: folded_cascode.stk:48:17: the hold of `inp_pin` within the width of `mirror`, as `columns` writes it between the band's ends
+  left_end(pcas), inp_pin, right_end(pcas)/inp_pin/t_inp_inn_quad1-top: folded_cascode.stk:48:17: the hold of `inp_pin` within the width of `pcas`, as `columns` writes it between the band's ends
+  left_end(vdd_mid), inp_pin, right_end(vdd_mid)/inp_pin/t_inp_inn_quad1-top: folded_cascode.stk:48:17: the hold of `inp_pin` within the width of `vdd_mid`, as `columns` writes it between the band's ends
+  left_end(vss_mid), inp_pin, right_end(vss_mid)/inp_pin/t_inp_inn_quad1-top: folded_cascode.stk:48:17: the hold of `inp_pin` within the width of `vss_mid`, as `columns` writes it between the band's ends
+  left_end(ncas), inp_pin, right_end(ncas)/inp_pin/t_inp_inn_quad1-top: folded_cascode.stk:48:17: the hold of `inp_pin` within the width of `ncas`, as `columns` writes it between the band's ends
+  left_end(sink1), inp_pin, right_end(sink1)/inp_pin/t_inp_inn_quad1-top: folded_cascode.stk:48:17: the hold of `inp_pin` within the width of `sink1`, as `columns` writes it between the band's ends
+  left_end(vss_sink), inp_pin, right_end(vss_sink)/inp_pin/t_inp_inn_quad1-top: folded_cascode.stk:48:17: the hold of `inp_pin` within the width of `vss_sink`, as `columns` writes it between the band's ends
+  left_end(sink2), inp_pin, right_end(sink2)/inp_pin/t_inp_inn_quad1-top: folded_cascode.stk:48:17: the hold of `inp_pin` within the width of `sink2`, as `columns` writes it between the band's ends
+  left_end(quad1), inp_pin, right_end(quad1)/inp_pin/t_inp_inn_quad1-top: folded_cascode.stk:48:17: the hold of `inp_pin` within the width of `quad1`, as `columns` writes it between the band's ends
+  left_end(quad2), inp_pin, right_end(quad2)/inp_pin/t_inp_inn_quad1-top: folded_cascode.stk:48:17: the hold of `inp_pin` within the width of `quad2`, as `columns` writes it between the band's ends
+  left_end(tail_tap), inp_pin, right_end(tail_tap)/inp_pin/t_inp_inn_quad1-top: folded_cascode.stk:48:17: the hold of `inp_pin` within the width of `tail_tap`, as `columns` writes it between the band's ends
+  left_end(vss_tail), inp_pin, right_end(vss_tail)/inp_pin/t_inp_inn_quad1-top: folded_cascode.stk:48:17: the hold of `inp_pin` within the width of `vss_tail`, as `columns` writes it between the band's ends
+  left_end(tail), inp_pin, right_end(tail)/inp_pin/t_inp_inn_quad1-top: folded_cascode.stk:48:17: the hold of `inp_pin` within the width of `tail`, as `columns` writes it between the band's ends
+  left_end(vdd_bot), inp_pin, right_end(vdd_bot)/inp_pin/t_inp_inn_quad1-top: folded_cascode.stk:48:17: the hold of `inp_pin` within the width of `vdd_bot`, as `columns` writes it between the band's ends
+  left_end(quad1), tail_right, right_end(quad1)/tail_right/tail2-tail1: folded_cascode.stk:50:17: the hold of `tail_right` within the width of `quad1`, as `columns` writes it between the band's ends
+  left_end(quad2), tail_right, right_end(quad2)/tail_right/tail2-tail1: folded_cascode.stk:50:17: the hold of `tail_right` within the width of `quad2`, as `columns` writes it between the band's ends
+  left_end(tail_tap), tail_right, right_end(tail_tap)/tail_right/tail2-tail1: folded_cascode.stk:50:17: the hold of `tail_right` within the width of `tail_tap`, as `columns` writes it between the band's ends
+  left_end(vss_tail), tail_right, right_end(vss_tail)/tail_right/tail2-tail1: folded_cascode.stk:50:17: the hold of `tail_right` within the width of `vss_tail`, as `columns` writes it between the band's ends
+  left_end(tail), tail_right, right_end(tail)/tail_right/tail2-tail1: folded_cascode.stk:50:17: the hold of `tail_right` within the width of `tail`, as `columns` writes it between the band's ends
+  left_end(quad2), inn_right, right_end(quad2)/inn_right/t_inp_inn_quad2-t_inp_inn_quad1: folded_cascode.stk:52:17: the hold of `inn_right` within the width of `quad2`, as `columns` writes it between the band's ends
+  left_end(ncas), f2_right, right_end(ncas)/f2_right/t_f1_f2_sink1-fold: folded_cascode.stk:53:17: the hold of `f2_right` within the width of `ncas`, as `columns` writes it between the band's ends
+  left_end(sink1), f2_right, right_end(sink1)/f2_right/t_f1_f2_sink1-fold: folded_cascode.stk:53:17: the hold of `f2_right` within the width of `sink1`, as `columns` writes it between the band's ends
+  left_end(vss_sink), f2_right, right_end(vss_sink)/f2_right/t_f1_f2_sink1-fold: folded_cascode.stk:53:17: the hold of `f2_right` within the width of `vss_sink`, as `columns` writes it between the band's ends
+  left_end(sink2), f2_right, right_end(sink2)/f2_right/t_f1_f2_sink1-fold: folded_cascode.stk:53:17: the hold of `f2_right` within the width of `sink2`, as `columns` writes it between the band's ends
+  left_end(quad1), f2_right, right_end(quad1)/f2_right/t_f1_f2_sink1-fold: folded_cascode.stk:53:17: the hold of `f2_right` within the width of `quad1`, as `columns` writes it between the band's ends
+  left_end(vss_sink), f1_right, right_end(vss_sink)/f1_right/t_f2_f1_sink2-t_f2_f1_sink1: folded_cascode.stk:54:17: the hold of `f1_right` within the width of `vss_sink`, as `columns` writes it between the band's ends
+  left_end(sink2), f1_right, right_end(sink2)/f1_right/t_f2_f1_sink2-t_f2_f1_sink1: folded_cascode.stk:54:17: the hold of `f1_right` within the width of `sink2`, as `columns` writes it between the band's ends
+  left_end(quad1), f1_right, right_end(quad1)/f1_right/t_f2_f1_sink2-t_f2_f1_sink1: folded_cascode.stk:54:17: the hold of `f1_right` within the width of `quad1`, as `columns` writes it between the band's ends
+  left_end(pcas), bpc_right, right_end(pcas)/bpc_right/t_bpc_pcas-casx: folded_cascode.stk:55:17: the hold of `bpc_right` within the width of `pcas`, as `columns` writes it between the band's ends
+  left_end(vdd_mid), bpc_right, right_end(vdd_mid)/bpc_right/t_bpc_pcas-casx: folded_cascode.stk:55:17: the hold of `bpc_right` within the width of `vdd_mid`, as `columns` writes it between the band's ends
+  left_end(vss_mid), bpc_right, right_end(vss_mid)/bpc_right/t_bpc_pcas-casx: folded_cascode.stk:55:17: the hold of `bpc_right` within the width of `vss_mid`, as `columns` writes it between the band's ends
+  left_end(sink1), bp_right, right_end(sink1)/bp_right/t_bp_tail-t_bp_ncas: folded_cascode.stk:57:17: the hold of `bp_right` within the width of `sink1`, as `columns` writes it between the band's ends
+  left_end(vss_sink), bp_right, right_end(vss_sink)/bp_right/t_bp_tail-t_bp_ncas: folded_cascode.stk:57:17: the hold of `bp_right` within the width of `vss_sink`, as `columns` writes it between the band's ends
+  left_end(sink2), bp_right, right_end(sink2)/bp_right/t_bp_tail-t_bp_ncas: folded_cascode.stk:57:17: the hold of `bp_right` within the width of `sink2`, as `columns` writes it between the band's ends
+  left_end(tail_tap), bp_right, right_end(tail_tap)/bp_right/t_bp_tail-t_bp_ncas: folded_cascode.stk:57:17: the hold of `bp_right` within the width of `tail_tap`, as `columns` writes it between the band's ends
+  left_end(vss_tail), bp_right, right_end(vss_tail)/bp_right/t_bp_tail-t_bp_ncas: folded_cascode.stk:57:17: the hold of `bp_right` within the width of `vss_tail`, as `columns` writes it between the band's ends
+  left_end(tail), bp_right, right_end(tail)/bp_right/t_bp_tail-t_bp_ncas: folded_cascode.stk:57:17: the hold of `bp_right` within the width of `tail`, as `columns` writes it between the band's ends
+  left_end(sink1), bnc_right, right_end(sink1)/bnc_right/t_bnc_ncas_2-t_bnc_ncas: folded_cascode.stk:58:17: the hold of `bnc_right` within the width of `sink1`, as `columns` writes it between the band's ends
+  left_end(vss_sink), bnc_right, right_end(vss_sink)/bnc_right/t_bnc_ncas_2-t_bnc_ncas: folded_cascode.stk:58:17: the hold of `bnc_right` within the width of `vss_sink`, as `columns` writes it between the band's ends
+  left_end(sink2), bnc_right, right_end(sink2)/bnc_right/t_bnc_ncas_2-t_bnc_ncas: folded_cascode.stk:58:17: the hold of `bnc_right` within the width of `sink2`, as `columns` writes it between the band's ends
+  left_end(tail_tap), bnc_right, right_end(tail_tap)/bnc_right/t_bnc_ncas_2-t_bnc_ncas: folded_cascode.stk:58:17: the hold of `bnc_right` within the width of `tail_tap`, as `columns` writes it between the band's ends
+  left_end(vss_tail), bnc_right, right_end(vss_tail)/bnc_right/t_bnc_ncas_2-t_bnc_ncas: folded_cascode.stk:58:17: the hold of `bnc_right` within the width of `vss_tail`, as `columns` writes it between the band's ends
+  left_end(tail), bnc_right, right_end(tail)/bnc_right/t_bnc_ncas_2-t_bnc_ncas: folded_cascode.stk:58:17: the hold of `bnc_right` within the width of `tail`, as `columns` writes it between the band's ends
   row.ncas: folded_cascode.stk:120:17: the bound of `ncas`, as the rows place it
-  row.quad1: folded_cascode.stk:182:17: the bound of `quad1`, as the rows place it
-  row.quad2: folded_cascode.stk:198:17: the bound of `quad2`, as the rows place it
-  row.vdd_top: folded_cascode.stk:75:17: the bound of `vdd_top`, as the rows place it
-  row.mirror: folded_cascode.stk:77:17: the bound of `mirror`, as the rows place it
-  row.pcas: folded_cascode.stk:107:17: the bound of `pcas`, as the rows place it
-  row.vdd_mid: folded_cascode.stk:109:17: the bound of `vdd_mid`, as the rows place it
-  row.vss_mid: folded_cascode.stk:110:17: the bound of `vss_mid`, as the rows place it
   row.sink1: folded_cascode.stk:149:17: the bound of `sink1`, as the rows place it
   row.vss_sink: folded_cascode.stk:158:17: the bound of `vss_sink`, as the rows place it
   row.sink2: folded_cascode.stk:160:17: the bound of `sink2`, as the rows place it
+  row.quad1: folded_cascode.stk:182:17: the bound of `quad1`, as the rows place it
+  row.quad2: folded_cascode.stk:198:17: the bound of `quad2`, as the rows place it
   row.tail_tap: folded_cascode.stk:214:17: the bound of `tail_tap`, as the rows place it
   row.vss_tail: folded_cascode.stk:215:17: the bound of `vss_tail`, as the rows place it
   row.tail: folded_cascode.stk:217:17: the bound of `tail`, as the rows place it
+  row.pcas: folded_cascode.stk:107:17: the bound of `pcas`, as the rows place it
+  row.vdd_mid: folded_cascode.stk:109:17: the bound of `vdd_mid`, as the rows place it
+  row.vss_mid: folded_cascode.stk:110:17: the bound of `vss_mid`, as the rows place it
+  row.vdd_top: folded_cascode.stk:75:17: the bound of `vdd_top`, as the rows place it
+  row.mirror: folded_cascode.stk:77:17: the bound of `mirror`, as the rows place it
   row.vdd_bot: folded_cascode.stk:233:17: the bound of `vdd_bot`, as the rows place it

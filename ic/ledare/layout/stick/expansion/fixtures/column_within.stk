@@ -1,0 +1,23 @@
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(pair, ground),
+                outn_col := column("outn", to = "bottom"),
+                left_end(tail),
+                bias_col := column("bias", layer = "m4", to = "top"),
+                right_end(pair, tail, ground),
+            ],
+            rows = [
+                t_outn := track(wire("outn", outn_col, contacts(pair, "outn"))),
+                pair := row("M1 M2", sd = "up"),
+                tail := row("M0", sd = "up"),
+                t_bias := track(wire("bias", [gate(tail, "bias"), bias_col])),
+                ground := rail("vss"),
+            ],
+        ),
+    ],
+    statements = [
+        width(["bias"], 5000, layers = ["m4"]),
+    ],
+)

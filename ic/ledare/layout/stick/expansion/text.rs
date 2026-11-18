@@ -339,7 +339,8 @@ pub fn statement_text(st: &Statement) -> String {
 /// segment or pin, an order's item that is no node or segment and has no
 /// provenance, as a rows' object that an order names has, an order of fewer
 /// than two items, a within without a name, of what is no via or segment,
-/// or of an object without provenance, a name that two nodes, segments,
+/// or by its points no via, junction or segment, as the lowering refuses
+/// them, or of an object without provenance, a name that two nodes, segments,
 /// accesses, orders, correspondences, spacings, widths, same metals or
 /// withins share, and a name of the graph without its provenance, or with
 /// two.
@@ -419,7 +420,7 @@ pub fn problems(expanded: &Expanded) -> Vec<String> {
         }
     }
     // A within holds a via or a segment within a rows' object, which its
-    // provenance traces.
+    // provenance traces, or by its points a junction too, which has a point.
     let vias: BTreeSet<&str> = graph
         .nodes
         .iter()
@@ -428,14 +429,40 @@ pub fn problems(expanded: &Expanded) -> Vec<String> {
             _ => None,
         })
         .collect();
+    let junctions: BTreeSet<&str> = graph
+        .nodes
+        .iter()
+        .filter_map(|n| match &n.kind {
+            Some(node::Kind::Junction(j)) => Some(j.name.as_str()),
+            _ => None,
+        })
+        .collect();
     for w in &graph.withins {
         if w.name.is_empty() {
             found.push(format!("a within of {:?} has no name", w.item));
         }
-        if !vias.contains(w.item.as_str()) && !segments.contains(w.item.as_str()) {
+        // In the lowering's words where they meet: a junction only by its
+        // points, and by its points no other node than a via or a junction.
+        let item = w.item.as_str();
+        if junctions.contains(item) && !w.points {
             found.push(format!(
-                "{} holds {:?}, which no via or segment is",
-                w.name, w.item
+                "{}: {item} is a junction, which only a within by its points holds",
+                w.name
+            ));
+        } else if w.points
+            && !vias.contains(item)
+            && !junctions.contains(item)
+            && !segments.contains(item)
+        {
+            found.push(format!(
+                "{}: {item} is no via, junction or segment of the graph, which a within by its \
+                 points holds",
+                w.name
+            ));
+        } else if !w.points && !vias.contains(item) && !segments.contains(item) {
+            found.push(format!(
+                "{}: {item} is no via or segment of the graph, which a within holds",
+                w.name
             ));
         }
         if traced.contains(w.object.as_str()) {

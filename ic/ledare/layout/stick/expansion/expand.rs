@@ -47,7 +47,10 @@
 //! - and then the orders that the text binds and its `left_of` and `above`
 //!   statements ([`orders`]), as the graph's orders between what the rest
 //!   made and the rows' bounds and rails, each labelled by the statement
-//!   that states it or would;
+//!   that states it or would, and of each column written within a band's
+//!   ends whose height it reaches, a within (graph.proto's `Within`) that
+//!   holds it within the row's bound, labelled by the ends and the column
+//!   as `columns` writes them;
 //! - and of the other statements ([`written`]), the graph's spacings,
 //!   widths and same metals, each named by its text; the layout's
 //!   statements, which the caller states, but those that the rows draw by,
@@ -74,6 +77,7 @@
 //! | A via or pin where a strap lands on a rail | the strap, `/`, the rail; its pin with `.pin` | `strap.vss.tap3-vss/tap3.pin` |
 //! | A piece | its wire, column, rail or strap, `/`, the parts of its two nodes, `-` between them, in its direction: a contact by its rows' name, a column's join by the column on a run and by the line on a column, an end by its side | `t_tail.tail/pair.tail.sd.1-tail_col`, `tail_col/t_tail-top` |
 //! | A within, of a strap's landing at its rail's end | its label, the end in the diagram's words, `/`, and its via | `right_end(ground)/strap.vss.ground-ground2/ground` |
+//! | A within, of a column written within a band's ends | its label, the band's ends and the column as `columns` writes them, `/`, and its run's piece, or its join, a via or a junction, where it has none | `left_end(tail), tail_col, right_end(tail)/tail_col/t_tail-top` |
 //! | An order | its label, the statement that states it or would, as `print` writes it, `/`, and its two items | `left_of(a, b)/a/t-top/b/t-top`, `above(pair, t_tail)/row.pair/t_tail.tail/...` |
 //! | A correspondence | its statement's text as `print` writes it, without its `when`, after its frame's name and `.` where the layout has several frames | `mirror_x(nets = {"inp": "inn"}, columns = {inp_col: inn_col})` |
 //! | A spacing, a width, the same metal | its statement's text as `print` writes it | `spacing(["clk"], ["tail"], times = 3)` |

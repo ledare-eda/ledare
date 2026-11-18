@@ -20,12 +20,14 @@
 //!   ([`Bound::End`]), written before its `left_end` or after its
 //!   `right_end`: a piece of the column, or its join at the band, left of
 //!   the band's bound or right of it. A column within the band's ends has no
-//!   order: no order of the IR's holds a thing within another's bound, and
-//!   the IR gains a relation that does, which the expansion then states
-//!   (decisions/authored_routing.md, "A column written within a band's ends
-//!   is held there by the IR's own relation, ..."). Nor has a column that the
-//!   band's rail is taken on to beyond its end, against that band, as the
-//!   rail's own metal joins it there.
+//!   order, as no order holds a thing within another's bound: the graph
+//!   holds it there by a within (graph.proto's `Within`), its run's points,
+//!   its centre line, or its join's point at the band, within the object
+//!   that an order would name ([`Expander::within`]; stick_format.md, "Row
+//!   ends"; decisions/authored_routing.md, "A column
+//!   written within a band's ends is held there by the IR's own relation,
+//!   ..."). Nor has a column that the band's rail is taken on to beyond its
+//!   end, against that band, as the rail's own metal joins it there.
 //! - **A track** against the nearest band above it and below it, whose
 //!   order the rows' placement keeps, so that these imply the others: a
 //!   track in `rows` against its neighbours there, and a track of a row's
@@ -80,7 +82,9 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use buffa::EnumValue;
-use graph_rust_proto::ledare::routing::{SpatialOrder, node, spatial_order::Direction};
+use graph_rust_proto::ledare::routing::{
+    SpatialOrder, Within, node, spatial_order::Direction, within,
+};
 use placed_rust_proto::ledare::rows::object::Role;
 use stick_frontend::Span;
 use stick_frontend::variant::{Against, Bound, Def, Edge, Id, StatementKind};
@@ -549,10 +553,10 @@ impl<'a> Expander<'a> {
         }
     }
 
-    /// The object that `band`'s order against `item` names: a tap row's
-    /// rail where `item` has metal on m1, else the row's bound; or a
-    /// diagnostic at `range` where the rows place none.
-    fn obstacle(&mut self, band: Id, item: &Metal, range: Span) -> Option<String> {
+    /// The object that `band`'s order or within of `item` names: a tap
+    /// row's rail where `item` has metal on m1, else the row's bound; or a
+    /// diagnostic at `range` where the rows place none, which `by` names.
+    fn obstacle(&mut self, band: Id, item: &Metal, range: Span, by: &str) -> Option<String> {
         let row = self.lines.band(band);
         let tap = matches!(self.variant.thing(row).def, Def::Rail(_));
         let role = if tap && item.layers.contains("m1") {
@@ -560,7 +564,7 @@ impl<'a> Expander<'a> {
         } else {
             Role::BOUND
         };
-        self.row_object(band, role, range, "an order")
+        self.row_object(band, role, range, by)
     }
 
     /// Whether `band`'s rail is taken on to `column` beyond its end, which
@@ -571,33 +575,45 @@ impl<'a> Expander<'a> {
             .is_some_and(|s| s.rail.is_some_and(|(_, beyond)| beyond.is_some()))
     }
 
-    /// A column against the end of a band whose height it reaches: its run,
-    /// whose place across stands for all of it, or where it has none, its
-    /// join at the band.
+    /// What of `column` stands for it against `band`, whose height it
+    /// reaches: its run, whose place across stands for all of it, or where
+    /// it has none, its join at the band.
+    fn end_item(&self, column: Id, band: Id) -> Option<Metal> {
+        let metal = self.column_metal(column)?;
+        let &(frame, _) = self.lines.column.get(&column)?;
+        let at = self.place_in(frame, band);
+        match &metal.run {
+            Some((piece, ..)) => Some(Metal {
+                name: piece.clone(),
+                layers: [metal.layer.clone()].into(),
+            }),
+            None => metal
+                .joins
+                .iter()
+                .find(|(_, p)| Some(*p) == at)
+                .map(|(join, _)| join.clone()),
+        }
+    }
+
+    /// A column against the end of a band whose height it reaches, or
+    /// within its ends ([`Expander::within`]): its run or its join at the
+    /// band ([`Expander::end_item`]) left of the band's bound or right of
+    /// it. A column that the band's rail is taken on to beyond its end
+    /// takes no order, as the rail's own metal joins it there.
     fn end_order(&mut self, column: Id, band: Id, against: Against) {
-        if against == Against::Within || self.taken_on(column, band) {
+        if against == Against::Within {
+            self.within(column, band);
+            return;
+        }
+        if self.taken_on(column, band) {
             return;
         }
         let variant = self.variant;
-        let Some(metal) = self.column_metal(column) else {
+        let Some(item) = self.end_item(column, band) else {
             return;
-        };
-        let Some(&(frame, _)) = self.lines.column.get(&column) else {
-            return;
-        };
-        let at = self.place_in(frame, band);
-        let item = match &metal.run {
-            Some((piece, ..)) => Metal {
-                name: piece.clone(),
-                layers: [metal.layer.clone()].into(),
-            },
-            None => match metal.joins.iter().find(|(_, p)| Some(*p) == at) {
-                Some((join, _)) => join.clone(),
-                None => return,
-            },
         };
         let range = variant.thing(column).range;
-        let Some(object) = self.obstacle(band, &item, range) else {
+        let Some(object) = self.obstacle(band, &item, range, "an order") else {
             return;
         };
         let (items, label, side) = match against {
@@ -626,6 +642,57 @@ impl<'a> Expander<'a> {
             range,
             what,
         );
+    }
+
+    /// A column written within the ends of a band whose height it reaches,
+    /// held across x within the band's bound, or its tap's rail for metal
+    /// on m1, as [`Expander::obstacle`] picks the object that an order
+    /// would name (graph.proto's `Within`, at neither end): its run, a
+    /// segment, or where it has none, its join at the band, a via or a
+    /// junction, as [`column_within`] holds them (stick_format.md, "Row ends";
+    /// decisions/authored_routing.md, "A column written within a band's
+    /// ends is held there by the IR's own relation, ..."). Named as a
+    /// strap's landing at its rail's end is, its label and its item. A
+    /// rail is never taken on to a column within its ends, which lands at
+    /// a pin of it (stick_format.md, "Rails"), so no within meets
+    /// [`Expander::taken_on`]. Once for each item and object, as a row of
+    /// resistors and its body, two bands, are one row's bound.
+    fn within(&mut self, column: Id, band: Id) {
+        let variant = self.variant;
+        let Some(item) = self.end_item(column, band) else {
+            return;
+        };
+        let range = variant.thing(column).range;
+        let Some(object) = self.obstacle(band, &item, range, "a within") else {
+            return;
+        };
+        if self
+            .graph
+            .withins
+            .iter()
+            .any(|w| w.item == item.name && w.object == object)
+        {
+            return;
+        }
+        let band_label = self.label(band);
+        let label = format!(
+            "left_end({band_label}), {}, right_end({band_label})",
+            self.label(column)
+        );
+        let name = format!("{label}/{}", item.name);
+        if !self.claim(&name, range) {
+            return;
+        }
+        self.graph
+            .withins
+            .push(column_within(&name, item.name, object, label));
+        let what = format!(
+            "the hold of {} within the width of {}, as `columns` writes it between the band's \
+             ends",
+            variant.name(column),
+            variant.name(band)
+        );
+        self.withins.push(origin(&name, range, what));
     }
 
     /// What stands for wire `wire` in an order: its first piece, of one
@@ -689,7 +756,7 @@ impl<'a> Expander<'a> {
                     None => format!("the nearest band {side} it in `rows`"),
                 };
                 self.strap_orders(track, &item, band, upper, &nearest);
-                let Some(object) = self.obstacle(band, &item, range) else {
+                let Some(object) = self.obstacle(band, &item, range, "an order") else {
                     continue;
                 };
                 let (items, label, how) = if upper {
@@ -973,5 +1040,24 @@ impl<'a> Expander<'a> {
             );
             self.fail(variant.thing(column).range, message);
         }
+    }
+}
+
+/// The within named `name` that holds a column's `item`, its run's piece
+/// or, where it has none, its join at a band, a via or a junction, within
+/// `object`, the band's row's: the one place that says how a column is held.
+/// It holds the item's points (`points`), a segment's two ends, its axis, or
+/// a node's point, as the format places the column's centre line within the
+/// band's width, its wire free to stand past an end by up to half its width
+/// (stick_format.md, "Row ends").
+fn column_within(name: &str, item: String, object: String, label: String) -> Within {
+    Within {
+        name: name.to_string(),
+        item,
+        object,
+        end: EnumValue::from(within::End::NEITHER),
+        points: true,
+        label,
+        ..Default::default()
     }
 }

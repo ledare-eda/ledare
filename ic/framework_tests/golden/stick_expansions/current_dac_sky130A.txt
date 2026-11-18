@@ -1713,6 +1713,21 @@ withins:
   right_end(tap1)/strap.vss.tap1-ground_right/tap1: strap.vss.tap1-ground_right/tap1 within native.tap1.rail, at its right end on m1, labelled right_end(tap1)
   left_end(tap0)/strap.vss.ground_left-tap0/tap0: strap.vss.ground_left-tap0/tap0 within native.tap0.rail, at its left end on m1, labelled left_end(tap0)
   right_end(tap0)/strap.vss.tap0-ground_right/tap0: strap.vss.tap0-ground_right/tap0 within native.tap0.rail, at its right end on m1, labelled right_end(tap0)
+  left_end(top), outp, right_end(top)/outp/t_outp_swc-top: outp/t_outp_swc-top within row.top, by its points, labelled left_end(top), outp, right_end(top)
+  left_end(tapc), outp, right_end(tapc)/outp/t_outp_swc-top: outp/t_outp_swc-top within row.tapc, by its points, labelled left_end(tapc), outp, right_end(tapc)
+  left_end(tapb), outp, right_end(tapb)/outp/t_outp_swc-top: outp/t_outp_swc-top within row.tapb, by its points, labelled left_end(tapb), outp, right_end(tapb)
+  left_end(r5), ibias, right_end(r5)/ibias/t_ibias_r5_2-t_ibias_r5: ibias/t_ibias_r5_2-t_ibias_r5 within row.r5, by its points, labelled left_end(r5), ibias, right_end(r5)
+  left_end(r4), ibias, right_end(r4)/ibias/t_ibias_r5_2-t_ibias_r5: ibias/t_ibias_r5_2-t_ibias_r5 within row.r4, by its points, labelled left_end(r4), ibias, right_end(r4)
+  left_end(tap2), ibias, right_end(tap2)/ibias/t_ibias_r5_2-t_ibias_r5: ibias/t_ibias_r5_2-t_ibias_r5 within row.tap2, by its points, labelled left_end(tap2), ibias, right_end(tap2)
+  left_end(r3), ibias, right_end(r3)/ibias/t_ibias_r5_2-t_ibias_r5: ibias/t_ibias_r5_2-t_ibias_r5 within row.r3, by its points, labelled left_end(r3), ibias, right_end(r3)
+  left_end(r2), ibias, right_end(r2)/ibias/t_ibias_r5_2-t_ibias_r5: ibias/t_ibias_r5_2-t_ibias_r5 within row.r2, by its points, labelled left_end(r2), ibias, right_end(r2)
+  left_end(tap1), ibias, right_end(tap1)/ibias/t_ibias_r5_2-t_ibias_r5: ibias/t_ibias_r5_2-t_ibias_r5 within row.tap1, by its points, labelled left_end(tap1), ibias, right_end(tap1)
+  left_end(r1), ibias, right_end(r1)/ibias/t_ibias_r5_2-t_ibias_r5: ibias/t_ibias_r5_2-t_ibias_r5 within row.r1, by its points, labelled left_end(r1), ibias, right_end(r1)
+  left_end(r0), ibias, right_end(r0)/ibias/t_ibias_r5_2-t_ibias_r5: ibias/t_ibias_r5_2-t_ibias_r5 within row.r0, by its points, labelled left_end(r0), ibias, right_end(r0)
+  left_end(tap0), ibias, right_end(tap0)/ibias/t_ibias_r5_2-t_ibias_r5: ibias/t_ibias_r5_2-t_ibias_r5 within row.tap0, by its points, labelled left_end(tap0), ibias, right_end(tap0)
+  left_end(top), outn, right_end(top)/outn/t_outn_swc-top: outn/t_outn_swc-top within row.top, by its points, labelled left_end(top), outn, right_end(top)
+  left_end(tapc), outn, right_end(tapc)/outn/t_outn_swc-top: outn/t_outn_swc-top within row.tapc, by its points, labelled left_end(tapc), outn, right_end(tapc)
+  left_end(tapb), outn, right_end(tapb)/outn/t_outn_swc-top: outn/t_outn_swc-top within row.tapb, by its points, labelled left_end(tapb), outn, right_end(tapb)
 statements:
   cleared [tap3, r5, r4, tap2, r3, r2, tap1, r1, r0, tap0]
   widened [vss] 500 nm
@@ -3382,6 +3397,21 @@ provenance:
   right_end(tap1)/strap.vss.tap1-ground_right/tap1: current_dac.stk:146:17: the landing strap.vss.tap1-ground_right/tap1 held at `tap1`'s right end, as the rows place it
   left_end(tap0)/strap.vss.ground_left-tap0/tap0: current_dac.stk:148:17: the landing strap.vss.ground_left-tap0/tap0 held at `tap0`'s left end, as the rows place it
   right_end(tap0)/strap.vss.tap0-ground_right/tap0: current_dac.stk:149:17: the landing strap.vss.tap0-ground_right/tap0 held at `tap0`'s right end, as the rows place it
+  left_end(top), outp, right_end(top)/outp/t_outp_swc-top: current_dac.stk:14:17: the hold of `outp` within the width of `top`, as `columns` writes it between the band's ends
+  left_end(tapc), outp, right_end(tapc)/outp/t_outp_swc-top: current_dac.stk:14:17: the hold of `outp` within the width of `tapc`, as `columns` writes it between the band's ends
+  left_end(tapb), outp, right_end(tapb)/outp/t_outp_swc-top: current_dac.stk:14:17: the hold of `outp` within the width of `tapb`, as `columns` writes it between the band's ends
+  left_end(r5), ibias, right_end(r5)/ibias/t_ibias_r5_2-t_ibias_r5: current_dac.stk:16:17: the hold of `ibias` within the width of `r5`, as `columns` writes it between the band's ends
+  left_end(r4), ibias, right_end(r4)/ibias/t_ibias_r5_2-t_ibias_r5: current_dac.stk:16:17: the hold of `ibias` within the width of `r4`, as `columns` writes it between the band's ends
+  left_end(tap2), ibias, right_end(tap2)/ibias/t_ibias_r5_2-t_ibias_r5: current_dac.stk:16:17: the hold of `ibias` within the width of `tap2`, as `columns` writes it between the band's ends
+  left_end(r3), ibias, right_end(r3)/ibias/t_ibias_r5_2-t_ibias_r5: current_dac.stk:16:17: the hold of `ibias` within the width of `r3`, as `columns` writes it between the band's ends
+  left_end(r2), ibias, right_end(r2)/ibias/t_ibias_r5_2-t_ibias_r5: current_dac.stk:16:17: the hold of `ibias` within the width of `r2`, as `columns` writes it between the band's ends
+  left_end(tap1), ibias, right_end(tap1)/ibias/t_ibias_r5_2-t_ibias_r5: current_dac.stk:16:17: the hold of `ibias` within the width of `tap1`, as `columns` writes it between the band's ends
+  left_end(r1), ibias, right_end(r1)/ibias/t_ibias_r5_2-t_ibias_r5: current_dac.stk:16:17: the hold of `ibias` within the width of `r1`, as `columns` writes it between the band's ends
+  left_end(r0), ibias, right_end(r0)/ibias/t_ibias_r5_2-t_ibias_r5: current_dac.stk:16:17: the hold of `ibias` within the width of `r0`, as `columns` writes it between the band's ends
+  left_end(tap0), ibias, right_end(tap0)/ibias/t_ibias_r5_2-t_ibias_r5: current_dac.stk:16:17: the hold of `ibias` within the width of `tap0`, as `columns` writes it between the band's ends
+  left_end(top), outn, right_end(top)/outn/t_outn_swc-top: current_dac.stk:18:17: the hold of `outn` within the width of `top`, as `columns` writes it between the band's ends
+  left_end(tapc), outn, right_end(tapc)/outn/t_outn_swc-top: current_dac.stk:18:17: the hold of `outn` within the width of `tapc`, as `columns` writes it between the band's ends
+  left_end(tapb), outn, right_end(tapb)/outn/t_outn_swc-top: current_dac.stk:18:17: the hold of `outn` within the width of `tapb`, as `columns` writes it between the band's ends
   native.top.rail: current_dac.stk:27:17: the rail of `top`, as the rows place it
   native.tapc.rail: current_dac.stk:34:17: the rail of `tapc`, as the rows place it
   native.tapb.rail: current_dac.stk:41:17: the rail of `tapb`, as the rows place it
@@ -3403,5 +3433,5 @@ provenance:
   row.r1: current_dac.stk:109:17: the bound of `r1`, as the rows place it
   row.r0: current_dac.stk:121:17: the bound of `r0`, as the rows place it
   row.tap0: current_dac.stk:133:17: the bound of `tap0`, as the rows place it
-  row.swc: current_dac.stk:31:17: the bound of `swc`, as the rows place it
   row.top: current_dac.stk:27:17: the bound of `top`, as the rows place it
+  row.swc: current_dac.stk:31:17: the bound of `swc`, as the rows place it

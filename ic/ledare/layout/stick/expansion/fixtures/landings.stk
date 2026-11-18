@@ -2,8 +2,9 @@ layout(
     frames = [
         frame(
             columns = [
-                left_end(pair, tail, ground),
+                left_end(pair, ground),
                 inp_col := column("inp", to = "bottom"),
+                left_end(tail),
                 tail_col := column("tail", to = "bottom"),
                 right_end(pair, tail, ground),
             ],

@@ -4,7 +4,7 @@ use buffa::{EnumValue, MessageField};
 use expansion_rust_proto::ledare::stick::{Expanded, Origin};
 use graph_rust_proto::ledare::routing::within::End;
 use graph_rust_proto::ledare::routing::{
-    Graph, NativeAccess, Node, Pin, Segment, Via, Within, node,
+    Graph, Junction, NativeAccess, Node, Pin, Segment, Via, Within, node,
 };
 
 use super::{describe, problems};
@@ -165,8 +165,50 @@ fn a_within_without_a_name_of_no_via_or_of_no_object_is_a_problem() {
         found,
         [
             "a within of \"v\" has no name",
-            "w holds \"p\", which no via or segment is",
+            "w: p is no via or segment of the graph, which a within holds",
             "x names \"native.q.rail\", which no object is",
+        ]
+    );
+}
+
+#[test]
+fn a_within_holds_a_junction_by_its_point_alone_and_no_pin() {
+    // A junction has a point, which a within by its points holds, and no
+    // shapes of its own, which a within of the item's shapes would hold.
+    let mut g = graph();
+    g.nodes.push(Node {
+        kind: Some(node::Kind::Junction(Box::new(Junction {
+            name: "j".to_string(),
+            layer: "m1".to_string(),
+            ..Default::default()
+        }))),
+        ..Default::default()
+    });
+    g.withins.push(Within {
+        end: EnumValue::from(End::NEITHER),
+        layers: Vec::new(),
+        points: true,
+        ..within("w", "j", "native.r.rail")
+    });
+    g.withins.push(within("x", "j", "native.r.rail"));
+    // A pin by its points: its point stands on its terminal, which no
+    // client holds.
+    g.withins.push(Within {
+        end: EnumValue::from(End::NEITHER),
+        layers: Vec::new(),
+        points: true,
+        ..within("y", "p", "native.r.rail")
+    });
+    let found = problems(&expanded(
+        g,
+        &["p", "v", "j", "s", "a", "w", "x", "y", "native.r.rail"],
+    ));
+    assert_eq!(
+        found,
+        [
+            "x: j is a junction, which only a within by its points holds",
+            "y: p is no via, junction or segment of the graph, which a within by its points \
+             holds",
         ]
     );
 }

@@ -15,14 +15,14 @@
 entries {
   name: "miller_ota gf180mcuD"
   drawn {
-    sha256: "aac362c2f08ef2b9a26dcb3897f82aa328ff0e9a280ec1ebaa589f3aed791007"
-    shapes: 4613
+    sha256: "a50a24eb66c63b258845c31c282cf7921d121b0217bd1d698c4eac57667f8bc2"
+    shapes: 4611
     pins: 11
     cells: 1
     bbox { x0: -12.2 y0: -0.33 x1: 57.81 y1: 34.64 }
     description_sha256: "0fb1a7a3da6e006a5a47a2d50a6925677738fd5b0da4b3a1a139bd05a6ea9b36"
-    pins_sha256: "41339f2686f92ca2116f79834c4da0ffb099c50200c1474643d7abcf44ac3482"
-    shapes_sha256: "16a4f0f8fed016b1bd5f18c88cb60e1c30cf5970d9e6c1677396f3ffd4ee0db3"
+    pins_sha256: "9fdd8481b33976072818a3e43a9a2ea666641685e3ac4dd15d66f676394456e2"
+    shapes_sha256: "d9ff8e1a537f82312be2756f6142416dffaba16df6b5ef2d8660d84ca56438e7"
     other_sha256: "81030d9ecbf93dcf44fb0d5c42d82639fa9d81419c6f4eb766d3eb5e9f128082"
   }
 }

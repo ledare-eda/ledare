@@ -5,9 +5,9 @@ layout(
         core := frame(
             columns = [
                 vss_left := column("vss", to = ["top", "bottom"], pin = True),
-                left_end(top, tail, input, well, substrate, ground),
+                left_end(top, input, well, substrate, ground),
                 vdd_left := column("vdd", to = ["top", "bottom"], pin = True),
-                left_end(load),
+                left_end(tail, load),
                 inn_left := column("inn", to = "top", pin = True),
                 inp_left := column("inp"),
                 tail_left := column("tail"),
@@ -19,9 +19,9 @@ layout(
                 tail_right := column("tail"),
                 inn_right := column("inn"),
                 inp_right := column("inp", to = "top", pin = True),
-                right_end(load),
+                right_end(tail, load),
                 vdd_right := column("vdd", to = ["top", "bottom"], pin = True),
-                right_end(top, tail, input, well, substrate, ground),
+                right_end(top, input, well, substrate, ground),
                 vdd_link := column("vdd"),
                 vss_right := column("vss", to = ["top", "bottom"], pin = True),
                 ibias_link := column("ibias"),
