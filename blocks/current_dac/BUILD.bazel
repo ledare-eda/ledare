@@ -30,6 +30,7 @@ proto_library(
     deps = [
         "//ledare:parameters_proto",
         "//ledare:units_proto",
+        "//ledare/quantity:quantity_proto",
     ],
 )
 
@@ -77,6 +78,7 @@ py_test(
         "//ledare/pdk",
         "//ledare/pdk:gf180mcuD",
         "//ledare/pdk:sky130A",
+        "//ledare/quantity",
         "//ledare/sim:simulator",
         "//ledare/spec",
         "//ledare/spec:preparation",
@@ -112,6 +114,7 @@ py_binary(
         "//ledare/pdk",
         "//ledare/pdk:gf180mcuD",
         "//ledare/pdk:sky130A",
+        "//ledare/quantity",
         "//ledare/schematic",
         "//ledare/signoff:verification_py_pb2",
         "//ledare/spec",
@@ -227,6 +230,7 @@ ledare_block(
     deps = [
         ":current_dac_py_pb2",
         "//blocks:process",
+        "//ledare/quantity",
     ],
 )
 

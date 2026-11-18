@@ -39,6 +39,7 @@ from ledare.circuit.external_spice import Card, Spice
 from ledare.layout import extracted, names, parasitics
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk.pdk import Pdk
+from ledare.quantity.quantity import value_in
 from ledare.schematic.schematic import Block
 from ledare.signoff import verification_pb2
 from ledare.spec import runner
@@ -70,12 +71,13 @@ class Use:
     def of(required: CurrentDacRequirements) -> Use:
         return Use(
             middle=(
-                required.lowest_output_per_supply + required.highest_output_per_supply
+                value_in(required.lowest_output_per_supply, "1")
+                + value_in(required.highest_output_per_supply, "1")
             )
             / 2,
-            receiver_ohms=required.receiver_resistance.ohms,
-            settling_s=required.max_settling_time.seconds,
-            band_lsb=required.max_sampled_error_lsb,
+            receiver_ohms=value_in(required.receiver_resistance, "ohm"),
+            settling_s=value_in(required.max_settling_time, "s"),
+            band_lsb=value_in(required.max_sampled_error, "LSB"),
         )
 
 
@@ -333,7 +335,7 @@ def _transitions(
     selected: list[tuple[int, int]] | None,
     need: Use,
 ) -> None:
-    reference = variant.parameters.reference_current.amperes
+    reference = value_in(variant.parameters.reference_current, "A")
     updates = (
         selected
         if selected is not None
@@ -386,7 +388,7 @@ def _diagnostics(
     selected: list[tuple[int, int]] | None,
     need: Use,
 ) -> None:
-    reference = variant.parameters.reference_current.amperes
+    reference = value_in(variant.parameters.reference_current, "A")
     print(
         "COUPLING_FF",
         label,
@@ -458,7 +460,7 @@ def main() -> None:
     (condition,) = nominal.resolve(pdk)
     base = _variant(report, report_path.parent, args.variant, pdk)
     label = report.pdk + ":" + base.name
-    reference = base.parameters.reference_current.amperes
+    reference = value_in(base.parameters.reference_current, "A")
     need = Use.of(current_dac_parameters.requirements(report.pdk))
     print(
         "CHARACTERIZE",

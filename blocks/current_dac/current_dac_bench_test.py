@@ -16,6 +16,7 @@ from blocks.current_dac.current_dac_bench import (
     TransferCurve,
 )
 from ledare.pdk import pdk as pdk_lib
+from ledare.quantity.quantity import value_in
 from ledare.sim.simulator import Op
 from ledare.spec.bench import use
 from ledare.spec.conditions import nominal
@@ -32,7 +33,7 @@ def _bench(name: str, *, supply_scale: float = 1.0) -> CurrentDacBench:
     return CurrentDacBench(
         current_dac(params, pdk),
         replace(condition, supply_scale=supply_scale),
-        params.reference_current.amperes,
+        value_in(params.reference_current, "A"),
     )
 
 

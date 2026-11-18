@@ -3,6 +3,7 @@ edition = "2023";
 package blocks.current_mirror;
 
 import "ledare/parameters.proto";
+import "ledare/quantity/quantity.proto";
 import "ledare/units.proto";
 
 message CurrentMirrorParameters {
@@ -28,15 +29,27 @@ message CurrentMirrorRequirements {
   // The most that the current ratio may differ from `ratio`, as a fraction
   // of it: at every condition, and on average over the Monte Carlo
   // samples.
-  double max_ratio_error = 1 [features.field_presence = LEGACY_REQUIRED];
+  ledare.Quantity max_ratio_error = 1 [
+    features.field_presence = LEGACY_REQUIRED,
+    (ledare.dimension) = "1"
+  ];
   // The most 3-sigma spread of the ratio from mismatch, over Monte Carlo
   // samples at the nominal condition, as a fraction of `ratio`.
-  double max_ratio_3sigma = 2 [features.field_presence = LEGACY_REQUIRED];
+  ledare.Quantity max_ratio_3sigma = 2 [
+    features.field_presence = LEGACY_REQUIRED,
+    (ledare.dimension) = "1"
+  ];
   // The most current that the output may sink at the highest input of the
   // ratio test, with the output at half the supply: what the mirror costs.
-  ledare.Current max_output_current = 3 [features.field_presence = LEGACY_REQUIRED];
+  ledare.Quantity max_output_current = 3 [
+    features.field_presence = LEGACY_REQUIRED,
+    (ledare.dimension) = "A"
+  ];
   // The most area of the cell that the layout generator draws.
-  ledare.Area max_area = 4 [features.field_presence = LEGACY_REQUIRED];
+  ledare.Quantity max_area = 4 [
+    features.field_presence = LEGACY_REQUIRED,
+    (ledare.dimension) = "m^2"
+  ];
   // Where the use's chip runs for its lifetime, the junction temperature and
   // the supplies, which the electromigration check holds the layout's wires
   // and cuts to (ledare/signoff/electromigration): stated on each

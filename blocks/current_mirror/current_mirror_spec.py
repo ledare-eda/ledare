@@ -76,8 +76,10 @@ class CurrentMirrorSpec(
     )
     def test_ratio(self, condition: Condition, output: float) -> None:
         ratio = output / value_in(condition["iin"], "A")
-        expect(ratio, "current_ratio").within_relative(
-            self.parameters.ratio, self.requirements.max_ratio_error
+        # A transfer of current, in A/A (proposals/units.md, "Levels").
+        expect(Quantity(value=ratio, unit="A/A"), "current_ratio").within_relative(
+            Quantity(value=self.parameters.ratio, unit="A/A"),
+            value_in(self.requirements.max_ratio_error, "1"),
         )
 
     def _current_bench(self, condition: Condition) -> BenchUse[CurrentMirrorBench]:
@@ -90,16 +92,15 @@ class CurrentMirrorSpec(
     def test_current(self, condition: Condition, output: float) -> None:
         """The output's current at the highest input of test_ratio, with the
         output at half the supply."""
-        expect(output, "current_budget", "A").at_most(
-            self.requirements.max_output_current.amperes
+        expect(Quantity(value=output, unit="A"), "current_budget").at_most(
+            self.requirements.max_output_current
         )
 
     @spec()
     def test_area(self, condition: Condition) -> None:
         """The area of the layout that the layout generator draws."""
-        expect(self.layout_size().area, "area", "m^2").at_most(
-            self.requirements.max_area.square_meters
-        )
+        area = Quantity(value=self.layout_size().area, unit="m^2")
+        expect(area, "area").at_most(self.requirements.max_area)
 
     def _mismatch_bench(self, condition: Condition) -> BenchUse[CurrentMirrorBench]:
         return use(
@@ -111,11 +112,14 @@ class CurrentMirrorSpec(
     def test_mismatch(self, condition: Condition, outputs: Samples[float]) -> None:
         """The spread of the current ratio from device mismatch, over Monte
         Carlo samples at the nominal condition."""
-        target = self.parameters.ratio
-        ratios = [output / _TYPICAL_INPUT for output in outputs]
-        three_sigma = 3 * sigma(ratios) / target
+        target = Quantity(value=self.parameters.ratio, unit="A/A")
+        ratios = [
+            Quantity(value=output / _TYPICAL_INPUT, unit="A/A") for output in outputs
+        ]
+        # The spread as a fraction of the target ratio.
+        three_sigma = (3 * sigma(ratios) / target).stated("1")
         required = self.requirements
         expect(three_sigma, "ratio_3sigma").at_most(required.max_ratio_3sigma)
         expect(mean(ratios), "ratio_mean").within_relative(
-            target, required.max_ratio_error
+            target, value_in(required.max_ratio_error, "1")
         )

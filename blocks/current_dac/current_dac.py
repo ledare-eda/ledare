@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from blocks.current_dac.current_dac_pb2 import CurrentDacParameters
 from ledare.pdk.pdk import Pdk
+from ledare.quantity.quantity import value_in
 from ledare.schematic.intents import minimal_match, precise_match
 from ledare.schematic.schematic import (
     Netlist,
@@ -41,7 +42,7 @@ def current_dac(p: CurrentDacParameters, pdk: Pdk, netlist: Netlist) -> None:
     """
     if p.reference_units <= 0:
         raise ValueError("reference_units must be positive")
-    if p.reference_current.amperes <= 0:
+    if value_in(p.reference_current, "A") <= 0:
         raise ValueError("reference_current must be positive")
     core = pdk.device_class("core")
     for name, weight, drain in (

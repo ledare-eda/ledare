@@ -14,8 +14,6 @@ from."""
 
 from __future__ import annotations
 
-import numpy as np
-
 from blocks import process
 from blocks.mirror_bank.mirror_bank import OUTPUTS
 from blocks.mirror_bank.mirror_bank_bench import (
@@ -75,24 +73,24 @@ class MirrorBankSpec(
         """The outputs' nominal voltage: the middle of the range that their
         loads put them at."""
         required = self.requirements
-        middle = (
-            required.lowest_output_per_supply + required.highest_output_per_supply
-        ) / 2
-        return middle * condition.vdd
+        lowest = value_in(required.lowest_output_per_supply, "1")
+        highest = value_in(required.highest_output_per_supply, "1")
+        return (lowest + highest) / 2 * condition.vdd
 
     @spec()
     def test_coupling(self, condition: Condition) -> None:
         """Wiring from outputs that may step together into the common bias."""
-        expect(
-            sum(abs(c) for c in self.coupling("ibias").values()),
-            "ibias_coupling",
-            "F",
-        ).at_most(self.requirements.max_ibias_coupling.farads)
+        coupling = sum(abs(c) for c in self.coupling("ibias").values())
+        expect(Quantity(value=coupling, unit="F"), "ibias_coupling").at_most(
+            self.requirements.max_ibias_coupling
+        )
 
     def _bench(self, condition: Condition) -> MirrorBankBench:
-        return MirrorBankBench(
-            self.dut, condition, self.parameters.reference_current.amperes
-        )
+        return MirrorBankBench(self.dut, condition, self._reference())
+
+    def _reference(self) -> float:
+        """The reference current, in amperes."""
+        return value_in(self.parameters.reference_current, "A")
 
     @operating_point(typical=True)
     def nominal_outputs(self, condition: Condition) -> Block:
@@ -113,23 +111,32 @@ class MirrorBankSpec(
         outputs at their nominal voltage; the input's voltage; and the
         current that the bank takes, the reference's and the outputs'."""
         required = self.requirements
-        reference = self.parameters.reference_current.amperes
-        ratios = {net: point.currents[net] / reference for net, _ in OUTPUTS.values()}
+        reference = self._reference()
+        # Transfers of current, in A/A (proposals/units.md, "Levels").
+        ratios = {
+            net: Quantity(value=point.currents[net] / reference, unit="A/A")
+            for net, _ in OUTPUTS.values()
+        }
+        weights = {
+            net: Quantity(value=weight, unit="A/A") for net, weight in OUTPUTS.values()
+        }
         expect(each(ratios), "ratio_{}").within_relative(
-            dict(OUTPUTS.values()), required.max_ratio_error
+            weights, value_in(required.max_ratio_error, "1")
         )
-        expect(point.input_voltage, "input_voltage", "V").at_most(
-            condition.vdd - required.min_source_headroom.volts
+        highest = condition.vdd - value_in(required.min_source_headroom, "V")
+        expect(Quantity(value=point.input_voltage, unit="V"), "input_voltage").at_most(
+            Quantity(value=highest, unit="V")
         )
         total = reference + sum(point.currents.values())
-        expect(total, "current_budget", "A").at_most(required.max_current.amperes)
+        expect(Quantity(value=total, unit="A"), "current_budget").at_most(
+            required.max_current
+        )
 
     @spec()
     def test_area(self, condition: Condition) -> None:
         """The area of the layout that the layout generator draws."""
-        expect(self.layout_size().area, "area", "m^2").at_most(
-            self.requirements.max_area.square_meters
-        )
+        area = Quantity(value=self.layout_size().area, unit="m^2")
+        expect(area, "area").at_most(self.requirements.max_area)
 
     def _output_step_bench(self, condition: Condition) -> BenchUse[MirrorBankBench]:
         direction = value_in(condition["step_direction"], "1")
@@ -161,24 +168,32 @@ class MirrorBankSpec(
         within 1 % and 0.2 % have regression ceilings, not DAC budgets.
         See README.md, Output steps, for their baselines and headroom."""
         required = self.requirements
-        expect(response.bias_kick_v, "step_ibias_kick", "V").at_most(
-            required.max_step_kick.volts
-        )
+        kick = Quantity(value=response.bias_kick_v, unit="V")
+        expect(kick, "step_ibias_kick").at_most(required.max_step_kick)
         others = ("outa", "outb", "outc")
+        errors = {
+            o: Quantity(value=abs(response.current_error(o, 20e-9)), unit="1")
+            for o in others
+        }
+        expect(each(errors), "step_error_20ns_{}").at_most(required.max_step_error_20ns)
         expect(
-            each({o: abs(response.current_error(o, 20e-9)) for o in others}),
-            "step_error_20ns_{}",
-        ).at_most(required.max_step_error_20ns)
-        expect(
-            each({o: response.settling_s(o, 0.01) for o in others}),
+            each(
+                {
+                    o: Quantity(value=response.settling_s(o, 0.01), unit="s")
+                    for o in others
+                }
+            ),
             "step_settling_1pct_{}",
-            "s",
-        ).at_most(required.max_step_settling_1pct.seconds)
+        ).at_most(required.max_step_settling_1pct)
         expect(
-            each({o: response.settling_s(o, 0.002) for o in others}),
+            each(
+                {
+                    o: Quantity(value=response.settling_s(o, 0.002), unit="s")
+                    for o in others
+                }
+            ),
             "step_settling_0p2pct_{}",
-            "s",
-        ).at_most(required.max_step_settling_0p2pct.seconds)
+        ).at_most(required.max_step_settling_0p2pct)
 
     def _output_range_bench(self, condition: Condition) -> BenchUse[MirrorBankBench]:
         highest_supply = max(c.vdd for c in pvt.resolve(self.pdk))
@@ -196,17 +211,29 @@ class MirrorBankSpec(
         # supply, so that the three supplies of a corner and temperature
         # share one simulation.
         required = self.requirements
-        reference = self.parameters.reference_current.amperes
+        reference = self._reference()
+        band = value_in(required.max_output_error, "1")
         spans = {
-            net: curve.span(net, weight * reference, required.max_output_error)
+            net: curve.span(net, weight * reference, band)
             for net, weight in OUTPUTS.values()
         }
+        lowest = value_in(required.lowest_output_per_supply, "1") * condition.vdd
+        highest = value_in(required.highest_output_per_supply, "1") * condition.vdd
         expect(
-            each({net: low for net, (low, _) in spans.items()}), "compliance_{}", "V"
-        ).at_most(required.lowest_output_per_supply * condition.vdd)
+            each(
+                {net: Quantity(value=low, unit="V") for net, (low, _) in spans.items()}
+            ),
+            "compliance_{}",
+        ).at_most(Quantity(value=lowest, unit="V"))
         expect(
-            each({net: high for net, (_, high) in spans.items()}), "highest_{}", "V"
-        ).at_least(required.highest_output_per_supply * condition.vdd)
+            each(
+                {
+                    net: Quantity(value=high, unit="V")
+                    for net, (_, high) in spans.items()
+                }
+            ),
+            "highest_{}",
+        ).at_least(Quantity(value=highest, unit="V"))
 
     @spec(_MATCHING_CONDITIONS, points=MonteCarlo(_ratios_bench, _SAMPLES))
     def test_matching(
@@ -215,11 +242,19 @@ class MirrorBankSpec(
         """The spread of each output's ratio from mismatch, over Monte Carlo
         samples at each condition, with the outputs at their nominal
         voltage."""
-        reference = self.parameters.reference_current.amperes
+        reference = self._reference()
+        # Each spread as a fraction of its output's weight.
         spreads = {
-            net: 3
-            * sigma(np.array([point.currents[net] for point in points]) / reference)
-            / weight
+            net: (
+                3
+                * sigma(
+                    [
+                        Quantity(value=point.currents[net] / reference, unit="A/A")
+                        for point in points
+                    ]
+                )
+                / Quantity(value=weight, unit="A/A")
+            ).stated("1")
             for net, weight in OUTPUTS.values()
         }
         expect(each(spreads), "ratio_3sigma_{}").at_most(
@@ -240,28 +275,31 @@ class MirrorBankSpec(
         transistor's units together, 155 ppm per mV/mm on sky130A and 110
         on gf180mcuD, 0.44 and 0.31 of the limit, and 171 ppm per %/mm
         (see README.md, "Gradients")."""
-        budget = _GRADIENT_SHARE * self.requirements.max_ratio_3sigma
+        budget = _GRADIENT_SHARE * value_in(self.requirements.max_ratio_3sigma, "1")
         threshold = budget / process.THRESHOLD_GRADIENT_V_PER_M[self.pdk.name]
         current_factor = (
             budget / process.CURRENT_FACTOR_GRADIENT_PERCENT_PER_MM[self.pdk.name]
         )
-        reference = self.parameters.reference_current.amperes
+        reference = self._reference()
         gradients = gradient_sensitivities(
             [
                 {
-                    net: point.currents[net] / (weight * reference)
+                    net: Quantity(
+                        value=point.currents[net] / (weight * reference), unit="1"
+                    )
                     for net, weight in OUTPUTS.values()
                 }
                 for point in points
             ]
         )
+        # The sensitivities are in 1/(V/m) and 1/(%/mm), of a ratio's error
+        # as a fraction of its weight; the first is held in m/V, as the
+        # threshold's budget is computed.
         expect(
             each({net: g.threshold.worst for net, g in gradients.items()}),
             "ratio_per_threshold_gradient_{}",
-            "m/V",
-        ).at_most(threshold)
+        ).at_most(Quantity(value=threshold, unit="m/V"))
         expect(
             each({net: g.current_factor.worst for net, g in gradients.items()}),
             "ratio_per_current_factor_gradient_{}",
-            "/(%/mm)",
-        ).at_most(current_factor)
+        ).at_most(Quantity(value=current_factor, unit="1/(%/mm)"))

@@ -20,4 +20,4 @@ unit {
 reference_units: 2
 # 2.5 uA per unit, an overdrive of about 0.2 V: more current would match
 # better and need more room below the outputs.
-reference_current { amperes: 5e-6 }
+reference_current { value: 5e-6 unit: "A" }

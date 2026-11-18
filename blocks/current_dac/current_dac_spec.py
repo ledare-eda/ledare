@@ -76,6 +76,12 @@ _OBSERVATION_PER_SETTLING = 1.2
 _TRANSITIONS = ((0, 7), (7, 0), (3, 4), (4, 3))
 
 
+def _in_lsb(errors: dict[str, float]) -> dict[str, Quantity]:
+    """The bench's signed DNL and INL, numbers in differential LSB
+    (`TransferCurve.linearity`), as quantities."""
+    return {name: Quantity(value=error, unit="LSB") for name, error in errors.items()}
+
+
 class CurrentDacSpec(
     Spec[CurrentDacParameters, CurrentDacRequirements],
     no_activity=(
@@ -84,16 +90,18 @@ class CurrentDacSpec(
     ),
 ):
     def _bench(self, condition: Condition) -> CurrentDacBench:
-        return CurrentDacBench(
-            self.dut, condition, self.parameters.reference_current.amperes
-        )
+        return CurrentDacBench(self.dut, condition, self._reference())
+
+    def _reference(self) -> float:
+        """The reference current, in amperes."""
+        return value_in(self.parameters.reference_current, "A")
 
     def _levels(self, condition: Condition) -> dict[str, float]:
         """The lowest, the middle and the highest of the voltages at which
         the receiver holds the outputs, in volts."""
         required = self.requirements
-        lowest = required.lowest_output_per_supply
-        highest = required.highest_output_per_supply
+        lowest = value_in(required.lowest_output_per_supply, "1")
+        highest = value_in(required.highest_output_per_supply, "1")
         return {
             "lowest": lowest * condition.vdd,
             "middle": (lowest + highest) / 2 * condition.vdd,
@@ -131,11 +139,18 @@ class CurrentDacSpec(
 
     def _check_linearity(self, curve: TransferCurve) -> None:
         required = self.requirements
-        expect(each(curve.linearity()), "{}", "LSB").within(
-            0, required.max_systematic_error_lsb
+        expect(each(_in_lsb(curve.linearity())), "{}").within(
+            Quantity(value=0, unit=required.max_systematic_error.unit),
+            required.max_systematic_error,
         )
-        expect(curve.gain_error, "gain_error").within(0, required.max_gain_error)
-        expect(curve.offset_lsb, "offset", "LSB").within(0, required.max_offset_lsb)
+        expect(Quantity(value=curve.gain_error, unit="1"), "gain_error").within(
+            Quantity(value=0, unit=required.max_gain_error.unit),
+            required.max_gain_error,
+        )
+        expect(Quantity(value=curve.offset_lsb, unit="LSB"), "offset").within(
+            Quantity(value=0, unit=required.max_offset.unit),
+            required.max_offset,
+        )
 
     def _output_case(self, condition: Condition) -> tuple[float, float, float]:
         """The voltages at which test_transfer's case holds outp and outn,
@@ -144,7 +159,9 @@ class CurrentDacSpec(
             int(value_in(condition["output_case"], "1"))
         ]
         levels = self._levels(condition)
-        resistance = self.requirements.receiver_resistance.ohms if loaded else 0.0
+        resistance = (
+            value_in(self.requirements.receiver_resistance, "ohm") if loaded else 0.0
+        )
         return levels[positive], levels[negative], resistance
 
     def _transfer_bench(self, condition: Condition) -> BenchUse[CurrentDacBench]:
@@ -174,23 +191,23 @@ class CurrentDacSpec(
         """
         self._check_linearity(curve)
         required = self.requirements
-        expected = 9 * self.parameters.reference_current.amperes
-        expect(every(curve.current_budget_a), "current_budget", "A").at_most(
-            required.max_current.amperes
-        )
-        expect(each(curve.current_budget_a), "current_code{}", "A").within_relative(
+        expected = Quantity(value=9 * self._reference(), unit="A")
+        currents = [Quantity(value=float(i), unit="A") for i in curve.current_budget_a]
+        expect(every(currents), "current_budget").at_most(required.max_current)
+        expect(each(currents), "current_code{}").within_relative(
             expected, _CURRENT_TOLERANCE
         )
-        expect(each(curve.input_voltage_v), "input_voltage_code{}", "V").at_most(
-            condition.vdd - required.min_source_headroom.volts
-        )
+        highest = condition.vdd - value_in(required.min_source_headroom, "V")
+        expect(
+            each([Quantity(value=float(v), unit="V") for v in curve.input_voltage_v]),
+            "input_voltage_code{}",
+        ).at_most(Quantity(value=highest, unit="V"))
 
     @spec()
     def test_area(self, condition: Condition) -> None:
         """A fixed area ceiling makes a sweep pay for larger matching units."""
-        expect(self.layout_size().area, "area", "m^2").at_most(
-            self.requirements.max_area.square_meters
-        )
+        area = Quantity(value=self.layout_size().area, unit="m^2")
+        expect(area, "area").at_most(self.requirements.max_area)
 
     def _middle_transfer_bench(self, condition: Condition) -> BenchUse[CurrentDacBench]:
         """The transfer with both outputs clamped at the middle of the
@@ -211,12 +228,12 @@ class CurrentDacSpec(
         Systematic error is checked independently by test_transfer.
         """
         # Each sample's signed errors, never an absolute maximum.
-        samples = [curve.linearity() for curve in curves]
+        samples = [_in_lsb(curve.linearity()) for curve in curves]
         spreads = {
             name: 3 * sigma([sample[name] for sample in samples]) for name in samples[0]
         }
-        expect(each(spreads), "{}_3sigma", "LSB").at_most(
-            self.requirements.max_matching_3sigma_lsb
+        expect(each(spreads), "{}_3sigma").at_most(
+            self.requirements.max_matching_3sigma
         )
 
     @spec(curves=Gradients(_middle_transfer_bench))
@@ -231,20 +248,24 @@ class CurrentDacSpec(
         before differentiation would hide odd response at a centroid.
         The gradients assumed by process.py are not PDK guarantees.
         """
-        budget = _GRADIENT_SHARE * self.requirements.max_matching_3sigma_lsb
+        budget = _GRADIENT_SHARE * value_in(
+            self.requirements.max_matching_3sigma, "LSB"
+        )
         threshold = budget / process.THRESHOLD_GRADIENT_V_PER_M[self.pdk.name]
         factor = budget / process.CURRENT_FACTOR_GRADIENT_PERCENT_PER_MM[self.pdk.name]
-        gradients = gradient_sensitivities([curve.linearity() for curve in curves])
+        gradients = gradient_sensitivities(
+            [_in_lsb(curve.linearity()) for curve in curves]
+        )
+        # The sensitivities are in LSB/(V/m) and LSB/(%/mm); the first is
+        # held in LSB*m/V, its unit as the threshold's budget is computed.
         expect(
             each({name: g.threshold.worst for name, g in gradients.items()}),
             "{}_per_threshold_gradient",
-            "LSB*m/V",
-        ).at_most(threshold)
+        ).at_most(Quantity(value=threshold, unit="LSB*m/V"))
         expect(
             each({name: g.current_factor.worst for name, g in gradients.items()}),
             "{}_per_current_factor_gradient",
-            "LSB/(%/mm)",
-        ).at_most(factor)
+        ).at_most(Quantity(value=factor, unit="LSB/(%/mm)"))
 
     def _code_transition_bench(self, condition: Condition) -> BenchUse[CurrentDacBench]:
         before, after = _TRANSITIONS[int(value_in(condition["transition"], "1"))]
@@ -256,9 +277,9 @@ class CurrentDacSpec(
                 after,
                 rise_s=1e-09,
                 observe_s=_OBSERVATION_PER_SETTLING
-                * required.max_settling_time.seconds,
+                * value_in(required.max_settling_time, "s"),
                 output_voltage=self._middle(condition),
-                receiver_resistance_ohms=required.receiver_resistance.ohms,
+                receiver_resistance_ohms=value_in(required.receiver_resistance, "ohm"),
             ),
         )
 
@@ -281,11 +302,13 @@ class CurrentDacSpec(
         this spec assumes the parent supplies the stated complementary edges.
         """
         required = self.requirements
-        settling = required.max_settling_time.seconds
-        band = required.max_sampled_error_lsb
-        expect(abs(response.error_lsb(settling)), "sampled_error", "LSB").at_most(band)
-        expect(response.settling_s(band), "settling", "s").at_most(settling)
-        expect(response.drive_energy_j, "drive_energy", "J").at_least(0)
-        expect(response.drive_energy_j, "drive_energy_budget", "J").at_most(
-            required.max_drive_energy.joules
+        settling = value_in(required.max_settling_time, "s")
+        band = value_in(required.max_sampled_error, "LSB")
+        error = Quantity(value=abs(response.error_lsb(settling)), unit="LSB")
+        expect(error, "sampled_error").at_most(required.max_sampled_error)
+        expect(Quantity(value=response.settling_s(band), unit="s"), "settling").at_most(
+            required.max_settling_time
         )
+        energy = Quantity(value=response.drive_energy_j, unit="J")
+        expect(energy, "drive_energy").at_least(Quantity(value=0, unit="J"))
+        expect(energy, "drive_energy_budget").at_most(required.max_drive_energy)
