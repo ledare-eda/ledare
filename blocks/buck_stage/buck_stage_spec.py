@@ -64,29 +64,27 @@ class BuckStageSpec(
         return Quantity(value=fraction * condition.vdd, unit="V")
 
     @spec(pvt, drop=(_bench, BuckStageBench.drop.call(high_side=True)))
-    def test_high_side_drop(self, condition: Condition, drop: float) -> None:
+    def test_high_side_drop(self, condition: Condition, drop: Quantity) -> None:
         """How far MP drops the load's current, from vdd's pin to lx's: the
         switch's resistance and its wiring's together."""
         # MP passes the current from vdd to lx, so lx is below vdd: a floor
         # that checks the measurement (its sign).
-        drop_v = Quantity(value=drop, unit="V")
-        expect(drop_v, "drop").at_least(Quantity(value=0, unit="V"))
+        expect(drop, "drop").at_least(Quantity(value=0, unit="V"))
         # Its budget, which holds a PDK's guideline on a supply's wiring
         # too (`SUPPLY_WIRING`), as its wiring's extracted resistance adds
         # to it after layout.
-        expect(drop_v, "drop_budget", holds=SUPPLY_WIRING).at_most(
+        expect(drop, "drop_budget", holds=SUPPLY_WIRING).at_most(
             self._drop_budget(condition)
         )
 
     @spec(pvt, drop=(_bench, BuckStageBench.drop.call(high_side=False)))
-    def test_low_side_drop(self, condition: Condition, drop: float) -> None:
+    def test_low_side_drop(self, condition: Condition, drop: Quantity) -> None:
         """How far MN drops the load's current, from vss's pin to lx's."""
-        drop_v = Quantity(value=drop, unit="V")
-        expect(drop_v, "drop").at_least(Quantity(value=0, unit="V"))
+        expect(drop, "drop").at_least(Quantity(value=0, unit="V"))
         # Its budget, which holds a PDK's guideline on a supply's wiring
         # too (`SUPPLY_WIRING`), as its wiring's extracted resistance adds
         # to it after layout.
-        expect(drop_v, "drop_budget", holds=SUPPLY_WIRING).at_most(
+        expect(drop, "drop_budget", holds=SUPPLY_WIRING).at_most(
             self._drop_budget(condition)
         )
 
@@ -101,9 +99,8 @@ class BuckStageSpec(
         required = self.requirements
         # lx falls below vss in each dead time, as the stage's statement of
         # MN's drain junction says: a floor that checks it.
-        undershoot = Quantity(value=switching.undershoot_v, unit="V")
         # The floor in the requirement's unit, as a range's bounds are in one.
-        expect(undershoot, "undershoot").between(
+        expect(switching.undershoot, "undershoot").between(
             Quantity(value=0, unit=required.max_undershoot.unit),
             required.max_undershoot,
         )
@@ -112,19 +109,17 @@ class BuckStageSpec(
         # output; it conducts continuously, its current never reversing; and
         # the period is periodic, its average current as the period
         # before's.
-        inductor_current = Quantity(value=switching.inductor_current_a, unit="A")
-        expect(inductor_current, "inductor_current").within_relative(
+        expect(switching.inductor_current, "inductor_current").within_relative(
             required.load_current, 0.1
         )
-        expect(
-            Quantity(value=switching.inductor_minimum_a, unit="A"), "inductor_minimum"
-        ).at_least(Quantity(value=0, unit="A"))
-        expect(
-            Quantity(value=switching.inductor_drift, unit="1"), "inductor_drift"
-        ).at_most(Quantity(value=_DRIFT, unit="1"))
-        energy = Quantity(value=switching.energy_j, unit="J")
-        expect(energy, "energy").at_least(Quantity(value=0, unit="J"))
-        expect(energy, "energy_budget").at_most(required.max_energy_per_cycle)
+        expect(switching.inductor_minimum, "inductor_minimum").at_least(
+            Quantity(value=0, unit="A")
+        )
+        expect(switching.inductor_drift, "inductor_drift").at_most(
+            Quantity(value=_DRIFT, unit="1")
+        )
+        expect(switching.energy, "energy").at_least(Quantity(value=0, unit="J"))
+        expect(switching.energy, "energy_budget").at_most(required.max_energy_per_cycle)
 
     @spec()
     def test_area(self, condition: Condition) -> None:

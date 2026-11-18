@@ -9,7 +9,7 @@ import numpy as np
 from blocks.buck_stage.buck_stage_pb2 import BuckStageRequirements
 from ledare import analysis
 from ledare.circuit import circuit_pb2
-from ledare.quantity.quantity import value_in
+from ledare.quantity.quantity import Quantity, value_in
 from ledare.schematic import parts
 from ledare.schematic.schematic import GROUND, Block, Netlist, ground
 from ledare.sim.simulator import Op, Tran
@@ -107,24 +107,24 @@ class Switching:
 
     # How far lx falls below vss, in volts: the body diode's drop at the
     # inductor's current, in the dead times.
-    undershoot_v: float
+    undershoot: Quantity
     # How far lx rises above vdd, in volts, or how far below it it stays,
     # negative: where MP's drain junction stands.
-    rise_above_supply_v: float
+    rise_above_supply: Quantity
     # The energy that the period loses, in joules: what the supply and the
     # gates' drivers give the stage, less what it passes on to the inductor.
-    energy_j: float
+    energy: Quantity
     # The inductor's average current over the period, in amperes: the
     # load's, once the converter has settled.
-    inductor_current_a: float
+    inductor_current: Quantity
     # The inductor's least current over the period, in amperes: above 0
     # where the converter conducts continuously, its current never
     # reversing.
-    inductor_minimum_a: float
+    inductor_minimum: Quantity
     # How far the inductor's average current over the period differs from
     # its average over the period before, as a fraction of it: how far the
     # converter is from its periodic state.
-    inductor_drift: float
+    inductor_drift: Quantity
 
 
 class BuckStageBench(Bench):
@@ -168,12 +168,12 @@ class BuckStageBench(Bench):
         )
 
     @measurement(prepare=_prepare_drop)
-    def drop(self, data: MeasurementData, high_side: bool) -> float:
+    def drop(self, data: MeasurementData, high_side: bool) -> Quantity:
         """How far the switch that is on drops the load's current, in volts,
         from its supply's pin to lx: from vdd down to lx through MP, or from
         vss down to lx through MN."""
         lx = data.sessions[0][0].scalar_v("lx")
-        return self.condition.vdd - lx if high_side else -lx
+        return Quantity(value=self.condition.vdd - lx if high_side else -lx, unit="V")
 
     def converter_testbench(self) -> Block:
         """The converter around the stage: its gates driven apart, with the
@@ -278,10 +278,12 @@ class BuckStageBench(Bench):
         average = analysis.integral(x, inductor, start, stop) / period
         before = analysis.integral(x, inductor, start - period, start) / period
         return Switching(
-            undershoot_v=-float(np.min(lx[last])),
-            rise_above_supply_v=float(np.max(lx[last])) - vdd,
-            energy_j=given + drivers - passed_on,
-            inductor_current_a=average,
-            inductor_minimum_a=float(np.min(inductor[last])),
-            inductor_drift=abs(average - before) / abs(average),
+            undershoot=Quantity(value=-float(np.min(lx[last])), unit="V"),
+            rise_above_supply=Quantity(value=float(np.max(lx[last])) - vdd, unit="V"),
+            energy=Quantity(value=given + drivers - passed_on, unit="J"),
+            inductor_current=Quantity(value=average, unit="A"),
+            inductor_minimum=Quantity(value=float(np.min(inductor[last])), unit="A"),
+            inductor_drift=Quantity(
+                value=abs(average - before) / abs(average), unit="1"
+            ),
         )

@@ -9,6 +9,7 @@ import numpy as np
 from blocks.drivers import drive
 from ledare import analysis
 from ledare.circuit import circuit_pb2
+from ledare.quantity.quantity import Quantity
 from ledare.schematic import parts
 from ledare.schematic.schematic import GROUND, Block, Netlist, ground
 from ledare.sim.simulator import Dc, Result, Tran
@@ -23,20 +24,20 @@ _CYCLE_S = 8e-9
 @dataclass(frozen=True)
 class TransferCurve:
     # Output voltage with the input at ground and at the supply.
-    low: float
-    high: float
+    low: Quantity
+    high: Quantity
     # The input voltage at which the output crosses half the supply.
-    threshold: float
+    threshold: Quantity
     # The largest small-signal gain.
-    gain: float
+    gain: Quantity
 
 
 @dataclass(frozen=True)
 class Delays:
     # From the input crossing half the supply to the output crossing it, in
     # seconds, for a rising and a falling output.
-    rising: float
-    falling: float
+    rising: Quantity
+    falling: Quantity
 
 
 class BufferBench(Bench):
@@ -76,10 +77,12 @@ class BufferBench(Bench):
         vin = result.x
         vout = np.real(result.v("out"))
         return TransferCurve(
-            low=float(vout[0]),
-            high=float(vout[-1]),
-            threshold=analysis.crossing(vin, vout, vdd / 2, "rising"),
-            gain=float(np.max(np.gradient(vout, vin))),
+            low=Quantity(value=float(vout[0]), unit="V"),
+            high=Quantity(value=float(vout[-1]), unit="V"),
+            threshold=Quantity(
+                value=analysis.crossing(vin, vout, vdd / 2, "rising"), unit="V"
+            ),
+            gain=Quantity(value=float(np.max(np.gradient(vout, vin))), unit="V/V"),
         )
 
     def cycling(self, period_s: float, load_farads: float) -> Block:
@@ -139,7 +142,7 @@ class BufferBench(Bench):
         return data.sessions[0][0]
 
     @measurement(prepare=_prepare_cycle)
-    def energy_per_cycle(self, data: MeasurementData, load_farads: float) -> float:
+    def energy_per_cycle(self, data: MeasurementData, load_farads: float) -> Quantity:
         """The energy that a cycle of the input, a rising and a falling
         edge, takes from the supply, in joules, driving a capacitive load:
         the load's charge, and the buffer's own: the second inverter's
@@ -151,7 +154,7 @@ class BufferBench(Bench):
         # ngspice's current of a source flows from p through it to n: the
         # supply's into the circuit is its negative.
         charge = analysis.integral(result.x, -np.real(result.i("VDD")), 0, _CYCLE_S)
-        return self.condition.vdd * charge
+        return Quantity(value=self.condition.vdd * charge, unit="J")
 
     @measurement(prepare=_prepare_cycle)
     def delays(self, data: MeasurementData, load_farads: float) -> Delays:
@@ -164,4 +167,7 @@ class BufferBench(Bench):
         input_fall = analysis.crossing(t, result.v("in"), half, "falling")
         output_rise = analysis.crossing(t, result.v("out"), half, "rising")
         output_fall = analysis.crossing(t, result.v("out"), half, "falling")
-        return Delays(rising=output_rise - input_rise, falling=output_fall - input_fall)
+        return Delays(
+            rising=Quantity(value=output_rise - input_rise, unit="s"),
+            falling=Quantity(value=output_fall - input_fall, unit="s"),
+        )

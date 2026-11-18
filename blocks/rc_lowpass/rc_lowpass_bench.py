@@ -6,6 +6,7 @@ import numpy as np
 
 from ledare import analysis
 from ledare.circuit import circuit_pb2
+from ledare.quantity.quantity import Quantity
 from ledare.schematic import parts
 from ledare.schematic.schematic import GROUND, Block, Netlist, ground
 from ledare.sim.simulator import Ac
@@ -43,11 +44,11 @@ class RcLowpassBench(Bench):
     @measurement(prepare=_prepare_frequency_response)
     def cutoff_frequency(
         self, data: MeasurementData, start_hz: float, stop_hz: float
-    ) -> float:
+    ) -> Quantity:
         frequency, response = type(self).frequency_response.read(
             self, data, start_hz, stop_hz
         )
-        return analysis.cutoff_frequency(frequency, response)
+        return Quantity(value=analysis.cutoff_frequency(frequency, response), unit="Hz")
 
     def _prepare_input_capacitance(self, frequency_hz: float) -> Simulation:
         bench = self._bench()
@@ -58,7 +59,7 @@ class RcLowpassBench(Bench):
         )
 
     @measurement(prepare=_prepare_input_capacitance)
-    def input_capacitance(self, data: MeasurementData, frequency_hz: float) -> float:
+    def input_capacitance(self, data: MeasurementData, frequency_hz: float) -> Quantity:
         """The capacitance that the filter's input presents to what drives
         it, in farads, from the current into it at `frequency_hz`, far below
         the cutoff, where it is the capacitor's, with the wiring's, through
@@ -68,14 +69,14 @@ class RcLowpassBench(Bench):
         # ngspice's current of a source flows from p through it to n: the
         # current into the filter is its negative.
         current = -complex(np.asarray(result.i("VIN"))[0])
-        return current.imag / (2 * np.pi * frequency_hz)
+        return Quantity(value=current.imag / (2 * np.pi * frequency_hz), unit="F")
 
-    def _prepare_passband_gain_db(self, frequency_hz: float) -> Simulation:
+    def _prepare_passband_gain(self, frequency_hz: float) -> Simulation:
         return self._prepare_frequency_response(frequency_hz, frequency_hz * 10)
 
-    @measurement(prepare=_prepare_passband_gain_db)
-    def passband_gain_db(self, data: MeasurementData, frequency_hz: float) -> float:
+    @measurement(prepare=_prepare_passband_gain)
+    def passband_gain(self, data: MeasurementData, frequency_hz: float) -> Quantity:
         frequency, response = type(self).frequency_response.read(
             self, data, frequency_hz, frequency_hz * 10
         )
-        return float(analysis.db(response)[0])
+        return Quantity(value=float(analysis.db(response)[0]), unit="dB")

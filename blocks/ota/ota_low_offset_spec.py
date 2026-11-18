@@ -109,32 +109,32 @@ class OtaLowOffsetSpec(
         )
         expect(loop.phase_margin, "phase_margin").at_least(required.min_phase_margin)
 
-    def _nominal_offset(self, condition: Condition) -> BenchUse[OtaBench]:
+    def _drift_bench(self, condition: Condition) -> BenchUse[OtaBench]:
+        nominal = replace(condition, corner="tt", temperature_c=27.0, supply_scale=1.0)
         return use(
-            self._bench(
-                replace(condition, corner="tt", temperature_c=27.0, supply_scale=1.0)
+            self._bench(condition),
+            OtaBench.systematic_drift.call(
+                nominal_common_mode=self._reference(nominal)
             ),
-            OtaBench.offset.call(),
         )
 
     @spec(
         corners() * temperatures(-40, 27, 125) * supplies(0.9, 1.0, 1.1),
         supply_current=(_bench, OtaBench.supply_current.call()),
         offset=(_bench, OtaBench.offset.call()),
-        nominal=_nominal_offset,
+        systematic_drift=_drift_bench,
     )
     def test_operating_point(
         self,
         condition: Condition,
         supply_current: Quantity,
         offset: Quantity,
-        nominal: Quantity,
+        systematic_drift: Quantity,
     ) -> None:
         """The supply current, and the offset without mismatch: its value,
         and how far it is from the part the divider absorbs, its value at
         the nominal condition scaled with the supply."""
         required = self.requirements
-        absorbed = condition.supply_scale * value_in(nominal, "V")
         bias = value_in(self.parameters.bias_current, "A")
         expected = Quantity(value=bias * (1 + self.parameters.tail_ratio), unit="A")
         expect(supply_current, "supply_current").within_relative(expected, 0.2)
@@ -150,7 +150,7 @@ class OtaLowOffsetSpec(
             required.max_systematic_drift_per_reference, "1"
         ) * self._reference(condition)
         expect(
-            Quantity(value=value_in(offset, "V") - absorbed, unit="V"),
+            systematic_drift,
             "systematic_drift",
         ).within(Quantity(value=0, unit="V"), Quantity(value=drift, unit="V"))
 

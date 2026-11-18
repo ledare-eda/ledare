@@ -26,6 +26,8 @@ quantities, ...").
 
 from __future__ import annotations
 
+from dataclasses import replace
+
 import numpy as np
 
 from blocks.ota.ota_pb2 import Loop, TransferCurve
@@ -114,6 +116,32 @@ class OtaBench(Bench):
         level, from its operating point alone."""
         op = data.sessions[0][0]
         return Quantity(value=op.scalar_v("inp") - op.scalar_v("out"), unit="V")
+
+    def _prepare_systematic_drift(
+        self, nominal_common_mode: float
+    ) -> tuple[Simulation, Simulation]:
+        nominal = OtaBench(
+            self.dut,
+            replace(self.condition, corner="tt", temperature_c=27.0, supply_scale=1.0),
+            self.bias_current,
+            nominal_common_mode,
+            self.load_farads,
+        )
+        return self._prepare_operating_point(), nominal._prepare_operating_point()
+
+    @measurement(prepare=_prepare_systematic_drift)
+    def systematic_drift(
+        self, data: MeasurementData, nominal_common_mode: float
+    ) -> Quantity:
+        """The offset less its nominal value scaled with the supply: the
+        part left after a ratiometric divider absorbs the nominal offset.
+        `nominal_common_mode` is the divider's reference at nominal supply."""
+        current, nominal = (session[0] for session in data.sessions)
+        offset = current.scalar_v("inp") - current.scalar_v("out")
+        absorbed = self.condition.supply_scale * (
+            nominal.scalar_v("inp") - nominal.scalar_v("out")
+        )
+        return Quantity(value=offset - absorbed, unit="V")
 
     @measurement(prepare=_prepare_operating_point)
     def supply_current(self, data: MeasurementData) -> Quantity:
