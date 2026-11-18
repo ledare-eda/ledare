@@ -40,7 +40,14 @@ from python.runfiles import runfiles
 
 from ledare import units, units_pb2
 from ledare.circuit import circuit_pb2
-from ledare.layout import connectivity, dummies, gds, inverter_case, techniques
+from ledare.layout import (
+    child_cells,
+    connectivity,
+    dummies,
+    gds,
+    inverter_case,
+    techniques,
+)
 from ledare.layout.cell import Cell, Shape
 from ledare.layout.devices import mos
 from ledare.layout.geometry import Rect, union_area
@@ -1050,8 +1057,8 @@ def chain(p: NoParameters, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
 @layout(schematic=chain)
 def chain_layout(p: NoParameters, layout: Layout) -> None:
     """The stages side by side, their wells apart, joined by "m4" wires."""
-    x1 = layout.instance("X1", stage_layout)
-    x2 = layout.instance("X2", stage_layout)
+    x1 = layout.instance("X1")
+    x2 = layout.instance("X2")
     x2.place(left=x1.bbox.x1 + layout.tech.space("nwell"), bottom=x1.bbox.y0)
     for net in ("a", "mid", "y", "vdd", "vss"):
         layout.connect(net)
@@ -1095,8 +1102,8 @@ def stages_layout(p: NoParameters, layout: Layout) -> None:
     `mid`'s across the first's output's pin and the second's input's, which
     overlap only as the first's runs from its NMOS's drain, below the
     second's gates."""
-    x1 = layout.instance("X1", edged_layout)
-    x2 = layout.instance("X2", edged_layout)
+    x1 = layout.instance("X1")
+    x2 = layout.instance("X2")
     x2.place(left=x1.bbox.x1 + layout.tech.space("nwell"), bottom=x1.bbox.y0)
     for net in ("a", "mid", "y", "vdd", "vss"):
         layout.connect(net)
@@ -1123,7 +1130,7 @@ def vias_layout(p: NoParameters, layout: Layout) -> None:
     whose top pads are their nets' pins; its input's and its supply's pins
     are joined by `Layout.connect`. The stacks are the parent's, outside
     the stage, whose picture takes its rails and columns to its edges."""
-    x1 = layout.instance("X1", railed_stage_layout)
+    x1 = layout.instance("X1")
     box = x1.bbox
     rail = max(
         (
@@ -1228,15 +1235,17 @@ def _cases(pdk: pdk_lib.Pdk) -> dict[str, Callable[[], _Case]]:
         return lay_out
 
     def stacked() -> _Case:
-        cell = vias_layout(NoParameters(), pdk)
+        cell = child_cells.draw(
+            vias_layout, NoParameters(), pdk, [railed_stage_layout]
+        ).cell
         return _Case(vias(NoParameters(), pdk), cell, routed=True)
 
     def chained() -> _Case:
-        cell = chain_layout(NoParameters(), pdk)
+        cell = child_cells.draw(chain_layout, NoParameters(), pdk, [stage_layout]).cell
         return _Case(chain(NoParameters(), pdk), cell, routed=True)
 
     def staged() -> _Case:
-        cell = stages_layout(NoParameters(), pdk)
+        cell = child_cells.draw(stages_layout, NoParameters(), pdk, [edged_layout]).cell
         return _Case(stages(NoParameters(), pdk), cell, routed=True)
 
     cases: dict[str, Callable[[], _Case]] = {}

@@ -414,14 +414,20 @@ variants {
 
 A variant that changes a child's field, unless to another child's parameters,
 places a cell that no target declares, which the block's children test would
-fail for, as no test of the child checks it. The sweep checks the variant all
-the same, and reports each such instance as the children test would name it: it
-builds the variant's schematic and the benches of every test of its spec, as
-that test does, and classifies their modules with the block's children on the
-process and the blocks that it depends on, which its arguments carry. The table
-then has a column, `undeclared`, of how many such modules each variant places,
-and lists them after it (this sweep took a minute and a half, with
-`--jobs=2 --workers=2`, before the sign-off checks' columns):
+fail for, as no test of the child checks it. No layout action draws that cell,
+so the sweep draws the cells of the blocks that a variant places itself, in its
+process, each with the layout of the child of the block's target that lays it
+out, and theirs in turn, which its arguments carry by their fields
+(`--child-layout`), and gives them to the variant's layout as data, as the build
+gives a layout action its children's cells (decisions/layout_library.md, "A
+placed block's cell is the one that its own layout drew, ..."). The sweep checks
+the variant all the same, and reports each such instance as the children test
+would name it: it builds the variant's schematic and the benches of every test
+of its spec, as that test does, and classifies their modules with the block's
+children on the process and the blocks that it depends on, which its arguments
+carry. The table then has a column, `undeclared`, of how many such modules each
+variant places, and lists them after it (this sweep took a minute and a half,
+with `--jobs=2 --workers=2`, before the sign-off checks' columns):
 
 ```
 variant      size µm   DRC  LVS  sym  match  em  undeclared  area                 energy         energy_budget  falling_delay  rising_delay   output_high    output_low      peak_gain    switching_threshold

@@ -297,9 +297,12 @@ merged metal meets itself corner to corner under the space or the least width,
 as the decks' engine finds it, which a test holds it to, before physical
 verification. [Details](decisions/layout_library.md#the-layout-library).
 
-**A child's layout never depends on its parent.** The parent places and connects
-the child's fixed pins; a different arrangement is a variant. Nothing is solved
-across that hierarchy. [Details](decisions/layout_library.md#composition).
+**A child's layout never depends on its parent.** The parent places the cell
+that the child's own layout drew, given to it as data, never drawn in its
+process, and connects the child's fixed pins; a different arrangement is a
+variant. Nothing is solved across that hierarchy.
+[Details](decisions/layout_library.md#composition);
+[cells as data](decisions/layout_library.md#hierarchy-and-pins).
 
 **A block carries its own fill, and a parent routes over a block only on the
 layers that the block leaves open.** The PDK's own generator fills each block's

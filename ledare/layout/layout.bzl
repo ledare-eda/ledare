@@ -47,6 +47,20 @@ with: the schematic's, with the cells' dummies.""",
     },
 )
 
+LedareCellsInfo = provider(
+    doc = """A block's cells on a process, as its layout action drew them,
+which `name_<pdk>_gds` gives the blocks that place it: a parent's layout
+action places the child as these cells, never drawing it again
+(decisions/layout_library.md, "A placed block's cell is the one that its
+own layout drew, given to the parent as data, ...").""",
+    fields = {
+        "block": "The block's label, as LedareLayoutInfo's `block`.",
+        "cells": """The File of the cells, a binary Library, as
+LedareLayoutInfo's `cells`.""",
+        "pdk": "The process.",
+    },
+)
+
 LedareExtractionInfo = provider(
     doc = """The netlist extracted from a block's layout, as
 `layout_extraction` extracts it, with the layout that it is of.""",
@@ -134,6 +148,22 @@ def _block_layout_impl(ctx):
     # The layout as drawn, which the fill action fills.
     drawn = ctx.actions.declare_file(ctx.outputs.gds.basename.removesuffix(".gds") + "_drawn.gds")
     outputs = [ctx.outputs.gds, ctx.outputs.cells, ctx.outputs.drawing, ctx.outputs.spice, ctx.outputs.circuit]
+
+    # A parent's children, as the cells that their own layout actions drew,
+    # which it places rather than drawing them (child_cells.py): each by its
+    # field, its target, its schematic generator and its parameters, which
+    # find its cells.
+    children = []
+    child_files = []
+    for field, child in info.children.items():
+        check_process(child, pdk)
+        if pdk not in child.cells:
+            fail("%s: its child in `%s`, %s, has no layout on %s, which its layout would place" % (info.block, field, child.block, pdk))
+        children += [
+            "--child=%s|%s|%s|%s" % (field, child.block, child.generator, child.parameters_files[pdk].path),
+            "--child-cells=%s|%s" % (field, child.cells[pdk].path),
+        ]
+        child_files += [child.parameters_files[pdk], child.cells[pdk]]
     ctx.actions.run(
         executable = info.layout_generator,
         arguments = [
@@ -146,8 +176,8 @@ def _block_layout_impl(ctx):
             "--drawing=" + ctx.outputs.drawing.path,
             "--spice=" + ctx.outputs.spice.path,
             "--circuit=" + ctx.outputs.circuit.path,
-        ],
-        inputs = [parameters_file],
+        ] + children,
+        inputs = [parameters_file] + child_files,
         outputs = [drawn] + outputs[1:],
         # With the PATH that genrules have, in which the tools' wrappers
         # find bash.
@@ -193,7 +223,10 @@ def _block_layout_impl(ctx):
 # The layout of `block` on `pdk`, `name_<pdk>_layout`, drawn by the block's
 # layout generator from its parameters there (ledare/layout/generate.py),
 # all of which it reads from the block's LedareBlockInfo: its GDS, its cells,
-# its golden test's Drawing, LVS's netlist and its circuit. The GDS is the
+# its golden test's Drawing, LVS's netlist and its circuit. A parent's
+# layout action is given its children's cells, which their own layout
+# actions drew, and places them, never drawing them again: the
+# LedareBlockInfo's `children` has them. The GDS is the
 # drawn layout filled by a second action with the PDK's own fill, and its
 # box marked so that a chip's fill keeps off it
 # (layout/fill/fill_layout.py), which every
@@ -412,14 +445,19 @@ def _layout_gds_impl(ctx):
         ))
 
     # As a filegroup of the GDS has them: the file, and in the runfiles of
-    # what has it in its `data`, as the rules above have theirs.
-    return [DefaultInfo(
-        files = depset([layout.gds]),
-        data_runfiles = ctx.runfiles(files = [layout.gds]),
-    )]
+    # what has it in its `data`, as the rules above have theirs; and the
+    # cells, for the layout actions of the blocks that place it.
+    return [
+        DefaultInfo(
+            files = depset([layout.gds]),
+            data_runfiles = ctx.runfiles(files = [layout.gds]),
+        ),
+        LedareCellsInfo(block = layout.block, cells = layout.cells, pdk = layout.pdk),
+    ]
 
 # The layout's GDS for use outside the block's package, `name_<pdk>_gds`,
-# whose other layout targets are private. With `unfinished`, what the block
+# whose other layout targets are private, and its cells, LedareCellsInfo,
+# which a parent's layout action places. With `unfinished`, what the block
 # lists on the process that marks it unfinished, each entry "<check>'s
 # <item> (<why>)" (`unfinished` in ledare/listing.bzl), or
 # `without_spec`, for a block without a spec, which nothing can judge, or

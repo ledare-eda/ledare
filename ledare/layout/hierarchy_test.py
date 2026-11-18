@@ -8,10 +8,13 @@ import unittest
 from typing import Any
 from unittest import mock
 
+from google.protobuf.message import Message
+
 from ledare import units, units_pb2
-from ledare.layout import geometry
+from ledare.layout import child_cells, geometry
 from ledare.layout import layout as layout_library
 from ledare.layout.cell import Shape
+from ledare.layout.child_cells import ChildCell, ChildCells
 from ledare.layout.devices import primitives
 from ledare.layout.inverter_case import draw_inverter, draw_stage
 from ledare.layout.layout import (
@@ -28,6 +31,7 @@ from ledare.layout.taps.tap_distance_testing import fixture_pdk
 from ledare.layout.tech import Tech, TechError
 from ledare.pdk import pdk as pdk_lib
 from ledare.schematic.schematic import (
+    Block,
     Netlist,
     generator,
     ground,
@@ -84,9 +88,35 @@ def chain(p: units_pb2.Length, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
     netlist.add("X2", inverter(p, pdk), a="mid", y="y", vdd="vdd", vss="vss")
 
 
+def _child(
+    drawing: LayoutGenerator[Any], params: Message, pdk: pdk_lib.Pdk
+) -> ChildCell:
+    """The cells that `drawing` draws from `params` on `pdk`, as a parent
+    is given them."""
+    return ChildCell(
+        drawing.schematic,
+        params,
+        drawing(params, pdk).library(pdk.name),
+        drawing.name,
+    )
+
+
+def _given(block: Block, pdk: pdk_lib.Pdk, *layouts: LayoutGenerator[Any]) -> Layout:
+    """A layout of `block`, given the cells of the blocks that it places,
+    drawn by `layouts`, `inverter_layout` without them."""
+    drawing = layouts or (inverter_layout,)
+    return Layout(block, pdk, child_cells.drawn(block, pdk, drawing))
+
+
+def _chain(p: units_pb2.Length, pdk: pdk_lib.Pdk) -> Cell:
+    """The chain's cell at `p`, its inverters drawn first by their own
+    layout."""
+    return child_cells.draw(chain_layout, p, pdk, [inverter_layout]).cell
+
+
 def _place(layout: Layout) -> tuple[Instance, Instance]:
-    first = layout.instance("X1", inverter_layout)
-    second = layout.instance("X2", inverter_layout)
+    first = layout.instance("X1")
+    second = layout.instance("X2")
     layout.side_by_side(first, second)
     return first, second
 
@@ -146,9 +176,7 @@ def loop(p: units_pb2.Length, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
 
 @layout(schematic=stages)
 def stages_layout(p: units_pb2.Length, layout: Layout) -> None:
-    layout.side_by_side(
-        layout.instance("X1", stage_layout), layout.instance("X2", stage_layout)
-    )
+    layout.side_by_side(layout.instance("X1"), layout.instance("X2"))
     for net in ("vss", "a", "mid", "y", "vdd"):
         layout.connect(net)
 
@@ -168,8 +196,8 @@ def beside(p: units_pb2.Length, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
 def beside_layout(p: units_pb2.Length, layout: Layout) -> None:
     """The capacitor between the inverters, its bottom level with theirs,
     lower than they are, and their pins joined over it."""
-    first = layout.instance("X1", inverter_layout)
-    second = layout.instance("X2", inverter_layout)
+    first = layout.instance("X1")
+    second = layout.instance("X2")
     c = layout.capacitor("C")
     c.place(left=first.bbox.x1 + c.clearance, bottom=first.bbox.y0)
     second.place(left=c.bbox.x1 + c.clearance, bottom=first.bbox.y0)
@@ -235,8 +263,8 @@ def strips_layout(p: units_pb2.Length, layout: Layout) -> None:
     """The strips' wires `p` apart, their boxes overlapping, the second's
     2 um higher, so that the wires run side by side for 1 um, and the
     parent's pins on wires of its own over the strips' far ends."""
-    first = layout.instance("X1", strip_layout)
-    second = layout.instance("X2", strip_layout)
+    first = layout.instance("X1")
+    second = layout.instance("X2")
     second.place(
         left=first.bbox.x0 + 400 + units.length_nm(p), bottom=first.bbox.y0 + 2000
     )
@@ -352,7 +380,7 @@ class SideBySideTest(unittest.TestCase):
             with self.subTest(pdk=name):
                 pdk = fixture_pdk(name)
                 tech = Tech(pdk)
-                first, second = chain_layout(units.um(3), pdk).instances
+                first, second = _chain(units.um(3), pdk).instances
                 self.assertEqual(first.bbox.y0, second.bbox.y0)
                 self.assertGreaterEqual(second.bbox.x0, first.bbox.x1)
                 left = [s.transformed(first.transform) for _, s in first.cell.flat()]
@@ -386,8 +414,8 @@ class SideBySideTest(unittest.TestCase):
                 space = rules.space_nm
                 if tech.rules.fill_exclusion:
                     space = max(space, tech.space(tech.rules.fill_exclusion))
-                layout = Layout(capacitors(units.um(5), pdk), pdk)
-                instances = [layout.instance(x, capacitor_layout) for x in ("X1", "X2")]
+                layout = _given(capacitors(units.um(5), pdk), pdk, capacitor_layout)
+                instances = [layout.instance(x) for x in ("X1", "X2")]
                 layout.side_by_side(*instances)
                 left, right = [
                     s.rect.moved(i.transform.x, i.transform.y)
@@ -408,7 +436,7 @@ class ConnectTest(unittest.TestCase):
             with self.subTest(pdk=name):
                 # Finishing checks that the wires join the blocks by net,
                 # without shorts.
-                cell = chain_layout(units.um(3), fixture_pdk(name))
+                cell = _chain(units.um(3), fixture_pdk(name))
                 box = cell.bbox
                 spans = {
                     pin.net: (pin.layer, pin.rect.x0, pin.rect.x1) for pin in cell.pins
@@ -419,7 +447,7 @@ class ConnectTest(unittest.TestCase):
                 )
 
     def test_wires_keep_apart(self) -> None:
-        cell = chain_layout(units.um(3), self.pdk)
+        cell = _chain(units.um(3), self.pdk)
         wires = _m4(cell)
         space = self.tech.space("m4")
         too_close = [
@@ -443,7 +471,7 @@ class ConnectTest(unittest.TestCase):
         for name in _PDKS:
             with self.subTest(pdk=name):
                 pdk = pdk_lib.load(name)
-                cell = chain_layout(units.um(2.4), pdk)
+                cell = _chain(units.um(2.4), pdk)
                 first, second = cell.instances
                 # mid's m3: the parent's, the first's output's and the
                 # second's input's.
@@ -468,7 +496,7 @@ class ConnectTest(unittest.TestCase):
     def test_a_landing_can_meet_its_existing_vias_pad(self) -> None:
         """The lowest clear landing meets a wider same-net pad, rather
         than leaving a notch beside the narrow pin below it."""
-        layout = Layout(chain(units.um(3), self.pdk), self.pdk)
+        layout = _given(chain(units.um(3), self.pdk), self.pdk)
         layout.add("m3", Rect(100, 0, 300, 1000), "mid")
         layout.add("m3", Rect(0, 1000, 600, 1600), "mid")
         landing = [Shape("m3", Rect(0, -200, 400, 200), "mid")]
@@ -480,7 +508,7 @@ class ConnectTest(unittest.TestCase):
         self.assertIsNone(layout._free_y("mid", landing, 600, 900, drawn))
 
     def test_keeps_clear_of_other_nets(self) -> None:
-        layout = Layout(chain(units.um(3), self.pdk), self.pdk)
+        layout = _given(chain(units.um(3), self.pdk), self.pdk)
         first, _ = _place(layout)
         box = first.bbox
         layout.add("m4", Rect(box.x0, box.y0, box.x1, box.y0 + 2000), "vdd")
@@ -497,7 +525,9 @@ class ConnectTest(unittest.TestCase):
             with self.subTest(pdk=name):
                 pdk = fixture_pdk(name)
                 tech = Tech(pdk)
-                cell = beside_layout(units.um(5), pdk)
+                cell = child_cells.draw(
+                    beside_layout, units.um(5), pdk, [inverter_layout]
+                ).cell
                 (capacitor,) = [s.rect for s in cell.shapes if s.layer == "capm"]
                 # The bottom plate on GF180MCU, which keeps 1.2 um from other
                 # metal (MIMTM.1); the top plate's metal on SKY130, wide
@@ -523,7 +553,7 @@ class ConnectTest(unittest.TestCase):
     def test_keeps_more_space_from_wide_metal(self) -> None:
         """met4.5b: 0.4 um from met4 wider than 3 um, rather than 0.3."""
         pdk = fixture_pdk("sky130A")
-        layout = Layout(chain(units.um(3), pdk), pdk)
+        layout = _given(chain(units.um(3), pdk), pdk)
         first, _ = _place(layout)
         box = first.bbox
         layout.add("m4", Rect(box.x0, box.y0, box.x0 + 4000, box.y0 + 4000), "vdd")
@@ -533,11 +563,11 @@ class ConnectTest(unittest.TestCase):
 
     def test_keeps_clear_of_its_own_net_where_it_doesnt_join_it(self) -> None:
         """Shapes of one net that don't touch keep the rules' space too."""
-        free = Layout(chain(units.um(3), self.pdk), self.pdk)
+        free = _given(chain(units.um(3), self.pdk), self.pdk)
         _place(free)
         free.connect("vss")
         (wire,) = [rect for net, rect in _m4(free.cell) if rect.width > 2000]
-        layout = Layout(chain(units.um(3), self.pdk), self.pdk)
+        layout = _given(chain(units.um(3), self.pdk), self.pdk)
         _place(layout)
         below = Rect(wire.x0, wire.y0 - 1100, wire.x1, wire.y0 - 100)
         layout.add("m4", below, "vss")
@@ -546,7 +576,7 @@ class ConnectTest(unittest.TestCase):
         self.assertGreaterEqual(moved.y0, below.y1 + self.tech.space("m4"))
 
     def test_refuses_a_wire_off_the_pins(self) -> None:
-        layout = Layout(chain(units.um(3), self.pdk), self.pdk)
+        layout = _given(chain(units.um(3), self.pdk), self.pdk)
         first, _ = _place(layout)
         with self.assertRaisesRegex(LayoutError, "would leave its pins"):
             layout.connect("mid", y=first.bbox.y1 + 1000)
@@ -559,9 +589,9 @@ class ConnectTest(unittest.TestCase):
         for name in _PDKS:
             with self.subTest(pdk=name):
                 pdk = fixture_pdk(name)
-                layout = Layout(stages(units.um(3), pdk), pdk)
-                first = layout.instance("X1", stage_layout)
-                second = layout.instance("X2", stage_layout)
+                layout = _given(stages(units.um(3), pdk), pdk, stage_layout)
+                first = layout.instance("X1")
+                second = layout.instance("X2")
                 layout.side_by_side(first, second)
                 box = first.bbox.union(second.bbox)
                 pins = {
@@ -585,7 +615,7 @@ class ConnectTest(unittest.TestCase):
                 layout.finish()
 
     def test_needs_the_pins_side_by_side(self) -> None:
-        layout = Layout(chain(units.um(3), self.pdk), self.pdk)
+        layout = _given(chain(units.um(3), self.pdk), self.pdk)
         first, second = _place(layout)
         second.place(bottom=first.bbox.y1 + 1000)
         with self.assertRaisesRegex(LayoutError, "don't overlap vertically"):
@@ -596,9 +626,15 @@ class ConnectTest(unittest.TestCase):
         m4, at any height: connect names it, not the pins' overlap. On
         gf180mcuD, m3's least width is 0.28 um, and via3's pad on it
         0.38 um."""
-        layout = Layout(chain(units.um(3), self.pdk), self.pdk)
-        first = layout.instance("X1", stub_layout)
-        second = layout.instance("X2", inverter_layout)
+        cells = ChildCells(
+            [
+                _child(stub_layout, units.um(1), self.pdk),
+                _child(inverter_layout, units.um(3), self.pdk),
+            ]
+        )
+        layout = Layout(chain(units.um(3), self.pdk), self.pdk, cells)
+        first = layout.instance("X1")
+        second = layout.instance("X2")
         layout.side_by_side(first, second)
         column, stub = first.pins("a")
         tall = layout.tech.width(stub.layer)
@@ -618,9 +654,9 @@ class ConnectTest(unittest.TestCase):
         """The second stage raised beside the first, so that its output's
         pin, reaching the top, starts above the first's input's, reaching
         the bottom: pins that reach the same edge would overlap."""
-        layout = Layout(loop(units.um(3), self.pdk), self.pdk)
-        first = layout.instance("X1", stage_layout)
-        second = layout.instance("X2", stage_layout)
+        layout = _given(loop(units.um(3), self.pdk), self.pdk, stage_layout)
+        first = layout.instance("X1")
+        second = layout.instance("X2")
         layout.side_by_side(first, second)
         a, y = first.pin("a").rect, second.pin("y").rect
         second.move(0, a.y1 - y.y0 + 1000)
@@ -646,8 +682,8 @@ class RunTest(unittest.TestCase):
     def _one(self, name: str, child: LayoutGenerator[units_pb2.Length]) -> Layout:
         """A parent of one inverter 1 um wide, drawn by `child`, placed."""
         pdk = fixture_pdk(name)
-        layout = Layout(one(units.um(1), pdk), pdk)
-        layout.instance("X", child)
+        layout = _given(one(units.um(1), pdk), pdk, child)
+        layout.instance("X")
         return layout
 
     def _room(self, layout: Layout) -> tuple[int, int]:
@@ -871,7 +907,9 @@ class SpaceAcrossChildrenTest(unittest.TestCase):
         pdk = pdk_lib.load("gf180mcuD")
         for gap, found in ((290, 1), (310, 0)):
             with self.subTest(gap=gap):
-                cell = strips_layout(units.nm(gap), pdk)
+                cell = child_cells.draw(
+                    strips_layout, units.nm(gap), pdk, [strip_layout]
+                ).cell
                 spaces = [line for line in cell.g13_lines if line.kind == "space"]
                 self.assertEqual(len(spaces), found)
                 for line in spaces:

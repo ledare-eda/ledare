@@ -6,7 +6,6 @@ from collections.abc import Mapping
 
 from blocks.buffer.buffer import buffer
 from blocks.buffer.buffer_pb2 import BufferParameters
-from blocks.inverter.inverter_layout import inverter_layout
 from ledare.layout.layout import Layout, LayoutError, layout, single_cuts
 
 _NETS = ("vss", "a", "mid", "y", "vdd")
@@ -17,8 +16,8 @@ def _joined(layout: Layout, cuts: Mapping[str, int]) -> None:
     pins, from the bottom up, each net's vias `cuts` cuts in a row along
     the pins, which stand upright."""
     layout.side_by_side(
-        layout.instance("X1", inverter_layout),
-        layout.instance("X2", inverter_layout),
+        layout.instance("X1"),
+        layout.instance("X2"),
     )
     for net in _NETS:
         n = cuts[net]
@@ -38,7 +37,7 @@ def buffer_layout(p: BufferParameters, layout: Layout) -> None:
     for net in _NETS:
         trial = {**cuts, net: 2}
         try:
-            _joined(Layout(layout.schematic, layout.pdk), trial)
+            _joined(Layout(layout.schematic, layout.pdk, layout.children), trial)
         except LayoutError:
             continue
         cuts = trial

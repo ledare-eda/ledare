@@ -18,7 +18,7 @@ from ledare.signoff.electromigration.shapes import (
     plates,
     regions,
 )
-from ledare.signoff.electromigration.testing import GF180, TECH, chain, chain_layout
+from ledare.signoff.electromigration.testing import GF180, TECH, chain, drawn_chain
 
 
 class IndexTest(unittest.TestCase):
@@ -115,7 +115,7 @@ class FlatTest(unittest.TestCase):
         net that its instance joins it to, and held by its stage, on its
         net as the stage names it; the chain's own shapes held by none; and
         the chain's own pins."""
-        drawn = chain_layout.draw(units.um(2), GF180)
+        drawn = drawn_chain(units.um(2), GF180)
         cell = drawn.cell
         flat = Flat.of(cell, drawn.schematic.package)
         self.assertIs(flat.hierarchy, cell)

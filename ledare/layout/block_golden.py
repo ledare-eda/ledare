@@ -8,8 +8,9 @@ size variants, of the layout from variants of those parameters' sizes.
     block_golden --layout=module:generator
                  --parameters-file=<pdk>=<rlocation> ...
                  --golden=<rlocation> --source=<path> --target=<label>
-                 [--changes=<change> ...] [--update] [--dump=<dir>]
-                 [@<rlocation>]
+                 [--changes=<change> ...]
+                 [--child-layout=<path>|<module:generator> ...]
+                 [--update] [--dump=<dir>] [@<rlocation>]
     block_golden --drawing=<pdk>=<rlocation> --cells=<pdk>=<rlocation>
                  --circuit=<pdk>=<rlocation> ...
                  --golden=<rlocation> --source=<path> --target=<label>
@@ -55,6 +56,13 @@ pin nothing. Which changes framework_tests draws, and why, is in "The
 picture layouts' size variants are Ledare's tests, of three changes" in
 docs/decisions/layout_library.md.
 
+A parent's layout places the cells of the blocks that it places, given as
+data (child_cells.py). The test draws them first, in its process, as a
+sweep does, each with the layout of the child of the block's target that
+lays it out, which `--child-layout` names, as the target declares its
+children and theirs: a variant's sizes in a child's field place the child
+at parameters that no target draws.
+
 The test also recognises the MOSFET fingers in each layout it draws or
 reads (see fingers.py), the cells of the blocks it places included, and
 fails if
@@ -88,8 +96,9 @@ from python.runfiles import runfiles
 
 from ledare import arguments, parameters, units
 from ledare.circuit import circuit_pb2
-from ledare.layout import cell_pb2, fingers, golden, golden_pb2
+from ledare.layout import cell_pb2, child_cells, fingers, golden, golden_pb2
 from ledare.layout.cell import from_library
+from ledare.layout.child_cells import ChildLayout
 from ledare.layout.layout import LayoutGenerator
 from ledare.parameters_pb2 import MosfetSize
 from ledare.pdk import pdk as pdk_lib
@@ -192,9 +201,16 @@ def _entry(
     make: Callable[[], Message],
     pdk: pdk_lib.Pdk,
     unrecognised: list[str],
+    children: Sequence[ChildLayout],
 ) -> golden.Entry:
     try:
-        layout = generator.draw(make(), pdk)
+        params = make()
+        # A parent's children drawn first; a block without any draws alone.
+        layout = (
+            child_cells.draw(generator, params, pdk, children)
+            if children
+            else generator.draw(params, pdk)
+        )
     except ValueError as error:
         return golden.failed(name, error)
     try:
@@ -214,11 +230,15 @@ def entries(
     *,
     changes: Sequence[str] = (),
     shard: golden.Shard = golden.Shard(),
+    children: Sequence[ChildLayout] = (),
 ) -> Iterator[golden.Entry]:
     """What `generator` draws on each PDK from its `parameters`, by the PDK's
     name; or, given `changes` (names in CHANGES), from the variants that
     they make of the parameters' sizes instead, by the PDK's name and the
     variant's; parameters without sizes for `changes` to vary are an error.
+    The blocks that a layout places are drawn first, by `children`, the
+    layouts of the children that the block's target declares, and theirs
+    (child_cells.drawn).
     The fingers of a layout that aren't the schematic's go into
     `unrecognised`, by entry (see fingers.py). Only entries assigned to
     `shard` are made and drawn."""
@@ -242,11 +262,14 @@ def entries(
                     functools.partial(copy.deepcopy, p),
                     pdk,
                     found,
+                    children,
                 )
             )
         for variant, make in variants(p, pdk.grid_nm, changes) if changes else ():
             name = f"{pdk.name} {variant}"
-            pending.append(functools.partial(_entry, name, generator, make, pdk, found))
+            pending.append(
+                functools.partial(_entry, name, generator, make, pdk, found, children)
+            )
     for make_entry in shard.select(pending):
         yield make_entry()
 
@@ -377,6 +400,14 @@ def main(argv: Sequence[str]) -> None:
         help="draw the variants that this change makes of the parameters' "
         "sizes, in place of the parameters; repeat it for more",
     )
+    p.add_argument(
+        "--child-layout",
+        action="append",
+        default=[],
+        dest="child_layouts",
+        help="<path>|module:generator, the layout of a child that the block's "
+        "target declares, at any depth, which draws the blocks that it places",
+    )
     for flag, what in (
         ("--drawing", "Drawing"),
         ("--cells", "cells, a Library"),
@@ -395,10 +426,11 @@ def main(argv: Sequence[str]) -> None:
     shard = golden.Shard.from_env()
     unrecognised: list[str] = []
     if args.drawing or args.cells or args.circuit:
-        if args.layout or args.parameters_files or args.changes:
+        if args.layout or args.parameters_files or args.changes or args.child_layouts:
             p.error(
-                "--layout, --parameters-file and --changes draw a layout, which "
-                "--drawing, --cells and --circuit read from a layout action"
+                "--layout, --parameters-file, --changes and --child-layout draw "
+                "a layout, which --drawing, --cells and --circuit read from a "
+                "layout action"
             )
         made = read(_drawn(p, args), unrecognised, shard=shard)
         status = golden.run(args, made, shard=shard)
@@ -417,7 +449,14 @@ def main(argv: Sequence[str]) -> None:
             generator.schematic.parameters_type,
             rlocation,
         )
-    drawn = entries(generator, params, unrecognised, changes=args.changes, shard=shard)
+    drawn = entries(
+        generator,
+        params,
+        unrecognised,
+        changes=args.changes,
+        shard=shard,
+        children=child_cells.child_layouts(args.child_layouts),
+    )
     status = golden.run(args, drawn, shard=shard)
     sys.exit(report(status, unrecognised, args.update))
 

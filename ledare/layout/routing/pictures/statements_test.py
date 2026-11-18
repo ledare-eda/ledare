@@ -12,7 +12,7 @@ from dataclasses import replace
 from typing import cast
 
 from ledare import units, units_pb2
-from ledare.layout import inverter_case, techniques
+from ledare.layout import child_cells, inverter_case, techniques
 from ledare.layout import layout as layout_lib
 from ledare.layout.cell import Pin, Shape
 from ledare.layout.geometry import Rect
@@ -981,12 +981,13 @@ class FinishTest(unittest.TestCase):
         # The inverter's vdd and y, which the parent names z, nearer than 20
         # times the spacing within the inverter's cell.
         pdk = pdks.load("gf180mcuD")
-        layout = Layout(_parent(pdk), pdk)
+        block = _parent(pdk)
+        layout = Layout(block, pdk, child_cells.drawn(block, pdk, [inverter_layout]))
         layout.place_rows(
             row("M1", name="pair", sd="down"), tap("vss", name="ground"), gaps=[1000]
         )
         layout.state(spacing("vdd", "z", times=20))
-        layout.instance("X1", inverter_layout)
+        layout.instance("X1")
         with self.assertRaisesRegex(
             LayoutError,
             r'spacing\("vdd", "z", times=20\): (vdd|z)\'s m\d at \(.*?\)-\(.*?\) um '
@@ -1012,12 +1013,13 @@ class FinishTest(unittest.TestCase):
         # inverter's m3 columns of them, between its rows, beside its gates'
         # straps of a, which the parent names ina, the pair's net.
         pdk = pdks.load("gf180mcuD")
-        layout = Layout(_parent(pdk), pdk)
+        block = _parent(pdk)
+        layout = Layout(block, pdk, child_cells.drawn(block, pdk, [inverter_layout]))
         native = layout.place_rows(
             row("M1", name="pair", sd="down"), tap("vss", name="ground"), gaps=[1000]
         )
         layout.state(clear("pair"))
-        child = layout.instance("X1", inverter_layout)
+        child = layout.instance("X1")
         pair, box = native.rows[0].active, child.cell.bbox
         grid = layout.tech.grid
         child.move((pair.cx - box.cx) // grid * grid, (pair.cy - box.cy) // grid * grid)

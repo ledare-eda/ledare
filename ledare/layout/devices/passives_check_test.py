@@ -18,7 +18,7 @@ from pathlib import Path
 from python.runfiles import runfiles
 
 from ledare import units, units_pb2
-from ledare.layout import eda, extracted_marks, extraction, gds, names
+from ledare.layout import child_cells, eda, extracted_marks, extraction, gds, names
 from ledare.layout.cell import Pin
 from ledare.layout.layout import Cell, Devices, Layout, Rect, layout
 from ledare.layout.tech import Tech
@@ -91,8 +91,8 @@ def two_rc(p: units_pb2.Length, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
 
 @layout(schematic=two_rc)
 def two_rc_layout(p: units_pb2.Length, layout: Layout) -> None:
-    first = layout.instance("X1", rc_layout)
-    second = layout.instance("X2", rc_layout)
+    first = layout.instance("X1")
+    second = layout.instance("X2")
     layout.side_by_side(first, second)
     for net in ("vss", "n", "a", "y"):
         if net == "vss" and layout.pdk.name == "gf180mcuD":
@@ -136,7 +136,7 @@ def rc_and_r(p: units_pb2.Length, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
 def rc_and_r_layout(p: units_pb2.Length, layout: Layout) -> None:
     """The `rc`, and the resistor in this cell beside it at its clearance,
     with the columns of vss, c and d to its right."""
-    x1 = layout.instance("X1", rc_layout)
+    x1 = layout.instance("X1")
     r = layout.resistors("R")
     r.place(left=layout.tech.snap_up(x1.bbox.x1 + r.clearance), bottom=x1.bbox.y0)
     pitch = layout.column_pitch()
@@ -187,8 +187,8 @@ def two_diodes(p: units_pb2.Length, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
 
 @layout(schematic=two_diodes)
 def two_diodes_layout(p: units_pb2.Length, layout: Layout) -> None:
-    first = layout.instance("X1", diode_layout)
-    second = layout.instance("X2", diode_layout)
+    first = layout.instance("X1")
+    second = layout.instance("X2")
     layout.side_by_side(first, second)
     for net in ("vss", "g"):
         layout.connect(net)
@@ -552,7 +552,8 @@ class PassivesCheckTest(unittest.TestCase):
         does."""
         size = units.um(1)
         block = two_diodes(size, self.pdk)
-        path = self._verify("two_diodes", block, two_diodes_layout(size, self.pdk))
+        drawn = child_cells.draw(two_diodes_layout, size, self.pdk, [diode_layout])
+        path = self._verify("two_diodes", block, drawn.cell)
         netlist = extraction.extract_parasitics(
             self.magic, self.pdk, path, self.outputs / "two_diodes_rc", block.package
         )
@@ -566,9 +567,8 @@ class PassivesCheckTest(unittest.TestCase):
         that the capacitors' bottom plates and wide metal need, from shapes
         of every net (GF180MCU's MIMTM.1 and M4.2b, SKY130's met4.5b)."""
         size = units.um(20)
-        self._verify(
-            "wires_across", two_rc(size, self.pdk), two_rc_layout(size, self.pdk)
-        )
+        drawn = child_cells.draw(two_rc_layout, size, self.pdk, [rc_layout])
+        self._verify("wires_across", two_rc(size, self.pdk), drawn.cell)
 
     def test_nets_between_resistors_get_networks(self) -> None:
         """Extraction gives the nets between resistors resistor networks,
@@ -751,7 +751,7 @@ class PassivesCheckTest(unittest.TestCase):
         self._verify(
             "mask_hints_beside_a_block",
             rc_and_r(size, self.pdk),
-            rc_and_r_layout(size, self.pdk),
+            child_cells.draw(rc_and_r_layout, size, self.pdk, [rc_layout]).cell,
         )
 
 

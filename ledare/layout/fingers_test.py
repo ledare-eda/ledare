@@ -19,8 +19,8 @@ from collections import defaultdict
 from collections.abc import Iterator, Mapping
 
 from ledare.circuit import circuit_pb2
+from ledare.layout import child_cells, rows_check_test
 from ledare.layout import fingers as fingers_lib
-from ledare.layout import rows_check_test
 from ledare.layout.cell import Cell, Shape
 from ledare.layout.devices import mos
 from ledare.layout.fingers import Edge, Finger, FingerError, Side
@@ -511,7 +511,12 @@ class RowsTest(unittest.TestCase):
         for pdk_name in testing.PDKS:
             pdk = pdk_lib.load(pdk_name)
             block = rows_check_test.chain(NoParameters(), pdk)
-            cell = rows_check_test.chain_layout(NoParameters(), pdk)
+            cell = child_cells.draw(
+                rows_check_test.chain_layout,
+                NoParameters(),
+                pdk,
+                [rows_check_test.stage_layout],
+            ).cell
             found = fingers_lib.fingers(cell, block.package)
             stage = block.instance("X1")
             self.assertEqual(

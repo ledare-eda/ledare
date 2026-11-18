@@ -56,8 +56,8 @@ def chain(p: units_pb2.Length, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
 
 @layout(schematic=chain)
 def chain_layout(p: units_pb2.Length, layout: Layout) -> None:
-    first = layout.instance("X1", inverter_layout)
-    second = layout.instance("X2", inverter_layout)
+    first = layout.instance("X1")
+    second = layout.instance("X2")
     layout.side_by_side(first, second)
     layout.connect("vss")
     layout.connect("vdd", width=1000)
@@ -103,6 +103,30 @@ def _main(directory: Path, reference: str, pdk: str) -> Path:
     return written
 
 
+def _children(directory: Path, reference: str, pdk: str) -> list[str]:
+    """The arguments that give the layout action of `reference` its
+    children's cells, as the build gives a parent's: the chain's inverters,
+    1 and 2 um wide, each drawn by its own layout here, as its own action
+    would draw it; none for the inverter."""
+    if reference != "chain_layout":
+        return []
+    arguments = []
+    for field, um in (("first", 1), ("second", 2)):
+        parameters = directory / f"{field}.txtpb"
+        parameters.write_text(f"um: {um}")
+        cells = directory / f"{field}_cells.binpb"
+        cells.write_bytes(
+            inverter_layout(units.um(um), pdk_lib.load(pdk))
+            .library(pdk)
+            .SerializeToString(deterministic=True)
+        )
+        arguments += [
+            f"--child={field}|//test:{field}|{__name__}:inverter|{parameters}",
+            f"--child-cells={field}|{cells}",
+        ]
+    return arguments
+
+
 def _layout_circuit(directory: Path, reference: str, pdk: str) -> Path:
     """The circuit that the layout action of `reference`, a layout
     generator in this module, writes at 2 um on `pdk`."""
@@ -117,6 +141,7 @@ def _layout_circuit(directory: Path, reference: str, pdk: str) -> Path:
             f"--pdk={pdk}",
             f"--block=//test:{reference}",
             *(f"--{flag}={path}" for flag, path in outputs.items()),
+            *_children(directory, reference, pdk),
         ]
     )
     return outputs["circuit"]

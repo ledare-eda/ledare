@@ -14,11 +14,14 @@ what the picture means differently on each.
 Usage (see picture_explain in ledare/ledare.bzl, which writes the
 arguments to a file, `@<rlocation>`, from a block's parameters library):
     explain --layout=module:generator --parameters-file=<pdk>=<path> ...
-            [--pdk=<pdk>]
+            [--child=<pdk>=<field>|<target>|<module:function>|<path> ...]
+            [--child-cells=<pdk>=<field>|<path> ...] [--pdk=<pdk>]
 
 The layout generator is run with each PDK's parameters until its picture is
 expanded; nothing is lowered, so a picture that doesn't fit yet can still be
-explained. ``--pdk`` chooses the PDK explained in full, the first by default.
+explained. A parent is given its children's cells on each PDK, those that
+their layout actions drew (ledare/layout/child_cells.py). ``--pdk`` chooses
+the PDK explained in full, the first by default.
 """
 
 from __future__ import annotations
@@ -34,6 +37,8 @@ from google.protobuf.message import Message
 from python.runfiles import runfiles
 
 from ledare import arguments, parameters
+from ledare.layout import child_cells
+from ledare.layout.child_cells import ChildCells
 from ledare.layout.layout import LayoutError, LayoutGenerator
 from ledare.layout.routing.pictures import contacts
 from ledare.layout.routing.pictures.expansion import (
@@ -61,9 +66,15 @@ def main(argv: Sequence[str]) -> int:
     parser.add_argument(
         "--parameters-file", action="append", required=True, dest="parameters_files"
     )
+    parser.add_argument("--child", action="append", default=[], dest="children")
+    parser.add_argument(
+        "--child-cells", action="append", default=[], dest="child_cells"
+    )
     parser.add_argument("--pdk")
     args = arguments.parse(parser, argv)
     files = dict(entry.split("=", 1) for entry in args.parameters_files)
+    children = _by_process(args.children)
+    cells = _by_process(args.child_cells)
     name = args.pdk or next(iter(files))
     if name not in files:
         print(f"no parameters for {name}; known: {', '.join(files)}", file=sys.stderr)
@@ -74,7 +85,15 @@ def main(argv: Sequence[str]) -> int:
         print(f"{args.layout} is not a layout generator", file=sys.stderr)
         return 2
     generator: LayoutGenerator[Message] = imported
-    explained = {pdk: _expand(generator, pdk, path) for pdk, path in files.items()}
+    explained = {
+        pdk: _expand(
+            generator,
+            pdk,
+            path,
+            child_cells.read(children.get(pdk, []), cells.get(pdk, []), _located),
+        )
+        for pdk, path in files.items()
+    }
     shown = explained[name]
     if isinstance(shown, Expansion):
         sys.stdout.write(shown.explain(name))
@@ -85,18 +104,36 @@ def main(argv: Sequence[str]) -> int:
     return 0 if isinstance(shown, Expansion) else 1
 
 
-def _expand(
-    generator: LayoutGenerator[Message], pdk: str, file: str
-) -> Expansion | str:
-    """The picture's expansion on ``pdk``, or why there is none."""
+def _by_process(entries: Sequence[str]) -> dict[str, list[str]]:
+    """`entries`, each "<pdk>=<value>", as values by process."""
+    found: dict[str, list[str]] = {}
+    for entry in entries:
+        pdk, _, value = entry.partition("=")
+        found.setdefault(pdk, []).append(value)
+    return found
+
+
+def _located(file: str) -> Path:
+    """`file`, a runfile's path, or else a path as it is."""
     found = runfiles.Create()
     path = found.Rlocation(file) if found is not None else None
+    return Path(path or file)
+
+
+def _expand(
+    generator: LayoutGenerator[Message],
+    pdk: str,
+    file: str,
+    children: ChildCells | None = None,
+) -> Expansion | str:
+    """The picture's expansion on ``pdk``, given ``children``, the cells
+    of the blocks that it places, or why there is none."""
     params = parameters.parse(
-        Path(path or file).read_text(), generator.schematic.parameters_type, file
+        _located(file).read_text(), generator.schematic.parameters_type, file
     )
     with explaining():
         try:
-            generator.draw(params, pdk_lib.load(pdk))
+            generator.draw(params, pdk_lib.load(pdk), children)
         except Explained as explained:
             return explained.expansion
         except LayoutError as error:

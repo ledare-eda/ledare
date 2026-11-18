@@ -4,7 +4,7 @@ load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("//ledare:block_info_test.bzl", "block_info_test")
 load("//ledare:layout_check_test.bzl", "check_arguments_test", "gds_test", "layout_action_test")
-load("//ledare:ledare.bzl", "ledare_block", "ledare_variant", "rules_for_tests", "simulation_schedule")
+load("//ledare:ledare.bzl", "layout_golden_test", "ledare_block", "ledare_variant", "rules_for_tests", "simulation_schedule")
 load("//ledare:single_cpu.bzl", "SINGLE_CPU_ENV")
 load("//ledare:spec_check_test.bzl", "spec_report_test", "spec_simulations_test")
 load("//ledare/layout:layout.bzl", "block_layout", "layout_gds")
@@ -410,6 +410,17 @@ ledare_block(
     deps = [":mismatched_parent_py_pb2"],
 )
 
+# A golden test of the parent's layout drawn in the test's process, as
+# framework_tests's size variants are, rather than read from its layout
+# action: it draws the child first, with the layout of the child's target
+# (`--child-layout`), and gives its cells to the parent's layout, as a
+# sweep does. Its entry is the parent's own golden's.
+layout_golden_test(
+    name = "mismatched_parent_drawn_golden",
+    block = ":mismatched_parent",
+    processes = ["gf180mcuD"],
+)
+
 # What a block's `name` returns for its checks, LedareBlockInfo, and the
 # code that it forwards, which what depends on it imports: of a block that
 # places another and lists shortfalls, and of the unfinished block, whose
@@ -418,6 +429,9 @@ block_info_test(
     name = "mismatched_parent_block_info_test",
     block = "//ledare/known_failure_test:mismatched_parent",
     children = {"mismatched": "//ledare/known_failure_test:mismatched"},
+    # The cells that the child's layout action drew, which the parent's
+    # places, from the child's `mismatched_cells`.
+    children_cells = {"mismatched": ["gf180mcuD=ledare/known_failure_test/mismatched_gf180mcuD_cells.binpb"]},
     generator = "ledare.known_failure_test.mismatched_parent:mismatched_parent",
     known_violations = json.encode({"gf180mcuD": {"matching": {"X1:M2/M1: no unrelated conductors": {
         "why": "a test of what a parent adds: the wire of b across M1's gate",
@@ -1578,9 +1592,10 @@ layout_action_test(
 
 # The parent's matching test knows the placed block as drawn by its own
 # test, from the parameters that the block's LedareBlockInfo names, as it
-# knows itself; and whose code the placed block is, as its children test
+# knows itself; whose code the placed block is, as its children test
 # knows it, so that a cell of the block's that no test of its own checks
-# fails it.
+# fails it; and the layouts of its children's targets, by their fields,
+# which draw the children of a tested block that places others.
 layout_action_test(
     name = "mismatched_parent_matching_report_test",
     absent = ["--known"],
@@ -1589,6 +1604,7 @@ layout_action_test(
         "--layout=ledare.known_failure_test.mismatched_parent:mismatched_parent_layout",
         "--pdk=gf180mcuD",
         "--other=//ledare/known_failure_test:mismatched|ledare.known_failure_test.mismatched:mismatched|ledare.known_failure_test.mismatched,ledare.known_failure_test.mismatched_spec",
+        "--child-layout=mismatched|ledare.known_failure_test.mismatched:mismatched_layout",
     ],
     environment = SINGLE_CPU_ENV,
     executable = "ledare/known_failure_test/mismatched_parent_gf180mcuD_matching_tool",
@@ -1936,7 +1952,9 @@ check_arguments_test(
 
 # The parent's sweep gets its children on each process, after `<pdk>=`, and
 # the other blocks, as its children test does, from which it reports the
-# cells that a variant places that no target declares.
+# cells that a variant places that no target declares; and the layouts of
+# its children's targets, by their fields, with which it draws those cells
+# first, in its process.
 check_arguments_test(
     name = "mismatched_parent_sweep_arguments_test",
     arguments = [
@@ -1947,6 +1965,7 @@ check_arguments_test(
         "--requirements-file=gf180mcuD=_main/ledare/known_failure_test/mismatched_parent_gf180mcuD_requirements.txtpb",
         "--child=gf180mcuD=mismatched|//ledare/known_failure_test:mismatched|ledare.known_failure_test.mismatched:mismatched|_main/ledare/known_failure_test/mismatched_gf180mcuD_parameters.txtpb",
         "--other=//ledare/known_failure_test:mismatched|ledare.known_failure_test.mismatched:mismatched|ledare.known_failure_test.mismatched,ledare.known_failure_test.mismatched_spec",
+        "--child-layout=mismatched|ledare.known_failure_test.mismatched:mismatched_layout",
         "--layout=ledare.known_failure_test.mismatched_parent:mismatched_parent_layout",
         "--magic=+http_archive+magic/magic",
         "--netgen=+http_archive+netgen/netgen",

@@ -169,6 +169,7 @@ rules of their own.
                     --pdk=<pdk> --cells=<path>
                     [--tested=<module:generator>|<path> ...]
                     [--other=<target>|<module:function>|<module>,... ...]
+                    [--child-layout=<path>|<module:generator> ...]
                     --report=<path>
 
 `--cells` is the cells that the block's layout action drew (a binary
@@ -179,7 +180,9 @@ has no layout action, gives `report` the cell that it draws itself. A
 `--tested` entry is a block's layout generator and the parameters that
 its own matching test checks it at on the PDK; an `--other` entry, a block
 whose code another block's is, as the children test reads it
-(ledare/child.py). `ledare_block` gives the action those of every
+(ledare/child.py); a `--child-layout` entry, the layout of a child that
+the block's target declares, at any depth, which draws the children of a
+tested block that places others (`tested_cells`). `ledare_block` gives the action those of every
 block that its library depends on. An action given neither takes every
 module placed as the block's own and every shortfall as the block's. The
 action names its files by their paths, as Bazel's actions do.
@@ -203,9 +206,10 @@ from ledare import child as child_lib
 from ledare.circuit import circuit_pb2
 from ledare.circuit import devices as circuit_devices
 from ledare.circuit import intents as circuit_intents
-from ledare.layout import cell_pb2
+from ledare.layout import cell_pb2, child_cells
 from ledare.layout import fingers as fingers_lib
 from ledare.layout.cell import Cell, from_library
+from ledare.layout.child_cells import ChildLayout
 from ledare.layout.layout import LayoutGenerator
 from ledare.layout.tech import Tech
 from ledare.pdk import check_estimates, estimates_pb2, pdk_pb2
@@ -711,21 +715,40 @@ def tested_cells(
     cell: Cell,
     pdk: Pdk,
     locate: Callable[[str], Path] = _runfile,
+    children: Sequence[ChildLayout] = (),
 ) -> list[Cell]:
     """The cells placed in `cell`, at any depth, that their blocks' own
     matching tests draw, of those that `--tested` entries name: each a
     block's layout generator and the parameter file it is drawn from on
-    `pdk`, "<module:generator>|<path>", which `locate` finds."""
+    `pdk`, "<module:generator>|<path>", which `locate` finds. A block that
+    places others is drawn with their cells drawn first
+    (child_cells.drawn), as its layout action places those that their own
+    actions drew: by the layouts of the children that its target declares,
+    as `children`, the layouts of the children of `cell`'s block's target
+    at any depth, give them; or, a block that none of those is, by the
+    entries' generators."""
     placed = set(cell.cells()) - {cell.name}
+    tested = [
+        (_generator(spec), path)
+        for spec, _, path in (entry.partition("|") for entry in entries)
+    ]
+    generators = list({id(g): g for g, _ in tested}.values())
     found: list[Cell] = []
-    for entry in entries:
-        spec, _, path = entry.partition("|")
-        generator = _generator(spec)
+    for generator, path in tested:
         params = _params(generator, path, locate)
         # Only a block placed here is drawn: a block's cell is named after
         # its module, which its schematic gives.
-        if generator.schematic(params, pdk).name in placed:
-            found.append(generator(params, pdk))
+        schematic = generator.schematic(params, pdk)
+        if schematic.name in placed:
+            declared = child_cells.of(children, generator)
+            drawn = (
+                child_cells.drawn(
+                    schematic, pdk, generators if declared is None else declared
+                )
+                if schematic.blocks
+                else None
+            )
+            found.append(generator(params, pdk, drawn))
     return found
 
 
@@ -765,7 +788,9 @@ def measure(args: argparse.Namespace) -> matching_report_pb2.MatchingReport:
         estimated=estimated,
         layout=pdk.descriptor.layout,
         tech=Tech(pdk),
-        tested=tested_cells(args.tested, cell, pdk, Path),
+        tested=tested_cells(
+            args.tested, cell, pdk, Path, child_cells.child_layouts(args.child_layouts)
+        ),
         foreign=foreign_modules(
             schematic, [child_lib.other(entry) for entry in args.other]
         ),
@@ -794,6 +819,13 @@ def main(argv: Sequence[str]) -> int:
         action="append",
         default=[],
         help="<target>|<module:function>|<module>,...",
+    )
+    measuring.add_argument(
+        "--child-layout",
+        action="append",
+        default=[],
+        dest="child_layouts",
+        help="<path>|<module:generator>",
     )
     measuring.add_argument("--report", required=True, help="path to write")
     args = arguments.parse(parser, argv)

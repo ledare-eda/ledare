@@ -1,0 +1,399 @@
+"""The cells of the blocks that a layout places, as data.
+
+A parent's layout places each block that its schematic instantiates as the
+cell that the block's own layout drew, never drawing it itself
+(decisions/layout_library.md, "A placed block's cell is the one that its
+own layout drew, given to the parent as data, ..."). The cells come as a
+`Library` each, its top cell the child's, with what drew them: the child's
+schematic generator and the parameters that its layout was drawn from, by
+which `Layout.instance` finds the cell of an instance from the generator
+and the parameters that made the instance's block (`Block.origin`).
+
+The build gives a parent's layout action the cells that its children's own
+layout actions drew (ledare/layout/generate.py, `--child-cells`); a tool or
+a test that draws a parent in its process, at parameters that no target
+declares, draws the children first, with their own layout generators, and
+hands their cells over the same way (`drawn`): each by the layout of the
+child of the parent's target that lays it out, which the build gives such
+a tool as `--child-layout` arguments (`child_layouts`), as the parent's
+target declares its children, and theirs in turn.
+"""
+
+from __future__ import annotations
+
+import importlib
+from collections.abc import Callable, Iterable, Iterator, Sequence
+from dataclasses import dataclass
+from pathlib import Path
+from typing import TYPE_CHECKING, Any
+
+from google.protobuf.message import Message
+
+from ledare import parameters
+from ledare.layout import cell_pb2
+from ledare.layout.cell import Cell, from_library
+from ledare.layout.errors import LayoutError
+from ledare.pdk.pdk import Pdk
+from ledare.schematic.schematic import Block, Generator, Origin
+
+if TYPE_CHECKING:
+    from ledare.layout.layout import Layout, LayoutGenerator
+
+
+@dataclass(frozen=True)
+class ChildCell:
+    """The cells that a child's layout drew: `library`, whose top cell is
+    the child's, drawn from `parameters` by the layout of the block that
+    `generator`, its schematic generator, makes; and `source`, what drew
+    them, which errors name ("//blocks/inverter:inverter's layout")."""
+
+    generator: Generator[Any]
+    parameters: Message
+    library: cell_pb2.Library
+    source: str
+
+    @property
+    def key(self) -> tuple[int, bytes]:
+        """What finds the cell (`_key`)."""
+        return _key(self.generator, self.parameters)
+
+
+def _key(generator: Generator[Any], parameters: Message) -> tuple[int, bytes]:
+    """What finds a child's cells: the generator that made its block, by
+    its identity, as a layout generator's schematic is held to it, and the
+    parameters' bytes."""
+    return (id(generator), parameters.SerializeToString(deterministic=True))
+
+
+class ChildCells:
+    """The cells of the blocks that a layout places, each a `ChildCell`,
+    found by the generator and the parameters that made an instance's
+    block. Each library is made into a `Cell` once, when first placed, so
+    that the instances of one child share it."""
+
+    def __init__(self, cells: Iterable[ChildCell] = ()) -> None:
+        self._cells: dict[tuple[int, bytes], ChildCell] = {}
+        for child in cells:
+            known = self._cells.get(child.key)
+            if known is not None and known.library != child.library:
+                raise LayoutError(
+                    f"the cells of {child.generator.name} at one set of parameters "
+                    f"come twice, different: from {known.source} and from "
+                    f"{child.source}"
+                )
+            self._cells.setdefault(child.key, child)
+        self._made: dict[tuple[int, bytes], Cell] = {}
+
+    def __iter__(self) -> Iterator[ChildCell]:
+        return iter(self._cells.values())
+
+    def __len__(self) -> int:
+        return len(self._cells)
+
+    def cell(self, name: str, block: Block, pdk: Pdk) -> Cell:
+        """The cell of instance `name`, `block`, made by a generator from
+        parameters (`block.origin`), on `pdk`: a LayoutError, naming the
+        instance, the block and the fix, where none is given, or where the
+        cells given are another module's or another PDK's."""
+        origin = block.origin
+        assert origin is not None
+        key = _key(origin.generator, origin.parameters)
+        child = self._cells.get(key)
+        if child is None:
+            raise LayoutError(self._missing(name, block, origin))
+        if child.library.pdk != pdk.name:
+            raise LayoutError(
+                f"{name} ({block.name}): the cells given of it, from "
+                f"{child.source}, are drawn on {child.library.pdk}, not on "
+                f"{pdk.name}"
+            )
+        if child.library.top != block.name:
+            raise LayoutError(
+                f"{name}: the cells given of {origin.generator.name} at its "
+                f"parameters, from {child.source}, are of {child.library.top}, "
+                f"not of {block.name}, the module that the schematic made"
+            )
+        made = self._made.get(key)
+        if made is None:
+            made = from_library(child.library)
+            self._made[key] = made
+        return made
+
+    def _missing(self, name: str, block: Block, origin: Origin) -> str:
+        others = sorted(
+            {c.source for c in self._cells.values() if c.generator is origin.generator}
+        )
+        given = (
+            f"; its cells are given at other parameters, from {', '.join(others)}"
+            if others
+            else ""
+        )
+        return (
+            f"{name} ({block.name}) is a block of {origin.generator.name}'s, and "
+            "no cells of it are given at the parameters that the schematic gave "
+            f"it{given}. A layout places a block as the cell that the block's own "
+            "layout drew, given to it as data: name the block's target in the "
+            "parent's `children` (ledare_block), whose layout's cells the build "
+            "then gives the parent's layout action; a tool or a test that draws "
+            "the parent in its process draws the block first and gives its cells "
+            "to the layout (ledare.layout.child_cells.drawn, "
+            "LayoutGenerator.draw's `children`)"
+        )
+
+
+def read(
+    children: Sequence[str],
+    cells: Sequence[str],
+    locate: Callable[[str], Path] = Path,
+) -> ChildCells:
+    """The cells that a parent's children's own layout actions drew, as the
+    build gives them to a program that draws the parent: each child as a
+    `--child` argument, "<field>|<target>|<module:function>|<path>", the
+    field of the parent's parameters that it fills in, its target, its
+    schematic generator and its built parameter file (ledare/child.py), and
+    its cells as a `--child-cells` argument, "<field>|<path>", the binary
+    Library that its layout action wrote; each file found by `locate` (a
+    runfile's, for a program that `bazel run` runs). A ValueError for cells
+    of no child's field, a field's cells given twice, or a child without
+    them."""
+    paths: dict[str, str] = {}
+    for argument in cells:
+        field, _, path = argument.partition("|")
+        if field in paths:
+            raise ValueError(f"--child-cells gives {field}'s cells twice")
+        paths[field] = path
+    found: list[ChildCell] = []
+    for argument in children:
+        field, target, reference, path = argument.split("|")
+        if field not in paths:
+            raise ValueError(f"--child-cells gives no cells of {field} ({target})")
+        generator = _generator(reference)
+        found.append(
+            ChildCell(
+                generator,
+                parameters.parse(
+                    locate(path).read_text(), generator.parameters_type, path
+                ),
+                cell_pb2.Library.FromString(locate(paths.pop(field)).read_bytes()),
+                f"{target}'s layout",
+            )
+        )
+    if paths:
+        raise ValueError(f"--child-cells names no child's field: {', '.join(paths)}")
+    return ChildCells(found)
+
+
+def _generator(reference: str) -> Generator[Message]:
+    """The schematic generator that `reference`, "module:function", names."""
+    module, _, attribute = reference.partition(":")
+    imported = getattr(importlib.import_module(module), attribute)
+    if not isinstance(imported, Generator):
+        raise TypeError(f"{reference} is not a schematic generator")
+    found: Generator[Message] = imported
+    return found
+
+
+@dataclass(frozen=True)
+class ChildLayout:
+    """The layout of a child that a parent's target declares (`children`,
+    ledare_block): `field`, the field of the parent's parameters that the
+    child fills in, `layout`, the layout generator of the child's target,
+    and `children`, those of the children that the child's target declares
+    in turn."""
+
+    field: str
+    layout: LayoutGenerator[Any]
+    children: tuple[ChildLayout, ...] = ()
+
+
+def child_layouts(arguments: Sequence[str]) -> tuple[ChildLayout, ...]:
+    """The layouts of a parent's children, at any depth, that `--child-layout`
+    arguments name, as the build gives them to a tool that draws the parent
+    in its process: each "<path>|<module:attribute>", the path of fields
+    from the parent's parameters to the child's ("first", or "first.stage"
+    for a child of the child in `first`) and its target's layout generator.
+    A ValueError for a path given twice, or a child's child whose parent
+    isn't given."""
+    found: dict[str, LayoutGenerator[Any]] = {}
+    for argument in arguments:
+        path, _, reference = argument.partition("|")
+        if path in found:
+            raise ValueError(f"--child-layout gives {path}'s layout twice")
+        found[path] = _layout(reference)
+    for path in found:
+        parent, dot, _ = path.rpartition(".")
+        if dot and parent not in found:
+            raise ValueError(
+                f"--child-layout gives the layout of {path}, but not of {parent}"
+            )
+
+    def under(prefix: str) -> tuple[ChildLayout, ...]:
+        return tuple(
+            ChildLayout(path[len(prefix) :], layout, under(path + "."))
+            for path, layout in found.items()
+            if path.startswith(prefix) and "." not in path[len(prefix) :]
+        )
+
+    return under("")
+
+
+def _layout(reference: str) -> LayoutGenerator[Any]:
+    """The layout generator that `reference`, "module:attribute", names."""
+    # Here, as ledare.layout.layout imports this module.
+    from ledare.layout.layout import LayoutGenerator
+
+    module, _, attribute = reference.partition(":")
+    imported = getattr(importlib.import_module(module), attribute)
+    if not isinstance(imported, LayoutGenerator):
+        raise TypeError(f"{reference} is not a layout generator")
+    found: LayoutGenerator[Any] = imported
+    return found
+
+
+def of(
+    children: Sequence[ChildLayout], layout: LayoutGenerator[Any]
+) -> tuple[ChildLayout, ...] | None:
+    """The children of the first of `children`, at any depth, that `layout`
+    lays out, as its target declares them; None where none is."""
+    for child in children:
+        if child.layout is layout:
+            return child.children
+        found = of(child.children, layout)
+        if found is not None:
+            return found
+    return None
+
+
+# Which layout draws a block that a parent places, and with which the
+# blocks that it places in turn: given the parent's block and the child's.
+type _Choose = Callable[[Block, Block], tuple[LayoutGenerator[Any], _Choose] | None]
+
+
+def drawn(
+    block: Block,
+    pdk: Pdk,
+    layouts: Iterable[LayoutGenerator[Any]] | Sequence[ChildLayout],
+) -> ChildCells:
+    """The cells of the blocks that `block` places, each drawn in this
+    process, on `pdk`, from the parameters that `block`'s schematic gave
+    it, the blocks that it places drawn so in turn: for a tool or a test
+    that draws a parent in its process, as a sweep draws a variant that
+    places a child at parameters that no target declares. The build gives
+    a parent's layout action the cells that its children's own layout
+    actions drew instead.
+
+    `layouts` are either the children that `block`'s target declares, as
+    `ChildLayout`s, the layout of each of the blocks that `block` places
+    its target's (decisions/layout_library.md, "Blocks' layouts are made
+    from the parameters ..."); or, for a fixture, layout generators, any
+    of which draws a block at any depth whose generator it lays out, at
+    most one a generator (a ValueError for two). Of declared children, a
+    block is drawn by the child whose target's layout lays out the
+    generator that made it; where two such children's targets have
+    different layouts, as a block and its low-offset variant have, by the
+    one whose field of the parent's parameters holds the parameters that
+    made the block (a ValueError where none does, or two do with different
+    layouts). An instance whose generator none of `layouts` lays out gets
+    no cells, which placing it then names."""
+    found = list(layouts)
+    declared = [c for c in found if isinstance(c, ChildLayout)]
+    if len(declared) == len(found):
+        return _drawn(block, pdk, _declared(tuple(declared)))
+    if declared:
+        raise TypeError("layouts are either ChildLayouts or layout generators")
+    by_schematic: dict[int, LayoutGenerator[Any]] = {}
+    for layout in found:
+        assert not isinstance(layout, ChildLayout)
+        known = by_schematic.setdefault(id(layout.schematic), layout)
+        if known is not layout:
+            raise ValueError(
+                f"{known.name} and {layout.name} both lay out "
+                f"{layout.schematic.name}: give the one that draws its cells"
+            )
+    return _drawn(block, pdk, _any(by_schematic))
+
+
+def _any(layouts: dict[int, LayoutGenerator[Any]]) -> _Choose:
+    """Any of `layouts`, by the schematic generator that it lays out, at
+    any depth."""
+
+    def choose(
+        parent: Block, child: Block
+    ) -> tuple[LayoutGenerator[Any], _Choose] | None:
+        assert child.origin is not None
+        layout = layouts.get(id(child.origin.generator))
+        return None if layout is None else (layout, choose)
+
+    return choose
+
+
+def _declared(children: tuple[ChildLayout, ...]) -> _Choose:
+    """The layout of the one of `children`, declared by the parent's
+    target, that draws a block that the parent places (`drawn`)."""
+
+    def choose(
+        parent: Block, child: Block
+    ) -> tuple[LayoutGenerator[Any], _Choose] | None:
+        origin = child.origin
+        assert origin is not None
+        found = [c for c in children if c.layout.schematic is origin.generator]
+        if len({id(c.layout) for c in found}) > 1:
+            given = parent.origin.parameters if parent.origin is not None else None
+            held = [
+                c
+                for c in found
+                if given is not None
+                and getattr(given, c.field, None) == origin.parameters
+            ]
+            if len({id(c.layout) for c in held}) != 1:
+                fields = ", ".join(f"{c.field} ({c.layout.name})" for c in found)
+                raise ValueError(
+                    f"{child.name}, a block of {origin.generator.name}'s that "
+                    f"{parent.name} places, is laid out by the targets of "
+                    f"{fields}, and {'more than one' if held else 'none'} of "
+                    "those fields holds the parameters that made it"
+                )
+            found = held
+        if not found:
+            return None
+        return found[0].layout, _declared(found[0].children)
+
+    return choose
+
+
+def _drawn(block: Block, pdk: Pdk, choose: _Choose) -> ChildCells:
+    found: dict[tuple[int, bytes], ChildCell] = {}
+    for child in block.blocks.values():
+        origin = child.origin
+        if origin is None:
+            continue
+        key = _key(origin.generator, origin.parameters)
+        if key in found:
+            continue
+        chosen = choose(block, child)
+        if chosen is None:
+            continue
+        layout, inner = chosen
+        cell = layout(origin.parameters, pdk, _drawn(child, pdk, inner))
+        found[key] = ChildCell(
+            origin.generator,
+            origin.parameters,
+            cell.library(pdk.name),
+            f"{layout.name}, drawn in this process",
+        )
+    return ChildCells(found.values())
+
+
+def draw[P: Message](
+    layout: LayoutGenerator[P],
+    parameters: P,
+    pdk: Pdk,
+    layouts: Iterable[LayoutGenerator[Any]] | Sequence[ChildLayout],
+) -> Layout:
+    """`layout`'s layout drawn afresh from `parameters` on `pdk`
+    (`LayoutGenerator.draw`), the blocks that it places drawn first in this
+    process by `layouts`, as `drawn` draws them: for a tool or a test that
+    draws a parent in its process."""
+    return layout.draw(
+        parameters, pdk, drawn(layout.schematic(parameters, pdk), pdk, layouts)
+    )

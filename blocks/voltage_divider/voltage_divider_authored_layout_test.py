@@ -22,6 +22,7 @@ from blocks.voltage_divider.voltage_divider_layout import (
 )
 from blocks.voltage_divider.voltage_divider_pb2 import VoltageDividerParameters
 from ledare import parameters
+from ledare.layout import child_cells
 from ledare.layout.layout import Layout, LayoutError
 from ledare.pdk import pdk as pdks
 from ledare.schematic.schematic import Netlist, generator, ground, inp, out
@@ -142,8 +143,13 @@ class DividerAuthoredLayoutTest(unittest.TestCase):
                 for net in ("vin", "out", "vss"):
                     with self.subTest(pdk=pdk_name, target=target, net=net):
                         p = params(target, pdk_name)
-                        enclosing = Layout(parent(p, pdk), pdk)
-                        enclosing.instance("X", voltage_divider_layout)
+                        block = parent(p, pdk)
+                        enclosing = Layout(
+                            block,
+                            pdk,
+                            child_cells.drawn(block, pdk, [voltage_divider_layout]),
+                        )
+                        enclosing.instance("X")
                         if net in _JOINED[pdk_name]:
                             enclosing.connect(net)
                         else:

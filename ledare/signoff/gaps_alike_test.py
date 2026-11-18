@@ -10,7 +10,7 @@ from __future__ import annotations
 import unittest
 
 from ledare import units, units_pb2
-from ledare.layout import inverter_case
+from ledare.layout import child_cells, inverter_case
 from ledare.layout.layout import Layout, alike, layout
 from ledare.layout.routing.pictures import draw, expand, parse
 from ledare.pdk import pdk as pdk_lib
@@ -57,8 +57,8 @@ def held_pair(p: units_pb2.Length, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
 @layout(schematic=held_pair)
 def held_pair_layout(p: units_pb2.Length, layout: Layout) -> None:
     """X2 2 um to the right of X1, their pins joined by net."""
-    x1 = layout.instance("X1", held_layout)
-    x2 = layout.instance("X2", held_layout)
+    x1 = layout.instance("X1")
+    x2 = layout.instance("X2")
     x2.place(left=x1.bbox.x1 + 2000, bottom=x1.bbox.y0)
     for net in ("vss", "a", "mid", "y", "vdd"):
         layout.connect(net)
@@ -67,7 +67,7 @@ def held_pair_layout(p: units_pb2.Length, layout: Layout) -> None:
 class GapsAlikeTest(unittest.TestCase):
     def test_the_report_reads_each_cells_statement_by_its_path(self) -> None:
         pdk = pdk_lib.load("gf180mcuD")
-        drawn = held_pair_layout.draw(units.um(1), pdk)
+        drawn = child_cells.draw(held_pair_layout, units.um(1), pdk, [held_layout])
         library = drawn.cell.library(pdk.name)
         package = drawn.schematic.package
         found = main.measure(library, package, pdk)

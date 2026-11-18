@@ -16,9 +16,11 @@ at the level that suits the block:
   rails, the gaps between them as between rows; and `state`, the
   techniques of that routing (a net's columns shielded, rows kept clear),
   which `finish` checks from the drawn cell.
-* `instance`, `side_by_side` and `connect`: the layouts of the blocks the
-  schematic instantiates, made from their own parameters, placed side by
-  side, and wires joining their pins by net on "m4".
+* `instance`, `side_by_side` and `connect`: the cells of the blocks the
+  schematic instantiates, as their own layouts drew them from their own
+  parameters, which the layout is given as data (`Layout.children`; see
+  child_cells.py), placed side by side, and wires joining their pins by net
+  on "m4".
 * `resistors` and `capacitor`: the schematic's PDK resistors and MIM
   capacitors (see ledare/layout/devices/passives.py), placed with the
   result's `move`, `orient` or `place`, or a capacitor a unit at a time with
@@ -77,7 +79,7 @@ import operator
 from collections import Counter
 from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field, replace
-from typing import Any, Generic, TypeVar, assert_never
+from typing import Generic, TypeVar, assert_never
 
 from google.protobuf.message import Message
 
@@ -117,6 +119,7 @@ from ledare.layout.cell import (
     TapRowRecord,
     TransistorRowRecord,
 )
+from ledare.layout.child_cells import ChildCells
 from ledare.layout.choices import Choices
 from ledare.layout.connectivity import PlacedPin
 from ledare.layout.devices import mos, passives, primitives
@@ -1527,11 +1530,19 @@ class Routed:
 
 
 class Layout:
-    """A block's layout while its generator draws it."""
+    """A block's layout while its generator draws it: of `schematic` on
+    `pdk`, given `children`, the cells that the blocks that the schematic
+    instantiates drew, which `instance` places (see child_cells.py)."""
 
-    def __init__(self, schematic: Block, pdk: Pdk) -> None:
+    def __init__(
+        self, schematic: Block, pdk: Pdk, children: ChildCells | None = None
+    ) -> None:
         self.schematic = schematic
         self.pdk = pdk
+        # The cells of the blocks that the schematic instantiates, as their
+        # own layouts drew them, which `instance` places; a layout drawn on
+        # trial, as the buffer draws its joins, is given the same.
+        self.children = ChildCells() if children is None else children
         try:
             self.tech = Tech(pdk)
         except TechError as error:
@@ -2358,13 +2369,18 @@ class Layout:
 
     # --- Blocks ------------------------------------------------------------
 
-    def instance(self, name: str, generator: LayoutGenerator[Any]) -> Instance:
-        """Places schematic instance `name`, a block, with the layout that
-        `generator` makes from the block's parameters, at the origin. Move
-        it with the instance's `move` or `place`.
+    def instance(self, name: str) -> Instance:
+        """Places schematic instance `name`, a block, at the origin, as the
+        cell that the block's own layout drew from the parameters that the
+        schematic gave it: one of `children`, the cells that the layout is
+        given as data, never drawn here (decisions/layout_library.md, "A
+        placed block's cell is the one that its own layout drew, given to
+        the parent as data, ..."). Move it with the instance's `move` or
+        `place`.
 
-        `generator` must lay out the schematic generator that made the
-        block. Every instance of the schematic is placed exactly once.
+        Every instance of the schematic is placed exactly once. A
+        LayoutError names the instance and the fix where no cells of it
+        are given.
         """
         if any(i.name == name for i in self.cell.instances):
             raise LayoutError(f"{name} is placed more than once")
@@ -2378,18 +2394,12 @@ class Layout:
                 f"{name} ({block.name}) was not made by a schematic generator, so "
                 "it has no layout"
             )
-        if generator.schematic is not origin.generator:
-            raise LayoutError(
-                f"{name} is made by {origin.generator.name}, but {generator.name} "
-                f"lays out {generator.schematic.name}"
-            )
         if origin.generator(origin.parameters, self.pdk).name != block.name:
             raise LayoutError(
                 f"{name}: {origin.generator.name} doesn't make {block.name} from "
                 "the parameters it was made from"
             )
-        cell = generator(origin.parameters, self.pdk)
-        return self.cell.place(name, cell)
+        return self.cell.place(name, self.children.cell(name, block, self.pdk))
 
     def side_by_side(self, *instances: Instance) -> Rect:
         """Places `instances` from left to right, their bottoms level with
@@ -4621,20 +4631,31 @@ class LayoutGenerator(Generic[P]):
         # entry holding the Pdk so that its id stays its own.
         self._cache: dict[tuple[bytes, int], tuple[Pdk, Cell]] = {}
 
-    def __call__(self, parameters: P, pdk: Pdk) -> Cell:
+    def __call__(
+        self, parameters: P, pdk: Pdk, children: ChildCells | None = None
+    ) -> Cell:
+        """The cell drawn from `parameters` on `pdk`, as `draw` draws it,
+        once: given `children` the first time, which a block that places
+        others needs, but not again, as the cells of the blocks that it
+        places follow from its parameters."""
         key = (parameters.SerializeToString(deterministic=True), id(pdk))
         entry = self._cache.get(key)
         if entry is None:
-            entry = (pdk, self.draw(parameters, pdk).cell)
+            entry = (pdk, self.draw(parameters, pdk, children).cell)
             self._cache[key] = entry
         return entry[1]
 
-    def draw(self, parameters: P, pdk: Pdk) -> Layout:
+    def draw(
+        self, parameters: P, pdk: Pdk, children: ChildCells | None = None
+    ) -> Layout:
         """The layout drawn afresh, without the cache, and finished: its
         cell, what it drew of each device (`drawn`) and its rows'
         description (`describe`), for tests of what was drawn (see
-        golden.py). The blocks it places come from their generators'
-        caches.
+        golden.py). The blocks that it places are `children`, the cells
+        that their own layouts drew, given as data (see child_cells.py):
+        the build gives a layout action its children's, and a tool or a
+        test that draws a parent in its process draws them first
+        (`child_cells.drawn`). A block that places none needs none.
 
         The parameters state where the block's pins stand in their one
         top-level repeated `ledare.EdgePin` field, if any, which the
@@ -4663,7 +4684,7 @@ class LayoutGenerator(Generic[P]):
                 "in one top-level repeated ledare.EdgePin field"
             ),
         )
-        layout = Layout(self.schematic(parameters, pdk), pdk)
+        layout = Layout(self.schematic(parameters, pdk), pdk, children)
         layout.state(
             *parameters_single_cuts(parameters),
             *parameters_no_matched_enclosures(parameters),

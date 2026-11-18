@@ -4,26 +4,34 @@ comparator's inputs meet the arrays' top plates by abutment, and that the
 arrays are mirror images about its axis (dac_comparator_layout.py). DRC,
 LVS and the symmetry check are the block's own tests.
 
-The parameters are :dac_comparator_<pdk>_parameters, from the block's
-parameters library: the capacitor array's own and the StrongARM's, which
-the build fills in from their targets.
+The cells are those that the block's layout action drew on each PDK
+(:dac_comparator_<pdk>_layout), at its parameters, the capacitor array's
+own and the StrongARM's, which the build fills in from their targets, with
+the cells that their own layout actions drew placed in it.
 """
 
 from __future__ import annotations
 
 import unittest
+from pathlib import Path
+
+from python.runfiles import runfiles
 
 from blocks.dac_comparator import dac_comparator_parameters
-from blocks.dac_comparator.dac_comparator_layout import dac_comparator_layout
-from ledare.layout.cell import Cell
-from ledare.pdk import pdk as pdks
+from ledare.layout import cell_pb2
+from ledare.layout.cell import Cell, from_library
 
 _PDKS = dac_comparator_parameters.PROCESSES
 
 
 def _cell(pdk: str) -> Cell:
-    p = dac_comparator_parameters.parameters(pdk)
-    return dac_comparator_layout(p, pdks.load(pdk))
+    """The cell that the block's layout action drew on `pdk`."""
+    files = runfiles.Create()
+    path = f"_main/blocks/dac_comparator/dac_comparator_{pdk}_cells.binpb"
+    located = files.Rlocation(path) if files is not None else None
+    if located is None:
+        raise FileNotFoundError(f"{path} is not in the runfiles")
+    return from_library(cell_pb2.Library.FromString(Path(located).read_bytes()))
 
 
 class DacComparatorLayoutTest(unittest.TestCase):

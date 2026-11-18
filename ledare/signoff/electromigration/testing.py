@@ -25,7 +25,7 @@ import numpy.typing as npt
 from ledare import units, units_pb2
 from ledare.child import Child
 from ledare.circuit import circuit_pb2
-from ledare.layout import names
+from ledare.layout import child_cells, names
 from ledare.layout.cell import Cell
 from ledare.layout.geometry import Rect
 from ledare.layout.inverter_case import draw_inverter
@@ -97,11 +97,17 @@ def chain(p: units_pb2.Length, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
 def chain_layout(p: units_pb2.Length, layout: Layout) -> None:
     """X2 2 um to the right of X1, their pins joined by net with `m4`
     wires across them, each a port's pin."""
-    x1 = layout.instance("X1", inverter_layout)
-    x2 = layout.instance("X2", inverter_layout)
+    x1 = layout.instance("X1")
+    x2 = layout.instance("X2")
     x2.place(left=x1.bbox.x1 + 2000, bottom=x1.bbox.y0)
     for net in ("vss", "a", "mid", "y", "vdd"):
         layout.connect(net)
+
+
+def drawn_chain(p: units_pb2.Length, pdk: pdk_lib.Pdk) -> Layout:
+    """The chain's layout, drawn afresh, its inverters drawn first by their
+    own layout, whose cells it places."""
+    return child_cells.draw(chain_layout, p, pdk, [inverter_layout])
 
 
 def midway_bench(dut: Block, condition: Condition) -> Block:

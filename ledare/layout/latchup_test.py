@@ -13,7 +13,7 @@ import unittest
 
 from ledare import units, units_pb2
 from ledare.circuit import circuit_pb2
-from ledare.layout import latchup
+from ledare.layout import child_cells, latchup
 from ledare.layout.inverter_case import draw_inverter
 from ledare.layout.layout import Layout, LayoutError, layout, ring, row, tap
 from ledare.layout.routing.pictures import draw, expand
@@ -346,9 +346,7 @@ def children(p: units_pb2.Length, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
 def children_layout(p: units_pb2.Length, layout: Layout) -> None:
     """The children side by side, unrouted, which `finish` refuses for
     its opens too."""
-    layout.side_by_side(
-        layout.instance("X1", marked_layout), layout.instance("X2", inverter_layout)
-    )
+    layout.side_by_side(layout.instance("X1"), layout.instance("X2"))
 
 
 @generator(parameters=units_pb2.Length, ports=[*_RINGED, inp("a"), out("y")])
@@ -368,7 +366,7 @@ def beside_layout(p: units_pb2.Length, layout: Layout) -> None:
     case = CASES["nmos_double"]
     native = case.place(layout)
     draw(layout, expand(case.routing(), native, name="double"), native)
-    child = layout.instance("X2", inverter_layout)
+    child = layout.instance("X2")
     right = max(s.rect.x1 for s in layout.cell.shapes)
     child.move(right + 2000, 0)
 
@@ -387,14 +385,16 @@ class HierarchyTest(unittest.TestCase):
     def test_a_marked_child_beside_another_child(self) -> None:
         pdk = pdk_lib.load("gf180mcuD")
         with self.assertRaises(LayoutError) as raised:
-            children_layout(units.um(1), pdk)
+            child_cells.draw(
+                children_layout, units.um(1), pdk, [marked_layout, inverter_layout]
+            )
         self.assertIn("within 15 um of a marked NMOS", str(raised.exception))
         self.assertIn("the diffusion on vdd, y from", str(raised.exception))
 
     def test_a_parent_s_marked_row_beside_a_child(self) -> None:
         pdk = pdk_lib.load("gf180mcuD")
         with self.assertRaises(LayoutError) as raised:
-            beside_layout(units.um(1), pdk)
+            child_cells.draw(beside_layout, units.um(1), pdk, [inverter_layout])
         self.assertIn("within 15 um of a marked NMOS", str(raised.exception))
 
 

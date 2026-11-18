@@ -358,6 +358,7 @@ py_test(
     deps = [
         "//blocks/buffer",
         "//blocks/buffer:buffer_parameters",
+        "//blocks/inverter",
         "//blocks/preamp",
         "//blocks/preamp:preamp_parameters",
         "//ledare/circuit:circuit_py_pb2",
