@@ -1,0 +1,18 @@
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(tail, ground),
+                bias_col := column("bias", layer = "m1"),
+                right_end(tail, ground),
+            ],
+            rows = [
+                tail := row("M0", sd = "up"),
+                ground := rail("vss"),
+            ],
+            straps = [
+                strap("bias", gate(tail, "bias"), bias_col, layer = "m1"),
+            ],
+        ),
+    ],
+)

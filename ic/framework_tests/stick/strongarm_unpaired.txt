@@ -1,19 +1,19 @@
 # The points that strongarm.stk's symmetry statements leave without an image, in the variants that pass, as stick_diagrams_test writes them.
-strongarm.stk:45:46: "outp" at `outp_step` on `t_outp` has no image under the symmetry statement at line 155 that compares it (in strongarm on gf180mcuD, strongarm on sky130A)
+strongarm.stk:43:46: "outp" at `outp_step` on `t_outp` has no image under the symmetry statement at line 153 that compares it (in strongarm on gf180mcuD, strongarm on sky130A)
                 t_outp := track(wire("outp", outp_step, outp), when = three_levels),
                                              ^^^^^^^^^
-strongarm.stk:45:57: "outp" at `outp` on `t_outp` has no image under the symmetry statement at line 155 that compares it (in strongarm on gf180mcuD, strongarm on sky130A)
+strongarm.stk:43:57: "outp" at `outp` on `t_outp` has no image under the symmetry statement at line 153 that compares it (in strongarm on gf180mcuD, strongarm on sky130A)
                 t_outp := track(wire("outp", outp_step, outp), when = three_levels),
                                                         ^^^^
-strongarm.stk:47:46: "outp" at `outp_step` on `t_outp_outn` has no image under the symmetry statement at line 155 that compares it (in strongarm on gf180mcuD, strongarm on sky130A)
+strongarm.stk:45:46: "outp" at `outp_step` on `t_outp_outn` has no image under the symmetry statement at line 153 that compares it (in strongarm on gf180mcuD, strongarm on sky130A)
                     wire("outp", outp_gates, outp_step),
                                              ^^^^^^^^^
-strongarm.stk:48:34: "outn" at `outn_step` on `t_outp_outn` has no image under the symmetry statement at line 155 that compares it (in strongarm on gf180mcuD, strongarm on sky130A)
+strongarm.stk:46:34: "outn" at `outn_step` on `t_outp_outn` has no image under the symmetry statement at line 153 that compares it (in strongarm on gf180mcuD, strongarm on sky130A)
                     wire("outn", outn_step, outn_gates),
                                  ^^^^^^^^^
-strongarm.stk:51:46: "outn" at `outn` on `t_outn` has no image under the symmetry statement at line 155 that compares it (in strongarm on gf180mcuD, strongarm on sky130A)
+strongarm.stk:49:46: "outn" at `outn` on `t_outn` has no image under the symmetry statement at line 153 that compares it (in strongarm on gf180mcuD, strongarm on sky130A)
                 t_outn := track(wire("outn", outn, outn_step), when = three_levels),
                                              ^^^^
-strongarm.stk:51:52: "outn" at `outn_step` on `t_outn` has no image under the symmetry statement at line 155 that compares it (in strongarm on gf180mcuD, strongarm on sky130A)
+strongarm.stk:49:52: "outn" at `outn_step` on `t_outn` has no image under the symmetry statement at line 153 that compares it (in strongarm on gf180mcuD, strongarm on sky130A)
                 t_outn := track(wire("outn", outn, outn_step), when = three_levels),
                                                    ^^^^^^^^^

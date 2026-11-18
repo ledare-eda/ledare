@@ -931,7 +931,9 @@ orders:
   left_of(vss_left, input)/vss_left/substrate-top/row.input: vss_left/substrate-top left of row.input, own, labelled left_of(vss_left, input)
   left_of(vss_left, well)/vss_left/substrate-top/row.well: vss_left/substrate-top left of row.well, own, labelled left_of(vss_left, well)
   left_of(vss_left, load)/vss_left/substrate-top/row.load: vss_left/substrate-top left of row.load, own, labelled left_of(vss_left, load)
+  left_of(vdd_left, tail)/vdd_left/top-top/row.tail: vdd_left/top-top left of row.tail, own, labelled left_of(vdd_left, tail)
   left_of(vdd_left, load)/vdd_left/top-top/row.load: vdd_left/top-top left of row.load, own, labelled left_of(vdd_left, load)
+  left_of(tail, vdd_right)/row.tail/vdd_right/top-top: row.tail left of vdd_right/top-top, own, labelled left_of(tail, vdd_right)
   left_of(load, vdd_right)/row.load/vdd_right/top-top: row.load left of vdd_right/top-top, own, labelled left_of(load, vdd_right)
   left_of(top, vss_right)/row.top/vss_right/substrate-top: row.top left of vss_right/substrate-top, own, labelled left_of(top, vss_right)
   left_of(tail, vss_right)/row.tail/vss_right/substrate-top: row.tail left of vss_right/substrate-top, own, labelled left_of(tail, vss_right)
@@ -1060,6 +1062,61 @@ withins:
   left_end(ground2)/strap.vss.ground-ground2/ground2: strap.vss.ground-ground2/ground2 within native.ground2.rail, at its left end on m1, labelled left_end(ground2)
   right_end(ground2)/strap.vss.ground2-ground3/ground2: strap.vss.ground2-ground3/ground2 within native.ground2.rail, at its right end on m1, labelled right_end(ground2)
   left_end(ground3)/strap.vss.ground2-ground3/ground3: strap.vss.ground2-ground3/ground3 within native.rz.rail, at its left end on m1, labelled left_end(ground3)
+  left_end(top), vdd_left, right_end(top)/vdd_left/top-top: vdd_left/top-top within row.top, by its points, labelled left_end(top), vdd_left, right_end(top)
+  left_end(input), vdd_left, right_end(input)/vdd_left/top-top: vdd_left/top-top within row.input, by its points, labelled left_end(input), vdd_left, right_end(input)
+  left_end(well), vdd_left, right_end(well)/vdd_left/top-top: vdd_left/top-top within row.well, by its points, labelled left_end(well), vdd_left, right_end(well)
+  left_end(substrate), vdd_left, right_end(substrate)/vdd_left/top-top: vdd_left/top-top within row.substrate, by its points, labelled left_end(substrate), vdd_left, right_end(substrate)
+  left_end(ground), vdd_left, right_end(ground)/vdd_left/top-top: vdd_left/top-top within row.ground, by its points, labelled left_end(ground), vdd_left, right_end(ground)
+  left_end(top), inn_left, right_end(top)/inn_left/t3-top: inn_left/t3-top within row.top, by its points, labelled left_end(top), inn_left, right_end(top)
+  left_end(tail), inn_left, right_end(tail)/inn_left/t3-top: inn_left/t3-top within row.tail, by its points, labelled left_end(tail), inn_left, right_end(tail)
+  left_end(top), inp_left, right_end(top)/inp_left/t_inp_inn_2-t_inp_inn: inp_left/t_inp_inn_2-t_inp_inn within row.top, by its points, labelled left_end(top), inp_left, right_end(top)
+  left_end(tail), inp_left, right_end(tail)/inp_left/t_inp_inn_2-t_inp_inn: inp_left/t_inp_inn_2-t_inp_inn within row.tail, by its points, labelled left_end(tail), inp_left, right_end(tail)
+  left_end(tail), tail_left, right_end(tail)/tail_left/t_tail_input-t_tail_tail: tail_left/t_tail_input-t_tail_tail within row.tail, by its points, labelled left_end(tail), tail_left, right_end(tail)
+  left_end(input), tail_left, right_end(input)/tail_left/t_tail_input-t_tail_tail: tail_left/t_tail_input-t_tail_tail within row.input, by its points, labelled left_end(input), tail_left, right_end(input)
+  left_end(well), y, right_end(well)/y/t_y_load-t_y_input: y/t_y_load-t_y_input within row.well, by its points, labelled left_end(well), y, right_end(well)
+  left_end(substrate), y, right_end(substrate)/y/t_y_load-t_y_input: y/t_y_load-t_y_input within row.substrate, by its points, labelled left_end(substrate), y, right_end(substrate)
+  left_end(top), ibias, right_end(top)/ibias/t_ibias_tail-top: ibias/t_ibias_tail-top within row.top, by its points, labelled left_end(top), ibias, right_end(top)
+  left_end(tail), ibias, right_end(tail)/ibias/t_ibias_tail-top: ibias/t_ibias_tail-top within row.tail, by its points, labelled left_end(tail), ibias, right_end(tail)
+  left_end(well), x, right_end(well)/x/t_x_load-t_x_input: x/t_x_load-t_x_input within row.well, by its points, labelled left_end(well), x, right_end(well)
+  left_end(substrate), x, right_end(substrate)/x/t_x_load-t_x_input: x/t_x_load-t_x_input within row.substrate, by its points, labelled left_end(substrate), x, right_end(substrate)
+  left_end(tail), tail_right, right_end(tail)/tail_right/t_tail_input-t_tail_tail: tail_right/t_tail_input-t_tail_tail within row.tail, by its points, labelled left_end(tail), tail_right, right_end(tail)
+  left_end(input), tail_right, right_end(input)/tail_right/t_tail_input-t_tail_tail: tail_right/t_tail_input-t_tail_tail within row.input, by its points, labelled left_end(input), tail_right, right_end(input)
+  left_end(top), inn_right, right_end(top)/inn_right/t_inp_inn_2-t_inp_inn: inn_right/t_inp_inn_2-t_inp_inn within row.top, by its points, labelled left_end(top), inn_right, right_end(top)
+  left_end(tail), inn_right, right_end(tail)/inn_right/t_inp_inn_2-t_inp_inn: inn_right/t_inp_inn_2-t_inp_inn within row.tail, by its points, labelled left_end(tail), inn_right, right_end(tail)
+  left_end(top), inp_right, right_end(top)/inp_right/t3-top: inp_right/t3-top within row.top, by its points, labelled left_end(top), inp_right, right_end(top)
+  left_end(tail), inp_right, right_end(tail)/inp_right/t3-top: inp_right/t3-top within row.tail, by its points, labelled left_end(tail), inp_right, right_end(tail)
+  left_end(top), vdd_right, right_end(top)/vdd_right/top-top: vdd_right/top-top within row.top, by its points, labelled left_end(top), vdd_right, right_end(top)
+  left_end(input), vdd_right, right_end(input)/vdd_right/top-top: vdd_right/top-top within row.input, by its points, labelled left_end(input), vdd_right, right_end(input)
+  left_end(well), vdd_right, right_end(well)/vdd_right/top-top: vdd_right/top-top within row.well, by its points, labelled left_end(well), vdd_right, right_end(well)
+  left_end(substrate), vdd_right, right_end(substrate)/vdd_right/top-top: vdd_right/top-top within row.substrate, by its points, labelled left_end(substrate), vdd_right, right_end(substrate)
+  left_end(ground), vdd_right, right_end(ground)/vdd_right/top-top: vdd_right/top-top within row.ground, by its points, labelled left_end(ground), vdd_right, right_end(ground)
+  left_end(well2), vss2, right_end(well2)/vss2/substrate2-top: vss2/substrate2-top within row.well2, by its points, labelled left_end(well2), vss2, right_end(well2)
+  left_end(source_0), vss2, right_end(source_0)/vss2/substrate2-top: vss2/substrate2-top within row.source_0, by its points, labelled left_end(source_0), vss2, right_end(source_0)
+  left_end(well_mid), vss2, right_end(well_mid)/vss2/substrate2-top: vss2/substrate2-top within row.well_mid, by its points, labelled left_end(well_mid), vss2, right_end(well_mid)
+  left_end(source_1), vss2, right_end(source_1)/vss2/substrate2-top: vss2/substrate2-top within row.source_1, by its points, labelled left_end(source_1), vss2, right_end(source_1)
+  left_end(well_bottom), vss2, right_end(well_bottom)/vss2/substrate2-top: vss2/substrate2-top within row.well_bottom, by its points, labelled left_end(well_bottom), vss2, right_end(well_bottom)
+  left_end(substrate2), vss2, right_end(substrate2)/vss2/substrate2-top: vss2/substrate2-top within row.substrate2, by its points, labelled left_end(substrate2), vss2, right_end(substrate2)
+  left_end(driver_0), vss2, right_end(driver_0)/vss2/substrate2-top: vss2/substrate2-top within row.driver_0, by its points, labelled left_end(driver_0), vss2, right_end(driver_0)
+  left_end(ground2), vss2, right_end(ground2)/vss2/substrate2-top: vss2/substrate2-top within row.ground2, by its points, labelled left_end(ground2), vss2, right_end(ground2)
+  left_end(well2), ibias2, right_end(well2)/ibias2/t_ibias_source_0-top: ibias2/t_ibias_source_0-top within row.well2, by its points, labelled left_end(well2), ibias2, right_end(well2)
+  left_end(source_0), ibias2, right_end(source_0)/ibias2/t_ibias_source_0-top: ibias2/t_ibias_source_0-top within row.source_0, by its points, labelled left_end(source_0), ibias2, right_end(source_0)
+  left_end(well_mid), ibias2, right_end(well_mid)/ibias2/t_ibias_source_0-top: ibias2/t_ibias_source_0-top within row.well_mid, by its points, labelled left_end(well_mid), ibias2, right_end(well_mid)
+  left_end(well2), out, right_end(well2)/out/t_out_source_0-top: out/t_out_source_0-top within row.well2, by its points, labelled left_end(well2), out, right_end(well2)
+  left_end(source_0), out, right_end(source_0)/out/t_out_source_0-top: out/t_out_source_0-top within row.source_0, by its points, labelled left_end(source_0), out, right_end(source_0)
+  left_end(well_mid), out, right_end(well_mid)/out/t_out_source_0-top: out/t_out_source_0-top within row.well_mid, by its points, labelled left_end(well_mid), out, right_end(well_mid)
+  left_end(source_1), out, right_end(source_1)/out/t_out_source_0-top: out/t_out_source_0-top within row.source_1, by its points, labelled left_end(source_1), out, right_end(source_1)
+  left_end(well_bottom), out, right_end(well_bottom)/out/t_out_source_0-top: out/t_out_source_0-top within row.well_bottom, by its points, labelled left_end(well_bottom), out, right_end(well_bottom)
+  left_end(substrate2), out, right_end(substrate2)/out/t_out_source_0-top: out/t_out_source_0-top within row.substrate2, by its points, labelled left_end(substrate2), out, right_end(substrate2)
+  left_end(driver_0), out, right_end(driver_0)/out/t_out_source_0-top: out/t_out_source_0-top within row.driver_0, by its points, labelled left_end(driver_0), out, right_end(driver_0)
+  left_end(ground2), out, right_end(ground2)/out/t_out_source_0-top: out/t_out_source_0-top within row.ground2, by its points, labelled left_end(ground2), out, right_end(ground2)
+  left_end(well2), vdd2, right_end(well2)/vdd2/well2-top: vdd2/well2-top within row.well2, by its points, labelled left_end(well2), vdd2, right_end(well2)
+  left_end(source_0), vdd2, right_end(source_0)/vdd2/well2-top: vdd2/well2-top within row.source_0, by its points, labelled left_end(source_0), vdd2, right_end(source_0)
+  left_end(well_mid), vdd2, right_end(well_mid)/vdd2/well2-top: vdd2/well2-top within row.well_mid, by its points, labelled left_end(well_mid), vdd2, right_end(well_mid)
+  left_end(source_1), vdd2, right_end(source_1)/vdd2/well2-top: vdd2/well2-top within row.source_1, by its points, labelled left_end(source_1), vdd2, right_end(source_1)
+  left_end(well_bottom), vdd2, right_end(well_bottom)/vdd2/well2-top: vdd2/well2-top within row.well_bottom, by its points, labelled left_end(well_bottom), vdd2, right_end(well_bottom)
+  left_end(substrate2), vdd2, right_end(substrate2)/vdd2/well2-top: vdd2/well2-top within row.substrate2, by its points, labelled left_end(substrate2), vdd2, right_end(substrate2)
+  left_end(driver_0), vdd2, right_end(driver_0)/vdd2/well2-top: vdd2/well2-top within row.driver_0, by its points, labelled left_end(driver_0), vdd2, right_end(driver_0)
+  left_end(ground2), vdd2, right_end(ground2)/vdd2/well2-top: vdd2/well2-top within row.ground2, by its points, labelled left_end(ground2), vdd2, right_end(ground2)
 statements:
   cleared [input]
   cleared [load]
@@ -1983,7 +2040,9 @@ provenance:
   left_of(vss_left, input)/vss_left/substrate-top/row.input: miller_ota.stk:7:17: the order of `vss_left` left of the left end of `input`, as `columns` writes them
   left_of(vss_left, well)/vss_left/substrate-top/row.well: miller_ota.stk:7:17: the order of `vss_left` left of the left end of `well`, as `columns` writes them
   left_of(vss_left, load)/vss_left/substrate-top/row.load: miller_ota.stk:7:17: the order of `vss_left` left of the left end of `load`, as `columns` writes them
+  left_of(vdd_left, tail)/vdd_left/top-top/row.tail: miller_ota.stk:9:17: the order of `vdd_left` left of the left end of `tail`, as `columns` writes them
   left_of(vdd_left, load)/vdd_left/top-top/row.load: miller_ota.stk:9:17: the order of `vdd_left` left of the left end of `load`, as `columns` writes them
+  left_of(tail, vdd_right)/row.tail/vdd_right/top-top: miller_ota.stk:23:17: the order of `vdd_right` right of the right end of `tail`, as `columns` writes them
   left_of(load, vdd_right)/row.load/vdd_right/top-top: miller_ota.stk:23:17: the order of `vdd_right` right of the right end of `load`, as `columns` writes them
   left_of(top, vss_right)/row.top/vss_right/substrate-top: miller_ota.stk:26:17: the order of `vss_right` right of the right end of `top`, as `columns` writes them
   left_of(tail, vss_right)/row.tail/vss_right/substrate-top: miller_ota.stk:26:17: the order of `vss_right` right of the right end of `tail`, as `columns` writes them
@@ -2073,6 +2132,61 @@ provenance:
   left_end(ground2)/strap.vss.ground-ground2/ground2: miller_ota.stk:187:9: the landing strap.vss.ground-ground2/ground2 held at `ground2`'s left end, as the rows place it
   right_end(ground2)/strap.vss.ground2-ground3/ground2: miller_ota.stk:188:9: the landing strap.vss.ground2-ground3/ground2 held at `ground2`'s right end, as the rows place it
   left_end(ground3)/strap.vss.ground2-ground3/ground3: miller_ota.stk:188:9: the landing strap.vss.ground2-ground3/ground3 held at `ground3`'s left end, as the rows place it
+  left_end(top), vdd_left, right_end(top)/vdd_left/top-top: miller_ota.stk:9:17: the hold of `vdd_left` within the width of `top`, as `columns` writes it between the band's ends
+  left_end(input), vdd_left, right_end(input)/vdd_left/top-top: miller_ota.stk:9:17: the hold of `vdd_left` within the width of `input`, as `columns` writes it between the band's ends
+  left_end(well), vdd_left, right_end(well)/vdd_left/top-top: miller_ota.stk:9:17: the hold of `vdd_left` within the width of `well`, as `columns` writes it between the band's ends
+  left_end(substrate), vdd_left, right_end(substrate)/vdd_left/top-top: miller_ota.stk:9:17: the hold of `vdd_left` within the width of `substrate`, as `columns` writes it between the band's ends
+  left_end(ground), vdd_left, right_end(ground)/vdd_left/top-top: miller_ota.stk:9:17: the hold of `vdd_left` within the width of `ground`, as `columns` writes it between the band's ends
+  left_end(top), inn_left, right_end(top)/inn_left/t3-top: miller_ota.stk:11:17: the hold of `inn_left` within the width of `top`, as `columns` writes it between the band's ends
+  left_end(tail), inn_left, right_end(tail)/inn_left/t3-top: miller_ota.stk:11:17: the hold of `inn_left` within the width of `tail`, as `columns` writes it between the band's ends
+  left_end(top), inp_left, right_end(top)/inp_left/t_inp_inn_2-t_inp_inn: miller_ota.stk:12:17: the hold of `inp_left` within the width of `top`, as `columns` writes it between the band's ends
+  left_end(tail), inp_left, right_end(tail)/inp_left/t_inp_inn_2-t_inp_inn: miller_ota.stk:12:17: the hold of `inp_left` within the width of `tail`, as `columns` writes it between the band's ends
+  left_end(tail), tail_left, right_end(tail)/tail_left/t_tail_input-t_tail_tail: miller_ota.stk:13:17: the hold of `tail_left` within the width of `tail`, as `columns` writes it between the band's ends
+  left_end(input), tail_left, right_end(input)/tail_left/t_tail_input-t_tail_tail: miller_ota.stk:13:17: the hold of `tail_left` within the width of `input`, as `columns` writes it between the band's ends
+  left_end(well), y, right_end(well)/y/t_y_load-t_y_input: miller_ota.stk:14:17: the hold of `y` within the width of `well`, as `columns` writes it between the band's ends
+  left_end(substrate), y, right_end(substrate)/y/t_y_load-t_y_input: miller_ota.stk:14:17: the hold of `y` within the width of `substrate`, as `columns` writes it between the band's ends
+  left_end(top), ibias, right_end(top)/ibias/t_ibias_tail-top: miller_ota.stk:16:17: the hold of `ibias` within the width of `top`, as `columns` writes it between the band's ends
+  left_end(tail), ibias, right_end(tail)/ibias/t_ibias_tail-top: miller_ota.stk:16:17: the hold of `ibias` within the width of `tail`, as `columns` writes it between the band's ends
+  left_end(well), x, right_end(well)/x/t_x_load-t_x_input: miller_ota.stk:18:17: the hold of `x` within the width of `well`, as `columns` writes it between the band's ends
+  left_end(substrate), x, right_end(substrate)/x/t_x_load-t_x_input: miller_ota.stk:18:17: the hold of `x` within the width of `substrate`, as `columns` writes it between the band's ends
+  left_end(tail), tail_right, right_end(tail)/tail_right/t_tail_input-t_tail_tail: miller_ota.stk:19:17: the hold of `tail_right` within the width of `tail`, as `columns` writes it between the band's ends
+  left_end(input), tail_right, right_end(input)/tail_right/t_tail_input-t_tail_tail: miller_ota.stk:19:17: the hold of `tail_right` within the width of `input`, as `columns` writes it between the band's ends
+  left_end(top), inn_right, right_end(top)/inn_right/t_inp_inn_2-t_inp_inn: miller_ota.stk:20:17: the hold of `inn_right` within the width of `top`, as `columns` writes it between the band's ends
+  left_end(tail), inn_right, right_end(tail)/inn_right/t_inp_inn_2-t_inp_inn: miller_ota.stk:20:17: the hold of `inn_right` within the width of `tail`, as `columns` writes it between the band's ends
+  left_end(top), inp_right, right_end(top)/inp_right/t3-top: miller_ota.stk:21:17: the hold of `inp_right` within the width of `top`, as `columns` writes it between the band's ends
+  left_end(tail), inp_right, right_end(tail)/inp_right/t3-top: miller_ota.stk:21:17: the hold of `inp_right` within the width of `tail`, as `columns` writes it between the band's ends
+  left_end(top), vdd_right, right_end(top)/vdd_right/top-top: miller_ota.stk:23:17: the hold of `vdd_right` within the width of `top`, as `columns` writes it between the band's ends
+  left_end(input), vdd_right, right_end(input)/vdd_right/top-top: miller_ota.stk:23:17: the hold of `vdd_right` within the width of `input`, as `columns` writes it between the band's ends
+  left_end(well), vdd_right, right_end(well)/vdd_right/top-top: miller_ota.stk:23:17: the hold of `vdd_right` within the width of `well`, as `columns` writes it between the band's ends
+  left_end(substrate), vdd_right, right_end(substrate)/vdd_right/top-top: miller_ota.stk:23:17: the hold of `vdd_right` within the width of `substrate`, as `columns` writes it between the band's ends
+  left_end(ground), vdd_right, right_end(ground)/vdd_right/top-top: miller_ota.stk:23:17: the hold of `vdd_right` within the width of `ground`, as `columns` writes it between the band's ends
+  left_end(well2), vss2, right_end(well2)/vss2/substrate2-top: miller_ota.stk:121:17: the hold of `vss2` within the width of `well2`, as `columns` writes it between the band's ends
+  left_end(source_0), vss2, right_end(source_0)/vss2/substrate2-top: miller_ota.stk:121:17: the hold of `vss2` within the width of `source_0`, as `columns` writes it between the band's ends
+  left_end(well_mid), vss2, right_end(well_mid)/vss2/substrate2-top: miller_ota.stk:121:17: the hold of `vss2` within the width of `well_mid`, as `columns` writes it between the band's ends
+  left_end(source_1), vss2, right_end(source_1)/vss2/substrate2-top: miller_ota.stk:121:17: the hold of `vss2` within the width of `source_1`, as `columns` writes it between the band's ends
+  left_end(well_bottom), vss2, right_end(well_bottom)/vss2/substrate2-top: miller_ota.stk:121:17: the hold of `vss2` within the width of `well_bottom`, as `columns` writes it between the band's ends
+  left_end(substrate2), vss2, right_end(substrate2)/vss2/substrate2-top: miller_ota.stk:121:17: the hold of `vss2` within the width of `substrate2`, as `columns` writes it between the band's ends
+  left_end(driver_0), vss2, right_end(driver_0)/vss2/substrate2-top: miller_ota.stk:121:17: the hold of `vss2` within the width of `driver_0`, as `columns` writes it between the band's ends
+  left_end(ground2), vss2, right_end(ground2)/vss2/substrate2-top: miller_ota.stk:121:17: the hold of `vss2` within the width of `ground2`, as `columns` writes it between the band's ends
+  left_end(well2), ibias2, right_end(well2)/ibias2/t_ibias_source_0-top: miller_ota.stk:122:17: the hold of `ibias2` within the width of `well2`, as `columns` writes it between the band's ends
+  left_end(source_0), ibias2, right_end(source_0)/ibias2/t_ibias_source_0-top: miller_ota.stk:122:17: the hold of `ibias2` within the width of `source_0`, as `columns` writes it between the band's ends
+  left_end(well_mid), ibias2, right_end(well_mid)/ibias2/t_ibias_source_0-top: miller_ota.stk:122:17: the hold of `ibias2` within the width of `well_mid`, as `columns` writes it between the band's ends
+  left_end(well2), out, right_end(well2)/out/t_out_source_0-top: miller_ota.stk:123:17: the hold of `out` within the width of `well2`, as `columns` writes it between the band's ends
+  left_end(source_0), out, right_end(source_0)/out/t_out_source_0-top: miller_ota.stk:123:17: the hold of `out` within the width of `source_0`, as `columns` writes it between the band's ends
+  left_end(well_mid), out, right_end(well_mid)/out/t_out_source_0-top: miller_ota.stk:123:17: the hold of `out` within the width of `well_mid`, as `columns` writes it between the band's ends
+  left_end(source_1), out, right_end(source_1)/out/t_out_source_0-top: miller_ota.stk:123:17: the hold of `out` within the width of `source_1`, as `columns` writes it between the band's ends
+  left_end(well_bottom), out, right_end(well_bottom)/out/t_out_source_0-top: miller_ota.stk:123:17: the hold of `out` within the width of `well_bottom`, as `columns` writes it between the band's ends
+  left_end(substrate2), out, right_end(substrate2)/out/t_out_source_0-top: miller_ota.stk:123:17: the hold of `out` within the width of `substrate2`, as `columns` writes it between the band's ends
+  left_end(driver_0), out, right_end(driver_0)/out/t_out_source_0-top: miller_ota.stk:123:17: the hold of `out` within the width of `driver_0`, as `columns` writes it between the band's ends
+  left_end(ground2), out, right_end(ground2)/out/t_out_source_0-top: miller_ota.stk:123:17: the hold of `out` within the width of `ground2`, as `columns` writes it between the band's ends
+  left_end(well2), vdd2, right_end(well2)/vdd2/well2-top: miller_ota.stk:124:17: the hold of `vdd2` within the width of `well2`, as `columns` writes it between the band's ends
+  left_end(source_0), vdd2, right_end(source_0)/vdd2/well2-top: miller_ota.stk:124:17: the hold of `vdd2` within the width of `source_0`, as `columns` writes it between the band's ends
+  left_end(well_mid), vdd2, right_end(well_mid)/vdd2/well2-top: miller_ota.stk:124:17: the hold of `vdd2` within the width of `well_mid`, as `columns` writes it between the band's ends
+  left_end(source_1), vdd2, right_end(source_1)/vdd2/well2-top: miller_ota.stk:124:17: the hold of `vdd2` within the width of `source_1`, as `columns` writes it between the band's ends
+  left_end(well_bottom), vdd2, right_end(well_bottom)/vdd2/well2-top: miller_ota.stk:124:17: the hold of `vdd2` within the width of `well_bottom`, as `columns` writes it between the band's ends
+  left_end(substrate2), vdd2, right_end(substrate2)/vdd2/well2-top: miller_ota.stk:124:17: the hold of `vdd2` within the width of `substrate2`, as `columns` writes it between the band's ends
+  left_end(driver_0), vdd2, right_end(driver_0)/vdd2/well2-top: miller_ota.stk:124:17: the hold of `vdd2` within the width of `driver_0`, as `columns` writes it between the band's ends
+  left_end(ground2), vdd2, right_end(ground2)/vdd2/well2-top: miller_ota.stk:124:17: the hold of `vdd2` within the width of `ground2`, as `columns` writes it between the band's ends
   native.ground.rail: miller_ota.stk:78:17: the rail of `ground`, as the rows place it
   native.ground2.rail: miller_ota.stk:169:17: the rail of `ground2`, as the rows place it
   native.rz.rail: miller_ota.stk:179:17: the rail of `rz`, as the rows place it
@@ -2082,12 +2196,13 @@ provenance:
   row.well: miller_ota.stk:67:17: the bound of `well`, as the rows place it
   row.load: miller_ota.stk:77:17: the bound of `load`, as the rows place it
   row.substrate: miller_ota.stk:68:17: the bound of `substrate`, as the rows place it
+  row.ground: miller_ota.stk:78:17: the bound of `ground`, as the rows place it
   row.well2: miller_ota.stk:139:17: the bound of `well2`, as the rows place it
   row.source_0: miller_ota.stk:147:17: the bound of `source_0`, as the rows place it
   row.well_mid: miller_ota.stk:155:17: the bound of `well_mid`, as the rows place it
-  native.well_mid.rail: miller_ota.stk:155:17: the rail of `well_mid`, as the rows place it
   row.source_1: miller_ota.stk:157:17: the bound of `source_1`, as the rows place it
   row.well_bottom: miller_ota.stk:159:17: the bound of `well_bottom`, as the rows place it
   row.substrate2: miller_ota.stk:160:17: the bound of `substrate2`, as the rows place it
   row.driver_0: miller_ota.stk:165:17: the bound of `driver_0`, as the rows place it
   row.ground2: miller_ota.stk:169:17: the bound of `ground2`, as the rows place it
+  native.well_mid.rail: miller_ota.stk:155:17: the rail of `well_mid`, as the rows place it

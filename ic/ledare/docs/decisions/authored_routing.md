@@ -5501,38 +5501,37 @@ flush with that edge ("A strap's landing at its rail's end is held there by the
 IR's own relation, ..."). It holds the item's own shapes, on its `layers` where
 it names them: a via's own pads and cuts about its point, never what else stands
 at its node, as the square of a wire's end that meets it, and a segment's wire
-without its ends' pads, so that a column's landings may stand past a band's ends
-where its wire may not, as the format places the column's wire, not its
-landings. With `points` set, it holds the item's points instead, not its shapes:
-a via's point, and a segment's two ends' points, the points that it joins, its
-axis, each between the object's edges, so that its wire and its pads may stand
-past them by up to half their width, and whether it holds depends on no width,
-the PDK's or a block's: a vertical segment's two points share its x, so it holds
-the segment's x, and a horizontal one's both stand within, so its whole axis
-does. Its item may then be a junction too, whose point it holds as a via's: the
-expansion holds a column's join at a band where the column has no run piece
-there, which is a junction where the strap that joins it is on the column's own
-layer (!670). The edges are the object's as the rows place it, which moves with
-its row and frame, never the metal drawn there. Of each variable at which the
-held shapes' left edges stand, the outermost stands at or right of the object's
-left edge, and of their right edges, at or left of its right edge; the shapes'
-edges are exact, off the grid too, and only each difference's constant is
-rounded, up to the grid for an edge's bound, inward at an end (graph_rows.rs,
-`within_differences`); a held point's bound is rounded so too, so that the
-point, which stands on the grid, stands inside an edge off it
-(`within_point_differences`). The lowering states it in the one solve, in every
-pass's assembly and so in the discovery problem, as it states the graph's
-orders, each difference naming the item and the object, its source the within's
-name: so the orders' completion, the keep-off, the arrays' selection, the room
-and pinned equals derived read it with no code of their own, and no statement
-changes it ("The lowering's input, the IR and the statements, ..."). A within by
-its points depends on no room for a via's cuts, so every pass states it alike,
-the discovery problem too, before any form of the shapes': each held point at or
-right of the object's left edge and at or left of its right edge. A via's pads,
-and with them where an end holds its point, depend on its room for its cuts,
-which the passes learn in turn, so each pass states a within of the item's
-shapes in the form that holds every layout that a later pass's does
-(graph_footprints.rs, `withins`): a segment's wire, which no room changes,
+without its ends' pads, so that the pads at a segment's ends may stand past the
+object where its wire may not. With `points` set, it holds the item's points
+instead, not its shapes: a via's point, and a segment's two ends' points, the
+points that it joins, its axis, each between the object's edges, so that its
+wire and its pads may stand past them by up to half their width, and whether it
+holds depends on no width, the PDK's or a block's: a vertical segment's two
+points share its x, so it holds the segment's x, and a horizontal one's both
+stand within, so its whole axis does. Its item may then be a junction too, whose
+point it holds as a via's: the expansion holds a column's join at a band where
+the column has no run piece there, which is a junction where the strap that
+joins it is on the column's own layer (!670). The edges are the object's as the
+rows place it, which moves with its row and frame, never the metal drawn there.
+Of each variable at which the held shapes' left edges stand, the outermost
+stands at or right of the object's left edge, and of their right edges, at or
+left of its right edge; the shapes' edges are exact, off the grid too, and only
+each difference's constant is rounded, up to the grid for an edge's bound,
+inward at an end (graph_rows.rs, `within_differences`); a held point's bound is
+rounded so too, so that the point, which stands on the grid, stands inside an
+edge off it (`within_point_differences`). The lowering states it in the one
+solve, in every pass's assembly and so in the discovery problem, as it states
+the graph's orders, each difference naming the item and the object, its source
+the within's name: so the orders' completion, the keep-off, the arrays'
+selection, the room and pinned equals derived read it with no code of their own,
+and no statement changes it ("The lowering's input, the IR and the statements,
+..."). A within by its points depends on no room for a via's cuts, so every pass
+states it alike, the discovery problem too, before any form of the shapes': each
+held point at or right of the object's left edge and at or left of its right
+edge. A via's pads, and with them where an end holds its point, depend on its
+room for its cuts, which the passes learn in turn, so each pass states a within
+of the item's shapes in the form that holds every layout that a later pass's
+does (graph_footprints.rs, `withins`): a segment's wire, which no room changes,
 exactly in every pass; a via in the single-cut pass, which draws every via at
 one cut before it knows which take two, by its point alone, within the object,
 as every room's pads and cuts stand about the point, their outermost edges
@@ -5569,48 +5568,61 @@ no refusal but the solve's conflict, whose rows name the item and the object and
 the within as their source, as whether it contradicts depends on the rectangles,
 the pads, the spaces and the grid; one that leaves a pair of shapes no relation
 that keeps them apart, as a column held within a row whose metal of another net
-it must cross, fails as `Unproven`, naming the pair. The expansion is to state
-it against the row's bound for every such column (proposals/stick_blocks.md,
-step 8); until it does, it states nothing for such a column, so that a column
-written within a wide row's and a narrow row's ends may stand beyond the narrow
-one's; `finish`, DRC and LVS are no different, as an order narrows the
-lowering's choices and never keeps a layout legal ("A diagram's orders narrow
-the lowering's choices and never keep a layout legal, ..."). *Rejected:* orders
-against the outermost contacts' supports of each band, which the IR's orders can
-state, but which are stricter than the width that the format says; an object of
-zero width at each end of each row, which the rows' placement would give, exact
-within a grid, but which changes the rows' output and needs the lowering to take
-it for no obstacle; stick_format.md's rule loosened, so that a diagram would no
-longer mean what it shows; a direction of `SpatialOrder` (what reads an order
-reads it as a separation: the graph's orders as given to the completion, the
-stated orders that a pass holds, their sameness, the orders that the solve took
-and the arrays' rule's restating of them); the item's every shape, its ends'
-pads too (stricter than the column's wire, which the format places, and unlike
-what an order of its own shapes keeps apart, at a cost in area by a band's end);
-an axis, y too (no client holds a thing within another across y, and a graph's
-message is never stored, so a field costs its builders alone when one does); an
-authoring call, `Design.within`, before a block needs one; one form for every
-pass, of each pass's pads (the single-cut pass, at one cut's room, had no point
-where only two cuts along x meet both ends of a band, and failed the request,
-which a later pass would have drawn); the node's extent, as an order of a via's
-own shapes reads it (it holds the square of a wire's end that meets the via,
-which is the wire's: a 500 nm wire's in a 400 nm band where the via's own 320 nm
-m2 pad fits); a choice's footprints, its pads' edges rounded out to the grid, by
-which the separation proof bounds them (a pad whose offsets stand off the grid
-fits nowhere in a band that its exact edges fit). *Rejected for the points'
-form:* an enum of what the within holds (its zero would be UNSPECIFIED, which
-the graph refuses, where every message that leaves the field unset holds the
-item's shapes); a message of its own (every reader of a within would read two);
-a client that widens the object by half the item's width (the object is the
-rows', which the client doesn't place, and the width is the PDK's or a block's,
-which the mode is to depend on none of); `LEFT` and `RIGHT` defined now (no
-client needs them, and a point flush with an edge would put half the item past
-the end, which no format asks). *Rejected for a junction:* a junction held by
-its shapes (it has none of its own, only the vias' and the wires' ends' that
-stand at it, which are theirs to hold); the strap's segment held by its points
-in its place (its other end may lie beyond the band, which would hold that end
-within it too); no within where the join is a junction (the column would lose
-the format's guarantee there).
+it must cross, fails as `Unproven`, naming the pair. The expansion states one
+for every such column, of each band whose height it reaches (`Bound::End`,
+`Against::Within`; orders.rs, `within`): its run's piece, or where it has none,
+its join at the band, a via or a junction, within the object that an order
+against the band would name, the row's bound, or its tap's rail for metal on m1,
+at neither end and by its points, as "Row ends" places the column's centre line
+within the band's width, its wire free to stand past an end by up to half its
+width; labelled `left_end(r), c, right_end(r)`, as `columns` writes the column
+between the band's ends, and named by its label and its item, as a strap's
+landing's within is. One function says how a column is held (orders.rs,
+`column_within`). A rail is never taken on to a column within its ends, which
+lands at a pin of the rail, so no within meets the rail's metal taken on.
+*Rejected:* orders against the outermost contacts' supports of each band, which
+the IR's orders can state, but which are stricter than the width that the format
+says; an object of zero width at each end of each row, which the rows' placement
+would give, exact within a grid, but which changes the rows' output and needs
+the lowering to take it for no obstacle; stick_format.md's rule loosened, so
+that a diagram would no longer mean what it shows; a direction of `SpatialOrder`
+(what reads an order reads it as a separation: the graph's orders as given to
+the completion, the stated orders that a pass holds, their sameness, the orders
+that the solve took and the arrays' rule's restating of them); the item's every
+shape, its ends' pads too (stricter than its wire, and unlike what an order of
+its own shapes keeps apart, at a cost in area by a band's end; a column is held
+by its centre line alone, as "Row ends" places it, above); an axis, y too (no
+client holds a thing within another across y, and a graph's message is never
+stored, so a field costs its builders alone when one does); an authoring call,
+`Design.within`, before a block needs one; one form for every pass, of each
+pass's pads (the single-cut pass, at one cut's room, had no point where only two
+cuts along x meet both ends of a band, and failed the request, which a later
+pass would have drawn); the node's extent, as an order of a via's own shapes
+reads it (it holds the square of a wire's end that meets the via, which is the
+wire's: a 500 nm wire's in a 400 nm band where the via's own 320 nm m2 pad
+fits); a choice's footprints, its pads' edges rounded out to the grid, by which
+the separation proof bounds them (a pad whose offsets stand off the grid fits
+nowhere in a band that its exact edges fit). *Rejected for the points' form:* an
+enum of what the within holds (its zero would be UNSPECIFIED, which the graph
+refuses, where every message that leaves the field unset holds the item's
+shapes); a message of its own (every reader of a within would read two); a
+client that widens the object by half the item's width (the object is the rows',
+which the client doesn't place, and the width is the PDK's or a block's, which
+the mode is to depend on none of); `LEFT` and `RIGHT` defined now (no client
+needs them, and a point flush with an edge would put half the item past the end,
+which no format asks). *Rejected for a junction:* a junction held by its shapes
+(it has none of its own, only the vias' and the wires' ends' that stand at it,
+which are theirs to hold); the strap's segment held by its points in its place
+(its other end may lie beyond the band, which would hold that end within it
+too); no within where the join is a junction (the column would lose the format's
+guarantee there). *Rejected for a column:* its wire within the band, by the
+item's shapes (stricter than the width that a designer reads in the format: the
+Miller OTA's `vdd_right`, written between the load's and the tail's right ends,
+which stand 0.5 µm apart on gf180mcuD, has a 0.9 µm `vdd` wire by its `width`,
+which no place there holds; and on sky130A an m3 column on a row's outermost
+contact stands 25 nm past the row's bound, its wire's half width, 150 nm, more
+than the 125 nm from the contact's centre to the bound's edge, so that no column
+on a band's end contact could be written within its ends).
 
 **A strap's landing at its rail's end is held there by the IR's own relation,
 not by an approximation.** stick_format.md's "Straps" lands a strap between

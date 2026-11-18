@@ -340,6 +340,10 @@ correspondences:
   mirror_y(): mirror_y about upper.outp.sd.1, lower.outp.sd.1
     outp_col@t_upper ~ outp_col@t_lower
     t_upper.outp/upper.outp.sd.1.via ~ t_lower.outp/lower.outp.sd.1.via
+withins:
+  left_end(upper), outp_col, right_end(upper)/outp_col/t_lower-t_upper: outp_col/t_lower-t_upper within row.upper, by its points, labelled left_end(upper), outp_col, right_end(upper)
+  left_end(middle), outp_col, right_end(middle)/outp_col/t_lower-t_upper: outp_col/t_lower-t_upper within row.middle, by its points, labelled left_end(middle), outp_col, right_end(middle)
+  left_end(lower), outp_col, right_end(lower)/outp_col/t_lower-t_upper: outp_col/t_lower-t_upper within row.lower, by its points, labelled left_end(lower), outp_col, right_end(lower)
 statements:
   alike top-upper, lower-bottom: the diagram's symmetry statements keep the gaps each other's images
   alike upper-middle, middle-lower: the diagram's symmetry statements keep the gaps each other's images
@@ -361,9 +365,13 @@ provenance:
   above(lower, t_lower)/row.lower/t_lower.outp/lower.outp.sd.1.via: centroids_held.stk:15:17: the order of `t_lower` below `lower`, the nearest band above it in `rows`
   above(t_lower, bottom)/t_lower.outp/lower.outp.sd.1.via/native.bottom.rail: centroids_held.stk:15:17: the order of `t_lower` above `bottom`, the nearest band below it in `rows`
   mirror_y(): centroids_held.stk:19:17: the correspondence of a mirror_y
-  native.top.rail: centroids_held.stk:10:17: the rail of `top`, as the rows place it
+  left_end(upper), outp_col, right_end(upper)/outp_col/t_lower-t_upper: centroids_held.stk:6:17: the hold of `outp_col` within the width of `upper`, as `columns` writes it between the band's ends
+  left_end(middle), outp_col, right_end(middle)/outp_col/t_lower-t_upper: centroids_held.stk:6:17: the hold of `outp_col` within the width of `middle`, as `columns` writes it between the band's ends
+  left_end(lower), outp_col, right_end(lower)/outp_col/t_lower-t_upper: centroids_held.stk:6:17: the hold of `outp_col` within the width of `lower`, as `columns` writes it between the band's ends
   row.upper: centroids_held.stk:12:17: the bound of `upper`, as the rows place it
+  row.middle: centroids_held.stk:13:17: the bound of `middle`, as the rows place it
   row.lower: centroids_held.stk:14:17: the bound of `lower`, as the rows place it
+  native.top.rail: centroids_held.stk:10:17: the rail of `top`, as the rows place it
   native.bottom.rail: centroids_held.stk:16:17: the rail of `bottom`, as the rows place it
 
 == centroids_moments.stk
@@ -464,6 +472,73 @@ refused: collision.stk:10:46: the expansion names two things "t_tail.tail/pair.t
 refused: collision.stk:10:70: the expansion names two things "t_tail.tail/pair.tail.sd.6.via", of this entry and another, which its rule of names doesn't tell apart
                 t_tail := track(wire("tail", contacts(pair, "tail"), contacts(left(pair), "tail"))),
                                                                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== column_within.stk
+nodes:
+  boundary outn_col.bottom on m3 side BOTTOM
+  boundary bias_col.top on m4 side TOP
+  pin pair.outn.sd.2 source pair.outn.sd.2 native_area auto
+  via t_outn.outn/pair.outn.sd.2.via m1 to m2
+  via outn_col@t_outn m2 to m3
+  pin tail.bias.gate.0 source tail.bias.gate.0 native_area auto
+  via t_bias.bias/tail.bias.gate.0.via m1 to m2
+  via bias_col@t_bias m2 to m4 on t_bias.bias/tail.bias.gate.0.via t_bias.bias/tail.bias.gate.0.via
+segments:
+  outn_col/bottom-t_outn on m3: outn_col.bottom up to outn_col@t_outn
+  bias_col/t_bias-top on m4: bias_col@t_bias up to bias_col.top
+  t_outn.outn/pair.outn.sd.2.escape on m1: pair.outn.sd.2 up to t_outn.outn/pair.outn.sd.2.via
+  t_outn.outn/outn_col-pair.outn.sd.2 on m2: outn_col@t_outn right to t_outn.outn/pair.outn.sd.2.via
+  t_bias.bias/tail.bias.gate.0.escape on m1: tail.bias.gate.0 down to t_bias.bias/tail.bias.gate.0.via
+accesses:
+  t_outn.outn/pair.outn.sd.2 of pair.outn.sd.2 at t_outn.outn/pair.outn.sd.2.via up, envelope [t_outn.outn/pair.outn.sd.2.via]
+  t_bias.bias/tail.bias.gate.0 of tail.bias.gate.0 at t_bias.bias/tail.bias.gate.0.via down, envelope []
+orders:
+  left_of(outn_col, bias_col)/outn_col/bottom-t_outn/bias_col@t_bias: outn_col/bottom-t_outn left of bias_col@t_bias on m3, own, labelled left_of(outn_col, bias_col)
+  above(t_outn, t_bias)/t_outn.outn/outn_col-pair.outn.sd.2/t_bias.bias/tail.bias.gate.0.via: t_outn.outn/outn_col-pair.outn.sd.2 above t_bias.bias/tail.bias.gate.0.via on m2, own, labelled above(t_outn, t_bias)
+  left_of(outn_col, tail)/outn_col/bottom-t_outn/row.tail: outn_col/bottom-t_outn left of row.tail, own, labelled left_of(outn_col, tail)
+  above(t_outn, pair)/t_outn.outn/outn_col-pair.outn.sd.2/row.pair: t_outn.outn/outn_col-pair.outn.sd.2 above row.pair, own, labelled above(t_outn, pair)
+  above(tail, t_bias)/row.tail/t_bias.bias/tail.bias.gate.0.via: row.tail above t_bias.bias/tail.bias.gate.0.via, own, labelled above(tail, t_bias)
+  above(t_bias, ground)/t_bias.bias/tail.bias.gate.0.via/native.ground.rail: t_bias.bias/tail.bias.gate.0.via above native.ground.rail, own, labelled above(t_bias, ground)
+widths:
+  width(["bias"], 5000, layers = ["m4"]): [bias] 5000 nm on m4, labelled width(["bias"], 5000, layers = ["m4"])
+withins:
+  left_end(pair), outn_col, right_end(pair)/outn_col/bottom-t_outn: outn_col/bottom-t_outn within row.pair, by its points, labelled left_end(pair), outn_col, right_end(pair)
+  left_end(ground), outn_col, right_end(ground)/outn_col/bottom-t_outn: outn_col/bottom-t_outn within row.ground, by its points, labelled left_end(ground), outn_col, right_end(ground)
+  left_end(pair), bias_col, right_end(pair)/bias_col/t_bias-top: bias_col/t_bias-top within row.pair, by its points, labelled left_end(pair), bias_col, right_end(pair)
+  left_end(tail), bias_col, right_end(tail)/bias_col/t_bias-top: bias_col/t_bias-top within row.tail, by its points, labelled left_end(tail), bias_col, right_end(tail)
+statements:
+  widened [bias] 5000 nm on [m4]
+provenance:
+  outn_col.bottom: column_within.stk:6:17: the end of `outn_col` at the cell's bottom edge
+  bias_col.top: column_within.stk:8:17: the end of `bias_col` at the cell's top edge
+  pair.outn.sd.2: column_within.stk:12:56: one of `pair`'s contacts of "outn"
+  t_outn.outn/pair.outn.sd.2.via: column_within.stk:12:56: the via of the wire of "outn" on `t_outn` over one of `pair`'s contacts of "outn"
+  outn_col@t_outn: column_within.stk:12:46: the via where `outn_col` joins the wire of "outn" on `t_outn`
+  tail.bias.gate.0: column_within.stk:15:47: one of `tail`'s gate straps of "bias"
+  t_bias.bias/tail.bias.gate.0.via: column_within.stk:15:47: the via of the wire of "bias" on `t_bias` over one of `tail`'s gate straps of "bias"
+  bias_col@t_bias: column_within.stk:15:67: the landing of `bias_col` on the wire of "bias" on `t_bias` among the sets in its brackets
+  outn_col/bottom-t_outn: column_within.stk:6:17: a piece of `outn_col`
+  bias_col/t_bias-top: column_within.stk:8:17: a piece of `bias_col`
+  t_outn.outn/pair.outn.sd.2.escape: column_within.stk:12:56: the escape from one of `pair`'s contacts of "outn" to the wire of "outn" on `t_outn`
+  t_outn.outn/outn_col-pair.outn.sd.2: column_within.stk:12:33: a piece of the wire of "outn" on `t_outn`
+  t_bias.bias/tail.bias.gate.0.escape: column_within.stk:15:47: the escape from one of `tail`'s gate straps of "bias" to the wire of "bias" on `t_bias`
+  t_outn.outn/pair.outn.sd.2: column_within.stk:12:56: the access from the wire of "outn" on `t_outn` to one of `pair`'s contacts of "outn"
+  t_bias.bias/tail.bias.gate.0: column_within.stk:15:47: the access from the wire of "bias" on `t_bias` to one of `tail`'s gate straps of "bias"
+  left_of(outn_col, bias_col)/outn_col/bottom-t_outn/bias_col@t_bias: column_within.stk:8:17: the order of `outn_col` left of `bias_col`, as `columns` writes them and their metal on m3 overlaps in height
+  above(t_outn, t_bias)/t_outn.outn/outn_col-pair.outn.sd.2/t_bias.bias/tail.bias.gate.0.via: column_within.stk:15:17: the order of `t_outn` above `t_bias`, as the frame's lines write them and both have wires on m2
+  left_of(outn_col, tail)/outn_col/bottom-t_outn/row.tail: column_within.stk:6:17: the order of `outn_col` left of the left end of `tail`, as `columns` writes them
+  above(t_outn, pair)/t_outn.outn/outn_col-pair.outn.sd.2/row.pair: column_within.stk:12:17: the order of `t_outn` above `pair`, the nearest band below it in `rows`
+  above(tail, t_bias)/row.tail/t_bias.bias/tail.bias.gate.0.via: column_within.stk:15:17: the order of `t_bias` below `tail`, the nearest band above it in `rows`
+  above(t_bias, ground)/t_bias.bias/tail.bias.gate.0.via/native.ground.rail: column_within.stk:15:17: the order of `t_bias` above `ground`, the nearest band below it in `rows`
+  width(["bias"], 5000, layers = ["m4"]): column_within.stk:21:9: the statement width(["bias"], 5000, layers = ["m4"])
+  left_end(pair), outn_col, right_end(pair)/outn_col/bottom-t_outn: column_within.stk:6:17: the hold of `outn_col` within the width of `pair`, as `columns` writes it between the band's ends
+  left_end(ground), outn_col, right_end(ground)/outn_col/bottom-t_outn: column_within.stk:6:17: the hold of `outn_col` within the width of `ground`, as `columns` writes it between the band's ends
+  left_end(pair), bias_col, right_end(pair)/bias_col/t_bias-top: column_within.stk:8:17: the hold of `bias_col` within the width of `pair`, as `columns` writes it between the band's ends
+  left_end(tail), bias_col, right_end(tail)/bias_col/t_bias-top: column_within.stk:8:17: the hold of `bias_col` within the width of `tail`, as `columns` writes it between the band's ends
+  row.pair: column_within.stk:13:17: the bound of `pair`, as the rows place it
+  row.tail: column_within.stk:14:17: the bound of `tail`, as the rows place it
+  row.ground: column_within.stk:16:17: the bound of `ground`, as the rows place it
+  native.ground.rail: column_within.stk:16:17: the rail of `ground`, as the rows place it
 
 == columns.stk
 nodes:
@@ -768,6 +843,9 @@ accesses:
 orders:
   above(pair, t_tail)/row.pair/t_tail.tail/pair.tail.sd.4-pair.tail.sd.5: row.pair above t_tail.tail/pair.tail.sd.4-pair.tail.sd.5, own, labelled above(pair, t_tail)
   above(t_tail, tail)/t_tail.tail/pair.tail.sd.4-pair.tail.sd.5/row.tail: t_tail.tail/pair.tail.sd.4-pair.tail.sd.5 above row.tail, own, labelled above(t_tail, tail)
+withins:
+  left_end(tail), c, right_end(tail)/c/bottom-t_tail: c/bottom-t_tail within row.tail, by its points, labelled left_end(tail), c, right_end(tail)
+  left_end(ground), c, right_end(ground)/c/bottom-t_tail: c/bottom-t_tail within row.ground, by its points, labelled left_end(ground), c, right_end(ground)
 statements:
   single cuts [tail] at [c@t_tail]: the block's stick diagram states it; the block's BUILD gives the reason
 provenance:
@@ -792,8 +870,11 @@ provenance:
   t_tail.tail/tail.tail.sd.1: cuts_alike.stk:16:29: the access from the wire of "tail" on `t_tail` to one of `tail`'s contacts of "tail"
   above(pair, t_tail)/row.pair/t_tail.tail/pair.tail.sd.4-pair.tail.sd.5: cuts_alike.stk:11:17: the order of `t_tail` below `pair`, the nearest band above it in `rows`
   above(t_tail, tail)/t_tail.tail/pair.tail.sd.4-pair.tail.sd.5/row.tail: cuts_alike.stk:11:17: the order of `t_tail` above `tail`, the nearest band below it in `rows`
-  row.pair: cuts_alike.stk:10:17: the bound of `pair`, as the rows place it
+  left_end(tail), c, right_end(tail)/c/bottom-t_tail: cuts_alike.stk:6:17: the hold of `c` within the width of `tail`, as `columns` writes it between the band's ends
+  left_end(ground), c, right_end(ground)/c/bottom-t_tail: cuts_alike.stk:6:17: the hold of `c` within the width of `ground`, as `columns` writes it between the band's ends
   row.tail: cuts_alike.stk:21:17: the bound of `tail`, as the rows place it
+  row.ground: cuts_alike.stk:22:17: the bound of `ground`, as the rows place it
+  row.pair: cuts_alike.stk:10:17: the bound of `pair`, as the rows place it
 
 == cuts_differ.stk
 refused: cuts_differ.stk:16:29: this join and another state the via c@t_tail two ways in their `cuts`: state one, on either
@@ -829,6 +910,9 @@ accesses:
 orders:
   above(pair, t_tail)/row.pair/t_tail.tail/pair.tail.sd.4-pair.tail.sd.5: row.pair above t_tail.tail/pair.tail.sd.4-pair.tail.sd.5, own, labelled above(pair, t_tail)
   above(t_tail, tail)/t_tail.tail/pair.tail.sd.4-pair.tail.sd.5/row.tail: t_tail.tail/pair.tail.sd.4-pair.tail.sd.5 above row.tail, own, labelled above(t_tail, tail)
+withins:
+  left_end(tail), c, right_end(tail)/c/bottom-t_tail: c/bottom-t_tail within row.tail, by its points, labelled left_end(tail), c, right_end(tail)
+  left_end(ground), c, right_end(ground)/c/bottom-t_tail: c/bottom-t_tail within row.ground, by its points, labelled left_end(ground), c, right_end(ground)
 statements:
   single cuts [tail] at [c@t_tail]: the block's stick diagram states it; the block's BUILD gives the reason
 provenance:
@@ -853,8 +937,11 @@ provenance:
   t_tail.tail/tail.tail.sd.1: cuts_shared.stk:12:59: the access from the wire of "tail" on `t_tail` to one of `tail`'s contacts of "tail"
   above(pair, t_tail)/row.pair/t_tail.tail/pair.tail.sd.4-pair.tail.sd.5: cuts_shared.stk:11:17: the order of `t_tail` below `pair`, the nearest band above it in `rows`
   above(t_tail, tail)/t_tail.tail/pair.tail.sd.4-pair.tail.sd.5/row.tail: cuts_shared.stk:11:17: the order of `t_tail` above `tail`, the nearest band below it in `rows`
-  row.pair: cuts_shared.stk:10:17: the bound of `pair`, as the rows place it
+  left_end(tail), c, right_end(tail)/c/bottom-t_tail: cuts_shared.stk:6:17: the hold of `c` within the width of `tail`, as `columns` writes it between the band's ends
+  left_end(ground), c, right_end(ground)/c/bottom-t_tail: cuts_shared.stk:6:17: the hold of `c` within the width of `ground`, as `columns` writes it between the band's ends
   row.tail: cuts_shared.stk:14:17: the bound of `tail`, as the rows place it
+  row.ground: cuts_shared.stk:15:17: the bound of `ground`, as the rows place it
+  row.pair: cuts_shared.stk:10:17: the bound of `pair`, as the rows place it
 
 == ends.stk
 nodes:
@@ -898,6 +985,9 @@ correspondences:
     t_in.inp.right ~ t_in.inn.left
     inp_col@t_gates ~ inn_col@t_gates
     t_gates.inn/pair.inn.gate.0.via ~ t_gates.inp/pair.inp.gate.1.via
+withins:
+  left_end(pair), inp_col, right_end(pair)/inp_col/t_gates-t_in: inp_col/t_gates-t_in within row.pair, by its points, labelled left_end(pair), inp_col, right_end(pair)
+  left_end(pair), inn_col, right_end(pair)/inn_col/t_gates-t_in: inn_col/t_gates-t_in within row.pair, by its points, labelled left_end(pair), inn_col, right_end(pair)
 provenance:
   inp_col@t_in: ends.stk:11:43: the via where `inp_col` joins the wire of "inp" on `t_in`
   t_in.inp.right: ends.stk:11:52: the free end of the wire of "inp" on `t_in`
@@ -931,6 +1021,8 @@ provenance:
   above(pair, t_gates)/row.pair/t_gates.inn/pair.inn.gate.0.via: ends.stk:13:17: the order of `t_gates` below `pair`, the nearest band above it in `rows`
   above(t_gates, ground)/t_gates.inn/pair.inn.gate.0.via/native.ground.rail: ends.stk:13:17: the order of `t_gates` above `ground`, the nearest band below it in `rows`
   mirror_x(nets = {"inp": "inn"}, columns = {inp_col: inn_col}): ends.stk:20:17: the correspondence of a mirror_x
+  left_end(pair), inp_col, right_end(pair)/inp_col/t_gates-t_in: ends.stk:6:17: the hold of `inp_col` within the width of `pair`, as `columns` writes it between the band's ends
+  left_end(pair), inn_col, right_end(pair)/inn_col/t_gates-t_in: ends.stk:7:17: the hold of `inn_col` within the width of `pair`, as `columns` writes it between the band's ends
   row.pair: ends.stk:12:17: the bound of `pair`, as the rows place it
   native.ground.rail: ends.stk:17:17: the rail of `ground`, as the rows place it
 
@@ -1028,6 +1120,10 @@ correspondences:
     outn_col@t_high ~ outp_col@t_low
     t_high.outp.right ~ t_low.outn.left
     t_high.outn.left ~ t_low.outp.right
+withins:
+  left_end(pair), outn_col, right_end(pair)/outn_col/t_low-t_high: outn_col/t_low-t_high within row.pair, by its points, labelled left_end(pair), outn_col, right_end(pair)
+  left_end(ground), outn_col, right_end(ground)/outn_col/t_low-t_high: outn_col/t_low-t_high within row.ground, by its points, labelled left_end(ground), outn_col, right_end(ground)
+  left_end(ground), tail_col, right_end(ground)/tail_col/bottom-t_tail: tail_col/bottom-t_tail within row.ground, by its points, labelled left_end(ground), tail_col, right_end(ground)
 provenance:
   outp_col.top: free_centre.stk:6:17: the end of `outp_col` at the cell's top edge
   outn_col.bottom: free_centre.stk:7:17: the end of `outn_col` at the cell's bottom edge
@@ -1083,6 +1179,9 @@ provenance:
   above(pair, t_tail)/row.pair/t_tail.tail/pair.tail.sd.4-pair.tail.sd.5: free_centre.stk:15:17: the order of `t_tail` below `pair`, the nearest band above it in `rows`
   above(t_tail, ground)/t_tail.tail/pair.tail.sd.4-pair.tail.sd.5/row.ground: free_centre.stk:15:17: the order of `t_tail` above `ground`, the nearest band below it in `rows`
   half_turn(nets = {"outp": "outn"}, columns = {outp_col: outn_col}, within = [t_high, t_low]): free_centre.stk:19:17: the correspondence of a half_turn
+  left_end(pair), outn_col, right_end(pair)/outn_col/t_low-t_high: free_centre.stk:7:17: the hold of `outn_col` within the width of `pair`, as `columns` writes it between the band's ends
+  left_end(ground), outn_col, right_end(ground)/outn_col/t_low-t_high: free_centre.stk:7:17: the hold of `outn_col` within the width of `ground`, as `columns` writes it between the band's ends
+  left_end(ground), tail_col, right_end(ground)/tail_col/bottom-t_tail: free_centre.stk:8:17: the hold of `tail_col` within the width of `ground`, as `columns` writes it between the band's ends
   row.pair: free_centre.stk:14:17: the bound of `pair`, as the rows place it
   row.ground: free_centre.stk:16:17: the bound of `ground`, as the rows place it
 
@@ -1183,6 +1282,11 @@ correspondences:
     outp_up@t_upper ~ outp_down@t_lower
     t_upper.outn/upper.outn.sd.2.via ~ t_lower.outn/lower.outn.sd.2.via
     t_upper.outp/upper.outp.sd.3.via ~ t_lower.outp/lower.outp.sd.3.via
+withins:
+  left_end(top), outn_up, right_end(top)/outn_up/t_upper-top: outn_up/t_upper-top within row.top, by its points, labelled left_end(top), outn_up, right_end(top)
+  left_end(bottom), outp_down, right_end(bottom)/outp_down/bottom-t_lower: outp_down/bottom-t_lower within row.bottom, by its points, labelled left_end(bottom), outp_down, right_end(bottom)
+  left_end(top), outp_up, right_end(top)/outp_up/t_upper-top: outp_up/t_upper-top within row.top, by its points, labelled left_end(top), outp_up, right_end(top)
+  left_end(bottom), outn_down, right_end(bottom)/outn_down/bottom-t_lower: outn_down/bottom-t_lower within row.bottom, by its points, labelled left_end(bottom), outn_down, right_end(bottom)
 statements:
   alike top-upper, lower-bottom: the diagram's symmetry statements keep the gaps each other's images
 provenance:
@@ -1231,6 +1335,12 @@ provenance:
   above(lower, t_lower)/row.lower/t_lower.outn/lower.outn.sd.2.via: half_turn.stk:20:17: the order of `t_lower` below `lower`, the nearest band above it in `rows`
   above(t_lower, bottom)/t_lower.outn/lower.outn.sd.2.via/native.bottom.rail: half_turn.stk:20:17: the order of `t_lower` above `bottom`, the nearest band below it in `rows`
   half_turn(columns = {outn_up: outn_down, outp_up: outp_down}): half_turn.stk:27:17: the correspondence of a half_turn
+  left_end(top), outn_up, right_end(top)/outn_up/t_upper-top: half_turn.stk:6:17: the hold of `outn_up` within the width of `top`, as `columns` writes it between the band's ends
+  left_end(bottom), outp_down, right_end(bottom)/outp_down/bottom-t_lower: half_turn.stk:7:17: the hold of `outp_down` within the width of `bottom`, as `columns` writes it between the band's ends
+  left_end(top), outp_up, right_end(top)/outp_up/t_upper-top: half_turn.stk:8:17: the hold of `outp_up` within the width of `top`, as `columns` writes it between the band's ends
+  left_end(bottom), outn_down, right_end(bottom)/outn_down/bottom-t_lower: half_turn.stk:9:17: the hold of `outn_down` within the width of `bottom`, as `columns` writes it between the band's ends
+  row.top: half_turn.stk:13:17: the bound of `top`, as the rows place it
+  row.bottom: half_turn.stk:24:17: the bound of `bottom`, as the rows place it
   native.top.rail: half_turn.stk:13:17: the rail of `top`, as the rows place it
   row.upper: half_turn.stk:18:17: the bound of `upper`, as the rows place it
   row.lower: half_turn.stk:19:17: the bound of `lower`, as the rows place it
@@ -1296,6 +1406,11 @@ correspondences:
     outp_up@t_upper ~ outp_down@t_lower
     t_upper.outn/upper.outn.sd.2.via ~ t_lower.outn/lower.outn.sd.2.via
     t_upper.outp/upper.outp.sd.3.via ~ t_lower.outp/lower.outp.sd.3.via
+withins:
+  left_end(top), outn_up, right_end(top)/outn_up/t_upper-top: outn_up/t_upper-top within row.top, by its points, labelled left_end(top), outn_up, right_end(top)
+  left_end(bottom), outp_down, right_end(bottom)/outp_down/bottom-t_lower: outp_down/bottom-t_lower within row.bottom, by its points, labelled left_end(bottom), outp_down, right_end(bottom)
+  left_end(top), outp_up, right_end(top)/outp_up/t_upper-top: outp_up/t_upper-top within row.top, by its points, labelled left_end(top), outp_up, right_end(top)
+  left_end(bottom), outn_down, right_end(bottom)/outn_down/bottom-t_lower: outn_down/bottom-t_lower within row.bottom, by its points, labelled left_end(bottom), outn_down, right_end(bottom)
 statements:
   alike top-upper, lower-bottom: the diagram's symmetry statements keep the gaps each other's images
 provenance:
@@ -1345,6 +1460,12 @@ provenance:
   above(t_lower, bottom)/t_lower.outn/lower.outn.sd.2.via/native.bottom.rail: half_turns.stk:20:17: the order of `t_lower` above `bottom`, the nearest band below it in `rows`
   half_turn(columns = {outn_up: outn_down, outp_up: outp_down}): half_turns.stk:27:17: the correspondence of a half_turn
   half_turn(columns = {outn_up: outn_down, outp_up: outp_down}, about = [contact_set(right(upper), "outp"), contact_set(left(lower), "outp")]): half_turns.stk:28:17: the correspondence of a half_turn
+  left_end(top), outn_up, right_end(top)/outn_up/t_upper-top: half_turns.stk:6:17: the hold of `outn_up` within the width of `top`, as `columns` writes it between the band's ends
+  left_end(bottom), outp_down, right_end(bottom)/outp_down/bottom-t_lower: half_turns.stk:7:17: the hold of `outp_down` within the width of `bottom`, as `columns` writes it between the band's ends
+  left_end(top), outp_up, right_end(top)/outp_up/t_upper-top: half_turns.stk:8:17: the hold of `outp_up` within the width of `top`, as `columns` writes it between the band's ends
+  left_end(bottom), outn_down, right_end(bottom)/outn_down/bottom-t_lower: half_turns.stk:9:17: the hold of `outn_down` within the width of `bottom`, as `columns` writes it between the band's ends
+  row.top: half_turns.stk:13:17: the bound of `top`, as the rows place it
+  row.bottom: half_turns.stk:24:17: the bound of `bottom`, as the rows place it
   native.top.rail: half_turns.stk:13:17: the rail of `top`, as the rows place it
   row.upper: half_turns.stk:18:17: the bound of `upper`, as the rows place it
   row.lower: half_turns.stk:19:17: the bound of `lower`, as the rows place it
@@ -1447,6 +1568,22 @@ provenance:
   row.pair: halves.stk:18:17: the bound of `pair`, as the rows place it
   native.ground.rail: halves.stk:23:17: the rail of `ground`, as the rows place it
 
+== junction_within.stk
+nodes:
+  pin tail.bias.gate.0 source tail.bias.gate.0 native_area auto
+  junction bias_col@strap.bias.tail.gate-bias_col on m1
+segments:
+  strap.bias.tail.gate-bias_col/tail.bias.gate.0-bias_col on m1: tail.bias.gate.0 right to bias_col@strap.bias.tail.gate-bias_col
+accesses:
+withins:
+  left_end(tail), bias_col, right_end(tail)/bias_col@strap.bias.tail.gate-bias_col: bias_col@strap.bias.tail.gate-bias_col within row.tail, by its points, labelled left_end(tail), bias_col, right_end(tail)
+provenance:
+  tail.bias.gate.0: junction_within.stk:14:31: one of `tail`'s gate straps of "bias"
+  bias_col@strap.bias.tail.gate-bias_col: junction_within.stk:14:51: the junction where `bias_col` joins the strap strap.bias.tail.gate-bias_col
+  strap.bias.tail.gate-bias_col/tail.bias.gate.0-bias_col: junction_within.stk:14:17: a piece of the strap strap.bias.tail.gate-bias_col
+  left_end(tail), bias_col, right_end(tail)/bias_col@strap.bias.tail.gate-bias_col: junction_within.stk:6:17: the hold of `bias_col` within the width of `tail`, as `columns` writes it between the band's ends
+  row.tail: junction_within.stk:10:17: the bound of `tail`, as the rows place it
+
 == landing_on_pins.stk
 refused: landing_on_pins.stk:10:69: this column lands on the wire of "mid" on `t_mid` among the sets in its brackets, between the vias of their first and last contacts, but `chain`'s terminals of "mid" stand on the run's own metal, with no via
                 t_mid := track(wire("mid", [contacts(chain, "mid"), mid_col], layer = "m1")),
@@ -1486,43 +1623,53 @@ accesses:
 orders:
   left_of(inp_col, tail_col)/inp_col/bottom-t_inp/tail_col/bottom-t_tail: inp_col/bottom-t_inp left of tail_col/bottom-t_tail on m3, own, labelled left_of(inp_col, tail_col)
   above(t_tail, t_inp)/t_tail.tail/pair.tail.sd.6-tail.tail.sd.1/t_inp.inp/pair.inp.gate.1.via: t_tail.tail/pair.tail.sd.6-tail.tail.sd.1 above t_inp.inp/pair.inp.gate.1.via on m2, own, labelled above(t_tail, t_inp)
+  left_of(inp_col, tail)/inp_col/bottom-t_inp/row.tail: inp_col/bottom-t_inp left of row.tail, own, labelled left_of(inp_col, tail)
   above(pair, t_tail)/row.pair/t_tail.tail/pair.tail.sd.6-tail.tail.sd.1: row.pair above t_tail.tail/pair.tail.sd.6-tail.tail.sd.1, own, labelled above(pair, t_tail)
   above(t_tail, tail)/t_tail.tail/pair.tail.sd.6-tail.tail.sd.1/row.tail: t_tail.tail/pair.tail.sd.6-tail.tail.sd.1 above row.tail, own, labelled above(t_tail, tail)
   above(pair, t_inp)/row.pair/t_inp.inp/pair.inp.gate.1.via: row.pair above t_inp.inp/pair.inp.gate.1.via, own, labelled above(pair, t_inp)
   above(t_inp, tail)/t_inp.inp/pair.inp.gate.1.via/row.tail: t_inp.inp/pair.inp.gate.1.via above row.tail, own, labelled above(t_inp, tail)
+withins:
+  left_end(ground), inp_col, right_end(ground)/inp_col/bottom-t_inp: inp_col/bottom-t_inp within row.ground, by its points, labelled left_end(ground), inp_col, right_end(ground)
+  left_end(tail), tail_col, right_end(tail)/tail_col/bottom-t_tail: tail_col/bottom-t_tail within row.tail, by its points, labelled left_end(tail), tail_col, right_end(tail)
+  left_end(ground), tail_col, right_end(ground)/tail_col/bottom-t_tail: tail_col/bottom-t_tail within row.ground, by its points, labelled left_end(ground), tail_col, right_end(ground)
 provenance:
   inp_col.bottom: landings.stk:6:17: the end of `inp_col` at the cell's bottom edge
-  tail_col.bottom: landings.stk:7:17: the end of `tail_col` at the cell's bottom edge
-  pair.tail.sd.6: landings.stk:13:35: one of `pair`'s contacts of "tail"
-  t_tail.tail/pair.tail.sd.6.via: landings.stk:13:35: the via of the wire of "tail" on `t_tail` over one of `pair`'s contacts of "tail"
-  pair.tail.sd.7: landings.stk:13:35: one of `pair`'s contacts of "tail"
-  t_tail.tail/pair.tail.sd.7.via: landings.stk:13:35: the via of the wire of "tail" on `t_tail` over one of `pair`'s contacts of "tail"
-  tail.tail.sd.1: landings.stk:13:59: one of `tail`'s contacts of "tail"
-  t_tail.tail/tail.tail.sd.1.via: landings.stk:13:59: the via of the wire of "tail" on `t_tail` over one of `tail`'s contacts of "tail"
-  tail_col@t_tail: landings.stk:13:83: the landing of `tail_col` on the wire of "tail" on `t_tail` among the sets in its brackets
-  pair.inp.gate.1: landings.stk:15:45: one of `pair`'s gate straps of "inp" in its left half
-  t_inp.inp/pair.inp.gate.1.via: landings.stk:15:45: the via of the wire of "inp" on `t_inp` over one of `pair`'s gate straps of "inp" in its left half
-  inp_col@t_inp: landings.stk:15:70: the landing of `inp_col` on the wire of "inp" on `t_inp` among the sets in its brackets
+  tail_col.bottom: landings.stk:8:17: the end of `tail_col` at the cell's bottom edge
+  pair.tail.sd.6: landings.stk:14:35: one of `pair`'s contacts of "tail"
+  t_tail.tail/pair.tail.sd.6.via: landings.stk:14:35: the via of the wire of "tail" on `t_tail` over one of `pair`'s contacts of "tail"
+  pair.tail.sd.7: landings.stk:14:35: one of `pair`'s contacts of "tail"
+  t_tail.tail/pair.tail.sd.7.via: landings.stk:14:35: the via of the wire of "tail" on `t_tail` over one of `pair`'s contacts of "tail"
+  tail.tail.sd.1: landings.stk:14:59: one of `tail`'s contacts of "tail"
+  t_tail.tail/tail.tail.sd.1.via: landings.stk:14:59: the via of the wire of "tail" on `t_tail` over one of `tail`'s contacts of "tail"
+  tail_col@t_tail: landings.stk:14:83: the landing of `tail_col` on the wire of "tail" on `t_tail` among the sets in its brackets
+  pair.inp.gate.1: landings.stk:16:45: one of `pair`'s gate straps of "inp" in its left half
+  t_inp.inp/pair.inp.gate.1.via: landings.stk:16:45: the via of the wire of "inp" on `t_inp` over one of `pair`'s gate straps of "inp" in its left half
+  inp_col@t_inp: landings.stk:16:70: the landing of `inp_col` on the wire of "inp" on `t_inp` among the sets in its brackets
   inp_col/bottom-t_inp: landings.stk:6:17: a piece of `inp_col`
-  tail_col/bottom-t_tail: landings.stk:7:17: a piece of `tail_col`
-  t_tail.tail/pair.tail.sd.6.escape: landings.stk:13:35: the escape from one of `pair`'s contacts of "tail" to the wire of "tail" on `t_tail`
-  t_tail.tail/pair.tail.sd.7.escape: landings.stk:13:35: the escape from one of `pair`'s contacts of "tail" to the wire of "tail" on `t_tail`
-  t_tail.tail/tail.tail.sd.1.escape: landings.stk:13:59: the escape from one of `tail`'s contacts of "tail" to the wire of "tail" on `t_tail`
-  t_tail.tail/pair.tail.sd.6-tail.tail.sd.1: landings.stk:13:21: a piece of the wire of "tail" on `t_tail`
-  t_tail.tail/tail.tail.sd.1-pair.tail.sd.7: landings.stk:13:21: a piece of the wire of "tail" on `t_tail`
-  t_inp.inp/pair.inp.gate.1.escape: landings.stk:15:45: the escape from one of `pair`'s gate straps of "inp" in its left half to the wire of "inp" on `t_inp`
-  t_tail.tail/pair.tail.sd.6: landings.stk:13:35: the access from the wire of "tail" on `t_tail` to one of `pair`'s contacts of "tail"
-  t_tail.tail/pair.tail.sd.7: landings.stk:13:35: the access from the wire of "tail" on `t_tail` to one of `pair`'s contacts of "tail"
-  t_tail.tail/tail.tail.sd.1: landings.stk:13:59: the access from the wire of "tail" on `t_tail` to one of `tail`'s contacts of "tail"
-  t_inp.inp/pair.inp.gate.1: landings.stk:15:45: the access from the wire of "inp" on `t_inp` to one of `pair`'s gate straps of "inp" in its left half
-  left_of(inp_col, tail_col)/inp_col/bottom-t_inp/tail_col/bottom-t_tail: landings.stk:7:17: the order of `inp_col` left of `tail_col`, as `columns` writes them and their metal on m3 overlaps in height
-  above(t_tail, t_inp)/t_tail.tail/pair.tail.sd.6-tail.tail.sd.1/t_inp.inp/pair.inp.gate.1.via: landings.stk:15:17: the order of `t_tail` above `t_inp`, as the frame's lines write them and both have wires on m2
-  above(pair, t_tail)/row.pair/t_tail.tail/pair.tail.sd.6-tail.tail.sd.1: landings.stk:12:17: the order of `t_tail` below `pair`, the nearest band above it in `rows`
-  above(t_tail, tail)/t_tail.tail/pair.tail.sd.6-tail.tail.sd.1/row.tail: landings.stk:12:17: the order of `t_tail` above `tail`, the nearest band below it in `rows`
-  above(pair, t_inp)/row.pair/t_inp.inp/pair.inp.gate.1.via: landings.stk:15:17: the order of `t_inp` below `pair`, the nearest band above it in `rows`
-  above(t_inp, tail)/t_inp.inp/pair.inp.gate.1.via/row.tail: landings.stk:15:17: the order of `t_inp` above `tail`, the nearest band below it in `rows`
-  row.pair: landings.stk:11:17: the bound of `pair`, as the rows place it
-  row.tail: landings.stk:16:17: the bound of `tail`, as the rows place it
+  tail_col/bottom-t_tail: landings.stk:8:17: a piece of `tail_col`
+  t_tail.tail/pair.tail.sd.6.escape: landings.stk:14:35: the escape from one of `pair`'s contacts of "tail" to the wire of "tail" on `t_tail`
+  t_tail.tail/pair.tail.sd.7.escape: landings.stk:14:35: the escape from one of `pair`'s contacts of "tail" to the wire of "tail" on `t_tail`
+  t_tail.tail/tail.tail.sd.1.escape: landings.stk:14:59: the escape from one of `tail`'s contacts of "tail" to the wire of "tail" on `t_tail`
+  t_tail.tail/pair.tail.sd.6-tail.tail.sd.1: landings.stk:14:21: a piece of the wire of "tail" on `t_tail`
+  t_tail.tail/tail.tail.sd.1-pair.tail.sd.7: landings.stk:14:21: a piece of the wire of "tail" on `t_tail`
+  t_inp.inp/pair.inp.gate.1.escape: landings.stk:16:45: the escape from one of `pair`'s gate straps of "inp" in its left half to the wire of "inp" on `t_inp`
+  t_tail.tail/pair.tail.sd.6: landings.stk:14:35: the access from the wire of "tail" on `t_tail` to one of `pair`'s contacts of "tail"
+  t_tail.tail/pair.tail.sd.7: landings.stk:14:35: the access from the wire of "tail" on `t_tail` to one of `pair`'s contacts of "tail"
+  t_tail.tail/tail.tail.sd.1: landings.stk:14:59: the access from the wire of "tail" on `t_tail` to one of `tail`'s contacts of "tail"
+  t_inp.inp/pair.inp.gate.1: landings.stk:16:45: the access from the wire of "inp" on `t_inp` to one of `pair`'s gate straps of "inp" in its left half
+  left_of(inp_col, tail_col)/inp_col/bottom-t_inp/tail_col/bottom-t_tail: landings.stk:8:17: the order of `inp_col` left of `tail_col`, as `columns` writes them and their metal on m3 overlaps in height
+  above(t_tail, t_inp)/t_tail.tail/pair.tail.sd.6-tail.tail.sd.1/t_inp.inp/pair.inp.gate.1.via: landings.stk:16:17: the order of `t_tail` above `t_inp`, as the frame's lines write them and both have wires on m2
+  left_of(inp_col, tail)/inp_col/bottom-t_inp/row.tail: landings.stk:6:17: the order of `inp_col` left of the left end of `tail`, as `columns` writes them
+  above(pair, t_tail)/row.pair/t_tail.tail/pair.tail.sd.6-tail.tail.sd.1: landings.stk:13:17: the order of `t_tail` below `pair`, the nearest band above it in `rows`
+  above(t_tail, tail)/t_tail.tail/pair.tail.sd.6-tail.tail.sd.1/row.tail: landings.stk:13:17: the order of `t_tail` above `tail`, the nearest band below it in `rows`
+  above(pair, t_inp)/row.pair/t_inp.inp/pair.inp.gate.1.via: landings.stk:16:17: the order of `t_inp` below `pair`, the nearest band above it in `rows`
+  above(t_inp, tail)/t_inp.inp/pair.inp.gate.1.via/row.tail: landings.stk:16:17: the order of `t_inp` above `tail`, the nearest band below it in `rows`
+  left_end(ground), inp_col, right_end(ground)/inp_col/bottom-t_inp: landings.stk:6:17: the hold of `inp_col` within the width of `ground`, as `columns` writes it between the band's ends
+  left_end(tail), tail_col, right_end(tail)/tail_col/bottom-t_tail: landings.stk:8:17: the hold of `tail_col` within the width of `tail`, as `columns` writes it between the band's ends
+  left_end(ground), tail_col, right_end(ground)/tail_col/bottom-t_tail: landings.stk:8:17: the hold of `tail_col` within the width of `ground`, as `columns` writes it between the band's ends
+  row.tail: landings.stk:17:17: the bound of `tail`, as the rows place it
+  row.ground: landings.stk:18:17: the bound of `ground`, as the rows place it
+  row.pair: landings.stk:12:17: the bound of `pair`, as the rows place it
 
 == layer_change.stk
 nodes:
@@ -1678,6 +1825,9 @@ orders:
   above(t_tail, tail)/t_tail.tail/pair.tail.sd.4-pair.tail.sd.5/row.tail: t_tail.tail/pair.tail.sd.4-pair.tail.sd.5 above row.tail, own, labelled above(t_tail, tail)
   left_of(tail_land, outn_col)/tail_land/outn_col@t_out: tail_land left of outn_col@t_out on m2, labelled left_of(tail_land, outn_col)
   left_of(tail_land, outn_col)/tail_land/outn_col/t_out-top: tail_land left of outn_col/t_out-top on m3, labelled left_of(tail_land, outn_col)
+withins:
+  left_end(tail), tail_col, right_end(tail)/tail_col/bottom-t_tail: tail_col/bottom-t_tail within row.tail, by its points, labelled left_end(tail), tail_col, right_end(tail)
+  left_end(ground), tail_col, right_end(ground)/tail_col/bottom-t_tail: tail_col/bottom-t_tail within row.ground, by its points, labelled left_end(ground), tail_col, right_end(ground)
 provenance:
   outn_col.top: left_of.stk:6:17: the end of `outn_col` at the cell's top edge
   tail_col.bottom: left_of.stk:7:17: the end of `tail_col` at the cell's bottom edge
@@ -1710,8 +1860,11 @@ provenance:
   above(t_tail, tail)/t_tail.tail/pair.tail.sd.4-pair.tail.sd.5/row.tail: left_of.stk:13:17: the order of `t_tail` above `tail`, the nearest band below it in `rows`
   left_of(tail_land, outn_col)/tail_land/outn_col@t_out: left_of.stk:20:9: the order that the statement left_of(tail_land, outn_col) states
   left_of(tail_land, outn_col)/tail_land/outn_col/t_out-top: left_of.stk:20:9: the order that the statement left_of(tail_land, outn_col) states
-  row.pair: left_of.stk:12:17: the bound of `pair`, as the rows place it
+  left_end(tail), tail_col, right_end(tail)/tail_col/bottom-t_tail: left_of.stk:7:17: the hold of `tail_col` within the width of `tail`, as `columns` writes it between the band's ends
+  left_end(ground), tail_col, right_end(ground)/tail_col/bottom-t_tail: left_of.stk:7:17: the hold of `tail_col` within the width of `ground`, as `columns` writes it between the band's ends
   row.tail: left_of.stk:14:17: the bound of `tail`, as the rows place it
+  row.ground: left_of.stk:15:17: the bound of `ground`, as the rows place it
+  row.pair: left_of.stk:12:17: the bound of `pair`, as the rows place it
 
 == left_of_bound.stk
 nodes:
@@ -1840,6 +1993,9 @@ orders:
   above(pair, t_tail)/row.pair/t_tail.tail/pair.tail.sd.4-pair.tail.sd.5: row.pair above t_tail.tail/pair.tail.sd.4-pair.tail.sd.5, own, labelled above(pair, t_tail)
   above(t_tail, tail)/t_tail.tail/pair.tail.sd.4-pair.tail.sd.5/row.tail: t_tail.tail/pair.tail.sd.4-pair.tail.sd.5 above row.tail, own, labelled above(t_tail, tail)
   left_of(w, d, layers = ["m4"])/hi@t_out/d/bottom-t_tail: hi@t_out left of d/bottom-t_tail on m4, labelled left_of(w, d, layers = ["m4"])
+withins:
+  left_end(tail), d, right_end(tail)/d/bottom-t_tail: d/bottom-t_tail within row.tail, by its points, labelled left_end(tail), d, right_end(tail)
+  left_end(ground), d, right_end(ground)/d/bottom-t_tail: d/bottom-t_tail within row.ground, by its points, labelled left_end(ground), d, right_end(ground)
 provenance:
   d.bottom: left_of_layers.stk:6:17: the end of `d` at the cell's bottom edge
   hi.top: left_of_layers.stk:7:17: the end of `hi` at the cell's top edge
@@ -1876,8 +2032,11 @@ provenance:
   above(pair, t_tail)/row.pair/t_tail.tail/pair.tail.sd.4-pair.tail.sd.5: left_of_layers.stk:14:17: the order of `t_tail` below `pair`, the nearest band above it in `rows`
   above(t_tail, tail)/t_tail.tail/pair.tail.sd.4-pair.tail.sd.5/row.tail: left_of_layers.stk:14:17: the order of `t_tail` above `tail`, the nearest band below it in `rows`
   left_of(w, d, layers = ["m4"])/hi@t_out/d/bottom-t_tail: left_of_layers.stk:21:9: the order that the statement left_of(w, d, layers = ["m4"]) states
-  row.pair: left_of_layers.stk:13:17: the bound of `pair`, as the rows place it
+  left_end(tail), d, right_end(tail)/d/bottom-t_tail: left_of_layers.stk:6:17: the hold of `d` within the width of `tail`, as `columns` writes it between the band's ends
+  left_end(ground), d, right_end(ground)/d/bottom-t_tail: left_of_layers.stk:6:17: the hold of `d` within the width of `ground`, as `columns` writes it between the band's ends
   row.tail: left_of_layers.stk:15:17: the bound of `tail`, as the rows place it
+  row.ground: left_of_layers.stk:16:17: the bound of `ground`, as the rows place it
+  row.pair: left_of_layers.stk:13:17: the bound of `pair`, as the rows place it
 
 == lone_terminal.stk
 refused: lone_terminal.stk:11:44: the wire of "mid" on `t_mid` takes one of `chain`'s terminals of "mid" alone, on its own metal, m1, so it draws nothing beyond the terminal
@@ -1935,6 +2094,8 @@ correspondences:
     tail_col@t_tail ~ tail_col@t_tail
     t_tail.tail/pair.tail.sd.4.via ~ t_tail.tail/pair.tail.sd.6.via
     t_tail.tail/pair.tail.sd.5.via ~ t_tail.tail/pair.tail.sd.5.via
+withins:
+  left_end(ground), tail_col, right_end(ground)/tail_col/bottom-t_tail: tail_col/bottom-t_tail within row.ground, by its points, labelled left_end(ground), tail_col, right_end(ground)
 provenance:
   outn_col.top: mirror_x.stk:6:17: the end of `outn_col` at the cell's top edge
   tail_col.bottom: mirror_x.stk:7:17: the end of `tail_col` at the cell's bottom edge
@@ -1976,8 +2137,9 @@ provenance:
   above(pair, t_tail)/row.pair/t_tail.tail/pair.tail.sd.4-pair.tail.sd.5: mirror_x.stk:17:17: the order of `t_tail` below `pair`, the nearest band above it in `rows`
   above(t_tail, ground)/t_tail.tail/pair.tail.sd.4-pair.tail.sd.5/row.ground: mirror_x.stk:17:17: the order of `t_tail` above `ground`, the nearest band below it in `rows`
   mirror_x(nets = {"outn": "outp"}, columns = {outn_col: outp_col, tail_col: tail_col}): mirror_x.stk:21:17: the correspondence of a mirror_x
-  row.pair: mirror_x.stk:16:17: the bound of `pair`, as the rows place it
+  left_end(ground), tail_col, right_end(ground)/tail_col/bottom-t_tail: mirror_x.stk:7:17: the hold of `tail_col` within the width of `ground`, as `columns` writes it between the band's ends
   row.ground: mirror_x.stk:18:17: the bound of `ground`, as the rows place it
+  row.pair: mirror_x.stk:16:17: the bound of `pair`, as the rows place it
 
 == mirror_y.stk
 nodes:
@@ -2004,6 +2166,9 @@ correspondences:
   mirror_y(): mirror_y about upper.tail.sd.1, lower.tail.sd.1
     tail_col@t_upper ~ tail_col@t_lower
     t_upper.tail/upper.tail.sd.1.via ~ t_lower.tail/lower.tail.sd.1.via
+withins:
+  left_end(upper), tail_col, right_end(upper)/tail_col/t_lower-t_upper: tail_col/t_lower-t_upper within row.upper, by its points, labelled left_end(upper), tail_col, right_end(upper)
+  left_end(lower), tail_col, right_end(lower)/tail_col/t_lower-t_upper: tail_col/t_lower-t_upper within row.lower, by its points, labelled left_end(lower), tail_col, right_end(lower)
 statements:
   alike top-upper, lower-bottom: the diagram's symmetry statements keep the gaps each other's images
 provenance:
@@ -2024,9 +2189,11 @@ provenance:
   above(lower, t_lower)/row.lower/t_lower.tail/lower.tail.sd.1.via: mirror_y.stk:14:17: the order of `t_lower` below `lower`, the nearest band above it in `rows`
   above(t_lower, bottom)/t_lower.tail/lower.tail.sd.1.via/native.bottom.rail: mirror_y.stk:14:17: the order of `t_lower` above `bottom`, the nearest band below it in `rows`
   mirror_y(): mirror_y.stk:18:17: the correspondence of a mirror_y
-  native.top.rail: mirror_y.stk:10:17: the rail of `top`, as the rows place it
+  left_end(upper), tail_col, right_end(upper)/tail_col/t_lower-t_upper: mirror_y.stk:6:17: the hold of `tail_col` within the width of `upper`, as `columns` writes it between the band's ends
+  left_end(lower), tail_col, right_end(lower)/tail_col/t_lower-t_upper: mirror_y.stk:6:17: the hold of `tail_col` within the width of `lower`, as `columns` writes it between the band's ends
   row.upper: mirror_y.stk:12:17: the bound of `upper`, as the rows place it
   row.lower: mirror_y.stk:13:17: the bound of `lower`, as the rows place it
+  native.top.rail: mirror_y.stk:10:17: the rail of `top`, as the rows place it
   native.bottom.rail: mirror_y.stk:15:17: the rail of `bottom`, as the rows place it
 
 == mirror_y_about.stk
@@ -2237,6 +2404,9 @@ orders:
   left_of(tail, vss_right)/row.tail/vss_right/ground-top: row.tail left of vss_right/ground-top, own, labelled left_of(tail, vss_right)
   above(pair, t_vss)/row.pair/t_vss.vss/tail.vss.sd.2-tail.vss.sd.3: row.pair above t_vss.vss/tail.vss.sd.2-tail.vss.sd.3, own, labelled above(pair, t_vss)
   above(t_vss, tail)/t_vss.vss/tail.vss.sd.2-tail.vss.sd.3/row.tail: t_vss.vss/tail.vss.sd.2-tail.vss.sd.3 above row.tail, own, labelled above(t_vss, tail)
+withins:
+  left_end(tail), vss_col, right_end(tail)/vss_col/ground-t_vss: vss_col/ground-t_vss within row.tail, by its points, labelled left_end(tail), vss_col, right_end(tail)
+  left_end(ground), vss_col, right_end(ground)/vss_col/ground-t_vss: vss_col/ground-t_vss within row.ground, by its points, labelled left_end(ground), vss_col, right_end(ground)
 provenance:
   vss_left.top: order_ends.stk:5:17: the end of `vss_left` at the cell's top edge
   vss_left.bottom: order_ends.stk:5:17: the end of `vss_left` at the cell's bottom edge
@@ -2277,8 +2447,11 @@ provenance:
   left_of(tail, vss_right)/row.tail/vss_right/ground-top: order_ends.stk:9:17: the order of `vss_right` right of the right end of `tail`, as `columns` writes them
   above(pair, t_vss)/row.pair/t_vss.vss/tail.vss.sd.2-tail.vss.sd.3: order_ends.stk:13:17: the order of `t_vss` below `pair`, the nearest band above it in `rows`
   above(t_vss, tail)/t_vss.vss/tail.vss.sd.2-tail.vss.sd.3/row.tail: order_ends.stk:13:17: the order of `t_vss` above `tail`, the nearest band below it in `rows`
+  left_end(tail), vss_col, right_end(tail)/vss_col/ground-t_vss: order_ends.stk:7:17: the hold of `vss_col` within the width of `tail`, as `columns` writes it between the band's ends
+  left_end(ground), vss_col, right_end(ground)/vss_col/ground-t_vss: order_ends.stk:7:17: the hold of `vss_col` within the width of `ground`, as `columns` writes it between the band's ends
   row.pair: order_ends.stk:12:17: the bound of `pair`, as the rows place it
   row.tail: order_ends.stk:14:17: the bound of `tail`, as the rows place it
+  row.ground: order_ends.stk:15:17: the bound of `ground`, as the rows place it
 
 == order_frames.stk
 nodes:
@@ -2413,6 +2586,8 @@ orders:
   above(t_pair, pair)/t_pair.tail/pair.tail.sd.4-pair.tail.sd.5/row.pair: t_pair.tail/pair.tail.sd.4-pair.tail.sd.5 above row.pair, own, labelled above(t_pair, pair)
   above(pair, t_tail)/row.pair/t_tail.tail/tail.tail.sd.1.via: row.pair above t_tail.tail/tail.tail.sd.1.via, own, labelled above(pair, t_tail)
   above(t_tail, tail)/t_tail.tail/tail.tail.sd.1.via/row.tail: t_tail.tail/tail.tail.sd.1.via above row.tail, own, labelled above(t_tail, tail)
+withins:
+  left_end(pair), trunk, right_end(pair)/trunk/t_tail-t_pair: trunk/t_tail-t_pair within row.pair, by its points, labelled left_end(pair), trunk, right_end(pair)
 provenance:
   land.top: order_landings.stk:7:17: the end of `land` at the cell's top edge
   pair.tail.sd.4: order_landings.stk:11:47: one of `pair`'s contacts of "tail"
@@ -2443,6 +2618,7 @@ provenance:
   above(t_pair, pair)/t_pair.tail/pair.tail.sd.4-pair.tail.sd.5/row.pair: order_landings.stk:11:17: the order of `t_pair` above `pair`, the nearest band below it in `rows`
   above(pair, t_tail)/row.pair/t_tail.tail/tail.tail.sd.1.via: order_landings.stk:13:17: the order of `t_tail` below `pair`, the nearest band above it in `rows`
   above(t_tail, tail)/t_tail.tail/tail.tail.sd.1.via/row.tail: order_landings.stk:13:17: the order of `t_tail` above `tail`, the nearest band below it in `rows`
+  left_end(pair), trunk, right_end(pair)/trunk/t_tail-t_pair: order_landings.stk:6:17: the hold of `trunk` within the width of `pair`, as `columns` writes it between the band's ends
   row.pair: order_landings.stk:12:17: the bound of `pair`, as the rows place it
   row.tail: order_landings.stk:14:17: the bound of `tail`, as the rows place it
 
@@ -2802,6 +2978,10 @@ orders:
   above(t_pair, pair)/t_pair.tail/pair.tail.sd.4-pair.tail.sd.5/row.pair: t_pair.tail/pair.tail.sd.4-pair.tail.sd.5 above row.pair, own, labelled above(t_pair, pair)
   above(pair, t_mid)/row.pair/t_mid.tail/trunk-tail.tail.sd.1: row.pair above t_mid.tail/trunk-tail.tail.sd.1, own, labelled above(pair, t_mid)
   above(t_mid, tail)/t_mid.tail/trunk-tail.tail.sd.1/row.tail: t_mid.tail/trunk-tail.tail.sd.1 above row.tail, own, labelled above(t_mid, tail)
+withins:
+  left_end(tail), trunk, right_end(tail)/trunk/bottom-t_mid: trunk/bottom-t_mid within row.tail, by its points, labelled left_end(tail), trunk, right_end(tail)
+  left_end(ground), trunk, right_end(ground)/trunk/bottom-t_mid: trunk/bottom-t_mid within row.ground, by its points, labelled left_end(ground), trunk, right_end(ground)
+  left_end(pair), land, right_end(pair)/land/t_mid-t_pair: land/t_mid-t_pair within row.pair, by its points, labelled left_end(pair), land, right_end(pair)
 provenance:
   trunk.bottom: order_through.stk:6:17: the end of `trunk` at the cell's bottom edge
   pair.tail.sd.4: order_through.stk:11:47: one of `pair`'s contacts of "tail"
@@ -2833,8 +3013,12 @@ provenance:
   above(t_pair, pair)/t_pair.tail/pair.tail.sd.4-pair.tail.sd.5/row.pair: order_through.stk:11:17: the order of `t_pair` above `pair`, the nearest band below it in `rows`
   above(pair, t_mid)/row.pair/t_mid.tail/trunk-tail.tail.sd.1: order_through.stk:13:17: the order of `t_mid` below `pair`, the nearest band above it in `rows`
   above(t_mid, tail)/t_mid.tail/trunk-tail.tail.sd.1/row.tail: order_through.stk:13:17: the order of `t_mid` above `tail`, the nearest band below it in `rows`
-  row.pair: order_through.stk:12:17: the bound of `pair`, as the rows place it
+  left_end(tail), trunk, right_end(tail)/trunk/bottom-t_mid: order_through.stk:6:17: the hold of `trunk` within the width of `tail`, as `columns` writes it between the band's ends
+  left_end(ground), trunk, right_end(ground)/trunk/bottom-t_mid: order_through.stk:6:17: the hold of `trunk` within the width of `ground`, as `columns` writes it between the band's ends
+  left_end(pair), land, right_end(pair)/land/t_mid-t_pair: order_through.stk:7:17: the hold of `land` within the width of `pair`, as `columns` writes it between the band's ends
   row.tail: order_through.stk:14:17: the bound of `tail`, as the rows place it
+  row.ground: order_through.stk:15:17: the bound of `ground`, as the rows place it
+  row.pair: order_through.stk:12:17: the bound of `pair`, as the rows place it
 
 == order_tracks.stk
 nodes:
@@ -2974,6 +3158,8 @@ orders:
   above(t_mid, tail)/t_mid.tail/trunk-land/row.tail: t_mid.tail/trunk-land above row.tail, own, labelled above(t_mid, tail)
   above(pair, t_tail)/row.pair/t_tail.tail/tail.tail.sd.1.via: row.pair above t_tail.tail/tail.tail.sd.1.via, own, labelled above(pair, t_tail)
   above(t_tail, tail)/t_tail.tail/tail.tail.sd.1.via/row.tail: t_tail.tail/tail.tail.sd.1.via above row.tail, own, labelled above(t_tail, tail)
+withins:
+  left_end(pair), land, right_end(pair)/land/t_mid-t_pair: land/t_mid-t_pair within row.pair, by its points, labelled left_end(pair), land, right_end(pair)
 provenance:
   pair.tail.sd.4: order_trunk.stk:11:47: one of `pair`'s contacts of "tail"
   t_pair.tail/pair.tail.sd.4.via: order_trunk.stk:11:47: the via of the wire of "tail" on `t_pair` over one of `pair`'s contacts of "tail"
@@ -3008,6 +3194,7 @@ provenance:
   above(t_mid, tail)/t_mid.tail/trunk-land/row.tail: order_trunk.stk:13:17: the order of `t_mid` above `tail`, the nearest band below it in `rows`
   above(pair, t_tail)/row.pair/t_tail.tail/tail.tail.sd.1.via: order_trunk.stk:14:17: the order of `t_tail` below `pair`, the nearest band above it in `rows`
   above(t_tail, tail)/t_tail.tail/tail.tail.sd.1.via/row.tail: order_trunk.stk:14:17: the order of `t_tail` above `tail`, the nearest band below it in `rows`
+  left_end(pair), land, right_end(pair)/land/t_mid-t_pair: order_trunk.stk:7:17: the hold of `land` within the width of `pair`, as `columns` writes it between the band's ends
   row.pair: order_trunk.stk:12:17: the bound of `pair`, as the rows place it
   row.tail: order_trunk.stk:15:17: the bound of `tail`, as the rows place it
 
@@ -3105,6 +3292,8 @@ orders:
   above(t_tail, tail)/t_tail.tail/pair.tail.sd.4-pair.tail.sd.5/row.tail: t_tail.tail/pair.tail.sd.4-pair.tail.sd.5 above row.tail, own, labelled above(t_tail, tail)
   above(pair, t_tail_2)/row.pair/t_tail_2.tail/tail.tail.sd.1.via: row.pair above t_tail_2.tail/tail.tail.sd.1.via, own, labelled above(pair, t_tail_2)
   above(t_tail_2, tail)/t_tail_2.tail/tail.tail.sd.1.via/row.tail: t_tail_2.tail/tail.tail.sd.1.via above row.tail, own, labelled above(t_tail_2, tail)
+withins:
+  left_end(top), even, right_end(top)/even/t_outn-top: even/t_outn-top within row.top, by its points, labelled left_end(top), even, right_end(top)
 provenance:
   even.top: over.stk:7:17: the end of `even` at the cell's top edge
   load.outn.sd.1: over.stk:12:47: one of `load`'s contacts of "outn"
@@ -3147,6 +3336,7 @@ provenance:
   above(t_tail, tail)/t_tail.tail/pair.tail.sd.4-pair.tail.sd.5/row.tail: over.stk:15:17: the order of `t_tail` above `tail`, the nearest band below it in `rows`
   above(pair, t_tail_2)/row.pair/t_tail_2.tail/tail.tail.sd.1.via: over.stk:16:17: the order of `t_tail_2` below `pair`, the nearest band above it in `rows`
   above(t_tail_2, tail)/t_tail_2.tail/tail.tail.sd.1.via/row.tail: over.stk:16:17: the order of `t_tail_2` above `tail`, the nearest band below it in `rows`
+  left_end(top), even, right_end(top)/even/t_outn-top: over.stk:7:17: the hold of `even` within the width of `top`, as `columns` writes it between the band's ends
   row.top: over.stk:11:17: the bound of `top`, as the rows place it
   row.load: over.stk:13:17: the bound of `load`, as the rows place it
   row.pair: over.stk:14:17: the bound of `pair`, as the rows place it
@@ -3178,6 +3368,9 @@ accesses:
 orders:
   above(pair, t_tail)/row.pair/t_tail.tail/pair.tail.sd.4-pair.tail.sd.5: row.pair above t_tail.tail/pair.tail.sd.4-pair.tail.sd.5, own, labelled above(pair, t_tail)
   above(t_tail, tail)/t_tail.tail/pair.tail.sd.4-pair.tail.sd.5/row.tail: t_tail.tail/pair.tail.sd.4-pair.tail.sd.5 above row.tail, own, labelled above(t_tail, tail)
+withins:
+  left_end(tail), c, right_end(tail)/c/bottom-t_tail: c/bottom-t_tail within row.tail, by its points, labelled left_end(tail), c, right_end(tail)
+  left_end(ground), c, right_end(ground)/c/bottom-t_tail: c/bottom-t_tail within row.ground, by its points, labelled left_end(ground), c, right_end(ground)
 provenance:
   c.bottom: over_shared.stk:6:17: the end of `c` at the cell's bottom edge
   pair.tail.sd.4: over_shared.stk:11:47: one of `pair`'s contacts of "tail"
@@ -3200,8 +3393,11 @@ provenance:
   t_tail.tail/tail.tail.sd.1: over_shared.stk:11:71: the access from the wire of "tail" on `t_tail` to one of `tail`'s contacts of "tail"
   above(pair, t_tail)/row.pair/t_tail.tail/pair.tail.sd.4-pair.tail.sd.5: over_shared.stk:11:17: the order of `t_tail` below `pair`, the nearest band above it in `rows`
   above(t_tail, tail)/t_tail.tail/pair.tail.sd.4-pair.tail.sd.5/row.tail: over_shared.stk:11:17: the order of `t_tail` above `tail`, the nearest band below it in `rows`
-  row.pair: over_shared.stk:10:17: the bound of `pair`, as the rows place it
+  left_end(tail), c, right_end(tail)/c/bottom-t_tail: over_shared.stk:6:17: the hold of `c` within the width of `tail`, as `columns` writes it between the band's ends
+  left_end(ground), c, right_end(ground)/c/bottom-t_tail: over_shared.stk:6:17: the hold of `c` within the width of `ground`, as `columns` writes it between the band's ends
   row.tail: over_shared.stk:12:17: the bound of `tail`, as the rows place it
+  row.ground: over_shared.stk:13:17: the bound of `ground`, as the rows place it
+  row.pair: over_shared.stk:10:17: the bound of `pair`, as the rows place it
 
 == over_strap_even.stk
 nodes:
@@ -3214,6 +3410,9 @@ segments:
   strap.tail.pair-c/pair.tail.sd.6-c on m1: pair.tail.sd.6 right to c@strap.tail.pair-c
   strap.tail.pair-c/c-pair.tail.sd.7 on m1: c@strap.tail.pair-c right to pair.tail.sd.7
 accesses:
+withins:
+  left_end(pair), c, right_end(pair)/c/bottom-pair: c/bottom-pair within row.pair, by its points, labelled left_end(pair), c, right_end(pair)
+  left_end(ground), c, right_end(ground)/c/bottom-pair: c/bottom-pair within row.ground, by its points, labelled left_end(ground), c, right_end(ground)
 provenance:
   c.bottom: over_strap_even.stk:6:17: the end of `c` at the cell's bottom edge
   pair.tail.sd.6: over_strap_even.stk:14:32: one of `pair`'s contacts of "tail"
@@ -3222,6 +3421,10 @@ provenance:
   c/bottom-pair: over_strap_even.stk:6:17: a piece of `c`
   strap.tail.pair-c/pair.tail.sd.6-c: over_strap_even.stk:14:17: a piece of the strap strap.tail.pair-c
   strap.tail.pair-c/c-pair.tail.sd.7: over_strap_even.stk:14:17: a piece of the strap strap.tail.pair-c
+  left_end(pair), c, right_end(pair)/c/bottom-pair: over_strap_even.stk:6:17: the hold of `c` within the width of `pair`, as `columns` writes it between the band's ends
+  left_end(ground), c, right_end(ground)/c/bottom-pair: over_strap_even.stk:6:17: the hold of `c` within the width of `ground`, as `columns` writes it between the band's ends
+  row.pair: over_strap_even.stk:10:17: the bound of `pair`, as the rows place it
+  row.ground: over_strap_even.stk:11:17: the bound of `ground`, as the rows place it
 
 == over_strap_odd.stk
 refused: over_strap_odd.stk:14:32: a column stands over `pair`'s contacts of "tail", which the strap strap.tail.pair-c takes on m1, and they are odd in number as placed, so it would rise from a via on the middle one, and no via stands on a transistor's contact, as its pad is wider than its window: a wire on a track takes them, with the column in brackets with them
@@ -3257,6 +3460,8 @@ correspondences:
     tail_col@t_tail ~ tail_col@t_tail
     t_tail.tail/pair.tail.sd.4.via ~ t_tail.tail/pair.tail.sd.6.via
     t_tail.tail/pair.tail.sd.5.via ~ t_tail.tail/pair.tail.sd.5.via
+withins:
+  left_end(ground), tail_col, right_end(ground)/tail_col/bottom-t_tail: tail_col/bottom-t_tail within row.ground, by its points, labelled left_end(ground), tail_col, right_end(ground)
 provenance:
   tail_col.bottom: own_image_set.stk:6:17: the end of `tail_col` at the cell's bottom edge
   pair.tail.sd.4: own_image_set.stk:11:47: one of `pair`'s contacts of "tail"
@@ -3278,8 +3483,9 @@ provenance:
   above(pair, t_tail)/row.pair/t_tail.tail/pair.tail.sd.4-pair.tail.sd.5: own_image_set.stk:11:17: the order of `t_tail` below `pair`, the nearest band above it in `rows`
   above(t_tail, ground)/t_tail.tail/pair.tail.sd.4-pair.tail.sd.5/row.ground: own_image_set.stk:11:17: the order of `t_tail` above `ground`, the nearest band below it in `rows`
   mirror_x(columns = {tail_col: tail_col}): own_image_set.stk:15:17: the correspondence of a mirror_x
-  row.pair: own_image_set.stk:10:17: the bound of `pair`, as the rows place it
+  left_end(ground), tail_col, right_end(ground)/tail_col/bottom-t_tail: own_image_set.stk:6:17: the hold of `tail_col` within the width of `ground`, as `columns` writes it between the band's ends
   row.ground: own_image_set.stk:12:17: the bound of `ground`, as the rows place it
+  row.pair: own_image_set.stk:10:17: the bound of `pair`, as the rows place it
 
 == passive_mirror.stk
 nodes:
@@ -3360,6 +3566,7 @@ orders:
   left_of(chain, vss_col)/row.chain/vss_col/body-cc: row.chain left of vss_col/body-cc, own, labelled left_of(chain, vss_col)
 withins:
   right_end(body)/strap.vss.body-vss_col/body: strap.vss.body-vss_col/body within native.chain.rail, at its right end on m1, labelled right_end(body)
+  left_end(chain), mid_col, right_end(chain)/mid_col/bottom-chain: mid_col/bottom-chain within row.chain, by its points, labelled left_end(chain), mid_col, right_end(chain)
 provenance:
   mid_col.bottom: passive_straps.stk:6:17: the end of `mid_col` at the cell's bottom edge
   outp_col.top: passive_straps.stk:8:17: the end of `outp_col` at the cell's top edge
@@ -3394,9 +3601,10 @@ provenance:
   left_of(cc, vss_col)/row.cc/vss_col/body-cc: passive_straps.stk:9:17: the order of `vss_col` right of the right end of `cc`, as `columns` writes them
   left_of(chain, vss_col)/row.chain/vss_col/body-cc: passive_straps.stk:9:17: the order of `vss_col` right of the right end of `chain`, as `columns` writes them
   right_end(body)/strap.vss.body-vss_col/body: passive_straps.stk:19:17: the landing strap.vss.body-vss_col/body held at `body`'s right end, as the rows place it
+  left_end(chain), mid_col, right_end(chain)/mid_col/bottom-chain: passive_straps.stk:6:17: the hold of `mid_col` within the width of `chain`, as `columns` writes it between the band's ends
   native.chain.rail: passive_straps.stk:13:17: the rail of `chain`, as the rows place it
-  row.cc: passive_straps.stk:12:17: the bound of `cc`, as the rows place it
   row.chain: passive_straps.stk:13:17: the bound of `chain`, as the rows place it
+  row.cc: passive_straps.stk:12:17: the bound of `cc`, as the rows place it
 
 == pin_landings.stk
 nodes:
@@ -3823,6 +4031,9 @@ orders:
   left_of(far, near)/far/bottom-ground/near@ground: far/bottom-ground left of near@ground on m3, own, labelled left_of(far, near)
   left_of(far, near)/far@ground/near@ground: far@ground left of near@ground on m2, own, labelled left_of(far, near)
   left_of(vss_in, near)/vss_in@ground/near@ground: vss_in@ground left of near@ground on m2, own, labelled left_of(vss_in, near)
+withins:
+  left_end(top), vdd_col, right_end(top)/vdd_col/top-top: vdd_col/top-top within row.top, by its points, labelled left_end(top), vdd_col, right_end(top)
+  left_end(ground), vss_in, right_end(ground)/vss_in@ground: vss_in@ground within native.ground.rail, by its points, labelled left_end(ground), vss_in, right_end(ground)
 provenance:
   far.bottom: rails.stk:5:17: the end of `far` at the cell's bottom edge
   vdd_col.top: rails.stk:7:17: the end of `vdd_col` at the cell's top edge
@@ -3864,6 +4075,10 @@ provenance:
   left_of(far, near)/far/bottom-ground/near@ground: rails.stk:10:17: the order of `far` left of `near`, as `columns` writes them and their metal on m3 overlaps in height
   left_of(far, near)/far@ground/near@ground: rails.stk:10:17: the order of `far` left of `near`, as `columns` writes them and their metal on m2 overlaps in height
   left_of(vss_in, near)/vss_in@ground/near@ground: rails.stk:10:17: the order of `vss_in` left of `near`, as `columns` writes them and their metal on m2 overlaps in height
+  left_end(top), vdd_col, right_end(top)/vdd_col/top-top: rails.stk:7:17: the hold of `vdd_col` within the width of `top`, as `columns` writes it between the band's ends
+  left_end(ground), vss_in, right_end(ground)/vss_in@ground: rails.stk:8:17: the hold of `vss_in` within the width of `ground`, as `columns` writes it between the band's ends
+  row.top: rails.stk:13:17: the bound of `top`, as the rows place it
+  native.ground.rail: rails.stk:17:17: the rail of `ground`, as the rows place it
 
 == repeating_row.stk
 nodes:
@@ -3903,6 +4118,8 @@ correspondences:
     outn_col@t_out ~ outn_col@t_out
     tail_col@t_tail ~ tail_col@t_tail
     t_tail.tail/pair.tail.sd.8.via ~ t_tail.tail/pair.tail.sd.9.via
+withins:
+  left_end(ground), tail_col, right_end(ground)/tail_col/bottom-t_tail: tail_col/bottom-t_tail within row.ground, by its points, labelled left_end(ground), tail_col, right_end(ground)
 provenance:
   outn_col.top: repeating_row.stk:6:17: the end of `outn_col` at the cell's top edge
   tail_col.bottom: repeating_row.stk:7:17: the end of `tail_col` at the cell's bottom edge
@@ -3933,8 +4150,9 @@ provenance:
   above(pair, t_tail)/row.pair/t_tail.tail/pair.tail.sd.8-pair.tail.sd.9: repeating_row.stk:13:17: the order of `t_tail` below `pair`, the nearest band above it in `rows`
   above(t_tail, ground)/t_tail.tail/pair.tail.sd.8-pair.tail.sd.9/row.ground: repeating_row.stk:13:17: the order of `t_tail` above `ground`, the nearest band below it in `rows`
   mirror_x(columns = {outn_col: outn_col, tail_col: tail_col}): repeating_row.stk:17:17: the correspondence of a mirror_x
-  row.pair: repeating_row.stk:12:17: the bound of `pair`, as the rows place it
+  left_end(ground), tail_col, right_end(ground)/tail_col/bottom-t_tail: repeating_row.stk:7:17: the hold of `tail_col` within the width of `ground`, as `columns` writes it between the band's ends
   row.ground: repeating_row.stk:14:17: the bound of `ground`, as the rows place it
+  row.pair: repeating_row.stk:12:17: the bound of `pair`, as the rows place it
 
 == same_metal.stk
 nodes:
@@ -4042,6 +4260,13 @@ orders:
   above(t_tail, tail)/t_tail.tail/pair.tail.sd.4-pair.tail.sd.5/row.tail: t_tail.tail/pair.tail.sd.4-pair.tail.sd.5 above row.tail, own, labelled above(t_tail, tail)
   above(pair, t_tail_low)/row.pair/t_tail_low.tail/tail.tail.sd.1.via: row.pair above t_tail_low.tail/tail.tail.sd.1.via, own, labelled above(pair, t_tail_low)
   above(t_tail_low, tail)/t_tail_low.tail/tail.tail.sd.1.via/row.tail: t_tail_low.tail/tail.tail.sd.1.via above row.tail, own, labelled above(t_tail_low, tail)
+withins:
+  left_end(pair), vss_left, right_end(pair)/vss_left/ground-top: vss_left/ground-top within row.pair, by its points, labelled left_end(pair), vss_left, right_end(pair)
+  left_end(tail), vss_left, right_end(tail)/vss_left/ground-top: vss_left/ground-top within row.tail, by its points, labelled left_end(tail), vss_left, right_end(tail)
+  left_end(ground), vss_left, right_end(ground)/vss_left/ground-top: vss_left/ground-top within row.ground, by its points, labelled left_end(ground), vss_left, right_end(ground)
+  left_end(pair), vss_right, right_end(pair)/vss_right/ground-top: vss_right/ground-top within row.pair, by its points, labelled left_end(pair), vss_right, right_end(pair)
+  left_end(tail), vss_right, right_end(tail)/vss_right/ground-top: vss_right/ground-top within row.tail, by its points, labelled left_end(tail), vss_right, right_end(tail)
+  left_end(ground), vss_right, right_end(ground)/vss_right/ground-top: vss_right/ground-top within row.ground, by its points, labelled left_end(ground), vss_right, right_end(ground)
 statements:
   shielded tail by vss
 provenance:
@@ -4083,8 +4308,15 @@ provenance:
   above(t_tail, tail)/t_tail.tail/pair.tail.sd.4-pair.tail.sd.5/row.tail: shield.stk:13:17: the order of `t_tail` above `tail`, the nearest band below it in `rows`
   above(pair, t_tail_low)/row.pair/t_tail_low.tail/tail.tail.sd.1.via: shield.stk:14:17: the order of `t_tail_low` below `pair`, the nearest band above it in `rows`
   above(t_tail_low, tail)/t_tail_low.tail/tail.tail.sd.1.via/row.tail: shield.stk:14:17: the order of `t_tail_low` above `tail`, the nearest band below it in `rows`
+  left_end(pair), vss_left, right_end(pair)/vss_left/ground-top: shield.stk:6:17: the hold of `vss_left` within the width of `pair`, as `columns` writes it between the band's ends
+  left_end(tail), vss_left, right_end(tail)/vss_left/ground-top: shield.stk:6:17: the hold of `vss_left` within the width of `tail`, as `columns` writes it between the band's ends
+  left_end(ground), vss_left, right_end(ground)/vss_left/ground-top: shield.stk:6:17: the hold of `vss_left` within the width of `ground`, as `columns` writes it between the band's ends
+  left_end(pair), vss_right, right_end(pair)/vss_right/ground-top: shield.stk:8:17: the hold of `vss_right` within the width of `pair`, as `columns` writes it between the band's ends
+  left_end(tail), vss_right, right_end(tail)/vss_right/ground-top: shield.stk:8:17: the hold of `vss_right` within the width of `tail`, as `columns` writes it between the band's ends
+  left_end(ground), vss_right, right_end(ground)/vss_right/ground-top: shield.stk:8:17: the hold of `vss_right` within the width of `ground`, as `columns` writes it between the band's ends
   row.pair: shield.stk:12:17: the bound of `pair`, as the rows place it
   row.tail: shield.stk:15:17: the bound of `tail`, as the rows place it
+  row.ground: shield.stk:16:17: the bound of `ground`, as the rows place it
 
 == single_cuts.stk
 rows' statements:
@@ -4344,6 +4576,11 @@ correspondences:
     tail_col@t_upper_tail ~ tail_col@t_lower_tail
     t_upper_tail.tail/upper.tail.sd.4.via ~ t_lower_tail.tail/lower.tail.sd.4.via
     outn_col@t_upper_outn ~ outn_col@t_lower_outn
+withins:
+  left_end(upper), tail_col, right_end(upper)/tail_col/t_lower_tail-t_upper_tail: tail_col/t_lower_tail-t_upper_tail within row.upper, by its points, labelled left_end(upper), tail_col, right_end(upper)
+  left_end(lower), tail_col, right_end(lower)/tail_col/t_lower_tail-t_upper_tail: tail_col/t_lower_tail-t_upper_tail within row.lower, by its points, labelled left_end(lower), tail_col, right_end(lower)
+  left_end(upper), outn_col, right_end(upper)/outn_col/t_lower_outn-t_upper_outn: outn_col/t_lower_outn-t_upper_outn within row.upper, by its points, labelled left_end(upper), outn_col, right_end(upper)
+  left_end(lower), outn_col, right_end(lower)/outn_col/t_lower_outn-t_upper_outn: outn_col/t_lower_outn-t_upper_outn within row.lower, by its points, labelled left_end(lower), outn_col, right_end(lower)
 statements:
   alike top-upper, lower-bottom: the diagram's symmetry statements keep the gaps each other's images
 provenance:
@@ -4385,9 +4622,13 @@ provenance:
   above(lower, t_lower_tail)/row.lower/t_lower_tail.tail/lower.tail.sd.4.via: swapped_rows.stk:17:17: the order of `t_lower_tail` below `lower`, the nearest band above it in `rows`
   above(t_lower_tail, bottom)/t_lower_tail.tail/lower.tail.sd.4.via/native.bottom.rail: swapped_rows.stk:17:17: the order of `t_lower_tail` above `bottom`, the nearest band below it in `rows`
   mirror_y(): swapped_rows.stk:21:17: the correspondence of a mirror_y
-  native.top.rail: swapped_rows.stk:11:17: the rail of `top`, as the rows place it
+  left_end(upper), tail_col, right_end(upper)/tail_col/t_lower_tail-t_upper_tail: swapped_rows.stk:6:17: the hold of `tail_col` within the width of `upper`, as `columns` writes it between the band's ends
+  left_end(lower), tail_col, right_end(lower)/tail_col/t_lower_tail-t_upper_tail: swapped_rows.stk:6:17: the hold of `tail_col` within the width of `lower`, as `columns` writes it between the band's ends
+  left_end(upper), outn_col, right_end(upper)/outn_col/t_lower_outn-t_upper_outn: swapped_rows.stk:7:17: the hold of `outn_col` within the width of `upper`, as `columns` writes it between the band's ends
+  left_end(lower), outn_col, right_end(lower)/outn_col/t_lower_outn-t_upper_outn: swapped_rows.stk:7:17: the hold of `outn_col` within the width of `lower`, as `columns` writes it between the band's ends
   row.upper: swapped_rows.stk:14:17: the bound of `upper`, as the rows place it
   row.lower: swapped_rows.stk:15:17: the bound of `lower`, as the rows place it
+  native.top.rail: swapped_rows.stk:11:17: the rail of `top`, as the rows place it
   native.bottom.rail: swapped_rows.stk:18:17: the rail of `bottom`, as the rows place it
 
 == terminals.stk
@@ -4449,6 +4690,9 @@ correspondences:
   mirror_y(): mirror_y about upper.tail.sd.1, lower.tail.sd.5
     tail_col@t_upper ~ tail_col@t_lower
     t_upper.tail/upper.tail.sd.1.via ~ t_lower.tail/lower.tail.sd.5.via
+withins:
+  left_end(upper), tail_col, right_end(upper)/tail_col/t_lower-t_upper: tail_col/t_lower-t_upper within row.upper, by its points, labelled left_end(upper), tail_col, right_end(upper)
+  left_end(lower), tail_col, right_end(lower)/tail_col/t_lower-t_upper: tail_col/t_lower-t_upper within row.lower, by its points, labelled left_end(lower), tail_col, right_end(lower)
 statements:
   alike top-upper, lower-bottom: the diagram's symmetry statements keep the gaps each other's images
 provenance:
@@ -4479,9 +4723,11 @@ provenance:
   above(lower, t_lower)/row.lower/t_lower.tail/lower.tail.sd.4-lower.tail.sd.5: unequal_sets.stk:14:17: the order of `t_lower` below `lower`, the nearest band above it in `rows`
   above(t_lower, bottom)/t_lower.tail/lower.tail.sd.4-lower.tail.sd.5/row.bottom: unequal_sets.stk:14:17: the order of `t_lower` above `bottom`, the nearest band below it in `rows`
   mirror_y(): unequal_sets.stk:18:17: the correspondence of a mirror_y
-  native.top.rail: unequal_sets.stk:10:17: the rail of `top`, as the rows place it
+  left_end(upper), tail_col, right_end(upper)/tail_col/t_lower-t_upper: unequal_sets.stk:6:17: the hold of `tail_col` within the width of `upper`, as `columns` writes it between the band's ends
+  left_end(lower), tail_col, right_end(lower)/tail_col/t_lower-t_upper: unequal_sets.stk:6:17: the hold of `tail_col` within the width of `lower`, as `columns` writes it between the band's ends
   row.upper: unequal_sets.stk:12:17: the bound of `upper`, as the rows place it
   row.lower: unequal_sets.stk:13:17: the bound of `lower`, as the rows place it
+  native.top.rail: unequal_sets.stk:10:17: the rail of `top`, as the rows place it
   row.bottom: unequal_sets.stk:15:17: the bound of `bottom`, as the rows place it
 
 == unfaced.stk
@@ -4683,6 +4929,9 @@ correspondences:
   mirror_x(nets = {"outn": "outp", "inp": "inn"}, columns = {outn_col: outp_col, inp_col: inn_col}, within = [t_out, pair]): mirror_x about pair.outn.sd.2, pair.outp.sd.3
     outn_col@t_out ~ outp_col@t_out
     t_out.outn/pair.outn.sd.2.via ~ t_out.outp/pair.outp.sd.3.via
+withins:
+  left_end(ground), inp_col, right_end(ground)/inp_col/bottom-t_gates: inp_col/bottom-t_gates within row.ground, by its points, labelled left_end(ground), inp_col, right_end(ground)
+  left_end(ground), inn_col, right_end(ground)/inn_col/bottom-t_gates: inn_col/bottom-t_gates within row.ground, by its points, labelled left_end(ground), inn_col, right_end(ground)
 provenance:
   outn_col.top: within.stk:6:17: the end of `outn_col` at the cell's top edge
   inp_col.bottom: within.stk:7:17: the end of `inp_col` at the cell's bottom edge
@@ -4727,5 +4976,8 @@ provenance:
   above(pair, t_gates)/row.pair/t_gates.inn/pair.inn.gate.0.via: within.stk:18:17: the order of `t_gates` below `pair`, the nearest band above it in `rows`
   above(t_gates, ground)/t_gates.inn/pair.inn.gate.0.via/native.ground.rail: within.stk:18:17: the order of `t_gates` above `ground`, the nearest band below it in `rows`
   mirror_x(nets = {"outn": "outp", "inp": "inn"}, columns = {outn_col: outp_col, inp_col: inn_col}, within = [t_out, pair]): within.stk:25:17: the correspondence of a mirror_x
+  left_end(ground), inp_col, right_end(ground)/inp_col/bottom-t_gates: within.stk:7:17: the hold of `inp_col` within the width of `ground`, as `columns` writes it between the band's ends
+  left_end(ground), inn_col, right_end(ground)/inn_col/bottom-t_gates: within.stk:8:17: the hold of `inn_col` within the width of `ground`, as `columns` writes it between the band's ends
+  row.ground: within.stk:22:17: the bound of `ground`, as the rows place it
   row.pair: within.stk:17:17: the bound of `pair`, as the rows place it
   native.ground.rail: within.stk:22:17: the rail of `ground`, as the rows place it

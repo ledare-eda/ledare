@@ -1,9 +1,9 @@
 # Proposal: blocks drawn from stick diagrams, and the pictures removed
 
-Status: proposed; steps 1, 1b and 2 are built, and step 6b's track edits, the
-rest isn't: step 2 is done, the harness's list empty since a frame's tracks keep
-their written order strictly (2f, below). Step 2 is detailed below into six MRs,
-2a to 2f ([Step 2 in detail](#step-2-in-detail)); steps 3 to 8 are to be
+Status: proposed; steps 1, 1b, 2 and 8 are built, and step 6b's track edits,
+the rest isn't: step 2 is done, the harness's list empty since a frame's tracks
+keep their written order strictly (2f, below). Step 2 is detailed below into six
+MRs, 2a to 2f ([Step 2 in detail](#step-2-in-detail)); steps 3 to 7 are to be
 detailed as they come. What step 2 needs has landed: Stick's front end
 ([done/stick.md](done/stick.md)), the rows' placement in Rust
 ([done/rows_in_rust.md](done/rows_in_rust.md)), which reads `declarations.proto`
@@ -314,9 +314,28 @@ against their blocks.
      held there by the IR's own relation, not by an approximation"): the
      expansion states it against the row's bound for every column written
      between a band's `left_end` and `right_end` whose height reaches the band
-     (`Bound::End`, `Against::Within`), with a fixture of it and the lowered
-     test's case of a column within a wide row's and a narrow row's ends, whose
-     drawn x it holds within the narrow one's;
+     (`Bound::End`, `Against::Within`). Built: orders.rs's `within` states a
+     `Within` of the column's run's piece, or of its join at the band where it
+     has none, in the object that an order against the band would name, the
+     row's bound or its tap's rail for metal on m1, at neither end and by its
+     points (`points`), so that its centre line stands within the band's width
+     and its wire may stand past an end by up to half its width
+     (stick_format.md, "Row ends"), the form in one place, `column_within`;
+     labelled `left_end(r), c, right_end(r)` and named by its label and its
+     item, as a landing's within is. The fixture column_within has a column
+     within a wide row's ends and outside a narrow row's, whose drawn centre
+     line the lowered test's case holds within the wide one's and past the
+     narrow one's end, and a column whose 5 µm wire overhangs the narrow row's
+     end, its centre line within it. The wire's own form failed the Miller OTA
+     and three fixtures on sky130A (decisions/authored_routing.md, "A column
+     written within a band's ends is held there by the IR's own relation,
+     ..."). Three diagrams wrote a column within a band's ends where their
+     layouts stand it outside, and now write it outside: the StrongARM's `outn`
+     and `outp`, the latch's, the Miller OTA's `vdd_left` and `vdd_right`, the
+     tail's, which land on the input row's dummies' gates, and landings.stk's
+     `inp_col`, `tail`'s. Every variant keeps its area but the buck stage's on
+     sky130A, 40 nm taller (+0.17 %), the Miller OTA's cell drawn otherwise, and
+     passes `finish`, DRC and LVS;
    - one that holds a landing at its rail's end (decisions/authored_routing.md,
      "A strap's landing at its rail's end is held there by the IR's own
      relation, not by an approximation"): the expansion states it for every
@@ -339,12 +358,11 @@ against their blocks.
      (decisions/authored_routing.md, "A strap's landing at its rail's end is
      held there by the IR's own relation, ...").
 
-   Until then the expansion states nothing for such a column or landing. The
-   IR's relation is built: one, `Within` (graph.proto), holds both, an item
-   within an object's x-extent, flush with the end that it names
-   (decisions/authored_routing.md, "A column written within a band's ends is
-   held there by the IR's own relation, ..."). Step 2's acceptance, the
-   harness's empty list, doesn't wait for it.
+   Both are built on one relation of the IR's, `Within` (graph.proto), an item
+   within an object's x-extent, flush with the end that it names, or by its
+   points (decisions/authored_routing.md, "A column written within a band's
+   ends is held there by the IR's own relation, ..."). Step 2's acceptance,
+   the harness's empty list, didn't wait for them.
 
 ## Step 2 in detail
 

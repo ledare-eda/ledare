@@ -2303,6 +2303,29 @@ widths:
   width(["vdd"], p().wire_width, layers = ["m2", "m3", "m4"]): [vdd] 1500 nm on m2, m3, m4, labelled width(["vdd"], p().wire_width, layers = ["m2", "m3", "m4"])
   width(["vss"], p().wire_width, layers = ["m2", "m3"]): [vss] 1500 nm on m2, m3, labelled width(["vss"], p().wire_width, layers = ["m2", "m3"])
   width(["lx"], p().lx_width, layers = ["m2", "m3"]): [lx] 1500 nm on m2, m3, labelled width(["lx"], p().lx_width, layers = ["m2", "m3"])
+withins:
+  left_end(vdd_upper), pg, right_end(vdd_upper)/pg/t_pg_upper-top: pg/t_pg_upper-top within row.vdd_upper, by its points, labelled left_end(vdd_upper), pg, right_end(vdd_upper)
+  left_end(upper), pg, right_end(upper)/pg/t_pg_upper-top: pg/t_pg_upper-top within row.upper, by its points, labelled left_end(upper), pg, right_end(upper)
+  left_end(mid), pg, right_end(mid)/pg/t_pg_upper-top: pg/t_pg_upper-top within row.mid, by its points, labelled left_end(mid), pg, right_end(mid)
+  left_end(lower), pg, right_end(lower)/pg/t_pg_upper-top: pg/t_pg_upper-top within row.lower, by its points, labelled left_end(lower), pg, right_end(lower)
+  left_end(ringbot), ng, right_end(ringbot)/ng/bottom-t_ng_nrow: ng/bottom-t_ng_nrow within row.ringbot, by its points, labelled left_end(ringbot), ng, right_end(ringbot)
+  left_end(vdd_upper), vdd, right_end(vdd_upper)/vdd/mid-top: vdd/mid-top within row.vdd_upper, by its points, labelled left_end(vdd_upper), vdd, right_end(vdd_upper)
+  left_end(upper), vdd, right_end(upper)/vdd/mid-top: vdd/mid-top within row.upper, by its points, labelled left_end(upper), vdd, right_end(upper)
+  left_end(mid), vdd, right_end(mid)/vdd/mid-top: vdd/mid-top within row.mid, by its points, labelled left_end(mid), vdd, right_end(mid)
+  left_end(mid), lx, right_end(mid)/lx/t_lx_lower-t_lx_upper: lx/t_lx_lower-t_lx_upper within row.mid, by its points, labelled left_end(mid), lx, right_end(mid)
+  left_end(lower), lx, right_end(lower)/lx/t_lx_lower-t_lx_upper: lx/t_lx_lower-t_lx_upper within row.lower, by its points, labelled left_end(lower), lx, right_end(lower)
+  left_end(vdd_lower), lx, right_end(vdd_lower)/lx/t_lx_lower-t_lx_upper: lx/t_lx_lower-t_lx_upper within row.vdd_lower, by its points, labelled left_end(vdd_lower), lx, right_end(vdd_lower)
+  left_end(ringtop), lx, right_end(ringtop)/lx/t_lx_lower-t_lx_upper: lx/t_lx_lower-t_lx_upper within row.ringtop, by its points, labelled left_end(ringtop), lx, right_end(ringtop)
+  left_end(nrow), lx, right_end(nrow)/lx/t_lx_lower-t_lx_upper: lx/t_lx_lower-t_lx_upper within row.nrow, by its points, labelled left_end(nrow), lx, right_end(nrow)
+  left_end(ringbot), lx, right_end(ringbot)/lx/t_lx_lower-t_lx_upper: lx/t_lx_lower-t_lx_upper within row.ringbot, by its points, labelled left_end(ringbot), lx, right_end(ringbot)
+  left_end(ringtop), vss, right_end(ringtop)/vss/bottom-ringtop: vss/bottom-ringtop within row.ringtop, by its points, labelled left_end(ringtop), vss, right_end(ringtop)
+  left_end(nrow), vss, right_end(nrow)/vss/bottom-ringtop: vss/bottom-ringtop within row.nrow, by its points, labelled left_end(nrow), vss, right_end(nrow)
+  left_end(ringbot), vss, right_end(ringbot)/vss/bottom-ringtop: vss/bottom-ringtop within row.ringbot, by its points, labelled left_end(ringbot), vss, right_end(ringbot)
+  left_end(vdd_upper), well, right_end(vdd_upper)/well/mid-vdd_upper: well/mid-vdd_upper within row.vdd_upper, by its points, labelled left_end(vdd_upper), well, right_end(vdd_upper)
+  left_end(upper), well, right_end(upper)/well/mid-vdd_upper: well/mid-vdd_upper within row.upper, by its points, labelled left_end(upper), well, right_end(upper)
+  left_end(mid), well, right_end(mid)/well/mid-vdd_upper: well/mid-vdd_upper within row.mid, by its points, labelled left_end(mid), well, right_end(mid)
+  left_end(lower), well, right_end(lower)/well/mid-vdd_upper: well/mid-vdd_upper within row.lower, by its points, labelled left_end(lower), well, right_end(lower)
+  left_end(vdd_lower), well, right_end(vdd_lower)/well/mid-vdd_upper: well/mid-vdd_upper within row.vdd_lower, by its points, labelled left_end(vdd_lower), well, right_end(vdd_lower)
 statements:
   widened [vdd] 1500 nm on [m2, m3, m4]
   widened [vss] 1500 nm on [m2, m3]
@@ -4602,13 +4625,38 @@ provenance:
   width(["vdd"], p().wire_width, layers = ["m2", "m3", "m4"]): buck_stage.stk:84:9: the statement width(["vdd"], p().wire_width, layers = ["m2", "m3", "m4"])
   width(["vss"], p().wire_width, layers = ["m2", "m3"]): buck_stage.stk:85:9: the statement width(["vss"], p().wire_width, layers = ["m2", "m3"])
   width(["lx"], p().lx_width, layers = ["m2", "m3"]): buck_stage.stk:86:9: the statement width(["lx"], p().lx_width, layers = ["m2", "m3"])
-  native.vdd_upper.rail: buck_stage.stk:39:17: the rail of `vdd_upper`, as the rows place it
-  native.mid.rail: buck_stage.stk:47:17: the rail of `mid`, as the rows place it
+  left_end(vdd_upper), pg, right_end(vdd_upper)/pg/t_pg_upper-top: buck_stage.stk:19:17: the hold of `pg` within the width of `vdd_upper`, as `columns` writes it between the band's ends
+  left_end(upper), pg, right_end(upper)/pg/t_pg_upper-top: buck_stage.stk:19:17: the hold of `pg` within the width of `upper`, as `columns` writes it between the band's ends
+  left_end(mid), pg, right_end(mid)/pg/t_pg_upper-top: buck_stage.stk:19:17: the hold of `pg` within the width of `mid`, as `columns` writes it between the band's ends
+  left_end(lower), pg, right_end(lower)/pg/t_pg_upper-top: buck_stage.stk:19:17: the hold of `pg` within the width of `lower`, as `columns` writes it between the band's ends
+  left_end(ringbot), ng, right_end(ringbot)/ng/bottom-t_ng_nrow: buck_stage.stk:20:17: the hold of `ng` within the width of `ringbot`, as `columns` writes it between the band's ends
+  left_end(vdd_upper), vdd, right_end(vdd_upper)/vdd/mid-top: buck_stage.stk:21:17: the hold of `vdd` within the width of `vdd_upper`, as `columns` writes it between the band's ends
+  left_end(upper), vdd, right_end(upper)/vdd/mid-top: buck_stage.stk:21:17: the hold of `vdd` within the width of `upper`, as `columns` writes it between the band's ends
+  left_end(mid), vdd, right_end(mid)/vdd/mid-top: buck_stage.stk:21:17: the hold of `vdd` within the width of `mid`, as `columns` writes it between the band's ends
+  left_end(mid), lx, right_end(mid)/lx/t_lx_lower-t_lx_upper: buck_stage.stk:22:17: the hold of `lx` within the width of `mid`, as `columns` writes it between the band's ends
+  left_end(lower), lx, right_end(lower)/lx/t_lx_lower-t_lx_upper: buck_stage.stk:22:17: the hold of `lx` within the width of `lower`, as `columns` writes it between the band's ends
+  left_end(vdd_lower), lx, right_end(vdd_lower)/lx/t_lx_lower-t_lx_upper: buck_stage.stk:22:17: the hold of `lx` within the width of `vdd_lower`, as `columns` writes it between the band's ends
+  left_end(ringtop), lx, right_end(ringtop)/lx/t_lx_lower-t_lx_upper: buck_stage.stk:22:17: the hold of `lx` within the width of `ringtop`, as `columns` writes it between the band's ends
+  left_end(nrow), lx, right_end(nrow)/lx/t_lx_lower-t_lx_upper: buck_stage.stk:22:17: the hold of `lx` within the width of `nrow`, as `columns` writes it between the band's ends
+  left_end(ringbot), lx, right_end(ringbot)/lx/t_lx_lower-t_lx_upper: buck_stage.stk:22:17: the hold of `lx` within the width of `ringbot`, as `columns` writes it between the band's ends
+  left_end(ringtop), vss, right_end(ringtop)/vss/bottom-ringtop: buck_stage.stk:23:17: the hold of `vss` within the width of `ringtop`, as `columns` writes it between the band's ends
+  left_end(nrow), vss, right_end(nrow)/vss/bottom-ringtop: buck_stage.stk:23:17: the hold of `vss` within the width of `nrow`, as `columns` writes it between the band's ends
+  left_end(ringbot), vss, right_end(ringbot)/vss/bottom-ringtop: buck_stage.stk:23:17: the hold of `vss` within the width of `ringbot`, as `columns` writes it between the band's ends
+  left_end(vdd_upper), well, right_end(vdd_upper)/well/mid-vdd_upper: buck_stage.stk:24:17: the hold of `well` within the width of `vdd_upper`, as `columns` writes it between the band's ends
+  left_end(upper), well, right_end(upper)/well/mid-vdd_upper: buck_stage.stk:24:17: the hold of `well` within the width of `upper`, as `columns` writes it between the band's ends
+  left_end(mid), well, right_end(mid)/well/mid-vdd_upper: buck_stage.stk:24:17: the hold of `well` within the width of `mid`, as `columns` writes it between the band's ends
+  left_end(lower), well, right_end(lower)/well/mid-vdd_upper: buck_stage.stk:24:17: the hold of `well` within the width of `lower`, as `columns` writes it between the band's ends
+  left_end(vdd_lower), well, right_end(vdd_lower)/well/mid-vdd_upper: buck_stage.stk:24:17: the hold of `well` within the width of `vdd_lower`, as `columns` writes it between the band's ends
+  row.vdd_upper: buck_stage.stk:39:17: the bound of `vdd_upper`, as the rows place it
   row.upper: buck_stage.stk:40:17: the bound of `upper`, as the rows place it
   row.mid: buck_stage.stk:47:17: the bound of `mid`, as the rows place it
   row.lower: buck_stage.stk:56:17: the bound of `lower`, as the rows place it
-  native.vdd_lower.rail: buck_stage.stk:62:17: the rail of `vdd_lower`, as the rows place it
+  row.ringbot: buck_stage.stk:78:17: the bound of `ringbot`, as the rows place it
+  row.vdd_lower: buck_stage.stk:62:17: the bound of `vdd_lower`, as the rows place it
   row.ringtop: buck_stage.stk:64:17: the bound of `ringtop`, as the rows place it
   row.nrow: buck_stage.stk:72:17: the bound of `nrow`, as the rows place it
+  native.vdd_upper.rail: buck_stage.stk:39:17: the rail of `vdd_upper`, as the rows place it
+  native.mid.rail: buck_stage.stk:47:17: the rail of `mid`, as the rows place it
+  native.vdd_lower.rail: buck_stage.stk:62:17: the rail of `vdd_lower`, as the rows place it
   native.ringtop.rail: buck_stage.stk:64:17: the rail of `ringtop`, as the rows place it
   native.ringbot.rail: buck_stage.stk:78:17: the rail of `ringbot`, as the rows place it
