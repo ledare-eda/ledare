@@ -50,13 +50,21 @@ _PREFIXES = (
 )
 
 
-def _quantity(value: float, unit: str) -> str:
-    """A value with an SI prefix, e.g. 4.4e-11 s -> "44 ps". The prefix of a
-    unit with a power is raised to it (`prefixes.power`), and the value
-    keeps its digits before the point: 4.3e-10 m^2 -> "430 µm^2", 1.2345e-8
-    m^2 -> "12345 µm^2"."""
-    if not unit or value == 0:
-        return f"{value:.4g} {unit}".strip()
+def _quantity(value: float, unit: str, quantity: bool = False) -> str:
+    """A value with an SI prefix, e.g. 4.4e-11 s -> "44 ps". Of a quantity
+    (`Measurement.quantity`), the prefix that the library chooses
+    (`prefixes.quantity_text`), as "500 uV" of 0.5 mV and "0.5 dBm" of 0.5
+    dBm. Of a number with its spec's unit, the prefix of a unit with a power
+    is raised to it (`prefixes.power`), and the value keeps its digits
+    before the point: 4.3e-10 m^2 -> "430 µm^2", 1.2345e-8 m^2 -> "12345
+    µm^2"; a unit that takes no prefix, as dB or LSB, is written as
+    recorded (`prefixes.unprefixed`)."""
+    if quantity:
+        return prefixes.quantity_text(value, unit, 4)
+    written = prefixes.unprefixed(value, unit) if unit else None
+    if written is None or value == 0:
+        return prefixes.joined(f"{value:.4g}", unit)
+    value, unit = written
     n = prefixes.power(unit)
     scale, prefix = _PREFIXES[0]
     for candidate, candidate_prefix in _PREFIXES:
@@ -68,15 +76,14 @@ def _quantity(value: float, unit: str) -> str:
     return f"{scaled:.4g} {prefix}{unit}"
 
 
-def _limit(limit: measurement_pb2.Limit, unit: str) -> str:
+def _limit(limit: measurement_pb2.Limit, unit: str, quantity: bool = False) -> str:
     kind = limit.WhichOneof("kind")
     if kind == "at_least":
-        return "≥ " + _quantity(limit.at_least, unit)
+        return "≥ " + _quantity(limit.at_least, unit, quantity)
     if kind == "at_most":
-        return "≤ " + _quantity(limit.at_most, unit)
-    return (
-        f"{_quantity(limit.between.low, unit)} to {_quantity(limit.between.high, unit)}"
-    )
+        return "≤ " + _quantity(limit.at_most, unit, quantity)
+    low = _quantity(limit.between.low, unit, quantity)
+    return f"{low} to {_quantity(limit.between.high, unit, quantity)}"
 
 
 def _verified(report: spec_report_pb2.SpecReport) -> bool:
@@ -180,13 +187,13 @@ def render(
             worst = summary.worst
             status = "pass" if summary.passed else "**FAIL**"
             conditions = "condition" if summary.evaluations == 1 else "conditions"
-            value = _quantity(worst.value, worst.unit)
+            value = _quantity(worst.value, worst.unit, worst.quantity)
             if worst.HasField("sampled"):
                 # A statistic of samples: its estimate, and the bound that
                 # the limit is checked against.
                 sampled = worst.sampled
                 value = (
-                    f"{_quantity(sampled.estimate, worst.unit)}, "
+                    f"{_quantity(sampled.estimate, worst.unit, worst.quantity)}, "
                     f"{sampled.confidence:.0%} bound {value} of "
                     f"{sampled.samples} samples"
                 )
@@ -194,7 +201,7 @@ def render(
                 # Of several values, which one it is.
                 value += f", the worst of {worst.every.count}, at [{worst.every.key}]"
             cells.append(
-                f"{value} ({_limit(worst.limit, worst.unit)}; "
+                f"{value} ({_limit(worst.limit, worst.unit, worst.quantity)}; "
                 f"{status}, {summary.evaluations} {conditions})"
             )
         lines.append("| " + " | ".join(cells) + " |")

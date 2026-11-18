@@ -231,7 +231,10 @@ message ExpectationSummary {
   bool passed = 3;
   int32 evaluations = 4;
   int32 failures = 5;
-  // The evaluation with the smallest relative margin.
+  // The evaluation with the smallest relative margin, or with the smallest
+  // margin where any evaluation records no relative margin
+    // (`Measurement.no_relative_margin`); one that isn't a number first, then
+  // one that failed before one that passed.
   Measurement worst = 6;
 }
 

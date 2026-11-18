@@ -1144,10 +1144,12 @@ def run_spec(
 ) -> spec_report_pb2.SpecReport:
     """Runs the spec's tests (all, or those named in `tests`) on `dut` at all
     their conditions, recording into `report`, which it returns summarized.
-    Failures are in the report rather than raised. `layout` is the block's
-    layout generator, if it has one, for tests that measure its layout or
-    simulate it under a gradient (see `with_places`), which it draws in
-    process: a sweep's variants have no layout action. `requirements` are
+    Failures are in the report rather than raised, as is a label recorded
+    in two units, whose summary `summarize` drops
+    (`reports.refuse_mixed_units`).
+    `layout` is the block's layout generator, if it has one, for tests that
+    measure its layout or simulate it under a gradient (see `with_places`),
+    which it draws in process: a sweep's variants have no layout action. `requirements` are
     those of the block's use on `pdk`, as `Spec` takes them, and its Monte
     Carlo samples deal `estimated`, Ledare's estimates of a mismatch, as
     the block's checks do (`SpecRun`): `mismatch_estimates.load(pdk)`,

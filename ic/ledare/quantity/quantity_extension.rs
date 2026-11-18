@@ -74,6 +74,28 @@ mod _quantity {
         raised(quantity::normative(unit))
     }
 
+    /// The unit of `unit`'s values without the prefix of its leading
+    /// symbol, which tables prefix again; None where a prefix on it would
+    /// read as another unit, or it takes none.
+    #[pyfunction]
+    fn unprefixed(unit: &str) -> PyResult<Option<String>> {
+        raised(quantity::unprefixed(unit))
+    }
+
+    /// `value` in `unit` with the engineering prefix that a table writes it
+    /// with, or as it is where none applies.
+    #[pyfunction]
+    fn with_prefix(value: f64, unit: &str) -> (f64, String) {
+        quantity::with_prefix(value, unit)
+    }
+
+    /// What kind of unit `unit` is: "level", "slope", "absolute" or
+    /// "linear".
+    #[pyfunction]
+    fn kind(unit: &str) -> PyResult<&'static str> {
+        raised(quantity::kind(unit))
+    }
+
     /// The product of the units `a` and `b`, as an expression.
     #[pyfunction]
     fn product(a: &str, b: &str) -> PyResult<String> {

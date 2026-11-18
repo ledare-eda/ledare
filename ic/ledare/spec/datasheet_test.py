@@ -453,6 +453,51 @@ class DatasheetTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "expected one variant"):
             datasheet.render_variant([sweep], "missing")
 
+    def test_a_label_in_two_units_shows_its_error_not_a_pass(self) -> None:
+        """An offset recorded in mV at one corner and in V at another, in a
+        sweep's report, whose summary its run dropped, or in two shards,
+        each with its summary, shows its error, once, and no pass."""
+        problem = (
+            "test_offset/offset is recorded in mV and in V: a label's "
+            "measurements are in one unit at every condition, its limit's"
+        )
+
+        def measured(
+            corner: str, unit: str, value: float
+        ) -> measurement_pb2.Measurement:
+            measurement = measurement_pb2.Measurement(
+                test="test_offset",
+                label="offset",
+                value=value,
+                unit=unit,
+                passed=True,
+                margin=1.0,
+                relative_margin=0.5,
+                quantity=True,
+            )
+            measurement.condition.corner = corner
+            measurement.limit.at_most = 2 * value
+            return measurement
+
+        shards = []
+        for corner, unit, value in (("ss", "mV", 1.0), ("ff", "V", 0.001)):
+            shard = spec_report_pb2.SpecReport(
+                block="//ic/blocks/ota:ota", pdk="sky130A"
+            )
+            shard.measurements.append(measured(corner, unit, value))
+            reading.reports_lib.summarize(shard)
+            shards.append(shard)
+        swept = spec_report_pb2.SpecReport(block="//ic/blocks/ota:ota", pdk="sky130A")
+        for shard in shards:
+            swept.measurements.extend(shard.measurements)
+        reading.reports_lib.summarize(swept)
+        for name, reports in (("shards", shards), ("a sweep's report", [swept])):
+            with self.subTest(name):
+                text = datasheet.render(reports)
+                self.assertNotIn("pass", text)
+                self.assertIn(f"test_offset: {problem}", text)
+                self.assertEqual(text.count(problem), 1)
+
     def test_quantities(self) -> None:
         self.assertEqual(datasheet._quantity(27e-18, "F"), "27 aF")
         self.assertEqual(datasheet._quantity(42.2e-15, "J"), "42.2 fJ")
@@ -469,6 +514,33 @@ class DatasheetTest(unittest.TestCase):
         # The power is the first symbol's, which the prefix belongs to.
         self.assertEqual(datasheet._quantity(1e-4, "A/V^2"), "100 µA/V^2")
         self.assertEqual(datasheet._quantity(1e-16, "V^2/Hz"), "100 nV^2/Hz")
+        # A legacy unit that takes no prefix as recorded: "0.3 LSB", which
+        # printed "300 mLSB".
+        self.assertEqual(datasheet._quantity(40.0, "dB"), "40 dB")
+        self.assertEqual(datasheet._quantity(0.3, "LSB"), "0.3 LSB")
+        # A quantity's figure takes the library's prefix, or none: 0.5 dBm
+        # isn't 500 mdBm, nor 0.002 m^(1/2) 2 mm^(1/2).
+        for value, unit, text in (
+            (0.5, "mV", "500 uV"),
+            (430.2, "um^2", "430.2 um^2"),
+            (1.2345e-8, "m^2", "12345 um^2"),
+            (2.76e-5, "V/(%/mm)", "27.6 uV/(%/mm)"),
+            (0.5, "dBm", "0.5 dBm"),
+            (0.5, "V/V", "0.5 V/V"),
+            (40.0, "dB", "40 dB"),
+            (0.3, "LSB", "0.3 LSB"),
+            (0.002, "m^(1/2)", "0.002 m^(1/2)"),
+            (1e-15, "V*qm^13", "1e-15 V*qm^13"),
+            (1e-310, "m^34", "1e-310 m^34"),
+            (1e308, "km", "1e+308 km"),
+            # A number's unit, 1, is left out, and one that starts with a
+            # digit is set apart.
+            (0.025, "1", "0.025"),
+            (0.5, "1/K", "0.5 1/K"),
+        ):
+            with self.subTest(unit=unit):
+                self.assertEqual(datasheet._quantity(value, unit, quantity=True), text)
+        self.assertEqual(datasheet._quantity(0.025, "1"), "0.025")
 
 
 if __name__ == "__main__":

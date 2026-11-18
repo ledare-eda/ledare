@@ -39,7 +39,6 @@ read or printed reruns no planning action.
 from __future__ import annotations
 
 import argparse
-import math
 import sys
 from collections.abc import Collection, Mapping, Sequence
 from pathlib import Path
@@ -49,8 +48,10 @@ from python.runfiles import runfiles
 
 from ic.ledare import arguments, listing
 from ic.ledare.pdk import pdk_pb2
-from ic.ledare.spec import measurement_pb2, spec_report_pb2
-from ic.ledare.spec.reports import CHECKS, summarize
+from ic.ledare.quantity import quantity
+from ic.ledare.spec import measurement_pb2, prefixes, spec_report_pb2
+from ic.ledare.spec import reports as reports_lib
+from ic.ledare.spec.reports import CHECKS, relative_margin, summarize
 
 # The key of the spec after layout in `known_violations` (`CHECKS` in
 # ic/ledare/listing.bzl).
@@ -62,19 +63,31 @@ def describe_value(measurement: measurement_pb2.Measurement) -> str:
     it is a bound and what the estimate is; and of several values, which
     one it is: "0.0169 V (the 95 % bound of 50 samples' estimate 0.01407
     V; the worst of 8, at [3])"."""
-    unit = f" {measurement.unit}" if measurement.unit else ""
+    unit = measurement.unit
     notes = []
     if measurement.HasField("sampled"):
         sampled = measurement.sampled
+        estimate = prefixes.joined(f"{sampled.estimate:.6g}", unit)
         notes.append(
             f"the {sampled.confidence:.0%} bound of {sampled.samples} samples' "
-            f"estimate {sampled.estimate:.6g}{unit}"
+            f"estimate {estimate}"
         )
     if measurement.HasField("every"):
         every = measurement.every
         notes.append(f"the worst of {every.count}, at [{every.key}]")
-    text = f"{measurement.value:.6g}{unit}"
+    text = prefixes.joined(f"{measurement.value:.6g}", unit)
     return f"{text} ({'; '.join(notes)})" if notes else text
+
+
+def describe_margin(measurement: measurement_pb2.Measurement) -> str:
+    """A measurement's margin, as the spec test prints the worst's: its
+    relative margin, "+12.5%", or, where it records none
+    (`no_relative_margin`), as of a level or degC, its margin in the unit
+    of its limit's differences, "+3.2 dB" (`quantity.difference_unit`)."""
+    relative = relative_margin(measurement)
+    if relative is not None:
+        return f"{relative:+.1%}"
+    return f"{measurement.margin:+.6g} {quantity.difference_unit(measurement.unit)}"
 
 
 def describe_limit(limit: measurement_pb2.Limit) -> str:
@@ -464,34 +477,54 @@ def merge(
     reports: Sequence[spec_report_pb2.SpecReport],
 ) -> list[spec_report_pb2.SpecReport]:
     """The reports of each check, its shards' combined, without losing any
-    shard's worst case: one report per block, PDK, module and netlist."""
-    merged: dict[tuple[str, str, str, int], spec_report_pb2.SpecReport] = {}
+    shard's worst case or count: one report per block, PDK, module and
+    netlist. Each expectation's summary is that of all its shards
+    (`reports.combined`): of their measurements where every shard holds
+    them, as every report that a check writes does, so that its worst is
+    ranked by margin where any measurement records no relative margin;
+    else of their summaries, exactly, or a ValueError where they can't
+    give the worst of all, whatever the shards' order. A label recorded in
+    more than one unit has no summary but its error, once
+    (`reports.refuse_mixed_units`), however its shards came."""
+    grouped: dict[tuple[str, str, str, int], list[spec_report_pb2.SpecReport]] = {}
     for report in reports:
         key = (report.block, report.pdk, report.module, report.netlist)
-        if key not in merged:
-            merged[key] = spec_report_pb2.SpecReport()
-            merged[key].CopyFrom(report)
-            continue
-        target = merged[key]
-        if target.lvs != report.lvs:
-            raise ValueError("cannot combine shards with different LVS reports")
-        target.measurements.extend(report.measurements)
-        target.errors.extend(report.errors)
-        summaries = {(s.test, s.label): s for s in target.expectations}
-        for summary in report.expectations:
-            previous = summaries.get((summary.test, summary.label))
-            if previous is None:
-                added = target.expectations.add()
-                added.CopyFrom(summary)
-                summaries[(summary.test, summary.label)] = added
-                continue
-            previous.evaluations += summary.evaluations
-            previous.failures += summary.failures
-            previous.passed = previous.passed and summary.passed
-            margin = summary.worst.relative_margin
-            if math.isnan(margin) or margin < previous.worst.relative_margin:
-                previous.worst.CopyFrom(summary.worst)
-    return list(merged.values())
+        grouped.setdefault(key, []).append(report)
+    merged = []
+    for shards in grouped.values():
+        target = spec_report_pb2.SpecReport()
+        target.CopyFrom(shards[0])
+        for report in shards[1:]:
+            if target.lvs != report.lvs:
+                raise ValueError("cannot combine shards with different LVS reports")
+            target.measurements.extend(report.measurements)
+            target.errors.extend(report.errors)
+        # Each label, in the order that its shards first name it, with each
+        # shard's summary and measurements of it.
+        labels: dict[
+            tuple[str, str],
+            list[
+                tuple[
+                    spec_report_pb2.ExpectationSummary | None,
+                    list[measurement_pb2.Measurement],
+                ]
+            ],
+        ] = {}
+        for report in shards:
+            summaries = {(s.test, s.label): s for s in report.expectations}
+            measured = reports_lib.by_label(report)
+            for key in dict.fromkeys([*summaries, *measured]):
+                labels.setdefault(key, []).append(
+                    (summaries.get(key), measured.get(key, []))
+                )
+        del target.expectations[:]
+        for (test, label), parts in labels.items():
+            target.expectations.append(reports_lib.combined(test, label, parts))
+        # A label in two units has no summary, but its error, once, as in
+        # each shard's or a sweep's report (`reports.refuse_mixed_units`).
+        reports_lib.refuse_mixed_units(target)
+        merged.append(target)
+    return merged
 
 
 def _condition(
@@ -625,7 +658,7 @@ def print_summary(
         print(
             f"  {status} {summary.test}/{summary.label}: worst "
             f"{describe_value(worst)} ({describe_limit(worst.limit)}, "
-            f"margin {worst.relative_margin:+.1%}) over {summary.evaluations} "
+            f"margin {describe_margin(worst)}) over {summary.evaluations} "
             f"conditions" + (f"; known: {why}" if why is not None else "")
         )
     for error in report.errors:

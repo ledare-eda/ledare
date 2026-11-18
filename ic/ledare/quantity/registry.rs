@@ -397,6 +397,18 @@ impl Registry {
             .ok_or_else(|| "a factor past range".to_string())
     }
 
+    /// The prefix of the power of ten `exponent`, if the registry has one.
+    pub fn prefix(&self, exponent: i32) -> Option<&Prefix> {
+        self.prefixes
+            .iter()
+            .find(|prefix| prefix.exponent == exponent)
+    }
+
+    /// Whether `symbol`, a symbol that `resolve` gave, takes a prefix.
+    pub fn takes_prefixes(&self, symbol: &str) -> bool {
+        self.symbols[symbol].prefixes
+    }
+
     /// What `symbol`, a symbol that `resolve` gave, means.
     pub fn meaning(&self, symbol: &str) -> &Meaning {
         &self.symbols[symbol].meaning
