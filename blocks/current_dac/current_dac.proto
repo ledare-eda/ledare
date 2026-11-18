@@ -3,6 +3,7 @@ edition = "2023";
 package blocks.current_dac;
 
 import "ledare/parameters.proto";
+import "ledare/quantity/quantity.proto";
 import "ledare/units.proto";
 
 // A three-bit current-output trim DAC. Controls and their complements are
@@ -11,7 +12,10 @@ message CurrentDacParameters {
   ledare.MosfetSize unit = 1 [features.field_presence = LEGACY_REQUIRED];
   int32 reference_units = 2 [default = 2];
   ledare.MosfetSize steering = 3 [features.field_presence = LEGACY_REQUIRED];
-  ledare.Current reference_current = 4 [features.field_presence = LEGACY_REQUIRED];
+  ledare.Quantity reference_current = 4 [
+    features.field_presence = LEGACY_REQUIRED,
+    (ledare.dimension) = "A"
+  ];
 
   // How wide the layout draws vss's wires from m2 up (`width(...)` in its
   // picture): the tracks over the source rows that collect their sources,
@@ -30,50 +34,97 @@ message CurrentDacParameters {
 // application updates at 1 MS/s (README.md, "Spec and measurement"): the
 // receiver of its outputs, and the limits of its spec. Errors in LSB are of
 // the differential LSB, `(I[7] - I[0]) / 7`, or of the nominal one, twice
-// the reference current, as each test says.
+// the reference current, as each field says: a quantity in LSB doesn't
+// say which step it is of (docs/proposals/units.md, "A converter's
+// step").
 message CurrentDacRequirements {
   // The voltages between which the receiver keeps both outputs, as
   // fractions of the supply. The static tests clamp the outputs at the
   // lowest, the middle and the highest, both alike and one low with the
   // other high, so that each boundary and the middle get the whole code
   // transfer.
-  double lowest_output_per_supply = 1 [features.field_presence = LEGACY_REQUIRED];
-  double highest_output_per_supply = 2 [features.field_presence = LEGACY_REQUIRED];
+  ledare.Quantity lowest_output_per_supply = 1 [
+    features.field_presence = LEGACY_REQUIRED,
+    (ledare.dimension) = "1"
+  ];
+  ledare.Quantity highest_output_per_supply = 2 [
+    features.field_presence = LEGACY_REQUIRED,
+    (ledare.dimension) = "1"
+  ];
   // The receiver's resistance from each output to its voltage, the middle
   // of the range: the code updates', and one static case's. The operating
   // point, the mismatch and the gradients clamp the outputs at the middle
   // too.
-  ledare.Resistance receiver_resistance = 3 [features.field_presence = LEGACY_REQUIRED];
+  ledare.Quantity receiver_resistance = 3 [
+    features.field_presence = LEGACY_REQUIRED,
+    (ledare.dimension) = "ohm"
+  ];
   // The most signed DNL and endpoint INL of each code, without mismatch,
-  // over corners, temperatures, supplies and the receiver's cases.
-  double max_systematic_error_lsb = 4 [features.field_presence = LEGACY_REQUIRED];
+  // over corners, temperatures, supplies and the receiver's cases, in
+  // differential LSB.
+  ledare.Quantity max_systematic_error = 4 [
+    features.field_presence = LEGACY_REQUIRED,
+    (ledare.dimension) = "LSB"
+  ];
   // The most that the gain may differ from its nominal one, as a fraction,
   // and the most offset of code zero, in nominal LSB: what an endpoint
   // trim removes, but endpoint fitting alone can't show.
-  double max_gain_error = 5 [features.field_presence = LEGACY_REQUIRED];
-  double max_offset_lsb = 6 [features.field_presence = LEGACY_REQUIRED];
+  ledare.Quantity max_gain_error = 5 [
+    features.field_presence = LEGACY_REQUIRED,
+    (ledare.dimension) = "1"
+  ];
+  // The most offset of code zero, in nominal LSB, twice the reference
+  // current (proposals/units.md, "A converter's step").
+  ledare.Quantity max_offset = 6 [
+    features.field_presence = LEGACY_REQUIRED,
+    (ledare.dimension) = "LSB"
+  ];
   // The most 3-sigma spread of each signed DNL and INL entry from
-  // mismatch, over Monte Carlo samples at the nominal condition. The change
-  // that each gradient across the die causes may be a tenth of it, as in
-  // every spec.
-  double max_matching_3sigma_lsb = 7 [features.field_presence = LEGACY_REQUIRED];
+  // mismatch, in differential LSB, over Monte Carlo samples at the nominal
+  // condition. The change that each gradient across the die causes may be
+  // a tenth of it, as in every spec.
+  ledare.Quantity max_matching_3sigma = 7 [
+    features.field_presence = LEGACY_REQUIRED,
+    (ledare.dimension) = "LSB"
+  ];
   // The most current of any code, the reference's, both outputs' and
   // vdd's: what the DAC costs at DC.
-  ledare.Current max_current = 8 [features.field_presence = LEGACY_REQUIRED];
+  ledare.Quantity max_current = 8 [
+    features.field_presence = LEGACY_REQUIRED,
+    (ledare.dimension) = "A"
+  ];
   // The least that `ibias` stays below the supply, the room that what
   // feeds the reference current into it needs.
-  ledare.Voltage min_source_headroom = 9 [features.field_presence = LEGACY_REQUIRED];
+  ledare.Quantity min_source_headroom = 9 [
+    features.field_presence = LEGACY_REQUIRED,
+    (ledare.dimension) = "V"
+  ];
   // The time after an update's control edges at which the parent reads the
   // current: the differential current must then be within
-  // `max_sampled_error_lsb` nominal LSB of the final code's DC value, and
+  // `max_sampled_error`, in nominal LSB, of the final code's DC value, and
   // stay within it.
-  ledare.Duration max_settling_time = 10 [features.field_presence = LEGACY_REQUIRED];
-  double max_sampled_error_lsb = 11 [features.field_presence = LEGACY_REQUIRED];
+  ledare.Quantity max_settling_time = 10 [
+    features.field_presence = LEGACY_REQUIRED,
+    (ledare.dimension) = "s"
+  ];
+  // The most that the differential current may differ, at
+  // `max_settling_time`, from the final code's DC value, in nominal LSB,
+  // twice the reference current.
+  ledare.Quantity max_sampled_error = 11 [
+    features.field_presence = LEGACY_REQUIRED,
+    (ledare.dimension) = "LSB"
+  ];
   // The most energy that the control drivers take from their supply over
   // an update: what the DAC costs its parent's drivers.
-  ledare.Energy max_drive_energy = 12 [features.field_presence = LEGACY_REQUIRED];
+  ledare.Quantity max_drive_energy = 12 [
+    features.field_presence = LEGACY_REQUIRED,
+    (ledare.dimension) = "J"
+  ];
   // The most area of the cell that the layout generator draws.
-  ledare.Area max_area = 13 [features.field_presence = LEGACY_REQUIRED];
+  ledare.Quantity max_area = 13 [
+    features.field_presence = LEGACY_REQUIRED,
+    (ledare.dimension) = "m^2"
+  ];
   // Where the use's chip runs for its lifetime, the junction temperature and
   // the supplies, which the electromigration check holds the layout's wires
   // and cuts to (ledare/signoff/electromigration): stated on each

@@ -7,13 +7,13 @@
 # The ratio within 10 % of `ratio`. Its origin isn't recorded: it has been
 # this since the block was added, as a constant of its spec. At the worst
 # condition the ratio is 2.081, before and after layout, against 2.
-max_ratio_error: 0.1
+max_ratio_error { value: 0.1 unit: "1" }
 
 # The 3-sigma spread of the ratio, 15 % of `ratio`. Its origin isn't
 # recorded: it has been this since the spec's Monte Carlo test was added,
 # as a constant of the spec. Over 40 samples the spread is 8.7 % before
 # layout and 8.5 % after.
-max_ratio_3sigma: 0.15
+max_ratio_3sigma { value: 0.15 unit: "1" }
 
 # The mirror has no supply: what it costs is its output's current, `ratio`
 # times its input's, which the output's load draws from its supply. No use
@@ -22,13 +22,13 @@ max_ratio_3sigma: 0.15
 # 40.9 uA before and after layout, a quarter more, so that a variant with
 # a larger ratio, whose ratio spreads less relative to its target, pays for
 # its current.
-max_output_current { amperes: 51.125e-6 }
+max_output_current { value: 51.125e-6 unit: "A" }
 
 # No use gives the mirror room: 1.25 times the 52.4 um^2 (9.94 x 5.27 um)
 # that the rows engine's cell took when the limit was set, a quarter more,
 # kept as a fixed ceiling, so that a search pays for the area that it
 # adds, with room above the 51.8 um^2 of the picture's cell.
-max_area { square_meters: 65.5e-12 }
+max_area { value: 65.5e-12 unit: "m^2" }
 
 # Where the use's chip runs for its lifetime, at which the electromigration
 # check holds the layout's wires and cuts to the PDK's limits. No use states

@@ -9,7 +9,7 @@ unit {
   fingers: 2
 }
 reference_units: 2
-reference_current { amperes: 5e-6 }
+reference_current { value: 5e-6 unit: "A" }
 # Separate steering from current-setting: one switch per binary weight,
 # its width scaled with the current so the on-state drops are alike.
 steering {

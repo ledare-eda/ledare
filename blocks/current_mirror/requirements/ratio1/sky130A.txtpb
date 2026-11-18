@@ -11,4 +11,4 @@
 # regression ceiling: 1.25 times the 95 % upper bound of the spread over
 # the spec's 40 samples when the limit was set, 15.16 % before layout (15.08 %
 # after), a quarter more.
-max_ratio_3sigma: 0.1895
+max_ratio_3sigma { value: 0.1895 unit: "1" }

@@ -16,7 +16,7 @@ proto_library(
     srcs = ["mirror_bank.proto"],
     deps = [
         "//ledare:parameters_proto",
-        "//ledare:units_proto",
+        "//ledare/quantity:quantity_proto",
     ],
 )
 
@@ -94,6 +94,7 @@ ledare_block(
     deps = [
         ":mirror_bank_py_pb2",
         "//blocks:process",
+        "//ledare/quantity",
     ],
 )
 
@@ -117,6 +118,7 @@ py_test(
         "//ledare/pdk",
         "//ledare/pdk:gf180mcuD",
         "//ledare/pdk:sky130A",
+        "//ledare/quantity",
         "//ledare/spec",
         "//ledare/spec:preparation",
         "@pypi//numpy",

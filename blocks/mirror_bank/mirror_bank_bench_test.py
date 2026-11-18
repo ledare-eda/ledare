@@ -12,6 +12,7 @@ from blocks.mirror_bank.mirror_bank import mirror_bank
 from blocks.mirror_bank.mirror_bank_bench import MirrorBankBench, OutputStep
 from ledare import analysis
 from ledare.pdk import pdk as pdk_lib
+from ledare.quantity.quantity import value_in
 from ledare.spec.bench import use
 from ledare.spec.conditions import nominal
 from ledare.spec.preparation import prepare
@@ -79,7 +80,9 @@ class BenchTest(unittest.TestCase):
             pdk = pdk_lib.load(name)
             (condition,) = nominal.resolve(pdk)
             bench = MirrorBankBench(
-                mirror_bank(params, pdk), condition, params.reference_current.amperes
+                mirror_bank(params, pdk),
+                condition,
+                value_in(params.reference_current, "A"),
             )
             low, high = condition.vdd / 2 - 0.5, condition.vdd / 2 + 0.5
             bench = prepare(

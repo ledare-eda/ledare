@@ -10,7 +10,7 @@ unit {
   fingers: 2
 }
 reference_units: 2
-reference_current { amperes: 5e-6 }
+reference_current { value: 5e-6 unit: "A" }
 steering {
   w { um: 4 }
   l { um: 0.5 }

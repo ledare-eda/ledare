@@ -10,8 +10,8 @@
 # The receiver keeps both outputs between 0.35 and 0.65 of the supply.
 # Each boundary and the middle get the entire code transfer, rather than
 # only the endpoints.
-lowest_output_per_supply: 0.35
-highest_output_per_supply: 0.65
+lowest_output_per_supply { value: 0.35 unit: "1" }
+highest_output_per_supply { value: 0.65 unit: "1" }
 
 # Each output sees 100 ohms to an ideal source at the middle of the range,
 # half the supply, in the code updates: a defined input impedance with at
@@ -20,7 +20,7 @@ highest_output_per_supply: 0.65
 # static case puts the same resistance to the middle of the range, so that
 # the dynamic receiver's code-dependent DC drops can't be fitted away by
 # comparing each transient only to its own loaded DC point.
-receiver_resistance { ohms: 100.0 }
+receiver_resistance { value: 100.0 unit: "ohm" }
 
 # The selected error allocation: 0.05 LSB systematic, 0.25 LSB random at
 # three sigma, 0.025 LSB from each of the two gradients that every spec
@@ -28,45 +28,45 @@ receiver_resistance { ohms: 100.0 }
 # 0.40 LSB in all, below half an LSB after gain and offset calibration. An
 # engineering allocation for this example, not a proof of joint yield or
 # a manufactured process distribution.
-max_systematic_error_lsb: 0.05
-max_matching_3sigma_lsb: 0.25
+max_systematic_error { value: 0.05 unit: "LSB" }
+max_matching_3sigma { value: 0.25 unit: "LSB" }
 
 # Separate absolute checks prevent endpoint normalization from concealing
 # a weak current source or an incorrectly scaled array. Three percent of
 # gain and 0.15 LSB of offset can be removed by the parent's endpoint trim.
-max_gain_error: 0.03
-max_offset_lsb: 0.15
+max_gain_error { value: 0.03 unit: "1" }
+max_offset { value: 0.15 unit: "LSB" }
 
 # The 45 uA design current (nine reference currents of 5 uA), plus 10 %:
 # the reference, both outputs and vdd, without the external decoder's
 # power.
-max_current { amperes: 49.5e-6 }
+max_current { value: 49.5e-6 unit: "A" }
 
 # ibias stays at least 0.4 V below the supply. Its origin isn't recorded:
 # it has been this since the block was added, as a constant of its spec.
 # It equals the mirror bank's, whose units the DAC's sources keep, and
 # which says why there: the room that a PMOS current source feeding the
 # reference current into ibias needs.
-min_source_headroom { volts: 0.4 }
+min_source_headroom { value: 0.4 unit: "V" }
 
 # A 1 MS/s code period leaves 500 ns after the control edges for recovery.
 # The current must then stay in band for the rest of the observation
 # window.
-max_settling_time { seconds: 500e-9 }
-max_sampled_error_lsb: 0.05
+max_settling_time { value: 500e-9 unit: "s" }
+max_sampled_error { value: 0.05 unit: "LSB" }
 
 # An update's digital drive may cost at most one extra 5 uA reference leg
 # over the 1 us period, 9 pJ at sky130A's 1.8 V. This is a chosen fixed
 # example budget, including vdd's dummy-switch gate; it does not scale with
 # a variant's bias or the PVT supply. DC current is separate.
-max_drive_energy { joules: 9e-12 }
+max_drive_energy { value: 9e-12 unit: "J" }
 
 # No parent supplies a floorplan: the rows-engine layout's cell when the
 # limit was set, 3412 um^2, rounded up to whole square micrometres,
 # with a quarter more; the routing picture's, the default since, takes
 # 3054 um^2. A regression ceiling, not an area budget inferred from a
 # converter (see blocks/README.md, "Area and power").
-max_area { square_meters: 4265e-12 }
+max_area { value: 4265e-12 unit: "m^2" }
 
 # Where the use's chip runs for its lifetime, at which the electromigration
 # check holds the layout's wires and cuts to the PDK's limits, and the
