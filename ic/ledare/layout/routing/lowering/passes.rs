@@ -645,7 +645,7 @@ fn orders_taken(drawn: &Drawn) -> Vec<OrderTaken> {
 /// by one cut held to the single-cut pass's (`targets`) and those that
 /// statements of single cuts name (`stated`), a fault of the lowering's own
 /// where they aren't (`proofs::check_single_cuts`), with what statements of
-/// single and of two cuts name found (`via_choices::drew`).
+/// single and of two cuts and of sides name found (`via_choices::drew`).
 #[allow(clippy::too_many_arguments)]
 fn drew_checked(
     request: &Request,
@@ -666,7 +666,7 @@ fn drew_checked(
         tech,
         drawn,
         stated,
-        &via_choices::named_two_cuts(request, graph),
+        &via_choices::named_vias(request, graph),
     ))
 }
 

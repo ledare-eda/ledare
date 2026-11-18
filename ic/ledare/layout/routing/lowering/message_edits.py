@@ -1375,11 +1375,13 @@ def drawn_refused() -> list[tuple[DrawnEdit, str]]:
     refuses; a side, a way, a pass, a call or a room's mode UNSPECIFIED or
     unknown; a via found twice; what the discovery's decoding refuses; of
     its choices, a room's cut twice, a room's choice twice, after the room
-    is read, an order unset or refused as its statement, and a gap's
-    statement unset or refused as the rows' gaps are; and of two refusals,
-    the first, the kept statements before every field but the presence of
-    the messages that it requires, the choices after the work, and the
-    rooms, the orders, the gaps and the frames' gaps in that order."""
+    is read, an order unset or refused as its statement, a side's relation
+    UNSPECIFIED or unknown, its via, layer, item and shape twice, after the
+    side is read, and a gap's statement unset or refused as the rows' gaps are;
+    and of two refusals, the first, the kept statements before every field
+    but the presence of the messages that it requires, the choices after
+    the work, and the rooms, the orders, the sides, the gaps and the frames'
+    gaps in that order."""
     ordered = statements_pb2.Statement(
         ordered=statements_pb2.Ordered(
             first="p", second="q", relation=statements_pb2.Ordered.LEFT_OF
@@ -1583,6 +1585,30 @@ def drawn_refused() -> list[tuple[DrawnEdit, str]]:
             "drawn.choices.orders[1].order: statement.ordered.relation: unspecified",
         ),
         (
+            lambda m: setattr(m.choices.sides[0], "relation", 0),
+            "drawn.choices.sides[0].relation: unspecified",
+        ),
+        (
+            lambda m: setattr(m.choices.sides[1], "relation", 9),
+            "drawn.choices.sides[1].relation: unknown value 9",
+        ),
+        (
+            # Two sides of one via, layer and item, which key a side.
+            lambda m: (
+                m.choices.sides[1].CopyFrom(m.choices.sides[0]),
+                setattr(m.choices.sides[1], "relation", 1),
+            ),
+            "drawn.choices.sides: ('u', 'm2', 's', None) comes twice",
+        ),
+        (
+            # A side is read before its key keys it.
+            lambda m: (
+                m.choices.sides[1].CopyFrom(m.choices.sides[0]),
+                setattr(m.choices.sides[1], "relation", 9),
+            ),
+            "drawn.choices.sides[1].relation: unknown value 9",
+        ),
+        (
             lambda m: m.choices.gaps[0].ClearField("stated"),
             "drawn.choices.gaps[0].stated: unset",
         ),
@@ -1613,9 +1639,19 @@ def drawn_refused() -> list[tuple[DrawnEdit, str]]:
             lambda m: (
                 m.choices.frame_gaps[0].ClearField("stated"),
                 m.choices.gaps[0].ClearField("stated"),
+                setattr(m.choices.sides[0], "relation", 0),
                 m.choices.orders[0].ClearField("order"),
             ),
             "drawn.choices.orders[0].order: unset",
+        ),
+        (
+            # The sides after the orders, before the gaps.
+            lambda m: (
+                m.choices.frame_gaps[0].ClearField("stated"),
+                m.choices.gaps[0].ClearField("stated"),
+                setattr(m.choices.sides[0], "relation", 0),
+            ),
+            "drawn.choices.sides[0].relation: unspecified",
         ),
         (
             lambda m: (
@@ -1668,6 +1704,20 @@ def drawn_taken() -> list[tuple[str, DrawnEdit]]:
                 setattr(m.choices.gaps[1], "lower", "b"),
                 m.choices.rooms[0].vias.add().CopyFrom(m.choices.rooms[1].vias[0]),
                 m.choices.orders.add().CopyFrom(m.choices.orders[0]),
+            ),
+        ),
+        (
+            # A side's via, layer, item and shape key it: one that differs
+            # in its layer alone, in its item alone or in its shape alone is
+            # another side.
+            "a side of another layer, another item and another shape",
+            lambda m: (
+                m.choices.sides.add().CopyFrom(m.choices.sides[0]),
+                setattr(m.choices.sides[2], "layer", "m3"),
+                m.choices.sides.add().CopyFrom(m.choices.sides[0]),
+                setattr(m.choices.sides[3], "other", "t"),
+                m.choices.sides.add().CopyFrom(m.choices.sides[0]),
+                setattr(m.choices.sides[4], "shape", 0),
             ),
         ),
         ("no choice", lambda m: m.choices.Clear()),

@@ -25,12 +25,13 @@ program of its own, on an IR that its clients expand into alike ("A program on a
 general IR"). After step 11 the lowering moved to Rust as that program
 ([done/lowering_in_rust.md](done/lowering_in_rust.md)), and step 6 comes after
 that swap, written once in Rust (lowering_in_rust.md's Decided, 12). Step 12,
-the changes that the port deferred, is done. Step 6 is reporting, with no
-command: the lowering reports each open choice's value, by the graph's names,
-and its clients state what they pin; its first MRs, the objective's levels and
-the CP-SAT work, a work limit that names what spent it and what its pass left
-open, the pairs whose every relation the differences rule out, and the values of
-the rooms, the orders and the gaps, are done.
+the changes that the port deferred, is done. Step 6, reporting with no command,
+is done: the lowering reports each open choice's value, by the graph's names,
+and its clients state what they pin: the objective's levels and the CP-SAT work,
+a work limit that names what spent it and what its pass left open, the pairs
+whose every relation the differences rule out, the values of the rooms, the
+orders and the gaps, read from the report alone, and the pads' sides that the
+solve chose, which a statement of its own pins (`side`).
 
 The lowering (`ic/ledare/layout/routing/lowering/`) binds a routing graph, the
 IR that pictures and authored routing expand into, to placed geometry. This
@@ -762,8 +763,8 @@ the loop did, and its goldens move with it.
     open choices that the solve held (Fc); a pair whose every relation the
     differences rule out, reported with the path that rules it out (Fa); each
     open choice's value, by those keys, in place of `cuts_chosen` and
-    `orders_chosen` (V1a, V1b); and the pads' sides (V2). Status: L, Fb, Fc, Fa,
-    V1a and V1b are done. A drawing reports its objective's levels
+    `orders_chosen` (V1a, V1b); and the pads' sides (V2). Status: done, each of
+    L, Fb, Fc, Fa, V1a, V1b and V2. A drawing reports its objective's levels
     (`Drawn.objective`), each as decisions/authored_routing.md defines it ("The
     lowering's objective is lexicographic: ..."), evaluated at what it drew,
     from the one definition of the rooms' levels that the solve's terms are of
@@ -819,13 +820,25 @@ the loop did, and its goldens move with it.
     connections by one cut change (routing.md, "The lowering's choices and their
     statements"). A library function gives a report's statements by routing.md's
     table (`routing.pins.pinning`): each room that no statement gave, a
-    statement of its own, each open order that none gave, and each gap pinned at
-    its nm, by its frame; a client states them, the lowering none. The
-    derived-gaps tests state a layout's report so, every lowering's rooms and
-    open orders and the last's gaps, on the picture fixtures and the blocks'
+    statement of its own, each open order that none gave, each side, and each
+    gap pinned at its nm, by its frame; a client states them, the lowering none.
+    The derived-gaps tests state a layout's report so, every lowering's rooms
+    and open orders and the last's gaps, on the picture fixtures and the blocks'
     layouts, each whole choice alone on some fixtures (`choices_alone_test`),
     and draw the same cells; requests_test's `StatedBackTest` states a first
-    request's so, apart from the pictures.
+    request's so, apart from the pictures. And a drawing reports each side that
+    its draw pass's solve chose of an item's shape for a via's pads on a layer,
+    among two sides or more, by the via, the layer, the item and, of an item's
+    several shapes drawn before the routing, the shape's place among them, row
+    by row and then by their rectangles' left, bottom and right edges, which no
+    offsets of the rows change, each once, which a statement of its own pins,
+    `side(via, other, relation, layer=..., shape=...)`, holding the via's pads
+    on the layer apart from the shape, or a routed item's every shape, by the
+    space that the choice keeps, in place of the choice (decisions/
+    authored_routing.md, "A pad's side is stated by `side`, ..."): an `order` of
+    the two holds all of the two objects' shapes on its layers, and so stated,
+    the sides failed 16 of the fixtures' cases and 7 block layouts and moved a
+    cell, where `side` draws the same on all.
 
 07. **The lockfile, only if a block needs it:** its format (textproto), the
     search, the update, the check that it still works. Steps 1 to 6 are built

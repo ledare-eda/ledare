@@ -18,7 +18,7 @@ use lowering::cut_choice::Way as W;
 use placed::{Gap, Reach};
 use results::{
     AccessBound, BoundSide, Choices, FrameGapTaken, GapTaken, OrderTaken, RoomMode, RoomTaken,
-    RoomVia,
+    RoomVia, SideTaken,
 };
 
 use super::*;
@@ -2427,6 +2427,34 @@ fn what_a_drawing_drew_refuses_what_its_records_cant_hold() {
             "drawn.choices.orders[1].order: statement.ordered.relation: unspecified",
         ),
         (
+            Box::new(|m| choices(m).sides[0].relation = EnumValue::from(0)),
+            "drawn.choices.sides[0].relation: unspecified",
+        ),
+        (
+            Box::new(|m| choices(m).sides[1].relation = EnumValue::from(9)),
+            "drawn.choices.sides[1].relation: unknown value 9",
+        ),
+        (
+            // Two sides of one via, layer and item, which key a side.
+            Box::new(|m| {
+                let found = choices(m);
+                let first = found.sides[0].clone();
+                found.sides[1] = first;
+                found.sides[1].relation = EnumValue::from(1);
+            }),
+            "drawn.choices.sides: ('u', 'm2', 's', None) comes twice",
+        ),
+        (
+            // A side is read before its key keys it.
+            Box::new(|m| {
+                let found = choices(m);
+                let first = found.sides[0].clone();
+                found.sides[1] = first;
+                found.sides[1].relation = EnumValue::from(9);
+            }),
+            "drawn.choices.sides[1].relation: unknown value 9",
+        ),
+        (
             Box::new(|m| drop(choices(m).gaps[0].stated.take())),
             "drawn.choices.gaps[0].stated: unset",
         ),
@@ -2462,9 +2490,20 @@ fn what_a_drawing_drew_refuses_what_its_records_cant_hold() {
                 let found = choices(m);
                 drop(found.frame_gaps[0].stated.take());
                 drop(found.gaps[0].stated.take());
+                found.sides[0].relation = EnumValue::from(0);
                 drop(found.orders[0].order.take());
             }),
             "drawn.choices.orders[0].order: unset",
+        ),
+        (
+            // The sides after the orders, before the gaps.
+            Box::new(|m| {
+                let found = choices(m);
+                drop(found.frame_gaps[0].stated.take());
+                drop(found.gaps[0].stated.take());
+                found.sides[0].relation = EnumValue::from(0);
+            }),
+            "drawn.choices.sides[0].relation: unspecified",
         ),
         (
             Box::new(|m| {
@@ -2708,6 +2747,22 @@ fn what_a_drawing_drew_gives_its_every_value() {
                     stated: true,
                 },
             ],
+            sides: vec![
+                SideTaken {
+                    via: "u".into(),
+                    layer: "m2".into(),
+                    other: "s".into(),
+                    relation: statements::Relation::RightOf,
+                    shape: None,
+                },
+                SideTaken {
+                    via: "w".into(),
+                    layer: "via1".into(),
+                    other: "existing geometry".into(),
+                    relation: statements::Relation::Below,
+                    shape: Some(1),
+                },
+            ],
             gaps: vec![
                 between("a", "b", "f", 300, Gap::AtLeast(200)),
                 between("c", "d", "g", 500, Gap::Pinned(500)),
@@ -2728,7 +2783,23 @@ fn what_a_drawing_drew_gives_its_every_value() {
     found.rooms[0].vias.push(shared);
     let order = found.orders[0].clone();
     found.orders.push(order);
+    // Two sides that differ in their layer alone, in their item alone, or
+    // in their shape alone, are two keys.
+    let first = found.sides[0].clone();
+    found.sides.push(lowering::SideTaken {
+        layer: "m3".into(),
+        ..first.clone()
+    });
+    found.sides.push(lowering::SideTaken {
+        other: "t".into(),
+        ..first.clone()
+    });
+    found.sides.push(lowering::SideTaken {
+        shape: Some(0),
+        ..first
+    });
     let taken = drawn_of_message(&twice).expect("names that key nothing");
+    assert_eq!(taken.choices.sides.len(), 5);
     assert_eq!(
         (
             taken.choices.gaps[1].upper.as_str(),

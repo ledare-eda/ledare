@@ -35,6 +35,7 @@ from ic.ledare.layout.statements import (
     Ordered,
     SameMetal,
     Shielded,
+    Sided,
     SingleCuts,
     Spaced,
     Stated,
@@ -154,6 +155,16 @@ def message_of(statement: Stated) -> statements_pb2.Statement:
                 layers=list(statement.layers),
             )
         )
+    if isinstance(statement, Sided):
+        return statements_pb2.Statement(
+            sided=statements_pb2.Sided(
+                via=statement.via,
+                other=statement.other,
+                relation=_to(_RELATIONS, statement.relation, "relation"),
+                layer=statement.layer,
+                shape=statement.shape,
+            )
+        )
     if isinstance(statement, TwoCuts):
         return statements_pb2.Statement(
             two_cuts=statements_pb2.TwoCuts(
@@ -228,6 +239,15 @@ def _statement(message: statements_pb2.Statement) -> Stated:
             ordered.second,
             _back(_RELATIONS, ordered.relation, "statement.ordered.relation"),
             tuple(ordered.layers),
+        )
+    if kind == "sided":
+        side = message.sided
+        return Sided(
+            side.via,
+            side.other,
+            _back(_RELATIONS, side.relation, "statement.sided.relation"),
+            side.layer,
+            side.shape if side.HasField("shape") else None,
         )
     if kind == "two_cuts":
         return TwoCuts(

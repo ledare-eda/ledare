@@ -1209,8 +1209,9 @@ pub fn drawn_graph(given: &Drawing<'_>) -> Result<Drawn, Error> {
         orders_found: Vec::new(),
         discovery: Discovery::default(),
         // Its pass's caller's: the objective's levels at the solve's point
-        // (assembly's `objective_at`), the passes' work and the other
-        // choices' values, the orders' and the gaps' (the crate `passes`).
+        // (assembly's `objective_at`), the pads' sides that the solve took
+        // (assembly's `realized`), the passes' work and the other choices'
+        // values, the orders' and the gaps' (the crate `passes`).
         objective: Objective::default(),
         work: Work::default(),
         choices: Choices {

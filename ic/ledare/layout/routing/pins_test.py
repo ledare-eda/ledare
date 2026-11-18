@@ -3,8 +3,8 @@ by hand, by routing.md's table ("The lowering's choices and their
 statements"): each room that no statement gave (`RoomTaken.stated`, not its
 mode), a statement of its own in the report's order, two cuts along its way
 or one cut on its vias' nets for the reason given; each open order that no
-statement gave; each gap
-pinned at its nm, by its frame. That they draw the same shapes stated back
+statement gave; each side, which the report gives only where the solve chose
+it; each gap pinned at its nm, by its frame. That they draw the same shapes stated back
 is the lowering's (requests_test's `StatedBackTest`)."""
 
 from __future__ import annotations
@@ -19,11 +19,13 @@ from ic.ledare.layout.choices import (
     RoomMode,
     RoomTaken,
     RoomVia,
+    SideTaken,
 )
 from ic.ledare.layout.layout import (
     LayoutError,
     at_least,
     auto,
+    side,
     single_cuts,
     two_cuts,
 )
@@ -159,16 +161,50 @@ class PinningTest(unittest.TestCase):
         )
         self.assertEqual(dict(pinning(rows, why=WHY).gaps), {"": (2500, 0)})
 
-    def test_its_statements_are_its_rooms_then_its_orders(self) -> None:
-        # What `Layout.state` takes: the rooms' statements, then the orders'.
+    def test_each_side_is_its_statement_in_the_reports_order(self) -> None:
+        # Two sides of v's pads, on m2 below w and on via1 right of u, one
+        # of u's, and two of v's on m1 of two shapes drawn before the
+        # routing that no object holds, by their places: each `side` of its
+        # via, its item, its relation, its layer and its shape's place, in
+        # the report's order. Every side reported is one that the solve
+        # chose, as a stated side leaves no choice to report, so each is
+        # pinned. A pinning that swapped the via and the item, took the
+        # relation of the report's first side for all, or left the place
+        # out, would state others.
+        choices = Choices(
+            sides=(
+                SideTaken("v", "m2", "w", "below"),
+                SideTaken("v", "via1", "u", "right of"),
+                SideTaken("u", "via1", "v", "left of"),
+                SideTaken("v", "m1", "existing geometry", "above", 0),
+                SideTaken("v", "m1", "existing geometry", "below", 1),
+            )
+        )
+        self.assertEqual(
+            pinning(choices, why=WHY).sides,
+            (
+                side("v", "w", "below", layer="m2"),
+                side("v", "u", "right of", layer="via1"),
+                side("u", "v", "left of", layer="via1"),
+                side("v", "existing geometry", "above", layer="m1", shape=0),
+                side("v", "existing geometry", "below", layer="m1", shape=1),
+            ),
+        )
+
+    def test_its_statements_are_its_rooms_then_its_orders_then_its_sides(
+        self,
+    ) -> None:
+        # What `Layout.state` takes: the rooms' statements, then the orders',
+        # then the sides'.
         order = Ordered("p", "q", "left of")
         choices = Choices(
             rooms=(_room("a", (("a", "n"),), "y"),),
             orders=(OrderTaken(order, open=True, stated=False),),
+            sides=(SideTaken("a", "m2", "w", "above"),),
         )
         self.assertEqual(
             pinning(choices, why=WHY).statements,
-            (two_cuts("a", along="y"), order),
+            (two_cuts("a", along="y"), order, side("a", "w", "above", layer="m2")),
         )
         # Nothing reported, nothing pinned.
         self.assertEqual(pinning(Choices(), why=WHY), Pins())

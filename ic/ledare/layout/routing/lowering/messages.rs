@@ -70,7 +70,7 @@ use request::{Circuit, Drawing, Edge, Placed, Request, RoomRequest, Rule};
 use results::{
     Band, Before, Candidates, Choices, Clusters, Crossing, CutChoice, Decision, Discovery, Drawn,
     Found, FrameGap, FrameGapTaken, GapTaken, Kept, Objective, OrderTaken, PassWork, Room,
-    RoomMode, RoomTaken, RoomVia, RowGap, Ruled, RuledOut, Undetermined, Way, Work, way,
+    RoomMode, RoomTaken, RoomVia, RowGap, Ruled, RuledOut, SideTaken, Undetermined, Way, Work, way,
 };
 use shapes::{NamedCut, Shape};
 use statements::Stated;
@@ -1025,6 +1025,7 @@ fn class_of(s: &Stated) -> &'static str {
         Stated::Ordered(_) => "Ordered",
         Stated::TwoCuts(_) => "TwoCuts",
         Stated::CutChoices(_) => "CutChoices",
+        Stated::Sided(_) => "Sided",
     }
 }
 
@@ -1189,7 +1190,9 @@ fn drawn_of(message: &lowering::Drawn, field: &str) -> Result<Drawn, String> {
 /// order: a room refused where a via's cut comes twice, its way or its
 /// mode is UNSPECIFIED or unknown, or its choice's name comes twice, after
 /// the room is read, as it keys the rooms; an order refused where it is
-/// unset, and as its statement's decoding refuses it; and a gap, between
+/// unset, and as its statement's decoding refuses it; a side refused where
+/// its relation is UNSPECIFIED or unknown, or its via, layer, item and
+/// shape come twice, after the side is read, as they key the sides; and a gap, between
 /// rows or frames, refused where its statement is unset, or as the rows'
 /// decoding refuses a gap (`rows_messages::gap_of`). A gap's names aren't
 /// held apart, as a room's gaps' aren't, nor an order's.
@@ -1263,6 +1266,32 @@ fn choices_of(message: &lowering::Choices, field: &str) -> Result<Choices, Strin
             })
         })
         .collect::<Result<Vec<OrderTaken>, String>>()?;
+    let sides = unique(
+        &format!("{field}.sides"),
+        message.sides.iter().enumerate().map(|(i, s)| {
+            use statements_rust_proto::ledare::ordered::Relation as R;
+            let relation = match word(&s.relation, &format!("{field}.sides[{i}].relation"))? {
+                R::LEFT_OF => statements::Relation::LeftOf,
+                R::RIGHT_OF => statements::Relation::RightOf,
+                R::BELOW => statements::Relation::Below,
+                _ => statements::Relation::Above,
+            };
+            Ok((
+                (s.via.clone(), s.layer.clone(), s.other.clone(), s.shape),
+                SideTaken {
+                    via: s.via.clone(),
+                    layer: s.layer.clone(),
+                    other: s.other.clone(),
+                    relation,
+                    shape: s.shape,
+                },
+            ))
+        }),
+        |(via, layer, other, shape)| {
+            let shape = shape.map_or("None".to_string(), |k| k.to_string());
+            format!("({}, {}, {}, {shape})", repr(via), repr(layer), repr(other))
+        },
+    )?;
     let stated = |gap: Option<&view::Gap>, at: &str| -> Result<placed::Gap, String> {
         let gap = required(gap, "stated", at)?;
         rows_messages::gap_of(gap).map_err(|e| format!("{at}.stated: {e}"))
@@ -1297,6 +1326,7 @@ fn choices_of(message: &lowering::Choices, field: &str) -> Result<Choices, Strin
     Ok(Choices {
         rooms: rooms.iter().map(|(_, r)| r.clone()).collect(),
         orders,
+        sides: sides.iter().map(|(_, s)| s.clone()).collect(),
         gaps,
         frame_gaps,
     })

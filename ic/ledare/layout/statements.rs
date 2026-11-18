@@ -306,6 +306,26 @@ pub struct Ordered {
     pub layers: Vec<String>,
 }
 
+/// The side of a shape of `other` that the pads of via `via` on `layer`
+/// stand on, `via` `relation` `other` (`Sided`): the value of the
+/// lowering's choice of a larger pad's side, which holds each of those
+/// pads apart from `other`'s shapes on `layer`, and on each layer that the
+/// rules keep a space from it, on that side: of the shapes drawn before
+/// the routing that `other` holds, the one at place `shape` among them,
+/// row by row and then by their rectangles' left, bottom and right edges,
+/// which no offsets of the rows change (assembly.rs's `held_shapes`),
+/// where it holds several there; else each.
+///
+/// Mirrored: `ic.ledare.layout.statements.Sided`.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct Sided {
+    pub via: String,
+    pub other: String,
+    pub relation: Relation,
+    pub layer: String,
+    pub shape: Option<i64>,
+}
+
 /// A matched group over whose gates other nets' conductors are allowed
 /// (`AllowUnrelatedConductors`).
 ///
@@ -332,6 +352,7 @@ pub enum Stated {
     Ordered(Ordered),
     TwoCuts(TwoCuts),
     CutChoices(CutChoices),
+    Sided(Sided),
 }
 
 /// A field's value as Python holds it, which only a statement's written
@@ -848,6 +869,14 @@ pub enum Written {
     CutChoices {
         mode: Value,
     },
+    Sided {
+        via: Value,
+        other: Value,
+        relation: Value,
+        layer: Value,
+        /// None where Python holds None, the item's one shape.
+        shape: Option<Value>,
+    },
 }
 
 /// Python's `str.isspace` of one character: a Unicode space by its
@@ -991,6 +1020,25 @@ impl Written {
                 format!("two_cuts(at={}, along={})", at.side_text()?, along.repr()?)
             }
             Written::CutChoices { mode } => format!("cut_choices({})", mode.repr()?),
+            Written::Sided {
+                via,
+                other,
+                relation,
+                layer,
+                shape,
+            } => {
+                let shape = match shape {
+                    Some(shape) => format!(", shape={}", shape.repr()?),
+                    None => String::new(),
+                };
+                format!(
+                    "side({}, {}, {}, layer={}{shape})",
+                    via.repr()?,
+                    other.repr()?,
+                    relation.repr()?,
+                    layer.repr()?
+                )
+            }
         })
     }
 }
@@ -1074,6 +1122,12 @@ impl fmt::Display for Ordered {
     }
 }
 
+impl fmt::Display for Sided {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        Stated::Sided(self.clone()).fmt(f)
+    }
+}
+
 impl fmt::Display for AllowUnrelatedConductors {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         Stated::AllowUnrelatedConductors(self.clone()).fmt(f)
@@ -1145,6 +1199,13 @@ pub fn written(statement: &Stated) -> Written {
         },
         Stated::CutChoices(x) => Written::CutChoices {
             mode: s(x.mode.word()),
+        },
+        Stated::Sided(x) => Written::Sided {
+            via: s(&x.via),
+            other: s(&x.other),
+            relation: s(x.relation.word()),
+            layer: s(&x.layer),
+            shape: x.shape.map(Value::Int),
         },
     }
 }
@@ -1313,6 +1374,21 @@ fn statement_of(message: &messages::Statement) -> Result<Stated, String> {
                 second: o.second.clone(),
                 relation: word(o.relation.to_i32(), &known, "statement.ordered.relation")?,
                 layers: strings(&o.layers),
+            })
+        }
+        Some(statement::Kind::Sided(d)) => {
+            let known = [
+                (ordered::Relation::LEFT_OF as i32, Relation::LeftOf),
+                (ordered::Relation::RIGHT_OF as i32, Relation::RightOf),
+                (ordered::Relation::BELOW as i32, Relation::Below),
+                (ordered::Relation::ABOVE as i32, Relation::Above),
+            ];
+            Stated::Sided(Sided {
+                via: d.via.clone(),
+                other: d.other.clone(),
+                relation: word(d.relation.to_i32(), &known, "statement.sided.relation")?,
+                layer: d.layer.clone(),
+                shape: d.shape,
             })
         }
         Some(statement::Kind::TwoCuts(t)) => {
@@ -1765,6 +1841,67 @@ pub fn checked(statement: &Written) -> Result<Result<Option<Stated>, Refusal>, F
                 second: other.to_string(),
                 relation,
                 layers: on,
+            }))
+        }
+        Written::Sided {
+            via,
+            other,
+            relation,
+            layer,
+            shape,
+        } => {
+            if !among(relation, &["left of", "right of", "below", "above"])? {
+                return wrong(
+                    "relate the via's pads to the other item by 'left of', 'right of', \
+                     'below', 'above'",
+                );
+            }
+            let Some(at) = via.name(Blank::Stripped)? else {
+                return wrong("name the via whose pads stand on a side");
+            };
+            let Some(near) = other.name(Blank::Stripped)? else {
+                return wrong("name the item of the routing that the via's pads come near");
+            };
+            if via.equals(other)? {
+                return wrong(&format!("names {} twice", via.text()?));
+            }
+            let Some(on) = layer.name(Blank::Stripped)? else {
+                return wrong(&format!(
+                    "layer={}: name the pads' layer by its name",
+                    layer.repr()?
+                ));
+            };
+            let relations = [
+                Relation::LeftOf,
+                Relation::RightOf,
+                Relation::Below,
+                Relation::Above,
+            ];
+            let shape = match shape {
+                None => None,
+                Some(place) => {
+                    if !place.whole(0) {
+                        return wrong(&format!(
+                            "shape={}: name the item's shape by its place among them, a \
+                             whole number from 0",
+                            place.repr()?
+                        ));
+                    }
+                    let Value::Int(place) = place else {
+                        return past(place.repr()?);
+                    };
+                    Some(*place)
+                }
+            };
+            let Some(relation) = of(relation, &relations, Relation::word) else {
+                return unheld();
+            };
+            typed(Stated::Sided(Sided {
+                via: at.to_string(),
+                other: near.to_string(),
+                relation,
+                layer: on.to_string(),
+                shape,
             }))
         }
         Written::AllowUnrelatedConductors { members, why } => {

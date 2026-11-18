@@ -2519,7 +2519,8 @@ fn the_first_unrepresentable_choice_bound_is_a_request_refusal() {
 mod program_wiring {
     use super::*;
     use request_testing::graph::{self, pin::NativeArea, spatial_order::Direction};
-    use request_testing::{boundary, descriptor, pin, request_pin, shape, via};
+    use request_testing::{boundary, descriptor, junction, pin, request_pin, shape, via};
+    use statements_rust_proto::ledare::ordered;
 
     /// Two 800 nm m1 pin windows, centred at (-1000, 0) and (1000, 0),
     /// joined through m2 by two vias. No prior metal or native placement
@@ -3255,6 +3256,212 @@ mod program_wiring {
                 ..Default::default()
             }
         );
+    }
+
+    /// `wire`, with an m2 shape of another net, held by the object
+    /// `m.near`, from (-1100, 400) to (-900, 600), just above p's window,
+    /// where vp stands.
+    fn near_obstacle() -> lowering::Request {
+        let mut m = wire();
+        let at = rect(-1100, 400, -900, 600);
+        m.placed
+            .get_or_insert_default()
+            .shapes
+            .push(shape("m2", "other", at.clone()));
+        let mut holder = object("m.near", at);
+        holder.net = "other".into();
+        holder.layers = vec!["m2".into()];
+        holder.role = placed::object::Role::METAL.into();
+        m.objects.get_or_insert_default().objects.push(holder);
+        m
+    }
+
+    /// `near_obstacle` with `stated` among its statements, each a side:
+    /// via, item, relation and layer, of the item's one shape there.
+    fn sided(stated: &[(&str, &str, ordered::Relation, &str)]) -> lowering::Request {
+        let placed: Vec<_> = stated
+            .iter()
+            .map(|&(v, o, r, l)| (v, o, r, l, None))
+            .collect();
+        sided_at(&placed)
+    }
+
+    /// `sided`, each side with its item's shape's place, None for none.
+    fn sided_at(
+        stated: &[(&str, &str, ordered::Relation, &str, Option<i64>)],
+    ) -> lowering::Request {
+        let mut m = near_obstacle();
+        for &(via, other, relation, layer, shape) in stated {
+            m.stated.push(statements_rust_proto::ledare::Statement {
+                kind: Some(statements_rust_proto::ledare::statement::Kind::Sided(
+                    Box::new(statements_rust_proto::ledare::Sided {
+                        via: via.into(),
+                        other: other.into(),
+                        relation: relation.into(),
+                        layer: layer.into(),
+                        shape,
+                        ..Default::default()
+                    }),
+                )),
+                ..Default::default()
+            });
+        }
+        m
+    }
+
+    #[test]
+    fn a_stated_side_holds_where_its_pads_never_come_near_and_a_contradiction_names_it() {
+        // `near_obstacle`: vq stands in q's window, from 600 to 1400 in x,
+        // its pads 1.5 um right of m.near, which ends at -900, in every
+        // pass, so that no pass finds its pads near m.near. Stated right
+        // of m.near, which it is anyway, it draws the same points and
+        // shapes, and notes vq found, whose statement `Layout.finish`
+        // then takes. Stated left of m.near, which q's window rules out
+        // (vq's m2 pad's right edge at most -1100 - 140 = -1240, the via at
+        // least 600 + 130 = 730, its one-cut m1 pad's reach in the window),
+        // the statement still holds, as a statement holds what it says
+        // whatever the geometry: the request fails with a conflict, one of
+        // whose rows is the statement's, named by its text. A lowering that
+        // held a side only where a pass found the pads near would draw.
+        use ordered::Relation as R;
+        let base = drawn(&near_obstacle());
+        let right = drawn(&sided(&[("vq", "m.near", R::RIGHT_OF, "m2")]));
+        assert_eq!((&right.points, &right.shapes), (&base.points, &base.shapes));
+        assert!(right.vias_found.contains(&"vq".to_string()));
+        assert!(!base.vias_found.contains(&"vq".to_string()));
+        let Err(Stopped::Failed(f)) = first_of(&sided(&[("vq", "m.near", R::LEFT_OF, "m2")]))
+        else {
+            panic!("a conflict");
+        };
+        let encoded = messages::failure_message(&f).expect("failure message");
+        let Some(lowering::__buffa::oneof::failure::Failure::Conflict(c)) = encoded.failure else {
+            panic!("a conflict: {f:?}");
+        };
+        let named: Vec<(&str, Vec<&str>)> = c
+            .conflict
+            .rows
+            .iter()
+            .filter(|r| r.reason.starts_with("side("))
+            .map(|r| {
+                (
+                    r.reason.as_str(),
+                    r.names.iter().map(String::as_str).collect(),
+                )
+            })
+            .collect();
+        assert_eq!(
+            named,
+            [(
+                "side('vq', 'm.near', 'left of', layer='m2')",
+                vec!["vq", "m.near"]
+            )]
+        );
+    }
+
+    #[test]
+    fn a_side_that_the_lowering_cant_read_is_refused_at_its_statement() {
+        // `near_obstacle`'s graph, each side refused in its statement's
+        // words where the decide pass reads it: p, a pin, as the via; an
+        // item that no node, segment or object is; vp's pads on m3, which
+        // it has none on; q, a pin on m1, as an item on m2, as no rule
+        // keeps m2 from m1; a side of vp's m2 pads and m.near stated
+        // otherwise again; and, the wire split at a junction j into w1 and
+        // w2, one straight run, its second segment, as the run's one
+        // footprint is its first's. The same side stated twice is read
+        // once and draws; a side of a via that the graph doesn't hold is
+        // another lowering's, which draws too. A place names one of the
+        // shapes drawn before the routing that an object holds: of a
+        // segment's, refused; of m.near's one shape, 0 names it as no place
+        // does, and 1 is past it.
+        use ordered::Relation as R;
+        let text = |via: &str, other: &str, relation: &str, layer: &str| {
+            format!("side('{via}', '{other}', '{relation}', layer='{layer}')")
+        };
+        for (stated, words) in [
+            (
+                vec![("p", "m.near", R::BELOW, "m2")],
+                format!(
+                    "{}: p is no via of the routing",
+                    text("p", "m.near", "below", "m2")
+                ),
+            ),
+            (
+                vec![("vp", "nothing", R::BELOW, "m2")],
+                format!(
+                    "{}: nothing is no node, segment or native object of the routing",
+                    text("vp", "nothing", "below", "m2")
+                ),
+            ),
+            (
+                vec![("vp", "m.near", R::BELOW, "m3")],
+                format!(
+                    "{}: vp has no pad on m3",
+                    text("vp", "m.near", "below", "m3")
+                ),
+            ),
+            (
+                vec![("vp", "q", R::BELOW, "m2")],
+                format!(
+                    "{}: q has no shape on m2, nor on a layer that the rules keep a space \
+                     from it",
+                    text("vp", "q", "below", "m2")
+                ),
+            ),
+            (
+                vec![
+                    ("vp", "m.near", R::BELOW, "m2"),
+                    ("vp", "m.near", R::ABOVE, "m2"),
+                ],
+                format!(
+                    "{}: the side is stated already, by {}",
+                    text("vp", "m.near", "above", "m2"),
+                    text("vp", "m.near", "below", "m2")
+                ),
+            ),
+        ] {
+            refused(first_of(&sided(&stated)), &words);
+        }
+        let mut split = sided(&[("vp", "w2", R::BELOW, "m2")]);
+        let g = graph(&mut split);
+        g.nodes.push(junction("j", "m2", false));
+        g.segments = vec![
+            segment("w1", "m2", "vp", "j", RIGHT, 0, false),
+            segment("w2", "m2", "j", "vq", RIGHT, 0, false),
+        ];
+        refused(
+            first_of(&split),
+            &format!(
+                "{}: w2 is a segment of the straight run of w1, w2, which its first, w1, names",
+                text("vp", "w2", "below", "m2")
+            ),
+        );
+        // A place names a shape drawn before the routing; the wire, a
+        // segment, is no item of places. m.near holds one shape there, at
+        // place 0, which names it as no place does, and holds none at 1.
+        refused(
+            first_of(&sided_at(&[("vp", "wire", R::BELOW, "m2", Some(0))])),
+            "side('vp', 'wire', 'below', layer='m2', shape=0): wire is a node or a \
+             segment of the routing, whose shapes no place names; a place names one of \
+             the shapes drawn before the routing that a native object or \
+             \"existing geometry\" holds",
+        );
+        refused(
+            first_of(&sided_at(&[("vp", "m.near", R::BELOW, "m2", Some(1))])),
+            "side('vp', 'm.near', 'below', layer='m2', shape=1): m.near holds 1 shape on m2, \
+             or on a layer that the rules keep a space from it, at places 0 to 0",
+        );
+        let named = drawn(&sided_at(&[("vp", "m.near", R::BELOW, "m2", Some(0))]));
+        assert_eq!(
+            named.points,
+            drawn(&sided(&[("vp", "m.near", R::BELOW, "m2")])).points
+        );
+        let twice = sided(&[
+            ("vp", "m.near", R::BELOW, "m2"),
+            ("vp", "m.near", R::BELOW, "m2"),
+        ]);
+        assert!(matches!(first_of(&twice), Ok(Lowered::Drawn(_))));
+        let elsewhere = drawn(&sided(&[("vz", "m.near", R::BELOW, "m2")]));
+        assert!(!elsewhere.vias_found.contains(&"vz".to_string()));
     }
 
     #[test]

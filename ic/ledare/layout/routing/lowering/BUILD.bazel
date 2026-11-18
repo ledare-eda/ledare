@@ -518,6 +518,28 @@ py_test(
     ]
 ]
 
+# Apart from the list above, as it builds requests of the lowering's own
+# records and pins a report (pins.py).
+py_test(
+    name = "sides_test",
+    size = "small",
+    srcs = ["sides_test.py"],
+    deps = [
+        ":lowering",
+        "//ic/ledare/circuit:circuit_py_pb2",
+        "//ic/ledare/layout",
+        "//ic/ledare/layout:cells",
+        "//ic/ledare/layout/routing",
+        "//ic/ledare/layout/routing:ir",
+        "//ic/ledare/layout/routing:pins",
+        "//ic/ledare/layout/routing:segment_cases",
+        "//ic/ledare/layout/rows:placed",
+        "//ic/ledare/pdk",
+        "//ic/ledare/pdk:gf180mcuD_descriptor",
+        "//ic/ledare/pdk:sky130A_descriptor",
+    ],
+)
+
 # Apart from the list above, as its rooms' search of a chain of 72
 # relations whose conflict can't be written narrows them four times, about
 # 7 s each, about 30 s in all.
@@ -2275,6 +2297,7 @@ rust_library(
         ":spacings_rust",
         "//ic/ledare/layout:geometry_rust",
         "//ic/ledare/layout:spacing_rust",
+        "//ic/ledare/layout:statements_rust",
         "//ic/ledare/layout:tech_rust",
     ],
 )

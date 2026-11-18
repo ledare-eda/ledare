@@ -58,6 +58,7 @@ from ic.ledare.layout.statements import (
     Ordered,
     SameMetal,
     Shielded,
+    Sided,
     SingleCuts,
     Spaced,
     Stated,
@@ -520,6 +521,12 @@ def _typed(kind: type) -> Iterator[tuple[Stated]]:
             Ordered(a, b, relations[k % 4], ("m2",) * (k % 3))
             for k, (a, b) in enumerate(pairs)
         ]
+    elif kind is Sided:
+        relations = ("left of", "right of", "below", "above")
+        made = [
+            Sided(a, b, relations[k % 4], w[k % len(w)], (None, 0, 3)[k % 3])
+            for k, (a, b) in enumerate(pairs)
+        ]
     else:
         relaxations = (
             LeastWidths,
@@ -542,7 +549,16 @@ def _as_written() -> Iterator[tuple[Any]]:
     """Statements of every kind, typed and of values that their kinds
     can't hold: floats, bools, None, ints past 64 bits, strs and lists
     where tuples are, words outside their sets, gaps of other arities."""
-    for kind in (Shielded, Cleared, Alike, Spaced, Widened, SameMetal, Ordered):
+    for kind in (
+        Shielded,
+        Cleared,
+        Alike,
+        Spaced,
+        Widened,
+        SameMetal,
+        Ordered,
+        Sided,
+    ):
         yield from itertools.islice(_typed(kind), 3)
     for value in (2.5, True, False, None, 2**63, -(2**63) - 1, 0, "2", (2,)):
         yield (Spaced(("a",), ("b",), cast(int, value)),)
@@ -557,6 +573,9 @@ def _as_written() -> Iterator[tuple[Any]]:
         yield (TwoCuts(("v",), cast(str, word)),)
         yield (CutChoices(cast(str, word)),)
         yield (Ordered("a", "b", cast(str, word), cast(Any, (word,))),)
+        yield (Sided("a", "b", cast(str, word), cast(str, word)),)
+    for value in (2.5, True, -1, 2**63, "2", (1,), 0):
+        yield (Sided("a", "b", "left of", "m2", cast(Any, value)),)
         yield (Shielded(cast(str, word), "vss"),)
     for gap in (("a",), ("a", 1), "ab", ["a", "b"], ("a", "b", "c")):
         yield (Alike(cast(Any, (gap, ("c", "d"))), "why"),)
@@ -964,6 +983,7 @@ CASES: dict[
             ),
             ("NoMatchedEnclosures", "NoMatchedEnclosures.__str__", NoMatchedEnclosures),
             ("Ordered", "Ordered.__str__", Ordered),
+            ("Sided", "Sided.__str__", Sided),
             (
                 "AllowUnrelatedConductors",
                 "AllowUnrelatedConductors.__str__",

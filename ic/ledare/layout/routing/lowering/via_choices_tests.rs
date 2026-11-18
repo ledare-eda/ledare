@@ -346,10 +346,7 @@ fn a_graphs_targets_are_choices_by_the_kinds_mode_and_the_statements() {
             let names: Vec<String> = targets.iter().map(|(v, _)| v.clone()).collect();
             let groups = mirror_groups(&r.graph, &names);
             lines.push("--".to_string());
-            lines.push(format!(
-                "named {}",
-                join_names(&named_two_cuts(&r, &r.graph))
-            ));
+            lines.push(format!("named {}", join_names(&named_vias(&r, &r.graph))));
             match cut_choices(
                 &r,
                 &r.graph,

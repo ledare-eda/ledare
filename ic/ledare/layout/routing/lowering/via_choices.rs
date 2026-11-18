@@ -5,7 +5,7 @@
 //! `coupled_groups`; "A via's group follows from the IR by a fixed rule,
 //! ..."), the choices of their cuts in the kind's modes and ways
 //! (`cut_choices`, `one_cut`), and the statements of one and of two cuts
-//! (`stated_vias`, `named_two_cuts`, `drew`); `way` and `every_way`, which
+//! (`stated_vias`, `named_vias`, `drew`); `way` and `every_way`, which
 //! the drawing reads of a choice, are the crate `results`'. The graph is
 //! graph.proto's messages; its mappings keep their order of insertion
 //! (`exact::Ordered`), so that what it gives depends on no hash's order
@@ -21,7 +21,7 @@ use request::Request;
 use results::{CutChoice, Drawn, FirstPass, Way};
 use routing_ir::horizontal;
 use shapes::{NamedCut, Shape};
-use statements::{Axis, Mode, cut_mode, single_nets, single_vias, stated_two_cut_vias};
+use statements::{Axis, Mode, Stated, cut_mode, single_nets, single_vias, stated_two_cut_vias};
 use tech::Tech;
 
 /// Why the vias' choices can't be made: the lowering's refusal
@@ -100,14 +100,20 @@ pub fn one_cut(via: &str, cuts: &BTreeSet<String>) -> CutChoice {
     }
 }
 
-/// The vias of `graph` that the block's statements of two cuts name, which
-/// `drew` notes as found (`named_two_cuts`).
-pub fn named_two_cuts(request: &Request, graph: &Graph) -> BTreeSet<String> {
+/// The vias of `graph` that the block's statements of two cuts and of
+/// sides name, which `drew` notes as found (`named_vias`), so that
+/// `Layout.finish` refuses a statement whose via no lowering's graph held.
+pub fn named_vias(request: &Request, graph: &Graph) -> BTreeSet<String> {
     let names: HashSet<&str> = graph.nodes.iter().map(name_of).collect();
+    let sides = request.stated.iter().filter_map(|s| match s {
+        Stated::Sided(side) => Some(side.via.clone()),
+        _ => None,
+    });
     stated_two_cut_vias(&request.stated)
         .into_iter()
-        .filter(|(v, _)| names.contains(v.as_str()))
         .map(|(v, _)| v)
+        .chain(sides)
+        .filter(|v| names.contains(v.as_str()))
         .collect()
 }
 
@@ -562,8 +568,8 @@ pub fn stated_vias(
 
 /// `drawn`, a lowering that drew, with the vias of `stated` found, and the
 /// cuts that they drew, which `finish` records in the cell for the
-/// redundant cuts' check, and those that statements of two cuts name
-/// (`two`) found (`drew`).
+/// redundant cuts' check, and those that statements of two cuts and of
+/// sides name (`two`, `named_vias`) found (`drew`).
 pub fn drew(
     tech: &Tech,
     drawn: &Drawn,

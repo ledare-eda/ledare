@@ -152,6 +152,14 @@ choices {
     order { first: "q" second: "p" relation: ABOVE }
     stated: true
   }
+  sides { via: "u" layer: "m2" other: "s" relation: RIGHT_OF }
+  sides {
+    via: "w"
+    layer: "via1"
+    other: "existing geometry"
+    relation: BELOW
+    shape: 1
+  }
   gaps {
     upper: "a"
     lower: "b"

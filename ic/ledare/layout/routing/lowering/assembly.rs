@@ -29,11 +29,11 @@ use constraints::{Choice, Chooses, Constraints};
 use exact::Ordered;
 use failures::{ItemKind, OpenChoices, OpenPair, order_kinds};
 use graph_footprints::{Assembled, assembled};
-use graph_order::{Key, Places, holder};
+use graph_order::{Key, Places, UNHELD, holder};
 use graph_rust_proto::ledare::routing::__buffa::oneof::node::Kind;
 use graph_rust_proto::ledare::routing::{Graph, Node, Segment, SpatialOrder};
 use keep_off::{KeptOff, classifying, kept_off};
-use lowered_rows::{Object, Role};
+use lowered_rows::{Object, Role, Rows};
 use metric::Solver;
 use open_orders::{Opened, Opening, opened_orders, state_held};
 use placing::{Coordinates, Footprint, Wide};
@@ -41,12 +41,12 @@ use reading::{Read, RowsHeld};
 use request::Request;
 use results::{
     AccessBound, Clusters, Crossing, CutChoice, Drawn, FirstPass, Found, Objective, RuledOut,
-    ruled_pair, way,
+    SideTaken, ruled_pair, way,
 };
 use row_places::InSolve;
 use shapes::Shape;
 use sides::NearPair;
-use statements::{Mode, Shielded, Stated, cut_mode};
+use statements::{Mode, Shielded, Sided, Stated, cut_mode};
 use tech::Tech;
 use trace_rust_proto::ledare::routing as trace;
 use via_rows::{choose_cuts, site_picks};
@@ -368,7 +368,8 @@ enum Discovered {
 /// What a lowering states after the graph's relations: the rows' gaps in
 /// the discovery problem (`row_places::discovered`), the keep-off
 /// (`kept_off`), and, but where it builds only, the rows' span in the
-/// solve; with `build_only`, `holding` stated, and the lowering builds.
+/// solve; with `build_only`, `holding` and the sides that the layout
+/// states (`held_sides`) stated, and the lowering builds.
 fn discovery<S: Solver + Clone>(
     read: &Read<'_>,
     held_rows: &RowsHeld<'_>,
@@ -409,8 +410,15 @@ fn discovery<S: Solver + Clone>(
         // The orders that the layout states, which the room's single-cut
         // pass held out of its discovery for its completion, which this
         // build doesn't reach, each as the draw pass holds it after the
-        // completion (`held_as_drawn`).
+        // completion (`held_as_drawn`); and the sides that it states, as
+        // the passes that choose the rooms hold them, so that the room
+        // reads them: a build draws nothing, which the choices would read.
         state_held(holding, &mut assembled.constraints, &assembled.order_spaces)?;
+        if stating_sides(read) {
+            let base = base_footprints(read, held_rows, assembled);
+            let clustered = assembled.order_spaces.clustered.clone();
+            held_sides(read, assembled, &base, &clustered)?;
+        }
         return Ok(Discovered::Built(kept.crossed));
     }
     // The rows' span, the least after the fewest single cuts, then each row
@@ -573,9 +581,12 @@ fn add<S: Solver + Clone>(constraints: &mut Constraints<S>, d: &Wide) -> Result<
 /// What the one solve decided: the option that it took of each choice, the
 /// coordinates, and the accesses' bounds that the drawing carries; the
 /// objective's wire length and the reach of the cell's bounded edges at its
-/// point, in nm, exact, None where they pass 128 bits (`at_point`); and what
+/// point, in nm, exact, None where they pass 128 bits (`at_point`); what
 /// the pass left it to choose, which a work limit that the proof meets
-/// names (`open_choices`), counted before `settle` drops its choices.
+/// names (`open_choices`), counted before `settle` drops its choices; and
+/// in the draw pass, the sides that its solve chose of the pads that their
+/// rooms bring near other shapes (`sides_taken`), which the drawing
+/// reports.
 pub struct Solved {
     chosen: Ordered<String, usize>,
     coordinates: Vec<(String, i128)>,
@@ -583,6 +594,7 @@ pub struct Solved {
     wire_length: Option<i128>,
     bounded_edges: Option<i128>,
     open: OpenChoices,
+    sides: Vec<SideTaken>,
 }
 
 /// The sum of `terms` at `point`, in nm, exact; None where it passes 128
@@ -1055,8 +1067,10 @@ fn decided_pass(
 /// then the coordinates, settled; with the pads that a room brings near
 /// other shapes (`near_pairs`), which the choices state but in the draw
 /// pass, where each takes a side of what it comes near that the graph's
-/// order takes first. A decide pass ends at its solve, with what it
-/// decided. A work limit or the budget that `decide` or the solve meets
+/// order takes first, reported where the solve chose it (`sides_taken`);
+/// before them, in the decide and the draw passes, the sides that the
+/// layout states (`held_sides`). A decide pass ends at its solve, with what
+/// it decided. A work limit or the budget that `decide` or the solve meets
 /// names what the pass left it (`limited`, `open_choices`), and so will the
 /// proof's, which `Solved` carries for it.
 fn solved<S: Solver + Clone>(
@@ -1079,7 +1093,21 @@ fn solved<S: Solver + Clone>(
         how.dry,
     )?;
     let access_bounds = bounds_by_option(assembled)?;
-    let near = near_pairs(read, held_rows, assembled, how.choices, &orders.clustered)?;
+    // The sides that the layout states, in the passes that choose the
+    // vias' rooms, before the pads that a room brings near other shapes
+    // are found, so that a stated side leaves its pairs no side to choose;
+    // the shapes drawn before the routing as the sides read them, where a
+    // statement or a choice reads them.
+    let stating = !how.dry && stating_sides(read);
+    let base = if stating || !how.choices.is_empty() {
+        base_footprints(read, held_rows, assembled)
+    } else {
+        Vec::new()
+    };
+    if stating {
+        held_sides(read, assembled, &base, &orders.clustered)?;
+    }
+    let near = near_pairs(read, assembled, &base, how.choices, &orders.clustered)?;
     let decision = choose_cuts(
         &mut assembled.constraints,
         &read.graph,
@@ -1122,6 +1150,9 @@ fn solved<S: Solver + Clone>(
         Chosen::Options(chosen) => chosen,
         Chosen::Decided(decided) => return Ok(Err(decided)),
     };
+    // The pads whose sides the draw pass takes, each with whether its
+    // solve chooses the side, among two or more.
+    let mut taking: Vec<(&NearPair, bool)> = Vec::new();
     if how.drawing {
         // The draw pass: each pad that its chosen way brings near another
         // shape on the side of it that the graph's order takes first, left,
@@ -1144,6 +1175,9 @@ fn solved<S: Solver + Clone>(
                     pair,
                     discovery.big,
                 )?;
+                // Open where the solve chooses among two sides or more,
+                // each a binary.
+                taking.push((pair, !binaries.is_empty()));
                 // The binaries but the first, last first.
                 side_ties.extend(binaries.iter().skip(1).rev().cloned());
             }
@@ -1161,6 +1195,9 @@ fn solved<S: Solver + Clone>(
     let point: HashMap<&str, i128> = solution.iter().map(|(n, v)| (n.as_str(), *v)).collect();
     let wire_length = at_point(&assembled.constraints.objective, &point);
     let bounded_edges = at_point(&assembled.constraints.extent, &point);
+    // The sides that the solve chose, each key once, which the drawing
+    // reports.
+    let sides = sides_taken(read, assembled, &base, &orders.clustered, &taking, &point)?;
     let coordinates = assembled.constraints.settle(&solution)?;
     Ok(Ok(Solved {
         chosen,
@@ -1169,18 +1206,39 @@ fn solved<S: Solver + Clone>(
         wire_length,
         bounded_edges,
         open,
+        sides,
     }))
+}
+
+/// The shapes drawn before the routing as the pads' sides read them
+/// (`base_footprints`), each moving with its row and joining what stands
+/// at its pins, owned by the native object that holds it, `UNHELD` where
+/// none does, with the shape.
+fn base_footprints<S: Solver + Clone>(
+    read: &Read<'_>,
+    held_rows: &RowsHeld<'_>,
+    assembled: &Assembled<'_, '_, S>,
+) -> Vec<(Footprint, Shape)> {
+    read.base_shapes
+        .iter()
+        .zip(&assembled.joints)
+        .map(|(s, j)| {
+            let owner = holder(&read.objects, &s.rect, &read.places);
+            let mut f = assembled.moving(held_rows, &owner, s);
+            f.joins = j.clone();
+            (f, s.clone())
+        })
+        .collect()
 }
 
 /// The pads of the vias of `choices` that a room brings near other shapes
 /// (`sides::near_sides`), of the footprints and the shapes drawn before the
-/// routing, each moving with its row and joining what stands at its pins,
-/// in the graph's order: by the pad's via, its layer, and the shape that it
-/// comes near.
+/// routing (`base`), in the graph's order: by the pad's via, its layer, and
+/// the shape that it comes near.
 fn near_pairs<S: Solver + Clone>(
     read: &Read<'_>,
-    held_rows: &RowsHeld<'_>,
     assembled: &mut Assembled<'_, '_, S>,
+    base: &[(Footprint, Shape)],
     choices: &[CutChoice],
     clustered: &Clusters,
 ) -> Result<Vec<NearPair>, Error> {
@@ -1196,17 +1254,6 @@ fn near_pairs<S: Solver + Clone>(
             sources.insert(pin.name.clone(), pin.source.clone());
         }
     }
-    let base: Vec<(Footprint, Shape)> = read
-        .base_shapes
-        .iter()
-        .zip(&assembled.joints)
-        .map(|(s, j)| {
-            let owner = holder(&read.objects, &s.rect, &read.places);
-            let mut f = assembled.moving(held_rows, &owner, s);
-            f.joins = j.clone();
-            (f, s.clone())
-        })
-        .collect();
     let holding = proofs::holding(
         read.request,
         &read.graph,
@@ -1226,7 +1273,7 @@ fn near_pairs<S: Solver + Clone>(
     let mut found = sides::near_sides(
         &mut assembled.constraints,
         &assembled.footprints,
-        &base,
+        base,
         &given,
     )?;
     // In the graph's order: by the pad's via, its layer, and the shape that
@@ -1241,6 +1288,345 @@ fn near_pairs<S: Solver + Clone>(
             ),
         )
     });
+    Ok(found)
+}
+
+/// The pads of `via` on `layer`, of the footprints (`pads_of`): its one
+/// pad there, or, where a pass holds its room at one way, the room's cuts
+/// on a cut layer.
+fn pads_of<'f>(footprints: &'f [Footprint], via: &str, layer: &str) -> Vec<&'f Footprint> {
+    footprints
+        .iter()
+        .filter(|f| f.owner == via && f.layer == layer)
+        .collect()
+}
+
+/// The shapes of the routed item `other`, a node's or a straight run's,
+/// whose one footprint its first segment owns, of the footprints, on
+/// `layer` or on one that the rules keep a space from it (`routed_shapes`).
+fn routed_shapes<'f>(
+    tech: &Tech,
+    footprints: &'f [Footprint],
+    layer: &str,
+    other: &str,
+) -> Result<Vec<&'f Footprint>, Error> {
+    let mut found = Vec::new();
+    for f in footprints.iter().filter(|f| f.owner == other) {
+        if sides::spaced_from(tech, layer, &f.layer)? {
+            found.push(f);
+        }
+    }
+    Ok(found)
+}
+
+/// The shapes drawn before the routing that `other` holds, as a native
+/// object or as `UNHELD`, of `base`, on `layer` or on one that the rules
+/// keep a space from it, in the order by which a side names one by its
+/// place (`held_shapes`): row by row, by the place of the native row that
+/// draws the shape among `rows`' rows (`Rows::owners`), in the request's
+/// order, frame by frame and each frame's from the top, and then those
+/// that no row draws; among one row's, or among those that none draws, by
+/// their rectangles' left, bottom and right edges, then their layers; and
+/// shapes alike in all of those in `base`'s order, the request's. No
+/// offsets of the rows and the frames change that order, in any pass or
+/// request of a layout, nor where a layout states the side back with its
+/// gaps pinned: a row's own shapes move as one, up with the row and across
+/// with its frame, and of what the rows' placement draws again as it moves
+/// the rows apart and gives a row (rows/native.rs's `placed_rings`), a
+/// guard ring's pieces on a conductor layer are one per column for each
+/// row, at the column's left and right edges and the row's bottom, whose
+/// tops alone stretch, which the order leaves out, and which the placement
+/// lists in the same order wherever the rows stand; a ring's contacts,
+/// whose count changes, are on no layer that a via's pads keep a space
+/// from, as a via's layers are metals, its pads on them and on the cuts
+/// between them. A sort of all of an item's shapes by their rectangles
+/// would let a row's shape pass one that no row moves, and one of the top
+/// edges, a ring's stretching piece pass another of its row's.
+fn held_shapes<'f>(
+    tech: &Tech,
+    base: &'f [(Footprint, Shape)],
+    rows: Option<&Rows>,
+    layer: &str,
+    other: &str,
+) -> Result<Vec<&'f Footprint>, Error> {
+    let row_place = |s: &Shape| -> usize {
+        rows.map_or(0, |rows| {
+            rows.owners
+                .get(s)
+                .and_then(|name| rows.rows.iter().position(|r| r.name == *name))
+                .unwrap_or(rows.rows.len())
+        })
+    };
+    let mut found: Vec<(usize, usize, &(Footprint, Shape))> = Vec::new();
+    for (i, b) in base
+        .iter()
+        .enumerate()
+        .filter(|(_, (f, _))| f.owner == other)
+    {
+        if sides::spaced_from(tech, layer, &b.0.layer)? {
+            found.push((row_place(&b.1), i, b));
+        }
+    }
+    found.sort_by(|(k, i, (_, a)), (l, j, (_, b))| {
+        (k, a.rect.x0, a.rect.y0, a.rect.x1, &a.layer, i)
+            .cmp(&(l, b.rect.x0, b.rect.y0, b.rect.x1, &b.layer, j))
+    });
+    Ok(found.into_iter().map(|(_, _, (f, _))| f).collect())
+}
+
+/// Whether the layout states a side (`stating_sides`).
+fn stating_sides(read: &Read<'_>) -> bool {
+    read.request
+        .stated
+        .iter()
+        .any(|s| matches!(s, Stated::Sided(_)))
+}
+
+/// The sides that the layout states of the pads of this graph's vias
+/// (`held_sides`), each held in the solve in place of the choice of that
+/// side, whether the via's room brings a pad near or not
+/// (`sides::stated`), by the space that the choice keeps: each of the
+/// via's pads on the layer apart from the item's shapes there, a routed
+/// item's each, and of an object's, or `UNHELD`'s, shapes drawn before the
+/// routing (`held_shapes`) the one at the statement's place among them,
+/// where it holds several, else its one. A statement whose via the graph
+/// doesn't hold is another lowering's, which `Layout.finish` refuses where
+/// none holds it. Refused, a LayoutError, in the statements' order: a via
+/// that is another node than a via; an item that is no node, segment or
+/// native object of the routing nor `UNHELD`; a segment of a straight run
+/// of several but its first, which names the run's one footprint; a place
+/// of a routed item's shape; a via with no pad on the layer; an item with
+/// no shape there nor on a layer that the rules keep a space from it; of
+/// several shapes, none named, or a place past them; and a side of the
+/// same via, layer and shape stated otherwise, which the way back from a
+/// message doesn't refuse.
+fn held_sides<S: Solver + Clone>(
+    read: &Read<'_>,
+    assembled: &mut Assembled<'_, '_, S>,
+    base: &[(Footprint, Shape)],
+    clustered: &Clusters,
+) -> Result<(), Error> {
+    let stated: Vec<&Sided> = read
+        .request
+        .stated
+        .iter()
+        .filter_map(|s| match s {
+            Stated::Sided(side) => Some(side),
+            _ => None,
+        })
+        .collect();
+    if stated.is_empty() {
+        return Ok(());
+    }
+    let nodes: HashMap<&str, &Node> = read
+        .graph
+        .nodes
+        .iter()
+        .map(|n| (proofs::name(n), n))
+        .collect();
+    let segments: HashSet<&str> = read
+        .graph
+        .segments
+        .iter()
+        .map(|s| s.name.as_str())
+        .collect();
+    // Each segment of a straight run of several but its first, with the
+    // run.
+    let mut later: HashMap<&str, &Vec<Segment>> = HashMap::new();
+    for run in read.runs.iter().filter(|run| run.len() > 1) {
+        for s in &run[1..] {
+            later.insert(s.name.as_str(), run);
+        }
+    }
+    let tech = read.tech;
+    let rows = read.request.placed.native_rows.as_ref();
+    let spaces = sides::Spaces {
+        tech,
+        spaced: &read.spaced,
+        clustered,
+    };
+    // Each side by its via, its layer, its item and the item's shape's
+    // place among those that it holds, None of a routed item.
+    let mut seen: HashMap<(&str, &str, &str, Option<usize>), &Sided> = HashMap::new();
+    let mut held = Vec::new();
+    for side in stated {
+        let Some(node) = nodes.get(side.via.as_str()) else {
+            continue;
+        };
+        if !matches!(node.kind, Some(Kind::Via(_))) {
+            return Err(Error::Layout(format!(
+                "{side}: {} is no via of the routing",
+                side.via
+            )));
+        }
+        let other = side.other.as_str();
+        let routed = nodes.contains_key(other) || segments.contains(other);
+        if !routed && read.objects.get(other).is_none() && other != UNHELD {
+            return Err(Error::Layout(format!(
+                "{side}: {other} is no node, segment or native object of the routing"
+            )));
+        }
+        if let Some(run) = later.get(other) {
+            let names: Vec<&str> = run.iter().map(|s| s.name.as_str()).collect();
+            return Err(Error::Layout(format!(
+                "{side}: {other} is a segment of the straight run of {}, which its \
+                 first, {}, names",
+                names.join(", "),
+                names[0]
+            )));
+        }
+        if routed && side.shape.is_some() {
+            return Err(Error::Layout(format!(
+                "{side}: {other} is a node or a segment of the routing, whose shapes no \
+                 place names; a place names one of the shapes drawn before the routing \
+                 that a native object or \"{UNHELD}\" holds"
+            )));
+        }
+        let pads = pads_of(&assembled.footprints, &side.via, &side.layer);
+        if pads.is_empty() {
+            return Err(Error::Layout(format!(
+                "{side}: {} has no pad on {}",
+                side.via, side.layer
+            )));
+        }
+        let found = if routed {
+            routed_shapes(tech, &assembled.footprints, &side.layer, other)?
+        } else {
+            held_shapes(tech, base, rows, &side.layer, other)?
+        };
+        if found.is_empty() {
+            return Err(Error::Layout(format!(
+                "{side}: {other} has no shape on {}, nor on a layer that the rules keep a \
+                 space from it",
+                side.layer
+            )));
+        }
+        let (place, shapes) = if routed {
+            (None, found)
+        } else {
+            let place = match side.shape {
+                None if found.len() > 1 => {
+                    return Err(Error::Layout(format!(
+                        "{side}: {other} holds {} shapes on {}, or on a layer that the rules \
+                         keep a space from it: name one by its place among them, shape=0 \
+                         to {}, row by row, the layout's rows in turn and then the shapes \
+                         that no row draws, each by their rectangles' left edges, then their \
+                         bottom and right edges",
+                        found.len(),
+                        side.layer,
+                        found.len() - 1
+                    )));
+                }
+                None => 0,
+                Some(k) => match usize::try_from(k).ok().filter(|k| *k < found.len()) {
+                    Some(k) => k,
+                    None => {
+                        return Err(Error::Layout(format!(
+                            "{side}: {other} holds {} shape{} on {}, or on a layer that the \
+                             rules keep a space from it, at places 0 to {}",
+                            found.len(),
+                            if found.len() == 1 { "" } else { "s" },
+                            side.layer,
+                            found.len() - 1
+                        )));
+                    }
+                },
+            };
+            (Some(place), vec![found[place]])
+        };
+        let key = (side.via.as_str(), side.layer.as_str(), other, place);
+        if let Some(first) = seen.get(&key) {
+            if first.relation != side.relation {
+                return Err(Error::Layout(format!(
+                    "{side}: the side is stated already, by {first}"
+                )));
+            }
+            continue;
+        }
+        seen.insert(key, side);
+        let shapes: Vec<(&Footprint, bool)> = shapes.into_iter().map(|f| (f, !routed)).collect();
+        held.extend(sides::stated(side, &pads, &shapes, &spaces)?);
+    }
+    for d in &held {
+        add(&mut assembled.constraints, d)?;
+    }
+    Ok(())
+}
+
+/// The sides that the draw pass's solve chose, of `taking`'s pads whose
+/// choice holds two sides or more (open), at `point`, the solve's
+/// coordinates (`sides_taken`): each key once, in `taking`'s order, the
+/// pad's via, its layer, the item that owns the shape that it comes near,
+/// and, of an object's, or `UNHELD`'s, several shapes drawn before the
+/// routing there, the shape by its place among them (`held_shapes`), as a
+/// statement of the side names it; with the first side of the four that
+/// every pad of the via on the layer stands on of the key's shapes, the
+/// one shape drawn before the routing or a routed item's each, which a
+/// statement holds apart (`sides::key_relation`): the side that `settle`
+/// holds of that pad and that shape, where the via has one pad there. A
+/// via's several pads on one layer, and a routed item's several shapes,
+/// are a via's cuts, which stand a cut's space apart, closer than a shape
+/// and two spaces, so that no shape stands between two of them and every
+/// pad of a key stands on one side of every shape of it; where none would,
+/// the side that `settle` holds of the first pair that the key holds.
+fn sides_taken<S: Solver + Clone>(
+    read: &Read<'_>,
+    assembled: &Assembled<'_, '_, S>,
+    base: &[(Footprint, Shape)],
+    clustered: &Clusters,
+    taking: &[(&NearPair, bool)],
+    point: &HashMap<&str, i128>,
+) -> Result<Vec<SideTaken>, Error> {
+    let tech = read.tech;
+    let rows = read.request.placed.native_rows.as_ref();
+    let spaces = sides::Spaces {
+        tech,
+        spaced: &read.spaced,
+        clustered,
+    };
+    let mut keys: HashSet<(&str, &str, &str, Option<usize>)> = HashSet::new();
+    let mut found = Vec::new();
+    for &(pair, open) in taking {
+        if !open {
+            continue;
+        }
+        let q = pair
+            .other
+            .as_ref()
+            .expect("the shape that a near pair's pad comes near");
+        let (place, shapes) = if pair.base.is_some() {
+            let held = held_shapes(tech, base, rows, &pair.layer, &q.owner)?;
+            let k = held
+                .iter()
+                .position(|f| *f == q)
+                .expect("a near shape among those that its holder holds");
+            ((held.len() > 1).then_some(k), vec![(held[k], true)])
+        } else {
+            let routed = routed_shapes(tech, &assembled.footprints, &pair.layer, &q.owner)?;
+            (None, routed.into_iter().map(|f| (f, false)).collect())
+        };
+        if !keys.insert((&pair.via, &pair.layer, &q.owner, place)) {
+            continue;
+        }
+        let pads = pads_of(&assembled.footprints, &pair.via, &pair.layer);
+        let relation = match sides::key_relation(&pads, &shapes, point, &spaces)? {
+            Some(relation) => relation,
+            None => sides::side_at(pair, point).ok_or_else(|| {
+                Error::Metric(metric::Error::Fault(format!(
+                    "the metric solve's point stands on no side of {}, though it meets every \
+                     row: a fault of the solver, not contradictory geometry",
+                    pair.why
+                )))
+            })?,
+        };
+        found.push(SideTaken {
+            via: pair.via.clone(),
+            layer: pair.layer.clone(),
+            other: q.owner.clone(),
+            relation,
+            shape: place.map(|k| i64::try_from(k).expect("a place among a request's shapes")),
+        });
+    }
     Ok(found)
 }
 
@@ -1516,7 +1902,7 @@ enum Realized {
 /// (`cuts::contact_cuts`), the drawing's check of its arrays
 /// (`array_rule::check_clusters`) and what it draws
 /// (`realization::drawn_graph`), whose shapes go to `events` as they are
-/// drawn (`drawn`).
+/// drawn (`drawn`), with the sides that the pads took in the solve.
 #[allow(clippy::too_many_arguments)]
 fn realized<S: Solver + Clone>(
     read: &Read<'_>,
@@ -1594,6 +1980,10 @@ fn realized<S: Solver + Clone>(
         nets: &read.nets,
     })?;
     events(traces::drawn(&drawn.shapes));
+    // The sides that the pads took, which the drawing reports beside its
+    // rooms.
+    let mut drawn = drawn;
+    drawn.choices.sides = solved.sides.clone();
     Ok(Realized::Drawn(Box::new(drawn)))
 }
 

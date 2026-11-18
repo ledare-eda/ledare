@@ -4,13 +4,16 @@
 //! (via_rows' `choose_cuts`), so that the solve keeps each option's pads
 //! apart as it keeps any pad (decisions/authored_routing.md, "The lowering
 //! makes room for a second cut at every via that would make a ..."), and
-//! the side of it that each stands on in the draw pass (`side_choice`). The
+//! the side of it that each stands on in the draw pass (`side_choice`),
+//! which a drawing reports where the solve chose it (`key_relation`); and
+//! the differences that a statement of a side holds
+//! in its place (`stated`), by the space that the choice keeps (`gap`). The
 //! width of a shape that the rules take for its wide metal's space is
 //! refused past the 64 bits in which they take it, before they take it, a
 //! restriction of the input (decisions/authored_routing.md, "The lowering's
 //! requests and its results ... are messages ...").
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap};
 
 use constraints::{Chooses, Constraints};
 use exact::Ordered;
@@ -20,6 +23,7 @@ use placing::{Expr, Footprint, Wide};
 use results::{Clusters, Way};
 use shapes::Shape;
 use spacings::Asked;
+use statements::Relation;
 use tech::Tech;
 
 /// A pad of `via`'s that some of the ways of its cuts make larger than its
@@ -342,32 +346,7 @@ fn near_pair<S: Solver + Clone>(
             return Ok(None);
         }
     }
-    let mut gap = spacing::layer_space(tech, &p.layer, &q.layer)?;
-    if p.layer == q.layer && tech.is_conductor(&p.layer) {
-        let what = format!(
-            "{}'s pads near {} ({}, {})",
-            p.owner, q.owner, q.layer, q.net
-        );
-        gap = gap.max(placing::wide_space(
-            tech,
-            &q.layer,
-            placing::static_width(q),
-            &what,
-        )?);
-    }
-    if let Some(least) = spacings::least(given.spaced, p, q)
-        && least.distance > gap
-    {
-        gap = least.distance;
-    }
-    let own = BTreeSet::from([(p.owner.clone(), p.layer.clone())]);
-    // In i128 from here, as an arrays' gap among them is, so that the
-    // larger of the two is held exactly.
-    let gap = i128::from(gap).max(if drawn.is_some() {
-        given.clustered.before_gap(p, q, &own)
-    } else {
-        given.clustered.gap(p, q, &own)
-    });
+    let gap = gap(tech, given.spaced, given.clustered, p, q, drawn.is_some())?;
     if gap == 0 {
         return Ok(None);
     }
@@ -414,8 +393,67 @@ fn near_pair<S: Solver + Clone>(
         "{}: its pads two cuts apart from {} ({}, {}) on one side",
         p.owner, q.owner, q.layer, q.net
     );
+    let sides = sides_of(p, q, gap, &why);
+    Ok(Some(NearPair {
+        via: p.owner.clone(),
+        ways: close,
+        sides,
+        why,
+        layer: p.layer.clone(),
+        other: Some(q.clone()),
+        base: drawn.cloned(),
+    }))
+}
+
+/// The space that `p`'s pad keeps from `q` on a side of it, which a choice
+/// of that side holds and a statement of it holds alike (`gap`): the
+/// rules' between their layers, on one conductor's layer at least its wide
+/// metal's space by `q`'s width, refused past the 64 bits in which the
+/// rules take it; at least the space that a statement of spacing asks
+/// between the two (`spaced`); and at least the arrays' gap between them,
+/// from a shape drawn before the routing (`drawn`) as the arrays' rule
+/// holds a via from those cuts. In i128, as an arrays' gap is, so that the
+/// larger of them is held exactly.
+pub fn gap(
+    tech: &Tech,
+    spaced: &Asked,
+    clustered: &Clusters,
+    p: &Footprint,
+    q: &Footprint,
+    drawn: bool,
+) -> Result<i128, Error> {
+    let mut gap = spacing::layer_space(tech, &p.layer, &q.layer)?;
+    if p.layer == q.layer && tech.is_conductor(&p.layer) {
+        let what = format!(
+            "{}'s pads near {} ({}, {})",
+            p.owner, q.owner, q.layer, q.net
+        );
+        gap = gap.max(placing::wide_space(
+            tech,
+            &q.layer,
+            placing::static_width(q),
+            &what,
+        )?);
+    }
+    if let Some(least) = spacings::least(spaced, p, q)
+        && least.distance > gap
+    {
+        gap = least.distance;
+    }
+    let own = BTreeSet::from([(p.owner.clone(), p.layer.clone())]);
+    Ok(i128::from(gap).max(if drawn {
+        clustered.before_gap(p, q, &own)
+    } else {
+        clustered.gap(p, q, &own)
+    }))
+}
+
+/// `p`'s pad on each side of `q`, `gap` apart, for `why` (`sides_of`): left
+/// of it, right of it, below it and above it, in `RELATIONS`' order, each
+/// a difference of their edges, naming the two.
+fn sides_of(p: &Footprint, q: &Footprint, gap: i128, why: &str) -> Vec<Wide> {
     let names = [p.owner.as_str(), q.owner.as_str()];
-    let sides = [
+    [
         (&q.x0, &p.x1),
         (&p.x0, &q.x1),
         (&q.y0, &p.y1),
@@ -427,19 +465,105 @@ fn near_pair<S: Solver + Clone>(
             &lower.variable,
             &upper.variable,
             lower.offset - upper.offset + gap,
-            &why,
+            why,
             &names,
         )
     })
-    .collect();
-    Ok(Some(NearPair {
-        via: p.owner.clone(),
-        ways: close,
-        sides,
-        why,
-        layer: p.layer.clone(),
-        other: Some(q.clone()),
-        base: drawn.cloned(),
+    .collect()
+}
+
+/// What a statement of a side reads beyond its pads and its item's shapes
+/// (`Spaces`): the rules, the spacings that the statements ask, and the
+/// arrays' rule, from which each pair's space is the choice's (`gap`).
+pub struct Spaces<'a> {
+    pub tech: &'a Tech,
+    pub spaced: &'a Asked,
+    pub clustered: &'a Clusters,
+}
+
+/// Whether a pad on `layer` keeps a space from a shape on `other`, the
+/// layers whose shapes a pad comes near (`pad_ways`): its own, and each
+/// that the rules keep a space from it.
+pub fn spaced_from(tech: &Tech, layer: &str, other: &str) -> Result<bool, Error> {
+    Ok(layer == other || spacing::layer_space(tech, layer, other)? != 0)
+}
+
+/// The differences that `statement`, a side of its item's shapes that its
+/// via's pads stand on, holds (`stated`): each pad of `pads` apart from
+/// each shape of `shapes`, each with whether it is drawn before the
+/// routing, on the stated side, by the space that the choice of that side
+/// keeps between them (`gap`), each naming the statement as its reason, so
+/// that a conflict that it is among names it.
+pub fn stated(
+    statement: &statements::Sided,
+    pads: &[&Footprint],
+    shapes: &[(&Footprint, bool)],
+    spaces: &Spaces<'_>,
+) -> Result<Vec<Wide>, Error> {
+    let k = RELATIONS
+        .iter()
+        .position(|r| *r == statement.relation)
+        .expect("one of the four relations");
+    let why = statement.to_string();
+    let mut held = Vec::new();
+    for p in pads {
+        for &(q, drawn) in shapes {
+            let gap = gap(spaces.tech, spaces.spaced, spaces.clustered, p, q, drawn)?;
+            held.push(sides_of(p, q, gap, &why).swap_remove(k));
+        }
+    }
+    Ok(held)
+}
+
+/// The side of the shape that `pair`'s pad stands on at `point`, the
+/// solve's coordinates (`side_at`): the first of its four sides, left of,
+/// right of, below, above, whose difference holds there, as
+/// `Constraints::settle` takes the first of a choice's options that the
+/// point stands in, which it then holds; None where none holds. Every
+/// variable of a side is the solve's, which its point gives: a footprint
+/// names no pinned variable, as `placing::moving` takes a shape of a pinned
+/// row from the origin.
+pub fn side_at(pair: &NearPair, point: &HashMap<&str, i128>) -> Option<Relation> {
+    let at = |variable: &str| -> i128 {
+        *point
+            .get(variable)
+            .unwrap_or_else(|| panic!("a side's variable {variable}, which the solve gives"))
+    };
+    pair.sides
+        .iter()
+        .zip(RELATIONS)
+        .find(|(side, _)| at(&side.after) - at(&side.before) >= side.distance)
+        .map(|(_, relation)| relation)
+}
+
+/// The side that each of `pads` stands on of each of `shapes`, as a
+/// statement of a side would hold it, at `point`, the solve's coordinates
+/// (`key_relation`): the first of left of, right of, below and above whose
+/// difference holds there for every pad and every shape, None where none
+/// does, where the pads stand on different sides of the shapes.
+pub fn key_relation(
+    pads: &[&Footprint],
+    shapes: &[(&Footprint, bool)],
+    point: &HashMap<&str, i128>,
+    spaces: &Spaces<'_>,
+) -> Result<Option<Relation>, Error> {
+    let at = |variable: &str| -> i128 {
+        *point
+            .get(variable)
+            .unwrap_or_else(|| panic!("a side's variable {variable}, which the solve gives"))
+    };
+    let mut every: Vec<Vec<Wide>> = Vec::new();
+    for p in pads {
+        for &(q, drawn) in shapes {
+            let gap = gap(spaces.tech, spaces.spaced, spaces.clustered, p, q, drawn)?;
+            every.push(sides_of(p, q, gap, ""));
+        }
+    }
+    Ok(RELATIONS.into_iter().enumerate().find_map(|(k, relation)| {
+        every
+            .iter()
+            .all(|sides| at(&sides[k].after) - at(&sides[k].before) >= sides[k].distance)
+            .then_some(relation)
     }))
 }
 
@@ -483,6 +607,16 @@ pub fn side_choice<S: Solver + Clone>(
         None,
     )?)
 }
+
+/// The relation of a pad to the shape that it comes near on each of its
+/// sides, in their order (`NearPair::sides`): the pad left of, right of,
+/// below and above the shape.
+const RELATIONS: [Relation; 4] = [
+    Relation::LeftOf,
+    Relation::RightOf,
+    Relation::Below,
+    Relation::Above,
+];
 
 #[cfg(test)]
 #[path = "sides_tests.rs"]

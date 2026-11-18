@@ -165,6 +165,7 @@ from ic.ledare.layout.routing.lowering.results import (
     RoomVia,
     Ruled,
     RuledOut,
+    SideTaken,
     Unproven,
     Work,
     band_unheld,
@@ -216,6 +217,17 @@ _MODES: dict[RoomMode, lowering_pb2.RoomTaken.Mode] = {
     "heuristic": lowering_pb2.RoomTaken.HEURISTIC,
     "stated": lowering_pb2.RoomTaken.STATED,
 }
+# The side that a via's pads stand on of an item's shapes, as an order's
+# statement numbers its relation (`SideTaken.relation`).
+_RELATIONS: dict[str, statements_pb2.Ordered.Relation] = {
+    "left of": statements_pb2.Ordered.LEFT_OF,
+    "right of": statements_pb2.Ordered.RIGHT_OF,
+    "below": statements_pb2.Ordered.BELOW,
+    "above": statements_pb2.Ordered.ABOVE,
+}
+# A reported side's key: its via, its pads' layer, its item and the item's
+# shape, None where the item holds one there.
+_SideKey = tuple[str, str, str, int | None]
 # The side at which a drawing ended a wire, a boundary's.
 _SIDES: dict[str, circuit_pb2.Port.Edge] = {k: v for k, v in _EDGES.items()}
 _AXES: dict[Axis, lowering_pb2.ConflictRow.Axis] = {
@@ -928,8 +940,9 @@ def _objective_of(message: lowering_pb2.Objective) -> Objective:
 
 def _choices_message(choices: Choices) -> lowering_pb2.Choices:
     """A drawing's choices' values as their message: each room's vias in
-    its order, each via's cuts sorted, each order as `order` states it, and
-    each gap's statement as the rows' message holds one."""
+    its order, each via's cuts sorted, each order as `order` states it,
+    each side's relation as an order's statement numbers it, and each gap's
+    statement as the rows' message holds one."""
     return lowering_pb2.Choices(
         rooms=[
             lowering_pb2.RoomTaken(
@@ -952,6 +965,16 @@ def _choices_message(choices: Choices) -> lowering_pb2.Choices:
                 stated=o.stated,
             )
             for o in choices.orders
+        ],
+        sides=[
+            lowering_pb2.SideTaken(
+                via=t.via,
+                layer=t.layer,
+                other=t.other,
+                relation=number_of(_RELATIONS, t.relation, "relation"),
+                shape=t.shape,
+            )
+            for t in choices.sides
         ],
         gaps=[
             lowering_pb2.GapTaken(
@@ -980,10 +1003,12 @@ def _choices_of(message: lowering_pb2.Choices, field: str) -> Choices:
     refused where a via's cut comes twice, its way or its mode is
     UNSPECIFIED or unknown, or its choice's name comes twice, after the room
     is read, as it keys the rooms; an order refused where it is unset, and
-    as its statement's decoding refuses it; and a gap, between rows or
-    frames, refused where its statement is unset, or as the rows' decoding
-    refuses a gap. A gap's names aren't held apart, as a room's gaps'
-    aren't, nor an order's."""
+    as its statement's decoding refuses it; a side refused where its
+    relation is UNSPECIFIED or unknown, or its via, layer, item and shape
+    come twice, after the side is read, as they key the sides; and a gap, between
+    rows or frames, refused where its statement is unset, or as the rows'
+    decoding refuses a gap. A gap's names aren't held apart, as a room's
+    gaps' aren't, nor an order's."""
 
     def room(r: lowering_pb2.RoomTaken, at: str) -> tuple[str, RoomTaken]:
         vias = tuple(
@@ -1014,15 +1039,28 @@ def _choices_of(message: lowering_pb2.Choices, field: str) -> Choices:
         required(g, "stated", at)
         return nested(f"{at}.stated", rows_messages.gap_of_message, g.stated)
 
+    def side(t: lowering_pb2.SideTaken, at: str) -> tuple[_SideKey, SideTaken]:
+        relation = value_of(_RELATIONS, t.relation, f"{at}.relation")
+        shape = t.shape if t.HasField("shape") else None
+        return (t.via, t.layer, t.other, shape), SideTaken(
+            t.via, t.layer, t.other, relation, shape
+        )
+
     rooms = unique(
         f"{field}.rooms",
         (room(r, f"{field}.rooms[{i}]") for i, r in enumerate(message.rooms)),
     )
+    orders = tuple(
+        order(o, f"{field}.orders[{i}]") for i, o in enumerate(message.orders)
+    )
+    sides = unique(
+        f"{field}.sides",
+        (side(t, f"{field}.sides[{i}]") for i, t in enumerate(message.sides)),
+    )
     return Choices(
         rooms=tuple(rooms.values()),
-        orders=tuple(
-            order(o, f"{field}.orders[{i}]") for i, o in enumerate(message.orders)
-        ),
+        orders=orders,
+        sides=tuple(sides.values()),
         gaps=tuple(
             GapTaken(g.upper, g.lower, g.frame, g.nm, stated(g, f"{field}.gaps[{i}]"))
             for i, g in enumerate(message.gaps)
