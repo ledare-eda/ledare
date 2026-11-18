@@ -3,8 +3,10 @@
 //! limits that it lowers at, which every result names, a build's where no
 //! flag gives them; a request that it can't read (4), that
 //! doesn't decode, of no kind or that its conversion refuses (1), in the
-//! conversion's words, a path that isn't UTF-8 among them; one that draws
-//! (0), its result and its trace; a trace whose header or event can't be
+//! conversion's words, a path that isn't UTF-8 among them; rows of two
+//! frames where no frames stand, refused where the solve moves them (0),
+//! and drawn where nothing moves them, rows of one frame drawing as rows of
+//! none; one that draws (0), its result and its trace; a trace whose header or event can't be
 //! written (4), with no result; a stdout that can't be written (4); and a
 //! result written whole or not at all, beside it under a name 18 bytes
 //! longer, one whose write fails partway (4) leaving the last.
@@ -266,6 +268,174 @@ fn a_malformed_request_is_1_in_lower_pys_words() {
         )
     );
     assert!(!here.join("out.binpb").exists());
+}
+
+/// A first request on sky130A of two native rows alone, `names` top to
+/// bottom, the upper at y = 200 and the lower at 0, each 100 nm square, of
+/// the frames `frames`, and no frames given, their gaps' least `least`:
+/// nothing to route, but its single-cut pass frees the upper row, as every
+/// row but the bottom one of a stack, and its solve takes that row's offset
+/// as the rows' span.
+fn two_rows_first(names: [&str; 2], frames: [&str; 2], least: &[i64]) -> lowering::Request {
+    use cell_rust_proto::ledare::Rect;
+    use placed_rust_proto::ledare::rows::Row;
+    let mut first = lowering::Request {
+        completion: buffa::EnumValue::from(lowering::request::Completion::RULE),
+        rules: buffa::MessageField::some(sky130a()),
+        ..Default::default()
+    };
+    let circuit = first.circuit.get_or_insert_default();
+    circuit.name = "stack".into();
+    circuit.module.get_or_insert_default().name = "stack".into();
+    first.graph.get_or_insert_default();
+    let rows = first
+        .placed
+        .get_or_insert_default()
+        .native_rows
+        .get_or_insert_default();
+    for ((name, y0), frame) in names.into_iter().zip([200, 0]).zip(frames) {
+        rows.rows.push(Row {
+            name: name.into(),
+            offset: y0,
+            envelope: buffa::MessageField::some(Rect {
+                x0: 0,
+                y0,
+                x1: 100,
+                y1: y0 + 100,
+                ..Default::default()
+            }),
+            frame: frame.into(),
+            ..Default::default()
+        });
+    }
+    rows.least = least.to_vec();
+    first
+}
+
+/// `two_rows_first`'s rows, upper above lower, lowered as a first request.
+fn two_rows(frames: [&str; 2], least: &[i64]) -> Vec<u8> {
+    lowering::LoweringRequest {
+        request: Some(Kind::First(Box::new(two_rows_first(
+            ["upper", "lower"],
+            frames,
+            least,
+        )))),
+        ..Default::default()
+    }
+    .encode_to_vec()
+}
+
+/// `two_rows_first`'s rows drawn as they stand: a drawing request whose
+/// decision decides nothing, and whose rows are its first request's, so
+/// that it moves no row.
+fn two_rows_drawn(names: [&str; 2], frames: [&str; 2], least: &[i64]) -> Vec<u8> {
+    let first = two_rows_first(names, frames, least);
+    let native_rows = first
+        .placed
+        .as_option()
+        .expect("placed")
+        .native_rows
+        .clone();
+    let decision = lowering::Decision {
+        clusters: buffa::MessageField::some(lowering::Clusters::default()),
+        discovery: buffa::MessageField::some(lowering::Discovery::default()),
+        work: buffa::MessageField::some(lowering::Work::default()),
+        ..Default::default()
+    };
+    lowering::LoweringRequest {
+        request: Some(Kind::Drawing(Box::new(lowering::Drawing {
+            first: buffa::MessageField::some(first),
+            decision: buffa::MessageField::some(decision),
+            native_rows,
+            ..Default::default()
+        }))),
+        ..Default::default()
+    }
+    .encode_to_vec()
+}
+
+#[test]
+fn rows_of_two_frames_where_none_stand_are_refused_where_the_solve_moves_them() {
+    // Upper of frame left above lower of frame right, and no frames: the
+    // solve takes them as one stack, frees upper and names its offset as
+    // the rows' span, but the gaps pair rows only within one frame, none
+    // here, so no relation names upper, and the metric met a term of a
+    // variable that it never made, a bug's panic (exit 3). The pass that
+    // optimizes the span refuses the rows (row_places.rs's `span_held`),
+    // the request's failure, written as its result (exit 0).
+    let here = directory("rows_of_two_frames");
+    let (status, out, err) = ran(&["-", "-"], &here, &two_rows(["left", "right"], &[]));
+    assert_eq!((status, err.as_str()), (0, ""));
+    let result = lowering::Result::decode_from_slice(&out).expect("a result");
+    let Some(Given::Failure(failure)) = &result.result else {
+        panic!("a failure: {result:?}");
+    };
+    let Some(lowering::__buffa::oneof::failure::Failure::Refused(refused)) = &failure.failure
+    else {
+        panic!("a refusal: {failure:?}");
+    };
+    assert_eq!(
+        (refused.kind.as_known(), refused.text.as_str()),
+        (
+            Some(lowering::refused::Kind::REQUEST),
+            "rows upper and lower are in frames 'left' and 'right', where no frames stand: \
+             the solve moves the rows as one stack, whose gaps pair neighbours of one frame"
+        )
+    );
+    // The same rows drawn as they stand, and two rows of one name, each
+    // where it stands: a drawing that moves no row optimizes no span and
+    // moves no row by its name, so it draws them, the rows' span from the
+    // lower's bottom, 0, to the upper's top, 300 nm. A refusal of such rows
+    // in the decoding (exit 1), or wherever the rows are read rather than
+    // where the solve moves them, would refuse either.
+    for (names, frames, least) in [
+        (["upper", "lower"], ["left", "right"], &[][..]),
+        (["same", "same"], ["", ""], &[0][..]),
+    ] {
+        let (status, out, err) = ran(&["-", "-"], &here, &two_rows_drawn(names, frames, least));
+        assert_eq!((status, err.as_str()), (0, ""), "{names:?} {frames:?}");
+        let result = lowering::Result::decode_from_slice(&out).expect("a result");
+        let Some(Given::Drawn(drawn)) = &result.result else {
+            panic!("a drawing: {result:?}");
+        };
+        assert_eq!(
+            drawn.objective.as_option().and_then(|o| o.rows_span_height),
+            Some(300),
+            "{names:?} {frames:?}"
+        );
+    }
+    // Rows of one frame, though it names none, are read as rows of none
+    // (''): one stack, its one gap pairing them, so each draws the same,
+    // and reports that gap in the frame that its rows name, f or none, the
+    // one difference; refusing any frame's name but '' where none stand, or
+    // reading such a name as a frame's, would tell them apart otherwise.
+    fn gaps(result: &mut lowering::Result) -> &mut Vec<lowering::GapTaken> {
+        match &mut result.result {
+            Some(Given::Drawn(drawn)) => &mut drawn.choices.get_or_insert_default().gaps,
+            other => panic!("a drawing: {other:?}"),
+        }
+    }
+    let drawn = |frames: [&str; 2]| -> lowering::Result {
+        let (status, out, err) = ran(&["-", "-"], &here, &two_rows(frames, &[0]));
+        assert_eq!((status, err.as_str()), (0, ""), "{frames:?}");
+        lowering::Result::decode_from_slice(&out).expect("a result")
+    };
+    let (mut named, mut unnamed) = (drawn(["f", "f"]), drawn(["", ""]));
+    let reported = |result: &mut lowering::Result| -> Vec<(String, String, String)> {
+        gaps(result)
+            .iter()
+            .map(|g| (g.upper.clone(), g.lower.clone(), g.frame.clone()))
+            .collect()
+    };
+    assert_eq!(
+        (reported(&mut named), reported(&mut unnamed)),
+        (
+            vec![("upper".into(), "lower".into(), "f".into())],
+            vec![("upper".into(), "lower".into(), String::new())]
+        )
+    );
+    gaps(&mut named)[0].frame.clear();
+    assert_eq!(named.encode_to_vec(), unnamed.encode_to_vec());
 }
 
 /// A first request on sky130A of a wire up m1 from pin p to pin q, from

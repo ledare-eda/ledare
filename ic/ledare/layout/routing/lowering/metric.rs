@@ -119,7 +119,8 @@ pub enum Error {
     /// An OutOfBudget, a WorkLimit: the budget ran out, at its value, and
     /// what the metric's calls had spent (`IntegerMetric::out_of_budget`).
     OutOfBudget(Box<Limited>),
-    /// A Fault: a fault of the solver.
+    /// A Fault: a fault of the solver, or of the lowering's own, as an
+    /// objective's term of no variable (`objective_of`).
     Fault(String),
     /// A LayoutError, a refusal of the request, in its words: a value
     /// derived from it past the 64 bits in which the solve holds a
@@ -636,16 +637,30 @@ fn indices(names: &[String]) -> HashMap<&str, usize> {
         .collect()
 }
 
-/// An objective's columns and costs, those of 0 left out.
-fn objective_of(terms: &[(String, i64)], index: &HashMap<&str, usize>) -> (Vec<i32>, Vec<i64>) {
-    terms
-        .iter()
-        .filter(|(_, c)| *c != 0)
-        .map(|(n, c)| {
-            let column = index.get(n.as_str()).expect("an objective's variable");
-            (i32::try_from(*column).expect("a column of 32 bits"), *c)
-        })
-        .unzip()
+/// An objective's columns and costs, those of 0 left out. Each term names
+/// a variable of the metric's, which its callers' terms do: a request that
+/// would give one of no variable is refused where the term is made, as the
+/// rows' span's (row_places.rs's `span_held`, `free_rows`). One that a
+/// caller's term still names is a Fault, the lowering's own, which names
+/// the variable, a failure of its result rather than a crash of its
+/// program, as no request can be given its words.
+fn objective_of(
+    terms: &[(String, i64)],
+    index: &HashMap<&str, usize>,
+) -> Result<(Vec<i32>, Vec<i64>), Error> {
+    let mut columns = Vec::new();
+    let mut costs = Vec::new();
+    for (n, c) in terms.iter().filter(|(_, c)| *c != 0) {
+        let Some(column) = index.get(n.as_str()) else {
+            return Err(Error::Fault(format!(
+                "an objective's term of {n}, which no row of the metric's names: a fault of \
+                 the lowering's own"
+            )));
+        };
+        columns.push(i32::try_from(*column).expect("a column of 32 bits"));
+        costs.push(*c);
+    }
+    Ok((columns, costs))
 }
 
 /// `groups` as starts and values.
@@ -896,7 +911,7 @@ impl<S: Solver> IntegerMetric<S> {
             return Ok(found);
         }
         let index = indices(&self.names);
-        let (columns, costs) = objective_of(&key, &index);
+        let (columns, costs) = objective_of(&key, &index)?;
         let budget = self.left()?;
         let objective = cpsat::Objective {
             columns: &columns,
@@ -1080,7 +1095,7 @@ impl<S: Solver> IntegerMetric<S> {
         let objectives: Vec<(Vec<i32>, Vec<i64>)> = leads
             .iter()
             .map(|lead| objective_of(lead, &index))
-            .collect();
+            .collect::<Result<_, _>>()?;
         let mut lead_starts = vec![0i64];
         for (columns, _) in &objectives {
             lead_starts.push(lead_starts[lead_starts.len() - 1] + columns.len() as i64);

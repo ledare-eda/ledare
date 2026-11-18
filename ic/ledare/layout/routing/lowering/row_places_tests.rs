@@ -431,6 +431,111 @@ fn row_relations_hold_gaps_alignment_latchup_and_frame_clearance() {
 }
 
 #[test]
+fn the_span_is_held_of_one_stack_or_of_two_frames_or_more() {
+    // Rows that the discovery's relations, the span and what joins the
+    // solve after it all build (`placed_constraints`, as a room's
+    // completion builds them, which never optimizes the span), each case's
+    // build asserted apart from what `span_held` says of its span, which a
+    // pass optimizes.
+    //
+    // - The stack (upper, cc, of no frame) and rows of one frame's name, f,
+    //   with no frames: each two neighbours a gap, which `adjacent` pairs as
+    //   the span's stack takes them; held. A check that refused any frame's
+    //   name but '' where none stand would refuse f.
+    // - Three rows, low of frame x below cc of none, one gap's least as
+    //   `adjacent` pairs them (upper and cc): low isn't tied to cc, so the
+    //   span, upper's offset with low's fixed, would move rows that no
+    //   relation ties to the bottom one. Refused at cc and low, the first
+    //   neighbours of two frames; a check of the first two rows alone, or
+    //   one that passed over '', would hold it.
+    // - The two frames side by side: held. Frame left alone, cc in it below
+    //   upper: its width is its offset across, which stays where it stands
+    //   and which only a relation between two frames names; refused.
+    let mut named = stack_rows();
+    for r in &mut named.rows {
+        r.frame = "f".into();
+    }
+    let mut split = three_rows();
+    split.rows[2].frame = "x".into();
+    split.least.truncate(1);
+    split.stated.truncate(1);
+    let mut lone = framed_rows(None);
+    lone.rows[1].frame = "left".into();
+    lone.frames.truncate(1);
+    lone.frames[0].rows = vec!["upper".into(), "cc".into()];
+    lone.frame_gaps.clear();
+    lone.least = vec![340];
+    let why = "where no frames stand: the solve moves the rows as one stack, whose gaps pair \
+               neighbours of one frame";
+    for (name, given, said) in [
+        ("stack", stack_rows(), None),
+        ("one frame's name", named, None),
+        (
+            "two frames' names",
+            split,
+            Some(format!("rows cc and low are in frames '' and 'x', {why}")),
+        ),
+        ("frames", framed_rows(None), None),
+        (
+            "a lone frame",
+            lone,
+            Some(
+                "frame left is the only frame, where frames side by side are two or more; one \
+                 frame's rows are given with no frames"
+                    .to_string(),
+            ),
+        ),
+    ] {
+        let placed = messages::rows_messages::rows_of_message(&given).expect("rows");
+        assert!(
+            placed_constraints(given, &[], true).is_ok(),
+            "{name}: the build"
+        );
+        let found = match span_held(&placed) {
+            Ok(()) => None,
+            Err(Error::Metric(metric::Error::Refused(text))) => Some(text),
+            Err(error) => panic!("{name}: not a refusal: {error:?}"),
+        };
+        assert_eq!(found, said, "{name}");
+    }
+}
+
+#[test]
+fn rows_or_frames_of_one_name_are_refused_where_the_solve_moves_them() {
+    // The stack's rows both named upper, and the frames side by side both
+    // named left, their rows of left: where the solve moves them (free
+    // gaps), each row by its offset's variable, $row.<name>, and each frame
+    // across by $frame.<name>, two of one name are one variable, which
+    // can't stand in two places; refused, naming it. Where it moves none,
+    // each is read where it stands, and taken. A check of the rows alone
+    // would take the frames; one that came whatever the gaps would refuse
+    // a drawing that moves no row.
+    let mut rows = stack_rows();
+    rows.rows[1].name = "upper".into();
+    let mut frames = framed_rows(None);
+    frames.frames[1].name = "left".into();
+    frames.rows[1].frame = "left".into();
+    frames.least = vec![340];
+    for (given, free, fixed) in [
+        (
+            rows,
+            "refused: row upper comes twice, where the solve moves each row by its name",
+            "$row.upper $row.upper / ",
+        ),
+        (
+            frames,
+            "refused: frame left comes twice, where the solve moves each frame across by its \
+             name",
+            "$row.upper $row.cc $frame.left $frame.left / ",
+        ),
+    ] {
+        let placed = messages::rows_messages::rows_of_message(&given).expect("rows");
+        assert_eq!(free_text(free_rows(Some(&placed), true)), free);
+        assert_eq!(free_text(free_rows(Some(&placed), false)), fixed);
+    }
+}
+
+#[test]
 fn a_choice_of_the_rows_says_what_it_chooses() {
     // The frames whose gap the layout pins at 300 nm, in a pass that
     // decides (`framed_rows(Some(300))`): the rules between the frames'

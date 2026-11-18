@@ -82,8 +82,9 @@ impl Contact {
 }
 
 /// A row as placed (`Row`): its name, its offset, its envelope, its frame
-/// ("" where one frame is placed), its tap's rail, its contacts left to
-/// right, and a passive row's clearance.
+/// by name ("" where placement placed one frame; a request that gives no
+/// frames may name any one, which names no frame of its), its tap's rail,
+/// its contacts left to right, and a passive row's clearance.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Row {
     pub name: String,
@@ -216,7 +217,10 @@ impl Rows {
     }
 
     /// The rows of each gap of `stated`, above and below, by their index
-    /// in `rows` (`adjacent`).
+    /// in `rows` (`adjacent`): each two neighbours of one frame. Where no
+    /// frames stand, the solve's span takes every two as a stack's gap
+    /// (`row_places::rows_in_solve`), which these are only where the rows'
+    /// frames are one, which `row_places::span_held` holds the span to.
     pub fn adjacent(&self) -> Vec<(usize, usize)> {
         let frames: Vec<&str> = self.rows.iter().map(|r| r.frame.as_str()).collect();
         placed::adjacent(&frames)

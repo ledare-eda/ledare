@@ -901,6 +901,28 @@ def taken() -> list[tuple[str, Edit]]:
                 m.decision.frame_offsets.add(frame="f", offset=-4000),
             ),
         ),
+        (
+            # Rows of one frame read as one stack, whatever its name, as
+            # rows of none do: their gap pairs them, which ``least`` holds.
+            "two rows of one frame's name with no frames",
+            both(
+                lambda r: (
+                    setattr(r.rows[0], "frame", "f"),
+                    r.rows.add(name="lower", offset=0, envelope=_RECT, frame="f"),
+                    r.least.append(0),
+                )
+            ),
+        ),
+        (
+            # Rows of two frames where none stand, upper of none above f:
+            # their gaps pair neighbours of one frame, none, which ``least``
+            # lists. Taken, as a drawing that moves no row draws them; the
+            # solve's span refuses them where it moves them as one stack.
+            "two rows of two frames' names with no frames",
+            both(
+                lambda r: r.rows.add(name="lower", offset=0, envelope=_RECT, frame="f")
+            ),
+        ),
     ]
 
 

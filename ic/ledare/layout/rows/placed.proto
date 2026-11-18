@@ -63,7 +63,12 @@ message Row {
   // everything of it moves with.
   int64 offset = 2;
   ledare.Rect envelope = 3;
-  // The frame that it is in, "" where one frame is placed.
+  // The frame that it is in, by name: placement gives "" where it places one
+  // frame, and where it places frames side by side the name of one of them.
+  // A lowering's request may carry other names where no frames stand: the
+  // lowering reads rows of one name, whatever it is, as one stack, as it reads
+  // rows of "", which names no frame of the request, and refuses rows of two
+  // names where it moves them as one stack.
   string frame = 4;
   // Its tap's rail; unset where it has none.
   Contact rail = 5;

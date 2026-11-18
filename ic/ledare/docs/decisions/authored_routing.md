@@ -790,8 +790,10 @@ What stays text, and why:
 - **The faults' texts.** They are composed at their raises, of values that the
   failure doesn't keep, and a reader needs no more of them than whether they are
   a fault, not the request's, which their class says: a fault of the solver's or
-  of the lowering's own is a `Fault`, a refusal of the request a `LayoutError`,
-  and a failure's message gives which (`Refused`'s kind).
+  of the lowering's own is a `Fault`, as an objective's term of a variable that
+  the metric doesn't hold ("What of the native rows' names and frames the solve
+  can't hold ..."), a refusal of the request a `LayoutError`, and a failure's
+  message gives which (`Refused`'s kind).
 
 A work limit is a record because what it holds is what its readers act on: a
 designer states the choices of the pass whose calls spent the work, a tool
@@ -1827,16 +1829,18 @@ cuts and the line ends, so that the frames widen for a second cut, or a room
 along its line, as a stack's rows do; the ties are the key's, the gaps between
 frames from left to right and then each frame's rows' gaps from the bottom up,
 and the binaries of the choices of sides break none, the coordinates deciding
-them. A gap pinned at the value that the solve gave it draws the same cell by
-the same orders, the gaps' stated bounds held only after the discovery ("The
-lowering's input, the IR and the statements, ..."). In step 5's code, the Miller
-OTA on gf180mcuD takes its 39 line ends to none, 1.56 µm taller, 2443 rather
-than 2334 µm², within its 3500, every expectation met, its route end pads 26
-rather than 67; on sky130A it draws the same cell without the two gaps that the
-block stated for its second cuts; the frames fixtures keep no connection by one
-cut where main kept up to 9; and the 59 layouts take 6.5 % less CPU, 642.5
-rather than 687.4 s: the matched groups' keep-off, read in the discovery
-problem, rules out more of its sides before the solve, which takes the
+them. A request of one frame alone is refused where a pass optimizes the span
+("What of the native rows' names and frames the solve can't hold is refused
+where it moves the rows, ..."). A gap pinned at the value that the solve gave it
+draws the same cell by the same orders, the gaps' stated bounds held only after
+the discovery ("The lowering's input, the IR and the statements, ..."). In step
+5's code, the Miller OTA on gf180mcuD takes its 39 line ends to none, 1.56 µm
+taller, 2443 rather than 2334 µm², within its 3500, every expectation met, its
+route end pads 26 rather than 67; on sky130A it draws the same cell without the
+two gaps that the block stated for its second cuts; the frames fixtures keep no
+connection by one cut where main kept up to 9; and the 59 layouts take 6.5 %
+less CPU, 642.5 rather than 687.4 s: the matched groups' keep-off, read in the
+discovery problem, rules out more of its sides before the solve, which takes the
 StrongARMs, the DAC comparator and the double tail on sky130A to about half
 their time; the Miller OTA takes 3.6 s less on gf180mcuD, which main lowered
 three times, and 3.1 s more on sky130A, which main lowered twice, each time with
@@ -1865,6 +1869,48 @@ them by every relation that keeps them apart, as it relates two objects within a
 frame, so that one rule completes every pair of which the routing holds a
 shape); the rules between the frames' shapes as constraints of the error's room
 (which shapes they hold between depends on the heights that it solves for).
+
+**What of the native rows' names and frames the solve can't hold is refused
+where it moves the rows, never sooner: two rows or two frames of one name where
+it moves them, and, where a pass optimizes the rows' span, rows of two frames
+where no frames stand and a frame alone.** The solve moves each row by its
+offset's variable, which the row's name names (`$row.<name>`), and each frame
+across by its own (`$frame.<name>`), so two of one name are one variable, which
+can't stand in two places, the gap between them a relation of it to itself:
+refused where the rows are read for a solve that moves them, its gaps free
+(row_places.rs's `free_rows`), in words that name the name. Where no frames
+stand, the span is one stack's, its top row's offset with every row but the
+bottom one moved, each two neighbours a gap; but the gaps pair only neighbours
+of one frame's name (`Rows::adjacent`), so rows of two leave rows that the span
+moves and no relation ties to the bottom one. A frame alone's width is its
+offset across, which stays where it stands and which only a relation between two
+frames names. Each would give the objective a term that no relation names, so
+each is refused where a pass optimizes the span (row_places.rs's `span_held`,
+from assembly.rs's `decide`), the request's failure, in words that name the rows
+and their frames, or the frame. Placement gives none of them: its rows' names
+are unique, one frame's rows are of no frame, `""`, and `place_frames` places
+two frames or more. A request that decodes may hold them all (the rows' names
+may come twice: "The lowering's requests and its results, ..."), and the
+lowering reads them where it moves no row: a drawing request draws rows of one
+name, or of two frames, where they stand; and a room's build, which reads the
+span through the order completion but never optimizes it, takes a frame alone,
+whose room is its stack's gap, in its frame. Rows of one frame, of any name,
+where no frames stand, are one stack, as rows of `""` are, and are taken, a
+drawing reporting their gaps in that name (`GapTaken.frame`). An objective's
+term of a variable that the metric doesn't hold, which a request that the
+reading missed could still give, is the lowering's own fault, which names the
+variable (metric.rs's `objective_of`): a failure of the request's result, not a
+panic of the program. *Rejected:* refusing them where the request is decoded
+(sooner than its reading fails: a drawing that moves no row draws rows of two
+frames, and a room of a frame alone holds); refusing rows of two frames or a
+frame alone where the span is built (a room's completion builds it and never
+optimizes it); refusing every frame's name but `""` where no frames stand (rows
+of one name read as one stack); reading rows of two frames, where none stand, as
+stacks apart (no placement gives them, and nothing would place one beside
+another); holding a frame alone, its width a constant left out of the objective
+(no placement gives one: its rows are a stack, given with no frames); and a
+panic for an objective's term of no variable (a missed case would end the
+caller's lowering with a bug rather than fail its request).
 
 **A tap row states its optional rail height on `tap(..., rail_width=nm)`, a
 choice of native placement.** A supply rail that the rows' sources strap to

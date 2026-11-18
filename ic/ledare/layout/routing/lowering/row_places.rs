@@ -29,6 +29,7 @@ use metric::Solver;
 use placed::facing::{self as rows_facing, Facing};
 use placed::{Gap, Reach};
 use placing::{Wide, um};
+use python_format::repr;
 use results::{FrameGapTaken, GapTaken};
 use shapes::Shape;
 use tech::{LeastRows, Tech};
@@ -194,9 +195,10 @@ fn row_of<'a>(
 /// stand side by side the frames' across, and of them those that the solve
 /// decides with `free_gaps` (`free_rows`): every row's but the bottom
 /// one's, which stays where it is, or with frames, as placing them again
-/// keeps them; none where the rows aren't native or are one. With frames
-/// and `free_gaps`, refused where the first frame holds no row, whose
-/// bottom row would stay where it is.
+/// keeps them; none where the rows aren't native or are one. With
+/// `free_gaps`, refused where two rows, or two frames, are of one name, and
+/// with frames where the first frame holds no row, whose bottom row would
+/// stay where it is.
 pub fn free_rows(
     placed: Option<&Rows>,
     free_gaps: bool,
@@ -204,6 +206,25 @@ pub fn free_rows(
     let Some(placed) = placed.filter(|p| p.rows.len() >= 2) else {
         return Ok((Vec::new(), Vec::new()));
     };
+    if free_gaps {
+        // The solve moves each row by its offset's variable, which the row's
+        // name names ($row.<name>), and each frame across by its own
+        // ($frame.<name>): two of one name would be one variable, which can't
+        // stand in two places, a gap between them relating it to itself. A
+        // request may name two rows alike (decisions/authored_routing.md, "The
+        // lowering's requests and its results, ..."), which a pass that moves
+        // no row reads alike, each where it stands.
+        if let Some(name) = repeated(placed.rows.iter().map(|r| r.name.as_str())) {
+            return Err(format!(
+                "row {name} comes twice, where the solve moves each row by its name"
+            ));
+        }
+        if let Some(name) = repeated(placed.frames.iter().map(|f| f.name.as_str())) {
+            return Err(format!(
+                "frame {name} comes twice, where the solve moves each frame across by its name"
+            ));
+        }
+    }
     let names: Vec<String> = placed
         .rows
         .iter()
@@ -218,6 +239,12 @@ pub fn free_rows(
         Vec::new()
     };
     Ok((names, free))
+}
+
+/// The first of `names` that comes again, at its second coming.
+fn repeated<'a>(names: impl Iterator<Item = &'a str>) -> Option<&'a str> {
+    let mut seen = std::collections::HashSet::new();
+    names.into_iter().find(|n| !seen.insert(*n))
 }
 
 /// `free_rows` of frames side by side: the rows' offsets' variables, top to
@@ -414,6 +441,43 @@ pub fn rows_in_solve<S: Solver + Clone>(
         ties,
         own: Vec::new(),
     })
+}
+
+/// Whether the solve can hold the rows' span that `rows_in_solve` gives of
+/// `placed` (`span_held`), which a pass optimizes (assembly.rs's
+/// `decide`): refused, the request's failure, where the span's terms would
+/// name what no relation holds. Where no frames stand, the span is one
+/// stack's, its top row's offset, every row but the bottom one moved, each
+/// two neighbours a gap; but the gaps pair only neighbours of one frame
+/// (`Rows::adjacent`), so rows of two frames there leave rows that the span
+/// moves and no relation ties to the bottom one. Where one frame stands
+/// alone, the frames' width is its offset across, which stays where it
+/// stands and which only a relation between two frames names. Placement
+/// gives neither: one frame's rows are of one frame, "", and frames side by
+/// side are two or more. A build that never optimizes the span, as a room's
+/// completion, and a pass that moves no row, as a drawing's, take both.
+pub fn span_held(placed: &Rows) -> Result<(), Error> {
+    if let [only] = placed.frames.as_slice() {
+        return Err(refused(format!(
+            "frame {} is the only frame, where frames side by side are two or more; one \
+             frame's rows are given with no frames",
+            only.name
+        )));
+    }
+    if placed.frames.is_empty()
+        && let Some(pair) = placed.rows.windows(2).find(|p| p[0].frame != p[1].frame)
+    {
+        let (upper, lower) = (&pair[0], &pair[1]);
+        return Err(refused(format!(
+            "rows {} and {} are in frames {} and {}, where no frames stand: the solve moves \
+             the rows as one stack, whose gaps pair neighbours of one frame",
+            upper.name,
+            lower.name,
+            repr(&upper.frame),
+            repr(&lower.frame)
+        )));
+    }
+    Ok(())
 }
 
 /// What joins the solve after the discovery, which the lowering calls once
@@ -1126,6 +1190,8 @@ fn facing_at(f: &Facing, a: &str, b: &str, across: i128, grid: i128, why: &str) 
 /// width; the ties of their gaps, between the frames from left to right and
 /// then each frame's rows' from the bottom up, each a variable of its own
 /// ($gap.<row>, the gap below the row); and the variables that it adds.
+/// A lone frame's width names its offset across, which no relation does:
+/// `span_held` refuses it where a pass optimizes the span.
 fn frames_span<S: Solver + Clone>(
     constraints: &mut Constraints<S>,
     placed: &Rows,

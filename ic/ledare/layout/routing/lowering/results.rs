@@ -616,9 +616,11 @@ pub struct OrderTaken {
 }
 
 /// The gap between two neighbouring native rows as a drawing stands them
-/// (`GapTaken`): the upper row and the lower, by name; their frame, "" where
-/// one frame is placed; the gap between their envelopes, in nm; and the gap
-/// as the first request's rows state it between the same two rows.
+/// (`GapTaken`): the upper row and the lower, by name; their frame as the
+/// rows name it, "" where placement placed one frame, and where a request
+/// gives no frames any one name, which names no declared frame; the gap
+/// between their envelopes, in nm; and the gap as the first request's rows
+/// state it between the same two rows.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct GapTaken {
     pub upper: String,

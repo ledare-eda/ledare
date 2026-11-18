@@ -241,6 +241,25 @@ fn a_query_that_nothing_else_bounds_has_the_boxs_minimum() {
 }
 
 #[test]
+fn an_objectives_term_of_no_variable_is_a_fault_naming_it() {
+    // The metric of a and b, a <= 0, and a term of c, which none of its rows
+    // names, so that it has no column: a minimum of a + 2c and a solve of c
+    // each fail with the lowering's own fault, naming c, a failure of the
+    // result rather than a crash, before any solver is called. A term of c
+    // of 0 is left out, so a + 0c is a's minimum, the box's.
+    let mut m = metric(&["a", "b"], vec![Row::new(&[("a", -1)], 0, None, "a <= 0")]);
+    let fault = Error::Fault(
+        "an objective's term of c, which no row of the metric's names: a fault of the \
+         lowering's own"
+            .into(),
+    );
+    assert_eq!(m.minimum(&terms(&[("a", 1), ("c", 2)])), Err(fault.clone()));
+    assert_eq!(solved(&mut m, &[("c", 1)]).err(), Some(fault));
+    assert_eq!(m.solves, 0);
+    assert_eq!(m.minimum(&terms(&[("a", 1), ("c", 0)])), Ok(-cpsat::BOX));
+}
+
+#[test]
 fn an_unanchored_error_names_each_variable_sorted() {
     let error = Error::Unanchored(names(&["$centre.pair.x", "end.C27.load+2.x", "y"]));
     assert_eq!(

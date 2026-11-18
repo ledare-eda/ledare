@@ -655,10 +655,12 @@ message OrderTaken {
 }
 
 // The gap between two neighbouring native rows as a drawing stands them
-// (`GapTaken`): the upper row and the lower by name, their frame, "" where
-// one frame is placed, the gap from the lower's envelope's top to the
-// upper's bottom, in nm, and the gap as the first request's rows stated it
-// between the same two rows, open where it is at least a value.
+// (`GapTaken`): the upper row and the lower by name, their frame as the rows
+// name it (`Row.frame`: "" where placement placed one frame, but in a
+// request that gives no frames any one name, which then names no declared
+// frame), the gap from the lower's envelope's top to the upper's bottom, in
+// nm, and the gap as the first request's rows stated it between the same two
+// rows, open where it is at least a value.
 message GapTaken {
   string upper = 1;
   string lower = 2;

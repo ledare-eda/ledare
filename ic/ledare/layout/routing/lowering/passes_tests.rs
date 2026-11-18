@@ -159,6 +159,93 @@ fn the_reviews_frames_past_64_bits_are_refused() {
     }
 }
 
+#[test]
+fn a_lone_frame_is_refused_where_the_solve_would_move_its_rows() {
+    // The frames' rows in frame left alone, row left above row right, their
+    // gap's least 0. The single-cut pass of a first request, and of the
+    // request whose room is asked for, frees row left (every row but the
+    // first frame's bottom one) and optimizes the rows' span, whose width
+    // would be the frame's offset across, which stays where it stands and
+    // which only a relation between two frames names: each entry is refused
+    // where its pass optimizes the span (row_places.rs's `span_held`, from
+    // assembly.rs's `decide`), as the request's failure, where the metric
+    // panicked on the term. Frame left alone with its one row draws: no row
+    // of it moves, so no span is optimized, which a refusal of every lone
+    // frame, in the decoding or where the rows are read, would refuse. (A
+    // room of a lone frame, which builds the span but never optimizes it,
+    // is `rooms`' `a_lone_frames_room_is_its_stacks`.)
+    let said = "refused REQUEST: frame left is the only frame, where frames side by side are \
+                two or more; one frame's rows are given with no frames";
+    let mut lone = request_testing::frames_rows();
+    lone.rows[1].frame = "left".into();
+    lone.frames.truncate(1);
+    lone.frames[0].rows = vec!["left".into(), "right".into()];
+    lone.frame_gaps.clear();
+    lone.least.push(0);
+    let converted = request(&request_testing::frames_request(lone));
+    let mut events: Vec<trace::Event> = Vec::new();
+    let (readable, _) = outcome(first(&converted, Limits::DEFAULT, &mut events));
+    assert_eq!(readable, said);
+    let (readable, _) = outcome(needed_room(&converted, Limits::DEFAULT, &mut events));
+    assert_eq!(readable, said);
+    let mut alone = request_testing::frames_rows();
+    alone.rows.truncate(1);
+    alone.frames.truncate(1);
+    alone.owners.truncate(1);
+    alone.shapes.truncate(1);
+    alone.frame_gaps.clear();
+    let converted = request(&request_testing::frames_request(alone));
+    let (readable, _) = outcome(first(&converted, Limits::DEFAULT, &mut events));
+    assert_eq!(readable, "drawn");
+}
+
+#[test]
+fn rows_or_frames_of_one_name_are_refused_where_the_solve_would_move_them() {
+    // The requests that met the metric's term of no variable: two rows both
+    // named same, of no frame, one above the other, their gap's least 0;
+    // and the frames side by side both named left, each of its own row,
+    // tagged left. The single-cut pass of a first request, and of the
+    // request whose room is asked for, moves each row by its offset's
+    // variable, $row.<name>, and each frame across by $frame.<name>: two of
+    // one name are one variable, the gap between them a relation of it to
+    // itself, so the span named a variable that no relation made. Each is
+    // refused where the rows are read for the solve (row_places.rs's
+    // `free_rows`), naming the name, the request's failure.
+    let mut rows = request_testing::frames_rows();
+    rows.frames.clear();
+    rows.frame_gaps.clear();
+    rows.align = buffa::MessageField::none();
+    rows.owners.clear();
+    rows.shapes.clear();
+    for r in &mut rows.rows {
+        r.name = "same".into();
+        r.frame.clear();
+    }
+    rows.least.push(0);
+    let mut frames = request_testing::frames_rows();
+    frames.frames[1].name = "left".into();
+    frames.rows[1].frame = "left".into();
+    frames.least.push(0);
+    for (given, said) in [
+        (
+            rows,
+            "refused REQUEST: row same comes twice, where the solve moves each row by its name",
+        ),
+        (
+            frames,
+            "refused REQUEST: frame left comes twice, where the solve moves each frame across \
+             by its name",
+        ),
+    ] {
+        let converted = request(&request_testing::frames_request(given));
+        let mut events: Vec<trace::Event> = Vec::new();
+        let (readable, _) = outcome(first(&converted, Limits::DEFAULT, &mut events));
+        assert_eq!(readable, said);
+        let (readable, _) = outcome(needed_room(&converted, Limits::DEFAULT, &mut events));
+        assert_eq!(readable, said);
+    }
+}
+
 /// A request on sky130A: a wire up m1 from pin p to pin q, `height` nm
 /// either side of the origin, beside metal of its net drawn before the
 /// routing 100 nm to its right, joined to both pins, whose common extent
@@ -1136,6 +1223,67 @@ mod rooms {
             assert!(!held.is_empty(), "{entry}");
             assert!(held.iter().all(|l| *l == RAISED), "{entry}: {held:?}");
         }
+    }
+
+    #[test]
+    fn a_lone_frames_room_is_its_stacks() {
+        // The 1000 nm m3 track between the two rows, pinned 400 nm apart,
+        // which the track's room doesn't fit: as a stack, its first request
+        // fails, and its room's gap is the track's width and m3's space on
+        // each side (`track_room`). The same rows in frame L alone: the
+        // room's build reads the frame's span, through the order
+        // completion, but never optimizes it, so it takes what a pass that
+        // optimizes the span refuses (row_places.rs's `span_held`); its
+        // room, of the same conflict, is the stack's gap, in frame L. A
+        // refusal of the lone frame wherever its span is built would refuse
+        // the room.
+        let failed = failed_request(&track_request());
+        let expected = track_room(&failed.request);
+        assert_eq!(least(&room_of_request(&failed)), [expected]);
+        let mut m = track_request();
+        let native = m
+            .placed
+            .get_or_insert_default()
+            .native_rows
+            .get_or_insert_default();
+        for r in &mut native.rows {
+            r.frame = "L".into();
+        }
+        let envelope = rect(-3000, 0, 5000, 600);
+        native.frames.push(placed::Frame {
+            name: "L".into(),
+            rows: vec!["upper".into(), "lower".into()],
+            envelope: buffa::MessageField::some(envelope.clone()),
+            extent: buffa::MessageField::some(envelope),
+            ..Default::default()
+        });
+        native.align = buffa::MessageField::some(placed::Align {
+            align: Some(placed::__buffa::oneof::align::Align::Side(
+                buffa::EnumValue::from(placed::align::Side::TOP),
+            )),
+            ..Default::default()
+        });
+        let lone = RoomRequest {
+            request: request(&m),
+            ..failed
+        };
+        let room = room_of_request(&lone);
+        assert!(room.framed, "{room:?}");
+        let gaps: Vec<(&str, &str, &str, i64)> = room
+            .gaps
+            .as_ref()
+            .expect("determined gaps")
+            .iter()
+            .map(|g| {
+                (
+                    g.upper.as_str(),
+                    g.lower.as_str(),
+                    g.frame.as_str(),
+                    g.least,
+                )
+            })
+            .collect();
+        assert_eq!(gaps, [("upper", "lower", "L", expected)]);
     }
 
     #[test]
