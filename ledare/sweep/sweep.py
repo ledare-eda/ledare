@@ -43,7 +43,7 @@ import tempfile
 import time
 import traceback
 from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
-from concurrent.futures import ProcessPoolExecutor, as_completed
+from concurrent.futures import Future, ProcessPoolExecutor, as_completed
 from concurrent.futures.process import BrokenProcessPool
 from contextlib import contextmanager
 from dataclasses import dataclass, field
@@ -940,18 +940,22 @@ def _check_in_pool(
     a worker process died, which loses the variants that hadn't finished."""
     context = multiprocessing.get_context("fork")
     with ProcessPoolExecutor(max_workers=jobs, mp_context=context) as pool:
-        futures = {
-            pool.submit(
-                _check_serialized,
-                block,
-                sweep.SerializeToString(),
-                variant.SerializeToString(),
-                output / variant.name,
-                _Sharing(sessions, index % jobs, jobs),
-            ): variant.name
-            for index, variant in enumerate(variants)
-        }
+        futures: dict[Future[bytes], str] = {}
         broken = False
+        for index, variant in enumerate(variants):
+            try:
+                future = pool.submit(
+                    _check_serialized,
+                    block,
+                    sweep.SerializeToString(),
+                    variant.SerializeToString(),
+                    output / variant.name,
+                    _Sharing(sessions, index % jobs, jobs),
+                )
+            except BrokenProcessPool:
+                broken = True
+                break
+            futures[future] = variant.name
         for future in as_completed(futures):
             try:
                 result = future.result()
