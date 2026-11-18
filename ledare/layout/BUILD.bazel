@@ -850,6 +850,14 @@ rust_library(
     crate_name = "mirrored",
 )
 
+rust_test(
+    name = "mirrored_rust_test",
+    size = "small",
+    # One CPU; its test installs a recording hook of its own.
+    args = ["--test-threads=1"],
+    crate = ":mirrored_rust",
+)
+
 # Every Rust source of the repository's own that the core extension builds
 # from, whatever its package, for mirrored_test.
 rust_sources(
