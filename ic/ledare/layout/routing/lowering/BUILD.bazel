@@ -541,8 +541,9 @@ py_test(
 
 # Apart from the list above, as it draws some of the picture fixtures
 # (fixture_goldens): frames and arrays, for decisions whose fields are
-# filled; landings, for the order completion's joins; and resistors and
-# capacitors, for the rows' objects' records.
+# filled; landings, for the order completion's joins; resistors and
+# capacitors, for the rows' objects' records; and frames, widths and
+# landings again, for their reported choices stated back.
 py_test(
     name = "requests_test",
     # Each request starts the program, the public path cases' as the
@@ -1550,6 +1551,7 @@ rust_library(
         ":lowered_rows_rust",
         ":metric_rust",
         ":placing_rust",
+        ":results_rust",
         ":shapes_rust",
         "//ic/ledare/layout:geometry_rust",
         "//ic/ledare/layout:spacing_rust",
@@ -2075,6 +2077,7 @@ rust_test(
         ":conflicts_rust",
         ":cpsat_rust",
         ":trace_rust_proto",
+        "//ic/ledare/layout:statements_rust",
         "@crates//:num-bigint",
     ],
 )
@@ -2783,6 +2786,7 @@ py_test(
         "//ic/ledare/layout/routing",
         "//ic/ledare/layout/routing:ir",
         "//ic/ledare/layout/routing/pictures:fixture_goldens",
+        "//ic/ledare/layout/rows:placed",
         "//ic/ledare/pdk",
         "//ic/ledare/pdk:gf180mcuD_descriptor",
         "//ic/ledare/pdk:sky130A_descriptor",
@@ -2810,6 +2814,7 @@ rust_library(
         ":work_rust",
         "//ic/ledare/layout:statements_rust",
         "//ic/ledare/layout/routing:graph_rust_proto",
+        "//ic/ledare/layout/rows:placed_rust",
     ],
 )
 

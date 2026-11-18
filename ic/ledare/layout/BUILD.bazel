@@ -37,6 +37,7 @@ py_library(
         "//ic/ledare/circuit:circuit_py_pb2",
         "//ic/ledare/layout/devices",
         "//ic/ledare/layout/fill:fill_exclusion",
+        "//ic/ledare/layout/routing/lowering",
         "//ic/ledare/layout/rows:inputs",
         "//ic/ledare/layout/rows:placement",
         "//ic/ledare/layout/rows:placement_py_pb2",

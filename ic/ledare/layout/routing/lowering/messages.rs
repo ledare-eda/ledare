@@ -68,9 +68,9 @@ use placed_rust_proto::ledare::rows as view;
 use python_format::repr;
 use request::{Circuit, Drawing, Edge, Placed, Request, RoomRequest, Rule};
 use results::{
-    Band, Before, Candidates, Clusters, Crossing, CutChoice, Decision, Discovery, Drawn, Found,
-    FrameGap, Kept, Objective, PassWork, Room, RowGap, Ruled, RuledOut, Undetermined, Way, Work,
-    way,
+    Band, Before, Candidates, Choices, Clusters, Crossing, CutChoice, Decision, Discovery, Drawn,
+    Found, FrameGap, FrameGapTaken, GapTaken, Kept, Objective, OrderTaken, PassWork, Room,
+    RoomMode, RoomTaken, RoomVia, RowGap, Ruled, RuledOut, Undetermined, Way, Work, way,
 };
 use shapes::{NamedCut, Shape};
 use statements::Stated;
@@ -1038,6 +1038,7 @@ fn drawn_of(message: &lowering::Drawn, field: &str) -> Result<Drawn, String> {
     let discovery = required(message.discovery.as_option(), "discovery", field)?;
     let objective = required(message.objective.as_option(), "objective", field)?;
     let work = required(message.work.as_option(), "work", field)?;
+    let choices = required(message.choices.as_option(), "choices", field)?;
     let statements = |name: &str, given: &[statements_rust_proto::ledare::Statement]| {
         given
             .iter()
@@ -1161,6 +1162,7 @@ fn drawn_of(message: &lowering::Drawn, field: &str) -> Result<Drawn, String> {
     let orders_found = ordered("orders_found", &message.orders_found)?;
     let discovery = discovery_of(discovery, &format!("{field}.discovery"))?;
     let work = work_of(work, &format!("{field}.work"))?;
+    let choices = choices_of(choices, &format!("{field}.choices"))?;
     Ok(Drawn {
         points: message
             .points
@@ -1193,6 +1195,123 @@ fn drawn_of(message: &lowering::Drawn, field: &str) -> Result<Drawn, String> {
         discovery,
         objective: objective_of(objective),
         work,
+        choices,
+    })
+}
+
+/// A drawing's choices' values (`_choices_of`), each read in its fields'
+/// order: a room refused where a via's cut comes twice, its way or its
+/// mode is UNSPECIFIED or unknown, or its choice's name comes twice, after
+/// the room is read, as it keys the rooms; an order refused where it is
+/// unset, and as its statement's decoding refuses it; and a gap, between
+/// rows or frames, refused where its statement is unset, or as the rows'
+/// decoding refuses a gap (`rows_messages::gap_of`). A gap's names aren't
+/// held apart, as a room's gaps' aren't, nor an order's.
+fn choices_of(message: &lowering::Choices, field: &str) -> Result<Choices, String> {
+    use lowering::room_taken::Mode as M;
+    let rooms = unique(
+        &format!("{field}.rooms"),
+        message.rooms.iter().enumerate().map(|(i, r)| {
+            let at = format!("{field}.rooms[{i}]");
+            let vias = r
+                .vias
+                .iter()
+                .enumerate()
+                .map(|(j, v)| {
+                    let cuts = members(
+                        &format!("{at}.vias[{j}].cuts"),
+                        v.cuts.iter().cloned().map(Ok),
+                        |k| repr(k),
+                    )?;
+                    Ok(RoomVia {
+                        via: v.via.clone(),
+                        net: v.net.clone(),
+                        cuts: cuts.into_iter().collect(),
+                    })
+                })
+                .collect::<Result<Vec<RoomVia>, String>>()?;
+            let way = way_of(&r.way, &format!("{at}.way"))?;
+            let mode = match word(&r.mode, &format!("{at}.mode"))? {
+                M::AUTO => RoomMode::Auto,
+                M::HEURISTIC => RoomMode::Heuristic,
+                _ => RoomMode::Stated,
+            };
+            Ok((
+                r.choice.clone(),
+                RoomTaken {
+                    choice: r.choice.clone(),
+                    vias,
+                    way,
+                    mode,
+                    free: r.free.clone(),
+                },
+            ))
+        }),
+        |k| repr(k),
+    )?;
+    let orders = message
+        .orders
+        .iter()
+        .enumerate()
+        .map(|(i, o)| {
+            let at = format!("{field}.orders[{i}]");
+            let order = required(o.order.as_option(), "order", &at)?;
+            let statement = statements_rust_proto::ledare::Statement {
+                kind: Some(
+                    statements_rust_proto::ledare::__buffa::oneof::statement::Kind::Ordered(
+                        Box::new(order.clone()),
+                    ),
+                ),
+                ..Default::default()
+            };
+            let Stated::Ordered(order) =
+                statements::from_message(&statement).map_err(|e| format!("{at}.order: {e}"))?
+            else {
+                unreachable!("an order's statement decodes to an order");
+            };
+            Ok(OrderTaken {
+                order,
+                open: o.open,
+                stated: o.stated,
+            })
+        })
+        .collect::<Result<Vec<OrderTaken>, String>>()?;
+    let stated = |gap: Option<&view::Gap>, at: &str| -> Result<placed::Gap, String> {
+        let gap = required(gap, "stated", at)?;
+        rows_messages::gap_of(gap).map_err(|e| format!("{at}.stated: {e}"))
+    };
+    let gaps = message
+        .gaps
+        .iter()
+        .enumerate()
+        .map(|(i, g)| {
+            Ok(GapTaken {
+                upper: g.upper.clone(),
+                lower: g.lower.clone(),
+                frame: g.frame.clone(),
+                nm: g.nm,
+                stated: stated(g.stated.as_option(), &format!("{field}.gaps[{i}]"))?,
+            })
+        })
+        .collect::<Result<Vec<GapTaken>, String>>()?;
+    let frame_gaps = message
+        .frame_gaps
+        .iter()
+        .enumerate()
+        .map(|(i, g)| {
+            Ok(FrameGapTaken {
+                left: g.left.clone(),
+                right: g.right.clone(),
+                nm: g.nm,
+                stated: stated(g.stated.as_option(), &format!("{field}.frame_gaps[{i}]"))?,
+            })
+        })
+        .collect::<Result<Vec<FrameGapTaken>, String>>()?;
+    Ok(Choices {
+        rooms: rooms.iter().map(|(_, r)| r.clone()).collect(),
+        orders,
+        gaps,
+        frame_gaps,
     })
 }
 

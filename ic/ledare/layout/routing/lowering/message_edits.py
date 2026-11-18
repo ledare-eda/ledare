@@ -1346,14 +1346,18 @@ def room_taken() -> list[tuple[str, ConflictEdit]]:
 
 def drawn_refused() -> list[tuple[DrawnEdit, str]]:
     """Edits of the written drawing's result that the way back refuses, each
-    with words of its refusal: its discovery, its objective or its work
-    unset, in that order; a kept statement of another kind, an order chosen
-    or found that is no order, and what a statement's own decoding refuses;
-    a shape unset or refused; what an access's bound's decoding refuses; a
-    side, a way, a pass or a call UNSPECIFIED or unknown; a via found twice;
-    what the discovery's decoding refuses; and of two refusals, the first,
-    the kept statements before every field but the presence of the messages
-    that it requires."""
+    with words of its refusal: its discovery, its objective, its work or its
+    choices unset, in that order; a kept statement of another kind, an order
+    chosen or found that is no order, and what a statement's own decoding
+    refuses; a shape unset or refused; what an access's bound's decoding
+    refuses; a side, a way, a pass, a call or a room's mode UNSPECIFIED or
+    unknown; a via found twice; what the discovery's decoding refuses; of
+    its choices, a room's cut twice, a room's choice twice, after the room
+    is read, an order unset or refused as its statement, and a gap's
+    statement unset or refused as the rows' gaps are; and of two refusals,
+    the first, the kept statements before every field but the presence of
+    the messages that it requires, the choices after the work, and the
+    rooms, the orders, the gaps and the frames' gaps in that order."""
     ordered = statements_pb2.Statement(
         ordered=statements_pb2.Ordered(
             first="p", second="q", relation=statements_pb2.Ordered.LEFT_OF
@@ -1509,6 +1513,99 @@ def drawn_refused() -> list[tuple[DrawnEdit, str]]:
             ),
             "drawn.named_cuts[0].cut: unset",
         ),
+        (lambda m: m.ClearField("choices"), "drawn.choices: unset"),
+        (
+            # The messages that it requires in their order: the work, the
+            # choices.
+            lambda m: (m.ClearField("choices"), m.ClearField("work")),
+            "drawn.work: unset",
+        ),
+        (
+            # Its choices after its work.
+            lambda m: (
+                setattr(m.choices.rooms[0], "way", 0),
+                setattr(m.work.passes[1], "pass", 5),
+            ),
+            "drawn.work.passes[1].pass: unknown value 5",
+        ),
+        (
+            lambda m: setattr(m.choices.rooms[0], "way", 0),
+            "drawn.choices.rooms[0].way: unspecified",
+        ),
+        (
+            lambda m: setattr(m.choices.rooms[1], "mode", 7),
+            "drawn.choices.rooms[1].mode: unknown value 7",
+        ),
+        (
+            lambda m: setattr(m.choices.rooms[2], "mode", 0),
+            "drawn.choices.rooms[2].mode: unspecified",
+        ),
+        (
+            lambda m: m.choices.rooms[0].vias[0].cuts.append("via1"),
+            "drawn.choices.rooms[0].vias[0].cuts: 'via1' comes twice",
+        ),
+        (
+            lambda m: setattr(m.choices.rooms[2], "choice", "u"),
+            "drawn.choices.rooms: 'u' comes twice",
+        ),
+        (
+            # A room is read before its name keys it.
+            lambda m: (
+                setattr(m.choices.rooms[2], "choice", "u"),
+                setattr(m.choices.rooms[2], "way", 9),
+            ),
+            "drawn.choices.rooms[2].way: unknown value 9",
+        ),
+        (
+            lambda m: m.choices.orders[0].ClearField("order"),
+            "drawn.choices.orders[0].order: unset",
+        ),
+        (
+            lambda m: setattr(m.choices.orders[1].order, "relation", 0),
+            "drawn.choices.orders[1].order: statement.ordered.relation: unspecified",
+        ),
+        (
+            lambda m: m.choices.gaps[0].ClearField("stated"),
+            "drawn.choices.gaps[0].stated: unset",
+        ),
+        (
+            lambda m: m.choices.gaps[1].stated.Clear(),
+            "drawn.choices.gaps[1].stated: a gap is neither nm nor at_least",
+        ),
+        (
+            lambda m: setattr(m.choices.frame_gaps[0].stated, "at_least", -1),
+            "drawn.choices.frame_gaps[0].stated: at_least(-1): a gap is nonnegative "
+            "integer nanometres",
+        ),
+        (
+            lambda m: m.choices.frame_gaps[1].ClearField("stated"),
+            "drawn.choices.frame_gaps[1].stated: unset",
+        ),
+        (
+            # The rooms, then the orders, then the gaps, then the frames'.
+            lambda m: (
+                m.choices.frame_gaps[0].ClearField("stated"),
+                m.choices.gaps[0].ClearField("stated"),
+                m.choices.orders[0].ClearField("order"),
+                setattr(m.choices.rooms[1], "way", 0),
+            ),
+            "drawn.choices.rooms[1].way: unspecified",
+        ),
+        (
+            lambda m: (
+                m.choices.frame_gaps[0].ClearField("stated"),
+                m.choices.gaps[0].ClearField("stated"),
+                m.choices.orders[0].ClearField("order"),
+            ),
+            "drawn.choices.orders[0].order: unset",
+        ),
+        (
+            lambda m: (
+                m.choices.frame_gaps[0].ClearField("stated"),
+                m.choices.gaps[0].ClearField("stated"),
+            ),
+            "drawn.choices.gaps[0].stated: unset",
+        ),
     ]
 
 
@@ -1544,6 +1641,19 @@ def drawn_taken() -> list[tuple[str, DrawnEdit]]:
             "a kept statement of each kind again",
             lambda m: m.kept.extend(list(m.kept)),
         ),
+        (
+            # A gap's names key nothing, as a room's gaps' don't; a via may
+            # stand in two rooms, as a decision's members may; and an order
+            # may come twice, as a layout may state it twice.
+            "a gap's names, a room's via and an order again",
+            lambda m: (
+                setattr(m.choices.gaps[1], "upper", "a"),
+                setattr(m.choices.gaps[1], "lower", "b"),
+                m.choices.rooms[0].vias.add().CopyFrom(m.choices.rooms[1].vias[0]),
+                m.choices.orders.add().CopyFrom(m.choices.orders[0]),
+            ),
+        ),
+        ("no choice", lambda m: m.choices.Clear()),
     ]
 
 

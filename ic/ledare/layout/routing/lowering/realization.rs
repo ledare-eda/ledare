@@ -27,7 +27,10 @@ use keep_off::Gate;
 use placing::{Coordinates, Expr, Footprint};
 use python_format::repr;
 use request::Request;
-use results::{AccessBound, CutChoice, Discovery, Drawn, Kept, Objective, Way, Work};
+use results::{
+    AccessBound, Choices, CutChoice, Discovery, Drawn, Kept, Objective, RoomMode, RoomTaken,
+    RoomVia, Way, Work,
+};
 use routing_ir::horizontal;
 use shapes::{Edge, Shape};
 use statements::{SameMetal, Spaced};
@@ -1036,8 +1039,9 @@ fn facing_pairs(
 /// coordinates, each row's and frame's offset where it stands, the
 /// keep-off's gates, how many constraints the solve held, the accesses'
 /// bounds, the orders that the solve stated of those that a picture leaves
-/// open, the spacings that the solve kept, and the choices of the vias'
-/// cuts with the option that the solve took of each and each via's choice.
+/// open, the spacings that the solve kept, the choices of the vias' cuts
+/// with the option that the solve took of each and each via's choice, and
+/// each node's net.
 pub struct Drawing<'a> {
     pub request: &'a Request,
     pub tech: &'a Tech,
@@ -1060,6 +1064,7 @@ pub struct Drawing<'a> {
     pub choices: &'a [CutChoice],
     pub chosen: &'a Ordered<String, usize>,
     pub chosen_of: &'a Ordered<String, (CutChoice, BTreeSet<String>)>,
+    pub nets: &'a Ordered<String, String>,
 }
 
 /// What the lowering draws (`drawn_graph`), its footprints at the solved
@@ -1067,11 +1072,13 @@ pub struct Drawing<'a> {
 /// point, the shapes, the runs, the accesses' bounds, the orders that the
 /// solve took, and what its caller applies, with the exports' pins, the
 /// wires at the cell's edges, the spacings and widths that `finish` checks,
-/// and the cuts chosen. Refused, a LayoutError, for an export that the
-/// graph doesn't hold, for a shape that the layout couldn't draw on what
-/// the request places, and where other nets' metal stands on a matched
-/// group's gates beyond the keep-off (`check_kept_off`); a CellError where
-/// the cell is finished (`Error::Cell`).
+/// the cuts chosen, and the rooms that the solve took (`rooms_taken`), its
+/// caller's to report with the other choices' values. Refused, a
+/// LayoutError, for an export that the graph doesn't hold, for a shape that
+/// the layout couldn't draw on what the request places, and where other
+/// nets' metal stands on a matched group's gates beyond the keep-off
+/// (`check_kept_off`); a CellError where the cell is finished
+/// (`Error::Cell`).
 pub fn drawn_graph(given: &Drawing<'_>) -> Result<Drawn, Error> {
     check_exports(given)?;
     let mut sorted: Vec<&Footprint> = given.footprints.iter().collect();
@@ -1211,11 +1218,65 @@ pub fn drawn_graph(given: &Drawing<'_>) -> Result<Drawn, Error> {
         orders_found: Vec::new(),
         discovery: Discovery::default(),
         // Its pass's caller's: the objective's levels at the solve's point
-        // (assembly's `objective_at`) and the passes' work (the crate
-        // `passes`).
+        // (assembly's `objective_at`), the passes' work and the other
+        // choices' values, the orders' and the gaps' (the crate `passes`).
         objective: Objective::default(),
         work: Work::default(),
+        choices: Choices {
+            rooms: rooms_taken(given, option),
+            ..Choices::default()
+        },
     })
+}
+
+/// The room that the solve took of each of `given`'s choices of the vias'
+/// cuts that draws a via, in their order (`RoomTaken`), each via as the
+/// drawing draws it (`chosen_of`): a via that two choices name by the later,
+/// as the footprints read it, so that a drawing request's decision whose
+/// choices share a via reports the room that the via drew, and a choice
+/// that draws none of its vias, each drawn by a later one, takes no room;
+/// each room's name and the vias that it draws, each once, in the choice's
+/// order of its members, with its net and the cuts that a connection has
+/// alone at it; the way of the option that the solve took (`option`); what
+/// narrowed its ways before the solve (`RoomMode::of`); and the group that
+/// its vias form without statements.
+fn rooms_taken(given: &Drawing<'_>, option: impl Fn(&CutChoice) -> Way) -> Vec<RoomTaken> {
+    given
+        .choices
+        .iter()
+        .filter_map(|c| {
+            let mut drawn: BTreeSet<&str> = BTreeSet::new();
+            let vias: Vec<RoomVia> = c
+                .members
+                .iter()
+                .filter_map(|(via, _)| {
+                    let (by, cuts) = given.chosen_of.get(via.as_str())?;
+                    (by.name == c.name && drawn.insert(via.as_str())).then(|| RoomVia {
+                        via: via.clone(),
+                        // Every node has its net (`proofs::checked` refuses
+                        // a component of the graph without one), and a
+                        // choice's members are the graph's vias: a first
+                        // request's choices are made of them, and a drawing
+                        // request's decision is refused a member that names
+                        // none (`passes::members_checked`).
+                        net: given
+                            .nets
+                            .get(via.as_str())
+                            .unwrap_or_else(|| panic!("via {via} of no net"))
+                            .clone(),
+                        cuts: cuts.clone(),
+                    })
+                })
+                .collect();
+            (!vias.is_empty()).then(|| RoomTaken {
+                choice: c.name.clone(),
+                vias,
+                way: option(c),
+                mode: RoomMode::of(c),
+                free: c.free.clone(),
+            })
+        })
+        .collect()
 }
 
 /// Refuse an export that the graph doesn't hold: of a port that the module

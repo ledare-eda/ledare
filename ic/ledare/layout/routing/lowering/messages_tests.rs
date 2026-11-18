@@ -16,7 +16,10 @@ use graph_rust_proto::ledare::routing::{Correspondence, Pair, Width};
 use lowered_rows::{Edges, Kind, Role};
 use lowering::cut_choice::Way as W;
 use placed::{Gap, Reach};
-use results::{AccessBound, BoundSide};
+use results::{
+    AccessBound, BoundSide, Choices, FrameGapTaken, GapTaken, OrderTaken, RoomMode, RoomTaken,
+    RoomVia,
+};
 
 use super::*;
 
@@ -2306,8 +2309,118 @@ fn what_a_drawing_drew_refuses_what_its_records_cant_hold() {
             }),
             "drawn.discovery.passes[0].clusters.pairs[0].layer: 'via9', of which gaps holds none",
         ),
+        (Box::new(|m| drop(m.choices.take())), "drawn.choices: unset"),
+        (
+            // The messages that it requires in their order: the work, the
+            // choices.
+            Box::new(|m| {
+                drop(m.choices.take());
+                drop(m.work.take());
+            }),
+            "drawn.work: unset",
+        ),
+        (
+            // Its choices after its work.
+            Box::new(|m| {
+                choices(m).rooms[0].way = EnumValue::from(0);
+                m.work.get_or_insert_default().passes[1].r#pass = EnumValue::from(5);
+            }),
+            "drawn.work.passes[1].pass: unknown value 5",
+        ),
+        (
+            Box::new(|m| choices(m).rooms[0].way = EnumValue::from(0)),
+            "drawn.choices.rooms[0].way: unspecified",
+        ),
+        (
+            Box::new(|m| choices(m).rooms[1].mode = EnumValue::from(7)),
+            "drawn.choices.rooms[1].mode: unknown value 7",
+        ),
+        (
+            Box::new(|m| choices(m).rooms[2].mode = EnumValue::from(0)),
+            "drawn.choices.rooms[2].mode: unspecified",
+        ),
+        (
+            Box::new(|m| choices(m).rooms[0].vias[0].cuts.push("via1".into())),
+            "drawn.choices.rooms[0].vias[0].cuts: 'via1' comes twice",
+        ),
+        (
+            Box::new(|m| choices(m).rooms[2].choice = "u".into()),
+            "drawn.choices.rooms: 'u' comes twice",
+        ),
+        (
+            // A room is read before its name keys it.
+            Box::new(|m| {
+                let room = &mut choices(m).rooms[2];
+                room.choice = "u".into();
+                room.way = EnumValue::from(9);
+            }),
+            "drawn.choices.rooms[2].way: unknown value 9",
+        ),
+        (
+            Box::new(|m| drop(choices(m).orders[0].order.take())),
+            "drawn.choices.orders[0].order: unset",
+        ),
+        (
+            Box::new(|m| {
+                choices(m).orders[1].order.get_or_insert_default().relation = EnumValue::from(0)
+            }),
+            "drawn.choices.orders[1].order: statement.ordered.relation: unspecified",
+        ),
+        (
+            Box::new(|m| drop(choices(m).gaps[0].stated.take())),
+            "drawn.choices.gaps[0].stated: unset",
+        ),
+        (
+            Box::new(|m| choices(m).gaps[1].stated = MessageField::some(Default::default())),
+            "drawn.choices.gaps[1].stated: a gap is neither nm nor at_least",
+        ),
+        (
+            Box::new(|m| {
+                choices(m).frame_gaps[0].stated =
+                    MessageField::some(gap(view::gap::Gap::AtLeast(-1)))
+            }),
+            "drawn.choices.frame_gaps[0].stated: at_least(-1): a gap is nonnegative integer \
+             nanometres",
+        ),
+        (
+            Box::new(|m| drop(choices(m).frame_gaps[1].stated.take())),
+            "drawn.choices.frame_gaps[1].stated: unset",
+        ),
+        (
+            // The rooms, then the orders, then the gaps, then the frames'.
+            Box::new(|m| {
+                let found = choices(m);
+                drop(found.frame_gaps[0].stated.take());
+                drop(found.gaps[0].stated.take());
+                drop(found.orders[0].order.take());
+                found.rooms[1].way = EnumValue::from(0);
+            }),
+            "drawn.choices.rooms[1].way: unspecified",
+        ),
+        (
+            Box::new(|m| {
+                let found = choices(m);
+                drop(found.frame_gaps[0].stated.take());
+                drop(found.gaps[0].stated.take());
+                drop(found.orders[0].order.take());
+            }),
+            "drawn.choices.orders[0].order: unset",
+        ),
+        (
+            Box::new(|m| {
+                let found = choices(m);
+                drop(found.frame_gaps[0].stated.take());
+                drop(found.gaps[0].stated.take());
+            }),
+            "drawn.choices.gaps[0].stated: unset",
+        ),
     ];
     assert_refused(&written_drawn(), drawn_of_message, cases);
+}
+
+/// The written drawing's choices' values.
+fn choices(m: &mut lowering::Drawn) -> &mut lowering::Choices {
+    m.choices.get_or_insert_default()
 }
 
 #[test]
@@ -2468,6 +2581,114 @@ fn what_a_drawing_drew_gives_its_every_value() {
         ),
         (Some(0), None)
     );
+    // Each choice's value as written: a room of each way and each mode,
+    // its vias in their order, each with its net and its cuts, and the
+    // group without statements, its own or another; an order open and one
+    // stated; gaps between rows and between frames, each of a pinned and
+    // of an open statement.
+    let room = |choice: &str, vias: &[(&str, &str, &[&str])], way, mode, free: &str| RoomTaken {
+        choice: choice.into(),
+        vias: vias
+            .iter()
+            .map(|(via, net, cuts)| RoomVia {
+                via: (*via).into(),
+                net: (*net).into(),
+                cuts: cuts.iter().map(|c| (*c).into()).collect(),
+            })
+            .collect(),
+        way,
+        mode,
+        free: free.into(),
+    };
+    let ordered = |first: &str, second: &str, relation, layers: &[&str]| statements::Ordered {
+        first: first.into(),
+        second: second.into(),
+        relation,
+        layers: layers.iter().map(|l| (*l).into()).collect(),
+    };
+    let between = |upper: &str, lower: &str, frame: &str, nm, stated| GapTaken {
+        upper: upper.into(),
+        lower: lower.into(),
+        frame: frame.into(),
+        nm,
+        stated,
+    };
+    let across = |left: &str, right: &str, nm, stated| FrameGapTaken {
+        left: left.into(),
+        right: right.into(),
+        nm,
+        stated,
+    };
+    assert_eq!(
+        d.choices,
+        Choices {
+            rooms: vec![
+                room(
+                    "u",
+                    &[("u", "x", &["via1", "via2"]), ("w", "y", &["via1"])],
+                    Way::X,
+                    RoomMode::Auto,
+                    "u"
+                ),
+                room(
+                    "v",
+                    &[("v", "x", &["via1"])],
+                    Way::One,
+                    RoomMode::Stated,
+                    "u"
+                ),
+                room(
+                    "t",
+                    &[("t", "y", &["via2"])],
+                    Way::Y,
+                    RoomMode::Heuristic,
+                    "t"
+                ),
+            ],
+            orders: vec![
+                OrderTaken {
+                    order: ordered("p", "q", statements::Relation::LeftOf, &["m2"]),
+                    open: true,
+                    stated: false,
+                },
+                OrderTaken {
+                    order: ordered("q", "p", statements::Relation::Above, &[]),
+                    open: false,
+                    stated: true,
+                },
+            ],
+            gaps: vec![
+                between("a", "b", "f", 300, Gap::AtLeast(200)),
+                between("c", "d", "g", 500, Gap::Pinned(500)),
+            ],
+            frame_gaps: vec![
+                across("f", "g", 900, Gap::AtLeast(0)),
+                across("g", "h", 1200, Gap::Pinned(1200)),
+            ],
+        }
+    );
+    // What the way back takes of the choices: names that aren't keys, a
+    // gap's or a via's in two rooms, twice, an order twice, and none.
+    let mut twice = written_drawn();
+    let found = choices(&mut twice);
+    found.gaps[1].upper = "a".into();
+    found.gaps[1].lower = "b".into();
+    let shared = found.rooms[1].vias[0].clone();
+    found.rooms[0].vias.push(shared);
+    let order = found.orders[0].clone();
+    found.orders.push(order);
+    let taken = drawn_of_message(&twice).expect("names that key nothing");
+    assert_eq!(
+        (
+            taken.choices.gaps[1].upper.as_str(),
+            taken.choices.orders.len()
+        ),
+        ("a", 3)
+    );
+    let mut none = written_drawn();
+    *choices(&mut none) = Default::default();
+    let taken = drawn_of_message(&none).expect("no choice");
+    assert_eq!(taken.choices, Choices::default());
     // What the way back takes: nothing drawn, an empty discovery.
     let mut empty = written_drawn();
     for field in [

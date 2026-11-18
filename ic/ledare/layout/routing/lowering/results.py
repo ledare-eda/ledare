@@ -6,8 +6,10 @@ arrays' rule's selection (`Clusters`), the shapes that cross a matched band
 (`Crossing`, `Band`) and what its discovery problem found (`Discovery`,
 `Found`, each by the pass that found it, `Candidates`), the pairs whose every
 relation the differences rule out among them (`RuledOut`, `Ruled`); a
-drawing's objective's levels (`Objective`) and the CP-SAT work of a
-request's passes (`Work`, `PassWork`, of failures.py's `Pass` and `Spent`);
+drawing's objective's levels (`Objective`), the CP-SAT work of a
+request's passes (`Work`, `PassWork`, of failures.py's `Pass` and `Spent`)
+and each open choice's value as a request drew it (`Choices`, `RoomTaken`,
+`RoomVia`, `OrderTaken`, `GapTaken`, `FrameGapTaken`);
 the limits that a request was solved at, which every result names
 (`Limits`); and the 64 bits in which a message holds a whole number
 (`in_64_bits`). The lowering is the Rust program `lower` (results.rs holds
@@ -19,6 +21,7 @@ from __future__ import annotations
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from types import MappingProxyType
+from typing import Literal
 
 from ic.ledare.layout.cell import Edge as CellEdge
 from ic.ledare.layout.cell import NamedCut, Shape
@@ -26,6 +29,7 @@ from ic.ledare.layout.routing.graph import AccessBound
 from ic.ledare.layout.routing.lowering.failures import Lacking, Pass, Spent, unproven
 from ic.ledare.layout.routing.lowering.metric import Conflict, UnspecifiedGeometry
 from ic.ledare.layout.routing.orders import SpatialOrder
+from ic.ledare.layout.rows.placed import Gap
 from ic.ledare.layout.statements import Ordered, SameMetal, Spaced, Widened
 
 # The most that a message holds a whole number in, as the lowering holds a
@@ -103,6 +107,109 @@ class Objective:
     wire_length: int = 0
     bounded_edges: int = 0
     choices_not_preferred: int = 0
+
+
+# How a room's ways were narrowed before the solve (`RoomTaken.mode`).
+RoomMode = Literal["auto", "heuristic", "stated"]
+
+
+@dataclass(frozen=True)
+class RoomVia:
+    """A via of a room (`RoomTaken`): its name, its net and the cuts of its
+    stack that a connection has alone at it."""
+
+    via: str
+    net: str
+    cuts: frozenset[str]
+
+
+@dataclass(frozen=True)
+class RoomTaken:
+    """The room that a choice of vias' cuts took (results.rs's
+    `RoomTaken`): the choice by its name (`CutChoice.name`), the vias that
+    it drew, each once, in its order, a via that two of a drawing request's
+    choices name in the later's room, as the drawing draws it, and a choice
+    that draws none reported nowhere; the way that the solve took, two cuts
+    along "x" or "y" or "one", as `two_cuts` and `single_cuts` pin it; what
+    narrowed its ways before the solve, by how many of the three its options
+    take: none, every way ("auto", `cut_choices`' default), the heuristic
+    mode, two ("heuristic"), or a statement, one ("stated"); and the group
+    that its vias form without statements (``free``), which differs from
+    its name where a statement of single cuts split the group. Its vias are
+    a tuple, whatever it is given."""
+
+    choice: str
+    vias: tuple[RoomVia, ...]
+    way: str
+    mode: RoomMode
+    free: str
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "vias", tuple(self.vias))
+
+
+@dataclass(frozen=True)
+class OrderTaken:
+    """An order that a drawing took of those that the graph leaves open, as
+    `order` states it, its two items, its relation and its layers the
+    completion's own; whether its pair was among the candidates of two or
+    more relations of the last pass that completed the orders (``open``,
+    `Candidates.pairs`); and whether a statement of an order gives it, its
+    pair, its side and its layers alike (``stated``)."""
+
+    order: Ordered
+    open: bool
+    stated: bool
+
+
+@dataclass(frozen=True)
+class GapTaken:
+    """The gap between two neighbouring native rows as a drawing stands
+    them: the upper row and the lower, by name; their frame, "" where one
+    frame is placed; the gap between their envelopes, in nm; and the gap
+    as the first request's rows state it between the same two rows
+    (``stated``), open where it is at least a value (`AtLeast`)."""
+
+    upper: str
+    lower: str
+    frame: str
+    nm: int
+    stated: Gap
+
+
+@dataclass(frozen=True)
+class FrameGapTaken:
+    """The gap between two neighbouring frames side by side as a drawing
+    stands them: the left frame and the right, by name; the gap between
+    their envelopes, in nm; and the gap as the first request's rows state
+    it."""
+
+    left: str
+    right: str
+    nm: int
+    stated: Gap
+
+
+@dataclass(frozen=True)
+class Choices:
+    """Each open choice's value as a request drew it, by the graph's and
+    the rows' names (results.rs's `Choices`; proposals/lowering.md, step 6),
+    for a client to pin by the statement that routing.md gives for its kind
+    ("The lowering's choices and their statements"): the rooms of the vias'
+    cuts that drew a via, in the order of the single-cut pass's choices; the
+    orders that the solve stated or chose of those that the graph leaves
+    open, in its order; and the gaps between the native rows, each frame's
+    in turn, top to bottom, and between frames side by side, left to right.
+    Its sequences are tuples, whatever it is given."""
+
+    rooms: tuple[RoomTaken, ...] = ()
+    orders: tuple[OrderTaken, ...] = ()
+    gaps: tuple[GapTaken, ...] = ()
+    frame_gaps: tuple[FrameGapTaken, ...] = ()
+
+    def __post_init__(self) -> None:
+        for name in ("rooms", "orders", "gaps", "frame_gaps"):
+            object.__setattr__(self, name, tuple(getattr(self, name)))
 
 
 @dataclass(frozen=True)
@@ -310,8 +417,9 @@ class Drawn:
     graph held, with the cuts that the single ones drew; the statements of
     orders whose two objects it held; and what its discovery problem found
     (`Discovery`); its objective's levels at what it drew (`Objective`);
-    and the CP-SAT work of the passes that drew it, a drawing request's
-    first request's before its own (`Work`). And the limits that the request
+    the CP-SAT work of the passes that drew it, a drawing request's
+    first request's before its own (`Work`); and each open choice's value
+    as it drew it (`Choices`). And the limits that the request
     was solved at, which the program's result names beside the drawing
     (`Result.limits`), and which the caller's side sets
     (``lowered.drawing``): None where no result gave the record, as one
@@ -340,6 +448,7 @@ class Drawn:
     objective: Objective = field(default_factory=Objective)
     work: Work = field(default_factory=Work, compare=False)
     limits: Limits | None = field(default=None, compare=False)
+    choices: Choices = field(default_factory=Choices)
 
 
 @dataclass(frozen=True)

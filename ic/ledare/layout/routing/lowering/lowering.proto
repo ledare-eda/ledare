@@ -3,13 +3,14 @@
 // `Conflict` and `Room`, and the failures): what its first request reads, the
 // decision that it returns where its solve moves the native rows, the drawing
 // request that draws by that decision, what a request drew, with its
-// objective's levels (`Objective`) and its passes' CP-SAT work (`Work`), what
-// a failed request raised (`Failure`), the room's request of a failed lowering
-// and the room that it finds (ic/ledare/docs/proposals/lowering.md, "The
-// messages and the program"); and the program's request and result, one of
-// each of those (`LoweringRequest`, `Result`), which the program, `lower`
-// (lower.rs), reads and writes, the result with the limits that its solves
-// were held to (`Limits`).
+// objective's levels (`Objective`), its passes' CP-SAT work (`Work`) and its
+// open choices' values (`Choices`), what a failed request raised
+// (`Failure`), the room's request of a failed lowering and the room that it
+// finds (ic/ledare/docs/proposals/lowering.md, "The messages and the
+// program"); and the program's request and result, one of each of those
+// (`LoweringRequest`, `Result`), which the program, `lower` (lower.rs), reads
+// and writes, the result with the limits that its solves were held to
+// (`Limits`).
 //
 // Lengths are integer nm. Every mapping of a record's is a repeated field of
 // entries in the mapping's order, never a proto map, as rows/placed.proto's
@@ -517,6 +518,9 @@ message Drawn {
   // The CP-SAT work of the passes that drew it, a drawing request's first
   // request's before its own.
   Work work = 19;
+  // Each open choice's value as it drew it, by the graph's and the rows'
+  // names.
+  Choices choices = 20;
 }
 
 message DrawnPoint {
@@ -581,6 +585,97 @@ message Objective {
   int64 wire_length = 5;
   int64 bounded_edges = 6;
   int64 choices_not_preferred = 7;
+}
+
+// The value of each open choice that a request drew, keyed by the graph's
+// and the rows' names of what it is about (proposals/lowering.md, step 6),
+// for a client to pin by the statement that routing.md gives for its kind
+// ("The lowering's choices and their statements"): each choice of vias'
+// rooms that draws a via, in the single-cut pass's order of its choices,
+// each via in the room that drew it; each order that the
+// solve stated or chose of those that the graph leaves open, in its order;
+// and each gap between the native rows, each frame's in turn, top to
+// bottom, and between frames side by side, left to right. A gap's names
+// are labels, which the way back doesn't hold apart, as a room's gaps' are
+// (`RowGap`); a choice's name keys its room. Field 3 is the pads' sides'
+// (step 6's V2).
+message Choices {
+  repeated RoomTaken rooms = 1;
+  repeated OrderTaken orders = 2;
+  repeated GapTaken gaps = 4;
+  repeated FrameGapTaken frame_gaps = 5;
+}
+
+// The room that a choice of vias' cuts took (results.rs's `RoomTaken`): the
+// choice by its name (`CutChoice.name`); the vias that it drew, each once,
+// in its order, a via that two of a drawing request's choices name in the
+// later's room, which the drawing draws it by, and a choice that draws none
+// reported nowhere; the way that the solve took, what narrowed its ways
+// before the solve, and the group that its vias form without statements
+// (`CutChoice.free`), which differs from its name where a statement of
+// single cuts split the group.
+message RoomTaken {
+  // What narrowed the choice's ways, by how many of the three its options
+  // take: none, every way (`cut_choices("auto")`, the default); the mode,
+  // two, a room of two along one axis and one cut
+  // (`cut_choices("heuristic")`); or a statement, one (`two_cuts`,
+  // `single_cuts`'s `at`).
+  enum Mode {
+    MODE_UNSPECIFIED = 0;
+    AUTO = 1;
+    HEURISTIC = 2;
+    STATED = 3;
+  }
+
+  string choice = 1;
+  repeated RoomVia vias = 2;
+  CutChoice.Way way = 3;
+  Mode mode = 4;
+  string free = 5;
+}
+
+// A via of a room (`RoomVia`): its name, its net, and the cuts of its stack
+// that a connection has alone at it, sorted.
+message RoomVia {
+  string via = 1;
+  string net = 2;
+  repeated string cuts = 3;
+}
+
+// An order that a drawing took of those that the graph leaves open
+// (`OrderTaken`), as `order` states it, its two items, its relation and its
+// layers the completion's own; whether its pair was among the candidates of
+// two or more relations that the completion offered (`Candidates.pairs`),
+// of the last pass that completed the orders; and whether a statement of an
+// order gives it, its pair, its side and its layers alike.
+message OrderTaken {
+  ledare.Ordered order = 1;
+  bool open = 2;
+  bool stated = 3;
+}
+
+// The gap between two neighbouring native rows as a drawing stands them
+// (`GapTaken`): the upper row and the lower by name, their frame, "" where
+// one frame is placed, the gap from the lower's envelope's top to the
+// upper's bottom, in nm, and the gap as the first request's rows stated it
+// between the same two rows, open where it is at least a value.
+message GapTaken {
+  string upper = 1;
+  string lower = 2;
+  string frame = 3;
+  int64 nm = 4;
+  ledare.rows.Gap stated = 5;
+}
+
+// The gap between two neighbouring frames side by side as a drawing stands
+// them (`FrameGapTaken`): the left frame and the right by name, the gap
+// from the left's envelope's right edge to the right's left edge, in nm,
+// and the gap as the first request's rows stated it.
+message FrameGapTaken {
+  string left = 1;
+  string right = 2;
+  int64 nm = 3;
+  ledare.rows.Gap stated = 4;
 }
 
 // The CP-SAT work of one pass: what each kind of call that it made spent,

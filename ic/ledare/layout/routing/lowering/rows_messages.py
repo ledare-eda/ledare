@@ -1,7 +1,8 @@
 """The lowering's rows (`rows.Rows`) as the message that the rows'
 placement gives and the lowering's request imports (rows/placed.proto,
 `ledare.rows.Rows`), and back: `message_of` and `rows_of_message`, each the
-other's inverse. A mapping is the message's entries in its order, and a
+other's inverse, and a gap, which a drawing's choices' values hold too
+(`gap_message`, `gap_of_message`). A mapping is the message's entries in its order, and a
 shape that ``owners`` and ``edges`` key an index into ``shapes``, the first
 there that is equal to it and of its source, so that the rows come back
 equal, their mappings in the same order and their keys of the same
@@ -120,8 +121,8 @@ def message_of(rows: Rows) -> placed_pb2.Rows:
             for s in rows.stepped
         ],
         least=rows.least,
-        stated=[_gap(g) for g in rows.stated],
-        frame_gaps=[_gap(g) for g in rows.frame_gaps],
+        stated=[gap_message(g) for g in rows.stated],
+        frame_gaps=[gap_message(g) for g in rows.frame_gaps],
         align=_align(rows.align),
         shapes=[shape_message(s) for s in rows.shapes],
     )
@@ -206,8 +207,8 @@ def rows_of_message(message: placed_pb2.Rows) -> Rows:
             for s in message.stepped
         ),
         least=tuple(message.least),
-        stated=tuple(_gap_of(g) for g in message.stated),
-        frame_gaps=tuple(_gap_of(g) for g in message.frame_gaps),
+        stated=tuple(gap_of_message(g) for g in message.stated),
+        frame_gaps=tuple(gap_of_message(g) for g in message.frame_gaps),
         align=_align_of(message) if message.HasField("align") else None,
         shapes=shapes,
     )
@@ -362,13 +363,17 @@ def _reach_of(m: placed_pb2.Reach) -> Reach:
     return Reach(m.lower, m.upper, m.most, m.reason)
 
 
-def _gap(g: Gap) -> placed_pb2.Gap:
+def gap_message(g: Gap) -> placed_pb2.Gap:
+    """A gap as its message holds it, the rows' and a drawing's choices'
+    (messages.py): pinned at ``nm``, or at least ``at_least``."""
     if isinstance(g, AtLeast):
         return placed_pb2.Gap(at_least=g.nm)
     return placed_pb2.Gap(nm=g)
 
 
-def _gap_of(m: placed_pb2.Gap) -> Gap:
+def gap_of_message(m: placed_pb2.Gap) -> Gap:
+    """The gap that ``m`` holds: refused where it is neither, or at least
+    a length below 0, as `AtLeast` refuses it."""
     which = m.WhichOneof("gap")
     if which is None:
         raise ValueError("a gap is neither nm nor at_least")

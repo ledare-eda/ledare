@@ -10,13 +10,15 @@
 //! the room between native rows that a failed request's constraints need
 //! (`Room`, `RowGap`, `FrameGap`, `Undetermined`); and what a request drew
 //! (`Drawn`), with an access's bound (`AccessBound`), the statements that
-//! it kept (`Kept`), its objective's levels (`Objective`) and the CP-SAT
+//! it kept (`Kept`), its objective's levels (`Objective`), the CP-SAT
 //! work of its passes (`Work`, `PassWork`, of the crate `work`'s `Spent`),
 //! each pass by its kind (`work::Pass`), as what a pass's discovery found
-//! names it. The caller's side
-//! holds the records that a result carries alike (results.py, metric.py,
-//! failures.py, graph.py). An order is graph.proto's `SpatialOrder`, as the
-//! lowering reads the graph's messages. Its mappings keep their order of
+//! names it, and each open choice's value as it drew it (`Choices`,
+//! `RoomTaken`, `RoomVia`, `RoomMode`, `OrderTaken`, `GapTaken`,
+//! `FrameGapTaken`). The caller's side holds the records that a result
+//! carries alike (results.py, metric.py, failures.py, graph.py). An order
+//! is graph.proto's `SpatialOrder`, as the lowering reads the graph's
+//! messages. Its mappings keep their order of
 //! insertion (`exact::Ordered`), which their messages keep, and its sets
 //! are sorted: nothing reads their order. The crate `messages` decodes each
 //! from its message (lowering.proto's `Decision`, `Room` and `Drawn`).
@@ -26,6 +28,9 @@ use std::collections::BTreeSet;
 use conflicts::Conflict;
 use exact::Ordered;
 use graph_rust_proto::ledare::routing::SpatialOrder;
+// A gap as the rows state it, which a drawing's report of a gap holds
+// (`GapTaken`, `FrameGapTaken`), for its readers to name.
+pub use placed::Gap;
 use placing::Footprint;
 use shapes::{Edge, NamedCut, Shape};
 use statements::{Ordered as Order, SameMetal, Spaced, Widened};
@@ -547,6 +552,108 @@ pub struct Objective {
     pub choices_not_preferred: i64,
 }
 
+/// What narrowed a choice of vias' rooms before the solve (`RoomMode`), by
+/// how many of the three ways its options take (`RoomMode::of`): none,
+/// every way, the default (`cut_choices("auto")`); the heuristic mode, two
+/// (`cut_choices("heuristic")`); or a statement, one (`two_cuts`,
+/// `single_cuts`'s `at`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RoomMode {
+    Auto,
+    Heuristic,
+    Stated,
+}
+
+impl RoomMode {
+    /// The mode of `choice` as the decide pass and the draw pass hold it,
+    /// every way of its cuts, those that its own options don't take left
+    /// out (`CutChoice::every_way`): its ways are those that its left-out
+    /// ways leave of the three, as the draw pass holds it at the one option
+    /// that the decide pass chose, whatever that option.
+    pub fn of(choice: &CutChoice) -> RoomMode {
+        match Way::ALL.len() - choice.left_out.len() {
+            3 => RoomMode::Auto,
+            2 => RoomMode::Heuristic,
+            _ => RoomMode::Stated,
+        }
+    }
+}
+
+/// A via of a room (`RoomVia`): its name, its net and the cuts of its
+/// stack that a connection has alone at it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RoomVia {
+    pub via: String,
+    pub net: String,
+    pub cuts: BTreeSet<String>,
+}
+
+/// The room that a choice of vias' cuts took (`RoomTaken`): the choice by
+/// its name, the vias that it drew in its order, a via that two choices
+/// name in the later's room, as the drawing draws it, the way that the
+/// solve took, what narrowed its ways before the solve, and the group that
+/// its vias form without statements, which differs from its name where a
+/// statement of single cuts split the group (`CutChoice.free`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RoomTaken {
+    pub choice: String,
+    pub vias: Vec<RoomVia>,
+    pub way: Way,
+    pub mode: RoomMode,
+    pub free: String,
+}
+
+/// An order that a drawing took of those that the graph leaves open
+/// (`OrderTaken`), as `order` states it; whether its pair was among the
+/// candidates of two or more relations of the last pass that completed
+/// the orders (`open`); and whether a statement of an order gives it, its
+/// pair, its side and its layers alike (`stated`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct OrderTaken {
+    pub order: Order,
+    pub open: bool,
+    pub stated: bool,
+}
+
+/// The gap between two neighbouring native rows as a drawing stands them
+/// (`GapTaken`): the upper row and the lower, by name; their frame, "" where
+/// one frame is placed; the gap between their envelopes, in nm; and the gap
+/// as the first request's rows state it between the same two rows.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct GapTaken {
+    pub upper: String,
+    pub lower: String,
+    pub frame: String,
+    pub nm: i64,
+    pub stated: Gap,
+}
+
+/// The gap between two neighbouring frames side by side as a drawing
+/// stands them (`FrameGapTaken`): the left frame and the right, by name;
+/// the gap between their envelopes, in nm; and the gap as the first
+/// request's rows state it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FrameGapTaken {
+    pub left: String,
+    pub right: String,
+    pub nm: i64,
+    pub stated: Gap,
+}
+
+/// Each open choice's value as a request drew it, by the graph's and the
+/// rows' names (`Choices`, proposals/lowering.md, step 6): the rooms of the
+/// vias' cuts that drew a via, in the order of the choices; the orders that
+/// the solve stated or chose of those that the graph leaves open, in its
+/// order; and the gaps between the native rows, each frame's in turn, top
+/// to bottom, and between frames side by side, left to right.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Choices {
+    pub rooms: Vec<RoomTaken>,
+    pub orders: Vec<OrderTaken>,
+    pub gaps: Vec<GapTaken>,
+    pub frame_gaps: Vec<FrameGapTaken>,
+}
+
 /// What a request of the lowering drew, as plain values (results.py's
 /// `Drawn`): each point, by node; each shape, with its owner; how many
 /// constraints the solve held; the straight runs; the accesses' bounds;
@@ -559,7 +666,8 @@ pub struct Objective {
 /// vias that statements of single or of two cuts name that its graph held,
 /// with the cuts that the single ones drew; the statements of orders whose
 /// two objects it held; what its discovery problem found; its objective's
-/// levels at what it drew; and the CP-SAT work of the passes that drew it.
+/// levels at what it drew; the CP-SAT work of the passes that drew it; and
+/// each open choice's value as it drew it.
 #[derive(Clone, Debug)]
 pub struct Drawn {
     pub points: Vec<(String, i64, i64)>,
@@ -581,6 +689,7 @@ pub struct Drawn {
     pub discovery: Discovery,
     pub objective: Objective,
     pub work: Work,
+    pub choices: Choices,
 }
 
 #[cfg(test)]

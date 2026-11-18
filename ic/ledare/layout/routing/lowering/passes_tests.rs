@@ -1579,6 +1579,7 @@ fn a_drawings_single_cuts_are_held_to_the_single_cut_pass() {
         discovery: Discovery::default(),
         objective: Default::default(),
         work: Default::default(),
+        choices: Default::default(),
     };
     let counted: Ordered<String, BTreeSet<String>> = {
         let mut found = Ordered::new();
@@ -5954,8 +5955,12 @@ mod reports {
     use super::*;
     use request_testing::graph;
     use request_testing::{boundary, descriptor, shape};
-    use results::{Objective, PassWork, Way};
+    use results::{
+        Candidates, FrameGapTaken, Gap, GapTaken, Objective, OrderTaken, PassWork, RoomMode,
+        RoomTaken, RoomVia, Way,
+    };
     use shapes::Edge;
+    use statements::{Ordered, Relation};
     use statements_rust_proto::ledare::{Statement, statement};
     use trace_rust_proto::ledare::routing::__buffa::oneof::event::Kind as EventKind;
     use work::{Call as NativeCall, Spent};
@@ -6662,6 +6667,606 @@ mod reports {
         passes.push(own.clone());
         assert_eq!(d.work.passes, passes);
         assert_eq!(d.work.units, (0.5 + 0.25) + own.units);
+    }
+
+    /// A room as a drawing reports it: its choice, its vias, each with its
+    /// net and its cuts, its way, its mode and its group without
+    /// statements.
+    fn room(
+        choice: &str,
+        vias: &[(&str, &str, &[&str])],
+        way: Way,
+        mode: RoomMode,
+        free: &str,
+    ) -> RoomTaken {
+        RoomTaken {
+            choice: choice.into(),
+            vias: vias
+                .iter()
+                .map(|(via, net, cuts)| RoomVia {
+                    via: (*via).into(),
+                    net: (*net).into(),
+                    cuts: cuts.iter().map(|c| (*c).into()).collect(),
+                })
+                .collect(),
+            way,
+            mode,
+            free: free.into(),
+        }
+    }
+
+    /// `m` in the cut choices' `mode` (`cut_choices`).
+    fn cut_choices(
+        mut m: lowering::Request,
+        mode: statements_rust_proto::ledare::cut_choices::Mode,
+    ) -> lowering::Request {
+        m.stated.push(Statement {
+            kind: Some(statement::Kind::CutChoices(Box::new(
+                statements_rust_proto::ledare::CutChoices {
+                    mode: mode.into(),
+                    ..Default::default()
+                },
+            ))),
+            ..Default::default()
+        });
+        m
+    }
+
+    #[test]
+    fn a_rooms_report_is_its_vias_its_way_and_what_narrowed_its_ways() {
+        use statements_rust_proto::ledare::cut_choices::Mode;
+        use statements_rust_proto::ledare::two_cuts::Axis;
+        let one = |via: &str, way: Way, mode: RoomMode| {
+            room(via, &[(via, "x", &["via1"])], way, mode, via)
+        };
+        // The wire on sky130A, each via a choice of its own, of net x, its
+        // one cut layer via1 the connection's alone: two cuts along y at
+        // both (`a_drawings_wire_length_is_...`), every way open, the
+        // default mode, though the draw pass holds each choice at its one
+        // option, which a mode read of the draw pass's options would give
+        // as stated.
+        let (d, _) = drawn_with(&program_wiring::wire());
+        assert_eq!(
+            d.choices.rooms,
+            [
+                one("vp", Way::Y, RoomMode::Auto),
+                one("vq", Way::Y, RoomMode::Auto)
+            ]
+        );
+        // vp's room stated two cuts along x, which its 800 nm window holds,
+        // 580 nm wide: stated at x, vq's still the solve's at y, where a
+        // mode of the request as a whole would give both alike.
+        let (d, _) = drawn_with(&two_cuts(program_wiring::wire(), &["vp"], Axis::X));
+        assert_eq!(
+            d.choices.rooms,
+            [
+                one("vp", Way::X, RoomMode::Stated),
+                one("vq", Way::Y, RoomMode::Auto)
+            ]
+        );
+        // The heuristic mode: each room two cuts along the line's axis,
+        // none on sky130A, which asks for no end pads, else its wire's, x,
+        // or one cut; the fewest connections by one cut take x, where the
+        // default mode takes y.
+        let (d, _) = drawn_with(&cut_choices(program_wiring::wire(), Mode::HEURISTIC));
+        assert_eq!(
+            d.choices.rooms,
+            [
+                one("vp", Way::X, RoomMode::Heuristic),
+                one("vq", Way::X, RoomMode::Heuristic)
+            ]
+        );
+        // The narrow windows, room for one cut alone, vp's one cut stated:
+        // both at one cut, vp's stated, vq's the solve's; vp's after vq's,
+        // as the choices' order puts each via whose one cut a statement
+        // gives after the groups (`choices_of`).
+        let (d, _) = drawn_with(&single_cuts(narrow(), &["vp"]));
+        assert_eq!(
+            d.choices.rooms,
+            [
+                one("vq", Way::One, RoomMode::Auto),
+                one("vp", Way::One, RoomMode::Stated)
+            ]
+        );
+    }
+
+    /// program_wiring's wire with a second wire of net y 3000 nm above it,
+    /// from r's window to s's, each 800 nm square, through m2 by vr and vs.
+    fn two_wires() -> lowering::Request {
+        use circuit_rust_proto::ledare::{Port, module, port};
+        use request_testing::graph::pin::NativeArea;
+        use request_testing::{pin, request_pin, via};
+        let mut m = program_wiring::wire();
+        let module = m
+            .circuit
+            .get_or_insert_default()
+            .module
+            .get_or_insert_default();
+        module.ports.push(Port {
+            name: "y".into(),
+            direction: port::Direction::INOUT.into(),
+            ..Default::default()
+        });
+        if let Some(module::Body::Netlist(netlist)) = &mut module.body {
+            netlist.nets.push("y".into());
+        }
+        for (name, x) in [("r", -1000), ("s", 1000)] {
+            m.pins.push(request_pin(
+                name,
+                shape("m1", "y", rect(x - 400, 2600, x + 400, 3400)),
+            ));
+        }
+        let g = graph(&mut m);
+        g.nodes.extend([
+            pin("r", "r", NativeArea::OFF),
+            pin("s", "s", NativeArea::OFF),
+            via("vr", "m1", "m2", Some("r"), None),
+            via("vs", "m1", "m2", Some("s"), None),
+        ]);
+        g.segments
+            .push(segment("other", "m2", "vr", "vs", RIGHT, 0, false));
+        m
+    }
+
+    /// A decision's choice of `members`' cuts, via1 each, of `ways`, of
+    /// the group `free`.
+    fn decided(
+        name: &str,
+        members: &[&str],
+        ways: &[lowering::cut_choice::Way],
+        free: &str,
+    ) -> lowering::CutChoice {
+        lowering::CutChoice {
+            name: name.into(),
+            members: members
+                .iter()
+                .map(|via| lowering::Member {
+                    via: (*via).into(),
+                    cuts: vec!["via1".into()],
+                    ..Default::default()
+                })
+                .collect(),
+            options: ways
+                .iter()
+                .map(|way| lowering::CutOption {
+                    ways: vec![lowering::CutWay {
+                        cut: "via1".into(),
+                        way: (*way).into(),
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                })
+                .collect(),
+            free: free.into(),
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn a_rooms_report_holds_its_vias_in_its_order_each_its_own_net() {
+        use lowering::cut_choice::Way as W;
+        // A drawing request of the two wires, whose decision groups vr, of
+        // net y, before vp, of net x, at two cuts along x alone, of a group
+        // h without statements; vq's every way, y taken; and vs's two cuts
+        // along x or one cut, one taken. Each choice is its own room, in
+        // the decision's order, its vias in its own order with each one's
+        // net: sorted by name, vp would come first, and of the choice's
+        // first via, both of y. Its mode is how many ways its options take,
+        // one, three and two, whatever the draw pass holds of them.
+        let mut given = program_wiring::replay(&two_wires());
+        let decision = given.decision.get_or_insert_default();
+        decision.targets = ["vp", "vq", "vr", "vs"]
+            .into_iter()
+            .map(|via| lowering::Target {
+                via: via.into(),
+                cuts: vec!["via1".into()],
+                ..Default::default()
+            })
+            .collect();
+        decision.choices = vec![
+            decided("g", &["vr", "vp"], &[W::X], "h"),
+            decided("vq", &["vq"], &[W::X, W::Y, W::ONE_CUT], "vq"),
+            decided("vs", &["vs"], &[W::X, W::ONE_CUT], "vs"),
+        ];
+        // Each by its place among its every way: x, y and one cut.
+        decision.chosen = [("g", 0), ("vq", 1), ("vs", 2)]
+            .into_iter()
+            .map(|(choice, option)| lowering::Chosen {
+                choice: choice.into(),
+                option,
+                ..Default::default()
+            })
+            .collect();
+        let request = messages::drawing_of_message(&given).expect("a drawing request");
+        let found = drawing(&request, Limits::DEFAULT, &mut Vec::new());
+        let Ok(Lowered::Drawn(d)) = found else {
+            panic!("a drawing: {found:?}");
+        };
+        let via1: &[&str] = &["via1"];
+        assert_eq!(
+            d.choices.rooms,
+            [
+                room(
+                    "g",
+                    &[("vr", "y", via1), ("vp", "x", via1)],
+                    Way::X,
+                    RoomMode::Stated,
+                    "h"
+                ),
+                room("vq", &[("vq", "x", via1)], Way::Y, RoomMode::Auto, "vq"),
+                room(
+                    "vs",
+                    &[("vs", "y", via1)],
+                    Way::One,
+                    RoomMode::Heuristic,
+                    "vs"
+                ),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_via_that_two_choices_name_is_reported_in_the_room_that_drew_it() {
+        use lowering::cut_choice::Way as W;
+        // A drawing request of the wire whose decision names vp in two
+        // choices: its own, every way, x taken, and vq's after it, every
+        // way, y taken, which names vq twice. The footprints read a via of
+        // two choices by the later, so both vias draw y, as `cuts_chosen`
+        // says; and the report gives the one room that drew them, vq's,
+        // its vias each once, in its order, where the choices' own
+        // memberships would report vp's room at x too, which no via drew,
+        // and vq twice.
+        let mut given = program_wiring::replay(&program_wiring::wire());
+        let decision = given.decision.get_or_insert_default();
+        let every = [W::X, W::Y, W::ONE_CUT];
+        decision.choices = vec![
+            decided("vp", &["vp"], &every, "vp"),
+            decided("vq", &["vq", "vp", "vq"], &every, "vq"),
+        ];
+        decision.chosen = [("vp", 0), ("vq", 1)]
+            .into_iter()
+            .map(|(choice, option)| lowering::Chosen {
+                choice: choice.into(),
+                option,
+                ..Default::default()
+            })
+            .collect();
+        let request = messages::drawing_of_message(&given).expect("a drawing request");
+        let found = drawing(&request, Limits::DEFAULT, &mut Vec::new());
+        let Ok(Lowered::Drawn(d)) = found else {
+            panic!("a drawing: {found:?}");
+        };
+        assert_eq!(
+            d.cuts_chosen,
+            [("vp".into(), Way::Y), ("vq".into(), Way::Y)]
+        );
+        let via1: &[&str] = &["via1"];
+        assert_eq!(
+            d.choices.rooms,
+            [room(
+                "vq",
+                &[("vq", "x", via1), ("vp", "x", via1)],
+                Way::Y,
+                RoomMode::Auto,
+                "vq"
+            )]
+        );
+    }
+
+    /// An order between two objects, as `order` states it, on `layers`.
+    fn ordered(first: &str, second: &str, relation: Relation, layers: &[&str]) -> Ordered {
+        Ordered {
+            first: first.into(),
+            second: second.into(),
+            relation,
+            layers: layers.iter().map(|l| (*l).into()).collect(),
+        }
+    }
+
+    /// `m` with `order` stated.
+    fn order_stated(mut m: lowering::Request, order: &Ordered) -> lowering::Request {
+        use statements_rust_proto::ledare::ordered::Relation as R;
+        m.stated.push(Statement {
+            kind: Some(statement::Kind::Ordered(Box::new(
+                statements_rust_proto::ledare::Ordered {
+                    first: order.first.clone(),
+                    second: order.second.clone(),
+                    relation: match order.relation {
+                        Relation::LeftOf => R::LEFT_OF,
+                        Relation::RightOf => R::RIGHT_OF,
+                        Relation::Below => R::BELOW,
+                        Relation::Above => R::ABOVE,
+                    }
+                    .into(),
+                    layers: order.layers.clone(),
+                    ..Default::default()
+                },
+            ))),
+            ..Default::default()
+        });
+        m
+    }
+
+    #[test]
+    fn an_orders_report_is_open_where_the_completion_offered_relations_and_stated_by_its_side() {
+        // The frames pinned where they stand, a column on m1 from p below
+        // them to q above them, past each frame's m1 metal: the proof lacks
+        // the column apart from each, and the completion offers each pair
+        // its four relations, open. The solve takes the column left of
+        // both, which the drawing holds: the column's right edge left of
+        // metal.left's, at 0, by m1's space, 140, where a relation reported
+        // the other way round wouldn't be what it drew.
+        let (d, _) = drawn_with(&pinned_frames());
+        let left_of = |metal: &str| ordered("col", metal, Relation::LeftOf, &["m1"]);
+        let taken = |metal: &str, stated: bool| OrderTaken {
+            order: left_of(metal),
+            open: true,
+            stated,
+        };
+        assert_eq!(
+            d.choices.orders,
+            [taken("metal.left", false), taken("metal.right", false)]
+        );
+        let column = d
+            .shapes
+            .iter()
+            .find(|(owner, s)| owner == "col" && s.layer == "m1")
+            .map(|(_, s)| s.rect)
+            .expect("the column");
+        assert!(column.x1 <= -140, "{column:?}");
+        // metal.left stated right of the column on m1: the same side of
+        // the same pair on the same layer, spelt the other way round, so
+        // the order taken is the statement's, where a statement compared
+        // as written would leave it unstated; the other order still open.
+        let stated = ordered("metal.left", "col", Relation::RightOf, &["m1"]);
+        let (d, _) = drawn_with(&order_stated(pinned_frames(), &stated));
+        assert_eq!(d.orders_found, [stated]);
+        assert_eq!(
+            d.choices.orders,
+            [taken("metal.left", true), taken("metal.right", false)]
+        );
+        // On every layer, the statement keeps the pair apart on other
+        // layers than the completion's relations, m1's: it stands on its
+        // own, first, as `order` states its side, stated, its pair the
+        // candidates' and so open; and the relation that the solve took
+        // on m1 isn't it, unstated, where a side compared without its
+        // layers would call it stated.
+        let everywhere = ordered("metal.left", "col", Relation::RightOf, &[]);
+        let (d, _) = drawn_with(&order_stated(pinned_frames(), &everywhere));
+        assert_eq!(
+            d.choices.orders,
+            [
+                OrderTaken {
+                    order: ordered("col", "metal.left", Relation::LeftOf, &[]),
+                    open: true,
+                    stated: true,
+                },
+                taken("metal.left", false),
+                taken("metal.right", false),
+            ]
+        );
+    }
+
+    #[test]
+    fn an_order_is_open_by_the_last_pass_that_completed_the_orders() {
+        // The orders of the pinned frames' drawing, its discovery edited:
+        // the single-cut pass offering col and metal.left four relations,
+        // the decide pass, the last, one, forced, and col and metal.right
+        // four. Open by the last pass alone: the first order forced, the
+        // second open, where the first pass read would give both open, and
+        // its forced read as open the first.
+        let (mut d, _) = drawn_with(&pinned_frames());
+        let decide = d.discovery.passes.last().expect("the decide pass").clone();
+        let pairs = decide
+            .candidates
+            .as_ref()
+            .expect("candidates")
+            .pairs
+            .clone();
+        let of = |metal: &str| -> Vec<graph::SpatialOrder> {
+            pairs
+                .iter()
+                .find(|p| p[0].items.contains(&metal.to_string()))
+                .expect("the pair")
+                .clone()
+        };
+        let forced = of("metal.left")
+            .into_iter()
+            .find(|o| {
+                o.direction.as_known() == Some(graph::spatial_order::Direction::LEFT_TO_RIGHT)
+                    && o.items[0] == "col"
+            })
+            .expect("col left of metal.left");
+        let mut last = decide.clone();
+        last.candidates = Some(Candidates {
+            forced: vec![forced],
+            pairs: vec![of("metal.right")],
+            ruled_out: Vec::new(),
+        });
+        d.discovery.passes = vec![decide, last];
+        let open: Vec<bool> = orders_taken(&d).iter().map(|o| o.open).collect();
+        assert_eq!(open, [false, true]);
+    }
+
+    /// `m`, a first request that drew `d`, with what `d` reports of its
+    /// open choices stated back, by the statements that routing.md gives
+    /// for each kind: each room that no statement gave, two cuts along its
+    /// way, or one cut, on its vias' nets; each open order that no
+    /// statement gave; and each gap pinned at its nm, where the rows stand,
+    /// as the first request drew.
+    fn stated_back(m: &lowering::Request, d: &Drawn) -> lowering::Request {
+        use statements_rust_proto::ledare::two_cuts::Axis;
+        let mut m = m.clone();
+        let rooms: Vec<&RoomTaken> = d
+            .choices
+            .rooms
+            .iter()
+            .filter(|r| r.mode != RoomMode::Stated)
+            .collect();
+        let at = |way: Way| -> Vec<&str> {
+            rooms
+                .iter()
+                .filter(|r| r.way == way)
+                .flat_map(|r| r.vias.iter().map(|v| v.via.as_str()))
+                .collect()
+        };
+        for (way, along) in [(Way::X, Axis::X), (Way::Y, Axis::Y)] {
+            if !at(way).is_empty() {
+                m = two_cuts(m, &at(way), along);
+            }
+        }
+        if !at(Way::One).is_empty() {
+            m = single_cuts(m, &at(Way::One));
+        }
+        for o in d.choices.orders.iter().filter(|o| o.open && !o.stated) {
+            m = order_stated(m, &o.order);
+        }
+        if let Some(rows) = m.placed.get_or_insert_default().native_rows.as_option_mut() {
+            rows.stated = d.choices.gaps.iter().map(|g| gap(g.nm, false)).collect();
+            rows.frame_gaps = d
+                .choices
+                .frame_gaps
+                .iter()
+                .map(|g| gap(g.nm, false))
+                .collect();
+        }
+        m
+    }
+
+    #[test]
+    fn a_first_requests_choices_stated_back_draw_the_same_and_are_reported_stated() {
+        // The reviewed requests of the objective's levels, each room
+        // of the solve's; and the frames, their gap pinned and at least
+        // where they stand, with the column's two open orders. Stated back,
+        // each draws the same points and shapes, every room stated at its
+        // way, every order stated, every gap pinned at its nm. A report of
+        // a room's other way, an order's other relation or another gap
+        // would pin another drawing, or none.
+        let wire_on = |pdk: &str| {
+            let mut m = program_wiring::wire();
+            m.rules = buffa::MessageField::some(descriptor(pdk));
+            m
+        };
+        let mut least = pinned_frames();
+        native(&mut least).frame_gaps = vec![gap(900, true)];
+        for (name, m) in [
+            ("the wire, sky130A", wire_on("sky130A")),
+            ("the wire, gf180mcuD", wire_on("gf180mcuD")),
+            ("the wire to both edges", edges()),
+            ("the narrow windows", narrow()),
+            ("the frames pinned", pinned_frames()),
+            ("the frames at least where they stand", least),
+        ] {
+            let (derived, _) = drawn_with(&m);
+            let (stated, _) = drawn_with(&stated_back(&m, &derived));
+            assert_eq!(stated.points, derived.points, "{name}");
+            assert_eq!(stated.shapes, derived.shapes, "{name}");
+            let ways = |d: &Drawn| -> Vec<(String, Way)> {
+                d.choices
+                    .rooms
+                    .iter()
+                    .map(|r| (r.choice.clone(), r.way))
+                    .collect()
+            };
+            assert_eq!(ways(&stated), ways(&derived), "{name}");
+            assert!(
+                stated
+                    .choices
+                    .rooms
+                    .iter()
+                    .all(|r| r.mode == RoomMode::Stated),
+                "{name}"
+            );
+            let orders = |d: &Drawn| -> Vec<Ordered> {
+                d.choices.orders.iter().map(|o| o.order.clone()).collect()
+            };
+            assert_eq!(orders(&stated), orders(&derived), "{name}");
+            assert!(stated.choices.orders.iter().all(|o| o.stated), "{name}");
+            let pinned: Vec<(i64, Gap)> = derived
+                .choices
+                .frame_gaps
+                .iter()
+                .map(|g| (g.nm, Gap::Pinned(g.nm)))
+                .collect();
+            let held: Vec<(i64, Gap)> = stated
+                .choices
+                .frame_gaps
+                .iter()
+                .map(|g| (g.nm, g.stated))
+                .collect();
+            assert_eq!(held, pinned, "{name}");
+        }
+        // The frames at least where they stand: open where the first
+        // request drew, the decide pass keeping them 900 nm apart, the
+        // least that the statement lets them.
+        let mut least = pinned_frames();
+        native(&mut least).frame_gaps = vec![gap(900, true)];
+        let (d, _) = drawn_with(&least);
+        assert_eq!(
+            d.choices.frame_gaps,
+            [FrameGapTaken {
+                left: "left".into(),
+                right: "right".into(),
+                nm: 900,
+                stated: Gap::AtLeast(900),
+            }]
+        );
+    }
+
+    #[test]
+    fn a_drawing_requests_gaps_stand_where_it_drew_with_its_first_requests_statements() {
+        // A drawing request whose upper row its caller placed 500 nm
+        // higher, as its decision says, over replay's base row, -2000 to
+        // -1000 nm: the gap from the base row's top to the upper's bottom
+        // where the drawing stood them, 2500 + 1000 = 3500, where the first
+        // request's rows would give 3000; and the first request's
+        // statement, at least 0, though the rows placed again state it
+        // pinned at 3500, as a caller's placing again might.
+        let mut m = program_wiring::wire();
+        m.pins.truncate(1);
+        m.pins[0].shape = buffa::MessageField::some(shape("m1", "x", rect(-70, -70, 70, 70)));
+        let g = graph(&mut m);
+        g.nodes.truncate(1);
+        g.nodes
+            .push(boundary("edge", "m1", graph::boundary::Side::TOP));
+        g.segments = vec![segment("wire", "m1", "p", "edge", UP, 0, false)];
+        let rows = native(&mut m);
+        rows.rows.push(placed::Row {
+            name: "upper".into(),
+            envelope: buffa::MessageField::some(rect(2000, 2000, 3000, 2100)),
+            ..Default::default()
+        });
+        rows.least.push(0);
+        rows.stated.push(gap(0, true));
+        let mut given = program_wiring::replay(&m);
+        let again = given.native_rows.get_or_insert_default();
+        again.rows[0].offset = 500;
+        again.rows[0].envelope = buffa::MessageField::some(rect(2000, 2500, 3000, 2600));
+        again.stated = vec![gap(3500, false)];
+        given
+            .decision
+            .get_or_insert_default()
+            .row_offsets
+            .push(lowering::RowOffset {
+                row: "upper".into(),
+                offset: 500,
+                ..Default::default()
+            });
+        let request = messages::drawing_of_message(&given).expect("a drawing request");
+        let Ok(Lowered::Drawn(d)) = drawing(&request, Limits::DEFAULT, &mut Vec::new()) else {
+            panic!("a drawing");
+        };
+        assert_eq!(
+            d.choices.gaps,
+            [GapTaken {
+                upper: "upper".into(),
+                lower: "base".into(),
+                frame: String::new(),
+                nm: 3500,
+                stated: Gap::AtLeast(0),
+            }]
+        );
+        assert!(d.choices.frame_gaps.is_empty());
     }
 }
 

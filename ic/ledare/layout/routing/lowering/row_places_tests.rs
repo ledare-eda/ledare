@@ -1106,3 +1106,275 @@ fn the_rows_span_is_their_envelopes_height_and_their_frames_width() {
         Some(i128::from(i64::MAX) - i128::from(i64::MIN))
     );
 }
+
+/// A row's name, its frame ("" where one frame is placed) and its
+/// envelope's (x0, y0, x1, y1).
+type RowAt<'a> = (&'a str, &'a str, (i64, i64, i64, i64));
+
+/// Rows of `rows`, each its name, its frame and its envelope
+/// (`RowAt`), top to bottom frame by frame; of
+/// `frames`, each its name, its rows and its envelope's (x0, x1), 0 to
+/// 1000 nm high; and with the gaps that `stated` and `frame_gaps` state.
+fn placed_rows(
+    rows: &[RowAt<'_>],
+    frames: &[(&str, &[&str], (i64, i64))],
+    stated: Vec<placed_rust_proto::ledare::rows::Gap>,
+    frame_gaps: Vec<placed_rust_proto::ledare::rows::Gap>,
+) -> Rows {
+    use placed_rust_proto::ledare::rows as view;
+    let given = view::Rows {
+        rows: rows
+            .iter()
+            .map(|&(name, frame, (x0, y0, x1, y1))| view::Row {
+                name: name.into(),
+                frame: frame.into(),
+                envelope: buffa::MessageField::some(rect(x0, y0, x1, y1)),
+                ..Default::default()
+            })
+            .collect(),
+        frames: frames
+            .iter()
+            .map(|&(name, rows, (x0, x1))| view::Frame {
+                name: name.into(),
+                rows: rows.iter().map(|r| (*r).into()).collect(),
+                envelope: buffa::MessageField::some(rect(x0, 0, x1, 1000)),
+                extent: buffa::MessageField::some(rect(x0, 0, x1, 1000)),
+                ..Default::default()
+            })
+            .collect(),
+        stated,
+        frame_gaps,
+        ..Default::default()
+    };
+    messages::rows_messages::rows_of_message(&given).expect("rows")
+}
+
+/// A reported gap's fields, the frame's "" where it has none.
+fn gap_taken(upper: &str, lower: &str, frame: &str, nm: i64, stated: Gap) -> GapTaken {
+    GapTaken {
+        upper: upper.into(),
+        lower: lower.into(),
+        frame: frame.into(),
+        nm,
+        stated,
+    }
+}
+
+#[test]
+fn a_drawings_gaps_are_where_it_stands_the_rows_as_the_first_request_states_them() {
+    // Three rows, a above b above c, as the first request places them:
+    // a's bottom 500 nm above b's top, at least 200 stated, and b's bottom
+    // 500 nm above c's top, pinned at 500. The rows that the drawing stands
+    // on, a moved 600 nm up, state both gaps pinned, as a caller's rows
+    // placed again might. Each gap is the drawing's, from the lower row's
+    // envelope's top to the upper's bottom, 2600 - 1500 = 1100 and
+    // 500 - 0 = 500, with the first request's statement: at least 200,
+    // which the solve widened, and 500. Read of the first request's rows,
+    // the first would be 500; of the drawing's statements, pinned at 1100;
+    // from the upper's top to the lower's bottom, 3600 - 500 = 3100.
+    let stack = |a: i64| {
+        [
+            ("a", "", (-500, a, 500, a + 1000)),
+            ("b", "", (-500, 500, 500, 1500)),
+            ("c", "", (-500, -1000, 500, 0)),
+        ]
+    };
+    let first = placed_rows(
+        &stack(2000),
+        &[],
+        vec![gap(200, true), gap(500, false)],
+        vec![],
+    );
+    let drawn_on = placed_rows(
+        &stack(2600),
+        &[],
+        vec![gap(1100, false), gap(500, false)],
+        vec![],
+    );
+    let (gaps, frame_gaps) = gaps_taken(&first, &drawn_on).expect("gaps held");
+    assert_eq!(
+        gaps,
+        [
+            gap_taken("a", "b", "", 1100, Gap::AtLeast(200)),
+            gap_taken("b", "c", "", 500, Gap::Pinned(500)),
+        ]
+    );
+    assert!(frame_gaps.is_empty());
+    // Rows whose first request states no gap, which the lowering reads
+    // each pinned where it stands: pinned at 500 there, where a reading of
+    // none as `auto` would give at least 0.
+    let first = placed_rows(&stack(2000), &[], vec![], vec![]);
+    let (gaps, _) = gaps_taken(&first, &first).expect("gaps held");
+    assert_eq!(
+        gaps,
+        [
+            gap_taken("a", "b", "", 500, Gap::Pinned(500)),
+            gap_taken("b", "c", "", 500, Gap::Pinned(500)),
+        ]
+    );
+}
+
+#[test]
+fn a_drawings_gaps_are_each_frames_and_between_the_frames_left_to_right() {
+    // Three frames side by side: f of two rows, r above s, g of t and h of
+    // u. Between rows, the one gap of f's, s's top 400 to r's bottom 600,
+    // 200, by its frame; t and u, each the last of a frame and the first
+    // of the next, have none between them, where neighbours in the list
+    // read alone would give s to t and t to u. Between frames, left to
+    // right: f's envelope's right edge, 100, to g's left, 1000, 900; and
+    // g's right, 2000, to h's left, 2500, 500, each with its own
+    // statement, pinned at 900 and at least 300. Edge to edge the other
+    // way round, f's left to g's right, would give 2000.
+    let rows = placed_rows(
+        &[
+            ("r", "f", (0, 600, 100, 900)),
+            ("s", "f", (0, 0, 100, 400)),
+            ("t", "g", (1000, 0, 2000, 900)),
+            ("u", "h", (2500, 0, 2600, 900)),
+        ],
+        &[
+            ("f", &["r", "s"], (0, 100)),
+            ("g", &["t"], (1000, 2000)),
+            ("h", &["u"], (2500, 2600)),
+        ],
+        vec![gap(100, true)],
+        vec![gap(900, false), gap(300, true)],
+    );
+    let (gaps, frame_gaps) = gaps_taken(&rows, &rows).expect("gaps held");
+    assert_eq!(gaps, [gap_taken("r", "s", "f", 200, Gap::AtLeast(100))]);
+    let between = |left: &str, right: &str, nm: i64, stated: Gap| FrameGapTaken {
+        left: left.into(),
+        right: right.into(),
+        nm,
+        stated,
+    };
+    assert_eq!(
+        frame_gaps,
+        [
+            between("f", "g", 900, Gap::Pinned(900)),
+            between("g", "h", 500, Gap::AtLeast(300)),
+        ]
+    );
+}
+
+#[test]
+fn a_drawings_gap_is_held_to_64_bits_from_either_end() {
+    // Two rows a above b, a's bottom at `bottom` and b's top at `top`: a
+    // gap of bottom - top nm, held where it is i64's least or most, refused
+    // one past either, in the decision's words of its own gaps, so that
+    // neither end is refused with what is past it.
+    let stack = |bottom: i64, top: i64| {
+        placed_rows(
+            &[
+                ("a", "", (0, bottom, 100, bottom.saturating_add(100))),
+                ("b", "", (0, top.saturating_sub(100), 100, top)),
+            ],
+            &[],
+            vec![gap(0, true)],
+            vec![],
+        )
+    };
+    let reported = |rows: &Rows| -> i64 {
+        let (gaps, _) = gaps_taken(rows, rows).expect("a gap held");
+        gaps[0].nm
+    };
+    // i64::MAX - 1 - (-1) = i64::MAX; and i64::MIN - 0 = i64::MIN.
+    assert_eq!(reported(&stack(i64::MAX - 1, -1)), i64::MAX);
+    assert_eq!(reported(&stack(i64::MIN, 0)), i64::MIN);
+    let past = |gap: i128| {
+        format!("the gap a to b: {gap} nm, past the 64 bits in which its message holds it")
+    };
+    assert_eq!(
+        refused_text(gaps_taken(
+            &stack(i64::MAX - 1, -2),
+            &stack(i64::MAX - 1, -2)
+        )),
+        Some(past(i128::from(i64::MAX) + 1))
+    );
+    assert_eq!(
+        refused_text(gaps_taken(&stack(i64::MIN, 1), &stack(i64::MIN, 1))),
+        Some(past(i128::from(i64::MIN) - 1))
+    );
+    // Frames f and g side by side, f's right edge at `right` and g's left
+    // at `left`: alike, from left - right.
+    let side_by_side = |right: i64, left: i64| {
+        placed_rows(
+            &[
+                ("r", "f", (right - 10, 0, right, 900)),
+                ("t", "g", (left, 0, left.saturating_add(10), 900)),
+            ],
+            &[
+                ("f", &["r"], (right.saturating_sub(10), right)),
+                ("g", &["t"], (left, left.saturating_add(10))),
+            ],
+            vec![],
+            vec![gap(0, true)],
+        )
+    };
+    let apart = |rows: &Rows| -> i64 {
+        let (_, frame_gaps) = gaps_taken(rows, rows).expect("a gap held");
+        frame_gaps[0].nm
+    };
+    assert_eq!(apart(&side_by_side(-1, i64::MAX - 1)), i64::MAX);
+    assert_eq!(apart(&side_by_side(0, i64::MIN)), i64::MIN);
+    let past = |gap: i128| {
+        format!(
+            "the gap frame f to frame g: {gap} nm, past the 64 bits in which its message holds \
+             it"
+        )
+    };
+    let far = side_by_side(-2, i64::MAX - 1);
+    assert_eq!(
+        refused_text(gaps_taken(&far, &far)),
+        Some(past(i128::from(i64::MAX) + 1))
+    );
+    let far = side_by_side(1, i64::MIN);
+    assert_eq!(
+        refused_text(gaps_taken(&far, &far)),
+        Some(past(i128::from(i64::MIN) - 1))
+    );
+}
+
+#[test]
+fn a_gaps_statement_is_its_first_requests_between_the_same_two_rows() {
+    // The first request stands a, b and c in frame f, their two gaps stated
+    // at least 7 and pinned at 300; the drawing stands a alone in f and b
+    // above c in g, 100 nm apart. The drawing's one gap, b to c, takes the
+    // first request's statement of its gap between b and c, pinned at 300,
+    // where a statement read by its place among the drawing's gaps, the
+    // first, would give at least 7, the gap between a and b.
+    let row =
+        |name: &'static str, frame: &'static str, top: i64| (name, frame, (0, top - 100, 100, top));
+    let first = placed_rows(
+        &[row("a", "f", 1000), row("b", "f", 600), row("c", "f", 200)],
+        &[("f", &["a", "b", "c"], (0, 100)), ("g", &[], (500, 600))],
+        vec![gap(7, true), gap(300, false)],
+        vec![gap(0, true)],
+    );
+    let drawn_on = placed_rows(
+        &[row("a", "f", 1000), row("b", "g", 600), row("c", "g", 400)],
+        &[("f", &["a"], (0, 100)), ("g", &["b", "c"], (500, 600))],
+        vec![gap(100, false)],
+        vec![gap(0, true)],
+    );
+    let (gaps, _) = gaps_taken(&first, &drawn_on).expect("gaps held");
+    assert_eq!(gaps, [gap_taken("b", "c", "g", 100, Gap::Pinned(300))]);
+    // The first request stands a and b in f and c in g, its one gap, a to
+    // b, at least 7; the drawing b above c in g. No statement of the
+    // layout's is the gap between b and c, which the first request didn't
+    // have: refused, where its place among the drawing's gaps would give
+    // it a to b's statement.
+    let first = placed_rows(
+        &[row("a", "f", 1000), row("b", "f", 600), row("c", "g", 200)],
+        &[("f", &["a", "b"], (0, 100)), ("g", &["c"], (500, 600))],
+        vec![gap(7, true)],
+        vec![gap(0, true)],
+    );
+    assert_eq!(
+        refused_text(gaps_taken(&first, &drawn_on)).as_deref(),
+        Some(
+            "the gap b to c: the drawing stands them neighbours in frame g, where its first \
+             request's rows, which state each gap that a drawing reports, don't"
+        )
+    );
+}

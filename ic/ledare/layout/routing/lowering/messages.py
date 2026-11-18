@@ -75,7 +75,7 @@ from collections.abc import Iterable, Mapping, Sequence
 from typing import overload
 
 from ic.ledare.circuit import circuit_pb2
-from ic.ledare.layout import cell_pb2, statements_messages
+from ic.ledare.layout import cell_pb2, statements_messages, statements_pb2
 from ic.ledare.layout.cell import CellError, Edge, NamedCut, Shape
 from ic.ledare.layout.errors import LayoutError
 from ic.ledare.layout.geometry import Rect
@@ -145,6 +145,7 @@ from ic.ledare.layout.routing.lowering.results import (
     Band,
     Before,
     Candidates,
+    Choices,
     Clusters,
     Crossing,
     CutChoice,
@@ -152,10 +153,16 @@ from ic.ledare.layout.routing.lowering.results import (
     Discovery,
     Drawn,
     Found,
+    FrameGapTaken,
+    GapTaken,
     Lack,
     Limits,
     Objective,
+    OrderTaken,
     PassWork,
+    RoomMode,
+    RoomTaken,
+    RoomVia,
     Ruled,
     RuledOut,
     Unproven,
@@ -168,6 +175,7 @@ from ic.ledare.layout.routing.lowering.results import (
 from ic.ledare.layout.routing.lowering.rows import Object, Rows
 from ic.ledare.layout.routing.orders import SpatialOrder
 from ic.ledare.layout.rows import placed_pb2
+from ic.ledare.layout.rows.placed import Gap
 from ic.ledare.layout.statements import Ordered, SameMetal, Spaced, Stated, Widened
 from ic.ledare.layout.tech import TechError
 from ic.ledare.pdk import pdk_pb2
@@ -200,6 +208,12 @@ _CHOSEN: dict[str, lowering_pb2.CutChoice.Way] = {
     "x": lowering_pb2.CutChoice.X,
     "y": lowering_pb2.CutChoice.Y,
     "one": lowering_pb2.CutChoice.ONE_CUT,
+}
+# What narrowed a room's ways before the solve (`RoomTaken.mode`).
+_MODES: dict[RoomMode, lowering_pb2.RoomTaken.Mode] = {
+    "auto": lowering_pb2.RoomTaken.AUTO,
+    "heuristic": lowering_pb2.RoomTaken.HEURISTIC,
+    "stated": lowering_pb2.RoomTaken.STATED,
 }
 # The side at which a drawing ended a wire, a boundary's.
 _SIDES: dict[str, circuit_pb2.Port.Edge] = {k: v for k, v in _EDGES.items()}
@@ -903,6 +917,112 @@ def _objective_of(message: lowering_pb2.Objective) -> Objective:
     )
 
 
+def _choices_message(choices: Choices) -> lowering_pb2.Choices:
+    """A drawing's choices' values as their message: each room's vias in
+    its order, each via's cuts sorted, each order as `order` states it, and
+    each gap's statement as the rows' message holds one."""
+    return lowering_pb2.Choices(
+        rooms=[
+            lowering_pb2.RoomTaken(
+                choice=r.choice,
+                vias=[
+                    lowering_pb2.RoomVia(via=v.via, net=v.net, cuts=sorted(v.cuts))
+                    for v in r.vias
+                ],
+                way=number_of(_CHOSEN, r.way, "way"),
+                mode=number_of(_MODES, r.mode, "mode"),
+                free=r.free,
+            )
+            for r in choices.rooms
+        ],
+        orders=[
+            lowering_pb2.OrderTaken(
+                order=statements_messages.message_of(o.order).ordered,
+                open=o.open,
+                stated=o.stated,
+            )
+            for o in choices.orders
+        ],
+        gaps=[
+            lowering_pb2.GapTaken(
+                upper=g.upper,
+                lower=g.lower,
+                frame=g.frame,
+                nm=g.nm,
+                stated=rows_messages.gap_message(g.stated),
+            )
+            for g in choices.gaps
+        ],
+        frame_gaps=[
+            lowering_pb2.FrameGapTaken(
+                left=g.left,
+                right=g.right,
+                nm=g.nm,
+                stated=rows_messages.gap_message(g.stated),
+            )
+            for g in choices.frame_gaps
+        ],
+    )
+
+
+def _choices_of(message: lowering_pb2.Choices, field: str) -> Choices:
+    """A drawing's choices' values, each read in its fields' order: a room
+    refused where a via's cut comes twice, its way or its mode is
+    UNSPECIFIED or unknown, or its choice's name comes twice, after the room
+    is read, as it keys the rooms; an order refused where it is unset, and
+    as its statement's decoding refuses it; and a gap, between rows or
+    frames, refused where its statement is unset, or as the rows' decoding
+    refuses a gap. A gap's names aren't held apart, as a room's gaps'
+    aren't, nor an order's."""
+
+    def room(r: lowering_pb2.RoomTaken, at: str) -> tuple[str, RoomTaken]:
+        vias = tuple(
+            RoomVia(v.via, v.net, members(f"{at}.vias[{j}].cuts", v.cuts))
+            for j, v in enumerate(r.vias)
+        )
+        taken = RoomTaken(
+            r.choice,
+            vias,
+            value_of(_CHOSEN, r.way, f"{at}.way"),
+            value_of(_MODES, r.mode, f"{at}.mode"),
+            r.free,
+        )
+        return r.choice, taken
+
+    def order(o: lowering_pb2.OrderTaken, at: str) -> OrderTaken:
+        required(o, "order", at)
+        statement = statements_pb2.Statement()
+        statement.ordered.CopyFrom(o.order)
+        found = nested(
+            f"{at}.order", statements_messages.statement_of_message, statement
+        )
+        assert isinstance(found, Ordered), "an order's statement is an order"
+        return OrderTaken(found, o.open, o.stated)
+
+    def stated(g: lowering_pb2.GapTaken | lowering_pb2.FrameGapTaken, at: str) -> Gap:
+        required(g, "stated", at)
+        return nested(f"{at}.stated", rows_messages.gap_of_message, g.stated)
+
+    rooms = unique(
+        f"{field}.rooms",
+        (room(r, f"{field}.rooms[{i}]") for i, r in enumerate(message.rooms)),
+    )
+    return Choices(
+        rooms=tuple(rooms.values()),
+        orders=tuple(
+            order(o, f"{field}.orders[{i}]") for i, o in enumerate(message.orders)
+        ),
+        gaps=tuple(
+            GapTaken(g.upper, g.lower, g.frame, g.nm, stated(g, f"{field}.gaps[{i}]"))
+            for i, g in enumerate(message.gaps)
+        ),
+        frame_gaps=tuple(
+            FrameGapTaken(g.left, g.right, g.nm, stated(g, f"{field}.frame_gaps[{i}]"))
+            for i, g in enumerate(message.frame_gaps)
+        ),
+    )
+
+
 def _check_chosen(
     choices: Sequence[CutChoice], chosen: Mapping[str, int], field: str
 ) -> None:
@@ -1515,11 +1635,12 @@ def _drawn_message(drawn: Drawn) -> lowering_pb2.Drawn:
     present(message.discovery, _discovery_message(drawn.discovery))
     present(message.objective, _objective_message(drawn.objective))
     present(message.work, _work_message(drawn.work))
+    present(message.choices, _choices_message(drawn.choices))
     return message
 
 
 def _drawn_of(message: lowering_pb2.Drawn, field: str) -> Drawn:
-    for name in ("discovery", "objective", "work"):
+    for name in ("discovery", "objective", "work", "choices"):
         required(message, name, field)
 
     def statements(name: str) -> list[Stated]:
@@ -1606,6 +1727,7 @@ def _drawn_of(message: lowering_pb2.Drawn, field: str) -> Drawn:
         discovery=_discovery_of(message.discovery, f"{field}.discovery"),
         objective=_objective_of(message.objective),
         work=_work_of(message.work, f"{field}.work"),
+        choices=_choices_of(message.choices, f"{field}.choices"),
     )
 
 
