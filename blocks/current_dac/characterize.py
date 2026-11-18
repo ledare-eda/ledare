@@ -238,20 +238,20 @@ def _static(
         "STATIC",
         label,
         "MAX_DNL_LSB",
-        float(np.max(np.abs(curve.dnl_lsb))),
+        float(np.max(np.abs([value_in(q, "LSB") for q in curve.dnl]))),
         "MAX_INL_LSB",
-        float(np.max(np.abs(curve.inl_lsb))),
+        float(np.max(np.abs([value_in(q, "LSB") for q in curve.inl]))),
         "GAIN_ERROR",
-        curve.gain_error,
+        value_in(curve.gain_error, "1"),
         "OFFSET_LSB",
-        curve.offset_lsb,
+        value_in(curve.offset, "LSB"),
         "CURRENT_MIN_MAX_A",
-        float(np.min(curve.current_budget_a)),
-        float(np.max(curve.current_budget_a)),
+        float(np.min([value_in(i, "A") for i in curve.current_budget])),
+        float(np.max([value_in(i, "A") for i in curve.current_budget])),
         "DNL",
-        list(map(float, curve.dnl_lsb)),
+        [value_in(q, "LSB") for q in curve.dnl],
         "INL",
-        list(map(float, curve.inl_lsb)),
+        [value_in(q, "LSB") for q in curve.inl],
         flush=True,
     )
 
@@ -296,19 +296,19 @@ def _transition(
     )
     tail = result.time >= (20e-9 if fine else need.settling_s)
     values = {
-        "bias_peak_v": result.bias_kick_v,
-        "error_20ns_lsb": result.error_lsb(20e-9),
-        "error_final_lsb": result.error_lsb(observe),
+        "bias_peak_v": value_in(result.bias_kick, "V"),
+        "error_20ns_lsb": value_in(result.error(2e-08), "LSB"),
+        "error_final_lsb": value_in(result.error(observe), "LSB"),
         "raw_tail_max_lsb": float(np.max(np.abs(error[tail]))),
-        f"settle_{need.band_lsb:g}lsb_s".replace(".", "p"): result.settling_s(
-            need.band_lsb
+        f"settle_{need.band_lsb:g}lsb_s".replace(".", "p"): value_in(
+            result.settling(need.band_lsb), "s"
         ),
-        "residual_charge_c": result.residual_charge_c(observe),
-        "drive_energy_j": result.drive_energy_j,
+        "residual_charge_c": value_in(result.residual_charge(observe), "C"),
+        "drive_energy_j": value_in(result.drive_energy, "J"),
     }
     if not fine:
-        values[f"error_{need.settling_s * 1e9:g}ns_lsb"] = result.error_lsb(
-            need.settling_s
+        values[f"error_{need.settling_s * 1e9:g}ns_lsb"] = value_in(
+            result.error(need.settling_s), "LSB"
         )
     print(
         "TRANSITION",

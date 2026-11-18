@@ -1,5 +1,9 @@
 # Current-steering DAC
 
+Bench results expose linearity and dynamic errors in LSB, gain error in `1`,
+headroom in V, current in A, settling in s, charge in C and driver energy in J
+as `Quantity` values. Raw waveform arrays retain their numerical units.
+
 A three-bit binary-weighted NMOS current-output DAC for coarse current trim. The
 parent supplies a 5 µA reference, the complementary digital controls and a
 current receiver. This is a chosen example interface, not a requirement of the

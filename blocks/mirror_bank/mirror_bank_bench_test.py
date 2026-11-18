@@ -31,28 +31,41 @@ def _response(current: list[float]) -> OutputStep:
 class OutputStepTest(unittest.TestCase):
     def test_signed_error_is_interpolated_from_the_initial_current(self) -> None:
         response = _response([10, 12, 10, 8, 10])
-        self.assertAlmostEqual(response.current_error("outa", 0.5e-9), 0.1)
-        self.assertAlmostEqual(response.current_error("outa", 1.5e-9), -0.1)
         self.assertAlmostEqual(
-            response.current_error("outa", np.nextafter(response.time[-1], math.inf)),
+            value_in(response.current_error("outa", 5e-10), "1"), 0.1
+        )
+        self.assertAlmostEqual(
+            value_in(response.current_error("outa", 1.5e-09), "1"), -0.1
+        )
+        self.assertAlmostEqual(
+            value_in(
+                response.current_error(
+                    "outa", np.nextafter(response.time[-1], math.inf)
+                ),
+                "1",
+            ),
             0.0,
         )
-        self.assertAlmostEqual(response.bias_kick_v, 0.01)
+        self.assertAlmostEqual(value_in(response.bias_kick, "V"), 0.01)
 
     def test_recovery_waits_for_the_last_excursion(self) -> None:
         response = _response([10, 12, 10, 12, 10, 10])
-        self.assertAlmostEqual(response.settling_s("outa", 0.05), 3e-9)
+        self.assertAlmostEqual(value_in(response.settling("outa", 0.05), "s"), 3e-9)
 
     def test_a_persistent_change_does_not_settle_to_its_new_current(self) -> None:
         response = _response([10, 12, 11, 11])
-        self.assertEqual(response.settling_s("outa", 0.05), math.inf)
-        self.assertAlmostEqual(response.current_error("outa", 2e-9), 0.1)
+        self.assertEqual(value_in(response.settling("outa", 0.05), "s"), math.inf)
+        self.assertAlmostEqual(
+            value_in(response.current_error("outa", 2e-09), "1"), 0.1
+        )
 
     def test_always_inside_the_band_is_zero_and_zero_current_is_undefined(self) -> None:
-        self.assertEqual(_response([10, 10, 10]).settling_s("outa", 0.01), 0.0)
+        self.assertEqual(
+            value_in(_response([10, 10, 10]).settling("outa", 0.01), "s"), 0.0
+        )
         for measure in (
-            lambda r: r.current_error("outa", 0.0),
-            lambda r: r.settling_s("outa", 0.01),
+            lambda r: value_in(r.current_error("outa", 0.0), "1"),
+            lambda r: value_in(r.settling("outa", 0.01), "s"),
         ):
             with self.assertRaisesRegex(ValueError, "nonzero"):
                 measure(_response([0, 1, 0]))
@@ -62,11 +75,11 @@ class OutputStepTest(unittest.TestCase):
         for after in (-1e-9, 2e-9, math.nan, math.inf):
             with self.subTest(after=after):
                 with self.assertRaisesRegex(ValueError, "observation window"):
-                    response.current_error("outa", after)
+                    value_in(response.current_error("outa", after), "1")
         for fraction in (0.0, -0.01, math.nan, math.inf):
             with self.subTest(fraction=fraction):
                 with self.assertRaisesRegex(ValueError, "finite and positive"):
-                    response.settling_s("outa", fraction)
+                    value_in(response.settling("outa", fraction), "s")
 
 
 class BenchTest(unittest.TestCase):
@@ -112,29 +125,39 @@ class BenchTest(unittest.TestCase):
                     )
                     self.assertAlmostEqual(float(response.time[-1]), 400e-9)
                     self.assertTrue(
-                        math.isfinite(response.current_error("outa", 400e-9))
+                        math.isfinite(
+                            value_in(response.current_error("outa", 4e-07), "1")
+                        )
                     )
-                    self.assertGreater(response.bias_kick_v, 1e-3)
-                    self.assertLess(response.settling_s("outa", 0.002), 400e-9)
+                    self.assertGreater(value_in(response.bias_kick, "V"), 1e-3)
+                    self.assertLess(
+                        value_in(response.settling("outa", 0.002), "s"), 400e-9
+                    )
                     self.assertTrue(
                         all(float(i[0]) > 0 for i in response.currents.values())
                     )
             with self.subTest(pdk=name):
-                self.assertGreater(coarse.current_error("outa", 20e-9), 0.0)
-                self.assertLess(falling.current_error("outa", 20e-9), 0.0)
-                self.assertAlmostEqual(
-                    coarse.bias_kick_v / fine.bias_kick_v, 1, delta=0.005
+                self.assertGreater(
+                    value_in(coarse.current_error("outa", 2e-08), "1"), 0.0
+                )
+                self.assertLess(
+                    value_in(falling.current_error("outa", 2e-08), "1"), 0.0
                 )
                 self.assertAlmostEqual(
-                    coarse.current_error("outa", 20e-9)
-                    / fine.current_error("outa", 20e-9),
+                    value_in(coarse.bias_kick, "V") / value_in(fine.bias_kick, "V"),
+                    1,
+                    delta=0.005,
+                )
+                self.assertAlmostEqual(
+                    value_in(coarse.current_error("outa", 2e-08), "1")
+                    / value_in(fine.current_error("outa", 2e-08), "1"),
                     1,
                     delta=0.005,
                 )
                 for fraction in (0.01, 0.002):
-                    settled = fine.settling_s("outa", fraction)
+                    settled = value_in(fine.settling("outa", fraction), "s")
                     self.assertAlmostEqual(
-                        coarse.settling_s("outa", fraction),
+                        value_in(coarse.settling("outa", fraction), "s"),
                         settled,
                         delta=max(200e-12, 0.005 * settled),
                     )

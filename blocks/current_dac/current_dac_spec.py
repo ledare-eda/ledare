@@ -76,12 +76,6 @@ _OBSERVATION_PER_SETTLING = 1.2
 _TRANSITIONS = ((0, 7), (7, 0), (3, 4), (4, 3))
 
 
-def _in_lsb(errors: dict[str, float]) -> dict[str, Quantity]:
-    """The bench's signed DNL and INL, numbers in differential LSB
-    (`TransferCurve.linearity`), as quantities."""
-    return {name: Quantity(value=error, unit="LSB") for name, error in errors.items()}
-
-
 class CurrentDacSpec(
     Spec[CurrentDacParameters, CurrentDacRequirements],
     no_activity=(
@@ -139,15 +133,15 @@ class CurrentDacSpec(
 
     def _check_linearity(self, curve: TransferCurve) -> None:
         required = self.requirements
-        expect(each(_in_lsb(curve.linearity())), "{}").within(
+        expect(each(curve.linearity()), "{}").within(
             Quantity(value=0, unit=required.max_systematic_error.unit),
             required.max_systematic_error,
         )
-        expect(Quantity(value=curve.gain_error, unit="1"), "gain_error").within(
+        expect(curve.gain_error, "gain_error").within(
             Quantity(value=0, unit=required.max_gain_error.unit),
             required.max_gain_error,
         )
-        expect(Quantity(value=curve.offset_lsb, unit="LSB"), "offset").within(
+        expect(curve.offset, "offset").within(
             Quantity(value=0, unit=required.max_offset.unit),
             required.max_offset,
         )
@@ -192,14 +186,14 @@ class CurrentDacSpec(
         self._check_linearity(curve)
         required = self.requirements
         expected = Quantity(value=9 * self._reference(), unit="A")
-        currents = [Quantity(value=float(i), unit="A") for i in curve.current_budget_a]
+        currents = curve.current_budget
         expect(every(currents), "current_budget").at_most(required.max_current)
         expect(each(currents), "current_code{}").within_relative(
             expected, _CURRENT_TOLERANCE
         )
         highest = condition.vdd - value_in(required.min_source_headroom, "V")
         expect(
-            each([Quantity(value=float(v), unit="V") for v in curve.input_voltage_v]),
+            each(curve.input_voltage),
             "input_voltage_code{}",
         ).at_most(Quantity(value=highest, unit="V"))
 
@@ -228,7 +222,7 @@ class CurrentDacSpec(
         Systematic error is checked independently by test_transfer.
         """
         # Each sample's signed errors, never an absolute maximum.
-        samples = [_in_lsb(curve.linearity()) for curve in curves]
+        samples = [curve.linearity() for curve in curves]
         spreads = {
             name: 3 * sigma([sample[name] for sample in samples]) for name in samples[0]
         }
@@ -253,9 +247,7 @@ class CurrentDacSpec(
         )
         threshold = budget / process.THRESHOLD_GRADIENT_V_PER_M[self.pdk.name]
         factor = budget / process.CURRENT_FACTOR_GRADIENT_PERCENT_PER_MM[self.pdk.name]
-        gradients = gradient_sensitivities(
-            [_in_lsb(curve.linearity()) for curve in curves]
-        )
+        gradients = gradient_sensitivities([curve.linearity() for curve in curves])
         # The sensitivities are in LSB/(V/m) and LSB/(%/mm); the first is
         # held in LSB*m/V, its unit as the threshold's budget is computed.
         expect(
@@ -304,11 +296,9 @@ class CurrentDacSpec(
         required = self.requirements
         settling = value_in(required.max_settling_time, "s")
         band = value_in(required.max_sampled_error, "LSB")
-        error = Quantity(value=abs(response.error_lsb(settling)), unit="LSB")
+        error = response.absolute_error(settling)
         expect(error, "sampled_error").at_most(required.max_sampled_error)
-        expect(Quantity(value=response.settling_s(band), unit="s"), "settling").at_most(
-            required.max_settling_time
-        )
-        energy = Quantity(value=response.drive_energy_j, unit="J")
+        expect(response.settling(band), "settling").at_most(required.max_settling_time)
+        energy = response.drive_energy
         expect(energy, "drive_energy").at_least(Quantity(value=0, unit="J"))
         expect(energy, "drive_energy_budget").at_most(required.max_drive_energy)

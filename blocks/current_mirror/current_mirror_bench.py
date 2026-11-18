@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from ledare.circuit import circuit_pb2
+from ledare.quantity.quantity import Quantity
 from ledare.schematic import parts
 from ledare.schematic.schematic import GROUND, Block, Netlist, ground
 from ledare.sim.simulator import Op
@@ -37,11 +38,20 @@ class CurrentMirrorBench(Bench):
     @measurement(prepare=_prepare_output_current)
     def output_current(
         self, data: MeasurementData, input_current: float, output_voltage: float
-    ) -> float:
+    ) -> Quantity:
         """The current the mirror sinks at its output, in amperes, with
         `input_current` into its input and the output held at
         `output_voltage`."""
         result = data.sessions[0][0]
         # The source's current flows from p through it to n; the mirror draws
         # current out of p.
-        return -result.scalar_i("VOUT")
+        return Quantity(value=-result.scalar_i("VOUT"), unit="A")
+
+    @measurement(prepare=_prepare_output_current)
+    def current_ratio(
+        self, data: MeasurementData, input_current: float, output_voltage: float
+    ) -> Quantity:
+        """The measured output current relative to the imposed input."""
+        return Quantity(
+            value=-data.sessions[0][0].scalar_i("VOUT") / input_current, unit="A/A"
+        )
