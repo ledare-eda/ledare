@@ -310,7 +310,9 @@ a configuration with `resources.configuration(pdk)` and its pinned inputs with
 stay below `work`. A caller supplies a fresh work directory or keeps it free of
 concurrent runs. `runner.top_cells(gds)` lists a GDS's top cells, as KLayout
 reads its cells and references without their shapes; the runner imports no
-gdstk.
+gdstk. `runner.layout_metadata(gds)` reads its database unit in um and top-cell
+names together. A scan of an unchanged GDS can pass that unit as `_klayout`'s
+`dbu_um` argument, so report parsing need not read the GDS after every deck.
 
 `decks.proto` defines the configuration messages. `upstream_bugs.proto` defines
 source findings, their confidence, status, optional reproducer and workaround,

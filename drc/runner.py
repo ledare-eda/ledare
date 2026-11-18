@@ -271,9 +271,7 @@ def _nm(um: float, dbu_um: Decimal, rounding: str) -> int:
 def database_unit(gds: Path) -> Decimal:
     """The database unit of the layout in `gds`, in um, as KLayout reads it,
     the grid of every coordinate of a marker that a deck reports of it."""
-    layout = kdb.Layout()
-    layout.read(str(gds))
-    return Decimal(repr(layout.dbu))
+    return layout_metadata(gds)[0]
 
 
 def read_klayout(report: Path, cell: str, dbu_um: Decimal) -> list[report_pb2.Rule]:
@@ -312,7 +310,11 @@ def _klayout(
     gds: Path,
     cell: str,
     work: Path,
+    *,
+    dbu_um: Decimal | None = None,
 ) -> list[report_pb2.Rule]:
+    """Run one deck; a caller checking the same immutable GDS can pass its
+    already-read database unit to avoid reading the file again."""
     work.mkdir(parents=True, exist_ok=True)
     report = work / "drc.lyrdb"
     report.unlink(missing_ok=True)
@@ -349,7 +351,7 @@ def _klayout(
         for absolute in sorted({str(path), str(path.resolve())}, key=len, reverse=True):
             content = content.replace(absolute, portable)
     report.write_text(content)
-    return read_klayout(report, cell, database_unit(gds))
+    return read_klayout(report, cell, database_unit(gds) if dbu_um is None else dbu_um)
 
 
 _ANTENNA = re.compile(
@@ -508,9 +510,13 @@ def _output_kinds(
     }
 
 
-def top_cells(gds: Path) -> list[str]:
-    """The names of the top cells of `gds`, which reads its cells and
-    references alone, none of their shapes."""
+def layout_metadata(gds: Path) -> tuple[Decimal, list[str]]:
+    """Read the database unit in um and top-cell names without their shapes.
+
+    Read afresh each time: callers may rewrite a fixture at the same path.
+    A caller checking several decks or tops of an unchanged GDS can pass this
+    unit to `_klayout` for each report's coordinate rounding.
+    """
     options = kdb.LoadLayoutOptions()
     options.layer_map = kdb.LayerMap()
     options.create_other_layers = False
@@ -519,7 +525,13 @@ def top_cells(gds: Path) -> list[str]:
         layout.read(str(gds), options)
     except RuntimeError as error:
         raise ValueError(f"cannot read {gds}: {error}") from error
-    return [cell.name for cell in layout.top_cells()]
+    return Decimal(repr(layout.dbu)), [cell.name for cell in layout.top_cells()]
+
+
+def top_cells(gds: Path) -> list[str]:
+    """The names of the top cells of `gds`, which reads its cells and
+    references alone, none of their shapes."""
+    return layout_metadata(gds)[1]
 
 
 def check(
@@ -536,7 +548,7 @@ def check(
     """
     validate(config)
     gds, work = gds.resolve(), work.absolute()
-    tops = top_cells(gds)
+    dbu_um, tops = layout_metadata(gds)
     if tops != [cell]:
         raise ValueError(f"GDS must have the single top cell {cell!r}, got {tops}")
     report = report_pb2.Report(
@@ -551,7 +563,9 @@ def check(
         if kind == "magic_drc":
             rules = _magic_drc(resources, deck.magic_drc, gds, cell, directory)
         elif kind == "klayout_drc":
-            rules = _klayout(resources, deck.klayout_drc, gds, cell, directory)
+            rules = _klayout(
+                resources, deck.klayout_drc, gds, cell, directory, dbu_um=dbu_um
+            )
         else:
             rules = _antenna(resources, deck.magic_antenna, gds, cell, directory)
         for rule in rules:

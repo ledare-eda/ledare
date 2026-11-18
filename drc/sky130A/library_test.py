@@ -10,8 +10,6 @@ import tempfile
 import unittest
 from pathlib import Path
 
-import klayout.db as kdb
-
 from drc import runner
 from drc.resources import Resources, configuration, locate
 from drc.sky130A import library_findings_pb2
@@ -42,9 +40,8 @@ class LibraryTest(unittest.TestCase):
         self.assertEqual(
             hashlib.sha256(path.read_bytes()).hexdigest(), expected.gds_sha256
         )
-        layout = kdb.Layout()
-        layout.read(str(path))
-        tops = sorted(cell.name for cell in layout.top_cells())
+        dbu_um, tops = runner.layout_metadata(path)
+        tops.sort()
         self.assertEqual(len(tops), expected.top_cells)
         self.assertFalse(
             {finding.cell for finding in expected.findings} - set(tops),
@@ -78,6 +75,7 @@ class LibraryTest(unittest.TestCase):
                         path,
                         cell,
                         Path(directory) / deck.id / cell,
+                        dbu_um=dbu_um,
                     )
                     for rule in rules:
                         if rule.violations:
