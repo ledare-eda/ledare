@@ -315,12 +315,14 @@ py_test(
     srcs = [
         "beol_batch_test.py",
         "deck_beol_test.py",
+        "own_magic_metal_test.py",
     ],
     main = "beol_batch_test.py",
     deps = [
         ":beol_batch",
         ":fixtures",
         ":fixtures_deck_beol",
+        ":fixtures_magic_metal",
         "//drc:report_py_pb2",
         "//drc:resources",
         "//drc:runner",
@@ -926,13 +928,13 @@ py_library(
 
 py_test(
     name = "own_magic_metal_test",
-    # All 42 synthetic boundary contexts remain; the 266 library tops run
-    # once in sky130_fd_pr_test, including the strict metal guard.
+    # Two method batches retain all 42 synthetic boundary contexts and both
+    # decks. The 266 library tops run once in sky130_fd_pr_test.
     size = "medium",
     srcs = ["own_magic_metal_test.py"],
     data = [":own"],
     deps = [
-        ":fixtures",
+        ":beol_batch",
         ":fixtures_magic_metal",
         "//drc:resources",
         "//drc:runner",
