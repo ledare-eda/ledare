@@ -1768,7 +1768,7 @@ edits a diagram only with `--apply`:
 ```text
 bazel run //ic/framework_tests:stick_search -- --block=<block> --output=<dir>
     [--for=<pdk>] [--allow-loss=<percent>] [--singles=none] [--apply]
-    [--diagram=<path>] [--jobs=<count>]
+    [--diagram=<path>] [--jobs=<count>] [--limits=<work>,<conflicts>,<budget>]
 ```
 
 It takes every declared variant of the block that its diagram is of, and the
@@ -1778,8 +1778,17 @@ block's checked-in diagram, or any copy that `--diagram` names:
 2. In each variant, it frees each channel's tracks in turn, the tracks between
    two neighbouring bands of `rows`, a row's `above` with the channel above it
    and its `below` with the one below, and then every track, of their written
-   order (the expansion's `--free`), at the build's limits; a freed lowering
-   that meets a limit needs raised limits, which it reports.
+   order (the expansion's `--free`), at the build's limits, or at those that
+   `--limits` gives: the deterministic time, in CP-SAT's units, and the
+   conflicts that one solve may take, and the time that a metric's solves may
+   take in all (the lowering's `--work-limit`, `--conflict-limit` and
+   `--budget`). A freed lowering that meets a limit says which, at its value,
+   and the pass and the solve that met it, as the lowering's failure records
+   them, as "needs raised limits at work=10 (the `decide` pass's solve of the
+   wire length)": at the build's it needs raised limits, at `--limits` higher
+   ones still. Only the freed draws take `--limits`: every strict draw below, of
+   a candidate, a combination or the proposal, runs at the build's, as a build
+   draws the text, so that no proposal lowers only at raised limits.
 3. It writes each freed solve back as track edits: a track whose wires stand on
    both sides of another of its list split, the tracks of each list ordered by
    their heights, and neighbours at overlapping heights whose wires don't pass
@@ -1790,9 +1799,10 @@ block's checked-in diagram, or any copy that `--diagram` names:
 4. It proposes single edits besides, of each list's neighbours alone: each swap,
    each merge of two whose wires don't pass each other, and each split of a
    track whose wires stand at two heights, of the counted variants' strict
-   draws, but those that a freed solve proposed; each with its image's edit, in
-   one sequence, where a `mirror_y` or a `half_turn` gives its tracks other
-   tracks as images. `--singles=none` leaves them out.
+   draws, but those that a freed solve proposed in a write-back that `edit`
+   accepts (a refused one proposes nothing, so its edits are tried alone); each
+   with its image's edit, in one sequence, where a `mirror_y` or a `half_turn`
+   gives its tracks other tracks as images. `--singles=none` leaves them out.
 5. It draws each candidate, a sequence of edits that `edit` accepts in every
    variant, strictly in every variant, as one text serves them all, and judges
    it against the diagram's draws. The counted variants are every variant, or
@@ -1820,10 +1830,14 @@ order under `when`: a block has one diagram. It writes into `<dir>` the
 proposal's text (`proposal.stk`), its unified diff against the diagram
 (`proposal.diff`), its report (`report.txtpb`, search_report.proto) and a table
 (`table.md`) of each variant's strict draw, each freed solve, each candidate's
-verdict and changes, and the proposal; nothing else is kept. The output is the
-search's own: it refuses one that holds the diagram, or anything but an earlier
-search's outputs, which it replaces whole. Every draw of the diagram is of the
-text read at the start, in a copy of its own. `--apply` writes the proposal into
-the diagram, only where every variant's draw of it passed and the diagram is
-still the text that the search read. No lockfile records a search: the diagram's
-text is its only record.
+verdict and changes, and the proposal, each draw with the limits that it was
+lowered at; nothing else is kept. The output is the search's own: it refuses one
+that holds the diagram, or anything but an earlier search's outputs, which it
+replaces whole. Nothing that it writes there follows a link: each file of its
+work is created anew, and each output is written whole and renamed onto its
+name, so that a link there is replaced, never written through; the text report
+is made only of a run that wrote its outputs, never of an earlier run's. Every
+draw of the diagram is of the text read at the start, in a copy of its own.
+`--apply` writes the proposal into the diagram, only where every variant's draw
+of it passed and the diagram is still the text that the search read. No lockfile
+records a search: the diagram's text is its only record.

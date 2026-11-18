@@ -33,6 +33,7 @@ what it fails with there, as the failure list pins it
 from __future__ import annotations
 
 import importlib
+import os
 import re
 import signal
 import subprocess
@@ -81,8 +82,18 @@ STAGES = ("placement", "expansion", "lowering", "finish", "drc", "lvs")
 # (decisions/netlists_and_simulation.md, "A test's size is the least whose
 # timeout ..."). With 2e's correspondences and without 2d's orders, the
 # folded cascode's ran 30 minutes in the single-cut pass's discovery
-# without finishing.
+# without finishing. It counts this process's CPU time alone, not that of
+# the lowering's program, `lower`, a process of its own, whose solves its
+# limits bound, a build's or a tool's (stick_draw_report's `--limits`).
 LOWERING_CPU = 600
+
+
+def _cpu() -> float:
+    """The CPU time, in seconds, that this process and the processes that it
+    waited for have taken: a stage's programs run as processes of their
+    own, the lowering's `lower` among them, whose time is the stage's."""
+    times = os.times()
+    return times.user + times.system + times.children_user + times.children_system
 
 
 class LoweringOverrun(BaseException):
@@ -207,7 +218,7 @@ class Outcome:
     passed every stage drawn, and what it failed with there, as the
     failure list pins it, and the exception that it raised there, where it
     raised one (`error`); how long each stage took, in seconds, and how
-    much CPU time (`cpu`); and what the stages made, for the goldens, the
+    much CPU time (`cpu`), its programs' included; and what the stages made, for the goldens, the
     comparison and the draw report (stick_draw_report.py): its layout, from
     the placement on, its graph, the rows' pins and the `Expanded`, from the
     expansion on, the expansion as text (`expansion`), and what the
@@ -347,7 +358,7 @@ def draw(
     params = parameters(variant)
     pdk = pdk_lib.load(variant.pdk)
     start = time.perf_counter()
-    cpu = time.process_time()
+    cpu = _cpu()
     layout = Layout(generator(variant.block).schematic(params, pdk), pdk)
     layout.state(*parameters_no_matched_enclosures(params))
     outcome.layout = layout
@@ -362,17 +373,17 @@ def draw(
         return outcome
     finally:
         outcome.times["placement"] = time.perf_counter() - start
-        outcome.cpu["placement"] = time.process_time() - cpu
+        outcome.cpu["placement"] = _cpu() - cpu
 
     start = time.perf_counter()
-    cpu = time.process_time()
+    cpu = _cpu()
     with tempfile.TemporaryDirectory() as directory:
         work = Path(directory)
         ran = _expand(variant, diagram, programs, native, work, free)
         if ran.returncode not in (0, 1):
             raise RuntimeError(f"stick_expand on {variant.label}: {ran.stderr}")
         outcome.times["expansion"] = time.perf_counter() - start
-        outcome.cpu["expansion"] = time.process_time() - cpu
+        outcome.cpu["expansion"] = _cpu() - cpu
         if ran.returncode == 1:
             outcome.expansion = ran.stdout
             return outcome.failed("expansion", ran.stdout)
@@ -388,7 +399,7 @@ def draw(
         return outcome
 
     start = time.perf_counter()
-    cpu = time.process_time()
+    cpu = _cpu()
     try:
         with _cpu_deadline(LOWERING_CPU):
             if expanded.abut:
@@ -410,17 +421,17 @@ def draw(
         return outcome.failed("lowering", _text(error), error)
     finally:
         outcome.times["lowering"] = time.perf_counter() - start
-        outcome.cpu["lowering"] = time.process_time() - cpu
+        outcome.cpu["lowering"] = _cpu() - cpu
 
     start = time.perf_counter()
-    cpu = time.process_time()
+    cpu = _cpu()
     try:
         layout.finish()
     except ValueError as error:
         return outcome.failed("finish", _text(error), error)
     finally:
         outcome.times["finish"] = time.perf_counter() - start
-        outcome.cpu["finish"] = time.process_time() - cpu
+        outcome.cpu["finish"] = _cpu() - cpu
     return outcome
 
 
@@ -442,18 +453,18 @@ def check(outcome: Outcome, directory: Path, magic: Path, netgen: Path) -> Outco
         )
     )
     start = time.perf_counter()
-    cpu = time.process_time()
+    cpu = _cpu()
     drc = drc_check.drc_report(pdk, drawing, directory / "drc")
     outcome.times["drc"] = time.perf_counter() - start
-    outcome.cpu["drc"] = time.process_time() - cpu
+    outcome.cpu["drc"] = _cpu() - cpu
     if drc.violations:
         rules = sorted((r.name, r.violations) for r in drc.rules)
         return outcome.failed("drc", "".join(f"{n}: {count}\n" for n, count in rules))
     start = time.perf_counter()
-    cpu = time.process_time()
+    cpu = _cpu()
     lvs = lvs_check.lvs_report(magic, netgen, pdk, drawing, spice, directory / "lvs")
     outcome.times["lvs"] = time.perf_counter() - start
-    outcome.cpu["lvs"] = time.process_time() - cpu
+    outcome.cpu["lvs"] = _cpu() - cpu
     if not (lvs.netlists_match and lvs.properties_match):
         report = (directory / "lvs" / "lvs.report").read_text()
         return outcome.failed("lvs", mismatches(lvs.result, report))

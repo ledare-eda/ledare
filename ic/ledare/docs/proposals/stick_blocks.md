@@ -203,15 +203,16 @@ against their blocks.
    where another order would pack better.
    `bazel run //ic/framework_tests:stick_search -- --block=<block> --output=<dir>`
    draws the block's diagram strictly in every declared variant, frees each
-   channel's tracks and then every track at the build's limits, writes each
-   freed solve back as track edits, proposes single edits of each list's
-   neighbours besides, draws each candidate strictly in every variant, as one
-   text serves them all, combines those better everywhere, or better in
-   `--for`'s PDK, and prunes the combination; it writes the proposal's text, its
-   diff against the diagram, its report and a table into `<dir>`, and the
-   diagram only with `--apply`. Without `--for` it is a heuristic over the
-   candidates tried, not an optimum across the variants. No lockfile records it:
-   the designer accepts the proposal into the text, or doesn't.
+   channel's tracks and then every track at the build's limits, or at those that
+   `--limits` raises, writes each freed solve back as track edits, proposes
+   single edits of each list's neighbours besides, draws each candidate strictly
+   in every variant, as one text serves them all, combines those better
+   everywhere, or better in `--for`'s PDK, and prunes the combination, every
+   strict draw at the build's limits; it writes the proposal's text, its diff
+   against the diagram, its report and a table into `<dir>`, and the diagram
+   only with `--apply`. Without `--for` it is a heuristic over the candidates
+   tried, not an optimum across the variants. No lockfile records it: the
+   designer accepts the proposal into the text, or doesn't.
 
    - Built: the track edits, its first MR (stick_format.md, "Editing tracks";
      decisions/authored_routing.md, "A track edit is one operation on the text,
@@ -274,6 +275,24 @@ against their blocks.
      3627.5 µm² against 3714.3, its two ten-track channels and every track freed
      needing raised limits, in 35 minutes at 24 draws at once. Its MR gives the
      tables.
+   - Built: the freed solves at raised limits, its last MR
+     (decisions/authored_routing.md, "The search for a better track order
+     proposes, the designer accepts, ..."): `stick_search --limits`, which the
+     freed draws alone take, every strict draw at the build's; the draw report's
+     `limits`, those that the lowering solved at, on every report that it ran
+     in, failures included, and the search's report's, of its freed draws and of
+     each draw's result; a limit met named, a solve's work or conflict limit or
+     the budget, at its value, with the pass and the solve that met it, as the
+     lowering's record of the failure holds them (`Outcome.limit_met`); and a
+     write-back that `edit` refuses no longer keeps its edits from the single
+     edits. On the folded cascode at `--limits=1000,10000000,11000`, its two
+     ten-track channels freed reach 3669.0 and 3688.6 µm² and every track
+     3571.1, against 3714.3, but `edit` refuses each's write-back, whose moves
+     change the tracks that bound a `mirror_x`'s lines (`within = [pc3, pc0]`
+     and `[fc3, fc0]`), so the proposal stays 3627.5 µm², as at the build's
+     limits, in 79 minutes at 12 draws at once; the StrongARM's freed solves all
+     finish within the build's limits, and its proposals don't change. Its MR
+     gives the tables.
 
 7. **The pictures removed:** the `pictures/` package and renaming.py but
    `fingerprints`, which the double tail's authored test uses, the edit tool,

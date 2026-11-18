@@ -8,7 +8,10 @@
 //!   diagram's file, and `--apply` is refused where the file changed since,
 //!   keeping the change; else it writes the confirmed proposal;
 //! - an earlier search's outputs are replaced whole, a stale proposal
-//!   removed, and an `--output` that holds anything else is refused.
+//!   removed, and an `--output` that holds anything else is refused;
+//! - `--limits` reaches the freed draws alone, never a strict one, and the
+//!   report and the table say the limits that each met; limits that the
+//!   lowering wouldn't take are refused before anything is written.
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
@@ -354,5 +357,238 @@ fn what_a_freed_solve_can_t_express_is_reported_where_it_writes_back_nothing() {
              leaves +0.2 µm² of the freed solve behind"
         ),
         "{table}"
+    );
+}
+
+/// Each draw's arguments, as the made-up draw logged them, a draw a line.
+fn drawn_with(log: &Path) -> Vec<Vec<String>> {
+    std::fs::read_to_string(log)
+        .unwrap()
+        .lines()
+        .map(|l| l.split('\t').map(String::from).collect())
+        .collect()
+}
+
+#[test]
+fn limits_reach_the_freed_draws_alone_and_the_report_says_them() {
+    use buffa::Message;
+    use search_report_rust_proto::ledare::stick::search::SearchReport;
+    let place = directory("limits");
+    let diagram = place.join("fixture.stk");
+    std::fs::write(&diagram, DIAGRAM).unwrap();
+    for (given, words) in [
+        (
+            None,
+            "needs raised limits at work=10 (the `decide` pass's solve of the wire length)",
+        ),
+        (
+            Some("1000,10000000,11000.5"),
+            "needs limits beyond `--limits` at work=1000 (the `decide` pass's solve of the \
+             wire length)",
+        ),
+    ] {
+        let output = place.join(format!("out{}", given.is_some()));
+        let log = place.join(format!("args{}.log", given.is_some()));
+        let flag = given.map(|l| format!("--limits={l}"));
+        let ran = search(
+            &diagram,
+            &output,
+            flag.as_slice()
+                .iter()
+                .map(String::as_str)
+                .collect::<Vec<_>>()
+                .as_slice(),
+            &[("FAKE_DRAW_ARGS", &log)],
+        );
+        assert_eq!(ran.status.code(), Some(0), "{}", said(&ran));
+        // Every freed draw is given the limits, and no strict one: the
+        // diagram's, the candidates', the rounds' and the proposal's.
+        let draws = drawn_with(&log);
+        let freed = |d: &Vec<String>| d.iter().any(|a| a.starts_with("--free="));
+        let limits: Vec<Option<&str>> = draws
+            .iter()
+            .map(|d| d.iter().find_map(|a| a.strip_prefix("--limits=")))
+            .collect();
+        assert!(draws.iter().any(freed), "{draws:?}");
+        assert!(draws.iter().any(|d| !freed(d)), "{draws:?}");
+        for (draw, limits) in draws.iter().zip(&limits) {
+            let expected = if freed(draw) { given } else { None };
+            assert_eq!(*limits, expected, "{draw:?}");
+        }
+        // The report: the freed draws' limits, each freed run's limit met
+        // at its value, and each strict draw at the build's.
+        let report =
+            SearchReport::decode_from_slice(&std::fs::read(output.join("report.binpb")).unwrap())
+                .unwrap();
+        assert_eq!(
+            report
+                .freed_limits
+                .as_option()
+                .map(|l| (l.work, l.conflicts, l.budget)),
+            given.map(|_| (1000.0, 10_000_000, 11_000.5))
+        );
+        assert!(!report.freed.is_empty());
+        for run in &report.freed {
+            let result = run.result.as_option().unwrap();
+            assert_eq!(result.said, words, "{}", run.what);
+        }
+        for result in report
+            .strict
+            .iter()
+            .chain(report.proposal.as_option().unwrap().results.iter())
+        {
+            let l = result.limits.as_option().unwrap();
+            assert_eq!((l.work, l.conflicts, l.budget), (10.0, 100_000, 110.0));
+        }
+        let table = std::fs::read_to_string(output.join("table.md")).unwrap();
+        let at = match given {
+            None => "Drawn at the build's limits; every strict draw at the build's.".to_string(),
+            Some(_) => "Drawn at `--limits`, a work limit of 1000 of CP-SAT's units and a \
+                        conflict limit of 10000000 a solve, and a budget of 11000.5 units a \
+                        metric; every strict draw at the build's."
+                .to_string(),
+        };
+        assert!(table.contains(&at), "{table}");
+        assert!(table.contains(words), "{table}");
+    }
+}
+
+#[test]
+fn limits_that_the_lowering_wouldnt_take_are_refused_before_anything_is_written() {
+    let place = directory("wrong_limits");
+    let diagram = place.join("fixture.stk");
+    std::fs::write(&diagram, DIAGRAM).unwrap();
+    let output = place.join("out");
+    for (given, says) in [
+        ("1000,10000000", "not WORK,CONFLICTS,BUDGET, three numbers"),
+        ("0,1,1", "its work, 0, is not a positive, finite number"),
+        (
+            "1,1,inf",
+            "its budget, inf, is not a positive, finite number",
+        ),
+        (
+            "1,0,1",
+            "its conflicts, 0, are not a whole number from 1 to",
+        ),
+        (
+            "1,-5,1",
+            "its conflicts, -5, are not a whole number from 1 to",
+        ),
+        (
+            "1,1.5,1",
+            "its conflicts, 1.5, are not a whole number from 1 to",
+        ),
+    ] {
+        let ran = search(&diagram, &output, &[&format!("--limits={given}")], &[]);
+        assert_eq!(ran.status.code(), Some(2), "{given}: {}", said(&ran));
+        assert!(said(&ran).contains(says), "{given}: {}", said(&ran));
+        assert!(!output.exists(), "{given}");
+    }
+}
+
+/// [`DIAGRAM`] with a statement that stands `t1` above `t3`, which a
+/// write-back that moves `t3` above `t1` breaks.
+fn held() -> String {
+    DIAGRAM.replacen(
+        "    ],\n)\n",
+        "    ],\n    statements = [\n        above(t1, t3),\n    ],\n)\n",
+        1,
+    )
+}
+
+#[test]
+fn a_refused_write_back_leaves_its_edits_to_the_single_edits() {
+    use buffa::Message;
+    use search_report_rust_proto::ledare::stick::search::{SearchReport, Verdict};
+    // The freed draws stand `t3` above `t2` above `t1`, whose write-back,
+    // `t3` and `t2` each moved above `t1`, the statement refuses. The
+    // single edit that moves `t2` above `t1` is one of its edits, but a
+    // refused write-back proposes nothing, so the single edit is still
+    // tried, and judged.
+    let place = directory("refused_write_back");
+    let diagram = place.join("fixture.stk");
+    std::fs::write(&diagram, held()).unwrap();
+    let output = place.join("out");
+    let raise = PathBuf::from("t3,t2");
+    let ran = search(&diagram, &output, &[], &[("FAKE_DRAW_RAISE", &raise)]);
+    assert_eq!(ran.status.code(), Some(0), "{}", said(&ran));
+    let report =
+        SearchReport::decode_from_slice(&std::fs::read(output.join("report.binpb")).unwrap())
+            .unwrap();
+    let written_back = report
+        .candidates
+        .iter()
+        .find(|c| c.sources != ["a single edit"])
+        .unwrap_or_else(|| panic!("{:?}", report.candidates));
+    assert_eq!(
+        written_back.edits,
+        ["move t3 --above=t1", "move t2 --above=t1"]
+    );
+    assert_eq!(
+        written_back.verdict.as_known(),
+        Some(Verdict::EDITS_REFUSED)
+    );
+    let single = report
+        .candidates
+        .iter()
+        .find(|c| c.sources == ["a single edit"] && c.edits == ["move t2 --above=t1"])
+        .unwrap_or_else(|| panic!("{:?}", report.candidates));
+    assert_eq!(single.verdict.as_known(), Some(Verdict::NO_GAIN));
+}
+
+#[test]
+fn limits_that_the_lowering_takes_are_taken_and_handed_on_as_numbers() {
+    // `lower` takes `+5` conflicts and `+0.5` units, as Rust reads them;
+    // so does the search, which hands the draws each number as it reads
+    // back.
+    let place = directory("signed_limits");
+    let diagram = place.join("fixture.stk");
+    std::fs::write(&diagram, DIAGRAM).unwrap();
+    let output = place.join("out");
+    let log = place.join("args.log");
+    let ran = search(
+        &diagram,
+        &output,
+        &["--limits=1e3,+5,+0.5"],
+        &[("FAKE_DRAW_ARGS", &log)],
+    );
+    assert_eq!(ran.status.code(), Some(0), "{}", said(&ran));
+    let given: Vec<String> = drawn_with(&log)
+        .into_iter()
+        .flatten()
+        .filter(|a| a.starts_with("--limits="))
+        .collect();
+    assert!(!given.is_empty());
+    assert!(
+        given.iter().all(|a| a == "--limits=1000,5,0.5"),
+        "{given:?}"
+    );
+}
+
+#[test]
+fn nothing_under_the_output_is_written_through_a_link() {
+    // Links to a file outside, made while the candidates are drawn under
+    // names that the search writes later: the outputs', their staged names
+    // in the work directory and the proposal's text there. The search
+    // replaces each, and the file keeps its text.
+    let place = directory("planted");
+    let diagram = place.join("fixture.stk");
+    std::fs::write(&diagram, DIAGRAM).unwrap();
+    let target = place.join("outside.txt");
+    std::fs::write(&target, "mine").unwrap();
+    let output = place.join("out");
+    let ran = search(&diagram, &output, &[], &[("FAKE_DRAW_PLANT", &target)]);
+    assert_eq!(ran.status.code(), Some(0), "{}", said(&ran));
+    assert_eq!(std::fs::read_to_string(&target).unwrap(), "mine");
+    assert_eq!(std::fs::read_to_string(&diagram).unwrap(), DIAGRAM);
+    for name in ["proposal.stk", "proposal.diff", "report.binpb", "table.md"] {
+        let kind = std::fs::symlink_metadata(output.join(name))
+            .unwrap()
+            .file_type();
+        assert!(kind.is_file(), "{name}: {kind:?}");
+    }
+    assert_eq!(
+        names(&output),
+        ["proposal.diff", "proposal.stk", "report.binpb", "table.md"]
     );
 }

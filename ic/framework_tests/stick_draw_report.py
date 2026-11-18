@@ -23,7 +23,9 @@ deadline (`LOWERING_CPU`), but where `--limits` gives the lowering's.
 BUILD file's `args` give under `bazel run`.
 
 `--variant` is the block's own name where left out, and `--output` stdout;
-an output named `*.binpb` is written in binary, as the search reads it.
+an output named `*.binpb` is written in binary, as the search reads it. The
+output is written through a new file that replaces its name, never through
+a link there (`write_replacing`), as the search's work files are written.
 `--free` is the search's own mode (stick_expand's `--free`), which the
 report records. `--limits` is the search's too: the deterministic time, in
 CP-SAT's units, and the conflicts that one solve of the lowering may take,
@@ -31,8 +33,10 @@ and the deterministic time that a metric's solves may take in all, each
 positive, the conflicts whole, which the lowering's program is given as its
 flags (lower.rs; decisions/authored_routing.md, "Budget the metric solve's
 work in CP-SAT's deterministic time and its conflicts, ..."), and which a
-failure's message names where it met one; the report has no field for them
-yet.
+failure's message names where it met one. The report records the limits
+that the lowering solved at (`DrawReport.limits`), a build's or these, of
+what it drew or of its failure, so that a report at a tool's limits is never
+taken for a build's.
 Under `bazel run`, relative paths are of the directory that it runs from.
 It exits 0 where it wrote a report, whatever the report says, 2 where its
 arguments don't read."""
@@ -55,7 +59,11 @@ from python.runfiles import runfiles
 from ic.framework_tests import stick_layouts
 from ic.ledare.layout.routing.lowering import lowering_pb2
 from ic.ledare.layout.routing.lowering.messages import failure_of
-from ic.ledare.layout.routing.lowering.metric import ConstraintError
+from ic.ledare.layout.routing.lowering.metric import (
+    ConstraintError,
+    WorkLimit,
+    limits_of,
+)
 from ic.ledare.layout.routing.lowering.results import (
     Candidates,
     Discovery,
@@ -109,16 +117,24 @@ _STAGES = {
     "lvs": pb.LVS,
 }
 
+# A work limit's kind by the limit that it met (lowering.proto's
+# `WorkLimit.limit`).
+_LIMIT_KINDS = {
+    "work": pb.WORK_LIMIT,
+    "conflicts": pb.CONFLICT_LIMIT,
+    "budget": pb.OUT_OF_BUDGET,
+}
+
 _REFUSED = {"REQUEST": pb.REFUSED, "GEOMETRY": pb.UNDETERMINED, "FAULT": pb.FAULT}
 
 
 def failure_kind(error: BaseException | None) -> pb.FailureKind:
     """The kind of the failure that a lowering raised, as the lowering's
     own message gives it (`messages.failure_of`): its case, a work limit by
-    whether it is the budget's and a refusal by its kind; a conflict to
-    which its caller added the room (`lowered.lower`), which that message
-    doesn't hold, a conflict; the harness's deadline, DEADLINE; anything
-    else, unspecified."""
+    the limit that it met, a solve's work or conflict limit or the budget,
+    and a refusal by its kind; a conflict to which its caller added the
+    room (`lowered.lower`), which that message doesn't hold, a conflict;
+    the harness's deadline, DEADLINE; anything else, unspecified."""
     if isinstance(error, stick_layouts.LoweringOverrun):
         return pb.DEADLINE
     if not isinstance(error, Exception):
@@ -131,7 +147,7 @@ def failure_kind(error: BaseException | None) -> pb.FailureKind:
         return pb.FAILURE_KIND_UNSPECIFIED
     case = failure.WhichOneof("failure")
     if case == "work_limit":
-        return pb.OUT_OF_BUDGET if failure.work_limit.out_of_budget else pb.WORK_LIMIT
+        return _LIMIT_KINDS[failure.work_limit.WhichOneof("limit") or "work"]
     if case == "refused":
         return _REFUSED.get(
             lowering_pb2.Refused.Kind.Name(failure.refused.kind), pb.FAULT
@@ -143,6 +159,24 @@ def failure_kind(error: BaseException | None) -> pb.FailureKind:
         "unproven": pb.UNPROVEN,
         "invalid": pb.INVALID,
     }.get(case or "", pb.FAILURE_KIND_UNSPECIFIED)
+
+
+def limit_met(error: BaseException | None) -> pb.LimitMet | None:
+    """The limit that a lowering's failure met, at its value, and the pass
+    and the solve that met it, as the lowering's record of it holds them
+    (metric.py's `WorkLimit`, lowering.proto's); None of any other
+    failure."""
+    if not isinstance(error, WorkLimit):
+        return None
+    found = pb.LimitMet(lowering_pass=error.pass_, what=error.what)
+    limit = error.limit
+    if limit.met == "conflicts":
+        found.conflicts = int(limit.value)
+    elif limit.met == "work":
+        found.work = limit.value
+    else:
+        found.budget = limit.value
+    return found
 
 
 def limits(given: str) -> Limits:
@@ -173,6 +207,18 @@ def limits(given: str) -> Limits:
             f"{2**63 - 1}"
         )
     return Limits(found[0], int(conflicts), found[1])
+
+
+def solved_at(outcome: stick_layouts.Outcome) -> Limits | None:
+    """The limits that `outcome`'s lowering solved at, as its result named
+    them: of what it drew (`DrawnGraph.limits`), or of the failure that it
+    raised (`limits_of`); None where no lowering named any, as of a draw
+    that stopped before it, or that the harness's deadline stopped."""
+    if outcome.lowered is not None:
+        return outcome.lowered.limits
+    if outcome.stage == "lowering" and outcome.error is not None:
+        return limits_of(outcome.error)
+    return None
 
 
 def frames(
@@ -277,9 +323,10 @@ def report(
 ) -> pb.DrawReport:
     """The draw report of `outcome`, of the diagram whose text is `text`:
     DRC's and LVS's results where they ran, by the stages that it timed,
-    the tracks that `free` freed, `stick_expand`'s `--free`, and where the
-    lowering drew, its objective's levels and its passes' CP-SAT work, in
-    all and of each pass of its discovery (`objective`, `passes`)."""
+    the tracks that `free` freed, `stick_expand`'s `--free`, the limits
+    that the lowering solved at (`solved_at`), and where the lowering drew,
+    its objective's levels and its passes' CP-SAT work, in all and of each
+    pass of its discovery (`objective`, `passes`)."""
     variant = outcome.variant
     found = pb.DrawReport(
         block=variant.block,
@@ -288,6 +335,13 @@ def report(
         diagram_sha256=hashlib.sha256(text.encode()).hexdigest(),
     )
     _freed(found, free)
+    limits = solved_at(outcome)
+    if limits is not None:
+        found.limits.CopyFrom(
+            pb.Limits(
+                work=limits.work, conflicts=limits.conflicts, budget=limits.budget
+            )
+        )
     found.outcome.passed = outcome.stage is None
     if "drc" in outcome.times:
         found.outcome.drc = pb.FAILED if outcome.stage == "drc" else pb.PASSED
@@ -298,6 +352,9 @@ def report(
         found.outcome.message = outcome.failure
         if outcome.stage == "lowering":
             found.outcome.kind = failure_kind(outcome.error)
+            met = limit_met(outcome.error)
+            if met is not None:
+                found.outcome.limit_met.CopyFrom(met)
     for stage, seconds in outcome.cpu.items():
         found.work.cpu.add(stage=_STAGES[stage], seconds=seconds)
     drawn = outcome.lowered
@@ -390,8 +447,8 @@ def draw(
     tracks that it names, or all for `*`, are freed of their orders
     against each other (`stick_expand`'s `--free`), the search's own mode,
     which the report records. Where `limits` are given, the lowering's
-    solves are held to them rather than to a build's, which the report
-    doesn't record yet (it has no field for them).
+    solves are held to them rather than to a build's; the report records
+    those that it solved at, either.
 
     It draws from a copy of the diagram named as the block's own,
     `<block>.stk`, so that what the report says of it, as the diagnostics'
@@ -508,10 +565,32 @@ def main(argv: Sequence[str]) -> int:
         return 0
     output = args.output if args.output.is_absolute() else here / args.output
     if output.suffix == ".binpb":
-        output.write_bytes(found.SerializeToString())
+        write_replacing(output, found.SerializeToString())
     else:
-        output.write_text(text_of(found))
+        write_replacing(output, text_of(found).encode())
     return 0
+
+
+def write_replacing(path: Path, data: bytes) -> None:
+    """`data` written as the file `path` through a new file beside it,
+    `.<name>.<pid>`, that replaces the name (`os.replace`), so that a link
+    under the name is replaced, never written through. The new file is
+    created exclusively, which follows no link, a link under its name
+    removed first, the link itself, and it is removed where anything fails
+    before it replaces the name."""
+    written = path.with_name(f".{path.name}.{os.getpid()}")
+    try:
+        file = written.open("xb")
+    except FileExistsError:
+        written.unlink()
+        file = written.open("xb")
+    try:
+        with file:
+            file.write(data)
+        os.replace(written, path)
+    except BaseException:
+        written.unlink(missing_ok=True)
+        raise
 
 
 if __name__ == "__main__":

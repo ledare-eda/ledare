@@ -4,7 +4,7 @@
 //!
 //! 1. draws the diagram strictly in each variant;
 //! 2. frees, in each variant, each channel of two tracks or more that stand
-//!    there, then every track, at the build's limits;
+//!    there, then every track, at the build's limits or at `--limits`;
 //! 3. writes each freed solve back as track edits, and proposes single
 //!    edits of each list's neighbours besides (`--singles=none` leaves them
 //!    out);
@@ -15,6 +15,13 @@
 //! 5. combines the admitted candidates, confirms the combination in every
 //!    variant, and prunes each edit whose removal makes no counted variant
 //!    worse.
+//!
+//! `--limits=WORK,CONFLICTS,BUDGET` gives the freed draws alone the
+//! lowering's limits (`stick_draw_report --limits`): a freed lowering may
+//! need more than a strict one, but every strict draw, of the diagram, of a
+//! candidate, of a combination and of the proposal, runs at the build's,
+//! as a build draws the text, so that no proposal stands that only lowers
+//! at raised limits.
 //!
 //! The variants counted toward "better" are every variant, the compromise,
 //! or those of `--for=<pdk>`, where every other must still pass. Without
@@ -39,12 +46,20 @@
 //!     --variant=<name>:<pdk>:<parameters>:<circuit>:<images>:<pdk descriptor> ...
 //!     --output=<directory> [--for=<pdk>] [--allow-loss=<percent>]
 //!     [--singles=neighbours|none] [--apply] [--jobs=<count>]
+//!     [--limits=<work>,<conflicts>,<budget>]
 //! ```
 //!
 //! The draws are subprocesses of the draw program, `--jobs` at once, the
 //! machine's CPUs by default; no decision reads time or their order of
-//! completion. Exits 0 where it wrote its outputs, 1 where a strict draw of
-//! the diagram fails or `--apply` is refused, 2 where its inputs don't read.
+//! completion. Exits 0 where it wrote its outputs, 1 where it wrote them but
+//! a strict draw of the diagram fails or `--apply` is refused, and 2 where
+//! its inputs don't read or anything fails before it wrote them all: only 0
+//! and 1 say that `--output`'s report is this run's, as its runner reads
+//! them. Nothing that it writes under `--output` follows a link: each
+//! file in the work directory, the snapshot, the texts and the staged
+//! outputs, is created exclusively (`write_new`), and each output is
+//! written whole there and then renamed onto its name, which replaces a
+//! link there rather than write through it.
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::fmt::Write as _;
@@ -61,7 +76,7 @@ use stick_search::channels::channels;
 use stick_search::choose::{self, Counting, Results, Verdict};
 use stick_search::diff::unified;
 use stick_search::outcome::{lowering_cpu, passed_area, said};
-use stick_search::report::DrawReport;
+use stick_search::report::{DrawReport, Limits};
 use stick_search::search_report::{
     self as sr, Candidate as CandidateReport, FreedRun, Inexpressible, Proposal, SearchReport,
     VariantResult,
@@ -103,6 +118,73 @@ struct Args {
     allow_loss: Option<f64>,
     singles: bool,
     apply: bool,
+    /// The freed draws' limits (`--limits`), the build's where `None`.
+    limits: Option<Limits>,
+}
+
+/// The limits that `--limits` gives, `WORK,CONFLICTS,BUDGET`, each read as
+/// the lowering's program reads its flag (lower.rs's `units` and
+/// `conflicts`), so that the search refuses no value that `lower` takes and
+/// takes none that it refuses: a work limit and a budget each a positive,
+/// finite double as Rust reads a decimal (`1e2`, `+0.5`), and a conflict
+/// limit a whole number from 1 to 2^63 - 1 as Rust reads an `i64` (`+5`);
+/// else why not.
+fn limits(given: &str) -> Result<Limits, String> {
+    let refused = |why: String| format!("--limits={given}: {why}");
+    let parts: Vec<&str> = given.split(',').collect();
+    let [work, conflicts, budget] = parts[..] else {
+        return Err(refused("not WORK,CONFLICTS,BUDGET, three numbers".into()));
+    };
+    let positive = |name: &str, value: &str| {
+        value
+            .parse::<f64>()
+            .ok()
+            .filter(|v| v.is_finite() && *v > 0.0)
+            .ok_or_else(|| {
+                refused(format!(
+                    "its {name}, {value}, is not a positive, finite number"
+                ))
+            })
+    };
+    let work = positive("work", work)?;
+    let budget = positive("budget", budget)?;
+    let conflicts = conflicts
+        .parse::<i64>()
+        .ok()
+        .filter(|c| *c > 0)
+        .ok_or_else(|| {
+            refused(format!(
+                "its conflicts, {conflicts}, are not a whole number from 1 to {}",
+                i64::MAX
+            ))
+        })?;
+    Ok(Limits {
+        work,
+        conflicts,
+        budget,
+        ..Default::default()
+    })
+}
+
+/// `limits` as `stick_draw_report --limits` takes them, each number the
+/// shortest decimal that reads back as it.
+fn limits_flag(limits: &Limits) -> String {
+    format!(
+        "--limits={},{},{}",
+        limits.work, limits.conflicts, limits.budget
+    )
+}
+
+/// `limits` in words, or the build's where `None`.
+fn limits_said(limits: Option<&Limits>) -> String {
+    match limits {
+        Some(l) => format!(
+            "`--limits`, a work limit of {} of CP-SAT's units and a conflict limit of {} a \
+             solve, and a budget of {} units a metric",
+            l.work, l.conflicts, l.budget
+        ),
+        None => "the build's limits".to_string(),
+    }
 }
 
 fn args() -> Result<Args, String> {
@@ -170,6 +252,7 @@ fn args() -> Result<Args, String> {
             Some(other) => return Err(format!("--singles={other}: neighbours or none")),
         },
         apply,
+        limits: flags.remove("--limits").map(|l| limits(&l)).transpose()?,
     };
     if let Some(flag) = flags.keys().next() {
         return Err(format!("{flag}: no flag that it takes"));
@@ -189,6 +272,53 @@ fn read_file(path: impl AsRef<Path>) -> Result<Vec<u8>, String> {
     std::fs::read(path.as_ref()).map_err(|e| format!("{}: {e}", path.as_ref().display()))
 }
 
+/// The output `name` of the search's, one of `OUTPUTS`, written whole in the
+/// work directory `work` and then renamed onto its name in `output`: a
+/// rename replaces whatever stands under the name, a link among them,
+/// never writing through it, as a write would.
+fn publish(
+    work: &Path,
+    output: &Path,
+    name: &str,
+    contents: impl AsRef<[u8]>,
+) -> Result<(), String> {
+    let place = OUTPUTS
+        .iter()
+        .position(|o| *o == name)
+        .expect("one of the search's outputs");
+    let staged = work.join(WorkFile::Staged(place).name());
+    write_new(&staged, contents)?;
+    let target = output.join(name);
+    std::fs::rename(&staged, &target).map_err(|e| format!("{}: {e}", target.display()))
+}
+
+/// `contents` written as a new file at `path`, a name of the search's own
+/// under `--output`, which follows no link: the file is created exclusively
+/// (`create_new`, which fails on any name that exists, a dangling link's
+/// among them), and a name that exists, which no search writes twice, is
+/// removed first, a link itself and never its target, so that nothing that
+/// another made there is written through.
+fn write_new(path: &Path, contents: impl AsRef<[u8]>) -> Result<(), String> {
+    use std::io::Write as _;
+    let failed = |e: std::io::Error| format!("{}: {e}", path.display());
+    let create = || {
+        std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(path)
+    };
+    let mut file = match create() {
+        Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
+            std::fs::remove_file(path).map_err(failed)?;
+            create().map_err(failed)?
+        }
+        found => found.map_err(failed)?,
+    };
+    file.write_all(contents.as_ref()).map_err(failed)
+}
+
+/// `contents` written at `path`, through whatever stands there: only the
+/// diagram, which `--apply` writes, and nothing under `--output`.
 fn write_file(path: impl AsRef<Path>, contents: impl AsRef<[u8]>) -> Result<(), String> {
     std::fs::write(path.as_ref(), contents).map_err(|e| format!("{}: {e}", path.as_ref().display()))
 }
@@ -232,6 +362,9 @@ enum WorkFile {
     Text(Batch, usize),
     /// Its draw's report in a variant, `<batch>_<k>_<v>.binpb`.
     Drawn(Batch, usize, usize),
+    /// An output, by its place in `OUTPUTS`, written whole before it is
+    /// renamed onto its name, `output_<i>.staged`.
+    Staged(usize),
 }
 
 impl WorkFile {
@@ -251,6 +384,7 @@ impl WorkFile {
             WorkFile::Freed(k) => format!("freed_{k}.binpb"),
             WorkFile::Text(batch, k) => format!("{}_{k}.stk", Self::batch(batch)),
             WorkFile::Drawn(batch, k, v) => format!("{}_{k}_{v}.binpb", Self::batch(batch)),
+            WorkFile::Staged(i) => format!("output_{i}.staged"),
         }
     }
 
@@ -271,6 +405,7 @@ impl WorkFile {
             ("binpb", ["freed", k]) => WorkFile::Freed(number(k)?),
             ("stk", [b, k]) => WorkFile::Text(batch(b)?, number(k)?),
             ("binpb", [b, k, v]) => WorkFile::Drawn(batch(b)?, number(k)?, number(v)?),
+            ("staged", ["output", i]) => WorkFile::Staged(number(i)?),
             _ => return None,
         };
         (found.name() == name).then_some(found)
@@ -362,7 +497,8 @@ fn prepare_output(output: &Path, diagram: &Path) -> Result<(), String> {
 
 /// A draw that the search asks for: of the variant at `variant`, of the
 /// diagram at `diagram`, its report written to `output`, the tracks that
-/// `free` names freed.
+/// `free` names freed. A freed draw alone is given `--limits`; a strict
+/// one, `free` `None`, runs at the build's.
 struct Draw {
     variant: usize,
     diagram: PathBuf,
@@ -410,6 +546,9 @@ fn draw_one(args: &Args, draw: &Draw) -> Result<DrawReport, String> {
         .arg(format!("--output={}", draw.output.display()));
     if let Some(free) = &draw.free {
         command.arg(format!("--free={free}"));
+        if let Some(limits) = &args.limits {
+            command.arg(limits_flag(limits));
+        }
     }
     let ran = command
         .output()
@@ -424,16 +563,23 @@ fn draw_one(args: &Args, draw: &Draw) -> Result<DrawReport, String> {
         .map_err(|e| format!("{}: {e}", draw.output.display()))
 }
 
-/// A variant's result of a draw, against its strict area `base`.
-fn result_of(label: &str, drawn: &Result<DrawReport, String>, base: Option<i64>) -> VariantResult {
+/// A variant's result of a draw, against its strict area `base`; `raised`
+/// where it was a freed draw given `--limits`.
+fn result_of(
+    label: &str,
+    drawn: &Result<DrawReport, String>,
+    base: Option<i64>,
+    raised: bool,
+) -> VariantResult {
     let mut found = VariantResult {
         variant: label.to_string(),
         ..Default::default()
     };
     match drawn {
         Ok(report) => {
-            found.said = said(report);
+            found.said = said(report, raised);
             found.lowering_cpu = lowering_cpu(report);
+            found.limits = report.limits.clone();
             if let Some(area) = passed_area(report) {
                 found.passed = true;
                 found.area = area;
@@ -501,7 +647,7 @@ impl Search<'_> {
         let mut draws = Vec::new();
         for (k, text) in texts.iter().enumerate() {
             let path = self.work.join(WorkFile::Text(batch, k).name());
-            write_file(&path, text)?;
+            write_new(&path, text)?;
             for v in 0..self.variants.len() {
                 draws.push(Draw {
                     variant: v,
@@ -601,7 +747,7 @@ fn run() -> Result<bool, String> {
     // Every draw of the diagram is of the text read now, whatever becomes of
     // its file meanwhile.
     let snapshot = work.join(WorkFile::Diagram.name());
-    write_file(&snapshot, &text)?;
+    write_new(&snapshot, &text)?;
     let search = Search {
         args: &args,
         text,
@@ -633,6 +779,10 @@ fn search_all(s: &Search) -> Result<bool, String> {
         variants: s.labels.clone(),
         counted_pdk: args.counted_pdk.clone().unwrap_or_default(),
         allow_loss: args.allow_loss,
+        freed_limits: args
+            .limits
+            .clone()
+            .map_or_else(MessageField::none, MessageField::some),
         heuristic: match &args.counted_pdk {
             Some(pdk) => format!(
                 "for {pdk}: only its variants count toward better, and every other must pass; \
@@ -659,7 +809,7 @@ fn search_all(s: &Search) -> Result<bool, String> {
         .labels
         .iter()
         .zip(&strict)
-        .map(|(label, d)| result_of(label, d, None))
+        .map(|(label, d)| result_of(label, d, None, false))
         .collect();
     if let Some(Ok(first)) = strict.first() {
         report.diagram_sha256 = first.diagram_sha256.clone();
@@ -725,7 +875,7 @@ fn search_all(s: &Search) -> Result<bool, String> {
         report.freed.push(FreedRun {
             variant: label.clone(),
             what: what.clone(),
-            result: MessageField::some(result_of(label, drawn, base[label])),
+            result: MessageField::some(result_of(label, drawn, base[label], args.limits.is_some())),
             ..Default::default()
         });
         let Ok(drawn) = drawn else { continue };
@@ -773,9 +923,17 @@ fn search_all(s: &Search) -> Result<bool, String> {
             gathered[index].inexpressible.push((*v, part));
         }
     }
+    // The write-backs checked in every variant now: a single edit repeats
+    // none that one that `edit` accepts proposes, but a refused one proposes
+    // nothing, so its edits are still tried alone, as where its solve met a
+    // limit and wrote nothing back.
+    let mut checked: Vec<Result<String, String>> =
+        gathered.iter().map(|g| s.edited(&g.edits)).collect();
     let proposed: BTreeSet<String> = gathered
         .iter()
-        .flat_map(|g| g.edits.iter().map(ToString::to_string))
+        .zip(&checked)
+        .filter(|(_, check)| check.is_ok())
+        .flat_map(|(g, _)| g.edits.iter().map(ToString::to_string))
         .collect();
     if args.singles {
         // Each track's image under the statements that turn a frame top to
@@ -811,8 +969,11 @@ fn search_all(s: &Search) -> Result<bool, String> {
     }
 
     // 4. Each candidate checked in every variant, and drawn strictly there.
-    let checked: Vec<Result<String, String>> =
-        gathered.iter().map(|g| s.edited(&g.edits)).collect();
+    let singles_checked: Vec<Result<String, String>> = gathered[checked.len()..]
+        .iter()
+        .map(|g| s.edited(&g.edits))
+        .collect();
+    checked.extend(singles_checked);
     let texts: Vec<String> = checked
         .iter()
         .filter_map(|c| c.as_ref().ok().cloned())
@@ -838,7 +999,7 @@ fn search_all(s: &Search) -> Result<bool, String> {
                     .labels
                     .iter()
                     .zip(&drawn)
-                    .map(|(label, d)| result_of(label, d, base[label]))
+                    .map(|(label, d)| result_of(label, d, base[label], false))
                     .collect();
                 let results = s.results(&drawn);
                 confirmed_results.insert(i, results.clone());
@@ -925,7 +1086,7 @@ fn search_all(s: &Search) -> Result<bool, String> {
             .labels
             .iter()
             .zip(&drawn)
-            .map(|(label, d)| result_of(label, d, base[label]))
+            .map(|(label, d)| result_of(label, d, base[label], false))
             .collect();
         let confirmed = results.iter().all(|r| r.passed);
         report.proposal = MessageField::some(Proposal {
@@ -999,9 +1160,11 @@ fn write_outputs(
         table.push_str("\nA strict draw fails: no candidate is judged against it.\n");
     }
     if !report.freed.is_empty() {
-        table.push_str(
-            "\n## Freed solves\n\n| Variant | Freed | Result | Against the strict |\n\
-             | -- | -- | -- | -- |\n",
+        let _ = write!(
+            table,
+            "\n## Freed solves\n\nDrawn at {}; every strict draw at the build's.\n\n\
+             | Variant | Freed | Result | Against the strict |\n| -- | -- | -- | -- |\n",
+            limits_said(report.freed_limits.as_option())
         );
         for f in &report.freed {
             let r = f.result.as_option().cloned().unwrap_or_default();
@@ -1105,10 +1268,12 @@ fn write_outputs(
                     change(r)
                 );
             }
-            write_file(output.join("proposal.stk"), text)?;
+            publish(&s.work, output, "proposal.stk", text)?;
             let name = args.diagram.display().to_string();
-            write_file(
-                output.join("proposal.diff"),
+            publish(
+                &s.work,
+                output,
+                "proposal.diff",
                 unified(&name, &format!("{name} (proposed)"), &s.text, text),
             )?;
             if args.apply {
@@ -1146,15 +1311,54 @@ fn write_outputs(
             }
         }
     }
-    write_file(output.join("report.binpb"), report.encode_to_vec())?;
-    write_file(output.join("table.md"), &table)?;
+    publish(&s.work, output, "report.binpb", report.encode_to_vec())?;
+    publish(&s.work, output, "table.md", &table)?;
     print!("{table}");
     Ok(done)
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{Batch, WorkFile};
+    use super::{Batch, WorkFile, limits};
+
+    #[test]
+    fn limits_read_as_the_lowerings_program_reads_its_flags() {
+        // What `lower` takes (lower.rs's `units` and `conflicts`, Rust's own
+        // parsing of an f64 and an i64), each value in its place.
+        for (given, (work, conflicts, budget)) in [
+            ("1000,10000000,11000", (1000.0, 10_000_000, 11_000.0)),
+            ("1e2,+5,+0.5", (100.0, 5, 0.5)),
+            (".5,9223372036854775807,2.", (0.5, i64::MAX, 2.0)),
+        ] {
+            let found = limits(given).unwrap_or_else(|e| panic!("{given}: {e}"));
+            assert_eq!(
+                (found.work, found.conflicts, found.budget),
+                (work, conflicts, budget),
+                "{given}"
+            );
+        }
+        // And what it refuses: no positive, finite double, no whole number
+        // from 1 to 2^63 - 1, or other than three values.
+        for given in [
+            "0,1,1",
+            "-1,1,1",
+            "inf,1,1",
+            "NaN,1,1",
+            "1,1,1e309",
+            " 1,1,1",
+            "1_0,1,1",
+            "1,0,1",
+            "1,-5,1",
+            "1,5.0,1",
+            "1,1e3,1",
+            "1,9223372036854775808,1",
+            "1,0x10,1",
+            "1,1",
+            "1,1,1,1",
+        ] {
+            assert!(limits(given).is_err(), "{given}");
+        }
+    }
 
     #[test]
     fn a_work_file_is_recognized_as_its_writer_names_it_exactly() {
@@ -1166,6 +1370,7 @@ mod tests {
             WorkFile::Text(Batch::Round(7), 0),
             WorkFile::Drawn(Batch::Proposal, 0, 2),
             WorkFile::Drawn(Batch::Round(10), 4, 1),
+            WorkFile::Staged(2),
         ] {
             assert_eq!(WorkFile::of(&file.name()), Some(file), "{}", file.name());
         }
@@ -1179,6 +1384,9 @@ mod tests {
             "diagram.binpb",
             "notes.txt",
             "proposal_0_1_2.binpb",
+            "output_2.binpb",
+            "staged_2.staged",
+            "output_02.staged",
         ] {
             assert_eq!(WorkFile::of(name), None, "{name}");
         }

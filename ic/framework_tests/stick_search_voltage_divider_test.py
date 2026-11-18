@@ -4,7 +4,9 @@ whose eight declared variants draw quickest: its diagram has no tracks, so
 the search draws it strictly in every variant, frees nothing, finds no
 candidate and proposes nothing; for gf180mcuD, its four variants there
 count, which the table says; and `--apply`, on a copy of the diagram, has
-nothing to write, so the copy keeps its text. It runs the runner as the
+nothing to write, so the copy keeps its text. And a run that the search
+refuses writes nothing, its text report from an earlier run's neither,
+through a link to the diagram or otherwise. It runs the runner as the
 designer does, its draws one at a time."""
 
 from __future__ import annotations
@@ -76,6 +78,43 @@ class SearchTest(unittest.TestCase):
         self.assertIn("| voltage_divider on sky130A | no |", table)
         self.assertIn("No proposal", table)
         self.assertIn("`--apply` has nothing to write.", table)
+
+    def test_a_refused_run_writes_nothing_through_a_link(self) -> None:
+        # An earlier run's binary report, and a text report that links to
+        # the diagram: a run that the search refuses before it writes, as
+        # for limits that the lowering wouldn't take, renders no text report
+        # from the stale one, so neither the link nor the diagram changes.
+        work = Path(os.environ["TEST_TMPDIR"]) / "refused"
+        work.mkdir()
+        diagram = work / "voltage_divider.stk"
+        text = Path(_located(ARGS.diagram)).read_text()
+        diagram.write_text(text)
+        output = work / "search"
+        output.mkdir()
+        stale = search_report_pb2.SearchReport(block="an earlier run's")
+        (output / "report.binpb").write_bytes(stale.SerializeToString())
+        (output / "report.txtpb").symlink_to(diagram)
+        ran = subprocess.run(
+            [
+                _located(ARGS.search),
+                "--block=voltage_divider",
+                f"--diagram={diagram}",
+                f"--output={output}",
+                "--limits=0,1,1",
+                "--jobs=1",
+            ],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertEqual(ran.returncode, 2, ran.stdout + ran.stderr)
+        self.assertIn("--limits=0,1,1", ran.stderr)
+        self.assertEqual(diagram.read_text(), text)
+        self.assertTrue((output / "report.txtpb").is_symlink())
+        self.assertEqual((output / "report.txtpb").readlink(), diagram)
+        self.assertEqual(
+            (output / "report.binpb").read_bytes(), stale.SerializeToString()
+        )
 
 
 if __name__ == "__main__":

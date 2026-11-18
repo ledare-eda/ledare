@@ -9,8 +9,10 @@ use stick_frontend::{
 
 use crate::channels::{self, Channel, List};
 use crate::outcome::{area, said};
+use crate::report::limit_met::Limit;
 use crate::report::{
-    Cell, DrawReport, FailureKind, FrameReport, Freed, Outcome, Stage, TrackReport, WireReport,
+    Cell, DrawReport, FailureKind, FrameReport, Freed, LimitMet, Limits, Outcome, Stage,
+    TrackReport, WireReport,
 };
 use crate::writeback::{At, Placed, list_edits, write_back};
 
@@ -330,7 +332,7 @@ fn a_failed_draw_has_no_area_whatever_cell_its_report_keeps() {
         ..Default::default()
     });
     assert_eq!(area(&passed), Some(6.0));
-    assert_eq!(said(&passed), "6.0 µm² (2.000 × 3.000 µm)");
+    assert_eq!(said(&passed, false), "6.0 µm² (2.000 × 3.000 µm)");
     // `finish` failed after the lowering, which left the cell's geometry in
     // the report: no area, and the failure said.
     let finish = report(Outcome {
@@ -339,21 +341,140 @@ fn a_failed_draw_has_no_area_whatever_cell_its_report_keeps() {
         ..Default::default()
     });
     assert_eq!(area(&finish), None);
-    assert_eq!(said(&finish), "FINISH fails");
-    // A freed lowering at a limit needs raised limits; a strict one fails.
-    let mut limit = report(Outcome {
+    assert_eq!(said(&finish, false), "FINISH fails");
+    let unproven = report(Outcome {
         stage: Stage::LOWERING.into(),
-        kind: FailureKind::WORK_LIMIT.into(),
+        kind: FailureKind::UNPROVEN.into(),
         ..Default::default()
     });
-    assert_eq!(area(&limit), None);
-    assert_eq!(said(&limit), "lowering fails (WORK_LIMIT)");
-    limit.freed = Freed {
-        all: true,
+    assert_eq!(said(&unproven, false), "lowering fails (UNPROVEN)");
+}
+
+#[test]
+fn a_limit_met_is_named_at_its_value_strict_freed_and_raised() {
+    let at =
+        |kind: FailureKind, met: Option<Limit>, limits: Option<Limits>, freed: bool| DrawReport {
+            outcome: Outcome {
+                stage: Stage::LOWERING.into(),
+                kind: kind.into(),
+                limit_met: met.map_or_else(Default::default, |limit| {
+                    let what = match limit {
+                        Limit::Budget(_) => String::new(),
+                        _ => "the wire length".to_string(),
+                    };
+                    LimitMet {
+                        lowering_pass: "decide".into(),
+                        what,
+                        limit: Some(limit),
+                        ..Default::default()
+                    }
+                    .into()
+                }),
+                ..Default::default()
+            }
+            .into(),
+            limits: limits.map_or_else(Default::default, Into::into),
+            freed: if freed {
+                Freed {
+                    all: true,
+                    ..Default::default()
+                }
+                .into()
+            } else {
+                Default::default()
+            },
+            ..Default::default()
+        };
+    let build = Limits {
+        work: 10.0,
+        conflicts: 100_000,
+        budget: 110.0,
         ..Default::default()
+    };
+    let solve = "(the `decide` pass's solve of the wire length)";
+    let cases = [
+        // A strict draw, at the build's limits, fails at the one that the
+        // record names, at its value.
+        (
+            at(
+                FailureKind::WORK_LIMIT,
+                Some(Limit::Work(10.0)),
+                Some(build.clone()),
+                false,
+            ),
+            false,
+            format!("lowering fails at work=10 {solve}"),
+        ),
+        (
+            at(
+                FailureKind::CONFLICT_LIMIT,
+                Some(Limit::Conflicts(100_000)),
+                Some(build.clone()),
+                false,
+            ),
+            false,
+            format!("lowering fails at conflicts=100000 {solve}"),
+        ),
+        (
+            at(
+                FailureKind::OUT_OF_BUDGET,
+                Some(Limit::Budget(110.0)),
+                Some(build.clone()),
+                false,
+            ),
+            false,
+            "lowering fails at budget=110 (the `decide` pass's metric)".to_string(),
+        ),
+        // A freed one at the build's needs raised limits.
+        (
+            at(
+                FailureKind::CONFLICT_LIMIT,
+                Some(Limit::Conflicts(100_000)),
+                Some(build.clone()),
+                true,
+            ),
+            false,
+            format!("needs raised limits at conflicts=100000 {solve}"),
+        ),
+        // At `--limits`, it meets even those, at their values.
+        (
+            at(
+                FailureKind::WORK_LIMIT,
+                Some(Limit::Work(1000.0)),
+                None,
+                true,
+            ),
+            true,
+            format!("needs limits beyond `--limits` at work=1000 {solve}"),
+        ),
+        (
+            at(
+                FailureKind::OUT_OF_BUDGET,
+                Some(Limit::Budget(11_000.5)),
+                None,
+                true,
+            ),
+            true,
+            "needs limits beyond `--limits` at budget=11000.5 (the `decide` pass's metric)"
+                .to_string(),
+        ),
+        // A report without the record names the limit of its kind at the
+        // limits that it solved at.
+        (
+            at(FailureKind::CONFLICT_LIMIT, None, Some(build), true),
+            false,
+            "needs raised limits at conflicts=100000".to_string(),
+        ),
+        // The harness's deadline is no limit of the lowering's.
+        (
+            at(FailureKind::DEADLINE, None, None, true),
+            true,
+            "lowering stopped at the harness's CPU deadline".to_string(),
+        ),
+    ];
+    for (report, raised, words) in cases {
+        assert_eq!(said(&report, raised), words);
     }
-    .into();
-    assert_eq!(said(&limit), "needs raised limits (WORK_LIMIT)");
 }
 
 mod choosing {
