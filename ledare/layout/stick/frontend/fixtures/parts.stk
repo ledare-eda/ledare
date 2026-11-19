@@ -1,0 +1,32 @@
+n = p().count
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(pair),
+                a := column("outn", over = inner(contact_set(left(pair), "outn"))),
+                b := column("outp", over = outer(inner(contact_set(right(pair), "outp"), n), -1)),
+                right_end(pair),
+            ],
+            rows = [
+                t := track(
+                    wire("outn", [contacts(left(pair), "outn"), a]),
+                    wire("outp", [contacts(right(pair), "outp"), b]),
+                ),
+                pair := row("M1 M2 | M2 M1", sd = "up"),
+            ],
+            symmetry = [
+                half_turn(
+                    nets = {"outn": "outp"},
+                    columns = {a: b},
+                    about = [inner(contact_set(left(pair), "outn")), outer(contact_set(right(pair), "outp"), 1)],
+                ),
+            ],
+        ),
+    ],
+    statements = [
+        left_of(a, outer(contact_set(left(pair), "tail"), 2 * n)),
+        left_of(inner(contact_set(right(pair), "tail")), b),
+    ],
+)

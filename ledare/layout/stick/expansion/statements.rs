@@ -127,6 +127,7 @@ pub(crate) fn stated(variant: &Variant, written: &variant::Statement) -> Option<
         StatementKind::Abut { .. }
         | StatementKind::PinsAt { .. }
         | StatementKind::LeftOf { .. }
+        | StatementKind::LeftOfContacts { .. }
         | StatementKind::Above { .. }
         | StatementKind::LeastGap { .. }
         | StatementKind::ExactGap { .. } => return None,

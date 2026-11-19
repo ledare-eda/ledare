@@ -401,6 +401,73 @@ parameters_that_do_not_read.stk:9:5: `p().set_share` is a `ledare.Ratio`, which 
 i = p().set_share.numerator
     ^^^^^^^^^^^^^^^^^^^^^^^
 
+== parts.stk
+reads, and prints:
+n = p().count
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(pair),
+                a := column("outn", over = inner(contact_set(left(pair), "outn"))),
+                b := column("outp", over = outer(inner(contact_set(right(pair), "outp"), n), -1)),
+                right_end(pair),
+            ],
+            rows = [
+                t := track(
+                    wire("outn", [contacts(left(pair), "outn"), a]),
+                    wire("outp", [contacts(right(pair), "outp"), b]),
+                ),
+                pair := row("M1 M2 | M2 M1", sd = "up"),
+            ],
+            symmetry = [
+                half_turn(
+                    nets = {"outn": "outp"},
+                    columns = {a: b},
+                    about = [
+                        inner(contact_set(left(pair), "outn")),
+                        outer(contact_set(right(pair), "outp"), 1),
+                    ],
+                ),
+            ],
+        ),
+    ],
+    statements = [
+        left_of(a, outer(contact_set(left(pair), "tail"), 2 * n)),
+        left_of(inner(contact_set(right(pair), "tail")), b),
+    ],
+)
+
+== parts_refused.stk
+parts_refused.stk:6:50: `inner` takes a part of a half's contacts, `contact_set(left(row), net)` or `right(row)`: a part is counted from the frame's axis, which a whole row's contacts stand on both sides of
+                a := column("outn", over = inner(contact_set(pair, "outn"))),
+                                                 ^^^^^^^^^^^^^^^^^^^^^^^^^
+parts_refused.stk:7:84: `outer`'s `n` is of type `Int`, and this formula is of type `"two"`
+                b := column("outp", over = outer(contact_set(right(pair), "outp"), "two")),
+                                                                                   ^^^^^
+parts_refused.stk:8:50: `inner`'s `set` is a reference to contacts, `contact_set(of, net)`, or a part of one, `inner(set, n)` or `outer(set, n)`
+                c := column("outp", over = inner(left(pair))),
+                                                 ^^^^^^^^^^
+parts_refused.stk:9:87: `inner` takes 2 positional arguments
+                d := column("outp", over = inner(contact_set(right(pair), "outp"), 1, 2)),
+                                                                                      ^
+parts_refused.stk:19:18: `above` orders columns, tracks, wires and vias: contacts stand in their row, which the rows' order places, and only `left_of` takes them
+        above(a, inner(contact_set(left(pair), "tail"))),
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+parts_refused.stk:20:9: `left_of` between two sets of contacts: the rows place contacts, and `left_of` orders a column against them
+        left_of(inner(contact_set(left(pair), "tail")), outer(contact_set(right(pair), "tail"))),
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+parts_refused.stk:21:69: `left_of` between a column and contacts takes no `layers`: it orders the column against each contact's support, which stands for every layer
+        left_of(a, inner(contact_set(left(pair), "tail")), layers = ["m3"]),
+                                                                    ^^^^^^
+parts_refused.stk:22:17: `t` is a track, and this position takes a Column
+        left_of(t, inner(contact_set(left(pair), "tail"))),
+                ^
+parts_refused.stk:23:20: `left_of`'s `b` is a reference, a name: a thing is defined where it stands, and named everywhere else
+        left_of(a, contacts(left(pair), "tail")),
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
 == pins_and_lists.stk
 pins_and_lists.stk:7:40: `column`'s `pin = [a, b]` names two things, the ends of the pin
                 a := column("a", pin = [top]),
@@ -420,10 +487,10 @@ pins_and_lists.stk:16:56: a column in `mirror_x`'s `columns` is a reference: the
 pins_and_lists.stk:16:73: `mirror_x`'s `within` is a list of two names, `[first, last]`
                 mirror_x(nets = ["a"], columns = {vss: "vss"}, within = [top]),
                                                                         ^^^^^
-pins_and_lists.stk:17:36: `half_turn`'s `about` is a reference to contacts, `contact_set(of, net)`
+pins_and_lists.stk:17:36: `half_turn`'s `about` is a reference to contacts, `contact_set(of, net)`, or a part of one, `inner(set, n)` or `outer(set, n)`
                 half_turn(about = [top, top]),
                                    ^^^
-pins_and_lists.stk:17:41: `half_turn`'s `about` is a reference to contacts, `contact_set(of, net)`
+pins_and_lists.stk:17:41: `half_turn`'s `about` is a reference to contacts, `contact_set(of, net)`, or a part of one, `inner(set, n)` or `outer(set, n)`
                 half_turn(about = [top, top]),
                                         ^^^
 

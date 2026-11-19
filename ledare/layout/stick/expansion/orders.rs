@@ -73,6 +73,10 @@
 //! ([`Expander::column_order`]), states nothing more. Where a statement's
 //! order and one that the text binds name the same items, the statement's
 //! keeps, with its label and its provenance, as it holds their pads too.
+//! **`left_of` between a column and contacts**, a set or a part of one,
+//! orders what stands for the column at the set's row against each
+//! contact's support, on no layer, without its pads
+//! ([`Expander::contacts_order`]).
 //!
 //! The expansion refuses, besides, a column written between two bands' ends
 //! that the rows place the other way: `left_end(a), c, left_end(b)` where
@@ -87,7 +91,9 @@ use graph_rust_proto::ledare::routing::{
 };
 use placed_rust_proto::ledare::rows::object::Role;
 use stick_frontend::Span;
-use stick_frontend::variant::{Against, Bound, Def, Edge, Id, StatementKind};
+use stick_frontend::variant::{
+    Against, Bound, ContactSet, Def, Edge, Id, Statement, StatementKind,
+};
 
 use super::stations::line_of_via;
 use super::{Expander, origin};
@@ -190,6 +196,15 @@ impl<'a> Expander<'a> {
         }
         self.tracks_in_rows();
         for statement in &variant.statements {
+            if let StatementKind::LeftOfContacts {
+                column,
+                contacts,
+                column_first,
+            } = &statement.kind
+            {
+                self.contacts_order(*column, contacts, *column_first, statement);
+                continue;
+            }
             let (a, b, layers, across) = match &statement.kind {
                 StatementKind::LeftOf { a, b, layers } => (*a, *b, layers, true),
                 StatementKind::Above { a, b, layers } => (*a, *b, layers, false),
@@ -642,6 +657,116 @@ impl<'a> Expander<'a> {
             range,
             what,
         );
+    }
+
+    /// `left_of` between `column` and the contacts of `set`, a set or a
+    /// part of one, the column first where `column_first`: of each contact,
+    /// one order of the column against its support (`Role::SUPPORT`), which
+    /// stands for what holds the contact up on every layer, so with no
+    /// layers, as the column's metal and the contact's share none. What
+    /// stands for the column is what stands for it against the set's row
+    /// ([`Expander::end_item`]), its run's piece, whose place across stands
+    /// for all of it, or its join at the row, without their pads (`own`);
+    /// where it has neither, what stands for it in any frame
+    /// ([`Expander::column_items`]). Labelled by the statement.
+    fn contacts_order(
+        &mut self,
+        column: Id,
+        set: &ContactSet,
+        column_first: bool,
+        statement: &Statement,
+    ) {
+        let variant = self.variant;
+        let Some(contacts) = self.contact_set(set) else {
+            return;
+        };
+        let items: Vec<Metal> = match self.end_item(column, set.of.band) {
+            Some(item) => vec![item],
+            None => self.column_items(column),
+        };
+        if items.is_empty() {
+            let message = format!(
+                "the expansion makes nothing of {} that the statement {} could order: a fault \
+                 of the expansion's",
+                variant.name(column),
+                statement.text
+            );
+            self.fail(statement.range, message);
+            return;
+        }
+        let band = self.lines.band(set.of.band);
+        let row = variant.thing(band).label.clone().unwrap_or_default();
+        let side = if column_first { "left" } else { "right" };
+        for contact in contacts {
+            let Some(support) = self.placed.support(&row, contact) else {
+                let message = format!(
+                    "{} is placed with no support of its contact {}, which the statement {} \
+                     orders {} against",
+                    variant.name(band),
+                    contact.name,
+                    statement.text,
+                    variant.name(column)
+                );
+                self.fail(set.range, message);
+                continue;
+            };
+            let object = support.name.clone();
+            if !self.objects.iter().any(|o| o.name == object) {
+                let what = format!(
+                    "the support of {}'s contact {}, as the rows place it",
+                    variant.name(band),
+                    contact.name
+                );
+                self.objects.push(origin(&object, set.range, what));
+            }
+            for item in &items {
+                let pair = if column_first {
+                    [item.name.clone(), object.clone()]
+                } else {
+                    [object.clone(), item.name.clone()]
+                };
+                let what = format!(
+                    "the order of {} {side} of {}'s contact {}, which the statement {} states",
+                    variant.name(column),
+                    variant.name(band),
+                    contact.name,
+                    statement.text
+                );
+                self.order(
+                    Direction::LEFT_TO_RIGHT,
+                    &statement.text,
+                    pair,
+                    &[],
+                    true,
+                    statement.range,
+                    what,
+                );
+            }
+        }
+    }
+
+    /// What stands for `column` across x wherever it stands: its first
+    /// piece, whose place across stands for all of it, as the column is
+    /// straight; where it has none, each of its joins, of every frame. A
+    /// column between two frames may have its only joins in the frame
+    /// beside its own, or a variant's `when` leave it none in its own, which
+    /// its metal in its frame's lines ([`Expander::column_metal`]) leaves
+    /// out.
+    fn column_items(&self, column: Id) -> Vec<Metal> {
+        let Some(made) = self.columns_made.get(&column) else {
+            return Vec::new();
+        };
+        if let Some((piece, _)) = made.pieces.first() {
+            return vec![Metal {
+                name: piece.clone(),
+                layers: [self.variant.column(column).layer.clone()].into(),
+            }];
+        }
+        made.chain
+            .iter()
+            .filter(|(node, line)| line.is_some() && self.has_node(node))
+            .map(|(node, _)| self.node_metal(node))
+            .collect()
     }
 
     /// A column written within the ends of a band whose height it reaches,

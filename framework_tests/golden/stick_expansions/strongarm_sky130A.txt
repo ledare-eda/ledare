@@ -107,14 +107,13 @@ nodes:
   pin vss2.left_end source vss2.rail native_area off
   pin vss2.right_end source vss2.rail native_area off
   pin pair.M1.d.sd.2 source pair.M1.d.sd.2 native_area auto
-  via t_M1_d_M10_d_pair.M1.d/pair.M1.d.sd.2.via m1 to m2
+  via m1d_trunk@t_M1_d_M10_d_pair m1 to m3
   pin pair.M1.d.sd.3 source pair.M1.d.sd.3 native_area auto
   via t_M1_d_M10_d_pair.M1.d/pair.M1.d.sd.3.via m1 to m2
   pin pair.M1.d.sd.4 source pair.M1.d.sd.4 native_area auto
   via t_M1_d_M10_d_pair.M1.d/pair.M1.d.sd.4.via m1 to m2
   pin pair.M1.d.sd.5 source pair.M1.d.sd.5 native_area auto
   via t_M1_d_M10_d_pair.M1.d/pair.M1.d.sd.5.via m1 to m2
-  via m1d_trunk@t_M1_d_M10_d_pair m2 to m3 on t_M1_d_M10_d_pair.M1.d/pair.M1.d.sd.2.via t_M1_d_M10_d_pair.M1.d/pair.M1.d.sd.5.via
   pin pair.M10.d.sd.6 source pair.M10.d.sd.6 native_area auto
   via t_M1_d_M10_d_pair.M10.d/pair.M10.d.sd.6.via m1 to m2
   pin pair.M10.d.sd.7 source pair.M10.d.sd.7 native_area auto
@@ -122,8 +121,7 @@ nodes:
   pin pair.M10.d.sd.8 source pair.M10.d.sd.8 native_area auto
   via t_M1_d_M10_d_pair.M10.d/pair.M10.d.sd.8.via m1 to m2
   pin pair.M10.d.sd.9 source pair.M10.d.sd.9 native_area auto
-  via t_M1_d_M10_d_pair.M10.d/pair.M10.d.sd.9.via m1 to m2
-  via m10d_trunk@t_M1_d_M10_d_pair m2 to m3 on t_M1_d_M10_d_pair.M10.d/pair.M10.d.sd.6.via t_M1_d_M10_d_pair.M10.d/pair.M10.d.sd.9.via
+  via m10d_trunk@t_M1_d_M10_d_pair m1 to m3
   pin pair.tail.sd.10 source pair.tail.sd.10 native_area auto
   via t_tail_pair.tail/pair.tail.sd.10.via m1 to m2
   pin pair.tail.sd.11 source pair.tail.sd.11 native_area auto
@@ -266,20 +264,20 @@ segments:
   t_clk.clk/clk-clk_right on m2: clk@t_clk right to clk_right@t_clk
   vss2/left_end-vss_left on m1: vss2.left_end left to vss_left@vss2, continues
   vss2/right_end-vss_right on m1: vss2.right_end right to vss_right@vss2, continues
-  t_M1_d_M10_d_pair.M1.d/pair.M1.d.sd.2.escape on m1: pair.M1.d.sd.2 up to t_M1_d_M10_d_pair.M1.d/pair.M1.d.sd.2.via
+  t_M1_d_M10_d_pair.M1.d/pair.M1.d.sd.2.escape on m1: pair.M1.d.sd.2 up to m1d_trunk@t_M1_d_M10_d_pair
   t_M1_d_M10_d_pair.M1.d/pair.M1.d.sd.3.escape on m1: pair.M1.d.sd.3 up to t_M1_d_M10_d_pair.M1.d/pair.M1.d.sd.3.via
   t_M1_d_M10_d_pair.M1.d/pair.M1.d.sd.4.escape on m1: pair.M1.d.sd.4 up to t_M1_d_M10_d_pair.M1.d/pair.M1.d.sd.4.via
   t_M1_d_M10_d_pair.M1.d/pair.M1.d.sd.5.escape on m1: pair.M1.d.sd.5 up to t_M1_d_M10_d_pair.M1.d/pair.M1.d.sd.5.via
-  t_M1_d_M10_d_pair.M1.d/pair.M1.d.sd.2-pair.M1.d.sd.3 on m2: t_M1_d_M10_d_pair.M1.d/pair.M1.d.sd.2.via right to t_M1_d_M10_d_pair.M1.d/pair.M1.d.sd.3.via
+  t_M1_d_M10_d_pair.M1.d/pair.M1.d.sd.2-pair.M1.d.sd.3 on m2: m1d_trunk@t_M1_d_M10_d_pair right to t_M1_d_M10_d_pair.M1.d/pair.M1.d.sd.3.via
   t_M1_d_M10_d_pair.M1.d/pair.M1.d.sd.3-pair.M1.d.sd.4 on m2: t_M1_d_M10_d_pair.M1.d/pair.M1.d.sd.3.via right to t_M1_d_M10_d_pair.M1.d/pair.M1.d.sd.4.via
   t_M1_d_M10_d_pair.M1.d/pair.M1.d.sd.4-pair.M1.d.sd.5 on m2: t_M1_d_M10_d_pair.M1.d/pair.M1.d.sd.4.via right to t_M1_d_M10_d_pair.M1.d/pair.M1.d.sd.5.via
   t_M1_d_M10_d_pair.M10.d/pair.M10.d.sd.6.escape on m1: pair.M10.d.sd.6 up to t_M1_d_M10_d_pair.M10.d/pair.M10.d.sd.6.via
   t_M1_d_M10_d_pair.M10.d/pair.M10.d.sd.7.escape on m1: pair.M10.d.sd.7 up to t_M1_d_M10_d_pair.M10.d/pair.M10.d.sd.7.via
   t_M1_d_M10_d_pair.M10.d/pair.M10.d.sd.8.escape on m1: pair.M10.d.sd.8 up to t_M1_d_M10_d_pair.M10.d/pair.M10.d.sd.8.via
-  t_M1_d_M10_d_pair.M10.d/pair.M10.d.sd.9.escape on m1: pair.M10.d.sd.9 up to t_M1_d_M10_d_pair.M10.d/pair.M10.d.sd.9.via
+  t_M1_d_M10_d_pair.M10.d/pair.M10.d.sd.9.escape on m1: pair.M10.d.sd.9 up to m10d_trunk@t_M1_d_M10_d_pair
   t_M1_d_M10_d_pair.M10.d/pair.M10.d.sd.6-pair.M10.d.sd.7 on m2: t_M1_d_M10_d_pair.M10.d/pair.M10.d.sd.6.via right to t_M1_d_M10_d_pair.M10.d/pair.M10.d.sd.7.via
   t_M1_d_M10_d_pair.M10.d/pair.M10.d.sd.7-pair.M10.d.sd.8 on m2: t_M1_d_M10_d_pair.M10.d/pair.M10.d.sd.7.via right to t_M1_d_M10_d_pair.M10.d/pair.M10.d.sd.8.via
-  t_M1_d_M10_d_pair.M10.d/pair.M10.d.sd.8-pair.M10.d.sd.9 on m2: t_M1_d_M10_d_pair.M10.d/pair.M10.d.sd.8.via right to t_M1_d_M10_d_pair.M10.d/pair.M10.d.sd.9.via
+  t_M1_d_M10_d_pair.M10.d/pair.M10.d.sd.8-pair.M10.d.sd.9 on m2: t_M1_d_M10_d_pair.M10.d/pair.M10.d.sd.8.via right to m10d_trunk@t_M1_d_M10_d_pair
   t_tail_pair.tail/pair.tail.sd.10.escape on m1: pair.tail.sd.10 up to t_tail_pair.tail/pair.tail.sd.10.via
   t_tail_pair.tail/pair.tail.sd.11.escape on m1: pair.tail.sd.11 up to t_tail_pair.tail/pair.tail.sd.11.via
   t_tail_pair.tail/pair.tail.sd.12.escape on m1: pair.tail.sd.12 up to t_tail_pair.tail/pair.tail.sd.12.via
@@ -339,14 +337,14 @@ accesses:
   t_M1_d_M10_d_latch.M10.d/latch.M10.d.sd.3 of latch.M10.d.sd.3 at t_M1_d_M10_d_latch.M10.d/latch.M10.d.sd.3.via down, envelope [t_M1_d_M10_d_latch.M10.d/latch.M10.d.sd.3.via]
   t_outn_outp_latch.outn/latch.outn.sd.4 of latch.outn.sd.4 at t_outn_outp_latch.outn/latch.outn.sd.4.via down, envelope [t_outn_outp_latch.outn/latch.outn.sd.4.via]
   t_outn_outp_latch.outp/latch.outp.sd.5 of latch.outp.sd.5 at t_outn_outp_latch.outp/latch.outp.sd.5.via down, envelope [t_outn_outp_latch.outp/latch.outp.sd.5.via]
-  t_M1_d_M10_d_pair.M1.d/pair.M1.d.sd.2 of pair.M1.d.sd.2 at t_M1_d_M10_d_pair.M1.d/pair.M1.d.sd.2.via up, envelope [t_M1_d_M10_d_pair.M1.d/pair.M1.d.sd.2.via, t_M1_d_M10_d_pair.M1.d/pair.M1.d.sd.3.via, t_M1_d_M10_d_pair.M1.d/pair.M1.d.sd.4.via, t_M1_d_M10_d_pair.M1.d/pair.M1.d.sd.5.via]
-  t_M1_d_M10_d_pair.M1.d/pair.M1.d.sd.3 of pair.M1.d.sd.3 at t_M1_d_M10_d_pair.M1.d/pair.M1.d.sd.3.via up, envelope [t_M1_d_M10_d_pair.M1.d/pair.M1.d.sd.2.via, t_M1_d_M10_d_pair.M1.d/pair.M1.d.sd.3.via, t_M1_d_M10_d_pair.M1.d/pair.M1.d.sd.4.via, t_M1_d_M10_d_pair.M1.d/pair.M1.d.sd.5.via]
-  t_M1_d_M10_d_pair.M1.d/pair.M1.d.sd.4 of pair.M1.d.sd.4 at t_M1_d_M10_d_pair.M1.d/pair.M1.d.sd.4.via up, envelope [t_M1_d_M10_d_pair.M1.d/pair.M1.d.sd.2.via, t_M1_d_M10_d_pair.M1.d/pair.M1.d.sd.3.via, t_M1_d_M10_d_pair.M1.d/pair.M1.d.sd.4.via, t_M1_d_M10_d_pair.M1.d/pair.M1.d.sd.5.via]
-  t_M1_d_M10_d_pair.M1.d/pair.M1.d.sd.5 of pair.M1.d.sd.5 at t_M1_d_M10_d_pair.M1.d/pair.M1.d.sd.5.via up, envelope [t_M1_d_M10_d_pair.M1.d/pair.M1.d.sd.2.via, t_M1_d_M10_d_pair.M1.d/pair.M1.d.sd.3.via, t_M1_d_M10_d_pair.M1.d/pair.M1.d.sd.4.via, t_M1_d_M10_d_pair.M1.d/pair.M1.d.sd.5.via]
-  t_M1_d_M10_d_pair.M10.d/pair.M10.d.sd.6 of pair.M10.d.sd.6 at t_M1_d_M10_d_pair.M10.d/pair.M10.d.sd.6.via up, envelope [t_M1_d_M10_d_pair.M10.d/pair.M10.d.sd.6.via, t_M1_d_M10_d_pair.M10.d/pair.M10.d.sd.7.via, t_M1_d_M10_d_pair.M10.d/pair.M10.d.sd.8.via, t_M1_d_M10_d_pair.M10.d/pair.M10.d.sd.9.via]
-  t_M1_d_M10_d_pair.M10.d/pair.M10.d.sd.7 of pair.M10.d.sd.7 at t_M1_d_M10_d_pair.M10.d/pair.M10.d.sd.7.via up, envelope [t_M1_d_M10_d_pair.M10.d/pair.M10.d.sd.6.via, t_M1_d_M10_d_pair.M10.d/pair.M10.d.sd.7.via, t_M1_d_M10_d_pair.M10.d/pair.M10.d.sd.8.via, t_M1_d_M10_d_pair.M10.d/pair.M10.d.sd.9.via]
-  t_M1_d_M10_d_pair.M10.d/pair.M10.d.sd.8 of pair.M10.d.sd.8 at t_M1_d_M10_d_pair.M10.d/pair.M10.d.sd.8.via up, envelope [t_M1_d_M10_d_pair.M10.d/pair.M10.d.sd.6.via, t_M1_d_M10_d_pair.M10.d/pair.M10.d.sd.7.via, t_M1_d_M10_d_pair.M10.d/pair.M10.d.sd.8.via, t_M1_d_M10_d_pair.M10.d/pair.M10.d.sd.9.via]
-  t_M1_d_M10_d_pair.M10.d/pair.M10.d.sd.9 of pair.M10.d.sd.9 at t_M1_d_M10_d_pair.M10.d/pair.M10.d.sd.9.via up, envelope [t_M1_d_M10_d_pair.M10.d/pair.M10.d.sd.6.via, t_M1_d_M10_d_pair.M10.d/pair.M10.d.sd.7.via, t_M1_d_M10_d_pair.M10.d/pair.M10.d.sd.8.via, t_M1_d_M10_d_pair.M10.d/pair.M10.d.sd.9.via]
+  t_M1_d_M10_d_pair.M1.d/pair.M1.d.sd.2 of pair.M1.d.sd.2 at m1d_trunk@t_M1_d_M10_d_pair up, envelope [m1d_trunk@t_M1_d_M10_d_pair, t_M1_d_M10_d_pair.M1.d/pair.M1.d.sd.3.via, t_M1_d_M10_d_pair.M1.d/pair.M1.d.sd.4.via, t_M1_d_M10_d_pair.M1.d/pair.M1.d.sd.5.via]
+  t_M1_d_M10_d_pair.M1.d/pair.M1.d.sd.3 of pair.M1.d.sd.3 at t_M1_d_M10_d_pair.M1.d/pair.M1.d.sd.3.via up, envelope [m1d_trunk@t_M1_d_M10_d_pair, t_M1_d_M10_d_pair.M1.d/pair.M1.d.sd.3.via, t_M1_d_M10_d_pair.M1.d/pair.M1.d.sd.4.via, t_M1_d_M10_d_pair.M1.d/pair.M1.d.sd.5.via]
+  t_M1_d_M10_d_pair.M1.d/pair.M1.d.sd.4 of pair.M1.d.sd.4 at t_M1_d_M10_d_pair.M1.d/pair.M1.d.sd.4.via up, envelope [m1d_trunk@t_M1_d_M10_d_pair, t_M1_d_M10_d_pair.M1.d/pair.M1.d.sd.3.via, t_M1_d_M10_d_pair.M1.d/pair.M1.d.sd.4.via, t_M1_d_M10_d_pair.M1.d/pair.M1.d.sd.5.via]
+  t_M1_d_M10_d_pair.M1.d/pair.M1.d.sd.5 of pair.M1.d.sd.5 at t_M1_d_M10_d_pair.M1.d/pair.M1.d.sd.5.via up, envelope [m1d_trunk@t_M1_d_M10_d_pair, t_M1_d_M10_d_pair.M1.d/pair.M1.d.sd.3.via, t_M1_d_M10_d_pair.M1.d/pair.M1.d.sd.4.via, t_M1_d_M10_d_pair.M1.d/pair.M1.d.sd.5.via]
+  t_M1_d_M10_d_pair.M10.d/pair.M10.d.sd.6 of pair.M10.d.sd.6 at t_M1_d_M10_d_pair.M10.d/pair.M10.d.sd.6.via up, envelope [t_M1_d_M10_d_pair.M10.d/pair.M10.d.sd.6.via, t_M1_d_M10_d_pair.M10.d/pair.M10.d.sd.7.via, t_M1_d_M10_d_pair.M10.d/pair.M10.d.sd.8.via, m10d_trunk@t_M1_d_M10_d_pair]
+  t_M1_d_M10_d_pair.M10.d/pair.M10.d.sd.7 of pair.M10.d.sd.7 at t_M1_d_M10_d_pair.M10.d/pair.M10.d.sd.7.via up, envelope [t_M1_d_M10_d_pair.M10.d/pair.M10.d.sd.6.via, t_M1_d_M10_d_pair.M10.d/pair.M10.d.sd.7.via, t_M1_d_M10_d_pair.M10.d/pair.M10.d.sd.8.via, m10d_trunk@t_M1_d_M10_d_pair]
+  t_M1_d_M10_d_pair.M10.d/pair.M10.d.sd.8 of pair.M10.d.sd.8 at t_M1_d_M10_d_pair.M10.d/pair.M10.d.sd.8.via up, envelope [t_M1_d_M10_d_pair.M10.d/pair.M10.d.sd.6.via, t_M1_d_M10_d_pair.M10.d/pair.M10.d.sd.7.via, t_M1_d_M10_d_pair.M10.d/pair.M10.d.sd.8.via, m10d_trunk@t_M1_d_M10_d_pair]
+  t_M1_d_M10_d_pair.M10.d/pair.M10.d.sd.9 of pair.M10.d.sd.9 at m10d_trunk@t_M1_d_M10_d_pair up, envelope [t_M1_d_M10_d_pair.M10.d/pair.M10.d.sd.6.via, t_M1_d_M10_d_pair.M10.d/pair.M10.d.sd.7.via, t_M1_d_M10_d_pair.M10.d/pair.M10.d.sd.8.via, m10d_trunk@t_M1_d_M10_d_pair]
   t_tail_pair.tail/pair.tail.sd.10 of pair.tail.sd.10 at t_tail_pair.tail/pair.tail.sd.10.via up, envelope [t_tail_pair.tail/pair.tail.sd.10.via, t_tail_pair.tail/pair.tail.sd.11.via, t_tail_pair.tail/pair.tail.sd.12.via, t_tail_pair.tail/pair.tail.sd.13.via, tail_trunk@t_tail_pair, t_tail_pair.tail/pair.tail.sd.15.via, t_tail_pair.tail/pair.tail.sd.16.via, t_tail_pair.tail/pair.tail.sd.17.via, t_tail_pair.tail/pair.tail.sd.18.via]
   t_tail_pair.tail/pair.tail.sd.11 of pair.tail.sd.11 at t_tail_pair.tail/pair.tail.sd.11.via up, envelope [t_tail_pair.tail/pair.tail.sd.10.via, t_tail_pair.tail/pair.tail.sd.11.via, t_tail_pair.tail/pair.tail.sd.12.via, t_tail_pair.tail/pair.tail.sd.13.via, tail_trunk@t_tail_pair, t_tail_pair.tail/pair.tail.sd.15.via, t_tail_pair.tail/pair.tail.sd.16.via, t_tail_pair.tail/pair.tail.sd.17.via, t_tail_pair.tail/pair.tail.sd.18.via]
   t_tail_pair.tail/pair.tail.sd.12 of pair.tail.sd.12 at t_tail_pair.tail/pair.tail.sd.12.via up, envelope [t_tail_pair.tail/pair.tail.sd.10.via, t_tail_pair.tail/pair.tail.sd.11.via, t_tail_pair.tail/pair.tail.sd.12.via, t_tail_pair.tail/pair.tail.sd.13.via, tail_trunk@t_tail_pair, t_tail_pair.tail/pair.tail.sd.15.via, t_tail_pair.tail/pair.tail.sd.16.via, t_tail_pair.tail/pair.tail.sd.17.via, t_tail_pair.tail/pair.tail.sd.18.via]
@@ -1011,7 +1009,6 @@ correspondences:
     clk@t_clk ~ clk@t_clk
     vss_left@vss2 ~ vss_right@vss2
     m1d_trunk@t_M1_d_M10_d_pair ~ m10d_trunk@t_M1_d_M10_d_pair
-    t_M1_d_M10_d_pair.M1.d/pair.M1.d.sd.2.via ~ t_M1_d_M10_d_pair.M10.d/pair.M10.d.sd.9.via
     t_M1_d_M10_d_pair.M1.d/pair.M1.d.sd.3.via ~ t_M1_d_M10_d_pair.M10.d/pair.M10.d.sd.8.via
     t_M1_d_M10_d_pair.M1.d/pair.M1.d.sd.4.via ~ t_M1_d_M10_d_pair.M10.d/pair.M10.d.sd.7.via
     t_M1_d_M10_d_pair.M1.d/pair.M1.d.sd.5.via ~ t_M1_d_M10_d_pair.M10.d/pair.M10.d.sd.6.via
@@ -1169,24 +1166,22 @@ provenance:
   vss_right@vss2: strongarm.stk:119:47: the via where `vss_right` lands on `vss2`
   vss2.left_end: strongarm.stk:119:17: the pin at `vss2`'s left end
   vss2.right_end: strongarm.stk:119:17: the pin at `vss2`'s right end
-  pair.M1.d.sd.2: strongarm.stk:124:43: one of `pair`'s contacts of "M1.d"
-  t_M1_d_M10_d_pair.M1.d/pair.M1.d.sd.2.via: strongarm.stk:124:43: the via of the wire of "M1.d" on `t_M1_d_M10_d_pair` over one of `pair`'s contacts of "M1.d"
-  pair.M1.d.sd.3: strongarm.stk:124:43: one of `pair`'s contacts of "M1.d"
-  t_M1_d_M10_d_pair.M1.d/pair.M1.d.sd.3.via: strongarm.stk:124:43: the via of the wire of "M1.d" on `t_M1_d_M10_d_pair` over one of `pair`'s contacts of "M1.d"
-  pair.M1.d.sd.4: strongarm.stk:124:43: one of `pair`'s contacts of "M1.d"
-  t_M1_d_M10_d_pair.M1.d/pair.M1.d.sd.4.via: strongarm.stk:124:43: the via of the wire of "M1.d" on `t_M1_d_M10_d_pair` over one of `pair`'s contacts of "M1.d"
-  pair.M1.d.sd.5: strongarm.stk:124:43: one of `pair`'s contacts of "M1.d"
-  t_M1_d_M10_d_pair.M1.d/pair.M1.d.sd.5.via: strongarm.stk:124:43: the via of the wire of "M1.d" on `t_M1_d_M10_d_pair` over one of `pair`'s contacts of "M1.d"
-  m1d_trunk@t_M1_d_M10_d_pair: strongarm.stk:124:67: the landing of `m1d_trunk` on the wire of "M1.d" on `t_M1_d_M10_d_pair` among the sets in its brackets
-  pair.M10.d.sd.6: strongarm.stk:125:44: one of `pair`'s contacts of "M10.d"
-  t_M1_d_M10_d_pair.M10.d/pair.M10.d.sd.6.via: strongarm.stk:125:44: the via of the wire of "M10.d" on `t_M1_d_M10_d_pair` over one of `pair`'s contacts of "M10.d"
-  pair.M10.d.sd.7: strongarm.stk:125:44: one of `pair`'s contacts of "M10.d"
-  t_M1_d_M10_d_pair.M10.d/pair.M10.d.sd.7.via: strongarm.stk:125:44: the via of the wire of "M10.d" on `t_M1_d_M10_d_pair` over one of `pair`'s contacts of "M10.d"
-  pair.M10.d.sd.8: strongarm.stk:125:44: one of `pair`'s contacts of "M10.d"
-  t_M1_d_M10_d_pair.M10.d/pair.M10.d.sd.8.via: strongarm.stk:125:44: the via of the wire of "M10.d" on `t_M1_d_M10_d_pair` over one of `pair`'s contacts of "M10.d"
-  pair.M10.d.sd.9: strongarm.stk:125:44: one of `pair`'s contacts of "M10.d"
-  t_M1_d_M10_d_pair.M10.d/pair.M10.d.sd.9.via: strongarm.stk:125:44: the via of the wire of "M10.d" on `t_M1_d_M10_d_pair` over one of `pair`'s contacts of "M10.d"
-  m10d_trunk@t_M1_d_M10_d_pair: strongarm.stk:125:69: the landing of `m10d_trunk` on the wire of "M10.d" on `t_M1_d_M10_d_pair` among the sets in its brackets
+  pair.M1.d.sd.2: strongarm.stk:124:43: one of `pair`'s contacts of "M1.d" in its left half
+  m1d_trunk@t_M1_d_M10_d_pair: strongarm.stk:124:43: the via of the wire of "M1.d" on `t_M1_d_M10_d_pair` over the middle one of the part of `pair`'s contacts of "M1.d" in its left half, which `m1d_trunk` rises from
+  pair.M1.d.sd.3: strongarm.stk:124:43: one of `pair`'s contacts of "M1.d" in its left half
+  t_M1_d_M10_d_pair.M1.d/pair.M1.d.sd.3.via: strongarm.stk:124:43: the via of the wire of "M1.d" on `t_M1_d_M10_d_pair` over one of `pair`'s contacts of "M1.d" in its left half
+  pair.M1.d.sd.4: strongarm.stk:124:43: one of `pair`'s contacts of "M1.d" in its left half
+  t_M1_d_M10_d_pair.M1.d/pair.M1.d.sd.4.via: strongarm.stk:124:43: the via of the wire of "M1.d" on `t_M1_d_M10_d_pair` over one of `pair`'s contacts of "M1.d" in its left half
+  pair.M1.d.sd.5: strongarm.stk:124:43: one of `pair`'s contacts of "M1.d" in its left half
+  t_M1_d_M10_d_pair.M1.d/pair.M1.d.sd.5.via: strongarm.stk:124:43: the via of the wire of "M1.d" on `t_M1_d_M10_d_pair` over one of `pair`'s contacts of "M1.d" in its left half
+  pair.M10.d.sd.6: strongarm.stk:125:44: one of `pair`'s contacts of "M10.d" in its right half
+  t_M1_d_M10_d_pair.M10.d/pair.M10.d.sd.6.via: strongarm.stk:125:44: the via of the wire of "M10.d" on `t_M1_d_M10_d_pair` over one of `pair`'s contacts of "M10.d" in its right half
+  pair.M10.d.sd.7: strongarm.stk:125:44: one of `pair`'s contacts of "M10.d" in its right half
+  t_M1_d_M10_d_pair.M10.d/pair.M10.d.sd.7.via: strongarm.stk:125:44: the via of the wire of "M10.d" on `t_M1_d_M10_d_pair` over one of `pair`'s contacts of "M10.d" in its right half
+  pair.M10.d.sd.8: strongarm.stk:125:44: one of `pair`'s contacts of "M10.d" in its right half
+  t_M1_d_M10_d_pair.M10.d/pair.M10.d.sd.8.via: strongarm.stk:125:44: the via of the wire of "M10.d" on `t_M1_d_M10_d_pair` over one of `pair`'s contacts of "M10.d" in its right half
+  pair.M10.d.sd.9: strongarm.stk:125:44: one of `pair`'s contacts of "M10.d" in its right half
+  m10d_trunk@t_M1_d_M10_d_pair: strongarm.stk:125:44: the via of the wire of "M10.d" on `t_M1_d_M10_d_pair` over the middle one of the part of `pair`'s contacts of "M10.d" in its right half, which `m10d_trunk` rises from
   pair.tail.sd.10: strongarm.stk:127:60: one of `pair`'s contacts of "tail"
   t_tail_pair.tail/pair.tail.sd.10.via: strongarm.stk:127:60: the via of the wire of "tail" on `t_tail_pair` over one of `pair`'s contacts of "tail"
   pair.tail.sd.11: strongarm.stk:127:60: one of `pair`'s contacts of "tail"
@@ -1328,17 +1323,17 @@ provenance:
   t_clk.clk/clk-clk_right: strongarm.stk:118:32: a piece of the wire of "clk" on `t_clk`
   vss2/left_end-vss_left: strongarm.stk:119:17: `vss2`'s metal taken on beyond its left end
   vss2/right_end-vss_right: strongarm.stk:119:17: `vss2`'s metal taken on beyond its right end
-  t_M1_d_M10_d_pair.M1.d/pair.M1.d.sd.2.escape: strongarm.stk:124:43: the escape from one of `pair`'s contacts of "M1.d" to the wire of "M1.d" on `t_M1_d_M10_d_pair`
-  t_M1_d_M10_d_pair.M1.d/pair.M1.d.sd.3.escape: strongarm.stk:124:43: the escape from one of `pair`'s contacts of "M1.d" to the wire of "M1.d" on `t_M1_d_M10_d_pair`
-  t_M1_d_M10_d_pair.M1.d/pair.M1.d.sd.4.escape: strongarm.stk:124:43: the escape from one of `pair`'s contacts of "M1.d" to the wire of "M1.d" on `t_M1_d_M10_d_pair`
-  t_M1_d_M10_d_pair.M1.d/pair.M1.d.sd.5.escape: strongarm.stk:124:43: the escape from one of `pair`'s contacts of "M1.d" to the wire of "M1.d" on `t_M1_d_M10_d_pair`
+  t_M1_d_M10_d_pair.M1.d/pair.M1.d.sd.2.escape: strongarm.stk:124:43: the escape from one of `pair`'s contacts of "M1.d" in its left half to the wire of "M1.d" on `t_M1_d_M10_d_pair`
+  t_M1_d_M10_d_pair.M1.d/pair.M1.d.sd.3.escape: strongarm.stk:124:43: the escape from one of `pair`'s contacts of "M1.d" in its left half to the wire of "M1.d" on `t_M1_d_M10_d_pair`
+  t_M1_d_M10_d_pair.M1.d/pair.M1.d.sd.4.escape: strongarm.stk:124:43: the escape from one of `pair`'s contacts of "M1.d" in its left half to the wire of "M1.d" on `t_M1_d_M10_d_pair`
+  t_M1_d_M10_d_pair.M1.d/pair.M1.d.sd.5.escape: strongarm.stk:124:43: the escape from one of `pair`'s contacts of "M1.d" in its left half to the wire of "M1.d" on `t_M1_d_M10_d_pair`
   t_M1_d_M10_d_pair.M1.d/pair.M1.d.sd.2-pair.M1.d.sd.3: strongarm.stk:124:29: a piece of the wire of "M1.d" on `t_M1_d_M10_d_pair`
   t_M1_d_M10_d_pair.M1.d/pair.M1.d.sd.3-pair.M1.d.sd.4: strongarm.stk:124:29: a piece of the wire of "M1.d" on `t_M1_d_M10_d_pair`
   t_M1_d_M10_d_pair.M1.d/pair.M1.d.sd.4-pair.M1.d.sd.5: strongarm.stk:124:29: a piece of the wire of "M1.d" on `t_M1_d_M10_d_pair`
-  t_M1_d_M10_d_pair.M10.d/pair.M10.d.sd.6.escape: strongarm.stk:125:44: the escape from one of `pair`'s contacts of "M10.d" to the wire of "M10.d" on `t_M1_d_M10_d_pair`
-  t_M1_d_M10_d_pair.M10.d/pair.M10.d.sd.7.escape: strongarm.stk:125:44: the escape from one of `pair`'s contacts of "M10.d" to the wire of "M10.d" on `t_M1_d_M10_d_pair`
-  t_M1_d_M10_d_pair.M10.d/pair.M10.d.sd.8.escape: strongarm.stk:125:44: the escape from one of `pair`'s contacts of "M10.d" to the wire of "M10.d" on `t_M1_d_M10_d_pair`
-  t_M1_d_M10_d_pair.M10.d/pair.M10.d.sd.9.escape: strongarm.stk:125:44: the escape from one of `pair`'s contacts of "M10.d" to the wire of "M10.d" on `t_M1_d_M10_d_pair`
+  t_M1_d_M10_d_pair.M10.d/pair.M10.d.sd.6.escape: strongarm.stk:125:44: the escape from one of `pair`'s contacts of "M10.d" in its right half to the wire of "M10.d" on `t_M1_d_M10_d_pair`
+  t_M1_d_M10_d_pair.M10.d/pair.M10.d.sd.7.escape: strongarm.stk:125:44: the escape from one of `pair`'s contacts of "M10.d" in its right half to the wire of "M10.d" on `t_M1_d_M10_d_pair`
+  t_M1_d_M10_d_pair.M10.d/pair.M10.d.sd.8.escape: strongarm.stk:125:44: the escape from one of `pair`'s contacts of "M10.d" in its right half to the wire of "M10.d" on `t_M1_d_M10_d_pair`
+  t_M1_d_M10_d_pair.M10.d/pair.M10.d.sd.9.escape: strongarm.stk:125:44: the escape from one of `pair`'s contacts of "M10.d" in its right half to the wire of "M10.d" on `t_M1_d_M10_d_pair`
   t_M1_d_M10_d_pair.M10.d/pair.M10.d.sd.6-pair.M10.d.sd.7: strongarm.stk:125:29: a piece of the wire of "M10.d" on `t_M1_d_M10_d_pair`
   t_M1_d_M10_d_pair.M10.d/pair.M10.d.sd.7-pair.M10.d.sd.8: strongarm.stk:125:29: a piece of the wire of "M10.d" on `t_M1_d_M10_d_pair`
   t_M1_d_M10_d_pair.M10.d/pair.M10.d.sd.8-pair.M10.d.sd.9: strongarm.stk:125:29: a piece of the wire of "M10.d" on `t_M1_d_M10_d_pair`
@@ -1400,14 +1395,14 @@ provenance:
   t_M1_d_M10_d_latch.M10.d/latch.M10.d.sd.3: strongarm.stk:112:35: the access from the wire of "M10.d" on `t_M1_d_M10_d_latch` to one of `latch`'s contacts of "M10.d"
   t_outn_outp_latch.outn/latch.outn.sd.4: strongarm.stk:115:40: the access from the wire of "outn" on `t_outn_outp_latch` to one of `latch`'s contacts of "outn"
   t_outn_outp_latch.outp/latch.outp.sd.5: strongarm.stk:116:34: the access from the wire of "outp" on `t_outn_outp_latch` to one of `latch`'s contacts of "outp"
-  t_M1_d_M10_d_pair.M1.d/pair.M1.d.sd.2: strongarm.stk:124:43: the access from the wire of "M1.d" on `t_M1_d_M10_d_pair` to one of `pair`'s contacts of "M1.d"
-  t_M1_d_M10_d_pair.M1.d/pair.M1.d.sd.3: strongarm.stk:124:43: the access from the wire of "M1.d" on `t_M1_d_M10_d_pair` to one of `pair`'s contacts of "M1.d"
-  t_M1_d_M10_d_pair.M1.d/pair.M1.d.sd.4: strongarm.stk:124:43: the access from the wire of "M1.d" on `t_M1_d_M10_d_pair` to one of `pair`'s contacts of "M1.d"
-  t_M1_d_M10_d_pair.M1.d/pair.M1.d.sd.5: strongarm.stk:124:43: the access from the wire of "M1.d" on `t_M1_d_M10_d_pair` to one of `pair`'s contacts of "M1.d"
-  t_M1_d_M10_d_pair.M10.d/pair.M10.d.sd.6: strongarm.stk:125:44: the access from the wire of "M10.d" on `t_M1_d_M10_d_pair` to one of `pair`'s contacts of "M10.d"
-  t_M1_d_M10_d_pair.M10.d/pair.M10.d.sd.7: strongarm.stk:125:44: the access from the wire of "M10.d" on `t_M1_d_M10_d_pair` to one of `pair`'s contacts of "M10.d"
-  t_M1_d_M10_d_pair.M10.d/pair.M10.d.sd.8: strongarm.stk:125:44: the access from the wire of "M10.d" on `t_M1_d_M10_d_pair` to one of `pair`'s contacts of "M10.d"
-  t_M1_d_M10_d_pair.M10.d/pair.M10.d.sd.9: strongarm.stk:125:44: the access from the wire of "M10.d" on `t_M1_d_M10_d_pair` to one of `pair`'s contacts of "M10.d"
+  t_M1_d_M10_d_pair.M1.d/pair.M1.d.sd.2: strongarm.stk:124:43: the access from the wire of "M1.d" on `t_M1_d_M10_d_pair` to one of `pair`'s contacts of "M1.d" in its left half
+  t_M1_d_M10_d_pair.M1.d/pair.M1.d.sd.3: strongarm.stk:124:43: the access from the wire of "M1.d" on `t_M1_d_M10_d_pair` to one of `pair`'s contacts of "M1.d" in its left half
+  t_M1_d_M10_d_pair.M1.d/pair.M1.d.sd.4: strongarm.stk:124:43: the access from the wire of "M1.d" on `t_M1_d_M10_d_pair` to one of `pair`'s contacts of "M1.d" in its left half
+  t_M1_d_M10_d_pair.M1.d/pair.M1.d.sd.5: strongarm.stk:124:43: the access from the wire of "M1.d" on `t_M1_d_M10_d_pair` to one of `pair`'s contacts of "M1.d" in its left half
+  t_M1_d_M10_d_pair.M10.d/pair.M10.d.sd.6: strongarm.stk:125:44: the access from the wire of "M10.d" on `t_M1_d_M10_d_pair` to one of `pair`'s contacts of "M10.d" in its right half
+  t_M1_d_M10_d_pair.M10.d/pair.M10.d.sd.7: strongarm.stk:125:44: the access from the wire of "M10.d" on `t_M1_d_M10_d_pair` to one of `pair`'s contacts of "M10.d" in its right half
+  t_M1_d_M10_d_pair.M10.d/pair.M10.d.sd.8: strongarm.stk:125:44: the access from the wire of "M10.d" on `t_M1_d_M10_d_pair` to one of `pair`'s contacts of "M10.d" in its right half
+  t_M1_d_M10_d_pair.M10.d/pair.M10.d.sd.9: strongarm.stk:125:44: the access from the wire of "M10.d" on `t_M1_d_M10_d_pair` to one of `pair`'s contacts of "M10.d" in its right half
   t_tail_pair.tail/pair.tail.sd.10: strongarm.stk:127:60: the access from the wire of "tail" on `t_tail_pair` to one of `pair`'s contacts of "tail"
   t_tail_pair.tail/pair.tail.sd.11: strongarm.stk:127:60: the access from the wire of "tail" on `t_tail_pair` to one of `pair`'s contacts of "tail"
   t_tail_pair.tail/pair.tail.sd.12: strongarm.stk:127:60: the access from the wire of "tail" on `t_tail_pair` to one of `pair`'s contacts of "tail"

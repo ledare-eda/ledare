@@ -229,8 +229,10 @@ Unions of kinds that the signatures use:
 - `Half` = `left(Ref<Row>)` | `right(Ref<Row>)`.
 - `Of` = `Ref<Row>` | `Half`: whose contacts or gate straps a join takes.
 - `ContactsOf` = `Of` | `Ref<Resistors | Capacitors>`.
-- `ContactSet` = `contact_set(ContactsOf, Net)`: a net's contacts that exist,
-  which `over` and `about` name.
+- `ContactSet` = `contact_set(ContactsOf, Net)` |
+  `inner(ContactSet, F<Int> = 1)` | `outer(ContactSet, F<Int> = 1)`: a net's
+  contacts that exist, or a part of them (see [Halves](#halves)), which `over`,
+  `about` and `left_of` name.
 
 ### Joins
 
@@ -593,6 +595,38 @@ A half is how a diagram names some of a net's contacts in a way that holds at
 any finger count: a group of six fingers has three contacts of a net in its half
 and a group of four has two, and `contacts(left(row), net)` is all of them.
 
+```
+inner(set: ContactSet, n: F<Int> = 1) -> ContactSet
+outer(set: ContactSet, n: F<Int> = 1) -> ContactSet
+```
+
+A part of a half's contacts is named by their distance from the frame's axis,
+the rows' `|`, as the rows place them: `inner(set, n)` is the `n` contacts of
+the set nearest the axis, and `outer(set, n)` the `n` farthest from it. With `n`
+negative it is all but the `|n|` at the other end. The words nest, each taking
+its part of what the one inside it names. A part is a reference, as
+`contact_set` is, and stands where `over`, `about` and `left_of` name contacts;
+no join takes one, so a wire still takes the whole set.
+
+| Written | Says |
+| -- | -- |
+| `inner(contact_set(left(r3), "vss"))` | The left half's `vss` contact nearest the axis. |
+| `outer(contact_set(right(pair), "M10.d"))` | The right half's outermost `M10.d` contact. |
+| `inner(contact_set(left(quad1), "f1"), 2)` | The two nearest the axis. |
+| `outer(inner(contact_set(left(r), "x"), 2))` | The second from the axis. |
+| `inner(contact_set(left(r), "x"), -1)` | All but the outermost. |
+
+A part is counted from the axis, never from the left, so that it names the same
+contacts at any finger count, as a half does, and its mirror image is named
+alike: the image of `outer(contact_set(left(pair), "M1.d"))` across the axis is
+`outer(contact_set(right(pair), "M10.d"))`. So the set that a part is taken of
+is a half, `left(row)` or `right(row)`, whose contacts all stand on one side of
+the axis, and reading refuses a part of a whole row's. `n` is a formula, so that
+variants may take different parts. A part never takes no contact: `n` is never
+0, and where the set has fewer than `|n|` contacts as placed, or as many with
+`n` negative, the expansion refuses it at its place, as only the placed rows
+know how many a half holds.
+
 #### Passive rows
 
 ```
@@ -729,12 +763,15 @@ join to its rightmost. The joins:
 
 In `contacts` and `gate` a half may stand for the row (see [Halves](#halves)).
 
-No contact or gate strap is written alone, by a number or by its place. A
-diagram names all of a net's contacts or gate straps in a row or in a half,
+No contact or gate strap is written alone by a number or by its place from the
+left. A join names all of a net's contacts or gate straps in a row or in a half,
 which holds at any finger count. So a wire takes all of a set or none of it, and
 one contact of a set can't be given its own `cuts`. Which contact or gap of a
-set a column stands at is the lowering's to choose, except that `over` on a
-column says the middle.
+set a column stands at is the lowering's to choose, except where `over` on the
+column names the set's middle, or a part's (see [Columns](#columns)), and a
+column is held beside contacts that it doesn't join by `left_of` against a set
+or a part of one, counted from the frame's axis (see [Halves](#halves) and
+[Stating a choice](#stating-a-choice)).
 
 A wire runs from the first to the last contact of a `contacts` join. A `gate`
 join is one via on the strap, and the wire runs to that via, not along the
@@ -756,8 +793,10 @@ A wire's net and a join's net are the same net: `contacts(pair, "tail")` in a
 wire on `"tail"`.
 
 `contact_set(of, net)` names a net's contacts in a row, a half or a passive row,
-as `contacts` does, where `over` and `about` name contacts that joins take
-elsewhere. It is a reference, not a join: it takes no `cuts`, and joins nothing.
+as `contacts` does, where `over`, `about` and `left_of` name contacts that joins
+take elsewhere, and `inner(set, n)` and `outer(set, n)` a part of a half's (see
+[Halves](#halves)). It is a reference, not a join: it takes no `cuts`, and joins
+nothing.
 
 #### Where the joins stand
 
@@ -849,16 +888,22 @@ a via is said only by not listing the column.
 
 `over = contact_set(row, net)` says the column stands on the net's middle
 contact in that row, or between the middle two where their number is even. A
-half may stand for the row, and the contacts are then the half's. `over` only
-places the column: what joins it there is still written, as a wire, a rail or a
-strap that lists it, and a wire that lists both the column and those contacts
-writes the column in brackets with them. `over` is written only where brackets
-can't say it: where the wire takes all the net's contacts as one
-`contacts(row, net)` and the column stands on one of them, or between the middle
-two. Where the column is in brackets with that one contact alone, the brackets
-say it and `over` is not written. A gate strap has no `over`: a column stands on
-a gate via by being in brackets with it. A column without `over` stands where
-the lowering puts it, within what the wires that list it say.
+half may stand for the row, and the contacts are then the half's. A part of a
+half's may stand for them too (see [Halves](#halves)), and the column then
+stands on the part's middle contact, or between its middle two:
+`over = outer(contact_set(left(pair), "M1.d"))` stands it on the left half's
+outermost `M1.d` contact, and `over = inner(contact_set(left(quad1), "f1"), 2)`
+between the two nearest the axis. `over` only places the column: what joins it
+there is still written, as a wire, a rail or a strap that lists it, and a wire
+that lists both the column and those contacts writes the column in brackets with
+the whole set, `contacts(left(pair), "M1.d")`, whatever part `over` names.
+`over` is written only where brackets can't say it: where the wire takes all the
+net's contacts as one `contacts(row, net)` and the column stands on one of them,
+or between two next to each other. Where the column is in brackets with that one
+contact alone, the brackets say it and `over` is not written. A gate strap has
+no `over`: a column stands on a gate via by being in brackets with it. A column
+without `over` stands where the lowering puts it, within what the wires that
+list it say.
 
 Two columns may stand at one place if their heights do not overlap; they are
 written next to each other, the upper one first.
@@ -893,9 +938,10 @@ Left to right, the lowering keeps the written order between
 - a column and the end of a band that it passes or joins.
 
 Between anything else the order says only how a view draws them. Against
-contacts and gate vias a column is placed only by `over` and by the wires and
-straps that list it. The lowering keeps what a wire or strap says of every
-column that it lists.
+contacts and gate vias a column is placed only by `over`, by the wires and
+straps that list it, and by `left_of` against a set of contacts or a part of one
+(see [Stating a choice](#stating-a-choice)). The lowering keeps what a wire or
+strap says of every column that it lists.
 
 Top to bottom, the lowering keeps the written order between
 
@@ -1128,8 +1174,17 @@ along the line:
   mirror places.
 
 - `about` on a `half_turn` that turns about a point not on the middle of the
-  rows names two sets of contacts; the centre is midway between their first
-  contacts.
+  rows names two sets of contacts, or parts of them; the centre is midway
+  between their first contacts.
+
+- A part of a set (see [Halves](#halves)) is counted from the frame's axis, so
+  under a statement that turns about the axis, a `mirror_x` or a `half_turn`
+  without `about`, its image is the image set's part of the same word and count:
+  two columns that such a statement pairs stand over parts alike, or neither
+  over a part, which `resolve` checks. A `half_turn` with `about` may turn about
+  a point off the axis, which the text can't see, so the expansion checks on the
+  placed rows that two columns that it pairs, one of them over a part, stand
+  over contacts at each other's mirror places, as many as each other.
 
 Only points between `first` and `last` are compared. A column that passes
 through takes part with the joins and ends that it has there and with nothing
@@ -1202,6 +1257,8 @@ too. (In a symmetry statement `nets` and `columns` are dicts.)
 ```
 single_cuts(nets: F<List[Net]>) -> Statement
 left_of(a: Ref<Orderable>, b: Ref<Orderable>, *, layers: F<List[Layer]>? = None) -> Statement
+left_of(a: Ref<Column>, b: ContactSet) -> Statement
+left_of(a: ContactSet, b: Ref<Column>) -> Statement
 above(a: Ref<Orderable>, b: Ref<Orderable>, *, layers: F<List[Layer]>? = None) -> Statement
 least_gap(a: Ref<GapEnd>, b: Ref<GapEnd>, length: F<Int?>) -> Statement
 exact_gap(a: Ref<GapEnd>, b: Ref<GapEnd>, length: F<Int?>) -> Statement
@@ -1221,6 +1278,7 @@ between two things is a statement that names both.
 | `cuts = ` on a wire, rail or strap | The same of each of its joins with columns. |
 | `single_cuts(nets)` | Every via of those nets has room for one cut: today's `single_cuts(nets)`. |
 | `left_of(a, b, layers = [...])` | `a` stands left of `b`, on those layers; without `layers`, on every layer that both have metal on. |
+| `left_of(c, inner(contact_set(left(r), net)))` | Column `c` stands left of each contact that the set or the part names, on every layer. |
 | `above(a, b, layers = [...])` | `a` stands above `b`, in the same way. |
 | `least_gap(a, b, n)` | The two are at least `n` nm apart. |
 | `exact_gap(a, b, n)` | The two are `n` nm apart. |
@@ -1257,6 +1315,31 @@ the written order doesn't bind: tracks of two frames, or a join's pad on a layer
 where the other track has no wire. A statement between two things that never
 come near holds nothing, and isn't refused. There is no `right_of` or `below`:
 exchange the names.
+
+`left_of` also orders a column against contacts that it doesn't join: one of `a`
+and `b` is a column, and the other a set of contacts or a part of one (see
+[Halves](#halves)), which the column stands beside. The mirror bank's crossing
+columns, each right of its own net's contacts, stand left of the next contact of
+the row's `vss`, nearest the axis:
+
+```python
+left_of(outa_left, inner(contact_set(left(r3), "vss"))),
+left_of(inner(contact_set(right(r3), "vss")), outb_right),
+```
+
+Each contact is held against what stands for the column at its row, its run,
+whose place across stands for all of it, or its join at the row, without their
+pads; a column that has neither in its frame's lines, as one between two frames
+whose joins are all in the other, is held by its piece, or else by each of its
+joins, wherever they are. The column stands clear of what holds the contact up,
+on every layer, as the contact is an obstacle on each: so such a `left_of` takes
+no `layers`, and an m3 column is held beside an m1 contact. It is no order that
+the written order binds, so nothing refuses one against the wires' own orders; a
+contradiction is the solve's conflict. Order a column against the contacts on
+the far side of it from its own: held between two supports, each an obstacle on
+every layer, it is held clear of both, which may push it away from its own
+contacts. `above` takes no contacts, as the rows place them, nor does `left_of`
+between two sets.
 
 `a` and `b` in `least_gap` and `exact_gap` are two bands that are neighbours in
 `rows`, tracks aside, or two frames that are neighbours in `frames`. Without a
@@ -1398,9 +1481,14 @@ today, as below.
   ([decisions/authored_routing.md, "A stick diagram states cuts in the forms of today's statements, ..."](decisions/authored_routing.md#stick-diagrams)).
 - **`cut_choices(mode)`.** `resolve`: one at most. The lowering: it states it
   before it draws, and chooses the cuts in that mode.
-- **`left_of`, `above`.** `resolve`: one against the written order, or naming
-  one thing twice. The lowering: an order of the graph; where it contradicts the
-  contacts or other orders, the conflict names it.
+- **`left_of`, `above`.** Reading: an `above` that names contacts, and a
+  `left_of` between two sets of contacts, or with `layers` and a set. `resolve`:
+  one against the written order, or naming one thing twice; of a `left_of`
+  against contacts, that they exist. The expansion: of a `left_of` against
+  contacts, a part with fewer contacts as placed than it takes. The lowering: an
+  order of the graph, of a `left_of` against contacts one against each contact's
+  support; where it contradicts the contacts or other orders, the conflict names
+  it.
 - **`least_gap`, `exact_gap`.** `resolve`: neighbours. The rows' placement and
   the lowering: the gap, and its images under a symmetry statement (below).
 - **`abut(edge, ...)`.** The lowering: it states it as `Layout.abut` does, which
@@ -1477,7 +1565,10 @@ those checks in some variants.
 - strings written side by side, which Python joins, and an escape of a lone
   surrogate (`\ud800` to `\udfff`), which a string can't hold;
 - an integer literal beyond 64 bits, and a number that isn't an integer;
-- `p()` alone, and a field read through a message field that may be unset.
+- `p()` alone, and a field read through a message field that may be unset;
+- a part, `inner(...)` or `outer(...)`, of a whole row's contacts, where it is
+  of a half's (see [Halves](#halves)); an `above` that names contacts; a
+  `left_of` between two sets of contacts, or with `layers` and a set.
 
 ### Each variant checks
 
@@ -1568,8 +1659,15 @@ These need the variant's parameters, its PDK and its schematic:
   wire's pin that is no piece of its run, and a column `over` a transistor's
   contacts that a strap takes where they are odd in number as placed, as it
   would rise from a via on the middle one, which its window can't hold; over an
-  even number, it rises from a via of the strap between the middle two.
-- **Symmetry:** a free end has an image; the points that no statement gives an
+  even number, it rises from a via of the strap between the middle two. And of
+  the parts of sets, a part that takes more contacts than its set has as placed,
+  or with `n` negative as many, and two columns that a `half_turn` with `about`
+  pairs, one of them over a part, whose `over`s don't name contacts at each
+  other's mirror places.
+- **Parts:** a part's `n` isn't 0.
+- **Symmetry:** a free end has an image; two columns that a `mirror_x`, or a
+  `half_turn` without `about`, pairs stand over parts alike, of the same words
+  and counts, or neither over a part; the points that no statement gives an
   image are listed (see
   [The symmetry statements](#the-symmetry-statements-and-their-listed-points)).
 - **Shields:** a `shield`'s `by` is a supply or ground port of the schematic,

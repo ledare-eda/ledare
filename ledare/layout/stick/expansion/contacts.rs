@@ -1,8 +1,9 @@
 //! The placed rows as the expansion reads them (proposals/stick_blocks.md,
 //! "Contacts"): each row by its name, which is its band's label, as step 1's
 //! declarations name it, of a row its contacts of a kind and a net, in a
-//! half or all of them, left to right, and its objects by their role, its
-//! bound and its rail, which orders name.
+//! half or all of them, left to right, and of a half the part that
+//! `inner` and `outer` take, and its objects by their role, its bound and
+//! its rail, and each contact's support, which orders name.
 //!
 //! It selects by row, kind, net and order, and never reads a name's
 //! spelling, as the lowering reads none (proposals/lowering.md, "Names are
@@ -15,7 +16,7 @@ use std::collections::BTreeMap;
 
 use cell_rust_proto::ledare::Rect;
 use placed_rust_proto::ledare::rows::{Contact, Object, Row, Rows, contact::Kind, object::Role};
-use stick_frontend::variant::Half;
+use stick_frontend::variant::{Half, Part};
 
 /// The placed rows, by name, the axis of each frame, and each row's
 /// objects by their role.
@@ -23,6 +24,9 @@ pub struct Placed<'a> {
     rows: BTreeMap<&'a str, &'a Row>,
     axes: BTreeMap<&'a str, i64>,
     objects: BTreeMap<(&'a str, i32), &'a Object>,
+    /// Each row's contacts' supports (`Role::SUPPORT`), of which a row has
+    /// one for each contact.
+    supports: Vec<&'a Object>,
 }
 
 impl<'a> Placed<'a> {
@@ -38,10 +42,33 @@ impl<'a> Placed<'a> {
             objects: rows
                 .objects
                 .iter()
-                .filter(|o| !o.row.is_empty() && o.role.as_known() != Some(Role::NONE))
+                .filter(|o| {
+                    !o.row.is_empty()
+                        && !matches!(o.role.as_known(), Some(Role::NONE | Role::SUPPORT))
+                })
                 .map(|o| ((o.row.as_str(), o.role.to_i32()), o))
                 .collect(),
+            supports: rows
+                .objects
+                .iter()
+                .filter(|o| o.role.as_known() == Some(Role::SUPPORT))
+                .collect(),
         }
+    }
+
+    /// The support of `contact`, a contact of the row named `row`: the
+    /// object that stands for what holds it up, on every layer, which an
+    /// order keeps other metal from, selected by its row, its role
+    /// (`Role::SUPPORT`), its net and its rectangle, the contact's region
+    /// (`Contact.region`), never by its name's spelling; `None` where the
+    /// rows place no such object, or more than one.
+    pub fn support(&self, row: &str, contact: &Contact) -> Option<&'a Object> {
+        let region = contact.region.as_option()?;
+        let mut found = self.supports.iter().filter(|o| {
+            o.row == row && o.net == net_of(contact) && o.rect.as_option() == Some(region)
+        });
+        let first = found.next().copied();
+        found.next().is_none().then_some(first)?
     }
 
     /// The object of `role` of the row named `row`: its bound, which stands
@@ -94,6 +121,30 @@ impl<'a> Placed<'a> {
         });
         found
     }
+}
+
+/// Of `members`, a half's contacts left to right as the rows place them,
+/// those that `parts` take (stick_format.md, "Halves"), each part of what
+/// the one before leaves, counted from the frame's axis: the right end of
+/// a left half, the left end of a right half. Left to right; or the first
+/// part that takes more than it is given, with how many it is given.
+pub fn part<'c>(
+    members: &[&'c Contact],
+    half: Half,
+    parts: &[Part],
+) -> Result<Vec<&'c Contact>, (Part, usize)> {
+    // Nearest the axis first.
+    let mut taken: Vec<&Contact> = match half {
+        Half::Left => members.iter().rev().copied().collect(),
+        Half::Right => members.to_vec(),
+    };
+    for part in parts {
+        taken = part.take(&taken).ok_or((*part, taken.len()))?;
+    }
+    if half == Half::Left {
+        taken.reverse();
+    }
+    Ok(taken)
 }
 
 /// A contact's net.

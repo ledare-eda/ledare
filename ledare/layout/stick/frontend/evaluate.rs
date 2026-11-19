@@ -780,6 +780,9 @@ impl Walker<'_, '_> {
             if let ColumnsEntry::Column(column) = entry {
                 let column = &column.thing;
                 if self.exists(&column.entry) {
+                    if let Some(over) = &column.over {
+                        self.contact_set(over);
+                    }
                     self.optional(&column.layer);
                     self.optional(&column.to);
                     self.pin(&column.pin);
@@ -822,6 +825,23 @@ impl Walker<'_, '_> {
         }
         for strap in &frame.straps {
             self.strap(strap);
+        }
+        for symmetry in &frame.symmetry {
+            if let SymmetryKind::HalfTurn {
+                about: Some(about), ..
+            } = &symmetry.kind
+                && self.exists(&symmetry.entry)
+            {
+                self.contact_set(&about.a);
+                self.contact_set(&about.b);
+            }
+        }
+    }
+
+    /// The counts of `set`'s parts.
+    fn contact_set(&mut self, set: &ContactSet) {
+        for part in &set.parts {
+            self.optional(&part.n);
         }
     }
 
@@ -942,6 +962,7 @@ impl Walker<'_, '_> {
             StatementKind::LeftOf { layers, .. } | StatementKind::Above { layers, .. } => {
                 self.optional(layers);
             }
+            StatementKind::LeftOfContacts { contacts, .. } => self.contact_set(contacts),
             StatementKind::LeastGap { length, .. } | StatementKind::ExactGap { length, .. } => {
                 self.formula(length);
             }

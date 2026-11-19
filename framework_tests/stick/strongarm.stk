@@ -11,7 +11,7 @@ layout(
                 clkb_left := column("clkb", to = "top", pin = "top"),
                 left_end(vdd, vss2, pair, vss),
                 vdd_left := column("vdd"),
-                m1d_trunk := column("M1.d"),
+                m1d_trunk := column("M1.d", over = outer(contact_set(left(pair), "M1.d"))),
                 left_end(pmos),
                 m1d_land := column("M1.d"),
                 clk_left := column("clk"),
@@ -32,7 +32,7 @@ layout(
                 clk_right := column("clk"),
                 m10d_land := column("M10.d"),
                 right_end(pmos),
-                m10d_trunk := column("M10.d"),
+                m10d_trunk := column("M10.d", over = outer(contact_set(right(pair), "M10.d"))),
                 vdd_right := column("vdd"),
                 right_end(vdd, vss2, pair, vss),
                 clkb_right := column("clkb", to = "top", pin = "top"),
@@ -121,8 +121,8 @@ layout(
                     "M1 | M2",
                     above = [
                         t_M1_d_M10_d_pair := track(
-                            wire("M1.d", [contacts(pair, "M1.d"), m1d_trunk]),
-                            wire("M10.d", [contacts(pair, "M10.d"), m10d_trunk]),
+                            wire("M1.d", [contacts(left(pair), "M1.d"), m1d_trunk]),
+                            wire("M10.d", [contacts(right(pair), "M10.d"), m10d_trunk]),
                         ),
                         t_tail_pair := track(wire("tail", [contacts(pair, "tail"), tail_trunk])),
                     ],

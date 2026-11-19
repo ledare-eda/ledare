@@ -5503,20 +5503,72 @@ brackets, no path of pieces orders, so their order is stated. A `left_of` or an
 `above` orders, on each of its layers, every join of each thing with metal on
 the layer, an interior one's too, and its piece there nearest the other, with
 its pads; where it names the same items as a bound order, its own keeps, with
-its label and provenance, as it holds the pads too. A column within a band's
-ends has no order against them ("A column written within a band's ends is held
-there by the IR's own relation, ..."). *Rejected:* leaving out the pairs that
-two others seem to imply (an order that nothing emitted, a column's run in two
-frames, was taken as the implication, and the lowering drew the pair reversed,
-!589's review); of two tracks, only neighbours on each layer, the orders through
-a track between them standing for the pair's (the clearance that a pair needs is
-the lowering's to judge from the rules and the statements, and can exceed what
-those orders keep: under a `spacing` of a net, a probe drew the upper track 220
-nm lower on gf180mcuD with neighbours alone, 4425 nm against 4645 nm, and left a
+its label and provenance, as it holds the pads too. A `left_of` between a column
+and contacts orders the column against each contact's support, on no layer,
+without its pads ("A diagram names some of a set's contacts by their distance
+from the frame's axis, ..."). A column within a band's ends has no order against
+them ("A column written within a band's ends is held there by the IR's own
+relation, ..."). *Rejected:* leaving out the pairs that two others seem to imply
+(an order that nothing emitted, a column's run in two frames, was taken as the
+implication, and the lowering drew the pair reversed, !589's review); of two
+tracks, only neighbours on each layer, the orders through a track between them
+standing for the pair's (the clearance that a pair needs is the lowering's to
+judge from the rules and the statements, and can exceed what those orders keep:
+under a `spacing` of a net, a probe drew the upper track 220 nm lower on
+gf180mcuD with neighbours alone, 4425 nm against 4645 nm, and left a
 completion's candidate open; stated whole, the folded cascode's orders are 4,178
 where neighbours alone were 726); the items' pads in the bound orders (a pad
 held a space from what it doesn't face); a client rule of the completion's
 (proposals/lowering.md, "The orders' completion").
+
+**A diagram names some of a set's contacts by their distance from the frame's
+axis, never by a count from the left: `inner(set, n)` and `outer(set, n)` of a
+half's set, nested; `over` and `left_of` take such a part, and `about` too; an
+order against a contact is against its support, on every layer.** A part is the
+`n` contacts of a half's set nearest the axis, the rows' `|`, or farthest from
+it, as the rows place them, all but the `|n|` at the other end where `n` is
+negative, `n` a formula (stick_format.md, "Halves"). A column `over` a part
+stands on its middle contact, or between its middle two, as a collector's spine;
+the wire still writes the whole set in brackets. `left_of` between a column and
+a set or a part states one `SpatialOrder`, `LEFT_TO_RIGHT`, for each contact,
+labelled by the statement: the column's run's piece at the set's row, or its
+join where it has no piece, or where it has neither in its frame's lines, as a
+column between two frames joined only in the other, its piece or each of its
+joins in any frame, without their pads (`own`), against the contact's support
+(`native.<contact>`, `Role::SUPPORT`), which the expansion selects by its row,
+role, net and rectangle, the contact's region, never by its name's spelling
+("The expansion names what it makes of the graph and the statements from the
+diagram's labels, ..."). The order names no layer, as an m3 column and an m1
+contact share none, and the support is an obstacle on every layer. Under a
+statement that turns about the axis, a part's image is the image set's part of
+the same word and count, which `resolve` checks of paired columns' `over`; under
+a `half_turn` about two sets, which may turn off the axis, the expansion checks
+on the placed rows that their contacts stand at mirror places. A part with fewer
+contacts as placed than it takes is the expansion's to refuse, at its place. A
+`left_of` against contacts needs no image check: the correspondence carries one
+column's order to its images, and contradictory orders are the solve's conflict.
+Joins on a part, as `cuts` at one contact of a set, aren't yet: a wire takes a
+whole set. The mirror bank's port failed sky130A's symmetry check: the lowering,
+which ranks the rows' span above wire length, stood the output crossing's four
+m3 columns a contact pitch, 8.28 µm, from their own contacts, beside `vss`'s, to
+save 5 nm of row height, where the picture stood them beside their own; a probe
+that added the two orders that
+`left_of(outa_left, inner(contact_set(left(r3), "vss")))` and its mirror state
+now held all four within 515 nm of their contacts, the half turns'
+correspondences carrying the bound to the other two, and orders on both sides of
+each column pushed them outward and failed gf180mcuD. *Rejected:* a `beside` or
+`near` statement (the IR states no distance); reordering the lowering's
+objective, wire length before the rows' span (it is global, and a preference
+rather than a statement of the diagram's, against "The lowering's objective is
+lexicographic: ..."); a column per contact, or brackets around one contact (the
+partner column, the mirror image, overlaps it, as both would stand on one
+contact's place); indexing from the left, `contact(set, 2)` (it breaks as a
+finger count changes, and a contact's mirror image is named by another index);
+naming a contact by its device and finger (fingers share diffusion, so one
+contact is two devices' or two fingers'); a part of a whole row's set (its
+contacts stand on both sides of the axis, so nearest and farthest are two
+contacts each); `layers` on a `left_of` against contacts (the support stands for
+every layer); `above` against contacts (the rows place them).
 
 **A column written within a band's ends is held there by the IR's own relation,
 not by an approximation.** stick_format.md's "Row ends" binds a column written
@@ -5815,24 +5867,24 @@ as placed; a statement that needs its centre across the columns alone, a
 `mirror_x` or one free across its lines, may take them from a half of its
 frame's rows and the other half.** The lowering reads `about` from its graph's
 pins, as a picture's are its drawn bundles' contacts. A written `about` on a
-`half_turn` is its sets' first contacts, refused at its place where the graph
-doesn't take one, and no other centre is searched: a centre that the text
-states, about a point off the rows' middle, isn't replaced by one that the
-expansion finds, which a probe showed lowering at x = 0 where `about` asked for
-x = -1020 nm. Else the front end lists each set and its image among the
-statement's points, two before one that is its own image, contacts before gate
-straps (`Judged::centres`), and where its points hold none and only the centre
-across the columns is needed, each set of a left half and the right half's of
-the partner net, whose rows' placement mirrors them about the frame's axis, as a
-picture's `_about` takes a bundle anywhere in its frame: the StrongARM's half
-turn of four tracks and the folded cascode's three of channels hold no set. A
-statement that pairs nodes and has none is refused at its place. *Rejected:* a
-pin added for the centre alone (the lowering refuses a pin that nothing meets);
-a written `about` that falls back to another centre (above); refusing a turn
-over tracks alone (the four would be); a set of a row without halves as its own
-image across the columns (its contacts needn't stand about the axis); the axis's
-x from the placed rows (the IR states no coordinate, "The routing IR states no
-coordinate; typed objects place what is given").
+`half_turn` is its sets' first contacts, or its parts' (stick_format.md,
+"Halves"), refused at its place where the graph doesn't take one, and no other
+centre is searched: a centre that the text states, about a point off the rows'
+middle, isn't replaced by one that the expansion finds, which a probe showed
+lowering at x = 0 where `about` asked for x = -1020 nm. Else the front end lists
+each set and its image among the statement's points, two before one that is its
+own image, contacts before gate straps (`Judged::centres`), and where its points
+hold none and only the centre across the columns is needed, each set of a left
+half and the right half's of the partner net, whose rows' placement mirrors them
+about the frame's axis, as a picture's `_about` takes a bundle anywhere in its
+frame: the StrongARM's half turn of four tracks and the folded cascode's three
+of channels hold no set. A statement that pairs nodes and has none is refused at
+its place. *Rejected:* a pin added for the centre alone (the lowering refuses a
+pin that nothing meets); a written `about` that falls back to another centre
+(above); refusing a turn over tracks alone (the four would be); a set of a row
+without halves as its own image across the columns (its contacts needn't stand
+about the axis); the axis's x from the placed rows (the IR states no coordinate,
+"The routing IR states no coordinate; typed objects place what is given").
 
 **The front end's results are typed by stage: `read` gives a `Document`,
 `switches` and `evaluate` a variant's `Switches` and `Values`, and `resolve` a

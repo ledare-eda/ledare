@@ -1,0 +1,35 @@
+routed = p().count == 3
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(pair, ground),
+                outn_up := column("outn", to = "top", when = routed),
+                outp_down := column("outp", to = "bottom", when = routed),
+                right_end(pair, ground),
+            ],
+            rows = [
+                t_upper := track(
+                    wire("outn", [contacts(left(pair), "outn"), outn_up]),
+                    when = routed,
+                ),
+                pair := row("M1 | M2", sd = "up"),
+                t_lower := track(
+                    wire("outp", [contacts(right(pair), "outp"), outp_down]),
+                    when = routed,
+                ),
+                ground := rail("vss"),
+            ],
+            symmetry = [
+                half_turn(
+                    nets = {"outn": "outp"},
+                    about = [
+                        inner(contact_set(left(pair), "outn"), 99),
+                        inner(contact_set(right(pair), "outp"), 99),
+                    ],
+                ),
+            ],
+        ),
+    ],
+)

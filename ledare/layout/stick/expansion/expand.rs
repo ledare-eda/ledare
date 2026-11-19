@@ -46,11 +46,11 @@
 //!   derives could move apart;
 //! - and then the orders that the text binds and its `left_of` and `above`
 //!   statements ([`orders`]), as the graph's orders between what the rest
-//!   made and the rows' bounds and rails, each labelled by the statement
-//!   that states it or would, and of each column written within a band's
-//!   ends whose height it reaches, a within (graph.proto's `Within`) that
-//!   holds it within the row's bound, labelled by the ends and the column
-//!   as `columns` writes them;
+//!   made and the rows' bounds, rails and contacts' supports, each labelled
+//!   by the statement that states it or would, and of each column written
+//!   within a band's ends whose height it reaches, a within (graph.proto's
+//!   `Within`) that holds it within the row's bound, labelled by the ends
+//!   and the column as `columns` writes them;
 //! - and of the other statements ([`written`]), the graph's spacings,
 //!   widths and same metals, each named by its text; the layout's
 //!   statements, which the caller states, but those that the rows draw by,
@@ -102,11 +102,12 @@ use graph_rust_proto::ledare::routing::{
 };
 use placed_rust_proto::ledare::rows::{Contact, Row, Rows, contact::Kind, object::Role};
 use stick_frontend::variant::{
-    ColumnsEntry, Def, Edge, Half, Id, Item, Join, Of, Point, Side, Strap, StrapJoin, Variant,
+    ColumnsEntry, ContactSet, Def, Edge, Half, Id, Item, Join, Of, Part, Point, Side, Strap,
+    StrapJoin, Variant,
 };
 use stick_frontend::{Diagnostic, Facts, Span};
 
-use crate::contacts::Placed;
+use crate::contacts::{self, Placed};
 use crate::lines::Lines;
 
 #[path = "joins.rs"]
@@ -123,6 +124,17 @@ mod symmetry;
 mod written;
 
 use stations::Station;
+
+/// Why a set or a part of one takes no contacts as placed.
+enum Untaken {
+    /// Its row isn't placed, which a diagnostic says.
+    Unplaced,
+    /// The rows place none of the set, which the words name.
+    None(String),
+    /// A part takes more than it is given, how many, of the set that the
+    /// words name.
+    Part(Part, usize, String),
+}
 
 /// The graph that `variant` makes on `rows`, the rows as the rows'
 /// placement places step 1's declarations of it, before any lowering
@@ -789,6 +801,63 @@ impl<'a> Expander<'a> {
                 gate,
             })
             .collect()
+    }
+
+    /// The contacts that `set` names, a `contact_set` or a part of one,
+    /// left to right as the rows place them, the terminals of a passive
+    /// row's; refused at the set's place where the rows place none, and at
+    /// a part's where it takes more than it is given, as only the placed
+    /// rows know how many a half holds (stick_format.md, "Halves").
+    fn contact_set(&mut self, set: &ContactSet) -> Option<Vec<&'a Contact>> {
+        match self.set_contacts(set) {
+            Ok(taken) => Some(taken),
+            Err(Untaken::Unplaced) => None,
+            Err(Untaken::None(words)) => {
+                self.fail(
+                    set.range,
+                    format!("{words} are none as the rows are placed"),
+                );
+                None
+            }
+            Err(Untaken::Part(part, given, words)) => {
+                self.fail(
+                    part.range,
+                    format!(
+                        "`{}` takes {} of {words}, of which it is given {given} as the rows \
+                         are placed",
+                        part.end.word(),
+                        part.words()
+                    ),
+                );
+                None
+            }
+        }
+    }
+
+    /// The contacts that `set` names, as [`Expander::contact_set`] takes
+    /// them, or why it takes none, with no diagnostic but that of a row
+    /// that isn't placed.
+    fn set_contacts(&mut self, set: &ContactSet) -> Result<Vec<&'a Contact>, Untaken> {
+        let passive = matches!(
+            self.variant.thing(set.of.band).def,
+            Def::Resistors(_) | Def::Capacitors(_)
+        );
+        let (kind, what) = if passive {
+            (Kind::TERMINAL, "terminals")
+        } else {
+            (Kind::SD, "contacts")
+        };
+        let words = self.set_words(&set.of, what, &set.net);
+        let row = self.row(set.of.band, set.range).ok_or(Untaken::Unplaced)?;
+        let members = self.placed.select(row, kind, &set.net, set.of.half);
+        if members.is_empty() {
+            return Err(Untaken::None(words));
+        }
+        let Some(half) = set.of.half.filter(|_| !set.parts.is_empty()) else {
+            return Ok(members);
+        };
+        contacts::part(&members, half, &set.parts)
+            .map_err(|(part, given)| Untaken::Part(part, given, words))
     }
 
     fn node(&mut self, kind: node::Kind, name: &str, range: Span, what: String) {

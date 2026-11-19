@@ -72,6 +72,8 @@ const WORDS: &[&str] = &[
     "gate",
     "end",
     "contact_set",
+    "inner",
+    "outer",
     "strap",
     "mirror_x",
     "mirror_y",
@@ -1588,25 +1590,70 @@ impl<'t> Reader<'t> {
         }))
     }
 
+    /// A reference to contacts at `what`: `contact_set(of, net)`, or a part
+    /// of one, `inner(set, n)` or `outer(set, n)`, whose words nest, each
+    /// taking its part of what the one inside it names. The set that a part
+    /// is taken of is a half, `left(row)` or `right(row)`, as a part is
+    /// counted from the frame's axis, the rows' `|`, which only a half's
+    /// contacts all stand on one side of (stick_format.md, "Halves").
     fn contact_set(&mut self, expr: &Py, what: &str) -> Option<ContactSet> {
         let call = match expr {
-            Py::Call(call) if word(call) == Some("contact_set") => call,
+            Py::Call(call) if contacts_word(call).is_some() => call,
             other => {
                 return self.fail(
                     span(other.range()),
-                    format!("{what} is a reference to contacts, `contact_set(of, net)`"),
+                    format!(
+                        "{what} is a reference to contacts, `contact_set(of, net)`, or a part \
+                         of one, `inner(set, n)` or `outer(set, n)`"
+                    ),
                 );
             }
         };
-        const SIG: Sig = sig(&["of", "net"], None, &[], false);
-        let args = self.bind(call, "contact_set", &SIG)?;
-        let of = self.contacts_of(args.positional[0], "`contact_set`'s `of`");
-        let net = self.string(args.positional[1], "the net of `contact_set`");
-        Some(ContactSet {
-            of: of?,
-            net: net?,
+        let end = match word(call) {
+            Some("inner") => PartEnd::Inner,
+            Some("outer") => PartEnd::Outer,
+            _ => {
+                const SIG: Sig = sig(&["of", "net"], None, &[], false);
+                let args = self.bind(call, "contact_set", &SIG)?;
+                let of = self.contacts_of(args.positional[0], "`contact_set`'s `of`");
+                let net = self.string(args.positional[1], "the net of `contact_set`");
+                return Some(ContactSet {
+                    of: of?,
+                    net: net?,
+                    parts: Vec::new(),
+                    set: args.range,
+                    range: args.range,
+                });
+            }
+        };
+        const SIG: Sig = Sig {
+            required: 1,
+            ..sig(&["set", "n"], None, &[], false)
+        };
+        let word = end.word();
+        let args = self.bind(call, word, &SIG)?;
+        let n = match args.positional.get(1) {
+            Some(n) => Some(self.formula(n, &format!("`{word}`'s `n`"))?),
+            None => None,
+        };
+        let mut set = self.contact_set(args.positional[0], &format!("`{word}`'s `set`"))?;
+        if set.parts.is_empty() && !matches!(set.of, ContactsOf::Half(_)) {
+            return self.fail(
+                set.set,
+                format!(
+                    "`{word}` takes a part of a half's contacts, `contact_set(left(row), net)` \
+                     or `right(row)`: a part is counted from the frame's axis, which a whole \
+                     row's contacts stand on both sides of"
+                ),
+            );
+        }
+        set.parts.push(Part {
+            end,
+            n,
             range: args.range,
-        })
+        });
+        set.range = args.range;
+        Some(set)
     }
 
     fn track(&mut self, call: &ExprCall) -> Option<Track> {
@@ -1984,11 +2031,11 @@ impl<'t> Reader<'t> {
                         };
                         let a = self.contact_set(a, what);
                         let b = self.contact_set(b, what);
-                        Some(About {
+                        Some(Box::new(About {
                             a: a?,
                             b: b?,
                             range: span(list.range),
-                        })
+                        }))
                     }
                     None => None,
                 };
@@ -2047,6 +2094,7 @@ impl<'t> Reader<'t> {
         }
         let what = |name: &str| format!("`{word}`'s `{name}`");
         let p = &args.positional;
+        let contacts = |e: &Py| matches!(e, Py::Call(call) if contacts_word(call).is_some());
         let kind = match word {
             "spacing" => {
                 let a = self.formula(p[0], &what("a"));
@@ -2115,6 +2163,48 @@ impl<'t> Reader<'t> {
             "single_cuts" => StatementKind::SingleCuts {
                 nets: self.formula(p[0], &what("nets"))?,
             },
+            "left_of" | "above" if p.iter().any(|e| contacts(e)) => {
+                if word == "above" {
+                    for e in p.iter().filter(|e| contacts(e)) {
+                        self.error(
+                            span(e.range()),
+                            "`above` orders columns, tracks, wires and vias: contacts stand \
+                             in their row, which the rows' order places, and only `left_of` \
+                             takes them",
+                        );
+                    }
+                    return None;
+                }
+                if contacts(p[0]) && contacts(p[1]) {
+                    return self.fail(
+                        args.range,
+                        "`left_of` between two sets of contacts: the rows place contacts, and \
+                         `left_of` orders a column against them",
+                    );
+                }
+                if let Some(layers) = args.keyword("layers") {
+                    self.error(
+                        span(layers.range()),
+                        "`left_of` between a column and contacts takes no `layers`: it orders \
+                         the column against each contact's support, which stands for every \
+                         layer",
+                    );
+                }
+                let column_first = !contacts(p[0]);
+                let (column, set, name) = if column_first {
+                    (p[0], p[1], "b")
+                } else {
+                    (p[1], p[0], "a")
+                };
+                let other = if column_first { "a" } else { "b" };
+                let column = self.reference(column, &what(other));
+                let contacts = self.contact_set(set, &what(name));
+                StatementKind::LeftOfContacts {
+                    column: column?,
+                    contacts: contacts?,
+                    column_first,
+                }
+            }
             "left_of" | "above" => {
                 let a = self.reference(p[0], &what("a"));
                 let b = self.reference(p[1], &what("b"));
@@ -2198,6 +2288,12 @@ fn surrogate_escape(written: &str) -> bool {
 /// or `[...]? = None`, takes `None` as if it weren't written.
 fn given(expr: Option<&Py>) -> Option<&Py> {
     expr.filter(|expr| !matches!(expr, Py::NoneLiteral(_)))
+}
+
+/// The word of a reference to contacts that `call` calls, if it is one:
+/// `contact_set`, `inner` or `outer`.
+fn contacts_word(call: &ExprCall) -> Option<&str> {
+    word(call).filter(|w| matches!(*w, "contact_set" | "inner" | "outer"))
 }
 
 /// The word that `call` calls, if its function is a name.
