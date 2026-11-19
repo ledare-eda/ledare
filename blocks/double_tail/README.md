@@ -28,7 +28,12 @@ as they turn off (see [Dummy switches](#dummy-switches)).
   difference, or, for what a gradient across the die changes it by, from where
   the latch's regeneration starts. `clkb` can be made late. Timing, voltage
   levels, kickback, residual and energy figures are quantities in s, V and J,
-  and both offset measurements return quantities in V.
+  and both offset measurements return quantities in V. Its fixture, its
+  preparations and its readers stand apart, as `docs/decisions/specs.md` ("A
+  bench holds its fixtures, its preparations and its readers apart, ...") asks:
+  the clock's period and the supply, by which every reading of cycles and every
+  stage of the regeneration's search reads, are bound by the bench's calls,
+  `cycles`, `offset` and `regeneration_offset`.
 - `double_tail_layout.py`: the layout. The two stages' rows, their gaps `auto`
   (`place_double_tail`), are routed from three
   [routing pictures](../../docs/pictures.md), and with the dummy switches from
