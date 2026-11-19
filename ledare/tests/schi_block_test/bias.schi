@@ -1,0 +1,32 @@
+schematic(
+    ports = [
+        out("vb"),
+        supply("vdd"),
+        ground("vss"),
+    ],
+    drawing = r"""
+               [vdd]
+                 |
+                 a
+     [vss]--bodyR1
+                 b
+                 |
+               [vb]
+                 |
+                 d
+         [vb]--gM1b--[vss]
+                 s
+                 |
+               [vss]
+""",
+    parts = {
+        "M1": nmos("core", size = p().diode),
+        "R1": resistor("poly_high", l = p().feed_length),
+    },
+    doc = """
+        A fixture of Ledare's: a diode-connected transistor, M1, fed from vdd by the resistor R1.
+        Two blocks share the file, :second_bias, declared first, whose code depends on :bias's, and
+        :bias: the module of the file's generator, which the first makes, takes its descriptor set
+        from no block's code, which would hold the module.
+    """,
+)

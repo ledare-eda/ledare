@@ -22,9 +22,20 @@ docs/proposals/done/pdk_rules.md rules-lint-ignored
 *.spec gitlab-language=python
 *.star gitlab-language=python
 
+# GitLab highlights drawn schematics as Python, whose syntax they are written
+# in (docs/schematic_format.md). The format's own formatter formats them
+# (tools/format/schi_format.py).
+*.schi gitlab-language=python
+
 # Stick's fixtures are texts that don't read or aren't canonical, as
 # ledare/layout/stick/frontend:fixtures_test reads them.
 ledare/layout/stick/frontend/fixtures/*.stk rules-lint-ignored
+
+# The drawn schematics' front end's fixtures are files that don't read, aren't
+# canonical or fail in a variant on purpose, as
+# ledare/schematic/format:fixtures_test and :declare_fixtures_test read them.
+ledare/schematic/format/fixtures/*.schi rules-lint-ignored
+ledare/schematic/format/declare_fixtures/*.schi rules-lint-ignored
 
 # The schematic host's fixtures are scripts that don't parse or break
 # Buildifier's lint on purpose, as ledare/schematic/procedural:fixtures_test

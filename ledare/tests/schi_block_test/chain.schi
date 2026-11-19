@@ -1,0 +1,21 @@
+schematic(
+    ports = [
+        inp("vin"),
+        out("vout"),
+        supply("vdd"),
+        ground("vss"),
+    ],
+    drawing = r"""
+X1([vin] vout [vdd] [vss])     X2(vin [vout] [vdd] [vss])
+         |                        |
+         *---------[mid]----------*
+""",
+    parts = {
+        "X1": instance(child("stage")),
+        "X2": instance(child("stage")),
+    },
+    doc = """
+        A fixture of Ledare's, a block whose drawn schematic places another's: two of the stages of
+        :stage in series, from vin to vout, each on the supplies.
+    """,
+)

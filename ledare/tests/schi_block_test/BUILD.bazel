@@ -1,0 +1,294 @@
+load("@protobuf//bazel:proto_library.bzl", "proto_library")
+load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
+load("@rules_python//python:py_test.bzl", "py_test")
+load("//ledare:block_info_test.bzl", "block_info_test")
+load("//ledare:ledare.bzl", "ledare_block", "ledare_variant", "simulation_schedule")
+
+package(default_testonly = True)
+
+# Blocks whose schematics are drawn schematics' files, built by the build's
+# actions with no Python of theirs: a common-source stage, `stage`, with a
+# variant; a block of its own that shares its file, `second_stage`; a block
+# that places two stages in series, `chain`; and two blocks of another file
+# declared the other way round, `second_bias` before `bias`; each on both
+# PDKs (proposals/schematic_format.md, step 4). The macro makes each block's
+# children, purity and generated module tests.
+
+_PDKS = [
+    "gf180mcuD",
+    "sky130A",
+]
+
+proto_library(
+    name = "schi_block_proto",
+    srcs = ["schi_block.proto"],
+    deps = [
+        "//ledare:parameters_proto",
+        "//ledare:units_proto",
+    ],
+)
+
+py_proto_library(
+    name = "schi_block_py_pb2",
+    deps = [":schi_block_proto"],
+)
+
+ledare_block(
+    name = "stage",
+    srcs = ["stage_spec.py"],
+    parameters = {
+        pdk: {
+            "input": {
+                "l": {"nm": 500},
+                "w": {"um": 2},
+            },
+            "load_length": {"um": 10},
+        }
+        for pdk in _PDKS
+    },
+    parameters_type = "ledare.tests.schi_block_test.StageParameters",
+    schematic = "stage.schi",
+    spec = "stage_spec:StageSpec",
+    deps = [
+        ":schi_block_py_pb2",
+        "//ledare/quantity",
+    ],
+)
+
+# The block's file at other parameters, as a variant has its block's
+# generator.
+ledare_variant(
+    name = "stage_long",
+    block = ":stage",
+    has_layout = False,
+    parameters = {pdk: {"load_length": {"um": 20}} for pdk in _PDKS},
+)
+
+# A block of its own that names the same file, as the OTA's low-offset OTA
+# names the OTA's: its parameters_type and children are :stage's, and it
+# depends on the module of the file's generator that :stage's macro made,
+# `stage_schematic_module`, which writes stage.py once. Its spec is
+# :stage's.
+ledare_block(
+    name = "second_stage",
+    srcs = [],
+    parameters = {
+        pdk: {
+            "input": {
+                "fingers": 2,
+                "l": {"um": 1},
+                "w": {"um": 4},
+            },
+            "load_length": {"um": 5},
+        }
+        for pdk in _PDKS
+    },
+    parameters_type = "ledare.tests.schi_block_test.StageParameters",
+    schematic = "stage.schi",
+    spec = "stage_spec:StageSpec",
+    deps = [
+        ":schi_block_py_pb2",
+        ":stage_schematic",
+    ],
+)
+
+ledare_block(
+    name = "chain",
+    srcs = ["chain_spec.py"],
+    children = {"stage": ":stage"},
+    parameters = {pdk: {} for pdk in _PDKS},
+    parameters_type = "ledare.tests.schi_block_test.ChainParameters",
+    schematic = "chain.schi",
+    spec = "chain_spec:ChainSpec",
+    deps = [
+        ":schi_block_py_pb2",
+        "//ledare/quantity",
+    ],
+)
+
+# Two blocks of one file declared the other way round: the first,
+# `second_bias`, depends on the code of the later, `bias`, as
+# `second_stage` does on `stage`'s. The module of the file's generator,
+# which `second_bias` makes, takes its descriptor set from the proto
+# libraries above it, not from `:bias_schematic`, whose code holds the
+# module, which would make a cycle.
+ledare_block(
+    name = "second_bias",
+    srcs = [],
+    parameters = {
+        pdk: {
+            "diode": {
+                "fingers": 2,
+                "l": {"um": 1},
+                "w": {"um": 4},
+            },
+            "feed_length": {"um": 5},
+        }
+        for pdk in _PDKS
+    },
+    parameters_type = "ledare.tests.schi_block_test.BiasParameters",
+    schematic = "bias.schi",
+    spec = "bias_spec:BiasSpec",
+    deps = [
+        ":bias_schematic",
+        ":schi_block_py_pb2",
+    ],
+)
+
+ledare_block(
+    name = "bias",
+    srcs = ["bias_spec.py"],
+    parameters = {
+        pdk: {
+            "diode": {
+                "l": {"nm": 500},
+                "w": {"um": 2},
+            },
+            "feed_length": {"um": 10},
+        }
+        for pdk in _PDKS
+    },
+    parameters_type = "ledare.tests.schi_block_test.BiasParameters",
+    schematic = "bias.schi",
+    spec = "bias_spec:BiasSpec",
+    deps = [
+        ":schi_block_py_pb2",
+        "//ledare/quantity",
+    ],
+)
+
+# What their `name`s return: the file, the generated module's generator,
+# one for the two blocks that share a file, and, of a parent, its
+# children's circuits.
+[
+    block_info_test(
+        name = "%s_block_info_test" % block,
+        block = "//ledare/tests/schi_block_test:" + block,
+        generator = "ledare.tests.schi_block_test.stage:stage",
+        parameters_files = {pdk: "ledare/tests/schi_block_test/%s_%s_parameters.txtpb" % (block, pdk) for pdk in _PDKS},
+        parameters_type = "ledare.tests.schi_block_test.StageParameters",
+        processes = _PDKS,
+        requirements_files = {pdk: "ledare/tests/schi_block_test/%s_%s_requirements.txtpb" % (block, pdk) for pdk in _PDKS},
+        script = "ledare/tests/schi_block_test/stage.schi",
+        simulations = json.encode(simulation_schedule()),
+        sources = [
+            "ledare/tests/schi_block_test/stage.py",
+            "ledare/tests/schi_block_test/stage_spec.py",
+        ],
+        spec = "ledare.tests.schi_block_test.stage_spec:StageSpec",
+        symmetry_simulations = json.encode(simulation_schedule(stages = 3)),
+        target_under_test = ":" + block,
+    )
+    for block in [
+        "stage",
+        "second_stage",
+        "stage_long",
+    ]
+]
+
+[
+    block_info_test(
+        name = "%s_block_info_test" % block,
+        block = "//ledare/tests/schi_block_test:" + block,
+        generator = "ledare.tests.schi_block_test.bias:bias",
+        parameters_files = {pdk: "ledare/tests/schi_block_test/%s_%s_parameters.txtpb" % (block, pdk) for pdk in _PDKS},
+        parameters_type = "ledare.tests.schi_block_test.BiasParameters",
+        processes = _PDKS,
+        requirements_files = {pdk: "ledare/tests/schi_block_test/%s_%s_requirements.txtpb" % (block, pdk) for pdk in _PDKS},
+        script = "ledare/tests/schi_block_test/bias.schi",
+        simulations = json.encode(simulation_schedule()),
+        sources = [
+            "ledare/tests/schi_block_test/bias.py",
+            "ledare/tests/schi_block_test/bias_spec.py",
+        ],
+        spec = "ledare.tests.schi_block_test.bias_spec:BiasSpec",
+        symmetry_simulations = json.encode(simulation_schedule(stages = 3)),
+        target_under_test = ":" + block,
+    )
+    for block in [
+        "second_bias",
+        "bias",
+    ]
+]
+
+block_info_test(
+    name = "chain_block_info_test",
+    block = "//ledare/tests/schi_block_test:chain",
+    children = {"stage": "//ledare/tests/schi_block_test:stage"},
+    children_circuits = {"stage": [
+        "%s=ledare/tests/schi_block_test/stage_%s_schematic_circuit.binpb" % (pdk, pdk)
+        for pdk in _PDKS
+    ]},
+    generator = "ledare.tests.schi_block_test.chain:chain",
+    parameters_files = {pdk: "ledare/tests/schi_block_test/chain_%s_parameters.txtpb" % pdk for pdk in _PDKS},
+    parameters_type = "ledare.tests.schi_block_test.ChainParameters",
+    processes = _PDKS,
+    requirements_files = {pdk: "ledare/tests/schi_block_test/chain_%s_requirements.txtpb" % pdk for pdk in _PDKS},
+    script = "ledare/tests/schi_block_test/chain.schi",
+    simulations = json.encode(simulation_schedule()),
+    sources = [
+        "ledare/tests/schi_block_test/chain.py",
+        "ledare/tests/schi_block_test/chain_spec.py",
+        "ledare/tests/schi_block_test/stage.py",
+    ],
+    spec = "ledare.tests.schi_block_test.chain_spec:ChainSpec",
+    symmetry_simulations = json.encode(simulation_schedule(stages = 3)),
+    target_under_test = ":chain",
+)
+
+# The circuits that the actions wrote: the stage's, of each of the two
+# blocks of its file at its own parameters, and the variant's, a transistor
+# and its load on their nets; and the parent's, which holds the stage's
+# module, placed twice in series.
+py_test(
+    name = "circuits_test",
+    size = "small",
+    srcs = ["circuits_test.py"],
+    args = [
+        "--stage=%s:%s:$(rlocationpath :%s_%s_schematic_circuit.binpb)" % (block, pdk, block, pdk)
+        for block in [
+            "stage",
+            "second_stage",
+            "stage_long",
+        ]
+        for pdk in _PDKS
+    ] + [
+        "--chain=%s:$(rlocationpath :chain_%s_schematic_circuit.binpb)" % (pdk, pdk)
+        for pdk in _PDKS
+    ],
+    data = [
+        ":%s_%s_schematic_circuit.binpb" % (block, pdk)
+        for block in [
+            "chain",
+            "stage",
+            "second_stage",
+            "stage_long",
+        ]
+        for pdk in _PDKS
+    ],
+    deps = [
+        "//ledare/circuit:circuit_py_pb2",
+        "@rules_python//python/runfiles",
+    ],
+)
+
+# The variant's circuit, which its actions wrote from the block's file at
+# its parameters, is the one that the generated module builds there, as
+# the block's own test holds the block's.
+py_test(
+    name = "stage_long_circuit_test",
+    size = "small",
+    args = [
+        "--generator=ledare.tests.schi_block_test.stage:stage",
+        "--parameters=ledare.tests.schi_block_test.stage_long_parameters",
+    ] + [
+        "--circuit=%s=$(rlocationpath :stage_long_%s_schematic_circuit.binpb)" % (pdk, pdk)
+        for pdk in _PDKS
+    ],
+    data = [":stage_long_%s_schematic_circuit.binpb" % pdk for pdk in _PDKS],
+    main_module = "ledare.schematic.procedural.generated_module_circuits",
+    deps = [
+        ":stage_long_parameters",
+        "//ledare/schematic/procedural:generated_module_circuits",
+    ] + ["//ledare/pdk:%s_descriptor" % pdk for pdk in _PDKS],
+)

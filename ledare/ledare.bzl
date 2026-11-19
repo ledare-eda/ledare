@@ -9,7 +9,7 @@ load("@rules_python//python:py_test.bzl", "py_test")
 load("//ledare/layout:layout.bzl", "LedareCellsInfo", "LedareDrcInfo", "LedareExtractionInfo", "LedareLayoutInfo", "LedareLvsInfo", "block_layout", "extracted_netlist", "layout_drc", "layout_extraction", "layout_gds", "layout_lvs", "layout_process", "layout_signoff")
 load("//ledare/lint:pdk_names.bzl", "BLOCK_CODE")
 load("//ledare/pdk:pdks.bzl", "PDKS", "REPOSITORIES")
-load("//ledare/schematic/procedural:script.bzl", "generated_module", "schematic_problems", "script_circuit_actions")
+load("//ledare/schematic/procedural:script.bzl", "FINISH", "SCHEMATIC_KINDS", "generated_module", "schematic_kind", "schematic_problems", "schematic_stem", "script_circuit_actions", "shared_module_problems")
 load("//ledare/spec:report.bzl", "spec_report")
 load("//ledare/spec:simulation.bzl", "SimulationsInfo", "channel_simulations", "electromigration_simulations", "spec_simulations", "symmetry_simulations", _simulation_schedule = "simulation_schedule")
 load("//ledare/spec/runner:runner.bzl", "LedareSpecDataInfo", "hooks_spec", "spec_data", _spec_of_data = "spec_of_data")
@@ -129,8 +129,8 @@ _SchematicCircuitInfo = provider(
 _BlockCircuitsInfo = provider(
     doc = """A block's circuit from its schematic on each of its processes,
 which its `name_schematic_circuits` gathers from its
-`name_<pdk>_schematic_circuit`, for the host's actions of the blocks whose
-scripts place it (`_children_circuits`).""",
+`name_<pdk>_schematic_circuit`, for the front ends' actions of the blocks
+whose schematic files place it (`_children_circuits`).""",
     fields = {
         "block": "The block's label, as its LedareBlockInfo's `block`.",
         "circuits": """Dict from each of the block's processes to the File
@@ -147,11 +147,11 @@ def _block_circuits_impl(ctx):
 
 # A block's circuit from its schematic on each of its processes,
 # `name_schematic_circuits`, which its `name_<pdk>_schematic_circuit`
-# write, gathered for the blocks whose scripts place it, whose `name`
-# depends on it (`_children_circuits`), as `name_cells` gathers its cells:
-# every block and variant has one, so that a parent never names a target
-# that its child doesn't have (proposals/done/procedural_schematics.md, "The
-# children's circuits").
+# write, gathered for the blocks whose schematic files place it, whose
+# `name` depends on it (`_children_circuits`), as `name_cells` gathers its
+# cells: every block and variant has one, so that a parent never names a
+# target that its child doesn't have (proposals/done/procedural_schematics.md,
+# "The children's circuits").
 _block_circuits = rule(
     implementation = _block_circuits_impl,
     attrs = {
@@ -175,7 +175,7 @@ def _children_of(targets, cells = [], circuits = []):
       circuits: The children's `name_schematic_circuits` targets, which
         return their circuits from their schematics on each of their
         processes (_BlockCircuitsInfo), for a parent whose schematic is a
-        script, which reads them; none for one of Python's.
+        file, which reads them; none for one of Python's.
 
     Returns:
       A dict from each field to a struct of the child's `block`, its label,
@@ -184,10 +184,10 @@ def _children_of(targets, cells = [], circuits = []):
       `cells`, a dict from each process to the File of the cells that its
       layout action drew there, which the parent's layout action places,
       empty without `cells`; `circuits`, a dict from each process to the
-      File of its circuit from its schematic there, which the host's action
-      of the parent's script reads, empty without `circuits`; `children`,
-      its own, as this gives them, whose
-      layouts draw the blocks that it places (`_child_layout_arguments`);
+      File of its circuit from its schematic there, which the front end's
+      action of the parent's schematic file reads, empty without
+      `circuits`; `children`, its own, as this gives them, whose layouts
+      draw the blocks that it places (`_child_layout_arguments`);
       its use, `spec`, `spec_file`, `spec_libraries`, `requirements_files`,
       `layout` and `unchecked`, which the parent's children test reads; and
       its `known_violations`, which the parent's electromigration test
@@ -485,18 +485,22 @@ def _schematic_circuit_impl(ctx):
         _SchematicCircuitInfo(pdk = pdk, circuit = ctx.outputs.circuit),
     ]
 
-    # A script's: the host's action and the finish's, from the parameters
-    # in binary, programs in Rust, which run no Python.
+    # A schematic file's, a script's or a drawn schematic's: its front
+    # end's action and the finish's, from the parameters in binary,
+    # programs in Rust, which run no Python.
     if info.script:
         if not ctx.file.parameters_binary or not ctx.file.pdk_descriptor:
-            fail("%s: a script's circuit takes the parameters in binary, `parameters_binary`, and the PDK's descriptor, `pdk_descriptor`" % ctx.label)
+            fail("%s: a schematic file's circuit takes the parameters in binary, `parameters_binary`, and the PDK's descriptor, `pdk_descriptor`" % ctx.label)
         declarations = script_circuit_actions(
             ctx,
             info,
             pdk,
             parameters = ctx.file.parameters_binary,
             pdk_descriptor = ctx.file.pdk_descriptor,
-            host = ctx.attr._host[DefaultInfo].files_to_run,
+            front_ends = {
+                ".schi": ctx.attr._schi_declarations[DefaultInfo].files_to_run,
+                ".star": ctx.attr._script_declarations[DefaultInfo].files_to_run,
+            },
             finish = ctx.attr._finish[DefaultInfo].files_to_run,
             circuit = ctx.outputs.circuit,
             images = ctx.outputs.images,
@@ -533,9 +537,9 @@ def _schematic_circuit_impl(ctx):
 # which the layout's checks keep reading. Beside it, the images of its nets
 # under its schematic's pairs, `name_<pdk>_net_images.binpb` (a binary
 # NetImages), which those programs read too. For a block whose schematic
-# is a script, two actions in place of the circuit writer's, the host's
-# and the finish's (script_circuit_actions in
-# ledare/schematic/procedural/script.bzl), whose declarations,
+# is a file, a script or a drawn schematic, two actions in place of the
+# circuit writer's, its front end's and the finish's (script_circuit_actions
+# in ledare/schematic/procedural/script.bzl), whose declarations,
 # `name_<pdk>_declarations.binpb`, are its `declarations` output group.
 _schematic_circuit = rule(
     implementation = _schematic_circuit_impl,
@@ -544,21 +548,27 @@ _schematic_circuit = rule(
         "block": attr.label(mandatory = True, providers = [LedareBlockInfo]),
         "circuit": attr.output(mandatory = True),
         "images": attr.output(mandatory = True),
-        # For a script's block: its or the variant's parameters in binary on
-        # the process, `name_<pdk>_parameters_binary`, and the PDK's
-        # descriptor, which the macros give every block and variant, as a
-        # variant's can't know whether its block's schematic is a script.
+        # For a schematic file's block: its or the variant's parameters in
+        # binary on the process, `name_<pdk>_parameters_binary`, and the
+        # PDK's descriptor, which the macros give every block and variant,
+        # as a variant's can't know whether its block's schematic is a file.
         "parameters_binary": attr.label(allow_single_file = [".binpb"]),
         "pdk": attr.string(mandatory = True),
         "pdk_descriptor": attr.label(allow_single_file = [".binpb"]),
-        # The host and the finish's program, which a script's actions run.
+        # The finish's program and each kind's front end, which a schematic
+        # file's actions run, the one of its extension (SCHEMATIC_KINDS).
         "_finish": attr.label(
-            default = "//ledare/schematic/procedural:script_circuit",
+            default = FINISH,
             executable = True,
             cfg = "exec",
         ),
-        "_host": attr.label(
-            default = "//ledare/schematic/procedural:script_declarations",
+        "_schi_declarations": attr.label(
+            default = SCHEMATIC_KINDS[".schi"].front_end,
+            executable = True,
+            cfg = "exec",
+        ),
+        "_script_declarations": attr.label(
+            default = SCHEMATIC_KINDS[".star"].front_end,
             executable = True,
             cfg = "exec",
         ),
@@ -607,15 +617,15 @@ def _parameters_descriptors_impl(ctx):
 # `name_parameters_descriptors.binpb`, its parameters message's among them,
 # as the build compiled them: what a stick diagram's formulas are typed by
 # (stick_format.md, "Typing from the parameters' descriptor"), and a
-# script's parameters are read by, and the framework's actions decode the
-# parameters by, so that no block code runs to read them. The message's
-# full name is in the head of the block's built parameters
+# schematic file's parameters are read and typed by, and the framework's
+# actions decode the parameters by, so that no block code runs to read them.
+# The message's full name is in the head of the block's built parameters
 # (ledare/merged_parameters.py).
 _parameters_descriptors = rule(
     implementation = _parameters_descriptors_impl,
     attrs = {
         # The block's code, `name_code`; for a block whose schematic is a
-        # script, its `deps` and children, as its `name_code` holds the
+        # file, its `deps` and children, as its `name_code` holds the
         # generated module, which is written from this set.
         "deps": attr.label_list(mandatory = True, aspects = [_proto_sets]),
     },
@@ -677,7 +687,7 @@ def _block_impl(ctx):
     if ctx.file.diagram and not ctx.file.diagram_descriptors:
         fail("%s: a block with a stick diagram needs the descriptor set of its code's protos, `diagram_descriptors`" % ctx.label)
     if ctx.file.script and not (ctx.file.script_descriptors and ctx.attr.parameters_type):
-        fail("%s: a block whose schematic is a script needs the descriptor set of its protos, `script_descriptors`, and its parameters message's full name, `parameters_type`" % ctx.label)
+        fail("%s: a block whose schematic is a file needs the descriptor set of its protos, `script_descriptors`, and its parameters message's full name, `parameters_type`" % ctx.label)
 
     if base:
         shared = base
@@ -686,10 +696,10 @@ def _block_impl(ctx):
             if not getattr(ctx.attr, attribute):
                 fail("%s: a block's `name` states its %s, which only a variant's takes from its block" % (ctx.label, attribute))
 
-        # A script's circuit is its host's and its finish's actions', which
-        # run no circuit writer.
+        # A schematic file's circuit is its front end's and its finish's
+        # actions', which run no circuit writer.
         if bool(ctx.attr.circuit_writer) == bool(ctx.file.script):
-            fail("%s: a block's `name` states its circuit writer where its schematic is Python's, and none where it is a script" % ctx.label)
+            fail("%s: a block's `name` states its circuit writer where its schematic is Python's, and none where it is a file" % ctx.label)
 
         diagram = struct(
             file = ctx.file.diagram,
@@ -794,12 +804,12 @@ _block = rule(
         # variant's, as `children`.
         "children_cells": attr.label_list(providers = [_BlockCellsInfo]),
         # The children's `name_schematic_circuits`, for a parent whose
-        # schematic is a script, which reads the circuits that they gather
+        # schematic is a file, which reads the circuits that they gather
         # (_BlockCircuitsInfo); not a variant's, as `children`.
         "children_circuits": attr.label_list(providers = [_BlockCircuitsInfo]),
         # The binaries that write the block's circuit from its schematic
-        # (`circuit_writer`, none for a script's) and its parameters in
-        # binary (`parameters_encoder`), which a variant takes from its
+        # (`circuit_writer`, none for a schematic file's) and its parameters
+        # in binary (`parameters_encoder`), which a variant takes from its
         # block.
         "circuit_writer": attr.label(cfg = "exec", executable = True),
         # Dict from an estimate of Ledare's that the block declines to why
@@ -834,7 +844,7 @@ _block = rule(
         "parameters_encoder": attr.label(cfg = "exec", executable = True),
         "parameters_files": attr.string_keyed_label_dict(allow_files = [".txtpb"], mandatory = True),
         "parameters_merger": attr.label(cfg = "exec", executable = True),
-        # For a block whose schematic is a script, `ledare_block`'s
+        # For a block whose schematic is a file, `ledare_block`'s
         # `parameters_type`; a variant takes it from its block.
         "parameters_type": attr.string(),
         # The module of the gradients across the die that a spec of data's
@@ -850,11 +860,11 @@ _block = rule(
         # requirements.
         "requirements_checker": attr.label(cfg = "exec", executable = True),
         "requirements_files": attr.string_keyed_label_dict(allow_files = [".txtpb"]),
-        # The block's schematic script, `schematic` of `ledare_block`, and
-        # the descriptor set of its protos, which its parameters are read
-        # by (`name_parameters_descriptors`); a variant takes both from its
-        # block.
-        "script": attr.label(allow_single_file = [".star"]),
+        # The block's schematic file, a script or a drawn schematic,
+        # `schematic` of `ledare_block`, and the descriptor set of its protos,
+        # which its parameters are read by (`name_parameters_descriptors`); a
+        # variant takes both from its block.
+        "script": attr.label(allow_single_file = list(SCHEMATIC_KINDS)),
         "script_descriptors": attr.label(allow_single_file = [".binpb"]),
         # The spec: a Python spec's class, "module:Class", or a spec of
         # data's file (`name_data_spec`) and its hooks' (`name_hooks_spec`),
@@ -1694,8 +1704,9 @@ def _children_cells(children):
 def _children_circuits(children):
     """The children's `name_schematic_circuits`, which give their circuits.
 
-    The host's action of a parent whose schematic is a script reads each
-    child's circuit from its schematic, which the child's
+    The front end's action of a parent whose schematic is a file, a
+    script or a drawn schematic, reads each child's circuit from its
+    schematic, which the child's
     `name_schematic_circuits` gathers from its `name_<pdk>_schematic_circuit`
     on each of its processes (`_block_circuits`), as `_children_cells`
     gives a parent its children's cells. The `_block` rule takes them, so
@@ -1722,6 +1733,62 @@ def _check_children(name, children):
     for field, target in children.items():
         if type(field) != "string" or type(target) != "string":
             fail("children: %s's children maps %r to %r: a field of its parameters, a message, is filled in by one block's target, its label" % (name, field, target))
+
+def _label_texts(targets):
+    """`targets`, a dict from a key to a label, each label as one text.
+
+    The text is `//<package>:<name>` in the main repository, so that two
+    spellings of one label compare equal: `":inverter"` and
+    `"//blocks/buffer:inverter"` are one label in that package.
+
+    Args:
+      targets: Dict from a key to a label, as a BUILD file writes it.
+
+    Returns:
+      The dict, each label as its text.
+    """
+    texts = {}
+    for key, target in targets.items():
+        label = native.package_relative_label(target)
+        texts[key] = str(label) if label.repo_name else "//%s:%s" % (label.package, label.name)
+    return texts
+
+# The kinds of the targets of a package that the descriptor set of a
+# schematic file's module gathers from (`_module_descriptors_deps`).
+_PROTO_KINDS = [
+    "proto_library",
+    "py_proto_library",
+]
+
+def _module_descriptors_deps(deps):
+    """What the descriptor set of a schematic file's module is gathered from.
+
+    The module, `<stem>_schematic_module`, is in the code of each block of
+    the package that names the file, so a dependency that reaches such a
+    block's code would make a cycle: a block whose `deps` name the code of
+    another block of the file, as the OTA's `ota_low_offset` names
+    `:ota_schematic`, declared before it. So the set is gathered from the
+    block's `deps` of other packages, and from those of its own package that
+    are proto libraries declared above it, which the parameters message is
+    in; never from a block's code, nor from its children, whose protos the
+    parameters' proto imports.
+
+    Args:
+      deps: The block's `deps`.
+
+    Returns:
+      Those of `deps` that the set is gathered from, as written.
+    """
+    found = []
+    for dep in deps:
+        label = native.package_relative_label(dep)
+        if label.repo_name or label.package != native.package_name():
+            found.append(dep)
+            continue
+        rule = native.existing_rule(label.name)
+        if rule and rule["kind"] in _PROTO_KINDS:
+            found.append(dep)
+    return found
 
 def _distinct(labels):
     """`labels` without repeats, each by its first spelling.
@@ -1945,9 +2012,10 @@ def ledare_block(
       `name_<pdk>_layout` writes, which the layout's checks read. Beside
       it, `name_<pdk>_net_images.binpb` (a binary NetImages), the images
       of its nets under its schematic's pairs. No check reads either.
-      For a block whose schematic is a script, two actions in their
-      place, which run no Python of the block's: the host's, which
-      evaluates the script on `name_<pdk>_parameters_binary` and the
+      For a block whose schematic is a file, two actions in their place,
+      which run no Python of the block's: its front end's, the scripts'
+      host for a script and `schi_declarations` for a drawn schematic,
+      which reads the file on `name_<pdk>_parameters_binary` and the
       children's circuits and writes its declarations,
       `name_<pdk>_declarations.binpb` (the target's `declarations`
       output group), and the finish's, which writes the circuit and the
@@ -1955,8 +2023,8 @@ def ledare_block(
       (ledare/schematic/procedural/script.bzl).
     * `name_schematic_circuits`: the circuits of
       `name_<pdk>_schematic_circuit` on each of its PDKs, which the `name`
-      of a block whose script names it as a child depends on, as on
-      `name_cells`.
+      of a block whose schematic file names it as a child depends on, as
+      on `name_cells`.
     * `name_parameters`: the block's parameters library, for the tests and
       binaries that read its parameters and requirements. It is a module,
       `name_parameters.py`, which a rule writes from the LedareBlockInfo of
@@ -1990,13 +2058,19 @@ def ledare_block(
       Rust answers `name_<pdk>_schematic_circuit` on each PDK as the
       Python does, as it is and scrambled (ledare/circuit/parity/parity.py),
       whichever language wrote it.
-    * With a script (`schematic = "<block>.star"`):
+    * With a schematic file, a script (`schematic = "<block>.star"`) or
+      a drawn schematic (`schematic = "<block>.schi"`):
       `name_parameters_descriptors`, the descriptor set of the protos of
       the block's `deps` and children, which its parameters are read by;
-      `name_generated_module`, the Python module of the script's
-      generator, `<block>.py` in the package, which the block's code holds
-      for the Python that imports a generator, its layout, bench and
-      tests (ledare/schematic/procedural/generated_module.py); and
+      `<stem>_schematic_module`, the file's target, which the first block
+      of the package that names the file makes and a later one shares,
+      the Python module of the file's generator, `<stem>.py` in the
+      package, which the block's code holds for the Python that imports a
+      generator, its layout, bench and tests
+      (ledare/schematic/procedural/generated_module.py), written from
+      `<stem>_schematic_descriptors`, the descriptor set of the first
+      block's proto libraries of the package, declared above it, and its
+      `deps` of other packages, which reaches no block's code; and
       `name_generated_module_test`, a test that on each PDK the circuit
       that the module builds from the block's parameters library is, byte
       for byte, the one that `name_<pdk>_schematic_circuit` wrote
@@ -2341,18 +2415,24 @@ def ledare_block(
       generator: The schematic generator of Python's, as "module:function",
         where module is a file in this package without ".py", e.g.
         "inverter:inverter"; or None for a block whose schematic is a
-        script (`schematic`). A block states one of the two, and its BUILD
+        file (`schematic`). A block states one of the two, and its BUILD
         file fails to load where it states both or neither
         (`schematic_problems` in ledare/schematic/procedural/script.bzl).
-      schematic: The block's schematic script, `<block>.star` in this
-        package, which a Rust host evaluates in a build action with no
-        Python of the block's (docs/schematic_scripts.md), or None. Its
-        name without `.star` is a module's name, which no file of `srcs`
-        or `layout_py_srcs` has: the build writes `<block>.py`, whose
+      schematic: The block's schematic file in this package, told by its
+        extension: a drawn schematic, `<block>.schi`, which a Rust front
+        end reads (docs/schematic_format.md), or a script, `<block>.star`,
+        which a Rust host evaluates (docs/schematic_scripts.md), in a build
+        action with no Python of the block's; or None. Its name without
+        its extension is a module's name, which no file of `srcs` or
+        `layout_py_srcs` has: the build writes `<block>.py`, whose
         generator, `<block>:<block>`, is the block's for the Python that
-        imports one. Its `children` are what the script's `child()` reads.
+        imports one. Its `children` are what the file's `child()` reads. A
+        later block of the package that names the same file shares the
+        module, and states the first's `parameters_type` and `children`, or
+        its BUILD file fails to load (`shared_module_problems` in
+        script.bzl).
       parameters_type: The full name of the parameters message of a block
-        whose schematic is a script, e.g. "blocks.cdac.CdacParameters",
+        whose schematic is a file, e.g. "blocks.cdac.CdacParameters",
         which a generator's decorator names of Python's; only with
         `schematic`.
       spec: The spec class, as "module:Class", e.g.
@@ -2650,15 +2730,31 @@ def ledare_block(
     })
     _check_children(name, children)
 
-    # Its schematic, a script or Python's, never both: a script's
+    # Its schematic, a file or Python's, never both: a schematic file's
     # generator is the module that the build writes from it, `<stem>.py`,
-    # which holds it as `<stem>`.
+    # which holds it as `<stem>`, by the file's target,
+    # `<stem>_schematic_module`, which a later block of the package that
+    # names the file finds and shares (`shared_module_problems`).
     problems = schematic_problems(name, generator, schematic, parameters_type, srcs, layout_py_srcs)
     if problems:
         fail("\n".join(problems))
+    shared = False
+    stem = None
     if schematic:
-        stem = schematic.removesuffix(".star")
+        stem = schematic_stem(schematic)
         generator = stem + ":" + stem
+        found = native.existing_rule(stem + "_schematic_module")
+        problems = shared_module_problems(name, schematic, parameters_type, _label_texts(children), struct(
+            name = found["name"],
+            kind = found["kind"],
+            first = found.get("generator_name") or found["name"],
+            script = native.package_relative_label(found["script"]).name if found.get("script") else None,
+            parameters_type = found.get("parameters_type"),
+            children = _label_texts(found.get("children") or {}),
+        ) if found else None)
+        if problems:
+            fail("\n".join(problems))
+        shared = bool(found)
     package = native.package_name()
     generator_module, _, generator_function = generator.partition(":")
     if not spec:
@@ -2729,11 +2825,12 @@ def ledare_block(
 
     # The descriptor set of the protos of the block's code, its parameters
     # message's among them, which types its stick diagram's formulas and
-    # its script's reading of its parameters, as the build compiled them,
-    # so that no block code runs to read them. A script's is gathered from
-    # its `deps` and children, as its code holds the generated module, which
-    # is written from the set; a diagram's alone, from its code, whose
-    # protos are the same, so that its actions' inputs stay the same bytes.
+    # its schematic file's reading of its parameters, as the build compiled
+    # them, so that no block code runs to read them. A schematic file's is
+    # gathered from its `deps` and children, as its code holds the generated
+    # module, which is written from the set; a diagram's alone, from its
+    # code, whose protos are the same, so that its actions' inputs stay the
+    # same bytes.
     if schematic:
         _parameters_descriptors(
             name = name + "_parameters_descriptors",
@@ -2747,30 +2844,41 @@ def ledare_block(
             visibility = ["//visibility:private"],
         )
 
-    # A script's generator, for the Python that imports one: a module of
-    # the script's name that the build writes in the package, which the
-    # block's code holds in place of a generator of its own, with the
-    # generator of a script and the programs that it runs, the host's and
-    # the finish's (proposals/done/procedural_schematics.md, "The generated
-    # module", "The switch").
+    # A schematic file's generator, for the Python that imports one: a
+    # module of the file's name that the build writes in the package, which
+    # the block's code holds in place of a generator of its own, with the
+    # generator of a schematic file and the programs that it runs, its front
+    # end's and the finish's (proposals/done/procedural_schematics.md, "The
+    # generated module", "The switch"; proposals/schematic_format.md, "The
+    # build"). The file's target, which the first block of the package that
+    # names the file makes and a later one depends on, with a descriptor set
+    # of its own, `<stem>_schematic_descriptors`, which reaches no block's
+    # code of the package (`_module_descriptors_deps`).
     script_srcs = []
     script_deps = []
     script_data = []
     if schematic:
-        generated_module(
-            name = name + "_generated_module",
-            block = "//%s:%s" % (package, name),
-            children = children,
-            descriptors = ":" + name + "_parameters_descriptors",
-            parameters_type = parameters_type,
-            script = schematic,
-            visibility = ["//visibility:private"],
-        )
-        script_srcs = [":" + name + "_generated_module"]
+        front_end = SCHEMATIC_KINDS[schematic_kind(schematic)].front_end
+        if not shared:
+            _parameters_descriptors(
+                name = stem + "_schematic_descriptors",
+                deps = _module_descriptors_deps(deps),
+                visibility = ["//visibility:private"],
+            )
+            generated_module(
+                name = stem + "_schematic_module",
+                children = children,
+                descriptors = ":" + stem + "_schematic_descriptors",
+                host = front_end,
+                parameters_type = parameters_type,
+                script = schematic,
+                visibility = ["//visibility:private"],
+            )
+        script_srcs = [":" + stem + "_schematic_module"]
         script_deps = ["//ledare/schematic/procedural:script"]
         script_data = [
-            "//ledare/schematic/procedural:script_circuit",
-            "//ledare/schematic/procedural:script_declarations",
+            FINISH,
+            front_end,
         ]
 
     # The block's code, which `name` forwards, and which the binaries that
@@ -2856,8 +2964,8 @@ def ledare_block(
         visibility = ["//visibility:private"],
     )
 
-    # A script's circuit is its host's and finish's actions', which need no
-    # circuit writer.
+    # A schematic file's circuit is its front end's and the finish's
+    # actions', which need no circuit writer.
     if not schematic:
         py_binary(
             name = name + "_circuit_writer",
@@ -2949,10 +3057,12 @@ def ledare_block(
         estimate_overrides = estimate_overrides,
     )
 
-    # The circuit that a script's generated module builds, which the Python
-    # that imports its generator builds in its process, is the one that its
-    # actions wrote, on each of its processes. A variant runs the same
-    # programs on the same script, so has none of its own.
+    # The circuit that a schematic file's generated module builds from the
+    # block's parameters, which the Python that imports its generator builds
+    # in its process, is the one that its actions wrote, on each of its
+    # processes; a block that shares the file has its own, at its own
+    # parameters. A variant runs the same programs on the same file, so has
+    # none of its own.
     if schematic:
         _check_test(
             "generated_module",
@@ -5176,7 +5286,7 @@ def _block_checks(
     )
 
     # Its circuits from its schematic on each process, for the blocks whose
-    # scripts place it.
+    # schematic files place it.
     _block_circuits(
         name = name + "_schematic_circuits",
         block = block,
@@ -5242,8 +5352,8 @@ def _block_checks(
             pdk = pdk,
             circuit = name + "_" + pdk + "_schematic_circuit.binpb",
             images = name + "_" + pdk + "_net_images.binpb",
-            # What a script's actions read beside its parameters, which a
-            # variant's macro can't know that its block has.
+            # What a schematic file's actions read beside its parameters,
+            # which a variant's macro can't know that its block has.
             parameters_binary = ":" + name + "_" + pdk + "_parameters_binary",
             pdk_descriptor = "//ledare/pdk:%s_descriptor_binpb" % pdk,
             visibility = visibility,

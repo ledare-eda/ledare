@@ -30,7 +30,7 @@ def _block_info_test_impl(ctx):
             env,
             ctx.attr.children_circuits,
             {field: ["%s=%s" % (pdk, file.short_path) for pdk, file in child.circuits.items()] for field, child in info.children.items()},
-            "%s's children's circuits, which its script reads" % info.block,
+            "%s's children's circuits, which its schematic file reads" % info.block,
         )
     asserts.equals(env, ctx.attr.generator, info.generator)
     asserts.equals(env, ctx.attr.spec, info.spec)
@@ -55,8 +55,8 @@ def _block_info_test_impl(ctx):
     asserts.equals(env, ctx.attr.script or None, info.script.file.short_path if info.script else None)
     if info.script:
         asserts.equals(env, ctx.attr.parameters_type, info.script.parameters_type)
-        asserts.true(env, info.script.descriptors.short_path.endswith("_parameters_descriptors.binpb"), "a script's parameters are read by its block's descriptor set")
-    asserts.equals(env, not info.script, info.circuit_writer != None, "every block has its circuit writer but one whose schematic is a script")
+        asserts.true(env, info.script.descriptors.short_path.endswith("_parameters_descriptors.binpb"), "a schematic file's parameters are read by its block's descriptor set")
+    asserts.equals(env, not info.script, info.circuit_writer != None, "every block has its circuit writer but one whose schematic is a file")
     asserts.true(env, info.requirements_checker != None, "every block has its requirements checker")
 
     # A variant's binaries are its block's.
@@ -102,7 +102,7 @@ block_info_test = analysistest.make(
         # places, from the child's `name_cells`; not checked if empty.
         "children_cells": attr.string_list_dict(),
         # Dict from a field to its child's circuits from its schematic, each
-        # "<pdk>=<short path>", which a parent whose schematic is a script
+        # "<pdk>=<short path>", which a parent whose schematic is a file
         # reads, from the child's `name_schematic_circuits`; not checked if
         # empty.
         "children_circuits": attr.string_list_dict(),
@@ -121,13 +121,13 @@ block_info_test = analysistest.make(
         # The layout generator, "module:function", or none.
         "layout": attr.string(),
         "parameters_files": attr.string_dict(mandatory = True),
-        # The full name of a script's parameters message, checked where
-        # `script` is set.
+        # The full name of a schematic file's parameters message, checked
+        # where `script` is set.
         "parameters_type": attr.string(),
         "processes": attr.string_list(mandatory = True),
         "requirements_files": attr.string_dict(mandatory = True),
-        # The short path of the block's schematic script, or none; a
-        # variant's is its block's.
+        # The short path of the block's schematic file, a script or a drawn
+        # schematic, or none; a variant's is its block's.
         "script": attr.string(),
         # The spec checks' schedule, as json.encode gives a
         # simulation_schedule(...).

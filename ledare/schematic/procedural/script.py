@@ -1,14 +1,18 @@
-"""The generator of a schematic script, for the Python that builds a block's
-schematic through a `Generator`: its layout, its bench and tests.
+"""The generator of a schematic file, a script or a drawn schematic, for the
+Python that builds a block's schematic through a `Generator`: its layout,
+its bench and tests.
 
 `ScriptGenerator` builds a block as the build's two actions do, by the same
 programs, run in its process from the runfiles: it builds each child
-through the child's generator, runs the host, `script_declarations`, on the
-script, the parameters and the children's circuits, and then the finish,
-`script_circuit`, on the declarations that it writes, the PDK's descriptor
-and the children's circuits (proposals/done/procedural_schematics.md, "The
-switch"). Both are Ledare's programs, deterministic functions of their
-inputs, as the drawing parser is (drawing.py).
+through the child's generator, runs the file's front end, the scripts'
+host, `script_declarations`, or a drawn schematic's, `schi_declarations`,
+which takes the host's flags, on the file, the parameters and the
+children's circuits, and then the finish, `script_circuit`, on the
+declarations that it writes, the PDK's descriptor and the children's
+circuits (proposals/done/procedural_schematics.md, "The switch";
+proposals/schematic_format.md, "The build"). They are Ledare's programs,
+deterministic functions of their inputs, as the drawing parser is
+(drawing.py).
 """
 
 from __future__ import annotations
@@ -32,9 +36,9 @@ from ledare.schematic.schematic import Block, Generator, P, SchematicError
 
 
 class ScriptError(SchematicError):
-    """An error of a schematic script, rendered at its place in the script
-    as the host renders its own: what its host found, or what the finish
-    found of a declaration or of the module."""
+    """An error of a schematic file, rendered at its place in the file as
+    its front end renders its own: what its front end found, or what the
+    finish found of a declaration or of the module."""
 
 
 @functools.cache
@@ -50,7 +54,7 @@ def _located(path: str) -> str:
 def _run(program: str, arguments: Sequence[str], script: str) -> None:
     """Runs the program at `program`, a path in the runfiles, on
     `arguments`. Raises ScriptError with what it printed where it exits 1,
-    on the script's errors, and RuntimeError with its stderr where it exits
+    on the file's errors, and RuntimeError with its stderr where it exits
     otherwise but 0, on inputs that don't read."""
     completed = subprocess.run(
         [_located(program), *arguments], capture_output=True, check=False
@@ -68,18 +72,20 @@ def _run(program: str, arguments: Sequence[str], script: str) -> None:
 
 
 class ScriptGenerator(Generator[P]):
-    """The generator of the schematic script `script`, whose text is
-    `text`: a `Generator`, cached and checked as any, whose `module` is
-    `module`, by which a parent's children test tells the block's own code
-    from another's. `children` is the generator of each field of the
-    parameters that the block's BUILD names as a child; `host` and
-    `finish` the paths in the runfiles of the host's program,
-    `_main/ledare/schematic/procedural/script_declarations`, and of the
+    """The generator of the schematic file `script`, a script or a drawn
+    schematic, whose text is `text`: a `Generator`, cached and checked as
+    any, whose `module` is `module`, by which a parent's children test
+    tells the block's own code from another's. `children` is the generator
+    of each field of the parameters that the block's BUILD names as a
+    child; `host` and `finish` the paths in the runfiles of the file's
+    front end's program, the scripts' host,
+    `_main/ledare/schematic/procedural/script_declarations`, or
+    `_main/ledare/schematic/format/schi_declarations`, and of the
     finish's, `_main/ledare/schematic/procedural/script_circuit`.
 
-    Building a block raises ScriptError for the script's errors, the
-    host's or the finish's, each at its place in the script, and
-    RuntimeError where either program can't read its inputs."""
+    Building a block raises ScriptError for the file's errors, its front
+    end's or the finish's, each at its place in the file, and RuntimeError
+    where either program can't read its inputs."""
 
     def __init__(
         self,
@@ -94,7 +100,7 @@ class ScriptGenerator(Generator[P]):
         finish: str,
     ) -> None:
         super().__init__(name, parameters_type, self._build_script, module)
-        # The path that the script's places name, "blocks/cdac/cdac.star".
+        # The path that the file's places name, "blocks/cdac/cdac.star".
         self.script = script
         self.text = text
         self.children: Mapping[str, Generator[Any]] = dict(children)
@@ -102,7 +108,7 @@ class ScriptGenerator(Generator[P]):
         self.finish = finish
 
     def _build_script(self, parameters: P, pdk: Pdk) -> Block:
-        """The block of the script at `parameters` on `pdk`: the package
+        """The block of the file at `parameters` on `pdk`: the package
         that the finish writes, each instance's child the block that its
         field's generator built, and each intent's source as the finish
         expanded it."""
