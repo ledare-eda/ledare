@@ -213,7 +213,7 @@ against their blocks.
      its children's cells, drawing none; the errors at the diagram's places; the
      refusal of parameters that state single cuts and the sign-off table's
      reasons from the BUILD; `stick_edit` with a block's schema; Ledare's own
-     block drawn from a diagram, `//ledare/stick_block_test:drawn`, with a
+     block drawn from a diagram, `//ledare/tests/stick_block_test:drawn`, with a
      variant, a Python parent that places it and a sweep;
      `//ledare/layout/stick:diagram_test`; and
      `//framework_tests:stick_chain_test`, which holds the actions' steps on the
@@ -1256,16 +1256,16 @@ of the text alone, as before. A variant's own build checks it.
 ### The tests
 
 - **Ledare's own block drawn from a diagram,**
-  `//ledare/stick_block_test:drawn`, one transistor below its tap, on gf180mcuD,
-  its width a parameter: its actions draw it, and its checks pass, DRC, LVS,
-  sign-off, matching, symmetry, golden and spec among them, its sign-off giving
-  its single cuts' reasons from its BUILD; `drawn_variant`, a wider one, its
-  contacts two; `placing`, a Python parent that places it as the cells that its
-  actions drew, with a golden test that draws it in the test's process, the
-  child from its diagram (`--child-layout`), held to the parent's own golden, as
-  `drawn_drawn_golden` holds the block's; `drawn_sweep_test`, a sweep at two
-  widths that no target declares, through DRC, LVS and the spec after layout;
-  `drawn_stick_edit_test`; the block's LedareBlockInfo; and
+  `//ledare/tests/stick_block_test:drawn`, one transistor below its tap, on
+  gf180mcuD, its width a parameter: its actions draw it, and its checks pass,
+  DRC, LVS, sign-off, matching, symmetry, golden and spec among them, its
+  sign-off giving its single cuts' reasons from its BUILD; `drawn_variant`, a
+  wider one, its contacts two; `placing`, a Python parent that places it as the
+  cells that its actions drew, with a golden test that draws it in the test's
+  process, the child from its diagram (`--child-layout`), held to the parent's
+  own golden, as `drawn_drawn_golden` holds the block's; `drawn_sweep_test`, a
+  sweep at two widths that no target declares, through DRC, LVS and the spec
+  after layout; `drawn_stick_edit_test`; the block's LedareBlockInfo; and
   `fails_to_build_test`s of a layout both a diagram and Python, and of a
   diagram's block with children.
 - **`//ledare/layout/stick:diagram_test`:** a front end's diagnostic, an

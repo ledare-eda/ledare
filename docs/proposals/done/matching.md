@@ -938,7 +938,7 @@ in these ways:
   `known_mismatches` lists, as a sweep doesn't read the BUILD file, and those
   that the placed blocks' own cells have, as it doesn't know which cells their
   tests draw; and reads `error` where the fingers can't be recognised.
-- **Blocks of the framework's tests**, in `ledare/known_failure_test`:
+- **Blocks of the framework's tests**, in `ledare/tests/known_failure_test`:
   `mismatched`, a precise pair drawn side by side, lists its four shortfalls in
   `known_mismatches`, one reason with `$`, `|` and `'`, and
   `known_mismatches_test` checks that the entries reach the test whole;

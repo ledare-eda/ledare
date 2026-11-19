@@ -5125,8 +5125,8 @@ def _signoff_table(name, block, processes, reports):
 # read the electromigration check's pool, that check's own among them, and
 # their reports, and that build a parent's or a variant's parameters and a
 # variant's requirements, for Ledare's own analysis tests
-# (ledare/known_failure_test, ledare/scheduling_test,
-# ledare/variant_test, framework_tests), which make them on their
+# (ledare/tests/known_failure_test, ledare/tests/scheduling_test,
+# ledare/tests/variant_test, framework_tests), which make them on their
 # own to test how they fail, a variant's parameters from its block's
 # target alone, the pool's checks', symmetry and matching tests' arguments
 # and the pool's checks' reports from a block's provider with shortfalls

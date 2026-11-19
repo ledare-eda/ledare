@@ -5,9 +5,9 @@ load("@rules_rust//rust:defs.bzl", "rust_test")
 load("//ledare:dependency_test.bzl", "no_dependency_test")
 load("//ledare:layout_check_test.bzl", "check_arguments_test")
 load("//ledare:ledare.bzl", "layout_golden_test", "picture_explain_test", "rules_for_tests")
-load("//ledare/known_failure_test:known_failure_test.bzl", "fails_to_build_test")
 load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
 load("//ledare/signoff:heavy.bzl", "HEAVY", "MEASURING")
+load("//ledare/tests/known_failure_test:known_failure_test.bzl", "fails_to_build_test")
 
 # Tests of Ledare that use real blocks as specimens (README.md). Nothing
 # depends on them: not Ledare, which never depends on blocks, nor the blocks.

@@ -1,0 +1,36 @@
+// The parameters and requirements of variant_test's block, a transistor.
+
+edition = "2023";
+
+package ledare.tests.variant_test;
+
+import "ledare/parameters.proto";
+import "ledare/quantity/quantity.proto";
+import "ledare/units.proto";
+
+// Its width and fingers, which variants in other packages may set, and its
+// length, which only variants in its own package may.
+message SizedParameters {
+  ledare.Length w = 1 [
+    features.field_presence = LEGACY_REQUIRED,
+    (ledare.variant) = true
+  ];
+  int32 fingers = 2 [
+    default = 1,
+    (ledare.variant) = true
+  ];
+  ledare.Length l = 3 [features.field_presence = LEGACY_REQUIRED];
+}
+
+// What a use requires of it: the area of its cell, at most, and at least
+// where the use states it; and, of a use that a test makes up, what only
+// the schematic meets, so that its spec after layout falls short
+// (./elsewhere's sized_unfinished).
+message SizedRequirements {
+  ledare.Quantity max_area = 1 [
+    features.field_presence = LEGACY_REQUIRED,
+    (ledare.dimension) = "m^2"
+  ];
+  ledare.Quantity min_area = 2 [(ledare.dimension) = "m^2"];
+  bool schematic_only = 3;
+}

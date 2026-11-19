@@ -162,10 +162,12 @@ authored construction at the variants that take its routes' other sides;
 layout_library.md, "The picture layouts' size variants are Ledare's tests, of
 three changes"), a sweep of it. Where a fixture of Ledare's own that copies no
 block serves (the pictures' crossing cases, the routing IR's units), the test
-stays in Ledare. The dependencies run from `framework_tests` to `blocks` to
-`ledare`, tests included. A block's package gives its targets the visibility of
-`//blocks:users` (`//blocks/...`, `//framework_tests/...` and `//scratch/...`),
-and `framework_tests`'s are private, so the build refuses a dependency the other
+stays in Ledare. Standalone fixture block packages live under `ledare/tests/` to
+keep the framework's top-level directory focused on its implementation. The
+dependencies run from `framework_tests` to `blocks` to `ledare`, tests included.
+A block's package gives its targets the visibility of `//blocks:users`
+(`//blocks/...`, `//framework_tests/...` and `//scratch/...`), and
+`framework_tests`'s are private, so the build refuses a dependency the other
 way. An unfinished target's `name_library`, which no other block can use, is
 visible here too, as these tests rely on none of a block's results
 (verification.md, "A block that lists what a foundry or its use rejects is
@@ -181,6 +183,12 @@ Ledare that copy a block's schematic, parameters, picture or placement, as the
 current mirror's did (!141): the copy drifts from the block, so the framework is
 tested on a specimen that no block draws; the package inside `blocks` (it would
 read as a block, and `//blocks/...` would run its tests as the blocks').
+
+**Standalone fixture packages under `ledare/tests/` default to `testonly`.**
+Their code and generated targets are for tests, so production targets must not
+depend on them. A private target may opt out to test that Bazel rejects a
+production dependency on a testonly target. *Rejected:* marking only individual
+exported targets (new generated targets could escape the boundary).
 
 **Generated checks have a tag per check and aggregate suites over the real
 blocks and their variants.** `//blocks:<check>_tests`, such as `signoff_tests`

@@ -1424,8 +1424,8 @@ and the block's other checks running, but `:<block>` and `:<block>_<pdk>_gds` on
 that PDK fail to build, printing the entries, so that no other block and no chip
 uses it until it is fixed; the library is then `:<block>_library`, which only
 the block's package, scratch code and framework_tests can use (see
-`ledare/known_failure_test`'s `unfinished`). Say in a DRC violation's `why`
-whose it is: drawn with the rows and the pictures, it is a gap in Ledare's
+`ledare/tests/known_failure_test`'s `unfinished`). Say in a DRC violation's
+`why` whose it is: drawn with the rows and the pictures, it is a gap in Ledare's
 rules, which [framework_feedback.md](proposals/framework_feedback.md) records;
 with the lower-level APIs, the block's geometry can be the cause. A listed
 shortfall of another check is a trade-off that a finished block accepts, with

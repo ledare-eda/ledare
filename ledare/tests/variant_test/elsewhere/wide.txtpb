@@ -1,0 +1,7 @@
+# proto-file: ledare/tests/variant_test/sized.proto
+# proto-message: ledare.tests.variant_test.SizedParameters
+
+# Merged over the block's parameters, and under sized_wide's values, which
+# set the width again: only fields that the block exposes.
+w { um: 2 }
+fingers: 2

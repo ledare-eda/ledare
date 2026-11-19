@@ -39,12 +39,12 @@ ALLOWED_MODULES = (
     # estimates, which a parent places, the transistor of a block's own
     # figure for its transients, and the block drawn from its stick diagram,
     # which a parent places.
-    "ledare.estimates_test",
-    "ledare.known_failure_test",
-    "ledare.requirements_files_test",
-    "ledare.stick_block_test",
-    "ledare.transient_figures_test",
-    "ledare.variant_test",
+    "ledare.tests.estimates_test",
+    "ledare.tests.known_failure_test",
+    "ledare.tests.requirements_files_test",
+    "ledare.tests.stick_block_test",
+    "ledare.tests.transient_figures_test",
+    "ledare.tests.variant_test",
     "ledare.analysis",
     "ledare.pdk.pdk",
     "ledare.circuit.circuit_pb2",
