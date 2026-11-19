@@ -1,10 +1,14 @@
 """The expectation core's part of reading spec checks' reports, in Rust,
 ledare.spec._reading (reading_extension.rs), imported as reading.py
-imports it: reports cross as `ledare.SpecReport`'s bytes both ways; its
-errors are ValueErrors in the words that reading.py raised; and it is a
-library of its own, apart from spec.py's extension and from reports.py's,
-which the runner carries. reading_rust_test tests what the crate computes,
-and spec_test, reports_test and datasheet_test the Python API over it."""
+imports it: reports cross as `ledare.SpecReport`'s bytes both ways, a
+measurement, a limit and a condition as their messages' bytes, and words
+as strs; the summary is printed through the caller's `print`, a line as
+it is made; its errors are ValueErrors in the words that reading.py
+raised, of a quantity the caller's error, and an `IndexError` and a
+`KeyError` where reading.py raised them; and it is a library of its own,
+apart from spec.py's extension and from reports.py's, which the runner
+carries. reading_rust_test tests what the crate computes, and spec_test,
+reports_test, chosen_test and datasheet_test the Python API over it."""
 
 import math
 import sys
@@ -72,6 +76,84 @@ class ReadingExtensionTest(unittest.TestCase):
             _merged(_report("p", 0.5), other)
         with self.assertRaisesRegex(ValueError, "^a report doesn't decode"):
             _reading.merge([b"\xff"])
+
+    def test_words_cross_as_strs_of_their_messages_bytes(self) -> None:
+        report = _report("p", 0.5)
+        measurement = report.measurements[0]
+        measurement.value = 0.015
+        measurement.limit.at_most = 0.02
+        self.assertEqual(
+            _reading.describe_value(measurement.SerializeToString()), "0.015 V"
+        )
+        self.assertEqual(
+            _reading.describe_margin(measurement.SerializeToString(), _Refused),
+            "+50.0%",
+        )
+        self.assertEqual(
+            _reading.describe_limit(measurement.limit.SerializeToString()), "<= 0.02"
+        )
+        self.assertEqual(_reading.item("test_delay", "energy"), "delay: energy")
+        self.assertEqual(
+            _reading.problems(
+                report.SerializeToString(), [(("test_z", "z"), "why")], [], _Refused
+            ),
+            [
+                "the spec before layout takes no entries, but the target lists z: z for it"
+            ],
+        )
+        self.assertEqual(
+            dict(_reading.unsimulated_kinds()),
+            {
+                "gradients": "under the gradients across the die",
+                "monte_carlo": "of Monte Carlo samples",
+            },
+        )
+
+    def test_a_quantity_that_cant_be_written_raises_the_callers_error(self) -> None:
+        condition = spec_report_pb2.TestError().condition
+        condition.corner = "ss"
+        with self.assertRaisesRegex(_Refused, "^a quantity without its value$"):
+            _reading.describe_condition(condition.SerializeToString(), _Refused)
+
+    def test_an_empty_lists_last_and_an_unknown_kind_raise_as_python(self) -> None:
+        report = _report("p", 0.5)
+        report.supply_cap.capped.add(test="test_delay")
+        with self.assertRaisesRegex(IndexError, "^list index out of range$"):
+            _reading.describe_supply_cap(report.SerializeToString())
+        with self.assertRaises(KeyError) as raised:
+            _reading.describe_unsimulated([("noise", "why")])
+        self.assertEqual(raised.exception.args, ("noise",))
+
+    def test_the_summary_prints_each_line_as_it_is_made(self) -> None:
+        report = _report("p", 0.5)
+        report.expectations.add(test="t", label="x", passed=True, evaluations=1)
+        worst = report.expectations[0].worst
+        worst.CopyFrom(report.measurements[0])
+        printed: list[str] = []
+        _reading.print_summary(
+            report.SerializeToString(), [], {}, _Refused, printed.append
+        )
+        self.assertEqual(
+            printed,
+            [
+                "Spec report for b on p (m), before layout:",
+                "  PASS t/x: worst 0 V (in [0, 0], margin +50.0%) over 1 conditions",
+            ],
+        )
+        # What it printed before a line that can't be made stays printed.
+        worst.no_relative_margin = True
+        worst.unit = "volt"
+        printed.clear()
+        with self.assertRaises(_Refused):
+            _reading.print_summary(
+                report.SerializeToString(), [], {}, _Refused, printed.append
+            )
+        self.assertEqual(printed, ["Spec report for b on p (m), before layout:"])
+
+
+class _Refused(ValueError):
+    """The caller's error of a quantity, as reading.py gives quantity.py's
+    `QuantityError`."""
 
 
 if __name__ == "__main__":

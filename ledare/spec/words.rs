@@ -1,0 +1,815 @@
+//! The words in which the spec test and the tables describe a report
+//! (proposals/measurements.md, step 3, the seventh slice): a measurement's
+//! value, margin and limit, a condition, the cap on the supplies, the
+//! mismatches and the stress of Ledare's choosing that a report rests on,
+//! what fails a report, and the summary that the spec test prints, as
+//! reading.py wrote them, to the byte: Python's formats (the crate
+//! `python_format`), its orders of dicts, of sorted strs and of tuples of
+//! strs, its comparisons of floats, and where reading.py raised, its error,
+//! a quantity's that doesn't convert, or an `IndexError` of an empty list.
+
+use std::collections::{BTreeMap, HashMap, HashSet};
+
+use measurement_rust_proto::ledare::__buffa::oneof::limit::Kind;
+use measurement_rust_proto::ledare::{Condition, Limit, Measurement};
+use pdk_rust_proto::ledare::voltage_figures;
+use python_format::{format_g, format_general, format_percent, signed, splitlines};
+use spec_report_rust_proto::ledare::spec_report::Netlist;
+use spec_report_rust_proto::ledare::{ChosenMismatch, ExpectationSummary, SpecReport};
+
+/// The key of the spec after layout in `known_violations`.
+pub const POSTLAYOUT: &str = "postlayout";
+
+/// What the target lists for `postlayout`: why it accepts each
+/// expectation's shortfall, by the spec's method and the expectation's
+/// label, in their order, as Python sorts tuples of strs.
+pub type Listed = BTreeMap<(String, String), String>;
+
+/// What a target's spec checks leave out, by the key of its `unsimulated`
+/// (ledare/listing.bzl's UNSIMULATED, runner.py's, as
+/// :unsimulated_kinds_test checks), as the tables name the tests that
+/// declare a measurement of that kind, in the order of their keys.
+pub const UNSIMULATED: [(&str, &str); 2] = [
+    ("gradients", "under the gradients across the die"),
+    ("monte_carlo", "of Monte Carlo samples"),
+];
+
+/// Why words can't be written, where reading.py raised: a quantity that
+/// doesn't convert, which it raised as quantity.py's `QuantityError`, the
+/// last item of an empty list, its `IndexError`, or a kind that
+/// `UNSIMULATED` doesn't name, its `KeyError` of the kind.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub enum Fault {
+    Quantity(quantity::Error),
+    Index,
+    Key(String),
+}
+
+impl From<quantity::Error> for Fault {
+    fn from(error: quantity::Error) -> Self {
+        Fault::Quantity(error)
+    }
+}
+
+/// A figure's `text` and its `unit`, as reports join them
+/// (prefixes.py's `joined`): the text alone where the unit is none or a
+/// number's, "1", else a space between them.
+fn joined(text: String, unit: &str) -> String {
+    if unit.is_empty() || unit == "1" {
+        text
+    } else {
+        format!("{text} {unit}")
+    }
+}
+
+/// "a", "a and b", "a, b and c"; the last item of none is Python's
+/// `IndexError`.
+fn listed<S: AsRef<str>>(items: &[S]) -> Result<String, Fault> {
+    match items {
+        [] => Err(Fault::Index),
+        [one] => Ok(one.as_ref().to_owned()),
+        [rest @ .., last] => {
+            let rest: Vec<&str> = rest.iter().map(AsRef::as_ref).collect();
+            Ok(format!("{} and {}", rest.join(", "), last.as_ref()))
+        }
+    }
+}
+
+/// A measurement's value with its unit; of a statistic of samples, that it
+/// is a bound and what the estimate is; and of several values, which one it
+/// is: "0.0169 V (the 95% bound of 50 samples' estimate 0.01407 V; the
+/// worst of 8, at [3])".
+pub fn describe_value(measurement: &Measurement) -> String {
+    let unit = &measurement.unit;
+    let mut notes = Vec::new();
+    if let Some(sampled) = measurement.sampled.as_option() {
+        let estimate = joined(format_general(sampled.estimate, 6), unit);
+        notes.push(format!(
+            "the {} bound of {} samples' estimate {estimate}",
+            format_percent(sampled.confidence, 0),
+            sampled.samples
+        ));
+    }
+    if let Some(every) = measurement.every.as_option() {
+        notes.push(format!("the worst of {}, at [{}]", every.count, every.key));
+    }
+    let text = joined(format_general(measurement.value, 6), unit);
+    if notes.is_empty() {
+        text
+    } else {
+        format!("{text} ({})", notes.join("; "))
+    }
+}
+
+/// A measurement's margin, as the spec test prints the worst's: its
+/// relative margin, "+12.5%", or, where it records none, as of a level or
+/// degC, its margin in the unit of its limit's differences, "+3.2 dB".
+pub fn describe_margin(measurement: &Measurement) -> Result<String, Fault> {
+    if !measurement.no_relative_margin {
+        return Ok(signed(&format_percent(measurement.relative_margin, 1)));
+    }
+    let margin = signed(&format_general(measurement.margin, 6));
+    Ok(format!(
+        "{margin} {}",
+        quantity::difference_unit(&measurement.unit)?
+    ))
+}
+
+/// A limit: ">= 1", "<= 2", "in [1, 2]", and of no bound "in [0, 0]", as
+/// an unset range's bounds read.
+pub fn describe_limit(limit: &Limit) -> String {
+    match &limit.kind {
+        Some(Kind::AtLeast(bound)) => format!(">= {}", format_general(*bound, 6)),
+        Some(Kind::AtMost(bound)) => format!("<= {}", format_general(*bound, 6)),
+        Some(Kind::Between(range)) => format!(
+            "in [{}, {}]",
+            format_general(range.low, 6),
+            format_general(range.high, 6)
+        ),
+        None => format!("in [{0}, {0}]", format_general(0.0, 6)),
+    }
+}
+
+/// A condition as a report records it: "ss, 125 °C, vdd 1.62 V,
+/// iin=2e-05 A", its swept dimensions each in its recorded unit, no unit of
+/// a number's, with its passive corner where it isn't the typical one, and
+/// its Monte Carlo sample's number, if any; refused where its temperature
+/// or its supply lacks its value or its unit, or doesn't convert.
+pub fn describe_condition(condition: &Condition) -> Result<String, Fault> {
+    let mut parts = vec![condition.corner.clone()];
+    if !condition.passive_corner.is_empty() {
+        parts.push(format!("passives {}", condition.passive_corner));
+    }
+    let temperature = quantity::value_in(&condition.temperature, "degC")?;
+    let vdd = quantity::value_in(&condition.vdd, "V")?;
+    parts.push(format!("{} °C", format_g(temperature)));
+    parts.push(format!("vdd {} V", format_general(vdd, 4)));
+    for swept in &condition.swept {
+        let quantity = &*swept.quantity;
+        let value = format_g(quantity.value.unwrap_or(0.0));
+        let unit = quantity.unit.as_deref().unwrap_or_default();
+        parts.push(format!("{}={}", swept.name, joined(value, unit)));
+    }
+    if condition.sample != 0 {
+        parts.push(format!("sample {}", condition.sample));
+    }
+    Ok(parts.join(", "))
+}
+
+/// The cap on the supplies that `report`'s tests state, and the tests
+/// whose supplies it lowered, grouped by the scales that they state, as a
+/// dict of tuples of floats groups them, -0.0 with 0.0 and no NaN with
+/// another, in the order that first names them: "On sky130A, a supply above
+/// 1.95 V, 1.083 of the core devices' nominal 1.8 V, is capped there, ...:
+/// delay and static_levels state 1.1 of nominal."; None where the cap
+/// lowers no test's supply.
+pub fn describe_supply_cap(report: &SpecReport) -> Result<Option<String>, Fault> {
+    let cap = &*report.supply_cap;
+    if cap.capped.is_empty() {
+        return Ok(None);
+    }
+    let mut stated: Vec<(&[f64], Vec<&str>)> = Vec::new();
+    for test in &cap.capped {
+        let name = test.test.strip_prefix("test_").unwrap_or(&test.test);
+        let same = |scales: &[f64]| {
+            scales.len() == test.stated.len()
+                && scales.iter().zip(&test.stated).all(|(a, b)| a == b)
+        };
+        match stated.iter_mut().find(|(scales, _)| same(scales)) {
+            Some((_, tests)) => tests.push(name),
+            None => stated.push((&test.stated, vec![name])),
+        }
+    }
+    let which = stated
+        .iter()
+        .map(|(scales, tests)| {
+            let scales: Vec<String> = scales.iter().map(|scale| format_g(*scale)).collect();
+            Ok(format!(
+                "{} {} {} of nominal",
+                listed(tests)?,
+                if tests.len() > 1 { "state" } else { "states" },
+                listed(&scales)?
+            ))
+        })
+        .collect::<Result<Vec<_>, Fault>>()?
+        .join("; ");
+    let kind = match cap.kind.as_known() {
+        Some(voltage_figures::Kind::RELIABILITY) => "its limits for their life",
+        Some(voltage_figures::Kind::MODEL_VALIDITY) => "where its models of them are valid",
+        _ => "its figures for them",
+    };
+    Ok(Some(format!(
+        "On {pdk}, a supply above {} V, {} of the {} devices' nominal {} V, is capped there, \
+         the highest that {pdk}'s voltage figures allow them, {kind} ({}): {which}.",
+        format_general(cap.highest, 4),
+        format_general(cap.scale, 4),
+        cap.device_class,
+        format_general(cap.nominal, 4),
+        cap.source,
+        pdk = report.pdk,
+    )))
+}
+
+/// A mismatch of Ledare's choosing that a result rests on, in the words of
+/// how far to trust it, as the sign-off table's spec line says it: "with
+/// Ledare's estimated resistor mismatch", "with the block's own resistor
+/// mismatch, in place of Ledare's estimate", "without Ledare's estimated
+/// resistor mismatch", or of Ledare's reading of the PDK's documented
+/// matching, "with the `mim` mismatch that Ledare reads from the PDK's
+/// documented matching".
+pub fn resting(chosen: &ChosenMismatch) -> String {
+    if chosen.estimate.is_empty() {
+        return format!(
+            "with the `{}` mismatch that Ledare reads from the PDK's documented matching",
+            chosen.device_class
+        );
+    }
+    if chosen.declined {
+        return format!("without {} {}", chosen.estimated, chosen.phrase);
+    }
+    if chosen.own_percent_um != 0.0 {
+        return format!(
+            "with the block's own {}, in place of {}",
+            chosen.phrase, chosen.firmness
+        );
+    }
+    format!("with {} {}", chosen.estimated, chosen.phrase)
+}
+
+/// Whose call an estimate's decline or override is, a sweep's file's or
+/// the block's BUILD.bazel's, as a sentence starts it and within one.
+struct Whose {
+    starting: &'static str,
+    within: &'static str,
+    own: &'static str,
+}
+
+fn whose(swept: bool) -> Whose {
+    if swept {
+        Whose {
+            starting: "The sweep's file",
+            within: "the sweep's file",
+            own: "the sweep's own",
+        }
+    } else {
+        Whose {
+            starting: "Its BUILD.bazel",
+            within: "its BUILD.bazel",
+            own: "the block's own",
+        }
+    }
+}
+
+/// `sentence`, then whose call it is, with why where it is given.
+fn called(sentence: &str, call: &str, why: &str) -> String {
+    if why.is_empty() {
+        format!("{sentence} {call}.")
+    } else {
+        format!("{sentence} {call}: {why}.")
+    }
+}
+
+/// Each mismatch of Ledare's choosing that `report`'s Monte Carlo tests
+/// rest on, a sentence each, with the tests, as the spec test, the
+/// qualification table and a sweep's table say it; of an estimate that the
+/// block declines or gives its own figure for, whose call it is, a
+/// sweep's file's for those of `swept`, else its BUILD.bazel's, with its
+/// reason where `reasons` gives it, by the estimate's name.
+pub fn describe_chosen(
+    report: &SpecReport,
+    reasons: &HashMap<String, String>,
+    swept: &HashSet<String>,
+) -> Vec<String> {
+    let mut found = Vec::new();
+    for chosen in &report.chosen {
+        let names: Vec<&str> = chosen
+            .tests
+            .iter()
+            .map(|test| test.strip_prefix("test_").unwrap_or(test))
+            .collect();
+        let tests = listed(&names).unwrap_or_default();
+        let figure = format!("{} % µm", format_g(chosen.coefficient_percent_um));
+        if chosen.estimate.is_empty() {
+            found.push(format!(
+                "On {}, the Monte Carlo tests' samples vary `{}` by the mismatch that Ledare \
+                 reads from the PDK's documented matching, {figure}, as the PDK's models draw \
+                 none: {tests}.",
+                report.pdk, chosen.device_class
+            ));
+            continue;
+        }
+        let basis = format!("({}: {})", chosen.basis, chosen.source);
+        let estimate = format!("{} {}", chosen.estimated, chosen.phrase);
+        let swept_one = swept.contains(&chosen.estimate);
+        let whose = whose(swept_one);
+        let why = if swept_one {
+            ""
+        } else {
+            reasons.get(&chosen.estimate).map_or("", String::as_str)
+        };
+        let (lead, call, missed);
+        if chosen.declined {
+            lead = format!(
+                "leave `{}` at nominal, declining {estimate}, {figure} {basis}",
+                chosen.device_class
+            );
+            call = format!("{} declines it", whose.starting);
+            missed = format!("{estimate}, which {} declines", whose.within);
+        } else if chosen.own_percent_um != 0.0 {
+            let own = format_g(chosen.own_percent_um);
+            lead = format!(
+                "vary `{}` by {} {}, {own} % µm, in place of {}, {figure} {basis}",
+                chosen.device_class, whose.own, chosen.phrase, chosen.firmness
+            );
+            call = format!("{} gives that figure", whose.starting);
+            missed = format!(
+                "{estimate}, in place of which {} gives {own} % µm",
+                whose.within
+            );
+        } else {
+            found.push(format!(
+                "On {}, the Monte Carlo tests' samples vary `{}` by {estimate}, {figure} \
+                 {basis}, as {}: {tests}.",
+                report.pdk, chosen.device_class, chosen.missing
+            ));
+            continue;
+        }
+        let sentence = if chosen.tests.is_empty() {
+            format!(
+                "On {}, nothing rests on {missed}: no Monte Carlo test's samples have a unit \
+                 of `{}`.",
+                report.pdk, chosen.device_class
+            )
+        } else {
+            format!(
+                "On {}, the Monte Carlo tests' samples {lead}: {tests}.",
+                report.pdk
+            )
+        };
+        found.push(called(&sentence, &call, why));
+    }
+    found
+}
+
+/// Each of Ledare's estimates of a finger's stress that `report`'s
+/// extracted fingers take, a sentence each, as the spec test and a sweep's
+/// table say it, with whose call it is, as `describe_chosen` says it;
+/// without `counted`, "its extracted fingers" in place of how many.
+pub fn describe_stressed(
+    report: &SpecReport,
+    reasons: &HashMap<String, String>,
+    swept: &HashSet<String>,
+    counted: bool,
+) -> Vec<String> {
+    let mut found = Vec::new();
+    for chosen in &report.stressed {
+        let basis = format!("({}: {})", chosen.basis, chosen.source);
+        let estimate = format!("{} {}", chosen.estimated, chosen.phrase);
+        let swept_one = swept.contains(&chosen.estimate);
+        let whose = whose(swept_one);
+        let why = if swept_one {
+            ""
+        } else {
+            reasons.get(&chosen.estimate).map_or("", String::as_str)
+        };
+        let one = counted && chosen.fingers == 1;
+        let fingers = if counted {
+            format!(
+                "{} extracted finger{}",
+                chosen.fingers,
+                if one { "" } else { "s" }
+            )
+        } else {
+            "its extracted fingers".to_owned()
+        };
+        let take = if one { "takes" } else { "take" };
+        let (lead, call, missed);
+        if chosen.declined {
+            lead = format!(
+                "{fingers} {} left without {estimate} {basis}",
+                if one { "is" } else { "are" }
+            );
+            call = format!("{} declines it", whose.starting);
+            missed = format!("{estimate}, which {} declines", whose.within);
+        } else if chosen.own_scale != 0.0 {
+            let scale = format_g(chosen.own_scale);
+            lead = format!(
+                "{fingers} {take} {} {}, {scale} times the coefficients of {} {basis}",
+                whose.own, chosen.phrase, chosen.firmness
+            );
+            call = format!("{} gives that scale", whose.starting);
+            missed = format!(
+                "{estimate}, of which {} gives the scale {scale}",
+                whose.within
+            );
+        } else {
+            found.push(format!(
+                "On {}, after layout, {fingers} {take} {} of the {} {basis}, as {}.",
+                report.pdk, chosen.firmness, chosen.phrase, chosen.missing
+            ));
+            continue;
+        }
+        let sentence = if chosen.fingers != 0 {
+            format!("On {}, after layout, {lead}.", report.pdk)
+        } else {
+            format!(
+                "On {}, nothing rests on {missed}: no extracted finger is of its classes.",
+                report.pdk
+            )
+        };
+        found.push(called(&sentence, &call, why));
+    }
+    found
+}
+
+/// Floats as Python's ", ".join of their "g" writes them.
+fn scales(values: &[f64]) -> String {
+    values
+        .iter()
+        .map(|value| format_g(*value))
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
+/// What fails `report` of what its target takes of Ledare's estimates, as
+/// the report records it, as reading.py's `estimate_problems` says it: of
+/// each estimate of a finger's stress, a session that simulates at
+/// another scale than the block's choice, sessions that read nothing back,
+/// each problem that the read-backs found, a scale that ngspice showed
+/// other than the choice's, extracted fingers that it shifted none of, and
+/// instances without a scale; then of each that the block declines or
+/// scales, that nothing rests on it or that its scale is the estimate's
+/// own; and of each mismatch's estimate that the block declines or
+/// overrides, that nothing rests on it or that its figure is the
+/// estimate's own.
+pub fn estimate_problems(report: &SpecReport) -> Vec<String> {
+    let mut found = Vec::new();
+    let pdk = &report.pdk;
+    for stressed in &report.stressed {
+        // Python's `own_scale or 1.0`: a scale of either zero is none.
+        let given = if stressed.declined {
+            0.0
+        } else if stressed.own_scale == 0.0 {
+            1.0
+        } else {
+            stressed.own_scale
+        };
+        let other: Vec<f64> = stressed
+            .scales
+            .iter()
+            .copied()
+            .filter(|scale| *scale != given)
+            .collect();
+        if !other.is_empty() {
+            found.push(format!(
+                "the check's sessions on {pdk} simulate extracted MOSFETs at {}'s scale {}, \
+                 where the block's choice gives {}",
+                stressed.estimate,
+                scales(&other),
+                format_g(given)
+            ));
+        }
+        let unread = i64::from(stressed.sessions) - i64::from(stressed.read_back_sessions);
+        if unread != 0 {
+            found.push(format!(
+                "{unread} of the check's {} sessions on {pdk} that simulate extracted MOSFETs \
+                 read nothing back of what ngspice simulated of {}, which is what holds it \
+                 (ledare/sim/readback.py)",
+                stressed.sessions, stressed.estimate
+            ));
+        }
+        found.extend(stressed.read_back_problems.iter().map(|problem| {
+            format!(
+                "ngspice didn't simulate {} as the check's netlist on {pdk} states it: {problem}",
+                stressed.estimate
+            )
+        }));
+        let shown: Vec<f64> = stressed
+            .read_back_scales
+            .iter()
+            .copied()
+            .filter(|scale| *scale != given)
+            .collect();
+        if !shown.is_empty() {
+            found.push(format!(
+                "ngspice simulated the check's extracted fingers on {pdk} at {}'s scale {}, \
+                 where the block's choice gives {}",
+                stressed.estimate,
+                scales(&shown),
+                format_g(given)
+            ));
+        }
+        if stressed.read_back_sessions != 0
+            && stressed.fingers != 0
+            && stressed.read_back_fingers == 0
+        {
+            found.push(format!(
+                "ngspice shifted none of the check's {} extracted fingers on {pdk} by {}: none \
+                 has sa and sb as ngspice has them",
+                stressed.fingers, stressed.estimate
+            ));
+        }
+        if stressed.scaled != stressed.instances {
+            found.push(format!(
+                "{} of the extracted MOSFET instances that the check's {} sessions on {pdk} \
+                 simulate carry no scale of {}, which the PDK's subcircuits take as 0",
+                i64::from(stressed.instances) - i64::from(stressed.scaled),
+                stressed.sessions,
+                stressed.estimate
+            ));
+        }
+    }
+    for stressed in &report.stressed {
+        let taken = if stressed.declined {
+            format!("declined_estimates lists {}", stressed.estimate)
+        } else if stressed.own_scale != 0.0 {
+            format!(
+                "estimate_overrides gives {} times the coefficients for {} on {pdk}",
+                format_g(stressed.own_scale),
+                stressed.estimate
+            )
+        } else {
+            continue;
+        };
+        if stressed.fingers == 0 {
+            found.push(format!(
+                "{taken}, but nothing in the block rests on it on {pdk}: no extracted finger is \
+                 of its classes; remove it"
+            ));
+        }
+        if stressed.own_scale == 1.0 {
+            found.push(format!(
+                "{taken}, which is {}'s own scale; remove it",
+                stressed.firmness
+            ));
+        }
+    }
+    for chosen in &report.chosen {
+        if chosen.estimate.is_empty() {
+            continue;
+        }
+        let taken = if chosen.declined {
+            format!("declined_estimates lists {}", chosen.estimate)
+        } else if chosen.own_percent_um != 0.0 {
+            format!(
+                "estimate_overrides gives {} % µm for {} on {pdk}",
+                format_g(chosen.own_percent_um),
+                chosen.estimate
+            )
+        } else {
+            continue;
+        };
+        if chosen.tests.is_empty() {
+            found.push(format!(
+                "{taken}, but nothing in the block rests on it on {pdk}: no Monte Carlo test's \
+                 samples have a unit of `{}` ({}); remove it",
+                chosen.device_class, chosen.cell
+            ));
+        }
+        if chosen.own_percent_um != 0.0 && chosen.own_percent_um == chosen.coefficient_percent_um {
+            found.push(format!(
+                "{taken}, which is {}'s own figure; remove it",
+                chosen.firmness
+            ));
+        }
+    }
+    found
+}
+
+/// What the spec checks leave out, `left_out`, by kind, why each, a
+/// sentence a reason, its kinds in the reverse order of their keys, as the
+/// qualification and sign-off tables say it: "Its tests of Monte Carlo
+/// samples and under the gradients across the die aren't simulated, as its
+/// BUILD.bazel lists: <why>"; refused of a kind that `UNSIMULATED` doesn't
+/// name.
+pub fn describe_unsimulated(left_out: &[(String, String)]) -> Result<Vec<String>, Fault> {
+    let mut kinds: Vec<&(String, String)> = left_out.iter().collect();
+    kinds.sort_by(|(a, _), (b, _)| b.cmp(a));
+    let mut by_why: Vec<(&str, Vec<&str>)> = Vec::new();
+    for (kind, why) in kinds {
+        let words = UNSIMULATED
+            .iter()
+            .find(|(key, _)| key == kind)
+            .map(|(_, words)| *words)
+            .ok_or_else(|| Fault::Key(kind.clone()))?;
+        match by_why.iter_mut().find(|(given, _)| given == why) {
+            Some((_, kinds)) => kinds.push(words),
+            None => by_why.push((why, vec![words])),
+        }
+    }
+    by_why
+        .iter()
+        .map(|(why, kinds)| {
+            Ok(format!(
+                "Its tests {} aren't simulated, as its BUILD.bazel lists: {why}",
+                listed(kinds)?
+            ))
+        })
+        .collect()
+}
+
+/// A test with the condition of its result, where it has one.
+fn place(test: &str, condition: Option<&Condition>) -> Result<String, Fault> {
+    Ok(match condition {
+        Some(condition) => format!("{test} [{}]", describe_condition(condition)?),
+        None => test.to_owned(),
+    })
+}
+
+/// A failed measurement, with its condition, value and limit.
+fn failed(measurement: &Measurement) -> Result<String, Fault> {
+    Ok(format!(
+        "{} {} = {}, limit {}",
+        place(&measurement.test, measurement.condition.as_option())?,
+        measurement.label,
+        describe_value(measurement),
+        describe_limit(&measurement.limit)
+    ))
+}
+
+/// Each error of `report`, with its condition and its message.
+fn errors(report: &SpecReport) -> Result<Vec<String>, Fault> {
+    report
+        .errors
+        .iter()
+        .map(|error| {
+            Ok(format!(
+                "{}: {}",
+                place(&error.test, error.condition.as_option())?,
+                error.message
+            ))
+        })
+        .collect()
+}
+
+/// What fails in `report`: each failed measurement, with its condition,
+/// value and limit, then each error, with its message.
+pub fn failures(report: &SpecReport) -> Result<Vec<String>, Fault> {
+    let mut found = report
+        .measurements
+        .iter()
+        .filter(|m| !m.passed)
+        .map(failed)
+        .collect::<Result<Vec<_>, _>>()?;
+    found.extend(errors(report)?);
+    Ok(found)
+}
+
+/// An expectation as `known_violations` lists it for `postlayout`, and the
+/// qualification table names its row: its test, the spec's method without
+/// `test_`, and its label, "delay: energy".
+pub fn item(test: &str, label: &str) -> String {
+    format!("{}: {label}", test.strip_prefix("test_").unwrap_or(test))
+}
+
+/// What fails `report`, a check's merged and summarized, by the
+/// expectations whose shortfalls its target accepts, `listed`, only of a
+/// report after layout: each failed measurement of an expectation that it
+/// doesn't list, each error, each expectation after layout that falls short
+/// unlisted, as an item, what fails of Ledare's estimates
+/// (`estimate_problems`), and a listed expectation that meets its limit at
+/// every condition, or that the spec doesn't have. With `tests`, the
+/// methods that the test selects, only their entries are judged.
+pub fn problems(
+    report: &SpecReport,
+    listed: &Listed,
+    tests: &[String],
+) -> Result<Vec<String>, Fault> {
+    let after = report.netlist == Netlist::EXTRACTED;
+    let key = |test: &str, label: &str| (test.to_owned(), label.to_owned());
+    if !listed.is_empty() && !after {
+        let items: Vec<String> = listed
+            .keys()
+            .map(|(test, label)| item(test, label))
+            .collect();
+        return Ok(vec![format!(
+            "the spec before layout takes no entries, but the target lists {} for it",
+            items.join(", ")
+        )]);
+    }
+    let mut found = report
+        .measurements
+        .iter()
+        .filter(|m| !m.passed && !listed.contains_key(&key(&m.test, &m.label)))
+        .map(failed)
+        .collect::<Result<Vec<_>, _>>()?;
+    found.extend(errors(report)?);
+    // After layout, each expectation that falls short unlisted, as an item.
+    found.extend(
+        report
+            .expectations
+            .iter()
+            .filter(|s| after && !s.passed && !listed.contains_key(&key(&s.test, &s.label)))
+            .map(|s| {
+                format!(
+                    "{} falls short at {} of {} condition(s), which known_violations doesn't \
+                     list for {POSTLAYOUT} on {}",
+                    item(&s.test, &s.label),
+                    s.failures,
+                    s.evaluations,
+                    report.pdk
+                )
+            }),
+    );
+    found.extend(estimate_problems(report));
+    // A dict of the summaries by test and label, the last of each.
+    let mut summaries: HashMap<(&str, &str), &ExpectationSummary> = HashMap::new();
+    for summary in &report.expectations {
+        summaries.insert((&summary.test, &summary.label), summary);
+    }
+    for (test, label) in listed.keys() {
+        if !tests.is_empty() && !tests.contains(test) {
+            continue;
+        }
+        let lists = format!(
+            "known_violations lists {} for {POSTLAYOUT}",
+            item(test, label)
+        );
+        match summaries.get(&(test.as_str(), label.as_str())) {
+            None => {
+                let mut names: Vec<String> = report
+                    .expectations
+                    .iter()
+                    .map(|s| item(&s.test, &s.label))
+                    .collect();
+                names.sort();
+                let names = if names.is_empty() {
+                    "none".to_owned()
+                } else {
+                    names.join(", ")
+                };
+                found.push(format!(
+                    "{lists}, which names no expectation of the spec's after layout: they are \
+                     {names}"
+                ));
+            }
+            Some(summary) if summary.passed => found.push(format!(
+                "{lists}, which meets its limit at all its {} condition(s): remove it from the \
+                 list",
+                summary.evaluations
+            )),
+            Some(_) => {}
+        }
+    }
+    Ok(found)
+}
+
+/// The lines that the spec test prints of `report`, each as it is made,
+/// to `out`, so that a line made before one that fails is printed: its
+/// block, PDK and module, and whether after layout; the cap on its
+/// supplies, the mismatches and the stress of Ledare's choosing that it
+/// rests on; each expectation's worst, with its limit and margin, and why
+/// the target accepts its shortfall, where `listed` says; and the last line
+/// of each error's message.
+pub fn print_summary(
+    report: &SpecReport,
+    listed: &Listed,
+    reasons: &HashMap<String, String>,
+    out: &mut dyn FnMut(String),
+) -> Result<(), Fault> {
+    let when = if report.netlist == Netlist::EXTRACTED {
+        "after layout"
+    } else {
+        "before layout"
+    };
+    out(format!(
+        "Spec report for {} on {} ({}), {when}:",
+        report.block, report.pdk, report.module
+    ));
+    if let Some(capped) = describe_supply_cap(report)? {
+        out(format!("  {capped}"));
+    }
+    let none = HashSet::new();
+    for chosen in describe_chosen(report, reasons, &none) {
+        out(format!("  {chosen}"));
+    }
+    for stressed in describe_stressed(report, reasons, &none, true) {
+        out(format!("  {stressed}"));
+    }
+    for summary in &report.expectations {
+        let worst = &*summary.worst;
+        let status = if summary.passed { "PASS" } else { "FAIL" };
+        let known = listed
+            .get(&(summary.test.clone(), summary.label.clone()))
+            .map(|why| format!("; known: {why}"))
+            .unwrap_or_default();
+        out(format!(
+            "  {status} {}/{}: worst {} ({}, margin {}) over {} conditions{known}",
+            summary.test,
+            summary.label,
+            describe_value(worst),
+            describe_limit(&worst.limit),
+            describe_margin(worst)?,
+            summary.evaluations
+        ));
+    }
+    for error in &report.errors {
+        let last = splitlines(&error.message).last().copied().unwrap_or("");
+        out(format!("  ERROR {}: {last}", error.test));
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+#[path = "words_tests.rs"]
+mod tests;

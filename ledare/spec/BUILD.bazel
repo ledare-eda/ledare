@@ -263,22 +263,20 @@ py_library(
 )
 
 # Reading a spec check's reports: the spec test, which judges a check by
-# them, and how they are described and combined, for it and the datasheet.
-# It imports no block code and no PDK, but the descriptor's message, which a
-# report's cap on the supplies names, and the quantities' library, in whose
-# units it prints a margin, so that the test is small.
+# them, and how they are described and combined, for it and the datasheet,
+# in the expectation core's words (:reading_extension). It imports no block
+# code and no PDK, but the quantities' library, whose error a margin or a
+# condition that can't be written raises, so that the test is small.
 py_library(
     name = "reading",
     srcs = ["reading.py"],
     deps = [
         ":measurement_py_pb2",
-        ":prefixes",
         ":reading_extension",
         ":reports",
         ":spec_report_py_pb2",
         "//ledare:arguments",
         "//ledare:listing",
-        "//ledare/pdk:pdk_py_pb2",
         "//ledare/quantity",
         "//tools/python:protobuf",
         "@rules_python//python/runfiles",
@@ -668,7 +666,9 @@ buffa_rust_library(
 # ..."): the crate `expectations`, on measurement.proto's messages, which
 # the Rust runner of specs as data is to use as it is, and which Python
 # reaches through :expectations_extension. Its first slice: limits, margins
-# and the order of measurements; its third: recording a measurement, on the
+# and the order of measurements, with Python's repr of a float from the
+# layout's `python_format`, Python's formats' one crate; its third:
+# recording a measurement, on the
 # crate `quantity`'s units, with Python's "g" of a float from the layout's
 # `python_format`; its fourth: several values in one statement, `every` and
 # `each`, with Python's repr of a str from `python_format`; its fifth:
@@ -688,8 +688,6 @@ rust_library(
         "limits_tests.rs",
         "order.rs",
         "order_tests.rs",
-        "python_float.rs",
-        "python_float_tests.rs",
         "quantiles.rs",
         "quantiles_tests.rs",
         "recording.rs",
@@ -782,15 +780,12 @@ descriptor_set(
 # on spec_report.proto's messages and their descriptors, a crate of its
 # own, as block code, which links :expectations_rust through spec.py, may
 # not carry the report's types (decisions/verification.md, "A report is in
-# a file that only its readers load"). It compiles expectations' Python's
-# `repr` of a float in too, python_float.rs, which `expectations` keeps
-# private (reports.rs), and reads Python's "g" from the layout's
+# a file that only its readers load"). It reads Python's `repr` of a
+# float and its "g" from the crate of Python's formats, the layout's
 # `python_format`.
 rust_library(
     name = "reports_rust",
     srcs = [
-        "python_float.rs",
-        "python_float_tests.rs",
         "reports.rs",
         "summaries.rs",
         "summaries_tests.rs",
@@ -947,15 +942,20 @@ py_test(
 )
 
 # The expectation core's part of reading spec checks' reports, the crate
-# `reading`: the merge of a check's shards, a crate of its own, as the
-# runner, which writes reports through :reports_rust, carries nothing of how
-# they are read, so that a change to it reruns no planning.
+# `reading`: the merge of a check's shards, and the words in which the spec
+# test and the tables describe a report, with Python's formats from the
+# layout's `python_format` and a margin's unit from the crate `quantity`, a
+# crate of its own, as the runner, which writes reports through
+# :reports_rust, carries nothing of how they are read, so that a change to
+# it reruns no planning.
 rust_library(
     name = "reading_rust",
     srcs = [
         "merges.rs",
         "merges_tests.rs",
         "reading.rs",
+        "words.rs",
+        "words_tests.rs",
     ],
     crate_name = "reading",
     crate_root = "reading.rs",
@@ -964,6 +964,9 @@ rust_library(
         ":measurement_rust_proto",
         ":reports_rust",
         ":spec_report_rust_proto",
+        "//ledare/layout:python_format_rust",
+        "//ledare/pdk:pdk_rust_proto",
+        "//ledare/quantity:quantity_rust",
         "@crates//:buffa",
     ],
 )
@@ -975,7 +978,10 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate = ":reading_rust",
-    deps = ["//ledare/signoff/lvs:lvs_report_rust_proto"],
+    deps = [
+        "//ledare/quantity:quantity_rust_proto",
+        "//ledare/signoff/lvs:lvs_report_rust_proto",
+    ],
 )
 
 # ledare.spec._reading, which reading.py imports, for the readers of
@@ -986,6 +992,7 @@ pyo3_module(
     module = "_reading",
     visibility = ["//visibility:private"],
     deps = [
+        ":measurement_rust_proto",
         ":reading_rust",
         ":reports_rust",
         ":spec_report_rust_proto",

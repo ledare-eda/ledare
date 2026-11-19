@@ -1935,33 +1935,34 @@ imports, an extension of its own, as a spec's expectations are neither the
 layout's nor units', so that specs don't import the layout's `_core`, and which
 links its own copy of the crate `quantity`, whose units an expectation's values
 convert in, as `_core` does, and of the layout's crates `python_format` alone,
-Python's formats of a float and its repr of a str; `ledare.spec._reports`
-(//ledare/spec:reports_extension), the expectation core's part of a report, its
-summaries and its text, which reports.py imports, an extension of its own so
-that block code, which carries spec.py, carries none of spec_report.proto's
-messages, which it links with pdk.proto's and lvs_report.proto's, and their
-descriptors, of which buffa-descriptor's reflection writes the text, with its
-own copy of `expectations`' Python's `repr` of a float and of `python_format` (a
-test's own, `ledare.spec._text_format_testing`, writes the text of any
-descriptors' message); and `ledare.spec._reading`
-(//ledare/spec:reading_extension), the merge of a check's shards, which
-reading.py imports, so that the runner, which writes reports, carries nothing of
-how they are read (specs.md, "The expectation core is the crate `expectations`,
-..."). The second links its own copy of the first's crates that it reads, as
-`_core` does of the crate `quantity`, by which `tech` reads the PDK's
-electromigration figures ("A current limit's figures are of the dimension of its
-layer's kind, ..."), and no Rust value crosses between any two. *Rejected:*
-nanobind (the code behind it is Rust, as the Stick front end is, which reads the
-rows' crates too); PyO3 from crate_universe (its build scripts would need the
-annotations that the module's own crates carry); stubs written by hand, with a
-test that holds them to the extension (stubgen's are what the extension defines,
-its doc comments among them); an unoptimized extension in a fastbuild build (the
-rules and the spacing are called often and in small pieces); one extension (the
-lowering's records would carry the placement, a spec the layout's core, block
-code the report's messages, and the runner how reports are read); the
-expectation core in `_quantity` (the quantities' package depends on no other of
-Ledare's, as measurement.proto's messages would make it); a wheel built outside
-Bazel, by maturin.
+Python's formats, one crate, which the layout's crates and the spec framework's
+read; `ledare.spec._reports` (//ledare/spec:reports_extension), the expectation
+core's part of a report, its summaries and its text, which reports.py imports,
+an extension of its own so that block code, which carries spec.py, carries none
+of spec_report.proto's messages, which it links with pdk.proto's and
+lvs_report.proto's, and their descriptors, of which buffa-descriptor's
+reflection writes the text, with its own copy of `python_format` (a test's own,
+`ledare.spec._text_format_testing`, writes the text of any descriptors'
+message); and `ledare.spec._reading` (//ledare/spec:reading_extension), the
+merge of a check's shards and the words in which the spec test and the tables
+describe a report, which reading.py imports, with its own copies of `quantity`
+and `python_format`, so that the runner, which writes reports, carries nothing
+of how they are read (specs.md, "The expectation core is the crate
+`expectations`, ..."). The second links its own copy of the first's crates that
+it reads, as `_core` does of the crate `quantity`, by which `tech` reads the
+PDK's electromigration figures ("A current limit's figures are of the dimension
+of its layer's kind, ..."), and no Rust value crosses between any two.
+*Rejected:* nanobind (the code behind it is Rust, as the Stick front end is,
+which reads the rows' crates too); PyO3 from crate_universe (its build scripts
+would need the annotations that the module's own crates carry); stubs written by
+hand, with a test that holds them to the extension (stubgen's are what the
+extension defines, its doc comments among them); an unoptimized extension in a
+fastbuild build (the rules and the spacing are called often and in small
+pieces); one extension (the lowering's records would carry the placement, a spec
+the layout's core, block code the report's messages, and the runner how reports
+are read); the expectation core in `_quantity` (the quantities' package depends
+on no other of Ledare's, as measurement.proto's messages would make it); a wheel
+built outside Bazel, by maturin.
 
 **ngspice built from source by Bazel.** Hermetic, relocatable, and usable with
 remote execution. Includes KLU and OSDI.

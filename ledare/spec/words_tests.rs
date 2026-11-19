@@ -1,0 +1,604 @@
+//! The words of reports, each as reading.py wrote it: the cases that
+//! spec_test.py, chosen_test.py and stress_evidence_test.py check through
+//! reading.py, and the turns that they don't reach, Python's formats of
+//! signed zeros, NaNs and infinities, its groups of tuples of floats, and
+//! where it raised.
+
+use buffa::{EnumValue, MessageField};
+use measurement_rust_proto::ledare::{Every, NamedQuantity, Range, Sampled};
+use quantity_rust_proto::ledare::Quantity;
+use spec_report_rust_proto::ledare::{CappedTest, ChosenStress, SupplyCap, TestError};
+
+use super::*;
+
+fn quantity(value: f64, unit: &str) -> Quantity {
+    Quantity {
+        value: Some(value),
+        unit: Some(unit.to_owned()),
+        ..Default::default()
+    }
+}
+
+fn condition() -> Condition {
+    Condition {
+        corner: "ss".to_owned(),
+        temperature: MessageField::some(quantity(125.0, "degC")),
+        vdd: MessageField::some(quantity(1.62, "V")),
+        ..Default::default()
+    }
+}
+
+fn limit(kind: Kind) -> Limit {
+    Limit {
+        kind: Some(kind),
+        ..Default::default()
+    }
+}
+
+fn measured(value: f64, unit: &str) -> Measurement {
+    Measurement {
+        test: "test_offset".to_owned(),
+        label: "offset".to_owned(),
+        value,
+        unit: unit.to_owned(),
+        limit: MessageField::some(limit(Kind::AtMost(0.02))),
+        ..Default::default()
+    }
+}
+
+#[test]
+fn a_value_is_its_six_digits_with_its_unit() {
+    assert_eq!(describe_value(&measured(0.016_896_3, "V")), "0.0168963 V");
+    // A number's unit, none or "1", isn't written.
+    assert_eq!(describe_value(&measured(0.025, "1")), "0.025");
+    assert_eq!(describe_value(&measured(1234567.0, "")), "1.23457e+06");
+    assert_eq!(describe_value(&measured(-0.0, "dB")), "-0 dB");
+    let mut statistic = measured(0.0169, "V");
+    statistic.sampled = MessageField::some(Sampled {
+        estimate: 0.014_07,
+        samples: 50,
+        confidence: 0.95,
+        ..Default::default()
+    });
+    statistic.every = MessageField::some(Every {
+        key: "3".to_owned(),
+        count: 8,
+        ..Default::default()
+    });
+    assert_eq!(
+        describe_value(&statistic),
+        "0.0169 V (the 95% bound of 50 samples' estimate 0.01407 V; the worst of 8, at [3])"
+    );
+}
+
+#[test]
+fn a_margin_is_relative_or_in_its_limits_differences() {
+    let mut offset = measured(0.015, "V");
+    offset.relative_margin = 0.25;
+    assert_eq!(describe_margin(&offset), Ok("+25.0%".to_owned()));
+    offset.relative_margin = -0.0;
+    assert_eq!(describe_margin(&offset), Ok("-0.0%".to_owned()));
+    offset.relative_margin = f64::NAN;
+    assert_eq!(describe_margin(&offset), Ok("+nan%".to_owned()));
+    let mut gain = measured(40.0, "dB");
+    gain.no_relative_margin = true;
+    gain.margin = 10.0;
+    assert_eq!(describe_margin(&gain), Ok("+10 dB".to_owned()));
+    let mut hot = measured(125.0, "degC");
+    hot.no_relative_margin = true;
+    hot.margin = 40.0;
+    assert_eq!(describe_margin(&hot), Ok("+40 K".to_owned()));
+    // A unit that the registry doesn't read is the quantity's refusal.
+    hot.unit = "volt".to_owned();
+    assert_eq!(
+        describe_margin(&hot),
+        Err(Fault::Quantity(
+            quantity::difference_unit("volt").expect_err("not a unit")
+        ))
+    );
+}
+
+#[test]
+fn a_limit_is_its_bounds() {
+    assert_eq!(describe_limit(&limit(Kind::AtLeast(-0.0))), ">= -0");
+    assert_eq!(
+        describe_limit(&limit(Kind::AtMost(f64::INFINITY))),
+        "<= inf"
+    );
+    let range = Kind::Between(Box::new(Range {
+        low: 1e-7,
+        high: 2.5,
+        ..Default::default()
+    }));
+    assert_eq!(describe_limit(&limit(range)), "in [1e-07, 2.5]");
+    assert_eq!(describe_limit(&Limit::default()), "in [0, 0]");
+}
+
+#[test]
+fn a_condition_is_its_corners_temperature_supply_and_dimensions() {
+    let mut described = condition();
+    assert_eq!(
+        describe_condition(&described),
+        Ok("ss, 125 °C, vdd 1.62 V".to_owned())
+    );
+    described.passive_corner = "hl".to_owned();
+    described.temperature = MessageField::some(quantity(27.0, "degC"));
+    described.swept = vec![
+        NamedQuantity {
+            name: "iin".to_owned(),
+            quantity: MessageField::some(quantity(2e-05, "A")),
+            ..Default::default()
+        },
+        NamedQuantity {
+            name: "vcm".to_owned(),
+            quantity: MessageField::some(quantity(0.5, "1")),
+            ..Default::default()
+        },
+    ];
+    described.sample = 7;
+    assert_eq!(
+        describe_condition(&described),
+        Ok("ss, passives hl, 27 °C, vdd 1.62 V, iin=2e-05 A, vcm=0.5, sample 7".to_owned())
+    );
+    // Its temperature first, as quantity.py's `value_in` refused it.
+    described.temperature = MessageField::none();
+    described.vdd = MessageField::none();
+    assert_eq!(
+        describe_condition(&described),
+        Err(Fault::Quantity(
+            quantity::value_in(&Quantity::default(), "degC").expect_err("no value")
+        ))
+    );
+}
+
+fn capped(test: &str, stated: &[f64]) -> CappedTest {
+    CappedTest {
+        test: test.to_owned(),
+        stated: stated.to_vec(),
+        ..Default::default()
+    }
+}
+
+fn capped_report(tests: Vec<CappedTest>) -> SpecReport {
+    SpecReport {
+        pdk: "sky130A".to_owned(),
+        supply_cap: MessageField::some(SupplyCap {
+            device_class: "core".to_owned(),
+            nominal: 1.8,
+            highest: 1.95,
+            scale: 1.083_333_333,
+            kind: EnumValue::from(voltage_figures::Kind::MODEL_VALIDITY),
+            source: "the models' bins".to_owned(),
+            capped: tests,
+            ..Default::default()
+        }),
+        ..Default::default()
+    }
+}
+
+#[test]
+fn a_cap_groups_its_tests_by_the_scales_that_they_state() {
+    assert_eq!(describe_supply_cap(&SpecReport::default()), Ok(None));
+    let report = capped_report(vec![
+        capped("test_delay", &[1.1]),
+        capped("test_levels", &[1.1]),
+        capped("test_power", &[1.1, 1.2]),
+    ]);
+    assert_eq!(
+        describe_supply_cap(&report),
+        Ok(Some(
+            "On sky130A, a supply above 1.95 V, 1.083 of the core devices' nominal 1.8 V, is \
+             capped there, the highest that sky130A's voltage figures allow them, where its \
+             models of them are valid (the models' bins): delay and levels state 1.1 of \
+             nominal; power states 1.1 and 1.2 of nominal."
+                .to_owned()
+        ))
+    );
+    // As a dict of tuples of floats groups them: -0.0 with 0.0, whose
+    // first's scales it writes, and a NaN with none; of another kind than
+    // the two that it names, the figures.
+    let mut report = capped_report(vec![
+        capped("test_a", &[-0.0]),
+        capped("b", &[0.0]),
+        capped("test_c", &[f64::NAN]),
+        capped("test_d", &[f64::NAN]),
+    ]);
+    report.supply_cap.as_option_mut().expect("a cap").kind = EnumValue::from(7);
+    assert_eq!(
+        describe_supply_cap(&report),
+        Ok(Some(
+            "On sky130A, a supply above 1.95 V, 1.083 of the core devices' nominal 1.8 V, is \
+             capped there, the highest that sky130A's voltage figures allow them, its figures \
+             for them (the models' bins): a and b state -0 of nominal; c states nan of \
+             nominal; d states nan of nominal."
+                .to_owned()
+        ))
+    );
+    // A test that states no scale has no last one: Python's IndexError.
+    let report = capped_report(vec![capped("test_delay", &[])]);
+    assert_eq!(describe_supply_cap(&report), Err(Fault::Index));
+}
+
+fn chosen(estimate: &str) -> ChosenMismatch {
+    ChosenMismatch {
+        estimate: estimate.to_owned(),
+        phrase: "resistor mismatch".to_owned(),
+        firmness: "Ledare's estimate".to_owned(),
+        estimated: "Ledare's estimated".to_owned(),
+        basis: "another PDK's figure".to_owned(),
+        source: "SKY130's res_high_po".to_owned(),
+        missing: "gf180mcuD publishes none".to_owned(),
+        device_class: "poly_high".to_owned(),
+        cell: "ppolyf_u_1k".to_owned(),
+        coefficient_percent_um: 3.47,
+        tests: vec!["test_offset".to_owned(), "test_gain".to_owned()],
+        ..Default::default()
+    }
+}
+
+#[test]
+fn a_mismatch_rests_as_far_as_its_estimate_is_trusted() {
+    let mut mismatch = chosen("estimated_resistor_mismatch");
+    assert_eq!(
+        resting(&mismatch),
+        "with Ledare's estimated resistor mismatch"
+    );
+    mismatch.own_percent_um = 2.5;
+    assert_eq!(
+        resting(&mismatch),
+        "with the block's own resistor mismatch, in place of Ledare's estimate"
+    );
+    mismatch.declined = true;
+    assert_eq!(
+        resting(&mismatch),
+        "without Ledare's estimated resistor mismatch"
+    );
+    assert_eq!(
+        resting(&chosen("")),
+        "with the `poly_high` mismatch that Ledare reads from the PDK's documented matching"
+    );
+}
+
+fn reasons(pairs: &[(&str, &str)]) -> HashMap<String, String> {
+    pairs
+        .iter()
+        .map(|(a, b)| ((*a).to_owned(), (*b).to_owned()))
+        .collect()
+}
+
+#[test]
+fn a_chosen_mismatch_says_whose_call_it_is() {
+    let estimate = "estimated_resistor_mismatch";
+    let mut declined = chosen(estimate);
+    declined.declined = true;
+    let mut overridden = chosen(estimate);
+    overridden.own_percent_um = 2.5;
+    overridden.tests.clear();
+    let report = SpecReport {
+        pdk: "gf180mcuD".to_owned(),
+        chosen: vec![chosen(""), chosen(estimate), declined, overridden],
+        ..Default::default()
+    };
+    let why = reasons(&[(estimate, "the block's own")]);
+    assert_eq!(
+        describe_chosen(&report, &why, &HashSet::new()),
+        [
+            "On gf180mcuD, the Monte Carlo tests' samples vary `poly_high` by the mismatch \
+             that Ledare reads from the PDK's documented matching, 3.47 % µm, as the PDK's \
+             models draw none: offset and gain.",
+            "On gf180mcuD, the Monte Carlo tests' samples vary `poly_high` by Ledare's \
+             estimated resistor mismatch, 3.47 % µm (another PDK's figure: SKY130's \
+             res_high_po), as gf180mcuD publishes none: offset and gain.",
+            "On gf180mcuD, the Monte Carlo tests' samples leave `poly_high` at nominal, \
+             declining Ledare's estimated resistor mismatch, 3.47 % µm (another PDK's figure: \
+             SKY130's res_high_po): offset and gain. Its BUILD.bazel declines it: the block's \
+             own.",
+            "On gf180mcuD, nothing rests on Ledare's estimated resistor mismatch, in place of \
+             which its BUILD.bazel gives 2.5 % µm: no Monte Carlo test's samples have a unit \
+             of `poly_high`. Its BUILD.bazel gives that figure: the block's own.",
+        ]
+    );
+    // A sweep's file's call, which gives no reason.
+    let swept: HashSet<String> = [estimate.to_owned()].into();
+    assert_eq!(
+        describe_chosen(&report, &why, &swept)[3],
+        "On gf180mcuD, nothing rests on Ledare's estimated resistor mismatch, in place of \
+         which the sweep's file gives 2.5 % µm: no Monte Carlo test's samples have a unit of \
+         `poly_high`. The sweep's file gives that figure."
+    );
+}
+
+fn stress(fingers: i32) -> ChosenStress {
+    ChosenStress {
+        estimate: "estimated_diffusion_stress".to_owned(),
+        phrase: "diffusion's stress".to_owned(),
+        firmness: "Ledare's rough estimate".to_owned(),
+        estimated: "Ledare's roughly estimated".to_owned(),
+        basis: "another PDK's figure".to_owned(),
+        source: "SKY130's coefficients".to_owned(),
+        missing: "gf180mcuD publishes none".to_owned(),
+        fingers,
+        ..Default::default()
+    }
+}
+
+#[test]
+fn a_stress_counts_its_fingers_or_not() {
+    let mut scaled = stress(1);
+    scaled.own_scale = 0.5;
+    let mut declined = stress(0);
+    declined.declined = true;
+    let report = SpecReport {
+        pdk: "gf180mcuD".to_owned(),
+        stressed: vec![stress(6), scaled, declined],
+        ..Default::default()
+    };
+    let none = HashMap::new();
+    assert_eq!(
+        describe_stressed(&report, &none, &HashSet::new(), true),
+        [
+            "On gf180mcuD, after layout, 6 extracted fingers take Ledare's rough estimate of \
+             the diffusion's stress (another PDK's figure: SKY130's coefficients), as \
+             gf180mcuD publishes none.",
+            "On gf180mcuD, after layout, 1 extracted finger takes the block's own diffusion's \
+             stress, 0.5 times the coefficients of Ledare's rough estimate (another PDK's \
+             figure: SKY130's coefficients). Its BUILD.bazel gives that scale.",
+            "On gf180mcuD, nothing rests on Ledare's roughly estimated diffusion's stress, \
+             which its BUILD.bazel declines: no extracted finger is of its classes. Its \
+             BUILD.bazel declines it.",
+        ]
+    );
+    assert_eq!(
+        describe_stressed(&report, &none, &HashSet::new(), false)[1],
+        "On gf180mcuD, after layout, its extracted fingers take the block's own diffusion's \
+         stress, 0.5 times the coefficients of Ledare's rough estimate (another PDK's figure: \
+         SKY130's coefficients). Its BUILD.bazel gives that scale."
+    );
+}
+
+#[test]
+fn what_an_estimate_takes_that_fails() {
+    let mut read = stress(4);
+    read.scales = vec![1.0, 0.5, -0.0];
+    read.sessions = 2;
+    read.read_back_sessions = 5;
+    read.read_back_scales = vec![f64::NAN];
+    read.read_back_problems = vec!["m1 has no delvto".to_owned()];
+    read.instances = 3;
+    read.scaled = 4;
+    let mut declined = stress(0);
+    declined.declined = true;
+    declined.own_scale = 1.0;
+    let mut own = chosen("estimated_resistor_mismatch");
+    own.own_percent_um = 3.47;
+    let report = SpecReport {
+        pdk: "gf180mcuD".to_owned(),
+        stressed: vec![read, declined],
+        chosen: vec![chosen(""), own],
+        ..Default::default()
+    };
+    assert_eq!(
+        estimate_problems(&report),
+        [
+            "the check's sessions on gf180mcuD simulate extracted MOSFETs at \
+             estimated_diffusion_stress's scale 0.5, -0, where the block's choice gives 1",
+            "-3 of the check's 2 sessions on gf180mcuD that simulate extracted MOSFETs read \
+             nothing back of what ngspice simulated of estimated_diffusion_stress, which is \
+             what holds it (ledare/sim/readback.py)",
+            "ngspice didn't simulate estimated_diffusion_stress as the check's netlist on \
+             gf180mcuD states it: m1 has no delvto",
+            "ngspice simulated the check's extracted fingers on gf180mcuD at \
+             estimated_diffusion_stress's scale nan, where the block's choice gives 1",
+            "ngspice shifted none of the check's 4 extracted fingers on gf180mcuD by \
+             estimated_diffusion_stress: none has sa and sb as ngspice has them",
+            "-1 of the extracted MOSFET instances that the check's 2 sessions on gf180mcuD \
+             simulate carry no scale of estimated_diffusion_stress, which the PDK's \
+             subcircuits take as 0",
+            "declined_estimates lists estimated_diffusion_stress, but nothing in the block \
+             rests on it on gf180mcuD: no extracted finger is of its classes; remove it",
+            "declined_estimates lists estimated_diffusion_stress, which is Ledare's rough \
+             estimate's own scale; remove it",
+            "estimate_overrides gives 3.47 % µm for estimated_resistor_mismatch on gf180mcuD, \
+             which is Ledare's estimate's own figure; remove it",
+        ]
+    );
+}
+
+fn report(netlist: Netlist) -> SpecReport {
+    let mut failed = measured(0.025, "V");
+    failed.condition = MessageField::some(condition());
+    let mut passed = measured(0.01, "V");
+    passed.passed = true;
+    passed.relative_margin = 0.5;
+    let mut level = measured(40.0, "dB");
+    level.test = "test_gain".to_owned();
+    level.label = "gain".to_owned();
+    level.limit = MessageField::some(limit(Kind::AtLeast(30.0)));
+    level.passed = true;
+    level.no_relative_margin = true;
+    level.margin = 10.0;
+    SpecReport {
+        block: "//blocks/ota:ota".to_owned(),
+        pdk: "sky130A".to_owned(),
+        module: "ota_0123".to_owned(),
+        netlist: netlist.into(),
+        expectations: vec![
+            ExpectationSummary {
+                test: "test_gain".to_owned(),
+                label: "gain".to_owned(),
+                passed: true,
+                evaluations: 1,
+                worst: MessageField::some(level.clone()),
+                ..Default::default()
+            },
+            ExpectationSummary {
+                test: "test_offset".to_owned(),
+                label: "offset".to_owned(),
+                evaluations: 2,
+                failures: 1,
+                worst: MessageField::some(failed.clone()),
+                ..Default::default()
+            },
+        ],
+        measurements: vec![level, failed, passed],
+        errors: vec![
+            TestError {
+                test: "determinism".to_owned(),
+                message: "Traceback\r\nValueError: another circuit\n".to_owned(),
+                ..Default::default()
+            },
+            TestError {
+                test: "test_slew".to_owned(),
+                condition: MessageField::some(condition()),
+                message: String::new(),
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    }
+}
+
+#[test]
+fn what_fails_is_each_failed_measurement_then_each_error() {
+    assert_eq!(
+        failures(&report(Netlist::SCHEMATIC)),
+        Ok(vec![
+            "test_offset [ss, 125 °C, vdd 1.62 V] offset = 0.025 V, limit <= 0.02".to_owned(),
+            "determinism: Traceback\r\nValueError: another circuit\n".to_owned(),
+            "test_slew [ss, 125 °C, vdd 1.62 V]: ".to_owned(),
+        ])
+    );
+}
+
+fn listed(entries: &[((&str, &str), &str)]) -> Listed {
+    entries
+        .iter()
+        .map(|((test, label), why)| (((*test).to_owned(), (*label).to_owned()), (*why).to_owned()))
+        .collect()
+}
+
+#[test]
+fn problems_take_the_targets_entries_after_layout() {
+    // Before layout, no entry.
+    let entries = listed(&[(("test_z", "z"), "why"), (("test_offset", "offset"), "why")]);
+    assert_eq!(
+        problems(&report(Netlist::SCHEMATIC), &entries, &[]),
+        Ok(vec![
+            "the spec before layout takes no entries, but the target lists offset: offset, z: \
+             z for it"
+                .to_owned()
+        ])
+    );
+    // After it, an entry that names no expectation, and one that passes.
+    let entries = listed(&[(("test_z", "z"), "why"), (("test_gain", "gain"), "why")]);
+    assert_eq!(
+        problems(&report(Netlist::EXTRACTED), &entries, &[]),
+        Ok(vec![
+            "test_offset [ss, 125 °C, vdd 1.62 V] offset = 0.025 V, limit <= 0.02".to_owned(),
+            "determinism: Traceback\r\nValueError: another circuit\n".to_owned(),
+            "test_slew [ss, 125 °C, vdd 1.62 V]: ".to_owned(),
+            "offset: offset falls short at 1 of 2 condition(s), which known_violations doesn't \
+             list for postlayout on sky130A"
+                .to_owned(),
+            "known_violations lists gain: gain for postlayout, which meets its limit at all its \
+             1 condition(s): remove it from the list"
+                .to_owned(),
+            "known_violations lists z: z for postlayout, which names no expectation of the \
+             spec's after layout: they are gain: gain, offset: offset"
+                .to_owned(),
+        ])
+    );
+    // A listed shortfall, and the tests that the test selects.
+    let entries = listed(&[(("test_offset", "offset"), "why"), (("test_z", "z"), "why")]);
+    let mut extracted = report(Netlist::EXTRACTED);
+    extracted.errors.clear();
+    extracted.expectations.clear();
+    assert_eq!(
+        problems(&extracted, &entries, &["test_z".to_owned()]),
+        Ok(vec![
+            "known_violations lists z: z for postlayout, which names no expectation of the \
+             spec's after layout: they are none"
+                .to_owned()
+        ])
+    );
+}
+
+#[test]
+fn the_summary_is_printed_line_by_line() {
+    let mut lines = Vec::new();
+    let entries = listed(&[(("test_offset", "offset"), "")]);
+    let printed = print_summary(
+        &report(Netlist::EXTRACTED),
+        &entries,
+        &HashMap::new(),
+        &mut |line| lines.push(line),
+    );
+    assert_eq!(printed, Ok(()));
+    assert_eq!(
+        lines,
+        [
+            "Spec report for //blocks/ota:ota on sky130A (ota_0123), after layout:",
+            "  PASS test_gain/gain: worst 40 dB (>= 30, margin +10 dB) over 1 conditions",
+            "  FAIL test_offset/offset: worst 0.025 V (<= 0.02, margin +0.0%) over 2 \
+             conditions; known: ",
+            "  ERROR determinism: ValueError: another circuit",
+            "  ERROR test_slew: ",
+        ]
+    );
+    // What it printed before a line that fails stays printed.
+    let mut lines = Vec::new();
+    let mut failing = report(Netlist::SCHEMATIC);
+    failing.expectations[0]
+        .worst
+        .as_option_mut()
+        .expect("a worst")
+        .unit = "volt".to_owned();
+    let printed = print_summary(&failing, &Listed::new(), &HashMap::new(), &mut |line| {
+        lines.push(line)
+    });
+    assert!(matches!(printed, Err(Fault::Quantity(_))));
+    assert_eq!(
+        lines,
+        ["Spec report for //blocks/ota:ota on sky130A (ota_0123), before layout:"]
+    );
+}
+
+fn left_out(pairs: &[(&str, &str)]) -> Vec<(String, String)> {
+    pairs
+        .iter()
+        .map(|(kind, why)| ((*kind).to_owned(), (*why).to_owned()))
+        .collect()
+}
+
+#[test]
+fn what_the_checks_leave_out_is_a_sentence_a_reason() {
+    assert_eq!(
+        describe_unsimulated(&left_out(&[("gradients", "slow"), ("monte_carlo", "slow")])),
+        Ok(vec![
+            "Its tests of Monte Carlo samples and under the gradients across the die aren't \
+             simulated, as its BUILD.bazel lists: slow"
+                .to_owned()
+        ])
+    );
+    assert_eq!(
+        describe_unsimulated(&left_out(&[("gradients", "a"), ("monte_carlo", "b")])),
+        Ok(vec![
+            "Its tests of Monte Carlo samples aren't simulated, as its BUILD.bazel lists: b"
+                .to_owned(),
+            "Its tests under the gradients across the die aren't simulated, as its \
+             BUILD.bazel lists: a"
+                .to_owned(),
+        ])
+    );
+    assert_eq!(describe_unsimulated(&[]), Ok(vec![]));
+    assert_eq!(
+        describe_unsimulated(&left_out(&[("noise", "why")])),
+        Err(Fault::Key("noise".to_owned()))
+    );
+}
+
+#[test]
+fn an_item_is_its_test_without_test_and_its_label() {
+    assert_eq!(item("test_delay", "energy"), "delay: energy");
+    assert_eq!(item("places", "x"), "places: x");
+}

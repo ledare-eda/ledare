@@ -4,15 +4,17 @@ Status: accepted, from the user's direction and decisions of 2026-11-18 (the
 user's decisions, at the end). Step 1, the quantity crate's expression evaluator
 and type checker, is built. Step 2 is done: every measurement, the blocks', the
 sign-off's and Ledare's fixtures', declares its result's type, `result=`, a
-message or a quantity of a dimension, which every reading checks. Of step 3, the
-expectation core in Rust, six of its seven slices are built: limits, margins and
-the order of measurements, recording a measurement, `every` and `each`,
+message or a quantity of a dimension, which every reading checks. Step 3 is
+done: the expectation core is in Rust, its seven slices built, limits, margins
+and the order of measurements, recording a measurement, `every` and `each`,
 statistics and their confidence bounds, and gradient sensitivities, in the crate
-`expectations` and its extension, `ledare.spec._expectations`; and summaries and
-merges of shards, in the crates `reports` and `reading` and their extensions
-([decisions/specs.md](../decisions/specs.md), "The expectation core is the crate
-`expectations`, ..."); and of the seventh, the reports' text, in `reports`,
-which the runner writes them in, the words remaining. Step 4 is done: every
+`expectations` and its extension, `ledare.spec._expectations`; summaries and
+merges of shards, and the reports' text, in which the runner writes them, in the
+crates `reports` and `reading` and their extensions; and the spec test's and the
+tables' words, in `reading`, with Python's formats in one crate, the layout's
+`python_format`; spec.py, reports.py and reading.py are its wrappers, every
+report and table the same bytes ([decisions/specs.md](../decisions/specs.md),
+"The expectation core is the crate `expectations`, ..."). Step 4 is done: every
 bench holds its fixtures, its preparations and its readers apart
 ([decisions/specs.md](../decisions/specs.md), "A bench holds its fixtures, its
 preparations and its readers apart, ..."), every request and report the same
@@ -696,10 +698,12 @@ requests and rerun simulations (the user's decision of 2026-11-18).
    message now" it becomes, and simulations.md's text on results. It is useful
    whatever the final design is.
 
-3. **The expectation core in Rust, behind its Python API** (The runner, in Rust
-   from the start). Done when `expect`, its forms, the statistics, merges and
-   the writing of reports are a crate in `ledare/spec/`, which `spec.py` and
-   `reading.py` call, and every report is the same bytes.
+3. **The expectation core in Rust, behind its Python API** (done), as "The
+   runner, in Rust from the start" plans it. Done when `expect`, its forms, the
+   statistics, merges and the writing of reports are a crate in `ledare/spec/`,
+   which `spec.py` and `reading.py` call, and every report is the same bytes:
+   its seven slices, below, are built, and spec.py, reports.py and reading.py
+   are its wrappers.
 
    The crate is `expectations` (`ledare/spec/expectations.rs`, its modules
    beside it, `:expectations_rust`), and its extension
@@ -969,13 +973,44 @@ requests and rerun simulations (the user's decision of 2026-11-18).
         DRC's and the sign-off report's programs, which don't carry
         `_expectations`. The words' MR, which changes both, brings them to one
         crate, and reruns those actions once.
-      - **The words** (next): the spec test's and the tables' words
-        (`describe_value`, `describe_margin`, `describe_limit`,
-        `describe_condition`, `print_summary`, `failures`, `problems`), with
-        Python's formats, the layout's crate `python_format` and slice 1's
-        `repr` of a float brought to one crate that `expectations`, `reports`
-        and the words read. Then spec.py, reports.py and reading.py are
-        wrappers, and the step is done.
+      - **The words** (built). Moved, to the crate `reading`'s `words`: the spec
+        test's and the tables' words of a report, reading.py's `describe_value`,
+        `describe_margin`, `describe_limit`, `describe_condition`,
+        `print_summary`, `failures` and `problems`, and what they print beside
+        them, which the plan didn't name: `describe_supply_cap`,
+        `describe_chosen`, `describe_stressed`, `estimate_problems`, `resting`
+        and `item`, and `describe_unsimulated` with the words of `UNSIMULATED`'s
+        kinds, which the tables print, so that reading.py's `_listed` went too.
+        Python's formats are one crate, the layout's `python_format`, which
+        `expectations`, `reports` and `reading` read: slice 1's `repr` of a
+        float moved into it (`float_repr`, python_float.rs, now in
+        ledare/layout), with "%" and "+" (`format_percent`, `signed`) and
+        `str.splitlines`, which the words need. A report crosses as its bytes, a
+        measurement, a limit, a condition and a mismatch as theirs, and what a
+        target lists and the reasons as pairs; the words cross back as strs, and
+        the summary is printed through the caller's `print`, a line as it is
+        made, so that what it printed before a line that fails stays printed, as
+        Python's prints did. An error is the caller's `QuantityError` of a
+        margin's or a condition's quantity, given as spec.py gives it, and where
+        reading.py raised `IndexError`, of a capped test that states no scale,
+        and `KeyError`, of a kind that isn't one, those, in Python's words.
+        Stays Python: reading the files and the arguments (`read`,
+        `known_expectations`, `unsimulated`), `select`, and the spec test's own
+        verdict and its words, `main`; and the qualification table's own rows
+        (datasheet.py), and the sign-off table, which call the words. Compared
+        with main's reading.py on 302,000 random reports, 7,111,293 calls of
+        every word over their measurements, limits, conditions, mismatches and
+        arguments, with NaNs, signed zeros, infinities, units that don't
+        convert, strings of every plane and every line end that `splitlines`
+        reads, the words, and of 1,336,820 calls the errors, were the same.
+        Doing so changed `_expectations` and the layout's `_core`, and so reran
+        once, of what `bazel test //...` builds, the 71 layout actions, the 71
+        fills, the 71 DRC runs and the 71 sign-off reports, every check's of a
+        layout, 71 of each, and every spec check's 998 plannings and 149
+        reports, but no LVS, extraction or simulation, each writing the same
+        bytes: the 39,104 files of their outputs and their 2,190 empty
+        directories, every report and table, and what the spec tests print are
+        their base's.
 
    Slices 2 and 3 don't depend on each other; 4 comes after 3, 5 after 3, 6
    after 5, and 7 last. A slice may split into several MRs, each keeping the

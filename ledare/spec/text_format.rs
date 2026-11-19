@@ -31,8 +31,6 @@ use buffa_descriptor::{
 };
 use spec_report_rust_proto::ledare::SpecReport;
 
-use crate::python_float;
-
 /// The descriptors of spec_report.proto and of the files that it imports,
 /// which the build writes (BUILD.bazel's `spec_report_descriptors`).
 static DESCRIPTORS: &[u8] = include_bytes!(env!("SPEC_REPORT_DESCRIPTORS"));
@@ -251,7 +249,7 @@ impl Writer<'_> {
             ValueRef::I64(value) => value.to_string(),
             ValueRef::U32(value) => value.to_string(),
             ValueRef::U64(value) => value.to_string(),
-            ValueRef::F64(value) => python_float::repr(value),
+            ValueRef::F64(value) => python_format::float_repr(value),
             ValueRef::F32(value) => float(value),
             ValueRef::String(value) => format!("\"{}\"", escaped_str(value)),
             ValueRef::Bytes(value) => format!("\"{}\"", escaped_bytes(value)),
@@ -284,7 +282,7 @@ fn float(value: f32) -> String {
         })
         .find(|rounded| *rounded as f32 == value)
         .expect("nine significant digits read back as any float");
-    python_float::repr(shortest)
+    python_format::float_repr(shortest)
 }
 
 /// `text` as Python's protobuf's `CEscape` escapes a str, keeping what
