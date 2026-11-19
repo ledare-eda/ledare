@@ -8,7 +8,7 @@ load("//ledare:ledare.bzl", "ledare_block", "ledare_variant", "picture_explain")
 load("//ledare:parallel.bzl", "parallel_py_test")
 load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
 load("//ledare/spec/measurements:measurement.bzl", "ledare_measurement")
-load("//ledare/spec/runner:runner.bzl", "spec_runner_plan", "spec_runner_simulations")
+load("//ledare/spec/runner:runner.bzl", "spec_runner_plan", "spec_runner_report", "spec_runner_simulations")
 
 _SINGLE_CUT_DECLINES = {
     "ota": {
@@ -683,6 +683,7 @@ _RUNNER_CHECKS = [
         lvs = ":%s_%s_lvs_report.binpb" % (block, pdk) if after else None,
         parameters_type = "blocks.ota.OtaParameters",
         pdk = pdk,
+        process = "//blocks:process",
         requirements_type = _RUNNER_SPECS[block][1],
         schematic = ":" + block + "_schematic",
         spec = _RUNNER_SPECS[block][0],
@@ -706,6 +707,18 @@ _RUNNER_CHECKS = [
         tags = ["manual"],
     )
     for check, _, pdk, _ in _RUNNER_CHECKS
+]
+
+# Each runner pool's report: the spec's expectations evaluated on its
+# extractions, with what a Python check's report records beside them.
+[
+    spec_runner_report(
+        name = check + "_runner_report",
+        plan = ":" + check + "_runner_plan",
+        simulations = ":" + check + "_runner_simulations",
+        tags = ["manual"],
+    )
+    for check, _, _, _ in _RUNNER_CHECKS
 ]
 
 # Each runner plan's calls, and the first round of the Python check's
@@ -817,5 +830,73 @@ py_test(
         "//ledare/spec/measurements:protocol_py_pb2",
         "//tools/python:protobuf",
         "@rules_python//python/runfiles",
+    ],
+)
+
+# The last merged plan of the runner's pool of the low-offset OTA's check on
+# sky130A after layout, which ota_runner_report_test writes the check's
+# report from in process.
+filegroup(
+    name = "ota_low_offset_sky130A_postlayout_runner_last_plan",
+    testonly = True,
+    srcs = [":ota_low_offset_sky130A_postlayout_runner_simulations"],
+    output_group = "plan",
+    tags = ["manual"],
+)
+
+# That the runner's report of each of the OTA's checks is the Python
+# check's to the byte; and that the comparison fails where the report of the
+# low-offset OTA's check on sky130A after layout, written in process from
+# its inputs, is written from a changed figure or limit, a dropped
+# expectation or two swapped cases of a population; and that a statistic
+# divided by a quantity records in the unit that to(...) states, as
+# Python's `.stated(...)`, and is refused without it. It reads the reports
+# and simulates nothing.
+rust_test(
+    name = "ota_runner_report_test",
+    size = "small",
+    srcs = ["ota_runner_report_test.rs"],
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    data = [
+        "ota.bench",
+        "ota_low_offset.spec",
+        ":amplifier_swing_description",
+        ":ota_format_descriptors",
+        ":ota_low_offset_sky130A_postlayout_runner_block",
+        ":ota_low_offset_sky130A_postlayout_runner_last_plan",
+        ":ota_low_offset_sky130A_postlayout_runner_simulations",
+        "//ledare/spec/measurements:amplifier_offset_description",
+        "//ledare/spec/measurements:open_loop_response_description",
+        "//ledare/spec/measurements:operating_point_description",
+    ] + [
+        ":" + check + suffix
+        for check, _, _, _ in _RUNNER_CHECKS
+        for suffix in ("_runner_report", "_report")
+    ],
+    env = {
+        "AMPLIFIER_OFFSET": "$(rlocationpath //ledare/spec/measurements:amplifier_offset_description)",
+        "AMPLIFIER_SWING": "$(rlocationpath :amplifier_swing_description)",
+        "BENCH": "$(rlocationpath ota.bench)",
+        "BLOCK": "$(rlocationpath :ota_low_offset_sky130A_postlayout_runner_block)",
+        "CHECKS": " ".join([check for check, _, _, _ in _RUNNER_CHECKS]),
+        "DESCRIPTORS": "$(rlocationpath :ota_format_descriptors)",
+        "EXTRACTED": "$(rlocationpath :ota_low_offset_sky130A_postlayout_runner_simulations)",
+        "OPEN_LOOP_RESPONSE": "$(rlocationpath //ledare/spec/measurements:open_loop_response_description)",
+        "OPERATING_POINT": "$(rlocationpath //ledare/spec/measurements:operating_point_description)",
+        "PLAN": "$(rlocationpath :ota_low_offset_sky130A_postlayout_runner_last_plan)",
+        "SPEC": "$(rlocationpath ota_low_offset.spec)",
+    },
+    deps = [
+        "//ledare/quantity:quantity_rust_proto",
+        "//ledare/spec:expectations_rust",
+        "//ledare/spec:reports_rust",
+        "//ledare/spec:spec_report_rust_proto",
+        "//ledare/spec/format",
+        "//ledare/spec/runner",
+        "//ledare/spec/runner:preparation_rust_proto",
+        "@crates//:buffa",
+        "@rules_rust//rust/runfiles",
     ],
 )

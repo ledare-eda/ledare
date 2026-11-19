@@ -31,7 +31,7 @@ use crate::testbench::{GROUND, built, module_hash, problems};
 const PARAMETERS: &str = "ledare.runner_test.TestParameters";
 const REQUIREMENTS: &str = "ledare.runner_test.TestRequirements";
 
-fn q(value: f64, unit: &str) -> Quantity {
+pub(crate) fn q(value: f64, unit: &str) -> Quantity {
     Quantity {
         value: Some(value),
         unit: Some(unit.to_string()),
@@ -48,7 +48,7 @@ fn figure(volts: f64) -> VoltageFigure {
 
 /// A PDK of a core class of 1.8 V, whose devices allow at most 1.95 V, as
 /// sky130A's.
-fn pdk() -> Pdk {
+pub(crate) fn pdk() -> Pdk {
     Pdk {
         name: "test".to_string(),
         device_classes: vec![DeviceClass {
@@ -91,7 +91,7 @@ fn descriptors() -> FileDescriptorSet {
     FileDescriptorSet::decode_from_slice(&bytes).expect("the tests' descriptors")
 }
 
-fn pool() -> Arc<DescriptorPool> {
+pub(crate) fn pool() -> Arc<DescriptorPool> {
     Arc::new(DescriptorPool::new(descriptors()).expect("a pool"))
 }
 
@@ -137,7 +137,7 @@ fn dut() -> protocol::Fixture {
 }
 
 /// A message of `pool` named `full_name`, with `fields` set.
-fn message(
+pub(crate) fn message(
     pool: &Arc<DescriptorPool>,
     full_name: &str,
     fields: Vec<(&str, Field)>,
@@ -149,7 +149,7 @@ fn message(
     found
 }
 
-fn quantity(pool: &Arc<DescriptorPool>, value: f64, unit: &str) -> Field {
+pub(crate) fn quantity(pool: &Arc<DescriptorPool>, value: f64, unit: &str) -> Field {
     Field::Message(message(
         pool,
         "ledare.Quantity",
@@ -162,7 +162,7 @@ fn quantity(pool: &Arc<DescriptorPool>, value: f64, unit: &str) -> Field {
 
 /// The block's parameters, its ratio left at its default, and its
 /// requirements.
-fn messages(pool: &Arc<DescriptorPool>) -> Messages {
+pub(crate) fn messages(pool: &Arc<DescriptorPool>) -> Messages {
     let parameters = message(
         pool,
         PARAMETERS,
@@ -186,7 +186,7 @@ fn messages(pool: &Arc<DescriptorPool>) -> Messages {
     .expect("the messages")
 }
 
-const BENCH: &str = r#"
+pub(crate) const BENCH: &str = r#"
 bench(
     fixtures = {
         "follower": fixture(
@@ -286,15 +286,15 @@ const TESTS: &str = r#"
         "area": test(expect = [at_most(layout.area, q("1 m^2"), label = "area")]),
 "#;
 
-fn bench() -> Bench {
+pub(crate) fn bench() -> Bench {
     read_bench(BENCH).expect("the tests' bench reads")
 }
 
-fn spec(tests: &str) -> Spec {
+pub(crate) fn spec(tests: &str) -> Spec {
     read_spec(&spec_text(tests)).expect("the tests' spec reads")
 }
 
-fn probe(search: bool) -> MeasurementType {
+pub(crate) fn probe(search: bool) -> MeasurementType {
     let role = |field: &str, reference: &str, repeated: bool| TypeRole {
         field: field.to_string(),
         reference: reference.to_string(),
@@ -314,7 +314,7 @@ fn probe(search: bool) -> MeasurementType {
     }
 }
 
-fn block() -> BlockUnderTest {
+pub(crate) fn block() -> BlockUnderTest {
     BlockUnderTest {
         pdk: MessageField::some(pdk()),
         dut: MessageField::some(dut()),

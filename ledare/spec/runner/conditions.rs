@@ -7,9 +7,12 @@
 //! samples and cases around a condition; and an instance's condition of its
 //! own (`at`).
 
+use buffa::EnumValue;
 use expectations::gradients::{CASES, CURRENT_FACTOR_GRADIENT, THRESHOLD_GRADIENT};
+use measurement_rust_proto::ledare as measurement;
 use pdk_rust_proto::ledare::Pdk;
 use pdk_rust_proto::ledare::voltage_figure::Figure;
+use pdk_rust_proto::ledare::voltage_figures::Kind;
 use pdk_rust_proto::ledare::voltages::Answer;
 use quantity_rust_proto::ledare::Quantity;
 use spec_format::model::{Axis, ConditionOverride, axis};
@@ -115,29 +118,33 @@ pub fn nominal_supply(pdk: &Pdk, class: &str) -> Result<f64, String> {
 
 /// The cap on the supplies that a test states on a PDK (conditions.py's
 /// `SupplyCap`): the nominal supply of `SUPPLY_CLASS` and the highest that
-/// the PDK's voltage figures allow its devices, in V.
-#[derive(Clone, Copy, Debug, PartialEq)]
+/// the PDK's voltage figures allow its devices, in V; and what those figures
+/// are and where they come from, as the descriptor says.
+#[derive(Clone, Debug, PartialEq)]
 pub struct SupplyCap {
     pub nominal: f64,
     pub highest: f64,
+    pub kind: EnumValue<Kind>,
+    pub source: String,
 }
 
 impl SupplyCap {
     /// The cap as a scale of the nominal supply.
-    pub fn scale(self) -> f64 {
+    pub fn scale(&self) -> f64 {
         self.highest / self.nominal
     }
 
     /// Whether a stated `scale` is above the cap, by its supply.
-    pub fn lowers(self, scale: f64) -> bool {
+    pub fn lowers(&self, scale: f64) -> bool {
         self.nominal * scale > self.highest
     }
 }
 
 /// The cap on the supplies that a test states on `pdk` (conditions.py's
 /// `supply_cap`): the least of the figures of `SUPPLY_CLASS`'s MOSFETs that
-/// a supply bounds, of either polarity; none where the descriptor gives none
-/// of them.
+/// a supply bounds, of either polarity, with the sources of those that are
+/// it, each once, in their order, a figure's own or else the answer's; none
+/// where the descriptor gives none of them.
 pub fn supply_cap(pdk: &Pdk) -> Result<Option<SupplyCap>, String> {
     let nominal = nominal_supply(pdk, SUPPLY_CLASS)?;
     let Some(signoff) = pdk.signoff.as_option() else {
@@ -149,7 +156,7 @@ pub fn supply_cap(pdk: &Pdk) -> Result<Option<SupplyCap>, String> {
     let Some(Answer::Limits(limits)) = &voltages.answer else {
         return Ok(None);
     };
-    let mut highest: Option<f64> = None;
+    let mut given: Vec<(f64, &str)> = Vec::new();
     for mosfets in limits
         .mosfets
         .iter()
@@ -167,20 +174,62 @@ pub fn supply_cap(pdk: &Pdk) -> Result<Option<SupplyCap>, String> {
                 &terminals.drain_source,
                 &terminals.reverse_bias,
             ] {
-                let Some(Figure::AtMost(at_most)) =
-                    figure.as_option().and_then(|figure| figure.figure.as_ref())
-                else {
+                let Some(figure) = figure.as_option() else {
+                    continue;
+                };
+                let Some(Figure::AtMost(at_most)) = &figure.figure else {
                     continue;
                 };
                 let volts = value_in(at_most, "V", "a voltage figure")?;
-                // Python's `min`: the first of the least.
-                if highest.is_none_or(|least| volts < least) {
-                    highest = Some(volts);
-                }
+                let source = if figure.source.is_empty() {
+                    voltages.source.as_str()
+                } else {
+                    figure.source.as_str()
+                };
+                given.push((volts, source));
             }
         }
     }
-    Ok(highest.map(|highest| SupplyCap { nominal, highest }))
+    // Python's `min`: the first of the least.
+    let mut highest: Option<f64> = None;
+    for &(volts, _) in &given {
+        if highest.is_none_or(|least| volts < least) {
+            highest = Some(volts);
+        }
+    }
+    let Some(highest) = highest else {
+        return Ok(None);
+    };
+    let mut sources: Vec<&str> = Vec::new();
+    for &(volts, source) in &given {
+        if volts == highest && !sources.contains(&source) {
+            sources.push(source);
+        }
+    }
+    Ok(Some(SupplyCap {
+        nominal,
+        highest,
+        kind: limits.kind,
+        source: sources.join("; "),
+    }))
+}
+
+/// The supplies that `axes`, a test's conditions, state, as scales of the
+/// nominal supply, that `cap` lowers, in increasing order, each once
+/// (conditions.py's `above_cap`).
+pub fn above_cap(axes: &[Axis], cap: &SupplyCap) -> Vec<f64> {
+    let mut stated: Vec<f64> = axes
+        .iter()
+        .filter_map(|found| match &found.kind {
+            Some(axis::Kind::Supplies(numbers)) => Some(numbers.values.iter().copied()),
+            _ => None,
+        })
+        .flatten()
+        .filter(|&scale| cap.lowers(scale))
+        .collect();
+    stated.sort_by(f64::total_cmp);
+    stated.dedup();
+    stated
 }
 
 /// One axis's value, as conditions.py's assignments hold it.
@@ -242,14 +291,14 @@ pub fn resolve(axes: &[Axis], pdk: &Pdk) -> Result<Vec<Condition>, String> {
                 Assigned::PassiveCorner(corner) => condition.passive_corner = corner,
                 Assigned::Temperature(t) => condition.temperature_c = t,
                 Assigned::Supply(scale) => {
-                    condition.supply_scale = match cap {
+                    condition.supply_scale = match &cap {
                         Some(cap) if cap.lowers(scale) => cap.scale(),
                         _ => scale,
                     };
                 }
             }
         }
-        if let Some(cap) = cap
+        if let Some(cap) = &cap
             && condition.supply_scale == cap.scale()
         {
             if at_cap.contains(&condition) {
@@ -339,6 +388,25 @@ impl Condition {
     /// The supply, in V, as conditions.py's `vdd` computes it.
     pub fn vdd(&self, pdk: &Pdk) -> Result<f64, String> {
         Ok(nominal_supply(pdk, SUPPLY_CLASS)? * self.supply_scale)
+    }
+
+    /// The condition as a report records it (conditions.py's `proto`), its
+    /// supply `vdd`, in V (`vdd`): its passive corner left empty where it is
+    /// the typical one, and its temperature and its supply as quantities.
+    pub fn recorded(&self, vdd: f64) -> measurement::Condition {
+        let passive_corner = if self.passive_corner == TYPICAL_PASSIVE_CORNER {
+            String::new()
+        } else {
+            self.passive_corner.clone()
+        };
+        measurement::Condition {
+            corner: self.corner.clone(),
+            passive_corner,
+            temperature: buffa::MessageField::some(quantity(self.temperature_c, "degC")),
+            vdd: buffa::MessageField::some(quantity(vdd, "V")),
+            sample: i32::try_from(self.sample).unwrap_or(i32::MAX),
+            ..Default::default()
+        }
     }
 
     /// The condition as a type's call holds it (`condition_proto`), with

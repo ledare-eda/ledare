@@ -18,7 +18,9 @@
 //!   given, each of its dimension;
 //! - each spec's hooks, answered either way; every measure an instance of
 //!   the bench; every name that an expectation reads one that exists; every
-//!   expectation's value and limit of one dimension.
+//!   expectation's value and limit of one dimension; and of a statistic of
+//!   Monte Carlo samples, the estimate's arithmetic that Python's `Estimate`
+//!   takes, its value of a unit and its limit no statistic (`estimates`).
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -27,6 +29,7 @@ use quantity_from_python::Location;
 use schematic_parser::{Connectivity, PinNames};
 
 use crate::diagnostic::{At, Diagnostic, File, listed, to_u32};
+use crate::estimates::{Operand, analysis};
 use crate::expression::{self, Population, Read};
 use crate::model::{
     Bench, Drawing, Element, Expression, Fixture, FixtureUse, Instance, Reference, Spec, Test,
@@ -134,6 +137,28 @@ enum Scope<'f> {
 /// Why a name doesn't resolve; none where an earlier diagnostic says it.
 type Unresolved = Option<String>;
 
+/// The framework's figures that are numbers, as a Python spec reads a
+/// float, not quantities: the condition's supply over the nominal one.
+const NUMBERS: &[&str] = &["condition.supply_scale"];
+
+/// What a name reads: its unit, and whether it is a number, not a
+/// quantity (`estimates`).
+struct Named {
+    unit: String,
+    number: bool,
+}
+
+/// An expression checked: its units, whether it is a constant, which reads
+/// no name, its tree, the names that read numbers, and the statistics of
+/// Monte Carlo samples that it reads, by their markers, each an estimate.
+struct TypedExpression {
+    checked: Checked<Location>,
+    constant: bool,
+    tree: quantity::evaluator::Expr<Location>,
+    numbers: BTreeSet<String>,
+    estimates: BTreeMap<String, Option<At>>,
+}
+
 struct Checker<'s> {
     schema: &'s Schema,
     diagnostics: Vec<Diagnostic>,
@@ -166,17 +191,16 @@ impl Checker<'_> {
     /// error a diagnostic.
     fn expression(&mut self, file: File, expression: &Expression, scope: &Scope) -> Option<String> {
         self.checked(file, expression, scope)
-            .map(|(checked, _)| checked.unit().to_string())
+            .map(|typed| typed.checked.unit().to_string())
     }
 
-    /// `expression` checked in `scope`, and whether it is a constant, which
-    /// reads no name; else none, each error a diagnostic.
+    /// `expression` checked in `scope`; else none, each error a diagnostic.
     fn checked(
         &mut self,
         file: File,
         expression: &Expression,
         scope: &Scope,
-    ) -> Option<(Checked<Location>, bool)> {
+    ) -> Option<TypedExpression> {
         let statistics = matches!(scope, Scope::Test(_));
         let converted = match expression::tree(expression, statistics) {
             Ok(converted) => converted,
@@ -188,13 +212,18 @@ impl Checker<'_> {
             }
         };
         let mut units = BTreeMap::new();
+        let mut numbers = BTreeSet::new();
+        let mut estimates = BTreeMap::new();
         let mut resolved = true;
         let names = expression::names(&converted.tree);
         let constant = names.is_empty() && converted.statistics.is_empty();
         for (path, location) in names {
             match self.resolve(path, scope) {
-                Ok(unit) => {
-                    units.insert(path.join("."), unit);
+                Ok(named) => {
+                    if named.number {
+                        numbers.insert(path.join("."));
+                    }
+                    units.insert(path.join("."), named.unit);
                 }
                 Err(why) => {
                     resolved = false;
@@ -207,6 +236,9 @@ impl Checker<'_> {
         for read in &converted.statistics {
             match self.statistic(read, scope) {
                 Ok(unit) => {
+                    if read.statistic.population == Population::MonteCarlo {
+                        estimates.insert(read.marker.clone(), read.at);
+                    }
                     units.insert(read.marker.clone(), unit);
                 }
                 Err(why) => {
@@ -218,7 +250,13 @@ impl Checker<'_> {
             }
         }
         match check_units(&converted.tree, &units) {
-            Ok(checked) if resolved => Some((checked, constant)),
+            Ok(checked) if resolved => Some(TypedExpression {
+                checked,
+                constant,
+                tree: converted.tree,
+                numbers,
+                estimates,
+            }),
             Ok(_) => None,
             Err(errors) => {
                 for error in errors {
@@ -230,6 +268,53 @@ impl Checker<'_> {
                 None
             }
         }
+    }
+
+    /// The unit of an expectation's value, `expression`, in `scope`, where it
+    /// checks: of a statistic of Monte Carlo samples, by the estimate's
+    /// arithmetic that Python's `Estimate` takes (`estimates`), and of a unit,
+    /// so that a statistic divided by a quantity, an estimate of a number, is
+    /// stated in one, `to(..., "<unit>")`, as Python's `.stated(...)` states
+    /// it; else none, each error a diagnostic.
+    fn value(&mut self, file: File, expression: &Expression, scope: &Scope) -> Option<String> {
+        let typed = self.checked(file, expression, scope)?;
+        let unit = typed.checked.unit().to_string();
+        let estimates: BTreeSet<String> = typed.estimates.keys().cloned().collect();
+        match analysis(&typed.tree, &estimates, &typed.numbers) {
+            Err((location, why)) => {
+                self.error(file, expression::at(expression, &location), why);
+                None
+            }
+            Ok(found) if found.operand == Operand::OfNumber => {
+                let location = found.cleared.unwrap_or(typed.tree.at);
+                self.error(
+                    file,
+                    expression::at(expression, &location),
+                    format!(
+                        "a statistic divided by a quantity is an estimate of a number, whose unit the spec states: write the value as to(..., {unit:?})"
+                    ),
+                );
+                None
+            }
+            Ok(_) => Some(unit),
+        }
+    }
+
+    /// The unit of a bound of an expectation's limit, `expression`, in
+    /// `scope`, where it checks: a quantity, of no statistic of Monte Carlo
+    /// samples, as Python's `expect` takes one; else none, each error a
+    /// diagnostic.
+    fn limit(&mut self, file: File, expression: &Expression, scope: &Scope) -> Option<String> {
+        let typed = self.checked(file, expression, scope)?;
+        if let Some(at) = typed.estimates.values().next() {
+            self.error(
+                file,
+                *at,
+                "a limit is a quantity, not a statistic of Monte Carlo samples: hold the statistic to it, as an expectation's value",
+            );
+            return None;
+        }
+        Some(typed.checked.unit().to_string())
     }
 
     /// `expression` checked in `scope`, of `dimension`, as `what` is.
@@ -253,15 +338,19 @@ impl Checker<'_> {
         Some(unit)
     }
 
-    /// The unit of the figure that `path` names in `scope`.
-    fn resolve(&self, path: &[String], scope: &Scope) -> Result<String, Unresolved> {
+    /// The unit of the figure that `path` names in `scope`, and whether it
+    /// is a number.
+    fn resolve(&self, path: &[String], scope: &Scope) -> Result<Named, Unresolved> {
         let dotted = path.join(".");
         let test = matches!(scope, Scope::Test(_));
         if let Some((_, unit, _)) = FRAMEWORK
             .iter()
             .find(|(name, _, spec_only)| *name == dotted && (test || !spec_only))
         {
-            return Ok(unit.to_string());
+            return Ok(Named {
+                unit: unit.to_string(),
+                number: NUMBERS.contains(&dotted.as_str()),
+            });
         }
         let pool = &self.schema.pool;
         let [root, rest @ ..] = path else {
@@ -269,7 +358,10 @@ impl Checker<'_> {
         };
         let read = |message: &str| {
             read_path(pool, message, root, rest)
-                .map(|reading| reading.unit)
+                .map(|reading| Named {
+                    unit: reading.unit,
+                    number: reading.number,
+                })
                 .map_err(Some)
         };
         match root.as_str() {
@@ -295,7 +387,10 @@ impl Checker<'_> {
                     if !rest.is_empty() {
                         return Err(Some(format!("{root} is a quantity, which has no fields")));
                     }
-                    return Ok(dimension.clone());
+                    return Ok(Named {
+                        unit: dimension.clone(),
+                        number: false,
+                    });
                 }
             }
             Scope::Bench => {}
@@ -328,13 +423,14 @@ impl Checker<'_> {
         Err(Some(message))
     }
 
-    /// The unit of `rest` of the result of `name`, a test's measure.
+    /// The unit of `rest` of the result of `name`, a test's measure, and
+    /// whether it is a number.
     fn measured(
         &self,
         name: &str,
         rest: &[String],
         measure: &MeasureFacts,
-    ) -> Result<String, Unresolved> {
+    ) -> Result<Named, Unresolved> {
         if let Some(population) = measure.population {
             let mut figure = vec![name.to_string()];
             figure.extend(rest.iter().cloned());
@@ -355,13 +451,14 @@ impl Checker<'_> {
         self.figure(name, rest, measure)
     }
 
-    /// The unit of the figure `rest` of `name`'s result.
+    /// The unit of the figure `rest` of `name`'s result, and whether it is
+    /// a number.
     fn figure(
         &self,
         name: &str,
         rest: &[String],
         measure: &MeasureFacts,
-    ) -> Result<String, Unresolved> {
+    ) -> Result<Named, Unresolved> {
         let Some(instance) = measure.instance else {
             return Err(None);
         };
@@ -387,10 +484,14 @@ impl Checker<'_> {
                 )));
             }
         }
-        Ok(reading.unit)
+        Ok(Named {
+            unit: reading.unit,
+            number: reading.number,
+        })
     }
 
-    /// The unit of a statistic, of the figure of a population that it reads.
+    /// The unit of a statistic, of the figure of a population that it reads,
+    /// whose samples are quantities, as spec.py's statistics take them.
     fn statistic(&self, read: &Read, scope: &Scope) -> Result<String, Unresolved> {
         let Scope::Test(measures) = scope else {
             return Err(Some(
@@ -420,7 +521,15 @@ impl Checker<'_> {
                 statistic.population.declared(measure.name)
             )));
         }
-        let unit = self.figure(root, rest, measure)?;
+        let figure = self.figure(root, rest, measure)?;
+        if figure.number {
+            return Err(Some(format!(
+                "{} reads quantities, and {} is a number: a statistic's samples are quantities, each in the unit that it is in",
+                statistic.name,
+                expression::shown(&read.path)
+            )));
+        }
+        let unit = figure.unit;
         match statistic.per {
             None => Ok(unit),
             Some(per) => quantity::quotient(&unit, per).map_err(|error| Some(error.to_string())),
@@ -934,7 +1043,10 @@ impl Checker<'_> {
     /// evaluates, a whole one in its range; the runner holds every other
     /// value to the range where it binds the parameter (`Integer::refusal`).
     fn integer(&mut self, file: File, expression: &Expression, name: &str, integer: Integer) {
-        let Some((checked, constant)) = self.checked(file, expression, &Scope::Bench) else {
+        let Some(TypedExpression {
+            checked, constant, ..
+        }) = self.checked(file, expression, &Scope::Bench)
+        else {
             return;
         };
         let unit = checked.unit().to_string();
@@ -1289,9 +1401,9 @@ impl Checker<'_> {
         let scope = Scope::Test(&measures);
         for expectation in &test.expectations {
             let label = &expectation.label;
-            let value = self.expression(file, &expectation.value, &scope);
+            let value = self.value(file, &expectation.value, &scope);
             let same = |checker: &mut Self, limit: &Expression, what: &str| {
-                let unit = checker.expression(file, limit, &scope)?;
+                let unit = checker.limit(file, limit, &scope)?;
                 if let Some(value) = &value
                     && !quantity::same_dimension(value, &unit).unwrap_or(false)
                 {
@@ -1316,7 +1428,7 @@ impl Checker<'_> {
                 }
                 Some(expectation::Limit::Within(tolerance)) => {
                     same(self, &tolerance.target, "target");
-                    let unit = self.expression(file, &tolerance.tolerance, &scope);
+                    let unit = self.limit(file, &tolerance.tolerance, &scope);
                     if let (Some(value), Some(unit)) = (&value, unit) {
                         let differences =
                             quantity::difference_unit(value).unwrap_or_else(|_| value.clone());
@@ -1333,7 +1445,7 @@ impl Checker<'_> {
                 }
                 Some(expectation::Limit::WithinRelative(tolerance)) => {
                     same(self, &tolerance.target, "target");
-                    let unit = self.expression(file, &tolerance.tolerance, &scope);
+                    let unit = self.limit(file, &tolerance.tolerance, &scope);
                     if let Some(unit) = unit
                         && quantity::of_dimension(&unit, "1").is_err()
                     {

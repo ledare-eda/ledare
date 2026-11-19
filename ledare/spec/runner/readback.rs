@@ -231,7 +231,9 @@ impl Checked {
         }
     }
 
-    fn add(&mut self, other: Checked) {
+    /// `other` added to it, as readback.py's `Checked.__add__` adds them:
+    /// its counts summed, its scales each once, and its problems after.
+    pub fn add(&mut self, other: Checked) {
         self.instances += other.instances;
         self.fingers += other.fingers;
         for scale in other.scales {
@@ -241,6 +243,23 @@ impl Checked {
         }
         self.problems.extend(other.problems);
     }
+}
+
+/// The seeds whose analyses a result's outputs, by their `names`, hold, each
+/// once, in increasing order: each output `<seed>_<index>.raw`
+/// (readback.py's `seeds`).
+pub fn seeds<'a>(names: impl IntoIterator<Item = &'a String>) -> Vec<u32> {
+    let mut found: Vec<u32> = names
+        .into_iter()
+        .filter_map(|name| {
+            let (seed, rest) = name.strip_suffix(".raw")?.split_once('_')?;
+            let digits = |text: &str| !text.is_empty() && text.bytes().all(|b| b.is_ascii_digit());
+            (digits(seed) && digits(rest)).then(|| seed.parse().ok())?
+        })
+        .collect();
+    found.sort_unstable();
+    found.dedup();
+    found
 }
 
 /// Holds a session's read-backs, `read` by their tags, as readback.py's

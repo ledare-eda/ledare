@@ -1,0 +1,1009 @@
+//! report.rs's and evaluation.rs's tests, on the tests' own block and
+//! type (tests.rs): each test's measurements at its conditions, in their
+//! names' order, its statistics the expectation core's, and its errors; and
+//! what a report records beside them, which the OTA's checks don't exercise
+//! (blocks/ota/ota_runner_report_test.rs holds their reports to the Python
+//! checks'): the supply's cap with its sources and the tests that state
+//! more, the mismatches of Ledare's choosing, and what sessions simulated
+//! and read back of a finger's stress, each session once.
+
+use std::collections::BTreeMap;
+use std::path::PathBuf;
+use std::sync::Arc;
+
+use buffa::{EnumValue, Message, MessageField};
+use buffa_descriptor::DescriptorPool;
+use expectations::estimates::Estimate;
+use expectations::gradients::sensitivity;
+use expectations::recording::Expectation;
+use expectations::statistics::{mean, samples, sigma};
+use expectations::values::Given;
+use measurement_rust_proto::ledare::Measurement;
+use pdk_rust_proto::ledare::voltage_figures::Kind;
+use pdk_rust_proto::ledare::{
+    AddedMismatch, CapacitorClass, MismatchCell, Pdk, ResistorClass, Simulation, VoltageFigure,
+    mismatch_cell, voltage_figure, voltages,
+};
+use preparation_rust_proto::ledare::spec::{
+    Preparation, PreparedInvocation, PreparedSession, StressedModule, StressedSession,
+};
+use quantity_rust_proto::ledare::Quantity;
+use session_rust_proto::ledare::sim::{SessionResult, Waveform};
+use spec_format::model::Test;
+use spec_report_rust_proto::ledare::{ChosenMismatch, ChosenStress, SpecReport};
+
+use crate::BlockUnderTest;
+use crate::conditions::Condition;
+use crate::evaluation::Evaluation;
+use crate::figures::Extracted;
+use crate::protocol;
+use crate::readback_tests::{COEFFICIENTS, finger, written};
+use crate::report::{Check, report};
+use crate::results::Results;
+use crate::tests::{block, message, messages, pdk, pool, q, quantity, spec};
+
+const RESULT: &str = "ledare.runner_test.ProbeResult";
+
+const TESTS: &str = r#"
+        "response": test(
+            conditions = corners("tt", "ss") * supplies(1.0, 1.1, 1.2),
+            measures = {"gain": bench.gain},
+            expect = [
+                at_most(layout.area, q("1 um^2"), label = "area"),
+                at_least(gain.gain, q("2 V/V"), label = "gain"),
+            ],
+        ),
+        "mismatch": test(
+            measures = {"gains": monte_carlo(bench.gain, samples = 3)},
+            expect = [
+                at_most(3 * sigma(gains.gain), q("1 V/V"), label = "spread"),
+                at_most(abs(mean(gains.gain) - q("5 V/V")), q("1 V/V"), label = "mean"),
+                at_most(-sigma(gains.gain) / 2, q("1 V/V"), label = "half"),
+            ],
+        ),
+        "slopes": test(
+            measures = {"gains": gradients(bench.gain)},
+            expect = [
+                at_most(threshold_sensitivity(gains.gain), q("1 (V/V)/(V/m)"), label = "slope"),
+            ],
+        ),
+"#;
+
+/// The gains of `TESTS`' calls, by their ids: each condition's and
+/// sample's own.
+fn gains() -> BTreeMap<String, f64> {
+    let mut found = BTreeMap::new();
+    for index in 0..4 {
+        found.insert(format!("response/{index}/gain/0"), 3.0 + f64::from(index));
+    }
+    for (sample, gain) in [4.5, 5.25, 6.0].into_iter().enumerate() {
+        found.insert(format!("mismatch/0/gains/{sample}"), gain);
+    }
+    for case in 0..16 {
+        let gain = 10.0 + f64::from(case) * f64::from(case) / 7.0;
+        found.insert(format!("slopes/0/gains/{case}"), gain);
+    }
+    found
+}
+
+/// A call's result, of the tests' type, its gain `gain` in V/V and its
+/// fraction a tenth of it, in 1; or neither set.
+fn result(pool: &Arc<DescriptorPool>, id: &str, gain: Option<f64>) -> protocol::Response {
+    let fields = gain
+        .map(|gain| {
+            vec![
+                ("gain", quantity(pool, gain, "V/V")),
+                ("fraction", quantity(pool, gain / 10.0, "1")),
+            ]
+        })
+        .unwrap_or_default();
+    protocol::Response {
+        id: id.to_string(),
+        outcome: Some(protocol::response::Outcome::Result(Box::new(
+            protocol::Packed {
+                type_name: RESULT.to_string(),
+                payload: message(pool, RESULT, fields).encode_to_vec(),
+                ..Default::default()
+            },
+        ))),
+        ..Default::default()
+    }
+}
+
+/// Every call's extraction of `gains`.
+fn extracted(pool: &Arc<DescriptorPool>, gains: &BTreeMap<String, f64>) -> protocol::Responses {
+    protocol::Responses {
+        responses: gains
+            .iter()
+            .map(|(id, gain)| result(pool, id, Some(*gain)))
+            .collect(),
+        ..Default::default()
+    }
+}
+
+/// The tests' block, with its layout's area and the records of its
+/// report that its Python wrote.
+fn reported() -> BlockUnderTest {
+    BlockUnderTest {
+        area: MessageField::some(q(0.25e-12, "m^2")),
+        report: MessageField::some(SpecReport {
+            block: "//test:block".to_string(),
+            pdk: "test".to_string(),
+            module: "amp_0123456789ab".to_string(),
+            ..Default::default()
+        }),
+        ..block()
+    }
+}
+
+/// The report of `tests` from `responses`, `block` and `plan`, its
+/// sessions' results in `directories`, the mismatch models' in
+/// `mismatch`.
+fn written_report(
+    tests: &str,
+    responses: &protocol::Responses,
+    block: &BlockUnderTest,
+    plan: &Preparation,
+    directories: (Vec<PathBuf>, Vec<PathBuf>),
+) -> Result<SpecReport, String> {
+    let pool = pool();
+    let messages = messages(&pool);
+    let spec = spec(tests);
+    let extracted = Extracted::new(pool, responses).expect("extractions");
+    let mut results = Results::new(directories.0, directories.1, &plan.combined);
+    let cells = BTreeMap::from([("nfet".to_string(), COEFFICIENTS)]);
+    report(
+        &Check {
+            spec: &spec,
+            spec_file: "test.spec",
+            messages: &messages,
+            block,
+            plan,
+            extracted: &extracted,
+            unsimulated: &[],
+        },
+        &mut results,
+        &cells,
+    )
+}
+
+fn simple_report(tests: &str, responses: &protocol::Responses) -> SpecReport {
+    written_report(
+        tests,
+        responses,
+        &reported(),
+        &Preparation::default(),
+        (Vec::new(), Vec::new()),
+    )
+    .expect("a report")
+}
+
+/// `value` as the expectation core records it against `at_most(limit)`.
+fn recorded_at_most(label: &str, value: Given, limit: Quantity) -> Measurement {
+    Expectation::new(
+        label,
+        false,
+        vec![(String::new(), value)],
+        EnumValue::default(),
+    )
+    .expect("an expectation")
+    .at_most(&limit)
+    .expect("a limit")
+    .record()
+    .expect("a measurement")
+}
+
+/// The gains of the samples `ids` of `gains`, as quantities.
+fn sampled(gains: &BTreeMap<String, f64>, prefix: &str, count: usize) -> Vec<Quantity> {
+    (0..count)
+        .map(|sample| q(gains[&format!("{prefix}/{sample}")], "V/V"))
+        .collect()
+}
+
+#[test]
+fn a_report_records_each_tests_measurements_at_its_conditions_in_its_names_order() {
+    let pool = pool();
+    let found = simple_report(TESTS, &extracted(&pool, &gains()));
+    assert_eq!(found.errors, Vec::new());
+    let order: Vec<(&str, &str)> = found
+        .measurements
+        .iter()
+        .map(|m| (m.test.as_str(), m.label.as_str()))
+        .collect();
+    let mut expected = vec![
+        ("test_mismatch", "spread"),
+        ("test_mismatch", "mean"),
+        ("test_mismatch", "half"),
+    ];
+    for _ in 0..4 {
+        expected.extend([("test_response", "area"), ("test_response", "gain")]);
+    }
+    expected.push(("test_slopes", "slope"));
+    assert_eq!(order, expected);
+    // The second of the response's conditions is at the cap, 1.95 V of
+    // 1.8 V: its supplies of 1.1 and 1.2 times the nominal are one.
+    let capped = &found.measurements[6];
+    let condition = capped.condition.as_option().expect("a condition");
+    assert_eq!(condition.corner, "tt");
+    assert_eq!(condition.passive_corner, "");
+    assert_eq!(condition.temperature.as_option(), Some(&q(27.0, "degC")));
+    let at_cap = Condition {
+        supply_scale: 1.95 / 1.8,
+        ..Condition::default()
+    };
+    let vdd = at_cap.vdd(&pdk()).expect("a supply");
+    assert_eq!(condition.vdd.as_option(), Some(&q(vdd, "V")));
+    let gain = recorded_at_least_gain(4.0);
+    assert_eq!(capped.value, gain.value);
+    assert_eq!(capped.margin, gain.margin);
+    assert_eq!(capped.unit, "V/V");
+    // Its area, the block's, in the limit's unit.
+    assert_eq!(found.measurements[5].unit, "um^2");
+    assert_eq!(
+        found.measurements[5].value,
+        quantity::convert(0.25e-12, "m^2", "um^2").expect("converts")
+    );
+    // Each label summarized, sorted by test and label.
+    let summaries: Vec<(&str, &str, i32)> = found
+        .expectations
+        .iter()
+        .map(|s| (s.test.as_str(), s.label.as_str(), s.evaluations))
+        .collect();
+    assert_eq!(
+        summaries,
+        [
+            ("test_mismatch", "half", 1),
+            ("test_mismatch", "mean", 1),
+            ("test_mismatch", "spread", 1),
+            ("test_response", "area", 4),
+            ("test_response", "gain", 4),
+            ("test_slopes", "slope", 1),
+        ]
+    );
+    assert_eq!(found.block, "//test:block");
+}
+
+fn recorded_at_least_gain(gain: f64) -> Measurement {
+    Expectation::new(
+        "gain",
+        false,
+        vec![(String::new(), Given::Quantity(q(gain, "V/V")))],
+        EnumValue::default(),
+    )
+    .expect("an expectation")
+    .at_least(&q(2.0, "V/V"))
+    .expect("a limit")
+    .record()
+    .expect("a measurement")
+}
+
+#[test]
+fn a_populations_statistics_are_the_expectation_cores() {
+    let pool = pool();
+    let gains = gains();
+    let found = simple_report(TESTS, &extracted(&pool, &gains));
+    let samples_of = sampled(&gains, "mismatch/0/gains", 3);
+    let spread: Estimate = sigma(&samples_of, None).expect("a sigma");
+    let limit = q(1.0, "V/V");
+    let statistic = |estimate: Estimate| Given::Statistic(estimate.0);
+    let expected = [
+        recorded_at_most(
+            "spread",
+            statistic(spread.scaled(3.0).expect("scaled")),
+            limit.clone(),
+        ),
+        recorded_at_most(
+            "mean",
+            statistic(
+                mean(&samples_of, None)
+                    .expect("a mean")
+                    .minus(&q(5.0, "V/V"))
+                    .expect("less")
+                    .absolute()
+                    .expect("its size"),
+            ),
+            limit.clone(),
+        ),
+        recorded_at_most(
+            "half",
+            statistic(
+                spread
+                    .scaled(-1.0)
+                    .expect("negated")
+                    .scaled(1.0 / 2.0)
+                    .expect("halved"),
+            ),
+            limit,
+        ),
+    ];
+    for (found, expected) in found.measurements[..3].iter().zip(expected) {
+        let mut found = found.clone();
+        found.test.clear();
+        found.condition = MessageField::none();
+        assert_eq!(found, expected);
+    }
+    // The gradients' worst, in the unit of the gains' differences over
+    // the gradient's.
+    let cases = sampled(&gains, "slopes/0/gains", 16);
+    let (numbers, stated) = samples(&cases, None, "gradient_sensitivities").expect("numbers");
+    let per = sensitivity(&numbers.try_into().expect("sixteen"), &stated)
+        .expect("a sensitivity")
+        .threshold;
+    let slope = found.measurements.last().expect("the slope");
+    assert_eq!(per.unit, "(V/V)/(V/m)");
+    assert_eq!(slope.unit, per.unit);
+    assert_eq!(slope.value, per.sensitivity.worst());
+}
+
+#[test]
+fn a_refused_call_fails_its_condition_before_any_expectation() {
+    let pool = pool();
+    let mut responses = extracted(&pool, &gains());
+    let refused = responses
+        .responses
+        .iter_mut()
+        .find(|r| r.id == "response/1/gain/0")
+        .expect("the call");
+    refused.outcome = Some(protocol::response::Outcome::Error(
+        "the type raised".to_string(),
+    ));
+    let found = simple_report(TESTS, &responses);
+    let [error] = found.errors.as_slice() else {
+        panic!("one error: {:?}", found.errors);
+    };
+    assert_eq!(error.test, "test_response");
+    assert_eq!(error.message, "response/1/gain/0: the type raised");
+    let condition = error.condition.as_option().expect("its condition");
+    assert_eq!(condition.corner, "tt");
+    assert_ne!(condition.vdd.as_option(), Some(&q(1.8, "V")));
+    let responses_measured = found
+        .measurements
+        .iter()
+        .filter(|m| m.test == "test_response")
+        .count();
+    assert_eq!(responses_measured, 6);
+}
+
+#[test]
+fn an_unset_figure_records_its_error_after_the_measurements_before_it() {
+    let pool = pool();
+    let mut responses = extracted(&pool, &gains());
+    let unset = responses
+        .responses
+        .iter_mut()
+        .find(|r| r.id == "response/0/gain/0")
+        .expect("the call");
+    *unset = result(&pool, "response/0/gain/0", None);
+    let found = simple_report(TESTS, &responses);
+    let [error] = found.errors.as_slice() else {
+        panic!("one error: {:?}", found.errors);
+    };
+    assert_eq!(error.test, "test_response");
+    assert!(
+        error
+            .message
+            .contains("gain.gain isn't set, which an expression reads"),
+        "{}",
+        error.message
+    );
+    let first: Vec<&str> = found
+        .measurements
+        .iter()
+        .filter(|m| m.test == "test_response")
+        .map(|m| m.label.as_str())
+        .take(2)
+        .collect();
+    // The first condition's area, then the second condition's.
+    assert_eq!(first, ["area", "area"]);
+}
+
+#[test]
+fn a_test_that_states_no_expectation_records_so() {
+    let pool = pool();
+    let messages = messages(&pool);
+    let block = reported();
+    let responses = protocol::Responses::default();
+    let extracted = Extracted::new(pool, &responses).expect("extractions");
+    let evaluation = Evaluation {
+        spec_file: "test.spec",
+        messages: &messages,
+        block: &block,
+        extracted: &extracted,
+    };
+    let test = Test {
+        name: "none".to_string(),
+        ..Default::default()
+    };
+    let found = evaluation.test(&test, 0, &Condition::default(), 1.8);
+    assert_eq!(found.measurements, Vec::new());
+    assert_eq!(found.error.as_deref(), Some("made no expectations"));
+    // A block without a layout has no area.
+    let unlaid = BlockUnderTest {
+        area: MessageField::none(),
+        ..reported()
+    };
+    let found = written_report(
+        r#""area": test(expect = [at_most(layout.area, q("1 m^2"), label = "area")]),"#,
+        &protocol::Responses::default(),
+        &unlaid,
+        &Preparation::default(),
+        (Vec::new(), Vec::new()),
+    )
+    .expect("a report");
+    assert!(
+        found.errors[0].message.contains("has no layout generator"),
+        "{}",
+        found.errors[0].message
+    );
+}
+
+/// The tests' PDK with a source for each figure that caps the supply,
+/// `figures`' own, else the answer's, of the kind of a device's life.
+fn sourced(figures: [(f64, &str); 3]) -> Pdk {
+    let mut found = pdk();
+    let signoff = found.signoff.get_or_insert_default();
+    let answer = signoff.voltages.get_or_insert_default();
+    answer.source = "the manual".to_string();
+    let Some(voltages::Answer::Limits(limits)) = &mut answer.answer else {
+        panic!("limits");
+    };
+    limits.kind = EnumValue::from(Kind::RELIABILITY);
+    let figure = |(volts, source): (f64, &str)| VoltageFigure {
+        figure: Some(voltage_figure::Figure::AtMost(Box::new(q(volts, "V")))),
+        source: source.to_string(),
+        ..Default::default()
+    };
+    let nmos = limits.mosfets[0].nmos.get_or_insert_default();
+    nmos.gate_source = MessageField::some(figure(figures[0]));
+    nmos.drain_source = MessageField::some(figure(figures[1]));
+    let pmos = limits.mosfets[0].pmos.get_or_insert_default();
+    pmos.reverse_bias = MessageField::some(figure(figures[2]));
+    found
+}
+
+#[test]
+fn the_supply_cap_names_its_kind_its_sources_and_the_tests_that_state_more() {
+    let pool = pool();
+    let block = BlockUnderTest {
+        pdk: MessageField::some(sourced([(1.98, "a"), (1.95, "b"), (1.95, "")])),
+        ..reported()
+    };
+    let found = written_report(
+        TESTS,
+        &extracted(&pool, &gains()),
+        &block,
+        &Preparation::default(),
+        (Vec::new(), Vec::new()),
+    )
+    .expect("a report");
+    let cap = found.supply_cap.as_option().expect("a cap");
+    assert_eq!(cap.device_class, "core");
+    assert_eq!((cap.nominal, cap.highest), (1.8, 1.95));
+    assert_eq!(cap.scale, 1.95 / 1.8);
+    assert_eq!(cap.kind, EnumValue::from(Kind::RELIABILITY));
+    assert_eq!(cap.source, "b; the manual");
+    let capped: Vec<(&str, &[f64])> = cap
+        .capped
+        .iter()
+        .map(|c| (c.test.as_str(), c.stated.as_slice()))
+        .collect();
+    assert_eq!(capped, [("test_response", [1.1, 1.2].as_slice())]);
+}
+
+fn session(estimates: &[&str], added: &[&str]) -> PreparedSession {
+    PreparedSession {
+        estimates: estimates.iter().map(|s| s.to_string()).collect(),
+        added: added.iter().map(|s| s.to_string()).collect(),
+        ..Default::default()
+    }
+}
+
+fn chosen(estimate: &str, cell: &str, declined: bool, own: f64) -> ChosenMismatch {
+    ChosenMismatch {
+        estimate: estimate.to_string(),
+        phrase: format!("{estimate}'s mismatch"),
+        cell: cell.to_string(),
+        coefficient_percent_um: 2.0,
+        declined,
+        own_percent_um: own,
+        ..Default::default()
+    }
+}
+
+/// The tests' PDK with resistor and capacitor classes, and a cell whose
+/// mismatch the copy of the models adds.
+fn classed() -> Pdk {
+    Pdk {
+        resistor_classes: vec![
+            ResistorClass {
+                name: "rpoly".to_string(),
+                cell: "RES_A".to_string(),
+                ..Default::default()
+            },
+            ResistorClass {
+                name: "rdiff".to_string(),
+                cell: "res_b".to_string(),
+                ..Default::default()
+            },
+        ],
+        capacitor_classes: vec![CapacitorClass {
+            name: "mim".to_string(),
+            cell: "cap_c".to_string(),
+            ..Default::default()
+        }],
+        simulation: MessageField::some(Simulation {
+            mismatch_cells: vec![MismatchCell {
+                cell: "cap_c".to_string(),
+                form: Some(mismatch_cell::Form::Added(Box::new(AddedMismatch {
+                    coefficient: MessageField::some(q(1.0, "%*um")),
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..pdk()
+    }
+}
+
+#[test]
+fn the_chosen_mismatches_are_those_that_samples_deal_or_the_block_chooses() {
+    let pool = pool();
+    let plan = Preparation {
+        invocations: vec![
+            PreparedInvocation {
+                id: "mismatch/0/gains/0".to_string(),
+                sessions: vec![session(&["est_a"], &["cap_c"])],
+                ..Default::default()
+            },
+            PreparedInvocation {
+                id: "response/0/gain/0".to_string(),
+                sessions: vec![session(&["est_a"], &[])],
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    };
+    let block = BlockUnderTest {
+        pdk: MessageField::some(classed()),
+        mismatches: vec![
+            chosen("est_a", "res_a", false, 0.0),
+            chosen("est_b", "res_b", true, 0.0),
+            chosen("est_c", "res_c", false, 0.0),
+            chosen("est_d", "res_b", false, 3.0),
+        ],
+        ..reported()
+    };
+    let found = written_report(
+        TESTS,
+        &extracted(&pool, &gains()),
+        &block,
+        &plan,
+        (Vec::new(), Vec::new()),
+    )
+    .expect("a report");
+    let records: Vec<(&str, &str, &str, Vec<&str>)> = found
+        .chosen
+        .iter()
+        .map(|c| {
+            (
+                c.estimate.as_str(),
+                c.device_class.as_str(),
+                c.cell.as_str(),
+                c.tests.iter().map(String::as_str).collect(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        records,
+        [
+            (
+                "est_a",
+                "rpoly",
+                "res_a",
+                vec!["test_mismatch", "test_response"]
+            ),
+            ("est_b", "rdiff", "res_b", vec![]),
+            ("est_d", "rdiff", "res_b", vec![]),
+            ("", "mim", "cap_c", vec!["test_mismatch"]),
+        ]
+    );
+    assert_eq!(found.chosen[0].phrase, "est_a's mismatch");
+    assert_eq!(found.chosen[3].coefficient_percent_um, 1.0);
+    // A dealt estimate of a cell of no class fails the report, as
+    // `_device_class` raises.
+    let unclassed = BlockUnderTest {
+        mismatches: vec![chosen("est_a", "res_z", false, 0.0)],
+        ..block
+    };
+    let why = written_report(
+        TESTS,
+        &extracted(&pool, &gains()),
+        &unclassed,
+        &plan,
+        (Vec::new(), Vec::new()),
+    )
+    .expect_err("no class");
+    assert_eq!(why, "test has no resistor or capacitor class of res_z");
+}
+
+/// A session of an extracted MOSFET instance, `fingers` of them, of
+/// `digest`, read back unless `read_back` is empty, at `scale`.
+fn stressed(digest: &str, mismatch_models: bool, fingers: u32, scale: f64) -> StressedSession {
+    StressedSession {
+        digest: digest.to_string(),
+        mismatch_models,
+        modules: vec![StressedModule {
+            module: "amp_extracted".to_string(),
+            instances: fingers,
+            scaled: fingers,
+            scales: vec![scale],
+            ..Default::default()
+        }],
+        read_back: "show".to_string(),
+        mosfets: fingers,
+        fingers,
+        ..Default::default()
+    }
+}
+
+/// The result of a session that read back `fingers` fingers at `scale`,
+/// of each of `seeds`, written to `directory`.
+fn read_back_result(
+    directory: &PathBuf,
+    digest: &str,
+    seeds: &[(u32, bool)],
+    fingers: usize,
+    scale: f64,
+) {
+    let instances: Vec<_> = (0..fingers)
+        .map(|n| finger(&format!("m.x{n}"), scale))
+        .collect();
+    let mut waveforms = Vec::new();
+    for &(seed, negated) in seeds {
+        waveforms.push(Waveform {
+            name: format!("{seed}_0.raw"),
+            ..Default::default()
+        });
+        for tag in crate::readback::tags(seed, negated) {
+            waveforms.push(Waveform {
+                name: format!("stress_{tag}.show"),
+                raw: written(&instances).into_bytes(),
+                ..Default::default()
+            });
+        }
+    }
+    let result = SessionResult {
+        request_digest: digest.to_string(),
+        waveforms,
+        ..Default::default()
+    };
+    std::fs::create_dir_all(directory).expect("a directory");
+    std::fs::write(
+        directory.join(format!("{digest}.binpb")),
+        result.encode_to_vec(),
+    )
+    .expect("a result");
+}
+
+#[test]
+fn what_sessions_simulated_and_read_back_counts_each_session_once() {
+    let pool = pool();
+    let root = std::env::temp_dir().join(format!("report_tests_{}", std::process::id()));
+    let (plain, dealt) = (root.join("results"), root.join("mismatch_results"));
+    // A session at the estimate's scale, which two invocations share, and
+    // a sample's, which reads back at another than its netlist's: 12
+    // problems, two a finger.
+    read_back_result(&plain, "d1", &[(0, false)], 2, 1.0);
+    read_back_result(&dealt, "d2", &[(3, true)], 6, 0.5);
+    let invocation = |id: &str, sessions: Vec<StressedSession>| PreparedInvocation {
+        id: id.to_string(),
+        stressed: sessions,
+        ..Default::default()
+    };
+    let plan = Preparation {
+        invocations: vec![
+            invocation("response/0/gain/0", vec![stressed("d1", false, 2, 1.0)]),
+            invocation("response/1/gain/0", vec![stressed("d1", false, 2, 1.0)]),
+            invocation("mismatch/0/gains/0", vec![stressed("d2", true, 6, 1.0)]),
+        ],
+        ..Default::default()
+    };
+    let mut block = reported();
+    block.report.get_or_insert_default().stressed = vec![ChosenStress {
+        estimate: "stress".to_string(),
+        fingers: 8,
+        ..Default::default()
+    }];
+    let found = written_report(
+        TESTS,
+        &extracted(&pool, &gains()),
+        &block,
+        &plan,
+        (vec![plain], vec![dealt]),
+    )
+    .expect("a report");
+    std::fs::remove_dir_all(&root).expect("cleaned");
+    let [recorded] = found.stressed.as_slice() else {
+        panic!("one estimate");
+    };
+    assert_eq!(recorded.fingers, 8);
+    assert_eq!(
+        (recorded.sessions, recorded.instances, recorded.scaled),
+        (2, 8, 8)
+    );
+    assert_eq!(recorded.scales, [1.0]);
+    assert_eq!(recorded.read_back_sessions, 2);
+    // The sample's fingers read once, though read twice.
+    assert_eq!(
+        (recorded.read_back_instances, recorded.read_back_fingers),
+        (8, 8)
+    );
+    assert_eq!(recorded.read_back_scales, [0.5, 1.0]);
+    assert_eq!(recorded.read_back_problems.len(), 11);
+    assert!(
+        recorded.read_back_problems[0].starts_with("session d2: seed 3: m.x0 (nfet.3): delvto "),
+        "{}",
+        recorded.read_back_problems[0]
+    );
+    assert_eq!(recorded.read_back_problems[10], "and 2 more");
+}
+
+#[test]
+fn an_extraction_of_another_type_or_twice_is_refused() {
+    let pool = pool();
+    let mut responses = extracted(&pool, &gains());
+    responses.responses.push(responses.responses[0].clone());
+    let twice = Extracted::new(pool.clone(), &responses).err();
+    assert_eq!(
+        twice.as_deref(),
+        Some("mismatch/0/gains/0 is extracted twice")
+    );
+    let mut other = result(&pool, "x/0/y/0", Some(1.0));
+    if let Some(protocol::response::Outcome::Result(packed)) = &mut other.outcome {
+        packed.type_name = "test.Other".to_string();
+    }
+    let refused = Extracted::new(
+        pool,
+        &protocol::Responses {
+            responses: vec![other],
+            ..Default::default()
+        },
+    )
+    .err();
+    assert_eq!(
+        refused.as_deref(),
+        Some("x/0/y/0: its result is a test.Other, which no type's descriptors hold")
+    );
+}
+
+/// Each case of ledare/spec/dut's `chosen_records`: what the block under
+/// test's Python wrote, with the records that runner.py's `record_chosen`
+/// made as its report's, and the plan as the runner's ids name its tests.
+fn chosen_cases() -> Vec<(BlockUnderTest, Preparation)> {
+    let runfiles = runfiles::Runfiles::create().expect("the test's runfiles");
+    let paths = std::env::var("CHOSEN_RECORDS").expect("the records' paths");
+    let file = |name: &str| {
+        let path = paths
+            .split_whitespace()
+            .find(|path| path.ends_with(&format!("/{name}")))
+            .unwrap_or_else(|| panic!("{name} is a record"));
+        let found = runfiles.rlocation(path).expect("in the runfiles");
+        std::fs::read(found).expect("the record")
+    };
+    (0..3)
+        .map(|case| {
+            let block = BlockUnderTest::decode_from_slice(&file(&format!("block_{case}.binpb")))
+                .expect("a block");
+            let plan = Preparation::decode_from_slice(&file(&format!("plan_{case}.binpb")))
+                .expect("a plan");
+            (block, plan)
+        })
+        .collect()
+}
+
+#[test]
+fn the_chosen_mismatches_are_runner_py_s_records_of_the_same_plan() {
+    let cases = chosen_cases();
+    for (case, (block, plan)) in cases.iter().enumerate() {
+        let mut found = SpecReport::default();
+        crate::report::record_chosen(
+            &mut found,
+            block.pdk.as_option().expect("a PDK"),
+            plan,
+            &block.mismatches,
+        )
+        .expect("records");
+        let python = &block.report.as_option().expect("Python's records").chosen;
+        assert_eq!(&found.chosen, python, "case {case}");
+    }
+    // The first, of the estimate dealt by two tests and the MIM capacitor's
+    // added mismatch by one, records both, with the tests as a report
+    // names them.
+    let dealt = &cases[0].0.report.as_option().expect("records").chosen;
+    let tests: Vec<Vec<&str>> = dealt
+        .iter()
+        .map(|c| c.tests.iter().map(String::as_str).collect())
+        .collect();
+    assert_eq!(
+        tests,
+        [
+            vec!["test_matching", "test_mismatch"],
+            vec!["test_mismatch"]
+        ]
+    );
+    assert_eq!(dealt[1].cell, "cap_mim_2f0fF");
+    assert!(cases[1].0.report.as_option().expect("records").chosen[0].declined);
+    assert_eq!(
+        cases[2].0.report.as_option().expect("records").chosen[0].own_percent_um,
+        2.5
+    );
+}
+
+/// The one test of a spec whose expectations are `expect`, of three Monte
+/// Carlo samples of the tests' type, evaluated at the nominal condition.
+fn sampled_test(expect: &str) -> crate::evaluation::Recorded {
+    let pool = pool();
+    let messages = messages(&pool);
+    let block = reported();
+    let responses = extracted(&pool, &gains());
+    let extracted = Extracted::new(pool, &responses).expect("extractions");
+    let spec = spec(&format!(
+        r#""mismatch": test(
+            measures = {{"gains": monte_carlo(bench.gain, samples = 3)}},
+            expect = [{expect}],
+        ),"#
+    ));
+    let evaluation = Evaluation {
+        spec_file: "test.spec",
+        messages: &messages,
+        block: &block,
+        extracted: &extracted,
+    };
+    evaluation.test(&spec.tests[0], 0, &Condition::default(), 1.8)
+}
+
+#[test]
+fn an_estimates_arithmetic_is_python_s_of_numbers_and_quantities() {
+    // As spec.py's `Estimate` takes each operator: of a number, written,
+    // a number's field or the condition's supply scale; of a quantity, of
+    // the unit 1 too; each step the expectation core's, which refuses
+    // what means nothing of the estimate's unit in its words.
+    let gains = gains();
+    let gain = sampled(&gains, "mismatch/0/gains", 3);
+    let fraction: Vec<Quantity> = gain
+        .iter()
+        .map(|g| q(g.value.expect("a value") / 10.0, "1"))
+        .collect();
+    let s = sigma(&gain, None).expect("a sigma");
+    let m = mean(&fraction, None).expect("a mean");
+    let refused = |found: Result<Estimate, expectations::estimates::Refusal>| {
+        found.expect_err("refused").to_string()
+    };
+    let nothing_else = spec_format::estimates::NOTHING_ELSE.to_string();
+    let by_hand = spec_format::estimates::BY_HAND.to_string();
+    let ok = |found: Result<Estimate, expectations::estimates::Refusal>| {
+        Ok::<Estimate, String>(found.expect("an estimate"))
+    };
+    let cases: Vec<(&str, Result<Estimate, String>)> = vec![
+        ("2 * sigma(gains.gain)", ok(s.scaled(2.0))),
+        ("sigma(gains.gain) * 2", ok(s.scaled(2.0))),
+        ("sigma(gains.gain) * parameters.ratio", ok(s.scaled(3.0))),
+        (
+            "sigma(gains.gain) * parameters.fraction",
+            ok(s.scaled(0.25)),
+        ),
+        (
+            "sigma(gains.gain) * condition.supply_scale",
+            ok(s.scaled(1.0)),
+        ),
+        (r#"q("2 1") * sigma(gains.gain)"#, Err(by_hand.clone())),
+        (r#"sigma(gains.gain) * q("2 V")"#, Err(by_hand.clone())),
+        ("sigma(gains.gain) * requirements.load", Err(by_hand)),
+        ("sigma(gains.gain) / 2", ok(s.scaled(1.0 / 2.0))),
+        (
+            r#"to(sigma(gains.gain) / q("2 1"), "V/V")"#,
+            ok(s.divided(&q(2.0, "1")).and_then(|e| e.stated("V/V"))),
+        ),
+        (
+            r#"to(sigma(gains.gain) / q("2 V"), "1/V")"#,
+            ok(s.divided(&q(2.0, "V")).and_then(|e| e.stated("1/V"))),
+        ),
+        (
+            r#"mean(gains.fraction) + q("0.1 1")"#,
+            ok(m.plus(&q(0.1, "1"))),
+        ),
+        (
+            r#"q("0.1 1") + mean(gains.fraction)"#,
+            ok(m.plus(&q(0.1, "1"))),
+        ),
+        (
+            "mean(gains.fraction) + 0.1",
+            Err(refused(m.plus_number(0.1))),
+        ),
+        (
+            "0.1 + mean(gains.fraction)",
+            Err(refused(m.plus_number(0.1))),
+        ),
+        (
+            r#"mean(gains.fraction) + q("0.1 V")"#,
+            Err(refused(m.plus(&q(0.1, "V")))),
+        ),
+        (
+            r#"mean(gains.fraction) - q("0.1 1")"#,
+            ok(m.minus(&q(0.1, "1"))),
+        ),
+        (
+            "mean(gains.fraction) - 0.1",
+            Err(refused(m.plus_number(-0.1))),
+        ),
+        (
+            r#"q("1 1") - mean(gains.fraction)"#,
+            Err(nothing_else.clone()),
+        ),
+        ("1 - mean(gains.fraction)", Err(nothing_else.clone())),
+        ("-sigma(gains.gain)", ok(s.scaled(-1.0))),
+        ("+sigma(gains.gain)", Err(nothing_else.clone())),
+        (
+            r#"abs(mean(gains.fraction) - q("1 1"))"#,
+            ok(m.minus(&q(1.0, "1")).and_then(|e| e.absolute())),
+        ),
+        ("sigma(gains.gain) ** 2", Err(nothing_else.clone())),
+        ("sigma(gains.gain) * sigma(gains.gain)", Err(nothing_else)),
+        (
+            r#"to(sigma(gains.gain), "V/V")"#,
+            Err(refused(s.stated("V/V"))),
+        ),
+    ];
+    for (value, expected) in cases {
+        let unit = match &expected {
+            Ok(estimate) => estimate.0.unit.clone(),
+            Err(_) => "V/V".to_string(),
+        };
+        let found = sampled_test(&format!(
+            r#"at_most({value}, q("100 {unit}"), label = "x"),
+               at_least(q("1 V"), q("0 V"), label = "after")"#
+        ));
+        match expected {
+            Ok(estimate) => {
+                assert_eq!(found.error, None, "{value}");
+                let mut x = found.measurements[0].clone();
+                x.test.clear();
+                x.condition = MessageField::none();
+                let made = recorded_at_most("x", Given::Statistic(estimate.0), q(100.0, &unit));
+                assert_eq!(x, made, "{value}");
+                assert_eq!(found.measurements[1].label, "after", "{value}");
+            }
+            Err(words) => {
+                let error = found.error.expect("an error");
+                assert_eq!(found.measurements, Vec::new(), "{value}");
+                assert!(error.starts_with("test.spec:"), "{value}: {error}");
+                assert!(error.ends_with(&words), "{value}: {error}, not {words}");
+            }
+        }
+    }
+}
+
+#[test]
+fn an_estimate_over_a_number_of_zero_raises_as_python_does() {
+    // At the nominal condition, whose supply scale is 1, after a
+    // measurement: Python's `1 / divisor` raises ZeroDivisionError, which
+    // fails the test there, where an infinite estimate would pass.
+    let found = sampled_test(
+        r#"at_most(sigma(gains.gain), q("100 V/V"), label = "before"),
+           at_least(sigma(gains.gain) / (condition.supply_scale - 1), q("0 V/V"), label = "x"),
+           at_least(q("1 V"), q("0 V"), label = "after")"#,
+    );
+    let labels: Vec<&str> = found
+        .measurements
+        .iter()
+        .map(|m| m.label.as_str())
+        .collect();
+    assert_eq!(labels, ["before"]);
+    let error = found.error.expect("an error");
+    assert!(error.ends_with(": float division by zero"), "{error}");
+    assert_eq!(
+        expectations::estimates::Refusal::ZeroDivision.to_string(),
+        "float division by zero"
+    );
+}

@@ -27,6 +27,7 @@
 
 mod check;
 mod diagnostic;
+pub mod estimates;
 mod expression;
 mod names;
 mod read;

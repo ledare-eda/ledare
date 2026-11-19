@@ -48,30 +48,36 @@
 //!
 //! writes every call's extraction, by its id.
 //!
+//!     spec_runner report --bench=<ota.bench> --spec=<ota.spec>
+//!         --descriptors=<FileDescriptorSet> --parameters-type=<full name>
+//!         --requirements-type=<full name> --block=<BlockUnderTest>
+//!         [--unsimulated=<kind>]... --type=<name>=<description>...
+//!         --plan=<plan> [--results=<dir>]... [--mismatch-results=<dir>]...
+//!         --extracted=<Responses> --out=<path>
+//!
+//! reads the bench and the spec, checks them as `plan` does, evaluates the
+//! spec's expectations on every call's extraction (`--extracted`), and
+//! writes the check's report, in protobuf's text format, as a Python check
+//! writes it.
+//!
 //! A file that doesn't check, or a call that can't be made, fails it, each
 //! reason on a line of its own; Bazel caches no failed action.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
-use std::sync::Arc;
 
 use buffa::Message;
-use buffa_descriptor::DescriptorPool;
 use preparation_rust_proto::ledare::spec::Preparation;
-use spec_format::{
-    Diagnostic, File, FileDescriptorSet, MeasurementType, Schema, check, read_bench, read_spec,
-};
+use spec_format::MeasurementType;
+use spec_runner::figures::Extracted;
+use spec_runner::load::{Block, Loaded, Text, loaded};
 use spec_runner::plan::{Check, plan};
 use spec_runner::readback::Coefficients;
+use spec_runner::report::report;
 use spec_runner::results::Results;
 use spec_runner::rounds::{First, advances, collected, extractions, gathered};
-use spec_runner::scope::Messages;
 use spec_runner::{BlockUnderTest, protocol};
-
-/// The condition's message, which a bench's and a spec's expressions read
-/// (`condition.vdd`).
-const CONDITION: &str = "ledare.Condition";
 
 /// A command's flags, each `--<name>=<value>` or a switch `--<name>`, in
 /// their order.
@@ -158,22 +164,6 @@ fn decoded<M: Message>(path: &str) -> Result<M, String> {
     M::decode_from_slice(&read(path)?).map_err(|error| format!("{path}: {error}"))
 }
 
-/// Every diagnostic, rendered as a reader of `bench` and `spec` finds it.
-fn rendered(
-    diagnostics: &[Diagnostic],
-    files: (&str, &str),
-    bench: &str,
-    spec: &str,
-) -> Vec<String> {
-    diagnostics
-        .iter()
-        .map(|diagnostic| match diagnostic.file {
-            File::Bench => diagnostic.render(files.0, bench),
-            File::Spec => diagnostic.render(files.1, spec),
-        })
-        .collect()
-}
-
 /// The types that `named` describe, each `<name>=<description>`, in their
 /// names' order.
 fn types(named: &BTreeMap<String, String>) -> Result<Vec<MeasurementType>, String> {
@@ -183,15 +173,52 @@ fn types(named: &BTreeMap<String, String>) -> Result<Vec<MeasurementType>, Strin
         .collect()
 }
 
-/// `plan`: the first round's calls.
-fn plan_command(flags: &Flags) -> Result<(), Vec<String>> {
+/// Reads and checks the bench and the spec that `flags` name, against the
+/// descriptors of the block's messages and the condition's, the types'
+/// descriptions and the ports of the block under test.
+fn read_checked(flags: &Flags) -> Result<Loaded, Vec<String>> {
     let one = |why: String| vec![why];
     let (bench_file, spec_file) = (
         flags.one("--bench").map_err(one)?,
         flags.one("--spec").map_err(one)?,
     );
-    let parameters_type = flags.one("--parameters-type").map_err(one)?;
-    let requirements_type = flags.one("--requirements-type").map_err(one)?;
+    let (bench_text, spec_text) = (
+        text(bench_file).map_err(one)?,
+        text(spec_file).map_err(one)?,
+    );
+    let block_file = flags.one("--block").map_err(one)?;
+    let block = Block {
+        block: decoded(block_file).map_err(one)?,
+        descriptors: decoded(flags.one("--descriptors").map_err(one)?).map_err(one)?,
+        parameters_type: flags.one("--parameters-type").map_err(one)?.to_string(),
+        requirements_type: flags.one("--requirements-type").map_err(one)?.to_string(),
+        types: types(&flags.named("--type").map_err(one)?).map_err(one)?,
+    };
+    loaded(
+        Text {
+            path: bench_file,
+            text: &bench_text,
+        },
+        Text {
+            path: spec_file,
+            text: &spec_text,
+        },
+        block,
+    )
+}
+
+/// The kinds of simulation that the target's checks leave out.
+fn unsimulated(flags: &Flags) -> Vec<String> {
+    flags
+        .all("--unsimulated")
+        .iter()
+        .map(|kind| kind.to_string())
+        .collect()
+}
+
+/// `plan`: the first round's calls.
+fn plan_command(flags: &Flags) -> Result<(), Vec<String>> {
+    let one = |why: String| vec![why];
     let stages: u32 = flags
         .one("--stages")
         .map_err(one)?
@@ -206,89 +233,17 @@ fn plan_command(flags: &Flags) -> Result<(), Vec<String>> {
             "--requests names each --type's requests once".to_string()
         ));
     }
-    let (bench_text, spec_text) = (
-        text(bench_file).map_err(one)?,
-        text(spec_file).map_err(one)?,
-    );
-    let (bench, spec) = match (read_bench(&bench_text), read_spec(&spec_text)) {
-        (Ok(bench), Ok(spec)) => (bench, spec),
-        (bench, spec) => {
-            let mut all = Vec::new();
-            for errors in [bench.err(), spec.err()].into_iter().flatten() {
-                all.extend(rendered(
-                    &errors,
-                    (bench_file, spec_file),
-                    &bench_text,
-                    &spec_text,
-                ));
-            }
-            return Err(all);
-        }
-    };
-    let block_file = flags.one("--block").map_err(one)?;
-    let block: BlockUnderTest = decoded(block_file).map_err(one)?;
-    let package = block
-        .dut
-        .as_option()
-        .and_then(|dut| dut.testbench.as_option())
-        .ok_or_else(|| one(format!("{block_file}: the block under test has no circuit")))?;
-    let ports: Vec<String> = package
-        .modules
-        .iter()
-        .find(|module| module.name == package.top)
-        .map(|top| top.ports.iter().map(|port| port.name.clone()).collect())
-        .unwrap_or_default();
-    let descriptors_file = flags.one("--descriptors").map_err(one)?;
-    let descriptors: FileDescriptorSet = decoded(descriptors_file).map_err(one)?;
-    let types = types(&described).map_err(one)?;
-    let schema = Schema::new(
-        descriptors.clone(),
-        parameters_type,
-        requirements_type,
-        CONDITION,
-        types.clone(),
-        &ports,
-    )
-    .map_err(one)?;
-    let diagnostics = check(&bench, &spec, &schema);
-    if !diagnostics.is_empty() {
-        return Err(rendered(
-            &diagnostics,
-            (bench_file, spec_file),
-            &bench_text,
-            &spec_text,
-        ));
-    }
-    let mut pool = DescriptorPool::new(descriptors)
-        .map_err(|error| one(format!("the block's descriptors: {error}")))?;
-    for found in &types {
-        pool.add_file_descriptor_set(found.descriptors.clone())
-            .map_err(|error| one(format!("{}'s descriptors: {error}", found.name)))?;
-    }
-    let pool = Arc::new(pool);
-    let messages = Messages::decode(
-        pool.clone(),
-        parameters_type,
-        &block.parameters,
-        requirements_type,
-        &block.requirements,
-    )
-    .map_err(one)?;
-    let unsimulated: Vec<String> = flags
-        .all("--unsimulated")
-        .iter()
-        .map(|s| s.to_string())
-        .collect();
+    let loaded = read_checked(flags)?;
     let planned = plan(&Check {
-        bench: &bench,
-        spec: &spec,
-        bench_file,
-        pool,
-        types: &types,
-        block: &block,
-        messages: &messages,
+        bench: &loaded.bench,
+        spec: &loaded.spec,
+        bench_file: &loaded.bench_file,
+        pool: loaded.pool.clone(),
+        types: &loaded.types,
+        block: &loaded.block,
+        messages: &loaded.messages,
         stages,
-        unsimulated: &unsimulated,
+        unsimulated: &unsimulated(flags),
     })?;
     for (name, requests) in planned {
         write(&requested[&name], &requests.encode_to_vec()).map_err(one)?;
@@ -460,6 +415,36 @@ fn extract_command(flags: &Flags) -> Result<(), String> {
     write(flags.one("--refused")?, &refused.encode_to_vec())
 }
 
+/// `report`: the check's report, in the text format.
+fn report_command(flags: &Flags) -> Result<(), Vec<String>> {
+    let one = |why: String| vec![why];
+    let loaded = read_checked(flags)?;
+    let plan: Preparation = decoded(flags.one("--plan").map_err(one)?).map_err(one)?;
+    let responses: protocol::Responses =
+        decoded(flags.one("--extracted").map_err(one)?).map_err(one)?;
+    let extracted = Extracted::new(loaded.pool.clone(), &responses).map_err(one)?;
+    let mut results = results(flags, &plan);
+    let made = report(
+        &spec_runner::report::Check {
+            spec: &loaded.spec,
+            spec_file: &loaded.spec_file,
+            messages: &loaded.messages,
+            block: &loaded.block,
+            plan: &plan,
+            extracted: &extracted,
+            unsimulated: &unsimulated(flags),
+        },
+        &mut results,
+        &cells(&loaded.block),
+    )
+    .map_err(one)?;
+    write(
+        flags.one("--out").map_err(one)?,
+        reports::text_format::spec_report(&made).as_bytes(),
+    )
+    .map_err(one)
+}
+
 /// `collect`: every call's extraction, by its id.
 fn collect_command(flags: &Flags) -> Result<(), String> {
     let mut answered = Vec::new();
@@ -473,7 +458,8 @@ fn run(arguments: &[String]) -> Result<(), Vec<String>> {
     let one = |why: String| vec![why];
     let Some((command, rest)) = arguments.split_first() else {
         return Err(one(
-            "a command is required: plan, advance, gather, fresh, extract or collect".to_string(),
+            "a command is required: plan, advance, gather, fresh, extract, collect or report"
+                .to_string(),
         ));
     };
     let pools = [
@@ -538,8 +524,30 @@ fn run(arguments: &[String]) -> Result<(), Vec<String>> {
             collect_command(&Flags::parse(rest, &["--responses", "--out"], &[]).map_err(one)?)
                 .map_err(one)
         }
+        "report" => report_command(
+            &Flags::parse(
+                rest,
+                &[
+                    "--bench",
+                    "--spec",
+                    "--descriptors",
+                    "--parameters-type",
+                    "--requirements-type",
+                    "--block",
+                    "--unsimulated",
+                    "--type",
+                    "--plan",
+                    "--results",
+                    "--mismatch-results",
+                    "--extracted",
+                    "--out",
+                ],
+                &[],
+            )
+            .map_err(one)?,
+        ),
         _ => Err(one(format!(
-            "no command {command:?}: the runner's commands are plan, advance, gather, fresh, extract and collect"
+            "no command {command:?}: the runner's commands are plan, advance, gather, fresh, extract, collect and report"
         ))),
     }
 }

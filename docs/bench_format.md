@@ -3,10 +3,10 @@
 A block's bench and spec can be written as data files, which the crate
 `spec_format` (`ledare/spec/format`) reads and type-checks before anything
 simulates ([proposals/measurements.md](proposals/measurements.md), step 5). The
-runner (`ledare/spec/runner`) plans a check from them, simulates it and extracts
-each call's figures, but writes no report yet: the Python bench and spec
-([simulations.md](simulations.md)) stay until its reports hold the Python's
-figures. The OTA's are the example: [ota.bench](../blocks/ota/ota.bench),
+runner (`ledare/spec/runner`) plans a check from them, simulates it, extracts
+each call's figures and writes its report, as a Python check does; the Python
+bench and spec ([simulations.md](simulations.md)) stay until the switch. The
+OTA's are the example: [ota.bench](../blocks/ota/ota.bench),
 [ota.spec](../blocks/ota/ota.spec) and
 [ota_low_offset.spec](../blocks/ota/ota_low_offset.spec). The decisions are
 [decisions/specs.md, The format of benches and specs](decisions/specs.md#the-format-of-benches-and-specs).
@@ -136,6 +136,15 @@ spec(
   statistic, `3 * sigma(offsets.offset)`, `abs(mean(offsets.offset))`,
   `threshold_sensitivity(cases.offset)`; and the framework's `layout.area`,
   `process.threshold_gradient` and `process.current_factor_gradient`.
+- A Monte Carlo statistic is an estimate with its confidence bounds, as a Python
+  spec's `Estimate`: a number scales it, `3 * sigma(...)`, and divides it; a
+  quantity shifts it, `mean(...) - q("5 mV")`, and divides it; `abs` and `-`
+  take it. A number is one written, a number's field or
+  `condition.supply_scale`; a quantity is any other value, in `1` too. A
+  statistic divided by a quantity is an estimate of a number, which the value
+  states in a unit, `to(sigma(gains.gain) / requirements.target, "V/V")`, as
+  Python's `.stated(...)` does; the checker refuses it without one. A limit is a
+  quantity, no statistic.
 - Where the Python computes a value in steps, parenthesize the expression as
   they are, `r * (condition.vdd / 2)`, as each step rounds.
 - A computed value is in the unit that its operators give, and a report records

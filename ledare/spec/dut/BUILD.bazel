@@ -1,14 +1,18 @@
 load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
+load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_library.bzl", "py_library")
+load("@rules_python//python:py_test.bzl", "py_test")
+load("//ledare:listing.bzl", "estimates_of")
 
 # What the runner of benches and specs as data (ledare/spec/runner) reads of
 # a spec check's block that only Python builds: the block under test, its
 # parameters and requirements in binary, the PDK's descriptor and the
-# estimates that its samples deal (decisions/specs.md, "What only Python
-# builds of a spec check's block, ..."). The runner's macro makes each
-# check's program of it, which imports the block's code without its
-# layout's (ledare/spec/runner/runner.bzl).
+# estimates that its samples deal, what its report records that only Python
+# makes, and the figures that a spec reads beside the block's messages
+# (decisions/specs.md, "What only Python builds of a spec check's block,
+# ..."). The runner's macro makes each check's program of it, which imports
+# the block's code without its layout's (ledare/spec/runner/runner.bzl).
 package(default_visibility = ["//ledare:users"])
 
 proto_library(
@@ -16,6 +20,8 @@ proto_library(
     srcs = ["dut.proto"],
     deps = [
         "//ledare/pdk:pdk_proto",
+        "//ledare/quantity:quantity_proto",
+        "//ledare/spec:spec_report_proto",
         "//ledare/spec/measurements:protocol_proto",
     ],
 )
@@ -37,13 +43,77 @@ py_library(
         "//ledare/layout:cell_py_pb2",
         "//ledare/layout:extracted",
         "//ledare/pdk",
+        "//ledare/pdk:estimate_part_py_pb2",
         "//ledare/pdk:estimates",
         "//ledare/pdk:mismatch_estimates",
         "//ledare/pdk:stress_estimates",
+        "//ledare/quantity",
         "//ledare/signoff/lvs:lvs_report_py_pb2",
+        "//ledare/spec",
         "//ledare/spec:runner",
+        "//ledare/spec:spec_report_py_pb2",
         "//ledare/spec/measurements",
         "//ledare/spec/measurements:protocol_py_pb2",
         "//tools/python:protobuf",
     ],
+)
+
+# That dut.py's records of Ledare's estimates of a mismatch are runner.py's,
+# but what the runner adds to them, of every estimate on each PDK.
+py_test(
+    name = "dut_test",
+    size = "small",
+    srcs = ["dut_test.py"],
+    deps = [
+        ":dut",
+        "//ledare/pdk",
+        "//ledare/pdk:gf180mcuD_descriptor",
+        "//ledare/pdk:mismatch_estimates",
+        "//ledare/pdk:sky130A_descriptor",
+        "//ledare/spec",
+        "//ledare/spec:preparation_py_pb2",
+        "//ledare/spec:runner",
+        "//ledare/spec:spec_report_py_pb2",
+    ] + [
+        "//ledare/pdk:%s_%s" % (pdk, name)
+        for pdk in ("gf180mcuD", "sky130A")
+        for name in estimates_of(pdk, "mismatch")
+    ],
+)
+
+# What runner.py's `record_chosen` records of gf180mcuD's mismatches of
+# Ledare's choosing in three cases, and what the runner records them from,
+# which the runner's tests hold its own `record_chosen` to
+# (ledare/spec/runner/report_tests.rs).
+py_binary(
+    name = "chosen_records",
+    testonly = True,
+    srcs = ["chosen_records.py"],
+    visibility = ["//visibility:private"],
+    deps = [
+        ":dut",
+        ":dut_py_pb2",
+        "//ledare/pdk",
+        "//ledare/pdk:gf180mcuD_descriptor",
+        "//ledare/pdk:mismatch_estimates",
+        "//ledare/spec",
+        "//ledare/spec:preparation_py_pb2",
+        "//ledare/spec:runner",
+        "//ledare/spec:spec_report_py_pb2",
+    ] + [
+        "//ledare/pdk:gf180mcuD_" + name
+        for name in estimates_of("gf180mcuD", "mismatch")
+    ],
+)
+
+genrule(
+    name = "chosen_records_files",
+    testonly = True,
+    outs = [
+        "chosen_records_files/%s_%d.binpb" % (kind, case)
+        for kind in ("block", "plan")
+        for case in range(3)
+    ],
+    cmd = "$(execpath :chosen_records) $(RULEDIR)/chosen_records_files",
+    tools = [":chosen_records"],
 )

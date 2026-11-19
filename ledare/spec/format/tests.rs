@@ -1177,14 +1177,7 @@ fn to_states_a_computed_value_in_a_unit_of_its_dimension() {
             "spec:35:21: can't state V/(V/m) (at 35:24) in s: \"V/(V/m)\" doesn't convert to \"s\": they are of different dimensions; to(...) states a value in a unit of its own dimension"
         ]
     );
-    // Of a statistic, and of a map's key, which the format converts.
-    assert_eq!(
-        spec_with(
-            "3 * sigma(offsets.offset)",
-            "to(3 * sigma(offsets.offset), \"mV\")"
-        ),
-        Vec::<String>::new()
-    );
+    // Of a map's key, which the format converts.
     assert_eq!(
         spec_with(
             "levels.currents[\"VDD\"],",
@@ -1200,6 +1193,70 @@ fn to_states_a_computed_value_in_a_unit_of_its_dimension() {
         [
             "spec:32:55: unit \"Vx\": \"Vx\" is no unit of the registry's, nor one with a prefix: to takes an expression and a string of a unit, as to(x, \"m\")"
         ]
+    );
+}
+
+#[test]
+fn a_statistic_is_the_estimates_arithmetic_of_numbers_and_quantities() {
+    let expectation = "3 * sigma(offsets.offset), requirements.max_offset,";
+    let with = |value: &str, limit: &str| spec_with(expectation, &format!("{value}, {limit},"));
+    // Over a quantity, an estimate of a number, stated in its unit by
+    // to(...), as Python's `.stated(...)` states it.
+    assert_eq!(
+        with(
+            "to(3 * sigma(offsets.offset) / q(\"1 V\"), \"V/V\")",
+            "requirements.max_offset / q(\"1 V\")"
+        ),
+        Vec::<String>::new()
+    );
+    let refused = |value: &str, limit: &str| with(value, limit).join("\n");
+    assert_eq!(
+        refused(
+            "3 * sigma(offsets.offset) / q(\"1 V\")",
+            "requirements.max_offset / q(\"1 V\")"
+        ),
+        "spec:32:25: a statistic divided by a quantity is an estimate of a number, whose unit the spec states: write the value as to(..., \"V/V\")"
+    );
+    assert_eq!(
+        refused(
+            "to(3 * sigma(offsets.offset), \"mV\")",
+            "requirements.max_offset"
+        ),
+        "spec:32:25: to(...) of an estimate states the unit of an estimate of a number, which a division by a quantity leaves, and this one is in its unit"
+    );
+    // A number scales it, a field of a number's too, and a quantity shifts
+    // it; a quantity scales it not, nor is it taken from anything, as
+    // Python's `Estimate` raises; and a number shifts no estimate in V, of
+    // another dimension, which the units refuse first.
+    assert_eq!(
+        with(
+            "3 * sigma(offsets.offset) * parameters.tail_ratio + q(\"1 mV\")",
+            "requirements.max_offset"
+        ),
+        Vec::<String>::new()
+    );
+    assert_eq!(
+        refused(
+            "sigma(offsets.offset) * q(\"3 1\")",
+            "requirements.max_offset"
+        ),
+        "spec:32:25: an estimate scales by a number; no arithmetic carries units, so a product with a quantity is made by hand where the spec computes it"
+    );
+    assert_eq!(
+        refused("sigma(offsets.offset) + 1", "requirements.max_offset"),
+        "spec:32:25: can't add V (at 32:25) to 1 (at 32:49): an addition's operands are of one dimension"
+    );
+    assert_eq!(
+        refused(
+            "q(\"1 V\") - sigma(offsets.offset)",
+            "requirements.max_offset"
+        ),
+        "spec:32:25: an estimate scales by a number, divides by a number or a quantity, shifts by either, takes its absolute value, and of a number states its unit, to(..., \"<unit>\"): nothing else of it means anything"
+    );
+    // A limit is a quantity, no statistic.
+    assert_eq!(
+        refused("3 * sigma(offsets.offset)", "sigma(offsets.offset)"),
+        "spec:32:52: a limit is a quantity, not a statistic of Monte Carlo samples: hold the statistic to it, as an expectation's value"
     );
 }
 

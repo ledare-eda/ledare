@@ -3,8 +3,8 @@
 //! messages, the condition's, the measurement types' schemas and the ports
 //! of the block's schematic, and that wrong variants of them are refused
 //! with each error at its place. The runner plans and simulates the OTA's
-//! checks from them (ota_runner_plan_test.py, ota_runner_results_test.py)
-//! and writes no report of them yet (proposals/measurements.md, step 5).
+//! checks from them and writes their reports (ota_runner_plan_test.py,
+//! ota_runner_results_test.py, ota_runner_report_test.rs).
 //!
 //! The types are read from their descriptions, as `ledare_measurement`
 //! writes them: the library's AmplifierOffset, OperatingPoint and
@@ -183,6 +183,18 @@ fn chains_that_would_overflow_the_parsers_stack_are_refused() {
             vec![format!("spec:77:785: {message}")],
             vec![format!("spec:77:534: {message}")],
         ]
+    );
+}
+
+#[test]
+fn a_statistic_over_a_quantity_checks_in_the_unit_that_to_states() {
+    assert_eq!(
+        variant(
+            Changed::Spec,
+            "label = \"offset_mean\",\n                ),",
+            "label = \"offset_mean\",\n                ),\n                at_most(to(sigma(offsets.offset) / q(\"1 V\"), \"V/V\"), q(\"1 V/V\"), label = \"ratio\"),",
+        ),
+        Vec::<String>::new()
     );
 }
 
@@ -402,6 +414,14 @@ fn wrong_variants_are_refused_at_their_places() {
             "abs(offsets.offset)",
             &[
                 "spec:90:25: offsets is a population of Monte Carlo samples: an expression reads a statistic of its figures, as sigma(offsets.offset)",
+            ],
+        ),
+        (
+            Spec,
+            "label = \"offset_mean\",\n                ),",
+            "label = \"offset_mean\",\n                ),\n                at_most(sigma(offsets.offset) / q(\"1 V\"), q(\"1 V/V\"), label = \"ratio\"),",
+            &[
+                "spec:94:25: a statistic divided by a quantity is an estimate of a number, whose unit the spec states: write the value as to(..., \"V/V\")",
             ],
         ),
         (

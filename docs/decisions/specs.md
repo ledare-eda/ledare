@@ -1539,6 +1539,30 @@ or limit could state one, in a syntax beside the expression's); the checker
 typing names in a file's units (a variant's or a sweep's file may state another
 unit of the dimension, which the schema allows).
 
+**An expression of a Monte Carlo statistic is the estimate's arithmetic, as
+spec.py's `Estimate` takes Python's numbers and quantities, and `to(x, "unit")`
+of an estimate states its unit, as `.stated(...)` does: a number scales it,
+either side, and divides it, as times its reciprocal; a quantity divides it, and
+shifts it, either side; a number shifts an estimate of a number; it negates and
+takes its absolute value; and nothing else of it means anything.** A number is
+one written, a figure of a number's field or the condition's supply scale, as a
+Python spec reads a float, and arithmetic of numbers alone; any other value is a
+quantity, of the unit `1` too, which its unit can't tell from a number
+(spec_format's `estimates`, which the checker and the runner share, so that both
+read an expression alike). A statistic divided by a quantity is an estimate of a
+number, whose unit the division cleared, and the checker refuses one that
+reaches an expectation's value without `to(..., "<unit>")`, at the division,
+naming the unit that it computed; `to(...)` of an estimate in its unit is
+refused, as `.stated(...)` raises; and a limit is a quantity, of no statistic.
+The runner takes each step as the expectation core's estimate does, which
+refuses what means nothing of its unit in its words, and refuses a division by a
+number of zero as Python's `1 / divisor` raises, before the estimate scales.
+*Rejected:* a value of the unit `1` as a number (`mean(fractions) + q("0.1 1")`
+would shift by a number, which Python's `plus` of a quantity doesn't refuse);
+`to(...)` of an estimate converting it (a statistic over a quantity has no unit
+to convert from); an estimate of a number recorded as one in `1` (its value
+depends on the units that it was divided in).
+
 **A bench file is `<block>.bench` and a spec file `<spec>.spec`, beside the
 block's schematic in its package, each one call, `bench(...)` or `spec(...)`, in
 a Starlark-like subset of Python's syntax that Ruff's parser reads, and
@@ -1681,9 +1705,9 @@ shaped on the premise that each is one scalar.
 
 The runner of benches and specs as data, Rust in `ledare/spec/runner`
 (proposals/measurements.md, step 5, "The runner, in five MRs"), so far its
-planning, its pool and its extractions; the report comes in that plan's next MR.
-A change to the runner, its rules (runner.bzl) or what it reads of a block
-(`ledare/spec/dut`) reads this section.
+planning, its pool, its extractions and its report. A change to the runner, its
+rules (runner.bzl) or what it reads of a block (`ledare/spec/dut`) reads this
+section.
 
 **The runner plans a spec check as calls on its types' programs: one action,
 `spec_runner plan`, reads the bench and the spec, checks them, and writes each
@@ -1718,17 +1742,32 @@ of dut.proto): the block under test, from its generator or extracted from its
 layout, with its fingers' places, its units and its scale of the stress, as a
 fixture of it alone; its parameters and its use's requirements in binary; the
 PDK's descriptor; the estimates of a mismatch that its samples deal, of the
-block's choices; and the coefficients of its estimates of a finger's stress, by
-cell, which what ngspice read back is held to.** It builds the block through
-ledare/spec/runner.py's helpers, `with_places` and `with_stress`, so that it is
-the block that the Python check simulates, and they move to it when runner.py
-goes. A spec of data declares no requirements' message, as a Python spec's class
-does, so the check's rule names it (`requirements_type`). *Rejected:* the
+block's choices; the coefficients of its estimates of a finger's stress, by
+cell, which what ngspice read back is held to; what the check's report records
+that only Python makes of the block; and the figures beside its messages that a
+spec's expressions read, its layout's area and the gradients that every spec
+assumes.** It builds the block through ledare/spec/runner.py's helpers,
+`with_places` and `with_stress`, so that it is the block that the Python check
+simulates, and records through them what its netlist rests on, the estimates of
+a finger's stress that its fingers take, and whether its generator is
+deterministic and its extracted fingers can be placed (`determinism_case`,
+`places_case`; and `record_resting` and `record_stressed`, which read a spec's
+block and PDK alone, so it gives them a stand-in of those two); they move to it
+when runner.py goes. Of each estimate of a mismatch, it writes the record that
+`record_chosen` makes, which `//ledare/spec/dut:dut_test` holds alike, but the
+device class and the tests, which the runner adds. A spec of data declares no
+requirements' message, as a Python spec's class does, so the check's rule names
+it (`requirements_type`), and the module of the gradients too (`process`, which
+blocks/process.py is), as the framework doesn't read blocks. *Rejected:* the
 extraction's reader and the places ported to Rust now (much of the layout's
 Python, for what no type needs but as a testbench's block); requirements read by
 the runner from their text (buffa's reflection reads no text format); the PDK's
 descriptor from //ledare/pdk (private to its package, and the program loads the
-PDK anyway).
+PDK anyway); runner.py's helpers changed to take a block and a PDK (every Python
+check's planning and report actions would rerun, for a signature); the gradients
+in the PDK's descriptor (as "Every spec assumes the gradients that
+`blocks/process.py` states, ..." rejects) or in the runner (the framework's,
+which doesn't make the assumption).
 
 **A fixture's testbench is built as `Netlist.build` builds a drawn testbench, so
 that its request is the Python bench's: a module of kind TESTBENCH whose one
@@ -1806,6 +1845,49 @@ program of its own, ..."), so the check is the runner's. *Rejected:* the
 read-back held in a Python program of the framework's beside the types' (a
 Python start each round, for arithmetic); held after the extraction (a type
 would read results that its netlist's stress didn't give).
+
+**The runner writes a spec check's report as runner.py writes a check of one
+shard, in an action of its own after the extractions (`spec_runner report`): the
+records that `dut` wrote; the supply's cap, its kind and sources, and the tests
+that state a supply above it; the mismatches of Ledare's choosing, by its plan's
+sessions; what its sessions simulated and read back of a finger's stress, each
+distinct session once; each test's measurements at each condition, the tests in
+their names' order, each named `test_<name>`, and so in the chosen mismatches'
+tests, where the plan's ids name the spec's tests without the prefix; and the
+summaries and text of the crate `reports`.** Each expectation is evaluated
+natively (`evaluation.rs`): its value, then its limit, each an expression typed
+in the units of its names' values and evaluated by the quantity crate, a
+measure's figures read from its call's extraction by its id, and a statistic of
+a population from its samples' or cases' figures in their order: `sigma` and
+`mean` as the crate's estimates, with the estimate's arithmetic ("An expression
+of a Monte Carlo statistic is the estimate's arithmetic, ..."), and a
+sensitivity to a gradient as the worst over the direction, a quantity; then
+stated, made and recorded by the crate `expectations`. A call of a test at a
+condition that has no extraction fails the condition before any expectation, as
+the Python catalog's read fails a case; an expectation that can't be evaluated
+or recorded records the test's error at its place in the spec after the
+measurements before it, as a test method's exception does; and a condition that
+records nothing and fails nothing records "made no expectations". A figure that
+a type left unset is so an expectation's error, after the measurements before
+it, where a Python reader that raised failed its case before its method ran,
+recording none (proposals/measurements.md, step 5, MR (c)'s "What the plan
+didn't say"). An error's words are the runner's, not Python's: a refused call
+records its id and its extraction's error, the type's own or the runner's
+refusal of its results, where Python records the traceback of the reader that
+raised; an expectation's error, its place in the spec and why, where Python
+records the traceback of the method; and a block without a layout says "<module>
+has no layout generator, ...", where Python's traceback ends in that
+RuntimeError. So a report that records an error isn't the Python's to the byte,
+which the switch's MR (e) takes into account; one that records none is.
+`//blocks/ota:ota_runner_report_test` holds the OTA's twelve reports to the
+Python checks' to the byte, and `//ledare/spec/runner:runner_test` the chosen
+mismatches to `record_chosen`'s of the same plan
+(`//ledare/spec/dut:chosen_records`). *Rejected:* the report written in Python
+from the runner's figures (the expectation core's crates are the runner's, so
+that both runners share one implementation); the report written by the pool's
+last action, `collect` (the pool would read the spec, so that an edit of a limit
+reruns its actions); each expectation reading its calls as it needs them, a
+refused one failing it alone (a Python case fails before its method runs).
 
 ## A spec's class
 

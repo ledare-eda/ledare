@@ -9,10 +9,12 @@
 //! program (ledare/spec/measurements/protocol.proto). Each type's program
 //! answers its calls in an action of its own (runner.bzl), and the runner's
 //! pool simulates what they plan as a Python pool does, round by round,
-//! and calls them again to extract each call's result.
+//! and calls them again to extract each call's result, from which it
+//! evaluates the spec's expectations and writes the check's report.
 //!
 //! This crate is `spec_runner`:
 //!
+//! - [`load`] reads a check's bench and spec and checks them;
 //! - [`conditions`] resolves a test's conditions as ledare/spec/conditions.py
 //!   does, and expands a population around an instance;
 //! - [`scope`] gives the names that a bench's expressions read their values:
@@ -26,15 +28,23 @@
 //!   search's advances and each call's extraction;
 //! - [`results`] reads a pool's results by their requests' digests;
 //! - [`readback`] holds what ngspice read back of each finger's stress to
-//!   Ledare's estimate before any result reaches a type.
+//!   Ledare's estimate before any result reaches a type;
+//! - [`figures`] reads each call's extraction by its id;
+//! - [`evaluation`] evaluates a spec's tests at their conditions through the
+//!   expectation core, each expectation recorded as its measurement;
+//! - [`report`] writes a spec check's report, as a Python check does.
 //!
 //! What it reads of the block that only Python builds, the block under test
 //! and its messages, a Python program of the framework's writes
 //! (ledare/spec/dut).
 
 pub mod conditions;
+pub mod evaluation;
+pub mod figures;
+pub mod load;
 pub mod plan;
 pub mod readback;
+pub mod report;
 pub mod results;
 pub mod rounds;
 pub mod scope;
@@ -42,6 +52,8 @@ pub mod testbench;
 
 #[cfg(test)]
 mod readback_tests;
+#[cfg(test)]
+mod report_tests;
 #[cfg(test)]
 mod rounds_tests;
 #[cfg(test)]
