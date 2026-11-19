@@ -35,10 +35,12 @@
 //!   dimensioned value's exponent; and every formula read somewhere;
 //! - each axis of the block's own, `sweep("iin", q("5e-6 A"), ...)`: its
 //!   values quantities written in place, every unit of every sweep of its
-//!   name in the spec of one dimension and one kind with every other, so
-//!   that an expression that reads it, `condition()["iin"]`, typed in the
-//!   first, types in each, and none a level of a ratio alone, `dB`, of no
-//!   dimension to type a read in; and each read of it where a
+//!   name in the spec of one dimension and one kind with every other, and
+//!   none a level of a ratio alone, `dB`, of no dimension to type a read
+//!   in; every expression that reads it, `condition()["iin"]`, through
+//!   formulas too, typed at each of its units, and of its other axes', at
+//!   most `MOST_UNIT_CHOICES` combinations, as a unit's expression's bounds
+//!   take `(V/V)^20` and not `(yV/V)^20`; and each read of it where a
 //!   condition has it: a test's measure whose instance reads it, in the
 //!   bench, and a test's expectation that reads it, of a test whose
 //!   conditions sweep it, once, and no DC state or activity, which a check
@@ -106,15 +108,108 @@ fn used_as(file: File, name: &str) -> String {
     }
 }
 
+/// The most combinations of the units of the axes of the block's own that
+/// the checker types a bench and a spec at (`check`): a block sweeps an
+/// axis in one unit or a few.
+pub const MOST_UNIT_CHOICES: usize = 16;
+
 /// Checks `bench` and `spec`, which reads it, against `schema`: every
 /// diagnostic, the bench's then the spec's, each in the order of its file;
-/// none where both check.
+/// none where both check. Its expressions are typed with each axis of the
+/// block's own in the first unit that a sweep of it states, and then again
+/// at each other combination of its axes' units, as the runner reads each
+/// condition's value in its own unit, so that every read, through formulas
+/// too, types at each: an operation that one unit takes past the bounds of
+/// a unit's expression, as `(yV/V)^20`, where another doesn't, is refused
+/// where it stands, saying in which unit, where the first typing found
+/// nothing there.
 pub fn check(bench: &Bench, spec: &Spec, schema: &Schema) -> Vec<Diagnostic> {
+    let (mut diagnostics, axes) = checked_at(bench, spec, schema, BTreeMap::new());
+    // The places that a diagnostic stands at, of the first typing and then
+    // of each other, so that a fault that two units both meet is said once.
+    let mut placed: Vec<(File, Option<At>)> = diagnostics.iter().map(|d| (d.file, d.at)).collect();
+    let multiple: Vec<(&String, &[Stated])> = axes
+        .iter()
+        .filter_map(|(name, swept)| match swept {
+            Swept::Typed(units) if units.len() > 1 => Some((name, units.as_slice())),
+            _ => None,
+        })
+        .collect();
+    let mut choices: Vec<BTreeMap<String, String>> = vec![BTreeMap::new()];
+    for (name, units) in &multiple {
+        if choices.len() * units.len() > MOST_UNIT_CHOICES {
+            let place = units[0].1;
+            diagnostics.push(Diagnostic::new(
+                File::Spec,
+                place,
+                format!(
+                    "the axes of the block's own are swept in more than {MOST_UNIT_CHOICES} combinations of their units, at each of which the checker types every read of them: state {name}'s values in fewer units, as in {}",
+                    units[0].0
+                ),
+            ));
+            break;
+        }
+        choices = choices
+            .into_iter()
+            .flat_map(|choice| {
+                units.iter().map(move |(unit, _)| {
+                    let mut next = choice.clone();
+                    next.insert((*name).clone(), unit.clone());
+                    next
+                })
+            })
+            .collect();
+    }
+    for choice in choices {
+        // The axes' first units, which the first typing read.
+        let at_first = choice
+            .iter()
+            .all(|(name, unit)| multiple.iter().any(|(n, u)| *n == name && u[0].0 == *unit));
+        if at_first {
+            continue;
+        }
+        let units: Vec<String> = choice
+            .iter()
+            .filter(|(name, unit)| {
+                !multiple
+                    .iter()
+                    .any(|(n, u)| *n == *name && u[0].0 == **unit)
+            })
+            .map(|(name, unit)| format!("condition()[{name:?}] is in {unit}"))
+            .collect();
+        let (found, _) = checked_at(bench, spec, schema, choice.clone());
+        for diagnostic in found {
+            let place = (diagnostic.file, diagnostic.at);
+            if !placed.contains(&place) {
+                placed.push(place);
+                let message = format!(
+                    "where {}, as a sweep of it states: {}",
+                    listed(&units),
+                    diagnostic.message
+                );
+                diagnostics.push(Diagnostic::new(diagnostic.file, diagnostic.at, message));
+            }
+        }
+    }
+    diagnostics.sort_by_key(|d| (d.file, d.at.map(|at| (at.start, at.end))));
+    diagnostics
+}
+
+/// Checks `bench` and `spec` against `schema`, each axis of the block's own
+/// that `choice` names read in its unit there, and every other in the first
+/// unit that a sweep of it states: the diagnostics, and the spec's axes.
+fn checked_at(
+    bench: &Bench,
+    spec: &Spec,
+    schema: &Schema,
+    choice: BTreeMap<String, String>,
+) -> (Vec<Diagnostic>, BTreeMap<String, Swept>) {
     let mut checker = Checker {
         schema,
         diagnostics: structure::bench(bench),
         formulas: BTreeMap::new(),
         axes: BTreeMap::new(),
+        choice,
         reads: Vec::new(),
     };
     checker.diagnostics.extend(structure::spec(spec));
@@ -135,7 +230,8 @@ pub fn check(bench: &Bench, spec: &Spec, schema: &Schema) -> Vec<Diagnostic> {
         &spec.formulas,
         &crate::formulas::read_in_spec(spec),
     );
-    checker.sorted()
+    let axes = std::mem::take(&mut checker.axes);
+    (checker.sorted(), axes)
 }
 
 /// Checks `bench` alone against `schema`: with no spec, it sweeps no axis
@@ -146,6 +242,7 @@ pub fn check_bench(bench: &Bench, schema: &Schema) -> Vec<Diagnostic> {
         diagnostics: structure::bench(bench),
         formulas: BTreeMap::new(),
         axes: BTreeMap::new(),
+        choice: BTreeMap::new(),
         reads: Vec::new(),
     };
     checker.formulas(File::Bench, &bench.formulas);
@@ -178,13 +275,18 @@ struct InstanceFacts {
     axes: Vec<AxisRead>,
 }
 
+/// A unit of an axis of the block's own, and where the sweep that states
+/// it names the axis.
+type Stated = (String, Option<At>);
+
 /// What a read of an axis of the block's own is typed in.
 #[derive(Clone, Debug)]
 enum Swept {
-    /// The first unit that a sweep of it states, which every other unit
-    /// that one does is of one dimension and one kind with, so that a read
-    /// typed in it types in each.
-    Typed(String),
+    /// Each unit that a sweep of it states, the first first, each with
+    /// where its sweep names the axis, all of one dimension and one kind,
+    /// pairwise, so that a read typed in one means what it does in the
+    /// other; `check` types it in each.
+    Typed(Vec<Stated>),
     /// Its units, levels of a ratio alone, as `dB`, which don't say whether
     /// it is of `V/V` or `W/W`: no dimension to type a read in.
     Ambiguous(Vec<String>),
@@ -395,6 +497,9 @@ struct Checker<'s> {
     /// an expression that reads one, `condition()["iin"]`, is typed in
     /// (`sweeps`).
     axes: BTreeMap<String, Swept>,
+    /// The unit that each axis that it names is read in, another than the
+    /// first that a sweep of it states (`check`).
+    choice: BTreeMap<String, String>,
     /// The reads of those axes by the expressions checked since it was last
     /// taken (`take_reads`), which the entry that holds them answers for.
     reads: Vec<AxisRead>,
@@ -710,7 +815,8 @@ impl Checker<'_> {
             )));
         }
         match self.axes.get(name) {
-            Some(Swept::Typed(unit)) => {
+            Some(Swept::Typed(units)) => {
+                let unit = self.choice.get(name).unwrap_or(&units[0].0);
                 return Ok(Named {
                     axes: vec![name.to_string()],
                     ..Named::figure(unit.clone(), false)
@@ -2102,10 +2208,10 @@ impl Checker<'_> {
                     // Its sweep's diagnostic says why, so that no read of it
                     // is refused besides.
                     Swept::Faulty
-                } else if quantity::normative(&units[0].0).is_err() {
+                } else if quantity::unspecified_ratio_level(&units[0].0).unwrap_or(false) {
                     Swept::Ambiguous(units.into_iter().map(|(unit, _)| unit).collect())
                 } else {
-                    Swept::Typed(units[0].0.clone())
+                    Swept::Typed(units)
                 };
                 (name, typed)
             })

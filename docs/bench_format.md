@@ -349,7 +349,10 @@ spec(
   and `W/W`, of one dimension, as a read is typed in one of them and a level's
   arithmetic isn't a linear value's; nor `V/V` and `W/W`, beside `dB` or not. An
   axis swept in a level of a ratio alone, `dB`, which doesn't say whether it is
-  of `V/V` or `W/W`, isn't read.
+  of `V/V` or `W/W`, isn't read. Each read is typed at each of the axis's units,
+  as the runner reads each condition's value in its own: an axis swept in `V/V`
+  and `yV/V` can't be raised to the 20th power, as `(yV/V)^20` is past the
+  bounds of a unit's expression.
 
 A bench reads an axis where what it measures depends on it, as an instance's
 fixture's parameter, which a test then sweeps: the mirror's bench has an
