@@ -42,6 +42,11 @@ What belongs here, for any block:
 - what a check's reader makes of a real block's report that no fixture of
   Ledare's is like, as `buck_stage_forward_bias_test` holds the voltage check's
   statements of forward-biased junctions on the buck stage's;
+- a parent of a real block that no block places as Ledare's test needs it, as
+  `ota_parent`, whose spec is Python's, places the OTA, whose spec is data, so
+  that its children test imports a child's spec of data as a class (see "A spec
+  of data reaches only the actions that read it, ..." in
+  [decisions/specs.md](../docs/decisions/specs.md));
 - the stick diagrams of real blocks, in `stick/`, or in its block's package for
   a block that draws from its own diagram, the mirror bank's and the buck
   stage's (`_STICK_FILES`), each read with its block's parameters descriptor and

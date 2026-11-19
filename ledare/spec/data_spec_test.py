@@ -4,10 +4,13 @@ as data (ledare/tests/data_spec_test): its hooks declared as a Python
 spec's, typical and steered; each DC state's testbench the one that a
 Python spec's method draws, around the instance's own block under test, of
 the bench's and the spec's formulas at its condition;
-an activity's period, its testbench and its times; and what it refuses."""
+an activity's period, its testbench and its times; that the file of its
+hooks alone makes the same class; and what it refuses."""
 
 from __future__ import annotations
 
+import os
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
@@ -25,7 +28,7 @@ from ledare.signoff import testing
 from ledare.signoff.electromigration.testing import lifetime
 from ledare.signoff.electromigration.testing_pb2 import Use
 from ledare.sim.simulator import Tran
-from ledare.spec import data_spec, preparation
+from ledare.spec import data_spec, data_spec_pb2, preparation
 from ledare.spec.conditions import Condition, nominal
 from ledare.spec.data_spec import MODULE, Files, spec_class
 from ledare.spec.measurements.protocol import fixture_proto
@@ -49,6 +52,32 @@ def _runfile(path: str) -> Path:
     if found is None or not Path(found).exists():
         raise FileNotFoundError(f"{path} is not in the runfiles")
     return Path(found)
+
+
+def _tool(variable: str) -> Path:
+    """The program whose path in the runfiles the environment's `variable`
+    gives."""
+    files = runfiles.Create()
+    found = files.Rlocation(os.environ[variable]) if files is not None else None
+    if found is None or not Path(found).exists():
+        raise FileNotFoundError(f"{variable} names no program in the runfiles")
+    return Path(found)
+
+
+def _hooks_of(whole: data_spec_pb2.DataSpec, directory: Path, out: Path) -> str:
+    """Runs `hooks_spec` on `whole`, writing `out`; returns what it says on
+    stderr, empty where it writes the hooks."""
+    data = directory / "data_spec.binpb"
+    data.write_bytes(whole.SerializeToString(deterministic=True))
+    done = subprocess.run(
+        [str(_tool("HOOKS_SPEC")), f"--data={data}", f"--out={out}"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if done.returncode not in (0, 1):
+        raise RuntimeError(f"hooks_spec exited {done.returncode}: {done.stderr}")
+    return done.stderr
 
 
 def _files(spec: Path | None = None, bench: Path | None = None) -> Files:
@@ -207,6 +236,97 @@ class DataSpecTest(unittest.TestCase):
         with self.assertRaises(AttributeError):
             getattr(data_spec, "PowerSwitchSpec")
 
+    def test_its_hooks_file_makes_the_same_class(self) -> None:
+        # The file that `hooks_spec` writes of the spec's, which every
+        # program that imports the class but the sweep reads: the same
+        # class, by the same name, its hooks the same testbenches, of no
+        # test, measurement, doc or type.
+        whole = data_spec.bundled(_files())
+        with tempfile.TemporaryDirectory() as directory:
+            out = Path(directory) / "loaded_hooks_spec.binpb"
+            self.assertEqual(_hooks_of(whole, Path(directory), out), "")
+            # By its path in the working directory, as an action has it.
+            previous = os.getcwd()
+            os.chdir(directory)
+            try:
+                hooks = data_spec.found_of(out.name)
+            finally:
+                os.chdir(previous)
+        self.assertEqual(
+            (hooks.bench_path, hooks.spec_path), (whole.bench_path, whole.spec_path)
+        )
+        self.assertEqual(hooks.descriptors, whole.descriptors)
+        self.assertEqual(list(hooks.types), [])
+        self.assertTrue(hooks.hooks)
+        self.assertFalse(whole.hooks)
+        self.assertNotIn("tests", hooks.spec.replace("tests = {}", ""))
+        self.assertNotIn("operating_point", hooks.bench)
+        self.assertNotIn("doc =", hooks.bench + hooks.spec)
+        made, hooked = data_spec.made(whole), data_spec.made(hooks)
+        self.assertEqual(
+            (hooked.__module__, hooked.__qualname__),
+            (made.__module__, made.__qualname__),
+        )
+        self.assertEqual(
+            [(s.name, s.typical, s.steered) for s in dc_states(hooked)],
+            [(s.name, s.typical, s.steered) for s in dc_states(made)],
+        )
+        self.assertEqual(
+            [(a.name, a.steered) for a in activities(hooked)],
+            [(a.name, a.steered) for a in activities(made)],
+        )
+        for reason in (
+            no_operating_point_reason,
+            no_activity_reason,
+            no_steering_reason,
+        ):
+            self.assertEqual(reason(hooked), reason(made))
+        self.assertIs(parameters_type(hooked), parameters_type(made))
+        self.assertIs(requirements_type(hooked), requirements_type(made))
+        p = units.um(2)
+        use = Use(lifetime=lifetime(90, (1.0,)))
+        dut = testing.loaded(p, self.pdk)
+        spec = made(dut, self.pdk, p, requirements=use)
+        other = hooked(dut, self.pdk, p, requirements=use)
+        hot = Condition(self.pdk, temperature_c=125.0, supply_scale=1.1)
+        for condition in (self.condition, hot):
+            for state, same in zip(dc_states(made), dc_states(hooked), strict=True):
+                self.assertEqual(
+                    fixture_proto(same.testbench(other, condition)),
+                    fixture_proto(state.testbench(spec, condition)),
+                )
+            for done, same in zip(activities(made), activities(hooked), strict=True):
+                period = done.activity(spec, condition)
+                found = same.activity(other, condition)
+                self.assertEqual(
+                    fixture_proto(found.testbench), fixture_proto(period.testbench)
+                )
+                self.assertEqual(
+                    (found.transient, found.period_s),
+                    (period.transient, period.period_s),
+                )
+
+    def test_its_hooks_are_written_of_a_spec_that_checks_at_its_places(
+        self,
+    ) -> None:
+        # A DC state's misspelled fixture is refused at its place in the
+        # source file, before any hook is written, never in the derived
+        # text, whose lines are fewer.
+        spec = _runfile("ledare/tests/data_spec_test/loaded.spec").read_text()
+        misspelled = spec.replace("bench().midway,", "bench().midwya,", 1)
+        line = misspelled.splitlines().index("            bench().midwya,") + 1
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory) / "loaded.spec"
+            source.write_text(misspelled)
+            out = Path(directory) / "loaded_hooks_spec.binpb"
+            error = _hooks_of(
+                data_spec.bundled(_files(spec=source)), Path(directory), out
+            )
+            self.assertFalse(out.exists())
+        self.assertIn(f"loaded.spec:{line}:", error)
+        self.assertIn("midwya", error)
+        self.assertNotIn("derived", error)
+
     def test_what_doesn_t_read_or_check_is_refused_with_its_place(self) -> None:
         bench = _runfile("ledare/tests/data_spec_test/loaded.bench").read_text()
         spec = _runfile("ledare/tests/data_spec_test/loaded.spec").read_text()
@@ -236,6 +356,23 @@ class DataSpecTest(unittest.TestCase):
                 ValueError, r"unchecked\.bench:\d+:\d+: .*depth"
             ):
                 states["high"].testbench(made, self.condition)
+            # Of a spec's hooks, whose places are the derived text's, an
+            # error names the derived text and the source file.
+            hooked = data_spec.bundled(_files(bench=unchecked))
+            hooked.hooks = True
+            p = units.um(2)
+            labelled = data_spec.made(hooked)(
+                testing.loaded(p, self.pdk),
+                self.pdk,
+                p,
+                requirements=Use(lifetime=lifetime(90, (1.0,))),
+            )
+            states = {state.name: state for state in dc_states(type(labelled))}
+            with self.assertRaisesRegex(
+                ValueError,
+                r"unchecked\.bench \(its hooks' derived text\):\d+:\d+: .*depth",
+            ):
+                states["high"].testbench(labelled, self.condition)
 
 
 if __name__ == "__main__":

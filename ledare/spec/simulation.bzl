@@ -9,7 +9,7 @@ solver action (decisions/specs.md, "The runner's pool is the Python pool's
 rounds, ...").
 """
 
-load("//ledare:block_info.bzl", "LedareBlockInfo", "check_process")
+load("//ledare:block_info.bzl", "LedareBlockInfo", "check_process", "spec_arguments")
 load("//ledare:listing.bzl", "estimate_arguments", "planned_estimate_arguments")
 load("//ledare:single_cpu.bzl", "SINGLE_CPU_ENV", "single_cpu_action")
 load("//ledare:users.bzl", "USERS")
@@ -215,7 +215,7 @@ def solved(ctx, requests, models, name):
     )
     return result
 
-def _pool(ctx, *, runner, args, parameters_file, requirements_file, files, schedule):
+def _pool(ctx, *, runner, args, parameters_file, requirements_file, files, schedule, inputs = []):
     """Plans and simulates a pool's stages; returns the pool's providers.
 
     Args:
@@ -229,7 +229,10 @@ def _pool(ctx, *, runner, args, parameters_file, requirements_file, files, sched
       files: A list of (flag, File) pairs, further inputs of the planner,
         each passed as `<flag>=<path>`, in order.
       schedule: A `simulation_schedule(...)` struct.
+      inputs: Further Files that `args` name, as a spec of data's hooks'
+        file, which `spec_arguments` gives.
     """
+    named = inputs
     previous = None
     results = []
     mismatch_results = []
@@ -253,7 +256,7 @@ def _pool(ctx, *, runner, args, parameters_file, requirements_file, files, sched
             flag + "=" + file.path
             for flag, file in files
         ]
-        inputs = [parameters_file] + ([requirements_file] if requirements_file else []) + [file for _, file in files] + results + mismatch_results
+        inputs = [parameters_file] + ([requirements_file] if requirements_file else []) + [file for _, file in files] + named + results + mismatch_results
         if previous:
             planning.append("--simulation-previous=" + previous.path)
             inputs.append(previous)
@@ -651,18 +654,20 @@ def _symmetry_simulations_impl(ctx):
     info = ctx.attr.block[LedareBlockInfo]
     layout = ctx.attr.layout[LedareLayoutInfo]
     pdk = layout_process(ctx.label, info, layout)
+    spec = spec_arguments(info)
     return _pool(
         ctx,
         runner = ctx.attr.runner[DefaultInfo].files_to_run,
         # A block without a spec declares no DC state and has no
-        # requirements.
+        # requirements; a spec of data's class is its hooks' file, an
+        # input of each planning action.
         # And what the block takes of Ledare's estimates of a mismatch,
         # which its groups of resistors and capacitors' units deal.
         args = [
             "symmetry-plan",
             "--pdk=" + pdk,
             "--generator=" + info.generator,
-        ] + (["--spec=" + info.spec] if info.spec else []) + estimate_arguments(
+        ] + spec.args + estimate_arguments(
             info.declined_estimates,
             info.estimate_overrides,
             pdk,
@@ -675,6 +680,7 @@ def _symmetry_simulations_impl(ctx):
             ("--circuit", layout.circuit),
         ],
         schedule = info.symmetry_simulations,
+        inputs = spec.files,
     )
 
 # The simulations of the symmetry test of `block`'s `layout`: the
@@ -730,7 +736,9 @@ def _layout_pool(ctx, schedule):
     pdk = layout_process(ctx.label, info, layout)
 
     # A block without a spec declares no DC state or activity and has no
-    # requirements: its pool plans nothing.
+    # requirements: its pool plans nothing. A spec of data's class is its
+    # hooks' file, an input of each planning action.
+    spec = spec_arguments(info)
     return _pool(
         ctx,
         runner = ctx.attr.runner[DefaultInfo].files_to_run,
@@ -739,7 +747,7 @@ def _layout_pool(ctx, schedule):
                    "--pdk=" + pdk,
                    "--block=" + info.block,
                    "--generator=" + info.generator,
-               ] + (["--spec=" + info.spec] if info.spec else []) +
+               ] + spec.args +
                # What the block takes of Ledare's estimates that the planning
                # reads, a column of the limits above the PDK's hottest, which
                # changes which temperatures they cover, without why.
@@ -748,6 +756,7 @@ def _layout_pool(ctx, schedule):
         requirements_file = info.requirements_files[pdk] if info.spec else None,
         files = [("--circuit", layout.circuit)],
         schedule = schedule,
+        inputs = spec.files,
     )
 
 # The simulations of the electromigration test of `block`'s `layout`: the

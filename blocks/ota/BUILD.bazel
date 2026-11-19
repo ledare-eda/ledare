@@ -492,6 +492,9 @@ parallel_py_test(
     # its fingers' places.
     size = "medium",
     srcs = ["ota_gradient_test.py"],
+    # The spec of data's whole file, whose tests it runs, which the block's
+    # code doesn't carry.
+    data = [":ota_low_offset_data_spec"],
     workers = 8,
     deps = [
         ":ota",
@@ -499,6 +502,9 @@ parallel_py_test(
         ":ota_low_offset_measurement_types",
         ":ota_low_offset_parameters",
         ":ota_py_pb2",
+        # The gradients that the spec assumes, which it names (`--process`),
+        # as the block's code doesn't carry them.
+        "//blocks:process",
         "//ledare/layout:places",
         "//ledare/pdk",
         "//ledare/pdk:gf180mcuD",

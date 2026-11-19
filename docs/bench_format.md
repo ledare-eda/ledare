@@ -325,8 +325,13 @@ a spec of data declares none; and `process` is the module of the gradients that
 every spec assumes, for a spec that reads `process()`. The block's spec checks
 are then the runner's, under the names that a Python spec's have (`name_<pdk>`,
 `name_<pdk>_report`, ...), and so are its variants'; and its files in one,
-`name_data_spec`, are the spec's class that the checks that read its DC states
-and activities, and its sweep, import (`ledare.spec.data_spec:<file>`).
+`name_data_spec`, are the spec's class that its sweep imports
+(`ledare.spec.data_spec:<file>`), and their hooks alone, `name_hooks_spec`, the
+class that the checks that read its DC states and activities, the requirements'
+tool and the children test import, each file an input of what reads it alone, so
+that an edit of a test or a `doc` reruns no layout and no check of a hook
+([decisions/specs.md](decisions/specs.md#the-runner), "A spec of data reaches
+only the actions that read it, ...").
 
 ## Checking
 

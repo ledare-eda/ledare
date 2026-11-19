@@ -1350,13 +1350,18 @@ py_test(
     srcs = ["data_spec_test.py"],
     data = [
         "//ledare/spec/measurements:operating_point_description",
+        "//ledare/spec/runner:hooks_spec",
         "//ledare/tests/data_spec_test:loaded.bench",
         "//ledare/tests/data_spec_test:loaded.spec",
         "//ledare/tests/data_spec_test:loaded_descriptors",
     ],
+    # The program that writes a spec's hooks, whose file it holds to the
+    # whole spec's.
+    env = {"HOOKS_SPEC": "$(rlocationpath //ledare/spec/runner:hooks_spec)"},
     deps = [
         ":conditions",
         ":data_spec",
+        ":data_spec_py_pb2",
         ":preparation",
         ":spec",
         "//ledare:units",

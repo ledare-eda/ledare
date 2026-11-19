@@ -24,9 +24,11 @@ runner's, so it declares none.
 A check's program imports a spec's class by its reference, `module:Class`,
 so a spec of data's is `ledare.spec.data_spec:<path>`, `<path>` a file of
 it, a `DataSpec` that `spec_data` writes (ledare/spec/runner/runner.bzl),
-by its path in the runfiles: this module gives the class of each such
-"attribute" (`__getattr__`), made once a process, so that no program
-changes to read a spec of data. As a program,
+or the spec's hooks that `hooks_spec` writes of it, of the same class, by
+its path in the runfiles or, in an action, in its execution root
+(`found_of`): this module gives the class of each such "attribute"
+(`__getattr__`), made once a process, so that no program changes to read a
+spec of data. As a program,
 
     data_spec --bench=<path> --spec=<path> --descriptors=<path>
         --type=<name>=<path>... [--module=<name>=<module>]...
@@ -199,9 +201,20 @@ def made(found: data_spec_pb2.DataSpec) -> type[Spec[Any, Any]]:
     a message that no file of the descriptors defines, and for a DC state and
     an activity of one name, which one class can't declare apart. A class
     statement's checks refuse what its hooks and reasons don't answer, as
-    they refuse a Python spec's."""
+    they refuse a Python spec's. Of a spec's hooks, which `hooks_spec`
+    derived of a checked spec, an error at a place of their texts names the
+    derived text and the source file, as its places are the derived
+    text's."""
+    bench_path, spec_path = (
+        (
+            f"{path} (its hooks' derived text)"
+            for path in (found.bench_path, found.spec_path)
+        )
+        if found.hooks
+        else (found.bench_path, found.spec_path)
+    )
     states, switching, no_dc_state, no_activity, no_steering = _hooks.declarations(
-        found.spec_path, found.spec
+        spec_path, found.spec
     )
     described = [(kind.name, kind.description) for kind in found.types]
     # Each instance's hooks, made when it first builds one: of its block
@@ -214,9 +227,9 @@ def made(found: data_spec_pb2.DataSpec) -> type[Spec[Any, Any]]:
         hooked = made_hooks.get(spec)
         if hooked is None:
             hooked = _hooks.Hooks(
-                found.bench_path,
+                bench_path,
                 found.bench,
-                found.spec_path,
+                spec_path,
                 found.spec,
                 found.descriptors,
                 described,
@@ -302,15 +315,22 @@ def spec_class(files: Files) -> type[Spec[Any, Any]]:
 
 @functools.cache
 def found_of(path: str) -> data_spec_pb2.DataSpec:
-    """The spec of data in the file `path`, by its path in the runfiles, or
-    absolute, read once a process."""
+    """The spec of data in the file `path`, read once a process: by its path
+    in the runfiles, as a test or a sweep has it; else in the working
+    directory, an action's execution root, as an action has its input; or
+    absolute. A program has the file as an input of its own, never in its
+    code's runfiles (decisions/specs.md, "A spec of data reaches only the
+    actions that read it, ...")."""
     found = Path(path)
     if not found.is_absolute():
         files = runfiles.Create()
         located = files.Rlocation(path) if files is not None else None
-        if located is None or not Path(located).exists():
-            raise FileNotFoundError(f"{path} is no spec of data in the runfiles")
-        found = Path(located)
+        if located is not None and Path(located).is_file():
+            found = Path(located)
+        elif not found.is_file():
+            raise FileNotFoundError(
+                f"{path} is no spec of data in the runfiles or the working directory"
+            )
     return data_spec_pb2.DataSpec.FromString(found.read_bytes())
 
 

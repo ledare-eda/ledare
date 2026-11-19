@@ -1538,6 +1538,21 @@ requests and rerun simulations (the user's decision of 2026-11-18).
      `sweep("common_mode", ...)`, and tables of cases chosen by the condition,
      as the current DAC's.
 
+   Before the ports (built): a spec of data reaches only the actions that read
+   it, where (e) gave it to the block's code, which every program of the block
+   carries, so that an edit of a `doc` in the OTA's bench reran its six layouts
+   and its 66 sign-off reports. The runner's actions read its files, the sweep
+   its whole file, and every other program that imports its class its hooks,
+   `name_hooks_spec`, which an action writes of the whole file without tests,
+   measurements, docs or types; each is an input of what reads it alone, and so
+   are the libraries that import it as a spec's class, which the block's code no
+   longer carries. An edit of a test or a `doc` now reruns the runner's actions
+   and the tests that read the files, and no layout, sign-off report or solver
+   action; an edit of what a hook reads reruns the checks that read it; and an
+   edit of the format's crate no layout or matching report
+   ([decisions/specs.md](../decisions/specs.md#the-runner), "A spec of data
+   reaches only the actions that read it, ...").
+
 ## Rejected
 
 - **Waveform primitives as the library** (Granularity).

@@ -12,9 +12,9 @@ load("//ledare/pdk:pdks.bzl", "PDKS", "REPOSITORIES")
 load("//ledare/schematic/procedural:script.bzl", "generated_module", "schematic_problems", "script_circuit_actions")
 load("//ledare/spec:report.bzl", "spec_report")
 load("//ledare/spec:simulation.bzl", "SimulationsInfo", "channel_simulations", "electromigration_simulations", "spec_simulations", "symmetry_simulations", _simulation_schedule = "simulation_schedule")
-load("//ledare/spec/runner:runner.bzl", "LedareSpecDataInfo", "spec_data", _spec_of_data = "spec_of_data")
+load("//ledare/spec/runner:runner.bzl", "LedareSpecDataInfo", "hooks_spec", "spec_data", _spec_of_data = "spec_of_data")
 load("//ledare/tables:tables.bzl", "ledare_table")
-load(":block_info.bzl", "LedareBlockInfo", "check_layout", "check_process")
+load(":block_info.bzl", "LedareBlockInfo", "check_layout", "check_process", "spec_arguments")
 load(":dependency_test.bzl", "no_dependency_test")
 load(":listing.bzl", "CHECKS", "ESTIMATE_READERS", "LINE_BREAKS", "check_estimates", "check_guideline_listings", "check_listing", "check_transient_figures", "check_unsimulated", "estimate_arguments", "estimate_figure_arguments", "estimate_reason_arguments", "estimates_of", "estimates_planned", "estimates_read_by", "known_arguments", "known_child_arguments", "planned_estimate_arguments", "sweep_estimate_arguments", "transient_figure_arguments", "unchecked_arguments", "unfinished", "unsimulated_arguments", "unsimulated_words", _VOLTAGE_CAUSES = "VOLTAGE_CAUSES")
 load(":single_cpu.bzl", "SINGLE_CPU_ENV", "single_cpu_action")
@@ -188,7 +188,7 @@ def _children_of(targets, cells = [], circuits = []):
       of the parent's script reads, empty without `circuits`; `children`,
       its own, as this gives them, whose
       layouts draw the blocks that it places (`_child_layout_arguments`);
-      its use, `spec`, `requirements_files`,
+      its use, `spec`, `spec_file`, `spec_libraries`, `requirements_files`,
       `layout` and `unchecked`, which the parent's children test reads; and
       its `known_violations`, which the parent's electromigration test
       reads; as its own LedareBlockInfo has them.
@@ -211,6 +211,8 @@ def _children_of(targets, cells = [], circuits = []):
             processes = info.processes,
             requirements_files = info.requirements_files,
             spec = info.spec,
+            spec_file = info.spec_file,
+            spec_libraries = info.spec_libraries,
             unchecked = info.unchecked,
         )
     return children
@@ -239,7 +241,8 @@ def _child_arguments(children, pdk, path, prefix = "", uses = False):
 
     Returns:
       A struct of `args`, a list of arguments, and `files`, the children's
-      parameter files on `pdk`, and with `uses` their requirement files.
+      parameter files on `pdk`, and with `uses` their requirement files
+      and the files of their specs of data.
     """
     args = []
     files = []
@@ -254,6 +257,11 @@ def _child_arguments(children, pdk, path, prefix = "", uses = False):
             requirements = "" if unchecked else path(child.requirements_files[pdk])
             if requirements:
                 files.append(child.requirements_files[pdk])
+
+            # A child's spec of data is a file of its own, which the
+            # test imports from its runfiles.
+            if child.spec_file:
+                files.append(child.spec_file)
             args.append("--child-use=%s%s|%s|%s" % (prefix, field, child.spec, requirements))
     return struct(args = args, files = files)
 
@@ -698,6 +706,8 @@ def _block_impl(ctx):
             parameters_type = ctx.attr.parameters_type,
         ) if ctx.file.script else None
         data = ctx.attr.spec_data[LedareSpecDataInfo] if ctx.attr.spec_data else None
+        if bool(data) != bool(ctx.file.spec_hooks):
+            fail("%s: a spec of data's block states its file, `spec_data`, and its hooks', `spec_hooks`, together" % ctx.label)
         shared = struct(
             children = _children_of(ctx.attr.children, ctx.attr.children_cells, ctx.attr.children_circuits),
             circuit_writer = _files_to_run(ctx.attr.circuit_writer),
@@ -710,10 +720,15 @@ def _block_impl(ctx):
             process = ctx.attr.process or None,
             requirements_checker = _files_to_run(ctx.attr.requirements_checker),
             script = script,
-            # A spec of data's class is named by its file, as a program
-            # imports it (ledare/spec/data_spec.py).
-            spec = _DATA_SPEC_MODULE + ":" + _rlocationpath(ctx, data.file) if data else ctx.attr.spec or None,
+            # A spec of data's class is named by its hooks' file, as a
+            # program imports it (ledare/spec/data_spec.py), from its
+            # runfiles, or in an action from its execution root
+            # (`spec_arguments`).
+            spec = _DATA_SPEC_MODULE + ":" + _rlocationpath(ctx, ctx.file.spec_hooks) if data else ctx.attr.spec or None,
             spec_data = data,
+            spec_file = ctx.file.spec_hooks,
+            spec_libraries = ctx.attr.spec_libraries,
+            process_library = ctx.attr.process_library,
         )
 
     # A variant takes its block's schedule unless it states its own.
@@ -748,6 +763,9 @@ def _block_impl(ctx):
         simulations = simulations,
         spec = shared.spec,
         spec_data = shared.spec_data,
+        spec_file = shared.spec_file,
+        spec_libraries = shared.spec_libraries,
+        process_library = shared.process_library,
         symmetry_simulations = symmetry_simulations,
         unchecked = dict(ctx.attr.unchecked),
         unsimulated = dict(ctx.attr.unsimulated),
@@ -823,6 +841,10 @@ _block = rule(
         # checks are given (`spec_of_data`'s `process`), which a variant
         # takes from its block.
         "process": attr.string(),
+        # Of a spec of data, the libraries that import it as a spec's
+        # class (`name_spec_deps`), and of those the gradients' module
+        # alone, which its LedareBlockInfo names.
+        "process_library": attr.label(providers = [PyInfo]),
         "processes": attr.string_list(mandatory = True),
         # Without a spec, none: a block may lack one, and then has no
         # requirements.
@@ -835,10 +857,12 @@ _block = rule(
         "script": attr.label(allow_single_file = [".star"]),
         "script_descriptors": attr.label(allow_single_file = [".binpb"]),
         # The spec: a Python spec's class, "module:Class", or a spec of
-        # data's file (`name_data_spec`), which a variant takes from its
-        # block.
+        # data's file (`name_data_spec`) and its hooks' (`name_hooks_spec`),
+        # which a variant takes from its block.
         "spec": attr.string(),
         "spec_data": attr.label(providers = [LedareSpecDataInfo]),
+        "spec_hooks": attr.label(allow_single_file = [".binpb"]),
+        "spec_libraries": attr.label(providers = [PyInfo]),
         # The schedule, which a variant that states none takes from its
         # block: 0 for none.
         "stages": attr.int(),
@@ -941,14 +965,17 @@ def _variant_requirements_impl(ctx):
     info = _variant_block(ctx, pdk)
     out = ctx.actions.declare_file(ctx.label.name + ".txtpb")
     base = info.requirements_files[pdk]
-    arguments = [
-        "--spec=" + info.spec,
+
+    # The tool imports the spec, of data its hooks' file, an input of the
+    # action.
+    spec = spec_arguments(info)
+    arguments = spec.args + [
         "--variant-of=" + info.block,
         "--base=" + base.path,
         "--source=" + ctx.attr.source,
         "--out=" + out.path,
     ]
-    inputs = [base]
+    inputs = [base] + spec.files
     if ctx.file.file:
         arguments.append("--file=" + ctx.file.file.path)
         inputs.append(ctx.file.file)
@@ -1070,10 +1097,14 @@ def _parameters_module_impl(ctx):
         {pdk: _rlocationpath(ctx, file) for pdk, file in parameters.items()},
         {pdk: _rlocationpath(ctx, file) for pdk, file in requirements.items()},
     ))
+
+    # A spec of data's class is its hooks' file, which the module imports
+    # from the runfiles, as the block's code doesn't carry it.
+    spec_files = [info.spec_file] if info.spec_file else []
     return [
         DefaultInfo(
             files = depset([out]),
-            runfiles = ctx.runfiles(files = list(parameters.values()) + list(requirements.values())),
+            runfiles = ctx.runfiles(files = list(parameters.values()) + list(requirements.values()) + spec_files),
         ),
         _ParametersInfo(children = info.children, files = parameters, processes = list(parameters), source = ctx.attr.source),
     ]
@@ -1114,7 +1145,51 @@ _parameters_library_rule = rule(
     },
 )
 
-def _parameters_library(name, block, source, visibility):
+def _block_libraries_impl(ctx):
+    info = ctx.attr.block[LedareBlockInfo]
+    if ctx.attr.which == "children":
+        # What makes a class of a child's spec of data, which the children
+        # test imports by the child's reference to read its use, the same
+        # for every such child; its gradients' module it doesn't import.
+        data = [child for child in info.children.values() if child.spec_libraries]
+        library = ctx.attr._data_spec if data else None
+    elif ctx.attr.which == "spec":
+        library = info.spec_libraries
+    else:
+        library = info.process_library
+    if library:
+        return _forwarded(library)
+    return [DefaultInfo(files = depset()), PyInfo(transitive_sources = depset())]
+
+# The libraries that a block's LedareBlockInfo names for the programs that
+# read its spec of data, forwarded (`_forwarded`): with `which` "spec", what
+# imports it as a spec's class and the gradients' module
+# (`spec_libraries`), which the checks that read its hooks, the children
+# test, the sweep and the parameters library import; with "process", the
+# gradients' module alone (`process_library`), which a spec check's `dut`
+# program imports; with "children", what makes a class of a direct child's
+# spec of data, where one of its children has one, which its children test
+# imports to read the child's use, whatever the block's own spec is. Of a
+# block or a variant whose spec is Python's, none: its class is the block's
+# code, as a Python child's is its code, which the parent's carries. So the
+# block's code carries neither, and an edit of the format's crate, which the
+# class's extension links, reruns no program that doesn't read the spec, as its
+# layout's generator
+# (decisions/specs.md, "A spec of data reaches only the actions that read
+# it, ..."). A rule, as a variant's macro can't know its block's spec when
+# BUILD files load.
+_block_libraries = rule(
+    implementation = _block_libraries_impl,
+    attrs = {
+        # The block's `name` (`name_library` for an unfinished block), or a
+        # variant's.
+        "block": attr.label(mandatory = True, providers = [LedareBlockInfo]),
+        "which": attr.string(mandatory = True, values = ["children", "process", "spec"]),
+        "_data_spec": attr.label(default = "//ledare/spec:data_spec", providers = [PyInfo]),
+    },
+)
+
+def _parameters_library(name, block, source, visibility, spec_libraries = []):
     """A parameters library, `name`, of `block`'s parameters.
 
     It is testonly, as no block's code may read files: block code can't
@@ -1128,6 +1203,8 @@ def _parameters_library(name, block, source, visibility):
       visibility: The library's: the block's, so that a block that isn't
         finished keeps its library to those that may use its
         `name_library` (`_UNFINISHED_USERS`).
+      spec_libraries: The block's `_block_libraries` of its spec, which its
+        module imports as the block's spec, where it has one.
     """
     _parameters_module(
         name = name + "_module",
@@ -1145,7 +1222,7 @@ def _parameters_library(name, block, source, visibility):
         deps = [
             block,
             "//ledare:parameters_library",
-        ],
+        ] + spec_libraries,
         visibility = ["//visibility:private"],
     )
     _parameters_library_rule(
@@ -1332,7 +1409,7 @@ def _arguments_file(ctx, args):
     ctx.actions.write(out, "".join([arg + "\n" for arg in args]))
     return out
 
-def _spec_check(name, block, schematic, pdk, shard_count, layout = None, extracted = None, lvs = None):
+def _spec_check(name, block, schematic, pdk, shard_count, layout = None, extracted = None, lvs = None, process_libraries = []):
     """A check of `block` against its spec on `pdk`: its reports and its tests.
 
     Its simulations and its reports come from the block's LedareBlockInfo at
@@ -1364,11 +1441,14 @@ def _spec_check(name, block, schematic, pdk, shard_count, layout = None, extract
         after it.
       extracted: The extracted netlist, for a check after layout.
       lvs: The LVS report of the layout, with `extracted`.
+      process_libraries: The block's `_block_libraries` of the gradients'
+        module that its spec of data assumes, which its `dut` program
+        imports by name, where it has a spec.
 
     Returns:
       The label of its reports, `<name>_report`.
     """
-    report = _spec_check_report(name, block, schematic, pdk, shard_count, layout, extracted, lvs)
+    report = _spec_check_report(name, block, schematic, pdk, shard_count, layout, extracted, lvs, process_libraries)
     _spec_arguments(
         name = name + "_arguments",
         testonly = True,
@@ -1401,7 +1481,7 @@ def _stress_coefficients(pdk):
         for estimate in estimates_of(pdk, "stress")
     ]
 
-def _spec_check_report(name, block, schematic, pdk, shard_count, layout = None, extracted = None, lvs = None):
+def _spec_check_report(name, block, schematic, pdk, shard_count, layout = None, extracted = None, lvs = None, process_libraries = []):
     """A spec check's planner, simulations and reports, without the spec test.
 
     With the reports, their own test, `<name>_report_text_test`, which holds
@@ -1459,7 +1539,9 @@ def _spec_check_report(name, block, schematic, pdk, shard_count, layout = None, 
         name = dut,
         testonly = True,
         main_module = "ledare.spec.dut.dut",
-        deps = [library for library in program if library != "//ledare/spec:runner"] + ["//ledare/spec/dut"],
+        # And the gradients' module that a spec of data assumes, which it
+        # imports by name (`--process`).
+        deps = [library for library in program if library != "//ledare/spec:runner"] + ["//ledare/spec/dut"] + process_libraries,
         tags = ["manual"],
     )
     pool = name + "_simulations"
@@ -1791,14 +1873,27 @@ def ledare_block(
       `name_<pdk>_parameters_binary` and `name_<pdk>_schematic_circuit`,
       `name_parameters_encoder` and `name_circuit_writer`, import
       `name_schematic_code` instead, the code without its layout's. Of a
-      spec of data, both carry `name_data_spec` and the module that
-      imports it as a spec's class (ledare/spec/data_spec.py), and the
-      gradients' module that `spec_of_data` names.
+      spec of data, neither carries its files nor the libraries that import
+      them as a spec's class, which reach only the actions that read them
+      (decisions/specs.md, "A spec of data reaches only the actions that
+      read it, ...").
+    * `name_spec_deps`: of a spec of data, those libraries, the module that
+      imports its files as a spec's class (ledare/spec/data_spec.py) and the
+      gradients' module that `spec_of_data` names, which its LedareBlockInfo
+      names and the programs that read the spec depend on, through
+      `name_spec_libraries` (`_block_libraries`); a spec check's `dut`
+      program depends on the gradients' module alone,
+      `name_process_library`.
     * `name_data_spec`: of a spec of data, its files in one,
       `name_data_spec.binpb` (ledare/spec/runner/runner.bzl,
-      `spec_data`), which a program imports as a spec's class by the
-      reference `ledare.spec.data_spec:<its path in the runfiles>`, the
-      block's LedareBlockInfo's `spec`.
+      `spec_data`), which the sweep imports as a spec's class by the
+      reference `ledare.spec.data_spec:<its path in the runfiles>`, and
+      the runner's actions read as its files.
+    * `name_hooks_spec`: of a spec of data, its hooks,
+      `name_hooks_spec.binpb` (`hooks_spec`), what its class reads alone,
+      which every other program that imports the class imports by the
+      block's LedareBlockInfo's `spec`, as an input of its own
+      (`spec_file`).
     * `name_measurement_types`: the measurement types' libraries, which
       the block's sweep runs in its process (ledare/spec/data_run.py): of
       a spec of data, those that the bench instantiates; else none.
@@ -2265,7 +2360,8 @@ def ledare_block(
         data, `spec_of_data(...)` (docs/bench_format.md), whose checks the
         runner plans and reports (ledare/spec/runner), and which every
         program that reads the spec imports as a spec's class
-        (`name_data_spec`); or None for a block without one, as
+        (`name_data_spec` and `name_hooks_spec`); or None for a block
+        without one, as
         work before a spec: it then has the checks that need no spec, not
         the spec checks, before or after layout, requirements or a sweep;
         and `name` fails to build, saying so, so that nothing uses a block
@@ -2569,18 +2665,24 @@ def ledare_block(
         if requirements_files or requirements:
             fail("requirements_files and requirements: %s has no spec, whose requirements message they would be" % name)
 
-    # A spec of data, bundled in one file, which every program that reads
-    # the spec imports as a spec's class by its reference, and which the
-    # block's code carries, with the module that imports it and the
-    # gradients' that its checks are given (`spec_of_data`); or a Python
-    # spec's class, one of the block's modules.
+    # A spec of data, bundled in one file, which the runner's actions and
+    # the sweep read, and its hooks, which every other program that imports
+    # the spec's class imports by its reference: each an input of what reads
+    # it alone, never of the block's code; and so the module that imports
+    # them as a class and the gradients' that its checks are given
+    # (`spec_of_data`), `name_spec_deps`, which the block's LedareBlockInfo
+    # names for the programs that read the spec (`name_spec_libraries`);
+    # or a Python spec's class, one of the block's modules. The reference
+    # here is the requirements' genrules', which have the hooks' file as an
+    # input.
     data = spec if type(spec) == "struct" else None
     spec_reference = None
     spec_deps = []
     process = None
     if data:
         spec_data(name = name + "_data_spec", data = data, visibility = ["//visibility:private"])
-        spec_reference = _DATA_SPEC_MODULE + ":$(rlocationpath :" + name + "_data_spec)"
+        hooks_spec(name = name + "_hooks_spec", data = ":" + name + "_data_spec", visibility = ["//visibility:private"])
+        spec_reference = _DATA_SPEC_MODULE + ":$(execpath :" + name + "_hooks_spec)"
         spec_deps = ["//ledare/spec:data_spec"]
         if data.process:
             found = native.package_relative_label(data.process)
@@ -2674,8 +2776,8 @@ def ledare_block(
     py_library(
         name = name + "_code",
         srcs = sorted(srcs + layout_py_srcs) + script_srcs,
-        data = script_data + ([":" + name + "_data_spec"] if data else []),
-        deps = _distinct(deps + layout_deps + list(children.values()) + spec_deps) + _FRAMEWORK_DEPS + (["//ledare/layout"] if layout_py else []) + script_deps,
+        data = script_data,
+        deps = _distinct(deps + layout_deps + list(children.values())) + _FRAMEWORK_DEPS + (["//ledare/layout"] if layout_py else []) + script_deps,
         # A block's code may name a PDK, which the pdk_names aspect reads in
         # Ledare's other Python (ledare/lint/pdk_names.bzl).
         tags = [BLOCK_CODE],
@@ -2688,8 +2790,8 @@ def ledare_block(
     py_library(
         name = name + "_schematic_code",
         srcs = srcs + script_srcs,
-        data = script_data + ([":" + name + "_data_spec"] if data else []),
-        deps = _distinct(deps + [_schematic_of(child) for child in children.values()] + spec_deps) + _FRAMEWORK_DEPS + (["//ledare/layout"] if layout_py else []) + script_deps,
+        data = script_data,
+        deps = _distinct(deps + [_schematic_of(child) for child in children.values()]) + _FRAMEWORK_DEPS + (["//ledare/layout"] if layout_py else []) + script_deps,
         # Block code, as `name_code` is.
         tags = [BLOCK_CODE],
         visibility = ["//visibility:private"],
@@ -2698,13 +2800,27 @@ def ledare_block(
     # Other packages use the block's code through `name`, not its files.
     native.exports_files(srcs + layout_py_srcs + ([layout] if layout else []) + ([schematic] if schematic else []), visibility = ["//visibility:private"])
 
+    # Of a spec of data, what imports it as a spec's class, apart from the
+    # block's code, so that an edit of the format's crate, which the class's
+    # extension links, reruns only the programs that read the spec
+    # (decisions/specs.md, "A spec of data reaches only the actions that
+    # read it, ..."): the block's LedareBlockInfo names it, and each check
+    # that reads the spec depends on it (`name_spec_libraries`).
+    if data:
+        py_library(
+            name = name + "_spec_deps",
+            deps = spec_deps,
+            visibility = ["//visibility:private"],
+        )
+
     requirement_targets = _requirements(
         name,
         spec_reference,
         processes,
         requirements_files,
         requirements,
-        spec_files = [":" + name + "_data_spec"] if data else [],
+        spec_files = [":" + name + "_hooks_spec"] if data else [],
+        spec_deps = spec_deps,
     ) if spec else {}
     schedule = simulations or simulation_schedule()
 
@@ -2760,6 +2876,9 @@ def ledare_block(
         generator = _module(package, generator_module) + ":" + generator_function,
         spec = spec_reference if spec and not data else "",
         spec_data = ":" + name + "_data_spec" if data else None,
+        spec_hooks = ":" + name + "_hooks_spec" if data else None,
+        spec_libraries = ":" + name + "_spec_deps" if data else None,
+        process_library = data.process if data and data.process else None,
         process = process or "",
         layout = layout_reference if layout_py else "",
         diagram = layout,
@@ -3144,7 +3263,7 @@ def ledare_variant(
         estimate_overrides = estimate_overrides,
     )
 
-def _requirements(name, spec, processes, requirements_files, requirements, spec_files = []):
+def _requirements(name, spec, processes, requirements_files, requirements, spec_files = [], spec_deps = []):
     """The requirement files that the block's targets read, by PDK.
 
     Each PDK's file of `requirements_files`, with its values of
@@ -3154,16 +3273,19 @@ def _requirements(name, spec, processes, requirements_files, requirements, spec_
     `ledare_block`). A block without either has them built from none,
     which checks that its spec needs none (`NoRequirements`): a spec that
     declares a message with required fields fails there, naming them.
-    `spec` is the spec's reference, which may name the file of a spec of
-    data among `spec_files` by `$(rlocationpath)`.
+    `spec` is the spec's reference, which may name the hooks' file of a
+    spec of data among `spec_files` by `$(execpath)`, whose class the tool
+    imports through `spec_deps`.
     """
 
-    # The tool imports the spec from the block's code (see `name_code`).
+    # The tool imports a Python spec from the block's code (see
+    # `name_code`), and a spec of data from its hooks' file, an input of
+    # the genrule that `spec` names by its path in the execution root.
     tool = name + "_requirements_check"
     py_binary(
         name = tool,
         main_module = "ledare.requirements",
-        deps = [":" + name + "_code", "//ledare:requirements"],
+        deps = [":" + name + "_code", "//ledare:requirements"] + spec_deps,
         visibility = ["//visibility:private"],
     )
     built = {}
@@ -3576,7 +3698,9 @@ def _symmetry_report_impl(ctx):
     report = ctx.actions.declare_file(ctx.label.name + ".binpb")
 
     # A block without a spec declares no DC state and has no requirements;
-    # the check, given no --spec, says so of the drops.
+    # the check, given no --spec, says so of the drops. A spec of data's
+    # class is its hooks' file, an input of the action.
+    spec = spec_arguments(info)
     single_cpu_action(
         ctx,
         runner = ctx.attr.runner[DefaultInfo].files_to_run,
@@ -3586,7 +3710,7 @@ def _symmetry_report_impl(ctx):
                    "--circuit=" + files[1].path,
                    "--pdk=" + pdk,
                    "--generator=" + info.generator,
-               ] + (["--spec=" + info.spec] if info.spec else []) + [
+               ] + spec.args + [
                    "--parameters-file=" + files[2].path,
                ] + (["--requirements-file=" + files[3].path] if info.spec else []) +
                # What the block takes of Ledare's estimates of a mismatch, which
@@ -3601,7 +3725,7 @@ def _symmetry_report_impl(ctx):
             "--simulation-mismatch-results=" + result.path
             for result in simulations.mismatch_results
         ] + ["--report=" + report.path],
-        inputs = files + [simulations.manifest] + simulations.results + simulations.mismatch_results,
+        inputs = files + spec.files + [simulations.manifest] + simulations.results + simulations.mismatch_results,
         outputs = [report],
         mnemonic = "LedareSymmetryReport",
         progress_message = "Comparing the parasitics of %{label}",
@@ -4036,7 +4160,9 @@ def _pool_report_impl(ctx):
 
     # A block without a spec declares no DC state or activity and has no
     # requirements; the check, given no --spec, reports it unchecked. A
+    # spec of data's class is its hooks' file, an input of the action. A
     # parent's children say whose cells hold the wires that fall short.
+    spec = spec_arguments(info)
     children = _child_arguments(info.children, pdk, _path) if traits.children else struct(args = [], files = [])
     report = ctx.actions.declare_file(ctx.label.name + ".binpb")
 
@@ -4056,7 +4182,7 @@ def _pool_report_impl(ctx):
                    "--pdk=" + pdk,
                    "--block=" + info.block,
                    "--generator=" + info.generator,
-               ] + (["--spec=" + info.spec] if info.spec else []) + [
+               ] + spec.args + [
                    "--parameters-file=" + files[1].path,
                ] + (["--requirements-file=" + files[2].path] if info.spec else []) + children.args +
                # What the block takes of Ledare's estimates that the pool's
@@ -4070,7 +4196,7 @@ def _pool_report_impl(ctx):
             "--simulation-mismatch-results=" + result.path
             for result in simulations.mismatch_results
         ] + channels + ["--report=" + report.path],
-        inputs = cells + files + children.files + [simulations.manifest] + simulations.results + simulations.mismatch_results + ([own.manifest] + own.results if own else []),
+        inputs = cells + files + spec.files + children.files + [simulations.manifest] + simulations.results + simulations.mismatch_results + ([own.manifest] + own.results if own else []),
         outputs = [report],
         mnemonic = traits.mnemonic,
         progress_message = traits.progress_message,
@@ -4273,7 +4399,7 @@ _signoff_arguments = rule(
     },
 )
 
-def _layout_checks(name, block, schematic, pdk):
+def _layout_checks(name, block, schematic, pdk, spec_libraries = []):
     """The sign-off, symmetry and matching checks of a layout, and the pool's.
 
     The pool's checks are the electromigration check and those that read
@@ -4301,13 +4427,15 @@ def _layout_checks(name, block, schematic, pdk):
         (`name_library_schematic`), which the programs that draw nothing
         depend on.
       pdk: The process, one of the block's.
+      spec_libraries: The block's `_block_libraries` of its spec, which the
+        programs that read its hooks depend on, where it has a spec.
     """
 
     # Private to the package, as the layout's targets are (`_layout_targets`).
     private = ["//visibility:private"]
     layout = ":" + name + "_layout"
     extraction = ":" + name + "_extraction"
-    deps = [schematic, "//ledare/signoff/symmetry:check", "//ledare/pdk:" + pdk + "_descriptor"]
+    deps = [schematic, "//ledare/signoff/symmetry:check", "//ledare/pdk:" + pdk + "_descriptor"] + spec_libraries
 
     # The hazards of the PDK's catalogue that Ledare's checks answer from the
     # cells and the circuit that the layout action drew, the tap distance and
@@ -4462,7 +4590,7 @@ def _layout_checks(name, block, schematic, pdk):
                 schematic,
                 traits.program,
                 "//ledare/pdk:" + pdk + "_descriptor",
-            ] + (["//ledare/pdk:" + pdk + "_signoff"] if traits.signoff else []) + [
+            ] + spec_libraries + (["//ledare/pdk:" + pdk + "_signoff"] if traits.signoff else []) + [
                 # Ledare's estimates of the check's figures that the PDK
                 # leaves out, which its program loads by name, and those
                 # that the pool's planning reads, by which every check of
@@ -4740,10 +4868,17 @@ def _block_golden_test(name, block, prefix, processes, golden, size):
 def _sweep_arguments_impl(ctx):
     info = ctx.attr.block[LedareBlockInfo]
     files = info.parameters_files.values() + info.requirements_files.values()
+
+    # A spec of data's whole file, as the sweep runs its tests, which no
+    # other program that imports its class reads (`spec_file`).
+    spec = info.spec
+    if info.spec_data:
+        spec = _DATA_SPEC_MODULE + ":" + _rlocationpath(ctx, info.spec_data.file)
+        files = files + [info.spec_data.file]
     args = [
         "--block=" + info.block,
         "--generator=" + info.generator,
-        "--spec=" + info.spec,
+        "--spec=" + spec,
     ] + (["--process=" + info.process] if info.process else []) + [
         "--parameters-file=%s=%s" % (pdk, _rlocationpath(ctx, file))
         for pdk, file in info.parameters_files.items()
@@ -4862,13 +4997,16 @@ def _children_arguments_impl(ctx):
         "--parameters-file=" + _rlocationpath(ctx, files[0]),
     ]
 
-    # A block without a spec has no benches.
+    # A block without a spec has no benches. A spec of data's class is its
+    # hooks' file, which the test imports from its runfiles.
     if info.spec:
         files.append(info.requirements_files[pdk])
         args += [
             "--spec=" + info.spec,
             "--requirements-file=" + _rlocationpath(ctx, files[1]),
         ]
+        if info.spec_file:
+            files.append(info.spec_file)
 
     # Why it has no electromigration check, its target's `unchecked` or
     # that it has no layout, exempts its children from `cooler`, as each
@@ -4900,7 +5038,7 @@ _children_arguments = rule(
     },
 )
 
-def _children_test(name, block, pdk):
+def _children_test(name, block, pdk, spec_libraries = []):
     """The children test of a block on `pdk`, `name`, and its arguments.
 
     A rule writes the test's arguments from the LedareBlockInfo of the
@@ -4914,6 +5052,9 @@ def _children_test(name, block, pdk):
       block: The block's `name` (`name_library` for an unfinished
         block, or for one without a spec).
       pdk: The process, one of the block's and every child's.
+      spec_libraries: The block's `_block_libraries` of its spec, which the
+        test imports as its spec's class, where it has a spec, and of its
+        children's, which it imports as their specs' classes.
     """
     arguments = name + "_arguments"
     _children_arguments(
@@ -4935,7 +5076,7 @@ def _children_test(name, block, pdk):
             block,
             "//ledare:children",
             "//ledare/pdk:" + pdk + "_descriptor",
-        ],
+        ] + spec_libraries,
     )
 
 def _block_checks(
@@ -5039,6 +5180,37 @@ def _block_checks(
         visibility = cells_visibility,
     )
 
+    # Of a block with a spec, the libraries of its spec of data that the
+    # programs that read it depend on, apart from its code, or none for a
+    # Python spec, whose class is its code (`_block_libraries`).
+    spec_libraries = []
+    process_libraries = []
+    if spec:
+        _block_libraries(
+            name = name + "_spec_libraries",
+            block = block,
+            which = "spec",
+            visibility = ["//visibility:private"],
+        )
+        _block_libraries(
+            name = name + "_process_library",
+            block = block,
+            which = "process",
+            visibility = ["//visibility:private"],
+        )
+        spec_libraries = [":" + name + "_spec_libraries"]
+        process_libraries = [":" + name + "_process_library"]
+
+    # What its children test imports of its children's specs of data, with
+    # or without a spec of its own.
+    _block_libraries(
+        name = name + "_children_libraries",
+        block = block,
+        which = "children",
+        testonly = True,
+        visibility = ["//visibility:private"],
+    )
+
     # Its parameters and requirements on each process, for the tests and
     # binaries that read them.
     _parameters_library(
@@ -5046,6 +5218,7 @@ def _block_checks(
         block = block,
         source = "//%s:%s" % (native.package_name(), name),
         visibility = visibility,
+        spec_libraries = spec_libraries,
     )
 
     # Its parameters in binary and its circuit from its schematic alone, on
@@ -5119,6 +5292,7 @@ def _block_checks(
             name = name + "_" + pdk + "_children",
             block = block,
             pdk = pdk,
+            spec_libraries = spec_libraries + [":" + name + "_children_libraries"],
         )
 
         # The layout's action, which `_layout_targets` makes below, whose
@@ -5132,6 +5306,7 @@ def _block_checks(
                 pdk = pdk,
                 shard_count = shard_count,
                 layout = drawn,
+                process_libraries = process_libraries,
             ))
             signoff_reports[pdk + "|spec"] = reports[-1]
             programs.append(":%s_%s_simulations_plan" % (name, pdk))
@@ -5167,6 +5342,7 @@ def _block_checks(
             block = block,
             schematic = schematic,
             pdk = pdk,
+            spec_libraries = spec_libraries,
         )
         for check in _TABLE_CHECKS:
             signoff_reports[pdk + "|" + check] = ":%s_%s_%s_report" % (name, pdk, check)
@@ -5187,6 +5363,7 @@ def _block_checks(
                 layout = drawn,
                 extracted = name + "_" + pdk + "_extracted.spice",
                 lvs = name + "_" + pdk + "_lvs_report.binpb",
+                process_libraries = process_libraries,
             ))
             signoff_reports[pdk + "|postlayout"] = reports[-1]
             programs.append(":%s_%s_postlayout_simulations_plan" % (name, pdk))
@@ -5298,7 +5475,7 @@ def _block_checks(
             block,
             measurement_types,
             "//ledare/sweep:main",
-        ] + ["//ledare/pdk:" + pdk for pdk in processes] + [
+        ] + spec_libraries + ["//ledare/pdk:" + pdk for pdk in processes] + [
             # Ledare's estimates of a mismatch that a PDK's models don't
             # draw, which its variants' samples deal, and of a finger's
             # stress that they leave out, which its variants' extracted
