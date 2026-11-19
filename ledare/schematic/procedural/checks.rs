@@ -63,6 +63,44 @@ fn nearest<'a>(net: &str, nets: impl Iterator<Item = &'a str>) -> Option<&'a str
         .map(|(_, other)| other)
 }
 
+/// The parts and the nets that `intent` names.
+fn named(intent: &Intent) -> (Vec<&str>, Vec<&str>) {
+    match intent {
+        Intent::PreciseMatch(preset)
+        | Intent::ModerateMatch(preset)
+        | Intent::MinimalMatch(preset) => (
+            preset.members.iter().map(String::as_str).collect(),
+            Vec::new(),
+        ),
+        Intent::Group(group) => (
+            group.members.iter().map(String::as_str).collect(),
+            Vec::new(),
+        ),
+        Intent::Symmetric(pair) | Intent::Mirrored(pair) => (vec![&pair.a, &pair.b], Vec::new()),
+        Intent::ParasiticSymmetry(symmetry) => (
+            Vec::new(),
+            symmetry
+                .nets
+                .iter()
+                .map(String::as_str)
+                .chain(
+                    symmetry
+                        .exclude_capacitances
+                        .iter()
+                        .flat_map(|pair| [pair.a.as_str(), pair.b.as_str()]),
+                )
+                .collect(),
+        ),
+        Intent::AgingCritical(aging) => (vec![&aging.device], Vec::new()),
+        Intent::ForwardBiased(biased) => (vec![&biased.device], Vec::new()),
+        Intent::Sensitive(net)
+        | Intent::Aggressor(net)
+        | Intent::SpeedCritical(net)
+        | Intent::ResistanceCritical(net) => (Vec::new(), vec![&net.net]),
+        Intent::DummySwitch(dummy) => (vec![&dummy.dummy, &dummy.switch], vec![&dummy.node]),
+    }
+}
+
 /// Every failure of the module's checks on `recorder`, the script's text
 /// being `text`, in the order of the text.
 pub(crate) fn check(recorder: &Recorder, text: &str) -> Vec<Diagnostic> {
@@ -195,40 +233,8 @@ pub(crate) fn check(recorder: &Recorder, text: &str) -> Vec<Diagnostic> {
         .chain(port_names.iter().copied())
         .collect();
     for intent in &recorder.intents {
-        let (word, named_parts, named_nets): (&str, Vec<&str>, Vec<&str>) = match &intent.intent {
-            Intent::PreciseMatch(preset) => (
-                "precise_match",
-                preset.members.iter().map(String::as_str).collect(),
-                Vec::new(),
-            ),
-            Intent::ModerateMatch(preset) => (
-                "moderate_match",
-                preset.members.iter().map(String::as_str).collect(),
-                Vec::new(),
-            ),
-            Intent::MinimalMatch(preset) => (
-                "minimal_match",
-                preset.members.iter().map(String::as_str).collect(),
-                Vec::new(),
-            ),
-            Intent::Symmetric(pair) => ("symmetric", vec![&pair.a, &pair.b], Vec::new()),
-            Intent::ParasiticSymmetry(symmetry) => (
-                "parasitic_symmetry",
-                Vec::new(),
-                symmetry
-                    .nets
-                    .iter()
-                    .map(String::as_str)
-                    .chain(
-                        symmetry
-                            .exclude_capacitances
-                            .iter()
-                            .flat_map(|pair| [pair.a.as_str(), pair.b.as_str()]),
-                    )
-                    .collect(),
-            ),
-            Intent::AgingCritical(aging) => ("aging_critical", vec![&aging.device], Vec::new()),
-        };
+        let word = intent.word;
+        let (named_parts, named_nets) = named(&intent.intent);
         for name in named_parts {
             if !parts.contains(name) {
                 fail(

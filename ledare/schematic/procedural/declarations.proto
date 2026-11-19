@@ -93,6 +93,10 @@ message Pin {
   bool open = 3;
 }
 
+// An intent as its word stated it, each case named as its word. The finish
+// makes the declaration of ledare/schematic/intents.py of the same name in
+// CamelCase, `Symmetric`; of a group, its kind's, `CommonCentroid`; and of a
+// preset, that helper's.
 message DeclaredIntent {
   Place place = 1;
   oneof intent {
@@ -102,6 +106,16 @@ message DeclaredIntent {
     Pair symmetric = 5;
     ParasiticSymmetry parasitic_symmetry = 6;
     AgingCritical aging_critical = 7;
+    Net sensitive = 8;
+    Net aggressor = 9;
+    Net speed_critical = 10;
+    Net resistance_critical = 11;
+    ForwardBiased forward_biased = 12;
+    Pair mirrored = 13;
+    DummySwitch dummy_switch = 14;
+    // One property of a matched group, each of the twenty a word of its
+    // own, `common_centroid(members)`.
+    Group group = 15;
   }
 }
 
@@ -135,6 +149,34 @@ message ParasiticSymmetry {
 
 message AgingCritical {
   string device = 1;
+}
+
+message Net {
+  string net = 1;
+}
+
+message ForwardBiased {
+  string device = 1;
+  // As given: validation holds it to "d" or "s".
+  string terminal = 2;
+  string why = 3;
+}
+
+// `ratio` as given, an int `n` as `n / 1` and a pair `(n, d)` as `n / d`,
+// unreduced: the finish's `Fraction` reduces it.
+message DummySwitch {
+  string dummy = 1;
+  string switch = 2;
+  string node = 3;
+  int64 numerator = 4;
+  int64 denominator = 5;
+}
+
+message Group {
+  // The property's word, its class's name in snake case, "common_centroid",
+  // as a preset's `without` and `electrical` name one.
+  string kind = 1;
+  repeated string members = 2;
 }
 
 // Where a declaration stands: the call that made it, and the calls of the

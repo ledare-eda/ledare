@@ -730,6 +730,7 @@ pub(crate) fn words(builder: &mut GlobalsBuilder) {
         for intent in stated {
             recorder.given[intent.given].taken = true;
             recorder.intents.push(Intent {
+                word: intent.word,
                 place: intent.place.clone(),
                 intent: intent.intent.clone(),
             });
@@ -991,7 +992,184 @@ pub(crate) fn words(builder: &mut GlobalsBuilder) {
     }
 }
 
-/// The intents' words: each gives an intent, which `intents` takes.
+/// Refuses a keyword of a call of `word` that isn't `known`.
+fn known_keywords(
+    call: &Call,
+    word: &str,
+    keywords: &Keywords,
+    known: &[&str],
+) -> starlark::Result<()> {
+    match keywords.unknown(known) {
+        Some(unknown) => {
+            let which = match known {
+                [one] => format!("its keyword is `{one}`"),
+                _ => format!("its keywords are {}", listed(known)),
+            };
+            Err(call.fail(format!("`{word}` takes no `{unknown}`: {which}")))
+        }
+        None => Ok(()),
+    }
+}
+
+/// The str of the keyword `keyword` of a call of `word`, which it takes and
+/// which is `wanted`.
+fn required_str(
+    call: &Call,
+    word: &str,
+    keywords: &Keywords,
+    keyword: &str,
+    wanted: &str,
+) -> starlark::Result<String> {
+    let Some(value) = keywords.get(keyword) else {
+        return Err(call.fail(format!("`{word}` takes `{keyword} = `, which is left out")));
+    };
+    Ok(str_of(call, keyword, value, wanted)?.to_string())
+}
+
+/// The intent of a net's classification, `word(net)`, as `case` makes it.
+fn net_word<'v>(
+    word: &'static str,
+    case: fn(Box<proto::Net>) -> proto::declared_intent::Intent,
+    net: Value<'v>,
+    kwargs: DictRef<'v>,
+    eval: &mut Evaluator<'v, '_, '_>,
+) -> starlark::Result<Value<'v>> {
+    let call = Call::new(eval);
+    no_keywords(&call, word, kwargs)?;
+    let net = str_of(&call, "net", net, "a net's name, a str")?.to_string();
+    let net = proto::Net {
+        net,
+        ..Default::default()
+    };
+    intent_value(call, word, case(Box::new(net)), eval)
+}
+
+/// The intent of a pair of parts, `word(a, b)`, as `case` makes it.
+fn pair_word<'v>(
+    word: &'static str,
+    case: fn(Box<proto::Pair>) -> proto::declared_intent::Intent,
+    a: Value<'v>,
+    b: Value<'v>,
+    kwargs: DictRef<'v>,
+    eval: &mut Evaluator<'v, '_, '_>,
+) -> starlark::Result<Value<'v>> {
+    let call = Call::new(eval);
+    no_keywords(&call, word, kwargs)?;
+    let a = str_of(&call, "a", a, "a part's name, a str")?.to_string();
+    let b = str_of(&call, "b", b, "a part's name, a str")?.to_string();
+    let pair = proto::Pair {
+        a,
+        b,
+        ..Default::default()
+    };
+    intent_value(call, word, case(Box::new(pair)), eval)
+}
+
+/// A dummy switch's ratio, `ratio`: an int `n`, `n / 1`, or a pair of ints,
+/// `(n, d)` or `[n, d]`, `n / d`, as given, whose denominator isn't 0; never
+/// a float, which can't hold a third.
+fn ratio(call: &Call, value: Value) -> starlark::Result<(i64, i64)> {
+    const WANTED: &str =
+        "a ratio is an int, or a pair of ints, its numerator and its denominator, as `(1, 2)`";
+    if value.get_type() == "int" {
+        return Ok((int_of(call, "ratio", value, 64, WANTED)?, 1));
+    }
+    let items = TupleRef::from_value(value)
+        .map(|tuple| tuple.content().to_vec())
+        .or_else(|| ListRef::from_value(value).map(|list| list.content().to_vec()));
+    let Some(items) = items else {
+        return Err(call.fail(format!("`ratio` is {}: {WANTED}", described(value))));
+    };
+    let [numerator, denominator] = items[..] else {
+        return Err(call.fail(format!("`ratio` is {}: {WANTED}", value.to_repr())));
+    };
+    for item in [numerator, denominator] {
+        if item.get_type() != "int" {
+            return Err(call.fail(format!("`ratio` holds {}: {WANTED}", described(item))));
+        }
+    }
+    let numerator = int_of(call, "ratio", numerator, 64, WANTED)?;
+    let denominator = int_of(call, "ratio", denominator, 64, WANTED)?;
+    if denominator == 0 {
+        return Err(call.fail(format!(
+            "`ratio` is {}, whose denominator is 0",
+            value.to_repr()
+        )));
+    }
+    Ok((numerator, denominator))
+}
+
+/// The intent of one property of a matched group, `word(members)`.
+fn group_word<'v>(
+    word: &'static str,
+    members: Value<'v>,
+    kwargs: DictRef<'v>,
+    eval: &mut Evaluator<'v, '_, '_>,
+) -> starlark::Result<Value<'v>> {
+    let call = Call::new(eval);
+    no_keywords(&call, word, kwargs)?;
+    let members = strs(&call, "members", members, "a list of parts' names")?;
+    let group = proto::Group {
+        kind: word.to_string(),
+        members,
+        ..Default::default()
+    };
+    let intent = proto::declared_intent::Intent::Group(Box::new(group));
+    intent_value(call, word, intent, eval)
+}
+
+/// The words of the properties of a matched group, one for each of
+/// ledare/schematic/intents.py's `GroupIntent`s, by its class's name in
+/// snake case: the geometric in the order of its `GEOMETRIC`, then the
+/// electrical. A preset's `without` and `electrical` name them so too.
+macro_rules! group_words {
+    ($($word:ident),* $(,)?) => {
+        /// The group properties' words, in their order.
+        #[cfg(test)]
+        pub(crate) const GROUP_WORDS: &[&str] = &[$(stringify!($word)),*];
+
+        /// The group properties' words: each gives an intent over a list of
+        /// parts' names, which `intents` takes.
+        #[starlark_module]
+        pub(crate) fn group_words(builder: &mut GlobalsBuilder) {
+            $(
+                fn $word<'v>(
+                    #[starlark(require = pos)] members: Value<'v>,
+                    #[starlark(kwargs)] kwargs: DictRef<'v>,
+                    eval: &mut Evaluator<'v, '_, '_>,
+                ) -> starlark::Result<Value<'v>> {
+                    group_word(stringify!($word), members, kwargs, eval)
+                }
+            )*
+        }
+    };
+}
+
+group_words!(
+    unit_devices,
+    gate_direction,
+    proximity,
+    same_well,
+    same_contact_positions,
+    current_direction,
+    interdigitation,
+    end_dummies,
+    equal_diffusion_lengths,
+    equal_metal_coverage,
+    no_mim_above,
+    non_minimum_size,
+    equal_wiring,
+    common_centroid,
+    equal_second_moments,
+    compact_placement,
+    equal_well_edges,
+    no_unrelated_conductors,
+    wiring_drop_match,
+    equal_coupling_per_unit,
+);
+
+/// The intents' words but the group properties': each gives an intent,
+/// which `intents` takes.
 #[starlark_module]
 pub(crate) fn intent_words(builder: &mut GlobalsBuilder) {
     /// The precise matching preset over `members`.
@@ -1030,24 +1208,128 @@ pub(crate) fn intent_words(builder: &mut GlobalsBuilder) {
         intent_value(call, "minimal_match", intent, eval)
     }
 
-    /// Two parts that are mirror images.
+    /// Two parts related by a symmetry of the circuit.
     fn symmetric<'v>(
         #[starlark(require = pos)] a: Value<'v>,
         #[starlark(require = pos)] b: Value<'v>,
         #[starlark(kwargs)] kwargs: DictRef<'v>,
         eval: &mut Evaluator<'v, '_, '_>,
     ) -> starlark::Result<Value<'v>> {
+        let case = proto::declared_intent::Intent::Symmetric;
+        pair_word("symmetric", case, a, b, kwargs, eval)
+    }
+
+    /// Two alike parts that the layout mirrors, in a circuit without that
+    /// symmetry.
+    fn mirrored<'v>(
+        #[starlark(require = pos)] a: Value<'v>,
+        #[starlark(require = pos)] b: Value<'v>,
+        #[starlark(kwargs)] kwargs: DictRef<'v>,
+        eval: &mut Evaluator<'v, '_, '_>,
+    ) -> starlark::Result<Value<'v>> {
+        let case = proto::declared_intent::Intent::Mirrored;
+        pair_word("mirrored", case, a, b, kwargs, eval)
+    }
+
+    /// A net that is a victim of capacitive coupling.
+    fn sensitive<'v>(
+        #[starlark(require = pos)] net: Value<'v>,
+        #[starlark(kwargs)] kwargs: DictRef<'v>,
+        eval: &mut Evaluator<'v, '_, '_>,
+    ) -> starlark::Result<Value<'v>> {
+        let case = proto::declared_intent::Intent::Sensitive;
+        net_word("sensitive", case, net, kwargs, eval)
+    }
+
+    /// A net that swings and can disturb a sensitive one.
+    fn aggressor<'v>(
+        #[starlark(require = pos)] net: Value<'v>,
+        #[starlark(kwargs)] kwargs: DictRef<'v>,
+        eval: &mut Evaluator<'v, '_, '_>,
+    ) -> starlark::Result<Value<'v>> {
+        let case = proto::declared_intent::Intent::Aggressor;
+        net_word("aggressor", case, net, kwargs, eval)
+    }
+
+    /// A net whose edges the block's use needs fast.
+    fn speed_critical<'v>(
+        #[starlark(require = pos)] net: Value<'v>,
+        #[starlark(kwargs)] kwargs: DictRef<'v>,
+        eval: &mut Evaluator<'v, '_, '_>,
+    ) -> starlark::Result<Value<'v>> {
+        let case = proto::declared_intent::Intent::SpeedCritical;
+        net_word("speed_critical", case, net, kwargs, eval)
+    }
+
+    /// A net whose cuts' resistance the block's use needs to vary little.
+    fn resistance_critical<'v>(
+        #[starlark(require = pos)] net: Value<'v>,
+        #[starlark(kwargs)] kwargs: DictRef<'v>,
+        eval: &mut Evaluator<'v, '_, '_>,
+    ) -> starlark::Result<Value<'v>> {
+        let case = proto::declared_intent::Intent::ResistanceCritical;
+        net_word("resistance_critical", case, net, kwargs, eval)
+    }
+
+    /// A MOSFET's junction with its body, at its drain or its source, that
+    /// the circuit may forward-bias, and why.
+    fn forward_biased<'v>(
+        #[starlark(require = pos)] device: Value<'v>,
+        #[starlark(require = pos)] terminal: Value<'v>,
+        #[starlark(kwargs)] kwargs: DictRef<'v>,
+        eval: &mut Evaluator<'v, '_, '_>,
+    ) -> starlark::Result<Value<'v>> {
         let call = Call::new(eval);
-        no_keywords(&call, "symmetric", kwargs)?;
-        let a = str_of(&call, "a", a, "a part's name, a str")?.to_string();
-        let b = str_of(&call, "b", b, "a part's name, a str")?.to_string();
-        let pair = proto::Pair {
-            a,
-            b,
+        let word = "forward_biased";
+        let keywords = Keywords::new(kwargs);
+        known_keywords(&call, word, &keywords, &["why"])?;
+        let device = str_of(&call, "device", device, "a MOSFET's name, a str")?.to_string();
+        let terminal = str_of(
+            &call,
+            "terminal",
+            terminal,
+            "a terminal, \"d\" or \"s\", a str",
+        )?
+        .to_string();
+        let why = required_str(&call, word, &keywords, "why", "a reason, a str")?;
+        let biased = proto::ForwardBiased {
+            device,
+            terminal,
+            why,
             ..Default::default()
         };
-        let intent = proto::declared_intent::Intent::Symmetric(Box::new(pair));
-        intent_value(call, "symmetric", intent, eval)
+        let intent = proto::declared_intent::Intent::ForwardBiased(Box::new(biased));
+        intent_value(call, word, intent, eval)
+    }
+
+    /// A dummy switch of a clocked switch, on one of its nodes, `ratio` as
+    /// wide as it.
+    fn dummy_switch<'v>(
+        #[starlark(require = pos)] dummy: Value<'v>,
+        #[starlark(kwargs)] kwargs: DictRef<'v>,
+        eval: &mut Evaluator<'v, '_, '_>,
+    ) -> starlark::Result<Value<'v>> {
+        let call = Call::new(eval);
+        let word = "dummy_switch";
+        let keywords = Keywords::new(kwargs);
+        known_keywords(&call, word, &keywords, &["switch", "node", "ratio"])?;
+        let dummy = str_of(&call, "dummy", dummy, "a MOSFET's name, a str")?.to_string();
+        let switch = required_str(&call, word, &keywords, "switch", "a MOSFET's name, a str")?;
+        let node = required_str(&call, word, &keywords, "node", "a net's name, a str")?;
+        let Some(given) = keywords.get("ratio") else {
+            return Err(call.fail(format!("`{word}` takes `ratio = `, which is left out")));
+        };
+        let (numerator, denominator) = ratio(&call, given)?;
+        let dummy_switch = proto::DummySwitch {
+            dummy,
+            switch,
+            node,
+            numerator,
+            denominator,
+            ..Default::default()
+        };
+        let intent = proto::declared_intent::Intent::DummySwitch(Box::new(dummy_switch));
+        intent_value(call, word, intent, eval)
     }
 
     /// The parasitics of the module's mirror images held equal.

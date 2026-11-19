@@ -45,6 +45,8 @@ pub(crate) struct Part {
 /// An intent, as its word stated it.
 #[derive(Clone, Debug)]
 pub(crate) struct Intent {
+    /// Its word, `symmetric`.
+    pub word: &'static str,
     pub place: Place,
     pub intent: proto::declared_intent::Intent,
 }

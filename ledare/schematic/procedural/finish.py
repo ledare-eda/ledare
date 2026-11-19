@@ -21,17 +21,25 @@ from __future__ import annotations
 
 import re
 from collections.abc import Mapping
+from fractions import Fraction
 
 from ledare.circuit import circuit_pb2
 from ledare.circuit.validate import CircuitError
 from ledare.pdk.pdk import Pdk, PdkError
 from ledare.schematic import intents
 from ledare.schematic.intents import (
+    Aggressor,
     AgingCritical,
+    DummySwitch,
     EqualCouplingPerUnit,
+    ForwardBiased,
     GroupIntent,
     Intent,
+    Mirrored,
     ParasiticSymmetry,
+    ResistanceCritical,
+    Sensitive,
+    SpeedCritical,
     Symmetric,
     WiringDropMatch,
 )
@@ -59,17 +67,27 @@ def _snake_case(name: str) -> str:
     return re.sub(r"(?<!^)(?=[A-Z])", "_", name).lower()
 
 
-# The geometric intents that a preset's `without` names, by their names in
-# snake case.
+# The geometric intents that a preset's `without` names, and that a group
+# property's word states alone, by their names in snake case.
 _GEOMETRIC: Mapping[str, type[GroupIntent]] = {
     _snake_case(kind.__name__): kind for kind in intents.GEOMETRIC
 }
 
 # The electrical intents that a preset's `electrical` names, in place of
-# the preset's own.
+# the preset's own, and that a group property's word states alone.
+_ELECTRICAL_KINDS: tuple[type[WiringDropMatch | EqualCouplingPerUnit], ...] = (
+    WiringDropMatch,
+    EqualCouplingPerUnit,
+)
 _ELECTRICAL: Mapping[str, WiringDropMatch | EqualCouplingPerUnit] = {
-    "wiring_drop_match": WiringDropMatch(),
-    "equal_coupling_per_unit": EqualCouplingPerUnit(),
+    _snake_case(kind.__name__): kind() for kind in _ELECTRICAL_KINDS
+}
+
+# Every group property by its word: the one table of the names that a
+# preset's `without` and `electrical` give and the group words' kinds.
+_GROUPS: Mapping[str, type[GroupIntent]] = {
+    **_GEOMETRIC,
+    **{_snake_case(kind.__name__): kind for kind in _ELECTRICAL_KINDS},
 }
 
 _EDGES: Mapping[int, Edge] = {
@@ -208,15 +226,53 @@ def _preset(word: str, preset: declarations_pb2.Preset) -> tuple[Intent, ...]:
     )
 
 
+# The net classifications by their words.
+_NETS: Mapping[
+    str, type[Sensitive | Aggressor | SpeedCritical | ResistanceCritical]
+] = {
+    "sensitive": Sensitive,
+    "aggressor": Aggressor,
+    "speed_critical": SpeedCritical,
+    "resistance_critical": ResistanceCritical,
+}
+
+
 def _intents(intent: declarations_pb2.DeclaredIntent) -> tuple[Intent, ...]:
     """The intents that `intent` states. Raises ValueError as `_preset`
-    does."""
+    does, as a declaration of intents.py refuses its values, and for a
+    group of no property that the finish knows; and ZeroDivisionError for
+    a dummy switch's ratio over 0, which the host refuses."""
     word = intent.WhichOneof("intent")
     match word:
         case "precise_match" | "moderate_match" | "minimal_match":
             return _preset(word, getattr(intent, word))
         case "symmetric":
             return (Symmetric((intent.symmetric.a, intent.symmetric.b)),)
+        case "mirrored":
+            return (Mirrored((intent.mirrored.a, intent.mirrored.b)),)
+        case "sensitive" | "aggressor" | "speed_critical" | "resistance_critical":
+            return (_NETS[word](getattr(intent, word).net),)
+        case "forward_biased":
+            biased = intent.forward_biased
+            return (ForwardBiased(biased.device, biased.terminal, biased.why),)
+        case "dummy_switch":
+            dummy = intent.dummy_switch
+            return (
+                DummySwitch(
+                    dummy.dummy,
+                    switch=dummy.switch,
+                    node=dummy.node,
+                    ratio=Fraction(dummy.numerator, dummy.denominator),
+                ),
+            )
+        case "group":
+            kind = _GROUPS.get(intent.group.kind)
+            if kind is None:
+                raise ValueError(
+                    f"a group of no property that the finish knows "
+                    f"({intent.group.kind}); the declarations aren't the host's"
+                )
+            return (kind(tuple(intent.group.members)),)
         case "parasitic_symmetry":
             value = intent.parasitic_symmetry
             return (

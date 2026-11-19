@@ -5,12 +5,23 @@ the same name, `alike`, its content's hash after it."""
 
 from __future__ import annotations
 
+from fractions import Fraction
+
+from ledare import units
 from ledare.pdk.pdk import Pdk
 from ledare.quantity import quantity
+from ledare.schematic import intents
 from ledare.schematic.intents import (
+    Aggressor,
     AgingCritical,
+    DummySwitch,
     EndDummies,
+    ForwardBiased,
+    Mirrored,
     ParasiticSymmetry,
+    ResistanceCritical,
+    Sensitive,
+    SpeedCritical,
     Symmetric,
     WiringDropMatch,
     minimal_match,
@@ -100,6 +111,17 @@ def alike(p: AlikeParameters, pdk: Pdk, netlist: Netlist) -> None:
         s="outn",
         b="vss",
     )
+    # M4's dummy switches, one on each of its nodes, each half as wide,
+    # their gates on clk, the complement of M4's clock.
+    for name, node in (("MDP", "outp"), ("MDN", "outn")):
+        netlist.add(
+            name,
+            core.nmos(w=units.length_nm(p.input_width) // 2, l=p.input_length),
+            d=node,
+            g="clk",
+            s=node,
+            b="vss",
+        )
     for name, drain in (("M5", "outp"), ("M6", "outn")):
         netlist.add(name, core.pmos_of(p.load_size), d=drain, g="clk", s="vdd", b="vdd")
 
@@ -144,4 +166,35 @@ def alike(p: AlikeParameters, pdk: Pdk, netlist: Netlist) -> None:
             nets=("outp", "outn"), exclude_capacitances=(("outp", "vdd"),)
         ),
         AgingCritical("M3"),
+        Mirrored(("R0", "R1")),
+        Sensitive("vb"),
+        Aggressor("clk"),
+        SpeedCritical("clk"),
+        ResistanceCritical("tail"),
+        ForwardBiased(
+            "M4", "d", "clkb's feedthrough kicks outp below vss as M4 turns off"
+        ),
+        Symmetric(("MDP", "MDN")),
+        DummySwitch("MDP", switch="M4", node="outp", ratio=Fraction(1, 2)),
+        DummySwitch("MDN", switch="M4", node="outn", ratio=Fraction(1, 2)),
+        intents.UnitDevices(("M5", "M6")),
+        intents.GateDirection(("M5", "M6")),
+        intents.Proximity(("M5", "M6")),
+        intents.SameWell(("M5", "M6")),
+        intents.SameContactPositions(("M5", "M6")),
+        intents.CurrentDirection(("M5", "M6")),
+        intents.Interdigitation(("M5", "M6")),
+        intents.EndDummies(("M5", "M6")),
+        intents.EqualDiffusionLengths(("M5", "M6")),
+        intents.EqualMetalCoverage(("M5", "M6")),
+        intents.NoMimAbove(("M5", "M6")),
+        intents.NonMinimumSize(("M5", "M6")),
+        intents.EqualWiring(("M5", "M6")),
+        intents.CommonCentroid(("M5", "M6")),
+        intents.EqualSecondMoments(("M5", "M6")),
+        intents.CompactPlacement(("M5", "M6")),
+        intents.EqualWellEdges(("M5", "M6")),
+        intents.NoUnrelatedConductors(("M5", "M6")),
+        intents.WiringDropMatch(("M5", "M6")),
+        intents.EqualCouplingPerUnit(("M5", "M6")),
     )

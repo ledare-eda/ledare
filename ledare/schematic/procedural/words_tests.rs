@@ -292,6 +292,140 @@ fn an_intent_refuses_its_arguments_in_its_words() {
 }
 
 #[test]
+fn the_new_intents_refuse_their_arguments_in_their_words() {
+    for (call, message) in [
+        ("sensitive(1)", "`net` is an int: a net's name, a str"),
+        (
+            "aggressor(\"a\", swing = 1)",
+            "`aggressor` takes no `swing`: it takes no keywords",
+        ),
+        ("speed_critical(None)", "`net` is None: a net's name, a str"),
+        (
+            "resistance_critical([\"a\"])",
+            "`net` is a list: a net's name, a str",
+        ),
+        ("mirrored(\"R1\", 2)", "`b` is an int: a part's name, a str"),
+        (
+            "mirrored(\"R1\", \"R2\", axis = 1)",
+            "`mirrored` takes no `axis`: it takes no keywords",
+        ),
+        (
+            "forward_biased(\"M1\", \"d\")",
+            "`forward_biased` takes `why = `, which is left out",
+        ),
+        (
+            "forward_biased(\"M1\", \"d\", why = \"x\", because = \"y\")",
+            "`forward_biased` takes no `because`: its keyword is `why`",
+        ),
+        (
+            "forward_biased(\"M1\", 1, why = \"x\")",
+            "`terminal` is an int: a terminal, \"d\" or \"s\", a str",
+        ),
+        (
+            "forward_biased(\"M1\", \"d\", why = None)",
+            "`why` is None: a reason, a str",
+        ),
+        (
+            "dummy_switch(\"MD\", node = \"a\", ratio = 1)",
+            "`dummy_switch` takes `switch = `, which is left out",
+        ),
+        (
+            "dummy_switch(\"MD\", switch = \"MS\", ratio = 1)",
+            "`dummy_switch` takes `node = `, which is left out",
+        ),
+        (
+            "dummy_switch(\"MD\", switch = \"MS\", node = \"a\")",
+            "`dummy_switch` takes `ratio = `, which is left out",
+        ),
+        (
+            "dummy_switch(\"MD\", switch = \"MS\", node = \"a\", ratio = 1, width = 2)",
+            "`dummy_switch` takes no `width`: its keywords are `switch`, `node` and `ratio`",
+        ),
+        (
+            "dummy_switch(\"MD\", switch = \"MS\", node = \"a\", ratio = 0.5)",
+            "`ratio` is a float: a ratio is an int, or a pair of ints, its numerator and its \
+             denominator, as `(1, 2)`",
+        ),
+        (
+            "dummy_switch(\"MD\", switch = \"MS\", node = \"a\", ratio = True)",
+            "`ratio` is a bool: a ratio is an int, or a pair of ints, its numerator and its \
+             denominator, as `(1, 2)`",
+        ),
+        (
+            "dummy_switch(\"MD\", switch = \"MS\", node = \"a\", ratio = (1, 2, 3))",
+            "`ratio` is (1, 2, 3): a ratio is an int, or a pair of ints, its numerator and its \
+             denominator, as `(1, 2)`",
+        ),
+        (
+            "dummy_switch(\"MD\", switch = \"MS\", node = \"a\", ratio = (1, 2.0))",
+            "`ratio` holds a float: a ratio is an int, or a pair of ints, its numerator and its \
+             denominator, as `(1, 2)`",
+        ),
+        (
+            "dummy_switch(\"MD\", switch = \"MS\", node = \"a\", ratio = (1, 0))",
+            "`ratio` is (1, 0), whose denominator is 0",
+        ),
+        (
+            "dummy_switch(\"MD\", switch = \"MS\", node = \"a\", ratio = 1 << 64)",
+            "`ratio` is 18446744073709551616, beyond the 64 bits that a circuit holds",
+        ),
+        (
+            "common_centroid(\"R1\")",
+            "`members` is a str: a list of parts' names",
+        ),
+        (
+            "wiring_drop_match([\"R1\"], members = [])",
+            "`wiring_drop_match` takes no `members`: it takes no keywords",
+        ),
+    ] {
+        assert_eq!(refusal(call), message, "{call}");
+    }
+}
+
+#[test]
+fn a_ratio_is_an_int_or_a_pair_as_given() {
+    let script = after_ports(
+        "nmos(\"MS\", \"core\", d = \"a\", g = \"b\", s = \"vss\", b = \"vss\", w = 1, l = 1)\n\
+         nmos(\"MD\", \"core\", d = \"a\", g = \"b\", s = \"a\", b = \"vss\", w = 1, l = 1)\n\
+         intents([\n\
+         dummy_switch(\"MD\", switch = \"MS\", node = \"a\", ratio = 2),\n\
+         dummy_switch(\"MD\", switch = \"MS\", node = \"a\", ratio = [2, 4]),\n\
+         ])",
+    );
+    let described = outcome(&script);
+    assert!(
+        described.contains("intent dummy_switch dummy=MD switch=MS node=a ratio=2/1 at 5:1"),
+        "{described}"
+    );
+    // Unreduced: the finish's Fraction reduces it.
+    assert!(
+        described.contains("intent dummy_switch dummy=MD switch=MS node=a ratio=2/4 at 6:1"),
+        "{described}"
+    );
+}
+
+#[test]
+fn each_group_word_states_its_property_alone() {
+    let calls: String = GROUP_WORDS
+        .iter()
+        .map(|word| format!("{word}([\"R1\", \"R2\"]), "))
+        .collect();
+    let script = after_ports(&format!(
+        "resistor(\"R1\", \"poly_high\", a = \"a\", b = \"b\", body = \"vss\", l = 2000)\n\
+         resistor(\"R2\", \"poly_high\", a = \"a\", b = \"b\", body = \"vss\", l = 2000)\n\
+         intents([{calls}])"
+    ));
+    let described = outcome(&script);
+    let stated: Vec<&str> = described
+        .lines()
+        .filter_map(|line| line.strip_prefix("intent "))
+        .filter_map(|line| line.split(' ').next())
+        .collect();
+    assert_eq!(stated, GROUP_WORDS, "{described}");
+    assert_eq!(GROUP_WORDS.len(), 20);
+}
+
+#[test]
 fn a_word_copies_what_it_records_at_its_call() {
     // A list that the script changes after it gave it to a word changes no
     // declaration, though `intents` takes the word's value after.

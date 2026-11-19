@@ -152,6 +152,24 @@ pub fn describe(declarations: &proto::Declarations) -> String {
                 )
             }
             Some(Intent::AgingCritical(aging)) => format!("aging_critical device={}", aging.device),
+            Some(Intent::Sensitive(net)) => format!("sensitive net={}", net.net),
+            Some(Intent::Aggressor(net)) => format!("aggressor net={}", net.net),
+            Some(Intent::SpeedCritical(net)) => format!("speed_critical net={}", net.net),
+            Some(Intent::ResistanceCritical(net)) => {
+                format!("resistance_critical net={}", net.net)
+            }
+            Some(Intent::ForwardBiased(biased)) => format!(
+                "forward_biased device={} terminal={} why={:?}",
+                biased.device, biased.terminal, biased.why
+            ),
+            Some(Intent::Mirrored(pair)) => format!("mirrored a={} b={}", pair.a, pair.b),
+            Some(Intent::DummySwitch(dummy)) => format!(
+                "dummy_switch dummy={} switch={} node={} ratio={}/{}",
+                dummy.dummy, dummy.switch, dummy.node, dummy.numerator, dummy.denominator
+            ),
+            Some(Intent::Group(group)) => {
+                format!("{} members={}", group.kind, list(&group.members))
+            }
             None => "nothing".to_string(),
         };
         let _ = writeln!(out, "intent {text} at {}", place(&declared.place));
