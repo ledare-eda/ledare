@@ -2,12 +2,15 @@
 //! checks its meaning: a GUI edits the proto without a file, so the checker
 //! trusts no reader. Each name is of its kind and once among its siblings,
 //! a bench's fixtures and measurements of one namespace, each oneof is set,
-//! and each count, reason and doc is one that a file could write, in the
-//! reader's words (names.rs), so that a model and a file are refused alike.
+//! and each count, reason, doc, drawing and name that the printer writes
+//! bare, and the model's canonical text's length, is one that a file could
+//! write, in the reader's words (names.rs), so that a model and a file are
+//! refused alike.
 
 use crate::diagnostic::{At, Diagnostic, File};
 use crate::model::{Bench, FixtureUse, Place, Reason, Spec, axis, measure};
 use crate::names::{self, Key, LEAST_SAMPLES};
+use crate::print;
 
 struct Structure {
     file: File,
@@ -41,22 +44,43 @@ impl Structure {
         }
     }
 
-    /// That `items`, a call's keywords, are each given once, in the
-    /// reader's words for a keyword given twice.
+    /// That `items`, a call's keywords, are each an identifier, as the
+    /// printer writes them bare, and given once, in the reader's words.
     fn keywords<'m>(&mut self, items: impl IntoIterator<Item = (&'m str, &'m Place)>) {
         let mut seen: Vec<&str> = Vec::new();
         for (name, place) in items {
-            if seen.contains(&name) {
+            if let Some(why) = names::identifier_refusal(name) {
+                self.error(place, why);
+            } else if seen.contains(&name) {
                 self.error(place, names::given_twice(name));
             }
             seen.push(name);
         }
     }
 
+    /// That `name`, at `place`, which the printer writes bare, a reference
+    /// or a type, is an identifier that reads as itself.
+    fn identifier(&mut self, place: &Place, name: &str) {
+        if let Some(why) = names::identifier_refusal(name) {
+            self.error(place, why);
+        }
+    }
+
     /// A fixture's use, wherever it is: an instance's, a DC state's or an
-    /// activity's, each of its parameters given once.
+    /// activity's, its fixture's name an identifier, each of its
+    /// parameters given once.
     fn fixture_use(&mut self, used: &FixtureUse) {
+        self.identifier(&used.fixture.place, &used.fixture.name);
         self.keywords(used.parameters.iter().map(|b| (b.name.as_str(), &*b.place)));
+    }
+
+    /// What the reader refuses of the model as the format writes it, each at
+    /// its expression's place (print.rs, `faults`): so that the model prints
+    /// as a text that reads.
+    fn canonical(&mut self, faults: Vec<(Place, String)>) {
+        for (place, message) in faults {
+            self.error(&place, message);
+        }
     }
 
     /// That `value`, `what` of a condition, is finite.
@@ -97,6 +121,12 @@ pub fn bench(bench: &Bench) -> Vec<Diagnostic> {
     );
     for fixture in &bench.fixtures {
         structure.doc(&fixture.place, &fixture.doc);
+        // A file holds a drawing as it is, in a raw triple-quoted string,
+        // which the printer writes it in.
+        let drawing = &fixture.drawing;
+        if !print::holds(&drawing.text, '"') && !print::holds(&drawing.text, '\'') {
+            structure.error(&drawing.place, names::UNQUOTABLE);
+        }
         structure.keys(
             "a fixture's parameters",
             Some(Key::Name),
@@ -155,6 +185,7 @@ pub fn bench(bench: &Bench) -> Vec<Diagnostic> {
     }
     for instance in &bench.measurements {
         structure.doc(&instance.place, &instance.doc);
+        structure.identifier(&instance.r#type.place, &instance.r#type.name);
         structure.keywords(
             instance
                 .arguments
@@ -179,6 +210,7 @@ pub fn bench(bench: &Bench) -> Vec<Diagnostic> {
             }
         }
     }
+    structure.canonical(print::faults_bench(bench));
     structure.diagnostics
 }
 
@@ -266,6 +298,7 @@ pub fn spec(spec: &Spec) -> Vec<Diagnostic> {
             test.measures.iter().map(|m| (m.name.as_str(), &*m.place)),
         );
         for measure in &test.measures {
+            structure.identifier(&measure.instance.place, &measure.instance.name);
             if let Some(measure::Population::MonteCarlo(samples)) = &measure.population
                 && samples.samples < LEAST_SAMPLES
             {
@@ -290,5 +323,6 @@ pub fn spec(spec: &Spec) -> Vec<Diagnostic> {
             }
         }
     }
+    structure.canonical(print::faults_spec(spec));
     structure.diagnostics
 }

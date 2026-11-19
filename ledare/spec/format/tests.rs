@@ -12,7 +12,7 @@ use crate::{
     read_spec,
 };
 
-const BENCH: &str = r#"buffer = fixture(
+pub(crate) const BENCH: &str = r#"buffer = fixture(
     drawing = """
    [vdd]    [inp]    [out]
      |        |        |
@@ -79,7 +79,7 @@ bench(
 )
 "#;
 
-const SPEC: &str = r#"spec(
+pub(crate) const SPEC: &str = r#"spec(
     dc_states = {"buffer": dc_state(bench().buffer, typical = True)},
     no_activity = "biased at DC",
     no_steering = "a buffer of a DC level",
@@ -193,9 +193,17 @@ fn rendered(diagnostics: &[Diagnostic], bench: &str, spec: &str) -> Vec<String> 
         .collect()
 }
 
-/// Every diagnostic of reading and checking `bench` and `spec`.
+/// Every diagnostic of reading and checking `bench` and `spec`. Each that
+/// reads prints as a canonical text that reads back to its model
+/// (print_tests.rs), so that every fixture of the tests holds the printer.
 fn diagnostics(bench: &str, spec: &str) -> Vec<String> {
     let (read_bench, read_spec) = (read_bench(bench), read_spec(spec));
+    if let Ok(model) = &read_bench {
+        crate::print_tests::round_trips_bench(model);
+    }
+    if let Ok(model) = &read_spec {
+        crate::print_tests::round_trips_spec(model);
+    }
     let (bench_model, spec_model) = match (read_bench, read_spec) {
         (Ok(bench_model), Ok(spec_model)) => (bench_model, spec_model),
         (bench_read, spec_read) => {
@@ -210,7 +218,7 @@ fn diagnostics(bench: &str, spec: &str) -> Vec<String> {
     rendered(&check(&bench_model, &spec_model, &schema), bench, spec)
 }
 
-fn schema() -> Schema {
+pub(crate) fn schema() -> Schema {
     Schema::new(
         descriptors(),
         "ledare.format_test.TestParameters",
@@ -428,7 +436,7 @@ fn a_call_takes_its_words_arguments() {
     assert_eq!(
         bench_with("ground = \"vss\",", "ground = \"vss\", earth = \"vss\","),
         [
-            "bench:13:21: fixture has no keyword earth: fixture's keywords are drawing, ground, elements and parameters"
+            "bench:13:21: fixture has no keyword earth: fixture's keywords are parameters, drawing, ground and elements"
         ]
     );
     assert_eq!(
@@ -744,8 +752,130 @@ fn a_file_too_deep_is_refused_before_it_is_parsed() {
     );
     assert_eq!(
         diagnostics(&large, SPEC),
-        ["bench:1:1: a file is at most 262144 bytes long: a bench or a spec is a few kilobytes"]
+        [format!(
+            "bench:1:1: a file is at most 262144 bytes long, as it is written and as the format writes it, and this is {}: a bench or a spec is a few kilobytes",
+            large.len()
+        )]
     );
+}
+
+#[test]
+fn python_s_own_words_are_no_names() {
+    use crate::names::{identifier_refusal, is_identifier, is_name};
+    // Soft keywords are names; Python's own words aren't, nor what
+    // normalizes to one, nor to another name.
+    assert!(is_name("match") && is_name("case") && is_name("type") && is_identifier("_"));
+    assert!(!is_name("if") && !is_identifier("in") && !is_identifier("None"));
+    assert_eq!(
+        identifier_refusal("ｉｆ").as_deref(),
+        Some(
+            "ｉｆ reads as if, one of Python's own words, which no name can be: name it otherwise"
+        )
+    );
+    assert_eq!(
+        identifier_refusal("ﬁx").as_deref(),
+        Some("ﬁx reads as fix, another name: write fix")
+    );
+    assert_eq!(
+        identifier_refusal("class").as_deref(),
+        Some("class is one of Python's own words, which no name can be: name it otherwise")
+    );
+    assert_eq!(
+        identifier_refusal("123").as_deref(),
+        Some("\"123\" is no name that a file can write: a name is an identifier, as follower")
+    );
+    assert_eq!(
+        identifier_refusal("((")
+            .as_deref()
+            .map(|why| why.starts_with("\"((\" is no name")),
+        Some(true)
+    );
+    // Each kind of name, as written, or as Ruff normalizes an identifier:
+    // a fixture's binding, a measurement, a fixture's parameter, a type, a
+    // fixture's reference, a type's parameter, a fixture's parameter given,
+    // a name of an expression's; a test, a measure, a DC state, what a
+    // spec reads of its bench and a field of a result.
+    let own = |diagnostics: Vec<String>| {
+        assert_eq!(diagnostics.len(), 1, "{diagnostics:?}");
+        assert!(
+            diagnostics[0].contains("one of Python's own words"),
+            "{diagnostics:?}"
+        );
+        diagnostics[0].clone()
+    };
+    for (old, new) in [
+        ("buffer = fixture(", "ｉｆ = fixture("),
+        ("\"offset\": amplifier_offset", "\"in\": amplifier_offset"),
+        ("{\"level\": \"V\"}", "{\"class\": \"V\"}"),
+        ("amplifier_offset(buffer", "ｃｌａｓｓ(buffer"),
+        ("amplifier_offset(buffer", "amplifier_offset(ｉｆ"),
+        ("inp = \"inp\"", "ｉｎ = \"inp\""),
+        ("biased, level =", "biased, ｉｎ ="),
+        ("vsource(level)", "vsource(ｉｆ)"),
+    ] {
+        own(bench_with(old, new));
+    }
+    for (old, new) in [
+        ("\"response\": test(", "\"if\": test("),
+        ("\"offsets\": monte_carlo", "\"for\": monte_carlo"),
+        ("\"buffer\": dc_state", "\"while\": dc_state"),
+        ("bench().offset", "bench().ｉｆ"),
+        ("response.dc_gain", "response.ｉｆ"),
+    ] {
+        own(spec_with(old, new));
+    }
+    // A fixture bound to a soft keyword, and a measure so named, read and
+    // check.
+    let bench = BENCH
+        .replace("{\"level\": \"V\"}", "{\"type\": \"V\"}")
+        .replace("vsource(level)", "vsource(type)")
+        .replace("biased, level =", "biased, type =");
+    let spec = SPEC
+        .replace("\"offsets\": monte_carlo", "\"match\": monte_carlo")
+        .replace("sigma(offsets.offset)", "sigma(match.offset)");
+    assert_eq!(diagnostics(&bench, &spec), Vec::<String>::new());
+}
+
+#[test]
+fn a_model_s_names_are_held_to_python_s_words_too() {
+    // As a GUI edits the proto: each name that the printer writes bare, or
+    // as a key, that no file can write.
+    let mut bench = read_bench(BENCH).expect("the bench reads");
+    bench.fixtures[1].parameters[0].name = "if".to_string();
+    bench.measurements[0].name = "in".to_string();
+    bench.measurements[0].r#type.get_or_insert_default().name = "class".to_string();
+    bench.measurements[0]
+        .fixture
+        .get_or_insert_default()
+        .fixture
+        .get_or_insert_default()
+        .name = "ｉｆ".to_string();
+    bench.measurements[0].arguments[0].name = "for".to_string();
+    bench.measurements[3]
+        .fixture
+        .get_or_insert_default()
+        .parameters[0]
+        .name = "while".to_string();
+    let mut spec = read_spec(SPEC).expect("the spec reads");
+    spec.tests[0].name = "if".to_string();
+    spec.tests[1].measures[0]
+        .instance
+        .get_or_insert_default()
+        .name = "None".to_string();
+    spec.dc_states[0]
+        .fixture
+        .get_or_insert_default()
+        .fixture
+        .get_or_insert_default()
+        .name = "ｃｌａｓｓ".to_string();
+    let own = |diagnostics: Vec<Diagnostic>| {
+        diagnostics
+            .iter()
+            .filter(|d| d.message.contains("one of Python's own words"))
+            .count()
+    };
+    assert_eq!(own(crate::structure::bench(&bench)), 6);
+    assert_eq!(own(crate::structure::spec(&spec)), 3);
 }
 
 // ---------------------------------------------------------------------------

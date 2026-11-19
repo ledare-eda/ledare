@@ -1,8 +1,8 @@
 //! The OTA's bench and its two specs in the format of benches and specs
-//! (docs/bench_format.md): that each reads and checks against ota.proto's
-//! messages, the condition's, the measurement types' schemas and the ports
-//! of the block's schematic, and that wrong variants of them are refused
-//! with each error at its place. The runner plans and simulates the OTA's
+//! (docs/bench_format.md): that each is its canonical text, and reads and
+//! checks against ota.proto's messages, the condition's, the measurement
+//! types' schemas and the ports of the block's schematic, and that wrong
+//! variants of them are refused with each error at its place. The runner plans and simulates the OTA's
 //! checks from them and writes their reports (ota_runner_plan_test.py,
 //! ota_runner_results_test.py, ota_runner_report_test.rs).
 //!
@@ -15,7 +15,8 @@ use std::path::PathBuf;
 use buffa::Message;
 use circuit_rust_proto::ledare::Package;
 use spec_format::{
-    Diagnostic, File, FileDescriptorSet, MeasurementType, Schema, check, read_bench, read_spec,
+    Diagnostic, File, FileDescriptorSet, MeasurementType, Schema, check, format, read_bench,
+    read_spec,
 };
 
 const CONDITION: &str = "ledare.Condition";
@@ -126,6 +127,24 @@ fn diagnostics(bench: &str, spec: &str, of: &Use) -> Vec<String> {
         .iter()
         .map(render)
         .collect()
+}
+
+#[test]
+fn each_file_is_its_canonical_text() {
+    // As the format's formatter writes it (docs/bench_format.md,
+    // "Formatting"), which `bazel run //:format` runs.
+    for (variable, file) in [
+        ("BENCH", File::Bench),
+        (OTA.spec, File::Spec),
+        (LOW_OFFSET.spec, File::Spec),
+    ] {
+        let written = text(variable);
+        assert_eq!(
+            format(&written, file),
+            Ok(written.clone()),
+            "{variable}'s file is canonical: bazel run //:format -- blocks/ota formats it"
+        );
+    }
 }
 
 #[test]

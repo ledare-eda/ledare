@@ -1,0 +1,178 @@
+//! A walk of a model that unsets every place and gives each expression to a
+//! function, in the order of the model: so that two models compare but for
+//! their places and their expressions' texts, as `format` compares what it
+//! read with what its canonical text reads back to (print.rs), and the
+//! printer's tests do (print_tests.rs).
+
+use buffa::{MessageField, ProtoBox};
+
+use crate::model::{
+    Bench, Expression, FixtureUse, Place, Reason, Reference, Spec, argument, axis, element,
+    expectation, measure,
+};
+
+fn unplace<P: ProtoBox<Place>>(place: &mut MessageField<Place, P>) {
+    *place = MessageField::none();
+}
+
+struct Walk<'f> {
+    expression: &'f mut dyn FnMut(&mut Expression),
+}
+
+impl Walk<'_> {
+    fn expression(&mut self, expression: &mut Expression) {
+        unplace(&mut expression.place);
+        (self.expression)(expression);
+    }
+
+    fn field<P: ProtoBox<Expression>>(&mut self, expression: &mut MessageField<Expression, P>) {
+        if let Some(expression) = expression.as_option_mut() {
+            self.expression(expression);
+        }
+    }
+
+    fn reference<P: ProtoBox<Reference>>(&mut self, reference: &mut MessageField<Reference, P>) {
+        if let Some(reference) = reference.as_option_mut() {
+            unplace(&mut reference.place);
+        }
+    }
+
+    fn reason<P: ProtoBox<Reason>>(&mut self, reason: &mut MessageField<Reason, P>) {
+        if let Some(reason) = reason.as_option_mut() {
+            unplace(&mut reason.place);
+        }
+    }
+
+    fn fixture_use<P: ProtoBox<FixtureUse>>(&mut self, used: &mut MessageField<FixtureUse, P>) {
+        if let Some(used) = used.as_option_mut() {
+            self.reference(&mut used.fixture);
+            for binding in &mut used.parameters {
+                unplace(&mut binding.place);
+                self.field(&mut binding.value);
+            }
+        }
+    }
+
+    fn bench(&mut self, bench: &mut Bench) {
+        for fixture in &mut bench.fixtures {
+            unplace(&mut fixture.place);
+            for parameter in &mut fixture.parameters {
+                unplace(&mut parameter.place);
+            }
+            if let Some(drawing) = fixture.drawing.as_option_mut() {
+                unplace(&mut drawing.place);
+            }
+            self.reference(&mut fixture.ground);
+            for drawn in &mut fixture.elements {
+                unplace(&mut drawn.place);
+                match &mut drawn.kind {
+                    Some(element::Kind::VoltageSource(source))
+                    | Some(element::Kind::CurrentSource(source)) => {
+                        self.field(&mut source.dc);
+                        self.field(&mut source.ac);
+                    }
+                    Some(element::Kind::Resistor(passive))
+                    | Some(element::Kind::Capacitor(passive))
+                    | Some(element::Kind::Inductor(passive)) => self.field(&mut passive.value),
+                    Some(element::Kind::Dut(_)) | None => {}
+                }
+            }
+        }
+        for instance in &mut bench.measurements {
+            unplace(&mut instance.place);
+            self.reference(&mut instance.r#type);
+            self.fixture_use(&mut instance.fixture);
+            for argument in &mut instance.arguments {
+                unplace(&mut argument.place);
+                match &mut argument.value {
+                    Some(argument::Value::Expression(value)) => self.expression(value),
+                    Some(argument::Value::Reference(name)) => unplace(&mut name.place),
+                    Some(argument::Value::References(names)) => {
+                        unplace(&mut names.place);
+                        for name in &mut names.names {
+                            unplace(&mut name.place);
+                        }
+                    }
+                    Some(argument::Value::Flag(flag)) => unplace(&mut flag.place),
+                    None => {}
+                }
+            }
+            if let Some(over) = instance.at.as_option_mut() {
+                unplace(&mut over.place);
+                self.reference(&mut over.corner);
+            }
+        }
+    }
+
+    fn spec(&mut self, spec: &mut Spec) {
+        for state in &mut spec.dc_states {
+            unplace(&mut state.place);
+            self.fixture_use(&mut state.fixture);
+            self.reference(&mut state.steered);
+        }
+        self.reason(&mut spec.no_dc_state);
+        for activity in &mut spec.activities {
+            unplace(&mut activity.place);
+            self.fixture_use(&mut activity.fixture);
+            self.field(&mut activity.stop);
+            self.field(&mut activity.step);
+            self.field(&mut activity.period);
+            for port in &mut activity.steered {
+                unplace(&mut port.place);
+            }
+        }
+        self.reason(&mut spec.no_activity);
+        self.reason(&mut spec.no_steering);
+        for test in &mut spec.tests {
+            unplace(&mut test.place);
+            for condition in &mut test.conditions {
+                unplace(&mut condition.place);
+                if let Some(axis::Kind::Corners(names)) | Some(axis::Kind::PassiveCorners(names)) =
+                    &mut condition.kind
+                {
+                    for name in &mut names.names {
+                        unplace(&mut name.place);
+                    }
+                }
+            }
+            for read in &mut test.measures {
+                unplace(&mut read.place);
+                self.reference(&mut read.instance);
+                match &mut read.population {
+                    Some(measure::Population::MonteCarlo(samples)) => unplace(&mut samples.place),
+                    Some(measure::Population::Gradients(cases)) => unplace(&mut cases.place),
+                    None => {}
+                }
+            }
+            for expected in &mut test.expectations {
+                unplace(&mut expected.place);
+                self.field(&mut expected.value);
+                match &mut expected.limit {
+                    Some(expectation::Limit::AtLeast(limit))
+                    | Some(expectation::Limit::AtMost(limit)) => self.expression(limit),
+                    Some(expectation::Limit::Between(range)) => {
+                        self.field(&mut range.low);
+                        self.field(&mut range.high);
+                    }
+                    Some(expectation::Limit::Within(tolerance))
+                    | Some(expectation::Limit::WithinRelative(tolerance)) => {
+                        self.field(&mut tolerance.target);
+                        self.field(&mut tolerance.tolerance);
+                    }
+                    None => {}
+                }
+            }
+        }
+    }
+}
+
+/// Every place of `bench` unset, and each of its expressions, with its
+/// place unset, given to `expression`.
+pub(crate) fn bench(bench: &mut Bench, expression: &mut dyn FnMut(&mut Expression)) {
+    Walk { expression }.bench(bench);
+}
+
+/// As [`bench`], of a spec.
+pub(crate) fn spec(spec: &mut Spec, expression: &mut dyn FnMut(&mut Expression)) {
+    Walk { expression }.spec(spec);
+}

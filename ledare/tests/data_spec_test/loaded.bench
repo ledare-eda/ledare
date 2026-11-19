@@ -1,5 +1,5 @@
 midway = fixture(
-    drawing = """
+    drawing = r"""
    [vdd]     [a]
      |        |
      p        p
@@ -21,7 +21,7 @@ midway = fixture(
 
 held = fixture(
     parameters = {"level": "V"},
-    drawing = """
+    drawing = r"""
    [vdd]     [a]
      |        |
      p        p

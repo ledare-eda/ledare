@@ -1,12 +1,13 @@
 load("@protobuf//bazel:proto_library.bzl", "proto_library")
-load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
+load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
 load("//tools/buffa:defs.bzl", "buffa_rust_library")
 
 # The file format that benches and specs share (proposals/measurements.md,
 # "Where the code lives"; decisions/specs.md, "The format of benches and
-# specs"): the model's protos, the reader of a file into them, and their
-# type checker, as Stick's front end is in ledare/layout/stick/frontend.
+# specs"): the model's protos, the reader of a file into them, their type
+# checker and their printer, as Stick's front end is in
+# ledare/layout/stick/frontend.
 package(default_visibility = ["//ledare:users"])
 
 # The model of a bench file and a spec file.
@@ -21,8 +22,9 @@ buffa_rust_library(
 )
 
 # The crate `spec_format`: `read_bench` and `read_spec`, a file's text to
-# its model, and `check`, a bench and a spec checked against the schemas
-# of the block, its condition and its measurement types.
+# its model; `check`, a bench and a spec checked against the schemas of the
+# block, its condition and its measurement types; and `print_bench` and
+# `print_spec`, a model's canonical text, which `format` gives of a file.
 rust_library(
     name = "format",
     srcs = [
@@ -32,11 +34,14 @@ rust_library(
         "expression.rs",
         "lib.rs",
         "names.rs",
+        "print.rs",
+        "print_tests.rs",
         "read.rs",
         "roles.rs",
         "schema.rs",
         "structure.rs",
         "tests.rs",
+        "walk.rs",
     ],
     crate_name = "spec_format",
     deps = [
@@ -51,6 +56,16 @@ rust_library(
         "@crates//:ruff_python_parser",
         "@crates//:ruff_text_size",
     ],
+)
+
+# Formats a bench or a spec file: reads it from stdin and writes its
+# canonical text to stdout, or its diagnostics to stderr, under the name that
+# `--name` gives, whose suffix, `.bench` or `.spec`, says which it is, and
+# exits 1. //tools/format runs it on every .bench and .spec file.
+rust_binary(
+    name = "spec_fmt",
+    srcs = ["spec_fmt.rs"],
+    deps = [":format"],
 )
 
 # The parameters and requirements of the tests' own block.
@@ -75,6 +90,15 @@ descriptor_set(
     ],
 )
 
+# The model's own descriptors, by which the printer's test holds its models
+# made at random to every field of every message (print_tests.rs).
+descriptor_set(
+    name = "format_descriptors",
+    testonly = True,
+    visibility = ["//visibility:private"],
+    deps = [":format_proto"],
+)
+
 rust_test(
     name = "format_test",
     size = "small",
@@ -83,16 +107,24 @@ rust_test(
     args = ["--test-threads=1"],
     crate = ":format",
     # The descriptors of the tests' own block and type, and the descriptions
-    # of the library's three types that the tests' bench instantiates.
+    # of the library's three types that the tests' bench instantiates; the
+    # model's descriptors; and Ledare's own bench and spec, which are held
+    # canonical.
     data = [
+        ":format_descriptors",
         ":format_test_descriptors",
         "//ledare/spec/measurements:amplifier_offset_description",
         "//ledare/spec/measurements:open_loop_response_description",
         "//ledare/spec/measurements:operating_point_description",
+        "//ledare/tests/data_spec_test:loaded.bench",
+        "//ledare/tests/data_spec_test:loaded.spec",
     ],
     env = {
         "AMPLIFIER_OFFSET": "$(rlocationpath //ledare/spec/measurements:amplifier_offset_description)",
+        "FORMAT_DESCRIPTORS": "$(rlocationpath :format_descriptors)",
         "FORMAT_TEST_DESCRIPTORS": "$(rlocationpath :format_test_descriptors)",
+        "LOADED_BENCH": "$(rlocationpath //ledare/tests/data_spec_test:loaded.bench)",
+        "LOADED_SPEC": "$(rlocationpath //ledare/tests/data_spec_test:loaded.spec)",
         "OPEN_LOOP_RESPONSE": "$(rlocationpath //ledare/spec/measurements:open_loop_response_description)",
         "OPERATING_POINT": "$(rlocationpath //ledare/spec/measurements:operating_point_description)",
     },

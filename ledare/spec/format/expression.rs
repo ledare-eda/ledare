@@ -20,10 +20,12 @@
 use quantity::evaluator::{Binary, Expr, FUNCTIONS, MOST_DEPTH, Node, Unary};
 use quantity_from_python::{CONVERT, Location, MOST_LENGTH, MOST_NESTING, QUANTITY, convert};
 use ruff_python_ast::{Expr as Py, Operator, UnaryOp};
+use ruff_python_parser::Mode;
 use ruff_text_size::{Ranged, TextRange, TextSize};
 
 use crate::diagnostic::{At, Lines, to_u32};
 use crate::model::Expression;
+use crate::{print, read};
 
 /// The block's parameters, as an expression reads them: `p().bias_current`.
 pub const PARAMETERS: &str = "p()";
@@ -205,29 +207,37 @@ pub fn tree(
             "an expression is empty: write one, as q(\"1 V\")".to_string(),
         ));
     }
-    if text.len() > MOST_LENGTH {
+    // The parser's work bounded before it runs, by the file's length and by
+    // the expression's tokens, which its canonical text has no more of
+    // (read.rs, `bounded`): a bracket inside a string is none.
+    if text.len() > read::MOST_LENGTH {
         return Err(fail(
             &whole,
             format!(
-                "an expression is at most {MOST_LENGTH} bytes long: compute a part of it apart"
+                "an expression is at most {} bytes long, a file's most: compute a part of it apart",
+                read::MOST_LENGTH
             ),
         ));
     }
-    let mut nesting = 0usize;
-    for c in text.chars() {
-        match c {
-            '(' | '[' | '{' => nesting += 1,
-            ')' | ']' | '}' => nesting = nesting.saturating_sub(1),
-            _ => {}
+    let lines = Lines::new(text);
+    let location = |range: TextRange| {
+        let at = lines.at(range.start().to_usize(), range.end().to_usize());
+        Location {
+            start: at.start,
+            end: at.end,
+            line: at.line,
+            column: at.column,
         }
-        if nesting > MOST_NESTING {
-            return Err(fail(
-                &whole,
-                format!(
-                    "an expression nests at most {MOST_NESTING} brackets: compute a part of it apart"
-                ),
-            ));
-        }
+    };
+    let nesting =
+        format!("an expression nests at most {MOST_NESTING} brackets: compute a part of it apart");
+    if let Some((range, message)) = read::bounded(
+        text,
+        Mode::ParenthesizedExpression,
+        0,
+        Some((MOST_NESTING, &nesting)),
+    ) {
+        return Err(fail(&location(range), message));
     }
     let range = TextRange::up_to(TextSize::new(to_u32(text.len())));
     let parsed = match ruff_python_parser::parse_parenthesized_expression_range(text, range) {
@@ -261,16 +271,43 @@ pub fn tree(
         errors: Vec::new(),
         depth: 0,
     };
-    match converter.convert(parsed.expr()) {
-        Some(mut tree) if converter.errors.is_empty() => {
-            moved(&mut tree, expression);
-            Ok(Converted {
-                tree,
-                statistics: converter.read,
-            })
-        }
-        _ => Err(converter.errors),
+    let Some(mut tree) = converter
+        .convert(parsed.expr())
+        .filter(|_| converter.errors.is_empty())
+    else {
+        return Err(converter.errors);
+    };
+    // What the printer writes of it, which every expression that reads has,
+    // within `MOST_LENGTH` on one line and the guard's charge alone, which
+    // the parentheses that it leaves out may raise: bounds of its tree's, so
+    // that its canonical text reads as it does. The file holds it to the
+    // charge among the brackets around it too (print.rs, `faults`).
+    let canonical = match print::canonical_text(parsed.expr()) {
+        Err((range, message)) => return Err(fail(&location(range), message)),
+        Ok(canonical) => canonical,
+    };
+    if canonical.len() > MOST_LENGTH {
+        return Err(fail(
+            &whole,
+            format!(
+                "an expression is at most {MOST_LENGTH} bytes long as the format writes it on one line, and this is {}: compute a part of it apart",
+                canonical.len()
+            ),
+        ));
     }
+    if let Some((_, message)) = read::bounded(&canonical, Mode::ParenthesizedExpression, 0, None) {
+        return Err(fail(
+            &whole,
+            format!(
+                "as the format writes it, without the parentheses that its tree doesn't need, {message}"
+            ),
+        ));
+    }
+    moved(&mut tree, expression);
+    Ok(Converted {
+        tree,
+        statistics: converter.read,
+    })
 }
 
 struct Converter<'a> {
@@ -590,9 +627,17 @@ impl Converter<'_> {
             return self.fail(call.range(), takes.to_string());
         };
         let converted = self.convert(value);
+        // One string, as `quantity_from_python` takes a unit: not strings
+        // written side by side.
         let Py::StringLiteral(literal) = unit else {
             return self.fail(unit.range(), takes.to_string());
         };
+        if literal.value.is_implicit_concatenated() {
+            return self.fail(
+                literal.range,
+                format!("strings written side by side: {takes}"),
+            );
+        }
         let text = literal.value.to_str();
         if let Err(error) = quantity::check_unit(text) {
             return self.fail(literal.range, format!("{error}: {takes}"));

@@ -7,7 +7,16 @@
 //! stands before `(`, always with its brackets, a keyword before `=`, and a
 //! bare name is one that the file binds (docs/stick_format.md, "Words,
 //! keywords and names"). So a measure may be named `layout` or `max`, and
-//! no name is reserved.
+//! no word of the format's is reserved. Python's own words are, as Stick's
+//! names can't be them: `if`, `in`, `class`, `None`, which no identifier
+//! can be, as written or as its characters normalize (NFKC, `ｉｆ` reads as
+//! `if`), as a name that the printer writes bare would read as no name;
+//! soft keywords, `match`, `case`, `type` and `_`, are names.
+
+use ruff_python_ast::Expr as Py;
+use ruff_python_ast::token::TokenKind;
+use ruff_python_parser::Mode;
+use ruff_text_size::Ranged;
 
 /// The kinds of name that a key of the model takes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -20,11 +29,70 @@ pub enum Key {
 }
 
 /// Whether `name` is a name of the format's: a lower-case letter, then
-/// lower-case letters, digits and underscores.
+/// lower-case letters, digits and underscores, and an identifier.
 pub fn is_name(name: &str) -> bool {
     let mut chars = name.chars();
     chars.next().is_some_and(|c| c.is_ascii_lowercase())
         && chars.all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_')
+        && is_identifier(name)
+}
+
+/// Whether `name` is an identifier that reads as itself: Ruff's parser,
+/// which normalizes an identifier as Python does (NFKC), reads it alone as
+/// a name of the same characters. So none of Python's own words, `if`,
+/// `None`, nor what normalizes to one, `ｉｆ`, is one; a soft keyword,
+/// `match`, is. Only a text of letters, digits and underscores is parsed,
+/// which no parser recurses on.
+pub fn is_identifier(name: &str) -> bool {
+    if name.is_empty() || !name.chars().all(|c| c == '_' || c.is_alphanumeric()) {
+        return false;
+    }
+    ruff_python_parser::parse_expression(name).is_ok_and(|parsed| {
+        matches!(parsed.expr(), Py::Name(read)
+            if read.id.as_str() == name && read.range().len().to_usize() == name.len())
+    })
+}
+
+/// Whether `word` is one of Python's own words, as its lexer reads it: a
+/// hard keyword, or `True`, `False` or `None`. Lexing recurses nowhere.
+fn is_reserved(word: &str) -> bool {
+    let mut lexer = ruff_python_parser::lexer::lex(word, Mode::Expression);
+    let kind = lexer.next_token();
+    lexer.current_range().len().to_usize() == word.len()
+        && (kind.is_non_soft_keyword()
+            || matches!(kind, TokenKind::True | TokenKind::False | TokenKind::None))
+}
+
+/// Why `name`, an identifier that a file writes bare, a binding's, a
+/// reference's or a keyword's, can't be one, if it can't: it is one of
+/// Python's own words, as written or as it normalizes, or another name as
+/// it normalizes, or no name.
+pub fn identifier_refusal(name: &str) -> Option<String> {
+    if is_identifier(name) {
+        return None;
+    }
+    if is_reserved(name) {
+        return Some(format!(
+            "{name} is one of Python's own words, which no name can be: name it otherwise"
+        ));
+    }
+    let shaped = !name.is_empty() && name.chars().all(|c| c == '_' || c.is_alphanumeric());
+    let read = shaped
+        .then(|| ruff_python_parser::parse_expression(name).ok())
+        .flatten()
+        .and_then(|parsed| match parsed.expr() {
+            Py::Name(read) => Some(read.id.to_string()),
+            _ => None,
+        });
+    Some(match read {
+        Some(read) if is_reserved(&read) => format!(
+            "{name} reads as {read}, one of Python's own words, which no name can be: name it otherwise"
+        ),
+        Some(read) => format!("{name} reads as {read}, another name: write {read}"),
+        None => format!(
+            "{name:?} is no name that a file can write: a name is an identifier, as follower"
+        ),
+    })
 }
 
 /// Whether `name` is an element's name in a drawing (docs/schematic_syntax.md,
@@ -37,6 +105,11 @@ pub fn is_element_name(name: &str) -> bool {
 
 /// Why `name` can't be a key of `what`, of `key`'s kind, if it can't.
 pub fn refusal(name: &str, what: &str, key: Key) -> Option<String> {
+    if key == Key::Name && is_reserved(name) {
+        return Some(format!(
+            "{name:?} is no name of {what}: it is one of Python's own words, which no name can be"
+        ));
+    }
     let valid = match key {
         Key::Name => is_name(name),
         Key::Element => is_element_name(name),
@@ -105,6 +178,11 @@ pub fn twice(what: &str, name: &str) -> String {
 pub fn given_twice(name: &str) -> String {
     format!("{name} is given twice")
 }
+
+/// What a drawing that no file can hold as it is, a model's, is refused
+/// with: one that ends both `r"""` and `r'''` early, or that ends in a `\`
+/// that would escape the closing quote.
+pub const UNQUOTABLE: &str = "a drawing that no raw triple-quoted string, r\"\"\"...\"\"\" or r'''...''', holds as it is, as it would end each early: a file can't write it";
 
 /// What an instance's condition that changes nothing is refused with.
 pub const PVT_EMPTY: &str = "pvt(...) changes the corner, the temperature or the supply: give one";

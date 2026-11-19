@@ -24,17 +24,27 @@
 //!   of its kind that the fixture's drawing has, every name that the spec
 //!   reads one that exists, and every expectation's value and limit of one
 //!   dimension (check.rs).
+//! - [`print_bench`] and [`print_spec`] are the printer: a model's one
+//!   canonical text (print.rs). `print(read(t))` is `t` for every canonical
+//!   text `t`, and `read(print(m))` is `m` but for its places and its
+//!   expressions' texts, which print as their trees. [`format`] reads a
+//!   file's shape alone, as the reader does, prints it, and reads what it
+//!   printed back before giving it, which `spec_fmt` runs in `//:format`.
 
 mod check;
 mod diagnostic;
 pub mod estimates;
 mod expression;
 mod names;
+mod print;
 mod read;
 mod roles;
 mod schema;
 mod structure;
+mod walk;
 
+#[cfg(test)]
+mod print_tests;
 #[cfg(test)]
 mod tests;
 
@@ -47,6 +57,7 @@ pub use expression::{
     CONDITION, Converted, LAYOUT, PARAMETERS, PROCESS, Population, REQUIREMENTS, Read, STATISTICS,
     Statistic, WORDS, names, tree,
 };
+pub use print::{WIDTH, format, print_bench, print_spec};
 pub use read::{MOST_LENGTH, MOST_NESTING, MOST_OPERATORS, read_bench, read_spec};
 pub use roles::{Binds, ElementKind, ROLES, Role, role};
 pub use schema::{FieldType, Integer, MeasurementType, Schema, TypeRole, field_type};

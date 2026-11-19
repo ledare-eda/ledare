@@ -1,5 +1,5 @@
 follower = fixture(
-    drawing = """
+    drawing = r"""
    [vdd]    [vdd]     [inp]    [out]    [out]    [inn]
      |        |         |        |        |        |
      p        p         p        a        a        a
@@ -24,7 +24,7 @@ follower = fixture(
 )
 
 in_use = fixture(
-    drawing = """
+    drawing = r"""
    [vdd]    [vdd]     [inp]    [out]    [out]
      |        |         |        |        |
      p        p         p        a        p
@@ -49,7 +49,7 @@ in_use = fixture(
 
 open_loop = fixture(
     parameters = {"common_mode": "V"},
-    drawing = """
+    drawing = r"""
    [vdd]    [vdd]     [inp]    [inn]
      |        |         |        |
      p        p         p        p

@@ -2,7 +2,7 @@
 //! diagnostic of reading it, each at its place. Reading knows the format's
 //! words and the shape of each, and that every expression converts; it
 //! knows no block, fixture or type, which the checker reads (check.rs).
-//! Ruff's syntax tree stays in this module and expression.rs.
+//! Ruff's syntax tree stays in this module, expression.rs and print.rs.
 //!
 //! A word of the format stands before `(` alone, with its brackets, a
 //! keyword before `=` inside a call, and any other bare name is one that
@@ -27,10 +27,13 @@ use crate::model::{
     Source, Spec, Test, Tolerance, argument, axis, element, expectation, measure,
 };
 use crate::names::{self, Key};
+use crate::print;
 use crate::roles::ElementKind;
 
-/// The largest file that reading takes, in bytes: a bench is a few
-/// kilobytes.
+/// The largest file that reading takes, in bytes, as it is written, which
+/// bounds the parser's work, and as the format writes it, which bounds the
+/// model, so that a file that reads prints as one that reads: a bench is a
+/// few kilobytes.
 pub const MOST_LENGTH: usize = 256 * 1024;
 
 /// The most brackets that a file nests: a bench's words nest four or five,
@@ -59,7 +62,9 @@ pub const MOST_OPERATORS: usize = 256;
 pub fn read_bench(text: &str) -> Result<Bench, Vec<Diagnostic>> {
     let mut reader = Reader::new(text, File::Bench);
     let bench = reader.bench_file();
-    reader.done(bench)
+    let bench = reader.done(bench)?;
+    within(text, File::Bench, print::faults_bench(&bench))?;
+    Ok(bench)
 }
 
 /// Reads `text`, a spec file: its model, or every diagnostic of reading it,
@@ -67,7 +72,26 @@ pub fn read_bench(text: &str) -> Result<Bench, Vec<Diagnostic>> {
 pub fn read_spec(text: &str) -> Result<Spec, Vec<Diagnostic>> {
     let mut reader = Reader::new(text, File::Spec);
     let spec = reader.file("spec", Reader::spec);
-    reader.done(spec)
+    let spec = reader.done(spec)?;
+    within(text, File::Spec, print::faults_spec(&spec))?;
+    Ok(spec)
+}
+
+/// That `text`, a file of `file`'s kind, is within the guards as the
+/// format writes it, as it was as written, but for `faults`, each at its
+/// expression's place, else at the file's start: so that whatever reads
+/// prints as what reads.
+fn within(text: &str, file: File, faults: Vec<(Place, String)>) -> Result<(), Vec<Diagnostic>> {
+    if faults.is_empty() {
+        return Ok(());
+    }
+    let start = Lines::new(text).at(0, 0);
+    Err(faults
+        .into_iter()
+        .map(|(place, message)| {
+            Diagnostic::new(file, Some(At::of(&place).unwrap_or(start)), message)
+        })
+        .collect())
 }
 
 /// A call's arguments bound to a word's signature, and its doc, empty where
@@ -88,7 +112,8 @@ impl<'e> Bound<'e> {
 }
 
 /// A word's signature: its positional parameters (at least `least`), and
-/// its keywords, each whether it must be written; `others` where it takes
+/// its keywords, each whether it must be written, in the order in which the
+/// printer writes them (print.rs); `others` where it takes
 /// keywords of any name, a type's parameters or a fixture's; and `doc` where
 /// it is an entry, which takes a doc as its last keyword. Where it takes
 /// both, as an instance does, `doc` is the format's, and a type's parameters
@@ -161,6 +186,15 @@ impl<'t> Reader<'t> {
         None
     }
 
+    /// Why `id`, an identifier as Ruff normalizes the text at `range`, can't
+    /// be a name, if it can't, in the words of the text as written: `ｉｆ`
+    /// reads as `if`.
+    fn identifier_refusal(&self, id: &str, range: TextRange) -> Option<String> {
+        names::identifier_refusal(id)?;
+        let written = &self.text[range.start().to_usize()..range.end().to_usize()];
+        names::identifier_refusal(written)
+    }
+
     fn done<T>(mut self, read: Option<T>) -> Result<T, Vec<Diagnostic>> {
         match read {
             Some(read) if self.diagnostics.is_empty() => Ok(read),
@@ -179,71 +213,16 @@ impl<'t> Reader<'t> {
     fn guard(&mut self) -> bool {
         if self.text.len() > MOST_LENGTH {
             let at = TextRange::new(0.into(), 0.into());
-            self.error(
-                at,
-                format!("a file is at most {MOST_LENGTH} bytes long: a bench or a spec is a few kilobytes"),
-            );
+            self.error(at, too_long(self.text.len()));
             return false;
         }
-        // The lexer is Ruff's own, which its parser runs; doc(hidden) in
-        // the pinned version, whose upgrade is an MR of its own.
-        let mut lexer = ruff_python_parser::lexer::lex(self.text, Mode::Module);
-        // Each open bracket, by its token, and what has been charged since
-        // its last comma; a newline inside brackets continues their
-        // expression, and one outside them ends a statement, where no
-        // bracket is open. An opening bracket is charged to the bracket
-        // around it, which keeps the charge until its next comma.
-        let mut levels: Vec<(TokenKind, usize)> = vec![(TokenKind::EndOfFile, 0)];
-        loop {
-            let kind = lexer.next_token();
-            let range = lexer.current_range();
-            let within = levels.last().expect("a level").0;
-            match kind {
-                TokenKind::EndOfFile => return true,
-                TokenKind::Identifier
-                | TokenKind::Int
-                | TokenKind::Float
-                | TokenKind::Complex
-                | TokenKind::String
-                | TokenKind::True
-                | TokenKind::False
-                | TokenKind::None
-                | TokenKind::Comment
-                | TokenKind::NonLogicalNewline => continue,
-                TokenKind::Equal if within == TokenKind::Lpar => continue,
-                TokenKind::Colon if within == TokenKind::Lbrace => continue,
-                TokenKind::Comma | TokenKind::Newline => {
-                    levels.last_mut().expect("a level").1 = 0;
-                    continue;
-                }
-                TokenKind::Rpar | TokenKind::Rsqb | TokenKind::Rbrace => {
-                    if levels.len() > 1 {
-                        levels.pop();
-                    }
-                    continue;
-                }
-                _ => {}
+        let nesting = format!("a file nests at most {MOST_NESTING} brackets");
+        match bounded(self.text, Mode::Module, 0, Some((MOST_NESTING, &nesting))) {
+            Some((range, message)) => {
+                self.error(range, message);
+                false
             }
-            levels.last_mut().expect("a level").1 += 1;
-            if levels.iter().map(|(_, charged)| charged).sum::<usize>() > MOST_OPERATORS {
-                self.error(
-                    range,
-                    format!(
-                        "more than {MOST_OPERATORS} operators, brackets and keywords in an expression and the brackets around it: compute a part of it apart"
-                    ),
-                );
-                return false;
-            }
-            if matches!(kind, TokenKind::Lpar | TokenKind::Lsqb | TokenKind::Lbrace) {
-                levels.push((kind, 0));
-                if levels.len() > MOST_NESTING + 1 {
-                    self.error(
-                        range,
-                        format!("a file nests at most {MOST_NESTING} brackets"),
-                    );
-                    return false;
-                }
-            }
+            None => true,
         }
     }
 
@@ -367,6 +346,9 @@ impl<'t> Reader<'t> {
             return self.fail(target.range(), form);
         };
         let id = name.id.to_string();
+        if let Some(why) = self.identifier_refusal(&id, name.range) {
+            return self.fail(name.range, why);
+        }
         if let Some(why) = names::refusal(&id, "a fixture", Key::Name) {
             return self.fail(name.range, why);
         }
@@ -441,6 +423,12 @@ impl<'t> Reader<'t> {
                 continue;
             };
             let name = arg.id.as_str();
+            // As Ruff normalizes it: `ｉｎ = ...` reads as `in`.
+            if let Some(why) = self.identifier_refusal(name, arg.range) {
+                self.error(arg.range, why);
+                ok = false;
+                continue;
+            }
             if keywords.iter().any(|(seen, _, _)| *seen == name)
                 || (name == names::DOC && documented)
             {
@@ -694,14 +682,15 @@ impl<'t> Reader<'t> {
     }
 
     fn fixture(&mut self, name: String, range: TextRange, call: &ExprCall) -> Option<Fixture> {
+        // Its parameters first, as a function's signature states them.
         const FIXTURE: Signature = entry(
             0,
             0,
             &[
+                ("parameters", false),
                 ("drawing", true),
                 ("ground", true),
                 ("elements", true),
-                ("parameters", false),
             ],
         );
         let bound = self.bind(call, &FIXTURE)?;
@@ -884,6 +873,9 @@ impl<'t> Reader<'t> {
         let Py::Name(word) = &*call.func else {
             return self.fail(call.func.range(), form);
         };
+        if let Some(why) = self.identifier_refusal(word.id.as_str(), word.range) {
+            return self.fail(word.range, why);
+        }
         if !names::is_name(word.id.as_str()) {
             return self.fail(word.range, form);
         }
@@ -991,6 +983,12 @@ impl<'t> Reader<'t> {
             ),
         };
         match (self.file, expr) {
+            (File::Bench, Py::Name(name)) if names::identifier_refusal(&name.id).is_some() => {
+                let why = self
+                    .identifier_refusal(&name.id, name.range)
+                    .expect("a refusal");
+                self.fail(name.range, why)
+            }
             (File::Bench, Py::Name(name)) => Some(Reference {
                 name: name.id.to_string(),
                 place: self.place(name.range).into(),
@@ -1454,6 +1452,11 @@ impl<'t> Reader<'t> {
         if let Py::Attribute(attribute) = expr {
             match &*attribute.value {
                 Py::Call(call) if word_of(call) == Some("bench") => {
+                    if let Some(why) =
+                        self.identifier_refusal(&attribute.attr.id, attribute.attr.range)
+                    {
+                        return self.fail(attribute.attr.range, why);
+                    }
                     if !call.arguments.is_empty() {
                         return self.fail(
                             call.range(),
@@ -1561,6 +1564,89 @@ impl<'t> Reader<'t> {
             doc: bound.doc,
             ..Default::default()
         })
+    }
+}
+
+/// Why a file of `length` bytes, as written or as the format writes it,
+/// is too long.
+pub(crate) fn too_long(length: usize) -> String {
+    format!(
+        "a file is at most {MOST_LENGTH} bytes long, as it is written and as the format writes it, and this is {length}: a bench or a spec is a few kilobytes"
+    )
+}
+
+/// Where and why `text`, lexed in `mode`, is past the bounds that keep
+/// Ruff's parser from recursing deeply, if it is: more than `MOST_OPERATORS`
+/// tokens that deepen a tree charged to an expression and the brackets
+/// around it, `outer` of them charged before `text` by the brackets that
+/// it stands in, or, with `nesting`, more brackets nested than its limit,
+/// refused with its words. Its tokens show both, as the lexer recurses
+/// nowhere: so a bracket inside a string is no bracket. A text made
+/// canonical nests no deeper, but may be charged more, as a pair of
+/// parentheses that it leaves out closed its operators' charge, so the
+/// reader holds the canonical text to the charge too (print.rs, `faults`).
+pub(crate) fn bounded(
+    text: &str,
+    mode: Mode,
+    outer: usize,
+    nesting: Option<(usize, &str)>,
+) -> Option<(TextRange, String)> {
+    // The lexer is Ruff's own, which its parser runs; doc(hidden) in the
+    // pinned version, whose upgrade is an MR of its own.
+    let mut lexer = ruff_python_parser::lexer::lex(text, mode);
+    // Each open bracket, by its token, and what has been charged since its
+    // last comma; a newline inside brackets continues their expression, and
+    // one outside them ends a statement, where no bracket is open. An
+    // opening bracket is charged to the bracket around it, which keeps the
+    // charge until its next comma.
+    let mut levels: Vec<(TokenKind, usize)> = vec![(TokenKind::EndOfFile, 0)];
+    loop {
+        let kind = lexer.next_token();
+        let range = lexer.current_range();
+        let within = levels.last().expect("a level").0;
+        match kind {
+            TokenKind::EndOfFile => return None,
+            TokenKind::Identifier
+            | TokenKind::Int
+            | TokenKind::Float
+            | TokenKind::Complex
+            | TokenKind::String
+            | TokenKind::True
+            | TokenKind::False
+            | TokenKind::None
+            | TokenKind::Comment
+            | TokenKind::NonLogicalNewline => continue,
+            TokenKind::Equal if within == TokenKind::Lpar => continue,
+            TokenKind::Colon if within == TokenKind::Lbrace => continue,
+            TokenKind::Comma | TokenKind::Newline => {
+                levels.last_mut().expect("a level").1 = 0;
+                continue;
+            }
+            TokenKind::Rpar | TokenKind::Rsqb | TokenKind::Rbrace => {
+                if levels.len() > 1 {
+                    levels.pop();
+                }
+                continue;
+            }
+            _ => {}
+        }
+        levels.last_mut().expect("a level").1 += 1;
+        if outer + levels.iter().map(|(_, charged)| charged).sum::<usize>() > MOST_OPERATORS {
+            return Some((
+                range,
+                format!(
+                    "more than {MOST_OPERATORS} operators, brackets and keywords in an expression and the brackets around it: compute a part of it apart"
+                ),
+            ));
+        }
+        if matches!(kind, TokenKind::Lpar | TokenKind::Lsqb | TokenKind::Lbrace) {
+            levels.push((kind, 0));
+            if let Some((most, words)) = nesting
+                && levels.len() > most + 1
+            {
+                return Some((range, words.to_string()));
+            }
+        }
     }
 }
 
