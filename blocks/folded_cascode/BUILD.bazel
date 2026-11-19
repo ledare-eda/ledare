@@ -169,11 +169,9 @@ _FAR_SOURCES = {
 ledare_block(
     name = "folded_cascode",
     srcs = [
-        "folded_cascode.py",
         "folded_cascode_bench.py",
         "folded_cascode_spec.py",
     ],
-    generator = "folded_cascode:folded_cascode",
     guideline_declines = far_sources(
         unbutted(
             {"gf180mcuD": {
@@ -228,6 +226,7 @@ ledare_block(
     layout_py = "folded_cascode_layout:folded_cascode_layout",
     layout_py_srcs = ["folded_cascode_layout.py"],
     parameters_files = _PARAMETERS_FILES,
+    parameters_type = "blocks.folded_cascode.FoldedCascodeParameters",
     # What the SAR ADC states about the switched-capacitor stage in front
     # of it, whose amplifier this is (blocks/cdac/requirements/sar_adc.bzl):
     # the load, the converter's resolution, the settling time, the
@@ -252,6 +251,7 @@ ledare_block(
         for process in _PARAMETERS_FILES
     },
     requirements_files = {"gf180mcuD": "requirements/gf180mcuD.txtpb"},
+    schematic = "folded_cascode.schi",
     spec = "folded_cascode_spec:FoldedCascodeSpec",
     deps = [
         ":folded_cascode_py_pb2",
