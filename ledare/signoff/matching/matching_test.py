@@ -55,6 +55,7 @@ from ledare.schematic.schematic import (
     ground,
     inout,
     inp,
+    no_connect,
     out,
 )
 from ledare.signoff import reading, verification_pb2
@@ -1995,11 +1996,17 @@ def holder_layout(p: NoParameters, layout: Layout) -> None:
 )
 def biased(p: NoParameters, pdk: Pdk, netlist: Netlist) -> None:
     """The routed pair, placed, its bias the port of the block that places
-    it, and its inputs and ground the block's ports too, on its pins."""
+    it, and its inputs and ground the block's ports too, on its pins; its
+    outputs left open."""
     netlist.add(
         "X1",
         routed(NoParameters(), pdk),
-        **{port.name: port.name for port in _PAIR_PORTS},
+        **{
+            port.name: no_connect(port.name)
+            if port.name in ("outp", "outn")
+            else port.name
+            for port in _PAIR_PORTS
+        },
     )
 
 

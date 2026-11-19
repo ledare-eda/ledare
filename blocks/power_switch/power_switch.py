@@ -11,7 +11,14 @@ from ledare.schematic.schematic import Netlist, generator, ground, inp, supply
 
 @generator(
     parameters=PowerSwitchParameters,
-    ports=[inp("sleep"), supply("vdd"), supply("vvdd"), ground("vss")],
+    ports=[
+        inp("sleep"),
+        supply("vdd"),
+        supply("vvdd"),
+        # No pin is on vss: the switch's bulk is its n-well, on vdd, and the
+        # layout ties the substrate around it to vss with a tap.
+        ground("vss", no_connect=True),
+    ],
 )
 def power_switch(p: PowerSwitchParameters, pdk: Pdk, netlist: Netlist) -> None:
     core = pdk.device_class("core")
@@ -25,6 +32,3 @@ def power_switch(p: PowerSwitchParameters, pdk: Pdk, netlist: Netlist) -> None:
     # It is at its class's least length on gf180mcuD; on sky130A it is
     # longer, which the hot carrier check doesn't hold.
     netlist.add_intents(AgingCritical("MP"))
-    # Only a port: the switch's bulk is its n-well, on vdd, and the layout
-    # ties the substrate around it to vss with a tap.
-    netlist.net("vss")

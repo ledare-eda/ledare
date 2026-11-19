@@ -9,6 +9,7 @@ source, is tested on circuits in ledare/circuit/circuit_test.py, with
 
 from __future__ import annotations
 
+import dataclasses
 import re
 import unittest
 from collections.abc import Mapping, Sequence
@@ -34,11 +35,11 @@ HALF = Fraction(1, 2)
 
 def _ports(clk: str = "clkb", clkb: str = "clk") -> list[PortSpec]:
     """The switch's ports: clk states `clk` as its complement, and clkb
-    `clkb`, by default each the other."""
+    `clkb`, by default each the other. No pin is on g."""
     return [
         inout("a"),
         inout("y"),
-        inout("g"),
+        inout("g", no_connect=True),
         clock("clk", complement=clk),
         clock("clkb", complement=clkb),
         ground("vss"),
@@ -138,7 +139,10 @@ class DummySwitchTest(unittest.TestCase):
 
     def test_a_complement_that_names_another_port_fails_to_build(self) -> None:
         # g, a third clock port, names clk, which names clkb.
-        ports = [clock("g", complement="clk") if p.name == "g" else p for p in _ports()]
+        ports = [
+            clock("g", complement="clk", no_connect=True) if p.name == "g" else p
+            for p in _ports()
+        ]
         with self.assertRaisesRegex(
             CircuitError,
             re.escape(
@@ -164,9 +168,17 @@ class DummySwitchTest(unittest.TestCase):
     def test_a_refused_circuit_fails_to_build(self) -> None:
         """A schematic whose circuit validation refuses fails to build, with
         validation's message: of a dummy switch, and of a complement."""
+        # The dummy's gate on clk leaves no pin on clkb.
+        clkb_open = [
+            dataclasses.replace(p, no_connect=True) if p.name == "clkb" else p
+            for p in _ports()
+        ]
         cases = [
             (
-                lambda: self.build(dummy={"d": "y", "g": "clk", "s": "y", "b": "vss"}),
+                lambda: self.build(
+                    dummy={"d": "y", "g": "clk", "s": "y", "b": "vss"},
+                    ports=clkb_open,
+                ),
                 "dummy switch MD1 of M1 on y: the dummy's gate is on clk, not on "
                 "clkb, the complement of the switch's clock, clk",
             ),

@@ -1,10 +1,10 @@
 # Proposal: procedural schematics in Starlark
 
-Status: proposed; nothing is built. Steps 2 to 4 are detailed below
+Status: proposed; step 1b is built. Steps 2 to 4 are detailed below
 ([Step 2 in detail](#step-2-in-detail), [Step 3 in detail](#step-3-in-detail),
-[Step 4 in detail](#step-4-in-detail)); steps 1, 1b, 5 and 6 are outlined, the
-last two to be detailed as they come, and step 7, the finish in Rust, is a list
-of its parts.
+[Step 4 in detail](#step-4-in-detail)); steps 1, 5 and 6 are outlined, the last
+two to be detailed as they come, and step 7, the finish in Rust, is a list of
+its parts.
 
 ## Why
 
@@ -262,8 +262,8 @@ place, and Starlark can't see the name of the variable that holds one.
   `outn = no_connect()`. Each is a net of its own, named as a drawing names an
   unlabelled net, by its pin (`XC.outn`); `no_connect("spare")` names it. A port
   that nothing in the module connects is `ground("vss", no_connect = True)`, as
-  the capacitor array's and the power switch's `vss`, which `netlist.net("vss")`
-  states today. A gate so left still fails the floating gates' check.
+  the capacitor array's and the power switch's `vss`, which their Python states
+  alike since step 1b. A gate so left still fails the floating gates' check.
 - A pin without its keyword is an error, as today.
 
 The check is the host's, on a script's declarations: the circuit holds no mark
@@ -407,7 +407,11 @@ today's `Pdk`, `Netlist` and intents, so that nothing is written twice
    ([Nets](#nets)): the two `vss` are ports. How a net left alone is stated is
    that MR's, as `netlist.net(name)` is also how a drawing states each of its
    labels. Testbenches are left out, where a bench may leave a node open to read
-   it.
+   it. Built: `Netlist.build` holds a port to one pin at least too, a pin left
+   open is `no_connect()` or `no_connect("spare")` in its net's place, as in a
+   script, and a port that no pin is on is stated with its port, as
+   `ground("vss", no_connect=True)`; the circuit holds no mark of either
+   ([schematics.md](../decisions/schematics.md#circuits-and-drawings)).
 
 2. **The host,** its message and its program, with fixtures of scripts and their
    declarations or errors as golden text, as Stick's front end's are: every word
@@ -1050,7 +1054,7 @@ on a `Netlist`, in their order:
 | `diode` | `pdk.diode_class(cls).diode(w=width_nm, l=length_nm)` |
 | `instance` | the child's `Block`, `children[child]` |
 | Each part | `netlist.place(name, part, {pin.pin: pin.net for pin in pins})` |
-| A pin left open, a port `no_connect = True` | as step 1b's `Netlist` states them |
+| A pin left open, a port `no_connect = True` | `no_connect()`, or `no_connect(name)` where the script named it, in the pin's place; the port's helper with `no_connect=True` |
 | `precise_match`, `moderate_match`, `minimal_match` | `netlist.add_intents(*precise_match(members, ...))`: `electrical`, where set, each name's value, `WiringDropMatch()` for `wiring_drop_match` and `EqualCouplingPerUnit()` for `equal_coupling_per_unit`, and left to the preset's where unset; `without`, each name's class, the geometric intent whose class's name in snake case it is, of intents.py's list of them, which becomes public (`GEOMETRIC`) |
 | `symmetric` | `Symmetric((a, b))` |
 | `parasitic_symmetry` | `ParasiticSymmetry(nets=..., capacitance=..., resistance=..., exclude_capacitances=...)`, tuples of what the proto holds |

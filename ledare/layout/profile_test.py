@@ -23,9 +23,9 @@ from ledare.schematic.schematic import Netlist, generator, out
 from ledare.units_pb2 import Length
 
 
-@generator(parameters=Length, ports=[out("a")])
+@generator(parameters=Length, ports=[out("a", no_connect=True)])
 def wire(p: Length, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
-    netlist.net("a")
+    pass
 
 
 def _generator(builds: list[int]) -> LayoutGenerator[Length]:

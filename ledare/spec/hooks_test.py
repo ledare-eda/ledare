@@ -33,9 +33,7 @@ _PDK = pdk_lib.load("gf180mcuD")
 
 
 def _bench(name: str) -> Block:
-    netlist = Netlist()
-    netlist.net("a")
-    return netlist.build(name, [inout("a")])
+    return Netlist().build(name, [inout("a", no_connect=True)])
 
 
 # What the fixtures that don't switch say of it.

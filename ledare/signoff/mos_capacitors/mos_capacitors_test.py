@@ -22,7 +22,14 @@ from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import pdk_pb2, signoff_pb2
 from ledare.quantity.quantity import Quantity, value_in
 from ledare.schematic.parts import Mosfet
-from ledare.schematic.schematic import Block, Netlist, ground, inp, supply
+from ledare.schematic.schematic import (
+    Block,
+    Netlist,
+    ground,
+    inp,
+    no_connect,
+    supply,
+)
 from ledare.signoff import answers_reading, main, report, report_pb2
 from ledare.signoff.mos_capacitors import mos_capacitors
 
@@ -163,7 +170,7 @@ class FindingsTest(unittest.TestCase):
             name="child",
         )
         netlist = Netlist()
-        netlist.add("X1", child, a="n1", vdd="vdd", vss="vss")
+        netlist.add("X1", child, a=no_connect("n1"), vdd="vdd", vss="vss")
         # The parent joins the switch M2's drain to its source.
         netlist.add("X2", child, a="vss", vdd="vdd", vss="vss")
         parent = netlist.build("parent", [supply("vdd"), ground("vss")])
@@ -186,7 +193,7 @@ class FindingsTest(unittest.TestCase):
         child = _block(("M1", _capacitor(36), DECOUPLING), name="child")
         netlist = Netlist()
         netlist.add("X1", child, vdd="vdd", vss="vss")
-        netlist.add("M2", _capacitor(4), d="n1", g="vdd", s="vss", b="vss")
+        netlist.add("M2", _capacitor(4), d=no_connect("n1"), g="vdd", s="vss", b="vss")
         parent = netlist.build("parent", [supply("vdd"), ground("vss")])
         side = _side(25)
 

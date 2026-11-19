@@ -55,6 +55,7 @@ from ledare.schematic.schematic import (
     ground,
     inout,
     inp,
+    no_connect,
     out,
 )
 from ledare.signoff import answers_reading, fixtures, reading, verification_pb2
@@ -301,9 +302,9 @@ _CHAIN_PORTS = [inp("g"), out("y"), ground("s")]
 
 def _add_chain(pdk: pdk_lib.Pdk, netlist: Netlist, x2_gate: str = "x") -> None:
     """Two `transistor`s: X1's drain drives X2's gate, or X2's gate is
-    `x2_gate`."""
+    `x2_gate`, X1's drain left open."""
     block = transistor(units.um(4), pdk)
-    netlist.add("X1", block, d="x", g="g", s="s")
+    netlist.add("X1", block, d="x" if x2_gate == "x" else no_connect("x"), g="g", s="s")
     netlist.add("X2", block, d="y", g=x2_gate, s="s")
 
 

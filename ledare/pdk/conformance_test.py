@@ -226,15 +226,16 @@ def _fingers(devices: _Placed) -> Block:
     PMOS; each device has its fingers at x nm from the cell's centre,
     along y every micrometre."""
     netlist = Netlist()
-    # Both rails are ports, whichever polarities the devices are.
-    netlist.net("vss")
-    netlist.net("vdd")
+    rails: set[str] = set()
     for name, device, _ in devices:
         rail = "vss" if _polarity(device) == "nmos" else "vdd"
+        rails.add(rail)
         netlist.add(name, device, d=f"d_{name}", g=f"g_{name}", s=rail, b=rail)
-    ports = [inout("vss"), inout("vdd")] + [
-        inout(f"{terminal}_{name}") for name, _, _ in devices for terminal in "dg"
-    ]
+    # Both rails are ports, whichever polarities the devices are.
+    ports = [
+        inout("vss", no_connect="vss" not in rails),
+        inout("vdd", no_connect="vdd" not in rails),
+    ] + [inout(f"{terminal}_{name}") for name, _, _ in devices for terminal in "dg"]
     block = netlist.build("fingers", ports)
     by_name = {name: (device, x) for name, device, x in devices}
     found: list[Place] = []

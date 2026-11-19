@@ -12,10 +12,12 @@ from ledare.spec.conditions import Condition
 from ledare.spec.spec import Spec, expect, spec
 
 
-@generator(parameters=NoParameters, ports=[inp("a"), out("y")])
+@generator(
+    parameters=NoParameters,
+    ports=[inp("a", no_connect=True), out("y", no_connect=True)],
+)
 def unlaid(p: NoParameters, pdk: Pdk, netlist: Netlist) -> None:
-    netlist.net("a")
-    netlist.net("y")
+    """No devices: two ports, which nothing in the module connects."""
 
 
 class UnlaidSpec(

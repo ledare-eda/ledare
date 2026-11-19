@@ -21,7 +21,14 @@ from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import pdk_pb2, signoff_pb2
 from ledare.schematic.intents import SpeedCritical
 from ledare.schematic.parts import Mosfet
-from ledare.schematic.schematic import Block, Netlist, clock, ground, out
+from ledare.schematic.schematic import (
+    Block,
+    Netlist,
+    clock,
+    ground,
+    no_connect,
+    out,
+)
 from ledare.signoff import answers_reading, main, report, report_pb2
 from ledare.signoff.speed_critical_fanout import speed_critical_fanout
 
@@ -149,7 +156,7 @@ class FindingsTest(unittest.TestCase):
                 child,
                 clk="clk",
                 vss="vss",
-                **{f"o{k}": f"{x.lower()}o{k}" for k in range(1, 6)},
+                **{f"o{k}": no_connect(f"{x.lower()}o{k}") for k in range(1, 6)},
             )
         netlist.add("M1", _nmos(), d="vss", g="clk", s="vss", b="vss")
         netlist.add_intents(SpeedCritical("clk"))
@@ -176,7 +183,7 @@ class FindingsTest(unittest.TestCase):
         block's check holds the same."""
         child = _gates(4, name="child")
         netlist = Netlist()
-        outputs = {f"o{k}": f"o{k}" for k in range(1, 5)}
+        outputs = {f"o{k}": no_connect(f"o{k}") for k in range(1, 5)}
         netlist.add("X1", child, clk="clk", vss="vss", **outputs)
         netlist.add("M1", _nmos(), d="vss", g="clk", s="vss", b="vss")
         parent = netlist.build("parent", [clock("clk"), ground("vss")])
@@ -199,7 +206,14 @@ class FindingsTest(unittest.TestCase):
     def test_spice_text_hides_its_devices(self) -> None:
         child = _gates(2, stated=False, name="child")
         netlist = Netlist()
-        netlist.add("X1", child, clk="clk", vss="vss", o1="a", o2="b")
+        netlist.add(
+            "X1",
+            child,
+            clk="clk",
+            vss="vss",
+            o1=no_connect("a"),
+            o2=no_connect("b"),
+        )
         netlist.add_intents(SpeedCritical("clk"))
         parent = netlist.build("parent", [clock("clk"), ground("vss")])
         package = circuit_pb2.Package()

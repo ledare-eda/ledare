@@ -39,22 +39,26 @@ class CouplingTest(unittest.TestCase):
         self.pdk = pdk_lib.load("gf180mcuD")
 
     def single(self) -> Block:
+        """Ports and no devices, which the extractions stand in for:
+        nothing in the extraction is on missing."""
         netlist = Netlist()
-        for net in ("ibias", "outd.n1", "missing", "clk", "vss"):
-            netlist.net(net)
         netlist.add_intents(
             Aggressor("outd.n1"), Aggressor("missing"), Aggressor("ibias")
         )
-        return netlist.build(
-            "single", [bias("ibias"), clock("clk"), out("outd.n1"), ground("vss")]
-        )
+        ports = [
+            bias("ibias", no_connect=True),
+            clock("clk", no_connect=True),
+            out("outd.n1", no_connect=True),
+            out("missing", no_connect=True),
+            ground("vss", no_connect=True),
+        ]
+        return netlist.build("single", ports)
 
     def pair(self) -> Block:
         netlist = Netlist()
         unit = self.pdk.device_class("core").nmos(w=1000, l=500)
         netlist.add("M1", unit, d="outp", g="inp", s="vss", b="vss")
         netlist.add("M2", unit, d="outn", g="inn", s="vss", b="vss")
-        netlist.net("clk")
         netlist.add_intents(
             Symmetric(("M1", "M2")),
             Sensitive("inp"),
@@ -68,7 +72,7 @@ class CouplingTest(unittest.TestCase):
             [
                 inp("inp"),
                 inp("inn"),
-                clock("clk"),
+                clock("clk", no_connect=True),
                 out("outp"),
                 out("outn"),
                 ground("vss"),

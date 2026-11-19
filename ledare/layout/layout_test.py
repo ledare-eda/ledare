@@ -93,6 +93,7 @@ from ledare.schematic.schematic import (
     ground,
     inout,
     inp,
+    no_connect,
     out,
     supply,
 )
@@ -284,12 +285,11 @@ def _two_cell(
     return _two_layout()(p, pdk, _two_children(p, pdk, second))
 
 
-@generator(parameters=NoParameters, ports=[*_PORTS, inout("p")])
+@generator(parameters=NoParameters, ports=[*_PORTS, inout("p", no_connect=True)])
 def stubbed(p: NoParameters, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
     """The inverter, 1 um wide, with a port p that reaches none of its
     devices."""
     _inverter(units.um(1), pdk, netlist)
-    netlist.net("p")
 
 
 @layout(schematic=stubbed)
@@ -305,7 +305,13 @@ def stubbed_layout(p: NoParameters, layout: Layout) -> None:
 def stub_holder(p: NoParameters, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
     """The stubbed inverter, its p on n, which nothing else is on."""
     netlist.add(
-        "X1", stubbed(NoParameters(), pdk), a="a", y="y", vdd="vdd", vss="vss", p="n"
+        "X1",
+        stubbed(NoParameters(), pdk),
+        a="a",
+        y="y",
+        vdd="vdd",
+        vss="vss",
+        p=no_connect("n"),
     )
 
 
@@ -912,8 +918,9 @@ class ShapesTest(unittest.TestCase):
             (600, False, False),
         ):
             netlist = Netlist()
-            netlist.net("p")
-            layout = Layout(netlist.build("cut_rail", [inout("p")]), self.pdk)
+            layout = Layout(
+                netlist.build("cut_rail", [inout("p", no_connect=True)]), self.pdk
+            )
             # A marker, which no rule of these holds, to give the cell its box.
             layout.add("res_mk", Rect(-2000, -2000, 2000, 2000))
             rail = Rect(-1500, -width // 2, 1500, width // 2)
@@ -943,8 +950,9 @@ class ShapesTest(unittest.TestCase):
         each outcome with the statement's reason."""
         for declined in (False, True):
             netlist = Netlist()
-            netlist.net("p")
-            layout = Layout(netlist.build("notched_pads", [inout("p")]), self.pdk)
+            layout = Layout(
+                netlist.build("notched_pads", [inout("p", no_connect=True)]), self.pdk
+            )
             # A marker, which no rule of these holds, to give the cell its box.
             layout.add("res_mk", Rect(-3000, -3000, 3000, 3000))
             for x in (-290, 290):
@@ -974,8 +982,9 @@ class ShapesTest(unittest.TestCase):
     def test_g13_finish_records_only_stated_available_width(self) -> None:
         for opted in (False, True):
             netlist = Netlist()
-            netlist.net("p")
-            layout = Layout(netlist.build("width_rail", [inout("p")]), self.pdk)
+            layout = Layout(
+                netlist.build("width_rail", [inout("p", no_connect=True)]), self.pdk
+            )
             # A marker, which no rule of these holds, to give the cell its box.
             layout.add("res_mk", Rect(-2000, -3000, 2000, 3000))
             line = Rect(-140, -2000, 140, 2000)
@@ -998,8 +1007,9 @@ class ShapesTest(unittest.TestCase):
         the finished cell, for the sign-off table to name; one of metal
         isn't."""
         netlist = Netlist()
-        netlist.net("p")
-        layout = Layout(netlist.build("pinned_rows", [inout("p")]), self.pdk)
+        layout = Layout(
+            netlist.build("pinned_rows", [inout("p", no_connect=True)]), self.pdk
+        )
         layout.state(least_spaces(layers="diff", why="pinned columns"))
         layout.state(least_spaces("p", layers="m3", why="pinned pins"))
         layout.add("res_mk", Rect(-2000, -3000, 2000, 3000))

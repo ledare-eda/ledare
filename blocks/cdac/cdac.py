@@ -37,7 +37,13 @@ def devices(bits: int) -> list[str]:
 
 
 def _ports(p: CdacParameters) -> list[PortSpec]:
-    return [out("top"), *(inp(net) for net in bottom_plates(p.bits)), ground("vss")]
+    # No pin is on vss: MIM capacitors have no substrate terminal, and the
+    # layout ties the substrate to vss with a tap.
+    return [
+        out("top"),
+        *(inp(net) for net in bottom_plates(p.bits)),
+        ground("vss", no_connect=True),
+    ]
 
 
 @generator(parameters=CdacParameters, ports=_ports)
@@ -50,6 +56,3 @@ def cdac(p: CdacParameters, pdk: Pdk, netlist: Netlist) -> None:
     # Precise: the units' ratios set the DAC's linearity, and the layout
     # places them as a common centroid.
     netlist.add_intents(*precise_match(devices(p.bits)))
-    # Only a port: MIM capacitors have no substrate terminal, and the
-    # layout ties the substrate to vss with a tap.
-    netlist.net("vss")

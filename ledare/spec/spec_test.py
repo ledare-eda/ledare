@@ -101,9 +101,7 @@ def _unchecked(pdk: pdk_lib.Pdk) -> pdk_lib.Pdk:
 
 
 def _empty_block() -> Block:
-    netlist = Netlist()
-    netlist.net("a")
-    return netlist.build("empty", [])
+    return Netlist().build("empty", [])
 
 
 class ConditionsTest(unittest.TestCase):
