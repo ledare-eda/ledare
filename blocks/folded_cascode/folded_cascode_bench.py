@@ -21,11 +21,10 @@ switched-capacitor stage's virtual ground sets. Two testbenches:
 
 from __future__ import annotations
 
-from dataclasses import dataclass
-
 import numpy as np
 
 from blocks import switched_capacitor
+from blocks.folded_cascode.folded_cascode_pb2 import OpenLoop, Settling
 from ledare import analysis
 from ledare.circuit import circuit_pb2
 from ledare.quantity.quantity import Quantity
@@ -33,7 +32,6 @@ from ledare.schematic import parts
 from ledare.schematic.schematic import GROUND, Block, Netlist, ground
 from ledare.sim.simulator import Ac, Op, Tran
 from ledare.spec.bench import (
-    UNDECLARED,
     Bench,
     MeasurementData,
     Simulation,
@@ -74,42 +72,6 @@ _PHASE = 2.0
 _STEP_FRACTION = 1 / 1000
 
 
-@dataclass(frozen=True)
-class OpenLoop:
-    """The OTA with its output held at a level, open loop for AC."""
-
-    # The input-referred offset: v(inp) - v(inn), the differential input
-    # the OTA needs to hold its output at the level, in volts. inn follows
-    # the output less the level shift, so it is the level less the output.
-    offset: Quantity
-    # From the supply, including the bias current, in amperes.
-    supply_current: Quantity
-    # The open-loop gain from inp to out at the lowest frequency: its
-    # magnitude, a ratio of voltages, in V/V, which the spec holds to its
-    # least in dB.
-    dc_gain: Quantity
-    # Where the open-loop gain falls to 1, in hertz.
-    unity_gain_frequency: Quantity
-    # 180 degrees plus the open-loop phase at the unity-gain frequency.
-    phase_margin: Quantity
-
-
-@dataclass(frozen=True)
-class Settling:
-    """The switched-capacitor stage's output after a step each way."""
-
-    # From each step until the output stays within the tolerance of where
-    # it ends, in seconds; infinite if it never does.
-    rising: Quantity
-    falling: Quantity
-    # The output's levels before and after the rising step, in volts.
-    low: float
-    high: float
-    # The times and the output, for looking at.
-    time: np.ndarray
-    output: np.ndarray
-
-
 class FoldedCascodeBench(Bench):
     def __init__(
         self,
@@ -132,10 +94,11 @@ class FoldedCascodeBench(Bench):
             analyses=[Op(), Ac(_AC_START_HZ, _AC_STOP_HZ, 20)],
         )
 
-    @measurement(prepare=_prepare_open_loop, result=UNDECLARED)
+    @measurement(prepare=_prepare_open_loop, result=OpenLoop)
     def open_loop(self, data: MeasurementData, output_level: float) -> OpenLoop:
         """The operating point and open-loop frequency response with the
-        output held at `output_level`, in one simulation."""
+        output held at `output_level`, in one simulation (`OpenLoop`,
+        folded_cascode.proto)."""
         (op, ac) = data.sessions[0]
         response = np.asarray(ac.v("out"))
         frequency = ac.x
@@ -206,7 +169,7 @@ class FoldedCascodeBench(Bench):
             analyses=(Tran(step, stop, max_step_s=step),),
         )
 
-    @measurement(prepare=_prepare_settling, result=UNDECLARED)
+    @measurement(prepare=_prepare_settling, result=Settling)
     def settling(
         self,
         data: MeasurementData,
@@ -235,10 +198,10 @@ class FoldedCascodeBench(Bench):
         return Settling(
             rising=Quantity(value=rising - rise, unit="s"),
             falling=Quantity(value=falling - fall, unit="s"),
-            low=analysis.value_at(time, output, rise),
-            high=settled_high,
-            time=time,
-            output=output,
+            low=Quantity(value=analysis.value_at(time, output, rise), unit="V"),
+            high=Quantity(value=settled_high, unit="V"),
+            time=time.tolist(),
+            output=output.tolist(),
         )
 
     def stepping(

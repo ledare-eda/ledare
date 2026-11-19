@@ -15,10 +15,12 @@ from __future__ import annotations
 
 import math
 
-from blocks.miller_ota.miller_ota_bench import MillerOtaBench, OpenLoop, Step
+from blocks.miller_ota.miller_ota_bench import MillerOtaBench
 from blocks.miller_ota.miller_ota_pb2 import (
     MillerOtaParameters,
     MillerOtaRequirements,
+    OpenLoop,
+    Step,
 )
 from ledare.quantity.quantity import Quantity, value_in
 from ledare.schematic.schematic import Block

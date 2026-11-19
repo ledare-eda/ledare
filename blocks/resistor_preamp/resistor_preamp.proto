@@ -120,3 +120,29 @@ message ResistorPreampRequirements {
   // process whose descriptor gives electromigration limits.
   ledare.Lifetime lifetime = 15;
 }
+
+// What ResistorPreampBench's `headroom` gives (resistor_preamp_bench.py):
+// the voltages of the bias input and the preamplifier's internal nodes at
+// the operating point with the inputs equal.
+message Headroom {
+  // By node: "ibias", and "tail" and "ref" inside the preamplifier. A map
+  // has no order, so a spec reads it by its keys, sorted.
+  map<string, ledare.Quantity> voltages = 1 [(ledare.dimension) = "V"];
+}
+
+// The least and the greatest voltage of a node over a transient.
+message VoltageRange {
+  ledare.Quantity low = 1 [(ledare.dimension) = "V"];
+  ledare.Quantity high = 2 [(ledare.dimension) = "V"];
+}
+
+// What ResistorPreampBench's `checked_recovery` gives: the preamplifier's
+// recovery (PreampBench's `recovery`), and the nodes that `Headroom` names
+// over the same transient.
+message Recovery {
+  // How far the outputs differ in the direction of a small input half a
+  // clock period after it follows a large one of the other sign.
+  ledare.Quantity output = 1 [(ledare.dimension) = "V"];
+  // By node, as `Headroom`'s voltages.
+  map<string, VoltageRange> nodes = 2;
+}

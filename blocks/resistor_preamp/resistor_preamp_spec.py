@@ -15,12 +15,12 @@ from __future__ import annotations
 import numpy as np
 
 from blocks import process
-from blocks.preamp.preamp_bench import Measurements, PreampBench
-from blocks.resistor_preamp.resistor_preamp_bench import (
-    Recovery,
-    ResistorPreampBench,
-)
+from blocks.preamp.preamp_bench import PreampBench
+from blocks.preamp.preamp_pb2 import Measurements
+from blocks.resistor_preamp.resistor_preamp_bench import ResistorPreampBench
 from blocks.resistor_preamp.resistor_preamp_pb2 import (
+    Headroom,
+    Recovery,
     ResistorPreampParameters,
     ResistorPreampRequirements,
 )
@@ -166,8 +166,11 @@ class ResistorPreampSpec(
         expect(result.output, "output_after_large_input").at_least(
             self.requirements.smallest_input
         )
-        lows = {name: low for name, (low, _) in result.nodes.items()}
-        highs = {name: high for name, (_, high) in result.nodes.items()}
+        # A map has no order: its nodes by name, so that each run's report
+        # records them in one.
+        nodes = sorted(result.nodes.items())
+        lows = {name: node.low for name, node in nodes}
+        highs = {name: node.high for name, node in nodes}
         expect(each(lows), "{}_recovery_min").at_least(Quantity(value=0, unit="V"))
         expect(each(highs), "{}_recovery_max").at_most(
             Quantity(value=condition.vdd, unit="V")
@@ -212,10 +215,10 @@ class ResistorPreampSpec(
         )
 
     @spec(pvt, headroom=_headroom)
-    def test_bias_headroom(
-        self, condition: Condition, headroom: dict[str, Quantity]
-    ) -> None:
-        expect(each(headroom), "{}_voltage").between(
+    def test_bias_headroom(self, condition: Condition, headroom: Headroom) -> None:
+        # By node's name, as test_recovery reads its map.
+        voltages = dict(sorted(headroom.voltages.items()))
+        expect(each(voltages), "{}_voltage").between(
             Quantity(value=0, unit="V"), Quantity(value=condition.vdd, unit="V")
         )
 

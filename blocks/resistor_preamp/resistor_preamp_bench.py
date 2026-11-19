@@ -2,20 +2,19 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass, replace
+from dataclasses import replace
 
 import numpy as np
 
 from blocks.preamp.preamp_bench import PreampBench
+from blocks.resistor_preamp.resistor_preamp_pb2 import (
+    Headroom,
+    Recovery,
+    VoltageRange,
+)
 from ledare.quantity.quantity import Quantity
 from ledare.sim.simulator import Op
-from ledare.spec.bench import UNDECLARED, MeasurementData, Simulation, measurement
-
-
-@dataclass(frozen=True)
-class Recovery:
-    output: Quantity
-    nodes: dict[str, tuple[Quantity, Quantity]]
+from ledare.spec.bench import MeasurementData, Simulation, measurement
 
 
 class ResistorPreampBench(PreampBench):
@@ -27,14 +26,16 @@ class ResistorPreampBench(PreampBench):
             probes=["DUT.tail", "DUT.ref"],
         )
 
-    @measurement(prepare=_prepare_headroom, result=UNDECLARED)
-    def headroom(self, data: MeasurementData) -> dict[str, Quantity]:
+    @measurement(prepare=_prepare_headroom, result=Headroom)
+    def headroom(self, data: MeasurementData) -> Headroom:
         op = data.sessions[0][0]
-        return {
-            "ibias": Quantity(value=op.scalar_v("ibias"), unit="V"),
-            "tail": Quantity(value=op.scalar_v("tail", inside=["DUT"]), unit="V"),
-            "ref": Quantity(value=op.scalar_v("ref", inside=["DUT"]), unit="V"),
-        }
+        return Headroom(
+            voltages={
+                "ibias": Quantity(value=op.scalar_v("ibias"), unit="V"),
+                "tail": Quantity(value=op.scalar_v("tail", inside=["DUT"]), unit="V"),
+                "ref": Quantity(value=op.scalar_v("ref", inside=["DUT"]), unit="V"),
+            }
+        )
 
     def _prepare_checked_recovery(
         self, period_s: float, large: float, small: float
@@ -44,7 +45,7 @@ class ResistorPreampBench(PreampBench):
             probes=["DUT.tail", "DUT.ref"],
         )
 
-    @measurement(prepare=_prepare_checked_recovery, result=UNDECLARED)
+    @measurement(prepare=_prepare_checked_recovery, result=Recovery)
     def checked_recovery(
         self, data: MeasurementData, period_s: float, large: float, small: float
     ) -> Recovery:
@@ -57,9 +58,9 @@ class ResistorPreampBench(PreampBench):
         return Recovery(
             output=PreampBench.recovery.read(self, data, period_s, large, small),
             nodes={
-                name: (
-                    Quantity(value=float(np.min(values)), unit="V"),
-                    Quantity(value=float(np.max(values)), unit="V"),
+                name: VoltageRange(
+                    low=Quantity(value=float(np.min(values)), unit="V"),
+                    high=Quantity(value=float(np.max(values)), unit="V"),
                 )
                 for name, values in nodes.items()
             },
