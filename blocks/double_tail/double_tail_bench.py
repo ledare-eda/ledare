@@ -19,10 +19,10 @@ measured, at clk's rising edge, rather than taken from the sources.
 from __future__ import annotations
 
 from collections.abc import Sequence
-from dataclasses import dataclass
 
 import numpy as np
 
+from blocks.double_tail.double_tail_pb2 import Cycle, Cycles
 from blocks.double_tail.measurements_pb2 import RegenerationState
 from ledare import analysis
 from ledare.circuit import circuit_pb2
@@ -31,7 +31,6 @@ from ledare.schematic import parts
 from ledare.schematic.schematic import GROUND, Block, Netlist, ground
 from ledare.sim.simulator import Result, Tran
 from ledare.spec.bench import (
-    UNDECLARED,
     Bench,
     Done,
     MeasurementData,
@@ -72,52 +71,6 @@ _STEP = 1e-3
 _CENTRED = 50e-6
 _CENTRINGS = 3
 _REGENERATION_FRACTION = 0.05
-
-
-@dataclass(frozen=True)
-class Cycle:
-    # The input difference (inp - inn) during the cycle, as the DAC's
-    # sources set it, in volts.
-    input_difference: float
-    # The difference between the comparator's inputs at clk's rising edge,
-    # as measured, in volts: what it decides on.
-    input_at_edge: float
-    # +1 if outp ended high and outn low, -1 for the opposite, 0 if the
-    # outputs had not separated by half the supply.
-    decision: int
-    # From clk's rising edge until the outputs differ by half the supply,
-    # in seconds; infinite if they never do.
-    decision_time: Quantity
-    # The higher of the two outputs at the end of the reset phase, in volts.
-    reset_level: Quantity
-    # The lower of fn and fp at the end of the reset phase, in volts.
-    precharge_level: Quantity
-    # The most that the comparator has moved the difference between its
-    # inputs from where it was at clk's rising edge, until the latch has
-    # committed (its outputs differ by a tenth of the supply), or until the
-    # end of the evaluation phase if it doesn't, in volts.
-    kickback: Quantity
-    # How far the difference between the inputs has moved from this
-    # cycle's rising edge to the next one's, in volts: what the comparator
-    # leaves on the DAC's top plates for the next decision. None where the
-    # sources change the difference in between, and for the last cycle.
-    residual: Quantity | None
-    # The energy that the cycle takes, in joules: the supply's charge over
-    # the cycle, which resets the nodes that the decision before discharged
-    # and makes this one, and the charge that the clocks' sources drive into
-    # `clk` and `clkb` (where they drive it in: a driver takes that from its
-    # supply, and returns it to ground), at the supply's voltage. The first
-    # cycle starts from the reset operating point, so it has no reset's.
-    energy: Quantity
-
-    @property
-    def residual_magnitude(self) -> Quantity | None:
-        """The magnitude of the voltage left for the next decision."""
-        return (
-            None
-            if self.residual is None
-            else Quantity(value=abs(value_in(self.residual, "V")), unit="V")
-        )
 
 
 class DoubleTailBench(Bench):
@@ -222,19 +175,20 @@ class DoubleTailBench(Bench):
         netlist.add("CLN", parts.capacitor(self.load), a="outn", b=GROUND)
         return netlist.build("testbench", [ground(GROUND)])
 
-    @measurement(prepare=_prepare_cycles, result=UNDECLARED)
-    def _simulate(
-        self, data: MeasurementData, differences: Sequence[float], common_mode: float
+    def _simulated(
+        self, data: MeasurementData, differences: Sequence[float]
     ) -> tuple[Result, list[float]]:
+        """The transient of `_prepare_cycles` at `differences`, which `data`
+        holds, and the times of clk's rising edges in it, one per cycle."""
         rising = [self.period / 2 + k * self.period for k in range(len(differences))]
         return data.sessions[0][0], rising
 
-    @measurement(prepare=_prepare_cycles, result=UNDECLARED)
+    @measurement(prepare=_prepare_cycles, result=Cycles)
     def cycles(
         self, data: MeasurementData, differences: Sequence[float], common_mode: float
-    ) -> list[Cycle]:
+    ) -> Cycles:
         """Decisions for a sequence of input differences, one per cycle."""
-        result, rising = type(self)._simulate.read(self, data, differences, common_mode)
+        result, rising = self._simulated(data, differences)
         vdd = self.condition.vdd
         t = result.x
         outp = np.real(result.v("outp"))
@@ -278,10 +232,11 @@ class DoubleTailBench(Bench):
             reset_end = start - self.period * _EDGE_FRACTION
             cycle_start = start - self.period / 2
             cycle_end = cycle_start + self.period
+            residual = at_edges[k + 1] - at_edges[k] if held else None
             cycles.append(
                 Cycle(
-                    input_difference=difference,
-                    input_at_edge=at_edges[k],
+                    input_difference=Quantity(value=difference, unit="V"),
+                    input_at_edge=Quantity(value=at_edges[k], unit="V"),
                     decision=decision,
                     decision_time=Quantity(value=decision_time, unit="s"),
                     reset_level=Quantity(
@@ -299,16 +254,19 @@ class DoubleTailBench(Bench):
                         unit="V",
                     ),
                     kickback=Quantity(value=kickback, unit="V"),
-                    residual=Quantity(value=at_edges[k + 1] - at_edges[k], unit="V")
-                    if held
-                    else None,
+                    residual=None
+                    if residual is None
+                    else Quantity(value=residual, unit="V"),
+                    residual_magnitude=None
+                    if residual is None
+                    else Quantity(value=abs(residual), unit="V"),
                     energy=Quantity(
                         value=vdd * analysis.integral(t, drawn, cycle_start, cycle_end),
                         unit="J",
                     ),
                 )
             )
-        return cycles
+        return Cycles(cycles=cycles)
 
     def _prepare_offset(
         self, common_mode: float, span: float, steps: int
@@ -325,7 +283,7 @@ class DoubleTailBench(Bench):
         to +1, found by stepping the sources' difference from -span to +span
         over `steps` cycles. Accurate to about span / steps."""
         differences = [float(d) for d in np.linspace(-span, span, steps)]
-        cycles = type(self).cycles.read(self, data, differences, common_mode)
+        cycles = type(self).cycles.read(self, data, differences, common_mode).cycles
         # Undecided (metastable) cycles near the threshold are skipped: the
         # offset lies between the last -1 and the first +1 after it.
         last_negative: Cycle | None = None
@@ -334,7 +292,11 @@ class DoubleTailBench(Bench):
                 last_negative = cycle
             elif cycle.decision > 0 and last_negative is not None:
                 return Quantity(
-                    value=(last_negative.input_at_edge + cycle.input_at_edge) / 2,
+                    value=(
+                        value_in(last_negative.input_at_edge, "V")
+                        + value_in(cycle.input_at_edge, "V")
+                    )
+                    / 2,
                     unit="V",
                 )
         decisions = [c.decision for c in cycles]
@@ -413,7 +375,7 @@ class DoubleTailBench(Bench):
         the edge. Raises ValueError if the offset is outside the cycles'
         inputs' differences."""
         differences = [middle, middle - step, middle, middle + step]
-        result, rising = type(self)._simulate.read(self, data, differences, common_mode)
+        result, rising = self._simulated(data, differences)
         t = result.x
         inputs = np.real(result.v("inp")) - np.real(result.v("inn"))
         outputs = np.real(result.v("outp")) - np.real(result.v("outn"))

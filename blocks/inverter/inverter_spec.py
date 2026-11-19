@@ -8,8 +8,12 @@ comments say where each comes from.
 
 from __future__ import annotations
 
-from blocks.inverter.inverter_bench import InverterBench, TransferCurve
-from blocks.inverter.inverter_pb2 import InverterParameters, InverterRequirements
+from blocks.inverter.inverter_bench import InverterBench
+from blocks.inverter.inverter_pb2 import (
+    InverterParameters,
+    InverterRequirements,
+    TransferCurve,
+)
 from ledare.quantity.quantity import Quantity, value_in
 from ledare.spec.bench import BenchUse, use
 from ledare.spec.conditions import Condition, corners, supplies, temperatures

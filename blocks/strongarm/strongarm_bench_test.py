@@ -19,13 +19,13 @@ import numpy as np
 from blocks.strongarm import strongarm_parameters, strongarm_spec
 from blocks.strongarm.strongarm import strongarm
 from blocks.strongarm.strongarm_bench import (
-    Cycle,
-    OffsetBracket,
     StrongArmBench,
     _decision_bracket,
     _refined_bracket,
+    offset_bracket,
 )
 from blocks.strongarm.strongarm_layout import strongarm_layout
+from blocks.strongarm.strongarm_pb2 import Cycle
 from blocks.strongarm.strongarm_spec import StrongArmSpec
 from ledare.circuit import circuit_pb2
 from ledare.parallel import map_conditions
@@ -128,10 +128,13 @@ def _around(bench: StrongArmBench) -> tuple[float, list[tuple[float, int]]]:
     ).regeneration_offset(common_mode)
     found = value_in(found, "V")
     inputs = [found + d for d in _AROUND]
-    cycles = prepare(
+    measured = prepare(
         use(bench, StrongArmBench.cycles.call([inputs[0], *inputs], common_mode))
-    ).cycles([inputs[0], *inputs], common_mode)[1:]
-    return found, [(c.input_difference - found, c.decision) for c in cycles]
+    ).cycles([inputs[0], *inputs], common_mode)
+    cycles = measured.cycles[1:]
+    return found, [
+        (value_in(c.input_difference, "V") - found, c.decision) for c in cycles
+    ]
 
 
 def _gradients(
@@ -274,11 +277,11 @@ class DecisionBracketTest(unittest.TestCase):
     def cycles(values: Sequence[tuple[float, int]]) -> list[Cycle]:
         return [
             Cycle(
-                v,
-                decision,
-                Quantity(value=0.0, unit="s"),
-                Quantity(value=1.0, unit="V"),
-                Quantity(value=0.0, unit="J"),
+                input_difference=Quantity(value=v, unit="V"),
+                decision=decision,
+                decision_time=Quantity(value=0.0, unit="s"),
+                reset_level=Quantity(value=1.0, unit="V"),
+                energy=Quantity(value=0.0, unit="J"),
             )
             for v, decision in values
         ]
@@ -296,7 +299,7 @@ class DecisionBracketTest(unittest.TestCase):
                 ]
             )
         )
-        self.assertEqual(found, OffsetBracket(-1e-3, 1e-3, 2))
+        self.assertEqual(found, offset_bracket(-1e-3, 1e-3, 2))
         self.assertEqual(value_in(found.midpoint, "V"), 0.0)
         self.assertEqual(value_in(found.half_width, "V"), 1e-3)
 
@@ -321,13 +324,13 @@ class DecisionBracketTest(unittest.TestCase):
         scans about its ends, at 6.25 uV from a fine step below an end to
         one above: the last negative of the lower scan raises the lower
         end, the first positive of the upper scan lowers the upper end."""
-        fine = OffsetBracket(0.0, 300e-6, 3)
+        fine = offset_bracket(0.0, 300e-6, 3)
         lower = self.cycles(
             [(-25e-6, -1), (-12.5e-6, -1), (0.0, -1), (6.25e-6, -1), (12.5e-6, 0)]
         )
         upper = self.cycles([(281.25e-6, 0), (287.5e-6, 1), (300e-6, 1), (325e-6, 1)])
         self.assertEqual(
-            _refined_bracket(fine, lower, upper), OffsetBracket(6.25e-6, 287.5e-6, 3)
+            _refined_bracket(fine, lower, upper), offset_bracket(6.25e-6, 287.5e-6, 3)
         )
         undecided = self.cycles([(0.0, 0), (6.25e-6, 0), (12.5e-6, 0)])
         self.assertEqual(_refined_bracket(fine, undecided, undecided), fine)
@@ -339,23 +342,23 @@ class DecisionBracketTest(unittest.TestCase):
         upper scan with a negative at or above the upper end keeps that;
         where the two scans contradict each other, a negative of one at or
         above a positive of the other, both ends stay the fine scan's."""
-        fine = OffsetBracket(0.0, 300e-6, 3)
+        fine = offset_bracket(0.0, 300e-6, 3)
         agreeing_upper = self.cycles([(287.5e-6, 0), (293.75e-6, 1)])
         cases = [
             (
                 self.cycles([(6.25e-6, 1), (12.5e-6, -1), (18.75e-6, -1)]),
                 agreeing_upper,
-                OffsetBracket(0.0, 293.75e-6, 3),
+                offset_bracket(0.0, 293.75e-6, 3),
             ),
             (
                 self.cycles([(-6.25e-6, 1), (6.25e-6, 1), (12.5e-6, 1)]),
                 agreeing_upper,
-                OffsetBracket(0.0, 293.75e-6, 3),
+                offset_bracket(0.0, 293.75e-6, 3),
             ),
             (
                 self.cycles([(0.0, -1), (6.25e-6, -1)]),
                 self.cycles([(293.75e-6, 1), (306.25e-6, -1)]),
-                OffsetBracket(6.25e-6, 300e-6, 3),
+                offset_bracket(6.25e-6, 300e-6, 3),
             ),
             (
                 self.cycles([(0.0, -1), (6.25e-6, -1), (18.75e-6, -1)]),
@@ -363,7 +366,7 @@ class DecisionBracketTest(unittest.TestCase):
                 fine,
             ),
         ]
-        narrow = OffsetBracket(0.0, 25e-6, 0)
+        narrow = offset_bracket(0.0, 25e-6, 0)
         cases.append(
             (
                 self.cycles([(12.5e-6, -1), (18.75e-6, -1)]),
@@ -380,11 +383,11 @@ class DecisionBracketTest(unittest.TestCase):
         spec, condition = _spec("gf180mcuD")
         condition = replace(condition, values=(("common_mode", 0.5, "1"),))
         cases = [
-            (OffsetBracket(1.35e-3, 1.45e-3), []),
+            (offset_bracket(1.35e-3, 1.45e-3), []),
             # Midpoint 1.45 mV is inside 1.5 mV, but the bracket is not.
-            (OffsetBracket(1.35e-3, 1.55e-3), ["threshold_upper"]),
+            (offset_bracket(1.35e-3, 1.55e-3), ["threshold_upper"]),
             # A midpoint of zero does not hide a wide metastable gap.
-            (OffsetBracket(-0.2e-3, 0.2e-3), ["threshold_half_width"]),
+            (offset_bracket(-0.2e-3, 0.2e-3), ["threshold_half_width"]),
         ]
         for bracket, failed in cases:
             with self.subTest(bracket=bracket):

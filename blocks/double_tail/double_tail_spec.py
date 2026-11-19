@@ -15,8 +15,10 @@ from.
 from __future__ import annotations
 
 from blocks import process
-from blocks.double_tail.double_tail_bench import Cycle, DoubleTailBench
+from blocks.double_tail.double_tail_bench import DoubleTailBench
 from blocks.double_tail.double_tail_pb2 import (
+    Cycle,
+    Cycles,
     DoubleTailParameters,
     DoubleTailRequirements,
 )
@@ -106,6 +108,11 @@ _GRADIENT_SHARE = 0.1
 _ACTIVITY_PERIODS = 2
 
 
+def _decided(cycle: Cycle) -> bool:
+    """Whether `cycle` decided its sources' input's sign."""
+    return cycle.decision == (1 if value_in(cycle.input_difference, "V") > 0 else -1)
+
+
 class DoubleTailSpec(
     Spec[DoubleTailParameters, DoubleTailRequirements],
     no_operating_point=(
@@ -168,19 +175,16 @@ class DoubleTailSpec(
         )
 
     @spec(_DECISION_CONDITIONS, cycles=_decisions_bench)
-    def test_decisions(self, condition: Condition, cycles: list[Cycle]) -> None:
+    def test_decisions(self, condition: Condition, cycles: Cycles) -> None:
         """Small inputs of either sign are resolved within the time limit,
         moving the inputs little, and the outputs and the input stage reset
         in between. Each sign follows each sign once, and the residual is
         measured where an input repeats. And the energy that a decision
         takes."""
         required = self.requirements
-        expect_true(
-            every(c.decision == (1 if c.input_difference > 0 else -1) for c in cycles),
-            "correct_decisions",
-        )
+        expect_true(every(map(_decided, cycles.cycles)), "correct_decisions")
         expect(
-            every(c.decision_time for c in cycles),
+            every(c.decision_time for c in cycles.cycles),
             "decision_time",
         ).at_most(required.max_decision_time)
         kickback = Quantity(
@@ -188,22 +192,22 @@ class DoubleTailSpec(
             * value_in(required.max_kickback_per_smallest_input, "1"),
             unit="V",
         )
-        expect(every(c.kickback for c in cycles), "kickback").at_most(kickback)
+        expect(every(c.kickback for c in cycles.cycles), "kickback").at_most(kickback)
         residuals = {
             n: c.residual_magnitude
-            for n, c in enumerate(cycles)
-            if c.residual_magnitude is not None
+            for n, c in enumerate(cycles.cycles)
+            if c.HasField("residual_magnitude")
         }
         expect(every(residuals), "residual").at_most(kickback)
         # The first cycle starts from the initial operating point.
         vdd = condition.vdd
         expect(
-            every([c.reset_level for c in cycles[1:]], start=1),
+            every([c.reset_level for c in cycles.cycles[1:]], start=1),
             "reset_level",
         ).at_most(Quantity(value=_RESET_FRACTION * vdd, unit="V"))
         expect(
             every(
-                [c.precharge_level for c in cycles[1:]],
+                [c.precharge_level for c in cycles.cycles[1:]],
                 start=1,
             ),
             "precharge_level",
@@ -214,7 +218,7 @@ class DoubleTailSpec(
         # that checks the measurement's sign (a window that misses a phase
         # can still clear it: the load's is less than a tenth of a
         # decision's energy).
-        energies = every([c.energy for c in cycles[1:]], start=1)
+        energies = every([c.energy for c in cycles.cycles[1:]], start=1)
         load_cv2 = value_in(required.load, "F") * vdd**2
         expect(energies, "energy").at_least(Quantity(value=load_cv2, unit="J"))
         expect(energies, "energy_budget").at_most(required.max_energy)
@@ -306,15 +310,12 @@ class DoubleTailSpec(
         )
 
     @spec(_DECISION_CONDITIONS, cycles=_late_clkb_bench)
-    def test_late_clkb(self, condition: Condition, cycles: list[Cycle]) -> None:
+    def test_late_clkb(self, condition: Condition, cycles: Cycles) -> None:
         """With clkb as late as the clock generator may make it, inputs of
         either sign in turn are still decided correctly. (The decisions take
         longer, where the margin is smallest by more than clkb is late; the
         time limit is for the clocks' nominal timing.)"""
-        expect_true(
-            every(c.decision == (1 if c.input_difference > 0 else -1) for c in cycles),
-            "correct_decisions_late_clkb",
-        )
+        expect_true(every(map(_decided, cycles.cycles)), "correct_decisions_late_clkb")
 
     def _systematic_offset_bench(
         self, condition: Condition

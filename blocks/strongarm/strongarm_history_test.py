@@ -27,7 +27,7 @@ from blocks.strongarm import (
 )
 from blocks.strongarm.strongarm import strongarm
 from blocks.strongarm.strongarm_bench import StrongArmBench
-from blocks.strongarm.strongarm_pb2 import StrongArmRequirements
+from blocks.strongarm.strongarm_pb2 import Cycles, StrongArmRequirements
 from ledare import analysis
 from ledare.layout import extracted
 from ledare.pdk import pdk as pdk_lib
@@ -37,9 +37,9 @@ from ledare.quantity.quantity import value_in
 from ledare.schematic.schematic import Block
 from ledare.signoff import report_files
 from ledare.signoff.lvs import lvs_report_pb2
-from ledare.sim.simulator import IntegrationMethod, Result
+from ledare.sim.simulator import IntegrationMethod
 from ledare.spec import preparation, preparation_pb2, runner
-from ledare.spec.bench import UNDECLARED, MeasurementData, Simulation, measurement, use
+from ledare.spec.bench import MeasurementData, Simulation, measurement, use
 from ledare.spec.conditions import Condition
 from tools.python import sharded_unittest
 
@@ -62,13 +62,13 @@ class _CaptureBench(StrongArmBench):
             probes=tuple(f"DUT.{net}" for net in _ROOTS),
         )
 
-    @measurement(prepare=capture_request, result=UNDECLARED)
+    @measurement(prepare=capture_request, result=Cycles)
     def capture(
         self, data: MeasurementData, differences: Sequence[float], common_mode: float
-    ) -> Result:
-        (session,) = data.sessions
-        (result,) = session
-        return result
+    ) -> Cycles:
+        """The cycles of the transient that saves the internal roots too,
+        as `cycles` reads them; the test reads the roots from its data."""
+        return StrongArmBench.cycles.read(self, data, differences, common_mode)
 
 
 def _load(
@@ -154,25 +154,22 @@ class HistoryTest(unittest.TestCase):
                     prepared = preparation.prepare(
                         use(bench, cycles_call), timeout=_SESSION_TIMEOUT_S
                     )
-                cycles = cycles_call.read(prepared)
+                cycles = cycles_call.read(prepared).cycles
                 print(
-                    f"{variant} {method} {steps} steps, x={small} V: {cycles}",
+                    f"{variant} {method} {steps} steps, x={small} V: {list(cycles)}",
                     flush=True,
                 )
                 with _retain_sessions(case / "capture"):
-                    native = capture_call.read(
-                        preparation.prepare(
-                            use(bench, capture_call), timeout=_SESSION_TIMEOUT_S
-                        )
+                    captured_bench = preparation.prepare(
+                        use(bench, capture_call), timeout=_SESSION_TIMEOUT_S
                     )
                 # Observe the internals in a separate save-list solve, checking
-                # that saving them did not change the production classifications.
-                captured = StrongArmBench.cycles.read(
-                    bench,
-                    MeasurementData(sessions=((native,),)),
-                    differences,
-                    common_mode,
-                )
+                # that saving them did not change the production classifications:
+                # its cycles, and its transient, which the executor left on the
+                # bench.
+                captured = capture_call.read(captured_bench).cycles
+                data = capture_call.data(captured_bench)
+                ((native,),) = data.sessions
                 roots = [native.v(net, inside=["DUT"]) for net in _ROOTS]
                 for values in roots:
                     self.assertTrue(np.all(np.isfinite(values)))
@@ -195,7 +192,9 @@ class HistoryTest(unittest.TestCase):
                     )
                 sign = 1 if small > 0 else -1
                 expected = [1, sign, sign, -1, sign, sign]
-                self.assertEqual([c.input_difference for c in cycles], differences)
+                self.assertEqual(
+                    [value_in(c.input_difference, "V") for c in cycles], differences
+                )
                 self.assertEqual([c.decision for c in cycles], expected)
                 self.assertEqual([c.decision for c in captured], expected)
 
