@@ -13,28 +13,59 @@ the example: [ota.bench](../blocks/ota/ota.bench),
 [ota_low_offset.spec](../blocks/ota/ota_low_offset.spec). The decisions are
 [decisions/specs.md, The format of benches and specs](decisions/specs.md#the-format-of-benches-and-specs).
 
-A file is one call, `bench(...)` or `spec(...)`, in Python's syntax, with
-comments. Every name is a string: a dict's key names a fixture, an element, a
-measurement, a test or a measure, and an argument names a net, an element or a
-fixture by a string. Everything else is an expression of quantities, which the
-quantity crate types: numbers, quantities as `q("0.95 V")`, names, `+ - * / **`,
-parentheses, `abs`, `exp`, `ln`, `log10`, `max`, `min` and `sqrt`, and
-`to(x, "m")`, which states a value in a unit of its dimension.
+A file is written in Python's syntax, without comments: a bench binds its
+fixtures at its top and then calls `bench(...)`, and a spec is one call,
+`spec(...)`. Its words, keywords and names follow Stick's rule
+([stick_format.md, Words, keywords and names](stick_format.md#words-keywords-and-names)):
+
+- A word of the format stands only before `(`, always with its brackets, and
+  never as a value by itself: `fixture(...)`, `testbench(...)`, `pvt(...)`,
+  `q("1 V")`, `pi()`, and the words that an expression reads by their fields,
+  `p().bias_current`, the block's parameters, `r().load`, its use's
+  requirements, `condition().vdd`, the condition, and in a spec
+  `bench().offset`, what its bench names, `layout().area` and
+  `process().threshold_gradient`.
+- A keyword stands before `=` inside a call: `ground = "vss"`.
+- Any other bare name is one that the file binds: a fixture, `follower`, a
+  fixture's parameter, `common_mode`, or a test's measure, `loop`. So no name is
+  reserved: a measure may be named `layout` or `max`, as `layout.area` reads the
+  measure and `layout().area` the layout.
+- A quoted string is a net, an element or a fixed value: `"out"`, `"VIN"`,
+  `"tt"`. A dict's key names an element, a measurement, a test, a measure, a DC
+  state or an activity.
+
+Everything that a value computes is an expression of quantities, which the
+quantity crate types: numbers, quantities as `q("0.95 V")`, names, the words'
+fields, `+ - * / **`, parentheses, `abs`, `exp`, `ln`, `log10`, `max`, `min`,
+`sqrt` and `pi()`, and `to(x, "m")`, which states a value in a unit of its
+dimension.
 
 ## A bench
 
 ```python
+follower = fixture(...)
+
+open_loop = fixture(...)
+
 bench(
-    fixtures = {"follower": fixture(...), "open_loop": fixture(...)},
     measurements = {
-        "offset": amplifier_offset("follower", inp = "inp", held = "out"),
+        "offset": amplifier_offset(follower, inp = "inp", held = "out"),
         "dc_gain": open_loop_response(
-            "follower", output = "out", source = "VIN",
-            start = q("1 Hz"), stop = q("10 GHz"), per_decade = 20,
+            follower,
+            output = "out",
+            source = "VIN",
+            start = q("1 Hz"),
+            stop = q("10 GHz"),
+            per_decade = 20,
         ),
     },
 )
 ```
+
+The top of the file binds its fixtures, each to its name once,
+`follower = fixture(...)`, and holds nothing else; then `bench(...)` ends it. A
+bench's fixtures and its measurements are one namespace, as a spec reads both by
+name, `bench().follower` and `bench().offset`.
 
 ### Fixtures
 
@@ -43,7 +74,7 @@ A fixture is a testbench, drawn as one of Ledare's ASCII schematics
 value beside the drawing:
 
 ```python
-"follower": fixture(
+follower = fixture(
     drawing = """
    [vdd]    [vdd]     [inp]    [out]
      |        |         |        |
@@ -58,12 +89,13 @@ value beside the drawing:
     ground = "vss",
     elements = {
         "DUT": dut(),
-        "VDD": vsource(condition.vdd),
-        "IBIAS": isource(parameters.bias_current),
-        "VIN": vsource(condition.vdd / 2, ac = q("1 V")),
-        "CL": capacitor(requirements.load),
+        "VDD": vsource(condition().vdd),
+        "IBIAS": isource(p().bias_current),
+        "VIN": vsource(condition().vdd / 2, ac = q("1 V")),
+        "CL": capacitor(r().load),
     },
-),
+    doc = "The OTA as a follower of half the supply.",
+)
 ```
 
 - Each element of the drawing has one entry in `elements`, and each entry is
@@ -72,20 +104,22 @@ value beside the drawing:
   `resistor`, `capacitor` and `inductor`, pins `a` and `b`, in ohm, F and H. The
   entries' order is the netlist's.
 - `ground` is a labelled net of the drawing, the circuit's ground.
-- Values read `condition` (`condition.vdd`, `condition.temperature`,
-  `condition.supply_scale`), `parameters` and `requirements`, the block's. Write
-  a value in the unit in which the Python bench computes it, so that its netlist
-  stays the same.
+- Values read the condition (`condition().vdd`, `condition().temperature`,
+  `condition().supply_scale`), and the block's parameters and requirements,
+  `p().x` and `r().x`. Write a value in the unit in which the Python bench
+  computes it, so that its netlist stays the same.
 - A drawing that holds `\` is a raw string, `r"""..."""`.
 - A fixture may take parameters of its own, each with its dimension, which its
   values read by name, `parameters = {"common_mode": "V"}`, and a use gives:
-  `open_loop(common_mode = condition.vdd / 2)` in place of `"open_loop"`.
+  `testbench(open_loop, common_mode = condition().vdd / 2)` in place of
+  `open_loop`. `testbench(...)` is no entry, so each of its keywords is a
+  parameter of its fixture's, a `doc` too.
 
 ### Measurements
 
 An instance is a call of its measurement type's name, as `ledare_measurement`
-names it, of its fixture, then the type's parameters by keyword, each a field of
-its parameters message:
+names it, of its fixture, by its name or `testbench(...)` of it, then the type's
+parameters by keyword, each a field of its parameters message:
 
 - a role, a field of `ledare.Net` or `ledare.Source`, binds a labelled net, or a
   voltage source, of the fixture's drawing by its name, `output = "out"`, or by
@@ -93,8 +127,10 @@ its parameters message:
   bound;
 - a quantity is an expression of its field's dimension, a number of `1`, a bool
   `True` or `False`, a string a string;
-- `at = condition(corner = "tt", temperature = 27, supply = 1.0)` measures at
-  that condition rather than its test's.
+- `at = pvt(corner = "tt", temperature = 27, supply = 1.0)` measures at that
+  condition rather than its test's, and `doc = "..."` describes the instance
+  (below): so a type's parameters have no field named `at` or `doc`, which the
+  checker refuses.
 
 Each variant is an instance of its own: the OTA's bench has `transfer_curve` and
 `fine_transfer_curve`, one for each spec.
@@ -103,57 +139,77 @@ Each variant is an instance of its own: the OTA's bench has `transfer_curve` and
 
 ```python
 spec(
-    dc_states = {"follower": dc_state("follower", typical = True)},
+    dc_states = {"follower": dc_state(bench().follower, typical = True)},
     no_activity = "biased at DC: ...",
     no_steering = "a follower: ...",
     tests = {
         "frequency_response": test(
             conditions = corners() * temperatures(-40, 27, 125),
-            measures = {"dc_gain": bench.dc_gain, "loop": bench.loop},
-            expect = [
-                at_least(dc_gain.dc_gain, requirements.min_dc_gain, label = "dc_gain"),
-            ],
+            measures = {"dc_gain": bench().dc_gain, "loop": bench().loop},
+            expect = [at_least(dc_gain.dc_gain, r().min_dc_gain, label = "dc_gain")],
         ),
     },
 )
 ```
 
-- The hooks: `dc_states`, each a fixture of the bench, one `typical = True`, or
+- The hooks: `dc_states`, each a fixture of the bench, `bench().follower` or
+  `testbench(bench().open_loop, ...)`, one `typical = True`, or
   `no_dc_state = "why"`; `activities`, each
   `activity(fixture, stop = ..., step = ..., period = ..., steered = ...)`, or
   `no_activity = "why"`; and `no_steering = "why"` where nothing is steered
   ([decisions/specs.md, Hooks, DC states and activities](decisions/specs.md#hooks-dc-states-and-activities)).
+  The DC states and the activities are one namespace.
 - A test is named without `test_`. Its `conditions` are a product of
   `corners(...)`, `passive_corners(...)`, `temperatures(...)` in degC and
   `supplies(...)` as fractions of the nominal supply; none is the nominal
   condition.
 - Its `measures` name what it reads of the bench, each by a name of the test's
-  own: `bench.dc_gain`, `monte_carlo(bench.offset, samples = 50)` or
-  `gradients(bench.offset)`.
+  own: `bench().dc_gain`, `monte_carlo(bench().offset, samples = 50)` or
+  `gradients(bench().offset)`.
 - Its expectations are `at_least(value, limit, ...)`, `at_most`,
   `between(value, low, high, ...)`, `within(value, target, tolerance, ...)` and
   `within_relative(value, target, fraction, ...)`, each with its `label`. A
   value reads a measure's result by its fields, `loop.phase_margin`, and a map
   by its key, `supply_current.currents["VDD"]`; a population through a
   statistic, `3 * sigma(offsets.offset)`, `abs(mean(offsets.offset))`,
-  `threshold_sensitivity(cases.offset)`; and the framework's `layout.area`,
-  `process.threshold_gradient` and `process.current_factor_gradient`.
+  `threshold_sensitivity(cases.offset)`; and the framework's `layout().area`,
+  `process().threshold_gradient` and `process().current_factor_gradient`.
 - A Monte Carlo statistic is an estimate with its confidence bounds, as a Python
   spec's `Estimate`: a number scales it, `3 * sigma(...)`, and divides it; a
   quantity shifts it, `mean(...) - q("5 mV")`, and divides it; `abs` and `-`
   take it. A number is one written, a number's field or
-  `condition.supply_scale`; a quantity is any other value, in `1` too. A
+  `condition().supply_scale`; a quantity is any other value, in `1` too. A
   statistic divided by a quantity is an estimate of a number, which the value
-  states in a unit, `to(sigma(gains.gain) / requirements.target, "V/V")`, as
-  Python's `.stated(...)` does; the checker refuses it without one. A limit is a
+  states in a unit, `to(sigma(gains.gain) / r().target, "V/V")`, as Python's
+  `.stated(...)` does; the checker refuses it without one. A limit is a
   quantity, no statistic.
 - Where the Python computes a value in steps, parenthesize the expression as
-  they are, `r * (condition.vdd / 2)`, as each step rounds.
+  they are, `r * (condition().vdd / 2)`, as each step rounds.
 - A computed value is in the unit that its operators give, and a report records
   a measurement in its limit's unit: where the Python states a limit in another
   unit of its dimension, state it so too,
-  `to(budget / process.threshold_gradient, "m")` rather than `V/(V/m)`. A
+  `to(budget / process().threshold_gradient, "m")` rather than `V/(V/m)`. A
   requirement read alone keeps its file's unit.
+
+## Docs, not comments
+
+A file has no comments: a GUI edits the model and prints it back, and a comment,
+outside the model, can't survive that. A note is the `doc` of the entry that it
+describes, `doc = "..."`, which the model keeps, a GUI shows and edits beside
+its entry, and a printer writes. A note about the file as a whole goes in the
+block's README.
+
+- An entry takes a `doc`: in a bench, `fixture(...)`, each element's word
+  (`dut`, `vsource`, `isource`, `resistor`, `capacitor`, `inductor`) and each
+  measurement, after its parameters and `at`; in a spec, `test(...)`, each
+  expectation, after its `label`, `dc_state(...)` and `activity(...)`.
+- A `doc` is optional, always the last keyword, one literal string, and neither
+  empty nor blank. It has no meaning: it describes its entry, with its reasons
+  where they matter, as a docstring does.
+- A long `doc` is written on one line, as Stick writes a long `why`: a string is
+  never broken.
+- `no_dc_state`, `no_activity` and `no_steering` stay what they are: the reasons
+  that a spec must give for an absence.
 
 ## Checking
 
@@ -164,8 +220,15 @@ roles), and the block's ports. Each error stands at its place, with what to
 write instead:
 
 ```text
-ota.bench:110:22: CL is a capacitor of follower, where source binds a voltage source of the fixture, by its element's name: of its elements, VDD and VIN are
+ota.bench:97:22: CL is a capacitor of follower, where source binds a voltage source of the fixture, by its element's name: of its elements, VDD and VIN are
 ```
+
+A form of an earlier version of the format is refused with what to write now:
+`parameters.bias_current` with `p().bias_current`, a fixture named by a string
+with its name, `open_loop(common_mode = ...)` with
+`testbench(open_loop, common_mode = ...)`, `bench.offset` with `bench().offset`,
+`at = condition(...)` with `at = pvt(...)`, `pi` with `pi()`, and a comment with
+`doc = "..."`.
 
 A block's test reads and checks its files, as `//blocks/ota:ota_format_test`
 does the OTA's, and holds wrong variants of them to their errors.

@@ -3,10 +3,12 @@
 //! (proposals/measurements.md, "Typed throughout"). It checks:
 //!
 //! - every expression's dimensions, by the quantity crate's checker, each
-//!   name resolved first: the block's parameters and requirements, the
-//!   condition, a fixture's own parameters, a test's measures and the
-//!   framework's figures (`FRAMEWORK`), and of a spec the statistics of a
-//!   population;
+//!   name resolved first: the words' fields, the block's parameters
+//!   `p().x`, its use's requirements `r().x`, the condition's
+//!   `condition().vdd` and the framework's figures (`FRAMEWORK`); a
+//!   fixture's own parameters and a test's measures, by their bare names;
+//!   and of a spec the statistics of a population. A name of an earlier
+//!   version of the format, `parameters.x`, is refused with what to write;
 //! - each fixture's drawing, parsed with its elements' pins and the ports of
 //!   the block under test: every drawn element has its kind and value, and
 //!   every element is drawn, once, with every pin connected; its ground is
@@ -30,11 +32,14 @@ use schematic_parser::{Connectivity, PinNames};
 
 use crate::diagnostic::{At, Diagnostic, File, listed, to_u32};
 use crate::estimates::{Operand, analysis};
-use crate::expression::{self, Population, Read};
+use crate::expression::{
+    self, CONDITION, LAYOUT, PARAMETERS, PROCESS, Population, REQUIREMENTS, Read,
+};
 use crate::model::{
     Bench, Drawing, Element, Expression, Fixture, FixtureUse, Instance, Reference, Spec, Test,
     argument, axis, element, expectation, measure,
 };
+use crate::names::RENAMED;
 use crate::roles::{Binds, ElementKind, Role};
 use crate::schema::{
     FieldType, Integer, Schema, Typed, field_names, field_type, is_required, read_path,
@@ -47,14 +52,14 @@ use crate::structure;
 /// measures (proposals/measurements.md, "Specs: data").
 pub const FRAMEWORK: &[(&str, &str, bool)] = &[
     // The condition's supply over the nominal one, which `supplies` sets.
-    ("condition.supply_scale", "1", false),
+    ("condition().supply_scale", "1", false),
     // The area of the cell that the block's layout generator draws.
-    ("layout.area", "m^2", true),
+    ("layout().area", "m^2", true),
     // The linear gradients across the die that every spec assumes, of
     // threshold and of current factor, at the condition's PDK
     // (blocks/process.py).
-    ("process.threshold_gradient", "V/m", true),
-    ("process.current_factor_gradient", "%/mm", true),
+    ("process().threshold_gradient", "V/m", true),
+    ("process().current_factor_gradient", "%/mm", true),
 ];
 
 /// The most cells that a drawing's grid holds, its widest line's width
@@ -67,6 +72,15 @@ pub const MOST_CELLS: usize = 100_000;
 /// standard names (ledare/spec/conditions.py).
 const CORNERS: &[&str] = &["tt", "ff", "ss", "fs", "sf"];
 const PASSIVE_CORNERS: &[&str] = &["tt", "ll", "hh", "hl", "lh"];
+
+/// A fixture, `name`, as `file` writes it: by its name in its bench, and as
+/// the bench names it in a spec, `bench().follower`.
+fn used_as(file: File, name: &str) -> String {
+    match file {
+        File::Bench => name.to_string(),
+        File::Spec => format!("bench().{name}"),
+    }
+}
 
 /// Checks `bench` and `spec`, which reads it, against `schema`: every
 /// diagnostic, the bench's then the spec's, each in the order of its file;
@@ -139,7 +153,7 @@ type Unresolved = Option<String>;
 
 /// The framework's figures that are numbers, as a Python spec reads a
 /// float, not quantities: the condition's supply over the nominal one.
-const NUMBERS: &[&str] = &["condition.supply_scale"];
+const NUMBERS: &[&str] = &["condition().supply_scale"];
 
 /// What a name reads: its unit, and whether it is a number, not a
 /// quantity (`estimates`).
@@ -365,10 +379,10 @@ impl Checker<'_> {
                 .map_err(Some)
         };
         match root.as_str() {
-            "condition" => return read(&self.schema.condition),
-            "parameters" => return read(&self.schema.parameters),
-            "requirements" => return read(&self.schema.requirements),
-            "layout" | "process" if test => {
+            CONDITION => return read(&self.schema.condition),
+            PARAMETERS => return read(&self.schema.parameters),
+            REQUIREMENTS => return read(&self.schema.requirements),
+            LAYOUT | PROCESS if test => {
                 let names: Vec<&str> = FRAMEWORK
                     .iter()
                     .filter(|(name, _, _)| name.starts_with(&format!("{root}.")))
@@ -377,6 +391,11 @@ impl Checker<'_> {
                 return Err(Some(format!(
                     "the framework gives no {dotted}: of {root} it gives {}",
                     listed(&names)
+                )));
+            }
+            LAYOUT | PROCESS => {
+                return Err(Some(format!(
+                    "a spec's expectations alone read {root}: a bench measures what is simulated"
                 )));
             }
             _ => {}
@@ -400,14 +419,31 @@ impl Checker<'_> {
                 }
             }
         }
-        let mut names = vec!["condition", "parameters", "requirements"];
+        // A name of an earlier version of the format, unbound here: what
+        // the words read now.
+        if let Some((_, word)) = RENAMED.iter().find(|(old, _)| old == root) {
+            let written = match rest {
+                [] => expression::example(word),
+                _ => format!("{word}.{}", expression::shown(rest)),
+            };
+            return Err(Some(format!(
+                "nothing is named {root} here: write {written}, the word with its brackets"
+            )));
+        }
+        if root == "pi" {
+            return Err(Some(
+                "nothing is named pi here: write pi(), the constant, a word with its brackets"
+                    .to_string(),
+            ));
+        }
+        let mut words = vec![PARAMETERS, REQUIREMENTS, CONDITION];
         let local: Vec<&str> = match scope {
             Scope::Fixture(parameters) => {
                 parameters.iter().map(|(name, _)| name.as_str()).collect()
             }
             Scope::Bench => Vec::new(),
             Scope::Test(measures) => {
-                names.extend(["layout", "process"]);
+                words.extend([LAYOUT, PROCESS]);
                 measures.keys().map(String::as_str).collect()
             }
         };
@@ -416,9 +452,13 @@ impl Checker<'_> {
             Scope::Bench => "",
             Scope::Test(_) => "the test's measures",
         };
-        let mut message = format!("nothing is named {root} here: a name is {}", listed(&names));
+        let mut message = format!(
+            "nothing is named {root} here: an expression reads the fields of {}, as {}",
+            listed(&words),
+            expression::example(PARAMETERS)
+        );
         if !local.is_empty() {
-            message.push_str(&format!(", or of {what} {}", listed(&local)));
+            message.push_str(&format!(", and the names of {what}, {}", listed(&local)));
         }
         Err(Some(message))
     }
@@ -1184,7 +1224,7 @@ impl Checker<'_> {
                 }
                 None => {
                     let takes = if fixture.parameters.is_empty() {
-                        "it takes none: name it as a string".to_string()
+                        format!("it takes none: write {} alone", used_as(file, name))
                     } else {
                         let names: Vec<&str> =
                             fixture.parameters.iter().map(|(n, _)| n.as_str()).collect();
@@ -1208,7 +1248,8 @@ impl Checker<'_> {
                     file,
                     at(&used.fixture.place),
                     format!(
-                        "fixture {name} takes {parameter}, of dimension {dimension}: write {name}({parameter} = ...)"
+                        "fixture {name} takes {parameter}, of dimension {dimension}: write testbench({}, {parameter} = ...)",
+                        used_as(file, name)
                     ),
                 );
             }

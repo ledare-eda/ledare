@@ -575,7 +575,7 @@ class HooksTest(unittest.TestCase):
     def test_a_hook_that_differs_is_found(self) -> None:
         # The follower's input at a third of the supply, not half.
         bench = _file("ota.bench").read_text()
-        follower = '"VIN": vsource(condition.vdd / 2, ac = q("1 V")),'
+        follower = '"VIN": vsource(condition().vdd / 2, ac = q("1 V")),'
         self.assertEqual(bench.count(follower), 2)
         changed = bench.replace(follower, follower.replace("/ 2", "/ 3"), 1)
         with tempfile.TemporaryDirectory() as directory:

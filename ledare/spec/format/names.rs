@@ -1,41 +1,22 @@
-//! The rules of the model's names and of a fixture's parameters'
-//! dimensions, which the reader holds a file to and the checker holds any
+//! The rules of the model's names, of a fixture's parameters' dimensions
+//! and of a doc, which the reader holds a file to and the checker holds any
 //! model to, as a GUI edits the proto without a file: one statement of each
 //! rule, and of its words, for both.
-
-use quantity::evaluator::FUNCTIONS;
-use quantity_from_python::{CONVERT, QUANTITY};
-
-use crate::expression::STATISTICS;
+//!
+//! A name is the file's own, and no word of the format's can be one: a word
+//! stands before `(`, always with its brackets, a keyword before `=`, and a
+//! bare name is one that the file binds (docs/stick_format.md, "Words,
+//! keywords and names"). So a measure may be named `layout` or `max`, and
+//! no name is reserved.
 
 /// The kinds of name that a key of the model takes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Key {
-    /// A fixture, a measurement, a test, a DC state, an activity.
+    /// A fixture, a measurement, a test, a DC state, an activity, a
+    /// fixture's parameter, a test's measure.
     Name,
-    /// A fixture's parameter or a test's measure, which expressions read.
-    Scoped,
     /// An element of a drawing.
     Element,
-}
-
-/// The names that nothing else may take, as a fixture's parameter or a
-/// test's measure: the scopes of expressions, and the functions.
-fn reserved(name: &str) -> bool {
-    [
-        "condition",
-        "parameters",
-        "requirements",
-        "layout",
-        "process",
-        "bench",
-        "pi",
-        QUANTITY,
-        CONVERT,
-    ]
-    .contains(&name)
-        || FUNCTIONS.contains(&name)
-        || STATISTICS.iter().any(|statistic| statistic.name == name)
 }
 
 /// Whether `name` is a name of the format's: a lower-case letter, then
@@ -57,12 +38,12 @@ pub fn is_element_name(name: &str) -> bool {
 /// Why `name` can't be a key of `what`, of `key`'s kind, if it can't.
 pub fn refusal(name: &str, what: &str, key: Key) -> Option<String> {
     let valid = match key {
-        Key::Name | Key::Scoped => is_name(name),
+        Key::Name => is_name(name),
         Key::Element => is_element_name(name),
     };
     if !valid {
         let form = match key {
-            Key::Name | Key::Scoped => {
+            Key::Name => {
                 "a lower-case letter, then lower-case letters, digits and underscores, as \"follower\""
             }
             Key::Element => {
@@ -71,13 +52,48 @@ pub fn refusal(name: &str, what: &str, key: Key) -> Option<String> {
         };
         return Some(format!("{name:?} is no name of {what}: a name is {form}"));
     }
-    if key == Key::Scoped && reserved(name) {
-        return Some(format!(
-            "{name} is reserved, as the expressions read it: name it otherwise"
-        ));
-    }
     None
 }
+
+/// The keyword of an entry's doc: free text that describes it, literal,
+/// kept and shown, without meaning, and its last keyword.
+pub const DOC: &str = "doc";
+
+/// The keyword of an instance's own condition, `at = pvt(...)`.
+pub const AT: &str = "at";
+
+/// The keywords that an instance's call takes as the format's, beside its
+/// type's parameters, each with what it gives: so that no field of a type's
+/// parameters may be named so, which an instance couldn't set
+/// (`Schema::new`).
+pub const INSTANCE: &[(&str, &str)] = &[
+    (AT, "its own condition, at = pvt(...)"),
+    (DOC, "its doc, doc = \"...\""),
+];
+
+/// What a doc is, as its refusals say.
+pub const DOC_IS: &str = "a doc describes its entry, which a reader of the file, or a GUI that edits it, shows beside it";
+
+/// Why `doc`, written on an entry, can't be its doc, if it can't: it is
+/// blank. A model's empty one is none, as it leaves the field unset.
+pub fn doc_refusal(doc: &str) -> Option<String> {
+    doc.trim()
+        .is_empty()
+        .then(|| format!("a blank doc: {DOC_IS}: write it, or leave doc out"))
+}
+
+/// What the form of an earlier version of the format is now written as:
+/// each name that an expression read as a scope, by the word that reads it,
+/// with its brackets.
+pub const RENAMED: &[(&str, &str)] = &[
+    ("parameters", "p()"),
+    ("requirements", "r()"),
+    ("condition", "condition()"),
+    ("layout", "layout()"),
+    ("process", "process()"),
+    ("p", "p()"),
+    ("r", "r()"),
+];
 
 /// What a second key of one name in `what` is.
 pub fn twice(what: &str, name: &str) -> String {
@@ -89,6 +105,9 @@ pub fn twice(what: &str, name: &str) -> String {
 pub fn given_twice(name: &str) -> String {
     format!("{name} is given twice")
 }
+
+/// What an instance's condition that changes nothing is refused with.
+pub const PVT_EMPTY: &str = "pvt(...) changes the corner, the temperature or the supply: give one";
 
 /// What a temperature and a supply of a condition are, as their refusals
 /// name them.

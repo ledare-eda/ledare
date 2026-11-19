@@ -1,25 +1,29 @@
-# The spec of the signoff tests' loaded inverter in the format of benches
-# and specs, for ledare/spec/data_spec_test.py: its typical DC state,
-# `midway`, as LoadedSpec's (ledare/signoff/testing.py), a steered one, and
-# an activity, steered too.
-
 spec(
     dc_states = {
-        "midway": dc_state("midway", typical = True),
-        "high": dc_state(held(level = condition.vdd * 0.75), steered = "a"),
+        "midway": dc_state(
+            bench().midway,
+            typical = True,
+            doc = "Its typical DC state, as LoadedSpec's (ledare/signoff/testing.py).",
+        ),
+        "high": dc_state(
+            testbench(bench().held, level = condition().vdd * 0.75),
+            steered = "a",
+            doc = "A steered DC state.",
+        ),
     },
     activities = {
         "rising": activity(
-            held(level = condition.vdd),
+            testbench(bench().held, level = condition().vdd),
             stop = q("20 ns"),
             step = q("10 ps"),
             period = q("10 ns"),
             steered = ["a"],
+            doc = "An activity, steered too.",
         ),
     },
     tests = {
         "supply": test(
-            measures = {"supply": bench.supply},
+            measures = {"supply": bench().supply},
             expect = [at_most(supply.currents["VDD"], q("1 A"), label = "supply")],
         ),
     },

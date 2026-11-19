@@ -33,7 +33,7 @@ use quantity_from_python::Location;
 use quantity_rust_proto::ledare::Quantity;
 use spec_format::estimates::{Operand, Step, analysis, binary, call, unary};
 use spec_format::model::{Expectation, Expression, Test, expectation, measure};
-use spec_format::{Read, Statistic};
+use spec_format::{LAYOUT, PROCESS, Read, Statistic};
 
 use crate::BlockUnderTest;
 use crate::conditions::{Condition, gradients};
@@ -309,7 +309,7 @@ impl Reading<'_> {
         let block = self.evaluation.block;
         let quantity = |found: Result<Value, String>| found.map(|value| (value, false));
         match (root.as_str(), rest) {
-            ("layout", [field]) if field == "area" => {
+            (LAYOUT, [field]) if field == "area" => {
                 let module = block
                     .report
                     .as_option()
@@ -321,11 +321,11 @@ impl Reading<'_> {
                     ),
                 ))
             }
-            ("process", [field]) if field == "threshold_gradient" => quantity(given(
+            (PROCESS, [field]) if field == "threshold_gradient" => quantity(given(
                 block.threshold_gradient.as_option(),
                 "the check names no gradient of threshold that its spec assumes",
             )),
-            ("process", [field]) if field == "current_factor_gradient" => quantity(given(
+            (PROCESS, [field]) if field == "current_factor_gradient" => quantity(given(
                 block.current_factor_gradient.as_option(),
                 "the check names no gradient of current factor that its spec assumes",
             )),

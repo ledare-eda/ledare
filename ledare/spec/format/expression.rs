@@ -3,12 +3,18 @@
 //! that its file writes over several lines reads as it does there, and
 //! converted by `quantity_from_python`, each error at its place in the file.
 //!
+//! An expression reads the format's words by their fields, each written
+//! with its brackets, as Stick's words are (docs/stick_format.md, "Words,
+//! keywords and names"): `p().bias_current`, a path whose root is the word
+//! with its brackets, `p()`, which no name that a file binds can be
+//! (`WORDS`). A bare name is one that the file binds.
+//!
 //! A spec's expressions may also hold the statistics of a population, as
 //! `3 * sigma(offsets.offset)`, which aren't the evaluator's functions: of a
 //! population, not of a value. Each becomes a name of the tree that no file
 //! can write, its call's text, which the checker gives the unit of. And they
 //! read a map of a result by its key, `levels.currents["VDD"]`, a path whose
-//! part is the key in brackets (`key_part`). What holds neither is
+//! part is the key in brackets (`key_part`). What holds none of these is
 //! `quantity_from_python`'s alone.
 
 use quantity::evaluator::{Binary, Expr, FUNCTIONS, MOST_DEPTH, Node, Unary};
@@ -18,6 +24,27 @@ use ruff_text_size::{Ranged, TextRange, TextSize};
 
 use crate::diagnostic::{At, Lines, to_u32};
 use crate::model::Expression;
+
+/// The block's parameters, as an expression reads them: `p().bias_current`.
+pub const PARAMETERS: &str = "p()";
+/// Its use's requirements: `r().load`.
+pub const REQUIREMENTS: &str = "r()";
+/// The condition: `condition().vdd`.
+pub const CONDITION: &str = "condition()";
+/// The block's layout, which a spec's expressions alone read: `layout().area`.
+pub const LAYOUT: &str = "layout()";
+/// The gradients that every spec assumes, which a spec's expressions alone
+/// read: `process().threshold_gradient`.
+pub const PROCESS: &str = "process()";
+
+/// The words that an expression reads by their fields, each the root of a
+/// path, with its brackets.
+pub const WORDS: &[&str] = &[PARAMETERS, REQUIREMENTS, CONDITION, LAYOUT, PROCESS];
+
+/// The words of `WORDS`, as a message lists them.
+pub fn words() -> String {
+    crate::diagnostic::listed(WORDS)
+}
 
 /// What a statistic reads: the samples of Monte Carlo mismatch, or the
 /// cases of gradients across the die.
@@ -39,8 +66,8 @@ impl Population {
     /// How a test declares a measure of it, of `instance`.
     pub fn declared(self, instance: &str) -> String {
         match self {
-            Population::MonteCarlo => format!("monte_carlo(bench.{instance}, samples = 50)"),
-            Population::Gradients => format!("gradients(bench.{instance})"),
+            Population::MonteCarlo => format!("monte_carlo(bench().{instance}, samples = 50)"),
+            Population::Gradients => format!("gradients(bench().{instance})"),
         }
     }
 }
@@ -255,30 +282,53 @@ struct Converter<'a> {
     depth: usize,
 }
 
-/// Whether `expr` holds what only a spec's expressions read, which
-/// `quantity_from_python` doesn't: a call of a statistic, or a map's key, as
-/// `currents["VDD"]`; at most `MOST_DEPTH` deep.
-fn holds_own(expr: &Py, depth: usize) -> bool {
+/// Whether `expr` holds what `quantity_from_python` doesn't read: a call of
+/// a word, as `p().bias_current` reads one, or an attribute of another
+/// call, which the format refuses in its words; and with `statistics`, what
+/// only a spec's expectations read, a call of a statistic, or a map's key,
+/// as `currents["VDD"]`; at most `MOST_DEPTH` deep.
+fn holds_own(expr: &Py, statistics: bool, depth: usize) -> bool {
     if depth > MOST_DEPTH {
         return false;
     }
+    let own = |expr: &Py| holds_own(expr, statistics, depth + 1);
     match expr {
-        Py::Subscript(_) => true,
+        Py::Subscript(_) => statistics,
         Py::Call(call) => {
-            matches!(&*call.func, Py::Name(name) if statistic(name.id.as_str()).is_some())
-                || call
-                    .arguments
-                    .args
-                    .iter()
-                    .any(|arg| holds_own(arg, depth + 1))
+            matches!(&*call.func, Py::Name(name) if word(name.id.as_str()).is_some()
+                || (statistics && statistic(name.id.as_str()).is_some()))
+                || call.arguments.args.iter().any(own)
         }
-        Py::BinOp(binary) => {
-            holds_own(&binary.left, depth + 1) || holds_own(&binary.right, depth + 1)
+        Py::BinOp(binary) => own(&binary.left) || own(&binary.right),
+        Py::UnaryOp(unary) => own(&unary.operand),
+        // An attribute of a call is a word's, or refused in the words of
+        // the format's paths.
+        Py::Attribute(attribute) => {
+            matches!(&*attribute.value, Py::Call(_)) || own(&attribute.value)
         }
-        Py::UnaryOp(unary) => holds_own(&unary.operand, depth + 1),
-        Py::Attribute(attribute) => holds_own(&attribute.value, depth + 1),
         _ => false,
     }
+}
+
+/// The root that `name`, called, is: the word with its brackets, where it
+/// is one of `WORDS`.
+fn word(name: &str) -> Option<&'static str> {
+    WORDS
+        .iter()
+        .find(|word| word.strip_suffix("()") == Some(name))
+        .copied()
+}
+
+/// An example of a path of `root`, one of `WORDS`, as a message gives it.
+pub fn example(root: &str) -> String {
+    let field = match root {
+        PARAMETERS => "bias_current",
+        REQUIREMENTS => "load",
+        CONDITION => "vdd",
+        LAYOUT => "area",
+        _ => "threshold_gradient",
+    };
+    format!("{root}.{field}")
 }
 
 /// A path's part that a map's key is, as `["VDD"]` writes it: the key in
@@ -308,8 +358,8 @@ pub fn shown(path: &[String]) -> String {
     text
 }
 
-/// The path that `expr` names: a name, then its attributes and its maps'
-/// keys; or where and why it names none.
+/// The path that `expr` names: a name or a word with its brackets, then its
+/// attributes and its maps' keys; or where and why it names none.
 fn path_of(expr: &Py) -> Result<Vec<String>, (TextRange, String)> {
     let mut parts = Vec::new();
     let mut base = expr;
@@ -331,21 +381,37 @@ fn path_of(expr: &Py) -> Result<Vec<String>, (TextRange, String)> {
                     ));
                 }
             },
-            Py::Name(name) if [QUANTITY, CONVERT].contains(&name.id.as_str()) => {
-                return Err((
-                    name.range,
-                    format!("{} is reserved: it is a function", name.id),
-                ));
-            }
             Py::Name(name) => {
                 parts.push(name.id.to_string());
+                parts.reverse();
+                return Ok(parts);
+            }
+            Py::Call(call) if matches!(&*call.func, Py::Name(name) if word(name.id.as_str()).is_some()) =>
+            {
+                let Py::Name(name) = &*call.func else {
+                    unreachable!("a word's call is of its name");
+                };
+                let root = word(name.id.as_str()).expect("a word");
+                if !call.arguments.is_empty() {
+                    return Err((
+                        call.range(),
+                        format!(
+                            "{root} takes no argument: an expression reads its fields, as {}",
+                            example(root)
+                        ),
+                    ));
+                }
+                parts.push(root.to_string());
                 parts.reverse();
                 return Ok(parts);
             }
             other => {
                 return Err((
                     other.range(),
-                    "an attribute or a key of anything but a name: a path is a name's, as loop.phase_margin or currents[\"VDD\"]".to_string(),
+                    format!(
+                        "an attribute or a key of anything but a name or a word: a path is a name's, as loop.phase_margin or currents[\"VDD\"], or a word's, of {}",
+                        words()
+                    ),
                 ));
             }
         }
@@ -379,10 +445,10 @@ impl Converter<'_> {
         None
     }
 
-    /// `expr` converted: by `quantity_from_python` where it holds no
-    /// statistic, else node by node down to each statistic.
+    /// `expr` converted: by `quantity_from_python` where it holds no word,
+    /// statistic or key, else node by node down to each.
     fn convert(&mut self, expr: &Py) -> Option<Expr<Location>> {
-        if !self.statistics || !holds_own(expr, 0) {
+        if !holds_own(expr, self.statistics, 0) {
             return match convert(expr, &self.expression.text) {
                 Ok(tree) => Some(tree),
                 Err(errors) => {
@@ -455,21 +521,36 @@ impl Converter<'_> {
                     );
                 };
                 let function = name.id.as_str();
-                if let Some(statistic) = statistic(function) {
+                if let Some(root) = word(function) {
+                    return self.fail(
+                        call.range(),
+                        format!("{root} is read by its fields, as {}", example(root)),
+                    );
+                }
+                if self.statistics
+                    && let Some(statistic) = statistic(function)
+                {
                     return self.statistic(statistic, call);
                 }
                 if function == CONVERT {
                     return self.to(call);
                 }
                 if !FUNCTIONS.contains(&function) || function == QUANTITY {
-                    return self.fail(
-                        call.func.range(),
-                        format!(
-                            "no function is named {function}: the functions are {}, and of a population {}",
-                            FUNCTIONS.join(", "),
-                            STATISTICS.iter().map(|s| s.name).collect::<Vec<_>>().join(", ")
-                        ),
+                    let mut message = format!(
+                        "no function is named {function}: the functions are {}",
+                        FUNCTIONS.join(", ")
                     );
+                    if self.statistics {
+                        message.push_str(&format!(
+                            ", and of a population {}",
+                            STATISTICS
+                                .iter()
+                                .map(|s| s.name)
+                                .collect::<Vec<_>>()
+                                .join(", ")
+                        ));
+                    }
+                    return self.fail(call.func.range(), message);
                 }
                 if let Some(keyword) = call.arguments.keywords.first() {
                     return self.fail(
@@ -556,18 +637,15 @@ impl Converter<'_> {
 }
 
 /// The names that `tree` reads, each a path at its node's location, but the
-/// evaluator's constant `pi` and the statistics' (whose one part is a call's
-/// text), in the order of the tree.
+/// statistics' (whose one part is a call's text), in the order of the tree.
 pub fn names(tree: &Expr<Location>) -> Vec<(&[String], &Location)> {
     let mut found = Vec::new();
     let mut stack = vec![tree];
     while let Some(expr) = stack.pop() {
         match &expr.node {
-            // `pi` is the evaluator's constant, and a statistic's one part
-            // is its call's text.
-            Node::Name(path)
-                if !(path.len() == 1 && (path[0] == "pi" || path[0].contains('('))) =>
-            {
+            // A statistic's one part is its call's text; a word's path has
+            // more than one.
+            Node::Name(path) if !(path.len() == 1 && path[0].contains('(')) => {
                 found.push((path.as_slice(), &expr.at));
             }
             Node::Unary(_, operand) | Node::Convert(operand, _) => stack.push(operand),

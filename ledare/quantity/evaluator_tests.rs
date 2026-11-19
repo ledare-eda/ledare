@@ -156,7 +156,8 @@ fn each_operator() {
         2.0,
         "V",
     );
-    is(eval(&x("pi"), &[]), std::f64::consts::PI, "1");
+    // No name is the evaluator's own: `pi` is a scope's name like any other.
+    is(eval(&x("pi"), &[("pi", 2.0, "V")]), 2.0, "V");
     // A name is a path.
     is(
         eval(&x("requirements.load"), &[("requirements.load", 1.0, "pF")]),
@@ -804,7 +805,7 @@ fn the_limits_that_specs_compute() {
     let unity = div(
         call("ln", vec![div(n(1.0), x("accuracy"))]),
         mul(
-            mul(mul(n(2.0), x("pi")), x("beta")),
+            mul(mul(n(2.0), n(std::f64::consts::PI)), x("beta")),
             x("requirements.max_settling_time"),
         ),
     );

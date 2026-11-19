@@ -30,14 +30,16 @@ specs is built: its model's protos, its reader and its type checker, the crate
 ([decisions/specs.md](../decisions/specs.md#the-format-of-benches-and-specs),
 [bench_format.md](../bench_format.md)), with the OTA's bench and its two specs
 in it (`blocks/ota/ota.bench`, `ota.spec`, `ota_low_offset.spec`), checked
-against the types' descriptions. Of the runner, planned in five MRs (step 5),
-the first four are built, its planning, its pool, its report and the hooks: it
-plans and simulates the OTA's checks from its files as data, every request the
-Python checks' to the byte but the loop's, extracts every figure that the
-Python's readers give, to the bit, and writes every check's report, the Python
-check's to the byte; and the checks that read a spec's DC states and activities
-read the spec of data's as the Python spec's, every report the same. The sweeps
-from data are planned as (d2).
+against the types' descriptions; its words, keywords and names follow Stick's
+rule, and a note is an entry's `doc`, not a comment. Of the runner, planned in
+five MRs (step 5), the first four are built, its planning, its pool, its report
+and the hooks: it plans and simulates the OTA's checks from its files as data,
+every request the Python checks' to the byte but the loop's, extracts every
+figure that the Python's readers give, to the bit, and writes every check's
+report, the Python check's to the byte; and the checks that read a spec's DC
+states and activities read the spec of data's as the Python spec's, every report
+the same. The sweeps from data are planned as (d2), and the format's canonical
+text as (d3), before any further block is ported.
 
 ## Why
 
@@ -193,12 +195,12 @@ schematics, which is what the framework has; the user will work on a replacement
 for them later (the user's decision of 2026-11-18)
 ([schematic_syntax.md](../schematic_syntax.md)), whose drawings take their sizes
 from outside the drawing; here, each element's kind and value are an expression
-beside it: `condition.vdd / 2`, `parameters.bias_current`, `requirements.load`.
-By convention a block's schematic is drawn only where its routing is more than
-each wire from a device to a net, and code builds the rest; a fixture in a bench
-of data has no code to build it, so a drawing may still be its clearest form,
-written inline in the bench's file as a string, so that a bench is one file. The
-OTA's follower, in its bench's file:
+beside it: `condition().vdd / 2`, `p().bias_current`, `r().load`. By convention
+a block's schematic is drawn only where its routing is more than each wire from
+a device to a net, and code builds the rest; a fixture in a bench of data has no
+code to build it, so a drawing may still be its clearest form, written inline in
+the bench's file as a string, so that a bench is one file. The OTA's follower,
+in its bench's file:
 
 ```python
 follower = fixture(
@@ -214,29 +216,31 @@ follower = fixture(
       DUT([inp] [inn] [out] [ibias] [vdd] [vss])
 """,
     ground = "vss",
-    values = {
-        "VDD": vsource(condition.vdd),
-        "IBIAS": isource(parameters.bias_current),
-        "VIN": vsource(condition.vdd / 2, ac = q("1 V")),
-        "CL": capacitor(requirements.load),
+    elements = {
+        "DUT": dut(),
+        "VDD": vsource(condition().vdd),
+        "IBIAS": isource(p().bias_current),
+        "VIN": vsource(condition().vdd / 2, ac = q("1 V")),
+        "CL": capacitor(r().load),
         "LF": inductor(q("1e9 H")),
         "CF": capacitor(q("1 F")),
     },
+    doc = "The OTA as a follower of half the supply, closed at DC by LF.",
 )
 ```
 
 `q("1 V")` is a quantity literal: a call, so that a quantity reads as one, and
-plain strings stay names of nets, elements and fixtures beside it in the same
-arguments, as `amplifier_offset("follower", inp = "inp", ...)` writes them. A
-fixture may take parameters of its own, as the folded cascode's follower takes
-the level at which it holds its output, and the current DAC's testbench its
-code. Some fixtures repeat: the CDAC's source on each bottom plate, the current
-DAC's six controls, the mirror bank's four ammeters; some drive a PWL source
-from a list, as the comparators' input differences; and the inverter's and
-buffer's activities drive their input through copies of the DUT's first stage
-(`blocks/drivers.py`). A fixed count of parts is drawn, a stimulus is the
-type's, and fixtures that a program generates and stimuli from files come later
-(the user's decisions, 1).
+plain strings stay names of nets and elements beside it in the same arguments,
+as `amplifier_offset(follower, inp = "inp", ...)` writes them, a fixture read by
+the name that binds it. A fixture may take parameters of its own, as the folded
+cascode's follower takes the level at which it holds its output, and the current
+DAC's testbench its code. Some fixtures repeat: the CDAC's source on each bottom
+plate, the current DAC's six controls, the mirror bank's four ammeters; some
+drive a PWL source from a list, as the comparators' input differences; and the
+inverter's and buffer's activities drive their input through copies of the DUT's
+first stage (`blocks/drivers.py`). A fixed count of parts is drawn, a stimulus
+is the type's, and fixtures that a program generates and stimuli from files come
+later (the user's decisions, 1).
 
 ### Benches: data
 
@@ -245,21 +249,36 @@ fixture, the bindings of the type's roles to the fixture's nets and elements,
 and the type's parameters as expressions. The OTA's, in outline:
 
 ```python
+follower = fixture(...)
+
+in_use = fixture(...)
+
+open_loop = fixture(parameters = {"common_mode": "V"}, ...)
+
 bench(
-    fixtures = {"follower": follower, "loop": loop, "open": open_loop},
     measurements = {
-        "offset": amplifier_offset("follower", inp = "inp", held = "out"),
-        "supply_current": operating_point("follower", currents = ["VDD"]),
+        "offset": amplifier_offset(follower, inp = "inp", held = "out"),
+        "supply_current": operating_point(follower, currents = ["VDD"]),
         "dc_gain": open_loop_response(
-            "follower", output = "out",
-            start = q("1 Hz"), stop = q("10 GHz"), per_decade = 20,
+            follower,
+            output = "out",
+            start = q("1 Hz"),
+            stop = q("10 GHz"),
+            per_decade = 20,
         ),
         "loop": open_loop_response(
-            "loop", output = "out", closed = True,
-            start = q("1 Hz"), stop = q("10 GHz"), per_decade = 20,
+            in_use,
+            output = "out",
+            closed = True,
+            start = q("1 Hz"),
+            stop = q("10 GHz"),
+            per_decade = 20,
         ),
         "transfer_curve": amplifier_swing(
-            "open", source = "VIN", span = q("0.2 V"), step = q("0.0001 V"),
+            testbench(open_loop, common_mode = condition().vdd / 2),
+            source = "VIN",
+            span = q("0.2 V"),
+            step = q("0.0001 V"),
         ),
     },
 )
@@ -291,33 +310,25 @@ named in expressions. The OTA's frequency response and offset, in outline:
 
 ```python
 spec(
-    operating_points = {"follower": dc_state("follower", typical = True)},
+    dc_states = {"follower": dc_state(bench().follower, typical = True)},
     tests = {
         "frequency_response": test(
-            conditions = pvt(),
-            measures = {"dc_gain": bench.dc_gain, "loop": bench.loop},
+            conditions = corners() * temperatures(-40, 27, 125),
+            measures = {"dc_gain": bench().dc_gain, "loop": bench().loop},
             expect = [
-                at_least(dc_gain, requirements.min_dc_gain, label = "dc_gain"),
+                at_least(dc_gain.dc_gain, r().min_dc_gain, label = "dc_gain"),
                 at_least(
-                    loop.response.unity_gain_frequency,
-                    requirements.min_unity_gain_frequency,
+                    loop.unity_gain_frequency,
+                    r().min_unity_gain_frequency,
                     label = "unity_gain_frequency",
                 ),
-                at_least(
-                    loop.response.phase_margin,
-                    requirements.min_phase_margin,
-                    label = "phase_margin",
-                ),
+                at_least(loop.phase_margin, r().min_phase_margin, label = "phase_margin"),
             ],
         ),
         "offset": test(
-            measures = {"offsets": monte_carlo(bench.offset, samples = 50)},
+            measures = {"offsets": monte_carlo(bench().offset, samples = 50)},
             expect = [
-                at_most(
-                    3 * sigma(offsets.offset),
-                    requirements.max_offset_3sigma,
-                    label = "offset_3sigma",
-                ),
+                at_most(3 * sigma(offsets.offset), r().max_offset_3sigma, label = "offset_3sigma"),
             ],
         ),
     },
@@ -336,11 +347,11 @@ reads more simply. Labels stay as they are.
 ### Typed throughout
 
 With every result's schema declared, the chain is typed before anything
-simulates: a checker, or a GUI, knows that `loop.response.phase_margin` is an
-angle and `requirements.min_phase_margin` one too, that `requirements.load` fits
-a capacitor, and that a bench's instance binds every role that its type needs. A
-spec that holds a figure to a limit of another dimension is refused when it is
-read, not after its pool.
+simulates: a checker, or a GUI, knows that `loop.phase_margin` is an angle and
+`r().min_phase_margin` one too, that `r().load` fits a capacitor, and that a
+bench's instance binds every role that its type needs. A spec that holds a
+figure to a limit of another dimension is refused when it is read, not after its
+pool.
 
 ## Expressions
 
@@ -1043,7 +1054,7 @@ requests and rerun simulations (the user's decision of 2026-11-18).
    and the bench's method `<name>(...)`, a call builder, returns its call with
    them bound, `_measure.call(supply=self.condition.vdd)`, which the spec
    declares, `use(bench, bench.measure())`, as a spec in data names the bench's
-   instance that binds `supply = condition.vdd` (the user's decision of
+   instance that binds `supply = condition().vdd` (the user's decision of
    2026-11-19, on review: the spec's copy of such a value, which an earlier
    draft had it pass, could disagree with the fixture unchecked). bench.py is
    unchanged. A parameter that only a reader reads reaches no request, so a
@@ -1133,11 +1144,22 @@ requests and rerun simulations (the user's decision of 2026-11-18).
    quantity crate gained, as the low-offset OTA's limit per threshold gradient
    does; and the low-offset OTA's drift is two instances of AmplifierOffset, the
    second `at` the nominal condition, and an expression of them and
-   `condition.supply_scale`, a figure of the framework's. What later ports add
+   `condition().supply_scale`, a figure of the framework's. What later ports add
    to the format, lists of expressions, type-owned stimuli, named sweep axes,
    are additions, and two changes are ruled out
    ([decisions/specs.md](../decisions/specs.md), "The format grows by additions,
-   ...").
+   ..."). Since the user's decisions of 2026-11-19, before (d2), the format's
+   words, keywords and names follow Stick's rule: a word stands before `(`
+   alone, with its brackets, `p().bias_current`, `condition().vdd`,
+   `bench().offset`, `pi()`, and any other bare name is the file's, a bench's
+   fixtures bound at its top, `follower = fixture(...)`, so that no name is
+   reserved; and its files have no comments, a note being its entry's
+   `doc = "..."`, which the model keeps
+   ([decisions/specs.md](../decisions/specs.md#the-format-of-benches-and-specs),
+   "The format's words, keywords and names follow Stick's rule, ..." and "A
+   bench or spec file has no comments, ..."). The OTA's fixture `loop` became
+   `in_use`, as its fixtures and measurements are one namespace; every output is
+   the same bytes.
 
    **The runner, in five MRs** (the plan of 2026-11-19), each keeping every
    report, table and request the same bytes, with tests, and under about 3,000
@@ -1222,8 +1244,8 @@ requests and rerun simulations (the user's decision of 2026-11-18).
    - **(c) Expectations and the report** (built). `spec_runner report` evaluates
      each test's expectations at each condition through the expectation core's
      crates, natively: values and limits from the extracted results, the block's
-     messages, the condition and the framework's figures (`layout.area`, from
-     the cells, and `process.*`, which `dut` writes), Monte Carlo statistics
+     messages, the condition and the framework's figures (`layout().area`, from
+     the cells, and `process().*`, which `dut` writes), Monte Carlo statistics
      with their confidence bounds and gradient sensitivities of a population, an
      estimate's arithmetic its crate's; records each measurement with its test,
      `test_<name>` as reports name them until the prefix is dropped ("Specs:
@@ -1298,6 +1320,35 @@ requests and rerun simulations (the user's decision of 2026-11-18).
      crate. Tested: the OTA's sweep of its own parameters gives the same sweep
      report from the spec of data as from the Python spec. A separate MR, as it
      is the runner's whole pool again, in process.
+   - **(d3) The format's canonical text** (the user's decision of 2026-11-19), a
+     printer from the model, as Stick has, before any further block is ported:
+     its own MR, after the format's names and docs and before (e), which may run
+     beside (d2).
+     - It mirrors Stick's front end
+       ([stick_format.md, Formatting](../stick_format.md#formatting);
+       [decisions/authored_routing.md](../decisions/authored_routing.md), "There
+       is one canonical text, which `print` writes; ..."): `print(model)` writes
+       the canonical text; `format(text)` reads a file's shape alone; a
+       `spec_fmt` binary formats `*.bench` and `*.spec` in `//:format` and
+       `//:format.check`; each data file's rule checks that its file is
+       canonical; and two properties are tested, `print(read(t)) == t` for every
+       canonical text, and `read(print(m))` equal to `m` but for places and for
+       each expression's text, which the printer canonicalizes
+       (`q("1 V")+q("2 V")` gains spaces): their expressions' trees are equal.
+     - Stick's layout: lines of 100 characters; a call, list or dict that fits
+       stays on one line, and otherwise breaks one element to a line with a
+       trailing comma; keywords in their signature's order, `doc` last;
+       parentheses only where precedence needs them; strings never broken, and
+       written as JSON writes them; a bench's fixtures first, then a blank line,
+       then `bench(...)`.
+     - Where it differs from Stick: an expression, held as text, prints from its
+       parsed tree, so that its evaluation order, and so its doubles, are kept;
+       a dict keeps the model's order, not sorted, as the elements' order is the
+       netlist's and the tests' the report's; and a drawing prints verbatim, as
+       a raw triple-quoted string.
+     - A long `doc` is one line, never broken, as Stick's long `why` is, for
+       now: a formatter that splits them at word boundaries is to be decided for
+       `doc` and Stick's `why` together, later.
    - **(e) The switch.** The data files become the OTA's: `ledare_block` takes
      the bench, the spec, the types and the requirements' message by name; the
      Python bench and specs go, `ota_measurement_types_test` and
@@ -1384,7 +1435,7 @@ requests and rerun simulations (the user's decision of 2026-11-18).
    `ledare.Source` or the like), never a net that a fixture must name by
    convention (the user's decision of 2026-11-18). An instance binds its roles
    as it sets its other parameters,
-   `amplifier_offset("follower", inp = "inp", held = "out", ...)`, and the type
+   `amplifier_offset(follower, inp = "inp", held = "out", ...)`, and the type
    checker checks each reference against its fixture: that it names a net, or an
    element of the role's kind. *Not chosen:* the roles as fields of
    `ledare_measurement` (build metadata, untyped, apart from the schema that

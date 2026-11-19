@@ -22,12 +22,12 @@ use crate::tests::{
 const SPEC: &str = r#"
 spec(
     dc_states = {
-        "follower": dc_state("follower", typical = True),
-        "opened": dc_state(open(level = condition.vdd / 4), steered = "inp"),
+        "follower": dc_state(bench().follower, typical = True),
+        "opened": dc_state(testbench(bench().open, level = condition().vdd / 4), steered = "inp"),
     },
     activities = {
         "run": activity(
-            open(level = condition.vdd),
+            testbench(bench().open, level = condition().vdd),
             stop = q("2 us"),
             step = q("1 ns"),
             period = q("1 us"),
@@ -35,7 +35,7 @@ spec(
     },
     tests = {
         "response": test(
-            measures = {"gain": bench.gain},
+            measures = {"gain": bench().gain},
             expect = [at_least(gain.gain, q("1 V/V"), label = "gain")],
         ),
     },
@@ -45,6 +45,11 @@ spec(
 /// The tests' bench and the spec `SPEC`, loaded with the tests' block,
 /// whose parameters and requirements are tests.rs's `messages`.
 fn hooked() -> Loaded {
+    hooked_with(BENCH, SPEC)
+}
+
+/// `bench` and `spec`, loaded as `hooked` loads the tests' own.
+fn hooked_with(bench: &str, spec: &str) -> Loaded {
     let pool = pool();
     let parameters = message(
         &pool,
@@ -62,11 +67,11 @@ fn hooked() -> Loaded {
     loaded(
         Text {
             path: "test.bench",
-            text: BENCH,
+            text: bench,
         },
         Text {
             path: "test.spec",
-            text: SPEC,
+            text: spec,
         },
         Block {
             block: crate::BlockUnderTest {
@@ -128,6 +133,26 @@ fn a_state_is_its_fixture_s_testbench_at_the_condition() {
         hooks.dc_state("none", &nominal),
         Err("the spec declares no DC state none".to_string())
     );
+}
+
+#[test]
+fn a_fixture_s_parameter_named_doc_is_given_through_testbench() {
+    // `doc` is an entry's keyword, and testbench(...) is no entry: the open
+    // fixture's level renamed `doc` builds the same testbenches.
+    let bench = BENCH
+        .replace("{\"level\": \"V\"}", "{\"doc\": \"V\"}")
+        .replace("isource(level /", "isource(doc /")
+        .replace("level = ", "doc = ");
+    let spec = SPEC.replace("level = ", "doc = ");
+    assert!(!bench.contains("level") && !spec.contains("level"));
+    let (renamed, loaded) = (hooked_with(&bench, &spec), hooked());
+    let (renamed, hooks) = (Hooks { loaded: &renamed }, Hooks { loaded: &loaded });
+    let at = condition("ss", 1.1).proto(&[]);
+    assert_eq!(
+        renamed.dc_state("opened", &at),
+        hooks.dc_state("opened", &at)
+    );
+    assert_eq!(renamed.activity("run", &at), hooks.activity("run", &at));
 }
 
 #[test]

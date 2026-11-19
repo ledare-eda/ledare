@@ -43,7 +43,10 @@ pub use format_rust_proto::ledare::format as model;
 
 pub use check::{FRAMEWORK, MOST_CELLS, check, check_bench};
 pub use diagnostic::{At, Diagnostic, File};
-pub use expression::{Converted, Population, Read, STATISTICS, Statistic, names, tree};
+pub use expression::{
+    CONDITION, Converted, LAYOUT, PARAMETERS, PROCESS, Population, REQUIREMENTS, Read, STATISTICS,
+    Statistic, WORDS, names, tree,
+};
 pub use read::{MOST_LENGTH, MOST_NESTING, MOST_OPERATORS, read_bench, read_spec};
 pub use roles::{Binds, ElementKind, ROLES, Role, role};
 pub use schema::{FieldType, Integer, MeasurementType, Schema, TypeRole, field_type};

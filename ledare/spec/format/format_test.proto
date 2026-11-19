@@ -1,8 +1,9 @@
 // The parameters and requirements of the block that the format's own
 // tests read benches and specs of (tests.rs), an amplifier of Ledare's
 // own, which copies no block, with a field of each kind that an
-// expression reads or refuses; and a measurement type of the tests' own,
-// whose parameters require some of their fields.
+// expression reads or refuses; a measurement type of the tests' own,
+// whose parameters require some of their fields; and two types'
+// parameters that the schema refuses.
 
 edition = "2023";
 
@@ -69,4 +70,14 @@ message SwingResult {
   repeated double output = 1;
   ledare.Quantity high = 2 [(ledare.dimension) = "V"];
   ledare.Quantity low = 3 [(ledare.dimension) = "V"];
+}
+
+// A type's parameters with a field that an instance's call names as the
+// format's own keyword, which the schema refuses: one of each keyword.
+message AtParameters {
+  double at = 1;
+}
+
+message DocParameters {
+  string doc = 1;
 }

@@ -163,7 +163,7 @@ fn the_files_with_crlf_lines_check_as_they_do() {
 
 #[test]
 fn chains_that_would_overflow_the_parsers_stack_are_refused() {
-    // In place of layout.area, each fitting the file's limit: a chain of
+    // In place of layout().area, each fitting the file's limit: a chain of
     // conditionals, of subscripts and of calls, read on the test's own
     // thread, of Rust's 2 MB stack, where Ruff's recursion would crash.
     let chains = [
@@ -173,15 +173,15 @@ fn chains_that_would_overflow_the_parsers_stack_are_refused() {
     ];
     let refused: Vec<Vec<String>> = chains
         .iter()
-        .map(|chain| variant(Changed::Spec, "layout.area", chain))
+        .map(|chain| variant(Changed::Spec, "layout().area", chain))
         .collect();
     let message = "more than 256 operators, brackets and keywords in an expression and the brackets around it: compute a part of it apart";
     assert_eq!(
         refused,
         [
-            vec![format!("spec:77:1916: {message}")],
-            vec![format!("spec:77:785: {message}")],
-            vec![format!("spec:77:534: {message}")],
+            vec![format!("spec:73:1916: {message}")],
+            vec![format!("spec:73:785: {message}")],
+            vec![format!("spec:73:534: {message}")],
         ]
     );
 }
@@ -237,24 +237,24 @@ fn wrong_variants_are_refused_at_their_places() {
     let cases: &[(Changed, &str, &str, &[&str])] = &[
         (
             Bench,
-            "\"CL\": capacitor(requirements.load),\n                \"LF\"",
-            "\"CL\": capacitor(requirements.min_dc_gain),\n                \"LF\"",
-            &["ota.bench:36:33: CL's capacitance is of dimension F, and this is in V/V"],
+            "\"CL\": capacitor(r().load),\n        \"LF\"",
+            "\"CL\": capacitor(r().min_dc_gain),\n        \"LF\"",
+            &["ota.bench:19:25: CL's capacitance is of dimension F, and this is in V/V"],
         ),
         (
             Bench,
-            "amplifier_offset(\"follower\", inp = \"inp\", held = \"out\")",
-            "amplifier_offset(\"follower\", inp = \"VIN\", held = \"out\")",
+            "follower,\n            inp = \"inp\",",
+            "follower,\n            inp = \"VIN\",",
             &[
-                "ota.bench:95:54: VIN is a voltage source of follower, where inp binds a net of the fixture's drawing, by its label: its nets are ibias, inn, inp, out, vdd and vss",
+                "ota.bench:78:19: VIN is a voltage source of follower, where inp binds a net of the fixture's drawing, by its label: its nets are ibias, inn, inp, out, vdd and vss",
             ],
         ),
         (
             Bench,
-            "amplifier_offset(\"follower\", inp = \"inp\", held = \"out\")",
-            "amplifier_offset(\"follower\", inp = \"inp\", held = \"outp\")",
+            "held = \"out\",\n            doc = \"The follower's",
+            "held = \"outp\",\n            doc = \"The follower's",
             &[
-                "ota.bench:95:68: follower has no net outp, where held binds a net of the fixture's drawing, by its label: its nets are ibias, inn, inp, out, vdd and vss",
+                "ota.bench:79:20: follower has no net outp, where held binds a net of the fixture's drawing, by its label: its nets are ibias, inn, inp, out, vdd and vss",
             ],
         ),
         (
@@ -262,7 +262,7 @@ fn wrong_variants_are_refused_at_their_places() {
             "output = \"out\",\n            source = \"VIN\",\n            start",
             "output = \"out\",\n            source = \"CL\",\n            start",
             &[
-                "ota.bench:110:22: CL is a capacitor of follower, where source binds a voltage source of the fixture, by its element's name: of its elements, VDD and VIN are",
+                "ota.bench:97:22: CL is a capacitor of follower, where source binds a voltage source of the fixture, by its element's name: of its elements, VDD and VIN are",
             ],
         ),
         (
@@ -270,15 +270,15 @@ fn wrong_variants_are_refused_at_their_places() {
             "currents = [\"VDD\"]",
             "currents = [\"VDD\", \"LF\"]",
             &[
-                "ota.bench:105:74: LF is an inductor of follower, where currents binds a voltage source of the fixture, by its element's name: of its elements, VDD and VIN are",
+                "ota.bench:91:32: LF is an inductor of follower, where currents binds a voltage source of the fixture, by its element's name: of its elements, VDD and VIN are",
             ],
         ),
         (
             Bench,
-            "amplifier_offset(\"follower\", inp = \"inp\", held = \"out\")",
-            "amplifier_offset(\"follower\", inp = \"inp\")",
+            "inp = \"inp\",\n            held = \"out\",\n            doc = \"The follower's",
+            "inp = \"inp\",\n            doc = \"The follower's",
             &[
-                "ota.bench:95:9: amplifier_offset needs held, a net of the fixture's drawing, by its label: give held = ...",
+                "ota.bench:76:9: amplifier_offset needs held, a net of the fixture's drawing, by its label: give held = ...",
             ],
         ),
         (
@@ -286,109 +286,109 @@ fn wrong_variants_are_refused_at_their_places() {
             "per_decade = 20,",
             "points = 20,",
             &[
-                "ota.bench:113:13: open_loop_response has no parameter points: its parameters are output, source, start, stop, per_decade and closed",
+                "ota.bench:100:13: open_loop_response has no parameter points: its parameters are output, source, start, stop, per_decade and closed",
             ],
         ),
         (
             Bench,
-            "\"CL\": capacitor(requirements.load),",
-            "\"CL\": capacitor(requirements.load_capacitance),",
+            "\"CL\": capacitor(r().load),",
+            "\"CL\": capacitor(r().load_capacitance),",
             &[
-                "ota.bench:36:33: requirements has no field load_capacitance: its fields are load, min_dc_gain, min_unity_gain_frequency, min_phase_margin, max_offset_3sigma, max_systematic_offset, max_supply_current, max_area, max_output_low_per_supply, min_output_high_per_supply and lifetime",
+                "ota.bench:19:25: r() has no field load_capacitance: its fields are load, min_dc_gain, min_unity_gain_frequency, min_phase_margin, max_offset_3sigma, max_systematic_offset, max_supply_current, max_area, max_output_low_per_supply, min_output_high_per_supply and lifetime",
             ],
         ),
         (
             Bench,
-            "                \"CF\": capacitor(q(\"1 F\")),\n",
+            "        \"CF\": capacitor(q(\"1 F\")),\n",
             "",
             &[
-                "ota.bench:23:52: CF is drawn and has no entry in elements: give its kind and value there, as \"CF\": capacitor(q(\"1 pF\")); the kinds are dut(), vsource(...), isource(...), resistor(...), capacitor(...) and inductor(...)",
+                "ota.bench:6:52: CF is drawn and has no entry in elements: give its kind and value there, as \"CF\": capacitor(q(\"1 pF\")); the kinds are dut(), vsource(...), isource(...), resistor(...), capacitor(...) and inductor(...)",
             ],
         ),
         (
             Bench,
             "\"CF\": capacitor(q(\"1 F\")),",
-            "\"CF\": capacitor(q(\"1 F\")),\n                \"RX\": resistor(q(\"1 ohm\")),",
-            &["ota.bench:39:17: RX is not in the drawing: draw it, or leave it out"],
+            "\"CF\": capacitor(q(\"1 F\")),\n        \"RX\": resistor(q(\"1 ohm\")),",
+            &["ota.bench:22:9: RX is not in the drawing: draw it, or leave it out"],
         ),
         (
             Bench,
             "ground = \"vss\"",
             "ground = \"gnd\"",
             &[
-                "ota.bench:30:22: the drawing has no net gnd: ground is one of its labelled nets, ibias, inn, inp, out, vdd and vss",
+                "ota.bench:13:14: the drawing has no net gnd: ground is one of its labelled nets, ibias, inn, inp, out, vdd and vss",
             ],
         ),
         (
             Bench,
-            "open_loop(common_mode = condition.vdd / 2)",
-            "\"open_loop\"",
+            "testbench(open_loop, common_mode = condition().vdd / 2)",
+            "open_loop",
             &[
-                "ota.bench:133:13: fixture open_loop takes common_mode, of dimension V: write open_loop(common_mode = ...)",
+                "ota.bench:114:13: fixture open_loop takes common_mode, of dimension V: write testbench(open_loop, common_mode = ...)",
             ],
         ),
         (
             Bench,
-            "open_loop(common_mode = condition.vdd / 2)",
-            "open_loop(common_mode = parameters.bias_current)",
+            "testbench(open_loop, common_mode = condition().vdd / 2)",
+            "testbench(open_loop, common_mode = p().bias_current)",
             &[
-                "ota.bench:133:37: open_loop's parameter common_mode is of dimension V, and this is in A",
+                "ota.bench:114:48: open_loop's parameter common_mode is of dimension V, and this is in A",
             ],
         ),
         (
             Bench,
-            "condition.vdd / 2, ac",
-            "condition.vdd > 2, ac",
+            "condition().vdd / 2, ac",
+            "condition().vdd > 2, ac",
             &[
-                "ota.bench:35:32: a comparison is outside an expression of quantities: an expression holds numbers, quantities as q(\"0.95 V\"), names, `+ - * / **`, parentheses and calls of the functions",
+                "ota.bench:18:24: a comparison is outside an expression of quantities: an expression holds numbers, quantities as q(\"0.95 V\"), names, `+ - * / **`, parentheses and calls of the functions",
             ],
         ),
         (
             Bench,
-            "operating_point(\"follower\"",
-            "dc_operating_point(\"follower\"",
+            "operating_point(\n",
+            "dc_operating_point(\n",
             &[
-                "ota.bench:105:27: no measurement type is named dc_operating_point: the bench's types are amplifier_offset, amplifier_swing, open_loop_response and operating_point",
+                "ota.bench:89:27: no measurement type is named dc_operating_point: the bench's types are amplifier_offset, amplifier_swing, open_loop_response and operating_point",
             ],
         ),
         (
             Bench,
             "corner = \"tt\"",
             "corner = \"typical\"",
-            &["ota.bench:102:37: \"typical\" is no corner: the corners are tt, ff, ss, fs and sf"],
+            &["ota.bench:86:31: \"typical\" is no corner: the corners are tt, ff, ss, fs and sf"],
         ),
         (
             Bench,
             "    VDD     IBIAS      VIN       CL       LF       CF",
             "    VDD  ?  IBIAS      VIN       CL       LF       CF",
-            &["ota.bench:23:10: the drawing doesn't parse: unexpected character '?'"],
+            &["ota.bench:6:10: the drawing doesn't parse: unexpected character '?'"],
         ),
         (
             Bench,
             "per_decade = 20,",
             "per_decade = 20.5,",
-            &["ota.bench:113:26: per_decade is an int32, a whole number, not 20.5"],
+            &["ota.bench:100:26: per_decade is an int32, a whole number, not 20.5"],
         ),
         (
             Bench,
             "closed = True,",
             "closed = \"yes\",",
-            &["ota.bench:122:22: closed is True or False"],
+            &["ota.bench:107:22: closed is True or False"],
         ),
         (
             Spec,
-            "bench.dc_gain",
-            "bench.dc_gains",
+            "bench().dc_gain",
+            "bench().dc_gains",
             &[
-                "spec:21:42: the bench has no measurement dc_gains: its measurements are dc_gain, fine_transfer_curve, loop, nominal_offset, offset, supply_current and transfer_curve",
+                "spec:14:44: the bench has no measurement dc_gains: its measurements are dc_gain, fine_transfer_curve, loop, nominal_offset, offset, supply_current and transfer_curve",
             ],
         ),
         (
             Spec,
-            "at_least(loop.phase_margin, requirements.min_phase_margin",
-            "at_least(loop.phase_margin, requirements.min_unity_gain_frequency",
+            "at_least(loop.phase_margin, r().min_phase_margin",
+            "at_least(loop.phase_margin, r().min_unity_gain_frequency",
             &[
-                "spec:30:45: phase_margin's value is in rad and its limit in Hz, two dimensions: hold a figure to a limit of its own dimension",
+                "spec:27:45: phase_margin's value is in rad and its limit in Hz, two dimensions: hold a figure to a limit of its own dimension",
             ],
         ),
         (
@@ -396,16 +396,16 @@ fn wrong_variants_are_refused_at_their_places() {
             "loop.phase_margin,",
             "loop.phase,",
             &[
-                "spec:30:26: loop has no field phase: its fields are dc_gain, unity_gain_frequency and phase_margin",
+                "spec:27:26: loop has no field phase: its fields are dc_gain, unity_gain_frequency and phase_margin",
             ],
         ),
         (
             Spec,
-            "monte_carlo(bench.offset, samples = 50)",
-            "bench.offset",
+            "monte_carlo(bench().offset, samples = 50)",
+            "bench().offset",
             &[
-                "spec:85:25: sigma reads a population of Monte Carlo samples, and offsets is a measurement of one: measure monte_carlo(bench.offset, samples = 50)",
-                "spec:90:25: mean reads a population of Monte Carlo samples, and offsets is a measurement of one: measure monte_carlo(bench.offset, samples = 50)",
+                "spec:79:29: sigma reads a population of Monte Carlo samples, and offsets is a measurement of one: measure monte_carlo(bench().offset, samples = 50)",
+                "spec:81:25: mean reads a population of Monte Carlo samples, and offsets is a measurement of one: measure monte_carlo(bench().offset, samples = 50)",
             ],
         ),
         (
@@ -413,7 +413,7 @@ fn wrong_variants_are_refused_at_their_places() {
             "abs(mean(offsets.offset))",
             "abs(offsets.offset)",
             &[
-                "spec:90:25: offsets is a population of Monte Carlo samples: an expression reads a statistic of its figures, as sigma(offsets.offset)",
+                "spec:81:25: offsets is a population of Monte Carlo samples: an expression reads a statistic of its figures, as sigma(offsets.offset)",
             ],
         ),
         (
@@ -421,30 +421,30 @@ fn wrong_variants_are_refused_at_their_places() {
             "label = \"offset_mean\",\n                ),",
             "label = \"offset_mean\",\n                ),\n                at_most(sigma(offsets.offset) / q(\"1 V\"), q(\"1 V/V\"), label = \"ratio\"),",
             &[
-                "spec:94:25: a statistic divided by a quantity is an estimate of a number, whose unit the spec states: write the value as to(..., \"V/V\")",
+                "spec:85:25: a statistic divided by a quantity is an estimate of a number, whose unit the spec states: write the value as to(..., \"V/V\")",
             ],
         ),
         (
             Spec,
-            "supply_current.currents[\"VDD\"],\n                    requirements.max_supply_current",
-            "supply_current.currents[\"VIN\"],\n                    requirements.max_supply_current",
+            "supply_current.currents[\"VDD\"],\n                    r().max_supply_current",
+            "supply_current.currents[\"VIN\"],\n                    r().max_supply_current",
             &[
-                "spec:45:21: supply_current.currents has no \"VIN\": its instance reads currents of VDD",
+                "spec:42:21: supply_current.currents has no \"VIN\": its instance reads currents of VDD",
             ],
         ),
         (
             Spec,
-            "requirements.max_systematic_offset,\n                    label = \"systematic_offset\"",
-            "requirements.max_supply_current,\n                    label = \"systematic_offset\"",
+            "r().max_systematic_offset,\n                    label = \"systematic_offset\"",
+            "r().max_supply_current,\n                    label = \"systematic_offset\"",
             &[
-                "spec:52:21: systematic_offset's tolerance is a difference of its value's, in V, and this is in A",
+                "spec:49:21: systematic_offset's tolerance is a difference of its value's, in V, and this is in A",
             ],
         ),
         (
             Spec,
             "\"area\": test(",
             "\"test_area\": test(",
-            &["spec:76:9: a test is named without test_, which its reports add: \"area\""],
+            &["spec:72:9: a test is named without test_, which its reports add: \"area\""],
         ),
         (
             Spec,
@@ -456,39 +456,41 @@ fn wrong_variants_are_refused_at_their_places() {
         ),
         (
             Spec,
-            "layout.area",
-            "layout.size",
-            &["spec:77:31: the framework gives no layout.size: of layout it gives layout.area"],
+            "layout().area",
+            "layout().size",
+            &[
+                "spec:73:31: the framework gives no layout().size: of layout() it gives layout().area",
+            ],
         ),
         (
             Spec,
             "samples = 50",
             "samples = 1",
-            &["spec:82:72: samples is a whole number of samples, at least 2, as 50"],
+            &["spec:77:74: samples is a whole number of samples, at least 2, as 50"],
         ),
         (
             Spec,
-            "dc_state(\"follower\", typical = True)",
-            "dc_state(\"follower\", steered = \"inp\")",
+            "bench().follower,\n            typical = True,",
+            "bench().follower,\n            steered = \"inp\",",
             &[
-                "spec:12:9: exactly one DC state is typical = True: the one at which the block typically runs, where the symmetry test takes the drops",
-                "spec:15:19: a state or an activity is steered, so the spec doesn't say why its use holds no input above the other: leave out no_steering",
+                "spec:3:9: exactly one DC state is typical = True: the one at which the block typically runs, where the symmetry test takes the drops",
+                "spec:10:19: a state or an activity is steered, so the spec doesn't say why its use holds no input above the other: leave out no_steering",
             ],
         ),
         (
             LowOffsetSpec,
-            "/ process.threshold_gradient",
-            "/ process.current_factor_gradient",
+            "/ process().threshold_gradient",
+            "/ process().current_factor_gradient",
             &[
-                "spec:130:21: can't state V/(%/mm) (at 131:25) in m: \"V/(%/mm)\" doesn't convert to \"m\": they are of different dimensions; to(...) states a value in a unit of its own dimension",
+                "spec:102:21: can't state V/(%/mm) (at 103:25) in m: \"V/(%/mm)\" doesn't convert to \"m\": they are of different dimensions; to(...) states a value in a unit of its own dimension",
             ],
         ),
         (
             LowOffsetSpec,
-            "condition.supply_scale * nominal_offset.offset",
-            "condition.supply_scale * nominal_offset.offset * nominal_offset.offset",
+            "condition().supply_scale * nominal_offset.offset",
+            "condition().supply_scale * nominal_offset.offset * nominal_offset.offset",
             &[
-                "spec:67:21: can't subtract V*V (at 67:37) from V (at 67:21): a subtraction's operands are of one dimension",
+                "spec:52:21: can't subtract V*V (at 52:37) from V (at 52:21): a subtraction's operands are of one dimension",
             ],
         ),
     ];

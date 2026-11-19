@@ -12,6 +12,10 @@
 // Names are kept in the order in which the file writes them, as repeated
 // messages with a name rather than maps: an element's order is its
 // netlist's, and a reader of the model sees the file's order.
+//
+// An entry's doc, `doc = "..."` in its file, describes it: free text that a
+// reader or a GUI shows beside it, without meaning; empty where it has none,
+// and never blank. A file has no comments, which no model could keep.
 
 syntax = "proto3";
 
@@ -27,29 +31,32 @@ message Place {
   uint32 end = 4;
 }
 
-// An expression of quantities, as its file writes it: `condition.vdd / 2`,
+// An expression of quantities, as its file writes it: `condition().vdd / 2`,
 // `q("1 V")`. Its place is that of its text's first character.
 message Expression {
   string text = 1;
   Place place = 2;
 }
 
-// A name that refers to something by a string: a net or an element of a
-// fixture's drawing, a fixture, a measurement of the bench, an input of
-// the block under test.
+// A name that refers to something: by a string, a net or an element of a
+// fixture's drawing, an input of the block under test; by its name, a
+// fixture, `follower` in its bench and `bench().follower` in a spec, and a
+// measurement of the bench, `bench().offset`.
 message Reference {
   string name = 1;
   Place place = 2;
 }
 
 // ---------------------------------------------------------------------------
-// A bench file: `bench(fixtures = {...}, measurements = {...})`.
+// A bench file: its fixtures, each bound at the top, `follower =
+// fixture(...)`, then `bench(measurements = {...})`.
 // ---------------------------------------------------------------------------
 
 message Bench {
-  // Its testbenches, by name.
+  // Its testbenches, by name, in the order of their bindings.
   repeated Fixture fixtures = 1;
-  // Its measurement instances, by name, which its specs read.
+  // Its measurement instances, by name, which its specs read. A fixture and
+  // a measurement are named apart, as a spec reads both as `bench().<name>`.
   repeated Instance measurements = 2;
 }
 
@@ -67,6 +74,7 @@ message Fixture {
   Reference ground = 5;
   // Every element that the drawing draws, in the netlist's order.
   repeated Element elements = 6;
+  string doc = 7;
 }
 
 message FixtureParameter {
@@ -99,6 +107,7 @@ message Element {
     Passive capacitor = 7;
     Passive inductor = 8;
   }
+  string doc = 9;
 }
 
 message Dut {}
@@ -129,9 +138,11 @@ message Instance {
   repeated Argument arguments = 5;
   // Where the instance measures at another condition than its test's.
   ConditionOverride at = 6;
+  string doc = 7;
 }
 
-// A fixture, by its name, with a value of each of its own parameters.
+// A fixture, by its name, with a value of each of its own parameters:
+// `testbench(open_loop, common_mode = condition().vdd / 2)`.
 message FixtureUse {
   Reference fixture = 1;
   repeated Binding parameters = 2;
@@ -169,9 +180,9 @@ message Flag {
   Place place = 2;
 }
 
-// What an instance changes of its test's condition: the MOSFETs' corner,
-// the temperature in degC, and the supply as a fraction of the nominal
-// one, each where it is set.
+// What an instance changes of its test's condition, `at = pvt(...)`: the
+// MOSFETs' corner, the temperature in degC, and the supply as a fraction of
+// the nominal one, each where it is set.
 message ConditionOverride {
   Place place = 1;
   Reference corner = 2;
@@ -213,6 +224,7 @@ message DcState {
   bool typical = 4;
   // The input port that the state holds above its mirror image.
   Reference steered = 5;
+  string doc = 6;
 }
 
 // A period of the block's activity: a fixture driven as its use drives it,
@@ -227,6 +239,7 @@ message Activity {
   Expression period = 6;
   // The input ports that the period holds above their mirror images.
   repeated Reference steered = 7;
+  string doc = 8;
 }
 
 message Test {
@@ -237,6 +250,7 @@ message Test {
   // What it reads of the bench, each by a name of its own.
   repeated Measure measures = 4;
   repeated Expectation expectations = 5;
+  string doc = 6;
 }
 
 // An axis of conditions: each value of it, with each of every other axis's.
@@ -299,6 +313,7 @@ message Expectation {
     // The tolerance a fraction of the target.
     Tolerance within_relative = 8;
   }
+  string doc = 9;
 }
 
 message Range {

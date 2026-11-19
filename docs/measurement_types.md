@@ -18,7 +18,10 @@ running it as its program.
 
 A type is a module with a class, and a proto file of its schemas: its parameters
 message, whose quantities state their dimensions and whose fields of the roles'
-messages are its interface, and its result message.
+messages are its interface, and its result message. No field of its parameters
+is named `at` or `doc`, which an instance's call takes as the format's own, its
+condition and its doc ([bench_format.md](bench_format.md#measurements)); the
+checker refuses a type that has one.
 
 ```proto
 message AmplifierOffsetParameters {
