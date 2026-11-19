@@ -90,6 +90,10 @@ message ProceduralTestParameters {
   // `children`.
   Child left = 38;
   Child right = 39;
+
+  // A field named as a keyword of Starlark's, which `p().load` can't read,
+  // as it doesn't parse, and `getattr(p(), "load")` reads.
+  int32 load = 45;
 }
 
 message Inner {

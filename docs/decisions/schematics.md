@@ -1,7 +1,7 @@
 # Ledare design decisions: schematics and circuits
 
 The circuit format, schematics and their intents: symmetry, matching and
-coupling declarations.
+coupling declarations; and schematic scripts.
 
 Its sections are by topic: a change reads the one for it, and any entry
 elsewhere whose title governs it (AGENTS.md, "Before changing Ledare"). Entries
@@ -590,8 +590,9 @@ keep the structure and type the devices.
 **ASCII drawings for hand-designed cells, code for generated structure.** Both
 produce the same circuit representation. Drawings are readable for humans in a
 way connection lists are not; generated structure (arrays, binary weighting) is
-clearer as code. *Rejected:* code only (hard for humans to follow even for small
-cells).
+clearer as code, which is a script, `<block>.star` ("A schematic in code is a
+script, ...", below). *Rejected:* code only (hard for humans to follow even for
+small cells).
 
 **Rust for the ASCII schematic parser.** It is a self-contained, compiler-like
 component that will grow, which is where strong typing pays off most. Python
@@ -616,17 +617,19 @@ drawing shouldn't invalidate cached simulations.
 
 **Code for wiring that only connects pins to named nets.** If every pin in a
 drawing only has a wire to a net label (or is a bracketed pin on its own net),
-write the connections with `Netlist.add` or `Netlist.place`. This applies to
-benches and generators alike. Such a drawing is already a connection list,
-spread across an aligned picture and a separate parts dictionary; code keeps
-each part, its value and its connections together. Keep drawings whose
-arrangement and wires help a reader follow the topology, as in the inverter's
-schematic. Testbench netlists use `Module.TESTBENCH` and build with
-`ground(GROUND)`, just as drawn benches do, preserving names used by analyses
-and probes. *Rejected:* ASCII for every hand-written circuit (alignment work
-without the readability benefit when every wire ends at a label); code for every
-bench (a bench may have topology worth drawing); a new wiring API (the existing
-`Netlist` already expresses these connections).
+write the connections in code: a block's schematic as a script ("A schematic in
+code is a script, ...", below), and a bench with `Netlist.add` or
+`Netlist.place`. Such a drawing is already a connection list, spread across an
+aligned picture and a separate parts dictionary; code keeps each part, its value
+and its connections together. Keep drawings whose arrangement and wires help a
+reader follow the topology, as in the inverter's schematic. Testbench netlists
+use `Module.TESTBENCH` and build with `ground(GROUND)`, just as drawn benches
+do, preserving names used by analyses and probes. *Rejected:* ASCII for every
+hand-written circuit (alignment work without the readability benefit when every
+wire ends at a label); code for every bench (a bench may have topology worth
+drawing); a new wiring API for benches (the existing `Netlist` already expresses
+these connections, and a bench's testbench is built in Python until benches are
+data).
 
 **A bracketed pin in a pin list is on the net of the same name.**
 `X1(a [vdd] [vss])` connects the pins without wires. In hierarchical cells, most
@@ -681,7 +684,10 @@ that target's built parameters, which the parent's own files may not set, and
 every block's `<name>_<pdk>_children` test fails if its schematic or a bench
 places another block's module at parameters that no child has, so that every
 cell placed is one that its own tests check. A module of the block's own code is
-its own. *Rejected:* a generator that computes another block's parameters (no
+its own. A script's child is the child's built circuit, `child("dac")`, where a
+Python generator calls the child's generator: the build gives the parent's host
+action the circuit that the child's target built at the parameters that fill in
+the field. *Rejected:* a generator that computes another block's parameters (no
 target checks the cell that it places); block code that reads the inner block's
 files (file I/O). The next entry says how.
 
@@ -703,7 +709,15 @@ message of the type that the child's generator takes, or if the child has no
 parameters on the process. The children are among the dependencies of the
 parent's code, `name_code`, so that the merger imports their generators and an
 unfinished child fails the parent's `name`, printing its entries, as it fails
-the rule.
+the rule. A parent whose schematic is a script reads its children's circuits:
+each child's `name_schematic_circuits` gathers its
+`name_<pdk>_schematic_circuit` on each of its processes, and the parent's `name`
+takes them, so that its LedareBlockInfo gives each child's `circuits`, which the
+parent's host action reads, a variant's from its block's provider, as a layout
+takes its children's cells (blocks.md, "A block's schematic is a script or
+Python's, never both, ..."). A parent of Python's takes none. The children test
+builds a script's parent through its generated module, whose children are the
+children's generators, so it classifies their modules as a Python parent's.
 
 Every block's `name_<pdk>_children` builds the block's schematic from the
 complete parameters, and its spec's benches, as the first stage of each
@@ -936,7 +950,10 @@ SPICE subcircuit, so pre- and post-layout spec runs differ only in which module
 the testbench instantiates.
 
 **Module names start with a letter.** A module's name is its generator's name
-and a hash, and also the name of its layout's cell. Magic keeps a cell named
+and a hash, and also the name of its layout's cell; a script's generator is
+named by its file's name, which the block's BUILD file holds to a letter, then
+letters, digits and `_`, and to no keyword of Python's, so that the Python
+module that the build writes of it can be imported too. Magic keeps a cell named
 `_chain_<hash>`, but its netlists call it `x_chain_<hash>`, for LVS and
 extraction alike, so LVS fails and the extracted netlist doesn't fit the
 schematic. Validation rejects such modules wherever they are made, layout or
@@ -1002,3 +1019,158 @@ connection lists are what drawings are for; two schematics (a parameter that
 only one of them reads, and the units drawn twice); MD always in the schematic,
 with the layout drawing it only for some variants (`finish` and LVS would find a
 device that the layout doesn't draw).
+
+## Scripts
+
+A schematic in code, its format, its host and finish, and the Python that
+imports its generator ([../schematic_scripts.md](../schematic_scripts.md);
+[../proposals/procedural_schematics.md](../proposals/procedural_schematics.md)).
+A change to a script reads this section.
+
+**A schematic in code is a script, `<block>.star`, that a Rust host evaluates in
+a build action.** Its file is Starlark that the `starlark` crate (0.14.2)
+evaluates, statements at the top level, with no `load`, no type annotations, no
+f-strings, and of the crate's library Starlark's specified functions alone, no
+`print`, `struct`, `json` or `debug`. The host gives it no PDK, clock,
+randomness, file or environment, so a script is a function of its inputs and
+pure by construction, where a Python generator's purity is a lint's word, which
+"catches mistakes, not determined circumvention" (blocks.md, "Strict scope,
+enforced by the build"); and none of Ledare's programs need import a block's
+Python to build its circuit. A schematic needs little of a language: none of the
+five that blocks wrote with `@generator` imported numpy, used `while` or defined
+a class. A drawing stays the form of a schematic that a person designs ("ASCII
+drawings for hand-designed cells, code for generated structure", above); a
+script is for parts that follow from the parameters, and for wiring that only
+connects pins to named nets. A script states one module, the block's, by
+declarations at its top level, as a BUILD file declares its package's targets:
+`ports([...])` once, each `inp`, `out`, `inout`, `supply`, `ground`, `bias` or
+`clock`; each device by its kind's word, `nmos("M1", "core", d = ..., ...)`,
+with the PDK's class by the name that its descriptor gives it as its second
+argument, always written; `instance(name, child("dac"), **pins)`; and the
+intents under `intent.`, in snake case. Ports are one list, devices and
+instances bare calls and intents prefixed, so that a reader tells the three
+apart. *Rejected:* CPython in a WASM sandbox with an allowlist (Python's whole
+language and Ledare's Python closure in the sandbox, and a WASI build of CPython
+and protobuf, for generators that use a small part of it); a script that exports
+a function returning the module (the file isn't the module, and a duplicate name
+in a dict is lost without an error); a suffix of the format's own, `.psci` or
+`cdac.schematic.star` (`.star` is what editors, GitLab and Buildifier know, and
+a word that loads a script can say what it loads); `load`, for a function that
+two scripts share (no script needs one, and it wants a loader and its files
+among each action's inputs); the crate's type checking before a script runs
+(every declared variant evaluates its whole script in the build, and the host
+checks each call's arguments); f-strings (a bare name alone, and a second way to
+format beside `%`); `print` (an action's stderr, which Bazel shows for every
+action); a function for each class, `mim_capacitor(...)` (the classes are each
+PDK's data, and a new class would be a new builtin); a default class (`"core"`
+chooses an oxide and a voltage rating); the class by a keyword (Ledare's `kind`
+is a MOSFET or a resistor, and the descriptor's own word, `class`, Starlark
+reserves).
+
+**The host writes the declarations as the script states them, and the finish
+makes the circuit from them.** The host knows no PDK: it writes a `Declarations`
+(ledare/schematic/procedural/declarations.proto), the ports as stated, the parts
+in the script's order, each with its class and size as given or its child and
+its pins' nets, the intents with a preset unexpanded, and the nets left open,
+each with its place. The finish makes each device from the PDK's class, with the
+class's checks of its size and the grid, expands each preset, names the module
+by its content's hash, and writes the package canonical and validated, with the
+nets' images; it is Ledare's Python, which replays the declarations on `Pdk`,
+`Netlist` and the intents, so that nothing is written twice, until it moves to
+the host's crate (proposals/procedural_schematics.md, step 7). So a block's
+`name_<pdk>_schematic_circuit` is two actions, the host's,
+`name_<pdk>_declarations.binpb` from the script, the parameters in binary and
+the children's circuits, and the finish's, the circuit and the images from the
+declarations and the PDK's descriptor (blocks.md, "A block's schematic is a
+script or Python's, never both, ..."). Each is data in, data out, and what reads
+their outputs relies on it. *Rejected:* a PDK object in the script (a script's
+circuit is built for one PDK, which a parameter tells a script that must
+differ); the host making the circuit (the PDK's parts, the presets, the
+canonical form and validation would be written twice until step 7); a request on
+stdin, as the lowering's program takes one (the inputs are files that the build
+writes already, as Stick's programs take theirs).
+
+**A script reads its parameters as a stick diagram does, a quantity through
+`value_in`, and a child as its built circuit.** `p()` is the parameters message,
+read through buffa's reflection by the code that Stick's front end shares
+(`ledare/frontend/`): an int, a bool and a string as themselves, an enum as its
+value's name in lower case, a `ledare.Length` as an int of nm, which a device's
+`w` and `l` take, a `double` as a float, a repeated field as a list, and a
+message by its fields. A `ledare.Quantity` is read as a number in a unit that
+the script names, `value_in(p().reference_current, "A")`, as Python reads one,
+since no script needs a quantity as a value. `child(field)` is the built circuit
+of the child that the BUILD's `children` names for that field, whose `ports` a
+parent reads; so a script can't place a child at parameters that no target has,
+which the children test checks of a Python schematic. A field named as a word
+that Starlark's lexer keeps, `load` or `class`, can't be read by its name after
+a dot, which doesn't parse, and `getattr(p(), "load")` reads it, so no field
+needs another name. A field with no reading, as a `ledare.Ratio`, fails where it
+is read, in the crate's words. *Rejected:* refusing a field with no reading at
+`p()` (a block whose script never reads it would fail); quantities as values
+with arithmetic, as benches and specs have (new code, for a reading that no
+script needs yet); `child().ports` as values of the port words (a child's edges
+are its cell's, and a parent's own ports state its own); the host depending on
+Stick's front end for `p()` (Ruff's parser and a layout's checks in a
+schematic's program).
+
+**A script's errors stand at its places.** Each is rendered as Stick's
+diagnostics are: the path, line and column of the call that made it, the
+message, the line with carets under the call, and each call of the script's own
+functions that made it, as `called here`. A word whose call fails stops the run;
+after a run, the module's checks report every failure in the order of the text.
+The finish's errors of a part's class or size, and of a preset, stand at the
+declaration's place; validation's, which reads the module whole, at no place.
+The crate's own errors keep its words. A failing action names its target, so its
+block and process, and prints the errors. So an author fixes a script where its
+error is, as a stick diagram's, in one form of diagnostic for both, which
+`frontend::render` writes; a Python generator's error is a traceback through
+Ledare's code. *Rejected:* the crate's checks of a word's keywords, with its
+words (they would word a pin left out as any call's missing parameter, where the
+host's say that `no_connect()` leaves one open); the finish's errors at no
+place, as validation's (a part's class or size would be found by its name
+alone); the first error alone after a run (an author would fix the nets' rule's
+failures one build at a time).
+
+**The host bounds a script's calls' depth and its steps, and not its memory.**
+The crate allows recursion, which Starlark doesn't, and the host gives no
+`while`, so the host sets the crate's bounds: 50 frames, the crate's default,
+set so that an upgrade changes no outcome, and 1,000,000 steps, a step a call or
+a turn of a loop, which the crate checks every 1,000 and at the run's end, so
+the outcome is the same in every run; the step bound's error has no place. Each
+of the five schematics in code takes under two hundred steps. *Rejected:* a
+bound on memory (the crate checks it only every 1,000 steps, by a measure that
+it calls no stable API, so a script could pass on one version and fail on the
+next); a clock or cancellation (the outcome would depend on the machine).
+
+**A net is a string; a net that is no port is on two pins at least, and a pin
+left open is `no_connect()`.** A net's name is what a bench, a spec, a stick
+diagram and an intent call it, so no value could stand in its place. A mistyped
+name would be a second net, so the host holds a script's declarations to the
+rule that `Netlist.build` holds every manufacturable module to ("A
+manufacturable module's net that is no port is on two pins at least, ...",
+above), with each failure at its place and the nearest net named: a pin left
+open is `no_connect()` or `no_connect("spare")` in its net's place, and a port
+that nothing connects `no_connect = True` on its word. *Rejected:* nets as
+values, `top = net("top")` (the name written twice, and intents and children's
+pins name nets by strings all the same); None for a pin left open (what a missed
+`dict.get` gives); the rule in validation (a pin left open would need a mark in
+the circuit, which would change the hashes of the modules that hold one).
+
+**Python imports a script's generator from a module that the build writes.** The
+layouts, benches and tests that import a block's generator are Python, which are
+going. So the block's target writes `<stem>.py` in the block's package, a
+`ScriptGenerator` named as the script, of its text, its parameters' class, which
+the descriptor set names the module of, its children's generators and the host's
+path in the runfiles, which builds a block by running the host and the finish in
+its process (ledare/schematic/procedural/script.py). LedareBlockInfo's
+`generator` is that module's, `blocks.cdac.cdac:cdac`, so the programs that take
+a generator change nothing, and the block's `name_generated_module_test` holds
+the circuit that the module builds to the one that the actions wrote, byte for
+byte, on each process. A name that a layout or a bench needs of the schematic,
+as a capacitor array's bottom plates, is read from the circuit. *Rejected:* a
+reference of a script's own through every tool, as a diagram's `stick:` (eleven
+programs would learn it, for Python that is going); the module written by the
+rule alone (at analysis it can read neither the script nor the descriptor set,
+which names the parameters' Python module); a Python module beside the script
+that states its names again, `bottom_plates` (the rule written twice, where the
+circuit holds its result).

@@ -40,3 +40,4 @@ signed: -3
 raw: "\x01"
 left { bits: 2 }
 right { bits: 3 }
+load: 6
