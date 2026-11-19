@@ -1409,7 +1409,7 @@ def table(
     # The errors of the variants' spec tests, once each by variant, stage,
     # test and last line, as a column shows a label only where a summary
     # names it: a test that raised at some conditions, or a label recorded
-    # in two units, which has no summary (`reports.refuse_mixed_units`).
+    # in two units, which has no summary (`reports.unit_problems`).
     failed = list(
         dict.fromkeys(
             f"  {variant.name}, {when}: {error.test}: "

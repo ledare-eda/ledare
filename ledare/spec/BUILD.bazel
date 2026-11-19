@@ -182,8 +182,8 @@ py_library(
     name = "reports",
     srcs = ["reports.py"],
     deps = [
-        ":expectations_extension",
         ":measurement_py_pb2",
+        ":reports_extension",
         ":spec_report_py_pb2",
     ],
 )
@@ -199,6 +199,7 @@ py_library(
     deps = [
         ":measurement_py_pb2",
         ":prefixes",
+        ":reading_extension",
         ":reports",
         ":spec_report_py_pb2",
         "//ledare:arguments",
@@ -581,6 +582,16 @@ buffa_rust_library(
     visibility = ["//visibility:private"],
 )
 
+buffa_rust_library(
+    name = "spec_report_rust_proto",
+    proto = ":spec_report_proto",
+    deps = [
+        ":measurement_rust_proto",
+        "//ledare/pdk:pdk_rust_proto",
+        "//ledare/signoff/lvs:lvs_report_rust_proto",
+    ],
+)
+
 # The expectation core in Rust (proposals/measurements.md, step 3;
 # decisions/specs.md, "The expectation core is the crate `expectations`,
 # ..."): the crate `expectations`, on measurement.proto's messages, which
@@ -626,9 +637,9 @@ rust_test(
     crate = ":expectations_rust",
 )
 
-# ledare.spec._expectations, an extension of its own, which spec.py and
-# reports.py import, so that block code carries neither the layout's _core
-# nor the report's types (decisions/pdks_and_tools.md, "Ledare's Rust
+# ledare.spec._expectations, an extension of its own, which spec.py
+# imports, so that block code carries neither the layout's _core nor the
+# report's types (decisions/pdks_and_tools.md, "Ledare's Rust
 # reaches Python through PyO3 extensions, ...").
 pyo3_module(
     name = "expectations_extension",
@@ -654,6 +665,148 @@ py_test(
         "//ledare/quantity:quantity_py_pb2",
         "//ledare/sim:tolerances",
     ],
+)
+
+# The expectation core's part of what a spec check's report holds beside
+# its measurements, the crate `reports` (proposals/measurements.md, step 3;
+# decisions/specs.md, "The expectation core is the crate `expectations`,
+# ..."): a report's summaries and the check of a label's units, on
+# spec_report.proto's messages, a crate of its own, as block code, which
+# links :expectations_rust through spec.py, may not carry the report's
+# types (decisions/verification.md, "A report is in a file that only its
+# readers load").
+rust_library(
+    name = "reports_rust",
+    srcs = [
+        "reports.rs",
+        "summaries.rs",
+        "summaries_tests.rs",
+    ],
+    crate_name = "reports",
+    crate_root = "reports.rs",
+    deps = [
+        ":expectations_rust",
+        ":measurement_rust_proto",
+        ":spec_report_rust_proto",
+        "@crates//:buffa",
+    ],
+)
+
+rust_test(
+    name = "reports_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":reports_rust",
+)
+
+# ledare.spec._reports, which reports.py imports, for the spec checks'
+# programs and the readers of reports, and no block code.
+pyo3_module(
+    name = "reports_extension",
+    srcs = ["reports_extension.rs"],
+    module = "_reports",
+    visibility = ["//visibility:private"],
+    deps = [
+        ":reports_rust",
+        ":spec_report_rust_proto",
+        "@crates//:buffa",
+    ],
+)
+
+py_test(
+    name = "reports_extension_test",
+    size = "small",
+    srcs = ["reports_extension_test.py"],
+    deps = [
+        ":measurement_py_pb2",
+        ":reports_extension",
+        ":spec_report_py_pb2",
+    ],
+)
+
+# The expectation core's part of reading spec checks' reports, the crate
+# `reading`: the merge of a check's shards, a crate of its own, as the
+# runner, which writes reports through :reports_rust, carries nothing of how
+# they are read, so that a change to it reruns no planning.
+rust_library(
+    name = "reading_rust",
+    srcs = [
+        "merges.rs",
+        "merges_tests.rs",
+        "reading.rs",
+    ],
+    crate_name = "reading",
+    crate_root = "reading.rs",
+    deps = [
+        ":expectations_rust",
+        ":measurement_rust_proto",
+        ":reports_rust",
+        ":spec_report_rust_proto",
+        "@crates//:buffa",
+    ],
+)
+
+rust_test(
+    name = "reading_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":reading_rust",
+    deps = ["//ledare/signoff/lvs:lvs_report_rust_proto"],
+)
+
+# ledare.spec._reading, which reading.py imports, for the readers of
+# reports, and no program of the runner's.
+pyo3_module(
+    name = "reading_extension",
+    srcs = ["reading_extension.rs"],
+    module = "_reading",
+    visibility = ["//visibility:private"],
+    deps = [
+        ":reading_rust",
+        ":reports_rust",
+        ":spec_report_rust_proto",
+        "@crates//:buffa",
+    ],
+)
+
+py_test(
+    name = "reading_extension_test",
+    size = "small",
+    srcs = ["reading_extension_test.py"],
+    deps = [
+        ":reading_extension",
+        ":spec_report_py_pb2",
+    ],
+)
+
+# That the runner, which plans simulations and writes reports, carries
+# nothing of how they are read, in Python or in Rust, so that a change to
+# it reruns no planning; and, the test of the test, that the spec test's
+# program carries both.
+no_dependency_test(
+    name = "reading_imports_test",
+    size = "small",
+    forbidden = [
+        "ledare/spec/_reading.so",
+        "ledare/spec/reading.py",
+    ],
+    programs = [":runner"],
+    why = "The runner may not depend on :reading or :reading_extension, so that a change to how a spec check's reports are read or merged reruns no planning and no report action (ledare/spec/reading.py)",
+)
+
+no_dependency_test(
+    name = "reading_imports_found_test",
+    size = "small",
+    expected = True,
+    forbidden = [
+        "ledare/spec/_reading.so",
+        "ledare/spec/reading.py",
+    ],
+    programs = [":reading_program"],
 )
 
 # The runner plans simulations and writes spec reports. Reading extraction
@@ -685,25 +838,32 @@ no_dependency_test(
 )
 
 # That block code's libraries (//ledare/spec, //ledare/layout) carry
-# none of the report's generated code, so that a field of the report
-# reruns no layout and no check of one; and, the test of the test, that a
-# spec check's planner, which writes reports, carries it.
+# none of the report's generated code, in Python or in the extension of the
+# expectation core's part of a report, which links its Rust, so that a field
+# of the report reruns no layout and no check of one; and, the test of the
+# test, that a spec check's planner, which writes reports, carries both.
 no_dependency_test(
     name = "spec_report_imports_test",
     size = "small",
-    forbidden = ["ledare/spec/spec_report_pb2.py"],
+    forbidden = [
+        "ledare/spec/_reports.so",
+        "ledare/spec/spec_report_pb2.py",
+    ],
     programs = [
         ":spec",
         "//ledare/layout",
     ],
-    why = "Block code's libraries (//ledare/spec, //ledare/layout) may not depend on :spec_report_py_pb2, so that a field of a spec check's report reruns no layout and no check of one; they write what measurement.proto holds (decisions/verification.md, \"A report is in a file that only its readers load\")",
+    why = "Block code's libraries (//ledare/spec, //ledare/layout) may not depend on :spec_report_py_pb2, nor on :reports_extension, which links :spec_report_rust_proto, so that a field of a spec check's report reruns no layout and no check of one; they write what measurement.proto holds (decisions/verification.md, \"A report is in a file that only its readers load\")",
 )
 
 no_dependency_test(
     name = "spec_report_imports_found_test",
     size = "small",
     expected = True,
-    forbidden = ["ledare/spec/spec_report_pb2.py"],
+    forbidden = [
+        "ledare/spec/_reports.so",
+        "ledare/spec/spec_report_pb2.py",
+    ],
     programs = [":runner"],
 )
 

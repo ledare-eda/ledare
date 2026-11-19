@@ -1,21 +1,20 @@
 //! `ledare.spec._expectations`: the expectation core, of the crate
 //! `expectations` (proposals/measurements.md, step 3), an extension of its
-//! own, which spec.py and reports.py import, so that specs import neither
-//! the layout's `_core` nor the quantities' extension through it. A
-//! measurement crosses as `ledare.Measurement`'s bytes, a quantity as
-//! `ledare.Quantity`'s, a statistic of Monte Carlo samples as
-//! `ledare.Statistic`'s (expectations.proto), and a measurement's place
-//! among several as its index. An error is a `ValueError` with the crate's
-//! words, as spec.py raised it, or of a quantity the caller's
-//! `QuantityError`, which an expectation takes when it is made.
+//! own, which spec.py imports, so that specs import neither the layout's
+//! `_core` nor the quantities' extension through it, nor carry the report's
+//! types, which `ledare.spec._reports` reads. A quantity crosses as
+//! `ledare.Quantity`'s bytes, a statistic of Monte Carlo samples as
+//! `ledare.Statistic`'s (expectations.proto), and the measurement that an
+//! expectation records as `ledare.Measurement`'s. An error is a
+//! `ValueError` with the crate's words, as spec.py raised it, or of a
+//! quantity the caller's `QuantityError`, which an expectation takes when
+//! it is made.
 
 #[pyo3::pymodule]
 mod _expectations {
     use buffa::{EnumValue, Message};
-    use expectations::order;
     use expectations::recording::{self, Refusal};
     use expectations::values::Given;
-    use measurement_rust_proto::ledare::Measurement;
     use pyo3::exceptions::PyValueError;
     use pyo3::prelude::*;
     use pyo3::types::{PyBytes, PyType};
@@ -23,36 +22,6 @@ mod _expectations {
     fn decoded<M: Message>(bytes: &[u8], what: &str) -> PyResult<M> {
         M::decode_from_slice(bytes)
             .map_err(|e| PyValueError::new_err(format!("{what} doesn't decode: {e}")))
-    }
-
-    fn decoded_all(encoded: Vec<Bound<'_, PyBytes>>) -> PyResult<Vec<Measurement>> {
-        encoded
-            .iter()
-            .map(|bytes| decoded(bytes.as_bytes(), "a measurement"))
-            .collect()
-    }
-
-    /// Whether `measurements`, `ledare.Measurement`'s bytes, of one label,
-    /// are ranked by margin, as any records no relative margin.
-    #[pyfunction]
-    fn by_margin(measurements: Vec<Bound<'_, PyBytes>>) -> PyResult<bool> {
-        Ok(order::by_margin(&decoded_all(measurements)?))
-    }
-
-    /// The index of the worst of `measurements`, `ledare.Measurement`'s
-    /// bytes, of one label; raises for none, as Python's `min` does.
-    #[pyfunction]
-    fn worst(measurements: Vec<Bound<'_, PyBytes>>) -> PyResult<usize> {
-        order::worst(&decoded_all(measurements)?)
-            .ok_or_else(|| PyValueError::new_err("min() iterable argument is empty"))
-    }
-
-    /// The index of the worst of `measurements`, ranked by margin where
-    /// `by_margin`, else by relative margin; raises for none.
-    #[pyfunction]
-    fn least(measurements: Vec<Bound<'_, PyBytes>>, by_margin: bool) -> PyResult<usize> {
-        order::least(&decoded_all(measurements)?, by_margin)
-            .ok_or_else(|| PyValueError::new_err("min() iterable argument is empty"))
     }
 
     // Recording a measurement (`recording`): an expectation's values cross

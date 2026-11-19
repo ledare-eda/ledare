@@ -1,0 +1,273 @@
+//! A check's shards merged, as reading.py's `merge` and reports.py's
+//! `combined` made them: the cases that spec_test.py checks through
+//! `reading.merge`, and the orders, fields and words that it doesn't
+//! reach.
+
+use lvs_report_rust_proto::ledare::LvsReport;
+use measurement_rust_proto::ledare::Condition;
+use spec_report_rust_proto::ledare::TestError;
+use spec_report_rust_proto::ledare::spec_report::Netlist;
+
+use reports::summaries::summarize;
+
+use super::*;
+
+/// A measurement of a gain at `corner`, with its margin and its relative
+/// margin, or none, marked.
+fn gain(corner: &str, margin: f64, relative: Option<f64>) -> Measurement {
+    Measurement {
+        test: "test_gain".to_owned(),
+        label: "gain".to_owned(),
+        condition: MessageField::some(Condition {
+            corner: corner.to_owned(),
+            ..Default::default()
+        }),
+        unit: "dB".to_owned(),
+        value: 40.0 + margin,
+        margin,
+        relative_margin: relative.unwrap_or(0.0),
+        no_relative_margin: relative.is_none(),
+        passed: margin >= 0.0,
+        quantity: true,
+        ..Default::default()
+    }
+}
+
+/// A shard's report of `measurements`, summarized.
+fn shard(measurements: Vec<Measurement>) -> SpecReport {
+    let mut report = SpecReport {
+        block: "b".to_owned(),
+        pdk: "sky130A".to_owned(),
+        measurements,
+        ..Default::default()
+    };
+    summarize(&mut report).unwrap();
+    report
+}
+
+/// A shard's report of its summaries alone, as a table's fixture's.
+fn alone(measurements: Vec<Measurement>) -> SpecReport {
+    let mut report = shard(measurements);
+    report.measurements.clear();
+    report
+}
+
+fn corner(measurement: &Measurement) -> &str {
+    &measurement.condition.corner
+}
+
+fn merged_one(reports: &[SpecReport]) -> SpecReport {
+    let mut merged = merge(reports).unwrap();
+    assert_eq!(merged.len(), 1);
+    merged.remove(0)
+}
+
+#[test]
+fn a_merge_summarizes_all_its_shards_measurements() {
+    // By margin together, though one shard's alone rank by relative margin.
+    let legacy = shard(vec![
+        gain("ss", 10.0, Some(0.1)),
+        gain("tt", 1.0, Some(0.5)),
+    ]);
+    assert_eq!(legacy.expectations[0].worst.margin, 10.0);
+    let quantity = shard(vec![gain("ff", 3.0, None)]);
+    for shards in [
+        [legacy.clone(), quantity.clone()],
+        [quantity.clone(), legacy.clone()],
+    ] {
+        let merged = merged_one(&shards);
+        let mut all = SpecReport {
+            measurements: merged.measurements.clone(),
+            ..Default::default()
+        };
+        summarize(&mut all).unwrap();
+        assert_eq!(merged.expectations, all.expectations);
+        assert_eq!(merged.expectations[0].worst.margin, 1.0);
+    }
+}
+
+#[test]
+fn a_merge_keeps_its_shards_fields_in_their_order() {
+    let mut first = shard(vec![gain("ss", 1.0, None)]);
+    first.module = "m".to_owned();
+    first.resting = vec!["first's".to_owned()];
+    first.errors.push(TestError {
+        test: "test_a".to_owned(),
+        message: "first".to_owned(),
+        ..Default::default()
+    });
+    let mut second = shard(vec![gain("tt", 2.0, None), gain("ff", 3.0, None)]);
+    second.module = "m".to_owned();
+    // A later shard's other fields are its first's.
+    second.resting = vec!["second's".to_owned()];
+    second.errors.push(TestError {
+        test: "test_b".to_owned(),
+        message: "second".to_owned(),
+        ..Default::default()
+    });
+    let merged = merged_one(&[first.clone(), second]);
+    let corners: Vec<&str> = merged.measurements.iter().map(corner).collect();
+    assert_eq!(corners, ["ss", "tt", "ff"]);
+    let errors: Vec<&str> = merged.errors.iter().map(|e| e.message.as_str()).collect();
+    assert_eq!(errors, ["first", "second"]);
+    assert_eq!(merged.resting, ["first's"]);
+    assert_eq!(merged.module, "m");
+    let summary = &merged.expectations[0];
+    assert_eq!((summary.evaluations, corner(&summary.worst)), (3, "ss"));
+}
+
+#[test]
+fn each_check_is_merged_apart_in_the_order_that_first_names_it() {
+    let schematic = shard(vec![gain("ss", 1.0, None)]);
+    let mut extracted = shard(vec![gain("tt", 2.0, None)]);
+    extracted.netlist = Netlist::EXTRACTED.into();
+    let mut other = shard(vec![gain("ff", 3.0, None)]);
+    other.pdk = "gf180mcuD".to_owned();
+    let merged = merge(&[extracted.clone(), schematic.clone(), other, schematic]).unwrap();
+    let checks: Vec<(&str, i32, usize)> = merged
+        .iter()
+        .map(|r| (r.pdk.as_str(), r.netlist.to_i32(), r.measurements.len()))
+        .collect();
+    assert_eq!(
+        checks,
+        [("sky130A", 2, 1), ("sky130A", 0, 2), ("gf180mcuD", 0, 1)]
+    );
+}
+
+#[test]
+fn shards_of_different_lvs_reports_are_refused() {
+    let mut first = shard(vec![gain("ss", 1.0, None)]);
+    let mut second = shard(vec![gain("tt", 1.0, None)]);
+    // An LVS report set but empty is one unset, as Python compares them.
+    second.lvs = MessageField::some(LvsReport::default());
+    assert_eq!(merge(&[first.clone(), second.clone()]).unwrap().len(), 1);
+    first.lvs = MessageField::some(LvsReport {
+        gds_sha256: "a".to_owned(),
+        ..Default::default()
+    });
+    assert_eq!(
+        merge(&[first, second]).unwrap_err().to_string(),
+        "cannot combine shards with different LVS reports"
+    );
+}
+
+#[test]
+fn summaries_alone_merge_by_their_worsts_where_they_rank_alike() {
+    for (a, b) in [
+        (gain("ss", 3.0, None), gain("tt", 1.0, None)),
+        (gain("tt", 1.0, None), gain("ss", 3.0, None)),
+    ] {
+        let merged = merged_one(&[alone(vec![a]), alone(vec![b])]);
+        let summary = &merged.expectations[0];
+        assert_eq!((summary.evaluations, corner(&summary.worst)), (2, "tt"));
+    }
+    let shards = [
+        alone(vec![gain("aa", 3.0, None)]),
+        alone(vec![gain("bb", 1.0, Some(0.5))]),
+        alone(vec![gain("cc", 10.0, Some(0.1))]),
+    ];
+    for order in [
+        [&shards[0], &shards[1], &shards[2]],
+        [&shards[2], &shards[1], &shards[0]],
+    ] {
+        let reports: Vec<SpecReport> = order.into_iter().cloned().collect();
+        assert_eq!(
+            merge(&reports).unwrap_err().to_string(),
+            "test_gain/gain: its shards' summaries can't be merged without their \
+             measurements, as some rank them by relative margin and some by margin, whose \
+             worst of all only the measurements give"
+        );
+    }
+    let merged = merged_one(&shards[1..]);
+    assert_eq!(corner(&merged.expectations[0].worst), "cc");
+}
+
+#[test]
+fn a_shard_of_fewer_measurements_than_its_summary_counts_by_its_summary() {
+    let passing = shard(vec![gain("ss", 1.0, Some(0.1))]);
+    let failing = alone(vec![gain("ff", -2.0, Some(-0.2))]);
+    for shards in [
+        [passing.clone(), failing.clone()],
+        [failing.clone(), passing.clone()],
+    ] {
+        let merged = merged_one(&shards);
+        let summary = &merged.expectations[0];
+        assert_eq!(
+            (summary.passed, summary.evaluations, summary.failures),
+            (false, 2, 1)
+        );
+        assert_eq!(corner(&summary.worst), "ff");
+        // Merged again: its one measurement is fewer than its summary's two
+        // evaluations, so the summary stands.
+        let again = merged_one(std::slice::from_ref(&merged));
+        let summary = &again.expectations[0];
+        assert_eq!((summary.evaluations, summary.failures), (2, 1));
+    }
+}
+
+#[test]
+fn a_shards_last_summary_of_a_label_counts_where_it_has_several() {
+    let mut report = alone(vec![gain("ss", 1.0, None)]);
+    let mut later = report.expectations[0].clone();
+    later.evaluations = 5;
+    report.expectations.push(later);
+    let summary = &merged_one(&[report]).expectations[0];
+    assert_eq!(summary.evaluations, 5);
+}
+
+#[test]
+fn labels_are_in_the_order_that_the_shards_first_name_them() {
+    let mut a = gain("ss", 1.0, None);
+    a.label = "a".to_owned();
+    let mut b = gain("ss", 1.0, None);
+    b.label = "b".to_owned();
+    let mut c = gain("ss", 1.0, None);
+    c.label = "c".to_owned();
+    // Its summaries first, then its measurements of other labels.
+    let mut first = alone(vec![b.clone()]);
+    first.measurements = vec![c.clone(), b];
+    let second = shard(vec![a]);
+    let merged = merged_one(&[first, second]);
+    let labels: Vec<&str> = merged
+        .expectations
+        .iter()
+        .map(|s| s.label.as_str())
+        .collect();
+    assert_eq!(labels, ["b", "c", "a"]);
+}
+
+#[test]
+fn a_label_in_two_units_is_its_error_once_through_merges() {
+    let mut volts = gain("ss", 1.0, None);
+    volts.unit = "V".to_owned();
+    let millivolts = gain("ff", 1.0, None);
+    let shards = [shard(vec![volts]), shard(vec![millivolts])];
+    assert!(shards.iter().all(|s| s.expectations.len() == 1));
+    let merged = merged_one(&shards);
+    assert!(merged.expectations.is_empty());
+    let errors: Vec<(&str, &str)> = merged
+        .errors
+        .iter()
+        .map(|e| (e.test.as_str(), e.message.as_str()))
+        .collect();
+    assert_eq!(
+        errors,
+        [(
+            "test_gain",
+            "test_gain/gain is recorded in V and in dB: a label's measurements are in one \
+             unit at every condition, its limit's"
+        )]
+    );
+    let mut again = merged_one(&[merged]);
+    summarize(&mut again).unwrap();
+    assert_eq!(again.errors.len(), 1);
+}
+
+#[test]
+fn no_shards_merge_to_no_reports() {
+    assert!(merge(&[]).unwrap().is_empty());
+    assert_eq!(
+        combined("t", "x", &[]).unwrap_err().to_string(),
+        "min() iterable argument is empty"
+    );
+}

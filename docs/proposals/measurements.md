@@ -6,11 +6,12 @@ and type checker, is built. Step 2 is begun: a measurement declares its result's
 type, `result=`, which every reading checks; the OTA's, the voltage divider's,
 the blocks' single quantities and Ledare's fixtures' declare theirs, 43 of 75,
 and the rest declare `result=UNDECLARED` until they are converted. Of step 3,
-the expectation core in Rust, the first of its seven slices is built: limits,
-margins and the order of measurements, in the crate `expectations` and its
-extension, `ledare.spec._expectations`
-([decisions/specs.md](../decisions/specs.md), "The expectation core is the crate
-`expectations`, ..."). Its third, recording a measurement, is built too.
+the expectation core in Rust, the first three of its seven slices are built:
+limits, margins and the order of measurements, and recording a measurement, in
+the crate `expectations` and its extension, `ledare.spec._expectations`; and
+summaries and merges of shards, in the crates `reports` and `reading` and their
+extensions ([decisions/specs.md](../decisions/specs.md), "The expectation core
+is the crate `expectations`, ...").
 
 ## Why
 
@@ -459,7 +460,7 @@ Under `ledare/spec/`, beside today's spec framework (the user's decision of
 | Directory | What |
 | -- | -- |
 | `ledare/quantity/` | The expression evaluator and its type checker, and the conversion from Ruff's tree (step 1) |
-| `ledare/spec/` | The expectation core: the crate `expectations` (`expectations.rs` and its modules) and its extension, `ledare.spec._expectations`, beside `spec.py`, `reports.py` and `reading.py`, which become their wrappers, as a ported piece's crate stands beside the Python that it replaces |
+| `ledare/spec/` | The expectation core: the crate `expectations` (`expectations.rs` and its modules) and its extension, `ledare.spec._expectations`, beside `spec.py`, and of reports the crates `reports` and `reading` (`reports.rs`, `reading.rs` and their modules) and their extensions, `ledare.spec._reports` and `ledare.spec._reading`, beside `reports.py` and `reading.py`, which become their wrappers, as a ported piece's crate stands beside the Python that it replaces |
 | `ledare/spec/format/` | The file format that benches and specs share: the model's protos (benches, fixtures, specs), the reader of Ruff's tree into them, and their type checker, as Stick's front end is in `ledare/layout/stick/frontend` |
 | `ledare/spec/runner/` | The Rust runner and its Bazel rules: planning, pools, reports. It holds no Python while `ledare/spec/runner.py` lives, whose module would shadow the directory's |
 | `ledare/spec/measurements/` | Ledare's library of measurement types, Python with their protos, the types' interface, and `ledare_measurement` |
@@ -667,10 +668,12 @@ requests and rerun simulations (the user's decision of 2026-11-18).
 
    The crate is `expectations` (`ledare/spec/expectations.rs`, its modules
    beside it, `:expectations_rust`), and its extension
-   `ledare.spec._expectations` (`:expectations_extension`), which spec.py and
-   reports.py import, and reading.py once its slices move
-   ([decisions/specs.md](../decisions/specs.md), "The expectation core is the
-   crate `expectations`, ..."). It moves in seven slices, each an MR that:
+   `ledare.spec._expectations` (`:expectations_extension`), which spec.py
+   imports; and of reports, beside reports.py and reading.py, the crates
+   `reports` and `reading` and their extensions, `ledare.spec._reports` and
+   `ledare.spec._reading` (slice 2; [decisions/specs.md](../decisions/specs.md),
+   "The expectation core is the crate `expectations`, ..."). It moves in seven
+   slices, each an MR that:
 
    - moves its slice's semantics to the crate, with Rust tests, and deletes them
      from the Python, whose API stays as it is, so that spec_test.py and the
@@ -704,12 +707,36 @@ requests and rerun simulations (the user's decision of 2026-11-18).
       a value as a float, a statistic as its bounds, `(lower, upper)`, and the
       one picked as its index. Stays Python: everything else, `_recorded`'s
       checks and the `Measurement` that it makes among them.
-   2. **Summaries and merges of shards:** reports.py's `summary`, `combined`,
-      `summarize`, `by_label`, `unit_problems` and `refuse_mixed_units`, and
-      reading.py's `merge`, on `SpecReport`'s bytes in and out, the crate
-      reading the crates of pdk.proto and lvs_report.proto, which
-      spec_report.proto imports, with their errors' words. Stays Python: reading
-      the files, and what the spec test and the tables print.
+   2. **Summaries and merges of shards** (built). Moved: a report's summaries
+      and the one check of a label's units (reports.py's `summary`, `summarize`,
+      `by_label`, `unit_problems` and `refuse_mixed_units`), to the crate
+      `reports` (`reports.rs`, `summaries.rs`, `:reports_rust`), and the merge
+      of a check's shards (reading.py's `merge` and reports.py's `combined`), to
+      the crate `reading` (`reading.rs`, `merges.rs`, `:reading_rust`), with
+      their errors' words, through extensions of their own,
+      `ledare.spec._reports`, which reports.py imports, and
+      `ledare.spec._reading`, which reading.py imports. Not `expectations` and
+      `_expectations`, as this step first planned: spec.py, block code's spec
+      library, which the checks of a layout that read a spec's hooks carry,
+      links `_expectations`, which would carry the report's messages, so that a
+      field of the report would rerun those checks (decisions/verification.md,
+      "A report is in a file that only its readers load"); nor the merge in
+      `reports`: the runner carries reports.py, which a change to how reports
+      are read would rerun. Both read `SpecReport` through
+      `:spec_report_rust_proto`, with the crates of pdk.proto and
+      lvs_report.proto, which spec_report.proto imports, the second new
+      (`//ledare/signoff/lvs:lvs_report_rust_proto`), and rank by
+      `expectations`' order of measurements. A report crosses as
+      `ledare.SpecReport`'s bytes both ways: `summarize` takes the crate's
+      report in place (`ParseFromString`), as it changed its report in place, so
+      that a part of it that a caller read before is no longer its own, which no
+      caller does; `merge` gives new reports, as it did; and `unit_problems`
+      gives each problem as its test, its label and why. Of the Python, what is
+      called from outside the code that moved stays, as wrappers, `summarize`,
+      `unit_problems` and `merge`, and the rest goes: `summary`, `combined`,
+      `by_label`, `refuse_mixed_units`, slice 1's `worst`, and `_expectations`'
+      `worst`, `least` and `by_margin`. Stays Python: reading the files, and
+      what the spec test and the tables print.
    3. **Recording a measurement** (built). Moved, to the crate's `values` and
       `recording`: `expect`'s limits made of quantities and their refusals
       (`_stated`, a range's one unit, `within`'s tolerance in its target's

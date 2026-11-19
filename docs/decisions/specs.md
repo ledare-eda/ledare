@@ -566,59 +566,85 @@ specs as lists of data-only checks (too weak for conditions, statistics and
 functional checks).
 
 **The expectation core is the crate `expectations`, in ledare/spec, which
-spec.py, reports.py and reading.py call through the extension
-`ledare.spec._expectations`, their Python API kept; it moves there slice by
-slice, each keeping every report's bytes, and what has moved is in Rust alone.**
-The runner of specs as data is Rust from the start, and two implementations of
-what an expectation means, Rust's for specs as data and Python's for the specs
-not yet ported, would have to agree to the bit through the blocks' port; so one
-crate serves both (proposals/measurements.md, "The runner, in Rust from the
-start", and step 3, which lists the slices). A ported piece keeps its Python's
-API, as the layout's do (layout_library.md, "A ported piece's Python holds its
-Rust value and keeps its API, ..."), so that no spec and no test of one changes;
-a test of an internal that moved moves to Rust beside the crate. What crosses is
-the messages that the runner of data will hold as they are: measurement.proto's,
-a measurement as `ledare.Measurement`'s bytes both ways; quantity.proto's, an
-expectation's value and its limit's bounds as `ledare.Quantity`'s; and where no
-message holds what crosses, the crate's own (expectations.proto), which spec.py
-writes and only the crate and its extension read, a statistic of Monte Carlo
-samples as a `ledare.Statistic`; and a place among several as an index. An error
-is a `ValueError`, or of a quantity quantity.py's `QuantityError`, which spec.py
-gives the extension when it makes an expectation, as tech.py gives `TechError`.
-The crate computes as spec.py did, to the bit: IEEE's operations in its order;
-Python's `min`, which keeps the first of those that tie and of a NaN and a
-number the first, where `f64::min` gives the number; and in its errors' words a
-float as Python's `repr` writes it, the nearest of the shortest decimals, a tie
-to the even digit, where Rust's shortest form rounds a tie up, and as its format
-"g" does, the layout's crate `python_format`'s. Its first slice holds a limit
-made from its bounds, a value's margins at it, the bound of a statistic that it
-checks, the value nearest failing of several, and a label's worst measurement
-(`worst`, `least`); its third, recording a measurement: a statement's values,
-each quantity checked whole, and what its limit holds; its limit made of
-quantities, into whose unit its values convert; and the measurement that it
-records, but its test and condition, which spec.py's recording gives. spec.py
-refuses what isn't a quantity, naming its Python type, before the crate checks
-the statement's quantities, as the runner of data's type checker will, so that
-of a statement with two faults, one of them a value or a bound that isn't a
-quantity, that one is refused; and a statement holds its values as they were
-when it was made, so that a quantity that a spec changes after `expect` records
-as it was. A slice's MR compares every report and table with its base's.
-*Rejected:* a second implementation in Rust for the runner, held to Python's by
-tests (each change made twice, and a sample of inputs compared:
-proposals/done/rows_in_rust.md, "Not chosen"); the core moved in one MR (too
-large to review, and a report that moved couldn't be traced to its cause); a
-program on messages run as a subprocess (`expect` is called at every expectation
-of a test's process, as layout_library.md rejects a subprocess for a
+spec.py calls through the extension `ledare.spec._expectations`, and of reports
+the crates `reports` and `reading`, which reports.py and reading.py call through
+`ledare.spec._reports` and `ledare.spec._reading`, their Python API kept; it
+moves there slice by slice, each keeping every report's bytes, and what has
+moved is in Rust alone.** The runner of specs as data is Rust from the start,
+and two implementations of what an expectation means, Rust's for specs as data
+and Python's for the specs not yet ported, would have to agree to the bit
+through the blocks' port; so one implementation serves both
+(proposals/measurements.md, "The runner, in Rust from the start", and step 3,
+which lists the slices). Each Python module's crate and extension stand beside
+it, and its programs carry them and no other's: spec.py is block code's spec
+library, which every check of a layout that reads a spec's hooks carries, as the
+electromigration check's program does, so `_expectations` links no message of
+spec_report.proto, and a field of the report reruns no layout and no check of
+one (verification.md, "A report is in a file that only its readers load", which
+:spec_report_imports_test holds of `_reports`); and the runner, which plans
+simulations and writes reports through reports.py, carries nothing of
+reading.py's, so that a change to how reports are read reruns no planning
+(:reading_imports_test). A ported piece keeps its Python's API, as the layout's
+do (layout_library.md, "A ported piece's Python holds its Rust value and keeps
+its API, ..."), so that no spec and no test of one changes: what Python calls
+from outside the code that moved stays, as a wrapper, and what only that code
+called goes with it; a test of an internal that moved moves to Rust beside the
+crate. What crosses is the messages that the runner of data will hold as they
+are: measurement.proto's, a measurement as `ledare.Measurement`'s bytes both
+ways; quantity.proto's, an expectation's value and its limit's bounds as
+`ledare.Quantity`'s; spec_report.proto's, a report as `ledare.SpecReport`'s both
+ways; and where no message holds what crosses, the crate's own
+(expectations.proto), which spec.py writes and only the crate and its extension
+read, a statistic of Monte Carlo samples as a `ledare.Statistic`; and a place
+among several as an index. A report that Python changed in place takes the
+crate's in place, `ParseFromString`, so that a part of it that a caller read
+before is no longer its own. An error is a `ValueError`, or of a quantity
+quantity.py's `QuantityError`, which spec.py gives the extension when it makes
+an expectation, as tech.py gives `TechError`. The crate computes as spec.py did,
+to the bit: IEEE's operations in its order; Python's `min`, which keeps the
+first of those that tie and of a NaN and a number the first, where `f64::min`
+gives the number; and in its errors' words a float as Python's `repr` writes it,
+the nearest of the shortest decimals, a tie to the even digit, where Rust's
+shortest form rounds a tie up, and as its format "g" does, the layout's crate
+`python_format`'s. Its first slice holds a limit made from its bounds, a value's
+margins at it, the bound of a statistic that it checks, the value nearest
+failing of several, and a label's worst measurement (`worst`, `least`); its
+second a report's summaries and the one check of a label's units (`summarize`,
+`unit_problems`, in `reports`) and the merge of a check's shards (`merge`, in
+`reading`), in Python's orders of dicts and of tuples of strs, but for a
+report's unknown fields, which only a report of another schema holds: the crate
+keeps them in their order and compares two in it, where Python compares them as
+sets, and writes a varint among them canonically; its third, recording a
+measurement: a statement's values, each quantity checked whole, and what its
+limit holds; its limit made of quantities, into whose unit its values convert;
+and the measurement that it records, but its test and condition, which spec.py's
+recording gives. spec.py refuses what isn't a quantity, naming its Python type,
+before the crate checks the statement's quantities, as the runner of data's type
+checker will, so that of a statement with two faults, one of them a value or a
+bound that isn't a quantity, that one is refused; and a statement holds its
+values as they were when it was made, so that a quantity that a spec changes
+after `expect` records as it was. A slice's MR compares every report and table
+with its base's. *Rejected:* a second implementation in Rust for the runner,
+held to Python's by tests (each change made twice, and a sample of inputs
+compared: proposals/done/rows_in_rust.md, "Not chosen"); the core moved in one
+MR (too large to review, and a report that moved couldn't be traced to its
+cause); a program on messages run as a subprocess (`expect` is called at every
+expectation of a test's process, as layout_library.md rejects a subprocess for a
 fine-grained API); a measurement crossing as its fields, plain values (the
 runner of data holds `Measurement`s, and the order is theirs); spec.py's
 refusals of what isn't a quantity interleaved with the crate's checks of the
 quantities, value by value, as spec.py checked them (a crossing for each, to
-keep which of two faults of one statement is named); the core in the crate
-`quantity` (expectations aren't units, and the quantities' package depends on no
-other of Ledare's); a float's `repr` added to the layout's crate `python_format`
-(every layout action's program links it, so that the edit might rerun them; the
-reports' text, the last slice, brings Python's formats to one crate that both
-read).
+keep which of two faults of one statement is named); a report's part in
+`expectations` and `_expectations` (every check of a layout that carries spec.py
+would rerun at a field of the report); the merge in `reports` and `_reports`
+(every spec check's planning and report actions would rerun at a change to it);
+a summary crossing as the report's new summaries and errors alone, which the
+Python put in place (the Python would hold what a summary changes of a report);
+the core in the crate `quantity` (expectations aren't units, and the quantities'
+package depends on no other of Ledare's); a float's `repr` added to the layout's
+crate `python_format` (every layout action's program links it, so that the edit
+might rerun them; the reports' text, the last slice, brings Python's formats to
+one crate that both read).
 
 **A test holds several values to one limit by stating it of every one of them
 (`every`), and the limit picks the one that the report records.** A requirement
@@ -691,15 +717,15 @@ degC, whose 0 is no quantity. A label's measurements are in one unit at every
 condition; a check's conditions run in shards of their own, so the spec test
 fails a label that two of them record in two units (`reports.unit_problems`), as
 its worst and the tables compare them, and a run in one process, as a sweep's,
-records it as its test's error and drops its summary
-(`reports.refuse_mixed_units`). What a spec computes is made into a quantity by
-hand where it's computed, `Quantity(value=0.95 * condition.vdd, unit="V")`,
-unchecked, until the data format's expressions combine units: no arithmetic on
-quantities is added (the user's decision of 2026-11-16). The framework gives the
-units of what it derives: a statistic's are its samples' ("Monte Carlo
-statistics"), and a gradient sensitivity's are its values' differences over the
-gradient's, `V/(V/m)` and `V/(%/mm)` of an offset, which the library combines as
-expressions (`quotient`), never as values; `gradient_sensitivity` and
+records it as its test's error and drops its summary (`reports.summarize`). What
+a spec computes is made into a quantity by hand where it's computed,
+`Quantity(value=0.95 * condition.vdd, unit="V")`, unchecked, until the data
+format's expressions combine units: no arithmetic on quantities is added (the
+user's decision of 2026-11-16). The framework gives the units of what it
+derives: a statistic's are its samples' ("Monte Carlo statistics"), and a
+gradient sensitivity's are its values' differences over the gradient's,
+`V/(V/m)` and `V/(%/mm)` of an offset, which the library combines as expressions
+(`quotient`), never as values; `gradient_sensitivity` and
 `gradient_sensitivities` take quantities alone, in their normative unit unless
 the spec names another. `every` and `each` take quantities, each value converted
 into its limit's unit, a key's own where a mapping gives one, and `every`
@@ -810,34 +836,34 @@ ranked by margin, which is in its one unit, and the spec test prints its worst's
 margin in the unit of its limit's differences, "margin +3.2 dB". One order ranks
 every label's measurements, a summary's and a merge's: a margin that isn't a
 number before any, -inf too, then one that failed before any that passed, as a
-failing -0 and a passing +0 tie, then the least (`reports.worst`); no report
-that a check wrote before held a failing measurement ranked behind a passing
-one, so that none changes. A merge's summary is that of all its shards'
-measurements (`reports.combined`, `reading.merge`), as a shard's worst, ranked
-by relative margin alone, needn't be the label's where another shard's
-measurement has none; every report that a check writes holds its measurements.
-Of shards that hold only their summaries, as tables' fixtures do, each shard's
-counts are combined, and the worst is the least of theirs where they rank alike,
-which is exact, as a label's measurements are all quantities or none
-(`reports.unit_problems`), so all marked or none; where they don't, the merge
-raises rather than guess. A shard whose measurements of a label are fewer than
-its summary counts, as of a report merged from one without them, counts by its
-summary. Every summary, a run's, a shard's or a merge's, passes through the one
-check of a label's units (`reports.refuse_mixed_units`): a label recorded in two
-units, or as quantities and numbers, has no summary but its test's error, once,
-so that a merge of a sweep's report, or of shards that each record one unit,
-shows the error, not a pass. *Rejected:* a relative margin of a level or of degC
-(it would change with the reference: a margin of 3 dB is the same at 40 dB and
-at 3 dB, and 10 K the same at 0 °C and at 125 °C); `relative_margin` with
-presence (`optional`), which proposals/done/units.md proposed (a number's
-relative margin of 0, which no report wrote, would read as none recorded, and a
-level's margin of 0 as a relative margin of 0: the mode would be inferred from a
-missing field); a relative margin of 0 written as such (every report would gain
-a line for each margin of 0, as of each `expect_true` that passes); a merge of
-the shards' worsts alone (the one of least margin may be in a shard whose worst
-was ranked by relative margin); NaN ranked as -inf (a gain of 0 against a finite
-bound in dB, -inf, would tie with one that failed to measure, and the first
-would be recorded).
+failing -0 and a passing +0 tie, then the least (ledare/spec/order.rs); no
+report that a check wrote before held a failing measurement ranked behind a
+passing one, so that none changes. A merge's summary is that of all its shards'
+measurements (`reading.merge`), as a shard's worst, ranked by relative margin
+alone, needn't be the label's where another shard's measurement has none; every
+report that a check writes holds its measurements. Of shards that hold only
+their summaries, as tables' fixtures do, each shard's counts are combined, and
+the worst is the least of theirs where they rank alike, which is exact, as a
+label's measurements are all quantities or none (`reports.unit_problems`), so
+all marked or none; where they don't, the merge raises rather than guess. A
+shard whose measurements of a label are fewer than its summary counts, as of a
+report merged from one without them, counts by its summary. Every summary, a
+run's, a shard's or a merge's, passes through the one check of a label's units
+(`reports.unit_problems`): a label recorded in two units, or as quantities and
+numbers, has no summary but its test's error, once, so that a merge of a sweep's
+report, or of shards that each record one unit, shows the error, not a pass.
+*Rejected:* a relative margin of a level or of degC (it would change with the
+reference: a margin of 3 dB is the same at 40 dB and at 3 dB, and 10 K the same
+at 0 °C and at 125 °C); `relative_margin` with presence (`optional`), which
+proposals/done/units.md proposed (a number's relative margin of 0, which no
+report wrote, would read as none recorded, and a level's margin of 0 as a
+relative margin of 0: the mode would be inferred from a missing field); a
+relative margin of 0 written as such (every report would gain a line for each
+margin of 0, as of each `expect_true` that passes); a merge of the shards'
+worsts alone (the one of least margin may be in a shard whose worst was ranked
+by relative margin); NaN ranked as -inf (a gain of 0 against a finite bound in
+dB, -inf, would tie with one that failed to measure, and the first would be
+recorded).
 
 **A test names the passive corners at which it measures, as it names its MOSFET
 corners; one that names none measures with typical resistors and capacitors.**

@@ -49,9 +49,9 @@ from python.runfiles import runfiles
 from ledare import arguments, listing
 from ledare.pdk import pdk_pb2
 from ledare.quantity import quantity
-from ledare.spec import measurement_pb2, prefixes, spec_report_pb2
+from ledare.spec import _reading, measurement_pb2, prefixes, spec_report_pb2
 from ledare.spec import reports as reports_lib
-from ledare.spec.reports import CHECKS, relative_margin, summarize
+from ledare.spec.reports import CHECKS, relative_margin
 
 # The key of the spec after layout in `known_violations` (`CHECKS` in
 # ledare/listing.bzl).
@@ -487,53 +487,17 @@ def merge(
 ) -> list[spec_report_pb2.SpecReport]:
     """The reports of each check, its shards' combined, without losing any
     shard's worst case or count: one report per block, PDK, module and
-    netlist. Each expectation's summary is that of all its shards
-    (`reports.combined`): of their measurements where every shard holds
-    them, as every report that a check writes does, so that its worst is
-    ranked by margin where any measurement records no relative margin;
-    else of their summaries, exactly, or a ValueError where they can't
-    give the worst of all, whatever the shards' order. A label recorded in
-    more than one unit has no summary but its error, once
-    (`reports.refuse_mixed_units`), however its shards came."""
-    grouped: dict[tuple[str, str, str, int], list[spec_report_pb2.SpecReport]] = {}
-    for report in reports:
-        key = (report.block, report.pdk, report.module, report.netlist)
-        grouped.setdefault(key, []).append(report)
-    merged = []
-    for shards in grouped.values():
-        target = spec_report_pb2.SpecReport()
-        target.CopyFrom(shards[0])
-        for report in shards[1:]:
-            if target.lvs != report.lvs:
-                raise ValueError("cannot combine shards with different LVS reports")
-            target.measurements.extend(report.measurements)
-            target.errors.extend(report.errors)
-        # Each label, in the order that its shards first name it, with each
-        # shard's summary and measurements of it.
-        labels: dict[
-            tuple[str, str],
-            list[
-                tuple[
-                    spec_report_pb2.ExpectationSummary | None,
-                    list[measurement_pb2.Measurement],
-                ]
-            ],
-        ] = {}
-        for report in shards:
-            summaries = {(s.test, s.label): s for s in report.expectations}
-            measured = reports_lib.by_label(report)
-            for key in dict.fromkeys([*summaries, *measured]):
-                labels.setdefault(key, []).append(
-                    (summaries.get(key), measured.get(key, []))
-                )
-        del target.expectations[:]
-        for (test, label), parts in labels.items():
-            target.expectations.append(reports_lib.combined(test, label, parts))
-        # A label in two units has no summary, but its error, once, as in
-        # each shard's or a sweep's report (`reports.refuse_mixed_units`).
-        reports_lib.refuse_mixed_units(target)
-        merged.append(target)
-    return merged
+    netlist. Each expectation's summary is that of all its shards: of
+    their measurements where every shard holds them, as every report that
+    a check writes does, so that its worst is ranked by margin where any
+    measurement records no relative margin; else of their summaries,
+    exactly, or a ValueError where they can't give the worst of all,
+    whatever the shards' order. A label recorded in more than one unit has
+    no summary but its error, once (`reports.unit_problems`), however its
+    shards came. The expectation core merges them (ledare/spec/merges.rs),
+    each report crossing as its bytes."""
+    merged = _reading.merge([report.SerializeToString() for report in reports])
+    return [spec_report_pb2.SpecReport.FromString(report) for report in merged]
 
 
 def _condition(
@@ -751,7 +715,7 @@ def main(argv: Sequence[str]) -> int:
             return 1
         report = select(report, args.test)
     # Its shards' summaries, in order.
-    summarize(report)
+    reports_lib.summarize(report)
     print_summary(report, listed, {**declined, **overridden.get(report.pdk, {})})
     found = problems(report, listed, args.test)
     if not report.measurements and not report.errors:
