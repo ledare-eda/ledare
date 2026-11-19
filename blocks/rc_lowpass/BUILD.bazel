@@ -91,18 +91,19 @@ _SPEC_OF_DATA = spec_of_data(
 
 ledare_block(
     name = "rc_lowpass",
-    srcs = ["rc_lowpass.py"],
-    generator = "rc_lowpass:rc_lowpass",
+    srcs = [],
     layout_py = "rc_lowpass_layout:rc_lowpass_layout",
     layout_py_srcs = ["rc_lowpass_layout.py"],
     parameters_files = {
         "gf180mcuD": "parameters/gf180mcuD.txtpb",
         "sky130A": "parameters/sky130A.txtpb",
     },
+    parameters_type = "blocks.rc_lowpass.RcLowpassParameters",
     requirements_files = {
         "gf180mcuD": "requirements/gf180mcuD.txtpb",
         "sky130A": "requirements/sky130A.txtpb",
     },
+    schematic = "rc_lowpass.schi",
     spec = _SPEC_OF_DATA,
     # Its spec declares no DC state and no activity: a resistor into an
     # unloaded capacitor, whose current is its driver's signal, so its use

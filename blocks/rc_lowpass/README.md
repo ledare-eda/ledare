@@ -3,7 +3,10 @@
 A first-order low-pass filter from a high-resistance poly resistor and a MIM
 capacitor.
 
-- `rc_lowpass.py`: the schematic.
+- `rc_lowpass.schi`: the schematic, drawn
+  ([schematic_format.md](../../docs/schematic_format.md)). The build writes
+  `rc_lowpass.py` from it, whose `rc_lowpass` is the generator that the layout
+  imports.
 - `rc_lowpass_layout.py`: the layout: the resistor upright above its substrate
   tap, the columns of the input and the output, the capacitor, and the ground's
   column beside the capacitor's bottom plate. The pins are the columns, over the
