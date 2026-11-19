@@ -15,7 +15,7 @@ from collections import Counter
 from functools import cache
 
 from blocks.current_dac import current_dac_parameters
-from blocks.current_dac.current_dac import SOURCES, current_dac
+from blocks.current_dac.current_dac import current_dac
 from blocks.current_dac.current_dac_layout import (
     COLUMNS,
     ROUTING,
@@ -73,6 +73,11 @@ class SourceArrayTest(unittest.TestCase):
                     device.name: device.mosfet
                     for device in block.module.netlist.devices
                 }
+                # The sources, by name, M0 to M4: the devices whose gates
+                # are on ibias, read from the circuit.
+                source_names = tuple(
+                    device for device, mos in devices.items() if mos.g == "ibias"
+                )
                 self.assertEqual(
                     Counter(f.device for f in found if not f.dummy),
                     Counter(
@@ -87,11 +92,11 @@ class SourceArrayTest(unittest.TestCase):
                 self.assertEqual(
                     {
                         source: sum(f.device == source for f in found)
-                        for source in SOURCES
+                        for source in source_names
                     },
                     dict(
                         zip(
-                            SOURCES,
+                            source_names,
                             (
                                 reference,
                                 reference,
@@ -103,10 +108,10 @@ class SourceArrayTest(unittest.TestCase):
                         )
                     ),
                 )
-                sources = [f for f in found if f.device in SOURCES]
+                sources = [f for f in found if f.device in source_names]
                 centres = {
                     source: _centroid([f for f in sources if f.device == source])
-                    for source in SOURCES
+                    for source in source_names
                 }
                 xs, ys = zip(*centres.values(), strict=True)
                 self.assertLessEqual(max(xs) - min(xs), 1)

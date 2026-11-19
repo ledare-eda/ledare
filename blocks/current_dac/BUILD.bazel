@@ -190,11 +190,9 @@ _SOURCE_WIRING = {
 ledare_block(
     name = "current_dac",
     srcs = [
-        "current_dac.py",
         "current_dac_bench.py",
         "current_dac_spec.py",
     ],
-    generator = "current_dac:current_dac",
     guideline_declines = far_sources(
         unbutted(
             {
@@ -222,10 +220,12 @@ ledare_block(
     layout_py = "current_dac_layout:current_dac_layout",
     layout_py_srcs = ["current_dac_layout.py"],
     parameters_files = _PARAMETERS_FILES,
+    parameters_type = "blocks.current_dac.CurrentDacParameters",
     requirements_files = {
         "gf180mcuD": "requirements/gf180mcuD.txtpb",
         "sky130A": "requirements/sky130A.txtpb",
     },
+    schematic = "current_dac.star",
     spec = "current_dac_spec:CurrentDacSpec",
     deps = [
         ":current_dac_py_pb2",
