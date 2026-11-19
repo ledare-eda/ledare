@@ -15,14 +15,14 @@
 entries {
   name: "buck_stage gf180mcuD"
   drawn {
-    sha256: "ffd67c2268f272d68ce8dfd12888f61fff5db452d78d9dedca7745862460cf6d"
+    sha256: "e67948ae1cfc09011661c67f01dd044dbb861d93c042eee1664962e1d966584c"
     shapes: 11494
     pins: 5
     cells: 1
     bbox { x0: -40.08 y0: -0.16 x1: 40.08 y1: 59.27 }
     description_sha256: "d29b8955ea35b9436a199060bc67470eb91c9268eeef1576e55c59a30a356f0c"
     pins_sha256: "e037a91609c1a83ac900a3359b652a9e003ebc9e69aef7077ec26a875771a59d"
-    shapes_sha256: "186e7830675c9292a109f18c3d9090ee29cb97f50bf9a185fd55f8049892d7e1"
-    other_sha256: "755e730c0e852f4932ff28589fdd4ee5ac4a3dfefe40600e01fd3644fd41d3ed"
+    shapes_sha256: "a10e758b869b3dedcf69a252a488f68d5a8dc92d0cb23371e160f414d8e8f3d9"
+    other_sha256: "a40f8d7ce3a5857a6f6128eac5d78a213f2d3c7019edd465c054664cd7964a52"
   }
 }

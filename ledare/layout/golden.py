@@ -1,12 +1,13 @@
 """Golden hashes of what layout code draws (golden.proto).
 
 A golden test draws its entries, puts each in its canonical form (a
-`Drawing`: the cells with their shapes, placements and pins sorted, what
-was drawn of each device, the bounding box, the rows' description and
-the orders that the layout's pictures' draw completed), hashes what it
-draws, its description and those orders apart, and compares the hashes and
-a few facts with its golden file. An entry that can't be drawn records
-its error instead, word for word, so that errors are pinned too. `main`
+`Drawing`: the cells, each with every field of its geometry, those whose
+order means nothing sorted, what was drawn of each device, the bounding
+box, the rows' description and the orders that the layout's pictures'
+draw completed), hashes what it draws, its description and those orders
+apart, and compares the hashes and a few facts with its golden file. An
+entry that can't be drawn records its error instead, word for word, so
+that errors are pinned too. `main`
 runs a test: it reports each entry that changed and how, and writes the
 golden file it would have written into the test's outputs; or, run with
 `--update` through `bazel run`, it writes the golden file into the source
@@ -27,10 +28,11 @@ import hashlib
 import os
 import re
 import sys
-from collections.abc import Iterable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from itertools import islice
 from pathlib import Path
+from typing import Any
 
 from google.protobuf import text_format
 from google.protobuf.message import Message
@@ -162,40 +164,65 @@ def _rect(rect: cell_pb2.Rect) -> tuple[int, int, int, int]:
     return (rect.x0, rect.y0, rect.x1, rect.y1)
 
 
-def _pins(pins: Iterable[cell_pb2.Pin]) -> list[cell_pb2.Pin]:
-    return sorted(pins, key=lambda p: (p.net, p.layer, *_rect(p.rect)))
+def _serialized(message: Message) -> bytes:
+    return message.SerializeToString(deterministic=True)
+
+
+# The repeated fields of a Geometry whose order means nothing, each with the
+# key that the canonical form sorts it by: the generator's order (cell.proto)
+# is the order in which it was drawn, which a refactor may change without
+# changing what is drawn. A record or a block's statement is sorted by its
+# bytes. The repeated fields inside them keep their order, which may mean
+# something (a transistor row's groups, left to right), and so does a
+# repeated field of Geometry that isn't named here, such as one added later:
+# it is hashed as made, so that a change of its order shows rather than
+# hides. Name a field here once its order is known to mean nothing.
+_SORTED: dict[str, Callable[[Any], Any]] = {
+    "shapes": lambda s: (s.layer, s.net, *_rect(s.rect), s.relaxed_strip),
+    "placements": lambda p: p.name,
+    "pins": lambda p: (p.net, p.layer, *_rect(p.rect)),
+    "dummies": lambda d: d.name,
+    "single_cuts": _serialized,
+    "named_cuts": _serialized,
+    "least_widths": _serialized,
+    "no_end_pads": _serialized,
+    "g13_lines": _serialized,
+    "end_pad_outcomes": _serialized,
+    "g13_outcomes": _serialized,
+    "guard_rings": _serialized,
+    "no_matched_enclosures": _serialized,
+    "least_rows": _serialized,
+    "open_layers": _serialized,
+    "tap_rows": _serialized,
+    "transistor_rows": _serialized,
+    "allow_unrelated_conductors": _serialized,
+    "gaps_alike": _serialized,
+}
 
 
 def _canonical(cell: cell_pb2.Cell) -> cell_pb2.Cell:
-    """`cell` with its shapes, placements, pins and dummies sorted."""
-    body = cell.WhichOneof("body")
+    """`cell` whole, with every field that it sets, its repeated fields
+    whose order means nothing sorted (`_SORTED`), and its shapes without
+    what drew them (`source`)."""
+    canonical = cell_pb2.Cell()
+    canonical.CopyFrom(cell)
+    body = canonical.WhichOneof("body")
     if body == "external_gds":
-        external = cell.external_gds
-        return cell_pb2.Cell(
-            name=cell.name,
-            external_gds=cell_pb2.ExternalGds(
-                gds=external.gds, cell=external.cell, pins=_pins(external.pins)
-            ),
-        )
+        canonical.external_gds.pins.sort(key=_SORTED["pins"])
+        return canonical
     if body != "geometry":
-        return cell
-    geometry = cell.geometry
-    shapes = sorted(geometry.shapes, key=lambda s: (s.layer, s.net, *_rect(s.rect)))
-    # Provenance is checking metadata, not a change to the drawn geometry.
-    canonical_shapes = [
-        cell_pb2.Shape(layer=s.layer, net=s.net, rect=s.rect) for s in shapes
-    ]
-    placements = sorted(geometry.placements, key=lambda p: p.name)
-    dummies = sorted(geometry.dummies, key=lambda d: d.name)
-    return cell_pb2.Cell(
-        name=cell.name,
-        geometry=cell_pb2.Geometry(
-            shapes=canonical_shapes,
-            placements=placements,
-            pins=_pins(geometry.pins),
-            dummies=dummies,
-        ),
-    )
+        return canonical
+    geometry = canonical.geometry
+    for name, key in _SORTED.items():
+        getattr(geometry, name).sort(key=key)
+    # What drew a shape (`source`) is checking metadata, which the checks
+    # read to attribute what they find, and nothing that GDS has. Whether it
+    # is a strip that G13's relaxation added (`relaxed_strip`) is kept: GDS
+    # writes its net's metal on its layer merged into polygons where one is
+    # (gds.py), so that it changes what is written.
+    for shape in geometry.shapes:
+        shape.ClearField("source")
+    return canonical
 
 
 def _devices(devices: Mapping[str, int]) -> list[golden_pb2.DeviceDrawn]:

@@ -369,6 +369,14 @@ def _shape_key(shape: Shape) -> tuple[str, int, int, int, int, str]:
     return shape.layer, r.x0, r.y0, r.x1, r.y1, shape.net
 
 
+def _in_order(shapes: Iterable[Shape]) -> list[Shape]:
+    """`shapes` in a canonical order (`_shape_key`), of two that tie a
+    drawn one before a relaxed strip, as each pass of G13 reads what is
+    drawn: so that the order of drawing changes neither what G13 adds nor
+    what it records of why, which a cell's golden hash holds."""
+    return sorted(shapes, key=lambda s: (*_shape_key(s), s.relaxed_strip, s.source))
+
+
 def _reach(room: Room, layer: str, clearance: int) -> int:
     """How far from an addition on `layer` a shape can stop it."""
     return max(
@@ -401,7 +409,10 @@ def _blocker(
     clearance, or than its own space where it is wide metal, or than a
     spacing statement keeps them; a cut of another net under the
     strips; or, unless `same_net` is False, a same-net shape that the
-    addition would leave a notch or a narrow corner beside."""
+    addition would leave a notch or a narrow corner beside. Of several
+    pins, the first by net; of several shapes, the first by net, then
+    layer, then the check that it fails (`_stops`), so that neither the
+    order of drawing nor a mirror of the cell changes what this names."""
     tech = room.tech
     if not strips:
         return "no addition"
@@ -419,62 +430,85 @@ def _blocker(
         room.allowed,
     ):
         return "the margin at an abutting edge"
-    for pin in room.pins:
-        if (
-            pin.layer == line.layer
-            and pin.net != line.net
-            and any(strip.overlaps(pin.rect) for strip in strips)
-        ):
-            return f"{pin.net}'s pin"
+    pins = sorted(
+        pin.net
+        for pin in room.pins
+        if pin.layer == line.layer
+        and pin.net != line.net
+        and any(strip.overlaps(pin.rect) for strip in strips)
+    )
+    if pins:
+        return f"{pins[0]}'s pin"
     required = max(
         clearance,
         tech.wide_space(line.layer, min(enlarged.width, enlarged.height)),
     )
+    found: list[tuple[str, str, int, str]] = []
     for other in near.near(
         (line.layer, *_cut_layers(tech, line.layer)),
         enlarged,
         _reach(room, line.layer, clearance),
     ):
-        if other.layer != line.layer:
-            if other.net != line.net and any(
-                strip.overlaps(other.rect) for strip in strips
-            ):
-                return f"{other.net}'s {other.layer}"
-            continue
-        if other.net == line.net:
-            if not same_net:
-                continue
-            if _narrow_corner(enlarged, other.rect) and not _narrow_corner(
-                line.rect, other.rect
-            ):
-                return f"a narrow corner with more of {line.net}"
-            # Two pieces of one net that stand apart still keep the
-            # layer's space, a notch where they join elsewhere, until the
-            # gap between them is filled.
-            same_space = max(
-                tech.space(line.layer),
-                room.capacitor_bases.get((line.layer, line.rect), 0),
-                room.capacitor_bases.get((other.layer, other.rect), 0),
-            )
-            if _apart_at_all(line.rect, other.rect) and _closer(
-                enlarged, other.rect, same_space
-            ):
-                return f"a notch in {line.net}"
-            continue
-        needed = max(
-            required,
-            drawn_space(room, line.layer, line.net, other.net),
-            tech.wide_space(other.layer, min(other.rect.width, other.rect.height)),
+        why = _stops(room, line, strips, enlarged, required, other, same_net=same_net)
+        if why is not None:
+            found.append((other.net, other.layer, *why))
+    return min(found)[3] if found else ""
+
+
+def _stops(
+    room: Room,
+    line: Shape,
+    strips: Sequence[Rect],
+    enlarged: Rect,
+    required: int,
+    other: Shape,
+    *,
+    same_net: bool,
+) -> tuple[int, str] | None:
+    """Whether `other` stops `strips` beside `line` (`_blocker`), with the
+    number of the check that it fails, of those that a shape of its net
+    and layer may fail, and its reason; None if it doesn't."""
+    tech = room.tech
+    if other.layer != line.layer:
+        if other.net != line.net and any(
+            strip.overlaps(other.rect) for strip in strips
+        ):
+            return 0, f"{other.net}'s {other.layer}"
+        return None
+    if other.net == line.net:
+        if not same_net:
+            return None
+        if _narrow_corner(enlarged, other.rect) and not _narrow_corner(
+            line.rect, other.rect
+        ):
+            return 0, f"a narrow corner with more of {line.net}"
+        # Two pieces of one net that stand apart still keep the layer's
+        # space, a notch where they join elsewhere, until the gap between
+        # them is filled.
+        same_space = max(
+            tech.space(line.layer),
             room.capacitor_bases.get((line.layer, line.rect), 0),
             room.capacitor_bases.get((other.layer, other.rect), 0),
         )
-        if _closer(enlarged, other.rect, needed):
-            return f"{other.net}'s {other.layer}"
-        pair = sorted((line.net, other.net))
-        separation = room.separations.get((pair[0], pair[1], line.layer), 0)
-        if separation and _apart(enlarged, other.rect) < separation:
-            return f"the spacing stated between {pair[0]} and {pair[1]}"
-    return ""
+        if _apart_at_all(line.rect, other.rect) and _closer(
+            enlarged, other.rect, same_space
+        ):
+            return 1, f"a notch in {line.net}"
+        return None
+    needed = max(
+        required,
+        drawn_space(room, line.layer, line.net, other.net),
+        tech.wide_space(other.layer, min(other.rect.width, other.rect.height)),
+        room.capacitor_bases.get((line.layer, line.rect), 0),
+        room.capacitor_bases.get((other.layer, other.rect), 0),
+    )
+    if _closer(enlarged, other.rect, needed):
+        return 0, f"{other.net}'s {other.layer}"
+    pair = sorted((line.net, other.net))
+    separation = room.separations.get((pair[0], pair[1], line.layer), 0)
+    if separation and _apart(enlarged, other.rect) < separation:
+        return 1, f"the spacing stated between {pair[0]} and {pair[1]}"
+    return None
 
 
 def _options(
@@ -1097,7 +1131,8 @@ def widen_lines(
     if not tech.rules.HasField("relaxed_line_width_percent"):
         return []
     box = cell.bbox
-    originals = list(cell.shapes)
+    obstacles = _in_order(obstacles)
+    originals = _in_order(cell.shapes)
     candidates = least_width_lines(tech, originals)
     room = Room(
         tech,
@@ -1216,7 +1251,7 @@ def full_width_room(
     target = tech.relaxed_width(line.layer)
     if target is None or _axis(line.rect, tech.width(line.layer)) is None:
         return False
-    near = obstacles if isinstance(obstacles, _Near) else _Near(obstacles)
+    near = obstacles if isinstance(obstacles, _Near) else _Near(_in_order(obstacles))
     delta = target - tech.width(line.layer)
     return any(
         not _blocker(room, line, strips, near, tech.space(line.layer) + delta)
@@ -1249,7 +1284,7 @@ def room_findings(
         - tech.width(widening.line.layer)
     }
     answers = {outcome.line: outcome.reason for outcome in outcomes}
-    near = _Near(finished)
+    near = _Near(_in_order(finished))
     result: list[G13Line] = []
     for line in sorted(lines, key=_shape_key):
         if line in completed or not full_width_room(tech, line, near, room):
@@ -1775,6 +1810,7 @@ def end_pads(
     (`ON_PIN`): what a parent lands on stays as drawn, as a child's
     layout never depends on its parent."""
     images = net_images or {}
+    obstacles = _in_order(obstacles)
     near = _Near(obstacles)
     joined = _Joined(tech, obstacles)
     by_net: dict[str, list[Shape]] = defaultdict(list)
@@ -2313,6 +2349,7 @@ def enclosure_findings(
     the pass left out without saying why. Each finding is the cut on the
     metal's layer, with the relaxed ends' figure and the enclosure that
     its nearer ends reach."""
+    finished = _in_order(finished)
     near = _Near(finished)
     joined = _Joined(tech, finished)
     by_net: dict[str, list[Shape]] = defaultdict(list)
@@ -2384,6 +2421,10 @@ def space_findings(
     least without saying why. Each finding is the pair's shape of the cell's own, or
     either child's where neither is, with the relaxed space and the space
     that it stands at."""
+    placed = sorted(
+        placed,
+        key=lambda p: (*_shape_key(p[1]), p[1].relaxed_strip, p[1].source, p[0]),
+    )
     near = _Near(s for _, s in placed if s.layer in tech.metals and s.net)
     child = {
         id(shape): path.split("/")[0]
@@ -2479,7 +2520,7 @@ def end_cap_candidates(
     if relaxed is None:
         return []
     least = tech.extension("poly", "diff")
-    near = _Near(s for s in shapes if s.layer in ("poly", "diff"))
+    near = _Near(_in_order(s for s in shapes if s.layer in ("poly", "diff")))
     result: list[tuple[Shape, str, Shape]] = []
     for gate in sorted(gates, key=_shape_key):
         g = gate.rect
@@ -2539,11 +2580,12 @@ def _cap_blocker(room: Room, gate: Shape, strip: Shape, near: _Near) -> str:
         if other.net == strip.net
     ]
     metal = [other.rect for other in same] + [strip.rect]
-    for other in same:
-        if _narrow_corner(strip.rect, other.rect):
-            return "same-net corner neck"
-        if _notched(room, strip, other, metal):
-            return CAP_NOTCH
+    # A narrow corner with any of them before a notch beside any, whichever
+    # comes first.
+    if any(_narrow_corner(strip.rect, other.rect) for other in same):
+        return "same-net corner neck"
+    if any(_notched(room, strip, other, metal) for other in same):
+        return CAP_NOTCH
     if _poly_blocked(room, strip, near):
         return POLY_TO_COMP
     return ""
@@ -2576,6 +2618,7 @@ def end_caps(
     whose net a `least_end_caps` statement names takes none, and nor does
     its mirror image."""
     images = net_images or {}
+    obstacles = _in_order(obstacles)
     near = _Near(obstacles)
     found = end_cap_candidates(tech, gates, obstacles)
     decided: dict[tuple[Shape, str], EndCap] = {}
@@ -2690,6 +2733,7 @@ def end_cap_findings(
     if relaxed is None:
         return []
     least = tech.extension("poly", "diff")
+    finished = _in_order(finished)
     near = _Near(finished)
     why = {(o.gate, o.end): o.why for o in outcomes if o.why}
     result: list[G13Line] = []
