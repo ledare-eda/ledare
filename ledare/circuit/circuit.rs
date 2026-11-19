@@ -9,6 +9,9 @@
 //! one changes both (decisions/schematics.md, "The circuit's library is
 //! Python's and Rust's, ...").
 //!
+//! - [`canonical`]: a package's canonical form, in which two packages of
+//!   the same circuit encode to the same bytes, and the content hashes
+//!   that name modules (canonical.py).
 //! - [`devices`]: the kinds of device and their facts, a device's
 //!   terminals, and a device placed on its nets (devices.py).
 //! - [`electrical`]: a mirror parasitics declaration's capacitance
@@ -38,6 +41,7 @@
 
 use std::fmt;
 
+pub mod canonical;
 pub mod devices;
 pub mod electrical;
 pub mod images;
@@ -45,6 +49,9 @@ pub mod intents;
 pub mod modules;
 pub mod names;
 pub mod symmetry;
+
+#[cfg(test)]
+mod in_child;
 
 /// What a lookup didn't find, where the Python raises a `KeyError`: a
 /// part, a module or a terminal that the input lacks, as a package that

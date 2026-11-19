@@ -5,8 +5,9 @@
 //! the declarations given, their devices made and their intents expanded,
 //! a binary `ledare.parity.Answers`, which parity.py holds to the
 //! Python's: the package encoded again, the kinds of device, its devices
-//! made again, what validation reads of its modules' intents, and each
-//! netlist module's symmetry, exclusions and nets' images. Each operation
+//! made again, what validation reads of its modules' intents, each netlist
+//! module's symmetry, exclusions and nets' images, the package canonical
+//! and each module's hash. Each operation
 //! ends on its own: an error of one is its answer, and the others are
 //! answered. It writes the answers and exits 0; where its inputs don't
 //! read, it says so on stderr and exits 2.
@@ -25,12 +26,12 @@ use buffa::Message;
 use circuit::devices::{self, Kind};
 use circuit::intents::{self, Classification};
 use circuit::modules::Modules;
-use circuit::{electrical, images, symmetry};
+use circuit::{canonical, electrical, images, symmetry};
 use circuit_rust_proto::ledare::{Device, NetPair, Package, Polarity, device, intent, module};
 use declarations_rust_proto::ledare::procedural::{Declarations, part};
 use parity_rust_proto::ledare::parity::{
-    Answers, Carried, Encoded, Ending, Excluded, Exclusions, Expanded, Images, KindFacts, Made,
-    ModuleIntents, ModuleSymmetry, Sourced,
+    Answers, Canonical, Carried, Encoded, Ending, Excluded, Exclusions, Expanded, Images,
+    KindFacts, Made, ModuleHash, ModuleIntents, ModuleSymmetry, Sourced,
 };
 use pdk_classes::{MosfetSize, Pdk, PdkError};
 use procedural_finish::intents as declared;
@@ -117,6 +118,8 @@ fn run() -> Result<(), String> {
         intents: module_intents(&package),
         expanded: declarations.as_ref().map(expanded).unwrap_or_default(),
         symmetry: module_symmetry(&package),
+        canonical: buffa::MessageField::some(canonical_form(&package)),
+        hashes: hashes(&package),
         ..Default::default()
     };
     std::fs::write(&args.output, answers.encode_to_vec())
@@ -484,4 +487,40 @@ fn module_symmetry(package: &Package) -> Vec<ModuleSymmetry> {
         });
     }
     answers
+}
+
+/// The package canonical, encoded, or that it is unsupported.
+fn canonical_form(package: &Package) -> Canonical {
+    match canonical::canonicalize(package) {
+        Ok(found) => Canonical {
+            ending: Ending::VALUE.into(),
+            package: found.encode_to_vec(),
+            ..Default::default()
+        },
+        Err(_) => Canonical {
+            ending: Ending::UNSUPPORTED.into(),
+            ..Default::default()
+        },
+    }
+}
+
+/// Each module's hash, in the package's order, or how it failed.
+fn hashes(package: &Package) -> Vec<ModuleHash> {
+    package
+        .modules
+        .iter()
+        .map(|module| {
+            let (ending, hash) = match canonical::module_hash(package, &module.name) {
+                Ok(hash) => (Ending::VALUE, hash),
+                Err(canonical::Failure::Missing(_)) => (Ending::MISSING, String::new()),
+                Err(canonical::Failure::Unsupported(_)) => (Ending::UNSUPPORTED, String::new()),
+            };
+            ModuleHash {
+                module: module.name.clone(),
+                ending: ending.into(),
+                hash,
+                ..Default::default()
+            }
+        })
+        .collect()
 }

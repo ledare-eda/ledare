@@ -1,0 +1,790 @@
+# proto-file: ledare/circuit/circuit.proto
+# proto-message: ledare.Package
+#
+# Mirror parasitics that the canonical form unites, after
+# schematic_test.py's: scopes that are one, a scope of every net that
+# covers a narrower one, a capacitance and a resistance stated apart,
+# exclusions named by either side, a comparison that another declaration
+# restores and one that a declaration of other nets doesn't, two
+# declarations that keep only their common exclusions, and scoped
+# exclusions that combine by the comparison that they name. Each module is
+# a differential pair, M1 and M2 symmetric. Valid, so that it is answered
+# scrambled too.
+
+top: "scopes"
+# Two scopes, one of nets out of order: one of i1, i2 and o1.
+modules {
+  name: "scopes"
+  kind: MANUFACTURABLE
+  ports { name: "i1" direction: INPUT role: SIGNAL }
+  ports { name: "i2" direction: INPUT role: SIGNAL }
+  ports { name: "o1" direction: OUTPUT role: SIGNAL }
+  ports { name: "o2" direction: OUTPUT role: SIGNAL }
+  ports { name: "bias" direction: INPUT role: BIAS }
+  ports { name: "vss" direction: INOUT role: GROUND }
+  netlist {
+    nets: "i1"
+    nets: "i2"
+    nets: "o1"
+    nets: "o2"
+    nets: "bias"
+    nets: "vss"
+    nets: "t"
+    devices {
+      name: "M0"
+      mosfet {
+        d: "t"
+        g: "bias"
+        s: "vss"
+        b: "vss"
+        cell: "nfet_03v3"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 1
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "M1"
+      mosfet {
+        d: "o1"
+        g: "i1"
+        s: "t"
+        b: "vss"
+        cell: "nfet_03v3"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 1
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "M2"
+      mosfet {
+        d: "o2"
+        g: "i2"
+        s: "t"
+        b: "vss"
+        cell: "nfet_03v3"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 1
+        multiplier: 1
+      }
+    }
+    intents { symmetry { a: "M1" b: "M2" } }
+    intents {
+      mirror_parasitics { capacitance: true resistance: true nets: "i2" }
+    }
+    intents {
+      mirror_parasitics {
+        capacitance: true
+        resistance: true
+        nets: "o1"
+        nets: "i1"
+      }
+    }
+  }
+}
+# A scope of every net, which covers i1's.
+modules {
+  name: "covered"
+  kind: MANUFACTURABLE
+  ports { name: "i1" direction: INPUT role: SIGNAL }
+  ports { name: "i2" direction: INPUT role: SIGNAL }
+  ports { name: "o1" direction: OUTPUT role: SIGNAL }
+  ports { name: "o2" direction: OUTPUT role: SIGNAL }
+  ports { name: "bias" direction: INPUT role: BIAS }
+  ports { name: "vss" direction: INOUT role: GROUND }
+  netlist {
+    nets: "i1"
+    nets: "i2"
+    nets: "o1"
+    nets: "o2"
+    nets: "bias"
+    nets: "vss"
+    nets: "t"
+    devices {
+      name: "M0"
+      mosfet {
+        d: "t"
+        g: "bias"
+        s: "vss"
+        b: "vss"
+        cell: "nfet_03v3"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 1
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "M1"
+      mosfet {
+        d: "o1"
+        g: "i1"
+        s: "t"
+        b: "vss"
+        cell: "nfet_03v3"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 1
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "M2"
+      mosfet {
+        d: "o2"
+        g: "i2"
+        s: "t"
+        b: "vss"
+        cell: "nfet_03v3"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 1
+        multiplier: 1
+      }
+    }
+    intents { symmetry { a: "M1" b: "M2" } }
+    intents {
+      mirror_parasitics { capacitance: true resistance: true nets: "i1" }
+    }
+    intents { mirror_parasitics { capacitance: true resistance: true } }
+  }
+}
+# A capacitance and a resistance stated apart, one declaration of both.
+modules {
+  name: "properties"
+  kind: MANUFACTURABLE
+  ports { name: "i1" direction: INPUT role: SIGNAL }
+  ports { name: "i2" direction: INPUT role: SIGNAL }
+  ports { name: "o1" direction: OUTPUT role: SIGNAL }
+  ports { name: "o2" direction: OUTPUT role: SIGNAL }
+  ports { name: "bias" direction: INPUT role: BIAS }
+  ports { name: "vss" direction: INOUT role: GROUND }
+  netlist {
+    nets: "i1"
+    nets: "i2"
+    nets: "o1"
+    nets: "o2"
+    nets: "bias"
+    nets: "vss"
+    nets: "t"
+    devices {
+      name: "M0"
+      mosfet {
+        d: "t"
+        g: "bias"
+        s: "vss"
+        b: "vss"
+        cell: "nfet_03v3"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 1
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "M1"
+      mosfet {
+        d: "o1"
+        g: "i1"
+        s: "t"
+        b: "vss"
+        cell: "nfet_03v3"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 1
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "M2"
+      mosfet {
+        d: "o2"
+        g: "i2"
+        s: "t"
+        b: "vss"
+        cell: "nfet_03v3"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 1
+        multiplier: 1
+      }
+    }
+    intents { symmetry { a: "M1" b: "M2" } }
+    intents { mirror_parasitics { capacitance: true } }
+    intents { mirror_parasitics { resistance: true } }
+  }
+}
+# A resistance of i1 and a capacitance of every net, which stay two.
+modules {
+  name: "properties_apart"
+  kind: MANUFACTURABLE
+  ports { name: "i1" direction: INPUT role: SIGNAL }
+  ports { name: "i2" direction: INPUT role: SIGNAL }
+  ports { name: "o1" direction: OUTPUT role: SIGNAL }
+  ports { name: "o2" direction: OUTPUT role: SIGNAL }
+  ports { name: "bias" direction: INPUT role: BIAS }
+  ports { name: "vss" direction: INOUT role: GROUND }
+  netlist {
+    nets: "i1"
+    nets: "i2"
+    nets: "o1"
+    nets: "o2"
+    nets: "bias"
+    nets: "vss"
+    nets: "t"
+    devices {
+      name: "M0"
+      mosfet {
+        d: "t"
+        g: "bias"
+        s: "vss"
+        b: "vss"
+        cell: "nfet_03v3"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 1
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "M1"
+      mosfet {
+        d: "o1"
+        g: "i1"
+        s: "t"
+        b: "vss"
+        cell: "nfet_03v3"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 1
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "M2"
+      mosfet {
+        d: "o2"
+        g: "i2"
+        s: "t"
+        b: "vss"
+        cell: "nfet_03v3"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 1
+        multiplier: 1
+      }
+    }
+    intents { symmetry { a: "M1" b: "M2" } }
+    intents { mirror_parasitics { resistance: true nets: "i1" } }
+    intents { mirror_parasitics { capacitance: true } }
+  }
+}
+# Exclusions named by either side: i2-t is named i1-t, its mirror
+# image's, and o2-vss o1-vss. The resistance, which has no exclusions,
+# is a declaration of its own.
+modules {
+  name: "excluded"
+  kind: MANUFACTURABLE
+  ports { name: "i1" direction: INPUT role: SIGNAL }
+  ports { name: "i2" direction: INPUT role: SIGNAL }
+  ports { name: "o1" direction: OUTPUT role: SIGNAL }
+  ports { name: "o2" direction: OUTPUT role: SIGNAL }
+  ports { name: "bias" direction: INPUT role: BIAS }
+  ports { name: "vss" direction: INOUT role: GROUND }
+  netlist {
+    nets: "i1"
+    nets: "i2"
+    nets: "o1"
+    nets: "o2"
+    nets: "bias"
+    nets: "vss"
+    nets: "t"
+    devices {
+      name: "M0"
+      mosfet {
+        d: "t"
+        g: "bias"
+        s: "vss"
+        b: "vss"
+        cell: "nfet_03v3"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 1
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "M1"
+      mosfet {
+        d: "o1"
+        g: "i1"
+        s: "t"
+        b: "vss"
+        cell: "nfet_03v3"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 1
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "M2"
+      mosfet {
+        d: "o2"
+        g: "i2"
+        s: "t"
+        b: "vss"
+        cell: "nfet_03v3"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 1
+        multiplier: 1
+      }
+    }
+    intents { symmetry { a: "M1" b: "M2" } }
+    intents {
+      mirror_parasitics {
+        capacitance: true
+        resistance: true
+        exclude_capacitances { a: "t" b: "i2" }
+        exclude_capacitances { a: "vss" b: "o2" }
+      }
+    }
+  }
+}
+# An exclusion that a declaration of every net restores.
+modules {
+  name: "restored"
+  kind: MANUFACTURABLE
+  ports { name: "i1" direction: INPUT role: SIGNAL }
+  ports { name: "i2" direction: INPUT role: SIGNAL }
+  ports { name: "o1" direction: OUTPUT role: SIGNAL }
+  ports { name: "o2" direction: OUTPUT role: SIGNAL }
+  ports { name: "bias" direction: INPUT role: BIAS }
+  ports { name: "vss" direction: INOUT role: GROUND }
+  netlist {
+    nets: "i1"
+    nets: "i2"
+    nets: "o1"
+    nets: "o2"
+    nets: "bias"
+    nets: "vss"
+    nets: "t"
+    devices {
+      name: "M0"
+      mosfet {
+        d: "t"
+        g: "bias"
+        s: "vss"
+        b: "vss"
+        cell: "nfet_03v3"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 1
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "M1"
+      mosfet {
+        d: "o1"
+        g: "i1"
+        s: "t"
+        b: "vss"
+        cell: "nfet_03v3"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 1
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "M2"
+      mosfet {
+        d: "o2"
+        g: "i2"
+        s: "t"
+        b: "vss"
+        cell: "nfet_03v3"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 1
+        multiplier: 1
+      }
+    }
+    intents { symmetry { a: "M1" b: "M2" } }
+    intents {
+      mirror_parasitics {
+        capacitance: true
+        resistance: true
+        exclude_capacitances { a: "o1" b: "vss" }
+      }
+    }
+    intents { mirror_parasitics { capacitance: true resistance: true } }
+  }
+}
+# One that a declaration of o2, a net of its mirror image, restores.
+modules {
+  name: "restored_scoped"
+  kind: MANUFACTURABLE
+  ports { name: "i1" direction: INPUT role: SIGNAL }
+  ports { name: "i2" direction: INPUT role: SIGNAL }
+  ports { name: "o1" direction: OUTPUT role: SIGNAL }
+  ports { name: "o2" direction: OUTPUT role: SIGNAL }
+  ports { name: "bias" direction: INPUT role: BIAS }
+  ports { name: "vss" direction: INOUT role: GROUND }
+  netlist {
+    nets: "i1"
+    nets: "i2"
+    nets: "o1"
+    nets: "o2"
+    nets: "bias"
+    nets: "vss"
+    nets: "t"
+    devices {
+      name: "M0"
+      mosfet {
+        d: "t"
+        g: "bias"
+        s: "vss"
+        b: "vss"
+        cell: "nfet_03v3"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 1
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "M1"
+      mosfet {
+        d: "o1"
+        g: "i1"
+        s: "t"
+        b: "vss"
+        cell: "nfet_03v3"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 1
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "M2"
+      mosfet {
+        d: "o2"
+        g: "i2"
+        s: "t"
+        b: "vss"
+        cell: "nfet_03v3"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 1
+        multiplier: 1
+      }
+    }
+    intents { symmetry { a: "M1" b: "M2" } }
+    intents { mirror_parasitics { capacitance: true nets: "o2" } }
+    intents {
+      mirror_parasitics {
+        capacitance: true
+        resistance: true
+        exclude_capacitances { a: "o1" b: "vss" }
+      }
+    }
+  }
+}
+# One that a declaration of i1 doesn't restore, as it names no net of
+# the comparison.
+modules {
+  name: "unrelated"
+  kind: MANUFACTURABLE
+  ports { name: "i1" direction: INPUT role: SIGNAL }
+  ports { name: "i2" direction: INPUT role: SIGNAL }
+  ports { name: "o1" direction: OUTPUT role: SIGNAL }
+  ports { name: "o2" direction: OUTPUT role: SIGNAL }
+  ports { name: "bias" direction: INPUT role: BIAS }
+  ports { name: "vss" direction: INOUT role: GROUND }
+  netlist {
+    nets: "i1"
+    nets: "i2"
+    nets: "o1"
+    nets: "o2"
+    nets: "bias"
+    nets: "vss"
+    nets: "t"
+    devices {
+      name: "M0"
+      mosfet {
+        d: "t"
+        g: "bias"
+        s: "vss"
+        b: "vss"
+        cell: "nfet_03v3"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 1
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "M1"
+      mosfet {
+        d: "o1"
+        g: "i1"
+        s: "t"
+        b: "vss"
+        cell: "nfet_03v3"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 1
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "M2"
+      mosfet {
+        d: "o2"
+        g: "i2"
+        s: "t"
+        b: "vss"
+        cell: "nfet_03v3"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 1
+        multiplier: 1
+      }
+    }
+    intents { symmetry { a: "M1" b: "M2" } }
+    intents {
+      mirror_parasitics {
+        capacitance: true
+        resistance: true
+        exclude_capacitances { a: "o1" b: "vss" }
+      }
+    }
+    intents { mirror_parasitics { capacitance: true nets: "i1" } }
+  }
+}
+# Two declarations of every net, which keep only the exclusion that
+# both state, o1-vss, which the second names by o2-vss.
+modules {
+  name: "common"
+  kind: MANUFACTURABLE
+  ports { name: "i1" direction: INPUT role: SIGNAL }
+  ports { name: "i2" direction: INPUT role: SIGNAL }
+  ports { name: "o1" direction: OUTPUT role: SIGNAL }
+  ports { name: "o2" direction: OUTPUT role: SIGNAL }
+  ports { name: "bias" direction: INPUT role: BIAS }
+  ports { name: "vss" direction: INOUT role: GROUND }
+  netlist {
+    nets: "i1"
+    nets: "i2"
+    nets: "o1"
+    nets: "o2"
+    nets: "bias"
+    nets: "vss"
+    nets: "t"
+    devices {
+      name: "M0"
+      mosfet {
+        d: "t"
+        g: "bias"
+        s: "vss"
+        b: "vss"
+        cell: "nfet_03v3"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 1
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "M1"
+      mosfet {
+        d: "o1"
+        g: "i1"
+        s: "t"
+        b: "vss"
+        cell: "nfet_03v3"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 1
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "M2"
+      mosfet {
+        d: "o2"
+        g: "i2"
+        s: "t"
+        b: "vss"
+        cell: "nfet_03v3"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 1
+        multiplier: 1
+      }
+    }
+    intents { symmetry { a: "M1" b: "M2" } }
+    intents {
+      mirror_parasitics {
+        capacitance: true
+        resistance: true
+        exclude_capacitances { a: "o1" b: "vss" }
+      }
+    }
+    intents {
+      mirror_parasitics {
+        capacitance: true
+        resistance: true
+        exclude_capacitances { a: "o2" b: "vss" }
+        exclude_capacitances { a: "i2" b: "vss" }
+      }
+    }
+  }
+}
+# Scoped exclusions: vss's declaration covers o1-vss, which o1's
+# excludes, and o1's doesn't cover i1-vss, which vss's excludes. Of
+# o1 and vss, excluding i1-vss.
+modules {
+  name: "scoped_exclusions"
+  kind: MANUFACTURABLE
+  ports { name: "i1" direction: INPUT role: SIGNAL }
+  ports { name: "i2" direction: INPUT role: SIGNAL }
+  ports { name: "o1" direction: OUTPUT role: SIGNAL }
+  ports { name: "o2" direction: OUTPUT role: SIGNAL }
+  ports { name: "bias" direction: INPUT role: BIAS }
+  ports { name: "vss" direction: INOUT role: GROUND }
+  netlist {
+    nets: "i1"
+    nets: "i2"
+    nets: "o1"
+    nets: "o2"
+    nets: "bias"
+    nets: "vss"
+    nets: "t"
+    devices {
+      name: "M0"
+      mosfet {
+        d: "t"
+        g: "bias"
+        s: "vss"
+        b: "vss"
+        cell: "nfet_03v3"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 1
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "M1"
+      mosfet {
+        d: "o1"
+        g: "i1"
+        s: "t"
+        b: "vss"
+        cell: "nfet_03v3"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 1
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "M2"
+      mosfet {
+        d: "o2"
+        g: "i2"
+        s: "t"
+        b: "vss"
+        cell: "nfet_03v3"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 1
+        multiplier: 1
+      }
+    }
+    intents { symmetry { a: "M1" b: "M2" } }
+    intents {
+      mirror_parasitics {
+        capacitance: true
+        nets: "vss"
+        exclude_capacitances { a: "i1" b: "vss" }
+      }
+    }
+    intents {
+      mirror_parasitics {
+        capacitance: true
+        nets: "o1"
+        exclude_capacitances { a: "o1" b: "vss" }
+      }
+    }
+  }
+}

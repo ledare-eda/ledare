@@ -108,6 +108,8 @@ buffa_rust_library(
 rust_library(
     name = "circuit_rust",
     srcs = [
+        "canonical.rs",
+        "canonical_tests.rs",
         "circuit.rs",
         "devices.rs",
         "devices_tests.rs",
@@ -115,6 +117,7 @@ rust_library(
         "electrical_tests.rs",
         "images.rs",
         "images_tests.rs",
+        "in_child.rs",
         "intents.rs",
         "intents_tests.rs",
         "modules.rs",
@@ -130,6 +133,7 @@ rust_library(
         ":net_images_rust_proto",
         "//ledare/layout:python_format_rust",
         "@crates//:buffa",
+        "@crates//:sha2",
     ],
 )
 

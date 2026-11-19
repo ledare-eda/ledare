@@ -1,0 +1,143 @@
+# proto-file: ledare/circuit/circuit.proto
+# proto-message: ledare.Package
+#
+# Orders that the canonical form sorts, and intents stated twice, after
+# circuit_test.py's and schematic_test.py's: modules, nets, instances, their
+# connections and devices out of order, a symmetric pair written the other
+# way round, a matched group's members and properties out of order and a
+# property stated twice, and intents stated twice. Valid, so that it is
+# answered scrambled too.
+
+top: "outer"
+# Two pairs in cascade, X2 before X1, their connections out of order.
+modules {
+  name: "outer"
+  kind: MANUFACTURABLE
+  ports { name: "a" direction: INPUT role: SIGNAL }
+  ports { name: "b" direction: INPUT role: SIGNAL }
+  ports { name: "za" direction: OUTPUT role: SIGNAL }
+  ports { name: "zb" direction: OUTPUT role: SIGNAL }
+  ports { name: "bias" direction: INPUT role: BIAS }
+  ports { name: "vss" direction: INOUT role: GROUND }
+  netlist {
+    nets: "zb"
+    nets: "ya"
+    nets: "vss"
+    nets: "b"
+    nets: "za"
+    nets: "bias"
+    nets: "yb"
+    nets: "a"
+    instances {
+      name: "X2"
+      module: "pair"
+      connections { port: "vss" net: "vss" }
+      connections { port: "o2" net: "zb" }
+      connections { port: "i1" net: "ya" }
+      connections { port: "bias" net: "bias" }
+      connections { port: "o1" net: "za" }
+      connections { port: "i2" net: "yb" }
+    }
+    instances {
+      name: "X1"
+      module: "pair"
+      connections { port: "o1" net: "ya" }
+      connections { port: "i2" net: "b" }
+      connections { port: "vss" net: "vss" }
+      connections { port: "i1" net: "a" }
+      connections { port: "o2" net: "yb" }
+      connections { port: "bias" net: "bias" }
+    }
+  }
+}
+# A differential pair, its nets and devices out of order, its pair
+# written M2 first, and intents stated twice: its tail's aging, i1's
+# sensitivity, whose image i2 is sensitive too, and its mirror
+# parasitics.
+modules {
+  name: "pair"
+  kind: MANUFACTURABLE
+  ports { name: "i1" direction: INPUT role: SIGNAL }
+  ports { name: "i2" direction: INPUT role: SIGNAL }
+  ports { name: "o1" direction: OUTPUT role: SIGNAL }
+  ports { name: "o2" direction: OUTPUT role: SIGNAL }
+  ports { name: "bias" direction: INPUT role: BIAS }
+  ports { name: "vss" direction: INOUT role: GROUND }
+  netlist {
+    nets: "vss"
+    nets: "t"
+    nets: "o2"
+    nets: "i1"
+    nets: "bias"
+    nets: "o1"
+    nets: "i2"
+    devices {
+      name: "M2"
+      mosfet {
+        d: "o2"
+        g: "i2"
+        s: "t"
+        b: "vss"
+        cell: "nfet_03v3"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 1
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "M0"
+      mosfet {
+        d: "t"
+        g: "bias"
+        s: "vss"
+        b: "vss"
+        cell: "nfet_03v3"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 1
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "M1"
+      mosfet {
+        d: "o1"
+        g: "i1"
+        s: "t"
+        b: "vss"
+        cell: "nfet_03v3"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 1
+        multiplier: 1
+      }
+    }
+    intents { aging_critical { device: "M0" } }
+    intents { symmetry { a: "M2" b: "M1" } }
+    intents { sensitive { net: "i1" } }
+    intents {
+      match {
+        members: "M2"
+        members: "M1"
+        geometry: PROXIMITY
+        geometry: UNIT_DEVICES
+        geometry: PROXIMITY
+        electrical: EQUAL_COUPLING_PER_UNIT
+        electrical: WIRING_DROP_MATCH
+      }
+    }
+    intents { aggressor { net: "o1" } }
+    intents { mirror_parasitics { capacitance: true resistance: true } }
+    intents { sensitive { net: "i2" } }
+    intents { sensitive { net: "i1" } }
+    intents { aging_critical { device: "M0" } }
+    intents { mirror_parasitics { capacitance: true resistance: true } }
+  }
+}

@@ -11,17 +11,19 @@ The answers are `ledare.parity.Answers`: the package decoded and encoded
 again, the kinds of device, each PDK device of the package made again by
 its class, each device of the declarations made by its class as the finish
 makes it, what validation reads of each netlist module's intents, each
-intent of the declarations expanded as the finish expands it, and each
+intent of the declarations expanded as the finish expands it, each
 netlist module's symmetry: its pairs, the mirror images of its nets, its
-mirror parasitics' exclusions and its nets' images. Each operation ends on
-its own, with its value or its error, and the others are answered all the
-same; an exception of a class that no ending stands for fails the test,
-naming the input and the operation.
+mirror parasitics' exclusions and its nets' images; and the package
+canonical and each module's hash. Each operation ends on its own, with its
+value or its error, and the others are answered all the same; an exception
+of a class that no ending stands for fails the test, naming the input and
+the operation.
 
 A package that the Python's validation finds no problem in is answered
 again scrambled: the repeated fields whose order the canonical form
 discards reversed, the pairs' two sides swapped and each matched group
-split into a group of each of its properties.
+split into a group of each of its properties. Its canonical form and its
+modules' hashes are to be the package's, in each language.
 
 Usage (see `name_circuit_parity_test` in ledare/ledare.bzl, and
 `cases_test` in ledare/circuit/parity/BUILD.bazel):
@@ -53,6 +55,7 @@ from python.runfiles import runfiles
 
 from ledare import schematic_circuit
 from ledare.circuit import (
+    canonical,
     circuit_pb2,
     devices,
     electrical,
@@ -442,6 +445,31 @@ def _symmetry(package: circuit_pb2.Package) -> list[parity_pb2.ModuleSymmetry]:
     ]
 
 
+def _canonical(package: circuit_pb2.Package) -> parity_pb2.Canonical:
+    """`package` canonical, encoded, or how it ended."""
+    ended = _ended(
+        "canonical",
+        lambda: canonical.canonicalize(package).SerializeToString(deterministic=True),
+    )
+    return parity_pb2.Canonical(ending=ended.ending, package=ended.value or b"")
+
+
+def _hashes(package: circuit_pb2.Package) -> list[parity_pb2.ModuleHash]:
+    """Each module's hash, in the package's order, or how it ended."""
+    answers = []
+    for module in package.modules:
+        ended = _ended(
+            f"hash of {module.name}",
+            functools.partial(canonical.module_hash, package, module.name),
+        )
+        answers.append(
+            parity_pb2.ModuleHash(
+                module=module.name, ending=ended.ending, hash=ended.value or ""
+            )
+        )
+    return answers
+
+
 def python_answers(
     package: bytes,
     pdks: Sequence[Pdk],
@@ -456,6 +484,8 @@ def python_answers(
         remade=_remade(decoded, pdks),
         intents=_intents(decoded),
         symmetry=_symmetry(decoded),
+        canonical=_canonical(decoded),
+        hashes=_hashes(decoded),
     )
     if declarations is not None:
         answers.made.extend(_made_of(declarations, pdks))
@@ -501,7 +531,8 @@ def scrambled(package: circuit_pb2.Package) -> circuit_pb2.Package:
     parasitics' nets and excluded pairs reversed; each pair's two sides
     swapped; and each matched group split into a group of each of its
     properties. Ports, a waveform's points and every other field keep their
-    order."""
+    order, and a matched group of no property stays as it is, as the
+    canonical form keeps it as stated."""
     result = circuit_pb2.Package()
     result.CopyFrom(package)
     result.modules.reverse()
@@ -520,7 +551,8 @@ def scrambled(package: circuit_pb2.Package) -> circuit_pb2.Package:
         for intent in netlist.intents:
             kind = intent.WhichOneof("kind")
             if kind == "match":
-                intent.match.members.reverse()
+                if intent.match.geometry or intent.match.electrical:
+                    intent.match.members.reverse()
             elif kind == "symmetry":
                 _swap(intent.symmetry)
             elif kind == "mirrored":
@@ -589,15 +621,25 @@ def _fields(data: bytes) -> list[tuple[int, int, bytes, bytes]] | None:
     return fields
 
 
+# The two sides of a difference of the languages' answers.
+_LANGUAGES = ("python", "rust")
+
+
 def _wire_difference(
-    descriptor: descriptor_lib.Descriptor, python: bytes, rust: bytes, path: str
+    descriptor: descriptor_lib.Descriptor,
+    left: bytes,
+    right: bytes,
+    path: str,
+    sides: tuple[str, str] = _LANGUAGES,
 ) -> str:
-    """Where the encodings `python` and `rust` of a message of `descriptor`
-    first differ: the path of fields to it and both sides' bytes there."""
-    python_fields, rust_fields = _fields(python), _fields(rust)
-    if python_fields is None or rust_fields is None:
-        return f"{path}: python {python.hex()} rust {rust.hex()}"
-    for index, (p, r) in enumerate(zip(python_fields, rust_fields, strict=False)):
+    """Where the encodings `left` and `right` of a message of `descriptor`
+    first differ: the path of fields to it and both sides' bytes there, each
+    side named by `sides`."""
+    first, second = sides
+    left_fields, right_fields = _fields(left), _fields(right)
+    if left_fields is None or right_fields is None:
+        return f"{path}: {first} {left.hex()} {second} {right.hex()}"
+    for index, (p, r) in enumerate(zip(left_fields, right_fields, strict=False)):
         if p == r:
             continue
         field = descriptor.fields_by_number.get(p[0])
@@ -609,33 +651,56 @@ def _wire_difference(
             and field.message_type is not None
             and p[1] == 2
         ):
-            return _wire_difference(field.message_type, p[2], r[2], where)
-        return f"{where}: python {p[3].hex()} rust {r[3].hex()}"
+            return _wire_difference(field.message_type, p[2], r[2], where, sides)
+        return f"{where}: {first} {p[3].hex()} {second} {r[3].hex()}"
     shorter, longer, side = (
-        (rust_fields, python_fields, "python")
-        if len(python_fields) > len(rust_fields)
-        else (python_fields, rust_fields, "rust")
+        (right_fields, left_fields, first)
+        if len(left_fields) > len(right_fields)
+        else (left_fields, right_fields, second)
     )
     extra = longer[len(shorter)]
     return f"{path}: {side} has field {extra[0]} more: {extra[3].hex()}"
 
 
-def _encoded_difference(python: bytes, rust: bytes) -> str:
-    """Where Python's and Rust's encodings of a package first differ."""
+def _encoded_difference(
+    left: bytes, right: bytes, sides: tuple[str, str] = _LANGUAGES
+) -> str:
+    """Where two encodings of a package first differ, each side named by
+    `sides`."""
     package = circuit_pb2.Package.DESCRIPTOR
     assert package is not None
+    first, second = sides
+    width = max(len(first), len(second)) + 1
     at = next(
-        (i for i, (p, r) in enumerate(zip(python, rust, strict=False)) if p != r),
-        min(len(python), len(rust)),
+        (i for i, (p, r) in enumerate(zip(left, right, strict=False)) if p != r),
+        min(len(left), len(right)),
     )
     return (
-        f"the encodings differ at byte {at} of {len(python)} (python) and "
-        f"{len(rust)} (rust)\n"
-        f"  python: {python[max(0, at - _CONTEXT) : at + _CONTEXT].hex()}\n"
-        f"  rust:   {rust[max(0, at - _CONTEXT) : at + _CONTEXT].hex()}\n"
+        f"the encodings differ at byte {at} of {len(left)} ({first}) and "
+        f"{len(right)} ({second})\n"
+        f"  {first + ':':<{width}} "
+        f"{left[max(0, at - _CONTEXT) : at + _CONTEXT].hex()}\n"
+        f"  {second + ':':<{width}} "
+        f"{right[max(0, at - _CONTEXT) : at + _CONTEXT].hex()}\n"
         f"  first at "
-        f"{_wire_difference(package, python, rust, 'Package')}"
+        f"{_wire_difference(package, left, right, 'Package', sides)}"
     )
+
+
+def _canonical_difference(
+    left: parity_pb2.Canonical,
+    right: parity_pb2.Canonical,
+    sides: tuple[str, str] = _LANGUAGES,
+) -> str:
+    """How two canonical forms differ: in their endings, or where their
+    encodings first differ."""
+    if left.ending != right.ending:
+        first, second = sides
+        return (
+            f"{first} ends {parity_pb2.Ending.Name(left.ending)}, "
+            f"{second} {parity_pb2.Ending.Name(right.ending)}"
+        )
+    return _encoded_difference(left.package, right.package, sides)
 
 
 def _text(value: message.Message) -> str:
@@ -682,7 +747,19 @@ def differences(python: parity_pb2.Answers, rust: parity_pb2.Answers) -> list[st
     found = []
     if python.encoded != rust.encoded:
         found.append(f"encoded: {_encoded_difference(python.encoded, rust.encoded)}")
-    for field in ("kinds", "remade", "made", "intents", "expanded", "symmetry"):
+    if python.canonical != rust.canonical:
+        found.append(
+            f"canonical: {_canonical_difference(python.canonical, rust.canonical)}"
+        )
+    for field in (
+        "kinds",
+        "remade",
+        "made",
+        "intents",
+        "expanded",
+        "symmetry",
+        "hashes",
+    ):
         python_items = getattr(python, field)
         rust_items = getattr(rust, field)
         for index in range(max(len(python_items), len(rust_items))):
@@ -694,6 +771,34 @@ def differences(python: parity_pb2.Answers, rust: parity_pb2.Answers) -> list[st
                     f"  python: {_text(p) if p is not None else '(none)'}\n"
                     f"  rust:   {_text(r) if r is not None else '(none)'}"
                 )
+    return found
+
+
+def unscrambled(
+    original: parity_pb2.Answers, scrambled: parity_pb2.Answers
+) -> list[str]:
+    """Each answer of a valid package scrambled that differs from the
+    package's in one language, where the canonical form is to undo the
+    scrambling: the canonical form, and each module's hash, by the module,
+    as the scrambling reverses the modules."""
+    sides = ("as it is", "scrambled")
+    found = []
+    if original.canonical != scrambled.canonical:
+        found.append(
+            "canonical: "
+            + _canonical_difference(original.canonical, scrambled.canonical, sides)
+        )
+    original_hashes = sorted(original.hashes, key=lambda each: each.module)
+    scrambled_hashes = sorted(scrambled.hashes, key=lambda each: each.module)
+    for index in range(max(len(original_hashes), len(scrambled_hashes))):
+        o = original_hashes[index] if index < len(original_hashes) else None
+        s = scrambled_hashes[index] if index < len(scrambled_hashes) else None
+        if o != s:
+            found.append(
+                f"hashes, by module, [{index}]:\n"
+                f"  as it is:  {_text(o) if o is not None else '(none)'}\n"
+                f"  scrambled: {_text(s) if s is not None else '(none)'}"
+            )
     return found
 
 
@@ -743,7 +848,9 @@ def _rust_answers(
 
 def _check(program: Path, input_: _Input) -> list[str]:
     """Each difference of the two languages' answers of `input_`, and of
-    it scrambled where it is valid, or why it couldn't be answered."""
+    it scrambled where it is valid, or why it couldn't be answered; and, of
+    it scrambled, each answer that the canonical form is to make its own
+    but doesn't, in either language."""
     inputs = [input_]
     if _valid(input_.package):
         inputs.append(
@@ -757,6 +864,7 @@ def _check(program: Path, input_: _Input) -> list[str]:
             )
         )
     failures = []
+    answered: list[tuple[parity_pb2.Answers, parity_pb2.Answers]] = []
     for each in inputs:
         pdks = [_pdk(path) for path in each.descriptors]
         declarations = (
@@ -775,6 +883,17 @@ def _check(program: Path, input_: _Input) -> list[str]:
             failures.append(f"{each.name}: {rust}")
             continue
         failures += [f"{each.name}: {found}" for found in differences(python, rust)]
+        answered.append((python, rust))
+    if len(answered) == len(inputs) == 2:
+        (python, rust), (python_scrambled, rust_scrambled) = answered
+        for language, original, scrambled_ in (
+            ("python", python, python_scrambled),
+            ("rust", rust, rust_scrambled),
+        ):
+            failures += [
+                f"{input_.name}, scrambled, in {language}: {found}"
+                for found in unscrambled(original, scrambled_)
+            ]
     return failures
 
 
