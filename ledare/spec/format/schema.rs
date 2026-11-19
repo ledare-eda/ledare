@@ -464,12 +464,15 @@ pub fn field<'m>(
     })
 }
 
-/// What a path of fields reads: a quantity's unit, its dimension's, and the
-/// map field and key that the path's last part read, where it read one.
+/// What a path of fields reads: a quantity's unit, its dimension's; the
+/// map field and key that the path's last part read, where it read one; and
+/// whether it is a number's field, not a quantity's, as a Python spec reads
+/// a float.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Reading {
     pub unit: String,
     pub keyed: Option<(String, String)>,
+    pub number: bool,
 }
 
 /// The unit of the figure that `path` reads of `message`, which `of` names,
@@ -511,7 +514,11 @@ pub fn read_path(
             Some(dimension) => Ok(dimension.to_string()),
         };
         let figure = |unit: Result<String, String>, keyed: Option<(String, String)>| {
-            unit.map(|unit| Reading { unit, keyed })
+            unit.map(|unit| Reading {
+                unit,
+                keyed,
+                number: false,
+            })
         };
         match field_type(pool, found) {
             FieldType::Quantity(dimension) => {
@@ -524,7 +531,11 @@ pub fn read_path(
                 if !after.is_empty() {
                     return Err(format!("{named} is a number, which has no fields"));
                 }
-                return figure(Ok("1".to_string()), None);
+                return Ok(Reading {
+                    unit: "1".to_string(),
+                    keyed: None,
+                    number: true,
+                });
             }
             FieldType::QuantityMap(dimension) => {
                 let key = match after {

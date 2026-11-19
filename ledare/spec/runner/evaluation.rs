@@ -1,0 +1,542 @@
+//! A spec's tests evaluated at their conditions, as a Python spec's test
+//! methods state their expectations (spec.py's `expect`), natively, through
+//! the expectation core (decisions/specs.md, "The expectation core is the
+//! crate `expectations`, ..."): each value and limit an expression of the
+//! format, typed again in the units of its names' values and evaluated by
+//! the quantity crate, as a bench's are (`scope`); a measure's figures read
+//! from its calls' extractions, by their ids (`figures`); a population's
+//! statistics, Monte Carlo samples' standard deviation and mean with their
+//! confidence bounds, and the gradients' cases' sensitivities, from its
+//! figures, as spec.py's `sigma`, `mean` and `gradient_sensitivity` compute
+//! them; and each expectation recorded as the measurement of its value
+//! nearest failing its limit, with its test and its condition, as
+//! `_recorded` records it.
+//!
+//! A test at a condition records its measurements in its expectations'
+//! order. A call of it that has no extraction fails it before any, as a
+//! Python check's catalog fails a test whose reader raised; and an
+//! expectation that can't be evaluated or recorded, as of a figure that its
+//! type left unset, records the test's error there, after the measurements
+//! before it, as a Python test method's exception does.
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use buffa::MessageField;
+use expectations::estimates::{Estimate, Refusal};
+use expectations::gradients::{COUNT, sensitivity};
+use expectations::recording::Expectation as Stated;
+use expectations::statistics::{mean, samples, sigma};
+use expectations::values::Given;
+use measurement_rust_proto::ledare::Measurement;
+use quantity::evaluator::{Expr, Node, Value, check, evaluate};
+use quantity_from_python::Location;
+use quantity_rust_proto::ledare::Quantity;
+use spec_format::estimates::{Operand, Step, analysis, binary, call, unary};
+use spec_format::model::{Expectation, Expression, Test, expectation, measure};
+use spec_format::{Read, Statistic};
+
+use crate::BlockUnderTest;
+use crate::conditions::{Condition, gradients};
+use crate::figures::Extracted;
+use crate::scope::{Messages, Scope, placed, value_in};
+
+/// A value of an expression: a number, as a Python spec reads a float, a
+/// quantity, or a statistic of a Monte Carlo population (`Estimate`);
+/// spec_format's `estimates` says which an operand is. An expectation holds
+/// a number as a quantity in `1`.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Figure {
+    Number(f64),
+    Quantity(Value),
+    Estimate(Estimate),
+}
+
+impl Figure {
+    /// It as a quantity, a number in `1`; none of an estimate.
+    fn quantity(&self) -> Option<Quantity> {
+        match self {
+            Figure::Number(number) => Some(quantity(&Value::new(*number, "1"))),
+            Figure::Quantity(value) => Some(quantity(value)),
+            Figure::Estimate(_) => None,
+        }
+    }
+}
+
+/// What a test at a condition recorded: its measurements, and its error,
+/// where it failed.
+#[derive(Debug, Default, PartialEq)]
+pub struct Recorded {
+    pub measurements: Vec<Measurement>,
+    pub error: Option<String>,
+}
+
+/// What a spec's tests read beside their measures' extractions: the spec's
+/// file, as an error names it, the block's messages and what its Python
+/// wrote of it.
+pub struct Evaluation<'a> {
+    pub spec_file: &'a str,
+    pub messages: &'a Messages,
+    pub block: &'a BlockUnderTest,
+    pub extracted: &'a Extracted,
+}
+
+/// A quantity of `value`, as a measurement's figure crosses to the
+/// expectation core.
+fn quantity(value: &Value) -> Quantity {
+    Quantity {
+        value: Some(value.value),
+        unit: Some(value.unit.clone()),
+        ..Default::default()
+    }
+}
+
+/// The value of `found`, a quantity of the block's, as an expression reads
+/// it; or `missing`, where the block has none.
+fn given(found: Option<&Quantity>, missing: &str) -> Result<Value, String> {
+    match found {
+        Some(Quantity {
+            value: Some(value),
+            unit: Some(unit),
+            ..
+        }) => Ok(Value::new(*value, unit)),
+        Some(_) => Err(format!(
+            "{missing}: a quantity without its value or its unit"
+        )),
+        None => Err(missing.to_string()),
+    }
+}
+
+/// The calls of `test`'s measure `found` at its condition `index`,
+/// `condition`: its one call, or one a sample or case of its population, by
+/// their ids, as the plan made them (`plan::Planner::measure`).
+fn ids(
+    test: &Test,
+    index: usize,
+    condition: &Condition,
+    found: &spec_format::model::Measure,
+) -> Vec<String> {
+    let count = match &found.population {
+        Some(measure::Population::MonteCarlo(population)) => population.samples as usize,
+        Some(measure::Population::Gradients(_)) => gradients(condition).len(),
+        None => 1,
+    };
+    (0..count)
+        .map(|sample| format!("{}/{index}/{}/{sample}", test.name, found.name))
+        .collect()
+}
+
+impl Evaluation<'_> {
+    /// `test` at its condition `index`, `condition`, whose supply is `vdd`:
+    /// its measurements, each with the test, `test_<name>`, as a Python
+    /// spec's method is named, and the condition as a report records it,
+    /// and its error, where it failed; "made no expectations" where it
+    /// recorded none and didn't fail, as runner.py's `run_test` says.
+    pub fn test(&self, test: &Test, index: usize, condition: &Condition, vdd: f64) -> Recorded {
+        let mut recorded = Recorded::default();
+        for found in &test.measures {
+            for id in ids(test, index, condition, found) {
+                if let Some(why) = self.extracted.refusal(&id) {
+                    recorded.error = Some(format!("{id}: {why}"));
+                    return recorded;
+                }
+            }
+        }
+        let none = BTreeMap::new();
+        let scope = Scope {
+            messages: self.messages,
+            condition,
+            vdd,
+            local: &none,
+        };
+        let at = Reading {
+            evaluation: self,
+            test,
+            index,
+            condition,
+            scope: &scope,
+        };
+        for stated in &test.expectations {
+            match at.expectation(stated) {
+                Ok(mut measurement) => {
+                    measurement.test = format!("test_{}", test.name);
+                    measurement.condition = MessageField::some(condition.recorded(vdd));
+                    recorded.measurements.push(measurement);
+                }
+                Err(why) => {
+                    recorded.error = Some(why);
+                    return recorded;
+                }
+            }
+        }
+        if recorded.measurements.is_empty() {
+            recorded.error = Some("made no expectations".to_string());
+        }
+        recorded
+    }
+}
+
+/// What an expectation of `test` reads at its condition `index`.
+struct Reading<'a> {
+    evaluation: &'a Evaluation<'a>,
+    test: &'a Test,
+    index: usize,
+    condition: &'a Condition,
+    scope: &'a Scope<'a>,
+}
+
+impl Reading<'_> {
+    fn file(&self) -> &str {
+        self.evaluation.spec_file
+    }
+
+    /// `message` at `expectation`'s place in the spec's file.
+    fn at(&self, expectation: &Expectation, message: &str) -> String {
+        match spec_format::At::of(&expectation.place) {
+            Some(at) => format!("{}:{}:{}: {message}", self.file(), at.line, at.column),
+            None => format!("{}: {message}", self.file()),
+        }
+    }
+
+    /// The measurement that `stated` records: its value held to its limit,
+    /// each evaluated, the value first, as a Python test states its value
+    /// before its limit; or why it can't be.
+    fn expectation(&self, stated: &Expectation) -> Result<Measurement, String> {
+        let value = self.figure(&stated.value, true)?;
+        let given = match value {
+            Figure::Estimate(estimate) => Given::Statistic(estimate.0),
+            other => Given::Quantity(other.quantity().expect("a number or a quantity")),
+        };
+        let at = |why: String| self.at(stated, &why);
+        let expectation = Stated::new(
+            &stated.label,
+            false,
+            vec![(String::new(), given)],
+            Default::default(),
+        )
+        .map_err(|refusal| at(refusal.to_string()))?;
+        let made = match &stated.limit {
+            Some(expectation::Limit::AtLeast(limit)) => expectation.at_least(&self.limit(limit)?),
+            Some(expectation::Limit::AtMost(limit)) => expectation.at_most(&self.limit(limit)?),
+            Some(expectation::Limit::Between(range)) => {
+                expectation.between(&self.limit(&range.low)?, &self.limit(&range.high)?)
+            }
+            Some(expectation::Limit::Within(tolerance)) => expectation.within(
+                &self.limit(&tolerance.target)?,
+                &self.limit(&tolerance.tolerance)?,
+            ),
+            Some(expectation::Limit::WithinRelative(tolerance)) => {
+                let target = self.limit(&tolerance.target)?;
+                let fraction = match self.figure(&tolerance.tolerance, false)? {
+                    Figure::Number(fraction) => fraction,
+                    Figure::Quantity(fraction) => {
+                        value_in(&fraction, "1", "a relative tolerance").map_err(&at)?
+                    }
+                    Figure::Estimate(_) => {
+                        return Err(at("a relative tolerance is a number".to_string()));
+                    }
+                };
+                expectation.within_relative(&target, fraction)
+            }
+            None => return Err(at(format!("{} states no limit", stated.label))),
+        }
+        .map_err(|refusal| at(refusal.to_string()))?;
+        made.record().map_err(|error| at(error.to_string()))
+    }
+
+    /// A limit's bound, `expression`, a quantity.
+    fn limit(&self, expression: &Expression) -> Result<Quantity, String> {
+        self.figure(expression, false)?.quantity().ok_or_else(|| {
+            format!(
+                "{}: a limit is a quantity, not a statistic of samples",
+                self.file()
+            )
+        })
+    }
+
+    /// The value of `expression`, which may read a population's statistics
+    /// where `statistics` says, as an expectation's value may: each name's
+    /// value read, each statistic computed, and the expression evaluated by
+    /// the quantity crate, but where it holds a statistic of Monte Carlo
+    /// samples, whose arithmetic is the estimate's (`Arithmetic`).
+    fn figure(&self, expression: &Expression, statistics: bool) -> Result<Figure, String> {
+        let file = self.file();
+        let converted = spec_format::tree(expression, statistics).map_err(|errors| {
+            errors
+                .into_iter()
+                .map(|(at, message)| match at {
+                    Some(at) => format!("{file}:{}:{}: {message}", at.line, at.column),
+                    None => format!("{file}: {message}"),
+                })
+                .collect::<Vec<_>>()
+                .join("\n")
+        })?;
+        let mut arithmetic = Arithmetic {
+            file,
+            values: BTreeMap::new(),
+            numbers: BTreeSet::new(),
+            estimates: BTreeMap::new(),
+        };
+        for read in &converted.statistics {
+            match self.statistic(read)? {
+                Figure::Estimate(estimate) => {
+                    arithmetic.estimates.insert(read.marker.clone(), estimate);
+                }
+                Figure::Quantity(value) => {
+                    arithmetic.values.insert(read.marker.clone(), value);
+                }
+                Figure::Number(_) => unreachable!("a statistic is no number"),
+            }
+        }
+        for (path, location) in spec_format::names(&converted.tree) {
+            let (value, number) = self
+                .name(path)
+                .map_err(|why| placed(file, location, &why))?;
+            if number {
+                arithmetic.numbers.insert(path.join("."));
+            }
+            arithmetic.values.insert(path.join("."), value);
+        }
+        arithmetic.of(&converted.tree)
+    }
+
+    /// The value of the name `path`, and whether it is a number: a figure of
+    /// a measure's result, the block's layout's area, a gradient that every
+    /// spec assumes, or what a bench's expressions read (`Scope::named`).
+    fn name(&self, path: &[String]) -> Result<(Value, bool), String> {
+        let [root, rest @ ..] = path else {
+            return Err("a name is empty".to_string());
+        };
+        let block = self.evaluation.block;
+        let quantity = |found: Result<Value, String>| found.map(|value| (value, false));
+        match (root.as_str(), rest) {
+            ("layout", [field]) if field == "area" => {
+                let module = block
+                    .report
+                    .as_option()
+                    .map_or("the block", |report| report.module.as_str());
+                quantity(given(
+                    block.area.as_option(),
+                    &format!(
+                        "{module} has no layout generator, so its spec can't measure its layout"
+                    ),
+                ))
+            }
+            ("process", [field]) if field == "threshold_gradient" => quantity(given(
+                block.threshold_gradient.as_option(),
+                "the check names no gradient of threshold that its spec assumes",
+            )),
+            ("process", [field]) if field == "current_factor_gradient" => quantity(given(
+                block.current_factor_gradient.as_option(),
+                "the check names no gradient of current factor that its spec assumes",
+            )),
+            _ => match self.test.measures.iter().find(|found| &found.name == root) {
+                Some(found) if found.population.is_none() => {
+                    let id = format!("{}/{}/{root}/0", self.test.name, self.index);
+                    self.evaluation.extracted.figure(&id, root, rest)
+                }
+                Some(_) => Err(format!(
+                    "{root} is a population, which an expression reads through a statistic"
+                )),
+                None => self.scope.named(path),
+            },
+        }
+    }
+
+    /// The statistic that `read` computes of its population's figures, in
+    /// the order of their samples or cases, which are quantities, as
+    /// spec.py's statistics take them: a Monte Carlo statistic, an
+    /// estimate; a sensitivity to a gradient, the worst over its direction,
+    /// a quantity in the unit of the figures' differences over the
+    /// gradient's, as spec.py's `Sensitivity.worst` gives it.
+    fn statistic(&self, read: &Read) -> Result<Figure, String> {
+        let file = self.file();
+        let fail = |why: String| match &read.at {
+            Some(at) => format!("{file}:{}:{}: {why}", at.line, at.column),
+            None => format!("{file}: {why}"),
+        };
+        let [measure, rest @ ..] = read.path.as_slice() else {
+            return Err(fail(format!("{} reads no measure", read.marker)));
+        };
+        let Some(found) = self
+            .test
+            .measures
+            .iter()
+            .find(|found| &found.name == measure)
+        else {
+            return Err(fail(format!(
+                "{} reads no measure of its test",
+                read.marker
+            )));
+        };
+        let Statistic { name, .. } = read.statistic;
+        let mut figures = Vec::new();
+        for id in ids(self.test, self.index, self.condition, found) {
+            let (value, number) = self
+                .evaluation
+                .extracted
+                .figure(&id, measure, rest)
+                .map_err(&fail)?;
+            if number {
+                return Err(fail(format!(
+                    "{name} reads quantities, and {id}'s figure is a number: a statistic's samples are quantities, each in the unit that it is in"
+                )));
+            }
+            figures.push(quantity(&value));
+        }
+        let refused = |refusal: Refusal| fail(refusal.to_string());
+        match *name {
+            "sigma" => sigma(&figures, None).map(Figure::Estimate).map_err(refused),
+            "mean" => mean(&figures, None).map(Figure::Estimate).map_err(refused),
+            "threshold_sensitivity" | "current_factor_sensitivity" => {
+                let (numbers, stated) =
+                    samples(&figures, None, "gradient_sensitivities").map_err(refused)?;
+                let numbers: [f64; COUNT] = numbers.try_into().map_err(|numbers: Vec<f64>| {
+                    fail(format!(
+                        "a gradient needs {COUNT} measurements, got {}",
+                        numbers.len()
+                    ))
+                })?;
+                let found = sensitivity(&numbers, &stated).map_err(refused)?;
+                let per = if *name == "threshold_sensitivity" {
+                    found.threshold
+                } else {
+                    found.current_factor
+                };
+                Ok(Figure::Quantity(Value::new(
+                    per.sensitivity.worst(),
+                    &per.unit,
+                )))
+            }
+            other => Err(fail(format!("no statistic {other}"))),
+        }
+    }
+}
+
+/// An expression's values, of the file `file`, by their names' dotted
+/// paths: of names, those that read numbers among them (`numbers`), and of
+/// Monte Carlo statistics, their estimates, by their markers.
+struct Arithmetic<'a> {
+    file: &'a str,
+    values: BTreeMap<String, Value>,
+    numbers: BTreeSet<String>,
+    estimates: BTreeMap<String, Estimate>,
+}
+
+/// What `figure` is, to the estimate's arithmetic: an estimate whose unit a
+/// division by a quantity cleared is one of a number.
+fn operand(figure: &Figure) -> Operand {
+    match figure {
+        Figure::Number(_) => Operand::Number,
+        Figure::Quantity(_) => Operand::Quantity,
+        Figure::Estimate(estimate) if estimate.0.unit.is_empty() => Operand::OfNumber,
+        Figure::Estimate(_) => Operand::Estimate,
+    }
+}
+
+impl Arithmetic<'_> {
+    /// Whether `expr` reads a Monte Carlo statistic.
+    fn holds_estimate(&self, expr: &Expr<Location>) -> bool {
+        match &expr.node {
+            Node::Name(path) => self.estimates.contains_key(&path.join(".")),
+            Node::Unary(_, operand) | Node::Convert(operand, _) => self.holds_estimate(operand),
+            Node::Binary(_, left, right) => self.holds_estimate(left) || self.holds_estimate(right),
+            Node::Call(_, args) => args.iter().any(|arg| self.holds_estimate(arg)),
+            Node::Number(_) | Node::Quantity { .. } => false,
+        }
+    }
+
+    /// The value of `expr`: where it reads no Monte Carlo statistic, the
+    /// quantity crate's, typed in its names' units, a number where it is
+    /// one (spec_format's `estimates`); else the estimate's arithmetic: the
+    /// step that spec_format's `estimates` chooses of each operator's
+    /// operands, numbers, quantities and estimates, as Python's operators
+    /// choose `Estimate`'s methods, each the expectation core's step of the
+    /// estimate, which refuses in its words what means nothing of the
+    /// estimate's unit; each refusal at its place, as Python raises.
+    fn of(&self, expr: &Expr<Location>) -> Result<Figure, String> {
+        let file = self.file;
+        let at = |why: String| placed(file, &expr.at, &why);
+        if !self.holds_estimate(expr) {
+            let units: BTreeMap<String, String> = self
+                .values
+                .iter()
+                .map(|(name, value)| (name.clone(), value.unit.clone()))
+                .collect();
+            let checked = check(expr, &units).map_err(|errors| {
+                errors
+                    .iter()
+                    .map(|error| placed(file, &error.at, &error.message))
+                    .collect::<Vec<_>>()
+                    .join("\n")
+            })?;
+            let value = evaluate(&checked, &self.values)
+                .map_err(|error| placed(file, &error.at, &error.message))?;
+            let found = analysis(expr, &BTreeSet::new(), &self.numbers)
+                .map_err(|(location, why)| placed(file, &location, &why))?;
+            return Ok(if found.operand == Operand::Number {
+                Figure::Number(value.value)
+            } else {
+                Figure::Quantity(value)
+            });
+        }
+        let (step, estimate, other, unit) = match &expr.node {
+            Node::Name(path) => {
+                return Ok(Figure::Estimate(self.estimates[&path.join(".")].clone()));
+            }
+            Node::Unary(op, operand) => {
+                let found = self.of(operand)?;
+                (unary(*op).map_err(at)?, found, None, None)
+            }
+            Node::Binary(op, left, right) => {
+                let (left, right) = (self.of(left)?, self.of(right)?);
+                let (step, _) = binary(*op, operand(&left), operand(&right)).map_err(at)?;
+                match (left, right) {
+                    (found @ Figure::Estimate(_), other) | (other, found @ Figure::Estimate(_)) => {
+                        (step, found, Some(other), None)
+                    }
+                    _ => unreachable!("an estimate's step has an estimate"),
+                }
+            }
+            Node::Call(function, args) => {
+                let mut found = args
+                    .iter()
+                    .map(|arg| self.of(arg))
+                    .collect::<Result<Vec<_>, _>>()?;
+                let operands: Vec<Operand> = found.iter().map(operand).collect();
+                let step = call(function, &operands).map_err(at)?;
+                (step, found.remove(0), None, None)
+            }
+            Node::Convert(operand, unit) => {
+                (Step::State, self.of(operand)?, None, Some(unit.as_str()))
+            }
+            Node::Number(_) | Node::Quantity { .. } => unreachable!("it holds an estimate"),
+        };
+        let Figure::Estimate(estimate) = estimate else {
+            unreachable!("an estimate's step has an estimate");
+        };
+        let number = || match &other {
+            Some(Figure::Number(number)) => *number,
+            _ => unreachable!("the step takes a number"),
+        };
+        let held = || match &other {
+            Some(Figure::Quantity(value)) => quantity(value),
+            _ => unreachable!("the step takes a quantity"),
+        };
+        match step {
+            Step::Scale => estimate.scaled(number()),
+            // Python's `1 / divisor` raises before the estimate scales.
+            Step::Reciprocal if number() == 0.0 => Err(Refusal::ZeroDivision),
+            Step::Reciprocal => estimate.scaled(1.0 / number()),
+            Step::Divide => estimate.divided(&held()),
+            Step::Plus => estimate.plus(&held()),
+            Step::PlusNumber => estimate.plus_number(number()),
+            Step::Minus => estimate.minus(&held()),
+            Step::MinusNumber => estimate.plus_number(-number()),
+            Step::Negate => estimate.scaled(-1.0),
+            Step::Absolute => estimate.absolute(),
+            Step::State => estimate.stated(unit.unwrap_or_default()),
+        }
+        .map(Figure::Estimate)
+        .map_err(|refusal| at(refusal.to_string()))
+    }
+}

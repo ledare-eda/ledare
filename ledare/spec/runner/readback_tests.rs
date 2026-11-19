@@ -9,7 +9,7 @@ use crate::readback::{
     Checked, Coefficients, Instance, PARAMETERS, check, checked, problems, shift, shown, tags,
 };
 
-const COEFFICIENTS: Coefficients = Coefficients {
+pub(crate) const COEFFICIENTS: Coefficients = Coefficients {
     kvth0: 4.5e-9,
     ku0: -2.5e-8,
     wkvth0: 1e-7,
@@ -17,12 +17,12 @@ const COEFFICIENTS: Coefficients = Coefficients {
     reference: 4.8e-7,
 };
 
-fn cells() -> BTreeMap<String, Coefficients> {
+pub(crate) fn cells() -> BTreeMap<String, Coefficients> {
     BTreeMap::from([("nfet".to_string(), COEFFICIENTS)])
 }
 
 /// A finger of `nfet`, its delvto and mulu0 the estimate's at `scale`.
-fn finger(name: &str, scale: f64) -> Instance {
+pub(crate) fn finger(name: &str, scale: f64) -> Instance {
     let (w, l, sa, sb) = (1e-6, 5e-7, 3e-7, 9e-7);
     let (delvto, mulu0) = shift(&COEFFICIENTS, w, l, sa, sb, scale);
     Instance {
@@ -44,7 +44,7 @@ fn read(tag: &str, instances: Vec<Instance>) -> BTreeMap<String, Vec<Instance>> 
 }
 
 /// `instances` as `show m : <PARAMETERS>` writes them, one block.
-fn written(instances: &[Instance]) -> String {
+pub(crate) fn written(instances: &[Instance]) -> String {
     let mut text = " BSIM4v5: Berkeley Short Channel IGFET Model-4\n".to_string();
     let row = |name: &str, values: Vec<String>| format!("    {name}    {}\n", values.join("    "));
     text += &row("device", instances.iter().map(|i| i.name.clone()).collect());

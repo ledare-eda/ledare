@@ -6,14 +6,18 @@
 // parameters and its use's requirements on the PDK, in binary; the PDK's
 // descriptor; Ledare's estimates of a mismatch that the PDK's models don't
 // draw, as a Monte Carlo sample deals them; and the coefficients of its
-// estimates of a finger's stress, which what ngspice read back is held to.
+// estimates of a finger's stress, which what ngspice read back is held to;
+// what the check's report records that only Python makes of the block; and
+// the figures beside the block's messages that a spec's expressions read.
 
 syntax = "proto3";
 
 package ledare.dut;
 
 import "ledare/pdk/pdk.proto";
+import "ledare/quantity/quantity.proto";
 import "ledare/spec/measurements/protocol.proto";
+import "ledare/spec/spec_report.proto";
 
 message BlockUnderTest {
   // The descriptor of the PDK that the check is on, which the runner
@@ -39,6 +43,29 @@ message BlockUnderTest {
   // what ngspice read back of each instance (ledare/sim/readback.py), as a
   // Python check holds it (`stress_estimates.coefficients`).
   repeated StressCoefficients cells = 6;
+  // What the check's report records that only Python makes of the block,
+  // as ledare/spec/runner.py records it: its block, PDK, module, netlist and
+  // LVS report; what its netlist rests on (`resting`); each of Ledare's
+  // estimates of a finger's stress that its fingers take, but what the
+  // check's sessions simulated and read back of it (`stressed`); and the
+  // errors of its generator's determinism and of its fingers' places. The
+  // runner records the rest.
+  ledare.SpecReport report = 7;
+  // Each of Ledare's estimates of a mismatch that the check loaded, sorted
+  // by name, as a report records one that its samples rest on
+  // (`record_chosen`), but its device class and its tests, which the runner
+  // finds from the PDK's descriptor and its plan.
+  repeated ledare.ChosenMismatch mismatches = 8;
+  // The area of the cell that the block's layout action drew, which a
+  // spec's expressions read as `layout.area` (`layout_size`); unset for a
+  // block without a layout.
+  ledare.Quantity area = 9 [(ledare.dimension) = "m^2"];
+  // The gradients across the die that every spec assumes on the PDK
+  // (blocks/process.py), which a spec's expressions read as
+  // `process.threshold_gradient` and `process.current_factor_gradient`;
+  // unset where the check names no module of them.
+  ledare.Quantity threshold_gradient = 10 [(ledare.dimension) = "V/m"];
+  ledare.Quantity current_factor_gradient = 11 [(ledare.dimension) = "%/mm"];
 }
 
 // BSIM4's stress coefficients of a cell (`ledare.sim.stress.Coefficients`).

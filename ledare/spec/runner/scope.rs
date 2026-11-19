@@ -57,8 +57,8 @@ impl Messages {
     }
 
     /// The figure that `path` reads of `root`, "parameters" or
-    /// "requirements".
-    fn read(&self, root: &str, path: &[String]) -> Result<Value, String> {
+    /// "requirements", and whether it is a number (`read`).
+    fn read(&self, root: &str, path: &[String]) -> Result<(Value, bool), String> {
         let message = match root {
             "parameters" => &self.parameters,
             _ => &self.requirements,
@@ -69,41 +69,74 @@ impl Messages {
 
 /// The figure that `path` reads of `message`, which `root` names: a
 /// quantity, its value in its unit; a number, in `1`, an unset one at its
-/// declared default, as Python's protobuf reads it.
-fn read(
+/// declared default, as Python's protobuf reads it; through its messages'
+/// fields and its maps' values by their keys, each a part `[key]` of the
+/// path (`currents["VDD"]`). A message or a key that isn't set has no
+/// figure, as a Python reader of it raises. With it, whether it is a
+/// number's field, not a quantity's, as a Python spec reads a float
+/// (spec_format's `estimates`).
+pub(crate) fn read(
     pool: &DescriptorPool,
     message: &DynamicMessage,
     root: &str,
     path: &[String],
-) -> Result<Value, String> {
+) -> Result<(Value, bool), String> {
     let mut current = message;
     let mut named = root.to_string();
-    for (index, part) in path.iter().enumerate() {
+    let mut parts = path.iter().peekable();
+    while let Some(part) = parts.next() {
         let descriptor = current.message_descriptor();
         let owner = descriptor.full_name().to_string();
         let Some(field) = descriptor.field_by_name(part) else {
             return Err(format!("{named} has no field {part}"));
         };
         named = format!("{named}.{part}");
-        let last = index + 1 == path.len();
         let set = current.field_by_number(field.number());
-        match field.kind() {
-            FieldKind::Singular(SingularKind::Message(inner)) => {
+        let (kind, found) = match field.kind() {
+            FieldKind::Singular(kind) => (kind, set),
+            FieldKind::Map {
+                key: ScalarType::String,
+                value,
+            } => {
+                let Some(key) = parts.next().and_then(|part| key_of(part)) else {
+                    return Err(format!(
+                        "{named} is a map, which an expression reads by its key, as {named}[\"key\"]"
+                    ));
+                };
+                named = format!("{named}[{key:?}]");
+                let entry = match set {
+                    Some(Field::Map(map)) => map.get_str(key),
+                    _ => None,
+                };
+                if entry.is_none() {
+                    return Err(format!("{named} isn't set, which an expression reads"));
+                }
+                (value, entry)
+            }
+            _ => {
+                return Err(format!(
+                    "{named} is no quantity or number, which an expression reads"
+                ));
+            }
+        };
+        let last = parts.peek().is_none();
+        match kind {
+            SingularKind::Message(inner) => {
                 let is_quantity = pool.message(inner).full_name() == QUANTITY;
-                let Some(Field::Message(found)) = set else {
+                let Some(Field::Message(found)) = found else {
                     return Err(format!("{named} isn't set, which an expression reads"));
                 };
                 if is_quantity {
                     if !last {
                         return Err(format!("{named} is a quantity, which has no fields"));
                     }
-                    return quantity_of(found, &named);
+                    return quantity_of(found, &named).map(|value| (value, false));
                 }
                 current = found;
             }
-            FieldKind::Singular(SingularKind::Scalar(scalar)) if last => {
-                return number(set, scalar, || default_of(pool, &owner, field))
-                    .map(|value| Value::new(value, "1"))
+            SingularKind::Scalar(scalar) if last => {
+                return number(found, scalar, || default_of(pool, &owner, field))
+                    .map(|value| (Value::new(value, "1"), true))
                     .ok_or_else(|| format!("{named} is no number, which an expression reads"));
             }
             _ => {
@@ -116,6 +149,12 @@ fn read(
     Err(format!(
         "{named} is a message, of which an expression reads a figure"
     ))
+}
+
+/// The key that `part`, a path's part, names, `[VDD]` of `currents["VDD"]`
+/// (the format's `key_part`).
+fn key_of(part: &str) -> Option<&str> {
+    part.strip_prefix('[')?.strip_suffix(']')
 }
 
 /// The value of `found`, a `ledare.Quantity`, in its unit; its `value` and
@@ -227,6 +266,13 @@ pub struct Scope<'a> {
 impl Scope<'_> {
     /// The value of the name `path`.
     pub fn value(&self, path: &[String]) -> Result<Value, String> {
+        self.named(path).map(|(value, _)| value)
+    }
+
+    /// The value of the name `path`, and whether it is a number, not a
+    /// quantity, as a Python spec reads a float: a number's field of the
+    /// block's messages, and the condition's supply scale and sample.
+    pub fn named(&self, path: &[String]) -> Result<(Value, bool), String> {
         let [root, rest @ ..] = path else {
             return Err("a name is empty".to_string());
         };
@@ -235,12 +281,16 @@ impl Scope<'_> {
             "condition" => {
                 let condition = self.condition;
                 match rest {
-                    [name] if name == "vdd" => Ok(Value::new(self.vdd, "V")),
+                    [name] if name == "vdd" => Ok((Value::new(self.vdd, "V"), false)),
                     [name] if name == "temperature" => {
-                        Ok(Value::new(condition.temperature_c, "degC"))
+                        Ok((Value::new(condition.temperature_c, "degC"), false))
                     }
-                    [name] if name == "supply_scale" => Ok(Value::new(condition.supply_scale, "1")),
-                    [name] if name == "sample" => Ok(Value::new(f64::from(condition.sample), "1")),
+                    [name] if name == "supply_scale" => {
+                        Ok((Value::new(condition.supply_scale, "1"), true))
+                    }
+                    [name] if name == "sample" => {
+                        Ok((Value::new(f64::from(condition.sample), "1"), true))
+                    }
                     _ => Err(format!(
                         "the runner gives no condition.{}: of the condition an expression reads vdd, temperature, supply_scale and sample",
                         rest.join(".")
@@ -248,7 +298,7 @@ impl Scope<'_> {
                 }
             }
             _ => match (self.local.get(root.as_str()), rest) {
-                (Some(value), []) => Ok(value.clone()),
+                (Some(value), []) => Ok((value.clone(), false)),
                 (Some(_), _) => Err(format!("{root} is a quantity, which has no fields")),
                 (None, _) => Err(format!("nothing is named {root} here")),
             },
@@ -257,7 +307,7 @@ impl Scope<'_> {
 }
 
 /// `message` at `location` of `file`, where the model was read from one.
-fn placed(file: &str, location: &Location, message: &str) -> String {
+pub(crate) fn placed(file: &str, location: &Location, message: &str) -> String {
     if location.line == 0 {
         format!("{file}: {message}")
     } else {

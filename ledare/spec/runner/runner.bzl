@@ -9,8 +9,9 @@ type's calls from the bench, the spec and that, and each type's program
 answers its calls in an action of its own (`spec_runner_plan`). Its pool
 simulates what they plan, round by round, through the Python pools' merge,
 round copy and solver actions, and calls them again to extract each call's
-result (`spec_runner_simulations`). The report comes in a later step
-(proposals/measurements.md, step 5).
+result (`spec_runner_simulations`); and its report evaluates the spec's
+expectations on those results and writes what a Python check's report
+holds (`spec_runner_report`).
 """
 
 load("@rules_python//python:py_binary.bzl", "py_binary")
@@ -28,16 +29,24 @@ LedareRunnerPlanInfo = provider(
     doc = """The first round of a runner's spec check: its calls and their
 responses, which its pool gathers and later rounds take again.""",
     fields = {
+        "bench": "The File of the bench, `<block>.bench`.",
         "block_under_test": """The File of what the block's Python wrote of
 it (`BlockUnderTest`).""",
+        "descriptors": """The File of the descriptors of the block's
+messages and ledare.Condition's.""",
+        "parameters_type": "The full name of the block's parameters' message.",
         "requests": """Dict from each type's name to the File of its first
 round's calls.""",
+        "requirements_type": "The full name of its requirements' message.",
         "responses": """Dict from each type's name to the File of its
 program's responses to them.""",
+        "spec": "The File of the spec, `<spec>.spec`.",
         "stages": """The stages that the block's schedule allocates its
 spec checks' pools (`simulation_schedule`).""",
         "types": """The bench's types, each its LedareMeasurementInfo, in
 their order.""",
+        "unsimulated": """The kinds of simulation that the block's checks
+leave out, sorted.""",
     },
 )
 
@@ -77,7 +86,7 @@ def _spec_plan_impl(ctx):
             info.estimate_overrides,
             pdk,
             "stress",
-        ) + ["--out=" + block.path],
+        ) + (["--process=" + ctx.attr.process] if ctx.attr.process else []) + ["--out=" + block.path],
         inputs = [parameters_file, requirements_file] + [file for _, file in files],
         outputs = [block],
         mnemonic = "LedareBlockUnderTest",
@@ -144,11 +153,17 @@ def _spec_plan_impl(ctx):
             requests = depset(requests.values()),
         ),
         LedareRunnerPlanInfo(
+            bench = ctx.file.bench,
             block_under_test = block,
+            descriptors = ctx.file.descriptors,
+            parameters_type = ctx.attr.parameters_type,
             requests = requests,
+            requirements_type = ctx.attr.requirements_type,
             responses = responses,
+            spec = ctx.file.spec,
             stages = info.simulations.stages,
             types = types,
+            unsimulated = sorted(info.unsimulated),
         ),
     ]
 
@@ -182,6 +197,10 @@ files; and what the block's Python wrote of it,
         # messages.
         "parameters_type": attr.string(mandatory = True),
         "pdk": attr.string(mandatory = True),
+        # The module that states the gradients across the die that every
+        # spec assumes, as blocks/process.py does, which the program that
+        # `dut` names imports.
+        "process": attr.string(),
         "requirements_type": attr.string(mandatory = True),
         "spec": attr.label(allow_single_file = [".spec"], mandatory = True),
         # The measurement types that the bench instantiates, each
@@ -209,6 +228,7 @@ def spec_runner_plan(
         layout = None,
         extracted = None,
         lvs = None,
+        process = None,
         tags = []):
     """The runner's plan of a spec check of a bench and a spec as data.
 
@@ -216,7 +236,8 @@ def spec_runner_plan(
     program that writes what only Python builds of the block
     (ledare/spec/dut/dut.py), which imports the block's code without its
     layout's, the PDK's descriptor and Ledare's estimates on it, as a
-    Python check's planner does. Both are test-only, as a check's are.
+    Python check's planner does, and the module of the gradients that every
+    spec assumes. Both are test-only, as a check's are.
 
     Args:
       name: The plan's name.
@@ -235,9 +256,16 @@ def spec_runner_plan(
       layout: The block's `name_<pdk>_layout`, for a block with a layout.
       extracted: The extracted netlist, for a check after layout.
       lvs: The LVS report of the layout, with `extracted`.
+      process: The py_library of the module that states the gradients
+        across the die that every spec assumes, `//blocks:process`, whose
+        module is its package's path and its name.
       tags: The targets' tags.
     """
     dut = name + "_block_under_test"
+    module = None
+    if process:
+        found = native.package_relative_label(process)
+        module = (found.package + "/" + found.name).replace("/", ".")
     py_binary(
         name = dut,
         testonly = True,
@@ -250,7 +278,7 @@ def spec_runner_plan(
         ] + [
             "//ledare/pdk:%s_%s" % (pdk, estimate)
             for estimate in estimates_of(pdk, "mismatch") + estimates_of(pdk, "stress")
-        ],
+        ] + ([process] if process else []),
     )
     _spec_plan(
         name = name,
@@ -264,6 +292,7 @@ def spec_runner_plan(
         lvs = lvs,
         parameters_type = parameters_type,
         pdk = pdk,
+        process = module,
         requirements_type = requirements_type,
         spec = spec,
         tags = tags,
@@ -463,6 +492,7 @@ def _spec_runner_simulations_impl(ctx):
         DefaultInfo(files = depset([extracted])),
         OutputGroupInfo(
             first_plan = depset(first_plan),
+            plan = depset([previous]),
             pool = depset([previous] + results + mismatch_results),
         ),
         SimulationsInfo(manifest = previous, results = results, mismatch_results = mismatch_results),
@@ -474,7 +504,8 @@ _spec_runner_simulations = rule(
 round, and each call's extraction, `<name>/extracted.binpb`, a `Responses`
 of each call's result or why it has none, by its id, its file; its rounds'
 files as a Python pool's, `<name>/stage_<n>_plan.binpb`, `requests_<n>`,
-`results_<n>` and the others, and its SimulationsInfo.""",
+`results_<n>` and the others, and its SimulationsInfo; its last merged plan
+(the `plan` output group).""",
     attrs = dict(POOL_ATTRS, **{
         # The check's first round, `spec_runner_plan`'s.
         "plan": attr.label(mandatory = True, providers = [LedareRunnerPlanInfo]),
@@ -516,5 +547,83 @@ def spec_runner_simulations(name, plan, pdk, reused = None, tags = []):
         reused = reused,
         models = "//ledare/pdk:" + pdk + "_models",
         mismatch_models = "//ledare/pdk:" + pdk + "_mismatch_models",
+        tags = tags,
+    )
+
+def _spec_runner_report_impl(ctx):
+    plan = ctx.attr.plan[LedareRunnerPlanInfo]
+    pool = ctx.attr.simulations[SimulationsInfo]
+    extracted = ctx.file.simulations
+    report = ctx.actions.declare_file(ctx.label.name + ".txtpb")
+    single_cpu_action(
+        ctx,
+        runner = ctx.attr._runner[DefaultInfo].files_to_run,
+        args = [
+            "report",
+            "--bench=" + plan.bench.path,
+            "--spec=" + plan.spec.path,
+            "--descriptors=" + plan.descriptors.path,
+            "--parameters-type=" + plan.parameters_type,
+            "--requirements-type=" + plan.requirements_type,
+            "--block=" + plan.block_under_test.path,
+        ] + ["--unsimulated=" + kind for kind in plan.unsimulated] + [
+            "--type=%s=%s" % (found.name, found.description.path)
+            for found in plan.types
+        ] + ["--plan=" + pool.manifest.path] + _read_args(pool.results, pool.mismatch_results) + [
+            "--extracted=" + extracted.path,
+            "--out=" + report.path,
+        ],
+        inputs = [
+            plan.bench,
+            plan.spec,
+            plan.descriptors,
+            plan.block_under_test,
+            pool.manifest,
+            extracted,
+        ] + [found.description for found in plan.types] + pool.results + pool.mismatch_results,
+        outputs = [report],
+        mnemonic = "LedareRunnerReport",
+        progress_message = "Writing the report of %{label}",
+    )
+    return [DefaultInfo(files = depset([report]))]
+
+_spec_runner_report = rule(
+    implementation = _spec_runner_report_impl,
+    doc = """A runner's spec check's report, `<name>.txtpb`, as a Python
+check writes it: the spec's expectations evaluated on each call's
+extraction, with what the block's Python wrote of it, the pool's plan and
+what its sessions read back.""",
+    attrs = {
+        # The check's first round, `spec_runner_plan`'s.
+        "plan": attr.label(mandatory = True, providers = [LedareRunnerPlanInfo]),
+        # The check's pool, `spec_runner_simulations`', whose file is each
+        # call's extraction.
+        "simulations": attr.label(
+            allow_single_file = [".binpb"],
+            mandatory = True,
+            providers = [SimulationsInfo],
+        ),
+        "_runner": attr.label(
+            default = "//ledare/spec/runner:spec_runner",
+            executable = True,
+            cfg = "exec",
+        ),
+    },
+)
+
+def spec_runner_report(name, plan, simulations, tags = []):
+    """A runner's spec check's report, `name.txtpb`.
+
+    Args:
+      name: The report's name.
+      plan: The check's `spec_runner_plan`.
+      simulations: The check's `spec_runner_simulations`, of `plan`.
+      tags: The target's tags.
+    """
+    _spec_runner_report(
+        name = name,
+        testonly = True,
+        plan = plan,
+        simulations = simulations,
         tags = tags,
     )

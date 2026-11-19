@@ -8,9 +8,18 @@ units and the scale of Ledare's estimate of each finger's stress, as
 ledare/spec/runner.py's check builds it (`with_places`, `with_stress`);
 its parameters and its use's requirements in binary; the PDK's
 descriptor; Ledare's estimates of a mismatch that a Monte Carlo sample
-deals, of the block's choices (`estimates.dealt`); and the coefficients of
-its estimates of a finger's stress, by cell, which what ngspice read back is
-held to (`stress_estimates.coefficients`).
+deals, of the block's choices (`estimates.dealt`); the coefficients of its
+estimates of a finger's stress, by cell, which what ngspice read back is
+held to (`stress_estimates.coefficients`); what the check's report records
+that only Python makes of the block, in runner.py's words: what its netlist
+rests on, the estimates of a finger's stress that its fingers take, the
+estimates of a mismatch that its samples may rest on, and whether its
+generator is deterministic and its extracted fingers can be placed
+(`record_resting`, `record_stressed`, `record_chosen`, `determinism_case`,
+`places_case`); and the figures that a spec's expressions read beside the
+block's messages: its layout's area (`layout_size`), and the gradients
+that every spec assumes on the PDK, from the module that `--process` names,
+as blocks/process.py states them.
 
 A spec check's Python program builds the same block in its own process;
 this one writes it for the runner, which builds the testbenches that place
@@ -23,7 +32,8 @@ spec of data doesn't declare as a Python spec's class does:
         --requirements-type=blocks.ota.OtaRequirements
         [--cells=<path>] [--extracted=<path> --lvs=<path>]
         [--declined-estimate=<estimate> ...]
-        [--estimate-override=<estimate>|<value> ...] --out=<path>
+        [--estimate-override=<estimate>|<value> ...] [--process=<module>]
+        --out=<path>
 
 Files are named by their paths, as a Bazel action names them. A layout
 that doesn't pass LVS, or a choice of the block's that names no estimate of
@@ -33,23 +43,41 @@ the PDK's, fails it, naming the block, as they fail the check's planning.
 from __future__ import annotations
 
 import argparse
+import importlib
 import sys
-from collections.abc import Sequence
+from collections.abc import Collection, Mapping, Sequence
 from pathlib import Path
+from types import SimpleNamespace
+from typing import cast
 
 from google.protobuf import symbol_database
 from google.protobuf.message import Message
 
 from ledare import child, parameters
 from ledare.layout import cell_pb2, extracted
+from ledare.pdk import estimate_part_pb2, mismatch_estimates, stress_estimates
 from ledare.pdk import estimates as estimates_lib
-from ledare.pdk import mismatch_estimates, stress_estimates
 from ledare.pdk import pdk as pdk_lib
+from ledare.quantity import quantity
+from ledare.quantity.quantity import Quantity
 from ledare.signoff.lvs import lvs_report_pb2
+from ledare.spec import spec as spec_lib
+from ledare.spec import spec_report_pb2
 from ledare.spec.dut import dut_pb2
 from ledare.spec.measurements import protocol_pb2
 from ledare.spec.measurements.protocol import fixture_proto
-from ledare.spec.runner import mismatch_choices, read_cell, with_places, with_stress
+from ledare.spec.runner import (
+    determinism_case,
+    layout_size,
+    mismatch_choices,
+    places_case,
+    read_cell,
+    record_resting,
+    record_stressed,
+    run_cases,
+    with_places,
+    with_stress,
+)
 
 
 def requirements_class(full_name: str) -> type[Message]:
@@ -68,6 +96,45 @@ def requirements_class(full_name: str) -> type[Message]:
     return found
 
 
+def chosen_mismatch(
+    estimate: estimate_part_pb2.EstimatePart,
+    declined: Collection[str] = (),
+    overrides: Mapping[str, float] = {},
+) -> spec_report_pb2.ChosenMismatch:
+    """The record of `estimate`, Ledare's estimate of a mismatch, and of
+    what the block takes of it (`declined`, `overrides`), in the words of
+    runner.py's `record_chosen`, but its device class and the tests whose
+    samples rest on it, which the runner adds; dut_test holds the two
+    alike."""
+    return spec_report_pb2.ChosenMismatch(
+        estimate=estimate.name,
+        phrase=estimate.phrase,
+        firmness=estimates_lib.FIRMNESS[estimate.firmness],
+        estimated=estimates_lib.ESTIMATED[estimate.firmness],
+        basis=estimates_lib.BASIS[estimate.basis],
+        source=estimate.source,
+        missing=estimate.missing,
+        cell=estimate.mismatch.cell,
+        coefficient_percent_um=quantity.value_in(estimate.mismatch.coefficient, "%*um"),
+        declined=estimate.name in declined,
+        own_percent_um=overrides.get(estimate.name, 0.0),
+    )
+
+
+def gradients(module: str, pdk: str) -> tuple[Quantity, Quantity]:
+    """The gradients across the die that every spec assumes on `pdk`, of
+    threshold, in V/m, and of current factor, in %/mm, as `module` states
+    them, as blocks/process.py does (`THRESHOLD_GRADIENT_V_PER_M` and
+    `CURRENT_FACTOR_GRADIENT_PERCENT_PER_MM`, by the PDK's name)."""
+    process = importlib.import_module(module)
+    return (
+        Quantity(value=process.THRESHOLD_GRADIENT_V_PER_M[pdk], unit="V/m"),
+        Quantity(
+            value=process.CURRENT_FACTOR_GRADIENT_PERCENT_PER_MM[pdk], unit="%/mm"
+        ),
+    )
+
+
 def main(argv: Sequence[str]) -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--generator", required=True)
@@ -81,6 +148,7 @@ def main(argv: Sequence[str]) -> int:
     parser.add_argument("--lvs")
     parser.add_argument("--declined-estimate", action="append", default=[])
     parser.add_argument("--estimate-override", action="append", default=[])
+    parser.add_argument("--process")
     parser.add_argument("--out", required=True)
     args = parser.parse_args(argv)
     if bool(args.extracted) != bool(args.lvs):
@@ -112,6 +180,7 @@ def main(argv: Sequence[str]) -> int:
     )
     schematic = generator(params, pdk)
     cell = None
+    lvs = None
     if args.cells:
         library = cell_pb2.Library.FromString(Path(args.cells).read_bytes())
         if library.top != schematic.name:
@@ -131,8 +200,13 @@ def main(argv: Sequence[str]) -> int:
                 file=sys.stderr,
             )
             return 1
+        netlist = spec_report_pb2.SpecReport.EXTRACTED
     else:
         dut = schematic
+        netlist = spec_report_pb2.SpecReport.SCHEMATIC
+    report = spec_report_pb2.SpecReport(
+        block=args.block, pdk=pdk.name, module=dut.name, netlist=netlist, lvs=lvs
+    )
     dut = with_stress(
         with_places(dut, cell, schematic.package, pdk, estimated=estimated),
         pdk,
@@ -145,12 +219,35 @@ def main(argv: Sequence[str]) -> int:
         requirements_class(args.requirements_type),
         args.requirements_file,
     )
+    # As the Python check records them (`SpecRun`, `main` of runner.py),
+    # whose helpers read a spec's block and PDK alone.
+    spec = cast(spec_lib.Spec, SimpleNamespace(dut=dut, pdk=pdk))
+    record_resting(spec, report, stressed, declined, overrides)
+    record_stressed(spec, report, stressed, declined, overrides)
+    cases = [
+        determinism_case(args.generator, generator, params, pdk, schematic, report)
+    ]
+    if args.extracted and dut.places is not None:
+        cases.append(places_case(dut, report))
+    run_cases(cases, report)
     found = dut_pb2.BlockUnderTest(
         pdk=pdk.descriptor,
         dut=fixture_proto(dut),
         parameters=params.SerializeToString(deterministic=True),
         requirements=requirements.SerializeToString(deterministic=True),
+        report=report,
+        mismatches=[
+            chosen_mismatch(estimate, declined, overrides)
+            for estimate in sorted(estimated, key=lambda estimate: estimate.name)
+        ],
     )
+    size = layout_size(cell)
+    if size is not None:
+        found.area.CopyFrom(size().area)
+    if args.process:
+        threshold, current_factor = gradients(args.process, pdk.name)
+        found.threshold_gradient.CopyFrom(threshold)
+        found.current_factor_gradient.CopyFrom(current_factor)
     for dealt in estimates_lib.dealt(
         pdk, estimated, *mismatch_choices(estimated, declined, overrides)
     ):

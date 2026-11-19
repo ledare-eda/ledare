@@ -31,10 +31,11 @@ specs is built: its model's protos, its reader and its type checker, the crate
 [bench_format.md](../bench_format.md)), with the OTA's bench and its two specs
 in it (`blocks/ota/ota.bench`, `ota.spec`, `ota_low_offset.spec`), checked
 against the types' descriptions. Of the runner, planned in five MRs (step 5),
-the first two are built, its planning and its pool: it plans and simulates the
-OTA's checks from its files as data, every request the Python checks' to the
-byte but the loop's, and extracts every figure that the Python's readers give,
-to the bit.
+the first three are built, its planning, its pool and its report: it plans and
+simulates the OTA's checks from its files as data, every request the Python
+checks' to the byte but the loop's, extracts every figure that the Python's
+readers give, to the bit, and writes every check's report, the Python check's to
+the byte.
 
 ## Why
 
@@ -1216,20 +1217,43 @@ requests and rerun simulations (the user's decision of 2026-11-18).
      solver actions' keys are the Python's
      ([decisions/specs.md](../decisions/specs.md#the-runner), "The runner's pool
      is the Python pool's rounds, ...").
-   - **(c) Expectations and the report.** `spec_runner` evaluates each test's
-     expectations at each condition through the expectation core's crates,
-     natively: values and limits from the extracted results, the block's
+   - **(c) Expectations and the report** (built). `spec_runner report` evaluates
+     each test's expectations at each condition through the expectation core's
+     crates, natively: values and limits from the extracted results, the block's
      messages, the condition and the framework's figures (`layout.area`, from
-     the cells, which `dut` writes, and `process.*`), Monte Carlo statistics and
-     gradient sensitivities of a population; records each measurement with its
-     test, `test_<name>` as reports name them until the prefix is dropped
-     ("Specs: data"), and its condition; and writes the SpecReport with
-     `reports`' summaries and text writer, with what runner.py records beside
-     the measurements: the supply's cap, the estimates chosen and the stress,
-     what the netlists dealt and read back, and the determinism of the block's
-     generator, which `dut` checks. Tested: the reports of the OTA's twelve
-     checks from the runner's pools are the Python checks' to the byte, side by
-     side, on both PDKs.
+     the cells, and `process.*`, which `dut` writes), Monte Carlo statistics
+     with their confidence bounds and gradient sensitivities of a population, an
+     estimate's arithmetic its crate's; records each measurement with its test,
+     `test_<name>` as reports name them until the prefix is dropped ("Specs:
+     data"), and its condition; and writes the SpecReport with `reports`'
+     summaries and text writer, with what runner.py records beside the
+     measurements: the supply's cap, the estimates chosen and the stress, what
+     the netlists dealt and read back, and the determinism of the block's
+     generator and its fingers' places, which `dut` checks through runner.py's
+     helpers ([decisions/specs.md](../decisions/specs.md#the-runner), "The
+     runner writes a spec check's report as runner.py writes a check of one
+     shard, ..."). `//blocks/ota:ota_runner_report_test` holds the reports of
+     the OTA's twelve checks to the Python checks' to the byte, both PDKs,
+     before layout and after it, and they are; and its comparison fails, naming
+     the record, where the low-offset OTA's report on sky130A after layout is
+     written in process from one figure changed, one limit changed, one
+     expectation dropped or two of the gradients' cases swapped. What the plan
+     didn't say: the gradients that every spec assumes come from the module that
+     the check names, `//blocks:process`, through `dut`, as the framework can't
+     read blocks; `dut` reaches runner.py's helpers without changing them, which
+     would rerun every Python check's planning and report actions; a case
+     swapped with its opposite sign leaves the report as it is, as the worst
+     over the direction doesn't see a part's sign; a figure that a type leaves
+     unset records its expectation's error after the measurements before it,
+     where a Python reader that raised failed the whole case; an error's words
+     are the runner's, so that only a report without errors is the Python's to
+     the byte; and a statistic's arithmetic tells a number from a quantity,
+     which its unit can't, and states a statistic divided by a quantity in a
+     unit, `to(..., "<unit>")`, as Python's `.stated(...)` does, which the
+     checker asks for
+     ([decisions/specs.md](../decisions/specs.md#the-format-of-benches-and-specs),
+     "An expression of a Monte Carlo statistic is the estimate's arithmetic,
+     ...").
    - **(d) The hooks and the sweeps from data.** What reads a spec beside its
      check: the layout's checks, the symmetry, electromigration, voltage and
      hot-carrier checks, and the children test, which read its DC states and
@@ -1250,7 +1274,13 @@ requests and rerun simulations (the user's decision of 2026-11-18).
      decisions/netlists_and_simulation.md and decisions/specs.md, and
      AGENTS.md's row for benches and specs, which gains docs/bench_format.md and
      docs/measurement_types.md; and step 5 is done. The loop's requests change,
-     and rerun its simulations once, moving no figure.
+     and rerun its simulations once, moving no figure. A check of several shards
+     keeps its cases' assignment to them, the Determinism and Places cases' too,
+     and its report is its shards' reports merged in their indices' order
+     through the merge that exists (`reading.merge`, the crate `reading`'s), as
+     the shards' order decides the errors' order, the summaries' and which of
+     the worst cases that tie is kept, which no global order of the measurements
+     keeps; its comparison is with a Python check that is sharded.
 
 6. **The blocks, one by one,** a library type extracted when its second user
    comes, and the searches of several stages ported as custom types. A suggested

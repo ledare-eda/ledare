@@ -33,4 +33,6 @@ message ProbeParameters {
 
 message ProbeResult {
   ledare.Quantity gain = 1 [(ledare.dimension) = "V/V"];
+  // A figure of no dimension, a quantity in 1.
+  ledare.Quantity fraction = 2 [(ledare.dimension) = "1"];
 }
