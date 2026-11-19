@@ -42,6 +42,7 @@ mod expression;
 pub mod formulas;
 mod names;
 mod print;
+mod prose;
 mod read;
 mod roles;
 mod schema;
@@ -52,6 +53,8 @@ mod walk;
 mod formulas_tests;
 #[cfg(test)]
 mod print_tests;
+#[cfg(test)]
+mod prose_tests;
 #[cfg(test)]
 mod tests;
 

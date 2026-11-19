@@ -1830,20 +1830,20 @@ reasons where they matter, while Stick's `why` justifies a choice, and is
 required on the statements that make an exception; Stick keeps `why`. The rule
 across formats: a free-text keyword is literal, not blank, kept and shown,
 without meaning, and its call's last keyword, and its word names its role: `why`
-justifies, `doc` describes. A long `doc` is one string on its line, as Stick
-writes a long `why`, which is never broken. `testbench(...)` is no entry, so
-each of its keywords, `doc` too, is its fixture's parameter; an instance's call
-takes `doc` and `at` as the format's keywords beside its type's parameters, so a
-type's parameters have no field of either name, which the schema refuses where
-it reads the types' descriptions, and nothing shadows one. `no_dc_state`,
-`no_activity` and `no_steering` stay what they are, the reasons that a spec
-gives for an absence, which it must. *Rejected:* comments beside the model, as
-the format had (a GUI's round trip would lose them; that a bench's comments say
-why each value is what it is, the reason that kept them, a `doc` keeps); `why`
-(it justifies, and Stick requires it on an exception, which a description
-isn't); a `doc` on any call (a `pvt(...)`, a `testbench(...)` or an axis is no
-entry that a GUI shows apart); a `doc` anywhere among a call's keywords (a
-printer would move it).
+justifies, `doc` describes. A `doc` is prose, which the printer writes as a
+`"""` block where it is long ("A long prose string is printed as a `"""` block,
+...", below). `testbench(...)` is no entry, so each of its keywords, `doc` too,
+is its fixture's parameter; an instance's call takes `doc` and `at` as the
+format's keywords beside its type's parameters, so a type's parameters have no
+field of either name, which the schema refuses where it reads the types'
+descriptions, and nothing shadows one. `no_dc_state`, `no_activity` and
+`no_steering` stay what they are, the reasons that a spec gives for an absence,
+which it must. *Rejected:* comments beside the model, as the format had (a GUI's
+round trip would lose them; that a bench's comments say why each value is what
+it is, the reason that kept them, a `doc` keeps); `why` (it justifies, and Stick
+requires it on an exception, which a description isn't); a `doc` on any call (a
+`pvt(...)`, a `testbench(...)` or an axis is no entry that a GUI shows apart); a
+`doc` anywhere among a call's keywords (a printer would move it).
 
 **There is one canonical text of a bench or a spec, which `print_bench` and
 `print_spec` write, as Stick's `print` writes a diagram's; the formatter of
@@ -1860,54 +1860,56 @@ lines of 100 characters; a call, list or dict on one line where it fits, else
 broken after its opening bracket, one element to a line with a trailing comma;
 `fixture`, `bench`, `spec` and `test` always broken, and the dicts of elements,
 measurements, DC states, activities and tests; keywords in their signature's
-order, `doc` last; strings as JSON writes them, never broken; a file's formulas
-first, one to a line, and a blank line after them, as Stick's printer writes
-them, then a bench's fixtures, each followed by a blank line, then `bench(...)`
-(bench_format.md, "Formatting"). It differs from Stick's where the model does.
-An expression, held as its text, prints from the tree that Ruff's parser reads
-of it, with the parentheses alone that Python's precedences need, so that its
-order of evaluation, and so its doubles, are kept, an integer in decimal and a
-float as Python's `repr` writes it: a canonical expression's text is its printed
-tree. A long one is broken before the operators of its outermost operation,
-without the parentheses that Stick puts around a broken formula, as an
-expression stands within a call's brackets; but a formula, at a file's top,
-where no bracket continues it, stands in them where its operators break it, as
-Stick's does, and a call that breaks after its own bracket needs none. A dict
-keeps the model's order, where Stick sorts a table's keys: an element's order is
-its netlist's, which decides the requests' bytes, and a test's, a measure's and
-an expectation's are the report's. A drawing prints as it is, raw and
-triple-quoted, so that its lines and columns are the file's, in `r'''...'''`
-where it holds `"""`; the checker refuses a model's drawing that neither holds,
-which no file can write. An instance's type's parameters stand in the model's
-order, as the formatter knows no type's fields, and what says nothing is left
-out, an empty dict or list, `typical = False`, a `testbench(...)` of no
-parameter, as Stick leaves out a `None`, and an activity's one steered port is a
-string, as a DC state's is. Whatever reads prints as what reads: each guard of
-the reader holds the canonical text too. The guards before parsing bound the
-parser on the text as written: its length, the brackets that it nests and the
-tokens charged to an expression and the brackets around it, which its tokens
-show, a bracket inside a string none. Canonicalization nests no deeper, as it
-removes the parentheses that a tree doesn't need and adds no bracket, but it can
-charge more: a pair of parentheses that it leaves out closed its operators'
-charge as written, `(+++++q("1 V"))` repeated. So the reader charges each
-expression's canonical text too, alone and among the brackets that the printer
-writes around it, an expectation's value among five, an activity's stop among
-three, and a formula's after its binding's `=` and in the parentheses that break
-it, and the canonical file whole, refusing at the expression what is past
-`MOST_OPERATORS`; and its guards of length bound the canonical text, the
-model's: an expression's 1000 bytes on one line, which `1e15`, printed
-`1000000000000000.0`, grows towards, and a file's 256 KiB, besides its 256 KiB
-as written. The checker holds a model to the same. The reader refuses what the
-printer's layout can't write, at its place, so that every expression that reads
-prints as its tree and none as written. And `format` reads its canonical text
-back before giving it, and refuses it, as a fault of the printer's, where it
-doesn't read or reads to another model, so that `//:format` never writes a file
-that means another or nothing. The block's test holds its files canonical, where
-Stick leaves that to `//:format.check`, because a GUI's edit of a model must
-read back as the text that it printed, and a test of the block's reads its files
-already. *Rejected:* the charge and the length of an expression or a file as
-written alone (its parentheses and spacing would decide, and a text that reads
-could print as one past them, `(+++++q("1 V"))` or `1e15` repeated, which the
+order, `doc` last; strings as JSON writes them, on one line, but prose that a
+`"""` block writes exactly where it is long or holds paragraphs (below); a
+file's formulas first, one to a line, and a blank line after them, as Stick's
+printer writes them, then a bench's fixtures, each followed by a blank line,
+then `bench(...)` (bench_format.md, "Formatting"). It differs from Stick's where
+the model does. An expression, held as its text, prints from the tree that
+Ruff's parser reads of it, with the parentheses alone that Python's precedences
+need, so that its order of evaluation, and so its doubles, are kept, an integer
+in decimal and a float as Python's `repr` writes it: a canonical expression's
+text is its printed tree. A long one is broken before the operators of its
+outermost operation, without the parentheses that Stick puts around a broken
+formula, as an expression stands within a call's brackets; but a formula, at a
+file's top, where no bracket continues it, stands in them where its operators
+break it, as Stick's does, and a call that breaks after its own bracket needs
+none. A dict keeps the model's order, where Stick sorts a table's keys: an
+element's order is its netlist's, which decides the requests' bytes, and a
+test's, a measure's and an expectation's are the report's. A drawing prints as
+it is, raw and triple-quoted, so that its lines and columns are the file's, in
+`r'''...'''` where it holds `"""`; the checker refuses a model's drawing that
+neither holds, which no file can write. An instance's type's parameters stand in
+the model's order, as the formatter knows no type's fields, and what says
+nothing is left out, an empty dict or list, `typical = False`, a
+`testbench(...)` of no parameter, as Stick leaves out a `None`, and an
+activity's one steered port is a string, as a DC state's is. Whatever reads
+prints as what reads: each guard of the reader holds the canonical text too. The
+guards before parsing bound the parser on the text as written: its length, the
+brackets that it nests and the tokens charged to an expression and the brackets
+around it, which its tokens show, a bracket inside a string none.
+Canonicalization nests no deeper, as it removes the parentheses that a tree
+doesn't need and adds no bracket, but it can charge more: a pair of parentheses
+that it leaves out closed its operators' charge as written, `(+++++q("1 V"))`
+repeated. So the reader charges each expression's canonical text too, alone and
+among the brackets that the printer writes around it, an expectation's value
+among five, an activity's stop among three, and a formula's after its binding's
+`=` and in the parentheses that break it, and the canonical file whole, refusing
+at the expression what is past `MOST_OPERATORS`; and its guards of length bound
+the canonical text, the model's: an expression's 1000 bytes on one line, which
+`1e15`, printed `1000000000000000.0`, grows towards, and a file's 256 KiB, whose
+prose blocks indent each of their lines, besides its 256 KiB as written. The
+checker holds a model to the same. The reader refuses what the printer's layout
+can't write, at its place, so that every expression that reads prints as its
+tree and none as written. And `format` reads its canonical text back before
+giving it, and refuses it, as a fault of the printer's, where it doesn't read or
+reads to another model, so that `//:format` never writes a file that means
+another or nothing. The block's test holds its files canonical, where Stick
+leaves that to `//:format.check`, because a GUI's edit of a model must read back
+as the text that it printed, and a test of the block's reads its files already.
+*Rejected:* the charge and the length of an expression or a file as written
+alone (its parentheses and spacing would decide, and a text that reads could
+print as one past them, `(+++++q("1 V"))` or `1e15` repeated, which the
 printer's output must never be); guards that a text and its canonical text meet
 exactly (no guard before parsing is the model's, which parsing builds, and none
 of them may admit what Ruff's parser would recurse on deeply); an expression
@@ -1922,8 +1924,62 @@ drawing); the check in the runner's and `spec_data`'s rules (a file's layout
 would fail every action that reads it, whose outputs don't depend on it); Ruff's
 formatter (PEP 8's `typical=True`, which isn't the format's, and the specs
 alone, by linguist's list, which tools/format/ruff_format.py leaves to
-`spec_fmt`); a long `doc` broken at words (to be decided with Stick's `why`,
-later).
+`spec_fmt`).
+
+**A long prose string is printed as a `"""` block, wrapped at its words to the
+lines' width, but only where that is lossless, and otherwise stays one `"..."`
+string however long, by the user's decision of 2026-11-19: the printer never
+changes a string's value, and never refuses one.** Prose is a `doc`, wherever it
+stands, and a reason, `no_dc_state`, `no_activity` and `no_steering`; nothing
+else is, neither a name, a net, a label nor a unit, and a drawing stays a raw
+block as it is. A block reads as its words (prose.rs): each line's indent and
+trailing blanks, a blank being a space or a tab, are dropped, and the blank
+lines before and after its text; within a paragraph, line breaks and runs of
+blanks read as one space; and a blank line, or several, parts paragraphs, which
+the model holds apart by `"\n\n"`. Its text may start right after the opening
+quotes and end at the closing ones, and `'''` reads as `"""`; any other
+character is a word's, a space that isn't ASCII's too. A block holds no `\`,
+which the reader refuses at it, saying to write the string as `"..."`, as a
+drawing that isn't raw holds none; `r"""` is a drawing's form, no prose; and a
+triple-quoted string where no prose stands, a label, a key or a string of an
+expression, is refused in words, so that no string reads as prose where it is
+verbatim. The printer writes a block where the string is wrap-safe, reading back
+from its block as itself (`wrap_safe`), and doesn't fit on its line,
+`keyword = "...",` past 100 columns, or holds a paragraph break: `keyword = """`
+at the keyword's indent; the text one level deeper, wrapped greedily at its
+words so that each line with its indent is within 100 columns, a word longer
+than that on a line of its own; a blank line between paragraphs; and `""",` at
+the keyword's indent. A string with whitespace at either end, two spaces in a
+row, a tab or any whitespace but a space, a line break but a paragraph's `\n\n`,
+a `\` or `"""` isn't wrap-safe; nor is one with a space that isn't ASCII's,
+which a block would keep but a reader would take for a space, or a control
+character, which a block would hold unseen, so that what a block doesn't show
+exactly a `"..."` string does. So `read(print(m))` is `m` and `print(read(t))`
+is `t`, as before; the structure check refuses no prose string for its
+whitespace, which stays on one line; and `format` still reads its output back to
+the same model. The predicate is held to a literal read-back of the block
+through the reader, of each kind, and the printer's models made at random hold
+prose of every kind, short and long, both forms, and texts of untidy blocks as a
+hand writes them, which format to the canonical (prose_tests.rs,
+print_tests.rs). Of the reader's guards that the canonical text is held to, a
+block changes only a file's length, measured on the canonical text, whose blocks
+indent each line, which can take a file that reads as written past it, refused
+where it is read; a block is one token of the lexer's, which nests and charges
+nothing over its lines. Stick's `why` adopts the same rule in a follow-up, so
+that the formats agree. The reason is that a long doc read on one line, as the
+low-offset OTA's gradient test's of 516 characters was, needs a reader's editor
+to scroll or wrap it, and its review's diff marks the whole of it for a word
+changed, where a block reads as a paragraph and a diff marks its lines.
+*Rejected:* every string on one line, as the format had (the reason); adjacent
+string literals, `("..." "...")`, as Python breaks a string (two literals of one
+value, whose split means nothing and its spaces at either end of each part a
+reader's guess, which the reader refuses as strings side by side, and a GUI's
+edit would split again); normalizing any prose string's whitespace in the model,
+as a block reads (lossy: a `"..."` string's exact whitespace, a file's or a
+GUI's, would change as it is read, and the formatter would change a model);
+refusing a model's string with stray whitespace (a GUI's edit would fail for a
+trailing space, and a file's `"..."` string, which says each character exactly,
+would not format).
 
 **A role is a field of a type's parameters whose message the checker recognizes
 by its full name, `ledare.Net`, a labelled net of the fixture's drawing, and

@@ -9,7 +9,9 @@
 //! the file binds, as in Stick (docs/stick_format.md, "Words, keywords and
 //! names"): a bench binds its fixtures at its top, `follower =
 //! fixture(...)`, and its measurements read them by name. A file holds no
-//! comment: a note is an entry's `doc`, which its model keeps.
+//! comment: a note is an entry's `doc`, which its model keeps. A doc and a
+//! reason are prose, a `"..."` string or a `"""` block read as its words
+//! (prose.rs); any other string is a `"..."` string.
 
 use ruff_python_ast::token::TokenKind;
 use ruff_python_ast::{
@@ -30,6 +32,7 @@ use crate::model::{
 };
 use crate::names::{self, Key};
 use crate::print;
+use crate::prose;
 use crate::roles::ElementKind;
 
 /// The largest file that reading takes, in bytes, as it is written, which
@@ -572,7 +575,7 @@ impl<'t> Reader<'t> {
             }
         }
         let doc = match doc {
-            Some(doc) => match self.string(doc, "a doc") {
+            Some(doc) => match self.prose(doc, "a doc") {
                 Some((text, range)) => match names::doc_refusal(&text) {
                     Some(why) => {
                         self.error(range, why);
@@ -595,16 +598,53 @@ impl<'t> Reader<'t> {
         })
     }
 
-    /// `expr`, a string literal of one part, and where its value stands.
+    /// `expr`, a string literal of one part, and where its value stands: not
+    /// triple-quoted, which is a block of prose, a doc's or a reason's
+    /// (`prose`).
     fn string(&mut self, expr: &Py, what: &str) -> Option<(String, TextRange)> {
         match expr {
             Py::StringLiteral(literal) if literal.value.is_implicit_concatenated() => self.fail(
                 literal.range,
                 format!("strings written side by side: {what} is one string"),
             ),
+            Py::StringLiteral(literal)
+                if literal
+                    .value
+                    .iter()
+                    .any(|part| part.flags.is_triple_quoted()) =>
+            {
+                self.fail(literal.range, prose::not_prose(what))
+            }
             Py::StringLiteral(literal) => Some((literal.value.to_str().to_string(), literal.range)),
             other => self.fail(other.range(), format!("{what} is a string, as \"...\"")),
         }
+    }
+
+    /// `expr`, a prose string, a doc's or a reason's, and where it stands:
+    /// a string's value, as `string` reads it, or a block's, `"""..."""`,
+    /// read as its words (prose.rs), which holds no `\` and isn't raw.
+    fn prose(&mut self, expr: &Py, what: &str) -> Option<(String, TextRange)> {
+        let Py::StringLiteral(literal) = expr else {
+            return self.string(expr, what);
+        };
+        let part = literal.value.iter().next().expect("a string has a part");
+        if literal.value.is_implicit_concatenated() || !part.flags.is_triple_quoted() {
+            return self.string(expr, what);
+        }
+        if part.flags.prefix().is_raw() {
+            return self.fail(literal.range, prose::raw(what));
+        }
+        let start = part.range.start().to_usize() + part.flags.opener_len().to_usize();
+        let end = part.range.end().to_usize() - part.flags.quote_len().to_usize();
+        let written = &self.text[start..end];
+        if let Some(slash) = written.find('\\') {
+            let at = to_u32(start + slash);
+            return self.fail(
+                TextRange::new(at.into(), (at + 1).into()),
+                prose::escaped(what),
+            );
+        }
+        Some((prose::read(written), literal.range))
     }
 
     fn reference(&mut self, expr: &Py, what: &str) -> Option<Reference> {
@@ -617,7 +657,7 @@ impl<'t> Reader<'t> {
     }
 
     fn reason(&mut self, expr: &Py, what: &str) -> Option<Reason> {
-        let (why, range) = self.string(expr, what)?;
+        let (why, range) = self.prose(expr, what)?;
         if why.trim().is_empty() {
             return self.fail(range, format!("{what} says why: it is empty"));
         }

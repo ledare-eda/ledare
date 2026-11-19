@@ -291,8 +291,8 @@ block's README.
 - A `doc` is optional, always the last keyword, one literal string, and neither
   empty nor blank. A formula takes none. It has no meaning: it describes its
   entry, with its reasons where they matter, as a docstring does.
-- A long `doc` is written on one line, as Stick writes a long `why`: a string is
-  never broken.
+- A `doc` is prose: a long one is a `"""` block, wrapped at its words, and so is
+  a long reason ([Prose](#prose), below).
 - `no_dc_state`, `no_activity` and `no_steering` stay what they are: the reasons
   that a spec must give for an absence.
 
@@ -413,25 +413,26 @@ to their canonical texts, as `//blocks/ota:ota_format_test` does the OTA's.
   `temperatures(-40, 27, 125)`, and a supply's fraction a float,
   `supplies(0.9, 1.0, 1.1)`, `supply = 1.0`.
 - A string is written as JSON writes it, in double quotes with `"`, `\` and the
-  control characters escaped, and is never broken: a line may be longer for it,
-  as for a long `doc`.
+  control characters escaped, on one line, which may be longer for it; only
+  prose is broken (below).
 - A drawing is written as it is, raw and triple-quoted, `r"""..."""`, or
   `r'''...'''` where it holds `"""`, so that its lines and columns are the
   file's.
 
 A text that reads formats as one that reads, as the reader holds a text and its
 canonical text alike. Brackets are counted as tokens, so a bracket inside a
-string is none. An expression is charged its operators, brackets and keywords as
-the format writes it too, among the brackets that the format writes around it,
-so a sum of 37 operands `(+++++q("1 V"))` is refused, whose parentheses, which
-the format leaves out, closed their operators' charge; a formula's expression is
-charged its binding's `=` too, and the parentheses that the format writes where
-it breaks it. An expression is at most 1000 bytes long as the format writes it
-on one line, so `1e15` repeated 48 times is refused though its text is 239 bytes
-long; and a file is at most 256 KiB as written and as the format writes it. An
-expression that the printer can't write is refused where it is read. And the
-formatter reads its output back, leaving a file as it is, with a diagnostic,
-where its canonical text wouldn't read to the same model.
+string, a block's too, is none. An expression is charged its operators, brackets
+and keywords as the format writes it too, among the brackets that the format
+writes around it, so a sum of 37 operands `(+++++q("1 V"))` is refused, whose
+parentheses, which the format leaves out, closed their operators' charge; a
+formula's expression is charged its binding's `=` too, and the parentheses that
+the format writes where it breaks it. An expression is at most 1000 bytes long
+as the format writes it on one line, so `1e15` repeated 48 times is refused
+though its text is 239 bytes long; and a file is at most 256 KiB as written and
+as the format writes it, each line of its blocks indented. An expression that
+the printer can't write is refused where it is read. And the formatter reads its
+output back, leaving a file as it is, with a diagnostic, where its canonical
+text wouldn't read to the same model.
 
 The low-offset OTA's limit per threshold gradient, an expectation's argument,
 breaks so:
@@ -443,3 +444,43 @@ to(
     "m",
 ),
 ```
+
+### Prose
+
+A `doc`, wherever it stands, and a reason, `no_dc_state`, `no_activity` and
+`no_steering`, is prose, which the printer writes as a `"""` block, wrapped at
+its words, where it doesn't fit on its line, as `doc = "...",` would stand past
+100 columns, or holds a paragraph break; else as a `"..."` string. Nothing else
+is prose: a name, a net, a label and a unit are `"..."` strings, and a drawing a
+raw block. The OTA's transfer curve's doc:
+
+```python
+            step = q("0.0001 V"),
+            doc = """
+                The output range over which the open-loop gain is at least half its peak, inp swept
+                200 mV either way of half the supply, so that the output reaches where the gain
+                falls to half at the lowest gains that the OTA is sized for, ota_fast's about 30 dB,
+                in steps of 0.1 mV, 3 to 36 mV of output at 30 to 51 dB.
+            """,
+```
+
+- The block opens with `keyword = """` at the keyword's indent; its text stands
+  one level deeper, as many words to a line as fit in 100 columns with the
+  indent, a word longer than that on a line of its own; a blank line parts its
+  paragraphs; and `""",` closes it at the keyword's indent.
+- A block reads as its words. Each line's indent and trailing blanks, a blank
+  being a space or a tab, are dropped, and so are the blank lines before and
+  after its text; within a paragraph, its line breaks and runs of blanks read as
+  one space; and a blank line, or several, parts paragraphs, which the model
+  holds apart by `"\n\n"`. Its text may start right after the opening `"""`, and
+  end at the closing one; `'''` reads as `"""`. Any other character is a word's,
+  a space that isn't ASCII's too, as U+00A0 or U+3000.
+- A block holds no `\`, which a string reads as an escape, and isn't raw, which
+  is a drawing's form, `r"""`: the reader refuses both, and a triple-quoted
+  string where no prose stands, a label's or a unit's, saying what to write.
+- So the printer writes a block only where it reads back as its string exactly.
+  A string with whitespace at either end, two spaces in a row, a line break but
+  a paragraph's `\n\n`, a tab, any other whitespace but a space, a control
+  character, a `\` or `"""` stays a `"..."` string, however long: prose whose
+  whitespace is exact is written so. The formatter never changes a string's
+  value, nor refuses one, of a file or of a GUI's model.

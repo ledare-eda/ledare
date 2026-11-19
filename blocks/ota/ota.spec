@@ -5,11 +5,19 @@ spec(
         "follower": dc_state(
             bench().follower,
             typical = True,
-            doc = "The follower of half the supply that operating_point measures: where the symmetry test compares the drops in the wiring of the pair and the load.",
+            doc = """
+                The follower of half the supply that operating_point measures: where the symmetry
+                test compares the drops in the wiring of the pair and the load.
+            """,
         ),
     },
-    no_activity = "biased at DC: an amplifier whose supply current is its bias, which its DC state carries",
-    no_steering = "a follower: its inputs are balanced but while it slews, both ways in turn, which on average puts its balanced current through each side, and no use states how often it slews",
+    no_activity = """
+        biased at DC: an amplifier whose supply current is its bias, which its DC state carries
+    """,
+    no_steering = """
+        a follower: its inputs are balanced but while it slews, both ways in turn, which on average
+        puts its balanced current through each side, and no use states how often it slews
+    """,
     tests = {
         "frequency_response": test(
             conditions = pvt,
@@ -28,7 +36,10 @@ spec(
                 ),
                 at_least(loop.phase_margin, r().min_phase_margin, label = "phase_margin"),
             ],
-            doc = "Open-loop gain, and the unity-gain frequency and phase margin of the loop, driving the load, as a follower of half the supply.",
+            doc = """
+                Open-loop gain, and the unity-gain frequency and phase margin of the loop, driving
+                the load, as a follower of half the supply.
+            """,
         ),
         "operating_point": test(
             conditions = pvt,
@@ -85,7 +96,10 @@ spec(
                     label = "offset_mean",
                 ),
             ],
-            doc = "Input-referred offset from device mismatch, over Monte Carlo samples at the nominal condition.",
+            doc = """
+                Input-referred offset from device mismatch, over Monte Carlo samples at the nominal
+                condition.
+            """,
         ),
     },
 )
