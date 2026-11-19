@@ -1,7 +1,7 @@
 """That the cases reach each message of validation and of the floating
 gates, so that the parity holds the Rust's words of each: a message that
 no case reaches would leave every parity test green while the Rust lacks
-its check (proposals/procedural_schematics.md, "The parity").
+its check (proposals/done/procedural_schematics.md, "The parity").
 
 A message's site is a statement of validate.py or floating.py that adds
 problems or raises: a `problems.append`, `found.append`, `extend` or `+=`

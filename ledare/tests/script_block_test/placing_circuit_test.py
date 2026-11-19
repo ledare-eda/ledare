@@ -1,7 +1,7 @@
 """The circuits of :placing and :placing_three, as their scripts' actions
 wrote them: each package holds the module of the child, :scripted, and the
 top module places it `copies` times in series, from vin to out, each
-copy's vss on vss (proposals/procedural_schematics.md, "The tests and the
+copy's vss on vss (proposals/done/procedural_schematics.md, "The tests and the
 fixture block")."""
 
 from __future__ import annotations

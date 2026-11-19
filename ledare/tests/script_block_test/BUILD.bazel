@@ -9,7 +9,7 @@ package(default_testonly = True)
 # Blocks whose schematics are scripts, built by the build's actions with no
 # Python of theirs: a chain of resistors, `scripted`, and a block that
 # places chains of it in series, `placing`, each with a variant, on both
-# PDKs (proposals/procedural_schematics.md, "The tests and the fixture
+# PDKs (proposals/done/procedural_schematics.md, "The tests and the fixture
 # block"). The macro makes each block's children, purity and generated
 # module tests.
 

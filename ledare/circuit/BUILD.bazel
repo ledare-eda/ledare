@@ -102,7 +102,7 @@ buffa_rust_library(
 # The circuit's library in Rust, the crate `circuit`: what the finish of a
 # schematic script calls of the Python above, function by function, which
 # the circuit parity test (ledare/circuit/parity) holds to it
-# (proposals/procedural_schematics.md, "Step 7 in detail";
+# (proposals/done/procedural_schematics.md, "Step 7 in detail";
 # decisions/schematics.md, "The circuit's library is Python's and Rust's,
 # ...").
 rust_library(

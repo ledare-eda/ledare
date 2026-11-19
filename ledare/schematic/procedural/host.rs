@@ -1,6 +1,6 @@
 //! The run of a script: its inputs, the interpreter's dialect, words and
 //! bounds, and the host's state that the words read and record into
-//! (proposals/procedural_schematics.md, "The interpreter", "The bounds").
+//! (proposals/done/procedural_schematics.md, "The interpreter", "The bounds").
 
 use std::cell::RefCell;
 use std::collections::BTreeMap;

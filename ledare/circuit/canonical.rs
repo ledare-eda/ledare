@@ -6,7 +6,7 @@
 //! SPICE pin order) and of the points of a piecewise linear waveform.
 //!
 //! A module's name ends in its hash, so the canonical form is the Python's
-//! byte for byte (proposals/procedural_schematics.md, "Byte for byte"): it
+//! byte for byte (proposals/done/procedural_schematics.md, "Byte for byte"): it
 //! sorts as the Python sorts, stably; it clones a message where the Python
 //! copies one, so that its unknown fields stay, and builds one from
 //! `Default` where the Python builds one anew, so that they go.

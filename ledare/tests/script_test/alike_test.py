@@ -1,6 +1,6 @@
 """The circuit of alike.star, built through its `ScriptGenerator`, is the
 one that alike.py's `@generator` builds, byte for byte, at two sizes on
-both PDKs (proposals/procedural_schematics.md, "The fixture")."""
+both PDKs (proposals/done/procedural_schematics.md, "The fixture")."""
 
 from __future__ import annotations
 

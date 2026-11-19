@@ -1,4 +1,4 @@
-//! The finish's program (proposals/procedural_schematics.md, "Step 7 in
+//! The finish's program (proposals/done/procedural_schematics.md, "Step 7 in
 //! detail"): finishes the declarations that the host wrote of a schematic
 //! script in one variant of its block, on the PDK's descriptor and the
 //! children's circuits (`procedural_finish`), and writes the package,

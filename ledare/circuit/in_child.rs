@@ -1,6 +1,6 @@
 //! The tests' runner of a case in a child process on a small stack, so that
 //! a test holds that no depth of a function's calls follows from its input
-//! (proposals/procedural_schematics.md, "What moves"): a stack overflow
+//! (proposals/done/procedural_schematics.md, "What moves"): a stack overflow
 //! aborts its process, which fails the test rather than ending the runner
 //! of every test.
 

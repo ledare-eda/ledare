@@ -2,7 +2,7 @@
 //! and its classes, which make a device of a size that they check, and
 //! parts.py's PDK parts, which the classes give as circuit.proto's
 //! `Device.kind`, its nets empty, for `circuit::devices::placed` to place
-//! (proposals/procedural_schematics.md, "What moves"). Each method checks
+//! (proposals/done/procedural_schematics.md, "What moves"). Each method checks
 //! in pdk.py's order and fails at the first check that fails, with the
 //! Python's `PdkError` in its words, so that a script's error reads as a
 //! drawing's; the circuit parity test (ledare/circuit/parity) holds them

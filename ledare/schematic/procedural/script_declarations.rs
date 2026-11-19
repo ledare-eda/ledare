@@ -1,4 +1,4 @@
-//! The host of procedural schematics (proposals/procedural_schematics.md,
+//! The host of procedural schematics (proposals/done/procedural_schematics.md,
 //! "The crate and its program (2b)"): evaluates a schematic script in one
 //! variant of its block and writes its declarations, a binary
 //! `ledare.procedural.Declarations`, and exits 0. Where the script fails, it

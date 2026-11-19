@@ -10,7 +10,7 @@ done by; a step's MR may detail it first, as the other proposals' steps were.
   cascode, the inverter, the Miller OTA, the mirror bank, the OTA, the
   preamplifier, the RC low-pass, the resistor preamplifier and the StrongARM.
   The other five are scripts
-  ([procedural_schematics.md](procedural_schematics.md)).
+  ([procedural_schematics.md](done/procedural_schematics.md)).
 - **That Python does little.** Each file is a drawing, a list of ports, a list
   of intents and a function that returns a dict from each element's name to its
   part. Beyond that, counted over the thirteen files: six multiply a size's
@@ -41,7 +41,7 @@ done by; a step's MR may detail it first, as the other proposals' steps were.
     still imports a generator are all built.
   - The user's decision 16 of procedural_schematics.md already says that a
     schematic of data joins that finish
-    ([The user's decisions](procedural_schematics.md#the-users-decisions)).
+    ([The user's decisions](done/procedural_schematics.md#the-users-decisions)).
 
 ## The aim
 

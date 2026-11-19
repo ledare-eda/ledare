@@ -1,7 +1,7 @@
 """The circuit parity test's deep cases: packages too deep to write by hand,
 which a program writes: blocks each on the axis of the next, 120 deep, near
 the depth past which the Python's recursion passes its limit, some 140
-(proposals/procedural_schematics.md, "Where the Python raises"), so that
+(proposals/done/procedural_schematics.md, "Where the Python raises"), so that
 the two languages are held equal where the Rust finds the mirrors of
 blocks on an axis on a stack of its own rather than by recursion.
 

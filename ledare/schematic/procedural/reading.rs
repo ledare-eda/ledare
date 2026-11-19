@@ -1,5 +1,5 @@
 //! A block's parameters as a script reads them through `p()`
-//! (proposals/procedural_schematics.md, "The reading of `p()`, `value_in`
+//! (proposals/done/procedural_schematics.md, "The reading of `p()`, `value_in`
 //! and `child`"): each field that reads, by `frontend::fields`, as Rust data
 //! that the script's values hold.
 

@@ -18,7 +18,7 @@ and 6 are outlined, each with what it decided.
   comparator's ports from the array's; the current DAC and the power switch have
   a fixed set of parts, written as code because a loop or a connection list says
   them better than a drawing
-  ([decisions/schematics.md](../decisions/schematics.md#circuits-and-drawings),
+  ([decisions/schematics.md](../../decisions/schematics.md#circuits-and-drawings),
   "ASCII drawings for hand-designed cells, code for generated structure" and
   "Code for wiring that only connects pins to named nets").
 - **That code is Python that the framework imports.** Eleven of Ledare's
@@ -37,18 +37,18 @@ and 6 are outlined, each with what it decided.
   of the PDK but to make a part. The five use loops, comprehensions, string
   formatting and `raise ValueError`.
 - **Layouts are becoming data that build actions draw**
-  ([stick_blocks.md](stick_blocks.md)), and benches and specs data that a Rust
-  runner reads ([measurements.md](measurements.md)). A schematic in code is what
-  still puts a block's Python in the path from its parameters to its circuit.
-  [decisions/blocks.md](../decisions/blocks.md#all-blocks), "Python for block
-  code", rejected "Starlark with a Rust host (purity by construction, but we
-  would have to build the numerics and the layout library ourselves)": the
-  numerics are the benches', which become data, and a schematic needs no layout
-  library. The entry's other reason, "Writing some block parts in a second
-  language would give every block two mental models", still holds of a block
-  with a script, and weighs less than it did: a block's BUILD file and the dicts
-  of its parameters and requirements are Starlark already, and a schematic in
-  code is the exception.
+  ([stick_blocks.md](../stick_blocks.md)), and benches and specs data that a
+  Rust runner reads ([measurements.md](../measurements.md)). A schematic in code
+  is what still puts a block's Python in the path from its parameters to its
+  circuit. [decisions/blocks.md](../../decisions/blocks.md#all-blocks), "Python
+  for block code", rejected "Starlark with a Rust host (purity by construction,
+  but we would have to build the numerics and the layout library ourselves)":
+  the numerics are the benches', which become data, and a schematic needs no
+  layout library. The entry's other reason, "Writing some block parts in a
+  second language would give every block two mental models", still holds of a
+  block with a script, and weighs less than it did: a block's BUILD file and the
+  dicts of its parameters and requirements are Starlark already, and a schematic
+  in code is the exception.
 
 ## The aim
 
@@ -171,7 +171,7 @@ file, and open with a docstring, as its lint asks
 ### What a script reads
 
 - **`p()`,** the block's parameters message, read as a stick diagram reads it
-  ([stick_format.md](../stick_format.md)): an integer, a bool and a string as
+  ([stick_format.md](../../stick_format.md)): an integer, a bool and a string as
   themselves, an enum as its value's name in lower case, a `ledare.Length` as an
   integer of nm, which a device's `w` and `l` take, and another message by its
   fields. A scalar or an enum that is unset reads its default, and a message
@@ -179,12 +179,12 @@ file, and open with a docstring, as its lint asks
   that a diagram refuses: a `double` as a float, a repeated field as a list,
   where a diagram reads the pins' alone, and a `ledare.Quantity` in a unit that
   the script names, as a number, `value_in(p().reference_current, "A")`, as
-  Python reads one ([decisions.md](../decisions.md), "Every figure that a spec
-  compares or a block is given is a `ledare.Quantity`, ..."). A quantity as a
-  value, with arithmetic, `q("10 uA")` and `to`, as bench and spec files write
-  them ([bench_format.md](../bench_format.md)), isn't given until a script needs
-  it: the quantity crate evaluates a checked tree and compares nothing, so it
-  would be new code, and the five read one quantity, to refuse a current that
+  Python reads one ([decisions.md](../../decisions.md), "Every figure that a
+  spec compares or a block is given is a `ledare.Quantity`, ..."). A quantity as
+  a value, with arithmetic, `q("10 uA")` and `to`, as bench and spec files write
+  them ([bench_format.md](../../bench_format.md)), isn't given until a script
+  needs it: the quantity crate evaluates a checked tree and compares nothing, so
+  it would be new code, and the five read one quantity, to refuse a current that
   isn't positive. A `ledare.Ratio` has no reading until a script needs one.
 - **`child("dac")`,** where the block's BUILD names children: the built circuit
   of the child of that field of the parameters, with its `ports`, each a `name`,
@@ -323,7 +323,7 @@ of a pin left open, and one added to it would change the modules' hashes.
 
 A program of a crate in `ledare/schematic/procedural/`, protobuf in and out, as
 Stick's front end and expansion are
-([decisions/authored_routing.md](../decisions/authored_routing.md#stick-diagrams),
+([decisions/authored_routing.md](../../decisions/authored_routing.md#stick-diagrams),
 "Stick's front end and expansion are programs, protobuf in and out, ..."):
 
 - **In:** the script; the block's built parameters in binary with the descriptor
@@ -431,7 +431,7 @@ its own beside the host's ([Step 7 in detail](#step-7-in-detail)).
    open is `no_connect()` or `no_connect("spare")` in its net's place, as in a
    script, and a port that no pin is on is stated with its port, as
    `ground("vss", no_connect=True)`; the circuit holds no mark of either
-   ([schematics.md](../decisions/schematics.md#circuits-and-drawings)).
+   ([schematics.md](../../decisions/schematics.md#circuits-and-drawings)).
 
 2. **The host,** its message and its program, with fixtures of scripts and their
    declarations or errors as golden text, as Stick's front end's are: every word
@@ -563,7 +563,7 @@ parser or the `starlark` crate:
   `fields(pool, full_name) -> Option<Vec<Field>>`, each `Field` its name, its
   number, buffa's `FieldKind`, whether it is required, and its `[default = ...]`
   as written. The two answers that buffa gives otherwise
-  ([done/stick.md](done/stick.md), "The protobuf library") come from the raw
+  ([done/stick.md](stick.md), "The protobuf library") come from the raw
   `FileDescriptorProto`, as schema.rs read them: `raw_message` and `is_required`
   move here. And `length_nm(&DynamicMessage)`, a `ledare.Length` in nm, which
   was evaluate.rs's `length`, its four failures a `LengthError` (no value, not
@@ -643,7 +643,7 @@ own.
 // The declarations of a schematic script, `<block>.star`, as its host
 // writes them in one variant of its block: what the script's calls
 // stated, each with its place
-// (proposals/procedural_schematics.md, "The host"). They hold what the
+// (proposals/done/procedural_schematics.md, "The host"). They hold what the
 // script stated, not what a PDK makes of it: a device's class by its name
 // and its size as given, a preset unexpanded, and a pin left open as its
 // net, marked so. The finish makes the circuit from them, the PDK's
@@ -1087,7 +1087,7 @@ intents of the preset is the finish's, which knows the presets.
 
 ### The fixtures
 
-As Stick's front end's ([done/stick.md](done/stick.md), step 2):
+As Stick's front end's ([done/stick.md](stick.md), step 2):
 
 - `fixtures/*.star`, the scripts, each named for its case, which
   `.gitattributes` leaves out of `//:format` and its lint, as some don't parse
@@ -1499,7 +1499,7 @@ is its lint, as it is a BUILD file's.
 Step 4 records what steps 2 to 4 decided, and edits what says that a schematic
 in code is Python, so that no block is a script before they say so:
 
-- **[decisions/schematics.md](../decisions/schematics.md)** gains a section,
+- **[decisions/schematics.md](../../decisions/schematics.md)** gains a section,
   "Scripts", whose entries open with: a schematic in code is a script,
   `<block>.star`, that a Rust host evaluates in a build action; the host writes
   the declarations as stated and the finish makes the circuit; a script reads
@@ -1515,19 +1515,19 @@ in code is Python, so that no block is a script before they say so:
   targets; ..." (a script's child is its built circuit, where a generator calls
   the child's generator); and "Module names start with a letter" (a script's
   module is named by its file's).
-- **[decisions/blocks.md](../decisions/blocks.md), "All blocks":** a new entry,
-  "A block's schematic is a script or Python's, never both: ..."; "Python for
-  block code" (a schematic in code is a script, and the rejection of "Starlark
-  with a Rust host" goes); "Strict scope, enforced by the build" (a script's
-  purity is its host's, and it has no purity test); "Ledare's own data formats
-  are protobuf, ..." (a script, as a stick diagram, is no protobuf); "A block's
-  parameters are written in binary too, and its circuit from its schematic
-  alone, ..." (a script's circuit is the host's and the finish's actions'); and
-  "A block's layout is its stick diagram or Python, never both: ..." (whose
-  `name_parameters_descriptors` a script's block has too).
-- **[decisions.md](../decisions.md):** "Python for block code", "Strict scope,
-  enforced by the build" and "Protobuf for Ledare's own data formats", as their
-  entries.
+- **[decisions/blocks.md](../../decisions/blocks.md), "All blocks":** a new
+  entry, "A block's schematic is a script or Python's, never both: ..."; "Python
+  for block code" (a schematic in code is a script, and the rejection of
+  "Starlark with a Rust host" goes); "Strict scope, enforced by the build" (a
+  script's purity is its host's, and it has no purity test); "Ledare's own data
+  formats are protobuf, ..." (a script, as a stick diagram, is no protobuf); "A
+  block's parameters are written in binary too, and its circuit from its
+  schematic alone, ..." (a script's circuit is the host's and the finish's
+  actions'); and "A block's layout is its stick diagram or Python, never both:
+  ..." (whose `name_parameters_descriptors` a script's block has too).
+- **[decisions.md](../../decisions.md):** "Python for block code", "Strict
+  scope, enforced by the build" and "Protobuf for Ledare's own data formats", as
+  their entries.
 - **The guide,** `docs/schematic_scripts.md`: when a schematic is a script; the
   file, its BUILD and its docstring; what it reads; each word; nets; errors and
   bounds; formatting; and the Python that imports its generator. AGENTS.md's
@@ -1942,7 +1942,7 @@ a message:
 ```proto
 // What the circuit's library answers of one input, in Python and in
 // Rust, which the circuit parity test holds equal
-// (proposals/procedural_schematics.md, "Step 7 in detail"). Each of step
+// (proposals/done/procedural_schematics.md, "Step 7 in detail"). Each of step
 // 7's MRs adds the answers of its part.
 
 syntax = "proto3";
@@ -1951,7 +1951,7 @@ package ledare.parity;
 
 import "ledare/circuit/circuit.proto";
 
-// How an operation ended (proposals/procedural_schematics.md, "Where the
+// How an operation ended (proposals/done/procedural_schematics.md, "Where the
 // Python raises").
 enum Ending {
   ENDING_UNSPECIFIED = 0;
@@ -2435,13 +2435,14 @@ records what steps 2 to 4 decided, and adds the guide
 its block's, step 6 the rest of a generator's, and step 7 what its crates, its
 parity and its finish change ([Step 7 in detail](#step-7-in-detail)).
 
-- Step 4: [decisions.md](../decisions.md), "Python for block code", "Strict
+- Step 4: [decisions.md](../../decisions.md), "Python for block code", "Strict
   scope, enforced by the build" and "Protobuf for Ledare's own data formats",
-  and their entries in [decisions/blocks.md](../decisions/blocks.md#all-blocks):
-  a schematic in code is Starlark, the rejection of "Starlark with a Rust host"
-  goes, a script's purity is its host's, and a script is no protobuf.
+  and their entries in
+  [decisions/blocks.md](../../decisions/blocks.md#all-blocks): a schematic in
+  code is Starlark, the rejection of "Starlark with a Rust host" goes, a
+  script's purity is its host's, and a script is no protobuf.
 - Step 4:
-  [decisions/schematics.md](../decisions/schematics.md#circuits-and-drawings),
+  [decisions/schematics.md](../../decisions/schematics.md#circuits-and-drawings),
   "ASCII drawings for hand-designed cells, code for generated structure" and
   "Code for wiring that only connects pins to named nets": the code is a script;
   the second stays as it is for benches. In the same section, "A block's
@@ -2451,10 +2452,10 @@ parity and its finish change ([Step 7 in detail](#step-7-in-detail)).
   letter": a script's module is named by its file's. Step 4 edits these three,
   which this list first gave step 6, as its fixture's parent is a script.
 - Step 4: a guide of the format, which AGENTS.md's table names.
-- Step 6: [concepts.md](../concepts.md), "Blocks" and "Schematics", and
+- Step 6: [concepts.md](../../concepts.md), "Blocks" and "Schematics", and
   writing_a_block.md's account of a generator. Done, with an entry in
-  [schematics.md, Scripts](../decisions/schematics.md#scripts), "A block's code
-  makes no generator in code, ...", that no check enforces it, which
+  [schematics.md, Scripts](../../decisions/schematics.md#scripts), "A block's
+  code makes no generator in code, ...", that no check enforces it, which
   decisions.md's "Python for block code, ..." cites, and blocks.md's "A block's
   schematic is a script or Python's, never both, ..." too; in schematics.md,
   "Schematic intents compose through `intents=`" (a script states them with its
@@ -2463,18 +2464,18 @@ parity and its finish change ([Step 7 in detail](#step-7-in-detail)).
   the two) and "A drawing may be a function of the parameters, ..." (the
   alternative rejected is a script).
 - Step 7, 7a:
-  [decisions/schematics.md](../decisions/schematics.md#circuits-and-drawings)
+  [decisions/schematics.md](../../decisions/schematics.md#circuits-and-drawings)
   gains an entry: the circuit's library is Python's and Rust's, the crates
   `circuit` and `pdk_classes`, and the circuit parity test holds the Rust to the
   Python on every block's circuit and on a corpus of cases until the Python has
   no caller but Ledare's tests (the drawings, the benches, the layout's and
   sign-off's reading of the circuit), so that a change of one changes both; no
   bridge joins the two (the user's decision 16). In
-  [decisions.md](../decisions.md), "Code that branches on a device's kind
+  [decisions.md](../../decisions.md), "Code that branches on a device's kind
   matches every kind, ...", and its entry: in Rust, a `match` with an arm for
   each kind and no `_`.
 - Step 7, 7f, done:
-  [decisions/schematics.md](../decisions/schematics.md#scripts), "The host
+  [decisions/schematics.md](../../decisions/schematics.md#scripts), "The host
   writes the declarations as the script states them, and the finish makes the
   circuit from them" (the finish is Rust, `procedural_finish` and its program
   `script_circuit`, on `circuit` and `pdk_classes`, and not the host's crate)

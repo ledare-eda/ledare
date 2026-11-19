@@ -1,6 +1,6 @@
 //! What the front ends of Ledare's formats share: Stick's front end, in
 //! ledare/layout/stick/frontend/, and a procedural schematic's host
-//! (proposals/procedural_schematics.md, "What the front ends share (2a)").
+//! (proposals/done/procedural_schematics.md, "What the front ends share (2a)").
 //!
 //! It depends on neither front end, nor on a parser of theirs, so that each
 //! takes from it only how a block's parameters read and how an error shows.

@@ -12,7 +12,7 @@
 //!
 //! The searches, [`search`] and [`most_mirrored`], give results that follow
 //! from their orders, so they are ported line for line
-//! (proposals/procedural_schematics.md, "Byte for byte", "The searches",
+//! (proposals/done/procedural_schematics.md, "Byte for byte", "The searches",
 //! and "Risks"): the parts in sorted order, each part's options in
 //! `possible`'s order, a pair's ends straight and then crossed, the first
 //! part of the fewest options, the first step of the least key, a stable
@@ -51,7 +51,7 @@ use crate::{Missing, Unsupported};
 
 /// How a function of the symmetry fails: Python's `SymmetryError`, in its
 /// words, a `KeyError` of a lookup, or a `ValueError` of an input that no
-/// caller gives (proposals/procedural_schematics.md, "Where the Python
+/// caller gives (proposals/done/procedural_schematics.md, "Where the Python
 /// raises").
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Failure {

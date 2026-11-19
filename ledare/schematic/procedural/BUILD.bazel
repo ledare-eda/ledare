@@ -12,7 +12,7 @@ load(":script_bzl_test.bzl", "script_bzl_test_suite")
 package(default_visibility = ["//ledare:users"])
 
 # The declarations of a schematic script in one variant of its block, which
-# its host writes and the finish reads (proposals/procedural_schematics.md,
+# its host writes and the finish reads (proposals/done/procedural_schematics.md,
 # "The declarations").
 proto_library(
     name = "declarations_proto",
@@ -33,7 +33,7 @@ buffa_rust_library(
 
 # The crate `procedural_schematic`, the host: evaluates a script in one
 # variant of its block and gives its declarations, or its errors at their
-# places (proposals/procedural_schematics.md, "The crate and its program
+# places (proposals/done/procedural_schematics.md, "The crate and its program
 # (2b)").
 rust_library(
     name = "procedural_schematic",
@@ -70,7 +70,7 @@ rust_library(
 
 # The interpreter that procedural schematics' scripts run in, evaluating a
 # script as the host will: statements at the top level, no `load`, no types,
-# and a builtin that records its calls (proposals/procedural_schematics.md,
+# and a builtin that records its calls (proposals/done/procedural_schematics.md,
 # step 1).
 rust_test(
     name = "starlark_test",
@@ -100,7 +100,7 @@ rust_binary(
 # The finish, the crate `procedural_finish`: the circuit from a script's
 # declarations, its parts made by their classes, its intents expanded, its
 # module named by its content's hash, canonical and validated, with its
-# errors at the script's places (proposals/procedural_schematics.md, "Step 7
+# errors at the script's places (proposals/done/procedural_schematics.md, "Step 7
 # in detail"). Not the host's crate, whose program would link it and rerun
 # at each edit of it.
 rust_library(
@@ -160,7 +160,7 @@ rust_binary(
 
 # The generator of a script, which runs the host's program and the
 # finish's from its process, for the Python that builds a block's
-# schematic through a `Generator` (proposals/procedural_schematics.md, "The
+# schematic through a `Generator` (proposals/done/procedural_schematics.md, "The
 # switch").
 py_library(
     name = "script",
@@ -197,7 +197,7 @@ py_test(
 
 # The writer of a script's generated module, `<stem>.py`, which the rule
 # `generated_module` (script.bzl) runs once a block
-# (proposals/procedural_schematics.md, "The generated module").
+# (proposals/done/procedural_schematics.md, "The generated module").
 py_library(
     name = "generated_module_writer",
     srcs = ["generated_module.py"],

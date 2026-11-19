@@ -1,6 +1,6 @@
 """Writes the Python module of a schematic script's generator, for the
 Python that imports one: the block's layout, bench and tests
-(proposals/procedural_schematics.md, "The generated module").
+(proposals/done/procedural_schematics.md, "The generated module").
 
 The module is the script's path without `.star`, `/` as `.`,
 `blocks.cdac.cdac`, and holds a `ScriptGenerator` under the script's name,
