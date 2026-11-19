@@ -36,7 +36,9 @@ metal or such cuts fails the test whatever today's rule draws.
 The arguments are a size-variant golden test's (`layout_golden_test`'s
 `<name>_arguments`, whose golden file, source and target it doesn't
 read), or the same flags given in the BUILD file for a block whose size
-variants no golden test draws. Bazel shards draw disjoint round-robin
+variants no golden test draws, or, for such a block drawn from its stick
+diagram, written by the golden test's rule of the block
+(`rules_for_tests.golden_arguments`), which gives its diagram's reference. Bazel shards draw disjoint round-robin
 subsets of the layouts, as the golden tests' do.
 
 The perturbation: the completion's rule, the IR's, which offers every

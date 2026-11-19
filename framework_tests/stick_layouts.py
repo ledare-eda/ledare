@@ -129,7 +129,6 @@ def _cpu_deadline(seconds: int) -> Iterator[None]:
 # their picture, which stick_layouts_compare and stick_pictures_test hold
 # their diagrams to.
 GENERATORS = {
-    "buck_stage": "buck_stage.buck_stage_layout:buck_stage_layout",
     "current_dac": "current_dac.current_dac_layout:current_dac_layout",
     "folded_cascode": "folded_cascode.folded_cascode_layout:folded_cascode_layout",
     "miller_ota": "miller_ota.miller_ota_layout:miller_ota_layout",
@@ -141,6 +140,7 @@ GENERATORS = {
 # draws from its own diagram, which has no layout generator of Python's
 # (proposals/stick_blocks.md, steps 4 and 5).
 SCHEMATICS = {
+    "buck_stage": "buck_stage.buck_stage:buck_stage",
     "mirror_bank": "mirror_bank.mirror_bank:mirror_bank",
 }
 

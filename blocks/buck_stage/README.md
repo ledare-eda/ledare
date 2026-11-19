@@ -23,10 +23,11 @@ and rings it.
 - `buck_stage_spec.py`: the drops over corners, temperatures and supplies, the
   converter's last period over corners, the extreme temperatures and supplies,
   and the cell's area.
-- `buck_stage_layout.py`: the layout, MP's fingers in two rows either side of
-  the tap of their n-well, as the power switch's, and MN's in a row in a guard
-  ring of the substrate's taps, on gf180mcuD in a second ring of n-well taps
-  (see [Layout](#layout)).
+- `buck_stage.stk`: the layout's stick diagram, MP's fingers in two rows either
+  side of the tap of their n-well, as the power switch's, and MN's in a row in a
+  guard ring of the substrate's taps, on gf180mcuD in a second ring of n-well
+  taps (see [Layout](#layout)), which the framework draws
+  ([docs/stick_format.md](../../docs/stick_format.md)).
 - `requirements/`: what a use requires on each PDK, the converter around the
   stage and the limits of its spec (`BuckStageRequirements`), with where each
   comes from.
@@ -110,7 +111,10 @@ after layout were 29.3 and 28.3 mV of 32.4 on sky130A and 44.7 and 45.9 mV of
 59.4 on gf180mcuD, and the cells 2546 and 5009 µm², which set the area's and the
 energy's limits. Without the workarounds of Ledare's limitations (see
 [Layout](#layout)), gf180mcuD's drops and energy are as they were, and its cell
-80.16 × 61.80 µm, 4953 µm².
+80.16 × 61.80 µm, 4953 µm². Drawn from its stick diagram (2026-11-19), the cells
+are 2529 µm² on sky130A and 80.16 × 59.43 µm, 4764 µm², on gf180mcuD; the drops
+and the energy after layout moved by at most 0.3 % of their limits, and `lx`'s
+undershoot by at most 2.4 %, on sky130A, 762 mV against 737 of its 1 V.
 
 ## Forward bias
 
@@ -216,13 +220,21 @@ MP's fingers are in two rows either side of the tap of their n-well, each row's
 sources strapped to its rail and its drains collected on a track beside it,
 which `lx`'s column, O, lands on between its ends, so that each track's current
 splits towards it; a well tap stands beyond each row's gates, as the power
-switch's. MN's row stands below, in a guard ring of the substrate's taps, its
-sources strapped up to the ring's top rail, `vss`'s column landing there, and
-its drains on a track between the row and the rail, which O lands on and goes on
-through to the bottom edge, `lx`'s pin. Each row butts a tap against its sources
-at its ends (LU.8), and the ring's top tap holds four rows of contacts. The
-pictures are two stacked: MP's rows, which both PDKs share, and MN's, `MN_RING`
-or `MN_SECOND_RING`, which `second_ring` chooses.
+switch's, which W, a column of vdd on `m4`, joins to the middle rail. MN's row
+stands below, in a guard ring of the substrate's taps, its sources strapped up
+to the ring's top rail, `vss`'s column landing there, and its drains on a track
+between the row and the rail, which O lands on and goes on through to the bottom
+edge, `lx`'s pin. Each row butts a tap against its sources at its ends (LU.8),
+and the ring's top tap holds four rows of contacts. One diagram draws both PDKs:
+the second ring's rails, `outer_top` and `outer_bot`, are drawn where
+`second_ring` is set (`when = second_ring`). A rail's `ring` names the ring by
+its top rail, so the guard ring is `ringtop` and the second `outer_top`. There
+the diagram states the guard ring's vss landing, S's, left of the outer ring's
+vdd landing, W's, on `m2` and `m3` (`left_of(ring_landing, outer_landing)`),
+which the written order doesn't bind, as the two columns' heights don't overlap:
+with W's left of S's, vss's `m1` rail carries 1.03 of its electromigration limit
+where vss's strap meets it. The order holds the two landings' `via2` cuts too,
+each within its `m2` and `m3` pads.
 
 On gf180mcuD MN's ring stands in a second ring, of n-well taps on `vdd` 2 µm
 wide in an annulus of n-well, as GF180MCU's IO.1 (a2) asks around a
@@ -235,7 +247,7 @@ fingers, beside their tracks, can't meet: MN's drains' track, between its row
 and MP's, keeps MP beyond the 15 µm. The rings stand beside MN's row, within 15
 µm of its marked diffusion. What the I/O rules cost: the draft's single ring,
 with 4 µm wires, drew 3000 µm², where the cell is 4953 µm² with the second ring
-and `lx`'s wider tracks.
+and `lx`'s wider tracks, 4764 µm² drawn from the diagram.
 
 ### What worked around Ledare's limitations
 
@@ -263,17 +275,18 @@ its better one (see [Sizes](#sizes)).
 
 ### Guard rings
 
-On gf180mcuD the guard rings' check finds room within the first ring's sides and
-beyond the second ring's top for another row of contacts (14.3.4 item 5, a
-guideline without a figure), which the block declines: within the ring it is the
-channels of `lx`'s 8 µm track and of `ng`'s, and beyond it the space by the
-n-well annulus. Four rows of contacts on the ring's top tap, where two left the
-room as it was, left it too, the cell's size unchanged, so more rows would fill
-a channel rather than answer a lack of contacts. It finds room beside every
-side's metal of both rings too, for a strip of m1's least width (14.3.4 item 4),
-which the block declines for the same reason: the rails and columns stand at
-their least height beside those channels and the annulus, which wider rails
-(`rail_width`) would take from the routing.
+On gf180mcuD the guard rings' check finds room within the first ring's sides
+(`ringtop`'s) and beyond the second ring's top (`outer_top`'s) for another row
+of contacts (14.3.4 item 5, a guideline without a figure), which the block
+declines: within the ring it is the channels of `lx`'s 8 µm track and of `ng`'s,
+and beyond it the space by the n-well annulus. Four rows of contacts on the
+ring's top tap, where two left the room as it was, left it too, the cell's size
+unchanged, on the picture's layout and again on the diagram's (2026-11-19), so
+more rows would fill a channel rather than answer a lack of contacts. It finds
+room beside every side's metal of both rings too, for a strip of m1's least
+width (14.3.4 item 4), which the block declines for the same reason: the rails
+and columns stand at their least height beside those channels and the annulus,
+which wider rails (`rail_width`) would take from the routing.
 
 ## Sign-off
 

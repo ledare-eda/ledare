@@ -7,9 +7,10 @@ pictures, which state it as drawings and are a block's default layout wherever
 they can draw it (their syntax, expansion, edit tools and explain), and stick
 diagrams, a stored text of a leaf block's rows and routing, which its front end
 reads and checks and the framework's build actions draw, and which the mirror
-bank draws from, the first block ported. See [routing.md](../routing.md),
-[pictures.md](../pictures.md) and [stick_format.md](../stick_format.md) for
-their use, and [proposals/done/routing.md](../proposals/done/routing.md),
+bank, the first block ported, and the buck stage draw from. See
+[routing.md](../routing.md), [pictures.md](../pictures.md) and
+[stick_format.md](../stick_format.md) for their use, and
+[proposals/done/routing.md](../proposals/done/routing.md),
 [proposals/routing_pictures.md](../proposals/routing_pictures.md) and
 [proposals/stick_blocks.md](../proposals/stick_blocks.md) for which blocks use
 them and what remains.

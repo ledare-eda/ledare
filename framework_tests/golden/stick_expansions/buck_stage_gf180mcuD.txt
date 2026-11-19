@@ -384,8 +384,8 @@ nodes:
   via pg@t_pg_lower m2 to m3 on t_pg_lower.pg/lower.pg.gate.0.via t_pg_lower.pg/lower.pg.gate.0.via
   pin well@vdd_lower.pin source vdd_lower.rail native_area off
   via well@vdd_lower m1 to m4 at well@vdd_lower.pin
-  pin well@outer_top.pin source outer_top.rail native_area off
-  via well@outer_top m1 to m4 at well@outer_top.pin
+  pin outer_landing.pin source outer_top.rail native_area off
+  via outer_landing m1 to m4 at outer_landing.pin
   pin nrow.vss.sd.39 source nrow.vss.sd.39 native_area auto
   pin ringtop/nrow.vss.sd.39 source ringtop.rail native_area off
   pin nrow.vss.sd.40 source nrow.vss.sd.40 native_area auto
@@ -464,8 +464,8 @@ nodes:
   pin ringtop/nrow.vss.sd.76 source ringtop.rail native_area off
   pin nrow.vss.sd.77 source nrow.vss.sd.77 native_area auto
   pin ringtop/nrow.vss.sd.77 source ringtop.rail native_area off
-  pin vss@ringtop.pin source ringtop.rail native_area off
-  via vss@ringtop m1 to m3 at vss@ringtop.pin
+  pin ring_landing.pin source ringtop.rail native_area off
+  via ring_landing m1 to m3 at ring_landing.pin
   pin nrow.lx.sd.1 source nrow.lx.sd.1 native_area auto
   via t_lx_nrow.lx/nrow.lx.sd.1.via m1 to m2
   pin nrow.lx.sd.2 source nrow.lx.sd.2 native_area auto
@@ -554,10 +554,10 @@ segments:
   lx/t_lx_lower-t_lx_upper on m3: lx@t_lx_lower up to lx@t_lx_upper
   lx/t_lx_nrow-t_lx_lower on m3: lx@t_lx_nrow up to lx@t_lx_lower
   lx/bottom-t_lx_nrow on m3: lx.bottom up to lx@t_lx_nrow
-  vss/bottom-ringtop on m3: vss.bottom up to vss@ringtop
+  vss/bottom-ringtop on m3: vss.bottom up to ring_landing
   well/mid-vdd_upper on m4: well@mid up to well@vdd_upper
   well/vdd_lower-mid on m4: well@vdd_lower up to well@mid
-  well/outer_top-vdd_lower on m4: well@outer_top up to well@vdd_lower
+  well/outer_top-vdd_lower on m4: outer_landing up to well@vdd_lower
   t_pg_upper.pg/upper.pg.gate.0.escape on m1: upper.pg.gate.0 up to t_pg_upper.pg/upper.pg.gate.0.via
   t_lx_upper.lx/upper.lx.sd.1.escape on m1: upper.lx.sd.1 down to t_lx_upper.lx/upper.lx.sd.1.via
   t_lx_upper.lx/upper.lx.sd.2.escape on m1: upper.lx.sd.2 down to t_lx_upper.lx/upper.lx.sd.2.via
@@ -1097,7 +1097,7 @@ orders:
   left_of(lx, vss)/lx/t_lx_lower-t_lx_upper/vss/bottom-ringtop: lx/t_lx_lower-t_lx_upper left of vss/bottom-ringtop on m3, own, labelled left_of(lx, vss)
   left_of(lx, well)/lx/t_lx_lower-t_lx_upper/well@mid: lx/t_lx_lower-t_lx_upper left of well@mid on m3, own, labelled left_of(lx, well)
   left_of(lx, well)/lx/t_lx_lower-t_lx_upper/well@vdd_lower: lx/t_lx_lower-t_lx_upper left of well@vdd_lower on m3, own, labelled left_of(lx, well)
-  left_of(lx, well)/lx/t_lx_lower-t_lx_upper/well@outer_top: lx/t_lx_lower-t_lx_upper left of well@outer_top on m3, own, labelled left_of(lx, well)
+  left_of(lx, well)/lx/t_lx_lower-t_lx_upper/outer_landing: lx/t_lx_lower-t_lx_upper left of outer_landing on m3, own, labelled left_of(lx, well)
   above(t_pg_upper, t_lx_upper)/t_pg_upper.pg/upper.pg.gate.0.via/t_lx_upper.lx/upper.lx.sd.1-upper.lx.sd.2: t_pg_upper.pg/upper.pg.gate.0.via above t_lx_upper.lx/upper.lx.sd.1-upper.lx.sd.2 on m2, own, labelled above(t_pg_upper, t_lx_upper)
   above(t_pg_upper, t_lx_lower)/t_pg_upper.pg/upper.pg.gate.0.via/t_lx_lower.lx/lower.lx.sd.1-lower.lx.sd.2: t_pg_upper.pg/upper.pg.gate.0.via above t_lx_lower.lx/lower.lx.sd.1-lower.lx.sd.2 on m2, own, labelled above(t_pg_upper, t_lx_lower)
   above(t_pg_upper, t_pg_lower)/t_pg_upper.pg/upper.pg.gate.0.via/t_pg_lower.pg/lower.pg.gate.0.via: t_pg_upper.pg/upper.pg.gate.0.via above t_pg_lower.pg/lower.pg.gate.0.via on m2, own, labelled above(t_pg_upper, t_pg_lower)
@@ -1125,6 +1125,7 @@ orders:
   above(t_lx_nrow, nrow)/t_lx_nrow.lx/nrow.lx.sd.1-nrow.lx.sd.2/row.nrow: t_lx_nrow.lx/nrow.lx.sd.1-nrow.lx.sd.2 above row.nrow, own, labelled above(t_lx_nrow, nrow)
   above(ringtop, t_ng_nrow)/native.ringtop.rail/t_ng_nrow.ng/nrow.ng.gate.0.via: native.ringtop.rail above t_ng_nrow.ng/nrow.ng.gate.0.via, own, labelled above(ringtop, t_ng_nrow)
   above(t_ng_nrow, ringbot)/t_ng_nrow.ng/nrow.ng.gate.0.via/native.ringbot.rail: t_ng_nrow.ng/nrow.ng.gate.0.via above native.ringbot.rail, own, labelled above(t_ng_nrow, ringbot)
+  left_of(ring_landing, outer_landing, layers = ["m2", "m3"], why = "the guard ring's vss landing, S's, left of the outer ring's vdd landing, W's, on m2 and m3, which holds their via2 cuts too: with W's left of S's, vss's m1 rail on gf180mcuD carries 1.03 of its electromigration limit where vss's strap meets it", when = second_ring)/ring_landing/outer_landing: ring_landing left of outer_landing on m2, m3, labelled left_of(ring_landing, outer_landing, layers = ["m2", "m3"], why = "the guard ring's vss landing, S's, left of the outer ring's vdd landing, W's, on m2 and m3, which holds their via2 cuts too: with W's left of S's, vss's m1 rail on gf180mcuD carries 1.03 of its electromigration limit where vss's strap meets it", when = second_ring)
 widths:
   width(["vdd"], p().wire_width, layers = ["m2", "m3", "m4"]): [vdd] 4000 nm on m2, m3, m4, labelled width(["vdd"], p().wire_width, layers = ["m2", "m3", "m4"])
   width(["vss"], p().wire_width, layers = ["m2", "m3"]): [vss] 4000 nm on m2, m3, labelled width(["vss"], p().wire_width, layers = ["m2", "m3"])
@@ -1547,8 +1548,8 @@ provenance:
   pg@t_pg_lower: buck_stage.stk:58:81: the landing of `pg` on the wire of "pg" on `t_pg_lower` among the sets in its brackets
   well@vdd_lower.pin: buck_stage.stk:62:42: the pin of `vdd_lower` where `well` lands on `vdd_lower`
   well@vdd_lower: buck_stage.stk:62:42: the via where `well` lands on `vdd_lower`
-  well@outer_top.pin: buck_stage.stk:63:42: the pin of `outer_top` where `well` lands on `outer_top`
-  well@outer_top: buck_stage.stk:63:42: the via where `well` lands on `outer_top`
+  outer_landing.pin: buck_stage.stk:63:42: the pin of `outer_top` where `well` lands on `outer_top`
+  outer_landing: buck_stage.stk:63:42: the via where `well` lands on `outer_top`
   nrow.vss.sd.39: buck_stage.stk:66:21: one of `nrow`'s contacts of "vss"
   ringtop/nrow.vss.sd.39: buck_stage.stk:66:21: the pin of `ringtop` where one of `nrow`'s contacts of "vss" is strapped to it
   nrow.vss.sd.40: buck_stage.stk:66:21: one of `nrow`'s contacts of "vss"
@@ -1627,8 +1628,8 @@ provenance:
   ringtop/nrow.vss.sd.76: buck_stage.stk:66:21: the pin of `ringtop` where one of `nrow`'s contacts of "vss" is strapped to it
   nrow.vss.sd.77: buck_stage.stk:66:21: one of `nrow`'s contacts of "vss"
   ringtop/nrow.vss.sd.77: buck_stage.stk:66:21: the pin of `ringtop` where one of `nrow`'s contacts of "vss" is strapped to it
-  vss@ringtop.pin: buck_stage.stk:67:21: the pin of `ringtop` where `vss` lands on `ringtop`
-  vss@ringtop: buck_stage.stk:67:21: the via where `vss` lands on `ringtop`
+  ring_landing.pin: buck_stage.stk:67:21: the pin of `ringtop` where `vss` lands on `ringtop`
+  ring_landing: buck_stage.stk:67:21: the via where `vss` lands on `ringtop`
   nrow.lx.sd.1: buck_stage.stk:71:48: one of `nrow`'s contacts of "lx"
   t_lx_nrow.lx/nrow.lx.sd.1.via: buck_stage.stk:71:48: the via of the wire of "lx" on `t_lx_nrow` over one of `nrow`'s contacts of "lx"
   nrow.lx.sd.2: buck_stage.stk:71:48: one of `nrow`'s contacts of "lx"
@@ -2251,7 +2252,7 @@ provenance:
   left_of(lx, vss)/lx/t_lx_lower-t_lx_upper/vss/bottom-ringtop: buck_stage.stk:23:17: the order of `lx` left of `vss`, as `columns` writes them and their metal on m3 overlaps in height
   left_of(lx, well)/lx/t_lx_lower-t_lx_upper/well@mid: buck_stage.stk:24:17: the order of `lx` left of `well`, as `columns` writes them and their metal on m3 overlaps in height
   left_of(lx, well)/lx/t_lx_lower-t_lx_upper/well@vdd_lower: buck_stage.stk:24:17: the order of `lx` left of `well`, as `columns` writes them and their metal on m3 overlaps in height
-  left_of(lx, well)/lx/t_lx_lower-t_lx_upper/well@outer_top: buck_stage.stk:24:17: the order of `lx` left of `well`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(lx, well)/lx/t_lx_lower-t_lx_upper/outer_landing: buck_stage.stk:24:17: the order of `lx` left of `well`, as `columns` writes them and their metal on m3 overlaps in height
   above(t_pg_upper, t_lx_upper)/t_pg_upper.pg/upper.pg.gate.0.via/t_lx_upper.lx/upper.lx.sd.1-upper.lx.sd.2: buck_stage.stk:46:17: the order of `t_pg_upper` above `t_lx_upper`, as the frame's lines write them and both have wires on m2
   above(t_pg_upper, t_lx_lower)/t_pg_upper.pg/upper.pg.gate.0.via/t_lx_lower.lx/lower.lx.sd.1-lower.lx.sd.2: buck_stage.stk:55:17: the order of `t_pg_upper` above `t_lx_lower`, as the frame's lines write them and both have wires on m2
   above(t_pg_upper, t_pg_lower)/t_pg_upper.pg/upper.pg.gate.0.via/t_pg_lower.pg/lower.pg.gate.0.via: buck_stage.stk:58:30: the order of `t_pg_upper` above `t_pg_lower`, as the frame's lines write them and both have wires on m2
@@ -2279,6 +2280,7 @@ provenance:
   above(t_lx_nrow, nrow)/t_lx_nrow.lx/nrow.lx.sd.1-nrow.lx.sd.2/row.nrow: buck_stage.stk:71:17: the order of `t_lx_nrow` above `nrow`, the nearest band below it in `rows`
   above(ringtop, t_ng_nrow)/native.ringtop.rail/t_ng_nrow.ng/nrow.ng.gate.0.via: buck_stage.stk:74:30: the order of `t_ng_nrow` below `ringtop`, the nearest band above its row `nrow`
   above(t_ng_nrow, ringbot)/t_ng_nrow.ng/nrow.ng.gate.0.via/native.ringbot.rail: buck_stage.stk:74:30: the order of `t_ng_nrow` above `ringbot`, the nearest band below its row `nrow`
+  left_of(ring_landing, outer_landing, layers = ["m2", "m3"], why = "the guard ring's vss landing, S's, left of the outer ring's vdd landing, W's, on m2 and m3, which holds their via2 cuts too: with W's left of S's, vss's m1 rail on gf180mcuD carries 1.03 of its electromigration limit where vss's strap meets it", when = second_ring)/ring_landing/outer_landing: buck_stage.stk:87:9: the order that the statement left_of(ring_landing, outer_landing, layers = ["m2", "m3"], why = "the guard ring's vss landing, S's, left of the outer ring's vdd landing, W's, on m2 and m3, which holds their via2 cuts too: with W's left of S's, vss's m1 rail on gf180mcuD carries 1.03 of its electromigration limit where vss's strap meets it", when = second_ring) states
   width(["vdd"], p().wire_width, layers = ["m2", "m3", "m4"]): buck_stage.stk:84:9: the statement width(["vdd"], p().wire_width, layers = ["m2", "m3", "m4"])
   width(["vss"], p().wire_width, layers = ["m2", "m3"]): buck_stage.stk:85:9: the statement width(["vss"], p().wire_width, layers = ["m2", "m3"])
   width(["lx"], p().lx_width, layers = ["m2", "m3"]): buck_stage.stk:86:9: the statement width(["lx"], p().lx_width, layers = ["m2", "m3"])

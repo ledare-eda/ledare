@@ -132,7 +132,8 @@ bazel run //blocks/mirror_bank:mirror_bank_stick_edit -- --in-place merge t_a t_
 `//ledare/tests/stick_block_test:drawn` is a block of Ledare's own drawn so, one
 transistor below its tap, with a variant, a Python parent that places it, and a
 sweep; the mirror bank (`blocks/mirror_bank/mirror_bank.stk`) is the first real
-block drawn so.
+block drawn so, and the buck stage (`blocks/buck_stage/buck_stage.stk`) draws
+its guard rings so, a second one on gf180mcuD where its parameters ask.
 
 ## Rows
 
