@@ -4,11 +4,8 @@
 use std::fmt::Write;
 
 use circuit_rust_proto::ledare::port;
-use declarations_rust_proto::ledare::procedural::{
-    self as proto, declared_intent::Intent, device, part,
-};
-
-use crate::values::edge_name;
+use declarations_rust_proto::ledare::procedural::{self as proto, declared_intent::Intent, part};
+use schematic_words::{DeviceWord, edge_word, word_of};
 
 /// `place` as `line:column`, its callers' after `via`.
 fn place(place: &buffa::MessageField<proto::Place, buffa::Inline<proto::Place>>) -> String {
@@ -56,6 +53,42 @@ fn preset(preset: &proto::Preset) -> String {
     out
 }
 
+/// An intent's fields, after its word.
+fn fields(intent: &Intent) -> String {
+    match intent {
+        Intent::PreciseMatch(p) | Intent::ModerateMatch(p) | Intent::MinimalMatch(p) => preset(p),
+        Intent::Symmetric(pair) | Intent::Mirrored(pair) => format!("a={} b={}", pair.a, pair.b),
+        Intent::ParasiticSymmetry(symmetry) => {
+            let excluded: Vec<String> = symmetry
+                .exclude_capacitances
+                .iter()
+                .map(|pair| format!("({}, {})", pair.a, pair.b))
+                .collect();
+            format!(
+                "nets={} capacitance={} resistance={} exclude_capacitances={}",
+                list(&symmetry.nets),
+                symmetry.capacitance,
+                symmetry.resistance,
+                list(&excluded)
+            )
+        }
+        Intent::AgingCritical(aging) => format!("device={}", aging.device),
+        Intent::Sensitive(net)
+        | Intent::Aggressor(net)
+        | Intent::SpeedCritical(net)
+        | Intent::ResistanceCritical(net) => format!("net={}", net.net),
+        Intent::ForwardBiased(biased) => format!(
+            "device={} terminal={} why={:?}",
+            biased.device, biased.terminal, biased.why
+        ),
+        Intent::DummySwitch(dummy) => format!(
+            "dummy={} switch={} node={} ratio={}/{}",
+            dummy.dummy, dummy.switch, dummy.node, dummy.numerator, dummy.denominator
+        ),
+        Intent::Group(group) => format!("members={}", list(&group.members)),
+    }
+}
+
 /// The declarations as text: the module and the script, then a line for
 /// each port, part and intent, its fields in the proto's order and its place
 /// as `line:column`, its callers' after `via`.
@@ -83,7 +116,7 @@ pub fn describe(declarations: &proto::Declarations) -> String {
             _ => "unspecified",
         };
         let _ = write!(out, "port {} {direction} {role}", port.name);
-        if let Some(edge) = port.edge.as_known().and_then(edge_name) {
+        if let Some(edge) = port.edge.as_known().and_then(edge_word) {
             let _ = write!(out, " edge={edge}");
         }
         if !port.complement.is_empty() {
@@ -98,14 +131,11 @@ pub fn describe(declarations: &proto::Declarations) -> String {
         let _ = write!(out, "part {}", declared.name);
         match &declared.part {
             Some(part::Part::Device(device)) => {
-                let kind = match device.kind.as_known() {
-                    Some(device::Kind::NMOS) => "nmos",
-                    Some(device::Kind::PMOS) => "pmos",
-                    Some(device::Kind::RESISTOR) => "resistor",
-                    Some(device::Kind::CAPACITOR) => "capacitor",
-                    Some(device::Kind::DIODE) => "diode",
-                    _ => "unspecified",
-                };
+                let kind = device
+                    .kind
+                    .as_known()
+                    .and_then(DeviceWord::of)
+                    .map_or("unspecified", |word| word.word);
                 let _ = write!(
                     out,
                     " {kind} {} {}",
@@ -132,44 +162,7 @@ pub fn describe(declarations: &proto::Declarations) -> String {
     }
     for declared in &declarations.intents {
         let text = match &declared.intent {
-            Some(Intent::PreciseMatch(p)) => format!("precise_match {}", preset(p)),
-            Some(Intent::ModerateMatch(p)) => format!("moderate_match {}", preset(p)),
-            Some(Intent::MinimalMatch(p)) => format!("minimal_match {}", preset(p)),
-            Some(Intent::Symmetric(pair)) => format!("symmetric a={} b={}", pair.a, pair.b),
-            Some(Intent::ParasiticSymmetry(symmetry)) => {
-                let excluded: Vec<String> = symmetry
-                    .exclude_capacitances
-                    .iter()
-                    .map(|pair| format!("({}, {})", pair.a, pair.b))
-                    .collect();
-                format!(
-                    "parasitic_symmetry nets={} capacitance={} resistance={} \
-                     exclude_capacitances={}",
-                    list(&symmetry.nets),
-                    symmetry.capacitance,
-                    symmetry.resistance,
-                    list(&excluded)
-                )
-            }
-            Some(Intent::AgingCritical(aging)) => format!("aging_critical device={}", aging.device),
-            Some(Intent::Sensitive(net)) => format!("sensitive net={}", net.net),
-            Some(Intent::Aggressor(net)) => format!("aggressor net={}", net.net),
-            Some(Intent::SpeedCritical(net)) => format!("speed_critical net={}", net.net),
-            Some(Intent::ResistanceCritical(net)) => {
-                format!("resistance_critical net={}", net.net)
-            }
-            Some(Intent::ForwardBiased(biased)) => format!(
-                "forward_biased device={} terminal={} why={:?}",
-                biased.device, biased.terminal, biased.why
-            ),
-            Some(Intent::Mirrored(pair)) => format!("mirrored a={} b={}", pair.a, pair.b),
-            Some(Intent::DummySwitch(dummy)) => format!(
-                "dummy_switch dummy={} switch={} node={} ratio={}/{}",
-                dummy.dummy, dummy.switch, dummy.node, dummy.numerator, dummy.denominator
-            ),
-            Some(Intent::Group(group)) => {
-                format!("{} members={}", group.kind, list(&group.members))
-            }
+            Some(intent) => format!("{} {}", word_of(intent), fields(intent)),
             None => "nothing".to_string(),
         };
         let _ = writeln!(out, "intent {text} at {}", place(&declared.place));

@@ -1,0 +1,43 @@
+load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
+
+package(default_visibility = ["//ledare:users"])
+
+# The crate `schematic_words`: the words of a schematic, which a script's
+# host reads and a drawn schematic's front end is to read, and whose group
+# properties the finish reads: their tables, their constructors of the
+# declarations' messages, and the matches that give each intent and each
+# device's kind its word (proposals/schematic_format.md, "The words,
+# shared"). On the declarations' and the circuit's protos alone.
+rust_library(
+    name = "schematic_words",
+    srcs = [
+        "devices.rs",
+        "devices_tests.rs",
+        "groups.rs",
+        "groups_tests.rs",
+        "intents.rs",
+        "intents_tests.rs",
+        "keywords.rs",
+        "lib.rs",
+        "lib_tests.rs",
+        "names.rs",
+        "names_tests.rs",
+        "parts.rs",
+        "ports.rs",
+        "ports_tests.rs",
+    ],
+    deps = [
+        "//ledare/circuit:circuit_rust_proto",
+        "//ledare/schematic/procedural:declarations_rust_proto",
+        "@crates//:buffa",
+    ],
+)
+
+rust_test(
+    name = "schematic_words_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":schematic_words",
+)

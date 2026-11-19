@@ -1694,7 +1694,8 @@ what the layout and sign-off read (`speed_critical`, `resistance_critical`,
   lower case, `end_dummies`, which is its class's name in snake case, with the
   class's name, `EndDummies`, the source of a group that its word states: the
   one table that a preset's `without` and `electrical` and a group's `kind`
-  read.
+  read. Since step 2c of [schematic_format.md](../schematic_format.md), it is
+  the vocabulary's, `schematic_words::GROUP_WORDS`, which the finish reads.
 - `expand(&DeclaredIntent) -> Result<Vec<Sourced>, Refused>`, each intent with
   its source, a `&'static str`, the preset's word or its class's name,
   `CommonCentroid`, as Python's carries it:

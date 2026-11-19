@@ -1173,6 +1173,44 @@ edit of Ledare's circuit code would rerun every script's finish); a request on
 stdin, as the lowering's program takes one (the inputs are files that the build
 writes already, as Stick's programs take theirs).
 
+**The words of a schematic are one crate's, `schematic_words`, which the
+scripts' host and the finish read and a drawn schematic's front end is to read,
+and a `match` and tests hold each to it.** ledare/schematic/words/ holds the
+vocabulary, on the declarations' and the circuit's protos alone: the port words,
+each with its direction, its role and whether it takes a complement; the device
+words, each with its kind, its pins and its sizes; the intent words, each with
+what it takes by position and by keyword; each keyword with its default; and the
+twenty group properties' words, stated once, each with its class's name and its
+property. Its constructors make the declarations' messages from plain values, a
+keyword left out its default, with the checks that no file's syntax words: a
+name's and a net's form, the host's rule moved as it was; a ratio whose
+denominator is 0; a `ledare.MosfetSize` as the four sizes. Reading a word's
+arguments, and where its errors stand, stay each front end's, so the host still
+words each refusal in its order
+([../proposals/schematic_format.md](../proposals/schematic_format.md), "The
+words, shared"). `word_of` and `DeviceWord::of` match every case of the
+declarations' intents and every device's kind, with no `_`, so that a case or a
+kind that declarations.proto gains fails to compile until it has a word
+([../decisions.md](../decisions.md), "Code that branches on a device's kind
+matches every kind, ..."). The `starlark` crate's macro needs each of the host's
+functions' names when it compiles, so the host can't look its words up: its test
+holds the words that it gives a script to the tables', every one and no other
+but its own (`p`, `value_in`, `child`, `ports`, `intents`, `instance` and
+`no_connect`), and each to its entry's direction and role, kind and pins, or
+intent. The finish reads the group properties' words too, to expand a group and
+a preset's `without` and `electrical`, each with its class's name, the source
+that it gives a group, as a drawing's `CommonCentroid(...)` gives one; the
+circuit parity test's copy of the Python finish reads intents.py's classes, and
+the parity holds it to the Rust. *Rejected:* the vocabulary in the host's crate
+(a drawn schematic's front end would link Starlark); a table in each front end
+(what a word takes stated twice, held together by review alone); the host's
+functions written from the tables by a build script or a procedural macro (code
+that writes code, for words that a test holds as well); the finish's own table
+of the group properties held to the vocabulary's by a test (a third copy of
+twenty words, where the finish can read the one); validation's rule of names,
+ledare/circuit/names.rs (it takes a name with one final newline, as Python's `$`
+does, which would widen what a script may state).
+
 **A script reads its parameters as a stick diagram does, a quantity through
 `value_in`, and a child as its built circuit.** `p()` is the parameters message,
 read through buffa's reflection by the code that Stick's front end shares

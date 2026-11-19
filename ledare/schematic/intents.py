@@ -477,8 +477,9 @@ class EqualCouplingPerUnit(GroupIntent):
 # The geometric declarations, each preset's the first of them: minimal's
 # five, moderate's thirteen, precise's eighteen. A schematic script's
 # preset names those that it leaves out by their classes' names in snake
-# case, "end_dummies", which the finish's table holds in this order
-# (`GROUPS`, ledare/schematic/procedural/intents.rs).
+# case, "end_dummies", which the vocabulary of a schematic holds in this
+# order, and the finish reads from it (`GROUP_WORDS`,
+# ledare/schematic/words/groups.rs).
 GEOMETRIC: tuple[type[GroupIntent], ...] = (
     UnitDevices,
     GateDirection,

@@ -5,11 +5,24 @@
 //! each argument as a `Value` whose type it checks itself. So every refusal
 //! of an argument, an unknown keyword's included, is in the host's words,
 //! and the crate words a call's arity alone.
+//!
+//! What a word is, its port's direction and role, its device's kind, pins
+//! and sizes, what it takes by keyword and its defaults, and the messages
+//! that it declares, is the vocabulary's, the crate `schematic_words`
+//! (proposals/schematic_format.md, "The words, shared"); reading a call's
+//! arguments as Starlark's values, and where its errors stand, is the
+//! host's. The macro needs each function's name when it compiles, so the
+//! host names its words itself, and its test holds them to the vocabulary's
+//! tables, every one and no other but its own (`p`, `value_in`, `child`,
+//! `ports`, `intents`, `instance` and `no_connect`).
 
-use std::collections::BTreeMap;
-
-use circuit_rust_proto::ledare::{Port, port};
 use declarations_rust_proto::ledare::procedural as proto;
+use schematic_words::{
+    AGING_CRITICAL, BIAS, CAPACITOR, CLOCK, DIODE, DUMMY_SWITCH, DeviceWord, FORWARD_BIASED,
+    GROUND, GroupWord, INOUT, INP, Keyword, MosfetSize, NMOS, Name, Net, NetWord, OUT,
+    PARASITIC_SYMMETRY, PMOS, PairWord, PortWord, PresetWord, RESISTOR, Ratio, SIZE, SUPPLY, Size,
+    SizeDefault, SizeRefused, Sizes,
+};
 use starlark::environment::GlobalsBuilder;
 use starlark::eval::Evaluator;
 use starlark::starlark_module;
@@ -66,6 +79,11 @@ fn listed<S: AsRef<str>>(items: &[S]) -> String {
     }
 }
 
+/// The names of `keywords`, in their order.
+fn names(keywords: &[Keyword]) -> Vec<&'static str> {
+    keywords.iter().map(|keyword| keyword.name).collect()
+}
+
 /// `value` as an error names it: None, or its type with its article, `a
 /// str`, `an int`.
 fn described(value: Value) -> String {
@@ -84,29 +102,6 @@ fn described(value: Value) -> String {
     format!("{article} {kind}")
 }
 
-/// Whether `name` is a part's or a port's name: a letter or `_`, then
-/// letters, digits and `_` (`_NAME` in ledare/schematic/schematic.py).
-fn is_name(name: &str) -> bool {
-    let mut chars = name.chars();
-    chars
-        .next()
-        .is_some_and(|c| c.is_ascii_alphabetic() || c == '_')
-        && chars.all(|c| c.is_ascii_alphanumeric() || c == '_')
-}
-
-/// Whether `name` is a net's name: a letter or `_`, then letters, digits,
-/// `_`, `.`, `[` and `]` (`_NET` in ledare/circuit/validate.py).
-fn is_net(name: &str) -> bool {
-    let mut chars = name.chars();
-    chars
-        .next()
-        .is_some_and(|c| c.is_ascii_alphabetic() || c == '_')
-        && chars.all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '.' | '[' | ']'))
-}
-
-const NAME_FORM: &str = "a letter or `_`, then letters, digits and `_`";
-const NET_FORM: &str = "a letter or `_`, then letters, digits, `_`, `.`, `[` and `]`";
-
 /// `value`, the argument `argument`, as a str, or the call's failure that
 /// says it is `wanted`.
 fn str_of<'v>(
@@ -120,47 +115,39 @@ fn str_of<'v>(
         .ok_or_else(|| call.fail(format!("`{argument}` is {}: {wanted}", described(value))))
 }
 
-/// A part's name, `argument`, of its form.
-fn part_name(call: &Call, value: Value) -> starlark::Result<String> {
+/// A part's name, of its form.
+fn part_name(call: &Call, value: Value) -> starlark::Result<Name> {
     let name = str_of(call, "name", value, "a part's name, a str")?;
-    if !is_name(name) {
-        return Err(call.fail(format!("`{name}` is no part's name: {NAME_FORM}")));
-    }
-    Ok(name.to_string())
+    Name::part(name).map_err(|refused| call.fail(refused.to_string()))
 }
 
 /// A part's name, unless the module has a part of that name already.
-fn new_part_name(call: &Call, value: Value) -> starlark::Result<String> {
+fn new_part_name(call: &Call, value: Value) -> starlark::Result<Name> {
     let name = part_name(call, value)?;
     let first = call
         .host
         .recorder
         .borrow()
-        .part(&name)
+        .part(name.as_str())
         .map(|part| call.line(&part.place));
     if let Some(line) = first {
         return Err(call.fail(format!(
-            "the part `{name}` is stated twice, first at line {line}"
+            "the part `{}` is stated twice, first at line {line}",
+            name.as_str()
         )));
     }
     Ok(name)
 }
 
 /// A port's name, of its form; `argument` names it in an error.
-fn port_name(call: &Call, argument: &str, value: Value) -> starlark::Result<String> {
+fn port_name(call: &Call, argument: &str, value: Value) -> starlark::Result<Name> {
     let name = str_of(call, argument, value, "a port's name, a str")?;
-    if !is_name(name) {
-        return Err(call.fail(format!("`{name}` is no port's name: {NAME_FORM}")));
-    }
-    Ok(name.to_string())
+    Name::port(name).map_err(|refused| call.fail(refused.to_string()))
 }
 
 /// A net's name, of its form.
-fn net_name(call: &Call, name: &str) -> starlark::Result<String> {
-    if !is_net(name) {
-        return Err(call.fail(format!("`{name}` is no net's name: {NET_FORM}")));
-    }
-    Ok(name.to_string())
+fn net_name(call: &Call, name: &str) -> starlark::Result<Net> {
+    Net::new(name).map_err(|refused| call.fail(refused.to_string()))
 }
 
 /// A bool, the keyword `keyword`.
@@ -250,51 +237,52 @@ impl<'v> Keywords<'v> {
     }
 }
 
-/// Refuses the keywords of a call of `word`, which takes none.
-fn no_keywords(call: &Call, word: &str, kwargs: DictRef) -> starlark::Result<()> {
-    match Keywords::new(kwargs).unknown(&[]) {
-        Some(unknown) => Err(call.fail(format!(
-            "`{word}` takes no `{unknown}`: it takes no keywords"
-        ))),
+/// Refuses a keyword of a call of `word` that isn't `known`: "`p` takes no
+/// `x`: it takes no keywords", "its keyword is `why`", or "its keywords
+/// are `edge` and `no_connect`".
+fn known_keywords(
+    call: &Call,
+    word: &str,
+    keywords: &Keywords,
+    known: &[&str],
+) -> starlark::Result<()> {
+    match keywords.unknown(known) {
+        Some(unknown) => {
+            let which = match known {
+                [] => "it takes no keywords".to_string(),
+                [one] => format!("its keyword is `{one}`"),
+                _ => format!("its keywords are {}", listed(known)),
+            };
+            Err(call.fail(format!("`{word}` takes no `{unknown}`: {which}")))
+        }
         None => Ok(()),
     }
+}
+
+/// Refuses the keywords of a call of `word`, which takes none.
+fn no_keywords(call: &Call, word: &str, kwargs: DictRef) -> starlark::Result<()> {
+    known_keywords(call, word, &Keywords::new(kwargs), &[])
 }
 
 /// The pin `pin` of the part `part`, on `value`: a net's name, or
 /// `no_connect()`'s value, which puts it on a net of its own, the name that
 /// it gives or `<part>.<pin>`.
-fn pin(call: &Call, part: &str, pin: &str, value: Value) -> starlark::Result<proto::Pin> {
-    let (net, open) = if let Some(open) = NoConnectValue::from_value(value) {
-        let net = open.name.clone().unwrap_or_else(|| format!("{part}.{pin}"));
-        (net, true)
-    } else if let Some(net) = value.unpack_str() {
-        (net_name(call, net)?, false)
-    } else {
+fn pin(call: &Call, part: &Name, pin: &str, value: Value) -> starlark::Result<proto::Pin> {
+    if let Some(open) = NoConnectValue::from_value(value) {
+        return Ok(schematic_words::open_pin(part, pin, open.name.clone()));
+    }
+    let Some(net) = value.unpack_str() else {
         return Err(call.fail(format!(
             "`{pin}` is {}: a pin is a net's name, or `no_connect()` for one left open",
             described(value)
         )));
     };
-    Ok(proto::Pin {
-        pin: pin.to_string(),
-        net,
-        open,
-        ..Default::default()
-    })
-}
-
-/// A port's word: its direction, its role, and whether it takes a clock's
-/// complement.
-struct PortWord {
-    word: &'static str,
-    direction: port::Direction,
-    role: port::Role,
-    clock: bool,
+    Ok(schematic_words::pin(pin, net_name(call, net)?))
 }
 
 /// The port that `word` gives, named `name`, with the keywords `kwargs`.
 fn port_word<'v>(
-    word: PortWord,
+    word: &PortWord,
     name: Value<'v>,
     kwargs: DictRef<'v>,
     eval: &mut Evaluator<'v, '_, '_>,
@@ -302,34 +290,22 @@ fn port_word<'v>(
     let call = Call::new(eval);
     let name = port_name(&call, "name", name)?;
     let keywords = Keywords::new(kwargs);
-    let known: &[&str] = if word.clock {
-        &["edge", "complement", "no_connect"]
-    } else {
-        &["edge", "no_connect"]
-    };
-    if let Some(unknown) = keywords.unknown(known) {
-        return Err(call.fail(format!(
-            "`{}` takes no `{unknown}`: its keywords are {}",
-            word.word,
-            listed(known)
-        )));
-    }
+    known_keywords(&call, word.word, &keywords, &names(word.keywords()))?;
     let edge = match keywords.given("edge") {
-        None => port::Edge::EDGE_UNSPECIFIED,
+        None => None,
         Some(edge) => {
             const EDGES: &str = "an edge is None, \"top\", \"bottom\", \"left\" or \"right\"";
             match edge.unpack_str() {
-                Some("top") => port::Edge::TOP,
-                Some("bottom") => port::Edge::BOTTOM,
-                Some("left") => port::Edge::LEFT,
-                Some("right") => port::Edge::RIGHT,
-                Some(_) => return Err(call.fail(format!("`edge` is {}: {EDGES}", edge.to_repr()))),
+                Some(named) => match schematic_words::edge_named(named) {
+                    Some(edge) => Some(edge),
+                    None => return Err(call.fail(format!("`edge` is {}: {EDGES}", edge.to_repr()))),
+                },
                 None => return Err(call.fail(format!("`edge` is {}: {EDGES}", described(edge)))),
             }
         }
     };
     let complement = match keywords.given("complement") {
-        None => String::new(),
+        None => None,
         Some(complement) => {
             if complement.unpack_str().is_none() {
                 return Err(call.fail(format!(
@@ -337,26 +313,19 @@ fn port_word<'v>(
                     described(complement)
                 )));
             }
-            port_name(&call, "complement", complement)?
+            Some(port_name(&call, "complement", complement)?)
         }
     };
     let no_connect = match keywords.get("no_connect") {
         None => false,
         Some(value) => bool_of(&call, "no_connect", value)?,
     };
+    let port = word.port(name, edge, complement);
     let given = call
         .host
         .recorder
         .borrow_mut()
-        .give(Gave::Port(name.clone()), &call.place);
-    let port = Port {
-        name,
-        direction: word.direction.into(),
-        role: word.role.into(),
-        edge: edge.into(),
-        complement,
-        ..Default::default()
-    };
+        .give(Gave::Port(port.name.clone()), &call.place);
     Ok(eval.heap().alloc(PortValue {
         port,
         no_connect,
@@ -365,29 +334,18 @@ fn port_word<'v>(
     }))
 }
 
-/// A device's word: its kind, its pins and its sizes, in their order.
-struct DeviceWord {
-    word: &'static str,
-    kind: proto::device::Kind,
-    pins: &'static [&'static str],
-    sizes: &'static [&'static str],
-}
-
-const MOSFET_PINS: &[&str] = &["d", "g", "s", "b"];
-const MOSFET_SIZES: &[&str] = &["w", "l", "fingers", "multiplier"];
-
 /// What a size is, where it is of another type.
-fn wanted(size: &str) -> (&'static str, u32) {
+fn wanted(size: Size) -> &'static str {
     match size {
-        "w" | "l" => ("a size is an int of nm, as `p()` reads a length", 64),
-        _ => ("a count is an int", 32),
+        Size::Width | Size::Length => "a size is an int of nm, as `p()` reads a length",
+        Size::Fingers | Size::Multiplier => "a count is an int",
     }
 }
 
 /// Records the device that `word` states, named `name`, of the class
 /// `class`, with its pins and sizes by keyword.
 fn device_word<'v>(
-    word: DeviceWord,
+    word: &DeviceWord,
     name: Value<'v>,
     class: Value<'v>,
     kwargs: DictRef<'v>,
@@ -403,18 +361,26 @@ fn device_word<'v>(
     )?
     .to_string();
     let keywords = Keywords::new(kwargs);
-    let mosfet = word.sizes == MOSFET_SIZES;
-    let mut known: Vec<&str> = word.pins.iter().chain(word.sizes).copied().collect();
-    if mosfet {
-        known.push("size");
-    }
+    let sizes: Vec<&str> = word.sizes.iter().map(|size| size.size.keyword()).collect();
+    let by_size = names(word.by_size);
+    let known: Vec<&str> = word
+        .pins
+        .iter()
+        .copied()
+        .chain(sizes.iter().copied())
+        .chain(by_size.iter().copied())
+        .collect();
     if let Some(unknown) = keywords.unknown(&known) {
+        let or = if by_size.is_empty() {
+            String::new()
+        } else {
+            format!(", or {}", listed(&by_size))
+        };
         return Err(call.fail(format!(
-            "`{}` takes no `{unknown}`: its pins are {}, and its size {}{}",
+            "`{}` takes no `{unknown}`: its pins are {}, and its size {}{or}",
             word.word,
             listed(word.pins),
-            listed(word.sizes),
-            if mosfet { ", or `size`" } else { "" }
+            listed(&sizes),
         )));
     }
     let mut pins = Vec::new();
@@ -427,77 +393,59 @@ fn device_word<'v>(
         };
         pins.push(pin(&call, &name, pin_name, value)?);
     }
-    let mut sizes: BTreeMap<&str, i64> = BTreeMap::new();
-    if let Some(size) = keywords.get("size") {
-        if let Some(given) = MOSFET_SIZES.iter().find(|s| keywords.get(s).is_some()) {
+    let mut given = Sizes::default();
+    if let Some(size) = keywords.get(SIZE.name) {
+        if let Some(also) = sizes.iter().find(|size| keywords.get(size).is_some()) {
             return Err(call.fail(format!(
-                "`size` is in place of {}, and the call gives `{given}` too",
-                listed(MOSFET_SIZES)
+                "`size` is in place of {}, and the call gives `{also}` too",
+                listed(&sizes)
             )));
         }
         let message = MessageValue::from_value(size)
-            .filter(|message| message.0.full_name == "ledare.MosfetSize");
+            .filter(|message| message.0.full_name == MosfetSize::FULL_NAME);
         let Some(message) = message else {
             let what = match MessageValue::from_value(size) {
                 Some(other) => format!("a `{}`", other.0.full_name),
                 None => described(size),
             };
-            return Err(call.fail(format!("`size` is {what}: a `ledare.MosfetSize` of `p()`")));
+            return Err(call.fail(format!(
+                "`size` is {what}: a `{}` of `p()`",
+                MosfetSize::FULL_NAME
+            )));
         };
-        for size_name in MOSFET_SIZES {
-            match message.0.fields.get(*size_name) {
-                Some(Reading::Int(value)) => {
-                    sizes.insert(size_name, *value);
-                }
-                _ => {
-                    return Err(call.fail(format!("`size.{size_name}` is unset")));
-                }
-            }
-        }
+        let read = MosfetSize::read(|size| match message.0.fields.get(size.keyword()) {
+            Some(Reading::Int(value)) => Some(*value),
+            _ => None,
+        })
+        .map_err(|unset| call.fail(unset.to_string()))?;
+        given = read.sizes();
     } else {
-        for size_name in word.sizes {
-            let default = match *size_name {
-                "fingers" | "multiplier" => Some(1),
-                _ => None,
-            };
-            let value = match keywords.get(size_name) {
-                None if *size_name == "w" && word.kind == proto::device::Kind::RESISTOR => continue,
-                Some(value)
-                    if value.is_none()
-                        && *size_name == "w"
-                        && word.kind == proto::device::Kind::RESISTOR =>
-                {
+        for keyword in word.sizes {
+            let size = keyword.size;
+            let value = match keywords.get(size.keyword()) {
+                None => match keyword.default {
+                    SizeDefault::Required => {
+                        let left_out = SizeRefused::LeftOut {
+                            word: word.word,
+                            size,
+                        };
+                        return Err(call.fail(left_out.to_string()));
+                    }
+                    SizeDefault::ClassOwn | SizeDefault::One => continue,
+                },
+                Some(value) if value.is_none() && keyword.default == SizeDefault::ClassOwn => {
                     continue;
                 }
-                None => match default {
-                    Some(default) => default,
-                    None => {
-                        return Err(call.fail(format!(
-                            "`{}` takes `{size_name} = `, which is left out",
-                            word.word
-                        )));
-                    }
-                },
-                Some(value) => {
-                    let (wanted, bits) = wanted(size_name);
-                    int_of(&call, size_name, value, bits, wanted)?
-                }
+                Some(value) => int_of(&call, size.keyword(), value, size.bits(), wanted(size))?,
             };
-            sizes.insert(size_name, value);
+            given.set(size, value);
         }
     }
-    let device = proto::Device {
-        kind: word.kind.into(),
-        device_class: class,
-        pins,
-        width_nm: sizes.get("w").copied(),
-        length_nm: sizes.get("l").copied().unwrap_or_default(),
-        fingers: sizes.get("fingers").map(|n| *n as i32),
-        multiplier: sizes.get("multiplier").map(|n| *n as i32),
-        ..Default::default()
-    };
+    let device = word
+        .device(class, pins, given)
+        .map_err(|refused| call.fail(refused.to_string()))?;
     call.host.recorder.borrow_mut().parts.push(Part {
-        name,
+        name: name.into(),
         place: call.place,
         body: Body::Device(device),
     });
@@ -524,49 +472,43 @@ fn intent_value<'v>(
     }))
 }
 
-/// A matching preset as stated: its members, and its `electrical` and
-/// `without` as given.
-fn preset<'v>(
-    word: &str,
+/// The preset that `word` states over `members`, with its `electrical`
+/// and `without` as given.
+fn preset_word<'v>(
+    word: PresetWord,
     members: Value<'v>,
     kwargs: DictRef<'v>,
-    call: &Call,
-) -> starlark::Result<proto::Preset> {
-    let members = strs(call, "members", members, "a list of parts' names")?;
+    eval: &mut Evaluator<'v, '_, '_>,
+) -> starlark::Result<Value<'v>> {
+    let call = Call::new(eval);
+    let table = word.word();
+    let members = strs(&call, "members", members, "a list of parts' names")?;
     let keywords = Keywords::new(kwargs);
-    let known = ["electrical", "without"];
-    if let Some(unknown) = keywords.unknown(&known) {
-        return Err(call.fail(format!(
-            "`{word}` takes no `{unknown}`: its keywords are {}",
-            listed(&known)
-        )));
-    }
+    known_keywords(&call, table.word, &keywords, &names(table.keywords))?;
     let electrical = match keywords.given("electrical") {
-        None => buffa::MessageField::none(),
-        Some(value) => buffa::MessageField::some(proto::Names {
-            names: strs(
-                call,
-                "electrical",
-                value,
-                "None, for the preset's own, or a list of electrical intents' names",
-            )?,
-            ..Default::default()
-        }),
+        None => None,
+        Some(value) => Some(strs(
+            &call,
+            "electrical",
+            value,
+            "None, for the preset's own, or a list of electrical intents' names",
+        )?),
     };
     let without = match keywords.get("without") {
-        None => Vec::new(),
-        Some(value) => strs(call, "without", value, "a list of geometric intents' names")?,
+        None => None,
+        Some(value) => Some(strs(
+            &call,
+            "without",
+            value,
+            "a list of geometric intents' names",
+        )?),
     };
-    Ok(proto::Preset {
-        members,
-        electrical,
-        without,
-        ..Default::default()
-    })
+    let intent = word.intent(members, electrical, without);
+    intent_value(call, table.word, intent, eval)
 }
 
 #[starlark_module]
-pub(crate) fn words(builder: &mut GlobalsBuilder) {
+fn words(builder: &mut GlobalsBuilder) {
     /// The block's parameters message.
     fn p<'v>(
         #[starlark(kwargs)] kwargs: DictRef<'v>,
@@ -745,13 +687,7 @@ pub(crate) fn words(builder: &mut GlobalsBuilder) {
         #[starlark(kwargs)] kwargs: DictRef<'v>,
         eval: &mut Evaluator<'v, '_, '_>,
     ) -> starlark::Result<Value<'v>> {
-        let word = PortWord {
-            word: "inp",
-            direction: port::Direction::INPUT,
-            role: port::Role::SIGNAL,
-            clock: false,
-        };
-        port_word(word, name, kwargs, eval)
+        port_word(&INP, name, kwargs, eval)
     }
 
     /// An output signal.
@@ -760,13 +696,7 @@ pub(crate) fn words(builder: &mut GlobalsBuilder) {
         #[starlark(kwargs)] kwargs: DictRef<'v>,
         eval: &mut Evaluator<'v, '_, '_>,
     ) -> starlark::Result<Value<'v>> {
-        let word = PortWord {
-            word: "out",
-            direction: port::Direction::OUTPUT,
-            role: port::Role::SIGNAL,
-            clock: false,
-        };
-        port_word(word, name, kwargs, eval)
+        port_word(&OUT, name, kwargs, eval)
     }
 
     /// An inout signal.
@@ -775,13 +705,7 @@ pub(crate) fn words(builder: &mut GlobalsBuilder) {
         #[starlark(kwargs)] kwargs: DictRef<'v>,
         eval: &mut Evaluator<'v, '_, '_>,
     ) -> starlark::Result<Value<'v>> {
-        let word = PortWord {
-            word: "inout",
-            direction: port::Direction::INOUT,
-            role: port::Role::SIGNAL,
-            clock: false,
-        };
-        port_word(word, name, kwargs, eval)
+        port_word(&INOUT, name, kwargs, eval)
     }
 
     /// An inout supply.
@@ -790,13 +714,7 @@ pub(crate) fn words(builder: &mut GlobalsBuilder) {
         #[starlark(kwargs)] kwargs: DictRef<'v>,
         eval: &mut Evaluator<'v, '_, '_>,
     ) -> starlark::Result<Value<'v>> {
-        let word = PortWord {
-            word: "supply",
-            direction: port::Direction::INOUT,
-            role: port::Role::SUPPLY,
-            clock: false,
-        };
-        port_word(word, name, kwargs, eval)
+        port_word(&SUPPLY, name, kwargs, eval)
     }
 
     /// An inout ground.
@@ -805,13 +723,7 @@ pub(crate) fn words(builder: &mut GlobalsBuilder) {
         #[starlark(kwargs)] kwargs: DictRef<'v>,
         eval: &mut Evaluator<'v, '_, '_>,
     ) -> starlark::Result<Value<'v>> {
-        let word = PortWord {
-            word: "ground",
-            direction: port::Direction::INOUT,
-            role: port::Role::GROUND,
-            clock: false,
-        };
-        port_word(word, name, kwargs, eval)
+        port_word(&GROUND, name, kwargs, eval)
     }
 
     /// An input bias.
@@ -820,13 +732,7 @@ pub(crate) fn words(builder: &mut GlobalsBuilder) {
         #[starlark(kwargs)] kwargs: DictRef<'v>,
         eval: &mut Evaluator<'v, '_, '_>,
     ) -> starlark::Result<Value<'v>> {
-        let word = PortWord {
-            word: "bias",
-            direction: port::Direction::INPUT,
-            role: port::Role::BIAS,
-            clock: false,
-        };
-        port_word(word, name, kwargs, eval)
+        port_word(&BIAS, name, kwargs, eval)
     }
 
     /// An input clock, with its complement.
@@ -835,13 +741,7 @@ pub(crate) fn words(builder: &mut GlobalsBuilder) {
         #[starlark(kwargs)] kwargs: DictRef<'v>,
         eval: &mut Evaluator<'v, '_, '_>,
     ) -> starlark::Result<Value<'v>> {
-        let word = PortWord {
-            word: "clock",
-            direction: port::Direction::INPUT,
-            role: port::Role::CLOCK,
-            clock: true,
-        };
-        port_word(word, name, kwargs, eval)
+        port_word(&CLOCK, name, kwargs, eval)
     }
 
     /// An NMOS of the class `class`.
@@ -851,13 +751,7 @@ pub(crate) fn words(builder: &mut GlobalsBuilder) {
         #[starlark(kwargs)] kwargs: DictRef<'v>,
         eval: &mut Evaluator<'v, '_, '_>,
     ) -> starlark::Result<NoneType> {
-        let word = DeviceWord {
-            word: "nmos",
-            kind: proto::device::Kind::NMOS,
-            pins: MOSFET_PINS,
-            sizes: MOSFET_SIZES,
-        };
-        device_word(word, name, class, kwargs, eval)
+        device_word(&NMOS, name, class, kwargs, eval)
     }
 
     /// A PMOS of the class `class`.
@@ -867,13 +761,7 @@ pub(crate) fn words(builder: &mut GlobalsBuilder) {
         #[starlark(kwargs)] kwargs: DictRef<'v>,
         eval: &mut Evaluator<'v, '_, '_>,
     ) -> starlark::Result<NoneType> {
-        let word = DeviceWord {
-            word: "pmos",
-            kind: proto::device::Kind::PMOS,
-            pins: MOSFET_PINS,
-            sizes: MOSFET_SIZES,
-        };
-        device_word(word, name, class, kwargs, eval)
+        device_word(&PMOS, name, class, kwargs, eval)
     }
 
     /// A resistor of the class `class`.
@@ -883,13 +771,7 @@ pub(crate) fn words(builder: &mut GlobalsBuilder) {
         #[starlark(kwargs)] kwargs: DictRef<'v>,
         eval: &mut Evaluator<'v, '_, '_>,
     ) -> starlark::Result<NoneType> {
-        let word = DeviceWord {
-            word: "resistor",
-            kind: proto::device::Kind::RESISTOR,
-            pins: &["a", "b", "body"],
-            sizes: &["l", "w", "multiplier"],
-        };
-        device_word(word, name, class, kwargs, eval)
+        device_word(&RESISTOR, name, class, kwargs, eval)
     }
 
     /// A capacitor of the class `class`.
@@ -899,13 +781,7 @@ pub(crate) fn words(builder: &mut GlobalsBuilder) {
         #[starlark(kwargs)] kwargs: DictRef<'v>,
         eval: &mut Evaluator<'v, '_, '_>,
     ) -> starlark::Result<NoneType> {
-        let word = DeviceWord {
-            word: "capacitor",
-            kind: proto::device::Kind::CAPACITOR,
-            pins: &["a", "b"],
-            sizes: &["w", "l", "multiplier"],
-        };
-        device_word(word, name, class, kwargs, eval)
+        device_word(&CAPACITOR, name, class, kwargs, eval)
     }
 
     /// A diode of the class `class`.
@@ -915,13 +791,7 @@ pub(crate) fn words(builder: &mut GlobalsBuilder) {
         #[starlark(kwargs)] kwargs: DictRef<'v>,
         eval: &mut Evaluator<'v, '_, '_>,
     ) -> starlark::Result<NoneType> {
-        let word = DeviceWord {
-            word: "diode",
-            kind: proto::device::Kind::DIODE,
-            pins: &["a", "c"],
-            sizes: &["w", "l"],
-        };
-        device_word(word, name, class, kwargs, eval)
+        device_word(&DIODE, name, class, kwargs, eval)
     }
 
     /// An instance of `child`, each of its ports on a net.
@@ -959,13 +829,9 @@ pub(crate) fn words(builder: &mut GlobalsBuilder) {
             };
             pins.push(pin(&call, &name, port, value)?);
         }
-        let instance = proto::Instance {
-            child: child.field.clone(),
-            pins,
-            ..Default::default()
-        };
+        let instance = schematic_words::instance(&child.field, pins);
         call.host.recorder.borrow_mut().parts.push(Part {
-            name,
+            name: name.into(),
             place: call.place,
             body: Body::Instance(instance),
         });
@@ -992,25 +858,6 @@ pub(crate) fn words(builder: &mut GlobalsBuilder) {
     }
 }
 
-/// Refuses a keyword of a call of `word` that isn't `known`.
-fn known_keywords(
-    call: &Call,
-    word: &str,
-    keywords: &Keywords,
-    known: &[&str],
-) -> starlark::Result<()> {
-    match keywords.unknown(known) {
-        Some(unknown) => {
-            let which = match known {
-                [one] => format!("its keyword is `{one}`"),
-                _ => format!("its keywords are {}", listed(known)),
-            };
-            Err(call.fail(format!("`{word}` takes no `{unknown}`: {which}")))
-        }
-        None => Ok(()),
-    }
-}
-
 /// The str of the keyword `keyword` of a call of `word`, which it takes and
 /// which is `wanted`.
 fn required_str(
@@ -1026,80 +873,75 @@ fn required_str(
     Ok(str_of(call, keyword, value, wanted)?.to_string())
 }
 
-/// The intent of a net's classification, `word(net)`, as `case` makes it.
+/// The intent of a net's classification, `word(net)`.
 fn net_word<'v>(
-    word: &'static str,
-    case: fn(Box<proto::Net>) -> proto::declared_intent::Intent,
+    word: NetWord,
     net: Value<'v>,
     kwargs: DictRef<'v>,
     eval: &mut Evaluator<'v, '_, '_>,
 ) -> starlark::Result<Value<'v>> {
     let call = Call::new(eval);
-    no_keywords(&call, word, kwargs)?;
+    let table = word.word();
+    no_keywords(&call, table.word, kwargs)?;
     let net = str_of(&call, "net", net, "a net's name, a str")?.to_string();
-    let net = proto::Net {
-        net,
-        ..Default::default()
-    };
-    intent_value(call, word, case(Box::new(net)), eval)
+    intent_value(call, table.word, word.intent(net), eval)
 }
 
-/// The intent of a pair of parts, `word(a, b)`, as `case` makes it.
+/// The intent of a pair of parts, `word(a, b)`.
 fn pair_word<'v>(
-    word: &'static str,
-    case: fn(Box<proto::Pair>) -> proto::declared_intent::Intent,
+    word: PairWord,
     a: Value<'v>,
     b: Value<'v>,
     kwargs: DictRef<'v>,
     eval: &mut Evaluator<'v, '_, '_>,
 ) -> starlark::Result<Value<'v>> {
     let call = Call::new(eval);
-    no_keywords(&call, word, kwargs)?;
+    let table = word.word();
+    no_keywords(&call, table.word, kwargs)?;
     let a = str_of(&call, "a", a, "a part's name, a str")?.to_string();
     let b = str_of(&call, "b", b, "a part's name, a str")?.to_string();
-    let pair = proto::Pair {
-        a,
-        b,
-        ..Default::default()
-    };
-    intent_value(call, word, case(Box::new(pair)), eval)
+    intent_value(call, table.word, word.intent(a, b), eval)
 }
 
 /// A dummy switch's ratio, `ratio`: an int `n`, `n / 1`, or a pair of ints,
 /// `(n, d)` or `[n, d]`, `n / d`, as given, whose denominator isn't 0; never
 /// a float, which can't hold a third.
-fn ratio(call: &Call, value: Value) -> starlark::Result<(i64, i64)> {
+fn ratio(call: &Call, value: Value) -> starlark::Result<Ratio> {
     const WANTED: &str =
         "a ratio is an int, or a pair of ints, its numerator and its denominator, as `(1, 2)`";
-    if value.get_type() == "int" {
-        return Ok((int_of(call, "ratio", value, 64, WANTED)?, 1));
-    }
-    let items = TupleRef::from_value(value)
-        .map(|tuple| tuple.content().to_vec())
-        .or_else(|| ListRef::from_value(value).map(|list| list.content().to_vec()));
-    let Some(items) = items else {
-        return Err(call.fail(format!("`ratio` is {}: {WANTED}", described(value))));
-    };
-    let [numerator, denominator] = items[..] else {
-        return Err(call.fail(format!("`ratio` is {}: {WANTED}", value.to_repr())));
-    };
-    for item in [numerator, denominator] {
-        if item.get_type() != "int" {
-            return Err(call.fail(format!("`ratio` holds {}: {WANTED}", described(item))));
+    let (numerator, denominator) = if value.get_type() == "int" {
+        (int_of(call, "ratio", value, 64, WANTED)?, 1)
+    } else {
+        let items = TupleRef::from_value(value)
+            .map(|tuple| tuple.content().to_vec())
+            .or_else(|| ListRef::from_value(value).map(|list| list.content().to_vec()));
+        let Some(items) = items else {
+            return Err(call.fail(format!("`ratio` is {}: {WANTED}", described(value))));
+        };
+        let [numerator, denominator] = items[..] else {
+            return Err(call.fail(format!("`ratio` is {}: {WANTED}", value.to_repr())));
+        };
+        for item in [numerator, denominator] {
+            if item.get_type() != "int" {
+                return Err(call.fail(format!("`ratio` holds {}: {WANTED}", described(item))));
+            }
         }
-    }
-    let numerator = int_of(call, "ratio", numerator, 64, WANTED)?;
-    let denominator = int_of(call, "ratio", denominator, 64, WANTED)?;
-    if denominator == 0 {
-        return Err(call.fail(format!(
+        (
+            int_of(call, "ratio", numerator, 64, WANTED)?,
+            int_of(call, "ratio", denominator, 64, WANTED)?,
+        )
+    };
+    Ratio::new(numerator, denominator).ok_or_else(|| {
+        call.fail(format!(
             "`ratio` is {}, whose denominator is 0",
             value.to_repr()
-        )));
-    }
-    Ok((numerator, denominator))
+        ))
+    })
 }
 
-/// The intent of one property of a matched group, `word(members)`.
+/// The intent of one property of a matched group, `word(members)`: the
+/// group property's word of the vocabulary that the host's function of
+/// that name states.
 fn group_word<'v>(
     word: &'static str,
     members: Value<'v>,
@@ -1109,29 +951,24 @@ fn group_word<'v>(
     let call = Call::new(eval);
     no_keywords(&call, word, kwargs)?;
     let members = strs(&call, "members", members, "a list of parts' names")?;
-    let group = proto::Group {
-        kind: word.to_string(),
-        members,
-        ..Default::default()
+    // The words' test holds each of the host's to the vocabulary's.
+    let Some(group) = GroupWord::named(word) else {
+        return Err(call.fail(format!(
+            "`{word}` is no group property's word of the vocabulary, schematic_words"
+        )));
     };
-    let intent = proto::declared_intent::Intent::Group(Box::new(group));
-    intent_value(call, word, intent, eval)
+    intent_value(call, group.word, group.intent(members), eval)
 }
 
-/// The words of the properties of a matched group, one for each of
-/// ledare/schematic/intents.py's `GroupIntent`s, by its class's name in
-/// snake case: the geometric in the order of its `GEOMETRIC`, then the
-/// electrical. A preset's `without` and `electrical` name them so too.
+/// The words of the properties of a matched group, one for each of the
+/// vocabulary's (`schematic_words::GROUP_WORDS`), by its word, in its
+/// order. A preset's `without` and `electrical` name them so too.
 macro_rules! group_words {
     ($($word:ident),* $(,)?) => {
-        /// The group properties' words, in their order.
-        #[cfg(test)]
-        pub(crate) const GROUP_WORDS: &[&str] = &[$(stringify!($word)),*];
-
         /// The group properties' words: each gives an intent over a list of
         /// parts' names, which `intents` takes.
         #[starlark_module]
-        pub(crate) fn group_words(builder: &mut GlobalsBuilder) {
+        fn group_words(builder: &mut GlobalsBuilder) {
             $(
                 fn $word<'v>(
                     #[starlark(require = pos)] members: Value<'v>,
@@ -1168,20 +1005,25 @@ group_words!(
     equal_coupling_per_unit,
 );
 
+/// Every word of the host's: its own and the ports' and the devices', the
+/// intents' and the group properties'.
+pub(crate) fn host_words(builder: &mut GlobalsBuilder) {
+    words(builder);
+    intent_words(builder);
+    group_words(builder);
+}
+
 /// The intents' words but the group properties': each gives an intent,
 /// which `intents` takes.
 #[starlark_module]
-pub(crate) fn intent_words(builder: &mut GlobalsBuilder) {
+fn intent_words(builder: &mut GlobalsBuilder) {
     /// The precise matching preset over `members`.
     fn precise_match<'v>(
         #[starlark(require = pos)] members: Value<'v>,
         #[starlark(kwargs)] kwargs: DictRef<'v>,
         eval: &mut Evaluator<'v, '_, '_>,
     ) -> starlark::Result<Value<'v>> {
-        let call = Call::new(eval);
-        let preset = preset("precise_match", members, kwargs, &call)?;
-        let intent = proto::declared_intent::Intent::PreciseMatch(Box::new(preset));
-        intent_value(call, "precise_match", intent, eval)
+        preset_word(PresetWord::PreciseMatch, members, kwargs, eval)
     }
 
     /// The moderate matching preset over `members`.
@@ -1190,10 +1032,7 @@ pub(crate) fn intent_words(builder: &mut GlobalsBuilder) {
         #[starlark(kwargs)] kwargs: DictRef<'v>,
         eval: &mut Evaluator<'v, '_, '_>,
     ) -> starlark::Result<Value<'v>> {
-        let call = Call::new(eval);
-        let preset = preset("moderate_match", members, kwargs, &call)?;
-        let intent = proto::declared_intent::Intent::ModerateMatch(Box::new(preset));
-        intent_value(call, "moderate_match", intent, eval)
+        preset_word(PresetWord::ModerateMatch, members, kwargs, eval)
     }
 
     /// The minimal matching preset over `members`.
@@ -1202,10 +1041,7 @@ pub(crate) fn intent_words(builder: &mut GlobalsBuilder) {
         #[starlark(kwargs)] kwargs: DictRef<'v>,
         eval: &mut Evaluator<'v, '_, '_>,
     ) -> starlark::Result<Value<'v>> {
-        let call = Call::new(eval);
-        let preset = preset("minimal_match", members, kwargs, &call)?;
-        let intent = proto::declared_intent::Intent::MinimalMatch(Box::new(preset));
-        intent_value(call, "minimal_match", intent, eval)
+        preset_word(PresetWord::MinimalMatch, members, kwargs, eval)
     }
 
     /// Two parts related by a symmetry of the circuit.
@@ -1215,8 +1051,7 @@ pub(crate) fn intent_words(builder: &mut GlobalsBuilder) {
         #[starlark(kwargs)] kwargs: DictRef<'v>,
         eval: &mut Evaluator<'v, '_, '_>,
     ) -> starlark::Result<Value<'v>> {
-        let case = proto::declared_intent::Intent::Symmetric;
-        pair_word("symmetric", case, a, b, kwargs, eval)
+        pair_word(PairWord::Symmetric, a, b, kwargs, eval)
     }
 
     /// Two alike parts that the layout mirrors, in a circuit without that
@@ -1227,8 +1062,7 @@ pub(crate) fn intent_words(builder: &mut GlobalsBuilder) {
         #[starlark(kwargs)] kwargs: DictRef<'v>,
         eval: &mut Evaluator<'v, '_, '_>,
     ) -> starlark::Result<Value<'v>> {
-        let case = proto::declared_intent::Intent::Mirrored;
-        pair_word("mirrored", case, a, b, kwargs, eval)
+        pair_word(PairWord::Mirrored, a, b, kwargs, eval)
     }
 
     /// A net that is a victim of capacitive coupling.
@@ -1237,8 +1071,7 @@ pub(crate) fn intent_words(builder: &mut GlobalsBuilder) {
         #[starlark(kwargs)] kwargs: DictRef<'v>,
         eval: &mut Evaluator<'v, '_, '_>,
     ) -> starlark::Result<Value<'v>> {
-        let case = proto::declared_intent::Intent::Sensitive;
-        net_word("sensitive", case, net, kwargs, eval)
+        net_word(NetWord::Sensitive, net, kwargs, eval)
     }
 
     /// A net that swings and can disturb a sensitive one.
@@ -1247,8 +1080,7 @@ pub(crate) fn intent_words(builder: &mut GlobalsBuilder) {
         #[starlark(kwargs)] kwargs: DictRef<'v>,
         eval: &mut Evaluator<'v, '_, '_>,
     ) -> starlark::Result<Value<'v>> {
-        let case = proto::declared_intent::Intent::Aggressor;
-        net_word("aggressor", case, net, kwargs, eval)
+        net_word(NetWord::Aggressor, net, kwargs, eval)
     }
 
     /// A net whose edges the block's use needs fast.
@@ -1257,8 +1089,7 @@ pub(crate) fn intent_words(builder: &mut GlobalsBuilder) {
         #[starlark(kwargs)] kwargs: DictRef<'v>,
         eval: &mut Evaluator<'v, '_, '_>,
     ) -> starlark::Result<Value<'v>> {
-        let case = proto::declared_intent::Intent::SpeedCritical;
-        net_word("speed_critical", case, net, kwargs, eval)
+        net_word(NetWord::SpeedCritical, net, kwargs, eval)
     }
 
     /// A net whose cuts' resistance the block's use needs to vary little.
@@ -1267,8 +1098,7 @@ pub(crate) fn intent_words(builder: &mut GlobalsBuilder) {
         #[starlark(kwargs)] kwargs: DictRef<'v>,
         eval: &mut Evaluator<'v, '_, '_>,
     ) -> starlark::Result<Value<'v>> {
-        let case = proto::declared_intent::Intent::ResistanceCritical;
-        net_word("resistance_critical", case, net, kwargs, eval)
+        net_word(NetWord::ResistanceCritical, net, kwargs, eval)
     }
 
     /// A MOSFET's junction with its body, at its drain or its source, that
@@ -1280,9 +1110,9 @@ pub(crate) fn intent_words(builder: &mut GlobalsBuilder) {
         eval: &mut Evaluator<'v, '_, '_>,
     ) -> starlark::Result<Value<'v>> {
         let call = Call::new(eval);
-        let word = "forward_biased";
+        let word = FORWARD_BIASED.word;
         let keywords = Keywords::new(kwargs);
-        known_keywords(&call, word, &keywords, &["why"])?;
+        known_keywords(&call, word, &keywords, &names(FORWARD_BIASED.keywords))?;
         let device = str_of(&call, "device", device, "a MOSFET's name, a str")?.to_string();
         let terminal = str_of(
             &call,
@@ -1292,13 +1122,7 @@ pub(crate) fn intent_words(builder: &mut GlobalsBuilder) {
         )?
         .to_string();
         let why = required_str(&call, word, &keywords, "why", "a reason, a str")?;
-        let biased = proto::ForwardBiased {
-            device,
-            terminal,
-            why,
-            ..Default::default()
-        };
-        let intent = proto::declared_intent::Intent::ForwardBiased(Box::new(biased));
+        let intent = schematic_words::forward_biased(device, terminal, why);
         intent_value(call, word, intent, eval)
     }
 
@@ -1310,25 +1134,17 @@ pub(crate) fn intent_words(builder: &mut GlobalsBuilder) {
         eval: &mut Evaluator<'v, '_, '_>,
     ) -> starlark::Result<Value<'v>> {
         let call = Call::new(eval);
-        let word = "dummy_switch";
+        let word = DUMMY_SWITCH.word;
         let keywords = Keywords::new(kwargs);
-        known_keywords(&call, word, &keywords, &["switch", "node", "ratio"])?;
+        known_keywords(&call, word, &keywords, &names(DUMMY_SWITCH.keywords))?;
         let dummy = str_of(&call, "dummy", dummy, "a MOSFET's name, a str")?.to_string();
         let switch = required_str(&call, word, &keywords, "switch", "a MOSFET's name, a str")?;
         let node = required_str(&call, word, &keywords, "node", "a net's name, a str")?;
         let Some(given) = keywords.get("ratio") else {
             return Err(call.fail(format!("`{word}` takes `ratio = `, which is left out")));
         };
-        let (numerator, denominator) = ratio(&call, given)?;
-        let dummy_switch = proto::DummySwitch {
-            dummy,
-            switch,
-            node,
-            numerator,
-            denominator,
-            ..Default::default()
-        };
-        let intent = proto::declared_intent::Intent::DummySwitch(Box::new(dummy_switch));
+        let ratio = ratio(&call, given)?;
+        let intent = schematic_words::dummy_switch(dummy, switch, node, ratio);
         intent_value(call, word, intent, eval)
     }
 
@@ -1338,67 +1154,62 @@ pub(crate) fn intent_words(builder: &mut GlobalsBuilder) {
         eval: &mut Evaluator<'v, '_, '_>,
     ) -> starlark::Result<Value<'v>> {
         let call = Call::new(eval);
+        let word = PARASITIC_SYMMETRY.word;
         let keywords = Keywords::new(kwargs);
-        let known = ["nets", "capacitance", "resistance", "exclude_capacitances"];
-        if let Some(unknown) = keywords.unknown(&known) {
-            return Err(call.fail(format!(
-                "`parasitic_symmetry` takes no `{unknown}`: its keywords are {}",
-                listed(&known)
-            )));
-        }
+        known_keywords(&call, word, &keywords, &names(PARASITIC_SYMMETRY.keywords))?;
         let nets = match keywords.get("nets") {
-            None => Vec::new(),
-            Some(nets) => strs(&call, "nets", nets, "a list of nets")?,
+            None => None,
+            Some(nets) => Some(strs(&call, "nets", nets, "a list of nets")?),
         };
         let capacitance = match keywords.get("capacitance") {
-            None => true,
-            Some(value) => bool_of(&call, "capacitance", value)?,
+            None => None,
+            Some(value) => Some(bool_of(&call, "capacitance", value)?),
         };
         let resistance = match keywords.get("resistance") {
-            None => true,
-            Some(value) => bool_of(&call, "resistance", value)?,
+            None => None,
+            Some(value) => Some(bool_of(&call, "resistance", value)?),
         };
         const PAIRS: &str = "a list of pairs of nets, each a tuple or a list of two";
-        let mut exclude_capacitances = Vec::new();
-        if let Some(value) = keywords.get("exclude_capacitances") {
-            let Some(list) = ListRef::from_value(value) else {
-                return Err(call.fail(format!(
-                    "`exclude_capacitances` is {}: {PAIRS}",
-                    described(value)
-                )));
-            };
-            for item in list.content() {
-                let pair = TupleRef::from_value(*item)
-                    .map(|tuple| tuple.content().to_vec())
-                    .or_else(|| ListRef::from_value(*item).map(|list| list.content().to_vec()));
-                let nets: Option<Vec<&str>> = pair
-                    .filter(|pair| pair.len() == 2)
-                    .and_then(|pair| pair.iter().map(|net| net.unpack_str()).collect());
-                let Some(nets) = nets else {
-                    let what = match TupleRef::from_value(*item).is_some()
-                        || ListRef::from_value(*item).is_some()
-                    {
-                        true => item.to_repr(),
-                        false => described(*item),
-                    };
-                    return Err(call.fail(format!("`exclude_capacitances` holds {what}: {PAIRS}")));
+        let exclude_capacitances = match keywords.get("exclude_capacitances") {
+            None => None,
+            Some(value) => {
+                let Some(list) = ListRef::from_value(value) else {
+                    return Err(call.fail(format!(
+                        "`exclude_capacitances` is {}: {PAIRS}",
+                        described(value)
+                    )));
                 };
-                exclude_capacitances.push(proto::Pair {
-                    a: nets[0].to_string(),
-                    b: nets[1].to_string(),
-                    ..Default::default()
-                });
+                let mut pairs = Vec::new();
+                for item in list.content() {
+                    let pair = TupleRef::from_value(*item)
+                        .map(|tuple| tuple.content().to_vec())
+                        .or_else(|| ListRef::from_value(*item).map(|list| list.content().to_vec()));
+                    let nets: Option<Vec<&str>> = pair
+                        .filter(|pair| pair.len() == 2)
+                        .and_then(|pair| pair.iter().map(|net| net.unpack_str()).collect());
+                    let Some(nets) = nets else {
+                        let what = match TupleRef::from_value(*item).is_some()
+                            || ListRef::from_value(*item).is_some()
+                        {
+                            true => item.to_repr(),
+                            false => described(*item),
+                        };
+                        return Err(
+                            call.fail(format!("`exclude_capacitances` holds {what}: {PAIRS}"))
+                        );
+                    };
+                    pairs.push((nets[0].to_string(), nets[1].to_string()));
+                }
+                Some(pairs)
             }
-        }
-        let symmetry = proto::ParasiticSymmetry {
+        };
+        let intent = schematic_words::parasitic_symmetry(
             nets,
             capacitance,
             resistance,
             exclude_capacitances,
-            ..Default::default()
-        };
-        let intent = proto::declared_intent::Intent::ParasiticSymmetry(Box::new(symmetry));
-        intent_value(call, "parasitic_symmetry", intent, eval)
+        );
+        intent_value(call, word, intent, eval)
     }
 
     /// A MOSFET whose parameters its use ages.
@@ -1408,14 +1219,11 @@ pub(crate) fn intent_words(builder: &mut GlobalsBuilder) {
         eval: &mut Evaluator<'v, '_, '_>,
     ) -> starlark::Result<Value<'v>> {
         let call = Call::new(eval);
-        no_keywords(&call, "aging_critical", kwargs)?;
+        let word = AGING_CRITICAL.word;
+        no_keywords(&call, word, kwargs)?;
         let device = str_of(&call, "device", device, "a MOSFET's name, a str")?.to_string();
-        let aging = proto::AgingCritical {
-            device,
-            ..Default::default()
-        };
-        let intent = proto::declared_intent::Intent::AgingCritical(Box::new(aging));
-        intent_value(call, "aging_critical", intent, eval)
+        let intent = schematic_words::aging_critical(device);
+        intent_value(call, word, intent, eval)
     }
 }
 
