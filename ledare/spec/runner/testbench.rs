@@ -61,11 +61,8 @@ pub fn built(
         };
         pins.insert(element.name.clone(), names);
     }
-    let text = fixture
-        .drawing
-        .text
-        .replace("\r\n", "\n")
-        .replace('\r', "\n");
+    // Its lines end as the checker parsed them (`file_drawing`).
+    let text = file_drawing::lines(&fixture.drawing.text);
     let connectivity = schematic_parser::parse(&text, &pins)
         .map_err(|error| format!("{file}: {name}'s drawing doesn't parse: {}", error.message))?;
     let ground = fixture.ground.name.as_str();

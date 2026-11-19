@@ -179,11 +179,6 @@ pub fn given_twice(name: &str) -> String {
     format!("{name} is given twice")
 }
 
-/// What a drawing that no file can hold as it is, a model's, is refused
-/// with: one that ends both `r"""` and `r'''` early, or that ends in a `\`
-/// that would escape the closing quote.
-pub const UNQUOTABLE: &str = "a drawing that no raw triple-quoted string, r\"\"\"...\"\"\" or r'''...''', holds as it is, as it would end each early: a file can't write it";
-
 /// What an instance's condition that changes nothing is refused with.
 pub const PVT_EMPTY: &str = "pvt(...) changes the corner, the temperature or the supply: give one";
 

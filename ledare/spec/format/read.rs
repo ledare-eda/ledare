@@ -2,7 +2,8 @@
 //! diagnostic of reading it, each at its place. Reading knows the format's
 //! words and the shape of each, and that every expression converts; it
 //! knows no block, fixture or type, which the checker reads (check.rs).
-//! Ruff's syntax tree stays in this module, expression.rs and print.rs.
+//! Ruff's syntax tree stays in this module, expression.rs and print.rs,
+//! and `file_drawing`, which reads a drawing's string.
 //!
 //! A word of the format stands before `(` alone, with its brackets, a
 //! keyword before `=` inside a call, and any other bare name is one that
@@ -839,40 +840,16 @@ impl<'t> Reader<'t> {
     }
 
     /// A drawing: a string whose text is its value, without escapes, so
-    /// that its parser's lines and columns are the file's.
+    /// that its parser's lines and columns are the file's (`file_drawing`).
     fn drawing(&mut self, expr: &Py) -> Option<Drawing> {
-        let Py::StringLiteral(literal) = expr else {
-            return self.fail(
-                expr.range(),
-                "a drawing is a string, as \"\"\"...\"\"\" over its lines",
-            );
-        };
-        if literal.value.is_implicit_concatenated() {
-            return self.fail(
-                literal.range,
-                "strings written side by side: a drawing is one string",
-            );
+        match file_drawing::read(self.text, expr) {
+            Ok(written) => Some(Drawing {
+                text: written.text.to_string(),
+                place: self.place(written.range).into(),
+                ..Default::default()
+            }),
+            Err((range, why)) => self.fail(range, why),
         }
-        let part = literal.value.iter().next().expect("a string has a part");
-        let opener = part.flags.opener_len().to_usize();
-        let closer = part.flags.quote_len().to_usize();
-        let start = part.range.start().to_usize() + opener;
-        let end = part.range.end().to_usize() - closer;
-        let written = &self.text[start..end];
-        if !part.flags.prefix().is_raw() && written.contains('\\') {
-            return self.fail(
-                part.range,
-                "a drawing holds `\\`, which a string reads as an escape: write it raw, r\"\"\"...\"\"\"",
-            );
-        }
-        Some(Drawing {
-            text: written.to_string(),
-            place: self
-                .at(TextRange::new(to_u32(start).into(), to_u32(end).into()))
-                .place()
-                .into(),
-            ..Default::default()
-        })
     }
 
     fn fixture_parameters(&mut self, expr: &Py) -> Option<Vec<FixtureParameter>> {

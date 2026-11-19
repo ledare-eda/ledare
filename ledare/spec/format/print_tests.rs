@@ -13,6 +13,7 @@ use std::sync::Arc;
 use buffa::{Inline, Message, MessageField};
 use buffa_descriptor::DescriptorPool;
 use buffa_descriptor::reflect::{DynamicMessage, Value};
+use file_drawing::holds;
 use ruff_python_ast::comparable::ComparableExpr;
 use ruff_text_size::{TextRange, TextSize};
 
@@ -23,7 +24,7 @@ use crate::model::{
     Reference, References, Source, Spec, Test, Tolerance, argument, axis, element, expectation,
     formula, measure,
 };
-use crate::print::{float, holds, quote};
+use crate::print::{float, quote};
 use crate::{File, check_bench, format, print_bench, print_spec, read_bench, read_spec};
 
 // ---------------------------------------------------------------------------
@@ -558,7 +559,7 @@ fn drawings_print_raw_and_as_they_are() {
         .map(|diagnostic| diagnostic.message)
         .collect();
     assert!(
-        messages.contains(&crate::names::UNQUOTABLE.to_string()),
+        messages.contains(&file_drawing::UNQUOTABLE.to_string()),
         "{messages:?}"
     );
 }

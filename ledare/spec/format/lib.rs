@@ -61,7 +61,7 @@ mod tests;
 /// The model: the messages of format.proto, package `ledare.format`.
 pub use format_rust_proto::ledare::format as model;
 
-pub use check::{FRAMEWORK, MOST_CELLS, PDK_MESSAGE, check, check_bench};
+pub use check::{FRAMEWORK, PDK_MESSAGE, check, check_bench};
 pub use diagnostic::{At, Diagnostic, File};
 pub use expression::{
     CONDITION, Converted, LAYOUT, PARAMETERS, PDK, PROCESS, Population, REQUIREMENTS, Read,
