@@ -55,7 +55,7 @@ py_library(
         "//ledare/sim:mismatch",
         "//ledare/sim:session_py_pb2",
         "//ledare/sim:simulator",
-        "//ledare/sim:tolerances",
+        "//ledare/spec:expectations_py_pb2",
         "//ledare/spec:holds_py_pb2",
         "//ledare/spec:measurement_py_pb2",
         "//ledare/spec:prefixes",
@@ -559,12 +559,36 @@ buffa_rust_library(
     ],
 )
 
+# The crate's own messages (expectations.proto): what crosses between
+# spec.py and the crate where measurement.proto holds nothing, a statistic
+# of Monte Carlo samples, which spec.py writes and only the crate and its
+# extension read.
+proto_library(
+    name = "expectations_proto",
+    srcs = ["expectations.proto"],
+    visibility = ["//visibility:private"],
+)
+
+py_proto_library(
+    name = "expectations_py_pb2",
+    visibility = ["//visibility:private"],
+    deps = [":expectations_proto"],
+)
+
+buffa_rust_library(
+    name = "expectations_rust_proto",
+    proto = ":expectations_proto",
+    visibility = ["//visibility:private"],
+)
+
 # The expectation core in Rust (proposals/measurements.md, step 3;
 # decisions/specs.md, "The expectation core is the crate `expectations`,
 # ..."): the crate `expectations`, on measurement.proto's messages, which
 # the Rust runner of specs as data is to use as it is, and which Python
 # reaches through :expectations_extension. Its first slice: limits, margins
-# and the order of measurements.
+# and the order of measurements; its third: recording a measurement, on the
+# crate `quantity`'s units, with Python's "g" of a float from the layout's
+# `python_format`.
 rust_library(
     name = "expectations_rust",
     srcs = [
@@ -575,10 +599,22 @@ rust_library(
         "order_tests.rs",
         "python_float.rs",
         "python_float_tests.rs",
+        "recording.rs",
+        "recording_tests.rs",
+        "values.rs",
+        "values_tests.rs",
     ],
     crate_name = "expectations",
     crate_root = "expectations.rs",
-    deps = [":measurement_rust_proto"],
+    deps = [
+        ":expectations_rust_proto",
+        ":holds_rust_proto",
+        ":measurement_rust_proto",
+        "//ledare/layout:python_format_rust",
+        "//ledare/quantity:quantity_rust",
+        "//ledare/quantity:quantity_rust_proto",
+        "@crates//:buffa",
+    ],
 )
 
 rust_test(
@@ -612,7 +648,11 @@ py_test(
     srcs = ["expectations_extension_test.py"],
     deps = [
         ":expectations_extension",
+        ":expectations_py_pb2",
+        ":holds_py_pb2",
         ":measurement_py_pb2",
+        "//ledare/quantity:quantity_py_pb2",
+        "//ledare/sim:tolerances",
     ],
 )
 

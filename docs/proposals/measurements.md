@@ -10,7 +10,7 @@ the expectation core in Rust, the first of its seven slices is built: limits,
 margins and the order of measurements, in the crate `expectations` and its
 extension, `ledare.spec._expectations`
 ([decisions/specs.md](../decisions/specs.md), "The expectation core is the crate
-`expectations`, ...").
+`expectations`, ..."). Its third, recording a measurement, is built too.
 
 ## Why
 
@@ -710,18 +710,35 @@ requests and rerun simulations (the user's decision of 2026-11-18).
       reading the crates of pdk.proto and lvs_report.proto, which
       spec_report.proto imports, with their errors' words. Stays Python: reading
       the files, and what the spec test and the tables print.
-   3. **Recording a measurement:** `expect`'s limits made of quantities and
-      their refusals (`_stated`, a range's one unit, `within`'s tolerance in its
-      target's differences, `within_relative`'s true zero), a value converted
-      into its limit's unit (`_in`, `_converted`), `holds`' checks (`_holding`,
-      a holding limit's upper bound), the spread's refusal (`_check_spread`),
-      the relative margin's mark (`has_true_zero`), and the `Measurement` that
-      `_recorded` makes, but its test and condition, which the recording gives.
-      The crate links `quantity`. A value crosses as `ledare.Quantity`'s bytes,
-      and a statistic as a message of expectations.proto, of the fields that
-      `Estimate` holds. Stays Python: `Expectation` and `Expectations`, the
-      refusals of what isn't a quantity, which name its Python type, and the
-      recording's context.
+   3. **Recording a measurement** (built). Moved, to the crate's `values` and
+      `recording`: `expect`'s limits made of quantities and their refusals
+      (`_stated`, a range's one unit, `within`'s tolerance in its target's
+      differences, `within_relative`'s true zero), each quantity checked whole,
+      a value converted into its limit's unit (`_in`, `_converted`), `holds`'
+      checks (`_holding`, a holding limit's upper bound), the spread's refusal
+      (`_check_spread`), the relative margin's mark (`has_true_zero`), and the
+      `Measurement` that `_recorded` makes, `expect_true`'s too, but its test
+      and condition, which the recording gives. The crate links `quantity`, and
+      the layout's `python_format` for a drop's words, Python's "g". A value
+      crosses as `ledare.Quantity`'s bytes, a statistic as expectations.proto's
+      `Statistic`, of the fields that `Estimate` holds, which spec.py writes,
+      and the measurement as `ledare.Measurement`'s bytes. An expectation, and
+      it with its limit, stay the crate's values, `_expectations.Expectation`
+      and `Made`, which spec.py holds, and the former raises quantity.py's
+      `QuantityError`, which spec.py gives it when made, as tech.py gives `Tech`
+      its `TechError`. Slice 1's limits of floats and `measure` no longer cross,
+      and left the extension. Stays Python: `Expectation` and `Expectations`,
+      the refusals of what isn't a quantity, which name its Python type, and the
+      recording's context. Two things the plan didn't say: spec.py refuses every
+      value and bound of a statement that isn't a quantity before the crate
+      checks its quantities, where it checked each in turn, so that of a
+      statement with two faults, one a value or a bound that isn't a quantity,
+      that one is refused, where the other was (no report holds such a
+      statement, and 120,000 random statements, compared with the base's,
+      otherwise raise and record the same); and a report that records a
+      traceback through what moved, as estimates_test's `resistor_declined`
+      records a spread refused, keeps its error's words, but not its frames,
+      which are the crate's call now.
    4. **`every` and `each`:** values by their keys or positions from `start`, a
       label's `{}` and two keys that name one measurement, a limit by key, the
       statement made whole before any is recorded, and `expect_true`'s
