@@ -12,6 +12,7 @@ from blocks.ota.ota_bench import OtaBench
 from blocks.ota.ota_pb2 import Loop, OtaParameters, OtaRequirements, TransferCurve
 from ledare.quantity.quantity import Quantity, value_in
 from ledare.schematic.schematic import Block
+from ledare.spec.bench import BenchUse, use
 from ledare.spec.conditions import Condition, corners, temperatures
 from ledare.spec.spec import (
     MonteCarlo,
@@ -99,17 +100,20 @@ class OtaSpec(
             required.max_systematic_offset,
         )
 
-    @spec(
-        corners() * temperatures(-40, 27, 125),
-        curve=(_bench, OtaBench.transfer_curve.call(span=0.2, step=0.0001)),
-    )
-    def test_output_swing(self, condition: Condition, curve: TransferCurve) -> None:
-        """The output range over which the open-loop gain is at least half
-        its peak."""
+    def _swing_bench(self, condition: Condition) -> BenchUse[OtaBench]:
+        """The bench's open-loop transfer curve about its common mode, half
+        the supply."""
         # The input sweeps 200 mV either way, so that the output reaches
         # where the gain falls to half at the lowest gains that the OTA is
         # sized for, ota_fast's about 30 dB, in steps of 0.1 mV, 3 to 36 mV
         # of output at 30 to 51 dB.
+        bench = self._bench(condition)
+        return use(bench, bench.transfer_curve(span=0.2, step=0.0001))
+
+    @spec(corners() * temperatures(-40, 27, 125), curve=_swing_bench)
+    def test_output_swing(self, condition: Condition, curve: TransferCurve) -> None:
+        """The output range over which the open-loop gain is at least half
+        its peak."""
         vdd = condition.vdd
         required = self.requirements
         high = value_in(required.min_output_high_per_supply, "1")

@@ -67,15 +67,14 @@ whose measurements make the same request share its simulation, as the pool runs
 each request once.
 
 When measurement arguments depend on the condition, the parameters or the
-requirements (a load), use a factory returning `BenchUse` of one call instead of
-evaluating them in the decorator:
+requirements (a load), or a bench's method gives the call (a call builder,
+below), use a factory returning `BenchUse` of one call instead of evaluating
+them in the decorator:
 
 ```python
 def _swing(self, condition: Condition) -> BenchUse[OtaBench]:
-    return use(
-        self._bench(condition),
-        OtaBench.transfer_curve.call(span=condition.vdd / 10, step=1e-4),
-    )
+    bench = self._bench(condition)
+    return use(bench, bench.transfer_curve(span=condition.vdd / 10, step=1e-4))
 
 @spec(pvt, curve=_swing)
 def test_swing(self, condition: Condition, curve: TransferCurve) -> None:
@@ -89,12 +88,25 @@ test at that condition before any of its expectations.
 
 ## Bench preparation and reading
 
-A bench inherits `Bench`. A preparation method returns a `Simulation`, or a
-tuple of independent simulations. The decorated reader receives their results in
-the same order in `MeasurementData.sessions`:
+A bench inherits `Bench`, and holds its fixtures, its preparations and its
+readers apart ([decisions/specs.md](decisions/specs.md), "A bench holds its
+fixtures, its preparations and its readers apart, ..."). Its class holds its
+configuration, the DUT, the condition and the values that its constructor takes.
+A fixture is a method that builds a testbench from that configuration and its
+own arguments. A preparation method returns a `Simulation` of a fixture's
+testbench and its analyses, or a tuple of independent simulations. The decorated
+reader receives their results in the same order in `MeasurementData.sessions`,
+and reads them and its measurement's parameters alone: its `self` is an
+`object`, which ty refuses to read anything of:
 
 ```python
 class OtaBench(Bench):
+    def follower_testbench(self) -> Block:
+        netlist = self._biased()
+        netlist.add("VIN", parts.vsource(self.common_mode, ac=1), p="inp", n=GROUND)
+        ...
+        return netlist.build("testbench", [ground(GROUND)])
+
     def _prepare_operating_point(self) -> Simulation:
         return Simulation(
             bench=self.follower_testbench(),
@@ -103,13 +115,41 @@ class OtaBench(Bench):
         )
 
     @measurement(prepare=_prepare_operating_point, result=dimension("V"))
-    def offset(self, data: MeasurementData) -> Quantity:
+    def offset(self: object, data: MeasurementData) -> Quantity:
         op = data.sessions[0][0]
         return Quantity(value=op.scalar_v("inp") - op.scalar_v("out"), unit="V")
 
     @measurement(prepare=_prepare_operating_point, result=dimension("A"))
-    def supply_current(self, data: MeasurementData) -> Quantity:
+    def supply_current(self: object, data: MeasurementData) -> Quantity:
         return Quantity(value=-data.sessions[0][0].scalar_i("VDD"), unit="A")
+```
+
+What a reader needs beside its results is a parameter of its measurement, which
+its preparation takes, and ignores where only the reader reads it; what the
+simulation holds, as a sweep's x values, it reads of its data. A parameter that
+the spec chooses, as a span, its call passes. One that the bench's configuration
+fixes, as the supply at which the inverter's delays are timed or the common mode
+about which the OTA's curve sweeps, the bench binds: the measurement is private,
+and a method of the bench of its name, a call builder, returns its call with the
+value bound from the configuration, which the spec declares and never states:
+
+```python
+class OtaBench(Bench):
+    @measurement(prepare=_prepare_transfer_curve, result=TransferCurve)
+    def _transfer_curve(
+        self: object,
+        data: MeasurementData,
+        span: float,
+        step: float,
+        common_mode: float,
+    ) -> TransferCurve: ...
+
+    def transfer_curve(
+        self, span: float, step: float
+    ) -> MeasurementCall[OtaBench, TransferCurve]:
+        return OtaBench._transfer_curve.call(
+            span=span, step=step, common_mode=self.common_mode
+        )
 ```
 
 A test gives `expect` each figure as a quantity (`ledare.Quantity`), without a
@@ -171,10 +211,10 @@ blocks, conditions and protobuf messages. No files, environment, subprocesses or
 unseeded randomness belong in block code. Standalone framework tools and
 numerical bench tests can explicitly execute `use(...)` declarations through
 `ledare.spec.preparation.prepare`; this executor cannot be imported by blocks.
-They then call the bench's methods with their declarations' arguments, which
-identify a measurement by value: argument identity preserves types and signed
-zeros; positional/keyword spelling and omitted defaults are normalized through
-the preparation signature.
+They then call the bench's methods with their declarations' arguments, or read a
+call builder's call, `bench.measure().read(bench)`, which identify a measurement
+by value: argument identity preserves types and signed zeros; positional/keyword
+spelling and omitted defaults are normalized through the preparation signature.
 
 Several independent sessions do not require an adaptive workflow. The current
 DAC's transition preparation returns a transient request and a final-state

@@ -22,6 +22,20 @@ ota.proto whose figures are, the gain a ratio of voltages in V/V, which
 `expect` converts into the unit of its limit, as a requirement's dB
 (decisions/specs.md, "A measurement's figures reach `expect` as
 quantities, ...").
+
+The bench holds its fixtures, preparations and readers apart
+(decisions/specs.md, "A bench holds its fixtures, its preparations and its
+readers apart, ..."): each testbench is a fixture, a method that builds it
+from the bench's configuration, the DUT, the condition, the bias current,
+the common mode and the load, and from its own arguments; each preparation
+names a fixture and its analyses; and each reader reads its measurement's
+parameters and its data alone, its `self` an `object`, so that ty refuses
+any reading of the bench. What a reader needs beside its data, the
+condition's supply scale or the common mode about which a curve sweeps,
+is a parameter of its measurement; where the bench's configuration fixes
+it, the measurement is private, `_systematic_drift` and `_transfer_curve`,
+and the bench's method of its name, the call that a spec declares, binds
+it from the configuration.
 """
 
 from __future__ import annotations
@@ -37,7 +51,14 @@ from ledare.quantity.quantity import Quantity
 from ledare.schematic import parts
 from ledare.schematic.schematic import GROUND, Block, Netlist, ground
 from ledare.sim.simulator import Ac, Dc, Op
-from ledare.spec.bench import Bench, MeasurementData, Simulation, dimension, measurement
+from ledare.spec.bench import (
+    Bench,
+    MeasurementCall,
+    MeasurementData,
+    Simulation,
+    dimension,
+    measurement,
+)
 from ledare.spec.conditions import Condition
 
 # The follower's feedback: it resonates, at 1 / (2 pi sqrt(LF CF)), far
@@ -82,9 +103,10 @@ class OtaBench(Bench):
         self.common_mode = common_mode
         self.load_farads = load_farads
 
-    def follower_testbench(self) -> Block:
-        """The OTA as a follower of the common-mode level, closed at DC and
-        open at the frequencies that `dc_gain` analyses."""
+    def _biased(self) -> Netlist:
+        """What every fixture holds: the OTA, the supply and the bias
+        current into `ibias` from it, to which each adds its inputs, its
+        load and its feedback."""
         netlist = Netlist(kind=circuit_pb2.Module.TESTBENCH)
         netlist.add(
             "DUT",
@@ -98,10 +120,34 @@ class OtaBench(Bench):
         )
         netlist.add("VDD", parts.vsource(self.condition.vdd), p="vdd", n=GROUND)
         netlist.add("IBIAS", parts.isource(self.bias_current), p="vdd", n="ibias")
+        return netlist
+
+    def follower_testbench(self) -> Block:
+        """The OTA as a follower of the common-mode level, closed at DC and
+        open at the frequencies that `dc_gain` analyses."""
+        netlist = self._biased()
         netlist.add("VIN", parts.vsource(self.common_mode, ac=1), p="inp", n=GROUND)
         netlist.add("CL", parts.capacitor(self.load_farads), a="out", b=GROUND)
         netlist.add("LF", parts.inductor(_FEEDBACK_HENRIES), a="out", b="inn")
         netlist.add("CF", parts.capacitor(_FEEDBACK_FARADS), a="inn", b=GROUND)
+        return netlist.build("testbench", [ground(GROUND)])
+
+    def loop_testbench(self) -> Block:
+        """The OTA as the follower that it is in use, `inn` joined to `out`
+        by a source of 0 V, driving the load, from the common-mode level,
+        the AC analysis's source."""
+        netlist = self._biased()
+        netlist.add("VIN", parts.vsource(self.common_mode, ac=1), p="inp", n=GROUND)
+        netlist.add("CL", parts.capacitor(self.load_farads), a="out", b=GROUND)
+        netlist.add("VFB", parts.vsource(0.0), p="out", n="inn")
+        return netlist.build("testbench", [ground(GROUND)])
+
+    def open_loop_testbench(self, common_mode: float) -> Block:
+        """The OTA open loop and unloaded, each input at a source of
+        `common_mode`, `inp`'s the one that a DC sweep moves."""
+        netlist = self._biased()
+        netlist.add("VIN", parts.vsource(common_mode), p="inp", n=GROUND)
+        netlist.add("VCM", parts.vsource(common_mode), p="inn", n=GROUND)
         return netlist.build("testbench", [ground(GROUND)])
 
     def _prepare_operating_point(self) -> Simulation:
@@ -110,7 +156,7 @@ class OtaBench(Bench):
         )
 
     @measurement(prepare=_prepare_operating_point, result=dimension("V"))
-    def offset(self, data: MeasurementData) -> Quantity:
+    def offset(self: object, data: MeasurementData) -> Quantity:
         """The follower's input-referred offset: v(inp) - v(out), the
         differential input the OTA needs to hold its output at the input's
         level, from its operating point alone."""
@@ -118,8 +164,11 @@ class OtaBench(Bench):
         return Quantity(value=op.scalar_v("inp") - op.scalar_v("out"), unit="V")
 
     def _prepare_systematic_drift(
-        self, nominal_common_mode: float
+        self, nominal_common_mode: float, supply_scale: float
     ) -> tuple[Simulation, Simulation]:
+        """The follower's operating point at the bench's condition and at
+        the nominal one, about `nominal_common_mode`; `supply_scale` is the
+        reader's alone."""
         nominal = OtaBench(
             self.dut,
             replace(self.condition, corner="tt", temperature_c=27.0, supply_scale=1.0),
@@ -130,21 +179,35 @@ class OtaBench(Bench):
         return self._prepare_operating_point(), nominal._prepare_operating_point()
 
     @measurement(prepare=_prepare_systematic_drift, result=dimension("V"))
-    def systematic_drift(
-        self, data: MeasurementData, nominal_common_mode: float
+    def _systematic_drift(
+        self: object,
+        data: MeasurementData,
+        nominal_common_mode: float,
+        supply_scale: float,
     ) -> Quantity:
         """The offset less its nominal value scaled with the supply: the
         part left after a ratiometric divider absorbs the nominal offset.
-        `nominal_common_mode` is the divider's reference at nominal supply."""
+        `nominal_common_mode` is the divider's reference at nominal supply,
+        and `supply_scale` the condition's supply over the nominal one."""
         current, nominal = (session[0] for session in data.sessions)
         offset = current.scalar_v("inp") - current.scalar_v("out")
-        absorbed = self.condition.supply_scale * (
-            nominal.scalar_v("inp") - nominal.scalar_v("out")
-        )
+        absorbed = supply_scale * (nominal.scalar_v("inp") - nominal.scalar_v("out"))
         return Quantity(value=offset - absorbed, unit="V")
 
+    def systematic_drift(
+        self, nominal_common_mode: float
+    ) -> MeasurementCall[OtaBench, Quantity]:
+        """`_systematic_drift` about `nominal_common_mode`, the follower's
+        common mode at the nominal condition, which the spec gives, by the
+        condition's supply scale, which it binds: the call that a spec
+        declares."""
+        return OtaBench._systematic_drift.call(
+            nominal_common_mode=nominal_common_mode,
+            supply_scale=self.condition.supply_scale,
+        )
+
     @measurement(prepare=_prepare_operating_point, result=dimension("A"))
-    def supply_current(self, data: MeasurementData) -> Quantity:
+    def supply_current(self: object, data: MeasurementData) -> Quantity:
         """The follower's current from the supply, including the bias
         current, from the operating point that `offset` reads."""
         # The source's current flows from p through it to n; the OTA draws
@@ -159,7 +222,7 @@ class OtaBench(Bench):
         )
 
     @measurement(prepare=_prepare_dc_gain, result=dimension("V/V"))
-    def dc_gain(self, data: MeasurementData) -> Quantity:
+    def dc_gain(self: object, data: MeasurementData) -> Quantity:
         """The follower's open-loop gain from inp to out at the lowest
         frequency, its magnitude, a ratio of voltages, from an AC analysis
         alone."""
@@ -167,31 +230,14 @@ class OtaBench(Bench):
         return Quantity(value=float(np.abs(np.asarray(ac.v("out")))[0]), unit="V/V")
 
     def _prepare_loop(self) -> Simulation:
-        netlist = Netlist(kind=circuit_pb2.Module.TESTBENCH)
-        netlist.add(
-            "DUT",
-            self.dut,
-            inp="inp",
-            inn="inn",
-            out="out",
-            ibias="ibias",
-            vdd="vdd",
-            vss=GROUND,
-        )
-        netlist.add("VDD", parts.vsource(self.condition.vdd), p="vdd", n=GROUND)
-        netlist.add("IBIAS", parts.isource(self.bias_current), p="vdd", n="ibias")
-        netlist.add("VIN", parts.vsource(self.common_mode, ac=1), p="inp", n=GROUND)
-        netlist.add("CL", parts.capacitor(self.load_farads), a="out", b=GROUND)
-        netlist.add("VFB", parts.vsource(0.0), p="out", n="inn")
-        bench = netlist.build("testbench", [ground(GROUND)])
         return Simulation(
-            bench=bench,
+            bench=self.loop_testbench(),
             condition=self.condition,
             analyses=[Op(), Ac(_AC_START_HZ, _AC_STOP_HZ, 20)],
         )
 
     @measurement(prepare=_prepare_loop, result=Loop)
-    def loop(self, data: MeasurementData) -> Loop:
+    def loop(self: object, data: MeasurementData) -> Loop:
         """The loop gain of the OTA as the unity-gain follower it is in use,
         `inn` joined to `out`, so that what `inn` adds to the output's load
         is in it: its wiring, and M2's gate, whose capacitance to the tail
@@ -207,39 +253,27 @@ class OtaBench(Bench):
             phase_margin=Quantity(value=phase_margin_deg, unit="deg"),
         )
 
-    def _prepare_transfer_curve(self, span: float, step: float) -> Simulation:
-        netlist = Netlist(kind=circuit_pb2.Module.TESTBENCH)
-        netlist.add(
-            "DUT",
-            self.dut,
-            inp="inp",
-            inn="inn",
-            out="out",
-            ibias="ibias",
-            vdd="vdd",
-            vss=GROUND,
-        )
-        netlist.add("VDD", parts.vsource(self.condition.vdd), p="vdd", n=GROUND)
-        netlist.add("IBIAS", parts.isource(self.bias_current), p="vdd", n="ibias")
-        netlist.add("VIN", parts.vsource(self.common_mode), p="inp", n=GROUND)
-        netlist.add("VCM", parts.vsource(self.common_mode), p="inn", n=GROUND)
-        bench = netlist.build("testbench", [ground(GROUND)])
+    def _prepare_transfer_curve(
+        self, span: float, step: float, common_mode: float
+    ) -> Simulation:
         return Simulation(
-            bench=bench,
+            bench=self.open_loop_testbench(common_mode),
             condition=self.condition,
-            analyses=(
-                Dc("VIN", self.common_mode - span, self.common_mode + span, step),
-            ),
+            analyses=(Dc("VIN", common_mode - span, common_mode + span, step),),
         )
 
     @measurement(prepare=_prepare_transfer_curve, result=TransferCurve)
-    def transfer_curve(
-        self, data: MeasurementData, span: float, step: float
+    def _transfer_curve(
+        self: object,
+        data: MeasurementData,
+        span: float,
+        step: float,
+        common_mode: float,
     ) -> TransferCurve:
         """The output as inp sweeps from `span` below to `span` above inn,
-        open loop."""
+        open loop, both inputs about `common_mode`."""
         result = data.sessions[0][0]
-        difference = result.x - self.common_mode
+        difference = result.x - common_mode
         output = np.real(result.v("out"))
         gain = np.gradient(output, difference)
         amplifying = output[gain >= gain.max() / 2]
@@ -248,4 +282,15 @@ class OtaBench(Bench):
             output=output.tolist(),
             high=Quantity(value=float(amplifying.max()), unit="V"),
             low=Quantity(value=float(amplifying.min()), unit="V"),
+        )
+
+    def transfer_curve(
+        self, span: float, step: float
+    ) -> MeasurementCall[OtaBench, TransferCurve]:
+        """`_transfer_curve`, `span` either way in steps of `step`, which
+        the spec chooses, about the bench's common mode, which it binds,
+        and which its preparation gives the open loop too: the call that a
+        spec declares."""
+        return OtaBench._transfer_curve.call(
+            span=span, step=step, common_mode=self.common_mode
         )

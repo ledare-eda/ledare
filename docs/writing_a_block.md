@@ -323,28 +323,52 @@ def inverter(p: InverterParameters, pdk: Pdk) -> dict[str, Part]:
 
 ## Bench
 
-A bench inherits `Bench` and separates request construction from result
-interpretation. It builds a testbench containing the block as `DUT`, ideal
-sources and loads, and returns `Simulation` instructions. The framework executes
-those instructions before a spec's tests receive their results:
+A bench inherits `Bench` and holds its fixtures, its preparations and its
+readers apart ([decisions/specs.md](decisions/specs.md), "A bench holds its
+fixtures, its preparations and its readers apart, ..."). A fixture builds a
+testbench containing the block as `DUT`, ideal sources and loads, from the
+bench's configuration and its own arguments; a preparation returns `Simulation`
+instructions, a fixture's testbench and its analyses; a reader reads its
+measurement's parameters and its data alone, its `self` an `object`; and a
+method of the bench, a call builder, binds the parameters that the bench's
+configuration fixes. The framework executes the instructions before a spec's
+tests receive their results:
 
 ```python
 class InverterBench(Bench):
-    def _prepare_cycle(self, load_farads: float) -> Simulation:
+    def cycle_testbench(self, load_farads: float) -> Block:
         vin = parts.vsource(0, transient=parts.pulse(0, self.condition.vdd, ...))
+        return self._testbench(vin, load_farads)
+
+    def _prepare_cycle(self, load_farads: float, supply: float) -> Simulation:
         return Simulation(
-            bench=self._bench(vin, load_farads),
+            bench=self.cycle_testbench(load_farads),
             condition=self.condition,
             analyses=(Tran(1e-12, _CYCLE_S, max_step_s=5e-12),),
         )
 
     @measurement(prepare=_prepare_cycle, result=dimension("s"))
-    def propagation_delay(self, data: MeasurementData, load_farads: float) -> Quantity:
+    def _propagation_delay(
+        self: object, data: MeasurementData, load_farads: float, supply: float
+    ) -> Quantity:
         result = data.sessions[0][0]
         # The mean of the rising and falling delays at half the supply.
         ...
         return Quantity(value=delay, unit="s")
+
+    def propagation_delay(
+        self, load_farads: float
+    ) -> MeasurementCall[InverterBench, Quantity]:
+        return InverterBench._propagation_delay.call(
+            load_farads, supply=self.condition.vdd
+        )
 ```
+
+What a reader needs beside its results is a parameter of its measurement, which
+its preparation takes, and ignores where only the reader reads it. The load is
+the spec's choice, which it passes; the supply is the bench's condition's, so
+the measurement is private and its builder, `propagation_delay`, binds it, and
+the spec declares `bench.propagation_delay(load)`, never stating the supply.
 
 `result` declares what the reader returns, `dimension("s")` for a `Quantity` of
 a time, or a message class of the block's proto, which each reading of the
@@ -423,9 +447,9 @@ class InverterSpec(
     # Its activity, `@activity` on `cycling` (below).
 
     def _delay_bench(self, condition: Condition) -> BenchUse[InverterBench]:
+        bench = self._bench(condition)
         return use(
-            self._bench(condition),
-            InverterBench.propagation_delay.call(value_in(self.requirements.load, "F")),
+            bench, bench.propagation_delay(value_in(self.requirements.load, "F"))
         )
 
     @spec(pvt, curve=(_bench, InverterBench.transfer_curve.call()))
@@ -520,9 +544,9 @@ class InverterSpec(
   `curve=(_bench, InverterBench.transfer_curve.call())`, and receives its result
   as the parameter of that name, which `@spec` checks. The declaration runs when
   the class is defined, before there is a `self`, so a measurement that takes a
-  value of the requirements, such as the load, is declared by a bench factory
-  that returns `use(bench, call)`, as `_delay_bench` does (see
-  [simulations.md](simulations.md#ordinary-specs)).
+  value of the requirements, such as the load, or whose call a bench's builder
+  gives, is declared by a bench factory that returns `use(bench, call)`, as
+  `_delay_bench` does (see [simulations.md](simulations.md#ordinary-specs)).
 
 - For statistics, wrap a measurement's declaration in
   `MonteCarlo(declaration, samples=n)` or `Gradients(declaration)`. The test

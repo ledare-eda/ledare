@@ -111,11 +111,10 @@ class OtaLowOffsetSpec(
 
     def _drift_bench(self, condition: Condition) -> BenchUse[OtaBench]:
         nominal = replace(condition, corner="tt", temperature_c=27.0, supply_scale=1.0)
+        bench = self._bench(condition)
         return use(
-            self._bench(condition),
-            OtaBench.systematic_drift.call(
-                nominal_common_mode=self._reference(nominal)
-            ),
+            bench,
+            bench.systematic_drift(nominal_common_mode=self._reference(nominal)),
         )
 
     @spec(
@@ -154,16 +153,19 @@ class OtaLowOffsetSpec(
             "systematic_drift",
         ).within(Quantity(value=0, unit="V"), Quantity(value=drift, unit="V"))
 
-    @spec(
-        corners() * temperatures(-40, 27, 125),
-        curve=(_bench, OtaBench.transfer_curve.call(span=0.01, step=5e-05)),
-    )
-    def test_output_swing(self, condition: Condition, curve: TransferCurve) -> None:
-        """The output range over which the open-loop gain is at least half
-        its peak, around the reference."""
+    def _swing_bench(self, condition: Condition) -> BenchUse[OtaBench]:
+        """The bench's open-loop transfer curve about its common mode, the
+        reference."""
         # Steps of 50 uV are 11 mV of output at a gain of 47 dB, finer than
         # the base OTA's, and on sky130A's extracted netlist each curve took
         # 50 s rather than 100 s with steps of 20 uV.
+        bench = self._bench(condition)
+        return use(bench, bench.transfer_curve(span=0.01, step=5e-05))
+
+    @spec(corners() * temperatures(-40, 27, 125), curve=_swing_bench)
+    def test_output_swing(self, condition: Condition, curve: TransferCurve) -> None:
+        """The output range over which the open-loop gain is at least half
+        its peak, around the reference."""
         reference = self._reference(condition)
         output_range = value_in(self.requirements.min_output_range_per_reference, "1")
         expect(curve.high, "output_high").at_least(
