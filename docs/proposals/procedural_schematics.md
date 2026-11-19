@@ -1788,15 +1788,42 @@ symmetry, which takes none either; `circuit`'s tests hold `canonicalize` and
 an exclusion, in a child process on a thread of 256 KiB.
 
 **Validation and floating gates (7e):**
-`circuit::floating::gates(&Modules) -> Result<Vec<String>, Missing>`;
-`circuit::validate::problems(&Package) -> Result<Vec<String>, Unsupported>` and
-`validate(&Package)`, whose error is `Unsupported` or a `CircuitError`, whose
-`Display` is `invalid circuit:` and each problem on a line of its own after two
-spaces, as `CircuitError`'s. `python_format::is_space(char)`, which the crate
-`python_format` gains, is Python's `str.isspace`: Unicode's White_Space, which
-Rust's `char::is_whitespace` reads, and U+001C to U+001F, which Python counts
-too, as their bidirectional class is B or S. A forward bias's `why` is empty, to
-validation's `why.strip()`, where each of its characters is one.
+
+- `circuit::floating::gates(&Modules) -> Result<Vec<String>, Failure>`, whose
+  `Failure` is `Missing`, for a module that the package lacks or a port that an
+  instance leaves open, or `Unsupported`, for a module that places itself, on
+  which the Python's `_reach` recurses until a `RecursionError`; and its private
+  `_Sets`, `_reach` and `_listed`. `_reach` keeps each module whose reach is
+  being found on a stack of its own, each frame what the Python's call holds,
+  its sets, its gates and the instance that it has come to, taken in the
+  Python's order, so that it fails at the step at which the Python raises.
+  `_reach`'s groups keep the order of their first ports, which puts a child's
+  gates on its first port's net; its dict of gates is a `BTreeMap`, as its
+  results are sorted.
+- `circuit::validate::problems(&Package) -> Result<Vec<String>, Unsupported>`
+  and `validate(&Package)`, whose error, `validate::Failure`, is `Unsupported`
+  or a `CircuitError`, whose `Display` is `invalid circuit:` and each problem on
+  a line of its own after two spaces, as `CircuitError`'s; and its private
+  checks, `_check_netlist`'s classified nets in a function of their own.
+  `_check_cycles`' `visit` is a stack of the search's own, each frame a module
+  and the instance that it has come to, whose names are the way that a cycle's
+  problem names. The floating gates and the symmetry, which validation calls
+  only on a package in which it finds no other problem, fail on none that it
+  calls them on: a failure of either, `Missing` or `Unsupported`, would be
+  `Unsupported`. A dummy switch's widths' products, to 2^188, are exact, as a
+  sign and 192 bits ([Byte for byte](#byte-for-byte)).
+- `python_format::is_space(char)`, which the crate `python_format` gains, is
+  Python's `str.isspace`: Unicode's White_Space, which Rust's
+  `char::is_whitespace` reads, and U+001C to U+001F, which Python counts too, as
+  their bidirectional class is B or S. A forward bias's `why` is empty, to
+  validation's `why.strip()`, where each of its characters is one.
+
+As symmetry's, no function's depth of calls follows from its input: `circuit`'s
+tests run a hierarchy 5,000 modules deep, valid and with a cycle through all of
+it, in a child process on a thread of 256 KiB (`in_child`). On the parity's deep
+case, blocks 120 deep, the Python's `problems` takes 852 frames below its
+caller, as many as its `partial`, the deepest step of both, which 7c's
+`symmetry` answer takes already.
 
 **The finish (7f),** `procedural_finish`:
 
@@ -1841,9 +1868,9 @@ moves. Where they could differ, and how each is held:
 | Unknown fields | Both decoders keep a message's unknown fields, and both encoders write them after its known ones in the order read, as a probe of both found. The Python keeps them where it copies a message (`CopyFrom`, a child's modules, a device bared for symmetry's comparison of parts, an intent that the canonical form keeps) and drops them where it builds one anew (the canonical form's merged groups and mirror parasitics, and the `Intent` around a mirror parasitics that it keeps as stated, whose own it keeps; `closure`'s package; `Netlist.build`'s module and package). The Rust clones where the Python copies and builds from `Default` where it builds anew. 7a's wire cases hold the decoders, and 7d's answers on them, with a wire case of its own, the boundaries. |
 | The hash's input | the module's closure (`closure`), its own name and the package's top emptied, canonical, encoded as above; SHA-256 by `sha2`, in lower-case hex; its first 12 after `<base>_`. The parity's `hashes`. |
 | Sorting | Python sorts a str by code point and Rust a `str` by byte, the same in UTF-8; tuples and lists lexicographically, as Rust's tuples and `Vec`s; intents by their encoded bytes, as `Vec<u8>`; enum values by their numbers, an unknown one's too. Python's sort is stable, and so are `sort_by` and `sort_by_key`, which the Rust uses, not `sort_unstable`. |
-| Python's dicts | iterated in the order of their first insertion: where that order reaches a result (validation's problems, `_reach`'s groups, `kinds` and `values` in `_check_group`), the Rust keeps it, by `Modules` or a `Vec` of the keys in order. The Python reads a set only through `sorted` or by membership, so it is a `BTreeSet`. |
+| Python's dicts | iterated in the order of their first insertion: where that order reaches a result (validation's problems, `_reach`'s groups, `kinds` and `values` in `_check_group`, `unanswered` in `_check_complements`), the Rust keeps it, by `Modules` or a `Vec` of the keys in order. The Python reads a set only through `sorted` or by membership, so it is a `BTreeSet`. |
 | The searches | `_search` and `_most_mirrored`: the parts in sorted order, each part's options in `possible`'s order, a pair's ends straight and then crossed, the first part of the fewest options, the first step of `min`'s least key, a stable sort that tries first the ways that fit, and `_MAX_TRIES` counted at each call of the inner `search`, as the Python counts it. |
-| Ints | Python's are unbounded: a MOSFET's whole width, `finger_width_nm * fingers * multiplier`, is an `i128`; a dummy switch's products of a width and a ratio's term, to 2^188, compare as 256-bit products, by a widening product of the crate's own, tested at the ends of the fields' ranges; `//` and `%` round to the floor, as `div_euclid` and `rem_euclid` do for a positive divisor; a capacitor's aspect, an int against `max_aspect_ratio * min(w, l)`, a float, compares exactly, as Python compares an int with a float. |
+| Ints | Python's are unbounded: a MOSFET's whole width, `finger_width_nm * fingers * multiplier`, is an `i128`; a dummy switch's products of a width and a ratio's term, to 2^188, compare exactly, as a sign and 192 bits, by a widening product of the crate's own, tested at the ends of the fields' ranges; `//` and `%` round to the floor, as `div_euclid` and `rem_euclid` do for a positive divisor; a capacitor's aspect, an int against `max_aspect_ratio * min(w, l)`, a float, compares exactly, as Python compares an int with a float. |
 | Floats | none is formatted into a circuit or its images. An ideal element's passes through as its eight bytes, a NaN's payload and a negative zero too, which both decoders keep (7a's wire cases). The one in an error, `max_aspect_ratio:g`, is `python_format::format_g`. |
 | Python's str | `repr` (`!r`) is `python_format::repr`, and `isspace`, which `strip` reads, `python_format::is_space`. No other method of str that the moved code calls differs: `replace`, `join` and membership in an ASCII literal. |
 | Names | `circuit::names`, whose `$` matches before a final newline. |
@@ -1863,13 +1890,15 @@ Python gives a result, the Rust gives the same; where it raises a
 | a `ValueError` of an input that no caller of the library gives: a device of no kind among a module's parts, `Polarity.Name` of a number that names no polarity | `Unsupported` |
 | a `ZeroDivisionError` of a grid of 0 nm | none: `Pdk::new` refuses the descriptor |
 | a `RecursionError` of a module with pairs that is its own mirror image within itself, through a cycle of instances on their axes, which validation refuses first | `Unsupported`, where the mirror of a module that is being found is needed again |
-| a `RecursionError` of a recursion past the Python's limit, which large valid structures reach: blocks some 140 deep, each on the axis of the next, or some 990 parts whose ends go either way round in one search | its result: no depth of the Rust's calls follows from its input ([What moves](#what-moves)), so it answers where the Python can't |
+| a `RecursionError` of the floating gates' reach of a module that places itself, which validation refuses first, as an instantiation cycle | `Unsupported`, where a module whose reach is being found is placed again |
+| a `RecursionError` of a recursion past the Python's limit, which large valid structures reach: blocks some 140 deep, each on the axis of the next, some 990 parts whose ends go either way round in one search, or modules some 990 deep, each placing the next, in validation's search for cycles and the floating gates' reach | its result: no depth of the Rust's calls follows from its input ([What moves](#what-moves)), so it answers where the Python can't |
 
 A function's `Result` holds what its Python can raise, so that its preconditions
 are in its type: `images` and `exclusions` fail with `Missing` on a package that
 validation refuses, `canonicalize` with `Unsupported` on a device of no kind,
 and `problems` on a MOSFET of a polarity that names none in a matched group or a
-dummy switch. The finish's packages meet none of them.
+dummy switch, and on a dummy switch's dummy or switch that is a device of no
+kind, whose kind its words name. The finish's packages meet none of them.
 
 ### Errors in Rust
 
@@ -2055,6 +2084,8 @@ message ModuleHash {
   string hash = 3;
 }
 
+// Every rule that the package breaks (circuit/validate.py's `problems`),
+// each in validation's words, in its order, or UNSUPPORTED.
 message Problems {
   Ending ending = 1;
   repeated string problems = 2;
@@ -2177,7 +2208,33 @@ Each MR adds its part's:
   fields where it copies a message and where it builds one anew;
 - 7e: for each message of validate.py and floating.py, a package that gives it,
   and a forward bias whose `why` is U+001C, U+001F, a space and U+001D, U+3000,
-  U+0085, or U+200B, which isn't a space to either.
+  U+0085, or U+200B, which isn't a space to either. The rules of a package and
+  of its modules, the complements and the cycles (`validation_modules`), of
+  netlists and devices (`validation_netlists`), of matched groups
+  (`validation_groups`), of the other intents (`validation_intents`) and of
+  dummy switches (`validation_dummy_switches`, with widths whose products pass
+  128 bits), each a package of many problems; a dummy switch's polarity that
+  names none, a matched group's and a dummy of no kind, whose problems end
+  `UNSUPPORTED`, each a package of its own; and, in packages that break no other
+  rule, so that validation reaches them, the floating gates (`floating`), each
+  form of their words, and the modules' pairs (`validation_pairs`): a sensitive
+  net's image, symmetry's errors and the exclusions' that only the symmetry
+  finds. The forward biases' reasons of Python's spaces alone, every one of them
+  among them (`forward_bias_spaces`), and of characters that are none
+  (`forward_bias_reasons`, valid, so scrambled too). The floating gates' "nets
+  ... the gate ... floats" is in no case: a part of several nets with gates has
+  a gate on each, so several. The parity's answer prints the first problem that
+  differs on either side as `repr` writes it, so that a space shows.
+  `//ledare/circuit/parity:messages_test` holds that the cases keep reaching
+  each: it finds the sites of validate.py and floating.py that add a problem or
+  raise in their syntax trees, traces Python's validation on the cases' packages
+  and fails on a site that none reaches, and on a form of a site's words (the
+  floating gates' six, each classified kind's, the exclusions' errors that it
+  passes on, an article, a dummy switch's roles) that no problem takes, but
+  those that it exempts, each with why no input reaches it: `_unit`'s
+  `ValueError`, `validate`'s own raise, which the parity doesn't answer, and the
+  two floating forms above. A message added to the Python without a case fails
+  it, as the Rust that lacks the check would pass every parity test.
 
 circuit_test.py's and schematic_test.py's circuits are their sources.
 

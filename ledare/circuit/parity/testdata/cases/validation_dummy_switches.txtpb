@@ -1,0 +1,608 @@
+# proto-file: ledare/circuit/circuit.proto
+# proto-message: ledare.Package
+#
+# Validation's rules of dummy switches: ratios that aren't positive or
+# in lowest terms, whole and fractions; a device its own dummy; a dummy or
+# switch that is no MOSFET, a resistor or an instance, or that the module
+# lacks; a dummy that differs from its switch in each property; a node that
+# is none of the switch's, a supply, or not both the dummy's drain and
+# source; a switch's gate on no clock port, or on a clock of no complement,
+# and a dummy's on no complement; widths that aren't the ratio, compared
+# exactly past 128 bits; and dummies stated more than once, and switches
+# with several dummies on a node. Not valid.
+
+top: "ratios"
+modules {
+  name: "child"
+  kind: MANUFACTURABLE
+  ports { name: "p" direction: INPUT role: SIGNAL }
+  netlist {
+    nets: "p"
+    nets: "vss"
+    devices {
+      name: "R"
+      pdk_resistor {
+        a: "p"
+        b: "p"
+        body: "vss"
+        cell: "ppolyf_u"
+        device_class: "poly"
+        width_nm: 1000
+        length_nm: 5000
+        multiplier: 1
+      }
+    }
+  }
+}
+# Each kind of ratio, and dummies stated twice, of switches with dummies on a
+# node twice.
+modules {
+  name: "ratios"
+  kind: MANUFACTURABLE
+  ports { name: "in" direction: INPUT role: SIGNAL }
+  ports { name: "out" direction: OUTPUT role: SIGNAL }
+  ports { name: "clk" direction: INPUT role: CLOCK complement: "clkb" }
+  ports { name: "clkb" direction: INPUT role: CLOCK complement: "clk" }
+  ports { name: "phi" direction: INPUT role: CLOCK }
+  ports { name: "vb" direction: INPUT role: BIAS }
+  ports { name: "vdd" direction: INOUT role: SUPPLY }
+  ports { name: "vss" direction: INOUT role: GROUND }
+  netlist {
+    nets: "in"
+    nets: "out"
+    nets: "clk"
+    nets: "clkb"
+    nets: "phi"
+    nets: "vb"
+    nets: "vdd"
+    nets: "vss"
+    devices {
+      name: "S"
+      mosfet {
+        d: "in"
+        g: "clk"
+        s: "out"
+        b: "vss"
+        cell: "nfet_03v3"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 2
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "D"
+      mosfet {
+        d: "out"
+        g: "clkb"
+        s: "out"
+        b: "vss"
+        cell: "nfet_03v3"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 1
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "D2"
+      mosfet {
+        d: "out"
+        g: "clkb"
+        s: "out"
+        b: "vss"
+        cell: "nfet_03v3"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 4
+        multiplier: 1
+      }
+    }
+    # Right, whole and halved; then ratios: of 0, negative, over a negative,
+    # unreduced, whole and unreduced, and wrong.
+    intents {
+      dummy_switch {
+        dummy: "D"
+        switch: "S"
+        node: "out"
+        numerator: 1
+        denominator: 2
+      }
+    }
+    intents {
+      dummy_switch {
+        dummy: "D2"
+        switch: "S"
+        node: "out"
+        numerator: 2
+        denominator: 1
+      }
+    }
+    intents {
+      dummy_switch {
+        dummy: "D"
+        switch: "S"
+        node: "in"
+        numerator: 0
+        denominator: 1
+      }
+    }
+    intents {
+      dummy_switch {
+        dummy: "D"
+        switch: "S"
+        node: "in"
+        numerator: -1
+        denominator: 2
+      }
+    }
+    intents {
+      dummy_switch {
+        dummy: "D"
+        switch: "S"
+        node: "in"
+        numerator: 1
+        denominator: -2
+      }
+    }
+    intents {
+      dummy_switch {
+        dummy: "D"
+        switch: "S"
+        node: "in"
+        numerator: 2
+        denominator: 4
+      }
+    }
+    intents {
+      dummy_switch {
+        dummy: "D2"
+        switch: "S"
+        node: "in"
+        numerator: 4
+        denominator: 2
+      }
+    }
+    intents {
+      dummy_switch {
+        dummy: "D"
+        switch: "S"
+        node: "in"
+        numerator: 1
+        denominator: 3
+      }
+    }
+  }
+}
+modules {
+  name: "roles"
+  kind: MANUFACTURABLE
+  ports { name: "in" direction: INPUT role: SIGNAL }
+  ports { name: "out" direction: OUTPUT role: SIGNAL }
+  ports { name: "clk" direction: INPUT role: CLOCK complement: "clkb" }
+  ports { name: "clkb" direction: INPUT role: CLOCK complement: "clk" }
+  ports { name: "phi" direction: INPUT role: CLOCK }
+  ports { name: "vb" direction: INPUT role: BIAS }
+  ports { name: "vdd" direction: INOUT role: SUPPLY }
+  ports { name: "vss" direction: INOUT role: GROUND }
+  netlist {
+    nets: "in"
+    nets: "out"
+    nets: "clk"
+    nets: "clkb"
+    nets: "phi"
+    nets: "vb"
+    nets: "vdd"
+    nets: "vss"
+    devices {
+      name: "S"
+      mosfet {
+        d: "in"
+        g: "clk"
+        s: "out"
+        b: "vss"
+        cell: "nfet_03v3"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 2
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "D"
+      mosfet {
+        d: "out"
+        g: "clkb"
+        s: "out"
+        b: "vss"
+        cell: "nfet_03v3"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 1
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "D2"
+      mosfet {
+        d: "out"
+        g: "clkb"
+        s: "out"
+        b: "vss"
+        cell: "nfet_03v3"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 4
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "R1"
+      pdk_resistor {
+        a: "out"
+        b: "out"
+        body: "vss"
+        cell: "ppolyf_u"
+        device_class: "poly"
+        width_nm: 1000
+        length_nm: 5000
+        multiplier: 1
+      }
+    }
+    instances {
+      name: "X1"
+      module: "child"
+      connections { port: "p" net: "out" }
+    }
+    # A dummy of each other property.
+    devices {
+      name: "Dp"
+      mosfet {
+        d: "out"
+        g: "clkb"
+        s: "out"
+        b: "vdd"
+        cell: "pfet_03v3"
+        device_class: "core"
+        polarity: PMOS
+        finger_width_nm: 1000
+        length_nm: 600
+        fingers: 1
+        multiplier: 1
+      }
+    }
+    # A switch on a supply, on a bias, of its gate on no clock, of a clock of no
+    # complement, and a dummy on the clock itself.
+    devices {
+      name: "Dv"
+      mosfet {
+        d: "vdd"
+        g: "clkb"
+        s: "vdd"
+        b: "vss"
+        cell: "nfet_03v3"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 1
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "Sv"
+      mosfet {
+        d: "vdd"
+        g: "clk"
+        s: "out"
+        b: "vss"
+        cell: "nfet_03v3"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 1
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "Sx"
+      mosfet {
+        d: "in"
+        g: "in"
+        s: "out"
+        b: "vss"
+        cell: "nfet_03v3"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 1
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "Sp"
+      mosfet {
+        d: "in"
+        g: "phi"
+        s: "out"
+        b: "vss"
+        cell: "nfet_03v3"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 1
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "Dw"
+      mosfet {
+        d: "out"
+        g: "clk"
+        s: "out"
+        b: "vss"
+        cell: "nfet_03v3"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 1
+        multiplier: 1
+      }
+    }
+    # Its own dummy; a resistor, an instance and names that the module lacks.
+    intents {
+      dummy_switch {
+        dummy: "D"
+        switch: "D"
+        node: "out"
+        numerator: 1
+        denominator: 1
+      }
+    }
+    intents {
+      dummy_switch {
+        dummy: "R1"
+        switch: "X1"
+        node: "out"
+        numerator: 1
+        denominator: 1
+      }
+    }
+    intents {
+      dummy_switch {
+        dummy: "gone"
+        switch: "R1"
+        node: "out"
+        numerator: 1
+        denominator: 1
+      }
+    }
+    intents {
+      dummy_switch {
+        dummy: "X1"
+        switch: "gone"
+        node: "out"
+        numerator: 1
+        denominator: 1
+      }
+    }
+    intents {
+      dummy_switch {
+        dummy: "Dp"
+        switch: "S"
+        node: "out"
+        numerator: 1
+        denominator: 2
+      }
+    }
+    intents {
+      dummy_switch {
+        dummy: "D"
+        switch: "S"
+        node: "vb"
+        numerator: 1
+        denominator: 2
+      }
+    }
+    intents {
+      dummy_switch {
+        dummy: "Dv"
+        switch: "Sv"
+        node: "vdd"
+        numerator: 1
+        denominator: 1
+      }
+    }
+    intents {
+      dummy_switch {
+        dummy: "D"
+        switch: "Sx"
+        node: "out"
+        numerator: 1
+        denominator: 1
+      }
+    }
+    intents {
+      dummy_switch {
+        dummy: "D"
+        switch: "Sp"
+        node: "out"
+        numerator: 1
+        denominator: 1
+      }
+    }
+    intents {
+      dummy_switch {
+        dummy: "Dw"
+        switch: "S"
+        node: "out"
+        numerator: 1
+        denominator: 2
+      }
+    }
+  }
+}
+modules {
+  name: "wide"
+  kind: MANUFACTURABLE
+  ports { name: "in" direction: INPUT role: SIGNAL }
+  ports { name: "out" direction: OUTPUT role: SIGNAL }
+  ports { name: "clk" direction: INPUT role: CLOCK complement: "clkb" }
+  ports { name: "clkb" direction: INPUT role: CLOCK complement: "clk" }
+  ports { name: "phi" direction: INPUT role: CLOCK }
+  ports { name: "vb" direction: INPUT role: BIAS }
+  ports { name: "vdd" direction: INOUT role: SUPPLY }
+  ports { name: "vss" direction: INOUT role: GROUND }
+  netlist {
+    nets: "in"
+    nets: "out"
+    nets: "clk"
+    nets: "clkb"
+    nets: "phi"
+    nets: "vb"
+    nets: "vdd"
+    nets: "vss"
+    # Widths near 2^124, of a ratio of terms near 2^62: the right one, and one
+    # 2^62 + 1 wide too, whose products differ past 128 bits.
+    devices {
+      name: "S"
+      mosfet {
+        d: "in"
+        g: "clk"
+        s: "out"
+        b: "vss"
+        cell: "nfet_03v3"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 4611686018427387905
+        length_nm: 500
+        fingers: 2147483647
+        multiplier: 2147483647
+      }
+    }
+    devices {
+      name: "D"
+      mosfet {
+        d: "out"
+        g: "clkb"
+        s: "out"
+        b: "vss"
+        cell: "nfet_03v3"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 4611686018427387903
+        length_nm: 500
+        fingers: 2147483647
+        multiplier: 2147483647
+      }
+    }
+    devices {
+      name: "S2"
+      mosfet {
+        d: "in"
+        g: "clk"
+        s: "out"
+        b: "vss"
+        cell: "nfet_03v3"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 4611686018427387905
+        length_nm: 500
+        fingers: 2147483647
+        multiplier: 2147483647
+      }
+    }
+    devices {
+      name: "D2"
+      mosfet {
+        d: "out"
+        g: "clkb"
+        s: "out"
+        b: "vss"
+        cell: "nfet_03v3"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 4611686018427387905
+        length_nm: 500
+        fingers: 2147483647
+        multiplier: 2147483647
+      }
+    }
+    # The widest that the fields make, -2^125, of the ratio 2^63 - 1.
+    devices {
+      name: "S3"
+      mosfet {
+        d: "in"
+        g: "clk"
+        s: "out"
+        b: "vss"
+        cell: "nfet_03v3"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: -9223372036854775808
+        length_nm: 500
+        fingers: -2147483648
+        multiplier: -2147483648
+      }
+    }
+    devices {
+      name: "D3"
+      mosfet {
+        d: "out"
+        g: "clkb"
+        s: "out"
+        b: "vss"
+        cell: "nfet_03v3"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: -9223372036854775808
+        length_nm: 500
+        fingers: -2147483648
+        multiplier: -2147483648
+      }
+    }
+    intents {
+      dummy_switch {
+        dummy: "D"
+        switch: "S"
+        node: "out"
+        numerator: 4611686018427387903
+        denominator: 4611686018427387905
+      }
+    }
+    intents {
+      dummy_switch {
+        dummy: "D2"
+        switch: "S2"
+        node: "out"
+        numerator: 4611686018427387903
+        denominator: 4611686018427387905
+      }
+    }
+    intents {
+      dummy_switch {
+        dummy: "D3"
+        switch: "S3"
+        node: "out"
+        numerator: 9223372036854775807
+        denominator: 1
+      }
+    }
+  }
+}

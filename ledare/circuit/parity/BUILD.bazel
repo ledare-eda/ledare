@@ -244,6 +244,28 @@ _PDKS = ["//ledare/pdk:%s_descriptor_binpb" % pdk for pdk in PDKS] + [
     "testdata/limits.binpb",
 ]
 
+# That the cases above reach each message of validation and of the floating
+# gates, each form of a message's words that its values give, and each
+# exempt one none (messages_test.py): Python's validation alone, traced on
+# the cases' packages, so that no case is missing where the Rust's words
+# would go unheld.
+py_test(
+    name = "messages_test",
+    size = "small",
+    srcs = ["messages_test.py"],
+    args = [
+        "--package=$(rlocationpath %s)" % package
+        for package in _PACKAGES
+    ],
+    data = _PACKAGES,
+    deps = [
+        "//ledare/circuit",
+        "//ledare/circuit:circuit_py_pb2",
+        "//tools/python:protobuf",
+        "@rules_python//python/runfiles",
+    ],
+)
+
 py_test(
     name = "cases_test",
     size = "small",

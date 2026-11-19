@@ -1,0 +1,165 @@
+# proto-file: ledare/circuit/circuit.proto
+# proto-message: ledare.Package
+#
+# Forward biases whose reasons are Python's spaces alone, which
+# `str.strip` empties, so that each gives no reason: U+001C, U+001F, a space
+# and U+001D; U+3000 and U+0085; every one of Python's spaces; and none.
+# Their bytes are UTF-8's. Not valid.
+
+top: "cell"
+modules {
+  name: "cell"
+  kind: MANUFACTURABLE
+  ports { name: "a" direction: INPUT role: SIGNAL }
+  ports { name: "vss" direction: INOUT role: GROUND }
+  netlist {
+    nets: "a"
+    nets: "vss"
+    devices {
+      name: "M1"
+      mosfet {
+        d: "vss"
+        g: "a"
+        s: "vss"
+        b: "vss"
+        cell: "nfet_03v3"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 1
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "M2"
+      mosfet {
+        d: "vss"
+        g: "a"
+        s: "vss"
+        b: "vss"
+        cell: "nfet_03v3"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 1
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "M3"
+      mosfet {
+        d: "vss"
+        g: "a"
+        s: "vss"
+        b: "vss"
+        cell: "nfet_03v3"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 1
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "M4"
+      mosfet {
+        d: "vss"
+        g: "a"
+        s: "vss"
+        b: "vss"
+        cell: "nfet_03v3"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 1
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "M5"
+      mosfet {
+        d: "vss"
+        g: "a"
+        s: "vss"
+        b: "vss"
+        cell: "nfet_03v3"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 1
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "M6"
+      mosfet {
+        d: "vss"
+        g: "a"
+        s: "vss"
+        b: "vss"
+        cell: "nfet_03v3"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 1
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "M7"
+      mosfet {
+        d: "vss"
+        g: "a"
+        s: "vss"
+        b: "vss"
+        cell: "nfet_03v3"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 1
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "M8"
+      mosfet {
+        d: "vss"
+        g: "a"
+        s: "vss"
+        b: "vss"
+        cell: "nfet_03v3"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 1
+        multiplier: 1
+      }
+    }
+    intents { forward_biased { device: "M1" terminal: "s" why: "\x1c" } }
+    intents { forward_biased { device: "M2" terminal: "s" why: "\x1f" } }
+    intents { forward_biased { device: "M3" terminal: "s" why: " \x1d" } }
+    intents {
+      forward_biased { device: "M4" terminal: "s" why: "\x1c\x1f \x1d" }
+    }
+    intents {
+      forward_biased { device: "M5" terminal: "s" why: "\xe3\x80\x80" }
+    }
+    intents { forward_biased { device: "M6" terminal: "s" why: "\xc2\x85" } }
+    intents {
+      forward_biased {
+        device: "M7"
+        terminal: "s"
+        why: "\x09\x0a\x0b\x0c\x0d\x1c\x1d\x1e\x1f \xc2\x85\xc2\xa0\xe1\x9a\x80\xe2\x80\x80\xe2\x80\x81\xe2\x80\x82\xe2\x80\x83\xe2\x80\x84\xe2\x80\x85\xe2\x80\x86\xe2\x80\x87\xe2\x80\x88\xe2\x80\x89\xe2\x80\x8a\xe2\x80\xa8\xe2\x80\xa9\xe2\x80\xaf\xe2\x81\x9f\xe3\x80\x80"
+      }
+    }
+    intents { forward_biased { device: "M8" terminal: "s" why: "" } }
+  }
+}

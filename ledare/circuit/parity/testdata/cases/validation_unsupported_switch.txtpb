@@ -1,0 +1,71 @@
+# proto-file: ledare/circuit/circuit.proto
+# proto-message: ledare.Package
+#
+# A dummy switch whose switch's polarity, -1, names none, on which
+# validation's `Polarity.Name` raises a ValueError, so that its problems end
+# UNSUPPORTED. Not valid.
+
+top: "cell"
+modules {
+  name: "cell"
+  kind: MANUFACTURABLE
+  ports { name: "in" direction: INPUT role: SIGNAL }
+  ports { name: "out" direction: OUTPUT role: SIGNAL }
+  ports { name: "clk" direction: INPUT role: CLOCK complement: "clkb" }
+  ports { name: "clkb" direction: INPUT role: CLOCK complement: "clk" }
+  ports { name: "phi" direction: INPUT role: CLOCK }
+  ports { name: "vb" direction: INPUT role: BIAS }
+  ports { name: "vdd" direction: INOUT role: SUPPLY }
+  ports { name: "vss" direction: INOUT role: GROUND }
+  netlist {
+    nets: "in"
+    nets: "out"
+    nets: "clk"
+    nets: "clkb"
+    nets: "phi"
+    nets: "vb"
+    nets: "vdd"
+    nets: "vss"
+    devices {
+      name: "S"
+      mosfet {
+        d: "in"
+        g: "clk"
+        s: "out"
+        b: "vss"
+        cell: "nfet_03v3"
+        device_class: "core"
+        polarity: -1
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 1
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "D"
+      mosfet {
+        d: "out"
+        g: "clkb"
+        s: "out"
+        b: "vss"
+        cell: "nfet_03v3"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 1
+        multiplier: 1
+      }
+    }
+    intents {
+      dummy_switch {
+        dummy: "D"
+        switch: "S"
+        node: "out"
+        numerator: 1
+        denominator: 1
+      }
+    }
+  }
+}

@@ -43,6 +43,8 @@ message Answers {
   // 7d: the package canonical, and each module's hash.
   Canonical canonical = 8;
   repeated ModuleHash hashes = 9;
+  // 7e: validation's problems, in its order.
+  Problems problems = 10;
 }
 
 message KindFacts {
@@ -160,4 +162,11 @@ message ModuleHash {
   Ending ending = 2;
   // module_hash's hex.
   string hash = 3;
+}
+
+// Every rule that the package breaks (circuit/validate.py's `problems`),
+// each in validation's words, in its order, or UNSUPPORTED.
+message Problems {
+  Ending ending = 1;
+  repeated string problems = 2;
 }

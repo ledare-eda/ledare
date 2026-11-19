@@ -1,0 +1,497 @@
+# proto-file: ledare/circuit/circuit.proto
+# proto-message: ledare.Package
+#
+# Floating gates, in a package that breaks no other rule, so that
+# validation checks them: a net of one gate, of several, nets joined by a
+# resistor and a channel, and two parts of one module, sorted; a module of
+# no ports; a child's gate that its parent feeds through a capacitor alone,
+# by its path, where the child's own floating gate is the child's alone;
+# gates that a child's channel, a module of SPICE text and a switch reach,
+# which don't float; and a testbench, which isn't checked. A part of
+# several nets has several gates, as each net has one, so "nets ... the gate
+# ... floats" is in no case. Not valid.
+
+top: "parent"
+# Its input a gate, and a gate of its own that no port reaches.
+modules {
+  name: "child"
+  kind: MANUFACTURABLE
+  ports { name: "in" direction: INPUT role: SIGNAL }
+  ports { name: "out" direction: OUTPUT role: SIGNAL }
+  ports { name: "vss" direction: INOUT role: GROUND }
+  netlist {
+    nets: "in"
+    nets: "out"
+    nets: "vss"
+    nets: "fl"
+    devices {
+      name: "M1"
+      mosfet {
+        d: "out"
+        g: "in"
+        s: "vss"
+        b: "vss"
+        cell: "nfet_03v3"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 1
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "M2"
+      mosfet {
+        d: "out"
+        g: "fl"
+        s: "vss"
+        b: "vss"
+        cell: "nfet_03v3"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 1
+        multiplier: 1
+      }
+    }
+  }
+}
+# A channel from `a` to `b`.
+modules {
+  name: "through"
+  kind: MANUFACTURABLE
+  ports { name: "a" direction: INPUT role: SIGNAL }
+  ports { name: "b" direction: INPUT role: SIGNAL }
+  ports { name: "vss" direction: INOUT role: GROUND }
+  netlist {
+    nets: "a"
+    nets: "b"
+    nets: "vss"
+    devices {
+      name: "M1"
+      mosfet {
+        d: "a"
+        g: "vss"
+        s: "b"
+        b: "vss"
+        cell: "nfet_03v3"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 1
+        multiplier: 1
+      }
+    }
+  }
+}
+# SPICE text, which joins all of its ports.
+modules {
+  name: "spice"
+  kind: MANUFACTURABLE
+  ports { name: "a" direction: INPUT role: SIGNAL }
+  ports { name: "b" direction: INPUT role: SIGNAL }
+  external_spice { subckt: "spice" }
+}
+modules {
+  name: "parent"
+  kind: MANUFACTURABLE
+  ports { name: "a" direction: INPUT role: SIGNAL }
+  ports { name: "out" direction: OUTPUT role: SIGNAL }
+  ports { name: "vss" direction: INOUT role: GROUND }
+  netlist {
+    nets: "a"
+    nets: "out"
+    nets: "vss"
+    nets: "x"
+    nets: "y"
+    nets: "z"
+    nets: "w"
+    devices {
+      name: "C1"
+      pdk_capacitor {
+        a: "a"
+        b: "x"
+        cell: "cap_mim_2f0fF"
+        device_class: "mim"
+        width_nm: 5000
+        length_nm: 5000
+        multiplier: 1
+      }
+    }
+    # The child's input, fed through C1 alone.
+    instances {
+      name: "X1"
+      module: "child"
+      connections { port: "in" net: "x" }
+      connections { port: "out" net: "out" }
+      connections { port: "vss" net: "vss" }
+    }
+    # Gates reached through SPICE text, a child's channel and a switch.
+    instances {
+      name: "X2"
+      module: "spice"
+      connections { port: "a" net: "a" }
+      connections { port: "b" net: "y" }
+    }
+    devices {
+      name: "M3"
+      mosfet {
+        d: "out"
+        g: "y"
+        s: "vss"
+        b: "vss"
+        cell: "nfet_03v3"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 1
+        multiplier: 1
+      }
+    }
+    instances {
+      name: "X3"
+      module: "through"
+      connections { port: "a" net: "a" }
+      connections { port: "b" net: "w" }
+      connections { port: "vss" net: "vss" }
+    }
+    devices {
+      name: "M4"
+      mosfet {
+        d: "out"
+        g: "w"
+        s: "vss"
+        b: "vss"
+        cell: "nfet_03v3"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 1
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "M5"
+      mosfet {
+        d: "a"
+        g: "out"
+        s: "z"
+        b: "vss"
+        cell: "nfet_03v3"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 1
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "M6"
+      mosfet {
+        d: "out"
+        g: "z"
+        s: "vss"
+        b: "vss"
+        cell: "nfet_03v3"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 1
+        multiplier: 1
+      }
+    }
+  }
+}
+# Nets x, y and u, joined by R1 and M3's channel, with four gates on x, y and
+# u; z, with two; and v, with none.
+modules {
+  name: "several"
+  kind: MANUFACTURABLE
+  ports { name: "out" direction: OUTPUT role: SIGNAL }
+  ports { name: "vss" direction: INOUT role: GROUND }
+  netlist {
+    nets: "out"
+    nets: "vss"
+    nets: "x"
+    nets: "y"
+    nets: "z"
+    nets: "u"
+    nets: "v"
+    devices {
+      name: "M1"
+      mosfet {
+        d: "out"
+        g: "y"
+        s: "vss"
+        b: "vss"
+        cell: "nfet_03v3"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 1
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "M2"
+      mosfet {
+        d: "out"
+        g: "x"
+        s: "vss"
+        b: "vss"
+        cell: "nfet_03v3"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 1
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "R1"
+      pdk_resistor {
+        a: "x"
+        b: "y"
+        body: "vss"
+        cell: "ppolyf_u"
+        device_class: "poly"
+        width_nm: 1000
+        length_nm: 5000
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "M3"
+      mosfet {
+        d: "y"
+        g: "vss"
+        s: "u"
+        b: "vss"
+        cell: "nfet_03v3"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 1
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "M4"
+      mosfet {
+        d: "out"
+        g: "u"
+        s: "vss"
+        b: "vss"
+        cell: "nfet_03v3"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 1
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "M5"
+      mosfet {
+        d: "out"
+        g: "z"
+        s: "vss"
+        b: "vss"
+        cell: "nfet_03v3"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 1
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "M7"
+      mosfet {
+        d: "out"
+        g: "z"
+        s: "vss"
+        b: "vss"
+        cell: "nfet_03v3"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 1
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "M6"
+      mosfet {
+        d: "out"
+        g: "x"
+        s: "vss"
+        b: "vss"
+        cell: "nfet_03v3"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 1
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "C1"
+      pdk_capacitor {
+        a: "v"
+        b: "vss"
+        cell: "cap_mim_2f0fF"
+        device_class: "mim"
+        width_nm: 5000
+        length_nm: 5000
+        multiplier: 1
+      }
+    }
+  }
+}
+# No ports: every gate floats, of a net and a gate, of nets and gates, and of
+# a net and gates.
+modules {
+  name: "portless"
+  kind: MANUFACTURABLE
+  netlist {
+    nets: "a"
+    nets: "b"
+    nets: "c"
+    nets: "d"
+    nets: "vss"
+    devices {
+      name: "M1"
+      mosfet {
+        d: "vss"
+        g: "a"
+        s: "vss"
+        b: "vss"
+        cell: "nfet_03v3"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 1
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "M2"
+      mosfet {
+        d: "vss"
+        g: "b"
+        s: "vss"
+        b: "vss"
+        cell: "nfet_03v3"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 1
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "M3"
+      mosfet {
+        d: "vss"
+        g: "c"
+        s: "vss"
+        b: "vss"
+        cell: "nfet_03v3"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 1
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "R1"
+      pdk_resistor {
+        a: "b"
+        b: "c"
+        body: "vss"
+        cell: "ppolyf_u"
+        device_class: "poly"
+        width_nm: 1000
+        length_nm: 5000
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "M4"
+      mosfet {
+        d: "vss"
+        g: "d"
+        s: "vss"
+        b: "vss"
+        cell: "nfet_03v3"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 1
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "M5"
+      mosfet {
+        d: "vss"
+        g: "d"
+        s: "vss"
+        b: "vss"
+        cell: "nfet_03v3"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 1
+        multiplier: 1
+      }
+    }
+  }
+}
+# A testbench's floating gate, which isn't checked.
+modules {
+  name: "bench"
+  kind: TESTBENCH
+  ports { name: "vss" direction: INOUT role: GROUND }
+  netlist {
+    nets: "vss"
+    nets: "x"
+    devices {
+      name: "M1"
+      mosfet {
+        d: "vss"
+        g: "x"
+        s: "vss"
+        b: "vss"
+        cell: "nfet_03v3"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 1
+        multiplier: 1
+      }
+    }
+  }
+}

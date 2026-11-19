@@ -1,0 +1,346 @@
+# proto-file: ledare/circuit/circuit.proto
+# proto-message: ledare.Package
+#
+# Validation's rules of a netlist: nets declared twice and net names
+# that aren't (with dots and brackets, and a final newline, which are), a
+# port without a net; elements defined twice, an instance and a device among
+# them, and names that aren't; an instance of no module, a manufacturable
+# module's of a testbench, ports connected twice, left open and that the
+# module lacks, and nets undeclared; and devices of no kind, ideal in a
+# manufacturable module, on undeclared nets, and each kind's own checks,
+# sizes that aren't positive, an empty cell, ideal values, a NaN and a
+# negative zero among them, and piecewise linear times that are none or out
+# of order. Not valid.
+
+top: "nets"
+# A child of three ports.
+modules {
+  name: "child"
+  kind: MANUFACTURABLE
+  ports { name: "p" direction: INPUT role: SIGNAL }
+  ports { name: "q" direction: INPUT role: SIGNAL }
+  ports { name: "r" direction: OUTPUT role: SIGNAL }
+  netlist { nets: "p" nets: "q" nets: "r" }
+}
+# A testbench, whose ideal elements are its own.
+modules {
+  name: "bench"
+  kind: TESTBENCH
+  ports { name: "vss" direction: INOUT role: GROUND }
+  netlist {
+    nets: "vss"
+    nets: "a"
+    nets: "b"
+    # Each ideal value that isn't: a resistance, a capacitance, an inductance; a
+    # NaN and a negative zero, which pass.
+    devices {
+      name: "Rzero"
+      ideal_resistor { a: "a" b: "vss" ohms: 0 }
+    }
+    devices {
+      name: "Rneg"
+      ideal_resistor { a: "a" b: "vss" ohms: -1 }
+    }
+    devices {
+      name: "Rnan"
+      ideal_resistor { a: "a" b: "vss" ohms: nan }
+    }
+    devices {
+      name: "Cneg"
+      ideal_capacitor { a: "a" b: "vss" farads: -1e-12 }
+    }
+    devices {
+      name: "Czero"
+      ideal_capacitor { a: "a" b: "vss" farads: -0.0 }
+    }
+    devices {
+      name: "Cnan"
+      ideal_capacitor { a: "a" b: "vss" farads: nan }
+    }
+    devices {
+      name: "Lzero"
+      ideal_inductor { a: "a" b: "vss" henries: 0 }
+    }
+    devices {
+      name: "Lnan"
+      ideal_inductor { a: "a" b: "vss" henries: nan }
+    }
+    # Piecewise linear times: none, out of order, a tie, which passes, and a
+    # NaN, which compares as neither; a pulse and a DC value, which have none.
+    devices {
+      name: "Vnone"
+      voltage_source {
+        p: "a"
+        n: "vss"
+        value { pwl {} }
+      }
+    }
+    devices {
+      name: "Vunsorted"
+      voltage_source {
+        p: "a"
+        n: "vss"
+        value {
+          pwl {
+            points { time_s: 0 value: 0 }
+            points { time_s: 2e-9 value: 1 }
+            points { time_s: 1e-9 value: 0 }
+          }
+        }
+      }
+    }
+    devices {
+      name: "Vtie"
+      voltage_source {
+        p: "a"
+        n: "vss"
+        value {
+          pwl {
+            points { time_s: 0 value: 0 }
+            points { time_s: 0 value: 1 }
+          }
+        }
+      }
+    }
+    devices {
+      name: "Vnan"
+      voltage_source {
+        p: "a"
+        n: "vss"
+        value {
+          pwl {
+            points { time_s: 1 value: 0 }
+            points { time_s: nan value: 1 }
+            points { time_s: 0 value: 0 }
+          }
+        }
+      }
+    }
+    devices {
+      name: "Ipwl"
+      current_source {
+        p: "a"
+        n: "vss"
+        value {
+          pwl {
+            points { time_s: 1e-9 value: 0 }
+            points { time_s: 0 value: 1 }
+          }
+        }
+      }
+    }
+    devices {
+      name: "Ipulse"
+      current_source {
+        p: "a"
+        n: "vss"
+        value { pulse { period_s: 1e-9 } }
+      }
+    }
+    devices {
+      name: "Vdc"
+      voltage_source {
+        p: "b"
+        n: "vss"
+        value { dc: 1 }
+      }
+    }
+    devices {
+      name: "Vbare"
+      voltage_source { p: "b" n: "vss" }
+    }
+    devices {
+      name: "E1"
+      vcvs { p: "a" n: "vss" cp: "b" cn: "vss" gain: 2 }
+    }
+    devices {
+      name: "G1"
+      vccs { p: "a" n: "vss" cp: "b" cn: "vss" siemens: 1e-3 }
+    }
+  }
+}
+# Nets declared twice and names that aren't, the dotted, bracketed and
+# newline-ended ones passing.
+modules {
+  name: "nets"
+  kind: MANUFACTURABLE
+  ports { name: "a" direction: INPUT role: SIGNAL }
+  ports { name: "b" direction: INPUT role: SIGNAL }
+  # A port of no net.
+  ports { name: "unwired" direction: INPUT role: SIGNAL }
+  ports { name: "vss" direction: INOUT role: GROUND }
+  netlist {
+    nets: "a"
+    nets: "b"
+    nets: "vss"
+    nets: "a"
+    nets: "M1.d"
+    nets: "d[3]"
+    nets: "ok\x0a"
+    nets: "1bad"
+    nets: "has space"
+    nets: "tab\x09"
+    nets: "\xc3\xbcml"
+    nets: "b"
+    nets: "a"
+    # An instance of no module, and of a testbench in a manufacturable module.
+    instances {
+      name: "Xgone"
+      module: "gone"
+      connections { port: "p" net: "a" }
+    }
+    instances {
+      name: "Xbench"
+      module: "bench"
+      connections { port: "vss" net: "vss" }
+    }
+    # Ports connected twice, left open, that the module lacks, and on an
+    # undeclared net.
+    instances {
+      name: "Xc"
+      module: "child"
+      connections { port: "p" net: "a" }
+      connections { port: "p" net: "b" }
+      connections { port: "z" net: "a" }
+      connections { port: "r" net: "undeclared" }
+      connections { port: "z" net: "vss" }
+    }
+    # Names defined twice, an instance's and a device's among them, and names
+    # that aren't.
+    instances {
+      name: "X1"
+      module: "child"
+      connections { port: "p" net: "a" }
+      connections { port: "q" net: "b" }
+      connections { port: "r" net: "vss" }
+    }
+    instances {
+      name: "1X"
+      module: "child"
+      connections { port: "p" net: "a" }
+      connections { port: "q" net: "b" }
+      connections { port: "r" net: "vss" }
+    }
+    instances {
+      name: "ok_name\x0a"
+      module: "child"
+      connections { port: "p" net: "a" }
+      connections { port: "q" net: "b" }
+      connections { port: "r" net: "vss" }
+    }
+    # A device of no kind, of an instance's name.
+    devices { name: "X1" }
+    devices { name: "it's" }
+    # Terminals on undeclared nets.
+    devices {
+      name: "M1"
+      mosfet {
+        d: "nowhere"
+        g: "a"
+        s: "vss"
+        b: "elsewhere"
+        cell: "nfet_03v3"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 1
+        multiplier: 1
+      }
+    }
+    # Each check of a kind's own: a MOSFET's polarity, cell and sizes,
+    devices {
+      name: "Mbad"
+      mosfet {
+        d: "a"
+        g: "b"
+        s: "vss"
+        b: "vss"
+        device_class: "core"
+        finger_width_nm: 0
+        length_nm: -1
+        fingers: 0
+        multiplier: -2
+      }
+    }
+    devices {
+      name: "Mmax"
+      mosfet {
+        d: "a"
+        g: "b"
+        s: "vss"
+        b: "vss"
+        cell: "nfet_03v3"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 9223372036854775807
+        length_nm: -9223372036854775808
+        fingers: 2147483647
+        multiplier: -2147483648
+      }
+    }
+    # a resistor's,
+    devices {
+      name: "Rbad"
+      pdk_resistor {
+        a: "a"
+        b: "b"
+        body: "vss"
+        device_class: "poly"
+        width_nm: 0
+        length_nm: -5000
+        multiplier: 0
+      }
+    }
+    # a capacitor's,
+    devices {
+      name: "Cbad"
+      pdk_capacitor {
+        a: "a"
+        b: "b"
+        device_class: "mim"
+        width_nm: -1
+        length_nm: 0
+        multiplier: -1
+      }
+    }
+    # and a diode's, which has no multiplier;
+    devices {
+      name: "Dbad"
+      pdk_diode { a: "a" c: "b" device_class: "np" width_nm: 0 length_nm: -3 }
+    }
+    # and ideal elements in a manufacturable module, with their own checks.
+    devices {
+      name: "Rideal"
+      ideal_resistor { a: "a" b: "vss" ohms: 0 }
+    }
+    devices {
+      name: "Videal"
+      voltage_source {
+        p: "a"
+        n: "vss"
+        value { pwl {} }
+      }
+    }
+    devices {
+      name: "Iideal"
+      current_source { p: "a" n: "vss" }
+    }
+    devices {
+      name: "Cideal"
+      ideal_capacitor { a: "a" b: "vss" farads: 1e-12 }
+    }
+    devices {
+      name: "Lideal"
+      ideal_inductor { a: "a" b: "vss" henries: 1e-9 }
+    }
+    devices {
+      name: "Eideal"
+      vcvs { p: "a" n: "vss" cp: "b" cn: "vss" }
+    }
+    devices {
+      name: "Gideal"
+      vccs { p: "a" n: "vss" cp: "b" cn: "vss" }
+    }
+  }
+}

@@ -1,0 +1,99 @@
+# proto-file: ledare/circuit/circuit.proto
+# proto-message: ledare.Package
+#
+# Forward biases whose reasons hold a character that is no space to
+# Python, so that each gives one: U+200B, a zero width space; U+180E, which
+# Unicode no longer counts; U+FEFF; and a word among spaces. Their bytes are
+# UTF-8's. Valid, so it is scrambled too.
+
+top: "cell"
+modules {
+  name: "cell"
+  kind: MANUFACTURABLE
+  ports { name: "a" direction: INPUT role: SIGNAL }
+  ports { name: "vss" direction: INOUT role: GROUND }
+  netlist {
+    nets: "a"
+    nets: "vss"
+    devices {
+      name: "M1"
+      mosfet {
+        d: "vss"
+        g: "a"
+        s: "vss"
+        b: "vss"
+        cell: "nfet_03v3"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 1
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "M2"
+      mosfet {
+        d: "vss"
+        g: "a"
+        s: "vss"
+        b: "vss"
+        cell: "nfet_03v3"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 1
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "M3"
+      mosfet {
+        d: "vss"
+        g: "a"
+        s: "vss"
+        b: "vss"
+        cell: "nfet_03v3"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 1
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "M4"
+      mosfet {
+        d: "vss"
+        g: "a"
+        s: "vss"
+        b: "vss"
+        cell: "nfet_03v3"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 1
+        multiplier: 1
+      }
+    }
+    intents {
+      forward_biased { device: "M1" terminal: "s" why: "\xe2\x80\x8b" }
+    }
+    intents {
+      forward_biased { device: "M2" terminal: "d" why: "\xe1\xa0\x8e" }
+    }
+    intents {
+      forward_biased { device: "M3" terminal: "s" why: "\xef\xbb\xbf" }
+    }
+    intents {
+      forward_biased {
+        device: "M4"
+        terminal: "d"
+        why: "\x1c below its body \xe3\x80\x80"
+      }
+    }
+  }
+}

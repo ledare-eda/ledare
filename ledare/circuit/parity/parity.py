@@ -13,8 +13,9 @@ its class, each device of the declarations made by its class as the finish
 makes it, what validation reads of each netlist module's intents, each
 intent of the declarations expanded as the finish expands it, each
 netlist module's symmetry: its pairs, the mirror images of its nets, its
-mirror parasitics' exclusions and its nets' images; and the package
-canonical and each module's hash. Each operation ends on its own, with its
+mirror parasitics' exclusions and its nets' images; the package canonical
+and each module's hash; and validation's problems, in its order, each in
+its words. Each operation ends on its own, with its
 value or its error, and the others are answered all the same; an exception
 of a class that no ending stands for fails the test, naming the input and
 the operation.
@@ -470,6 +471,13 @@ def _hashes(package: circuit_pb2.Package) -> list[parity_pb2.ModuleHash]:
     return answers
 
 
+def _problems(package: circuit_pb2.Package) -> parity_pb2.Problems:
+    """Every rule that `package` breaks, in validation's words and order,
+    or how it ended."""
+    ended = _ended("problems", lambda: validate.problems(package))
+    return parity_pb2.Problems(ending=ended.ending, problems=ended.value or [])
+
+
 def python_answers(
     package: bytes,
     pdks: Sequence[Pdk],
@@ -486,6 +494,7 @@ def python_answers(
         symmetry=_symmetry(decoded),
         canonical=_canonical(decoded),
         hashes=_hashes(decoded),
+        problems=_problems(decoded),
     )
     if declarations is not None:
         answers.made.extend(_made_of(declarations, pdks))
@@ -703,6 +712,42 @@ def _canonical_difference(
     return _encoded_difference(left.package, right.package, sides)
 
 
+def _problems_difference(
+    left: parity_pb2.Problems,
+    right: parity_pb2.Problems,
+    sides: tuple[str, str] = _LANGUAGES,
+) -> str:
+    """How two answers of validation's problems differ: in their endings,
+    or at the first problem that differs, each side's words as `repr`
+    writes them, so that a space or a character that prints nothing
+    shows."""
+    first, second = sides
+    if left.ending != right.ending:
+        return (
+            f"{first} ends {parity_pb2.Ending.Name(left.ending)}, "
+            f"{second} {parity_pb2.Ending.Name(right.ending)}"
+        )
+    at = next(
+        (
+            i
+            for i, (p, r) in enumerate(zip(left.problems, right.problems, strict=False))
+            if p != r
+        ),
+        min(len(left.problems), len(right.problems)),
+    )
+    width = max(len(first), len(second)) + 1
+
+    def word(problems: Sequence[str]) -> str:
+        return repr(problems[at]) if at < len(problems) else "(none)"
+
+    return (
+        f"{len(left.problems)} ({first}) and {len(right.problems)} ({second}), "
+        f"first differing at [{at}]:\n"
+        f"  {first + ':':<{width}} {word(left.problems)}\n"
+        f"  {second + ':':<{width}} {word(right.problems)}"
+    )
+
+
 def _text(value: message.Message) -> str:
     """`value` on one line; of an expanded intent, each intent decoded,
     with its bytes; of a module's symmetry, its images decoded."""
@@ -750,6 +795,10 @@ def differences(python: parity_pb2.Answers, rust: parity_pb2.Answers) -> list[st
     if python.canonical != rust.canonical:
         found.append(
             f"canonical: {_canonical_difference(python.canonical, rust.canonical)}"
+        )
+    if python.problems != rust.problems:
+        found.append(
+            f"problems: {_problems_difference(python.problems, rust.problems)}"
         )
     for field in (
         "kinds",

@@ -1,0 +1,1241 @@
+//! Checks the rules of circuit.proto that the schema itself cannot
+//! express: validate.py's `problems` and `validate`, and its private
+//! checks, each with its Python's name without its leading `_`, writing
+//! each problem in the Python's words (proposals/procedural_schematics.md,
+//! "Errors in Rust").
+//!
+//! The problems come in the Python's order, which follows its dicts' and
+//! lists' orders: where a dict's order reaches a problem (a matched group's
+//! kinds and units, a module's unanswered complements), a `Vec` of its keys
+//! in the order of their first insertion keeps it; the Python reads a set
+//! only by membership, and the dicts that it sorts first (the dummy
+//! switches stated twice) are `BTreeMap`s. The instantiation cycles, which
+//! the Python finds by recursion, are found on a stack of the search's own,
+//! taken in the Python's order, so that no depth of calls follows from the
+//! depth of the hierarchy.
+
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::fmt;
+
+use circuit_rust_proto::ledare::{
+    Device, DummySwitch, MatchGroup, Module, Mosfet, Netlist, Package, Polarity, device, intent,
+    module, port,
+};
+use python_format::repr;
+
+use crate::Unsupported;
+use crate::devices::{self, Kind};
+use crate::intents::{self, Classification};
+use crate::modules::{self, Modules};
+use crate::{electrical, floating, names, symmetry};
+
+/// A circuit that breaks one or more rules, `CircuitError`: its problems,
+/// all of them, in the order found.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CircuitError {
+    /// Each rule that the circuit breaks, in validation's words.
+    pub problems: Vec<String>,
+}
+
+impl fmt::Display for CircuitError {
+    /// "invalid circuit:" and each problem on a line of its own after two
+    /// spaces, as the Python's `str` of it.
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "invalid circuit:\n  {}", self.problems.join("\n  "))
+    }
+}
+
+impl std::error::Error for CircuitError {}
+
+/// How [`validate`] fails: the package breaks rules, or it is one that no
+/// caller gives, on which [`problems`] fails.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Failure {
+    /// `CircuitError`: the rules that the package breaks.
+    Circuit(CircuitError),
+    /// An input that no caller gives ([`problems`]).
+    Unsupported(Unsupported),
+}
+
+impl fmt::Display for Failure {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Failure::Circuit(error) => write!(f, "{error}"),
+            Failure::Unsupported(unsupported) => write!(f, "{unsupported}"),
+        }
+    }
+}
+
+impl std::error::Error for Failure {}
+
+impl From<Unsupported> for Failure {
+    fn from(unsupported: Unsupported) -> Failure {
+        Failure::Unsupported(unsupported)
+    }
+}
+
+/// Each of `names` that comes more than once, in the order of its second
+/// coming, once: `_duplicates`.
+fn duplicates<'n>(names: impl IntoIterator<Item = &'n str>) -> Vec<&'n str> {
+    let mut seen = HashSet::new();
+    let mut found = Vec::new();
+    for name in names {
+        if seen.contains(name) && !found.contains(&name) {
+            found.push(name);
+        }
+        seen.insert(name);
+    }
+    found
+}
+
+/// A problem of each of `values`, a device's sizes by their fields, that
+/// isn't positive: `_check_geometry`.
+fn check_geometry(place: &str, values: &[(&str, i64)], problems: &mut Vec<String>) {
+    for (field, value) in values {
+        if *value <= 0 {
+            problems.push(format!("{place}: {field} must be positive, got {value}"));
+        }
+    }
+}
+
+/// The problems of a device of `kind`, at `place`: a MOSFET's unspecified
+/// polarity, a PDK device's empty cell and sizes that aren't positive, an
+/// ideal element's value, and a source's piecewise linear times that are
+/// none or out of order: `_check_device`.
+fn check_device(place: &str, kind: &device::Kind, problems: &mut Vec<String>) {
+    let cell = |value: &str, problems: &mut Vec<String>| {
+        if value.is_empty() {
+            problems.push(format!("{place}: cell is empty"));
+        }
+    };
+    match kind {
+        device::Kind::Mosfet(m) => {
+            if m.polarity == Polarity::POLARITY_UNSPECIFIED {
+                problems.push(format!("{place}: polarity is unspecified"));
+            }
+            cell(&m.cell, problems);
+            check_geometry(
+                place,
+                &[
+                    ("finger_width_nm", m.finger_width_nm),
+                    ("length_nm", m.length_nm),
+                    ("fingers", i64::from(m.fingers)),
+                    ("multiplier", i64::from(m.multiplier)),
+                ],
+                problems,
+            );
+        }
+        device::Kind::PdkResistor(r) => {
+            cell(&r.cell, problems);
+            check_geometry(
+                place,
+                &[
+                    ("width_nm", r.width_nm),
+                    ("length_nm", r.length_nm),
+                    ("multiplier", i64::from(r.multiplier)),
+                ],
+                problems,
+            );
+        }
+        device::Kind::PdkCapacitor(c) => {
+            cell(&c.cell, problems);
+            check_geometry(
+                place,
+                &[
+                    ("width_nm", c.width_nm),
+                    ("length_nm", c.length_nm),
+                    ("multiplier", i64::from(c.multiplier)),
+                ],
+                problems,
+            );
+        }
+        device::Kind::PdkDiode(d) => {
+            cell(&d.cell, problems);
+            check_geometry(
+                place,
+                &[("width_nm", d.width_nm), ("length_nm", d.length_nm)],
+                problems,
+            );
+        }
+        // A NaN is no problem of any, as Python's comparisons of it are
+        // false too.
+        device::Kind::IdealResistor(r) => {
+            if r.ohms <= 0.0 {
+                problems.push(format!("{place}: resistance must be positive"));
+            }
+        }
+        device::Kind::IdealCapacitor(c) => {
+            if c.farads < 0.0 {
+                problems.push(format!("{place}: capacitance must not be negative"));
+            }
+        }
+        device::Kind::IdealInductor(l) => {
+            if l.henries <= 0.0 {
+                problems.push(format!("{place}: inductance must be positive"));
+            }
+        }
+        device::Kind::VoltageSource(v) => check_pwl(place, &v.value, problems),
+        device::Kind::CurrentSource(i) => check_pwl(place, &i.value, problems),
+        device::Kind::Vcvs(_) | device::Kind::Vccs(_) => {}
+    }
+}
+
+/// The problem of a source's value whose transient is piecewise linear,
+/// of times that are none or out of order.
+fn check_pwl(
+    place: &str,
+    value: &circuit_rust_proto::ledare::SourceValue,
+    problems: &mut Vec<String>,
+) {
+    use circuit_rust_proto::ledare::source_value::Transient;
+    let Some(Transient::Pwl(pwl)) = &value.transient else {
+        return;
+    };
+    let times: Vec<f64> = pwl.points.iter().map(|point| point.time_s).collect();
+    if times.is_empty() || times.windows(2).any(|pair| pair[1] < pair[0]) {
+        problems.push(format!("{place}: PWL times must be non-empty and sorted"));
+    }
+}
+
+/// A matched group's name: its members joined by "/", "M1/M2": `_label`.
+fn label(members: &[String]) -> String {
+    members.join("/")
+}
+
+/// What a matched group's member of `kind` is, as problems name it; `None`
+/// where a group's member may not be of `kind`. A member may also be an
+/// instance, of one module: `_matchable`.
+fn matchable(kind: Kind) -> Option<&'static str> {
+    match kind {
+        Kind::Mosfet => Some("a MOSFET"),
+        Kind::PdkResistor => Some("a PDK resistor"),
+        Kind::PdkCapacitor => Some("a PDK capacitor"),
+        Kind::PdkDiode
+        | Kind::IdealResistor
+        | Kind::IdealCapacitor
+        | Kind::IdealInductor
+        | Kind::VoltageSource
+        | Kind::CurrentSource
+        | Kind::Vcvs
+        | Kind::Vccs => None,
+    }
+}
+
+/// `Polarity.Name` of `polarity`, or [`Unsupported`] for a number that
+/// names none, where the Python raises a `ValueError`.
+fn polarity_name(polarity: &buffa::EnumValue<Polarity>) -> Result<&'static str, Unsupported> {
+    match polarity.as_known() {
+        Some(Polarity::POLARITY_UNSPECIFIED) => Ok("POLARITY_UNSPECIFIED"),
+        Some(Polarity::NMOS) => Ok("NMOS"),
+        Some(Polarity::PMOS) => Ok("PMOS"),
+        None => Err(Unsupported(format!(
+            "polarity {}, which names no polarity",
+            polarity.to_i32()
+        ))),
+    }
+}
+
+/// What the members of a matched group share, as problems name it, in
+/// its order: one unit, so that a member is a whole number of them (a
+/// MOSFET's fingers times its multiplier, a resistor's or capacitor's
+/// multiplier): `_unit`. Fails with [`Unsupported`] for a MOSFET of a
+/// polarity that names none, and for a device of another kind, which
+/// [`check_group`] never gives, as the Python raises a `ValueError` of
+/// each.
+fn unit(found: &Device) -> Result<Vec<(&'static str, String)>, Unsupported> {
+    let other = |kind: Kind| {
+        Err(Unsupported(format!(
+            "{}, a {}, is of no matched group",
+            found.name,
+            kind.name()
+        )))
+    };
+    let Some(value) = &found.kind else {
+        return Err(Unsupported(format!(
+            "device {} has no kind",
+            repr(&found.name)
+        )));
+    };
+    match value {
+        device::Kind::Mosfet(m) => Ok(vec![
+            ("polarity", polarity_name(&m.polarity)?.to_string()),
+            ("cell", m.cell.clone()),
+            ("finger width", format!("{} nm", m.finger_width_nm)),
+            ("length", format!("{} nm", m.length_nm)),
+        ]),
+        device::Kind::PdkResistor(r) => Ok(vec![
+            ("cell", r.cell.clone()),
+            ("width", format!("{} nm", r.width_nm)),
+            ("length", format!("{} nm", r.length_nm)),
+        ]),
+        device::Kind::PdkCapacitor(c) => Ok(vec![
+            ("cell", c.cell.clone()),
+            ("width", format!("{} nm", c.width_nm)),
+            ("length", format!("{} nm", c.length_nm)),
+        ]),
+        device::Kind::PdkDiode(_)
+        | device::Kind::IdealResistor(_)
+        | device::Kind::IdealCapacitor(_)
+        | device::Kind::IdealInductor(_)
+        | device::Kind::VoltageSource(_)
+        | device::Kind::CurrentSource(_)
+        | device::Kind::Vcvs(_)
+        | device::Kind::Vccs(_) => other(Kind::of(value)),
+    }
+}
+
+/// `value` under `key` of `entries`, a dict's items in the order of their
+/// first insertion, where it has none: `dict.setdefault`.
+fn set_default<K: PartialEq, V>(entries: &mut Vec<(K, V)>, key: K, value: V) -> &mut V {
+    let at = match entries.iter().position(|(known, _)| *known == key) {
+        Some(at) => at,
+        None => {
+            entries.push((key, value));
+            entries.len() - 1
+        }
+    };
+    &mut entries[at].1
+}
+
+/// The problems of a matched group of `module`: fewer than two members, a
+/// member named twice, no intents, members of more than one kind (MOSFETs,
+/// PDK resistors, PDK capacitors, or instances of one module), or of more
+/// than one unit. Unknown members are left to the caller: `_check_group`.
+/// Fails with [`Unsupported`] for a MOSFET member of a polarity that names
+/// none.
+fn check_group(
+    module: &Module,
+    group: &MatchGroup,
+    problems: &mut Vec<String>,
+) -> Result<(), Unsupported> {
+    let name = &module.name;
+    let place = format!("{name}: matched group {}", label(&group.members));
+    for member in duplicates(group.members.iter().map(String::as_str)) {
+        problems.push(format!("{place} names {member} more than once"));
+    }
+    let distinct: BTreeSet<&str> = group.members.iter().map(String::as_str).collect();
+    if distinct.len() < 2 {
+        problems.push(format!(
+            "{name}: a matched group needs at least two members"
+        ));
+    }
+    if group.geometry.is_empty() && group.electrical.is_empty() {
+        problems.push(format!("{place} has no intents"));
+    }
+    for property in &group.geometry {
+        if !intents::is_geometry(property.to_i32()) {
+            problems.push(format!(
+                "{place} has unknown geometric intent {}",
+                property.to_i32()
+            ));
+        }
+    }
+    for property in &group.electrical {
+        if !intents::is_electrical(property.to_i32()) {
+            problems.push(format!(
+                "{place} has unknown electrical intent {}",
+                property.to_i32()
+            ));
+        }
+    }
+    let found: HashMap<&str, &Device> = modules::devices(module)
+        .iter()
+        .map(|device| (device.name.as_str(), device))
+        .collect();
+    let instances: HashMap<&str, &str> = modules::instances(module)
+        .iter()
+        .map(|instance| (instance.name.as_str(), instance.module.as_str()))
+        .collect();
+    // Each member's kind, as problems name it, and the first member of
+    // each, in the order of their first members.
+    let mut kinds: Vec<(String, &str)> = Vec::new();
+    let mut parts: Vec<&Device> = Vec::new();
+    let mut first_comings: Vec<&str> = Vec::new();
+    for member in &group.members {
+        if !first_comings.contains(&member.as_str()) {
+            first_comings.push(member);
+        }
+    }
+    for member in first_comings {
+        if let Some(of) = instances.get(member) {
+            set_default(&mut kinds, format!("an instance of {of}"), member);
+            continue;
+        }
+        let Some(&device) = found.get(member) else {
+            continue;
+        };
+        let Some(kind) = devices::kind(device) else {
+            continue;
+        };
+        let Some(what) = matchable(kind) else {
+            let what = kind.name().replace('_', " ");
+            let article = if what.starts_with(['a', 'e', 'i', 'o', 'u']) {
+                "an"
+            } else {
+                "a"
+            };
+            problems.push(format!(
+                "{place}: {member} is {article} {what}; a group's members are MOSFETs, PDK \
+                 resistors, PDK capacitors or instances"
+            ));
+            continue;
+        };
+        set_default(&mut kinds, what.to_string(), member);
+        parts.push(device);
+    }
+    if kinds.len() > 1 {
+        let each: Vec<String> = kinds
+            .iter()
+            .map(|(kind, member)| format!("{member} {kind}"))
+            .collect();
+        problems.push(format!(
+            "{place} has members of {} kinds: {}; a group's members are of one kind, or \
+             instances of one module",
+            kinds.len(),
+            each.join(", ")
+        ));
+        return Ok(());
+    }
+    // Each property of the unit, with the first member of each value.
+    let mut values: Vec<(&str, Vec<(String, &str)>)> = Vec::new();
+    for device in parts {
+        for (field, value) in unit(device)? {
+            set_default(
+                set_default(&mut values, field, Vec::new()),
+                value,
+                device.name.as_str(),
+            );
+        }
+    }
+    let differences: Vec<String> = values
+        .iter()
+        .filter(|(_, by)| by.len() > 1)
+        .map(|(field, by)| {
+            let each: Vec<String> = by
+                .iter()
+                .map(|(value, member)| format!("{value} ({member})"))
+                .collect();
+            format!("{field} {}", each.join(" and "))
+        })
+        .collect();
+    if !differences.is_empty() {
+        problems.push(format!(
+            "{place} isn't made of one unit: {}",
+            differences.join("; ")
+        ));
+    }
+    Ok(())
+}
+
+/// A MOSFET's whole width in nm: its fingers' times their number and its
+/// multiplier, `_width`, as Python's ints multiply them: 125 bits at most.
+fn width(mosfet: &Mosfet) -> i128 {
+    i128::from(mosfet.finger_width_nm) * i128::from(mosfet.fingers) * i128::from(mosfet.multiplier)
+}
+
+/// A product of an int and an int as Python's ints multiply them, exactly:
+/// its sign and its magnitude's 192 bits, the high 64 and the low 128, of
+/// which zero has no sign, so that two products are equal where their
+/// values are.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Product {
+    negative: bool,
+    high: u128,
+    low: u128,
+}
+
+/// `a * b`, exactly: a width times a ratio's term, to 2^188.
+fn product(a: i128, b: i64) -> Product {
+    let (m, n) = (a.unsigned_abs(), u128::from(b.unsigned_abs()));
+    // m * n = (m_high * 2^64 + m_low) * n, each partial product 128 bits
+    // at most.
+    let low_part = (m & u128::from(u64::MAX)) * n;
+    let high_part = (m >> 64) * n;
+    let low = low_part.wrapping_add(high_part << 64);
+    let carry = u128::from(low < low_part);
+    let high = (high_part >> 64) + carry;
+    Product {
+        negative: (a < 0) != (b < 0) && (high, low) != (0, 0),
+        high,
+        low,
+    }
+}
+
+/// The greatest common divisor of two positive ints, `math.gcd`.
+fn gcd(a: i64, b: i64) -> u64 {
+    let (mut a, mut b) = (a.unsigned_abs(), b.unsigned_abs());
+    while b != 0 {
+        (a, b) = (b, a % b);
+    }
+    a
+}
+
+/// The problems of a dummy switch of `module` (`DummySwitch` in
+/// circuit.proto): a ratio that isn't a positive fraction in lowest terms;
+/// a dummy or a switch that isn't a MOSFET, or that is the other; a dummy
+/// of another polarity, cell, length or bulk than its switch's; a node
+/// that isn't one of the switch's, or that is a supply or ground; a dummy
+/// whose drain and source aren't both on it; a switch whose gate isn't on
+/// a clock port with a stated complement, or a dummy whose gate isn't on
+/// that complement; and a dummy whose width isn't the ratio of its
+/// switch's. Unknown names are left to the caller: `_check_dummy_switch`.
+/// Fails with [`Unsupported`] for a dummy or a switch that is a device of
+/// no kind, or a MOSFET of a polarity that names none.
+fn check_dummy_switch(
+    module: &Module,
+    value: &DummySwitch,
+    problems: &mut Vec<String>,
+) -> Result<(), Unsupported> {
+    let place = format!(
+        "{}: dummy switch {} of {} on {}",
+        module.name, value.dummy, value.switch, value.node
+    );
+    let ratio = intents::ratio(value);
+    let fraction = value.numerator > 0 && value.denominator > 0;
+    if !fraction {
+        problems.push(format!("{place}: its ratio, {ratio}, isn't positive"));
+    } else if gcd(value.numerator, value.denominator) != 1 {
+        problems.push(format!(
+            "{place}: its ratio, {ratio}, isn't in lowest terms"
+        ));
+    }
+    if value.dummy == value.switch {
+        problems.push(format!("{place}: a device can't be its own dummy switch"));
+        return Ok(());
+    }
+    let named: HashMap<&str, &Device> = modules::devices(module)
+        .iter()
+        .map(|device| (device.name.as_str(), device))
+        .collect();
+    let instances: HashSet<&str> = modules::instances(module)
+        .iter()
+        .map(|instance| instance.name.as_str())
+        .collect();
+    let mut found: [Option<&Mosfet>; 2] = [None, None];
+    for (at, (role, name)) in [("dummy", &value.dummy), ("switch", &value.switch)]
+        .into_iter()
+        .enumerate()
+    {
+        let device = named.get(name.as_str()).copied();
+        if let Some(Device {
+            kind: Some(device::Kind::Mosfet(mosfet)),
+            ..
+        }) = device
+        {
+            found[at] = Some(&**mosfet);
+        } else if device.is_some() || instances.contains(name.as_str()) {
+            let what = match device {
+                None => "an instance",
+                Some(device) => match devices::kind(device) {
+                    Some(kind) => kind.name(),
+                    None => {
+                        return Err(Unsupported(format!(
+                            "device {} has no kind",
+                            repr(&device.name)
+                        )));
+                    }
+                },
+            };
+            problems.push(format!(
+                "{place}: the {role} {name} is {what}, not a MOSFET"
+            ));
+        }
+    }
+    let [Some(dummy), Some(switch)] = found else {
+        return Ok(());
+    };
+    let polarities = (
+        polarity_name(&dummy.polarity)?,
+        polarity_name(&switch.polarity)?,
+    );
+    let compared = [
+        (
+            "polarity",
+            polarities.0.to_string(),
+            polarities.1.to_string(),
+        ),
+        ("cell", dummy.cell.clone(), switch.cell.clone()),
+        (
+            "length",
+            format!("{} nm", dummy.length_nm),
+            format!("{} nm", switch.length_nm),
+        ),
+        ("bulk", dummy.b.clone(), switch.b.clone()),
+    ];
+    let differences: Vec<String> = compared
+        .iter()
+        .filter(|(_, a, b)| a != b)
+        .map(|(field, a, b)| format!("{field} {a} ({}) and {b} ({})", value.dummy, value.switch))
+        .collect();
+    if !differences.is_empty() {
+        problems.push(format!(
+            "{place}: the dummy and its switch differ in {}",
+            differences.join("; ")
+        ));
+    }
+    if value.node != switch.d && value.node != switch.s {
+        problems.push(format!(
+            "{place}: {} is neither the switch's drain, {}, nor its source, {}",
+            value.node, switch.d, switch.s
+        ));
+    }
+    if dummy.d != value.node || dummy.s != value.node {
+        problems.push(format!(
+            "{place}: the dummy's drain and source are on {} and {}, not both on {}",
+            dummy.d, dummy.s, value.node
+        ));
+    }
+    let ports: HashMap<&str, &circuit_rust_proto::ledare::Port> = module
+        .ports
+        .iter()
+        .map(|port| (port.name.as_str(), port))
+        .collect();
+    if let Some(node) = ports.get(value.node.as_str())
+        && (node.role == port::Role::SUPPLY || node.role == port::Role::GROUND)
+    {
+        problems.push(format!(
+            "{place}: {} is a supply or ground, which a switch injects no charge into",
+            value.node
+        ));
+    }
+    let clock = ports.get(switch.g.as_str());
+    let complements = intents::complements(module);
+    if !clock.is_some_and(|clock| clock.role == port::Role::CLOCK) {
+        problems.push(format!(
+            "{place}: the switch's gate is on {}, which is no clock port",
+            switch.g
+        ));
+    } else if let Some(complement) = complements.get(switch.g.as_str()) {
+        if dummy.g != *complement {
+            problems.push(format!(
+                "{place}: the dummy's gate is on {}, not on {complement}, the complement of \
+                 the switch's clock, {}",
+                dummy.g, switch.g
+            ));
+        }
+    } else {
+        problems.push(format!(
+            "{place}: the switch's clock, {}, states no complement: state it on both ports, \
+             each naming the other (clock(\"{}\", complement=...))",
+            switch.g, switch.g
+        ));
+    }
+    if fraction
+        && product(width(dummy), value.denominator) != product(width(switch), value.numerator)
+    {
+        problems.push(format!(
+            "{place}: the dummy is {} nm wide, not {ratio} of the switch's {} nm",
+            width(dummy),
+            width(switch)
+        ));
+    }
+    Ok(())
+}
+
+/// The problems of the complements that `module`'s ports state
+/// (`Port.complement`): of a port that isn't a clock port, a port of its
+/// own, another that isn't a clock port or no port of the module, and one
+/// that doesn't name the port back, stating none or another. A port that
+/// several name and that names none has one message, naming them all; a
+/// port whose complement states one that is itself refused has none:
+/// `_check_complements`.
+fn check_complements(module: &Module, problems: &mut Vec<String>) {
+    let ports: HashMap<&str, &circuit_rust_proto::ledare::Port> = module
+        .ports
+        .iter()
+        .map(|port| (port.name.as_str(), port))
+        .collect();
+    // The ports that name each port that states no complement, by its
+    // name, in the order of their first.
+    let mut unanswered: Vec<(&str, Vec<&str>)> = Vec::new();
+    for port in &module.ports {
+        if port.complement.is_empty() {
+            continue;
+        }
+        let place = format!(
+            "{}: port {} states {} as its complement",
+            module.name, port.name, port.complement
+        );
+        let other = ports.get(port.complement.as_str()).copied();
+        if port.role != port::Role::CLOCK {
+            problems.push(format!("{place}, but is no clock port"));
+        } else if port.complement == port.name {
+            problems.push(format!("{place}: a clock can't be its own complement"));
+        } else if let Some(other) = other {
+            if other.role != port::Role::CLOCK {
+                problems.push(format!("{place}, which is no clock port"));
+            } else if other.complement.is_empty() {
+                set_default(&mut unanswered, other.name.as_str(), Vec::new())
+                    .push(port.name.as_str());
+            } else if other.complement != port.name {
+                let named = ports.get(other.complement.as_str()).copied();
+                // `other`'s own statement is refused.
+                if named.is_none_or(|named| {
+                    std::ptr::eq(named, other) || named.role != port::Role::CLOCK
+                }) {
+                    continue;
+                }
+                problems.push(format!(
+                    "{place}, but {} states {} as its own; a clock has one complement, stated \
+                     on both ports, each naming the other",
+                    other.name, other.complement
+                ));
+            }
+        } else {
+            problems.push(format!("{place}, which is no port of the module"));
+        }
+    }
+    for (name, by) in unanswered {
+        match by.as_slice() {
+            [one] => problems.push(format!(
+                "{}: port {one} states {name} as its complement, but {name} states none: state \
+                 it on both ports, each naming the other (clock(\"{name}\", complement=\"{one}\"))",
+                module.name
+            )),
+            [rest @ .., last] => problems.push(format!(
+                "{}: ports {} and {last} state {name} as their complement, but {name} states \
+                 none; a clock has one complement, stated on both ports, each naming the other",
+                module.name,
+                rest.join(", ")
+            )),
+            [] => {}
+        }
+    }
+}
+
+/// Whether `kind` is a symmetric or a mirrored pair.
+fn is_pair(kind: &Option<intent::Kind>) -> bool {
+    matches!(
+        kind,
+        Some(intent::Kind::Symmetry(_) | intent::Kind::Mirrored(_))
+    )
+}
+
+/// Whether `module` has a port named `net` that is a supply or ground.
+fn is_supply(module: &Module, net: &str) -> bool {
+    module.ports.iter().any(|port| {
+        port.name == net && (port.role == port::Role::SUPPLY || port.role == port::Role::GROUND)
+    })
+}
+
+/// The problems of `module`'s netlist, `netlist`, of `modules`: its nets,
+/// its instances and devices and their names, what they connect, and its
+/// intents: `_check_netlist`. Fails with [`Unsupported`] as
+/// [`check_group`] and [`check_dummy_switch`] fail.
+fn check_netlist(
+    module: &Module,
+    netlist: &Netlist,
+    modules: &Modules,
+    problems: &mut Vec<String>,
+) -> Result<(), Unsupported> {
+    let name = &module.name;
+    let nets: HashSet<&str> = netlist.nets.iter().map(String::as_str).collect();
+    for net in duplicates(netlist.nets.iter().map(String::as_str)) {
+        problems.push(format!(
+            "{name}: net {} is declared more than once",
+            repr(net)
+        ));
+    }
+    for net in &netlist.nets {
+        if !names::is_net_name(net) {
+            problems.push(format!("{name}: invalid net name {}", repr(net)));
+        }
+    }
+    for port in &module.ports {
+        if !nets.contains(port.name.as_str()) {
+            problems.push(format!("{name}: port {} has no net", repr(&port.name)));
+        }
+    }
+
+    let element_names: Vec<&str> = netlist
+        .instances
+        .iter()
+        .map(|instance| instance.name.as_str())
+        .chain(netlist.devices.iter().map(|device| device.name.as_str()))
+        .collect();
+    for duplicate in duplicates(element_names.iter().copied()) {
+        problems.push(format!(
+            "{name}: {} is defined more than once",
+            repr(duplicate)
+        ));
+    }
+    for element in &element_names {
+        if !names::is_name(element) {
+            problems.push(format!(
+                "{name}: invalid instance or device name {}",
+                repr(element)
+            ));
+        }
+    }
+
+    let manufacturable = module.kind == module::Kind::MANUFACTURABLE;
+    for instance in &netlist.instances {
+        let place = format!("{name}/{}", instance.name);
+        let Some(target) = modules.get(&instance.module) else {
+            problems.push(format!(
+                "{place}: no module named {}",
+                repr(&instance.module)
+            ));
+            continue;
+        };
+        if manufacturable && target.kind != module::Kind::MANUFACTURABLE {
+            problems.push(format!(
+                "{place}: manufacturable module instantiates non-manufacturable module {}",
+                repr(&target.name)
+            ));
+        }
+        let ports: Vec<&str> = target.ports.iter().map(|port| port.name.as_str()).collect();
+        let connected: Vec<&str> = instance
+            .connections
+            .iter()
+            .map(|connection| connection.port.as_str())
+            .collect();
+        for duplicate in duplicates(connected.iter().copied()) {
+            problems.push(format!(
+                "{place}: port {} is connected more than once",
+                repr(duplicate)
+            ));
+        }
+        for port in &ports {
+            if !connected.contains(port) {
+                problems.push(format!("{place}: port {} is not connected", repr(port)));
+            }
+        }
+        for connection in &instance.connections {
+            if !ports.contains(&connection.port.as_str()) {
+                problems.push(format!(
+                    "{place}: module {} has no port {}",
+                    repr(&target.name),
+                    repr(&connection.port)
+                ));
+            }
+            if !nets.contains(connection.net.as_str()) {
+                problems.push(format!("{place}: undeclared net {}", repr(&connection.net)));
+            }
+        }
+    }
+
+    for device in &netlist.devices {
+        let place = format!("{name}/{}", device.name);
+        let Some(kind) = &device.kind else {
+            problems.push(format!("{place}: device has no kind"));
+            continue;
+        };
+        let of = Kind::of(kind);
+        if manufacturable && devices::facts(of).ideal {
+            problems.push(format!(
+                "{place}: ideal {} in a manufacturable module",
+                of.name()
+            ));
+        }
+        // A device of a kind has its terminals.
+        for (terminal, net) in devices::terminals(device).unwrap_or_default() {
+            if !nets.contains(net) {
+                problems.push(format!(
+                    "{place}: terminal {terminal} on undeclared net {}",
+                    repr(net)
+                ));
+            }
+        }
+        check_device(&place, kind, problems);
+    }
+
+    let members: HashSet<&str> = element_names.iter().copied().collect();
+    let mut grouped: HashSet<BTreeSet<&str>> = HashSet::new();
+    // Each dummy switch's dummy, and each switch's node, with the dummies
+    // stated for them, which the Python sorts.
+    let mut dummies: BTreeMap<&str, Vec<String>> = BTreeMap::new();
+    let mut switched: BTreeMap<(&str, &str), Vec<&str>> = BTreeMap::new();
+    // The first device of a name, `next(d for d in netlist.devices if
+    // d.name == name)`.
+    let first_device = |name: &str| netlist.devices.iter().find(|device| device.name == name);
+    for intent in &netlist.intents {
+        let Some(kind) = &intent.kind else {
+            problems.push(format!("{name}: intent has no kind"));
+            continue;
+        };
+        let referenced: Vec<&str> = match kind {
+            intent::Kind::Match(group) => {
+                let referenced: Vec<&str> = group.members.iter().map(String::as_str).collect();
+                let set: BTreeSet<&str> = referenced.iter().copied().collect();
+                if grouped.contains(&set) {
+                    problems.push(format!(
+                        "{name}: two matched groups have the members {}; normalize their \
+                         intents first",
+                        label(&group.members)
+                    ));
+                }
+                grouped.insert(set);
+                check_group(module, group, problems)?;
+                referenced
+            }
+            intent::Kind::Symmetry(pair) => vec![pair.a.as_str(), pair.b.as_str()],
+            intent::Kind::Mirrored(pair) => vec![pair.a.as_str(), pair.b.as_str()],
+            intent::Kind::Sensitive(value) => {
+                check_classified(module, netlist, &nets, "sensitive", &value.net, problems);
+                Vec::new()
+            }
+            intent::Kind::Aggressor(value) => {
+                check_classified(module, netlist, &nets, "aggressor", &value.net, problems);
+                Vec::new()
+            }
+            intent::Kind::SpeedCritical(value) => {
+                check_classified(
+                    module,
+                    netlist,
+                    &nets,
+                    "speed_critical",
+                    &value.net,
+                    problems,
+                );
+                Vec::new()
+            }
+            intent::Kind::ResistanceCritical(value) => {
+                check_classified(
+                    module,
+                    netlist,
+                    &nets,
+                    "resistance_critical",
+                    &value.net,
+                    problems,
+                );
+                Vec::new()
+            }
+            intent::Kind::AgingCritical(value) => {
+                let device = value.device.as_str();
+                let placed = first_device(device);
+                if members.contains(device)
+                    && !matches!(
+                        placed.and_then(|placed| placed.kind.as_ref()),
+                        Some(device::Kind::Mosfet(_))
+                    )
+                {
+                    problems.push(format!(
+                        "{name}: aging_critical names {}, which is no MOSFET of the module",
+                        repr(device)
+                    ));
+                }
+                vec![device]
+            }
+            intent::Kind::DummySwitch(switch) => {
+                dummies
+                    .entry(switch.dummy.as_str())
+                    .or_default()
+                    .push(format!(
+                        "of {} on {}, {} as wide",
+                        switch.switch,
+                        switch.node,
+                        intents::ratio(switch)
+                    ));
+                switched
+                    .entry((switch.switch.as_str(), switch.node.as_str()))
+                    .or_default()
+                    .push(switch.dummy.as_str());
+                check_dummy_switch(module, switch, problems)?;
+                vec![switch.dummy.as_str(), switch.switch.as_str()]
+            }
+            intent::Kind::ForwardBiased(value) => {
+                if !matches!(
+                    first_device(&value.device).and_then(|device| device.kind.as_ref()),
+                    Some(device::Kind::Mosfet(_))
+                ) {
+                    problems.push(format!(
+                        "{name}: forward_biased names {}, which isn't a MOSFET of the module: a \
+                         placed block states its own",
+                        repr(&value.device)
+                    ));
+                }
+                if value.terminal != "d" && value.terminal != "s" {
+                    problems.push(format!(
+                        "{name}: forward_biased's terminal of {} is {}; a junction with the body \
+                         is at \"d\" or \"s\"",
+                        repr(&value.device),
+                        repr(&value.terminal)
+                    ));
+                }
+                // `not value.why.strip()`.
+                if value.why.chars().all(python_format::is_space) {
+                    problems.push(format!(
+                        "{name}: forward_biased of {} gives no reason; say what forward-biases it",
+                        repr(&value.device)
+                    ));
+                }
+                vec![value.device.as_str()]
+            }
+            intent::Kind::MirrorParasitics(value) => {
+                if !value.capacitance && !value.resistance {
+                    problems.push(format!(
+                        "{name}: mirror equality needs capacitance or resistance"
+                    ));
+                }
+                for net in &value.nets {
+                    if !netlist.nets.contains(net) {
+                        problems.push(format!(
+                            "{name}: mirror equality refers to unknown net {}",
+                            repr(net)
+                        ));
+                    }
+                }
+                problems.extend(
+                    electrical::exclusion_errors(value, &netlist.nets)
+                        .into_iter()
+                        .map(|error| format!("{name}: {error}")),
+                );
+                if !netlist.intents.iter().any(|other| is_pair(&other.kind)) {
+                    problems.push(format!(
+                        "{name}: mirror equality needs symmetric or mirrored pairs"
+                    ));
+                }
+                Vec::new()
+            }
+        };
+        for member in referenced {
+            if !members.contains(member) {
+                problems.push(format!("{name}: intent refers to unknown {}", repr(member)));
+            }
+        }
+    }
+    for (dummy, of) in &dummies {
+        if of.len() > 1 {
+            problems.push(format!(
+                "{name}: {dummy} is stated a dummy switch {} times ({}); a device is the dummy \
+                 switch of one switch on one node",
+                of.len(),
+                of.join("; ")
+            ));
+        }
+    }
+    for ((switch, node), stated) in &switched {
+        if stated.len() > 1 {
+            problems.push(format!(
+                "{name}: {switch} has {} dummy switches on {node} ({}); a switch has one on \
+                 each of its nodes",
+                stated.len(),
+                stated.join(", ")
+            ));
+        }
+    }
+    Ok(())
+}
+
+/// The problems of a net that `module`'s intent of `kind` classifies
+/// (sensitive, aggressor, speed critical or resistance critical): a net
+/// that the netlist lacks, a supply or ground, and a resistance critical
+/// net that no device's cuts carry.
+fn check_classified(
+    module: &Module,
+    netlist: &Netlist,
+    nets: &HashSet<&str>,
+    kind: &str,
+    net: &str,
+    problems: &mut Vec<String>,
+) {
+    let name = &module.name;
+    if !nets.contains(net) {
+        problems.push(format!(
+            "{name}: {kind} refers to unknown net {}",
+            repr(net)
+        ));
+    }
+    if is_supply(module, net) {
+        problems.push(format!(
+            "{name}: {kind} net {} is a supply or ground",
+            repr(net)
+        ));
+    }
+    if kind == "resistance_critical"
+        && nets.contains(net)
+        && !netlist
+            .devices
+            .iter()
+            .any(|device| intents::carrying(device, &[net]))
+    {
+        problems.push(format!(
+            "{name}: resistance_critical net {} has no transistor's source or drain nor a PDK \
+             resistor's end on it, whose cuts would be drawn as a matched device's; a placed \
+             block states its own",
+            repr(net)
+        ));
+    }
+}
+
+/// Each instantiation cycle of `modules`, as the Python's depth-first
+/// search finds it: from each module in the modules' order, each netlist's
+/// instances of the package's modules in their order, a module met again
+/// on the way a cycle, named with the way to it: `_check_cycles`. The way
+/// is a stack of the search's own, each frame a module and the instance
+/// that it has come to, where the Python's `visit` recurses.
+fn check_cycles(modules: &Modules, problems: &mut Vec<String>) {
+    #[derive(Clone, Copy, PartialEq, Eq)]
+    enum State {
+        Visiting,
+        Done,
+    }
+    let mut state: HashMap<&str, State> = HashMap::new();
+    for (root, _) in modules.iter() {
+        if state.get(root) == Some(&State::Done) {
+            continue;
+        }
+        state.insert(root, State::Visiting);
+        let mut way: Vec<(&str, usize)> = vec![(root, 0)];
+        while let Some(top) = way.last_mut() {
+            let (name, next) = *top;
+            let instances = modules.get(name).map_or(&[][..], modules::instances);
+            let Some(instance) = instances.get(next) else {
+                state.insert(name, State::Done);
+                way.pop();
+                continue;
+            };
+            top.1 += 1;
+            let Some(child) = modules.get(&instance.module) else {
+                continue;
+            };
+            let child = child.name.as_str();
+            match state.get(child) {
+                Some(State::Done) => {}
+                Some(State::Visiting) => {
+                    let mut names: Vec<&str> = way.iter().map(|(name, _)| *name).collect();
+                    names.push(child);
+                    problems.push(format!("instantiation cycle: {}", names.join(" -> ")));
+                }
+                None => {
+                    state.insert(child, State::Visiting);
+                    way.push((child, 0));
+                }
+            }
+        }
+    }
+}
+
+/// The problems of `module`'s pairs, which a valid package's module with
+/// symmetric or mirrored pairs has: a sensitive net whose mirror image
+/// isn't sensitive, and its symmetry's and its mirror parasitics'
+/// exclusions' errors, which fail it, as the Python's `try` reads them.
+fn check_pairs(
+    module: &Module,
+    modules: &Modules,
+    problems: &mut Vec<String>,
+) -> Result<(), electrical::Failure> {
+    let images = symmetry::partial(modules, &module.name)?;
+    let sensitive = intents::classified_nets(module, Classification::Sensitive);
+    for net in &sensitive {
+        let image = images.get(*net).map_or(*net, String::as_str);
+        if !sensitive.contains(image) {
+            problems.push(format!(
+                "{}: sensitive net {}'s mirror image {} must be sensitive too",
+                module.name,
+                repr(net),
+                repr(image)
+            ));
+        }
+    }
+    for intent in modules::intents(module) {
+        if let Some(intent::Kind::MirrorParasitics(value)) = &intent.kind {
+            electrical::exclusions(value, modules, &module.name)?;
+        }
+    }
+    Ok(())
+}
+
+/// The [`Unsupported`] that stands for a failure of the floating gates or
+/// the symmetry of a package in which validation finds no problem, which
+/// can't fail: each fails only on a module, a part or a port that the
+/// package lacks, a device of no kind, or a module that places itself,
+/// which validation refuses first.
+fn unreachable(what: &str, failure: impl fmt::Display) -> Unsupported {
+    Unsupported(format!("{what} of a valid package: {failure}"))
+}
+
+/// Every rule that `package` breaks, in the Python's order; none where it
+/// is valid. The floating gates and the modules' pairs are checked only
+/// where it breaks no other. Fails with [`Unsupported`] on a MOSFET of a
+/// polarity that names none in a matched group or a dummy switch, or a
+/// dummy switch's dummy or switch that is a device of no kind, as the
+/// Python raises a `ValueError` of each.
+pub fn problems(package: &Package) -> Result<Vec<String>, Unsupported> {
+    let mut found = Vec::new();
+    for duplicate in duplicates(package.modules.iter().map(|module| module.name.as_str())) {
+        found.push(format!(
+            "module {} is defined more than once",
+            repr(duplicate)
+        ));
+    }
+    let modules = Modules::of(package);
+    if !package.top.is_empty() && modules.get(&package.top).is_none() {
+        found.push(format!("top module {} is not defined", repr(&package.top)));
+    }
+
+    for module in &package.modules {
+        let name = &module.name;
+        if !names::is_module_name(name) {
+            found.push(format!(
+                "invalid module name {} (names start with a letter)",
+                repr(name)
+            ));
+        }
+        if module.kind == module::Kind::KIND_UNSPECIFIED {
+            found.push(format!("{name}: kind is unspecified"));
+        }
+        for duplicate in duplicates(module.ports.iter().map(|port| port.name.as_str())) {
+            found.push(format!(
+                "{name}: port {} is declared more than once",
+                repr(duplicate)
+            ));
+        }
+        check_complements(module, &mut found);
+        match &module.body {
+            Some(module::Body::Netlist(netlist)) => {
+                check_netlist(module, netlist, &modules, &mut found)?;
+            }
+            Some(module::Body::ExternalSpice(spice)) => {
+                if spice.subckt.is_empty() {
+                    found.push(format!("{name}: external SPICE module names no subckt"));
+                }
+            }
+            None => found.push(format!("{name}: module has no body")),
+        }
+    }
+
+    check_cycles(&modules, &mut found);
+    if !found.is_empty() {
+        return Ok(found);
+    }
+    found.extend(
+        floating::gates(&modules).map_err(|failure| unreachable("the floating gates", failure))?,
+    );
+    for module in &package.modules {
+        if !modules::intents(module)
+            .iter()
+            .any(|intent| is_pair(&intent.kind))
+        {
+            continue;
+        }
+        // Symmetric pairs must be a symmetry of the circuit, and mirrored
+        // pairs alike, but in no symmetry (see symmetry::partial).
+        match check_pairs(module, &modules, &mut found) {
+            Ok(()) => {}
+            Err(electrical::Failure::Symmetry(words)) => found.push(words),
+            Err(electrical::Failure::Exclusion(words)) => {
+                found.push(format!("{}: {words}", module.name));
+            }
+            Err(
+                failure @ (electrical::Failure::Missing(_) | electrical::Failure::Unsupported(_)),
+            ) => return Err(unreachable("the symmetry", failure)),
+        }
+    }
+    Ok(found)
+}
+
+/// Fails with [`Failure::Circuit`] where `package` breaks any rule, and
+/// with [`Failure::Unsupported`] where [`problems`] fails.
+pub fn validate(package: &Package) -> Result<(), Failure> {
+    let found = problems(package)?;
+    if found.is_empty() {
+        return Ok(());
+    }
+    Err(Failure::Circuit(CircuitError { problems: found }))
+}
+
+#[cfg(test)]
+#[path = "validate_tests.rs"]
+mod tests;

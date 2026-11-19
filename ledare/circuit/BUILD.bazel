@@ -115,6 +115,8 @@ rust_library(
         "devices_tests.rs",
         "electrical.rs",
         "electrical_tests.rs",
+        "floating.rs",
+        "floating_tests.rs",
         "images.rs",
         "images_tests.rs",
         "in_child.rs",
@@ -126,6 +128,8 @@ rust_library(
         "names_tests.rs",
         "symmetry.rs",
         "symmetry_tests.rs",
+        "validate.rs",
+        "validate_tests.rs",
     ],
     crate_name = "circuit",
     deps = [
