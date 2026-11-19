@@ -1,0 +1,226 @@
+# Writing a measurement type
+
+A measurement type is the Python that a kind of measurement needs: what it
+simulates of a fixture, and how it reads its figures from the results. A bench
+in data is its fixtures and its instances of types, each a type, a fixture, the
+bindings of the type's roles to the fixture's nets and elements, and the type's
+parameters ([proposals/measurements.md](proposals/measurements.md)). Ledare's
+library of types is in `ledare/spec/measurements`; a block declares a type of
+its own in its package, as the OTA declares AmplifierSwing
+(`blocks/ota/amplifier_swing.py`). The decisions that a type follows are
+[decisions/specs.md, Measurement types](decisions/specs.md#measurement-types).
+
+Until the runner of benches in data is built, today's Python benches
+([simulations.md](simulations.md)) measure every spec; a type is tested by
+running it as its program.
+
+## A type
+
+A type is a module with a class, and a proto file of its schemas: its
+parameters message, whose quantities state their dimensions and whose fields of
+the roles' messages are its interface, and its result message.
+
+```proto
+message AmplifierOffsetParameters {
+  ledare.Net inp = 1;
+  ledare.Net held = 2;
+}
+
+message AmplifierOffsetResult {
+  ledare.Quantity offset = 1 [(ledare.dimension) = "V"];
+}
+```
+
+```python
+class AmplifierOffset:
+    """The offset of an amplifier: v(inp) - v(held) at its fixture's
+    operating point."""
+
+    parameters = AmplifierOffsetParameters
+    result = AmplifierOffsetResult
+
+    def plan(
+        self, parameters: AmplifierOffsetParameters, fixture: Fixture,
+        condition: Condition,
+    ) -> Simulation:
+        return Simulation(analyses=(Op(),))
+
+    def extract(
+        self, parameters: AmplifierOffsetParameters, fixture: Fixture,
+        results: Results,
+    ) -> AmplifierOffsetResult:
+        (op,) = results.sessions[0]
+        inp, held = fixture.net(parameters.inp), fixture.net(parameters.held)
+        return AmplifierOffsetResult(
+            offset=Quantity(value=op.scalar_v(inp) - op.scalar_v(held), unit="V")
+        )
+
+
+if __name__ == "__main__":
+    program.serve(AmplifierOffset())
+```
+
+The class gives `MeasurementType`'s members (`measurement_type.py`) and derives
+from nothing; what types share is a function that they call, as
+OpenLoopResponse's `unity_gain`.
+
+- **Roles** are fields of the parameters whose type is `ledare.Net`, a net of
+  the fixture's testbench's own module, or `ledare.Source`, an independent
+  voltage source there (`roles.proto`); a role may be repeated, as
+  OperatingPoint's. The type reads a role through its fixture,
+  `fixture.net(parameters.output)` or `fixture.source(parameters.source)`, which
+  refuse a name that the fixture doesn't have of the role's kind, and the
+  program refuses an instance whose singular role is unbound before it calls the
+  type. Never name a net by convention.
+- **The fixture** is the testbench as built (`Fixture.testbench`, a `Block`).
+  What the type needs of its values it reads through a role: AmplifierSwing
+  sweeps about its source's DC value, which the fixture set, rather than taking
+  the common mode again as a parameter. The fixture and the condition's PDK
+  are the call's own: the program lowers the simulations from its own, so what
+  a type does to its views, or keeps of them, reaches no request.
+- **`plan`** gives the simulations of its fixture at the condition that it is
+  given: a `Simulation` of analyses, each the framework's `Op`, `Dc`, `Ac` or
+  `Tran` of plain numbers and strings, in their order, the nets inside the
+  fixture's instances that it saves (`probes`), and the sources that it drives
+  otherwise than the fixture (`drives`), or a tuple of several. Plan only what
+  `extract` reads. A figure at another condition, as the OTA's drift reads its
+  offset at the nominal one, is another instance, which the bench's expression
+  combines.
+- **Drives** are how one fixture serves simulations of other stimuli. A
+  comparator's scan drives its inputs' sources with the scan's differences:
+
+  ```python
+  inp = list(zip(times, positive))
+  inn = list(zip(times, negative))
+  Simulation(
+      analyses=(transient,),
+      drives=(
+          drive(parameters.inp_source, positive[0], transient=inp),
+          drive(parameters.inn_source, negative[0], transient=inn),
+      ),
+  )
+  ```
+
+  `drive(source, dc, ac=..., transient=...)` makes a source's whole value as
+  `parts.vsource` makes it, of the source that a `ledare.Source` role binds or
+  of an element by its name; the program lowers each simulation from a copy of
+  the fixture with its drives applied, which is the testbench that a bench would
+  build with those values, its request to the byte
+  (`blocks/strongarm/strongarm_drives_test.py`).
+- **`extract`** gives the result from `results.sessions`, each simulation's
+  `Result`s in its plan's order. It gives each figure as a quantity in the unit
+  in which it computes it, leaves unset a figure that it can't find, as a
+  unity-gain frequency where the gain never falls to 1, and raises for results
+  that it can't read at all. It reads no condition: what it needs beside its
+  results is a parameter, or a role's value in the fixture.
+
+## A search of several stages
+
+A type that searches gives `max_stages` and `advance`, and its plan gives its
+first `Step`, its simulations and its state message:
+
+```python
+def advance(
+    self, parameters: P, fixture: Fixture, condition: Condition, results: Results
+) -> Step | Done: ...
+```
+
+`advance` reads the last stage's `results` and its state (`results.state`), and
+gives the next `Step` or `Done` with its last state, which `extract` reads as
+`results.state`. A stage's simulations may drive the fixture's sources
+otherwise, as the comparators' searches drive their inputs with each stage's
+differences. A type of one stage that plans a `Step`, a search that plans
+simulations, and a search that plans a stage past its `max_stages`, which its
+plan's counts as the first, are refused.
+
+## Declaring it
+
+```python
+load("//ledare/spec/measurements:measurement.bzl", "ledare_measurement")
+
+proto_library(
+    name = "amplifier_swing_proto",
+    srcs = ["amplifier_swing.proto"],
+    deps = [
+        "//ledare/quantity:quantity_proto",
+        "//ledare/spec/measurements:roles_proto",
+    ],
+)
+
+ledare_measurement(
+    name = "amplifier_swing",
+    src = "amplifier_swing.py",
+    parameters = ":amplifier_swing_proto",
+    result = ":ota_proto",
+    deps = [
+        "//ledare/quantity",
+        "//ledare/sim:simulator",
+        "//ledare/spec:conditions",
+        "@pypi//numpy",
+    ],
+)
+```
+
+It makes:
+
+- `amplifier_swing_program`, the type's program;
+- `amplifier_swing_description`, its description, which the program writes at
+  build time with `--describe` (`Description` of `protocol.proto`: its
+  messages' full names and files, whether it searches and its `max_stages`, its
+  roles), and gives with the program as a `LedareMeasurementInfo`, as
+  `amplifier_swing` does, by which a bench names the type in its `deps`;
+- `amplifier_swing_library`, its module, which a test imports, and
+  `amplifier_swing_py_pb2`, its schemas' Python;
+- `amplifier_swing_purity`, the test that its modules, `src` and any of its own
+  in `srcs`, and every application's Python source that they carry in their
+  runfiles, through `deps` and `data`, have no side effects, as a block's code
+  has none: they import the type's interface and schemas, and call
+  `program.serve` only in their `if __name__ == "__main__":`. It trusts
+  external repositories and Ledare's framework, and detects mistakes rather
+  than sandboxing a type.
+
+A type depends on `//ledare/spec:conditions`, not on the spec library.
+
+## The program
+
+The program reads a file of requests, `Requests` of `protocol.proto`, each a
+call on an instance, and writes their responses, `Responses`, one a request in
+their order:
+
+```sh
+amplifier_swing --requests=<file> --responses=<file>
+```
+
+- A **plan** gives the instance's parameters, its fixture's name, of the
+  fixtures that the file holds once each, and a condition, and its response the
+  simulations, lowered into the requests and sessions that today's planning
+  makes (`PlannedSimulation`), and of a search its state.
+- An **advance** gives a search's condition, its state, its last stage's
+  results and that stage's number, from 1, and its response the next stage, or
+  its end.
+- An **extract** gives the last stage's results, each analysis's raw plot, and
+  its response the result.
+
+A call that fails is answered with its error, and the others as they would be
+alone. `protocol.py` makes a request's messages of today's Python:
+`fixture_proto(testbench)`, `condition_proto(condition)`, `pack(parameters)`,
+and the results of a planned simulation from the solver's
+(`simulation_result`).
+
+## Testing a type
+
+Run it as its program, which `harness.py` does without the runner: a test that
+depends on the program (`data`) gives it requests and reads its responses,
+
+```python
+responses = run(program("_main/blocks/ota/amplifier_swing_program"), requests)
+```
+
+and `bazel run //ledare/spec/measurements:harness -- --program=<path>
+--requests=<file>` prints the responses to a file of requests. Ledare's library
+is tested on fixtures of its own, whose figures their circuits give
+(`library_test.py`). A type that a bench's measurement is ported to is held to
+the bench: its requests, made from the bench's own fixtures, are the bench's
+preparation's to the byte, and its figures, from the bench's own results, its
+readers' to the bit, as `blocks/ota/ota_measurement_types_test.py` holds the
+OTA's four, or the port's MR says which moved and why.

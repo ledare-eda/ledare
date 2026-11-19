@@ -162,6 +162,62 @@ class PurityTest(unittest.TestCase):
         problems = check_source("def f() -> None:\n    global x\n", "b.py")
         self.assertIn("global state", problems[0])
 
+    def test_a_measurement_type_calls_its_entry_point_last(self) -> None:
+        """A type's module imports its interface and its schemas, and calls
+        `program.serve` in its `if __name__ == "__main__":` alone."""
+        source = (
+            "from ledare.spec.measurements import program\n"
+            "from ledare.spec.measurements.measurement_type import Fixture\n"
+            "from ledare.spec.measurements.roles_pb2 import Net\n"
+            "from ledare.spec.measurements.amplifier_offset_pb2 import X\n"
+            "class T:\n"
+            "    pass\n"
+            "if __name__ == '__main__':\n"
+            "    program.serve(T())\n"
+        )
+        self.assertEqual(check_source(source, "t.py"), [])
+        by_name = (
+            "from ledare.spec.measurements.program import serve\n"
+            "if __name__ == '__main__':\n"
+            "    serve(T())\n"
+        )
+        self.assertEqual(check_source(by_name, "t.py"), [])
+
+    def test_the_entry_point_is_called_nowhere_else(self) -> None:
+        for source, words in (
+            (
+                "from ledare.spec.measurements import program\nprogram.serve(T())\n",
+                "may call serve only in its",
+            ),
+            (
+                "from ledare.spec.measurements import program\n"
+                "if __name__ == '__main__':\n"
+                "    program.respond(T(), r)\n",
+                "may use ledare.spec.measurements.program only to call serve",
+            ),
+            (
+                "from ledare.spec.measurements import program\n"
+                "if __name__ == '__main__':\n"
+                "    f = program.serve\n",
+                "may call serve only in its",
+            ),
+            (
+                "import ledare.spec.measurements.program\n",
+                "import ledare.spec.measurements.program's serve by name",
+            ),
+            (
+                "from ledare.spec.measurements import harness\n",
+                "may not import ledare.spec.measurements.harness",
+            ),
+            (
+                "from ledare.spec.measurements.protocol import fixture_of\n",
+                "may not import ledare.spec.measurements.protocol.fixture_of",
+            ),
+        ):
+            with self.subTest(source=source):
+                problems = check_source(source, "t.py")
+                self.assertTrue(any(words in p for p in problems), problems)
+
 
 if __name__ == "__main__":
     unittest.main()

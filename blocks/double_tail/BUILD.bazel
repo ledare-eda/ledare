@@ -812,3 +812,22 @@ py_binary(
         "//tools/python:protobuf",
     ],
 )
+
+# Every stage of the double tail's regeneration search as a
+# measurement type would plan it, from the bench's one fixture with its
+# inputs' sources driven to the stage's differences, held to the bench's
+# requests to the byte, on both PDKs: lowering only, no simulation.
+py_test(
+    name = "double_tail_drives_test",
+    size = "small",
+    srcs = ["double_tail_drives_test.py"],
+    deps = [
+        ":double_tail",
+        ":double_tail_parameters",
+        "//ledare/pdk",
+        "//ledare/pdk:gf180mcuD_descriptor",
+        "//ledare/pdk:sky130A_descriptor",
+        "//ledare/spec",
+        "//ledare/spec/measurements",
+    ],
+)

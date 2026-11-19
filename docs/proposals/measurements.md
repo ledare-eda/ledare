@@ -14,7 +14,14 @@ merges of shards, in the crates `reports` and `reading` and their extensions
 `expectations`, ..."). Step 4 is done: every bench holds its fixtures, its
 preparations and its readers apart ([decisions/specs.md](../decisions/specs.md),
 "A bench holds its fixtures, its preparations and its readers apart, ..."),
-every request and report the same bytes.
+every request and report the same bytes. Of step 5, the measurement types run as
+programs of their own: their interface, `MeasurementType`, their roles,
+`ledare.Net` and `ledare.Source`, the protocol that a type's program speaks,
+`ledare_measurement`, and the OTA's four types, AmplifierOffset, OperatingPoint
+and OpenLoopResponse in Ledare's library and AmplifierSwing in `blocks/ota`,
+each held to OtaBench's requests and figures on both PDKs
+([decisions/specs.md](../decisions/specs.md#measurement-types),
+[measurement_types.md](../measurement_types.md)).
 
 ## Why
 
@@ -95,8 +102,8 @@ the block's package as the library declares its own (the user's decision of
 ledare_measurement(
     name = "open_loop_response",
     src = "open_loop_response.py",
-    parameters = ":open_loop_parameters",
-    result = ":open_loop_result",
+    parameters = ":open_loop_response_proto",
+    result = ":open_loop_response_proto",
 )
 ```
 
@@ -105,41 +112,53 @@ its children, so that the library is Ledare's types and every block's, and a new
 kind of measurement is a rule in the package that needs it.
 
 `MeasurementType` is an interface, in the manner of a Java interface: it
-declares what a type gives (`interface`, `plan`, `extract`) and has no methods
-of its own, so that a type inherits nothing but the obligation to give them (a
-`typing.Protocol`, or a class whose methods are all abstract). No behaviour is
-shared by inheritance; what types share, as the crossing of a gain with 1, is a
-function that they call (the user's decision of 2026-11-18). A sketch of a type:
+declares what a type gives (`parameters`, `result`, `plan`, `extract`, and of a
+search `max_stages` and `advance`) and has no methods of its own, so that a type
+inherits nothing but the obligation to give them (a `typing.Protocol`,
+`ledare/spec/measurements/measurement_type.py`). No behaviour is shared by
+inheritance; what types share, as the crossing of a gain with 1, is a function
+that they call (the user's decision of 2026-11-18). Its roles are the fields of
+its parameters whose types are `ledare.Net` and `ledare.Source` (the user's
+decisions, 2). The type as built (`open_loop_response.py`), in outline:
 
 ```python
-class OpenLoopResponse(MeasurementType[OpenLoopParameters, OpenLoopResult]):
+class OpenLoopResponse:
     """The gain from a fixture's AC source to its output: at the lowest
     frequency, where it falls to 1, and the phase margin there."""
 
-    interface = Interface(nets=("output",))
+    parameters = OpenLoopResponseParameters
+    result = OpenLoopResponseResult
 
-    def plan(self, p: OpenLoopParameters, fixture: Fixture) -> Plan:
-        return Plan(
-            analyses=(
-                Ac(value_in(p.start, "Hz"), value_in(p.stop, "Hz"), p.per_decade),
-            )
-        )
+    def plan(
+        self,
+        p: OpenLoopResponseParameters,
+        fixture: Fixture,
+        condition: Condition,
+    ) -> Simulation:
+        start, stop = value_in(p.start, "Hz"), value_in(p.stop, "Hz")
+        return Simulation(analyses=(Ac(start, stop, p.per_decade),))
 
     def extract(
-        self, p: OpenLoopParameters, fixture: Fixture, results: Results
-    ) -> OpenLoopResult: ...
+        self, p: OpenLoopResponseParameters, fixture: Fixture, results: Results
+    ) -> OpenLoopResponseResult: ...
+
+
+if __name__ == "__main__":
+    program.serve(OpenLoopResponse())
 ```
 
 ```proto
-message OpenLoopParameters {
-  ledare.Quantity start = 1 [(ledare.dimension) = "Hz"];
-  ledare.Quantity stop = 2 [(ledare.dimension) = "Hz"];
-  int32 per_decade = 3;
+message OpenLoopResponseParameters {
+  ledare.Net output = 1;
+  ledare.Source source = 2;
+  ledare.Quantity start = 3 [(ledare.dimension) = "Hz"];
+  ledare.Quantity stop = 4 [(ledare.dimension) = "Hz"];
+  int32 per_decade = 5;
   // The fixture closes the loop, so the response is T, and the gain T / (1 - T).
-  bool closed = 4;
+  bool closed = 6;
 }
 
-message OpenLoopResult {
+message OpenLoopResponseResult {
   ledare.Quantity dc_gain = 1 [(ledare.dimension) = "V/V"];
   ledare.Quantity unity_gain_frequency = 2 [(ledare.dimension) = "Hz"];
   ledare.Quantity phase_margin = 3 [(ledare.dimension) = "rad"];
@@ -466,7 +485,7 @@ Under `ledare/spec/`, beside today's spec framework (the user's decision of
 | `ledare/spec/` | The expectation core: the crate `expectations` (`expectations.rs` and its modules) and its extension, `ledare.spec._expectations`, beside `spec.py`, and of reports the crates `reports` and `reading` (`reports.rs`, `reading.rs` and their modules) and their extensions, `ledare.spec._reports` and `ledare.spec._reading`, beside `reports.py` and `reading.py`, which become their wrappers, as a ported piece's crate stands beside the Python that it replaces |
 | `ledare/spec/format/` | The file format that benches and specs share: the model's protos (benches, fixtures, specs), the reader of Ruff's tree into them, and their type checker, as Stick's front end is in `ledare/layout/stick/frontend` |
 | `ledare/spec/runner/` | The Rust runner and its Bazel rules: planning, pools, reports. It holds no Python while `ledare/spec/runner.py` lives, whose module would shadow the directory's |
-| `ledare/spec/measurements/` | Ledare's library of measurement types, Python with their protos, the types' interface, and `ledare_measurement` |
+| `ledare/spec/measurements/` | Ledare's library of measurement types, Python with their protos, the types' interface and roles, the protocol that their programs speak, `ledare_measurement`, and the harness that runs a type's program without the runner |
 | `blocks/<block>/` | Each block's bench and spec files, beside its schematic and layout; their extension is to be chosen, as Stick's is `.stk` |
 
 ## Inventory
@@ -964,6 +983,52 @@ requests and rerun simulations (the user's decision of 2026-11-18).
    decisions/blocks.md, decisions/netlists_and_simulation.md and
    decisions/specs.md, and AGENTS.md's row for benches and specs, which gains
    the format's guide.
+
+   **Built: the types as programs of their own**
+   ([decisions/specs.md](../decisions/specs.md#measurement-types),
+   [measurement_types.md](../measurement_types.md)). `MeasurementType`, a
+   `typing.Protocol`, and `Search` for a type of several stages; the roles,
+   `ledare.Net` and `ledare.Source` (`ledare/spec/measurements/roles.proto`),
+   which the format's type checker knows by their full names; simulations
+   that drive the fixture's sources otherwise (`Drive`), which the program
+   applies to a copy of the fixture before it lowers it, so that every stage
+   of the StrongARM's threshold and regeneration searches, and of the double
+   tail's regeneration search, is its bench's one fixture with its inputs
+   driven, its request to the byte; the protocol, `Requests` and `Responses`
+   (`protocol.proto`), whose plan gives each simulation as today's
+   `SessionRequest` and `PreparedSession`, whose fixture is the testbench as
+   built, its package and its blocks' places, units and scales of the stress,
+   each fixture once in a file, whose condition is every field of today's,
+   and whose advance names its stage, which the program holds to the type's
+   `max_stages`; `ledare_measurement`, which makes a type a program that
+   serves every instance of its type in an action, its description at build
+   time (`<name>_description`, a `LedareMeasurementInfo`, its messages, their
+   files, its stages and its roles), and its purity test; conditions in a
+   library of their own, `//ledare/spec:conditions`, so that the types'
+   programs carry no spec.py; and the harness, which runs a program without
+   the runner. The OTA's four types, each run as its program on requests made
+   from OtaBench's fixtures, at three conditions and a Monte Carlo sample on
+   each PDK (`blocks/ota/ota_measurement_types_test.py`), plan OtaBench's
+   requests to the byte, but the loop's, and give its readers' figures to the
+   bit: `offset` an AmplifierOffset, `supply_current` an OperatingPoint's
+   current of VDD, `systematic_drift` an expression of two AmplifierOffsets
+   or two OperatingPoints, at the condition and at the nominal one, `dc_gain`
+   and `loop` OpenLoopResponses, the loop's `closed`, and `transfer_curve` an
+   AmplifierSwing, whose result is ota.proto's `TransferCurve`. The loop's
+   request runs its AC analysis without the operating point before it, which
+   no reader read, and its figures from that request are the bench's to the
+   bit on both PDKs, so its port reruns its simulations once and moves no
+   figure.
+
+   **Left of step 5:** the format's protos, reader and type checker (5a),
+   which reads the types' descriptions from a bench's `deps`; the OTA's
+   fixture file and bench and specs in data; the Rust runner, which evaluates
+   fixtures into testbenches and instances' parameters at each condition,
+   calls the types' programs as actions, holds a search to its `max_stages`
+   and the read-back of the stress before an extraction, merges and simulates
+   what they plan, and reads their results into the expectation core; the
+   test of the runner's reports against the Python's; then the Python bench
+   and specs go, with the decision entries above.
 
 6. **The blocks, one by one,** a library type extracted when its second user
    comes, and the searches of several stages ported as custom types. A suggested

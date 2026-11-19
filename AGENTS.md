@@ -21,6 +21,7 @@ read:
 | Draw or edit a schematic | [schematic_syntax.md](docs/schematic_syntax.md) | [schematics.md](docs/decisions/schematics.md) |
 | Declare symmetry, matching or coupling intent | [intents.md](docs/intents.md) | [schematics.md, Intents](docs/decisions/schematics.md#intents) and [Symmetry and matching](docs/decisions/schematics.md#symmetry-and-matching), [Verification](docs/decisions/verification.md) for its checks |
 | Write a bench, spec or simulation preparation | [simulations.md](docs/simulations.md) | [specs.md](docs/decisions/specs.md), [Netlists and simulation](docs/decisions/netlists_and_simulation.md) |
+| Write a measurement type, or port a bench's measurement to one | [measurement_types.md](docs/measurement_types.md) | [specs.md, Measurement types](docs/decisions/specs.md#measurement-types), [Benches](docs/decisions/specs.md#benches) |
 | Place passives or child blocks, or change cells and pins | [layout.md](docs/layout.md) | [Layout library](docs/decisions/layout_library.md) |
 | Write, edit or expand a routing picture | [pictures.md](docs/pictures.md) | [Authored routing, Routing pictures](docs/decisions/authored_routing.md#routing-pictures) |
 | Place native rows or frames | [routing.md, Native transistor rows](docs/routing.md#native-transistor-rows) | [Authored routing, Native rows and frames](docs/decisions/authored_routing.md#native-rows-and-frames) |

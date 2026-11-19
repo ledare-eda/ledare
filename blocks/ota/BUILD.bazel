@@ -5,6 +5,7 @@ load("//blocks:butted_taps.bzl", "unbutted")
 load("//blocks:source_taps.bzl", "far_sources")
 load("//ledare:ledare.bzl", "ledare_block", "ledare_variant", "picture_explain")
 load("//ledare:parallel.bzl", "parallel_py_test")
+load("//ledare/spec/measurements:measurement.bzl", "ledare_measurement")
 
 _SINGLE_CUT_DECLINES = {
     "ota": {
@@ -167,6 +168,78 @@ proto_library(
 py_proto_library(
     name = "ota_py_pb2",
     deps = [":ota_proto"],
+)
+
+# The OTA's own measurement type, its open-loop transfer curve
+# (amplifier_swing.py), whose result is ota.proto's TransferCurve.
+proto_library(
+    name = "amplifier_swing_proto",
+    srcs = ["amplifier_swing.proto"],
+    deps = [
+        "//ledare/quantity:quantity_proto",
+        "//ledare/spec/measurements:roles_proto",
+    ],
+)
+
+ledare_measurement(
+    name = "amplifier_swing",
+    src = "amplifier_swing.py",
+    parameters = ":amplifier_swing_proto",
+    result = ":ota_proto",
+    deps = [
+        "//ledare/quantity",
+        "//ledare/sim:simulator",
+        "//ledare/spec:conditions",
+        "@pypi//numpy",
+    ],
+)
+
+# The OTA's measurements as measurement types, AmplifierOffset,
+# OperatingPoint, OpenLoopResponse and AmplifierSwing, each run as its
+# program on requests made from OtaBench's fixtures and held to OtaBench's
+# requests and figures, on both PDKs, a class each, which a shard each
+# runs: four conditions, a Monte Carlo sample among them, of about six
+# simulations each, on 2 workers, and each type's program run twice.
+# Medium: its shards took 12 s (gf180mcuD) and 26 s (sky130A) alone, which
+# a loaded machine may slow past small's 60 s (decisions/
+# netlists_and_simulation.md, "A test's size is the least whose timeout
+# ...").
+parallel_py_test(
+    name = "ota_measurement_types_test",
+    size = "medium",
+    srcs = ["ota_measurement_types_test.py"],
+    data = [
+        ":amplifier_swing_program",
+        "//ledare/spec/measurements:amplifier_offset_program",
+        "//ledare/spec/measurements:open_loop_response_program",
+        "//ledare/spec/measurements:operating_point_program",
+    ],
+    shard_count = 2,
+    workers = 2,
+    deps = [
+        ":amplifier_swing_py_pb2",
+        ":ota",
+        ":ota_parameters",
+        ":ota_py_pb2",
+        "//ledare/pdk",
+        "//ledare/pdk:gf180mcuD",
+        "//ledare/pdk:sky130A",
+        "//ledare/quantity",
+        "//ledare/sim:kernel_lib",
+        "//ledare/sim:simulator",
+        "//ledare/spec",
+        "//ledare/spec:preparation",
+        "//ledare/spec:preparation_py_pb2",
+        "//ledare/spec/measurements",
+        "//ledare/spec/measurements:amplifier_offset_py_pb2",
+        "//ledare/spec/measurements:harness_library",
+        "//ledare/spec/measurements:open_loop_response_py_pb2",
+        "//ledare/spec/measurements:operating_point_py_pb2",
+        "//ledare/spec/measurements:protocol_py_pb2",
+        "//ledare/spec/measurements:roles_py_pb2",
+        "//tools/python:protobuf",
+        "//tools/python:sharded_unittest",
+    ],
 )
 
 _ROWS_DUMMIES = "the layout doesn't put the rows' dummies at its rows' ends yet (row(..., dummies=1), proposals/done/matching.md, step 6)"

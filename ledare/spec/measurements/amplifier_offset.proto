@@ -1,0 +1,24 @@
+// The schemas of the measurement type AmplifierOffset (amplifier_offset.py).
+
+syntax = "proto3";
+
+package ledare.measurements;
+
+import "ledare/quantity/quantity.proto";
+import "ledare/spec/measurements/roles.proto";
+
+message AmplifierOffsetParameters {
+  // The input that the fixture drives, at the level that the amplifier
+  // follows: the OTA's `inp`.
+  ledare.Net inp = 1;
+  // The input that the fixture's feedback holds where the amplifier's
+  // output follows `inp`: the OTA's `out`, which an inductor joins to
+  // `inn` at DC, or a folded cascode's `inn`.
+  ledare.Net held = 2;
+}
+
+message AmplifierOffsetResult {
+  // v(inp) - v(held) at the operating point: the differential input that
+  // the amplifier needs to hold its output where the feedback holds it.
+  ledare.Quantity offset = 1 [(ledare.dimension) = "V"];
+}

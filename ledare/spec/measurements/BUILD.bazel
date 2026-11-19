@@ -1,0 +1,293 @@
+load("@protobuf//bazel:proto_library.bzl", "proto_library")
+load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
+load("@rules_python//python:py_binary.bzl", "py_binary")
+load("@rules_python//python:py_library.bzl", "py_library")
+load("@rules_python//python:py_test.bzl", "py_test")
+load("//ledare:dependency_test.bzl", "no_dependency_test")
+load(":measurement.bzl", "ledare_measurement")
+
+package(default_visibility = ["//ledare:users"])
+
+exports_files(["measurement.bzl"])
+
+# The roles of a measurement type, `ledare.Net` and `ledare.Source`, which
+# the format's type checker knows by their full names.
+proto_library(
+    name = "roles_proto",
+    srcs = ["roles.proto"],
+)
+
+py_proto_library(
+    name = "roles_py_pb2",
+    deps = [":roles_proto"],
+)
+
+# What a type's program reads and writes.
+proto_library(
+    name = "protocol_proto",
+    srcs = ["protocol.proto"],
+    deps = [
+        "//ledare/circuit:circuit_proto",
+        "//ledare/pdk:pdk_proto",
+        "//ledare/quantity:quantity_proto",
+        "//ledare/sim:session_proto",
+        "//ledare/spec:measurement_proto",
+        "//ledare/spec:preparation_proto",
+        "@protobuf//:descriptor_proto",
+    ],
+)
+
+py_proto_library(
+    name = "protocol_py_pb2",
+    deps = [":protocol_proto"],
+)
+
+# The interface of a measurement type, the protocol and the program that
+# serves it, which every type's program carries.
+py_library(
+    name = "measurements",
+    srcs = [
+        "measurement_type.py",
+        "program.py",
+        "protocol.py",
+    ],
+    deps = [
+        ":protocol_py_pb2",
+        ":roles_py_pb2",
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/pdk",
+        "//ledare/pdk:pdk_py_pb2",
+        "//ledare/quantity",
+        "//ledare/schematic",
+        "//ledare/sim:gradient",
+        "//ledare/sim:kernel_lib",
+        "//ledare/sim:mismatch",
+        "//ledare/sim:rawfile",
+        "//ledare/sim:session_py_pb2",
+        "//ledare/sim:simulator",
+        "//ledare/spec:conditions",
+        "//ledare/spec:measurement_py_pb2",
+        "//ledare/spec:preparation_py_pb2",
+        "//tools/python:protobuf",
+    ],
+)
+
+# The types' programs carry conditions and not the spec library, spec.py and
+# its extension, whose every edit would rerun every type's actions.
+no_dependency_test(
+    name = "programs_spec_test",
+    size = "small",
+    forbidden_targets = ["//ledare/spec"],
+    programs = [
+        ":amplifier_offset_program",
+        ":measurements",
+        ":open_loop_response_program",
+        ":operating_point_program",
+    ],
+    why = "a measurement type reads conditions (//ledare/spec:conditions), not the spec library, so that an edit of spec.py reruns no type's description or calls",
+)
+
+# Runs a type's program on requests, without the runner.
+py_library(
+    name = "harness_library",
+    srcs = ["harness.py"],
+    deps = [
+        ":protocol_py_pb2",
+        "//tools/python:protobuf",
+        "@rules_python//python/runfiles",
+    ],
+)
+
+py_binary(
+    name = "harness",
+    srcs = ["harness.py"],
+    deps = [":harness_library"],
+)
+
+# Ledare's library of measurement types.
+
+proto_library(
+    name = "amplifier_offset_proto",
+    srcs = ["amplifier_offset.proto"],
+    deps = [
+        ":roles_proto",
+        "//ledare/quantity:quantity_proto",
+    ],
+)
+
+ledare_measurement(
+    name = "amplifier_offset",
+    src = "amplifier_offset.py",
+    parameters = ":amplifier_offset_proto",
+    result = ":amplifier_offset_proto",
+    deps = [
+        "//ledare/quantity",
+        "//ledare/sim:simulator",
+        "//ledare/spec:conditions",
+    ],
+)
+
+proto_library(
+    name = "operating_point_proto",
+    srcs = ["operating_point.proto"],
+    deps = [
+        ":roles_proto",
+        "//ledare/quantity:quantity_proto",
+    ],
+)
+
+ledare_measurement(
+    name = "operating_point",
+    src = "operating_point.py",
+    parameters = ":operating_point_proto",
+    result = ":operating_point_proto",
+    deps = [
+        "//ledare/quantity",
+        "//ledare/sim:simulator",
+        "//ledare/spec:conditions",
+    ],
+)
+
+proto_library(
+    name = "open_loop_response_proto",
+    srcs = ["open_loop_response.proto"],
+    deps = [
+        ":roles_proto",
+        "//ledare/quantity:quantity_proto",
+    ],
+)
+
+ledare_measurement(
+    name = "open_loop_response",
+    src = "open_loop_response.py",
+    parameters = ":open_loop_response_proto",
+    result = ":open_loop_response_proto",
+    deps = [
+        "//ledare:analysis",
+        "//ledare/quantity",
+        "//ledare/sim:simulator",
+        "//ledare/spec:conditions",
+        "@pypi//numpy",
+    ],
+)
+
+py_test(
+    name = "measurement_type_test",
+    size = "small",
+    srcs = ["measurement_type_test.py"],
+    deps = [
+        ":amplifier_offset_py_pb2",
+        ":measurements",
+        ":open_loop_response_py_pb2",
+        ":operating_point_py_pb2",
+        ":roles_py_pb2",
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/schematic",
+    ],
+)
+
+py_test(
+    name = "protocol_test",
+    size = "small",
+    srcs = ["protocol_test.py"],
+    deps = [
+        ":measurements",
+        ":protocol_py_pb2",
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/pdk",
+        "//ledare/pdk:gf180mcuD_descriptor",
+        "//ledare/quantity",
+        "//ledare/schematic",
+        "//ledare/sim:gradient",
+        "//ledare/sim:mismatch",
+        "//ledare/sim:session_py_pb2",
+        "//ledare/sim:simulator",
+        "//ledare/spec",
+        "//ledare/spec:preparation_py_pb2",
+    ],
+)
+
+# Runs the amplifier offset's program once, beside the program served in
+# process, and reads its description, which its build wrote.
+py_test(
+    name = "program_test",
+    size = "small",
+    srcs = ["program_test.py"],
+    data = [
+        ":amplifier_offset_description",
+        ":amplifier_offset_program",
+    ],
+    deps = [
+        ":amplifier_offset_library",
+        ":harness_library",
+        ":measurements",
+        ":operating_point_library",
+        ":protocol_py_pb2",
+        ":roles_py_pb2",
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/pdk",
+        "//ledare/pdk:gf180mcuD_descriptor",
+        "//ledare/quantity",
+        "//ledare/schematic",
+        "//ledare/sim:simulator",
+        "//ledare/spec:conditions",
+        "//ledare/spec:measurement_py_pb2",
+        "//ledare/spec:preparation_py_pb2",
+        "//tools/python:protobuf",
+        "@pypi//numpy",
+    ],
+)
+
+# Each library type's program, planning and extracting, on an ideal
+# amplifier simulated with gf180mcuD's models, whose sections each deck
+# includes: five instances, two program runs and a simulation each.
+py_test(
+    name = "library_test",
+    size = "small",
+    srcs = ["library_test.py"],
+    data = [
+        ":amplifier_offset_program",
+        ":open_loop_response_program",
+        ":operating_point_program",
+    ],
+    deps = [
+        ":amplifier_offset_py_pb2",
+        ":harness_library",
+        ":measurements",
+        ":open_loop_response_py_pb2",
+        ":operating_point_py_pb2",
+        ":protocol_py_pb2",
+        ":roles_py_pb2",
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/pdk",
+        "//ledare/pdk:gf180mcuD",
+        "//ledare/quantity",
+        "//ledare/schematic",
+        "//ledare/sim:kernel_lib",
+        "//ledare/sim:simulator",
+        "//ledare/spec:conditions",
+        "//tools/python:protobuf",
+    ],
+)
+
+# What a type's purity test checks: of testdata's types, their modules and
+# their helpers, which read the environment and fail it, in a type's deps,
+# and in its dependencies' data, through a filegroup and directly; of
+# AmplifierOffset's, its module alone, as it depends on the framework alone.
+py_test(
+    name = "purity_sources_test",
+    size = "small",
+    testonly = True,
+    srcs = ["purity_sources_test.py"],
+    args = [
+        "'--impure=$(rootpaths //ledare/spec/measurements/testdata:impure_purity_sources)'",
+        "'--impure_data=$(rootpaths //ledare/spec/measurements/testdata:impure_data_purity_sources)'",
+        "'--amplifier_offset=$(rootpaths :amplifier_offset_purity_sources)'",
+    ],
+    data = [
+        ":amplifier_offset_purity_sources",
+        "//ledare/spec/measurements/testdata:impure_data_purity_sources",
+        "//ledare/spec/measurements/testdata:impure_purity_sources",
+    ],
+    deps = ["//ledare/lint:purity"],
+)

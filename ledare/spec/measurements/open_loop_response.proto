@@ -1,0 +1,37 @@
+// The schemas of the measurement type OpenLoopResponse
+// (open_loop_response.py).
+
+syntax = "proto3";
+
+package ledare.measurements;
+
+import "ledare/quantity/quantity.proto";
+import "ledare/spec/measurements/roles.proto";
+
+message OpenLoopResponseParameters {
+  // The net whose voltage is the response.
+  ledare.Net output = 1;
+  // The voltage source that drives the AC analysis, of phase 0, per volt
+  // of whose AC magnitude the response is read.
+  ledare.Source source = 2;
+  // The AC analysis: from `start` to `stop`, `per_decade` points a decade.
+  ledare.Quantity start = 3 [(ledare.dimension) = "Hz"];
+  ledare.Quantity stop = 4 [(ledare.dimension) = "Hz"];
+  int32 per_decade = 5;
+  // The fixture closes the loop, as a follower whose `inn` is its output,
+  // so the response is the closed loop's T, and the gain T / (1 - T),
+  // the gain that gives T in unity feedback; otherwise the response is
+  // the gain.
+  bool closed = 6;
+}
+
+message OpenLoopResponseResult {
+  // The gain's magnitude at `start`.
+  ledare.Quantity dc_gain = 1 [(ledare.dimension) = "V/V"];
+  // Where the gain falls to 1; unset where it doesn't between `start` and
+  // `stop`.
+  ledare.Quantity unity_gain_frequency = 2 [(ledare.dimension) = "Hz"];
+  // 180 degrees plus the gain's phase at the unity-gain frequency, its
+  // phase unwrapped from `start`; unset where that is.
+  ledare.Quantity phase_margin = 3 [(ledare.dimension) = "rad"];
+}

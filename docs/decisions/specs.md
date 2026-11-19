@@ -1,13 +1,14 @@
 # Ledare design decisions: specs
 
 Whether a block has a spec, which of its simulations a target leaves out, how
-its bench holds its fixtures, preparations and readers apart, that it derives
-from `Spec` directly and how its tests receive their measurements, where a
-spec's conditions and limits live (a use's requirements), what a spec bounds
-(area, power, delay, offsets under gradients across the die), how it and a test
-check a statistic of Monte Carlo samples, the hooks that checks read (its DC
-states and activities), sweeps, and quantities and their units. How measurements
-run is in [netlists_and_simulation.md](netlists_and_simulation.md).
+its bench holds its fixtures, preparations and readers apart, what a measurement
+type is and how its program is called, that a spec derives from `Spec` directly
+and how its tests receive their measurements, where a spec's conditions and
+limits live (a use's requirements), what a spec bounds (area, power, delay,
+offsets under gradients across the die), how it and a test check a statistic of
+Monte Carlo samples, the hooks that checks read (its DC states and activities),
+sweeps, and quantities and their units. How measurements run is in
+[netlists_and_simulation.md](netlists_and_simulation.md).
 
 Its sections are by topic: a change reads the one for it, and any entry
 elsewhere whose title governs it (AGENTS.md, "Before changing Ledare"). Entries
@@ -1187,6 +1188,250 @@ fixtures as module-level functions of every value that they take (explicit, but
 each spec's hook would restate the values that its bench factory gives the
 bench, or the bench would forward each by a method, a second name for one
 testbench).
+
+## Measurement types
+
+**`MeasurementType` is an interface: a type gives its parameters and result
+messages, `plan` and `extract`, and a search `max_stages` and `advance`, and
+inherits nothing.** A type is a class of its own whose members are
+`MeasurementType`'s, a `typing.Protocol` with no method of its own
+(ledare/spec/measurements/measurement_type.py), or a search's, `Search`, beside
+it (the user's decision of 2026-11-18, proposals/measurements.md, "Measurement
+types: the library"); what types share, as the crossing of a gain with 1, is a
+function that they call, OpenLoopResponse's `unity_gain`. `plan(parameters,
+fixture, condition)` gives the simulations of the instance's one fixture at the
+condition that it is given, each its analyses, its probes and the sources that
+it drives otherwise than the fixture (below), of a search its first `Step`;
+`advance(parameters, fixture, condition, results)` a search's next `Step` or
+`Done`; and `extract(parameters, fixture, results)` its result, leaving unset a
+figure that it can't find. A type plans what it reads and nothing else: the
+OTA's `loop` ran an operating point before its AC analysis that no reader read,
+which OpenLoopResponse doesn't plan, and whose figures from its own request are
+the bench's to the bit on both PDKs (blocks/ota/ota_measurement_types_test.py).
+A figure at another condition or of another fixture is another instance, which
+the bench's expression combines, as the OTA's drift is its offset at the
+condition less the supply's scale times its offset at the nominal one, so that
+every simulation of an instance is of the fixture and at the condition that the
+bench declares for it. Nothing that a type does to what it is given reaches a
+request: each call is given views of its own of its fixture and of its
+condition's PDK, made from the requests' message, and the program lowers its
+simulations from a fixture and at a PDK of its own, which no type sees, from
+what it takes of each simulation as the plan returns (protocol.py, `taken`):
+each analysis one of the framework's, `Op`, `Dc`, `Ac` or `Tran`, made again of
+its fields, each read once and made a plain float, int or str, or a dict of
+them, its probes plain strings and its drives' bytes; so that a view kept from
+one call to another, a change undone before the plan returns, or a field whose
+value changes as it is read, as a float subclass's, moves no request, and an
+array or a subclass of str in a field is refused
+(ledare/spec/measurements/program_test.py). `extract` reads no condition, as a
+bench's reader reads none ("A bench holds its fixtures, ..."): what it needs
+beside its results is a parameter, or a role's value in its fixture. *Rejected:*
+a base class with shared helpers (behaviour by inheritance, which the user's
+decision rules out); an `interface` attribute of roles, as the proposal first
+sketched it, `Interface(nets=...)` (the roles are fields of the parameters,
+below); a check that a call left its fixture as it was (it can't see a view that
+a type keeps and changes in a later call, nor a change undone before it checks);
+analyses of any class, their commands called once (a command is a call into the
+type, and the framework's four are all that the benches plan); a copy of an
+analysis's fields as they are (a field may hold an object of the type's, which a
+later reading changes); a plan of simulations at other conditions or of other
+fixtures (an instance that measures more than the bench declares of it, as
+`OtaBench._systematic_drift` makes the follower at the nominal condition
+itself); the condition given to `extract` (the bench's state by another door).
+
+**A type's roles are the fields of its parameters message whose types are
+`ledare.Net`, a net of its fixture's testbench's own module, and
+`ledare.Source`, an independent voltage source there, each by its name
+(ledare/spec/measurements/roles.proto); these full names and their meanings
+stay as they are, and a new kind of role is a new message.** The roles are the
+type's fixture interface, stated explicitly, never by a convention on nets'
+names (the user's decision of 2026-11-18, proposals/measurements.md, "The user's
+decisions", 2). The format's type checker recognizes a role field by its
+message's full name, without importing roles.proto, and checks that it names a
+net of the fixture, or an element of the role's kind; a type's program checks
+the same before it calls the type, so that a singular role unbound, or one that
+names what the fixture doesn't have of its kind, is the call's error, and a
+repeated role may bind none. A type reads a role through its fixture,
+`Fixture.net` and `Fixture.source`. `ledare.Source` is a voltage source alone:
+the simulator saves the currents of voltage sources alone, and a DC sweep
+sweeps one (`dc V<name>`). A role that binds a current source, any element, or
+a net inside the DUT's instances (a probe) is a message of its own when a type
+first needs it. *Rejected:* `ledare.VoltageSource` (circuit.proto's element of
+that name is in package `ledare`); a role of any source (a current source's
+current isn't saved, nor swept); the roles as fields of `ledare_measurement`
+(the user's decision, 2: build metadata, untyped, apart from the schema that
+holds the rest of an instance).
+
+**A measurement type is a program of its own, which `ledare_measurement(name,
+src, parameters, result)` builds, and one run of it serves every instance of its
+type in an action: it reads a file of `Requests` and writes `Responses`
+(ledare/spec/measurements/protocol.proto), one a request in their order, each
+call, a plan, an advance or an extraction, answered on its own, and a call that
+fails with its error.** The Rust runner calls types as Bazel actions with protos
+in and out, as the runner's work is declared today (proposals/measurements.md,
+"The runner, in Rust from the start"). A plan's request holds the instance's
+parameters, packed by their type's name, its fixture's name and its condition,
+and the requests' file holds each fixture once, by its name, as a Monte Carlo
+population's samples measure on one, and the PDK's descriptor once; its response
+holds each simulation lowered into the `SessionRequest` that today's planning
+makes and its `PreparedSession` as a plan records it, with a netlist of SPICE
+text's `StressedSession`, so that solver actions and merging run as they do, and
+of a search its state. The program lowers what the type plans (protocol.py's
+`planned`, as `plan_stage` does), so that the netlister, Python today, stays in
+the type's program and out of the type until it is ported. An extraction's
+request holds the last stage's results, each analysis's raw plot with its
+command and its plot's prefix, which the runner takes from the session's result
+by the seed and the index that the planned session names (`simulation_result`),
+and the program checks the result as a bench's reading is checked: a message of
+the type's result type whose quantities are of their fields' dimensions. What
+ngspice read back of Ledare's estimate of each finger's stress
+(`PreparedSession.read_back`) the runner holds to the estimate before it gives
+an extraction its results, as `data_of` holds it today: a type's program reads
+no PDK's coefficients, and gives an extraction only its analyses' plots. An
+error names files by their paths in the runfiles, as a report's does, and an
+OSError or a MemoryError fails the program, so that a response is the same
+wherever it runs and Bazel caches no fault of a machine. A search's advance
+names the stage that its results are of, from 1, and the program refuses one
+from past the type's `max_stages`, or one that plans a stage past it, naming the
+type, the request and the stages; the runner holds a search to its `max_stages`
+too, apart from the pools' capacity, as `plan_stage` holds a measurement to its
+own and to the stages that a pool allocates. The macro makes `name_program`, the
+program, of the type's module, which ends with `program.serve(TheType())`;
+`name_library`, which tests import; `name_py_pb2`; and the description and the
+purity test (below). A type's program carries conditions,
+`//ledare/spec:conditions`, and not the spec library, which `programs_spec_test`
+holds, so that an edit of spec.py reruns no type's actions. A type is tested as
+its program, which harness.py runs without the runner, and a type that a bench's
+measurement is ported to is held to the bench's requests to the byte and its
+readers' figures to the bit, or the port's MR names what moved. *Rejected:*
+Python embedded in the runner through PyO3 (the proposal's); a run per instance
+(a Python's start and its imports each); the type's analyses as the response,
+which the runner lowers (a program of the netlister's own beside the types',
+until it is ported); the session's whole result given to an extraction (a Monte
+Carlo session's holds every seed's, of which the plan's session names the
+instance's, and a test that gives a type a bench's results gives the plots that
+it reads, as the AC analysis of the OTA's loop without its operating point);
+`google.protobuf.Any` for the parameters and the result (`Packed` holds the
+same, a type's name and its bytes, as a plan's `WorkflowState` does).
+
+**A simulation drives its fixture's sources otherwise than the fixture only by
+its drives, each a source of the testbench's own module, by its element's name
+or by the `ledare.Source` role that binds it, and its whole value, DC, AC and
+waveform, as circuit.proto's `SourceValue` holds an element's
+(`measurement_type.py`, `Drive`); the program applies them to a copy of the
+fixture, its top module named by its content as `Netlist.build` names a
+testbench's, before it lowers that through today's simulator, so that they cross
+the protocol only as the request that they make.** A search's stages measure one
+fixture driven otherwise in each: every stage of the StrongARM's decision
+threshold and regeneration offset, and of the double tail's regeneration offset,
+is its bench's one clocked fixture with its inputs' sources, VINP and VINN, at
+the stage's differences, a cycle each, piecewise linear, and a transient of as
+many cycles, the threshold's last stage two such simulations of its two scans;
+so a type's plan and advance give, a stage each, simulations of the fixture that
+drive VINP and VINN, and its state what the search found, and each such
+simulation lowers to the bench's request to the byte on both PDKs
+(blocks/strongarm/strongarm_drives_test.py,
+blocks/double_tail/double_tail_drives_test.py). A drive holds its value's bytes,
+so that what made it can't change it, and one simulation drives a source once; a
+drive of what the testbench's own module lacks, or of an element that is no
+independent source, is the call's error. Each simulation's copy is its own, so
+that two of one stage, and two instances on one fixture in one file, are as each
+would be alone (ledare/spec/measurements/program_test.py). *Rejected:* a type
+that changes its fixture's sources (a stage's simulations are lowered after its
+plan returns, so every one would see the last change; the program lowers from a
+fixture that no type sees, above); `Op(sources=...)` and other commands that set
+a source in the deck (a waveform isn't a DC value, and "Operating points may
+update independent DC sources" in netlists_and_simulation.md keeps points that
+differ in their sources' values testbenches of their own); a fixture for each
+stage (a bench would declare the search's stages, which only its advance knows);
+the drives in the protocol, for the runner to apply (the netlister, which
+applies them, is in the type's program until it is ported).
+
+**`ledare_measurement` makes a type's description at build time,
+`<name>_description`, its program run with `--describe`, a
+`ledare.measurements.Description` (protocol.proto) of its parameters' and its
+result's messages' full names, their files and every file that they import (a
+FileDescriptorSet), whether it searches and its `max_stages`, and its roles,
+each its field, its message's full name and whether it is repeated; and gives
+it, with the program, as a `LedareMeasurementInfo`, which `name` gives too, by
+which a bench names the type in its `deps`.** The format's type checker and the
+runner read a type there before anything simulates, as a Rust program can't read
+a Python class's attributes, and a type's schemas are its messages, which a
+proto_library holds among others (the user's decision of 2026-11-18,
+proposals/measurements.md, "The user's decisions", 5); the program describes its
+type from the class that it serves, so that the description can't disagree with
+the type. A type whose program can't describe itself, as a search whose
+`max_stages` isn't a positive int, fails to build. *Rejected:* the messages'
+names as arguments of the rule (a second statement beside the class's,
+unchecked); the description asked of the program when the runner first calls it
+(the checker reads a bench before anything runs).
+
+**A type's modules are block code, which its purity test holds, as a block's
+code is held: `ledare_measurement` adds `<name>_purity` over its module, its own
+helpers (`srcs`) and every application's Python source that they carry in their
+runfiles (`<name>_purity_sources`, an aspect over `deps` and `data`): every
+source .py in the `srcs` and `data` of a target of the main repository,
+filegroups' among them, that a type's `deps` reach through their `deps` and
+`data`, outside Ledare's framework, its tools and third parties' code (`ledare`,
+`tools`, `third_party`), or test-only in them, a test's fixture; they may import
+the type's interface, its roles' and Ledare's types' schemas, and call the
+framework's entry point, `serve` of `ledare.spec.measurements.program`, only in
+their `if __name__ == "__main__":`, and nothing else of it.** A custom type is
+Python in a block's package that the runner runs as an action, so that reading a
+file, the environment or unseeded randomness would make its results depend on
+where it ran (concepts.md, "What block code may not do"); the entry point reads
+the requests' file and writes the responses', which no type's code does. A
+helper that reads the environment, in a library of a type's `deps`, or in a
+dependency's `data`, through a filegroup or directly, fails the type's test
+(ledare/spec/measurements/purity_sources_test.py). The check trusts external
+repositories, which are third parties' code, and Ledare's framework, so that a
+block's code must be in the main repository, as every block's is, for its types
+to be checked. It is a detector of mistakes, as the blocks' purity tests are,
+not a sandbox: a framework's helper that a type imports on purpose can still
+read the environment. *Rejected:* each library in a type's `deps` held to a
+purity test of its own (no shared library of the blocks', as `//blocks:process`,
+has one, and a type's test would trust what it can't see); the type's module
+among its block's `srcs`, which the block's purity test checks (Ledare's types
+are no block's, and a block's code would carry its types'); the entry point
+allowed anywhere (a type's code could serve calls, reading and writing files
+through it).
+
+**What a type sees of its fixture is the testbench as built, whose own module's
+elements and nets are the fixture's and whose instances place the DUT; what
+crosses the protocol is that testbench's package and, by module, what its blocks
+carry beside their circuits: the places of their fingers, an extracted block's
+units and its scale of the stress.** A fixture file's drawing and its values'
+expressions are the runner's, which evaluates them at each condition into the
+testbench, as a bench's fixture methods build it today, so that a type depends
+neither on the format nor on how the runner builds a testbench, and a fixture
+that a program generates (proposals/measurements.md, "The user's decisions", 1)
+is a testbench too. What a type needs of a fixture's values it reads through a
+role: AmplifierSwing sweeps about its source's DC value, the common mode that
+the fixture gave it. A module's annotations are those of every block of it,
+which `fixture_proto` refuses otherwise, as a netlist has one subcircuit of a
+module, and a testbench through the message lowers to the same request
+(ledare/spec/measurements/protocol_test.py). *Rejected:* the fixture's drawing
+and values (each type would evaluate expressions, the runner's work); the DUT
+apart from its testbench (each type would build the testbench, which is the
+fixture's); a fixture's value as a parameter as well, as the OTA's common mode
+(stated twice, which nothing holds alike, as "A bench holds its fixtures, ..."
+rejects); a fixture in each request (a population of an extracted DUT would
+repeat its netlist a sample).
+
+**A condition crosses as every field of `Condition`, on the PDK whose descriptor
+the requests' file holds, so that a type's program lowers a simulation at it as
+today's planning does.** Its corners, its temperature and its supply's scale as
+quantities, its supply's class, a Monte Carlo sample's number and what varies,
+its swept dimensions, a gradient, whose size is its parameter's field (in V/m of
+the threshold, in 1/m of the current factor), and Ledare's estimates; through
+its message a condition is the one given, to the last bit
+(ledare/spec/measurements/protocol_test.py). The PDK's descriptor is in the
+requests' file, once, as a pool is of one PDK, so that a type's program carries
+no PDK's files. *Rejected:* a report's `ledare.Condition` (its supply in volts,
+not the scale that the simulator reads, and nothing of a sample's what varies
+nor of a gradient); a PDK by its name, loaded from the program's runfiles (every
+type's program would depend on every PDK, and a block's type on one added
+later).
 
 ## A spec's class
 

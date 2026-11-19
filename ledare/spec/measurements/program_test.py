@@ -1,0 +1,756 @@
+"""A type's program answers each request on its own: what the call gives,
+or why it fails, a search's stages in turn, and an extraction only of the
+type's result."""
+
+from __future__ import annotations
+
+import tempfile
+import unittest
+from pathlib import Path
+from typing import Any, cast
+
+import numpy as np
+from google.protobuf.message import Message
+
+from ledare.circuit import circuit_pb2
+from ledare.pdk import pdk as pdk_lib
+from ledare.pdk.pdk import Pdk
+from ledare.quantity.quantity import Quantity
+from ledare.schematic import parts
+from ledare.schematic.schematic import Block, Netlist, ground
+from ledare.sim import session_pb2
+from ledare.sim.simulator import Ac, Analysis, Op, Tran
+from ledare.spec.conditions import Condition, nominal
+from ledare.spec.measurement_pb2 import NamedValue
+from ledare.spec.measurements import program, protocol_pb2
+from ledare.spec.measurements.amplifier_offset import AmplifierOffset
+from ledare.spec.measurements.amplifier_offset_pb2 import (
+    AmplifierOffsetParameters,
+    AmplifierOffsetResult,
+)
+from ledare.spec.measurements.harness import program as found_program
+from ledare.spec.measurements.harness import run
+from ledare.spec.measurements.measurement_type import (
+    Done,
+    Drive,
+    Fixture,
+    MeasurementType,
+    Results,
+    Simulation,
+    Step,
+    drive,
+)
+from ledare.spec.measurements.operating_point import OperatingPoint
+from ledare.spec.measurements.operating_point_pb2 import OperatingPointParameters
+from ledare.spec.measurements.protocol import (
+    ProtocolError,
+    condition_proto,
+    fixture_proto,
+    pack,
+    planned,
+    state_of,
+    unpack,
+)
+from ledare.spec.measurements.roles_pb2 import Net, Source
+from ledare.spec.preparation_pb2 import WorkflowState
+
+_PDK = pdk_lib.load("gf180mcuD")
+
+
+def _testbench(vin: parts.IdealPart | None = None) -> Block:
+    """A divider of the input, inp, through R1 to out and R2 to ground, VIN
+    at 1 V or as `vin` drives it."""
+    netlist = Netlist(kind=circuit_pb2.Module.TESTBENCH)
+    netlist.add("VIN", vin or parts.vsource(1.0), p="inp", n="gnd")
+    netlist.add("R1", parts.resistor(1e3), a="inp", b="out")
+    netlist.add("R2", parts.resistor(1e3), a="out", b="gnd")
+    return netlist.build("divider", [ground("gnd")])
+
+
+def _condition() -> Condition:
+    (condition,) = nominal.resolve(_PDK)
+    return condition
+
+
+def _offset(inp: str = "inp", held: str = "out") -> AmplifierOffsetParameters:
+    return AmplifierOffsetParameters(inp=Net(name=inp), held=Net(name=held))
+
+
+def _request(
+    parameters: Message, call: str = "plan", stage: int = 1, **fields: Message
+) -> protocol_pb2.Request:
+    request = protocol_pb2.Request(
+        id=call,
+        parameters=pack(parameters),
+        fixture="divider",
+    )
+    match call:
+        case "plan":
+            request.plan.condition.CopyFrom(condition_proto(_condition()))
+        case "advance":
+            request.advance.condition.CopyFrom(condition_proto(_condition()))
+            request.advance.state.CopyFrom(fields["state"])
+            request.advance.stage = stage
+        case "extract":
+            if "state" in fields:
+                request.extract.state.CopyFrom(fields["state"])
+            else:
+                request.extract.SetInParent()
+    return request
+
+
+def _answers(
+    measurement_type: MeasurementType[Any, Any],
+    *requests: protocol_pb2.Request,
+    pdk: bool = True,
+) -> list[protocol_pb2.Response]:
+    """The responses to `requests`, together in one file, with the
+    divider's fixture and, unless `pdk` is false, its PDK."""
+    given = protocol_pb2.Requests(
+        requests=requests, fixtures={"divider": fixture_proto(_testbench())}
+    )
+    if pdk:
+        given.pdk.CopyFrom(_PDK.descriptor)
+    return list(program.respond(measurement_type, given).responses)
+
+
+def _answer(
+    measurement_type: MeasurementType[Any, Any],
+    request: protocol_pb2.Request,
+    *,
+    pdk: bool = True,
+) -> protocol_pb2.Response:
+    """The response to `request`, alone in its requests."""
+    (response,) = _answers(measurement_type, request, pdk=pdk)
+    return response
+
+
+def _undriven(vin: parts.IdealPart) -> session_pb2.SessionRequest:
+    """The request of an operating point of the divider built with VIN as
+    `vin` drives it, as a bench would build it."""
+    fixture = Fixture(_testbench(vin))
+    return planned(fixture, _condition(), Simulation((Op(),))).request
+
+
+class _Gives:
+    """A type of one stage whose extraction gives `given`."""
+
+    parameters = AmplifierOffsetParameters
+    result = AmplifierOffsetResult
+
+    def __init__(
+        self,
+        given: Message,
+        plan: Simulation | tuple[Simulation, ...] | Step | None = None,
+    ) -> None:
+        self.given = given
+        self.planned = plan or Simulation(analyses=(Op(),))
+
+    def plan(
+        self,
+        parameters: AmplifierOffsetParameters,
+        fixture: Fixture,
+        condition: Condition,
+    ) -> Simulation | tuple[Simulation, ...] | Step:
+        return self.planned
+
+    def extract(
+        self,
+        parameters: AmplifierOffsetParameters,
+        fixture: Fixture,
+        results: Results,
+    ) -> AmplifierOffsetResult:
+        # What a type might give, its result or not, which the program checks.
+        return cast(AmplifierOffsetResult, self.given)
+
+
+def _input(count: float) -> parts.IdealPart:
+    """VIN as stage `count` of `_Search` drives it: at `count` volts, then
+    twice that, piecewise linear."""
+    return parts.vsource(count, transient=[(0.0, count), (1e-9, 2 * count)])
+
+
+class _Search:
+    """A search of three stages, which counts them in its state, a
+    NamedValue, drives VIN at each stage as `_input` does, and gives the
+    count as its offset; at most `max_stages` stages."""
+
+    parameters = AmplifierOffsetParameters
+    result = AmplifierOffsetResult
+
+    def __init__(
+        self, plan: Simulation | Step | None = None, max_stages: int = 3
+    ) -> None:
+        self.planned = plan
+        self.max_stages = max_stages
+
+    @staticmethod
+    def _stage(count: float) -> Step:
+        driven = drive("VIN", count, transient=[(0.0, count), (1e-9, 2 * count)])
+        return Step(
+            (Simulation((Op(),), drives=(driven,)),),
+            NamedValue(name="stages", value=count),
+        )
+
+    def plan(
+        self,
+        parameters: AmplifierOffsetParameters,
+        fixture: Fixture,
+        condition: Condition,
+    ) -> Simulation | Step:
+        return self.planned or self._stage(1)
+
+    def advance(
+        self,
+        parameters: AmplifierOffsetParameters,
+        fixture: Fixture,
+        condition: Condition,
+        results: Results,
+    ) -> Step | Done:
+        state = results.state
+        assert isinstance(state, NamedValue)
+        if state.value < 3:
+            return self._stage(state.value + 1)
+        return Done(NamedValue(name="done", value=state.value))
+
+    def extract(
+        self,
+        parameters: AmplifierOffsetParameters,
+        fixture: Fixture,
+        results: Results,
+    ) -> AmplifierOffsetResult:
+        state = results.state
+        assert isinstance(state, NamedValue)
+        return AmplifierOffsetResult(offset=Quantity(value=state.value, unit="V"))
+
+
+def _error(response: protocol_pb2.Response) -> str:
+    assert response.WhichOneof("outcome") == "error", response
+    return response.error
+
+
+class RequestTest(unittest.TestCase):
+    def test_a_plan_is_its_simulations(self) -> None:
+        response = _answer(AmplifierOffset(), _request(_offset()))
+        (simulation,) = response.planned.simulations
+        self.assertEqual(response.id, "plan")
+        self.assertEqual(simulation.session.commands, [Op().command()])
+        self.assertEqual(simulation.session.seed, 0)
+        self.assertFalse(response.planned.HasField("state"))
+
+    def test_a_request_is_refused_with_why(self) -> None:
+        wrong = _request(OperatingPointParameters(voltages=[Net(name="out")]))
+        unbound = _request(AmplifierOffsetParameters(inp=Net(name="inp")))
+        cases = {
+            "a ledare.measurements.OperatingPointParameters, where a ": wrong,
+            "the role held is unbound": unbound,
+            "the role held: the fixture has no net 'nowhere'": _request(
+                _offset(held="nowhere")
+            ),
+            "a plan's requests name no PDK": _request(_offset()),
+            "a request that names no call": protocol_pb2.Request(
+                parameters=pack(_offset()), fixture="divider"
+            ),
+            "the requests have no fixture 'elsewhere'": protocol_pb2.Request(
+                parameters=pack(_offset()), fixture="elsewhere"
+            ),
+        }
+        for words, request in cases.items():
+            with self.subTest(words=words):
+                pdk = "PDK" not in words
+                error = _error(_answer(AmplifierOffset(), request, pdk=pdk))
+                self.assertIn(words, error)
+                self.assertNotIn(".runfiles/", error)
+                self.assertNotIn("/execroot/", error)
+
+    def test_a_source_is_a_voltage_source(self) -> None:
+        request = _request(OperatingPointParameters(currents=[Source(name="R1")]))
+        error = _error(_answer(OperatingPoint(), request))
+        self.assertIn("the role currents: the fixture's R1 is a ideal_resistor", error)
+
+    def test_an_extraction_gives_the_types_result(self) -> None:
+        good = AmplifierOffsetResult(offset=Quantity(value=1e-3, unit="V"))
+        response = _answer(_Gives(good), _request(_offset(), "extract"))
+        self.assertEqual(unpack(response.result, AmplifierOffsetResult), good)
+        for given, words in (
+            (Quantity(value=1.0, unit="V"), "extracted a Quantity, not its result"),
+            (
+                AmplifierOffsetResult(offset=Quantity(value=1.0, unit="A")),
+                "offset",
+            ),
+        ):
+            with self.subTest(words=words):
+                request = _request(_offset(), "extract")
+                error = _error(_answer(_Gives(given), request))
+                self.assertIn(words, error)
+
+    def test_a_type_of_one_stage_plans_no_step(self) -> None:
+        step = Step((Simulation((Op(),)),), NamedValue(name="stages", value=1))
+        error = _error(
+            _answer(_Gives(AmplifierOffsetResult(), step), _request(_offset()))
+        )
+        self.assertIn("planned a Step, which only a search", error)
+        error = _error(
+            _answer(
+                _Gives(AmplifierOffsetResult()),
+                _request(_offset(), "advance", state=WorkflowState()),
+            )
+        )
+        self.assertIn("is no search, which alone advances", error)
+
+
+class SearchTest(unittest.TestCase):
+    def test_its_stages_and_its_end(self) -> None:
+        """Each stage drives VIN with a waveform of its own, whose request
+        is the divider's built with it."""
+        search = _Search()
+        response = _answer(search, _request(_offset()))
+        counts, requests = [], []
+        while True:
+            (simulation,) = response.planned.simulations
+            requests.append(simulation.request)
+            state = response.planned.state
+            found = state_of(state)
+            assert isinstance(found, NamedValue)
+            counts.append(found.value)
+            response = _answer(
+                search,
+                _request(_offset(), "advance", stage=len(counts), state=state),
+            )
+            if response.WhichOneof("outcome") == "done":
+                state = response.done
+                break
+        self.assertEqual(counts, [1.0, 2.0, 3.0])
+        self.assertEqual(requests, [_undriven(_input(count)) for count in counts])
+        self.assertEqual(len({r.deck for r in requests}), 3)
+        response = _answer(search, _request(_offset(), "extract", state=state))
+        found = unpack(response.result, AmplifierOffsetResult)
+        self.assertEqual(found.offset, Quantity(value=3.0, unit="V"))
+
+    def test_a_search_plans_its_first_step(self) -> None:
+        search = _Search(Simulation((Op(),)))
+        error = _error(_answer(search, _request(_offset())))
+        self.assertIn("is a search, whose plan is its first Step", error)
+
+    def test_no_stage_past_its_max_stages(self) -> None:
+        """A search of at most two stages that plans a third is refused
+        where it plans it, and so is an advance from a stage past it."""
+        search = _Search(max_stages=2)
+        state = _answer(search, _request(_offset())).planned.state
+        state = _answer(
+            search, _request(_offset(), "advance", stage=1, state=state)
+        ).planned.state
+        error = _error(
+            _answer(search, _request(_offset(), "advance", stage=2, state=state))
+        )
+        self.assertIn(
+            "_Search, request 'advance': stage 2 planned a stage 3, past its "
+            "max_stages, 2",
+            error,
+        )
+        for stage in (0, 3):
+            with self.subTest(stage=stage):
+                error = _error(
+                    _answer(
+                        search,
+                        _request(_offset(), "advance", stage=stage, state=state),
+                    )
+                )
+                self.assertIn(
+                    f"an advance from stage {stage}, of a search of at most 2", error
+                )
+
+
+class DriveTest(unittest.TestCase):
+    def test_each_simulation_is_driven_as_it_says(self) -> None:
+        """Two simulations of one stage that drive VIN otherwise are two
+        requests, each the divider's built with VIN so, by a role or by
+        the element's name."""
+        pulsed = parts.pulse(0.0, 0.7, rise_s=1e-9, width_s=1e-6, period_s=2e-6)
+        plan = (
+            Simulation((Op(),), drives=(drive("VIN", 0.3),)),
+            Simulation(
+                (Op(),),
+                drives=(drive(Source(name="VIN"), 0.7, ac=1.0, transient=pulsed),),
+            ),
+        )
+        response = _answer(_Gives(AmplifierOffsetResult(), plan), _request(_offset()))
+        first, second = (s.request for s in response.planned.simulations)
+        self.assertNotEqual(first, second)
+        self.assertEqual(first, _undriven(parts.vsource(0.3)))
+        self.assertEqual(
+            second, _undriven(parts.vsource(0.7, ac=1.0, transient=pulsed))
+        )
+
+    def test_a_drive_is_its_own(self) -> None:
+        value = circuit_pb2.SourceValue(dc=0.3)
+        made = Drive("VIN", value)
+        value.dc = 0.9
+        made.value.dc = 0.9
+        self.assertEqual(made.value, circuit_pb2.SourceValue(dc=0.3))
+
+    def test_batched_instances_on_one_fixture_are_independent(self) -> None:
+        """Requests in one file on one fixture plan as each would alone,
+        though a type changes the copy of a source that its fixture gives
+        it."""
+        alone = _answer(_Copies(), _request(_offset()))
+        first, second = _answers(_Copies(), _request(_offset()), _request(_offset()))
+        self.assertEqual(first, alone)
+        self.assertEqual(second, alone)
+        self.assertEqual(
+            alone.planned.simulations[0].request, _undriven(parts.vsource(0.5))
+        )
+
+    def test_a_type_that_changes_its_view_changes_no_request(self) -> None:
+        """A type's fixture is its view, and its simulations are lowered from
+        the program's own: what it changes of its view, during its plan,
+        reaches no request."""
+        for response in _answers(_Changes(), _request(_offset()), _request(_offset())):
+            self.assertEqual(
+                response.planned.simulations[0].request, _undriven(parts.vsource(1.0))
+            )
+
+    def test_a_view_kept_reaches_no_other_request(self) -> None:
+        """A type that keeps its first view, of fixture A, and its first
+        plan's list of analyses, and changes both, and the view that it is
+        given, in each later call, on B and then on A again, plans each
+        request as a type that keeps nothing plans it alone."""
+        fixtures = {
+            "A": fixture_proto(_testbench()),
+            "B": fixture_proto(_testbench(parts.vsource(2.0))),
+        }
+        requests = [_request(_offset()) for _ in ("A", "B", "A")]
+        for index, (request, name) in enumerate(zip(requests, ("A", "B", "A"))):
+            request.id, request.fixture = str(index), name
+        kept = program.respond(
+            _Keeps(),
+            protocol_pb2.Requests(
+                pdk=_PDK.descriptor, fixtures=fixtures, requests=requests
+            ),
+        ).responses
+        for request, found in zip(requests, kept):
+            with self.subTest(request=request.id, fixture=request.fixture):
+                (alone,) = program.respond(
+                    AmplifierOffset(),
+                    protocol_pb2.Requests(
+                        pdk=_PDK.descriptor,
+                        fixtures={request.fixture: fixtures[request.fixture]},
+                        requests=[request],
+                    ),
+                ).responses
+                self.assertEqual(found, alone)
+        self.assertEqual(
+            kept[1].planned.simulations[0].request, _undriven(parts.vsource(2.0))
+        )
+
+    def test_a_pdk_kept_reaches_no_other_request(self) -> None:
+        """A type that keeps its first condition's PDK, and changes its
+        descriptor, and its own condition's, in each later call, on B and
+        then on A again, plans each request as a type that keeps nothing
+        plans it alone, and leaves the requests as they were."""
+        fixtures = {
+            "A": fixture_proto(_testbench()),
+            "B": fixture_proto(_testbench(parts.vsource(2.0))),
+        }
+        requests = protocol_pb2.Requests(pdk=_PDK.descriptor, fixtures=fixtures)
+        for index, name in enumerate(("A", "B", "A")):
+            request = requests.requests.add()
+            request.CopyFrom(_request(_offset()))
+            request.id, request.fixture = str(index), name
+        before = requests.SerializeToString(deterministic=True)
+        kept = program.respond(_KeepsPdk(), requests).responses
+        self.assertEqual(requests.SerializeToString(deterministic=True), before)
+        for request, found in zip(requests.requests, kept):
+            with self.subTest(request=request.id, fixture=request.fixture):
+                (alone,) = program.respond(
+                    AmplifierOffset(),
+                    protocol_pb2.Requests(
+                        pdk=_PDK.descriptor,
+                        fixtures={request.fixture: fixtures[request.fixture]},
+                        requests=[request],
+                    ),
+                ).responses
+                self.assertEqual(found, alone)
+                self.assertNotIn("* kept", found.planned.simulations[0].request.deck)
+
+    def test_an_analysis_is_made_of_plain_values(self) -> None:
+        """An analysis is made again of its fields, each a plain value read
+        once: a float subclass whose value changes as it is read gives the
+        value that it gave first, in the deck and in the session alike, and
+        a numpy scalar its value; an array, or a subclass of str, is
+        refused."""
+        plain = planned(
+            Fixture(_testbench()), _condition(), Simulation((Ac(1.0, 1e3, 1),))
+        )
+        for analysis in (
+            Ac(_Changing(1.0), 1e3, 1),
+            # As a type that computes with numpy gives them.
+            Ac(
+                cast(float, np.float64(1.0)),
+                cast(float, np.float64(1e3)),
+                cast(int, np.int64(1)),
+            ),
+        ):
+            with self.subTest(analysis=type(analysis.start_hz).__name__):
+                plan = Simulation((analysis,))
+                response = _answer(
+                    _Gives(AmplifierOffsetResult(), plan), _request(_offset())
+                )
+                (found,) = response.planned.simulations
+                self.assertEqual(found, plain)
+        for analysis, words in (
+            (
+                Ac(cast(float, np.array([1.0])), 1e3, 1),
+                "an AC analysis's start is a ndarray, not a number",
+            ),
+            (Ac(1.0, 1e3, cast(int, True)), "points a decade is a bool, not an"),
+            (
+                Tran(1e-9, 1e-6, method=cast(Any, _Text("gear"))),
+                "a transient's method is a _Text, not a str",
+            ),
+            (
+                Op(sources={_Text("VIN"): 0.5}),
+                "an operating point's source's name is a _Text, not a str",
+            ),
+        ):
+            with self.subTest(words=words):
+                plan = Simulation((analysis,))
+                error = _error(
+                    _answer(_Gives(AmplifierOffsetResult(), plan), _request(_offset()))
+                )
+                self.assertIn(words, error)
+
+    def test_an_analysis_is_one_of_the_frameworks(self) -> None:
+        """An analysis of another class is refused: one whose command calls
+        back into the type, giving another text each time, or a subclass of
+        the framework's, which could."""
+        for analysis, words in (
+            (_Shifty(), "an analysis of _Shifty planned"),
+            (_OwnOp(), "an analysis of _OwnOp planned"),
+        ):
+            with self.subTest(words=words):
+                plan = Simulation((analysis,))
+                error = _error(
+                    _answer(_Gives(AmplifierOffsetResult(), plan), _request(_offset()))
+                )
+                self.assertIn(
+                    words + ", where the framework's Op, Dc, Ac or Tran is", error
+                )
+
+    def test_a_drive_names_an_independent_source_once(self) -> None:
+        for drives, words in (
+            ((drive("R1", 1.0),), "the fixture's R1, a ideal_resistor, which is no"),
+            ((drive("VX", 1.0),), "drives VX, which the fixture lacks"),
+            ((drive("VIN", 1.0), drive("VIN", 2.0)), "drives VIN twice"),
+        ):
+            with self.subTest(words=words):
+                plan = Simulation((Op(),), drives=drives)
+                error = _error(
+                    _answer(_Gives(AmplifierOffsetResult(), plan), _request(_offset()))
+                )
+                self.assertIn(words, error)
+
+
+class _Copies(_Gives):
+    """A type that changes the copy of VIN that its fixture gives it, and
+    drives VIN at 0.5 V."""
+
+    def __init__(self) -> None:
+        super().__init__(AmplifierOffsetResult())
+
+    def plan(
+        self,
+        parameters: AmplifierOffsetParameters,
+        fixture: Fixture,
+        condition: Condition,
+    ) -> Simulation | tuple[Simulation, ...] | Step:
+        fixture.source(Source(name="VIN")).voltage_source.value.dc = 9.0
+        return Simulation((Op(),), drives=(drive("VIN", 0.5),))
+
+
+class _Changes(_Gives):
+    """A type that changes the VIN of the fixture that it is given."""
+
+    def __init__(self) -> None:
+        super().__init__(AmplifierOffsetResult())
+
+    def plan(
+        self,
+        parameters: AmplifierOffsetParameters,
+        fixture: Fixture,
+        condition: Condition,
+    ) -> Simulation | tuple[Simulation, ...] | Step:
+        vin = fixture.testbench.module.netlist.devices[0]
+        vin.voltage_source.value.dc = 9.0
+        return Simulation((Op(),))
+
+
+class _Keeps(_Gives):
+    """A type that keeps its first plan's view and list of analyses, and
+    in each later plan changes them and its own view, after its first plan
+    returned."""
+
+    def __init__(self) -> None:
+        super().__init__(AmplifierOffsetResult())
+        self.kept: tuple[Fixture, list[Analysis]] | None = None
+
+    def plan(
+        self,
+        parameters: AmplifierOffsetParameters,
+        fixture: Fixture,
+        condition: Condition,
+    ) -> Simulation | tuple[Simulation, ...] | Step:
+        if self.kept is None:
+            analyses: list[Analysis] = [Op()]
+            self.kept = (fixture, analyses)
+            # A list that it keeps, as a type might pass one.
+            return Simulation(cast(tuple[Analysis, ...], analyses))
+        view, analyses = self.kept
+        view.testbench.module.netlist.devices[0].voltage_source.value.dc = 9.0
+        analyses[0] = Ac(1.0, 1e3, 1)
+        fixture.testbench.module.netlist.devices[0].voltage_source.value.dc = 7.0
+        return Simulation((Op(),))
+
+
+class _KeepsPdk(_Gives):
+    """A type that keeps its first condition's PDK, and in each later plan
+    adds a line to its descriptor's spiceinit, and to its own condition's."""
+
+    def __init__(self) -> None:
+        super().__init__(AmplifierOffsetResult())
+        self.kept: Pdk | None = None
+
+    def plan(
+        self,
+        parameters: AmplifierOffsetParameters,
+        fixture: Fixture,
+        condition: Condition,
+    ) -> Simulation | tuple[Simulation, ...] | Step:
+        if self.kept is None:
+            self.kept = condition.pdk
+        else:
+            self.kept.descriptor.simulation.spiceinit.append("* kept")
+            condition.pdk.descriptor.simulation.spiceinit.append("* kept")
+        return Simulation((Op(),))
+
+
+class _Changing(float):
+    """A float whose value, as `float` reads it, is its own first and 9
+    after."""
+
+    reads = 0
+
+    def __float__(self) -> float:
+        type(self).reads += 1
+        return float.__float__(self) if type(self).reads == 1 else 9.0
+
+
+class _Text(str):
+    """A subclass of str."""
+
+
+class _Shifty:
+    """An analysis whose command gives another text each time that it is
+    called, as a callback into a type could."""
+
+    plot_prefix = "operating point"
+
+    def __init__(self) -> None:
+        self.calls = 0
+
+    def command(self) -> str:
+        self.calls += 1
+        return Op().command() if self.calls == 1 else "op\nalter vin dc = 9"
+
+
+class _OwnOp(Op):
+    """A subclass of the framework's operating point."""
+
+
+class DescriptionTest(unittest.TestCase):
+    def test_a_types_description(self) -> None:
+        found = program.describe(AmplifierOffset())
+        self.assertEqual(found.type, "AmplifierOffset")
+        self.assertEqual(
+            found.parameters, "ledare.measurements.AmplifierOffsetParameters"
+        )
+        self.assertEqual(found.result, "ledare.measurements.AmplifierOffsetResult")
+        self.assertFalse(found.search)
+        self.assertEqual(found.max_stages, 1)
+        self.assertEqual(
+            [(r.field, r.type, r.repeated) for r in found.roles],
+            [("inp", "ledare.Net", False), ("held", "ledare.Net", False)],
+        )
+        names = [file.name for file in found.files.file]
+        self.assertEqual(names[-1], "ledare/spec/measurements/amplifier_offset.proto")
+        for imported in (
+            "google/protobuf/descriptor.proto",
+            "ledare/quantity/quantity.proto",
+            "ledare/spec/measurements/roles.proto",
+        ):
+            self.assertLess(names.index(imported), len(names) - 1)
+        self.assertEqual(len(names), len(set(names)))
+
+    def test_a_searchs_description(self) -> None:
+        found = program.describe(_Search(max_stages=4))
+        self.assertTrue(found.search)
+        self.assertEqual(found.max_stages, 4)
+        with self.assertRaisesRegex(ProtocolError, "max_stages is 0, not a positive"):
+            program.describe(_Search(max_stages=0))
+
+    def test_the_built_description_is_the_programs(self) -> None:
+        built = found_program(
+            "_main/ledare/spec/measurements/amplifier_offset_description.binpb"
+        )
+        self.assertEqual(
+            protocol_pb2.Description.FromString(built.read_bytes()),
+            program.describe(AmplifierOffset()),
+        )
+        with tempfile.TemporaryDirectory() as temporary:
+            written = Path(temporary, "description.binpb")
+            program.serve(OperatingPoint(), [f"--describe={written}"])
+            found = protocol_pb2.Description.FromString(written.read_bytes())
+        self.assertEqual(
+            [(r.field, r.type, r.repeated) for r in found.roles],
+            [("voltages", "ledare.Net", True), ("currents", "ledare.Source", True)],
+        )
+
+
+class ServeTest(unittest.TestCase):
+    def test_the_responses_are_the_requests_in_their_order(self) -> None:
+        requests = protocol_pb2.Requests(
+            pdk=_PDK.descriptor,
+            fixtures={"divider": fixture_proto(_testbench())},
+            requests=[
+                _request(_offset()),
+                _request(_offset(held="nowhere")),
+                _request(_offset(inp="out", held="inp")),
+            ],
+        )
+        for index, request in enumerate(requests.requests):
+            request.id = str(index)
+        with tempfile.TemporaryDirectory() as temporary:
+            given, taken = Path(temporary, "in.binpb"), Path(temporary, "out.binpb")
+            given.write_bytes(requests.SerializeToString())
+            program.serve(
+                AmplifierOffset(), [f"--requests={given}", f"--responses={taken}"]
+            )
+            in_process = protocol_pb2.Responses.FromString(taken.read_bytes())
+        found = run(
+            found_program("_main/ledare/spec/measurements/amplifier_offset_program"),
+            requests,
+        )
+        self.assertEqual(found, in_process)
+        self.assertEqual([r.id for r in found.responses], ["0", "1", "2"])
+        self.assertEqual(
+            [r.WhichOneof("outcome") for r in found.responses],
+            ["planned", "error", "planned"],
+        )
+        self.assertEqual(
+            found.responses[0].planned.simulations[0].request,
+            found.responses[2].planned.simulations[0].request,
+        )
+
+
+if __name__ == "__main__":
+    unittest.main()
