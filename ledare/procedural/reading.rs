@@ -19,7 +19,7 @@ const RATIO: &str = "ledare.Ratio";
 
 /// A field's value as a script reads it.
 #[derive(Clone, Debug, PartialEq)]
-pub(crate) enum Reading {
+pub enum Reading {
     /// An `int32`, `int64` or `uint32`, or a `ledare.Length` in nm.
     Int(i64),
     /// A `bool`.
@@ -40,7 +40,7 @@ pub(crate) enum Reading {
 
 /// A message as a script reads it: the fields that read, by name.
 #[derive(Debug, PartialEq)]
-pub(crate) struct MessageReading {
+pub struct MessageReading {
     /// The message's full name, `ledare.MosfetSize`.
     pub full_name: String,
     /// Its fields that read; one that has no reading isn't among them.
@@ -49,7 +49,7 @@ pub(crate) struct MessageReading {
 
 /// A `ledare.Quantity` as a script reads it, with what of it is set.
 #[derive(Debug, PartialEq)]
-pub(crate) struct QuantityReading {
+pub struct QuantityReading {
     /// Its value, if set.
     pub value: Option<f64>,
     /// Its unit, if set.
@@ -91,7 +91,7 @@ fn kind(pool: &DescriptorPool, singular: &SingularKind) -> Option<Kind> {
 /// The parameters `message` as `p()` reads them, or why they don't read,
 /// naming the field's path from `p()`: a length that holds no value or no
 /// whole number of nm, or an enum's number that its enum doesn't name.
-pub(crate) fn read_parameters(message: &DynamicMessage) -> Result<MessageReading, String> {
+pub fn read_parameters(message: &DynamicMessage) -> Result<MessageReading, String> {
     let pool = message.pool();
     let full_name = message.message_descriptor().full_name().to_string();
     read_message(pool, &full_name, Some(message), "p()")

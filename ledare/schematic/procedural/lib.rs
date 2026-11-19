@@ -21,18 +21,19 @@
 //! arguments as Starlark's values, and where its errors stand, are the
 //! host's (words.rs).
 //!
-//! The host gives a script no clock, randomness, file or environment, so a
-//! script is a function of its inputs, and bounds the depth of its calls
-//! and the steps that it takes.
+//! The run, its dialect and bounds, the places and the diagnostics, and
+//! `p()` and `value_in`, are what every host shares, the crate
+//! `procedural_host` (ledare/procedural/), whose run evaluates the script
+//! with this host's words and state (host.rs). The host gives a script no
+//! clock, randomness, file or environment, so a script is a function of its
+//! inputs, and bounds the depth of its calls and the steps that it takes.
 
 #![deny(missing_docs)]
 
 mod checks;
 mod describe;
-mod diagnostic;
 mod host;
 mod place;
-mod reading;
 mod recorder;
 #[cfg(test)]
 mod testing;
@@ -40,5 +41,5 @@ mod values;
 mod words;
 
 pub use describe::describe;
-pub use diagnostic::Diagnostic;
 pub use host::{Inputs, declare};
+pub use procedural_host::Diagnostic;

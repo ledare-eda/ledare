@@ -34,21 +34,19 @@ buffa_rust_library(
 # The crate `procedural_schematic`, the host: evaluates a script in one
 # variant of its block and gives its declarations, or its errors at their
 # places (proposals/done/procedural_schematics.md, "The crate and its program
-# (2b)").
+# (2b)"). What every host shares, the run, its places and diagnostics, and
+# `p()` and `value_in`, is `procedural_host`'s (ledare/procedural/).
 rust_library(
     name = "procedural_schematic",
     srcs = [
         "checks.rs",
         "checks_tests.rs",
         "describe.rs",
-        "diagnostic.rs",
         "host.rs",
         "host_tests.rs",
         "lib.rs",
         "place.rs",
         "place_tests.rs",
-        "reading.rs",
-        "reading_tests.rs",
         "recorder.rs",
         "testing.rs",
         "values.rs",
@@ -58,9 +56,7 @@ rust_library(
     deps = [
         ":declarations_rust_proto",
         "//ledare/circuit:circuit_rust_proto",
-        "//ledare/file_format",
-        "//ledare/quantity:quantity_rust",
-        "//ledare/quantity:quantity_rust_proto",
+        "//ledare/procedural:procedural_host",
         "//ledare/schematic/words:schematic_words",
         "@crates//:buffa",
         "@crates//:buffa-descriptor",

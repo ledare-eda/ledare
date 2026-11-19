@@ -1,4 +1,4 @@
-//! An error of a script, at its place.
+//! An error of a script, at its place, as a host reports it.
 
 use std::ops::Range;
 
@@ -21,7 +21,7 @@ pub struct Diagnostic {
 
 impl Diagnostic {
     /// An error at `place`.
-    pub(crate) fn at(place: &Place, message: impl Into<String>) -> Diagnostic {
+    pub fn at(place: &Place, message: impl Into<String>) -> Diagnostic {
         Diagnostic {
             range: Some(place.call.clone()),
             message: message.into(),
@@ -30,7 +30,7 @@ impl Diagnostic {
     }
 
     /// An error of the whole run, at no place.
-    pub(crate) fn nowhere(message: impl Into<String>) -> Diagnostic {
+    pub fn nowhere(message: impl Into<String>) -> Diagnostic {
         Diagnostic {
             range: None,
             message: message.into(),
@@ -59,3 +59,7 @@ impl Diagnostic {
         out
     }
 }
+
+#[cfg(test)]
+#[path = "diagnostic_tests.rs"]
+mod tests;

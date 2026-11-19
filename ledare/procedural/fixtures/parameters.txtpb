@@ -1,0 +1,26 @@
+# proto-file: ledare/procedural/procedural_host_test.proto
+# proto-message: ledare.procedural_host_test.HostTestParameters
+# The parameters that the crate's tests read: each field that reads, set or
+# left unset as its comment in procedural_host_test.proto says.
+count: 4
+label: "poly_high"
+scale: 0.25
+flag: true
+style: INTERDIGITATED
+width { um: 2.5 }
+reference_current { value: 10 unit: "uA" }
+bias_current { value: 2 unit: "uA" }
+inner {
+  units: 2
+  width { nm: 800 }
+}
+always {}
+counts: [ 1, 2, 3 ]
+inners { name: "first" }
+inners { units: 9 }
+ratio { numerator: 1 denominator: 2 }
+named { key: "x" value: 1 }
+single: 0.5
+signed: -3
+raw: "\x01"
+ratios { numerator: 1 denominator: 3 }

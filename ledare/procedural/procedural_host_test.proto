@@ -1,0 +1,71 @@
+// The parameters that the crate's tests read (fixtures/*.txtpb): a field of
+// each kind that `p()` reads, set and unset, required and not, with
+// defaults; and fields that have no reading.
+
+edition = "2023";
+
+package ledare.procedural_host_test;
+
+import "ledare/quantity/quantity.proto";
+import "ledare/units.proto";
+
+message HostTestParameters {
+  // An int, a str and a double, set.
+  int32 count = 1;
+  string label = 2;
+  double scale = 3;
+
+  // Bools: set, unset with a default, and unset without one.
+  bool flag = 23;
+  bool flag_defaulted = 24 [default = true];
+  bool flag_unset = 25;
+
+  enum Style {
+    PLAIN = 0;
+    INTERDIGITATED = 1;
+    COMMON_CENTROID = 2;
+  }
+  // Enums, which read as their values' names in lower case: set, unset with
+  // a default, unset without one, which reads its first value's.
+  Style style = 4;
+  Style style_defaulted = 5 [default = COMMON_CENTROID];
+  Style style_unset = 6;
+
+  // Lengths, in nm: one in µm, and one unset, which reads None.
+  ledare.Length width = 7;
+  ledare.Length gap = 8;
+
+  // Quantities, which `value_in` reads: set, unset and not required, which
+  // reads None, and required, which reads as one with no field set where
+  // it is unset.
+  ledare.Quantity reference_current = 9 [(ledare.dimension) = "A"];
+  ledare.Quantity supply = 10 [(ledare.dimension) = "V"];
+  ledare.Quantity bias_current = 11 [
+    (ledare.dimension) = "A",
+    features.field_presence = LEGACY_REQUIRED
+  ];
+
+  // Messages: one set, one unset, which reads None, and one required,
+  // which reads as one with no field set where it is unset.
+  Inner inner = 12;
+  Inner absent = 13;
+  Inner always = 14 [features.field_presence = LEGACY_REQUIRED];
+
+  // Repeated fields, each a list of its elements' readings.
+  repeated int32 counts = 15;
+  repeated Inner inners = 16;
+
+  // Fields that have no reading.
+  ledare.Ratio ratio = 17;
+  map<string, int32> named = 18;
+  float single = 19;
+  sint64 signed = 20;
+  bytes raw = 21;
+  repeated ledare.Ratio ratios = 22;
+}
+
+message Inner {
+  int32 units = 1 [default = 4];
+  ledare.Length width = 2;
+  string name = 3;
+}

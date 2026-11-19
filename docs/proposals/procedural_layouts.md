@@ -1,7 +1,8 @@
 # Proposal: procedural layouts in Starlark
 
-Status: proposed, decided; to be built. The user settled every question that the
-proposal left open on 2026-11-19, as
+Status: proposed, decided; step 1 is built: what the hosts share, the crate
+`procedural_host` (ledare/procedural/), on which the schematic's host runs. The
+user settled every question that the proposal left open on 2026-11-19, as
 [The user's decisions](#the-users-decisions) records, each with its reason.
 
 ## Why
@@ -866,8 +867,16 @@ protobuf in and out, as the schematic's host and Stick's programs are:
   of the graph, which the lowering refuses too, but at no place of the script's.
 
 It shares with the schematic's host what both are: the dialect, the bounds and
-the run, the places and the diagnostics, and `p()`'s and `value_in`'s reading
-and values, which step 1 moves into a crate of their own ([Steps](#steps), 1).
+the run, the places and the diagnostics, and `p()` and `value_in`, their
+reading and values, with the call and the refusals of an argument that their
+words read their calls by, which step 1 moved into a crate of their own
+([Steps](#steps), 1). The evaluator's `extra` is the run's `Host`, every
+host's, which holds the host's own state, its inputs and its recorder, behind
+`AnyLifetime`, and gives it to the host's words by its type (`Host::state`):
+`p()` and `value_in` are `#[starlark_module]` functions, which can't be generic
+over a host's state. A place's conversion to a message is each host's, as the
+schematic's `Declarations` and the layout's `Expanded` hold places in messages
+of their own.
 It shares with Stick the IR, the rows' crate and the `Expanded`'s message and
 its text's writer, never the front end's or the expansion's code: it links
 neither the front end, with Ruff's parser, nor the expansion
@@ -878,7 +887,7 @@ one of its own there.
 
 | Crate | Depends on | Is |
 | -- | -- | -- |
-| `procedural_host` (`ledare/procedural/`) | `starlark`, `file_format`, `quantity_rust` | the dialect, the run, the bounds, places, diagnostics, `p()`, `value_in` |
+| `procedural_host` (`ledare/procedural/`) | `starlark`, `allocative`, `buffa-descriptor`, `file_format`, `quantity_rust`, `quantity_rust_proto` | the dialect, the run, the bounds, places, diagnostics, `p()`, `value_in`, and the call and the refusals of an argument that their words share |
 | `procedural_schematic` | `procedural_host`, the circuit's protos | the schematic's host, as today |
 | `procedural_layout` (`ledare/layout/procedural/`) | `procedural_host`, `rows_rust`, `rows_inputs_rust`, `tech_rust`, `statements_rust`, `circuit_rust`, the rows', graph's, statements' and `Expanded`'s protos | the layout's host |
 
@@ -1033,9 +1042,11 @@ host's outputs, as `name_<pdk>_stick` shows Stick's steps'.
 ## Steps
 
 01. **What the hosts share,** a crate of their own, `procedural_host` in
-    `ledare/procedural/`: the dialect, the bounds and the run with the host's
-    state as the evaluator's `extra`, the places, the diagnostics, and `p()`'s
-    and `value_in`'s reading and values, moved out of `procedural_schematic`,
+    `ledare/procedural/`: the dialect, the bounds and the run, whose `Host`,
+    the evaluator's `extra`, holds the host's own state, the places, the
+    diagnostics, and `p()` and `value_in`, their reading and values, and the
+    call and the refusals of an argument that their words read their calls
+    by, moved out of `procedural_schematic`,
     which depends on it, as step 2a of the procedural schematics moved what the
     schematic's host and Stick's front end share into `file_format`. Done when
     the schematic host's fixtures' golden file is unchanged, and `//ledare/...`
@@ -1273,8 +1284,12 @@ The schematic host's
 ([done/procedural_schematics.md](done/procedural_schematics.md), "The
 interpreter"), from step 1's crate: the same dialect, the standard's functions
 and none of the crate's extensions, `print`, `struct` and `json` among them; the
-host's state as the evaluator's `extra`; the words as `#[starlark_module]`
-functions; and `rules()`' methods and an image's `counterpart` as methods of
+host's state, its inputs and its recorder, held by the run's `Host`, the
+evaluator's `extra`, which its words read by its type (`Host::state`); the
+words as `#[starlark_module]` functions, reading their calls by step 1's `Call`
+and refusals (`str_of`, `Keywords`, `known_keywords`), and moving into that
+crate any other refusal that both hosts word alike, as the schematic's
+`bool_of` and `strs`; and `rules()`' methods and an image's `counterpart` as methods of
 their values' types (`MethodsBuilder`), the handles' attributes by `get_attr`,
 and each handle's hash and equality by its thing (`get_hash`, `equals`), so that
 it keys a dict. A handle holds the index of its thing in the host's recorder,

@@ -8,9 +8,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use declarations_rust_proto::ledare::procedural::declared_intent::Intent;
+use procedural_host::{Diagnostic, Place};
 
-use crate::diagnostic::Diagnostic;
-use crate::place::Place;
 use crate::recorder::{Gave, Part, Recorder};
 
 /// A pin on a net: its part, and the pin itself.

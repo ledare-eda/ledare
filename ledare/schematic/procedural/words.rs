@@ -4,7 +4,9 @@
 //! `**kwargs`, which every word takes, one that takes no keyword too; and
 //! each argument as a `Value` whose type it checks itself. So every refusal
 //! of an argument, an unknown keyword's included, is in the host's words,
-//! and the crate words a call's arity alone.
+//! and the crate words a call's arity alone. A call, and the refusals that
+//! every host's words share, are `procedural_host`'s, as are the words that
+//! every host gives, `p` and `value_in`.
 //!
 //! What a word is, its port's direction and role, its device's kind, pins
 //! and sizes, what it takes by keyword and its defaults, and the messages
@@ -12,11 +14,14 @@
 //! (proposals/schematic_format.md, "The words, shared"); reading a call's
 //! arguments as Starlark's values, and where its errors stand, is the
 //! host's. The macro needs each function's name when it compiles, so the
-//! host names its words itself, and its test holds them to the vocabulary's
-//! tables, every one and no other but its own (`p`, `value_in`, `child`,
-//! `ports`, `intents`, `instance` and `no_connect`).
+//! host names its words itself, and its test holds them, with every host's,
+//! to the vocabulary's tables, every one and no other but its own (`p`,
+//! `value_in`, `child`, `ports`, `intents`, `instance` and `no_connect`).
 
 use declarations_rust_proto::ledare::procedural as proto;
+use procedural_host::{
+    Call, Keywords, MessageValue, Reading, described, known_keywords, listed, no_keywords, str_of,
+};
 use schematic_words::{
     AGING_CRITICAL, BIAS, CAPACITOR, CLOCK, COPIES, DIODE, DUMMY_SWITCH, DUMMY_SWITCH_SIZE,
     DeviceWord, FORWARD_BIASED, GROUND, GroupWord, INOUT, INP, Keyword, MosfetSize, NMOS, Name,
@@ -32,87 +37,13 @@ use starlark::values::none::NoneType;
 use starlark::values::tuple::TupleRef;
 use starlark::values::{UnpackValue, Value};
 
-use crate::host::Host;
-use crate::place::{Place, line_and_column};
-use crate::reading::Reading;
+use crate::host::Schematic;
 use crate::recorder::{Body, DeclaredPort, Gave, Intent, Part};
-use crate::values::{
-    ChildValue, DummySizeValue, IntentValue, MessageValue, NoConnectValue, PortValue, QuantityValue,
-};
-
-/// A word's call: the host, and where the call stands.
-struct Call<'h, 'e> {
-    host: &'h Host<'e>,
-    place: Place,
-}
-
-impl<'h, 'e> Call<'h, 'e> {
-    fn new(eval: &Evaluator<'_, 'h, 'e>) -> Call<'h, 'e> {
-        Call {
-            host: Host::of(eval),
-            place: Place::of_call(&eval.call_stack()),
-        }
-    }
-
-    /// Fails the call with `message`.
-    fn fail(&self, message: impl Into<String>) -> starlark::Error {
-        self.host.fail(&self.place, message)
-    }
-
-    /// The line, from 1, of `place`.
-    fn line(&self, place: &Place) -> u32 {
-        line_and_column(self.host.inputs.text(), place.call.start).0
-    }
-}
-
-/// `items` as a reader reads a list of them: "`a`", "`a` and `b`", "`a`,
-/// `b` and `c`".
-fn listed<S: AsRef<str>>(items: &[S]) -> String {
-    let quoted: Vec<String> = items
-        .iter()
-        .map(|item| format!("`{}`", item.as_ref()))
-        .collect();
-    match quoted.split_last() {
-        None => String::new(),
-        Some((last, [])) => last.clone(),
-        Some((last, rest)) => format!("{} and {last}", rest.join(", ")),
-    }
-}
+use crate::values::{ChildValue, DummySizeValue, IntentValue, NoConnectValue, PortValue};
 
 /// The names of `keywords`, in their order.
 fn names(keywords: &[Keyword]) -> Vec<&'static str> {
     keywords.iter().map(|keyword| keyword.name).collect()
-}
-
-/// `value` as an error names it: None, or its type with its article, `a
-/// str`, `an int`.
-fn described(value: Value) -> String {
-    if value.is_none() {
-        return "None".to_string();
-    }
-    let kind = match value.get_type() {
-        "string" => "str",
-        other => other,
-    };
-    let article = if kind.starts_with(['a', 'e', 'i', 'o', 'u']) {
-        "an"
-    } else {
-        "a"
-    };
-    format!("{article} {kind}")
-}
-
-/// `value`, the argument `argument`, as a str, or the call's failure that
-/// says it is `wanted`.
-fn str_of<'v>(
-    call: &Call,
-    argument: &str,
-    value: Value<'v>,
-    wanted: &str,
-) -> starlark::Result<&'v str> {
-    value
-        .unpack_str()
-        .ok_or_else(|| call.fail(format!("`{argument}` is {}: {wanted}", described(value))))
 }
 
 /// A part's name, of its form.
@@ -124,8 +55,7 @@ fn part_name(call: &Call, value: Value) -> starlark::Result<Name> {
 /// A part's name, unless the module has a part of that name already.
 fn new_part_name(call: &Call, value: Value) -> starlark::Result<Name> {
     let name = part_name(call, value)?;
-    let first = call
-        .host
+    let first = Schematic::of(call.host)
         .recorder
         .borrow()
         .part(name.as_str())
@@ -200,70 +130,6 @@ fn strs(call: &Call, argument: &str, value: Value, wanted: &str) -> starlark::Re
         .collect()
 }
 
-/// A call's keywords, in the order of the call.
-struct Keywords<'v> {
-    given: Vec<(String, Value<'v>)>,
-}
-
-impl<'v> Keywords<'v> {
-    fn new(kwargs: DictRef<'v>) -> Keywords<'v> {
-        Keywords {
-            given: kwargs
-                .iter()
-                .map(|(key, value)| (key.unpack_str().unwrap_or_default().to_string(), value))
-                .collect(),
-        }
-    }
-
-    /// The first keyword that isn't `known`.
-    fn unknown(&self, known: &[&str]) -> Option<&str> {
-        self.given
-            .iter()
-            .map(|(key, _)| key.as_str())
-            .find(|key| !known.contains(key))
-    }
-
-    /// The value of `keyword`, if the call gives it.
-    fn get(&self, keyword: &str) -> Option<Value<'v>> {
-        self.given
-            .iter()
-            .find(|(key, _)| key == keyword)
-            .map(|(_, value)| *value)
-    }
-
-    /// The value of `keyword`, unless it is absent or None.
-    fn given(&self, keyword: &str) -> Option<Value<'v>> {
-        self.get(keyword).filter(|value| !value.is_none())
-    }
-}
-
-/// Refuses a keyword of a call of `word` that isn't `known`: "`p` takes no
-/// `x`: it takes no keywords", "its keyword is `why`", or "its keywords
-/// are `edge` and `no_connect`".
-fn known_keywords(
-    call: &Call,
-    word: &str,
-    keywords: &Keywords,
-    known: &[&str],
-) -> starlark::Result<()> {
-    match keywords.unknown(known) {
-        Some(unknown) => {
-            let which = match known {
-                [] => "it takes no keywords".to_string(),
-                [one] => format!("its keyword is `{one}`"),
-                _ => format!("its keywords are {}", listed(known)),
-            };
-            Err(call.fail(format!("`{word}` takes no `{unknown}`: {which}")))
-        }
-        None => Ok(()),
-    }
-}
-
-/// Refuses the keywords of a call of `word`, which takes none.
-fn no_keywords(call: &Call, word: &str, kwargs: DictRef) -> starlark::Result<()> {
-    known_keywords(call, word, &Keywords::new(kwargs), &[])
-}
-
 /// The pin `pin` of the part `part`, on `value`: a net's name, or
 /// `no_connect()`'s value, which puts it on a net of its own, the name that
 /// it gives or `<part>.<pin>`.
@@ -321,8 +187,7 @@ fn port_word<'v>(
         Some(value) => bool_of(&call, "no_connect", value)?,
     };
     let port = word.port(name, edge, complement);
-    let given = call
-        .host
+    let given = Schematic::of(call.host)
         .recorder
         .borrow_mut()
         .give(Gave::Port(port.name.clone()), &call.place);
@@ -476,11 +341,15 @@ fn device_word<'v>(
     let device = word
         .device(class, pins, given)
         .map_err(|refused| call.fail(refused.to_string()))?;
-    call.host.recorder.borrow_mut().parts.push(Part {
-        name: name.into(),
-        place: call.place,
-        body: Body::Device(device),
-    });
+    Schematic::of(call.host)
+        .recorder
+        .borrow_mut()
+        .parts
+        .push(Part {
+            name: name.into(),
+            place: call.place,
+            body: Body::Device(device),
+        });
     Ok(NoneType)
 }
 
@@ -491,8 +360,7 @@ fn intent_value<'v>(
     intent: proto::declared_intent::Intent,
     eval: &mut Evaluator<'v, '_, '_>,
 ) -> starlark::Result<Value<'v>> {
-    let given = call
-        .host
+    let given = Schematic::of(call.host)
         .recorder
         .borrow_mut()
         .give(Gave::Intent(word), &call.place);
@@ -541,43 +409,6 @@ fn preset_word<'v>(
 
 #[starlark_module]
 fn words(builder: &mut GlobalsBuilder) {
-    /// The block's parameters message.
-    fn p<'v>(
-        #[starlark(kwargs)] kwargs: DictRef<'v>,
-        eval: &mut Evaluator<'v, '_, '_>,
-    ) -> starlark::Result<Value<'v>> {
-        let call = Call::new(eval);
-        no_keywords(&call, "p", kwargs)?;
-        let reading = call.host.parameters(&call.place)?;
-        Ok(eval.heap().alloc(MessageValue(reading)))
-    }
-
-    /// A quantity of `p()` in `unit`, as a float.
-    fn value_in<'v>(
-        #[starlark(require = pos)] quantity: Value<'v>,
-        #[starlark(require = pos)] unit: Value<'v>,
-        #[starlark(kwargs)] kwargs: DictRef<'v>,
-        eval: &mut Evaluator<'v, '_, '_>,
-    ) -> starlark::Result<Value<'v>> {
-        let call = Call::new(eval);
-        no_keywords(&call, "value_in", kwargs)?;
-        let Some(reading) = QuantityValue::from_value(quantity) else {
-            return Err(call.fail(format!(
-                "`quantity` is {}: a quantity, as `p()` reads a `ledare.Quantity`",
-                described(quantity)
-            )));
-        };
-        let unit = str_of(&call, "unit", unit, "a unit, a str")?;
-        let quantity = quantity_rust_proto::ledare::Quantity {
-            value: reading.0.value,
-            unit: reading.0.unit.clone(),
-            ..Default::default()
-        };
-        let value = quantity::value_in(&quantity, unit)
-            .map_err(|error| call.fail(format!("`value_in`: {error}")))?;
-        Ok(eval.heap().alloc(value))
-    }
-
     /// The child that the block's BUILD names for the field `field`: its
     /// built circuit, whose `ports` are its module's.
     fn child<'v>(
@@ -588,8 +419,8 @@ fn words(builder: &mut GlobalsBuilder) {
         let call = Call::new(eval);
         no_keywords(&call, "child", kwargs)?;
         let field = str_of(&call, "field", field, "a field's name, a str")?;
-        let Some(ports) = call.host.child(field) else {
-            let fields: Vec<&str> = call.host.child_fields().collect();
+        let Some(ports) = Schematic::of(call.host).child(field) else {
+            let fields: Vec<&str> = Schematic::of(call.host).child_fields().collect();
             let named = if fields.is_empty() {
                 "it names no `children`".to_string()
             } else {
@@ -613,8 +444,7 @@ fn words(builder: &mut GlobalsBuilder) {
     ) -> starlark::Result<NoneType> {
         let call = Call::new(eval);
         no_keywords(&call, "ports", kwargs)?;
-        let first = call
-            .host
+        let first = Schematic::of(call.host)
             .recorder
             .borrow()
             .ports
@@ -650,7 +480,7 @@ fn words(builder: &mut GlobalsBuilder) {
             });
             taken.push(port.given);
         }
-        let mut recorder = call.host.recorder.borrow_mut();
+        let mut recorder = Schematic::of(call.host).recorder.borrow_mut();
         for given in taken {
             recorder.given[given].taken = true;
         }
@@ -666,8 +496,7 @@ fn words(builder: &mut GlobalsBuilder) {
     ) -> starlark::Result<NoneType> {
         let call = Call::new(eval);
         no_keywords(&call, "intents", kwargs)?;
-        let first = call
-            .host
+        let first = Schematic::of(call.host)
             .recorder
             .borrow()
             .intents_place
@@ -700,7 +529,7 @@ fn words(builder: &mut GlobalsBuilder) {
             }
             stated.push(intent);
         }
-        let mut recorder = call.host.recorder.borrow_mut();
+        let mut recorder = Schematic::of(call.host).recorder.borrow_mut();
         for intent in stated {
             recorder.given[intent.given].taken = true;
             recorder.intents.push(Intent {
@@ -880,11 +709,15 @@ fn words(builder: &mut GlobalsBuilder) {
             pins.push(pin(&call, &name, port, value)?);
         }
         let instance = schematic_words::instance(&child.field, pins);
-        call.host.recorder.borrow_mut().parts.push(Part {
-            name: name.into(),
-            place: call.place,
-            body: Body::Instance(instance),
-        });
+        Schematic::of(call.host)
+            .recorder
+            .borrow_mut()
+            .parts
+            .push(Part {
+                name: name.into(),
+                place: call.place,
+                body: Body::Instance(instance),
+            });
         Ok(NoneType)
     }
 

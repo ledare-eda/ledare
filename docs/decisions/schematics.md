@@ -1228,6 +1228,35 @@ twenty words, where the finish can read the one); validation's rule of names,
 ledare/circuit/names.rs (it takes a name with one final newline, as Python's `$`
 does, which would widen what a script may state).
 
+**What the hosts of procedural scripts share is one crate's, `procedural_host`,
+which depends on no circuit, schematic or layout crate.** ledare/procedural/
+holds what the schematic's host and the procedural layout's share
+([../proposals/procedural_layouts.md](../proposals/procedural_layouts.md), "The
+host"): the dialect, the bounds and the run, the places and the diagnostics, and
+`p()` and `value_in`, with the parameters' reading, their values, and the call
+and the refusals of an argument that the words read their calls by. It depends
+on `starlark`, `file_format` and the quantity's crates alone; anything that
+names a circuit, a schematic or a layout is a host's own, in its crate, so
+neither host links what only the other needs, and an edit of one's protos
+rebuilds no program of the other's. What crosses the line stays on the host's
+side: the schematic's place in its declarations' `Place` is the schematic's
+crate's, as declarations.proto imports the circuit's protos, and a layout's
+place in its `Expanded`'s `Origin` will be the layout's. The evaluator's `extra`
+is the crate's `Host`, which holds the host's own state, and a host's words take
+it by its type, `Host::state::<S>()`: `p()` and `value_in` are
+`#[starlark_module]` functions, which can't be generic over a host's state. A
+`Host::state` of a type that its run wasn't given panics, as a fault of Ledare's
+Rust: the host that runs a script gives the state that its words read, and no
+script can cause it. *Rejected:* the layout's host depending on the schematic's
+crate (a layout's program would link the circuit's declarations and the
+schematic's words); a host's state as the evaluator's `extra` itself, and the
+shared words generic over it (a `#[starlark_module]` function has no type
+parameter, so each host would write `p()` and `value_in` again); a trait of the
+hosts' states that `p()` reaches through `extra` (`extra` gives a concrete type
+by its type id alone, so `p()` would still need to know the host's type); shared
+code that converts a place to a host's message (it would depend on each host's
+protos, the circuit's among them).
+
 **A script reads its parameters as a stick diagram does, a quantity through
 `value_in`, and a child as its built circuit.** `p()` is the parameters message,
 read through buffa's reflection by the code that Stick's front end shares

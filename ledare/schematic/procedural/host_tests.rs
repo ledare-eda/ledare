@@ -1,5 +1,7 @@
+use procedural_host::{MAX_STEPS, steps_error};
+
 use super::*;
-use crate::testing::{self, error, inputs, outcome};
+use crate::testing::{self, inputs, outcome};
 
 #[test]
 fn inputs_refuse_a_name_that_names_no_module() {
@@ -63,41 +65,6 @@ fn a_run_that_fails_reports_no_value_that_nothing_took() {
             .collect::<Vec<_>>(),
         ["test.star:2:1: fail: stopped"]
     );
-}
-
-/// A script whose calls nest `depth` deep: a function that calls itself.
-fn nested(depth: usize) -> String {
-    format!(
-        "def chain(k):\n    if k == 1:\n        return ports([])\n    return chain(k - 1)\n\
-         chain({depth})\n"
-    )
-}
-
-#[test]
-fn calls_nest_49_deep_at_most() {
-    // `ports` is the deepest call, 49 deep with the 48 of `chain`.
-    assert!(
-        outcome(&nested(48)).starts_with("module test"),
-        "{}",
-        outcome(&nested(48))
-    );
-    assert!(
-        error(&nested(49)).ends_with("the script's calls nest deeper than 49, the host's bound"),
-        "{}",
-        error(&nested(49))
-    );
-}
-
-#[test]
-fn a_script_takes_its_steps_up_to_the_bound() {
-    let (outcome, steps) = evaluate(&inputs("for k in range(10):\n    pass\n"), MAX_STEPS);
-    assert!(outcome.is_ok());
-    assert!(steps < 20, "{steps}");
-    // A bound that the loop passes stops it.
-    let (outcome, steps) = evaluate(&inputs("for k in range(5000):\n    pass\n"), 2000);
-    assert_eq!(outcome.err(), Some(steps_error()));
-    // The check every 1,000 steps finds 3,000 the first count past 2,000.
-    assert_eq!(steps, 3000);
 }
 
 /// The fixture that the environment variable `variable` names in the

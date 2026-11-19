@@ -3,8 +3,9 @@
 
 use circuit_rust_proto::ledare::Port;
 use declarations_rust_proto::ledare::procedural as proto;
+use procedural_host::Place;
 
-use crate::place::Place;
+use crate::place::to_proto;
 
 /// A port that `ports` took.
 #[derive(Clone, Debug)]
@@ -116,17 +117,17 @@ impl Recorder {
                 .map(|port| proto::DeclaredPort {
                     port: buffa::MessageField::some(port.port),
                     no_connect: port.no_connect,
-                    place: buffa::MessageField::some(port.place.to_proto(text)),
+                    place: buffa::MessageField::some(to_proto(&port.place, text)),
                     ..Default::default()
                 })
                 .collect(),
-            ports_place: buffa::MessageField::some(ports_place.to_proto(text)),
+            ports_place: buffa::MessageField::some(to_proto(&ports_place, text)),
             parts: self
                 .parts
                 .into_iter()
                 .map(|part| proto::Part {
                     name: part.name,
-                    place: buffa::MessageField::some(part.place.to_proto(text)),
+                    place: buffa::MessageField::some(to_proto(&part.place, text)),
                     part: Some(match part.body {
                         Body::Device(device) => proto::part::Part::Device(Box::new(device)),
                         Body::Instance(instance) => proto::part::Part::Instance(Box::new(instance)),
@@ -138,7 +139,7 @@ impl Recorder {
                 .intents
                 .into_iter()
                 .map(|intent| proto::DeclaredIntent {
-                    place: buffa::MessageField::some(intent.place.to_proto(text)),
+                    place: buffa::MessageField::some(to_proto(&intent.place, text)),
                     intent: Some(intent.intent),
                     ..Default::default()
                 })

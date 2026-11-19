@@ -22,14 +22,6 @@ fn refusal(call: &str) -> String {
 }
 
 #[test]
-fn lists_read_as_a_reader_reads_them() {
-    assert_eq!(listed::<&str>(&[]), "");
-    assert_eq!(listed(&["a"]), "`a`");
-    assert_eq!(listed(&["a", "b"]), "`a` and `b`");
-    assert_eq!(listed(&["a", "b", "c"]), "`a`, `b` and `c`");
-}
-
-#[test]
 fn a_port_word_refuses_its_arguments_in_its_words() {
     for (call, message) in [
         ("inp(3)", "`name` is an int: a port's name, a str"),
@@ -642,10 +634,13 @@ const OWN: [&str; 7] = [
 
 #[test]
 fn the_hosts_words_are_the_vocabularys_and_its_own() {
-    let globals = GlobalsBuilder::new().with(host_words).build();
-    let mut read: Vec<String> = globals
+    // The globals of a run, every host's words among them, but Starlark's.
+    let standard = GlobalsBuilder::standard().build();
+    let standard: Vec<&str> = standard.names().map(|name| name.as_str()).collect();
+    let mut read: Vec<String> = procedural_host::globals(host_words)
         .names()
         .map(|name| name.as_str().to_string())
+        .filter(|name| !standard.contains(&name.as_str()))
         .collect();
     read.sort();
     let mut expected: Vec<String> = schematic_words::words()
