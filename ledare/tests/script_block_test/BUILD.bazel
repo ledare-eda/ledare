@@ -1,0 +1,200 @@
+load("@protobuf//bazel:proto_library.bzl", "proto_library")
+load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
+load("@rules_python//python:py_test.bzl", "py_test")
+load("//ledare:block_info_test.bzl", "block_info_test")
+load("//ledare:ledare.bzl", "ledare_block", "ledare_variant", "simulation_schedule")
+
+package(default_testonly = True)
+
+# Blocks whose schematics are scripts, built by the build's actions with no
+# Python of theirs: a chain of resistors, `scripted`, and a block that
+# places chains of it in series, `placing`, each with a variant, on both
+# PDKs (proposals/procedural_schematics.md, "The tests and the fixture
+# block"). The macro makes each block's children, purity and generated
+# module tests.
+
+_PDKS = [
+    "gf180mcuD",
+    "sky130A",
+]
+
+proto_library(
+    name = "script_block_proto",
+    srcs = ["script_block.proto"],
+    deps = ["//ledare:units_proto"],
+)
+
+py_proto_library(
+    name = "script_block_py_pb2",
+    deps = [":script_block_proto"],
+)
+
+ledare_block(
+    name = "scripted",
+    srcs = ["scripted_spec.py"],
+    parameters = {
+        pdk: {
+            "length": {"um": 10},
+            "units": 2,
+        }
+        for pdk in _PDKS
+    },
+    parameters_type = "ledare.tests.script_block_test.ScriptedParameters",
+    schematic = "scripted.star",
+    spec = "scripted_spec:ScriptedSpec",
+    deps = [
+        ":script_block_py_pb2",
+        "//ledare/quantity",
+    ],
+)
+
+# The block's script at other parameters, as a variant has its block's
+# generator.
+ledare_variant(
+    name = "scripted_long",
+    block = ":scripted",
+    has_layout = False,
+    parameters = {pdk: {"units": 5} for pdk in _PDKS},
+)
+
+ledare_block(
+    name = "placing",
+    srcs = ["placing_spec.py"],
+    children = {"scripted": ":scripted"},
+    parameters = {pdk: {"copies": 2} for pdk in _PDKS},
+    parameters_type = "ledare.tests.script_block_test.PlacingParameters",
+    schematic = "placing.star",
+    spec = "placing_spec:PlacingSpec",
+    deps = [
+        ":script_block_py_pb2",
+        "//ledare/quantity",
+    ],
+)
+
+# A variant of the parent, which takes its children's circuits from the
+# block's provider, as a variant takes their cells.
+ledare_variant(
+    name = "placing_three",
+    block = ":placing",
+    has_layout = False,
+    parameters = {pdk: {"copies": 3} for pdk in _PDKS},
+)
+
+# What their `name`s return: the script, the generated module's generator
+# and, of a parent, its children's circuits.
+_SCRIPTED_CIRCUITS = {"scripted": [
+    "%s=ledare/tests/script_block_test/scripted_%s_schematic_circuit.binpb" % (pdk, pdk)
+    for pdk in _PDKS
+]}
+
+block_info_test(
+    name = "scripted_block_info_test",
+    block = "//ledare/tests/script_block_test:scripted",
+    generator = "ledare.tests.script_block_test.scripted:scripted",
+    parameters_files = {pdk: "ledare/tests/script_block_test/scripted_%s_parameters.txtpb" % pdk for pdk in _PDKS},
+    parameters_type = "ledare.tests.script_block_test.ScriptedParameters",
+    processes = _PDKS,
+    requirements_files = {pdk: "ledare/tests/script_block_test/scripted_%s_requirements.txtpb" % pdk for pdk in _PDKS},
+    script = "ledare/tests/script_block_test/scripted.star",
+    simulations = json.encode(simulation_schedule()),
+    sources = [
+        "ledare/tests/script_block_test/scripted.py",
+        "ledare/tests/script_block_test/scripted_spec.py",
+    ],
+    spec = "ledare.tests.script_block_test.scripted_spec:ScriptedSpec",
+    symmetry_simulations = json.encode(simulation_schedule(stages = 3)),
+    target_under_test = ":scripted",
+)
+
+block_info_test(
+    name = "placing_block_info_test",
+    block = "//ledare/tests/script_block_test:placing",
+    children = {"scripted": "//ledare/tests/script_block_test:scripted"},
+    children_circuits = _SCRIPTED_CIRCUITS,
+    generator = "ledare.tests.script_block_test.placing:placing",
+    parameters_files = {pdk: "ledare/tests/script_block_test/placing_%s_parameters.txtpb" % pdk for pdk in _PDKS},
+    parameters_type = "ledare.tests.script_block_test.PlacingParameters",
+    processes = _PDKS,
+    requirements_files = {pdk: "ledare/tests/script_block_test/placing_%s_requirements.txtpb" % pdk for pdk in _PDKS},
+    script = "ledare/tests/script_block_test/placing.star",
+    simulations = json.encode(simulation_schedule()),
+    sources = [
+        "ledare/tests/script_block_test/placing.py",
+        "ledare/tests/script_block_test/placing_spec.py",
+        "ledare/tests/script_block_test/scripted.py",
+    ],
+    spec = "ledare.tests.script_block_test.placing_spec:PlacingSpec",
+    symmetry_simulations = json.encode(simulation_schedule(stages = 3)),
+    target_under_test = ":placing",
+)
+
+block_info_test(
+    name = "placing_three_block_info_test",
+    block = "//ledare/tests/script_block_test:placing_three",
+    children = {"scripted": "//ledare/tests/script_block_test:scripted"},
+    children_circuits = _SCRIPTED_CIRCUITS,
+    generator = "ledare.tests.script_block_test.placing:placing",
+    parameters_files = {pdk: "ledare/tests/script_block_test/placing_three_%s_parameters.txtpb" % pdk for pdk in _PDKS},
+    parameters_type = "ledare.tests.script_block_test.PlacingParameters",
+    processes = _PDKS,
+    requirements_files = {pdk: "ledare/tests/script_block_test/placing_three_%s_requirements.txtpb" % pdk for pdk in _PDKS},
+    script = "ledare/tests/script_block_test/placing.star",
+    simulations = json.encode(simulation_schedule()),
+    sources = [
+        "ledare/tests/script_block_test/placing.py",
+        "ledare/tests/script_block_test/placing_spec.py",
+    ],
+    spec = "ledare.tests.script_block_test.placing_spec:PlacingSpec",
+    symmetry_simulations = json.encode(simulation_schedule(stages = 3)),
+    target_under_test = ":placing_three",
+)
+
+# The parent's circuits, the block's and its variant's, as their actions
+# wrote them: each package holds the child's module, and each copy's
+# instance is on its nets in series.
+py_test(
+    name = "placing_circuit_test",
+    size = "small",
+    srcs = ["placing_circuit_test.py"],
+    args = [
+        "--circuit=%s:%d:$(rlocationpath :%s_%s_schematic_circuit.binpb)" % (pdk, copies, block, pdk)
+        for block, copies in [
+            ("placing", 2),
+            ("placing_three", 3),
+        ]
+        for pdk in _PDKS
+    ],
+    data = [
+        ":%s_%s_schematic_circuit.binpb" % (block, pdk)
+        for block in [
+            "placing",
+            "placing_three",
+        ]
+        for pdk in _PDKS
+    ],
+    deps = [
+        "//ledare/circuit:circuit_py_pb2",
+        "@rules_python//python/runfiles",
+    ],
+)
+
+# The variant's circuit, which its actions wrote from the block's script at
+# its parameters, is the one that the generated module builds there, as the
+# block's own test holds the block's.
+py_test(
+    name = "scripted_long_circuit_test",
+    size = "small",
+    args = [
+        "--generator=ledare.tests.script_block_test.scripted:scripted",
+        "--parameters=ledare.tests.script_block_test.scripted_long_parameters",
+    ] + [
+        "--circuit=%s=$(rlocationpath :scripted_long_%s_schematic_circuit.binpb)" % (pdk, pdk)
+        for pdk in _PDKS
+    ],
+    data = [":scripted_long_%s_schematic_circuit.binpb" % pdk for pdk in _PDKS],
+    main_module = "ledare.schematic.procedural.generated_module_circuits",
+    deps = [
+        ":scripted_long_parameters",
+        "//ledare/schematic/procedural:generated_module_circuits",
+    ] + ["//ledare/pdk:%s_descriptor" % pdk for pdk in _PDKS],
+)

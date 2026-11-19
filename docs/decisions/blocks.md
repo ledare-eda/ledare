@@ -381,15 +381,17 @@ A `ledare_variant` of it draws with its block's diagram at its own parameters,
 in its own actions, as it draws a Python block with the block's generator. The
 descriptor set is `name_parameters_descriptors`, every proto that the block's
 code depends on, which an aspect gathers through its `py_proto_library`s, as the
-build compiled them; the parameters message's full name is in the head of the
-block's built parameters (ledare/merged_parameters.py), which the actions read,
-so the BUILD names the diagram alone. *Rejected:* a layout function that draws
-the diagram in its process, `diagram.draw(layout)`, with a file of the diagram's
-arguments found by the layout's generator in the runfiles and the parameters'
-descriptors written from Python's (!685: a Python parent, a sweep and a test
-drew the child again in their own process, which children placed as data,
-layout_library.md, "A placed block's cell is the one that its own layout drew,
-...", made needless; block code that ran programs needed the purity test's
+build compiled them (a block whose schematic is a script has it too, gathered
+from its `deps` and children: "A block's schematic is a script or Python's,
+never both, ...", below); the parameters message's full name is in the head of
+the block's built parameters (ledare/merged_parameters.py), which the actions
+read, so the BUILD names the diagram alone. *Rejected:* a layout function that
+draws the diagram in its process, `diagram.draw(layout)`, with a file of the
+diagram's arguments found by the layout's generator in the runfiles and the
+parameters' descriptors written from Python's (!685: a Python parent, a sweep
+and a test drew the child again in their own process, which children placed as
+data, layout_library.md, "A placed block's cell is the one that its own layout
+drew, ...", made needless; block code that ran programs needed the purity test's
 exceptions; and every ancestor solved the child's lowering again); a diagram
 beside a layout of Python's (two ways of one cell to keep in step, which no
 first-ported block needs); the block's proto target named in its BUILD (a second
@@ -411,6 +413,49 @@ read the edited diagram, and fail at its places where the edit breaks it there.
 in other packages, and each variant's files were made in the tool's process from
 its parameters library).
 
+**A block's schematic is a script or Python's, never both:
+`schematic = "<block>.star"` with `parameters_type`, or `generator`; a script's
+circuit is written by two actions of its own, and its generator by a module that
+the build writes (proposals/procedural_schematics.md, step 4).** `ledare_block`
+fails when its BUILD file loads (`schematic_problems`,
+ledare/schematic/procedural/script.bzl) on both or neither, a `schematic` that
+is no `.star` file of its package (a later format of schematic is another
+extension of the same attribute), a script whose name without `.star` is no
+module's name, or is a keyword of Python's or a name that the generated module
+imports, `parameters_type` without a script or a script without it, and a file
+of `srcs` or `layout_py_srcs` of the generated module's name, `<stem>.py`.
+`parameters_type` is the parameters message's full name, as the runner's rule
+takes `requirements_type` for a spec of data, since a script names no class.
+LedareBlockInfo's `script` holds the script, the descriptor set and
+`parameters_type`, and a variant's is its block's, so a variant has its block's
+script at its own parameters. Where it is set, `name_<pdk>_schematic_circuit`
+makes the host's action, which writes `name_<pdk>_declarations.binpb`, and the
+finish's, which writes the circuit and the images, in place of the circuit
+writer's, of which the block has none (`circuit_writer` is None), from
+`name_<pdk>_parameters_binary` and the PDK's descriptor, which the macros give
+every block and variant, as a variant's can't know whether its block's schematic
+is a script. A parent whose schematic is a script takes its children's circuits
+through their `name_schematic_circuits`, which every block and variant has
+beside `name_cells` (schematics.md, "A parent names its children's targets;
+..."). Its `name_parameters_descriptors` is gathered from its `deps` and
+children, as `name_code` holds the generated module, which is written from it; a
+block with a diagram and no script keeps it from `name_code`, so its actions'
+inputs stay the same bytes. `name_generated_module` writes the script's
+generator as `<stem>.py`, which `name_code` and `name_schematic_code` hold, with
+`//ledare/schematic/procedural:script` and the host, so that the block's code
+imports it as it imported a generator, and `generator` is its module's
+(schematics.md, "Python imports a script's generator from a module that the
+build writes"); `name_generated_module_test` holds the circuit that it builds to
+the actions' on each process. *Rejected:* `procedural_schematic` as an attribute
+of its own (a block has one schematic, and two attributes need a check that one
+is set, as `layout` and `layout_py` do); the children's circuits by their
+targets' labels, which the parent's macro would write (a variant of the parent
+has only its block's provider, and a child without the process would be a
+missing target rather than an error that says why); the descriptor set through
+`name_code`, as a diagram's is (a cycle); a test of the generated module in each
+variant (a variant runs the same programs on the same script, which the block's
+test holds).
+
 **A block's parameters are written in binary too, and its circuit from its
 schematic alone, each by an action of its own that no check reads.** On each
 process, `name_<pdk>_parameters_binary` writes the message of the textproto
@@ -423,14 +468,17 @@ format, and its checks read the variant's nets and devices before any layout is
 drawn ([../proposals/done/stick.md](../proposals/done/stick.md)). Each rule
 reads the block's LedareBlockInfo and runs the block's binary,
 `name_parameters_encoder` or `name_circuit_writer`, which import
-`name_schematic_code`, as they draw nothing. The binary is written from the
-built textproto, so the merge stays one program, and an edit that writes the
-same textproto reruns nothing more. The schematic's circuit is the same bytes as
-the layout's, `name_<pdk>_circuit.binpb`, in every variant of the seven blocks
-of Stick's fixtures, which their MR compared; the layout's checks keep reading
-the layout's, which its action writes from the schematic that it draws. The
-circuit's action also writes the images of the circuit's nets under the
-schematic's pairs, `name_<pdk>_net_images.binpb`, a `NetImages`
+`name_schematic_code`, as they draw nothing. A block whose schematic is a script
+has no circuit writer: its circuit is its host's action's and its finish's,
+which read the parameters in binary and no Python of the block's ("A block's
+schematic is a script or Python's, never both, ...", below). The binary is
+written from the built textproto, so the merge stays one program, and an edit
+that writes the same textproto reruns nothing more. The schematic's circuit is
+the same bytes as the layout's, `name_<pdk>_circuit.binpb`, in every variant of
+the seven blocks of Stick's fixtures, which their MR compared; the layout's
+checks keep reading the layout's, which its action writes from the schematic
+that it draws. The circuit's action also writes the images of the circuit's nets
+under the schematic's pairs, `name_<pdk>_net_images.binpb`, a `NetImages`
 (ledare/circuit/net_images.proto), which Stick's checks read: they are
 `symmetry.partial`'s, as `Layout.state` reads them, so that one function defines
 them for the layout and the front end, and where the pairs are no symmetry the
@@ -728,27 +776,32 @@ the StrongARM's clock stands over its tail, so that only a refinement of rule 5,
 columns over a row's sources and drains between its gates, would keep the clock
 there).
 
-**Python for block code.** Generators, benches, specs and layout generators are
-Python. Layout generators were first written with glayout, the only primitive
-library covering both SKY130 and GF180MCU, which is Python; Ledare now draws
-layouts itself (layout_library.md, "Ledare draws layouts itself, and layouts are
-data"), still in Python. Writing some block parts in a second language would
-give every block two mental models. Python also brings numpy and scipy for
-benches. Tools that only work on Ledare's data (protos in and out) needn't be
-Python: the schematic parser, the merging of a stage's plan, the copy of a
-planning round whose work is done (netlists_and_simulation.md, "Merging is a
-Rust program, ..." and "A planning round whose previous plan has every
-invocation complete is copied by a Rust program, ...") and the solver kernel ("A
-solver action runs the kernel alone, ...") are Rust. A block's stick diagram,
-`<block>.stk`, states its rows and routing in Python's expression syntax with
-none of Python's meaning: people and agents read and write it, and Stick's front
-end, in Rust, types and checks it, as Python never runs it, so that a view and
-later an editor read and write the same document (authored_routing.md, "A stick
-diagram is written in Python's expression syntax with none of Python's meaning,
-..."). *Rejected:* Starlark with a Rust host (purity by construction, but we
-would have to build the numerics and the layout library ourselves); Rust for
-block code (strong typing, but no layout ecosystem and heavy for circuit
-authoring).
+**Python for block code, but a schematic in code is a Starlark script.**
+Benches, specs and layout generators are Python, and so is the generator of a
+drawn schematic. Layout generators were first written with glayout, the only
+primitive library covering both SKY130 and GF180MCU, which is Python; Ledare now
+draws layouts itself (layout_library.md, "Ledare draws layouts itself, and
+layouts are data"), still in Python. A schematic in code is a script,
+`<block>.star`, Starlark that a Rust host evaluates in a build action
+(schematics.md, "A schematic in code is a script, ..."): it is pure by
+construction, needs neither the numerics, which are the benches', nor the layout
+library, and lets Ledare's programs build a block's circuit without its Python.
+A second language gives a block with a script two mental models, which weighs
+little: its BUILD file and the dicts of its parameters and requirements are
+Starlark already, and a schematic in code is the exception. Python also brings
+numpy and scipy for benches. Tools that only work on Ledare's data (protos in
+and out) needn't be Python: the schematic parser, the merging of a stage's plan,
+the copy of a planning round whose work is done (netlists_and_simulation.md,
+"Merging is a Rust program, ..." and "A planning round whose previous plan has
+every invocation complete is copied by a Rust program, ...") and the solver
+kernel ("A solver action runs the kernel alone, ...") are Rust. A block's stick
+diagram, `<block>.stk`, states its rows and routing in Python's expression
+syntax with none of Python's meaning: people and agents read and write it, and
+Stick's front end, in Rust, types and checks it, as Python never runs it, so
+that a view and later an editor read and write the same document
+(authored_routing.md, "A stick diagram is written in Python's expression syntax
+with none of Python's meaning, ..."). *Rejected:* Rust for block code (strong
+typing, but no layout ecosystem and heavy for circuit authoring).
 
 **Strict scope, enforced by the build.** Block code may compute anything but has
 no side effects (AGENTS.md, "Conventions"), so that the framework can cache and
@@ -765,8 +818,12 @@ function of its input, run hermetically from the runfiles, as the layout's
 lowering of its routing runs the lowering's program on each request
 (authored_routing.md, "The lowering is a pure function from data to data, ..."),
 which is no breach of it, as the action that draws the layout stays a function
-of its inputs, which Bazel caches. *Rejected:* relying on convention (a side
-effect breaks caching silently, far from the code that caused it).
+of its inputs, which Bazel caches. A schematic script's purity is its host's: it
+can call only what the host gives it, no file, clock or environment
+(schematics.md, "A schematic in code is a script, ..."), so it has no purity
+test, which reads Python, and the host and the finish are Ledare's programs,
+deterministic functions of their inputs. *Rejected:* relying on convention (a
+side effect breaks caching silently, far from the code that caused it).
 
 **Optimizers live outside generators.** Sizing is an external search over the
 parameters that a block declares, ranked by its spec's margins. Generators never
@@ -786,10 +843,12 @@ netlists, rendered PNGs and markdown tables, which other tools and people read,
 keep their own formats, and so does a block's stick diagram, `<block>.stk`,
 which people and agents read and write and Stick's front end types and checks
 (authored_routing.md, "A stick diagram is a stored text of a block's rows and
-routing, ..."), whose model is the front end's types, not a proto. The
-extensions are protobuf's recommendation: "`.txtpb` is the canonical text format
-file extension and should be preferred to the alternatives", for its brevity and
-its consistency with the wire format's `.binpb`
+routing, ..."), whose model is the front end's types, not a proto, and so does a
+block's schematic script, `<block>.star`, Starlark that people and agents write
+and its host evaluates (schematics.md, "Scripts"), whose declarations are a
+proto. The extensions are protobuf's recommendation: "`.txtpb` is the canonical
+text format file extension and should be preferred to the alternatives", for its
+brevity and its consistency with the wire format's `.binpb`
 ([Text Format Language Specification](https://protobuf.dev/reference/protobuf/textformat-spec/#text-format-files),
 "Text Format Files";
 [Techniques](https://protobuf.dev/programming-guides/techniques/#suffixes),

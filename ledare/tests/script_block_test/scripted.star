@@ -1,0 +1,11 @@
+"""A fixture of Ledare's, a block whose schematic is a script: a chain of
+`units` resistors from vin to out, their bodies on vss, matched."""
+
+ports([inp("vin"), out("out"), ground("vss")])
+
+nodes = ["vin"] + ["n%d" % k for k in range(1, p().units)] + ["out"]
+chain = ["R%d" % k for k in range(p().units)]
+for k, name in enumerate(chain):
+    resistor(name, "poly_high", a = nodes[k], b = nodes[k + 1], body = "vss", l = p().length)
+
+intent.moderate_match(chain)

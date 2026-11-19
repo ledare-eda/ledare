@@ -19,6 +19,7 @@ read:
 | -- | -- | -- |
 | Add a block, change its parameters or requirements, or declare a variant | [writing_a_block.md](docs/writing_a_block.md) | [blocks.md](docs/decisions/blocks.md), [specs.md](docs/decisions/specs.md) |
 | Draw or edit a schematic | [schematic_syntax.md](docs/schematic_syntax.md) | [schematics.md](docs/decisions/schematics.md) |
+| Write or edit a schematic script | [schematic_scripts.md](docs/schematic_scripts.md) | [schematics.md, Scripts](docs/decisions/schematics.md#scripts), [blocks.md, All blocks](docs/decisions/blocks.md#all-blocks) for the BUILD's `schematic` |
 | Declare symmetry, matching or coupling intent | [intents.md](docs/intents.md) | [schematics.md, Intents](docs/decisions/schematics.md#intents) and [Symmetry and matching](docs/decisions/schematics.md#symmetry-and-matching), [Verification](docs/decisions/verification.md) for its checks |
 | Write a bench, spec or simulation preparation | [simulations.md](docs/simulations.md) | [specs.md](docs/decisions/specs.md), [Netlists and simulation](docs/decisions/netlists_and_simulation.md) |
 | Write a measurement type, or port a bench's measurement to one | [measurement_types.md](docs/measurement_types.md) | [specs.md, Measurement types](docs/decisions/specs.md#measurement-types), [Benches](docs/decisions/specs.md#benches) |

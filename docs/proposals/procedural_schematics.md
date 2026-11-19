@@ -1,6 +1,6 @@
 # Proposal: procedural schematics in Starlark
 
-Status: proposed; steps 1, 1b, 2 and 3 are built. Steps 2 to 4 are detailed
+Status: proposed; steps 1, 1b, 2, 3 and 4 are built. Steps 2 to 4 are detailed
 below ([Step 2 in detail](#step-2-in-detail),
 [Step 3 in detail](#step-3-in-detail), [Step 4 in detail](#step-4-in-detail));
 steps 1, 5 and 6 are outlined, the last two to be detailed as they come, and
@@ -437,7 +437,12 @@ today's `Pdk`, `Netlist` and intents, so that nothing is written twice
    and whose reading of one suits ([Formatting and lint](#formatting-and-lint)),
    and the edits of the decisions that say what language a schematic in code is,
    so that no block is a script before they say so
-   ([Step 4 in detail](#step-4-in-detail)).
+   ([Step 4 in detail](#step-4-in-detail)). Built: the attribute in
+   `ledare/ledare.bzl`, its checks, actions and generated module's rule in
+   `ledare/schematic/procedural/script.bzl`, with the programs
+   `script_circuit.py`, `generated_module.py` and `generated_module_circuits.py`
+   beside it; the fixture in `ledare/tests/script_block_test/`; the guide,
+   `docs/schematic_scripts.md`; and the decisions' edits.
 
 5. **The ports,** an MR each: the voltage divider (one kind of device, fixed
    ports), the power switch (a transistor, `size =`, a port left open, a device
@@ -1204,7 +1209,9 @@ the macro fails with when the BUILD file loads, refuses:
   is a script, `<name>.star`; a later format is another extension of the same
   attribute ([The build](#the-build));
 - a script whose file's name without `.star` is no module's name, a letter then
-  letters, digits and `_`;
+  letters, digits and `_`, and no keyword of Python's, nor a name that the
+  generated module imports, `ScriptGenerator` or the parameters' class, which
+  its generator would hide (the generated module's writer refuses them too);
 - `parameters_type` without `schematic`, whose generator's decorator names its
   class, and `schematic` without it;
 - a file of `srcs` or `layout_py_srcs` of the generated module's name,
@@ -1362,7 +1369,13 @@ is the same bytes, so nothing after them reruns.
     circuit held to the generated module's at its parameters. The macro makes
     each block's children, purity and generated module tests; the parent's
     children test builds it through its generated module, whose child is the
-    child's.
+    child's. The generated module test is tagged as a check of its own,
+    `generated_module`, as each of a block's generated tests is, so that
+    `//blocks:generated_module_tests` gathers the blocks' (decisions/blocks.md,
+    "Generated checks have a tag per check and aggregate suites over the real
+    blocks and their variants"). The fixture's specs import their parameters'
+    messages, so the purity test's allowlist gains its package, as it lists the
+    other fixtures of blocks.
 - **`//ledare/schematic/procedural:script_bzl_test`,** a unit test of
   `schematic_problems`, as listing_bzl_test.bzl is of listing.bzl, as a BUILD
   file that fails to load can't be a test's target; and
@@ -1436,14 +1449,14 @@ in code is Python, so that no block is a script before they say so:
   bounds; formatting; and the Python that imports its generator. AGENTS.md's
   table gains its row, "Write or edit a schematic script", with the guide and
   "schematics.md, Scripts". It says that a script can't read a parameter named
-  as a word that the crate's lexer keeps for itself, as `p().load`, which
-  doesn't parse (nor in Buildifier): its keywords, `and`, `break`, `continue`,
-  `def`, `elif`, `else`, `for`, `if`, `in`, `lambda`, `load`, `not`, `or`,
-  `pass` and `return`, and the words that it reserves, `as`, `assert`, `async`,
-  `await`, `class`, `del`, `except`, `finally`, `from`, `global`, `import`,
-  `is`, `nonlocal`, `raise`, `try`, `while`, `with` and `yield`; so a block
-  whose script reads such a field renames it (step 3's fixture reads
-  `load_size`).
+  as a word that the crate's lexer keeps for itself by its name after a dot, as
+  `p().load`, which doesn't parse (nor in Buildifier), and that
+  `getattr(p(), "load")` reads it, as the host's fixture `keyword_field.star`
+  does: its keywords, `and`, `break`, `continue`, `def`, `elif`, `else`, `for`,
+  `if`, `in`, `lambda`, `load`, `not`, `or`, `pass` and `return`, and the words
+  that it reserves, `as`, `assert`, `async`, `await`, `class`, `del`, `except`,
+  `finally`, `from`, `global`, `import`, `is`, `nonlocal`, `raise`, `try`,
+  `while`, `with` and `yield`.
 
 Step 6 keeps concepts.md, writing_a_block.md's account of a generator, and the
 check that refuses `@generator` in a block's sources.

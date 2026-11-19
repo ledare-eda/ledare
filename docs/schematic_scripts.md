@@ -1,0 +1,248 @@
+# Schematic scripts
+
+A block whose parts follow from its parameters states its schematic as a
+Starlark file, `<block>.star`, which a Rust host evaluates in a build action:
+the block's parameters and its children's circuits in, the circuit out, with no
+Python of the block's. This guide says how to write one. Why scripts are as they
+are is in [decisions/schematics.md, Scripts](decisions/schematics.md#scripts).
+
+## When a schematic is a script
+
+A schematic that a person designs is drawn
+([schematic_syntax.md](schematic_syntax.md)). A script is for what a drawing
+can't say well: parts that follow from a parameter, as a capacitor array's bits
+or a divider's taps, ports that follow from a child's, and wiring that only
+connects pins to named nets, which a loop or a connection list says better than
+a picture
+([decisions/schematics.md](decisions/schematics.md#circuits-and-drawings),
+"ASCII drawings for hand-designed cells, code for generated structure").
+
+## The file and its BUILD
+
+The script is `<block>.star` in the block's package. Its first statement is a
+docstring that says what the block is, as a generator's module states what it
+builds; Buildifier's lint asks for it. The BUILD names it in place of a
+generator, with the full name of the block's parameters message:
+
+```starlark
+ledare_block(
+    name = "cdac",
+    srcs = [
+        "cdac_bench.py",
+        "cdac_spec.py",
+    ],
+    parameters_type = "blocks.cdac.CdacParameters",
+    schematic = "cdac.star",
+    ...
+)
+```
+
+A block's schematic is a script or Python's, never both, and its BUILD file
+fails to load, saying why, where it names both or neither, a `schematic` that
+isn't a `.star` file of its package, a script whose name without `.star` isn't a
+module's name (a letter, then letters, digits and `_`, and no keyword of
+Python's, nor `ScriptGenerator` or the parameters' class, which the module
+imports), `parameters_type` without a script or a script without it, or a file
+of `srcs` or `layout_py_srcs` of the name that the build gives the script's
+Python module, `cdac.py`
+([The Python that imports its generator](#the-python-that-imports-its-generator)).
+
+A parent names its children in `children`, as any parent does: the field of its
+parameters and the child's target, `{"dac": "//blocks/cdac"}`. That is what
+`child("dac")` reads. A variant of the block has its script, at the variant's
+parameters.
+
+## What it reads
+
+**`p()`** is the block's parameters message, read as a stick diagram reads it
+([stick_format.md](stick_format.md)), each field by its name:
+
+| The field | Reads as |
+| -- | -- |
+| `int32`, `int64`, `uint32` | an int; unset, its default, or 0 |
+| `bool` | a bool; unset, its default, or False |
+| `string` | a str; unset, its default, or "" |
+| An enum | its value's name in lower case, a str; unset, its default's, or its first value's |
+| `double` | a float; unset, its default, or 0.0 |
+| `ledare.Length` | an int of nm, which a device's `w` and `l` take; unset, None |
+| `ledare.Quantity` | a quantity, which `value_in` reads; unset and not required, None |
+| Another message | a message, read by its fields; unset, None, or, where it is required, one with no field set |
+| A repeated field | a list, each element read as a field of its type |
+| `ledare.Ratio`, a map, any other scalar | no reading: the message has no such attribute |
+
+A field named as a word that Starlark's lexer keeps for itself can't be read by
+its name after a dot: `p().load` doesn't parse, nor does Buildifier read it.
+`getattr(p(), "load")` reads it. Those words are the language's keywords, `and`,
+`break`, `continue`, `def`, `elif`, `else`, `for`, `if`, `in`, `lambda`, `load`,
+`not`, `or`, `pass` and `return`, and the words that it reserves, `as`,
+`assert`, `async`, `await`, `class`, `del`, `except`, `finally`, `from`,
+`global`, `import`, `is`, `nonlocal`, `raise`, `try`, `while`, `with` and
+`yield`.
+
+**`value_in(quantity, unit)`** is a quantity of `p()` in a unit, a float:
+`value_in(p().reference_current, "uA")`. It refuses a unit of another dimension.
+
+**`child(field)`** is the child that the block's BUILD names for that field: its
+built circuit. Its one attribute, `ports`, lists its module's ports in their
+order, each with `name`; `direction`, `"input"`, `"output"` or `"inout"`;
+`role`, `"signal"`, `"supply"`, `"ground"`, `"bias"` or `"clock"`; `edge`, None
+or `"top"`, `"bottom"`, `"left"` or `"right"`; and `complement`, None or a
+port's name. So a parent can state its ports from its child's:
+
+```python
+array = child("dac")
+plates = [port.name for port in array.ports if port.name not in ("top", "vss")]
+```
+
+Nothing else: no PDK, no file, no clock, no environment, no `print` and no
+`load`. A script that must differ between PDKs reads a parameter, as each PDK
+has its own parameters. Starlark's own functions are there: `len`, `range`,
+`enumerate`, `zip`, `sorted`, `dict`, `fail`, and the others that its
+specification names. Format strings with `%` and `+`: f-strings are off.
+
+## The words
+
+What the host gives is written with its brackets, and a bare name is one that
+the script binds. Each declaration is a call at the top level, in a `for` or an
+`if` there, or in a function that the script defines and calls.
+
+| Word | By position | By keyword |
+| -- | -- | -- |
+| `ports` | a list of ports, once |  |
+| `inp`, `out`, `inout`, `supply`, `ground`, `bias` | the port's name | `edge = None`, `no_connect = False` |
+| `clock` | the port's name | `edge = None`, `complement = None`, `no_connect = False` |
+| `nmos`, `pmos` | the part's name, its class | `d`, `g`, `s`, `b`; `w`, `l`, `fingers = 1`, `multiplier = 1`, or `size` |
+| `resistor` | the part's name, its class | `a`, `b`, `body`; `l`, `w = None`, `multiplier = 1` |
+| `capacitor` | the part's name, its class | `a`, `b`; `w`, `l`, `multiplier = 1` |
+| `diode` | the part's name, its class | `a`, `c`; `w`, `l` |
+| `instance` | the part's name, a child | each of the child's ports |
+| `no_connect` | a net's name, optional |  |
+| `intent.precise_match`, `intent.moderate_match`, `intent.minimal_match` | a list of parts' names | `electrical = None`, `without = []` |
+| `intent.symmetric` | two parts' names |  |
+| `intent.parasitic_symmetry` |  | `nets = []`, `capacitance = True`, `resistance = True`, `exclude_capacitances = []` |
+| `intent.aging_critical` | a MOSFET's name |  |
+
+- **Ports** are one list, the module's interface in the order of its SPICE pins:
+  `inp` an input signal, `out` an output signal, `inout` an inout signal,
+  `supply` and `ground` inout supplies, `bias` an input bias and `clock` an
+  input clock, as `ledare.schematic.schematic`'s helpers.
+- **A device** is its kind's word, the part's name and its class, the PDK's by
+  the name that its descriptor gives it (`"core"`, `"thick_oxide"`,
+  `"poly_high"`, `"mim"`), always written: it chooses an oxide and a voltage
+  rating, so no class is a default. Then its pins' nets and its size, by
+  keyword. `w` and `l` are ints of nm, as `p()` reads a length. A MOSFET's `w`
+  is its total width, which the PDK splits into its fingers; `size = p().header`
+  gives a `ledare.MosfetSize` in place of the four. A resistor's `w = None` is
+  its class's own. A size used twice is a dict, `**unit`.
+- **An instance** places `child("dac")` with each of its ports on a net.
+- **Intents** are today's, under their names in snake case. A preset's `without`
+  names the geometric intents that it leaves out, `"end_dummies"`, and its
+  `electrical` the electrical intents in place of the preset's,
+  `["wiring_drop_match"]`, or `[]` for none.
+- **`fail(message)`** stops the script with an error at its call, where a
+  generator would raise `ValueError`.
+
+What a word takes by keyword it takes by keyword alone, so a pin without its
+keyword is an error. The capacitor array:
+
+```python
+"""The binary-weighted capacitor array of a SAR ADC's DAC: bit k is 2^k unit
+capacitors, and a dummy LSB of one unit ends the array."""
+
+bits = ["%d" % k for k in range(p().bits)]
+unit = dict(w = p().unit_width, l = p().unit_length)
+
+ports(
+    [out("top")] +
+    [inp("b" + bit) for bit in bits] +
+    [inp("bd"), ground("vss", no_connect = True)],
+)
+
+for k, bit in enumerate(bits):
+    capacitor("C" + bit, "mim", a = "top", b = "b" + bit, multiplier = 1 << k, **unit)
+capacitor("CD", "mim", a = "top", b = "bd", **unit)
+
+intent.precise_match(["C" + bit for bit in bits] + ["CD"])
+```
+
+## Nets
+
+A net is a str, and exists by being named: what a bench, a spec, a stick diagram
+and an intent call it.
+
+- **A net that is no port is on two pins at least, and a port's net on one.** A
+  mistyped name is otherwise a second net. The error names the part and its pin,
+  and the module's nearest net.
+- **A pin left open is `no_connect()` in its net's place,**
+  `outn = no_connect()`, on a net of its own, named as a drawing names an
+  unlabelled net, by its part and pin (`XC.outn`), or by its argument
+  (`no_connect("spare")`). None isn't a pin: it is what a missed `dict.get`
+  gives.
+- **A port that nothing in the module connects** says so:
+  `ground("vss", no_connect = True)`.
+
+A gate left open still fails the floating gates' check.
+
+## Errors and bounds
+
+An error stands at the call that made it, rendered with the script's path, line
+and column, the line and carets under the call, and each call of the script's
+own functions that made it, the innermost first, as `called here`:
+
+```text
+blocks/x/x.star:9:5: the net `tpo` is on one pin, `b` of `C3`, and a net that is no port is on two pins at least; the nearest of the module's nets is `top`. A pin left open is `no_connect()`.
+    capacitor("C3", "mim", a = "top", b = "tpo", w = 5000, l = 5000)
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+blocks/x/x.star:14:1: called here
+bit(3)
+^^^^^^
+```
+
+The host checks each call's arguments where it is made, `ports` once, a name
+stated twice, a keyword that the word doesn't take, a pin left out, a child that
+the BUILD doesn't name, and after the run the nets' rule and the names that the
+intents give. The finish then makes each part from the PDK's class, with its
+checks of the size and the grid, and expands each preset; their errors stand at
+the declaration's place too. Validation reads the module whole, so its errors,
+as a floating gate, stand at no place: `blocks/cdac/cdac.star:` and the
+problems. Starlark's own errors keep their words.
+
+Every declared variant on each PDK evaluates the script in the build, and the
+action fails, naming the block's `name_<pdk>_schematic_circuit` target, with the
+errors on its output. A script is typed as it runs, so a branch that no variant
+takes is unchecked.
+
+The host bounds a script's work, so that a script that never ends fails:
+
+- its calls nest 49 deep at most;
+- it takes 1,000,000 steps at most, a step being a call or a turn of a loop, a
+  comprehension's too. A block's schematic takes a few hundred, and an array of
+  1,024 unit devices, a call each, a few thousand.
+
+## Formatting
+
+`bazel run //:format` formats a `.star` file with Buildifier, as a `.bzl` file,
+and `bazel run //:format.check` holds it to that form and to Buildifier's lint
+at every warning. Buildifier keeps a call on one line as it is, at any length,
+and puts each argument of a call that spans lines on its own line,
+`key = value`. Its lint asks for the docstring, one on a function of several
+statements, a dict literal's keys in order (which `//:format` sorts), and no
+variable bound twice at the top level.
+
+## The Python that imports its generator
+
+The layout, the bench and the tests are Python, which imports a block's
+generator. The build writes a Python module of the script's name in its package,
+`blocks/cdac/cdac.py`, which holds a `ScriptGenerator` named as the script,
+`cdac`, of the script's text, its parameters' class and its children's
+generators; so `from blocks.cdac.cdac import cdac` imports it as before, and the
+block's generator is `blocks.cdac.cdac:cdac` to every tool. Building a block
+with it runs the host and the finish in the process, as the build's actions run
+them (ledare/schematic/procedural/script.py). Don't edit the module: edit the
+script. The block's `name_generated_module_test` holds the circuit that the
+module builds from the block's parameters to the one that its actions wrote,
+byte for byte, on each PDK.
+
+A name that a layout or a bench needs from the schematic, as a capacitor array's
+bottom plates, is read from the circuit, its ports or devices, not stated again
+beside the script.

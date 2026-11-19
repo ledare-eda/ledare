@@ -54,7 +54,11 @@ struct of the child's `block`, its label, `generator`, `processes` and
 parameters are built; `cells`, a dict from each of the parent's processes
 to the File of the cells that the child's layout action drew there, which
 the parent's layout action places (from the child's `name_<pdk>_gds`), for
-a parent with a layout, else empty; its use, `spec`, `requirements_files`, `layout` and
+a parent with a layout, else empty; `circuits`, a dict from each of its
+processes to the File of its circuit from its schematic there, which the
+host's action of the parent's script reads (from the child's
+`name_<pdk>_schematic_circuit`), for a parent whose schematic is a script,
+else empty; its use, `spec`, `requirements_files`, `layout` and
 `unchecked`, which the children test reads (`cooler`); and its
 `known_violations`, which the parent's electromigration test reads (its
 report action, the children alone, which say whose cells hold its wires);
@@ -65,7 +69,9 @@ writes the block's circuit from its schematic alone, and the images of its
 nets under its schematic's pairs, from a parameter file on a process
 (`name_circuit_writer`; ledare/schematic_circuit.py), in
 the exec configuration, which `name_<pdk>_schematic_circuit` runs. It
-imports the block's code without its layout's. Every block has it.""",
+imports the block's code without its layout's. Every block has it but
+one whose schematic is a script, whose circuit its host's and finish's
+actions write (`script`), for which it is None.""",
         "declined_estimates": """Dict from an estimate of Ledare's of what
 a PDK doesn't publish that the block declines (`ESTIMATES` in
 ledare/listing.bzl) to why, as `ledare_block`'s and `ledare_variant`'s
@@ -94,7 +100,9 @@ mismatch by them, and the reasons the spec tests and the tables alone. A
 process without overrides has no key; a variant's are its own.""",
         "generator": """The schematic generator, "module:function", with
 the module's dotted path from the workspace's root, e.g.
-"blocks.inverter.inverter:inverter".""",
+"blocks.inverter.inverter:inverter"; for a block whose schematic is a
+script, the generator of the module that the build writes from it,
+"blocks.cdac.cdac:cdac" (`script`).""",
         "guideline_declines": """Dict from process to guideline ID or own
 check. A package-deck ID has `outputs`, a dict of output name to the
 exact number of findings, and `why`. An own check has its items and
@@ -155,6 +163,15 @@ configuration, or None for a block without a spec.""",
 block's requirements there, checked against the spec's requirements
 message (`name_<pdk>_requirements`). Keyed in the order of `processes`;
 empty for a block without a spec, which has no requirements.""",
+        "script": """For a block whose schematic is a script
+(`ledare_block`'s `schematic`, a `.star` file), a struct of `file`, the
+script; `descriptors`, the descriptor set of the protos of the block's
+`deps` and children, by which its parameters are read
+(`name_parameters_descriptors`); and `parameters_type`, the full name of
+its parameters message; from which `name_<pdk>_schematic_circuit` makes
+the host's and the finish's actions
+(ledare/schematic/procedural/script.bzl). None for a block whose schematic
+is Python's; a variant's is its block's.""",
         "simulations": """The spec checks' schedule, a
 `simulation_schedule(...)` struct of `stages`, by
 which each spec check's pool (`spec_simulations`) plans and simulates.""",

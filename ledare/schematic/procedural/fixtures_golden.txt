@@ -286,6 +286,19 @@ intent_names_no_part.star:7:1: `intent.aging_critical` names `M3`, which is no p
 intent.aging_critical("M3")
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+== keyword_field.star
+module keyword_field of keyword_field.star
+ports at 3:1
+port a input signal at 3:8
+port b output signal at 3:18
+port vss inout ground at 3:28
+part R1 resistor poly_high a=a b=b body=vss length_nm=1000 multiplier=6 at 4:1
+
+== keyword_field_by_dot.star
+keyword_field_by_dot.star:5:88: Parse error: unexpected keyword 'load', expected identifier
+resistor("R1", "poly_high", a = "a", b = "b", body = "vss", l = 1000, multiplier = p().load)
+                                                                                       ^^^^
+
 == keyword_not_taken.star
 keyword_not_taken.star:4:1: `capacitor` takes no `c`: its pins are `a` and `b`, and its size `w`, `l` and `multiplier`
 capacitor("C1", "mim", a = "a", b = "b", c = "a", w = 5000, l = 5000)
@@ -457,7 +470,7 @@ inners [<message ledare.procedural_test.Inner>, <message ledare.procedural_test.
 currents [<quantity 1 mA>]
 left <message ledare.procedural_test.Child>: bits 2; right: bits 3
 types ["message", "quantity", "child", "port", "no_connect"]
-dir(p()) ["absent", "always", "bias_current", "big", "big_unset", "count", "count_defaulted", "count_unset", "counts", "currents", "flag", "flag_defaulted", "flag_unset", "gap", "header", "inner", "inners", "label", "label_defaulted", "label_unset", "left", "names", "pitch", "reference_current", "right", "scale", "scale_defaulted", "scale_unset", "style", "style_defaulted", "style_unset", "styles", "supply", "unit_length", "unit_width", "unsigned", "unsigned_unset", "widths"]
+dir(p()) ["absent", "always", "bias_current", "big", "big_unset", "count", "count_defaulted", "count_unset", "counts", "currents", "flag", "flag_defaulted", "flag_unset", "gap", "header", "inner", "inners", "label", "label_defaulted", "label_unset", "left", "load", "names", "pitch", "reference_current", "right", "scale", "scale_defaulted", "scale_unset", "style", "style_defaulted", "style_unset", "styles", "supply", "unit_length", "unit_width", "unsigned", "unsigned_unset", "widths"]
 dir(p().header) ["fingers", "l", "multiplier", "w"]
 the same reading at each call: True
 fail("\n".join([

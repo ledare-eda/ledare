@@ -25,6 +25,13 @@ def _block_info_test_impl(ctx):
             {field: ["%s=%s" % (pdk, file.short_path) for pdk, file in child.cells.items()] for field, child in info.children.items()},
             "%s's children's cells, which its layout places" % info.block,
         )
+    if ctx.attr.children_circuits:
+        asserts.equals(
+            env,
+            ctx.attr.children_circuits,
+            {field: ["%s=%s" % (pdk, file.short_path) for pdk, file in child.circuits.items()] for field, child in info.children.items()},
+            "%s's children's circuits, which its script reads" % info.block,
+        )
     asserts.equals(env, ctx.attr.generator, info.generator)
     asserts.equals(env, ctx.attr.spec, info.spec)
     asserts.equals(env, ctx.attr.layout or None, info.layout)
@@ -45,7 +52,11 @@ def _block_info_test_impl(ctx):
     asserts.equals(env, bool(ctx.attr.layout) and not ctx.attr.diagram, info.layout_generator != None, "a block has a layout generator if it has a layout of Python's")
     asserts.true(env, info.parameters_merger != None, "every block has its parameters merger")
     asserts.true(env, info.parameters_encoder != None, "every block has its parameters encoder")
-    asserts.true(env, info.circuit_writer != None, "every block has its circuit writer")
+    asserts.equals(env, ctx.attr.script or None, info.script.file.short_path if info.script else None)
+    if info.script:
+        asserts.equals(env, ctx.attr.parameters_type, info.script.parameters_type)
+        asserts.true(env, info.script.descriptors.short_path.endswith("_parameters_descriptors.binpb"), "a script's parameters are read by its block's descriptor set")
+    asserts.equals(env, not info.script, info.circuit_writer != None, "every block has its circuit writer but one whose schematic is a script")
     asserts.true(env, info.requirements_checker != None, "every block has its requirements checker")
 
     # A variant's binaries are its block's.
@@ -90,6 +101,11 @@ block_info_test = analysistest.make(
         # drew, each "<pdk>=<short path>", which a parent with a layout
         # places, from the child's `name_cells`; not checked if empty.
         "children_cells": attr.string_list_dict(),
+        # Dict from a field to its child's circuits from its schematic, each
+        # "<pdk>=<short path>", which a parent whose schematic is a script
+        # reads, from the child's `name_schematic_circuits`; not checked if
+        # empty.
+        "children_circuits": attr.string_list_dict(),
         # Dict from an estimate of Ledare's that the block declines to why.
         "declined_estimates": attr.string_dict(),
         # The short path of the block's stick diagram, or none; a variant's
@@ -105,8 +121,14 @@ block_info_test = analysistest.make(
         # The layout generator, "module:function", or none.
         "layout": attr.string(),
         "parameters_files": attr.string_dict(mandatory = True),
+        # The full name of a script's parameters message, checked where
+        # `script` is set.
+        "parameters_type": attr.string(),
         "processes": attr.string_list(mandatory = True),
         "requirements_files": attr.string_dict(mandatory = True),
+        # The short path of the block's schematic script, or none; a
+        # variant's is its block's.
+        "script": attr.string(),
         # The spec checks' schedule, as json.encode gives a
         # simulation_schedule(...).
         "simulations": attr.string(mandatory = True),
