@@ -1771,9 +1771,21 @@ the other intents' classes take their values as given. `describe`,
 `canonicalize(&Package) -> Result<Package, Unsupported>`, which keeps a mirror
 parasitics' declaration as stated where `exclusions` fails with `Symmetry`,
 `Exclusion` or `Missing`, the three that the Python catches, and fails where it
-fails with `Unsupported`, which the Python doesn't catch; `content_hash`, which
-fails alike; and `closure(&Package, name)` and `module_hash(&Package, name)`,
-which fail with `Missing` too.
+fails with `Unsupported`, which the Python doesn't catch; `content_hash`, a
+`Result<String, Unsupported>`, which fails alike; `closure(&Package, name)`, a
+`Result<Package, Missing>`; and `module_hash(&Package, name)`, whose `Failure`
+is `Missing` or `Unsupported`. The mirror parasitics of a name that comes twice
+go to the last module of the name, the one that the Python's dict of the modules
+holds, which becomes a netlist of them where its body is another, as the
+Python's writing into `module.netlist` sets the oneof's field; validation
+refuses such a package. The canonical form's dicts, which it iterates only into
+lists that it sorts by the intents' encodings, are `BTreeMap`s, of which a key
+given again keeps the last value, as a dict's does. No depth of their calls
+follows from the package: `closure` takes the modules that it needs from a stack
+of its own, as the Python's does, and an exclusion's resolution reaches the
+symmetry, which takes none either; `circuit`'s tests hold `canonicalize` and
+`module_hash` on blocks 1,000 deep, each on the axis of the one above, through
+an exclusion, in a child process on a thread of 256 KiB.
 
 **Validation and floating gates (7e):**
 `circuit::floating::gates(&Modules) -> Result<Vec<String>, Missing>`;
@@ -1826,7 +1838,7 @@ moves. Where they could differ, and how each is held:
 | Where | How it is held |
 | -- | -- |
 | Protobuf's encoding: the fields' order, packed enums (`geometry`, `electrical`), a oneof's empty message, an empty singular message that is present, proto3's defaults left out | buffa's bytes against Python's `SerializeToString(deterministic=True)`, which differs from the plain encoding in maps alone, which none of these protos has: the parity's `encoded`, on every block's circuit, every case and 7a's wire cases. If they differ on one, step 7 stops at 7a for a decision, as step 1 would have for the interpreter. |
-| Unknown fields | Both decoders keep a message's unknown fields, and both encoders write them after its known ones in the order read, as a probe of both found. The Python keeps them where it copies a message (`CopyFrom`, a child's modules, a device bared for symmetry's comparison of parts, an intent that the canonical form keeps) and drops them where it builds one anew (the canonical form's merged groups and mirror parasitics, and the `Intent` around a mirror parasitics that it keeps as stated, whose own it keeps; `closure`'s package; `Netlist.build`'s module and package). The Rust clones where the Python copies and builds from `Default` where it builds anew. 7a's wire cases hold the decoders, and 7d's answers on them the boundaries. |
+| Unknown fields | Both decoders keep a message's unknown fields, and both encoders write them after its known ones in the order read, as a probe of both found. The Python keeps them where it copies a message (`CopyFrom`, a child's modules, a device bared for symmetry's comparison of parts, an intent that the canonical form keeps) and drops them where it builds one anew (the canonical form's merged groups and mirror parasitics, and the `Intent` around a mirror parasitics that it keeps as stated, whose own it keeps; `closure`'s package; `Netlist.build`'s module and package). The Rust clones where the Python copies and builds from `Default` where it builds anew. 7a's wire cases hold the decoders, and 7d's answers on them, with a wire case of its own, the boundaries. |
 | The hash's input | the module's closure (`closure`), its own name and the package's top emptied, canonical, encoded as above; SHA-256 by `sha2`, in lower-case hex; its first 12 after `<base>_`. The parity's `hashes`. |
 | Sorting | Python sorts a str by code point and Rust a `str` by byte, the same in UTF-8; tuples and lists lexicographically, as Rust's tuples and `Vec`s; intents by their encoded bytes, as `Vec<u8>`; enum values by their numbers, an unknown one's too. Python's sort is stable, and so are `sort_by` and `sort_by_key`, which the Rust uses, not `sort_unstable`. |
 | Python's dicts | iterated in the order of their first insertion: where that order reaches a result (validation's problems, `_reach`'s groups, `kinds` and `values` in `_check_group`), the Rust keeps it, by `Modules` or a `Vec` of the keys in order. The Python reads a set only through `sorted` or by membership, so it is a `BTreeSet`. |
@@ -2028,11 +2040,14 @@ message Encoded {
   bytes bytes = 2;
 }
 
+// The package canonical, encoded, or UNSUPPORTED.
 message Canonical {
   Ending ending = 1;
   bytes package = 2;
 }
 
+// Of each module in the package's order: MISSING where the package lacks
+// a module of its closure.
 message ModuleHash {
   string module = 1;
   Ending ending = 2;
@@ -2066,7 +2081,8 @@ message Problems {
   first.
 - **A valid package is also scrambled:** where the Python's validation finds no
   problem in it, the test answers it again scrambled, and holds the scrambled
-  package's canonical form and hashes to the package's, in each language.
+  package's canonical form and hashes to the package's, in each language. The
+  hashes are held by their module, as the scrambling reverses the modules.
   Scrambling reverses only the repeated fields whose order the canonical form
   discards, `Package.modules`, `Netlist.nets`, `instances`, `devices` and
   `intents`, `Instance.connections`, `MatchGroup.members`, and
@@ -2150,10 +2166,15 @@ Each MR adds its part's:
   words, which `circuit`'s tests hold alone, with blocks 1,000 deep and a most
   mirrored search of 1,100 steps, each in a child process on a thread of 256
   KiB;
-- 7d: orders that the canonical form sorts, intents stated twice, mirror
-  parasitics that it unites and that it keeps as stated, a device of no kind
-  among the parts that an exclusion's resolution reads, which ends
-  `UNSUPPORTED`, and the wire cases' unknown fields through it;
+- 7d: orders that the canonical form sorts and intents stated twice, valid, so
+  that they are scrambled too; mirror parasitics that it unites, valid too, and
+  that it keeps as stated, once; modules of a name that comes twice, whose
+  mirror parasitics go to the last of the name, of external SPICE or of no body;
+  a device of no kind among the parts that an exclusion's resolution reads,
+  which ends `UNSUPPORTED`, as do the hashes of the modules whose closures have
+  it, and a child that the package lacks, whose parent's hash ends `MISSING`;
+  and the wire cases' unknown fields through it, with a wire case of unknown
+  fields where it copies a message and where it builds one anew;
 - 7e: for each message of validate.py and floating.py, a package that gives it,
   and a forward bias whose `why` is U+001C, U+001F, a space and U+001D, U+3000,
   U+0085, or U+200B, which isn't a space to either.

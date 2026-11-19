@@ -7,8 +7,9 @@ message's known ones; floats that a textproto writes as no bits, a NaN's
 payload, a negative zero, the infinities and a subnormal; enum values that
 name none of the enum's, in a packed field and in a scalar; repeated enums
 written unpacked; a oneof's empty message and an empty singular message
-that is present; and fields out of order, a scalar and a message given
-twice, and a oneof given twice.
+that is present; fields out of order, a scalar and a message given twice,
+and a oneof given twice; and unknown fields where the canonical form copies
+a message and where it builds one anew.
 
 Usage (the genrule `wire_cases` in ledare/circuit/parity/BUILD.bazel):
 
@@ -340,6 +341,75 @@ def merged() -> bytes:
     return _string(2, "top") + module + _string(2, "cell")
 
 
+def canonical_unknown_fields() -> bytes:
+    """Unknown fields where the canonical form copies a message, which
+    keeps them, and where it builds one anew, which drops them
+    (proposals/procedural_schematics.md, "Byte for byte"). Kept: in an
+    instance and its connection, a symmetric pair and its intent, a
+    sensitive net stated with them and without, which are two statements,
+    a matched group of no property and its intent, and a mirror parasitics
+    of a net that the module lacks, which is kept as stated, but not its
+    intent; and in the netlist, the modules and the package, but for the
+    package in a closure, which is built anew. Dropped: in the pieces of a
+    matched group that it merges, and in a mirror parasitics that it
+    unites."""
+    netlist = _message(
+        4,
+        _string(1, "y"),
+        _string(1, "a"),
+        _message(
+            2,
+            _string(1, "X1"),
+            _unknown(1),
+            _string(2, "child"),
+            _message(3, _string(1, "p"), _unknown(2), _string(2, "a")),
+        ),
+        _message(3, _string(1, "M2"), _message(10, *_mosfet())),
+        _message(3, _string(1, "M1"), _message(10, *_mosfet())),
+        _message(
+            4, _message(2, _string(1, "M2"), _unknown(3), _string(2, "M1")), _unknown(4)
+        ),
+        _message(4, _message(5, _string(1, "a"))),
+        _message(4, _message(5, _string(1, "a"), _unknown(5))),
+        _message(4, _message(5, _string(1, "a"))),
+        _message(
+            4, _unknown(6), _message(1, _string(1, "M2"), _unknown(7), _string(1, "M1"))
+        ),
+        _message(
+            4,
+            _message(1, _string(1, "M2"), _string(1, "M1"), _packed(3, 3), _unknown(8)),
+            _unknown(9),
+        ),
+        _message(
+            4,
+            _message(
+                1, _string(1, "M1"), _string(1, "M2"), _packed(3, 1), _unknown(10)
+            ),
+            _unknown(11),
+        ),
+        _message(4, _message(4, _int(1, 1), _unknown(12)), _unknown(13)),
+        _message(
+            4, _unknown(14), _message(4, _int(2, 1), _string(3, "typo"), _unknown(15))
+        ),
+        _unknown(16),
+    )
+    cell = _message(
+        1,
+        _string(1, "cell"),
+        _unknown(17),
+        _int(2, circuit_pb2.Module.MANUFACTURABLE),
+        netlist,
+    )
+    child = _message(
+        1,
+        _string(1, "child"),
+        _int(2, circuit_pb2.Module.MANUFACTURABLE),
+        _message(5, _string(1, "child"), _unknown(18)),
+        _unknown(19),
+    )
+    return _unknown(20) + child + cell + _string(2, "cell")
+
+
 # Each case by its file's name.
 CASES: dict[str, Callable[[], bytes]] = {
     "unknown_fields": unknown_fields,
@@ -348,6 +418,7 @@ CASES: dict[str, Callable[[], bytes]] = {
     "unpacked_enums": unpacked_enums,
     "empty_messages": empty_messages,
     "merged": merged,
+    "canonical_unknown_fields": canonical_unknown_fields,
 }
 
 

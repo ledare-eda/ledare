@@ -1,6 +1,7 @@
 """The circuit parity test's own pieces: how an operation's exception ends
 it, how a declared intent's expansion ends, a module's symmetry, the
-scrambled package, and where two answers first differ."""
+package's canonical form and its modules' hashes, the scrambled package and
+its answers held to the package's, and where two answers first differ."""
 
 from __future__ import annotations
 
@@ -8,7 +9,7 @@ import unittest
 
 from google.protobuf import text_format
 
-from ledare.circuit import circuit_pb2, electrical, net_images_pb2, symmetry
+from ledare.circuit import canonical, circuit_pb2, electrical, net_images_pb2, symmetry
 from ledare.circuit.parity import parity, parity_pb2
 from ledare.pdk.pdk import PdkError
 from ledare.schematic.procedural import declarations_pb2
@@ -89,7 +90,7 @@ modules {
     }
     intents { mirrored { a: "M4" b: "M3" } }
     intents { symmetry { a: "M2" b: "M1" } }
-    intents { match { members: "M2" members: "M1" } }
+    intents { match { members: "M1" members: "M2" } }
     intents {
       match {
         members: "M3"
@@ -274,6 +275,53 @@ class SymmetryTest(unittest.TestCase):
         )
 
 
+class CanonicalTest(unittest.TestCase):
+    def test_the_package_is_canonical_and_each_module_has_its_hash(self) -> None:
+        package = _package(_SYMMETRIC)
+        answer = parity._canonical(package)
+        self.assertEqual(answer.ending, parity_pb2.VALUE)
+        self.assertEqual(
+            circuit_pb2.Package.FromString(answer.package),
+            canonical.canonicalize(package),
+        )
+        # Each module's, in the package's order.
+        self.assertEqual(
+            [(h.module, h.ending, h.hash) for h in parity._hashes(package)],
+            [
+                (name, parity_pb2.VALUE, canonical.module_hash(package, name))
+                for name in ("cell", "spice")
+            ],
+        )
+
+    def test_a_failure_ends_its_operation_alone(self) -> None:
+        # A device of no kind, which an exclusion's resolution reads.
+        package = _package(_SYMMETRIC)
+        cell = package.modules[0].netlist
+        cell.devices.add(name="M3")
+        cell.intents.add().mirror_parasitics.CopyFrom(
+            circuit_pb2.MirrorParasitics(
+                capacitance=True,
+                exclude_capacitances=[circuit_pb2.NetPair(a="i1", b="vss")],
+            )
+        )
+        self.assertEqual(
+            parity._canonical(package),
+            parity_pb2.Canonical(ending=parity_pb2.UNSUPPORTED),
+        )
+        self.assertEqual(
+            [(h.module, h.ending) for h in parity._hashes(package)],
+            [("cell", parity_pb2.UNSUPPORTED), ("spice", parity_pb2.VALUE)],
+        )
+        # A child that the package lacks.
+        package = _package(_SYMMETRIC)
+        package.modules[0].netlist.instances.add(name="X1", module="gone")
+        self.assertEqual(parity._canonical(package).ending, parity_pb2.VALUE)
+        self.assertEqual(
+            [(h.module, h.ending, h.hash) for h in parity._hashes(package)][0],
+            ("cell", parity_pb2.MISSING, ""),
+        )
+
+
 class ScrambledTest(unittest.TestCase):
     def test_the_orders_that_the_canonical_form_discards_are_reversed(self) -> None:
         self.assertEqual(parity.scrambled(_package(_PACKAGE)), _package(_SCRAMBLED))
@@ -282,6 +330,63 @@ class ScrambledTest(unittest.TestCase):
         package = _package(_PACKAGE)
         parity.scrambled(package)
         self.assertEqual(package, _package(_PACKAGE))
+
+
+def _hashed(*hashes: tuple[str, str]) -> list[parity_pb2.ModuleHash]:
+    return [
+        parity_pb2.ModuleHash(module=module, ending=parity_pb2.VALUE, hash=hash)
+        for module, hash in hashes
+    ]
+
+
+class UnscrambledTest(unittest.TestCase):
+    def test_answers_that_the_canonical_form_undoes_differ_in_none(self) -> None:
+        """Only the canonical form and the hashes are held, these by their
+        module, as the scrambling reverses the modules."""
+        form = parity_pb2.Canonical(ending=parity_pb2.VALUE, package=b"\x12\x01x")
+        original = parity_pb2.Answers(
+            encoded=b"", canonical=form, hashes=_hashed(("a", "1"), ("b", "2"))
+        )
+        scrambled = parity_pb2.Answers(
+            encoded=b"\x12\x01x", canonical=form, hashes=_hashed(("b", "2"), ("a", "1"))
+        )
+        self.assertEqual(parity.unscrambled(original, scrambled), [])
+
+    def test_a_canonical_form_differs_at_the_path_of_its_field(self) -> None:
+        package = _package(_PACKAGE)
+        as_is = package.SerializeToString(deterministic=True)
+        package.modules[1].netlist.devices[1].name = "M3"
+        (found,) = parity.unscrambled(
+            parity_pb2.Answers(
+                canonical=parity_pb2.Canonical(ending=parity_pb2.VALUE, package=as_is)
+            ),
+            parity_pb2.Answers(
+                canonical=parity_pb2.Canonical(
+                    ending=parity_pb2.VALUE,
+                    package=package.SerializeToString(deterministic=True),
+                )
+            ),
+        )
+        self.assertTrue(found.startswith("canonical: the encodings differ"), found)
+        self.assertIn("\n  as it is: ", found)
+        self.assertIn("\n  scrambled: ", found)
+        self.assertIn(
+            ".name (field 1, at index 0 on the wire): as it is 0a024d32 "
+            "scrambled 0a024d33",
+            found,
+        )
+
+    def test_a_hash_differs_by_its_module(self) -> None:
+        (found,) = parity.unscrambled(
+            parity_pb2.Answers(hashes=_hashed(("a", "1"), ("b", "2"))),
+            parity_pb2.Answers(hashes=_hashed(("b", "3"), ("a", "1"))),
+        )
+        self.assertEqual(
+            found,
+            "hashes, by module, [1]:\n"
+            '  as it is:  module: "b" ending: VALUE hash: "2"\n'
+            '  scrambled: module: "b" ending: VALUE hash: "3"',
+        )
 
 
 class DifferencesTest(unittest.TestCase):
@@ -302,6 +407,29 @@ class DifferencesTest(unittest.TestCase):
             ".netlist (field 4, at index 4 on the wire)"
             ".devices (field 3, at index 5 on the wire)"
             ".name (field 1, at index 0 on the wire): python 0a024d32 rust 0a024d33",
+            found,
+        )
+
+    def test_a_canonical_form_differs_in_its_ending_or_its_encoding(self) -> None:
+        python = parity_pb2.Answers(
+            canonical=parity_pb2.Canonical(
+                ending=parity_pb2.VALUE, package=b"\x12\x01x"
+            )
+        )
+        rust = parity_pb2.Answers(
+            canonical=parity_pb2.Canonical(ending=parity_pb2.UNSUPPORTED)
+        )
+        self.assertEqual(
+            parity.differences(python, rust),
+            ["canonical: python ends VALUE, rust UNSUPPORTED"],
+        )
+        rust.canonical.CopyFrom(
+            parity_pb2.Canonical(ending=parity_pb2.VALUE, package=b"\x12\x01y")
+        )
+        (found,) = parity.differences(python, rust)
+        self.assertIn("\n  python: 120178\n  rust:   120179\n", found)
+        self.assertIn(
+            "Package.top (field 2, at index 0 on the wire): python 120178 rust 120179",
             found,
         )
 

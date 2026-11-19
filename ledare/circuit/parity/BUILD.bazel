@@ -170,6 +170,7 @@ _REQUESTS = [path.removesuffix(".txtpb") for path in glob(["testdata/requests/*.
 # The wire cases: packages that a textproto can't state, written field by
 # field (testdata/wire_cases.py), testdata/wire/<case>.binpb.
 _WIRE_CASES = [
+    "canonical_unknown_fields",
     "empty_messages",
     "floats",
     "merged",

@@ -40,6 +40,9 @@ message Answers {
   repeated Expanded expanded = 6;
   // 7c: each netlist module's symmetry.
   repeated ModuleSymmetry symmetry = 7;
+  // 7d: the package canonical, and each module's hash.
+  Canonical canonical = 8;
+  repeated ModuleHash hashes = 9;
 }
 
 message KindFacts {
@@ -141,4 +144,20 @@ message Excluded {
 message Encoded {
   Ending ending = 1;
   bytes bytes = 2;
+}
+
+// The package canonical (circuit/canonical.py's `canonicalize`), encoded,
+// or UNSUPPORTED.
+message Canonical {
+  Ending ending = 1;
+  bytes package = 2;
+}
+
+// A module's hash (`module_hash`), of each module in the package's order:
+// MISSING where the package lacks a module of its closure.
+message ModuleHash {
+  string module = 1;
+  Ending ending = 2;
+  // module_hash's hex.
+  string hash = 3;
 }
