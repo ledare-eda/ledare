@@ -68,6 +68,7 @@ py_library(
         ":description_py_pb2",
         ":protocol_py_pb2",
         ":roles_py_pb2",
+        "//ledare:descriptor_set",
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/pdk",
         "//ledare/pdk:pdk_py_pb2",

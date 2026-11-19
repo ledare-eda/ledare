@@ -38,9 +38,9 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
-from google.protobuf.descriptor import Descriptor, FileDescriptor
 from google.protobuf.message import Message
 
+from ledare.descriptor_set import add_files
 from ledare.pdk import pdk_pb2
 from ledare.pdk.pdk import Pdk
 from ledare.quantity import quantity
@@ -306,28 +306,6 @@ def _respond(
     return response
 
 
-def _add_files(files: Any, *messages: Descriptor) -> None:
-    """Adds to `files`, a FileDescriptorSet, the files of `messages` and
-    every file that they import, each after what it imports. (descriptor_pb2
-    has no stubs, so what it holds is Any, as in
-    ledare/lint/quantity_dimensions.py.)"""
-    ordered: list[FileDescriptor] = []
-    seen: set[str] = set()
-
-    def visit(file: FileDescriptor) -> None:
-        if file.name in seen:
-            return
-        seen.add(file.name)
-        for imported in file.dependencies:
-            visit(imported)
-        ordered.append(file)
-
-    for message in messages:
-        visit(message.file)
-    for file in ordered:
-        file.CopyToProto(files.file.add())
-
-
 def describe(
     measurement_type: MeasurementType[Any, Any],
 ) -> description_pb2.Description:
@@ -344,7 +322,7 @@ def describe(
         search=isinstance(measurement_type, Search),
         max_stages=_max_stages(measurement_type),
     )
-    _add_files(found.files, parameters, result)
+    add_files(found.files, parameters, result)
     for field, (role, repeated) in roles(measurement_type.parameters).items():
         found.roles.add(field=field, type=role.value, repeated=repeated)
     return found

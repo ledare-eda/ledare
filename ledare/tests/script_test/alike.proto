@@ -1,0 +1,43 @@
+// The parameters of the circuit that alike.star and alike.py state alike,
+// as a script and as a `@generator`: the sizes, counts and a quantity that
+// both read, and the field of the child that both place.
+
+edition = "2023";
+
+package ledare.tests.script_test;
+
+import "ledare/parameters.proto";
+import "ledare/quantity/quantity.proto";
+import "ledare/units.proto";
+
+message AlikeParameters {
+  // The input pair, M1 and M2, and the equalizer M4, of these sizes: the
+  // total width, split into the pair's fingers.
+  ledare.Length input_width = 1 [features.field_presence = LEGACY_REQUIRED];
+  ledare.Length input_length = 2 [features.field_presence = LEGACY_REQUIRED];
+  int32 input_fingers = 3 [default = 1];
+  int32 input_multiplier = 4 [default = 1];
+  // The loads, M5 and M6.
+  ledare.MosfetSize load_size = 5 [features.field_presence = LEGACY_REQUIRED];
+  // The tail's current, whose whole tens of µA are the tail's multiplier.
+  ledare.Quantity tail_current = 6 [
+    (ledare.dimension) = "A",
+    features.field_presence = LEGACY_REQUIRED
+  ];
+  // The bias chain's resistors, from vdd to vb, and their size.
+  int32 units = 7;
+  ledare.Length resistor_width = 8 [features.field_presence = LEGACY_REQUIRED];
+  ledare.Length resistor_length = 9 [features.field_presence = LEGACY_REQUIRED];
+  // The binary-weighted capacitors from vdd to vss, and their unit's side.
+  int32 bits = 10;
+  ledare.Length capacitor_side = 11 [features.field_presence = LEGACY_REQUIRED];
+  // The diode's side.
+  ledare.Length diode_side = 12 [features.field_presence = LEGACY_REQUIRED];
+  // The child placed as XR.
+  ChildParameters leg = 13 [features.field_presence = LEGACY_REQUIRED];
+}
+
+// The child's parameters: its resistor's length.
+message ChildParameters {
+  ledare.Length length = 1 [features.field_presence = LEGACY_REQUIRED];
+}

@@ -475,8 +475,10 @@ class EqualCouplingPerUnit(GroupIntent):
 
 
 # The geometric declarations, each preset's the first of them: minimal's
-# five, moderate's thirteen, precise's eighteen.
-_GEOMETRY: tuple[type[GroupIntent], ...] = (
+# five, moderate's thirteen, precise's eighteen. A schematic script's
+# preset names those that it leaves out by their classes' names in snake
+# case, "end_dummies" (ledare/schematic/procedural/finish.py).
+GEOMETRIC: tuple[type[GroupIntent], ...] = (
     UnitDevices,
     GateDirection,
     Proximity,
@@ -513,7 +515,7 @@ def _match(
     if isinstance(members, str):
         raise ValueError("matching members must be a sequence of part names")
     names = tuple(members)
-    preset = _GEOMETRY[:count]
+    preset = GEOMETRIC[:count]
     if not isinstance(without, tuple):
         raise ValueError(
             f"{source}: without= takes a tuple of intents' classes, not {without!r}"
