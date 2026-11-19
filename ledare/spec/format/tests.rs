@@ -1197,6 +1197,18 @@ fn to_states_a_computed_value_in_a_unit_of_its_dimension() {
 }
 
 #[test]
+fn a_dc_state_and_an_activity_are_named_apart() {
+    // Hooks are one namespace, as a Python spec's methods are.
+    assert_eq!(
+        spec_with(
+            "no_activity = \"biased at DC\",",
+            "activities = {\"buffer\": activity(\"buffer\", stop = q(\"10 us\"), step = q(\"1 ns\"), period = q(\"1 us\"))},"
+        ),
+        ["spec:3:19: buffer is a DC state and an activity: name them apart"]
+    );
+}
+
+#[test]
 fn a_statistic_is_the_estimates_arithmetic_of_numbers_and_quantities() {
     let expectation = "3 * sigma(offsets.offset), requirements.max_offset,";
     let with = |value: &str, limit: &str| spec_with(expectation, &format!("{value}, {limit},"));

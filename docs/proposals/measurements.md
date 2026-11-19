@@ -31,11 +31,13 @@ specs is built: its model's protos, its reader and its type checker, the crate
 [bench_format.md](../bench_format.md)), with the OTA's bench and its two specs
 in it (`blocks/ota/ota.bench`, `ota.spec`, `ota_low_offset.spec`), checked
 against the types' descriptions. Of the runner, planned in five MRs (step 5),
-the first three are built, its planning, its pool and its report: it plans and
-simulates the OTA's checks from its files as data, every request the Python
-checks' to the byte but the loop's, extracts every figure that the Python's
-readers give, to the bit, and writes every check's report, the Python check's to
-the byte.
+the first four are built, its planning, its pool, its report and the hooks: it
+plans and simulates the OTA's checks from its files as data, every request the
+Python checks' to the byte but the loop's, extracts every figure that the
+Python's readers give, to the bit, and writes every check's report, the Python
+check's to the byte; and the checks that read a spec's DC states and activities
+read the spec of data's as the Python spec's, every report the same. The sweeps
+from data are planned as (d2).
 
 ## Why
 
@@ -1254,16 +1256,48 @@ requests and rerun simulations (the user's decision of 2026-11-18).
      ([decisions/specs.md](../decisions/specs.md#the-format-of-benches-and-specs),
      "An expression of a Monte Carlo statistic is the estimate's arithmetic,
      ...").
-   - **(d) The hooks and the sweeps from data.** What reads a spec beside its
-     check: the layout's checks, the symmetry, electromigration, voltage and
-     hot-carrier checks, and the children test, which read its DC states and
-     activities through Python, and the block's sweep, which runs it in process.
-     Each is given the spec of data: the hooks' fixtures as the testbenches that
-     the runner builds, at the conditions that each check plans, through a
-     program of the runner's or an extension of its crate (this MR's choice, the
-     plan's open question), and the sweep its variants' checks through the
-     runner. Tested: those checks' requests and reports of the OTA are the same
-     bytes from the spec of data as from the Python.
+   - **(d) The hooks from data** (built). What reads a spec's DC states and
+     activities beside its check, the symmetry, electromigration, voltage and
+     hot-carrier checks, the others that read the electromigration check's pool
+     and the children test, reads a spec of data's through a spec's class that
+     Python makes of it (ledare/spec/data_spec.py), each hook's testbench built
+     by the runner's Rust in process, through the extension `ledare.spec._hooks`
+     on the runner's crate `spec_fixtures`, which builds its fixtures, and
+     placed around the instance's block under test; a check's program imports it
+     by the reference `ledare.spec.data_spec:<file>`, the runfile of the spec's
+     file (`spec_data`), as it imports a Python spec's class, unchanged
+     ([decisions/specs.md](../decisions/specs.md#the-runner), "The checks read a
+     spec of data's DC states and activities through a spec's class that Python
+     makes of it, ...", the plan's open question answered, with what it
+     rejected: a program of the runner's that writes the hooks' testbenches).
+     `//blocks/ota:ota_hooks_test` holds it side by side with the Python spec,
+     on ota, ota_fast and ota_low_offset on both PDKs: the same hooks and
+     reasons; each hook's testbench the Python's at the electromigration pool's
+     75 conditions and the nominal one; each check's first stage, the
+     electromigration pool's, the activities' channels' and the symmetry
+     calibration's, the same invocations and requests to the byte; and each
+     check's report, read from the Python check's own pool, the Python's to the
+     byte, the symmetry, electromigration, voltage and hot-carrier checks' and
+     the six others' that read the pool, and the children test's verdict, the
+     same. And its comparisons fail where a hook differs.
+     `//ledare/spec:data_spec_test` holds a steered state, an activity and its
+     times, and what is refused, on Ledare's own fixture. What the plan didn't
+     say: a plan's identity names its spec's class, so that a pool's plan, merge
+     and reading actions rerun once at the switch, and no solver action; and the
+     checks' programs aren't wired now, as a change to them, or to their
+     dependencies, would rerun every block's checks for no figure, so the switch
+     gives the OTA's checks the spec's reference and file.
+   - **(d2) The sweeps from data.** A block's sweep checks each variant in
+     process: its spec's tests through runner.py's `run_spec`, and its layout's
+     checks, which read a spec of data's hooks through its class already (d).
+     Its tests of a spec of data run the runner's rounds in process, as
+     runner.bzl's actions run them: the runner's steps through an extension of
+     its crate (plan, gather, advance, extract, report), each type's calls
+     through its program's own entry in process, each round's requests through
+     the sweep's simulator and its sessions' cache, and the report through the
+     crate. Tested: the OTA's sweep of its own parameters gives the same sweep
+     report from the spec of data as from the Python spec. A separate MR, as it
+     is the runner's whole pool again, in process.
    - **(e) The switch.** The data files become the OTA's: `ledare_block` takes
      the bench, the spec, the types and the requirements' message by name; the
      Python bench and specs go, `ota_measurement_types_test` and
@@ -1273,14 +1307,27 @@ requests and rerun simulations (the user's decision of 2026-11-18).
      work is declared before checks run", their entries in decisions/blocks.md,
      decisions/netlists_and_simulation.md and decisions/specs.md, and
      AGENTS.md's row for benches and specs, which gains docs/bench_format.md and
-     docs/measurement_types.md; and step 5 is done. The loop's requests change,
-     and rerun its simulations once, moving no figure. A check of several shards
-     keeps its cases' assignment to them, the Determinism and Places cases' too,
-     and its report is its shards' reports merged in their indices' order
-     through the merge that exists (`reading.merge`, the crate `reading`'s), as
-     the shards' order decides the errors' order, the summaries' and which of
-     the worst cases that tie is kept, which no global order of the measurements
-     keeps; its comparison is with a Python check that is sharded.
+     docs/measurement_types.md; and step 5 is done. The OTA's target names its
+     spec `ledare.spec.data_spec:<its file's runfile>` (d), and its checks'
+     programs carry the file and `//ledare/spec:data_spec`, so that each reads
+     the spec of data's hooks; the children test reads its tests' benches as the
+     runner's fixtures, which place the block under test alone. The loop's
+     requests change, and rerun its simulations once, moving no figure. A check
+     of several shards keeps its cases' assignment to them, the Determinism and
+     Places cases' too, and its report is its shards' reports merged in their
+     indices' order through the merge that exists (`reading.merge`, the crate
+     `reading`'s), as the shards' order decides the errors' order, the
+     summaries' and which of the worst cases that tie is kept, which no global
+     order of the measurements keeps; its comparison is with a Python check that
+     is sharded. Neither (d2) nor (e) holds an activity to a Python spec's: the
+     OTA declares none, so its activities' channels are the same vacuously, and
+     only Ledare's own fixture holds an activity's testbench and times
+     (`//ledare/spec:data_spec_test`); and an activity that drives its block, as
+     a logic block's clock or a comparator's inputs do, needs the format and the
+     testbench's builder to grow, a source's waveform and a transient's options,
+     which the port of the first such block adds
+     ([decisions/specs.md](../decisions/specs.md#the-format-of-benches-and-specs),
+     "The format grows by additions, ..."), with its own side-by-side test.
 
 6. **The blocks, one by one,** a library type extracted when its second user
    comes, and the searches of several stages ported as custom types. A suggested

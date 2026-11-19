@@ -1198,3 +1198,93 @@ py_test(
         "//ledare/sim:simulator",
     ],
 )
+
+# ledare.spec._hooks, which data_spec.py imports: a spec of data's DC states
+# and activities, each testbench built by the runner's `spec_fixtures`, the
+# one crate of the runner's that it links, so that an edit of the runner's
+# pool or its report changes no check's program.
+pyo3_module(
+    name = "hooks_extension",
+    srcs = ["hooks_extension.rs"],
+    module = "_hooks",
+    visibility = ["//visibility:private"],
+    deps = [
+        "//ledare/circuit:circuit_rust_proto",
+        "//ledare/pdk:pdk_rust_proto",
+        "//ledare/spec/format",
+        "//ledare/spec/runner:fixtures",
+        "@crates//:buffa",
+    ],
+)
+
+# A spec of data and what reads it, in one file, which a check's program
+# reads by its spec's reference.
+proto_library(
+    name = "data_spec_proto",
+    srcs = ["data_spec.proto"],
+)
+
+py_proto_library(
+    name = "data_spec_py_pb2",
+    deps = [":data_spec_proto"],
+)
+
+# A spec of data as a spec's class, which the checks that read a spec's DC
+# states and activities read as a Python spec's (decisions/specs.md, "The
+# checks read a spec of data's DC states and activities through a spec's
+# class that Python makes of it, ...").
+py_library(
+    name = "data_spec",
+    srcs = ["data_spec.py"],
+    deps = [
+        ":data_spec_py_pb2",
+        ":hooks_extension",
+        ":spec",
+        "//ledare/schematic",
+        "//ledare/sim:simulator",
+        "//ledare/spec/measurements",
+        "//ledare/spec/measurements:protocol_py_pb2",
+        "//tools/python:protobuf",
+        "@rules_python//python/runfiles",
+    ],
+)
+
+# The program that writes a spec of data's file (`spec_data` of
+# ledare/spec/runner/runner.bzl).
+py_binary(
+    name = "data_spec_writer",
+    main_module = "ledare.spec.data_spec",
+    deps = [":data_spec"],
+)
+
+py_test(
+    name = "data_spec_test",
+    size = "small",
+    srcs = ["data_spec_test.py"],
+    data = [
+        "//ledare/spec/measurements:operating_point_description",
+        "//ledare/tests/data_spec_test:loaded.bench",
+        "//ledare/tests/data_spec_test:loaded.spec",
+        "//ledare/tests/data_spec_test:loaded_descriptors",
+    ],
+    deps = [
+        ":conditions",
+        ":data_spec",
+        ":preparation",
+        ":spec",
+        "//ledare:units",
+        "//ledare:units_py_pb2",
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/pdk",
+        "//ledare/pdk:gf180mcuD_descriptor",
+        "//ledare/quantity",
+        "//ledare/schematic",
+        "//ledare/schematic:parts",
+        "//ledare/signoff:testing",
+        "//ledare/signoff/electromigration:testing",
+        "//ledare/signoff/electromigration:testing_py_pb2",
+        "//ledare/sim:simulator",
+        "//ledare/spec/measurements",
+        "@rules_python//python/runfiles",
+    ],
+)

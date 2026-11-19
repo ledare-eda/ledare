@@ -1,0 +1,303 @@
+"""A spec of data (docs/bench_format.md) as a spec's class, which the
+checks that read a spec's DC states and activities read as they read a
+Python spec's, unchanged (decisions/specs.md, "The checks read a spec of
+data's DC states and activities through a spec's class that Python makes
+of it, ..."): the symmetry, electromigration, voltage and hot-carrier
+checks, the others that read the electromigration check's pool, and the
+children test.
+
+The class derives from `Spec`, generic in the block's parameters' and
+requirements' messages, which the files name; it declares each DC state as
+`@operating_point` declares a method, typical or steered as the spec says,
+each activity as `@activity` does, and the spec's reasons, `no_dc_state` as
+`no_operating_point`, `no_activity` and `no_steering`, in its class
+statement. Each hook's testbench is the runner's (ledare/spec/runner,
+`spec_fixtures`), built by the extension `ledare.spec._hooks` at the
+condition that a check gives, as the runner builds a measure's, and placed
+around the instance's own block under test, as `Netlist.build` places it,
+so that what that block carries beside its circuit, its places, units,
+scale of the stress and schematic, is the instance's: the testbench is the
+one that the Python spec's hook builds (blocks/ota/ota_hooks_test.py). The
+extension checks the files against the instance's block when a hook is
+first built, as the runner's planning does. The class's tests are the
+runner's, so it declares none.
+
+A check's program imports a spec's class by its reference, `module:Class`,
+so a spec of data's is `ledare.spec.data_spec:<path>`, `<path>` a file of
+it, a `DataSpec` that `spec_data` writes (ledare/spec/runner/runner.bzl),
+by its path in the runfiles: this module gives the class of each such
+"attribute" (`__getattr__`), made once a process, so that no program
+changes to read a spec of data. As a program,
+
+    data_spec --bench=<path> --spec=<path> --descriptors=<path>
+        --type=<name>=<path>... --parameters-type=<full name>
+        --requirements-type=<full name> --out=<path>
+
+writes that file.
+"""
+
+from __future__ import annotations
+
+import argparse
+import functools
+import sys
+import types
+import weakref
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any, cast
+
+from google.protobuf import symbol_database
+from google.protobuf.message import Message
+from python.runfiles import runfiles
+
+from ledare.schematic.schematic import Block
+from ledare.sim.simulator import Tran
+from ledare.spec import _hooks, data_spec_pb2
+from ledare.spec.conditions import Condition
+from ledare.spec.measurements import protocol_pb2
+from ledare.spec.measurements.protocol import condition_proto
+from ledare.spec.spec import Activity, Spec, activity, operating_point
+
+# The module that a spec of data's class is of, as a plan's identity names
+# it (ledare/spec/preparation.py, `_configuration`), and as a reference
+# names it.
+MODULE = "ledare.spec.data_spec"
+
+# The file of a spec of data that a reference names, by its suffix.
+_SUFFIX = ".binpb"
+
+
+@dataclass(frozen=True)
+class Files:
+    """A spec of data and what reads it: the bench file and the spec file,
+    by the paths that an error names; the descriptors of the block's
+    messages and the condition's, a `FileDescriptorSet`; each measurement
+    type's description, by the type's name; and the full names of the
+    block's parameters' and its use's requirements' messages, which the
+    block's code has imported."""
+
+    bench: Path
+    spec: Path
+    descriptors: Path
+    types: Mapping[str, Path]
+    parameters_type: str
+    requirements_type: str
+
+
+def bundled(files: Files) -> data_spec_pb2.DataSpec:
+    """`files` in one message, read: each file's path and text, the
+    descriptors' and the descriptions' bytes, the types by their names."""
+    found = data_spec_pb2.DataSpec(
+        bench_path=str(files.bench),
+        bench=files.bench.read_text(),
+        spec_path=str(files.spec),
+        spec=files.spec.read_text(),
+        descriptors=files.descriptors.read_bytes(),
+        parameters_type=files.parameters_type,
+        requirements_type=files.requirements_type,
+    )
+    for name, path in sorted(files.types.items()):
+        found.types.add(name=name, description=path.read_bytes())
+    return found
+
+
+def _message(full_name: str) -> type[Message]:
+    """The message class of `full_name`, which the block's code has
+    imported, as its generator's module imports its proto's; raises
+    ValueError where it hasn't."""
+    try:
+        found = symbol_database.Default().GetSymbol(full_name)
+    except KeyError:
+        raise ValueError(
+            f"no message {full_name} is imported with the block's code: a spec of "
+            "data's parameters and requirements are messages of the block's protos"
+        ) from None
+    if not (isinstance(found, type) and issubclass(found, Message)):
+        raise ValueError(f"{full_name} is no message")
+    return found
+
+
+def _placed(spec: Spec[Any, Any], fixture: bytes) -> Block:
+    """The testbench that `fixture`, `ledare.measurements.Fixture`'s bytes,
+    holds, with `spec`'s block under test placed at each instance of its
+    module, as `Netlist.build` places a block: so that what the block
+    carries beside its circuit is the instance's own. Raises ValueError for
+    an instance of another module, which a fixture of data can't place."""
+    package = protocol_pb2.Fixture.FromString(fixture).testbench
+    top = next(module for module in package.modules if module.name == package.top)
+    placed: dict[str, Block] = {}
+    for instance in top.netlist.instances:
+        if instance.module != spec.dut.name:
+            raise ValueError(
+                f"the testbench {package.top} places {instance.module}, not the "
+                f"block under test, {spec.dut.name}"
+            )
+        placed[instance.name] = spec.dut
+    return Block(package, _blocks=placed)
+
+
+def _condition_bytes(condition: Condition) -> bytes:
+    return condition_proto(condition).SerializeToString(deterministic=True)
+
+
+def made(found: data_spec_pb2.DataSpec) -> type[Spec[Any, Any]]:
+    """The class of the spec of data that `found` holds, named for its spec
+    file, `ota.spec`'s `ota`, of this module; refused, as a ValueError, for
+    a spec file that doesn't read, its diagnostics at their places, and for
+    a message that the block's code hasn't imported, and for a DC state and
+    an activity of one name, which one class can't declare apart. A class
+    statement's checks refuse what its hooks and reasons don't answer, as
+    they refuse a Python spec's."""
+    states, switching, no_dc_state, no_activity, no_steering = _hooks.declarations(
+        found.spec_path, found.spec
+    )
+    described = [(kind.name, kind.description) for kind in found.types]
+    # Each instance's hooks, made when it first builds one: of its block
+    # under test, its messages and its PDK.
+    made_hooks: weakref.WeakKeyDictionary[Spec[Any, Any], _hooks.Hooks] = (
+        weakref.WeakKeyDictionary()
+    )
+
+    def hooks(spec: Spec[Any, Any]) -> _hooks.Hooks:
+        hooked = made_hooks.get(spec)
+        if hooked is None:
+            hooked = _hooks.Hooks(
+                found.bench_path,
+                found.bench,
+                found.spec_path,
+                found.spec,
+                found.descriptors,
+                described,
+                found.parameters_type,
+                found.requirements_type,
+                spec.pdk.descriptor.SerializeToString(deterministic=True),
+                spec.dut.package.SerializeToString(deterministic=True),
+                spec.parameters.SerializeToString(deterministic=True),
+                spec.requirements.SerializeToString(deterministic=True),
+            )
+            made_hooks[spec] = hooked
+        return hooked
+
+    def state(name: str) -> Callable[[Spec[Any, Any], Condition], Block]:
+        def build(self: Spec[Any, Any], condition: Condition) -> Block:
+            return _placed(
+                self, hooks(self).testbench(name, _condition_bytes(condition))
+            )
+
+        return build
+
+    def period(name: str) -> Callable[[Spec[Any, Any], Condition], Activity]:
+        def build(self: Spec[Any, Any], condition: Condition) -> Activity:
+            fixture, stop_s, step_s, period_s = hooks(self).activity(
+                name, _condition_bytes(condition)
+            )
+            return Activity(
+                _placed(self, fixture), Tran(step_s=step_s, stop_s=stop_s), period_s
+            )
+
+        return build
+
+    # The hooks are one namespace, a class's, as the checker holds them
+    # (spec_format's structure): refused before anything is declared, so
+    # that a state and an activity of one name can't leave one out unsaid.
+    both = sorted(
+        {state_name for state_name, _, _ in states}
+        & {activity_name for activity_name, _ in switching}
+    )
+    if both:
+        raise ValueError(
+            f"{found.spec_path}: {', '.join(both)} is a DC state and an activity: "
+            "name them apart"
+        )
+    name = Path(found.spec_path).stem
+    namespace: dict[str, object] = {"__module__": MODULE, "__qualname__": name}
+    for state_name, typical, steered in states:
+        namespace[state_name] = operating_point(typical=typical, steered=steered)(
+            state(state_name)
+        )
+    for activity_name, inputs in switching:
+        namespace[activity_name] = activity(steered=tuple(inputs))(
+            period(activity_name)
+        )
+    keywords = {
+        keyword: reason
+        for keyword, reason in (
+            ("no_operating_point", no_dc_state),
+            ("no_activity", no_activity),
+            ("no_steering", no_steering),
+        )
+        if reason is not None
+    }
+    # `Spec[parameters, requirements]`, of messages that the files name:
+    # what `parameters_type` and `requirements_type` read of its class.
+    base = types.GenericAlias(
+        Spec, (_message(found.parameters_type), _message(found.requirements_type))
+    )
+    made_class = types.new_class(
+        name, (base,), keywords, lambda body: body.update(namespace)
+    )
+    return cast(type[Spec[Any, Any]], made_class)
+
+
+def spec_class(files: Files) -> type[Spec[Any, Any]]:
+    """The class of the spec of data that `files` hold (`made`)."""
+    return made(bundled(files))
+
+
+@functools.cache
+def _referenced(path: str) -> type[Spec[Any, Any]]:
+    """The class of the spec of data in the file `path`, by its path in the
+    runfiles, or absolute, made once a process."""
+    found = Path(path)
+    if not found.is_absolute():
+        files = runfiles.Create()
+        located = files.Rlocation(path) if files is not None else None
+        if located is None or not Path(located).exists():
+            raise FileNotFoundError(f"{path} is no spec of data in the runfiles")
+        found = Path(located)
+    return made(data_spec_pb2.DataSpec.FromString(found.read_bytes()))
+
+
+def __getattr__(name: str) -> type[Spec[Any, Any]]:
+    """The class of the spec of data in the file `name`, a `DataSpec`, by its
+    path in the runfiles: what a reference `ledare.spec.data_spec:<path>`
+    names, which a check's program imports as a Python spec's class."""
+    if not name.endswith(_SUFFIX):
+        raise AttributeError(f"module {MODULE!r} has no attribute {name!r}")
+    return _referenced(name)
+
+
+def main(argv: Sequence[str]) -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--bench", required=True)
+    parser.add_argument("--spec", required=True)
+    parser.add_argument("--descriptors", required=True)
+    parser.add_argument("--type", action="append", default=[])
+    parser.add_argument("--parameters-type", required=True)
+    parser.add_argument("--requirements-type", required=True)
+    parser.add_argument("--out", required=True)
+    args = parser.parse_args(argv)
+    described: dict[str, Path] = {}
+    for given in args.type:
+        name, separator, path = given.partition("=")
+        if not separator or name in described:
+            parser.error(f"--type={given} isn't <name>=<path>, once")
+        described[name] = Path(path)
+    found = bundled(
+        Files(
+            bench=Path(args.bench),
+            spec=Path(args.spec),
+            descriptors=Path(args.descriptors),
+            types=described,
+            parameters_type=args.parameters_type,
+            requirements_type=args.requirements_type,
+        )
+    )
+    Path(args.out).write_bytes(found.SerializeToString(deterministic=True))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

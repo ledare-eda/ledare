@@ -172,6 +172,23 @@ pub fn spec(spec: &Spec) -> Vec<Diagnostic> {
         Some(Key::Name),
         spec.activities.iter().map(|a| (a.name.as_str(), &*a.place)),
     );
+    // A spec's hooks are one namespace, as a Python spec's methods are, of
+    // which its class is made (ledare/spec/data_spec.py).
+    for activity in &spec.activities {
+        if spec
+            .dc_states
+            .iter()
+            .any(|state| state.name == activity.name)
+        {
+            structure.error(
+                &activity.place,
+                format!(
+                    "{} is a DC state and an activity: name them apart",
+                    activity.name
+                ),
+            );
+        }
+    }
     for state in &spec.dc_states {
         structure.fixture_use(&state.fixture);
     }

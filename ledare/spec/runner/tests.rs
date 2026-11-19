@@ -28,8 +28,8 @@ use crate::protocol;
 use crate::scope::{Messages, Scope, evaluated};
 use crate::testbench::{GROUND, built, module_hash, problems};
 
-const PARAMETERS: &str = "ledare.runner_test.TestParameters";
-const REQUIREMENTS: &str = "ledare.runner_test.TestRequirements";
+pub(crate) const PARAMETERS: &str = "ledare.runner_test.TestParameters";
+pub(crate) const REQUIREMENTS: &str = "ledare.runner_test.TestRequirements";
 
 pub(crate) fn q(value: f64, unit: &str) -> Quantity {
     Quantity {
@@ -81,7 +81,7 @@ pub(crate) fn pdk() -> Pdk {
 }
 
 /// The descriptors of the tests' messages and the condition's.
-fn descriptors() -> FileDescriptorSet {
+pub(crate) fn descriptors() -> FileDescriptorSet {
     let runfiles = runfiles::Runfiles::create().expect("the test's runfiles");
     let path = std::env::var("RUNNER_TEST_DESCRIPTORS").expect("the descriptors' path");
     let found = runfiles
@@ -96,7 +96,7 @@ pub(crate) fn pool() -> Arc<DescriptorPool> {
 }
 
 /// The block under test: a module of ports inp, out, vdd and vss.
-fn dut() -> protocol::Fixture {
+pub(crate) fn dut() -> protocol::Fixture {
     let ports = ["inp", "out", "vdd", "vss"].map(|name| Port {
         name: name.to_string(),
         ..Default::default()
@@ -353,7 +353,7 @@ fn planned(
     })
 }
 
-fn condition(corner: &str, supply_scale: f64) -> Condition {
+pub(crate) fn condition(corner: &str, supply_scale: f64) -> Condition {
     Condition {
         corner: corner.to_string(),
         supply_scale,

@@ -75,7 +75,7 @@ impl Messages {
 /// figure, as a Python reader of it raises. With it, whether it is a
 /// number's field, not a quantity's, as a Python spec reads a float
 /// (spec_format's `estimates`).
-pub(crate) fn read(
+pub fn read(
     pool: &DescriptorPool,
     message: &DynamicMessage,
     root: &str,
@@ -307,7 +307,7 @@ impl Scope<'_> {
 }
 
 /// `message` at `location` of `file`, where the model was read from one.
-pub(crate) fn placed(file: &str, location: &Location, message: &str) -> String {
+pub fn placed(file: &str, location: &Location, message: &str) -> String {
     if location.line == 0 {
         format!("{file}: {message}")
     } else {

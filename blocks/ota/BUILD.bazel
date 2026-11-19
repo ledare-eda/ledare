@@ -8,7 +8,7 @@ load("//ledare:ledare.bzl", "ledare_block", "ledare_variant", "picture_explain")
 load("//ledare:parallel.bzl", "parallel_py_test")
 load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
 load("//ledare/spec/measurements:measurement.bzl", "ledare_measurement")
-load("//ledare/spec/runner:runner.bzl", "spec_runner_plan", "spec_runner_report", "spec_runner_simulations")
+load("//ledare/spec/runner:runner.bzl", "check_libraries", "spec_data", "spec_runner_plan", "spec_runner_report", "spec_runner_simulations")
 
 _SINGLE_CUT_DECLINES = {
     "ota": {
@@ -899,4 +899,124 @@ rust_test(
         "@crates//:buffa",
         "@rules_rust//rust/runfiles",
     ],
+)
+
+# Each spec of data in one file, which a check's program reads as a spec's
+# class by its reference, `ledare.spec.data_spec:<its runfile>`.
+[
+    spec_data(
+        name = spec.removesuffix(".spec") + "_data_spec",
+        testonly = True,
+        bench = "ota.bench",
+        descriptors = ":ota_format_descriptors",
+        parameters_type = "blocks.ota.OtaParameters",
+        requirements_type = requirements_type,
+        spec = spec,
+        types = _RUNNER_TYPES,
+    )
+    for spec, requirements_type in {
+        found[0]: found[1]
+        for found in _RUNNER_SPECS.values()
+    }.items()
+]
+
+# The checks that read the OTA's spec's DC states and activities, of ota,
+# ota_fast and ota_low_offset on both PDKs, and what each reads of them.
+_HOOKS_CHECKS = [
+    (block, pdk)
+    for block in _RUNNER_SPECS
+    for pdk in [
+        "gf180mcuD",
+        "sky130A",
+    ]
+]
+
+# That the checks that read the OTA's DC states and activities read its
+# spec of data's as they read the Python spec's: the spec's class that
+# ledare/spec/data_spec.py makes of ota.spec and ota_low_offset.spec
+# declares the Python's hooks, builds their testbenches at every condition
+# at which a check reads them, so that every check plans the same first
+# stage, request by request, and every check's report, read from the
+# Python check's own pool, and the children test's verdict, are the
+# Python's (decisions/specs.md, "The checks read a spec of data's DC states
+# and activities through a spec's class that Python makes of it, ..."). It
+# reads the pools and the reports, and simulates nothing. Medium: it reads
+# the pools of the 6 blocks and PDKs, 10 checks each, in 17 s on an idle
+# machine.
+py_test(
+    name = "ota_hooks_test",
+    size = "medium",
+    srcs = ["ota_hooks_test.py"],
+    data = [
+        "ota.bench",
+        "ota.spec",
+        "ota_low_offset.spec",
+        ":amplifier_swing_description",
+        ":ota_data_spec",
+        ":ota_format_descriptors",
+        ":ota_low_offset_data_spec",
+        "//ledare/spec/measurements:amplifier_offset_description",
+        "//ledare/spec/measurements:open_loop_response_description",
+        "//ledare/spec/measurements:operating_point_description",
+    ] + [
+        ":%s_%s_%s" % (block, pdk, suffix)
+        for block, pdk in _HOOKS_CHECKS
+        for suffix in [
+            "parameters",
+            "requirements",
+            "circuit.binpb",
+            "cells.binpb",
+            "extracted.spice",
+            "children_arguments",
+            "electromigration_simulations",
+            "hot_carriers_simulations",
+            "symmetry_simulations",
+            "symmetry_report",
+            "diode_bias_report",
+            "electromigration_report",
+            "high_voltage_wells_report",
+            "hot_carriers_report",
+            "narrow_poly_report",
+            "poly_currents_report",
+            "preferred_resistor_currents_report",
+            "resistor_currents_report",
+            "voltages_report",
+        ]
+    ],
+    deps = [
+        ":ota",
+        ":ota_low_offset",
+        "//ledare:child",
+        "//ledare:children",
+        "//ledare:parameters",
+        "//ledare:requirements",
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/layout:cell_py_pb2",
+        "//ledare/layout:cells",
+        "//ledare/pdk",
+        "//ledare/signoff:channels",
+        "//ledare/signoff:narrow_poly_main",
+        "//ledare/signoff:pool",
+        "//ledare/signoff/diode_bias:diode_bias_main",
+        "//ledare/signoff/electromigration",
+        "//ledare/signoff/electromigration:main",
+        "//ledare/signoff/electromigration:simulation",
+        "//ledare/signoff/high_voltage_wells:high_voltage_wells_main",
+        "//ledare/signoff/hot_carriers:hot_carriers_main",
+        "//ledare/signoff/poly_currents:poly_currents_main",
+        "//ledare/signoff/resistor_currents:preferred_resistor_currents_main",
+        "//ledare/signoff/resistor_currents:resistor_currents_main",
+        "//ledare/signoff/symmetry:calibration",
+        "//ledare/signoff/symmetry:check",
+        "//ledare/signoff/symmetry:mirror",
+        "//ledare/signoff/voltages:voltages_main",
+        "//ledare/spec",
+        "//ledare/spec:conditions",
+        "//ledare/spec:data_spec",
+        "//ledare/spec:preparation",
+        "//ledare/spec:preparation_py_pb2",
+        "//ledare/spec/measurements",
+        "//tools/python:protobuf",
+        "@rules_python//python/runfiles",
+    ] + check_libraries("gf180mcuD") + check_libraries("sky130A"),
 )
