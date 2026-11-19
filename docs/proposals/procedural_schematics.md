@@ -1,7 +1,10 @@
 # Proposal: procedural schematics in Starlark
 
-Status: proposed; nothing is built. Steps 1 to 6 are outlined, to be detailed as
-they come, and step 7, the finish in Rust, is a list of its parts.
+Status: proposed; nothing is built. Steps 2 to 4 are detailed below
+([Step 2 in detail](#step-2-in-detail), [Step 3 in detail](#step-3-in-detail),
+[Step 4 in detail](#step-4-in-detail)); steps 1, 1b, 5 and 6 are outlined, the
+last two to be detailed as they come, and step 7, the finish in Rust, is a list
+of its parts.
 
 ## Why
 
@@ -88,6 +91,9 @@ capacitor array:
 
 ```python
 # blocks/cdac/cdac.star
+"""The binary-weighted capacitor array of a SAR ADC's DAC: bit k is 2^k unit
+capacitors, and a dummy LSB of one unit ends the array."""
+
 bits = ["%d" % k for k in range(p().bits)]
 unit = dict(w = p().unit_width, l = p().unit_length)
 
@@ -108,6 +114,9 @@ A parent, the DAC comparator, whose children are their built circuits:
 
 ```python
 # blocks/dac_comparator/dac_comparator.star
+"""The capacitor DAC of a SAR ADC and the comparator that stands on it: two
+arrays, mirror images, with the comparator on their axis."""
+
 array = child("dac")
 plates = [port.name for port in array.ports if port.name not in ("top", "vss")]
 
@@ -126,14 +135,33 @@ ports(
 )
 
 for name, side in [("XP", "p"), ("XN", "n")]:
-    instance(name, array, top = "top" + side, vss = "vss",
-             **{b: b + side for b in plates})
-instance("XC", child("comparator"), inp = "topp", inn = "topn", clk = "clk",
-         clkb = "clkb", outp = "outp", outn = "outn", vdd = "vdd", vss = "vss")
+    instance(
+        name,
+        array,
+        top = "top" + side,
+        vss = "vss",
+        **{b: b + side for b in plates}
+    )
+instance(
+    "XC",
+    child("comparator"),
+    inp = "topp",
+    inn = "topn",
+    clk = "clk",
+    clkb = "clkb",
+    outp = "outp",
+    outn = "outn",
+    vdd = "vdd",
+    vss = "vss",
+)
 
 intent.symmetric("XP", "XN")
 intent.parasitic_symmetry(exclude_capacitances = [("outp", "vdd"), ("outp", "vss")])
 ```
+
+Both are as Buildifier formats them, which `//:format` runs on every `.star`
+file, and open with a docstring, as its lint asks
+([Formatting and lint](#formatting-and-lint)).
 
 ### What a script reads
 
@@ -207,7 +235,8 @@ in a function that the script defines and calls.
   `precise_match`, `moderate_match`, `minimal_match`, `symmetric`,
   `parasitic_symmetry` and `aging_critical`; the others come when a block needs
   them. A preset's `without` names the intents that it leaves out by their
-  names, as strings, where Python gives their classes.
+  names, as strings, where Python gives their classes, and its `electrical` the
+  electrical intents in place of the preset's, where Python gives their values.
 
 - **`fail(message)`,** Starlark's, where a generator raises `ValueError` today.
 
@@ -291,16 +320,18 @@ Stick's front end and expansion are
   open; each with its line and column. Or the script's errors, rendered at their
   places, and a failed action.
 - **Its own checks:** `ports` once, a name stated twice, an unknown keyword or
-  pin, a missing pin, a child that the BUILD's `children` lacks, and the nets'
-  rule.
+  pin, a missing pin, a child that the BUILD's `children` lacks, the nets' rule,
+  and a name that an intent gives that is no part or net of the module.
 
 A parameters message is read through buffa's reflection, as Stick's front end
 reads one to type a diagram's formulas
-(`ledare/layout/stick/frontend/schema.rs`). The host gives a script no clock,
-randomness, file or environment, so a script is a function of its inputs. It has
-no `while`; the crate allows recursion, which Starlark doesn't, so the host
-bounds the depth of a script's calls and the steps that it takes, and a script
-that passes either fails, saying so.
+(`ledare/layout/stick/frontend/schema.rs`), by code that the two share. The host
+gives a script no clock, randomness, file or environment, so a script is a
+function of its inputs. It has no `while`; the crate allows recursion, which
+Starlark doesn't, so the host bounds the depth of a script's calls and the steps
+that it takes, and a script that passes either fails, saying so.
+[Step 2 in detail](#step-2-in-detail) gives the message, the program, each
+word's signature, the checks and the bounds.
 
 ## The finish
 
@@ -311,8 +342,8 @@ package, canonical and validated; and the nets' images. An error of a part or an
 intent names its place in the script.
 
 At first it is a function of Ledare's Python, which replays the declarations on
-today's `Pdk`, `Netlist` and intents, so that nothing is written twice. Step 7
-moves it to the host's crate.
+today's `Pdk`, `Netlist` and intents, so that nothing is written twice
+([Step 3 in detail](#step-3-in-detail)). Step 7 moves it to the host's crate.
 
 ## The build
 
@@ -327,18 +358,23 @@ moves it to the host's crate.
   `name_<pdk>_declarations.binpb`, and the finish's, which writes the circuit
   and the nets' images that the Python action writes today, under the same
   names. A parent's host action reads its children's
-  `name_<pdk>_schematic_circuit.binpb`.
+  `name_<pdk>_schematic_circuit.binpb`, which reach it through each child's
+  `name_schematic_circuits`, as a child's cells reach a layout through its
+  `name_cells`.
 - **The generated module.** The block's target writes a Python module of the
   script's name in its package, `blocks.cdac.cdac`, which holds a `Generator`
   under that name, `cdac`, which is the base of the module's name, as a
   generator's function's is. It holds the script's text and its children's
   generators, and builds a block by running the host, at the runfiles path that
   the rule writes into it, and the finish in its process; so it needs no path of
-  the block's, and finds nothing by a place of its own.
-  `LedareBlockInfo.generator` stays `module:function`, and the programs that
-  take it change nothing. The 14 Python files that import one of the five
-  generators and stay Python keep their import. A test holds the circuit that
-  the module builds to the one that the actions wrote.
+  the block's, and finds nothing by a place of its own. An action writes it,
+  from the script and the descriptor set of the block's protos, which names the
+  Python module of the parameters' class. `LedareBlockInfo.generator` stays
+  `module:function`, and the programs that take it change nothing. The 14 Python
+  files that import one of the five generators and stay Python keep their
+  import. A test holds the circuit that the module builds to the one that the
+  actions wrote. [Step 4 in detail](#step-4-in-detail) gives the rules, the
+  actions and the module's contents.
 - **Names that a schematic module shares today are read from the circuit.** Five
   files import more than the generator: `bottom_plates` and `devices` (the
   array's layout and bench, the DAC comparator's layout), `chain_nets` (the
@@ -376,19 +412,24 @@ moves it to the host's crate.
 2. **The host,** its message and its program, with fixtures of scripts and their
    declarations or errors as golden text, as Stick's front end's are: every word
    of [The format](#the-format), every check of the host's, the reading of each
-   kind of field, and the bounds of a script's work.
+   kind of field, and the bounds of a script's work. Two MRs: 2a moves the
+   reading of a block's parameters and the rendering of an error, which Stick's
+   front end and the host share, into a crate of their own, and 2b is the host
+   ([Step 2 in detail](#step-2-in-detail)).
 
 3. **The finish in Python and the `Generator` of a script,** with a fixture in
    `ledare/tests` that states one block as a script and as a `@generator`, and
-   holds the two packages byte for byte the same, at two sizes and on both PDKs.
+   holds the two packages byte for byte the same, at two sizes and on both PDKs
+   ([Step 3 in detail](#step-3-in-detail)).
 
 4. **The build:** the attribute, the two actions, `name_parameters_descriptors`
    for a script's block, the generated module, and a fixture block whose targets
    build from a script, with a parent that places it. With it, the format's
-   guide, what formats and lints a `.star` file (Buildifier, which the lint runs
-   already, if its reading of such a file suits), and the edits of the decisions
-   that say what language a schematic in code is, so that no block is a script
-   before they say so.
+   guide, Buildifier for `.star` files, which `//:format` runs on them already
+   and whose reading of one suits ([Formatting and lint](#formatting-and-lint)),
+   and the edits of the decisions that say what language a schematic in code is,
+   so that no block is a script before they say so
+   ([Step 4 in detail](#step-4-in-detail)).
 
 5. **The ports,** an MR each: the voltage divider (one kind of device, fixed
    ports), the power switch (a transistor, `size =`, a port left open, a device
@@ -422,6 +463,968 @@ moves it to the host's crate.
    programs. So about 3,600 lines exist twice until those go, and the test that
    holds the two equal on every block's circuit stays with them.
 
+## Step 2 in detail
+
+Two MRs. 2a moves what Stick's front end and the host share into a crate of
+their own and changes nothing that Stick does; 2b is the host: its message, its
+crate and program, and their fixtures. Step 1's crate and 2a come before 2b.
+
+### What the front ends share (2a)
+
+The host reads a block's parameters as Stick's front end reads them, and renders
+its errors as the front end renders its diagnostics. Both move out of
+`stick_frontend` into the crate `frontend`, in `ledare/frontend/`, which Stick's
+front end and the host depend on, and which depends on neither, nor on Ruff's
+parser or the `starlark` crate:
+
+- **`frontend::fields`:** a message's fields as its descriptor declares them,
+  `fields(pool, full_name) -> Option<Vec<Field>>`, each `Field` its name, its
+  number, buffa's `FieldKind`, whether it is required, and its `[default = ...]`
+  as written. The two answers that buffa gives otherwise
+  ([done/stick.md](done/stick.md), "The protobuf library") come from the raw
+  `FileDescriptorProto`, as schema.rs reads them today: `raw_message` and
+  `is_required` move here. And `length_nm(&DynamicMessage)`, a `ledare.Length`
+  in nm, which is evaluate.rs's `length` today, its four failures a
+  `LengthError` (no value, not finite, no whole number of nm, beyond 64 bits)
+  that each caller words.
+- **`frontend::render(path, text, range, message)`:** `path:line:column:`, the
+  message, then the line where the range starts and carets under the range on
+  it, lines and columns from 1 and columns in characters: the body of
+  `Diagnostic::render` today.
+
+Stick's `Schema` keeps its `Reading`, which it builds from `fields`, and its
+`Diagnostic` keeps its variants, which it adds to the message before it calls
+`render`. Done when Stick's front end, its expansion and `//framework_tests/...`
+pass with every golden file unchanged.
+
+*Rejected:* the host depending on `stick_frontend` (Ruff's parser and a layout's
+checks in a schematic's program); a reading of the host's own (two readings of
+`LEGACY_REQUIRED` and of defaults, where buffa answers otherwise, to keep
+alike).
+
+### The crate and its program (2b)
+
+`ledare/schematic/procedural/` holds:
+
+- `declarations.proto` ([The declarations](#the-declarations)), with
+  `declarations_proto`, `declarations_py_pb2` and `declarations_rust_proto`,
+  whose `deps` hold the circuit's crate, as it imports circuit.proto;
+- the crate `procedural_schematic`, a `rust_library` on `@crates//:starlark`,
+  `frontend`, `quantity_rust`, `circuit_rust_proto` and
+  `declarations_rust_proto`, whose functions are
+  `declare(&Inputs) -> Result<Declarations, Vec<Diagnostic>>`, the inputs being
+  the script's name and text, the descriptor pool, the decoded parameters and
+  the children's packages by field, each `Diagnostic` a range, a message and its
+  callers' ranges, which `frontend::render` renders; and
+  `describe(&Declarations) -> String`, a line for each port, part and intent,
+  its fields in the proto's order and its place as `line:column`, its callers'
+  after `via`, which the fixtures' golden file holds;
+- the host, the program `script_declarations`, which step 4's action and step
+  3's generator run:
+
+```text
+script_declarations --script=<script.star> --name=<the path that places name>
+    --descriptors=<descriptor set> --message=<parameters message's full name>
+    --parameters=<parameters.binpb>
+    [--child=<field>=<schematic_circuit.binpb> ...]
+    --output=<declarations.binpb>
+```
+
+- `--script` is the script, in UTF-8, and `--name` the path that its places and
+  errors give, `blocks/cdac/cdac.star`, whose file's name without `.star` names
+  the module.
+- `--descriptors` and `--message` are the descriptor set of the block's protos
+  and the full name of its parameters message, by which `--parameters`, the
+  variant's parameters in binary, decodes.
+- `--child` comes once for each field that the block's BUILD names in
+  `children`: that child's circuit from its schematic, a binary
+  `ledare.Package`.
+- It writes a binary `ledare.procedural.Declarations` to `--output` and exits 0.
+  Where the script fails, it writes nothing, prints each error at its place on
+  stdout, as Stick's programs print their diagnostics, and exits 1. Where its
+  inputs don't read (a flag missing or given twice, a file that can't be read, a
+  descriptor set, parameters or a package that doesn't decode, a message that
+  the set lacks, a package without its top module, a name whose stem is no
+  module's name), it says so on stderr and exits 2.
+
+Files in and a file out, as Stick's programs take theirs: the build writes each
+input as a file, and the generator of step 3 writes them in a directory of its
+own.
+
+### The declarations
+
+`declarations.proto`, proto3 as the framework's own protos are:
+
+```proto
+// The declarations of a schematic script, `<block>.star`, as its host
+// writes them in one variant of its block: what each call of the script
+// stated, in the order of the calls, each with its place
+// (proposals/procedural_schematics.md, "The host"). They hold what the
+// script stated, not what a PDK makes of it: a device's class by its name
+// and its size as given, a preset unexpanded, and a pin left open as its
+// net, marked so. The finish makes the circuit from them, the PDK's
+// descriptor and the children's circuits.
+
+syntax = "proto3";
+
+package ledare.procedural;
+
+import "ledare/circuit/circuit.proto";
+
+message Declarations {
+  // The module's base name, the script's file's name without `.star`,
+  // which the finish names the module by, its content's hash after it.
+  string module = 1;
+  // The script's path, which the places are in: "blocks/cdac/cdac.star".
+  string script = 2;
+  // The ports in their stated order, the module's SPICE pins.
+  repeated DeclaredPort ports = 3;
+  // The call of `ports`.
+  Place ports_place = 4;
+  // The devices and instances, in the order of their calls.
+  repeated Part parts = 5;
+  // The intents, in the order of their calls.
+  repeated DeclaredIntent intents = 6;
+}
+
+message DeclaredPort {
+  // The port as the circuit holds it: its name, direction, role, edge and
+  // complement, as its word and keywords give them.
+  ledare.Port port = 1;
+  // `no_connect = True`: nothing in the module connects it.
+  bool no_connect = 2;
+  // The call of its word, `inp(...)`.
+  Place place = 3;
+}
+
+message Part {
+  string name = 1;
+  Place place = 2;
+  oneof part {
+    Device device = 3;
+    Instance instance = 4;
+  }
+}
+
+message Device {
+  enum Kind {
+    KIND_UNSPECIFIED = 0;
+    NMOS = 1;
+    PMOS = 2;
+    RESISTOR = 3;
+    CAPACITOR = 4;
+    DIODE = 5;
+  }
+  // The word that stated it.
+  Kind kind = 1;
+  // The PDK's class, by the name that its descriptor gives it: "core".
+  string device_class = 2;
+  // Each of its kind's pins, in their order: d, g, s and b; a, b and body;
+  // a and b; a and c.
+  repeated Pin pins = 3;
+  // Its size as given, in nm. A MOSFET's width is its total width, which
+  // the PDK splits into its fingers; a resistor's is unset where `w` is
+  // None, for its class's own.
+  optional int64 width_nm = 4;
+  int64 length_nm = 5;
+  // A MOSFET's; unset for the other kinds.
+  optional int32 fingers = 6;
+  // A MOSFET's, a resistor's and a capacitor's; unset for a diode.
+  optional int32 multiplier = 7;
+}
+
+message Instance {
+  // The field of the block's parameters whose child it places, as `child`
+  // named it: "dac".
+  string child = 1;
+  // Each of the child's ports, in the child's order.
+  repeated Pin pins = 2;
+}
+
+message Pin {
+  // A device's pin, "d", or a child's port.
+  string pin = 1;
+  // Its net. A pin left open is on a net of its own: its part's name and
+  // its pin's, "XC.outn", or the name that `no_connect` gave it.
+  string net = 2;
+  // Whether `no_connect()` left it open.
+  bool open = 3;
+}
+
+message DeclaredIntent {
+  Place place = 1;
+  oneof intent {
+    Preset precise_match = 2;
+    Preset moderate_match = 3;
+    Preset minimal_match = 4;
+    Pair symmetric = 5;
+    ParasiticSymmetry parasitic_symmetry = 6;
+    AgingCritical aging_critical = 7;
+  }
+}
+
+// A matching preset as stated, unexpanded: the finish expands it.
+message Preset {
+  repeated string members = 1;
+  // `electrical`: the electrical intents in place of the preset's, by
+  // their names in snake case, "wiring_drop_match"; unset for the preset's
+  // own, and empty for none.
+  Names electrical = 2;
+  // `without`: the preset's geometric intents that it leaves out, by their
+  // names in snake case, "end_dummies".
+  repeated string without = 3;
+}
+
+message Names {
+  repeated string names = 1;
+}
+
+message Pair {
+  string a = 1;
+  string b = 2;
+}
+
+message ParasiticSymmetry {
+  repeated string nets = 1;
+  bool capacitance = 2;
+  bool resistance = 3;
+  repeated Pair exclude_capacitances = 4;
+}
+
+message AgingCritical {
+  string device = 1;
+}
+
+// Where a declaration stands: the call that made it, and the calls of the
+// script's own functions that made that call, the innermost first; none
+// for a call at the top level, or in a `for` or an `if` there.
+message Place {
+  Span call = 1;
+  repeated Span callers = 2;
+}
+
+// A range of the script: lines and columns from 1, columns in characters,
+// as an editor and the rendered errors count them; the end is past its
+// last character.
+message Span {
+  uint32 line = 1;
+  uint32 column = 2;
+  uint32 end_line = 3;
+  uint32 end_column = 4;
+}
+```
+
+A port is circuit.proto's own `Port`, so the finish gives the circuit what the
+script stated, and a word's direction and role are written once, in the host. A
+place is a line and a column, which the finish renders from the script's text as
+the host renders one from its offsets. The parts are one list, devices and
+instances in the order of their calls, so that the finish fails on the first
+that the script stated; the circuit's canonical form sorts them by name.
+
+### The interpreter
+
+The host evaluates a script with the `starlark` crate, 0.14.2:
+
+- **The dialect:**
+  `Dialect { enable_top_level_stmt: true, enable_load: false, enable_types: DialectTypes::Disable, enable_f_strings: false, ..Dialect::Standard }`:
+  the standard's `def` and `lambda`, statements at the top level, and no `load`
+  or type annotations ([Decided](#decided), 1); no f-strings, which take a bare
+  name only (`f"{x}"`) and would be a second way to format beside `%`; and the
+  standard's parameters in a script's functions, with no `*` for keywords alone
+  and no `/`. `while`, as `class`, is a word that the crate reserves.
+- **The words:** `GlobalsBuilder::standard()`, Starlark's specified functions
+  (`len`, `range`, `enumerate`, `zip`, `sorted`, `fail`, ...) and none of the
+  crate's extensions (`LibraryExtension`): no `print`, which would write to an
+  action's stderr, which Bazel shows for every action, and no `struct`, `json`
+  or `debug`. The host's words are `#[starlark_module]` functions, added with
+  `.with(...)`, and the intents' with `.with_namespace("intent", ...)`, which
+  makes `intent.precise_match` a word of two parts, always called.
+- **The state:** a `Host`, which the evaluator's `extra` holds
+  (`ProvidesStaticType`), with the inputs and a `RefCell<Recorder>`. A word
+  reads it with `eval.extra`'s `downcast_ref`, as the crate's own example
+  records into a store: one that declares appends to the recorder, and one that
+  reads, as `p()` and `child()`, reads the inputs.
+- **The run:** `AstModule::parse(name, text, &dialect)`; in
+  `Module::with_temp_heap`, an `Evaluator::new(&module)` with `extra` set and
+  the bounds set ([The bounds](#the-bounds)), and `eval_module(ast, &globals)`;
+  then the module's checks on the recorder, which then becomes the
+  `Declarations`.
+- **Frozen values:** none. A value lives on the module's heap, which
+  `with_temp_heap` drops when its closure returns. Within the closure a host
+  could read the script's values after the run, `eval_module`'s result and
+  `Module::get`'s; only one kept past the closure would need the module frozen
+  (`Module::freeze`) and read as a `FrozenValue`. The host reads none. Each word
+  copies what it records, as Rust data, at its call, so that a list that a
+  script changes after it has given it changes no declaration. The values that
+  the host gives a script, the parameters' messages, a quantity, a child, a port
+  and a pin left open, are of the host's own types (`StarlarkValue`s, whose
+  `type()` is `message`, `quantity`, `child`, `port` and `no_connect`),
+  allocated on the module's heap, holding Rust data: `Arc`s of the inputs'
+  readings, which a word reads back by downcasting the value that it is given.
+- **Places:** a word reads its call's place from `eval.call_stack()`: the top
+  frame is the word's own, located at its call, and the frames below it, but the
+  module's, are the calls of the script's own functions that made it, the
+  innermost first, a call that the crate inlined among them. An error that the
+  crate raises carries the same, `Error::span()` and `Error::call_stack()`, but
+  the step bound's, which has no place ([The bounds](#the-bounds)); one that a
+  word returns is located at the word's call by the evaluator.
+
+### The reading of `p()`, `value_in` and `child`
+
+**`p()`** gives the parameters message, which the host reads whole at the first
+call of `p()`, by `frontend::fields`; each later call gives the same reading. A
+message is a value of the host's whose attributes are its fields that read, and
+`dir()` lists them:
+
+| The field | Reads as |
+| -- | -- |
+| `int32`, `int64`, `uint32` | an int; unset, its default, or 0 |
+| `bool` | a bool; unset, its default, or False |
+| `string` | a str; unset, its default, or "" |
+| An enum | its value's name in lower case, a str; unset, its default's, or its first value's |
+| `double` | a float; unset, its default, or 0.0 |
+| `ledare.Length` | an int of nm; unset, None |
+| `ledare.Quantity` | a quantity, which `value_in` reads; unset and not required, None |
+| Another message | a message; unset, None, or, where it is required, one with no field set, as Python reads it |
+| A repeated field | a list, a new one at each reading, each element read as a field of its type |
+| `ledare.Ratio`, a map, any other scalar | no reading: the message has no such attribute |
+
+Where the parameters don't read, `p()`'s call fails at its place, naming the
+field's path as Stick's evaluation does: a length that holds no value or no
+whole number of nm (`frontend::length_nm`), and an enum's number that its enum
+doesn't name. A required field is never unset in a block's built parameters,
+which the build holds to `LEGACY_REQUIRED`. A field with no reading fails as a
+field that the message lacks does, at its reading, in the crate's words,
+`` Object of type `message` has no attribute `ratio`  ``: an attribute of a
+value can't fail with words of its own (`StarlarkValue::get_attr` gives an
+`Option`), and refusing the field at `p()` would refuse a block whose script
+never reads it.
+
+**`value_in(quantity, unit)`** gives a quantity of `p()` in a unit as a float,
+by the quantity crate's `convert`, as Python's `value_in` does: it refuses a
+value that isn't a quantity, one without its value or its unit, a unit that the
+registry doesn't read and one of another dimension, in the crate's words, after
+`` `value_in`: ``.
+
+**`child(field)`** gives the child that the block's BUILD names for that field
+of its parameters: the circuit that `--child` gives. A child is a value of the
+host's whose one attribute, `ports`, is a list of its module's ports, in their
+order, each a `struct` (the crate's `AllocStruct`) of `name`; `direction`,
+`"input"`, `"output"` or `"inout"`; `role`, `"signal"`, `"supply"`, `"ground"`,
+`"bias"` or `"clock"`; `edge`, None or `"top"`, `"bottom"`, `"left"` or
+`"right"`; and `complement`, None or a port's name. A field that `--child`
+doesn't give fails at the call.
+
+### The words
+
+| Word | By position | By keyword | Gives |
+| -- | -- | -- | -- |
+| `p()` |  |  | the parameters' message |
+| `value_in` | a quantity, a unit |  | a float |
+| `child` | a field's name |  | a child |
+| `ports` | a list of ports |  | None |
+| `inp`, `out`, `inout`, `supply`, `ground`, `bias` | the port's name | `edge = None`, `no_connect = False` | a port |
+| `clock` | the port's name | `edge = None`, `complement = None`, `no_connect = False` | a port |
+| `nmos`, `pmos` | the part's name, its class | `d`, `g`, `s`, `b`; `w`, `l`, `fingers = 1`, `multiplier = 1`, or `size` | None |
+| `resistor` | the part's name, its class | `a`, `b`, `body`; `l`, `w = None`, `multiplier = 1` | None |
+| `capacitor` | the part's name, its class | `a`, `b`; `w`, `l`, `multiplier = 1` | None |
+| `diode` | the part's name, its class | `a`, `c`; `w`, `l` | None |
+| `instance` | the part's name, a child | each of the child's ports | None |
+| `no_connect` | a net's name, optional |  | a pin left open |
+| `intent.precise_match`, `intent.moderate_match`, `intent.minimal_match` | a list of parts' names | `electrical = None`, `without = []` | None |
+| `intent.symmetric` | two parts' names |  | None |
+| `intent.parasitic_symmetry` |  | `nets = []`, `capacitance = True`, `resistance = True`, `exclude_capacitances = []` | None |
+| `intent.aging_critical` | a MOSFET's name |  | None |
+
+- What a word takes by position it takes by position alone
+  (`#[starlark(require = pos)]`), and what it takes by keyword by keyword alone
+  (`require = named`), so that a pin without its keyword is an error, as today.
+  A device's and an instance's pins are its `**kwargs` (`#[starlark(kwargs)]`),
+  which the host checks against the kind's pins or the child's ports, so that it
+  words a pin unknown or left out itself.
+- The host takes each argument as a `Value` and checks its type itself, so that
+  every refusal of an argument is in its words; the crate words a call's arity
+  alone, a positional argument too many or left out.
+- A name, a class, an `edge`, a `complement`, a unit and an intent's names are
+  strs, and an intent's members, nets and `without` lists of strs;
+  `exclude_capacitances` is a list of pairs, each a tuple or a list of two nets.
+  `electrical` is None, for the preset's own, or a list of names.
+- A pin is a net's name, a str, or `no_connect()`'s value; None is refused
+  ([Not chosen](#not-chosen)).
+- `w` and `l` are ints of nm, as `p()` reads a length, and `fingers` and
+  `multiplier` ints. `size` is a message of `p()` whose type is
+  `ledare.MosfetSize`, in place of `w`, `l`, `fingers` and `multiplier`, none of
+  which a call with `size` gives: `nmos_of(size)` is
+  `nmos(w = size.w, l = size.l, fingers = size.fingers, multiplier = size.multiplier)`,
+  which the declaration then holds.
+- Each word records:
+  - a port word gives a port, which records nothing until `ports` takes it:
+    `inp` an input signal, `out` an output signal, `inout` an inout signal,
+    `supply` an inout supply, `ground` an inout ground, `bias` an input bias and
+    `clock` an input clock, as `ledare.schematic.schematic`'s; `edge` as
+    `Port.Edge`'s value of its name in upper case; `complement` its name, or ""
+    for None; its call's place;
+  - `ports` records its list's ports, in order, as `DeclaredPort`s, and its own
+    place as `ports_place`;
+  - a device word records a `Part` with a `Device`: its kind, its class, its
+    pins in its kind's order, `width_nm` from `w` or `size`'s `w`, unset for a
+    resistor's None, `length_nm` from `l`, and `fingers` and `multiplier` as
+    given or their defaults, or `size`'s;
+  - `instance` records a `Part` with an `Instance`: the child's field and its
+    pins in the child's order;
+  - an intent word records a `DeclaredIntent` of its word's name, its arguments
+    as given.
+
+### Nets left open and the nets' rule
+
+A net is a str, and exists by being named, as [Nets](#nets) says. A net left
+open is `no_connect()` in a pin's place, which the pin's `Pin` records with
+`open`, on a net of its own: `<part>.<pin>`, `XC.outn`, as a drawing names an
+unlabelled net, or the name that `no_connect("spare")` gives it. A port that
+nothing in the module connects is `no_connect = True` on its word. A net's name
+is a letter or `_`, then letters, digits, `_`, `.`, `[` and `]`, as validation
+holds it (`_NET` in ledare/circuit/validate.py), and a part's or a port's a
+letter or `_`, then letters, digits and `_` (`_NAME` in
+ledare/schematic/schematic.py).
+
+The nets' rule is the host's, after the run, on the declarations: every net that
+is no port is on two pins at least, every port's net on one at least but one
+that is `no_connect = True`, which is on none, and every net left open on its
+own pin alone. It is the rule that step 1b gives `Netlist.build`, which the
+finish then meets; the host's check gives each failure its place.
+
+### The checks and their errors
+
+A word whose call fails stops the run there, as an error of Starlark's own does,
+so one error of the run is reported. After a run that completes, the module's
+checks report every failure, in the order of the text. Each error is rendered by
+`frontend::render`: the place of the call that made it, the message, the call's
+line with carets under it, and then each caller's place, line and carets, the
+innermost first, with the message `called here`:
+
+```text
+blocks/x/x.star:9:5: the net `tpo` is on one pin, `b` of `C3`, and a net that is no port is on two pins at least; the nearest of the module's nets is `top`. A pin left open is `no_connect()`.
+    capacitor("C3", "mim", a = "top", b = "tpo", w = 5000, l = 5000)
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+blocks/x/x.star:14:1: called here
+bit(3)
+^^^^^^
+```
+
+At a call, the call fails:
+
+| What fails | Its words |
+| -- | -- |
+| `ports` called again | `` `ports` is called once, and was at line 5 `` |
+| A part's name stated twice | `` the part `C3` is stated twice, first at line 12 `` |
+| A port's name stated twice, at the second port's call | `` the port `top` is stated twice, first at line 6 `` |
+| A name of the wrong form | `` `3a` is no part's name: a letter or `_`, then letters, digits and `_` `` |
+| A keyword that the word doesn't take | `` `capacitor` takes no `c`: its pins are `a` and `b`, and its size `w`, `l` and `multiplier` `` |
+| A port that the child lacks | `` the child `dac` has no port `topp`: its ports are `top`, `b0`, `b1`, `bd` and `vss` `` |
+| A pin left out | `` `nmos` takes `b = `, which is left out ``; `` the port `vss` of the child `dac` is left out: each port of a child is on a net, or `no_connect()` `` |
+| A pin that is neither a str nor `no_connect()` | `` `b` is None: a pin is a net's name, or `no_connect()` for one left open `` |
+| A size of the wrong type, or both kinds of size | `` `w` is a float: a size is an int of nm, as `p()` reads a length ``; `` `size` is in place of `w`, `l`, `fingers` and `multiplier`, and the call gives `w` too `` |
+| A number beyond its field | `` `multiplier` is 4294967296, beyond the 32 bits that a circuit holds `` |
+| An argument of another wrong type | `` `members` is a str: a list of parts' names `` |
+| A child that the BUILD doesn't name | `` the block's BUILD names no child `x`: its `children` are `comparator` and `dac` `` |
+| `instance` of what isn't a child | `` `instance` places a child, `child("...")`, not a str `` |
+| `value_in` that doesn't convert | `` `value_in`: `` and the quantity crate's words |
+| `p()` on parameters that don't read | `` `p().unit_width` is 0.0005 µm, which is no whole number of nm `` |
+
+After the run, at the place of what fails:
+
+| What fails | Where | Its words |
+| -- | -- | -- |
+| No `ports` | the end of the text | `` the script states no ports: `ports([...])` is called once `` |
+| A net that is no port, on one pin | the part | as above; the nearest net is the module's net fewest single-character edits from it, the first by name of those, given where it is two edits or fewer |
+| A port on no pin | the port's word | `` the port `vss` is on no pin: a port that nothing in the module connects is `no_connect = True` `` |
+| A port `no_connect = True` that a pin is on | the port's word | `` the port `vss` is `no_connect = True`, but `b` of `M1` is on it `` |
+| A net left open that another pin or a port is on | the part | `` `no_connect("spare")` leaves `c` of `D1` open on `spare`, which `b` of `R1` is on too: a net left open is a net of its own `` |
+| A name in an intent that is no part, or no net | the intent | `` `intent.symmetric` names `XQ`, which is no part of the module `` |
+
+The crate's own errors, a syntax error, a name that nothing binds, an operator
+on values that it doesn't take, an attribute that a value lacks, a call's arity
+and `fail`'s, keep its words (`ErrorKind`'s, without its diagnostic) and stand
+at their places, rendered alike. An intent's names are the host's to check, as
+validation reads them without a place; whether `without` and `electrical` name
+intents of the preset is the finish's, which knows the presets.
+
+### The bounds
+
+- **Depth:** `set_max_callstack_size(50)`, the crate's default
+  (`DEFAULT_STACK_SIZE`), set so that an upgrade that changed the default would
+  change no script's outcome. The stack holds the module's frame and a frame for
+  each call that hasn't returned, the words' and the script's functions', so a
+  script's calls nest 49 deep at most. Past it the crate raises a
+  `StackOverflow` at the call, which the host words
+  `the script's calls nest deeper than 49, the host's bound`.
+- **Steps:** `set_max_tick_count(1_000_000)`. A tick is a call or a turn of a
+  loop, a comprehension's included, which the crate counts, and checks every
+  1,000 ticks and when the module's run ends, so a script that passes the bound
+  stops within 1,000 steps of it, the same in every run. The error has no place:
+  `eval_module` checks the count again after a run that the bound stopped, and
+  that check's error, which carries no span, replaces the run's own
+  (`src/eval.rs`, `eval_module`; `src/eval/runtime/evaluator.rs`). So the host
+  renders it at no place, as the finish renders validation's
+  ([Errors at the script's places](#errors-at-the-scripts-places)):
+  `cdac.star: the script takes more than 1000000 steps, the host's bound: a step is a call or a turn of a loop`.
+  What a function of Starlark's does in Rust, as `sorted`, is its call's one
+  step. The host tells it from the crate's other errors by the evaluator's count
+  (`get_total_tick_count`), as the crate's error for it is of a type private to
+  the crate. Counted from their generators' calls and loops, each of the five
+  scripts takes under two hundred steps, and an array of 1,024 unit devices, a
+  call each, a few thousand.
+- **Memory:** no bound. The crate checks one only every 1,000 ticks and calls
+  its measure of a run no stable API, so a figure that passes a script on one
+  version could fail it on the next; a script that allocates without end fails
+  as a process that runs out of memory does.
+- No clock and no cancellation (`set_check_cancelled`), so the outcome is a
+  function of the inputs; and no per-statement hook (`before_stmt_for_dap`,
+  public for debuggers), which would instrument every statement where the tick
+  count costs nothing.
+
+### The fixtures
+
+As Stick's front end's ([done/stick.md](done/stick.md), step 2):
+
+- `fixtures/*.star`, the scripts, each named for its case, which
+  `.gitattributes` leaves out of `//:format` and its lint, as some don't parse
+  or break the lint's rules on purpose;
+- `procedural_test.proto`, `ledare.procedural_test.ProceduralTestParameters`, an
+  edition 2023 message with a field of each kind of the table above, set and
+  unset, required and not, with defaults, and two child fields, `left` and
+  `right`;
+- `fixtures/parameters.txtpb`, the parameters that every fixture reads, and
+  `fixtures/<case>.txtpb` beside a fixture that reads others, each encoded to
+  binary by protoc in a genrule, as Stick's variant fixtures are;
+- `fixtures/children/left.txtpb` and `right.txtpb`, two `ledare.Package`s
+  written by hand, encoded alike, which every fixture is given as its children;
+- `fixtures_golden.txt`: for each fixture, `== <case>.star` and then what
+  `declare` gives, the declarations as `describe` writes them or each error
+  rendered at its place;
+- `fixtures_test.rs`, which `bazel run ... -- --update` writes the golden file
+  with.
+
+The cases: every word, with its keywords and defaults; declarations in a `for`,
+an `if`, a comprehension and a function of the script's, with their callers'
+places; `p()`'s reading of each kind of field, set and unset, and of fields that
+don't read; `value_in`; every check of the two tables above, a fixture each; the
+crate's own errors (syntax, `load`, an annotation, an f-string, `print`,
+`while`, a name that nothing binds, `fail`); and each bound, the steps' twice: a
+script that the check every 1,000 ticks stops, in a loop, and one that passes
+the bound by fewer than 1,000 steps, which only the check at the run's end
+finds. Beside them, `script_declarations_test` runs the program on a fixture
+that reads and on one that fails, and with inputs that don't read: its outputs
+and its exit codes, 0, 1 and 2.
+
+Done when the fixtures hold every case, and `bazel test //ledare/...` and
+`//framework_tests/...` pass.
+
+## Step 3 in detail
+
+One MR, after 1b: the finish, the generator of a script and its fixture. No
+build rule changes.
+
+### The finish's replay
+
+`ledare/schematic/procedural/finish.py`, the `py_library` `finish`:
+
+```python
+def finish(
+    declarations: declarations_pb2.Declarations,
+    text: str,
+    pdk: Pdk,
+    children: Mapping[str, Block],
+) -> Block:
+```
+
+`text` is the script's, which places are rendered from, and `children` the child
+of each field that an instance names, as `Block`s. It replays the declarations
+on a `Netlist`, in their order:
+
+| Declaration | Replayed as |
+| -- | -- |
+| `nmos`, `pmos` | `pdk.device_class(cls).nmos(w=width_nm, l=length_nm, fingers=fingers, multiplier=multiplier)`, or `.pmos(...)` |
+| `resistor` | `pdk.resistor_class(cls).resistor(l=length_nm, w=width_nm, multiplier=multiplier)`, `w` None where `width_nm` is unset |
+| `capacitor` | `pdk.capacitor_class(cls).capacitor(w=width_nm, l=length_nm, multiplier=multiplier)` |
+| `diode` | `pdk.diode_class(cls).diode(w=width_nm, l=length_nm)` |
+| `instance` | the child's `Block`, `children[child]` |
+| Each part | `netlist.place(name, part, {pin.pin: pin.net for pin in pins})` |
+| A pin left open, a port `no_connect = True` | as step 1b's `Netlist` states them |
+| `precise_match`, `moderate_match`, `minimal_match` | `netlist.add_intents(*precise_match(members, ...))`: `electrical`, where set, each name's value, `WiringDropMatch()` for `wiring_drop_match` and `EqualCouplingPerUnit()` for `equal_coupling_per_unit`, and left to the preset's where unset; `without`, each name's class, the geometric intent whose class's name in snake case it is, of intents.py's list of them, which becomes public (`GEOMETRIC`) |
+| `symmetric` | `Symmetric((a, b))` |
+| `parasitic_symmetry` | `ParasiticSymmetry(nets=..., capacitance=..., resistance=..., exclude_capacitances=...)`, tuples of what the proto holds |
+| `aging_critical` | `AgingCritical(device)` |
+| The module | `netlist.build(declarations.module, ports)`, each port a `PortSpec` of its `Port`'s fields, its edge by name |
+
+Each part's size passes through the class's checks of its size and the grid, and
+each preset through `_match`'s, so that nothing is written twice. Intents carry
+their sources as Python's do (`precise_match`, or the class's name), outside the
+circuit's hash.
+
+### Errors at the script's places
+
+`ScriptError`, a `SchematicError`, whose message is rendered as the host's are:
+`path:line:column:`, the message, the line and carets, then each caller with
+`called here`. The finish raises it for:
+
+- a `PdkError` or a `SchematicError` of a part's class, its size or its
+  placement, and the `ValueError` of a preset's `_match`, or of a name in
+  `without` or `electrical` that isn't one of the preset's, at the place of the
+  declaration that made it, in the error's own words: the PDK's names the class
+  and the size, `gf180mcuD has no capacitor class 'mimm' (mim)`;
+- validation's `CircuitError`, which `netlist.build` raises on the module whole,
+  at no place: `blocks/cdac/cdac.star:` and its problems, which name the parts,
+  nets and intents. Floating gates, a matched group of parts of two kinds and a
+  pair that is no symmetry are among them.
+
+A declaration that names a child that `children` lacks is a `ValueError` of the
+caller's, which gave the finish other children than the host.
+
+### The generator of a script
+
+`ledare/schematic/procedural/script.py`, the `py_library` `script`:
+
+```python
+class ScriptGenerator(Generator[P]):
+    def __init__(
+        self,
+        name: str,
+        parameters_type: type[P],
+        *,
+        module: str,
+        script: str,
+        text: str,
+        children: Mapping[str, Generator[Any]],
+        host: str,
+    ) -> None:
+```
+
+A `Generator`, so that it is cached and checked as any generator, and
+`Generator.module` is `module`, the generated module's, by which a parent's
+children test tells the block's own code from another's. `script` is the path
+that places name, `text` the script, `children` the generator of each field that
+the BUILD names, and `host` the host's path in the runfiles,
+`_main/ledare/schematic/procedural/script_declarations`, found with
+`python.runfiles` as drawing.py finds its parser. Its build:
+
+1. builds each child, `generator(getattr(parameters, field), pdk)`;
+2. in a `tempfile.TemporaryDirectory`, as `DiagramLayout` writes a variant's
+   files, writes the script; the descriptor set of `parameters_type`'s file and
+   of every file that it imports, each after what it imports, by `CopyToProto`,
+   as ledare/spec/measurements/program.py's `_add_files` writes one for the
+   measurements' programs, which moves to `ledare/descriptor_set.py` for both;
+   the parameters, `SerializeToString(deterministic=True)`; and each child's
+   package;
+3. runs the host on them, `--message` being `parameters_type`'s full name: exit
+   1 raises `ScriptError` with what it printed, and any other exit but 0 a
+   `RuntimeError` with its stderr;
+4. returns `finish(declarations, text, pdk, children)`, the children placed as
+   the `Block`s that their generators built, which carry their origin for the
+   children test.
+
+The process is Ledare's, a deterministic function of its input run from the
+runfiles, as the lowering's program is (decisions/blocks.md, "Strict scope,
+enforced by the build").
+
+### The fixture
+
+`ledare/tests/script_test/`, a test of Ledare with a fixture of its own:
+
+- `alike.proto`: `AlikeParameters` and `ChildParameters`, with the sizes, counts
+  and a quantity that the two generators read, and a child field;
+- `alike.star` and `alike.py`, one circuit as a script and as a `@generator`
+  named `alike`, so that their modules share a name, and in `alike.py` the
+  child's `@generator`, which both place;
+- `alike_test.py`, which builds a `ScriptGenerator` of `alike.star`, its text
+  read from the runfiles, at two sizes, a small and a large, each on both PDKs,
+  and holds its package, `SerializeToString(deterministic=True)`, to the
+  `@generator`'s, byte for byte, and its `describe_intents()` to theirs.
+
+The circuit states every word of the format and validates on both PDKs: ports of
+every word, an edge and a clock's complement, and a port `no_connect = True`; an
+NMOS of `w` and `l`, with fingers and a multiplier, and a PMOS of `size`; a
+resistor with `w` and one without; a capacitor; a diode; an instance of the
+child with a pin left open; and the six intents, a preset with `electrical` and
+with `without`. The large size has more units, so that its loops take other
+turns. Beside it, `finish_test.py` holds each error of the finish to its place,
+from declarations that it writes itself, and `script_test.py` holds the
+generator's: the host's errors as a `ScriptError`, the children built at their
+fields, and the cache.
+
+Done when `//ledare/tests/script_test:alike_test` and the two tests pass.
+
+## Step 4 in detail
+
+One MR: the rules, the actions, the generated module, the fixture block and the
+docs, without a port.
+
+### The BUILD's side
+
+```starlark
+ledare_block(
+    name = "cdac",
+    srcs = [
+        "cdac_bench.py",
+        "cdac_spec.py",
+    ],
+    parameters_type = "blocks.cdac.CdacParameters",
+    schematic = "cdac.star",
+    ...
+)
+```
+
+`ledare_block` takes `schematic`, a script in the block's package, and
+`parameters_type`, its parameters message's full name, and `generator` becomes
+optional. `schematic_problems` (ledare/schematic/procedural/script.bzl), which
+the macro fails with when the BUILD file loads, refuses:
+
+- both `generator` and `schematic`, and neither:
+  `` generator and schematic: cdac names both; its schematic is a script, `schematic = "cdac.star"`, or Python's, `generator = "cdac:cdac"` ``;
+- a `schematic` of another extension, or not in the package: a schematic of code
+  is a script, `<name>.star`; a later format is another extension of the same
+  attribute ([The build](#the-build));
+- a script whose file's name without `.star` is no module's name, a letter then
+  letters, digits and `_`;
+- `parameters_type` without `schematic`, whose generator's decorator names its
+  class, and `schematic` without it;
+- a file of `srcs` or `layout_py_srcs` of the generated module's name,
+  `cdac.py`.
+
+The script is among the files that the package exports to the block's own
+targets, as a stick diagram is, and `children` names what `child()` reads. A
+variant of the block, `ledare_variant`, has its block's script at its own
+parameters, as it has its block's generator.
+
+### What the block's provider holds
+
+- **`script`**, a new field of LedareBlockInfo: for a block whose schematic is a
+  script, a struct of `file`, the script; `descriptors`,
+  `name_parameters_descriptors`; and `parameters_type`. None for a block whose
+  schematic is Python's; a variant's is its block's.
+- **`generator`** is the generated module's, `blocks.cdac.cdac:cdac`, so the
+  programs that take it, the merger, the encoder, the children test, the sweep,
+  the spec checks' runner and the layout's checks, change nothing.
+  `_drawer_reference` keeps it too: a tool that draws a diagram block whose
+  schematic is a script builds the schematic through it.
+- **`circuit_writer`** is None for a script's block, as no action runs it.
+- **A child's `circuits`**, beside its `cells` in `children`: a dict from each
+  of its processes to the File of its circuit from its schematic.
+
+### The actions
+
+`_schematic_circuit` (ledare/ledare.bzl) makes, for a block or variant whose
+`script` is set, two actions in place of the circuit writer's, which
+`script_circuit_actions` in script.bzl builds:
+
+| Action | Command line | Reads | Writes |
+| -- | -- | -- | -- |
+| The host's, `LedareScriptDeclarations` | `script_declarations --script --name --descriptors --message --parameters --child... --output` | the script, `name_parameters_descriptors.binpb`, `name_<pdk>_parameters.binpb`, each child's `name_<pdk>_schematic_circuit.binpb` | `name_<pdk>_declarations.binpb` |
+| The finish's, `LedareScriptCircuit` | `script_circuit --declarations --script --pdk-descriptor --child... --circuit --images` | the declarations, the script, the PDK's descriptor (`//ledare/pdk:<pdk>_descriptor_binpb`), each child's `name_<pdk>_schematic_circuit.binpb` | `name_<pdk>_schematic_circuit.binpb`, `name_<pdk>_net_images.binpb` |
+
+- The host is `//ledare/schematic/procedural:script_declarations`, in the exec
+  configuration; `--name` is the script's short path, `--message`
+  `parameters_type`, and `--child` each `<field>=<path>`.
+- The finish's program is `//ledare/schematic/procedural:script_circuit`, a
+  `py_binary` of `script_circuit.py`, whose `main` decodes the declarations, the
+  PDK's descriptor (`Pdk(pdk_pb2.Pdk.FromString(...))`) and each child's package
+  (`Block(package)`), calls `finish`, and writes the package canonical and the
+  images that `images` of ledare/schematic_circuit.py gives. A `ScriptError` is
+  printed without its traceback and exits 1. It runs as `single_cpu_action`, as
+  the circuit writer does, which it replaces for a script's block.
+- The rule takes `parameters_binary`, the block's or variant's
+  `name_<pdk>_parameters_binary`, and `pdk_descriptor`, which the macros give,
+  each PDK's by the PDK's name, as `block_layout`'s are given. Its default
+  output stays the circuit and the images; the declarations are its
+  `declarations` output group.
+- A failing action names its target, `name_<pdk>_schematic_circuit`, so its
+  block and process, in Bazel's line, and prints the errors at their places.
+
+### The children's circuits
+
+Every block and variant has `name_schematic_circuits`, a rule beside
+`name_cells` (`_block_circuits`, ledare/ledare.bzl), which gathers its
+`name_<pdk>_schematic_circuit` on each of its processes. A block whose schematic
+is a script takes its children's in `_block`'s `children_circuits`, and
+`_children_of` gives each child's as `circuits`, so that a variant of the parent
+has them from the block's provider, as it has their cells. A block of Python
+takes none, so its `name` builds no child's circuit.
+
+### `name_parameters_descriptors`
+
+A block with a script has it, as one with a stick diagram has it. Its descriptor
+set is gathered from the block's `deps` and children, not from `name_code`,
+which holds the generated module that is written from it. A block with a diagram
+and no script keeps it from `name_code`, so its actions' inputs stay the same
+bytes.
+
+### The generated module
+
+`name_generated_module`, a rule of script.bzl, runs
+`//ledare/schematic/procedural:generated_module`, a `py_binary` of
+`generated_module.py`, once per block, and writes `<stem>.py`, the script's
+file's name with `.py`, in the block's package:
+
+```text
+generated_module --script=<script.star> --name=<blocks/cdac/cdac.star>
+    --descriptors=<name_parameters_descriptors.binpb> --message=<parameters_type>
+    --block=<label> [--child=<field>=<module:function> ...]
+    --host=<the host's path in the runfiles> --output=<cdac.py>
+```
+
+The module is `--name` without `.star`, `/` as `.`: `blocks.cdac.cdac`. The
+program finds the file of the descriptor set that defines the message,
+`blocks/cdac/cdac.proto`, whose Python module is `blocks.cdac.cdac_pb2`, as
+protoc names it, and fails on a message that the set lacks or that another
+message holds, which no block's parameters message is. The rule gives it each
+child's generator from the child's provider, and the host's runfiles path, which
+`_rlocationpath` gives of the host. `name_code` and `name_schematic_code` take
+the module in their `srcs`, `//ledare/schematic/procedural:script` in their
+`deps` and the host in their `data`, so the block's code imports it as it
+imported the block's generator. Its contents, the cdac's:
+
+```python
+"""The schematic of //blocks/cdac:cdac, its script cdac.star, as a
+generator, for the Python that imports one: the block's layout, bench and
+tests. ledare/schematic/procedural/generated_module.py writes it in the
+build: edit the script."""
+
+from blocks.cdac.cdac_pb2 import CdacParameters
+from ledare.schematic.procedural.script import ScriptGenerator
+
+cdac: ScriptGenerator[CdacParameters] = ScriptGenerator(
+    "cdac",
+    CdacParameters,
+    module="blocks.cdac.cdac",
+    script="blocks/cdac/cdac.star",
+    text='# blocks/cdac/cdac.star\n"""The binary-weighted ...',
+    children={},
+    host="_main/ledare/schematic/procedural/script_declarations",
+)
+```
+
+`text` is the script whole, as Python's `repr` writes a str. A parent's module
+imports each child's generator under its field's name, `as _dac`, in the order
+of the fields, and gives them as
+`children={"comparator": _comparator, "dac": _dac}`. Ruff's aspect leaves a
+generated file alone; ty checks it, through the block's code, as
+`ScriptGenerator[CdacParameters]`.
+
+The module's runfiles carry the host, so an edit of the host, or of the finish's
+Python, reruns the actions of the programs that import a script's block, its
+layout's among them, as an edit of ledare/schematic does today; what they write
+is the same bytes, so nothing after them reruns.
+
+### The tests and the fixture block
+
+- **`name_generated_module_test`,** which `ledare_block` makes for a block with
+  a script: on each of its processes, the circuit that the generated module
+  builds from the block's parameters library, byte for byte the one that the
+  actions wrote, `name_<pdk>_schematic_circuit.binpb`. Its program is
+  `ledare/schematic/procedural/generated_module_circuits.py`, the `py_test`'s
+  `main`, given the files in `args`.
+- **`//ledare/tests/script_block_test`,** a fixture package, `testonly`:
+  - `scripted`, a block of a script, `scripted.star`, on both PDKs: a chain of
+    `units` resistors of `poly_high` from `vin` to `out`, their bodies on `vss`,
+    and `intent.moderate_match` over them, with a spec of no simulation that
+    holds what its circuit has, as variant_test's `unlaid` does;
+  - `scripted_long`, a `ledare_variant` of it with more units;
+  - `placing`, a block of a script, `placing.star`, which places
+    `child("scripted")` `p().copies` times in series, two, and reads its ports,
+    its `children` `{"scripted": ":scripted"}`, with a spec alike;
+  - `placing_three`, a `ledare_variant` of it with three copies, which takes its
+    children's circuits from `placing`'s provider, as a variant takes their
+    cells ([The children's circuits](#the-childrens-circuits));
+  - `block_info_test` of `scripted`'s, `placing`'s and `placing_three`'s
+    LedareBlockInfo: `script`, `generator` and the children's `circuits`;
+  - `placing_circuit_test`, which reads `placing`'s and `placing_three`'s
+    `name_<pdk>_schematic_circuit.binpb`: each package holds the child's module,
+    the instances on their nets; and `scripted_long_circuit_test`, the variant's
+    circuit held to the generated module's at its parameters. The macro makes
+    each block's children, purity and generated module tests; the parent's
+    children test builds it through its generated module, whose child is the
+    child's.
+- **`//ledare/schematic/procedural:script_bzl_test`,** a unit test of
+  `schematic_problems`, as listing_bzl_test.bzl is of listing.bzl, as a BUILD
+  file that fails to load can't be a test's target; and
+  `:generated_module_test`, of the writer: a module of a fixture's descriptor
+  set with children, and the refusals.
+
+### Formatting and lint
+
+Buildifier formats and lints a `.star` file already: rules_lint's
+`format_multirun` gives it every `*.star` file of the repository, in `//:format`
+with `-lint=fix` and in `//:format.check` with `-lint=warn -warnings=all`, the
+same as `.bzl` files. Tried at the pinned version, 10.1.0, on the two scripts
+above and on sketches of the current DAC's and the divider's, it reads a file of
+top-level calls, `for` and `if` as it reads a `.bzl` file:
+
+- it keeps a call on one line as it is, at any length, and puts each argument of
+  a call over several lines on its own line, with `key = value` as in BUILD
+  files, which the examples above follow;
+- its lint asks for a docstring as the file's first statement
+  (`module-docstring`) and for one on a function of several statements
+  (`function-docstring`), which suits a script, as a generator's module states
+  what it builds; and warns of a variable bound twice at the top level
+  (`redefined-variable`), a dict literal's keys out of order
+  (`unsorted-dict-items`, which `-lint=fix` sorts), `/` on ints
+  (`integer-division`), an unused function and names out of its conventions. It
+  warns of none of the words, of top-level statements, or of a loop's variable
+  bound in two loops.
+
+So a script is formatted and checked with every `.star` file, and Ledare adds
+nothing; the host's fixtures, some of which don't parse, are left out by
+`.gitattributes` ([The fixtures](#the-fixtures)). The `--config=lint` aspect
+visits `bzl_library` targets alone, which a script is not, so `//:format.check`
+is its lint, as it is a BUILD file's.
+
+### The decisions and the guide
+
+Step 4 records what steps 2 to 4 decided, and edits what says that a schematic
+in code is Python, so that no block is a script before they say so:
+
+- **[decisions/schematics.md](../decisions/schematics.md)** gains a section,
+  "Scripts", whose entries open with: a schematic in code is a script,
+  `<block>.star`, that a Rust host evaluates in a build action; the host writes
+  the declarations as stated and the finish makes the circuit; a script reads
+  its parameters as a stick diagram does, and a quantity through `value_in`; a
+  script's errors stand at its places; the host bounds a script's calls' depth
+  and its steps, and not its memory; a net that is no port is on two pins at
+  least, and a pin left open is `no_connect()`; Python imports a script's
+  generator from a module that the build writes. In "Circuits and drawings":
+  "ASCII drawings for hand-designed cells, code for generated structure" and
+  "Code for wiring that only connects pins to named nets" (the code is a script;
+  a bench's wiring stays `Netlist`'s); "A block's parameters contain the
+  parameters of the blocks inside it, ..." and "A parent names its children's
+  targets; ..." (a script's child is its built circuit, where a generator calls
+  the child's generator); and "Module names start with a letter" (a script's
+  module is named by its file's).
+- **[decisions/blocks.md](../decisions/blocks.md), "All blocks":** a new entry,
+  "A block's schematic is a script or Python's, never both: ..."; "Python for
+  block code" (a schematic in code is a script, and the rejection of "Starlark
+  with a Rust host" goes); "Strict scope, enforced by the build" (a script's
+  purity is its host's, and it has no purity test); "Ledare's own data formats
+  are protobuf, ..." (a script, as a stick diagram, is no protobuf); "A block's
+  parameters are written in binary too, and its circuit from its schematic
+  alone, ..." (a script's circuit is the host's and the finish's actions'); and
+  "A block's layout is its stick diagram or Python, never both: ..." (whose
+  `name_parameters_descriptors` a script's block has too).
+- **[decisions.md](../decisions.md):** "Python for block code", "Strict scope,
+  enforced by the build" and "Protobuf for Ledare's own data formats", as their
+  entries.
+- **The guide,** `docs/schematic_scripts.md`: when a schematic is a script; the
+  file, its BUILD and its docstring; what it reads; each word; nets; errors and
+  bounds; formatting; and the Python that imports its generator. AGENTS.md's
+  table gains its row, "Write or edit a schematic script", with the guide and
+  "schematics.md, Scripts".
+
+Step 6 keeps concepts.md, writing_a_block.md's account of a generator, and the
+check that refuses `@generator` in a block's sources.
+
+Done when the fixture package's targets build and its tests pass,
+`bazel test //...` passes, its scripts pass `//:format.check`, and
+`//tools/lint:markdown_links` passes.
+
 ## Acceptance
 
 - A ported block's circuit is the one that its Python generator built: the
@@ -435,25 +1438,29 @@ moves it to the host's crate.
 ## What it changes of the decisions
 
 None is edited by this proposal: step 4 edits those that say what language a
-schematic in code is, and adds the guide, each port its block's, and step 6 the
-rest.
+schematic in code is, what a script's child is and how its module is named,
+records what steps 2 to 4 decided, and adds the guide
+([The decisions and the guide](#the-decisions-and-the-guide)); each port edits
+its block's, and step 6 the rest.
 
-- [decisions.md](../decisions.md), "Python for block code" and "Strict scope,
-  enforced by the build", and their entries in
-  [decisions/blocks.md](../decisions/blocks.md#all-blocks): a schematic in code
-  is Starlark, the rejection of "Starlark with a Rust host" goes, and a script's
-  purity is its host's.
-- [decisions/schematics.md](../decisions/schematics.md#circuits-and-drawings),
+- Step 4: [decisions.md](../decisions.md), "Python for block code", "Strict
+  scope, enforced by the build" and "Protobuf for Ledare's own data formats",
+  and their entries in [decisions/blocks.md](../decisions/blocks.md#all-blocks):
+  a schematic in code is Starlark, the rejection of "Starlark with a Rust host"
+  goes, a script's purity is its host's, and a script is no protobuf.
+- Step 4:
+  [decisions/schematics.md](../decisions/schematics.md#circuits-and-drawings),
   "ASCII drawings for hand-designed cells, code for generated structure" and
   "Code for wiring that only connects pins to named nets": the code is a script;
   the second stays as it is for benches. In the same section, "A block's
   parameters contain the parameters of the blocks inside it, ..." and "A parent
   names its children's targets; ...": a script's child is its built circuit,
   where a generator calls the child's generator. "Module names start with a
-  letter": a script's module is named by its file's.
-- [concepts.md](../concepts.md), "Blocks" and "Schematics", and
-  writing_a_block.md's account of a generator; a guide of the format, which
-  AGENTS.md's table names.
+  letter": a script's module is named by its file's. Step 4 edits these three,
+  which this list first gave step 6, as its fixture's parent is a script.
+- Step 4: a guide of the format, which AGENTS.md's table names.
+- Step 6: [concepts.md](../concepts.md), "Blocks" and "Schematics", and
+  writing_a_block.md's account of a generator.
 
 ## Not chosen
 
@@ -504,6 +1511,40 @@ rest.
 - **The data format as the script's vocabulary,** a script emitting the document
   that a drawn schematic's file states: that file holds geometry, which a script
   has none of.
+- **The host depending on Stick's front end for `p()`:** a schematic's program
+  would carry Ruff's parser and a layout's checks; the two share a crate of
+  their own instead (step 2a).
+- **A request on stdin, as the lowering's program takes one:** the host's inputs
+  are four kinds of file that the build writes already, and Stick's programs
+  take theirs as files.
+- **The crate's own checks of a word's keywords:** they would word a pin left
+  out as any call's parameter, where the host's say that `no_connect()` leaves
+  one open; the crate checks a call's arity alone.
+- **`print`:** it writes to an action's stderr, which Bazel shows for every
+  action, also one that succeeds.
+- **f-strings** (`enable_f_strings`): they take a bare name alone, and would be
+  a second way to format beside `%`.
+- **A bound on a script's memory:** the crate checks it only every 1,000 steps,
+  by a measure that it calls no stable API, so a script could pass on one
+  version of the crate and fail on the next.
+- **A field that has no reading refused when `p()` is called:** a block whose
+  script never reads it would fail; its reading fails instead, in the crate's
+  words, as an attribute can't fail in words of its own.
+- **`child().ports` as values of the port words,** which `ports` would take: a
+  child's edges are its cell's, and a parent's own ports state its own.
+- **The generated module written by the rule alone:** at analysis it can read
+  neither the script, which the module holds, nor the descriptor set, which
+  names the Python module of the parameters' class.
+- **The descriptor set of a script's block gathered through `name_code`,** as a
+  diagram's is: `name_code` holds the generated module, which is written from
+  it, a cycle.
+- **The children's circuits by their targets' labels,** which the parent's macro
+  would write: a variant of the parent has only its block's provider, and a
+  child without the process would be a missing target rather than an error that
+  says why.
+- **A test of the generated module in each variant:** a variant runs the same
+  programs on the same script, which the block's test holds; the fixture's
+  variant has its own.
 
 ## The user's decisions
 
