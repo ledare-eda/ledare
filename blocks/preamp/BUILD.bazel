@@ -112,11 +112,9 @@ _FAR_SOURCES = {
 ledare_block(
     name = "preamp",
     srcs = [
-        "preamp.py",
         "preamp_bench.py",
         "preamp_spec.py",
     ],
-    generator = "preamp:preamp",
     guideline_declines = far_sources(
         unbutted(
             {"gf180mcuD": {
@@ -142,6 +140,7 @@ ledare_block(
     layout_py = "preamp_layout:preamp_layout",
     layout_py_srcs = ["preamp_layout.py"],
     parameters_files = _PARAMETERS_FILES,
+    parameters_type = "blocks.preamp.PreampParameters",
     # What the SAR ADC states about the preamplifier in front of its
     # comparator (blocks/cdac/requirements/sar_adc.bzl): the capacitor
     # array's column, the comparator's clock, smallest input and offset,
@@ -168,6 +167,7 @@ ledare_block(
         for process in _PARAMETERS_FILES
     },
     requirements_files = {"gf180mcuD": "requirements/gf180mcuD.txtpb"},
+    schematic = "preamp.schi",
     spec = "preamp_spec:PreampSpec",
     deps = [
         ":preamp_py_pb2",
