@@ -169,9 +169,9 @@ message OtaLowOffsetRequirements {
   ledare.Lifetime lifetime = 11;
 }
 
-// What OtaBench (ota_bench.py) measures beside single quantities, which it
-// returns as quantities (ledare.Quantity), as its loop's figures are here:
-// a spec's expectation converts each into its limit's unit.
+// What the OTA's bench (ota.bench) measures beside single quantities, each
+// a quantity (ledare.Quantity), as its loop's figures are here: a spec's
+// expectation converts each into its limit's unit.
 
 // The loop gain of the OTA as a unity-gain follower, with `inn` joined to
 // `out`.

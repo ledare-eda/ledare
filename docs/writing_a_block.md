@@ -733,13 +733,18 @@ finger is. What common centroids, interdigitation and cross-coupled quads cancel
 is a gradient across the die: a threshold voltage or a current factor that
 changes steadily with position. A spec whose block draws them for an offset, or
 whose offset a gradient across its layout would move, declares its offset
-measurements under gradients:
+measurements under gradients, as the folded cascode's spec does, whose
+`_gradient_bench` returns `use(bench, FoldedCascodeBench.offset.call(...))`:
 
 ```python
-@spec(offsets=Gradients((_bench, OtaBench.offset.call())))
+@spec(offsets=Gradients(_gradient_bench))
 def test_gradient(self, condition: Condition, offsets: Samples[Quantity]) -> None:
-    gradient = gradient_sensitivity(list(offsets))
-    budget = _GRADIENT_SHARE * value_in(self.requirements.max_offset_3sigma, "V")
+    gradient = gradient_sensitivity(offsets)
+    budget = (
+        _GRADIENT_SHARE
+        * value_in(self.requirements.max_offset_3sigma_per_full_scale, "1")
+        * self._full_scale(condition)
+    )
     threshold = budget / process.THRESHOLD_GRADIENT_V_PER_M[self.pdk.name]
     current_factor = budget / process.CURRENT_FACTOR_GRADIENT_PERCENT_PER_MM[self.pdk.name]
     expect(gradient.threshold.worst, "offset_per_threshold_gradient").at_most(
@@ -764,15 +769,15 @@ one die assume one process. The limit is the spec's: the share of its budget
 that it gives each gradient over the gradient assumed, a tenth of its budget for
 the random offset at 3 sigma in every spec so far, said beside it
 ([the blocks' table](../blocks/README.md#gradients) lists each block's). The
-measurement should be cheap and precise to well below the effect: the OTA's
-offset from an operating point (`OtaBench.offset`), not a step search. A clocked
-comparator has no operating point to give it, and its step search over decisions
-is good to its step, 2 mV, where a gradient moves its offset by microvolts: its
-bench finds the offset from where the latch's regeneration starts instead
-(`StrongArmBench.regeneration_offset`, from `analysis.regeneration_offset`),
-with cycles centred on it, and a test of the bench checks that under gradients,
-and with an offset 5 mV from zero, the decisions change within a microvolt of it
-(`strongarm_bench_test.py`).
+measurement should be cheap and precise to well below the effect: the folded
+cascode's offset from an operating point (`FoldedCascodeBench.offset`), not a
+step search. A clocked comparator has no operating point to give it, and its
+step search over decisions is good to its step, 2 mV, where a gradient moves its
+offset by microvolts: its bench finds the offset from where the latch's
+regeneration starts instead (`StrongArmBench.regeneration_offset`, from
+`analysis.regeneration_offset`), with cycles centred on it, and a test of the
+bench checks that under gradients, and with an offset 5 mV from zero, the
+decisions change within a microvolt of it (`strongarm_bench_test.py`).
 
 The block needs a layout generator: the spec check reads the cells that the
 block's layout action drew and recognises their fingers (`fingers.py`), and
@@ -840,18 +845,19 @@ block's limits and where they come from.
   area test that it passes would claim nothing.
 
 - **Power.** A bench measures it, and the spec bounds it with a fixed limit: the
-  supply current where the block idles (`OtaBench` reads the current of the
-  testbench's supply source, `-op.scalar_i("VDD")`); for a block that switches,
-  the energy that a cycle takes from the supply, its current (`result.i("VDD")`)
-  over the cycle of a transient (`analysis.integral`) at the supply's voltage,
-  and for a clocked block from its clocks' drivers too, the charge that each
-  clock's source drives in (`StrongArmBench`); and for a block without a supply,
-  what it costs what drives it, the current that it draws through its ports or
-  the capacitance that it presents. A limit relative to the parameters, such as
-  the OTA's supply current within 20 % of its bias current times 1 +
-  `tail_ratio`, checks that the bias works, but a variant with twice the bias
-  passes it; keep it for that, and add the budget, as `blocks/ota/ota_spec.py`
-  does, 33 µA in its requirement files:
+  supply current where the block idles (`FoldedCascodeBench` reads the current
+  of the testbench's supply source, `-op.scalar_i("VDD")`); for a block that
+  switches, the energy that a cycle takes from the supply, its current
+  (`result.i("VDD")`) over the cycle of a transient (`analysis.integral`) at the
+  supply's voltage, and for a clocked block from its clocks' drivers too, the
+  charge that each clock's source drives in (`StrongArmBench`); and for a block
+  without a supply, what it costs what drives it, the current that it draws
+  through its ports or the capacitance that it presents. A limit relative to the
+  parameters, such as the OTA's supply current within 20 % of its bias current
+  times 1 + `tail_ratio`, checks that the bias works, but a variant with twice
+  the bias passes it; keep it for that, and add the budget, as the OTA's spec
+  does (`supply_current_budget` in blocks/ota/ota.spec), 33 µA in its
+  requirement files, and a Python spec so:
 
   ```python
   expect(supply_current, "supply_current_budget").at_most(

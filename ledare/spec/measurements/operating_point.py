@@ -4,7 +4,8 @@ figures, a drop, a ratio, a total current or an offset's drift
 (proposals/measurements.md, "Granularity").
 
 A current is the source's current into the circuit, out of its p terminal,
-as the OTA's `supply_current` negated ngspice's (blocks/ota/ota_bench.py).
+ngspice's negated, as the OTA's `supply_current` reads its supply's
+(blocks/ota/ota.bench).
 """
 
 from __future__ import annotations

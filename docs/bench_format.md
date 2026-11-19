@@ -8,9 +8,10 @@ each call's figures and writes its report, as a Python check does; the checks
 that read a spec's DC states and activities read a spec of data's through a
 spec's class that `ledare/spec/data_spec.py` makes of it; a sweep runs its tests
 for each variant as its check does
-([sweeps.md, A spec of data](sweeps.md#a-spec-of-data)); and the Python bench
-and spec ([simulations.md](simulations.md)) stay until the switch. The OTA's are
-the example: [ota.bench](../blocks/ota/ota.bench),
+([sweeps.md, A spec of data](sweeps.md#a-spec-of-data)). A block names its files
+in `ledare_block`'s `spec`, `spec_of_data(...)` (below). The OTA's are data, and
+every other block's bench and spec are Python ([simulations.md](simulations.md))
+until its port. The OTA's are the example: [ota.bench](../blocks/ota/ota.bench),
 [ota.spec](../blocks/ota/ota.spec) and
 [ota_low_offset.spec](../blocks/ota/ota_low_offset.spec). The decisions are
 [decisions/specs.md, The format of benches and specs](decisions/specs.md#the-format-of-benches-and-specs).
@@ -218,6 +219,38 @@ block's README.
   never broken.
 - `no_dc_state`, `no_activity` and `no_steering` stay what they are: the reasons
   that a spec must give for an absence.
+
+## In the block's BUILD
+
+A block whose bench and spec are data names them in `ledare_block`'s `spec`,
+`spec_of_data(...)` from `//ledare:ledare.bzl`, as the low-offset OTA does:
+
+```starlark
+ledare_block(
+    name = "ota_low_offset",
+    ...
+    spec = spec_of_data(
+        bench = "ota.bench",
+        spec = "ota_low_offset.spec",
+        types = _TYPES,
+        descriptors = ":ota_format_descriptors",
+        parameters_type = "blocks.ota.OtaParameters",
+        requirements_type = "blocks.ota.OtaLowOffsetRequirements",
+        process = "//blocks:process",
+    ),
+)
+```
+
+`types` are the `ledare_measurement`s that the bench instantiates; `descriptors`
+is the descriptor set of the block's messages and the condition's
+(`descriptor_set` of `//ledare/layout/stick/frontend:stick.bzl`, of the block's
+proto and `//ledare/spec:measurement_proto`); the messages are named in full, as
+a spec of data declares none; and `process` is the module of the gradients that
+every spec assumes, for a spec that reads `process()`. The block's spec checks
+are then the runner's, under the names that a Python spec's have (`name_<pdk>`,
+`name_<pdk>_report`, ...), and so are its variants'; and its files in one,
+`name_data_spec`, are the spec's class that the checks that read its DC states
+and activities, and its sweep, import (`ledare.spec.data_spec:<file>`).
 
 ## Checking
 

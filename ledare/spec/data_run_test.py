@@ -3,8 +3,8 @@ signoff tests' loaded inverter (ledare/signoff/testing.py) and its bench and
 spec as data (ledare/tests/data_spec_test): its types made of their modules
 and refused where a module or a description doesn't give them; its report,
 of every test or of those that a sweep names, recorded as a check's; and
-an unknown test refused. The OTA's sweep is held to the Python spec's,
-variant by variant (blocks/ota/ota_sweep_data_test.py)."""
+an unknown test refused. The OTA's sweep runs its specs of data so
+(blocks/ota/ota_sweep_data_test.py)."""
 
 from __future__ import annotations
 

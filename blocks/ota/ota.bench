@@ -20,7 +20,7 @@ follower = fixture(
         "LF": inductor(q("1e9 H")),
         "CF": capacitor(q("1 F")),
     },
-    doc = "The OTA as a follower of half the supply, closed at DC by LF and open at the frequencies that dc_gain analyses, CF holding inn at its DC level there. An inductor rather than a resistor, which would have to be large not to load the output (ota_bench.py).",
+    doc = "The OTA as a follower of half the supply, closed at DC by LF and open at the frequencies that dc_gain analyses, CF holding inn at its DC level there. An inductor rather than a resistor, which would have to be large not to load the output.",
 )
 
 in_use = fixture(

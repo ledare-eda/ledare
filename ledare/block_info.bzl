@@ -152,6 +152,11 @@ builds a parameter file from a file and a dict of values, and a parent's
 from its children's files too (`name_merged_parameters`;
 ledare/merged_parameters.py), in the exec configuration. Every block has
 it, also one that states no `parameters`.""",
+        "process": """The module that states the gradients across the die
+that every spec assumes, as blocks/process.py does, e.g.
+"blocks.process", which a spec of data's checks are given (`--process` of
+ledare/spec/dut, and of the sweep), as a Python spec imports its own; or
+None. A variant's is its block's.""",
         "processes": """The block's processes, the PDK names that its
 parameters and requirements are keyed by, in the order of
 `parameters_files`, then `parameters`.""",
@@ -176,8 +181,16 @@ is Python's; a variant's is its block's.""",
 `simulation_schedule(...)` struct of `stages`, by
 which each spec check's pool (`spec_simulations`) plans and simulates.""",
         "spec": """The spec class, "module:Class" as `generator`, e.g.
-"blocks.inverter.inverter_spec:InverterSpec", or None for a block
-without a spec, which has no spec checks.""",
+"blocks.inverter.inverter_spec:InverterSpec"; of a spec of data,
+"ledare.spec.data_spec:<path>", `<path>` its file's in the runfiles
+(`spec_data`'s `file`), which a program imports as a spec's class
+(ledare/spec/data_spec.py); or None for a block without a spec, which has
+no spec checks.""",
+        "spec_data": """The block's spec as data, its bench, spec and the
+files that read them, a LedareSpecDataInfo (ledare/spec/runner/runner.bzl),
+whose checks the runner plans, simulates and reports
+(ledare/spec/simulation.bzl and report.bzl); or None for a Python spec or
+none. A variant's is its block's.""",
         "symmetry_simulations": """The symmetry test's schedule, a
 `simulation_schedule(...)` struct as `simulations`.""",
         "transient_figures": """Dict from process to the block's own

@@ -1,0 +1,118 @@
+"""AmplifierSwing (amplifier_swing.py) by itself: its plan, a DC sweep of the
+swept source about its value in the fixture, the common mode; and its
+extraction, on a transfer curve of its own whose swing is known exactly.
+
+The curve's input steps are 1/1024 V, and its outputs are sums of such
+steps times powers of two, so that every value, and the gradient that the
+type takes of them, is exact in floating point: a gain of 32 V/V within
+16 steps of the common mode, 8 V/V for 32 steps beyond, and flat after. Its
+gain is at least half its peak, 16 V/V, at the middle's points and at its
+two ends, where the gradient is the mean of 32 and 8, and nowhere else: so
+its swing is the middle's outputs, exactly 0.5 V either side of where it
+crosses the common mode.
+"""
+
+from __future__ import annotations
+
+import unittest
+
+import numpy as np
+
+from blocks.ota.amplifier_swing import AmplifierSwing
+from blocks.ota.amplifier_swing_pb2 import AmplifierSwingParameters
+from ledare.circuit import circuit_pb2
+from ledare.pdk import pdk as pdk_lib
+from ledare.quantity.quantity import Quantity, value_in
+from ledare.schematic import parts
+from ledare.schematic.schematic import Netlist, ground
+from ledare.sim import rawfile
+from ledare.sim.simulator import Dc, Result
+from ledare.spec.conditions import nominal
+from ledare.spec.measurements.measurement_type import Fixture, Results
+from ledare.spec.measurements.roles_pb2 import Net, Source
+
+# The swept source's DC value, the common mode, and the output where the
+# curve crosses it.
+_COMMON_MODE = 1.5
+_MIDDLE = 1.25
+
+# The sweep's step, and its span in steps either way; and the sweep that
+# they plan.
+_STEP = 1 / 1024
+_STEPS = 256
+_SWEEP = Dc("VIN", _COMMON_MODE - _STEPS * _STEP, _COMMON_MODE + _STEPS * _STEP, _STEP)
+
+
+def _fixture() -> Fixture:
+    """An amplifier whose input, inp, VIN holds at the common mode."""
+    netlist = Netlist(kind=circuit_pb2.Module.TESTBENCH)
+    netlist.add("VIN", parts.vsource(_COMMON_MODE), p="inp", n="gnd")
+    netlist.add("G1", parts.vccs(1e-3), p="gnd", n="out", cp="inp", cn="gnd")
+    netlist.add("R1", parts.resistor(1e3), a="out", b="gnd")
+    return Fixture(netlist.build("amplifier", [ground("gnd")]))
+
+
+def _parameters() -> AmplifierSwingParameters:
+    return AmplifierSwingParameters(
+        source=Source(name="VIN"),
+        output=Net(name="out"),
+        span=Quantity(value=_STEPS * _STEP, unit="V"),
+        step=Quantity(value=_STEP, unit="V"),
+    )
+
+
+def _difference() -> np.ndarray:
+    """The sweep's inputs less the common mode, `_STEPS` steps either way."""
+    return np.arange(-_STEPS, _STEPS + 1) * _STEP
+
+
+def _swept(output: np.ndarray) -> Results:
+    """The results of the plan's sweep, whose output is `output`."""
+    vectors: dict[str, np.ndarray] = {
+        "v-sweep": _COMMON_MODE + _difference(),
+        "v(out)": output,
+    }
+    plot = rawfile.Plot("dc transfer characteristic", vectors, list(vectors))
+    return Results(sessions=((Result(_SWEEP, plot),),))
+
+
+def _saturating() -> np.ndarray:
+    """The curve: 32 V/V within 16 steps of the common mode, 8 V/V for 32
+    steps beyond, and flat after."""
+    steps = np.arange(-_STEPS, _STEPS + 1)
+    inner = np.clip(steps, -16, 16)
+    outer = np.clip(steps, -48, 48) - inner
+    return _MIDDLE + (32 * inner + 8 * outer) * _STEP
+
+
+class AmplifierSwingTest(unittest.TestCase):
+    def test_its_plan_sweeps_about_the_common_mode(self) -> None:
+        (condition,) = nominal.resolve(pdk_lib.load("gf180mcuD"))
+        planned = AmplifierSwing().plan(_parameters(), _fixture(), condition)
+        self.assertEqual(planned.analyses, (_SWEEP,))
+
+    def test_its_swing_is_where_the_gain_is_half_its_peak(self) -> None:
+        output = _saturating()
+        found = AmplifierSwing().extract(_parameters(), _fixture(), _swept(output))
+        self.assertEqual(list(found.difference), _difference().tolist())
+        self.assertEqual(list(found.output), output.tolist())
+        self.assertEqual((found.high.unit, found.low.unit), ("V", "V"))
+        self.assertEqual(value_in(found.high, "V"), _MIDDLE + 0.5)
+        self.assertEqual(value_in(found.low, "V"), _MIDDLE - 0.5)
+        # Its rails, which it reaches with too little gain, are beyond it.
+        self.assertEqual((output.max(), output.min()), (_MIDDLE + 0.75, _MIDDLE - 0.75))
+
+    def test_a_curve_that_never_leaves_its_band_swings_to_the_sweep_s_ends(
+        self,
+    ) -> None:
+        # A gain of 2 V/V everywhere: every point amplifies, so the swing is
+        # the curve's ends, which only a wider span would find beyond.
+        output = _MIDDLE + 2 * _difference()
+        found = AmplifierSwing().extract(_parameters(), _fixture(), _swept(output))
+        self.assertEqual(value_in(found.high, "V"), _MIDDLE + 0.5)
+        self.assertEqual(value_in(found.low, "V"), _MIDDLE - 0.5)
+        self.assertEqual(list(found.output), output.tolist())
+
+
+if __name__ == "__main__":
+    unittest.main()

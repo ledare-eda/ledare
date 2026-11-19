@@ -1,9 +1,8 @@
 //! report.rs's and evaluation.rs's tests, on the tests' own block and
 //! type (tests.rs): each test's measurements at its conditions, in their
 //! names' order, its statistics the expectation core's, and its errors; and
-//! what a report records beside them, which the OTA's checks don't exercise
-//! (blocks/ota/ota_runner_report_test.rs holds their reports to the Python
-//! checks'): the supply's cap with its sources and the tests that state
+//! what a report records beside them, which the OTA's checks don't
+//! exercise: the supply's cap with its sources and the tests that state
 //! more, the mismatches of Ledare's choosing, and what sessions simulated
 //! and read back of a finger's stress, each session once.
 
@@ -38,7 +37,7 @@ use crate::evaluation::Evaluation;
 use crate::figures::Extracted;
 use crate::protocol;
 use crate::readback_tests::{COEFFICIENTS, finger, written};
-use crate::report::{Check, report};
+use crate::report::{Check, Shard, report};
 use crate::results::Results;
 use crate::tests::{block, message, messages, pdk, pool, q, quantity, spec};
 
@@ -146,6 +145,18 @@ fn written_report(
     plan: &Preparation,
     directories: (Vec<PathBuf>, Vec<PathBuf>),
 ) -> Result<SpecReport, String> {
+    shard_report(tests, responses, block, plan, directories, Shard::WHOLE)
+}
+
+/// As `written_report`, of the check's shard `shard`.
+fn shard_report(
+    tests: &str,
+    responses: &protocol::Responses,
+    block: &BlockUnderTest,
+    plan: &Preparation,
+    directories: (Vec<PathBuf>, Vec<PathBuf>),
+    shard: Shard,
+) -> Result<SpecReport, String> {
     let pool = pool();
     let messages = messages(&pool);
     let spec = spec(tests);
@@ -161,6 +172,7 @@ fn written_report(
             plan,
             extracted: &extracted,
             unsimulated: &[],
+            shard,
         },
         &mut results,
         &cells,
@@ -1003,4 +1015,152 @@ fn an_estimate_over_a_number_of_zero_raises_as_python_does() {
         expectations::estimates::Refusal::ZeroDivision.to_string(),
         "float division by zero"
     );
+}
+
+/// A report's records, each kind's bytes in their order, as a merge of its
+/// shards holds them, whatever order they came in, and the rest of it.
+struct Records {
+    rest: SpecReport,
+    measurements: Vec<Vec<u8>>,
+    errors: Vec<Vec<u8>>,
+    summaries: Vec<Vec<u8>>,
+}
+
+/// `report`'s records.
+fn records(report: &SpecReport) -> Records {
+    let sorted = |found: Vec<Vec<u8>>| {
+        let mut found = found;
+        found.sort();
+        found
+    };
+    let mut rest = report.clone();
+    let measurements = sorted(
+        rest.measurements
+            .drain(..)
+            .map(|m| m.encode_to_vec())
+            .collect(),
+    );
+    let errors = sorted(rest.errors.drain(..).map(|e| e.encode_to_vec()).collect());
+    let summaries = sorted(
+        rest.expectations
+            .drain(..)
+            .map(|e| e.encode_to_vec())
+            .collect(),
+    );
+    Records {
+        rest,
+        measurements,
+        errors,
+        summaries,
+    }
+}
+
+#[test]
+fn a_sharded_check_deals_each_case_to_one_shard() {
+    // The block's cases, each with its error, which the check runs first:
+    // its generator's determinism and its fingers' places.
+    let pool = pool();
+    let responses = extracted(&pool, &gains());
+    let mut block = reported();
+    for (name, test) in [("Determinism", "determinism"), ("Places", "places")] {
+        block.cases.push(dut_rust_proto::ledare::dut::BlockCase {
+            name: name.to_string(),
+            test: test.to_string(),
+            ..Default::default()
+        });
+        block.report.get_or_insert_default().errors.push(
+            spec_report_rust_proto::ledare::TestError {
+                test: test.to_string(),
+                message: format!("{test} fails"),
+                ..Default::default()
+            },
+        );
+    }
+    let write = |shard: Shard| {
+        shard_report(
+            TESTS,
+            &responses,
+            &block,
+            &Preparation::default(),
+            (Vec::new(), Vec::new()),
+            shard,
+        )
+        .expect("a report")
+    };
+    let whole = write(Shard::WHOLE);
+    for count in [2, 3] {
+        let shards: Vec<SpecReport> = (0..count)
+            .map(|index| write(Shard { index, count }))
+            .collect();
+        // Each case in one shard: each of the block's errors once, and each
+        // test's measurement at a condition once.
+        let errors: Vec<&str> = shards
+            .iter()
+            .flat_map(|report| report.errors.iter().map(|error| error.test.as_str()))
+            .collect();
+        assert_eq!(errors.len(), 2, "{errors:?}");
+        let measured: usize = shards.iter().map(|report| report.measurements.len()).sum();
+        assert_eq!(measured, whole.measurements.len(), "{count} shards");
+        // Merged as the readers merge them, in their shards' order, the
+        // whole check's records.
+        let merged = reading::merges::merge(&shards).expect("merged");
+        let alone = reading::merges::merge(std::slice::from_ref(&whole)).expect("merged");
+        assert_eq!(merged.len(), 1);
+        let (found, expected) = (records(&merged[0]), records(&alone[0]));
+        assert_eq!(found.rest, expected.rest, "{count} shards: the report");
+        assert_eq!(
+            found.measurements.len(),
+            expected.measurements.len(),
+            "{count} shards: measurements"
+        );
+        for (index, (a, b)) in found
+            .measurements
+            .iter()
+            .zip(&expected.measurements)
+            .enumerate()
+        {
+            assert_eq!(
+                Measurement::decode_from_slice(a).expect("a measurement"),
+                Measurement::decode_from_slice(b).expect("a measurement"),
+                "{count} shards: measurement {index}"
+            );
+        }
+        assert_eq!(found.errors, expected.errors, "{count} shards: errors");
+        // Each summary that of all the shards, but which of the worst cases
+        // that tie it keeps, which the shards' order decides, as a Python
+        // check's (proposals/measurements.md, step 5, MR (e)).
+        let summaries = |found: &[Vec<u8>]| {
+            let mut summaries: Vec<_> = found
+                .iter()
+                .map(|bytes| {
+                    let mut summary =
+                        spec_report_rust_proto::ledare::ExpectationSummary::decode_from_slice(
+                            bytes,
+                        )
+                        .expect("a summary");
+                    if let Some(worst) = summary.worst.as_option_mut() {
+                        worst.condition = MessageField::none();
+                    }
+                    summary.encode_to_vec()
+                })
+                .collect();
+            summaries.sort();
+            summaries
+        };
+        assert_eq!(
+            summaries(&found.summaries),
+            summaries(&expected.summaries),
+            "{count} shards: summaries"
+        );
+    }
+    // As runner.py's `shard` refuses one past the check's.
+    let past = shard_report(
+        TESTS,
+        &responses,
+        &block,
+        &Preparation::default(),
+        (Vec::new(), Vec::new()),
+        Shard { index: 2, count: 2 },
+    );
+    assert_eq!(past.expect_err("refused"), "no shard 2 of 2");
 }

@@ -1,8 +1,8 @@
 """AmplifierOffset: the input-referred offset of an amplifier in a fixture
 whose feedback holds one of its inputs, from an operating point alone.
 
-It reads v(inp) - v(held), as the OTA's `offset` read v(inp) - v(out)
-(blocks/ota/ota_bench.py), and plans the operating point alone, so that a
+It reads v(inp) - v(held), as the OTA's `offset` reads v(inp) - v(out)
+(blocks/ota/ota.bench), and plans the operating point alone, so that a
 test of Monte Carlo samples or gradients that reads it simulates nothing
 else (decisions/specs.md, "A test of Monte Carlo samples or gradients
 reads a measurement that simulates only what the test reads").

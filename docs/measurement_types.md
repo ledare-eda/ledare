@@ -231,8 +231,9 @@ and
 `bazel run //ledare/spec/measurements:harness -- --program=<path> --requests=<file>`
 prints the responses to a file of requests. Ledare's library is tested on
 fixtures of its own, whose figures their circuits give (`library_test.py`). A
-type that a bench's measurement is ported to is held to the bench: its requests,
-made from the bench's own fixtures, are the bench's preparation's to the byte,
-and its figures, from the bench's own results, its readers' to the bit, as
-`blocks/ota/ota_measurement_types_test.py` holds the OTA's four, or the port's
-MR says which moved and why.
+type that a bench's measurement is ported to is held to the bench while both
+exist: its requests, made from the bench's own fixtures, are the bench's
+preparation's to the byte, and its figures, from the bench's own results, its
+readers' to the bit, as the OTA's four were held to its Python bench until its
+port (proposals/measurements.md, step 5), or the port's MR says which moved and
+why.

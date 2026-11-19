@@ -3,9 +3,10 @@ under gradients across the die: the regression of finding 10 in README.md,
 whose spec, Monte Carlo samples and symmetry test passed the plain pair as
 well as the quads.
 
-The spec's gradient test measures both before layout, on the schematic
-written a finger at a time at its fingers' places in the low-offset
-cell. The figures depend only on where each member's fingers are, so the
+The spec's gradient test (ota_low_offset.spec), run in process as a sweep
+runs it (ledare/spec/data_run.py), measures both before layout, on the
+schematic written a finger at a time at its fingers' places in the
+low-offset cell. The figures depend only on where each member's fingers are, so the
 plain pair is that cell's fingers with each of the pair's and the load's
 given to the member on its side of the axis (`_plain`): M1 and M3 left,
 M2 and M4 right, as `M1 | M2` under `M3 | M4` draws them. The quads'
@@ -25,18 +26,26 @@ gradients that the spec assumes now.
 from __future__ import annotations
 
 import dataclasses
+import tempfile
 import unittest
+from pathlib import Path
+from typing import cast
+
+from google.protobuf.message import Message
 
 from blocks.ota import ota_low_offset_parameters
 from blocks.ota.ota import ota
 from blocks.ota.ota_low_offset_layout import ota_low_offset_layout
-from blocks.ota.ota_low_offset_spec import OtaLowOffsetSpec
 from blocks.ota.ota_pb2 import OtaParameters
 from ledare.layout import places
 from ledare.pdk import pdk as pdk_lib
-from ledare.schematic.schematic import Block
+from ledare.schematic.schematic import Block, Generator
 from ledare.sim.gradient import Place, Places
-from ledare.spec import runner, spec_report_pb2
+from ledare.spec import data_run, data_spec, runner, spec_report_pb2
+from ledare.spec.dut import dut as dut_lib
+
+# The low-offset OTA's spec of data, by its path in the runfiles.
+_SPEC = "_main/blocks/ota/ota_low_offset_data_spec.binpb"
 
 # The least that the plain pair's figures are, by label: 5 um (uV of
 # offset per mV/mm) and 5 uV per %/mm, under half of what it gives on
@@ -100,21 +109,40 @@ def _figures(
     gradient, and whether it passed."""
     pdk = pdk_lib.load(pdk_name)
     params = _params(pdk_name)
-    dut = ota(params, pdk)
-    report = runner.run_spec(
-        OtaLowOffsetSpec,
-        _plain(dut, params, pdk) if plain else dut,
-        pdk,
-        params,
-        spec_report_pb2.SpecReport(),
-        tests=["test_gradient"],
-        layout=None if plain else ota_low_offset_layout,
+    schematic = ota(params, pdk)
+    found = data_spec.found_of(_SPEC)
+    block = dut_lib.block_under_test(
+        label="//blocks/ota:ota_low_offset",
+        reference="blocks.ota.ota:ota",
+        generator=cast(Generator[Message], ota),
+        parameters=params,
         requirements=ota_low_offset_parameters.requirements(pdk_name),
+        pdk=pdk,
+        schematic=schematic,
+        dut=_plain(schematic, params, pdk) if plain else schematic,
+        lvs=None,
+        # The plain pair's places are its own; the quads' the cell's.
+        places=None if plain else runner.drawn_cell(ota_low_offset_layout, params, pdk),
+        area=None,
         # The gradients' cases, which deal no mismatch, so no estimate; and
         # of a schematic, whose fingers take no stress.
         estimated=(),
         stressed=(),
+        declined=(),
+        overrides={},
+        # The gradients that the spec assumes (blocks/process.py).
+        process="blocks.process",
+        cases=False,
     )
+    with tempfile.TemporaryDirectory(prefix="ledare-gradient-") as directory:
+        report = data_run.run(
+            found,
+            data_run.measurement_types(found),
+            block,
+            pdk,
+            ["test_gradient"],
+            Path(directory),
+        )
     if report.errors:
         raise AssertionError(report.errors[0].message)
     return {e.label: e for e in report.expectations}

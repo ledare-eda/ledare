@@ -105,14 +105,14 @@ spec(
                         "m",
                     ),
                     label = "offset_per_threshold_gradient",
-                    doc = "The quotient is in V/(V/m), which the limit states in m, as ota_low_offset_spec.py does, by a factor of exactly 1.",
+                    doc = "The quotient is in V/(V/m), which the limit states in m, by a factor of exactly 1.",
                 ),
                 at_most(
                     current_factor_sensitivity(offsets.offset),
                     0.1 * r().max_offset_3sigma_per_reference * (condition().vdd / 2)
                     / process().current_factor_gradient,
                     label = "offset_per_current_factor_gradient",
-                    doc = "The current factor's quotient is in V/(%/mm) as written, as ota_low_offset_spec.py's is.",
+                    doc = "The current factor's quotient is in V/(%/mm) as written.",
                 ),
             ],
             doc = "Offset per unit of a linear gradient across the die, of threshold and of current factor, worst over its direction, NMOS and PMOS each with its own: what the pair's and the load's quads cancel, which Monte Carlo mismatch doesn't model. Each limit is a tenth of the offset budget for mismatch, the share that every spec gives a gradient, over the gradient that the specs assume (blocks/process.py): 32.2 um and 322 uV per %/mm on gf180mcuD, 17.6 um and 176 uV per %/mm on sky130A.",

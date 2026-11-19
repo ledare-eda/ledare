@@ -71,6 +71,7 @@ from ledare.spec.dut import dut_pb2
 from ledare.spec.measurements import protocol_pb2
 from ledare.spec.measurements.protocol import fixture_proto
 from ledare.spec.runner import (
+    Case,
     determinism_case,
     layout_size,
     mismatch_choices,
@@ -192,10 +193,11 @@ def block_under_test(
     spec = cast(spec_lib.Spec, SimpleNamespace(dut=dut, pdk=pdk))
     record_resting(spec, report, stressed, declined, overrides)
     record_stressed(spec, report, stressed, declined, overrides)
+    found_cases: list[Case] = []
     if cases:
-        found_cases = [
+        found_cases.append(
             determinism_case(reference, generator, parameters, pdk, schematic, report)
-        ]
+        )
         if lvs is not None and dut.places is not None:
             found_cases.append(places_case(dut, report))
         run_cases(found_cases, report)
@@ -208,6 +210,9 @@ def block_under_test(
         mismatches=[
             chosen_mismatch(estimate, declined, overrides)
             for estimate in sorted(estimated, key=lambda estimate: estimate.name)
+        ],
+        cases=[
+            dut_pb2.BlockCase(name=case.name, test=case.test) for case in found_cases
         ],
     )
     size = layout_size(area)
