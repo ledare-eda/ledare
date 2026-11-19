@@ -13,10 +13,10 @@ holds to a `@schematic`'s circuit, the same bytes (3b), and reads `copies` and
 built: the build of a `.schi` file, its formatter's hookup, a fixture package,
 the guide, [schematic_format.md](../schematic_format.md), and the decisions.
 Step 5 has begun: the inverter, the current mirror, the preamplifier, the buck
-stage, the RC low-pass and the folded cascode are ported; the RC low-pass was
-the trial of the guide, ported from it and the first two files in one round. The
-other steps are outlined, each with what it is done by; a step's MR may detail
-it first, as the other proposals' steps were.
+stage, the RC low-pass, the folded cascode and the Miller OTA are ported; the RC
+low-pass was the trial of the guide, ported from it and the first two files in
+one round. The other steps are outlined, each with what it is done by; a step's
+MR may detail it first, as the other proposals' steps were.
 
 ## Why
 

@@ -25,13 +25,14 @@ second stage split across its axis, and the compensation beside it (see
 [Layout](#layout)). The rows engine's layouts, measured below as they were, and
 its [layout findings](#layout-findings) record why that composition was needed.
 
-- `miller_ota.py`: the schematic. The mirror's diode is on one side, so the
-  circuit isn't symmetric, but the input pair and the mirror are mirrored pairs,
-  which the layout mirrors; and its matched groups say how well each must match
-  (see [Matching](#matching)). The parent joins the inputs and the bias at the
-  cell's top edge, and the output both above it, to the stage's feedback
-  capacitor, and below it, to the array, so the output's port names no edge (see
-  [Spec](#spec)).
+- `miller_ota.schi`: the schematic
+  ([schematic_format.md](../../docs/schematic_format.md)). The mirror's diode is
+  on one side, so the circuit isn't symmetric, but the input pair and the mirror
+  are mirrored pairs, which the layout mirrors; and its matched groups say how
+  well each must match (see [Matching](#matching)). The parent joins the inputs
+  and the bias at the cell's top edge, and the output both above it, to the
+  stage's feedback capacitor, and below it, to the array, so the output's port
+  names no edge (see [Spec](#spec)).
 - `miller_ota_bench.py`: two testbenches, as for
   [the folded-cascode OTA](../folded_cascode). A follower whose feedback has a
   level shift, closed at DC through a large inductor and open for AC through a
@@ -1843,7 +1844,7 @@ would report.
 The measurements in this section are from the original SKY130 sizing. Current
 mismatch acceptance is reported in Results above.
 
-The schematic's matched groups (`intents=` in `miller_ota.py`; see "Matching
+The schematic's matched groups (`intents` in `miller_ota.schi`; see "Matching
 helpers and overrides" in
 [intents.md](../../docs/intents.md#matching-helpers-and-overrides) and "Blocks
 declare their groups at the levels their targets ask for" in
