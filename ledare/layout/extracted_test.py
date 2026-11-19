@@ -22,8 +22,9 @@ def _schematic(pdk: pdk_lib.Pdk) -> Block:
     netlist = Netlist()
     resistor = pdk.resistor_class("poly_high").resistor(l=units.um(10))
     netlist.add("R1", resistor, a="a", b="y", body="vss")
-    netlist.net("vdd")
-    return netlist.build("cell", [out("y"), inp("a"), supply("vdd"), ground("vss")])
+    return netlist.build(
+        "cell", [out("y"), inp("a"), supply("vdd", no_connect=True), ground("vss")]
+    )
 
 
 class ExtractedTest(unittest.TestCase):

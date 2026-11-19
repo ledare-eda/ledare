@@ -77,6 +77,7 @@ from ledare.schematic.schematic import (
     ground,
     inout,
     inp,
+    no_connect,
     out,
     supply,
 )
@@ -141,15 +142,25 @@ def _block(
     internal: tuple[str, ...] = (),
     pairs: tuple[tuple[str, str], ...] = (),
     mirrored: tuple[tuple[str, str], ...] = (),
+    left_open: tuple[str, ...] = (),
 ) -> Block:
-    """A block of `devices`, whose nets are all ports except `internal`:
-    "vdd" a supply and "vss" ground; with symmetric `pairs` and `mirrored`
-    pairs, which `Layout.place_rows` checks against the mirrored rows."""
+    """A block of `devices`, whose nets are all ports except `internal`
+    and `left_open`, each a pin left open (`no_connect`): "vdd" a supply and
+    "vss" ground; with symmetric `pairs` and `mirrored` pairs, which
+    `Layout.place_rows` checks against the mirrored rows."""
     netlist = Netlist()
     nets: set[str] = set()
     for device, (mosfet, d, g, s, b) in devices.items():
-        netlist.add(device, mosfet, d=d, g=g, s=s, b=b)
-        nets |= {d, g, s, b}
+        pins = {"d": d, "g": g, "s": s, "b": b}
+        netlist.add(
+            device,
+            mosfet,
+            **{
+                pin: no_connect(net) if net in left_open else net
+                for pin, net in pins.items()
+            },
+        )
+        nets |= {d, g, s, b} - set(left_open)
     for a, b in pairs:
         netlist.add_intents(Symmetric((a, b)), ParasiticSymmetry())
     for a, b in mirrored:
@@ -488,8 +499,13 @@ def _gap(t: _Kind) -> _Rows:
     }
     picture = f"tap {b}\nM5 M3 M3 M3 M3 M1 | M2 M4 M4 M4 M4 M6\ntap {b}"
     mirrored = (("M1", "M2"), ("M3", "M4"), ("M5", "M6"))
-    internal = ("p", "q", "x", "y", "z")
-    block = _block(f"gap_{t.name}", devices, internal=internal, mirrored=mirrored)
+    block = _block(
+        f"gap_{t.name}",
+        devices,
+        internal=("p", "q", "x"),
+        mirrored=mirrored,
+        left_open=("y", "z"),
+    )
     return _Rows(block, picture)
 
 

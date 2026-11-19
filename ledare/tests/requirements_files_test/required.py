@@ -31,10 +31,12 @@ from ledare.spec.spec import Spec, expect, spec
 from ledare.tests.requirements_files_test.required_pb2 import Required
 
 
-@generator(parameters=NoParameters, ports=[inp("a"), out("y")])
+@generator(
+    parameters=NoParameters,
+    ports=[inp("a", no_connect=True), out("y", no_connect=True)],
+)
 def required(params: NoParameters, pdk: Pdk, netlist: Netlist) -> None:
-    netlist.net("a")
-    netlist.net("y")
+    """No devices: two ports, which nothing in the module connects."""
 
 
 class LevelBench(Bench):

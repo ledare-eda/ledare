@@ -230,10 +230,9 @@ def capacitors(p: units_pb2.Length, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
         netlist.add(name, capacitor(p, pdk), top="top", bottom=bottom)
 
 
-@generator(parameters=units_pb2.Length, ports=[inout("p")])
+@generator(parameters=units_pb2.Length, ports=[inout("p", no_connect=True)])
 def strip(p: units_pb2.Length, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
     """A port and nothing else, whose layout is one m3 wire."""
-    netlist.net("p")
 
 
 @layout(schematic=strip)

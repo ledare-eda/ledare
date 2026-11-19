@@ -33,8 +33,7 @@ class Case:
 def build(pdk: Pdk) -> Case:
     """The specimen, finished."""
     netlist = Netlist()
-    netlist.net(NET)
-    layout = Layout(netlist.build("notched_pads", [inout(NET)]), pdk)
+    layout = Layout(netlist.build("notched_pads", [inout(NET, no_connect=True)]), pdk)
     tech = layout.tech
     cut = tech.cut_between("m1", "m2")
     ends = tech.enclosure("m1", cut.name).ends

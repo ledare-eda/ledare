@@ -11,6 +11,7 @@ arrays, and wiring that only connects pins to named nets are written with
 from __future__ import annotations
 
 import dataclasses
+import difflib
 import re
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
@@ -56,13 +57,17 @@ class PortSpec:
     on; it has no effect on simulation. A clock port may state its
     `complement`, the clock port that is high while it is low, which states
     it back, as a dummy switch's gate is on its switch's clock's
-    (`clock`)."""
+    (`clock`). A port that no pin of its module is on states it with
+    `no_connect`, as a capacitor array's `vss`, the substrate under it,
+    which no capacitor has a pin on: `ground("vss", no_connect=True)`.
+    The circuit holds no mark of it."""
 
     name: str
     direction: Direction = circuit_pb2.Port.INOUT
     role: Role = circuit_pb2.Port.SIGNAL
     edge: Edge | None = None
     complement: str = ""
+    no_connect: bool = False
 
     def proto(self) -> circuit_pb2.Port:
         port = circuit_pb2.Port(
@@ -81,34 +86,56 @@ class PortSpec:
         return port
 
 
-def inp(name: str, *, edge: Edge | None = None) -> PortSpec:
+def inp(name: str, *, edge: Edge | None = None, no_connect: bool = False) -> PortSpec:
     """An input signal port."""
-    return PortSpec(name, circuit_pb2.Port.INPUT, circuit_pb2.Port.SIGNAL, edge)
+    return PortSpec(
+        name, circuit_pb2.Port.INPUT, circuit_pb2.Port.SIGNAL, edge, "", no_connect
+    )
 
 
-def out(name: str, *, edge: Edge | None = None) -> PortSpec:
+def out(name: str, *, edge: Edge | None = None, no_connect: bool = False) -> PortSpec:
     """An output signal port."""
-    return PortSpec(name, circuit_pb2.Port.OUTPUT, circuit_pb2.Port.SIGNAL, edge)
+    return PortSpec(
+        name, circuit_pb2.Port.OUTPUT, circuit_pb2.Port.SIGNAL, edge, "", no_connect
+    )
 
 
-def inout(name: str, *, edge: Edge | None = None) -> PortSpec:
+def inout(name: str, *, edge: Edge | None = None, no_connect: bool = False) -> PortSpec:
     """A bidirectional signal port."""
-    return PortSpec(name, circuit_pb2.Port.INOUT, circuit_pb2.Port.SIGNAL, edge)
+    return PortSpec(
+        name, circuit_pb2.Port.INOUT, circuit_pb2.Port.SIGNAL, edge, "", no_connect
+    )
 
 
-def supply(name: str, *, edge: Edge | None = None) -> PortSpec:
-    return PortSpec(name, circuit_pb2.Port.INOUT, circuit_pb2.Port.SUPPLY, edge)
+def supply(
+    name: str, *, edge: Edge | None = None, no_connect: bool = False
+) -> PortSpec:
+    return PortSpec(
+        name, circuit_pb2.Port.INOUT, circuit_pb2.Port.SUPPLY, edge, "", no_connect
+    )
 
 
-def ground(name: str, *, edge: Edge | None = None) -> PortSpec:
-    return PortSpec(name, circuit_pb2.Port.INOUT, circuit_pb2.Port.GROUND, edge)
+def ground(
+    name: str, *, edge: Edge | None = None, no_connect: bool = False
+) -> PortSpec:
+    return PortSpec(
+        name, circuit_pb2.Port.INOUT, circuit_pb2.Port.GROUND, edge, "", no_connect
+    )
 
 
-def bias(name: str, *, edge: Edge | None = None) -> PortSpec:
-    return PortSpec(name, circuit_pb2.Port.INPUT, circuit_pb2.Port.BIAS, edge)
+def bias(name: str, *, edge: Edge | None = None, no_connect: bool = False) -> PortSpec:
+    return PortSpec(
+        name, circuit_pb2.Port.INPUT, circuit_pb2.Port.BIAS, edge, "", no_connect
+    )
 
 
-def clock(name: str, *, edge: Edge | None = None, complement: str = "") -> PortSpec:
+def clock(
+    name: str,
+    *,
+    edge: Edge | None = None,
+    complement: str = "",
+    no_connect: bool = False,
+) -> PortSpec:
     """A clock port; with `complement`, the clock port that is its
     complement, high while it is low, which the gates of the dummy switches
     of the switches that it drives are on (`DummySwitch` in intents.py).
@@ -119,8 +146,30 @@ def clock(name: str, *, edge: Edge | None = None, complement: str = "") -> PortS
     Validation refuses a complement that one port states alone, and one
     that names a third port as its own."""
     return PortSpec(
-        name, circuit_pb2.Port.INPUT, circuit_pb2.Port.CLOCK, edge, complement
+        name,
+        circuit_pb2.Port.INPUT,
+        circuit_pb2.Port.CLOCK,
+        edge,
+        complement,
+        no_connect,
     )
+
+
+@dataclass(frozen=True)
+class NoConnect:
+    """A pin left open on purpose, in the place of its net (`no_connect`)."""
+
+    name: str = ""
+
+
+def no_connect(name: str = "") -> NoConnect:
+    """States, in a pin's place, that the pin is left open on purpose:
+    `netlist.add("XC", comparator, outn=no_connect(), ...)`. The pin is on
+    a net of its own, which no other pin is on, named by the pin as a
+    drawing names a net without a label (`XC.outn`), or `name`. The
+    circuit holds no mark of it, only the net; a gate so left still fails
+    validation's floating gates."""
+    return NoConnect(name)
 
 
 @dataclass(frozen=True)
@@ -340,9 +389,16 @@ class Netlist:
     _intent_sources: list[EffectiveIntent] = field(default_factory=list)
     _names: set[str] = field(default_factory=set)
     _blocks: dict[str, Block] = field(default_factory=dict)
+    # The pins on each net, as (part, pin), in the order placed.
+    _pins: dict[str, list[tuple[str, str]]] = field(default_factory=dict)
+    # The nets of the pins left open (`no_connect`): how each was stated,
+    # and its part and pin.
+    _open: dict[str, tuple[str, str, str]] = field(default_factory=dict)
 
     def net(self, name: str) -> str:
-        """Declares a net, for example one that is only a port. Returns `name`."""
+        """Declares a net, as a drawing's label does. Returns `name`. A
+        manufacturable module's net that is no port must still be on two
+        pins at least (`build`)."""
         self._nets.add(name)
         return name
 
@@ -352,11 +408,12 @@ class Netlist:
         them, sorted."""
         return sorted(self._nets)
 
-    def add(self, name: str, part: Part, **nets: str) -> None:
-        """Places `part` as `name`, with each pin connected to a net."""
+    def add(self, name: str, part: Part, **nets: str | NoConnect) -> None:
+        """Places `part` as `name`, with each pin connected to a net, or
+        left open (`no_connect()`)."""
         self.place(name, part, nets)
 
-    def place(self, name: str, part: Part, nets: Mapping[str, str]) -> None:
+    def place(self, name: str, part: Part, nets: Mapping[str, str | NoConnect]) -> None:
         """Like `add`, with the connections as a mapping from pin to net."""
         if not _NAME.match(name):
             raise SchematicError(f"invalid part name {name!r}")
@@ -378,12 +435,21 @@ class Netlist:
                 f"part {name} is ideal (a testbench element) but this is a "
                 "manufacturable block"
             )
+        resolved: dict[str, str] = {}
+        for pin in part.pins:
+            net = nets[pin]
+            if isinstance(net, NoConnect):
+                stated = f'no_connect("{net.name}")' if net.name else "no_connect()"
+                net = net.name or f"{name}.{pin}"
+                self._open[net] = (stated, name, pin)
+            resolved[pin] = net
+            self._pins.setdefault(net, []).append((name, pin))
         self._names.add(name)
-        self._nets.update(nets.values())
+        self._nets.update(resolved.values())
         if isinstance(part, DevicePart):
-            self._devices.append(part.device(name, nets))
+            self._devices.append(part.device(name, resolved))
         elif isinstance(part, Block):
-            self._add_instance(name, part, nets)
+            self._add_instance(name, part, resolved)
         else:
             raise SchematicError(f"cannot place {type(part).__name__} {name}")
 
@@ -424,17 +490,24 @@ class Netlist:
         The module is named `base_name` followed by a hash of its content, so
         that modules with different contents never share a name.
         """
-        missing = [port.name for port in ports if port.name not in self._nets]
+        missing = [
+            port.name
+            for port in ports
+            if port.name not in self._nets and not port.no_connect
+        ]
         if missing:
             raise SchematicError(
                 f"port {', '.join(missing)} of {base_name} is not connected to "
                 "anything (in a drawing, label the net)"
             )
+        self._check_nets(base_name, ports)
         module = circuit_pb2.Module(
             kind=self.kind,
             ports=[port.proto() for port in ports],
             netlist=circuit_pb2.Netlist(
-                nets=sorted(self._nets),
+                nets=sorted(
+                    self._nets | {port.name for port in ports if port.no_connect}
+                ),
                 instances=self._instances,
                 devices=self._devices,
                 intents=self._intents,
@@ -455,6 +528,71 @@ class Netlist:
             _intent_sources=tuple(self._intent_sources),
         )
 
+    def _check_nets(self, base_name: str, ports: Sequence[PortSpec]) -> None:
+        """Holds the nets to what the module states of them: a pin left
+        open (`no_connect`) is on a net of its own, and a port stated
+        `no_connect` has no pin on it, in every module; and in a
+        manufacturable one, a net that is no port is on two pins at least,
+        and a port on one, so that a mistyped net's name, a second net,
+        fails here."""
+
+        def pins(net: str) -> str:
+            """The pins on `net`, and the verb that agrees with them."""
+            on = [f"{pin} of {part}" for part, pin in self._pins[net]]
+            if len(on) == 1:
+                return f"pin {on[0]} is"
+            return f"pins {', '.join(on[:-1])} and {on[-1]} are"
+
+        def nearest(net: str) -> str:
+            others = sorted((self._nets | {p.name for p in ports}) - {net})
+            near = difflib.get_close_matches(net, others, n=1, cutoff=0)
+            return f" (the nearest net is {near[0]})" if near else ""
+
+        named = {port.name for port in ports}
+        errors: list[str] = []
+        for net, (stated, part, pin) in sorted(self._open.items()):
+            if net in named:
+                errors.append(
+                    f"pin {pin} of {part} is left open, {stated}, on {net}, "
+                    f"which is a port of {base_name}"
+                )
+            elif len(self._pins[net]) > 1:
+                errors.append(
+                    f"{pins(net)} on {net}, which {stated} states open: each "
+                    "pin left open is on a net of its own"
+                )
+        for port in ports:
+            if port.no_connect and self._pins.get(port.name):
+                errors.append(
+                    f"port {port.name} of {base_name} is stated no_connect, but "
+                    f"{pins(port.name)} on it"
+                )
+        if self.kind == circuit_pb2.Module.MANUFACTURABLE:
+            for net in sorted(self._nets - set(self._open) - named):
+                count = len(self._pins.get(net, ()))
+                if count == 0:
+                    errors.append(
+                        f"net {net} of {base_name} is no port and connects no "
+                        f"pin{nearest(net)}"
+                    )
+                elif count == 1:
+                    ((part, pin),) = self._pins[net]
+                    errors.append(
+                        f"pin {pin} of {part} is connected to nothing else: its "
+                        f"net, {net}, is no port of {base_name} and on no other "
+                        f"pin{nearest(net)}; a pin left open on purpose is on "
+                        "no_connect()"
+                    )
+            for port in ports:
+                if not port.no_connect and not self._pins.get(port.name):
+                    errors.append(
+                        f"port {port.name} of {base_name} connects no pin; a "
+                        "port that nothing in the module connects is stated "
+                        "so, with no_connect=True"
+                    )
+        if errors:
+            raise SchematicError("\n".join(errors))
+
 
 def draw(
     text: str,
@@ -473,7 +611,9 @@ def draw(
     if extra:
         raise SchematicError(f"element {', '.join(extra)} in the drawing has no part")
     # A pin whose net reaches nothing else (e.g. a pin label without a wire)
-    # is almost always a forgotten connection.
+    # is almost always a forgotten connection. A label on one pin passes
+    # here, as a port's may be; `Netlist.build` holds the nets that are no
+    # ports (`_check_nets`), where the ports are known.
     pins_on_net: dict[str, int] = {}
     for element in connectivity.elements:
         for pin in element.pins:

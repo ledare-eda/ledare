@@ -303,8 +303,7 @@ class PassivesCheckTest(unittest.TestCase):
         netlist.add("C", capacitor, a="top", b="bottom")
         ports = [inout("top"), inout("bottom")]
         if substrate:
-            netlist.net("vss")
-            ports.append(ground("vss"))
+            ports.append(ground("vss", no_connect=True))
         return netlist.build("capacitor", ports)
 
     def test_resistors(self) -> None:

@@ -638,6 +638,39 @@ another net (`a=[mid]`), which would allow writing a whole cell as a connection
 list; connecting pins named like a supply implicitly, as global nets do, which
 hides connections that are easy to get wrong.
 
+**A manufacturable module's net that is no port is on two pins at least, and a
+port on one; a pin left open on purpose is `no_connect()` in its net's place,
+and a port that no pin is on states `no_connect=True`.** A mistyped net's name
+is a second net, which nothing else would find: validation counts no net's pins,
+and LVS compares the layout with the same circuit. So `Netlist.build` refuses
+it, in code and drawings alike, naming the part, its pin and, as a hint at the
+name meant, the module's nearest net by name. A drawing refuses a pin on an
+unlabelled net that no other pin is on as it is parsed, with its line and
+column, in benches too; a label passes there, as a port's would, and the build
+holds it.
+
+- **`no_connect()`** puts the pin on a net of its own, named by its pin as a
+  drawing names an unlabelled net (`X1.outn`), or by its argument
+  (`no_connect("spare")`). A second pin on that net, or a port of its name, is
+  refused. A drawing has no spelling of it: no drawn block leaves a pin open,
+  and one that must can be code.
+- **A port's `no_connect=True`**, as the capacitor array's and the power
+  switch's `vss`, the substrate that the layout taps and no device has a pin on
+  (`ground("vss", no_connect=True)`), is refused where a pin is on the port.
+- **Neither leaves a mark in the circuit**, whose bytes name its module: an open
+  pin is its net, and a port so stated the port, as before.
+- **Testbench modules aren't held:** a bench may leave a node on one pin to read
+  it, or declare one that it doesn't use.
+- **A gate left open still fails** the floating gates' check ("A gate needs a
+  path to a port ...").
+
+*Rejected:* `netlist.net(name)` as the statement of an open pin (it is how a
+drawing states each of its labels, and a bench a node); a mark in the circuit
+(every module's name would change); the check in validation (it reads a circuit,
+which holds no statement of what is open on purpose); ports left out of the rule
+(a port that nothing connects would pass unstated, where the Starlark scripts of
+proposals/procedural_schematics.md, "Nets", state it as Python does).
+
 **A block's parameters contain the parameters of the blocks inside it, which the
 build fills in from their targets.** A parameter message has fields of the inner
 blocks' parameter types (a buffer's `first` and `second` are

@@ -48,6 +48,16 @@ have two names).
 Nets without a label get a name from the alphabetically first pin on them, for
 example `MP.d`.
 
+A net reaches two pins at least, unless it is a port. A pin on an unlabelled net
+that no other pin is on is an error, with its line and column, in a testbench's
+drawing too. So is a label on one pin that is no port, in a block's drawing,
+which the schematic's build refuses, naming the nearest net, as it is often a
+mistyped name; a testbench may label a node on one pin, to read it. A drawing
+can't leave a pin open; a schematic that must is code, with `no_connect()`
+([Writing a block](writing_a_block.md#schematic-generator)). A port that no pin
+is on, as a substrate that only the layout taps, is declared so with its port,
+`ground("vss", no_connect=True)`.
+
 ## Pins
 
 Pins are identified by lower-case labels:

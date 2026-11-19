@@ -265,6 +265,16 @@ def inverter(p: InverterParameters, pdk: Pdk) -> dict[str, Part]:
   [blocks/voltage_divider](../blocks/voltage_divider). If the ports follow from
   the parameters too, give `ports` a function of them, as
   [blocks/cdac](../blocks/cdac) does for its bits.
+- A net that is no port is on two pins at least, and a port on one: the build
+  refuses a net on one pin, naming the module's nearest net, as a mistyped name
+  is a second net. Leave a pin open on purpose with `no_connect()` in its net's
+  place, `netlist.add("X1", comparator, outn=no_connect(), ...)`, which puts it
+  on a net of its own, `X1.outn`, or `no_connect("spare")`'s. A port that no pin
+  is on says so, as the capacitor array's substrate:
+  `ground("vss", no_connect=True)`. Neither changes the circuit. A bench's
+  netlist isn't held to it. See
+  [schematics.md](decisions/schematics.md#circuits-and-drawings), "A
+  manufacturable module's net that is no port ...".
 - Generators are pure functions: the framework caches them and checks that they
   are deterministic.
 - Declare schematic requirements with `intents=[...]`, using values from

@@ -46,6 +46,7 @@ from ledare.schematic.schematic import (
     generator,
     ground,
     inp,
+    no_connect,
     out,
     supply,
 )
@@ -204,7 +205,9 @@ def _block(pdk: pdks.Pdk, *, vdd: bool = False) -> Block:
     netlist = Netlist()
     nmos = pdk.device_class("core").nmos(w=units.um(2), l=units.um(1), fingers=2)
     netlist.add("M1", nmos, d="out", g="ina", s="vss", b="vss")
-    netlist.add("M2", nmos, d="x", g="y", s="vdd" if vdd else "vss", b="vss")
+    netlist.add(
+        "M2", nmos, d=no_connect("x"), g="y", s="vdd" if vdd else "vss", b="vss"
+    )
     ports = [inp("ina"), inp("y"), out("out"), ground("vss")]
     return netlist.build("stated", ports + ([supply("vdd")] if vdd else []))
 
@@ -257,11 +260,19 @@ def inverter_layout(p: units_pb2.Length, layout: Layout) -> None:
 
 
 def _parent(pdk: pdks.Pdk) -> Block:
-    """The pair, M1, and an inverter, X1, driving z."""
+    """The pair, M1, and an inverter, X1, driving z, which nothing else is
+    on."""
     netlist = Netlist()
     nmos = pdk.device_class("core").nmos(w=units.um(2), l=units.um(1), fingers=2)
     netlist.add("M1", nmos, d="out", g="ina", s="vss", b="vss")
-    netlist.add("X1", inverter(units.um(1), pdk), a="ina", y="z", vdd="vdd", vss="vss")
+    netlist.add(
+        "X1",
+        inverter(units.um(1), pdk),
+        a="ina",
+        y=no_connect("z"),
+        vdd="vdd",
+        vss="vss",
+    )
     ports = [inp("ina"), out("out"), supply("vdd"), ground("vss")]
     return netlist.build("stated_parent", ports)
 
