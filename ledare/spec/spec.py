@@ -51,7 +51,6 @@ from __future__ import annotations
 
 import contextvars
 import inspect
-import math
 import struct
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, fields, replace
@@ -74,7 +73,6 @@ from ledare.circuit import external_spice, symmetry
 from ledare.layout import names, parasitics
 from ledare.parameters_pb2 import NoRequirements
 from ledare.pdk.pdk import Pdk
-from ledare.quantity import quantity as quantities
 from ledare.quantity.quantity import Quantity, QuantityError, value_in
 from ledare.schematic.schematic import Block
 from ledare.sim.gradient import Gradient, Parameter, Polarity
@@ -1731,28 +1729,24 @@ def expect(
 T = TypeVar("T")
 
 
-# The gradients at which `Gradients` measures: 10 uV/um (10 mV/mm) of
-# threshold and 1 %/mm of current factor, per metre. Small enough that what
-# they change is linear in them (a common centroid's third order along a
-# 170 um row shows at 100 uV/um), and large enough that ngspice's
-# convergence doesn't show (see docs/proposals/done/gradient.md).
-THRESHOLD_GRADIENT = 10.0
-CURRENT_FACTOR_GRADIENT = 10.0
+# The gradients at which `Gradients` measures, the expectation core's
+# (ledare/spec/gradients.rs), by which it divides a measurement's parts odd
+# in them: 10 uV/um (10 mV/mm) of threshold and 1 %/mm of current factor,
+# per metre. Small enough that what they change is linear in them (a common
+# centroid's third order along a 170 um row shows at 100 uV/um), and large
+# enough that ngspice's convergence doesn't show (see
+# docs/proposals/done/gradient.md).
+THRESHOLD_GRADIENT: float = _expectations.THRESHOLD_GRADIENT
+CURRENT_FACTOR_GRADIENT: float = _expectations.CURRENT_FACTOR_GRADIENT
 # A current factor's gradient of 1 %/mm, as a fraction per metre: the unit
 # of `GradientSensitivity.current_factor`.
-PERCENT_PER_MM = 10.0
+PERCENT_PER_MM: float = _expectations.PERCENT_PER_MM
 # The units of the gradients that a sensitivity is per, by parameter: its
 # unit is its values' over these (`quotient`).
 GRADIENT_UNITS: Mapping[Parameter, str] = {
-    "threshold": "V/m",
-    "current_factor": "%/mm",
+    "threshold": _expectations.THRESHOLD_UNIT,
+    "current_factor": _expectations.CURRENT_FACTOR_UNIT,
 }
-
-
-def _combined(combine: Callable[..., float], *figures: Quantity) -> Quantity:
-    """`combine` of `figures`, quantities in one unit, which keep it."""
-    values = [figure.value for figure in figures]
-    return Quantity(value=combine(*values), unit=figures[0].unit)
 
 
 @dataclass(frozen=True)
@@ -1763,22 +1757,33 @@ class Sensitivity:
     unit vector (ux, uy) it is x ux + y uy, so the worst direction gives
     the length of (x, y). Its figures are quantities in one unit: the unit
     of the measurement's differences over the gradient's
-    (`gradient_sensitivity`)."""
+    (`gradient_sensitivity`).
+
+    Its worsts are the expectation core's (ledare/spec/gradients.rs), the
+    lengths as CPython's `math.hypot` computes them: each makes the core's
+    value of its figures' values, and is in the unit of the first figure
+    that it reads."""
 
     nmos_x: Quantity
     nmos_y: Quantity
     pmos_x: Quantity
     pmos_y: Quantity
 
+    def _held(self) -> _expectations.Sensitivity:
+        """The expectation core's value of its figures' values."""
+        return _expectations.Sensitivity(
+            self.nmos_x.value, self.nmos_y.value, self.pmos_x.value, self.pmos_y.value
+        )
+
     @property
     def nmos(self) -> Quantity:
         """The NMOS fingers' worst, over the direction."""
-        return _combined(math.hypot, self.nmos_x, self.nmos_y)
+        return Quantity(value=self._held().nmos, unit=self.nmos_x.unit)
 
     @property
     def pmos(self) -> Quantity:
         """The PMOS fingers' worst, over the direction."""
-        return _combined(math.hypot, self.pmos_x, self.pmos_y)
+        return Quantity(value=self._held().pmos, unit=self.pmos_x.unit)
 
     @property
     def worst(self) -> Quantity:
@@ -1788,7 +1793,7 @@ class Sensitivity:
         responses to stress differ, so their gradients needn't be alike,
         and one gradient for both would let their parts cancel by the sign
         convention's accident."""
-        return _combined(lambda nmos, pmos: nmos + pmos, self.nmos, self.pmos)
+        return Quantity(value=self._held().worst, unit=self.nmos_x.unit)
 
 
 @dataclass(frozen=True)
@@ -1850,7 +1855,10 @@ def gradient_sensitivities(
     (`difference_unit`) over the gradient's (`GRADIENT_UNITS`), combined
     as expressions (`quotient`): a gain's in V/V is per (V/V)/(%/mm), and
     with `unit="dB"`, the change of its level, in dB/(%/mm). A measurement
-    that is a number raises, as nothing would state its unit."""
+    that is a number raises, as nothing would state its unit. The
+    expectation core differences them and states their units
+    (ledare/spec/gradients.rs), its values in the cases' order, which its
+    table and this module's share (gradient_cases.bzl)."""
     cases = _GRADIENT_CASES
     if len(measured_values) != len(cases):
         raise ValueError(
@@ -1864,48 +1872,36 @@ def gradient_sensitivities(
                 f"the measurement's keys under a gradient differ: {sorted(map(str, keys))} "
                 f"and {sorted(map(str, measured))} ({case})"
             )
-    # Each key's sixteen values as numbers, in their one unit.
-    numbers: dict[K, dict[_GradientCase, float]] = {}
-    stated: dict[K, str] = {}
-    for key in keys:
-        array, stated[key] = _samples(
+    # Each key's sixteen values as numbers, in their one unit, in the
+    # cases' order, all before any's sensitivities, as each may raise.
+    numbers = {
+        key: _samples(
             [values[case][key] for case in cases], unit, "gradient_sensitivities"
-        )
-        numbers[key] = dict(zip(cases, (float(x) for x in array)))
-    # Per V/m for the threshold, per %/mm for the current factor.
-    sizes = {
-        "threshold": THRESHOLD_GRADIENT,
-        "current_factor": CURRENT_FACTOR_GRADIENT / PERCENT_PER_MM,
-    }
-
-    def odd(key: K, parameter: Parameter, polarity: Polarity, axis: str) -> float:
-        rise = numbers[key][(parameter, polarity, axis, 1.0)]
-        fall = numbers[key][(parameter, polarity, axis, -1.0)]
-        return (rise - fall) / (2 * sizes[parameter])
-
-    def sensitivity(key: K, parameter: Parameter) -> Sensitivity:
-        per = quantities.quotient(
-            quantities.difference_unit(stated[key]), GRADIENT_UNITS[parameter]
-        )
-        return Sensitivity(
-            *(
-                Quantity(value=odd(key, parameter, polarity, axis), unit=per)
-                for polarity, axis in (
-                    ("nmos", "x"),
-                    ("nmos", "y"),
-                    ("pmos", "x"),
-                    ("pmos", "y"),
-                )
-            )
-        )
-
-    return {
-        key: GradientSensitivity(
-            threshold=sensitivity(key, "threshold"),
-            current_factor=sensitivity(key, "current_factor"),
         )
         for key in keys
     }
+    return {key: _gradient_sensitivity(*numbers[key]) for key in keys}
+
+
+def _gradient_sensitivity(numbers: list[float], stated: str) -> GradientSensitivity:
+    """The sensitivities of a measurement whose values at the cases, in
+    their order, are `numbers`, in their one unit, `stated`: the expectation
+    core's (ledare/spec/gradients.rs), each part odd in a gradient over
+    twice its size, in the unit of the values' differences over the
+    gradient's, which raises QuantityError where that is no unit."""
+    threshold, current_factor = _expectations.gradient_sensitivity(
+        numbers, stated, QuantityError
+    )
+    return GradientSensitivity(
+        threshold=_sensitivity(*threshold),
+        current_factor=_sensitivity(*current_factor),
+    )
+
+
+def _sensitivity(unit: str, figures: tuple[float, float, float, float]) -> Sensitivity:
+    """The sensitivity of `figures`, NMOS's along x and y, then PMOS's, as
+    quantities in `unit`."""
+    return Sensitivity(*(Quantity(value=figure, unit=unit) for figure in figures))
 
 
 def expect_true(condition: bool | Every, label: str) -> bool:

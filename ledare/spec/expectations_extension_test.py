@@ -4,7 +4,9 @@ expectation's values cross as `ledare.Quantity`'s bytes and a statistic as
 `ledare.Statistic`'s, a condition as a bool and what spec.py refused as its
 words, several values (`every`, `each`) as the crate's own values, its
 limit's bounds as quantities, by key of `each`'s, and the measurement that
-it records as `ledare.Measurement`'s bytes; its errors are ValueErrors and
+it records as `ledare.Measurement`'s bytes, and of gradients a
+measurement's values at the cases and a sensitivity's figures as floats; its
+errors are ValueErrors and
 TypeErrors in the words that spec.py raised, or of a quantity the caller's
 own class; and it is a library of its own, apart from the layout's core,
 the quantities' extension and the reports'. expectations_rust_test tests
@@ -342,6 +344,54 @@ class StatisticsExtensionTest(unittest.TestCase):
         high, low, t = _expectations.quantiles(4) or (0.0, 0.0, 0.0)
         self.assertTrue(low < 4 < high)
         self.assertAlmostEqual(t, 2.131847, places=6)
+
+
+class GradientsExtensionTest(unittest.TestCase):
+    """Gradient sensitivities: a measurement's values at the cases cross as
+    floats, in the cases' order, and a sensitivity to each parameter comes
+    back as its unit and its figures; a sensitivity's figures cross as
+    floats, whose worsts it gives; and a unit refused is the caller's
+    error."""
+
+    def test_the_values_cross_in_the_cases_order(self) -> None:
+        cases = _expectations.gradient_cases()
+        self.assertEqual(len(cases), 16)
+        # A part of 20 mV per side along the NMOS's x, of either gradient.
+        numbers = [
+            0.02 * sign if (polarity, axis) == ("nmos", "x") else 0.0
+            for _, polarity, axis, sign in cases
+        ]
+        threshold, current_factor = _expectations.gradient_sensitivity(
+            numbers, "V", _QuantityError
+        )
+        self.assertEqual(threshold, ("V/(V/m)", (0.002, 0.0, 0.0, 0.0)))
+        self.assertEqual(current_factor, ("V/(%/mm)", (0.02, 0.0, 0.0, 0.0)))
+
+    def test_the_gradients_are_the_crates(self) -> None:
+        self.assertEqual(
+            (
+                _expectations.THRESHOLD_GRADIENT,
+                _expectations.CURRENT_FACTOR_GRADIENT,
+                _expectations.PERCENT_PER_MM,
+            ),
+            (10.0, 10.0, 10.0),
+        )
+        self.assertEqual(
+            (_expectations.THRESHOLD_UNIT, _expectations.CURRENT_FACTOR_UNIT),
+            ("V/m", "%/mm"),
+        )
+
+    def test_a_sensitivity_gives_its_worsts(self) -> None:
+        sensitivity = _expectations.Sensitivity(3.0, -4.0, 0.0, -2.0)
+        self.assertEqual(
+            (sensitivity.nmos, sensitivity.pmos, sensitivity.worst), (5.0, 2.0, 7.0)
+        )
+        self.assertEqual(_expectations.hypot([3.0, 4.0, 12.0]), 13.0)
+        self.assertEqual(_expectations.hypot([]), 0.0)
+
+    def test_a_unit_refused_is_the_callers_error(self) -> None:
+        with self.assertRaises(_QuantityError):
+            _expectations.gradient_sensitivity([0.0] * 16, "furlong", _QuantityError)
 
 
 if __name__ == "__main__":

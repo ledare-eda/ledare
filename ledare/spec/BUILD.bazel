@@ -9,7 +9,7 @@ load("//ledare:listing.bzl", "UNSIMULATED")
 load("//ledare:parallel.bzl", "parallel_py_test")
 load("//tools/buffa:defs.bzl", "buffa_rust_library")
 load("//tools/pyo3:defs.bzl", "pyo3_module")
-load(":gradient_cases.bzl", "gradient_cases_python")
+load(":gradient_cases.bzl", "gradient_cases_python", "gradient_cases_rust")
 
 package(default_visibility = ["//ledare:users"])
 
@@ -19,7 +19,14 @@ exports_files([
     "simulation.bzl",
 ])
 
+# The gradients' cases in their one order, from which spec.py plans a
+# population and the expectation core reduces it (gradients.rs).
 gradient_cases_python(name = "_gradient_cases")
+
+gradient_cases_rust(
+    name = "_gradient_cases_table",
+    visibility = ["//visibility:private"],
+)
 
 # Specs, benches and conditions. The quantiles that bound a Monte Carlo
 # statistic are scipy's, which the expectation core compiles in
@@ -164,6 +171,21 @@ py_test(
         "//ledare/quantity",
         "@pypi//numpy",
         "@pypi//scipy",
+    ],
+)
+
+# The expectation core's gradient sensitivities against what spec.py computed
+# in Python before the crate did: its `hypot` against the interpreter's
+# `math.hypot`, bit for bit, on random coordinates, and its cases against
+# spec.py's table, both gradient_cases.bzl's.
+py_test(
+    name = "gradients_python_test",
+    size = "small",
+    srcs = ["gradients_python_test.py"],
+    deps = [
+        ":expectations_extension",
+        ":spec",
+        "//ledare/quantity",
     ],
 )
 
@@ -631,13 +653,17 @@ buffa_rust_library(
 # `python_format`; its fourth: several values in one statement, `every` and
 # `each`, with Python's repr of a str from `python_format`; its fifth:
 # statistics of Monte Carlo samples and their arithmetic, bounded by scipy's
-# quantiles, which it compiles in.
+# quantiles, which it compiles in; its sixth: gradient sensitivities, from
+# the cases in gradient_cases.bzl's order, which it compiles in too, with
+# CPython's `math.hypot`.
 rust_library(
     name = "expectations_rust",
     srcs = [
         "estimates.rs",
         "estimates_tests.rs",
         "expectations.rs",
+        "gradients.rs",
+        "gradients_tests.rs",
         "limits.rs",
         "limits_tests.rs",
         "order.rs",
@@ -655,10 +681,16 @@ rust_library(
         "values.rs",
         "values_tests.rs",
     ],
-    compile_data = [":quantiles_binpb"],
+    compile_data = [
+        ":_gradient_cases_table",
+        ":quantiles_binpb",
+    ],
     crate_name = "expectations",
     crate_root = "expectations.rs",
-    rustc_env = {"QUANTILES": "$(execpath :quantiles_binpb)"},
+    rustc_env = {
+        "GRADIENT_CASES": "$(execpath :_gradient_cases_table)",
+        "QUANTILES": "$(execpath :quantiles_binpb)",
+    },
     deps = [
         ":expectations_rust_proto",
         ":holds_rust_proto",

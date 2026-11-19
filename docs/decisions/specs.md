@@ -597,41 +597,46 @@ ways; quantity.proto's, an expectation's value and its limit's bounds as
 ways; and where no message holds what crosses, the crate's own
 (expectations.proto), which spec.py writes and only the crate and its extension
 read, a statistic of Monte Carlo samples as a `ledare.Statistic`; a place among
-several as an index; and several values (`every`, `each`) as the crate's own
-values, which spec.py's `Every` and `Each` hold, each key as its name. spec.py's
-`Estimate` stays a frozen dataclass of plain values, whose equality, hash and
-helpers are the dataclass's, a NaN among its fields too: its arithmetic is the
-crate's alone, on the crate's value of its fields, which each operation makes
-and whose result's fields it takes back, keeping each of its own that the
+several as an index; several values (`every`, `each`) as the crate's own values,
+which spec.py's `Every` and `Each` hold, each key as its name; and of gradients,
+a measurement's values at the cases and a sensitivity's figures as floats.
+spec.py's `Estimate` stays a frozen dataclass of plain values, whose equality,
+hash and helpers are the dataclass's, a NaN among its fields too: its arithmetic
+is the crate's alone, on the crate's value of its fields, which each operation
+makes and whose result's fields it takes back, keeping each of its own that the
 operation left as it was, as `dataclasses.replace` did (layout_library.md, "A
 value type's data may be in both languages, ..."), at 2 to 4 us an operation, a
 NaN that it computes again to the same bits kept too, so that `{e, e * 1.0}` of
 an estimate with a NaN holds one where spec.py's held two; the crate's value
 held, as tech.py's `Tech` holds the layout's, made a NaN's estimate unequal to
-itself, as each read of a field was a new float. A report that Python changed in
-place takes the crate's in place, `ParseFromString`, so that a part of it that a
-caller read before is no longer its own. An error is a `ValueError` or a
-`TypeError`, or of a quantity quantity.py's `QuantityError`, which spec.py gives
-the extension when it makes an expectation or an estimate, as tech.py gives
-`TechError`, and of an estimate's arithmetic a `ZeroDivisionError`, as spec.py
-raised it; Python's own error of what the extension reads as a number, as a
-fraction of `each`'s target, is raised as it is, where the Python raised it. The
-crate computes as spec.py did, to the bit: IEEE's operations in its order;
-Python's `min`, which keeps the first of those that tie and of a NaN and a
-number the first, where `f64::min` gives the number; numpy's sum, pairwise in
-blocks of eight within numpy's default buffers of 8192 values, which no program
-of Ledare's changes (`np.setbufsize`), and `np.std`'s two passes; and in its
-errors' words a float as Python's `repr` writes it, the nearest of the shortest
-decimals, a tie to the even digit, where Rust's shortest form rounds a tie up,
-and as its format "g" does, the layout's crate `python_format`'s. Its first
-slice holds a limit made from its bounds, a value's margins at it, the bound of
-a statistic that it checks, the value nearest failing of several, and a label's
-worst measurement (`worst`, `least`); its second a report's summaries and the
-one check of a label's units (`summarize`, `unit_problems`, in `reports`) and
-the merge of a check's shards (`merge`, in `reading`), in Python's orders of
-dicts and of tuples of strs, but for a report's unknown fields, which only a
-report of another schema holds: the crate keeps them in their order and compares
-two in it, where Python compares them as sets, and writes a varint among them
+itself, as each read of a field was a new float. `Sensitivity` stays so too, a
+frozen dataclass of its figures' quantities, of whose values each worst makes
+the crate's value. A report that Python changed in place takes the crate's in
+place, `ParseFromString`, so that a part of it that a caller read before is no
+longer its own. An error is a `ValueError` or a `TypeError`, or of a quantity
+quantity.py's `QuantityError`, which spec.py gives the extension when it makes
+an expectation or an estimate, as tech.py gives `TechError`, and of an
+estimate's arithmetic a `ZeroDivisionError`, as spec.py raised it; Python's own
+error of what the extension reads as a number, as a fraction of `each`'s target,
+is raised as it is, where the Python raised it. The crate computes as spec.py
+did, to the bit: IEEE's operations in its order; Python's `min`, which keeps the
+first of those that tie and of a NaN and a number the first, where `f64::min`
+gives the number; numpy's sum, pairwise in blocks of eight within numpy's
+default buffers of 8192 values, which no program of Ledare's changes
+(`np.setbufsize`), and `np.std`'s two passes; CPython's `math.hypot`, its own
+algorithm, ported (gradients.rs), which gradients_python_test holds to the
+interpreter's, where Rust's `f64::hypot` is libm's; and in its errors' words a
+float as Python's `repr` writes it, the nearest of the shortest decimals, a tie
+to the even digit, where Rust's shortest form rounds a tie up, and as its format
+"g" does, the layout's crate `python_format`'s. Its first slice holds a limit
+made from its bounds, a value's margins at it, the bound of a statistic that it
+checks, the value nearest failing of several, and a label's worst measurement
+(`worst`, `least`); its second a report's summaries and the one check of a
+label's units (`summarize`, `unit_problems`, in `reports`) and the merge of a
+check's shards (`merge`, in `reading`), in Python's orders of dicts and of
+tuples of strs, but for a report's unknown fields, which only a report of
+another schema holds: the crate keeps them in their order and compares two in
+it, where Python compares them as sets, and writes a varint among them
 canonically; its third, recording a measurement: a statement's values, each
 quantity checked whole, and what its limit holds; its limit made of quantities,
 into whose unit its values convert; and the measurement that it records, but its
@@ -642,12 +647,17 @@ that name one measurement, a limit by key, every key's limit made before any is
 recorded, and a functional check's conditions; its fifth, statistics of Monte
 Carlo samples: the samples in one unit, `sigma` and `mean` with their bounds, of
 scipy's quantiles, which the crate compiles in ("The quantiles that bound a
-statistic are scipy's, ..."), and an estimate's arithmetic by kind. spec.py
-refuses what isn't a quantity, naming its Python type, before the crate checks
-the statement's quantities, as the runner of data's type checker will, so that
-of a statement with two faults, one of them a value or a bound that isn't a
-quantity, that one is refused; but of `every`'s values, and of `each`'s values
-and limits by key, which spec.py checked key by key, its words cross with them,
+statistic are scipy's, ..."), and an estimate's arithmetic by kind; its sixth,
+gradient sensitivities: a measurement's parts odd in each gradient, in the
+cases' order, which gradient_cases.bzl writes for the crate as for spec.py
+(netlists_and_simulation.md, "Gradient case order is shared by planning and
+reduction"), and their units, a sensitivity's worsts, and the gradients' sizes,
+which spec.py's conditions read from the crate. spec.py refuses what isn't a
+quantity, naming its Python type, before the crate checks the statement's
+quantities, as the runner of data's type checker will, so that of a statement
+with two faults, one of them a value or a bound that isn't a quantity, that one
+is refused; but of `every`'s values, and of `each`'s values and limits by key,
+which spec.py checked key by key, its words cross with them,
 `("refused", words)`, and the crate raises them where spec.py did, among the
 statement's other refusals, so that one with two faults names the one that
 spec.py named. A statement holds its values as they were when it was made,
@@ -676,7 +686,11 @@ summary changes of a report); the core in the crate `quantity` (expectations
 aren't units, and the quantities' package depends on no other of Ledare's); a
 float's `repr` added to the layout's crate `python_format` (every layout
 action's program links it, so that the edit might rerun them; the reports' text,
-the last slice, brings Python's formats to one crate that both read).
+the last slice, brings Python's formats to one crate that both read); Rust's
+`f64::hypot` for a sensitivity's worsts (libm's, whose bits differ from
+CPython's `math.hypot` for 312,895 of 2,000,000 random pairs on macOS); the
+gradients' sizes passed with each reduction (planning and reduction would each
+hold them).
 
 **A test holds several values to one limit by stating it of every one of them
 (`every`), and the limit picks the one that the report records.** A requirement
@@ -2342,14 +2356,17 @@ parameter and polarity along x and y at ±10 µV/µm or ±1 %/mm.
 threshold (a measurement in volts gives a length, 1 µm being 1 µV per mV/mm) and
 per %/mm for the current factor, with each parameter's `worst`: the sum of the
 two polarities' lengths of (x, y), the most that two gradients of size one, one
-per polarity, each in its own direction, move it by. A spec bounds the worst
-with `expect`, from its budget and the gradients that it assumes, and the
-figures are in its report, its datasheet and a sweep's table like any other
-measurement, before and after layout. Of the low-offset OTA at its sizes, the
-base OTA's plain pair gives 23.4 µm (gf180mcuD) and 139.1 µm (sky130A) after
-layout, the quads 0.025 and 0.056 µm; per %/mm, 27.6 and 82.5 µV against 0.11
-and 0.04 µV, as the proposal's spike measured them.
-`ledare/spec/gradient_test.py` checks the sixteen conditions on made-up
+per polarity, each in its own direction, move it by. The expectation core
+computes both, from the cases in gradient_cases.bzl's order, each length as
+CPython's `math.hypot` does (ledare/spec/gradients.rs; "The expectation core is
+the crate `expectations`, ..."), and holds the reference gradients' sizes, which
+the conditions read. A spec bounds the worst with `expect`, from its budget and
+the gradients that it assumes, and the figures are in its report, its datasheet
+and a sweep's table like any other measurement, before and after layout. Of the
+low-offset OTA at its sizes, the base OTA's plain pair gives 23.4 µm (gf180mcuD)
+and 139.1 µm (sky130A) after layout, the quads 0.025 and 0.056 µm; per %/mm,
+27.6 and 82.5 µV against 0.11 and 0.04 µV, as the proposal's spike measured
+them. `ledare/spec/gradient_test.py` checks the sixteen conditions on made-up
 measurements: linear, with a common shift and a second order, which the odd part
 leaves out, and with polarities whose parts cancel under one gradient, which
 `worst` adds. *Rejected:* a gradient of threshold alone (it counts an OTA load's

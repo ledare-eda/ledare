@@ -1,4 +1,6 @@
-"""The gradient case order, which spec.py reads as a generated Python constant."""
+"""The gradient case order, which spec.py reads as a generated Python constant,
+to plan a population, and the expectation core as a generated Rust one, to
+reduce it."""
 
 load("//ledare:users.bzl", "USERS")
 
@@ -25,4 +27,19 @@ GRADIENT_CASES: tuple[
 gradient_cases_python = rule(
     implementation = _gradient_cases_python_impl,
     outputs = {"out": "%{name}.py"},
+)
+
+def _gradient_cases_rust_impl(ctx):
+    # An expression, an array of the cases' tuples, which Starlark's repr
+    # writes as Rust reads them: the crate includes it (gradients.rs,
+    # `CASES`).
+    ctx.actions.write(ctx.outputs.out, """\
+// Generated from gradient_cases.bzl; keep measurement order stable.
+[
+""" + "".join(["    " + repr(case) + ",\n" for case in GRADIENT_CASES]) + "]\n")
+    return [DefaultInfo(files = depset([ctx.outputs.out]))]
+
+gradient_cases_rust = rule(
+    implementation = _gradient_cases_rust_impl,
+    outputs = {"out": "%{name}.rs"},
 )
