@@ -82,8 +82,7 @@ from ledare.quantity.quantity import Quantity, QuantityError, value_in
 from ledare.schematic.schematic import Block
 from ledare.sim.gradient import Gradient, Parameter, Polarity
 from ledare.sim.simulator import Tran
-from ledare.sim.tolerances import VNTOL
-from ledare.spec import _expectations, holds_pb2, measurement_pb2
+from ledare.spec import _expectations, expectations_pb2, holds_pb2, measurement_pb2
 from ledare.spec._gradient_cases import GRADIENT_CASES as _GRADIENT_CASES
 from ledare.spec.bench import BenchUse, MeasurementCall, use
 from ledare.spec.conditions import Condition, Conditions, nominal
@@ -1440,43 +1439,6 @@ def mean(values: Iterable[Quantity], unit: str | None = None) -> Estimate:
     return Estimate(estimate=m, lower=m - half, upper=m + half, samples=n, unit=stated)
 
 
-# Bounds that lie closer together than this fraction of their size or the
-# limit's are the rounding of samples that don't vary, about 1e-16 of
-# them: the blocks' checks' bounds stand 0.66 % of their limits from their
-# estimates at the least.
-_UNSPREAD = 1e-12
-
-
-def _check_spread(estimate: Estimate, limit: measurement_pb2.Limit, label: str) -> None:
-    """Raises for an estimate whose samples don't spread: they measure no
-    mismatch, and a check of them would pass measuring nothing
-    (decisions/specs.md, "A statistic of samples that don't spread is
-    refused"). A bound or a limit that isn't finite is checked as any
-    other, so that a sample that isn't a number fails the check rather
-    than reading as samples that don't spread."""
-    kind = limit.WhichOneof("kind")
-    ends = (
-        (limit.between.low, limit.between.high)
-        if kind == "between"
-        else (getattr(limit, kind),)
-    )
-    values = (estimate.lower, estimate.upper, *ends)
-    if not all(map(math.isfinite, values)):
-        return
-    size = max(map(abs, values))
-    if estimate.upper - estimate.lower > _UNSPREAD * size:
-        return
-    raise ValueError(
-        f"{label}: its {estimate.samples} samples don't spread, so they measure "
-        "no mismatch, and a check of them would pass measuring nothing: the "
-        "models vary none of the devices that it depends on, or how it is "
-        "computed fixes it, as a line through two codes does their errors. "
-        "Give those devices a mismatch, or leave the statistic out "
-        "(decisions/specs.md, \"A statistic of samples that don't spread is "
-        'refused")'
-    )
-
-
 # What a limit holds beside its use's requirement, as `expect`'s `holds`
 # states it: a guideline of the PDK's that only a limit of the block's
 # spec can hold, which the sign-off table finds by it (holds.proto;
@@ -1488,60 +1450,6 @@ def _check_spread(estimate: Estimate, limit: measurement_pb2.Limit, label: str) 
 # supply's or ground's wiring.
 RESISTOR_SIZE = holds_pb2.RESISTOR_SIZE
 SUPPLY_WIRING = holds_pb2.SUPPLY_WIRING
-
-# How far below zero a drop that holds a supply's wiring may come out and
-# still be a drop of zero: ngspice converges each node's voltage to its
-# vntol (tolerances.py's `VNTOL`), so a difference of two, as a drop is,
-# to twice that.
-_DROP_NOISE = 2 * VNTOL
-
-
-def _holding(
-    value: float | Estimate, label: str, unit: str, holds: holds_pb2.Holds
-) -> None:
-    """Raises ValueError where the expectation `label` of `value`, in
-    `unit`, can't hold what `holds` says that it holds: a guideline on
-    resistors' size is held by a spread's bound alone (`Estimate.spread`),
-    not by a mean, a shifted statistic or a plain value, and one on a
-    supply's wiring by a value in V, a sanity check of its unit only; and
-    either by a value that isn't negative, which its limit's upper bound
-    bounds: a spread scaled by a negative number, as by a negative target
-    (`Estimate.negated`), or a drop stated from the load's side, would
-    pass any such limit, however large. A drop below zero by no more than
-    the simulator's noise (`_DROP_NOISE`) is a drop of zero. The table
-    trusts what a report records."""
-    if holds == RESISTOR_SIZE and not (isinstance(value, Estimate) and value.spread):
-        raise ValueError(
-            f"{label}: only a spread of Monte Carlo samples, a standard "
-            "deviation's bound (`sigma`, scaled or its absolute value), may "
-            "hold resistors' size (holds=RESISTOR_SIZE), not a mean, a "
-            "shifted statistic or a plain value, as it says that the limit "
-            "bounds the spread that the resistors' mismatch gives "
-            "(decisions/verification.md, \"A guideline of the PDK's that only "
-            "a limit of the block's spec can hold ...\")"
-        )
-    if holds == SUPPLY_WIRING and unit != "V":
-        raise ValueError(
-            f"{label}: only a drop of a supply or ground, in V, may hold a "
-            f"supply's wiring (holds=SUPPLY_WIRING), not a value in "
-            f"{unit or 'no unit'}"
-        )
-    if holds == RESISTOR_SIZE and isinstance(value, Estimate) and value.negated:
-        raise ValueError(
-            f"{label}: a spread that holds resistors' size (holds=RESISTOR_SIZE) "
-            "isn't negated, as its limit's upper bound bounds it, where one "
-            "scaled by a negative number, as by a negative target, would pass "
-            "it however large: take its size, abs(...)"
-        )
-    drop = value.estimate if isinstance(value, Estimate) else value
-    if holds == SUPPLY_WIRING and drop < -_DROP_NOISE:
-        raise ValueError(
-            f"{label}: a drop that holds a supply's wiring (holds=SUPPLY_WIRING) "
-            f"isn't negative, as its limit's upper bound bounds it, and this is "
-            f"{drop:g} V, below zero by more than the simulator's noise, "
-            f"{_DROP_NOISE:g} V: state it from the supply's side, its port "
-            "above the load's"
-        )
 
 
 def _keyed(
@@ -1684,87 +1592,39 @@ def each(
     return Each(tuple(keyed))
 
 
-def _limit(made: bytes) -> measurement_pb2.Limit:
-    """A limit that the expectation core made from its bounds,
-    `ledare.Limit`'s bytes (ledare/spec/limits.rs), which refuses an empty
-    range, `low` above `high` or either not a number, in the words "empty
-    range [0.5, 0.4]"."""
-    return measurement_pb2.Limit.FromString(made)
-
-
-def _at_least(limit: float) -> measurement_pb2.Limit:
-    return _limit(_expectations.at_least(limit))
-
-
-def _at_most(limit: float) -> measurement_pb2.Limit:
-    return _limit(_expectations.at_most(limit))
-
-
-def _between(low: float, high: float) -> measurement_pb2.Limit:
-    return _limit(_expectations.between(low, high))
-
-
-def _within(target: float, tolerance: float) -> measurement_pb2.Limit:
-    return _limit(_expectations.within(target, tolerance))
-
-
-def _within_relative(target: float, fraction: float) -> measurement_pb2.Limit:
-    return _limit(_expectations.within_relative(target, fraction))
-
-
 def _a(name: str) -> str:
     """`name` with its indefinite article: "a Voltage", "an Angle"."""
     return f"{'an' if name[0] in 'AEIOU' else 'a'} {name}"
 
 
-def _converted(
-    value: Quantity | Estimate, unit: str, limit: measurement_pb2.Limit | None = None
-) -> float | Estimate:
-    """`value` in `unit`: a quantity's value, or a statistic's estimate and
-    the bounds that `limit` checks (`bound` in ledare/spec/limits.rs), the
-    lower for `at_least`, the upper for `at_most` and both for a range,
-    each converted, which keeps their order, as every conversion increases
-    with its value. A bound that it doesn't check is converted where it can
-    be, and else, as a negative bound has no level, is unbounded on its
-    side, -inf below or +inf above: the mean of 1 and 100 V/V is at most
-    363 V/V at 95 %, so at most 60 dB, though its lower bound, -262 V/V,
-    has no level. With no `limit`, both bounds are converted."""
+def _given(value: Quantity | Estimate) -> tuple[str, bytes]:
+    """`value` as it crosses to the expectation core: a quantity as
+    `ledare.Quantity`'s bytes, a statistic of Monte Carlo samples as
+    `ledare.Statistic`'s (expectations.proto)."""
     if isinstance(value, Quantity):
-        return quantities.value_in(value, unit)
-    kind = limit.WhichOneof("kind") if limit is not None else "between"
-
-    def bound(figure: float, checked: bool, unbounded: float) -> float:
-        if checked:
-            return quantities.convert(figure, value.unit, unit)
-        try:
-            return quantities.convert(figure, value.unit, unit)
-        except QuantityError:
-            return unbounded
-
-    return replace(
-        value,
-        estimate=quantities.convert(value.estimate, value.unit, unit),
-        lower=bound(value.lower, kind != "at_most", -math.inf),
-        upper=bound(value.upper, kind != "at_least", math.inf),
-        unit=unit,
+        return ("quantity", value.SerializeToString())
+    statistic = expectations_pb2.Statistic(
+        estimate=value.estimate,
+        lower=value.lower,
+        upper=value.upper,
+        samples=value.samples,
+        confidence=value.confidence,
+        spread=value.spread,
+        negated=value.negated,
+        unit=value.unit,
+        difference=value.difference,
     )
-
-
-@dataclass(frozen=True)
-class _Made:
-    """A limit that an expectation's bounds make, in `unit`, and its values
-    in that unit; of `quantities`, values that were quantities, which
-    record a relative margin only where 0 in the limit's unit is no
-    quantity (`has_true_zero`)."""
-
-    limit: measurement_pb2.Limit
-    unit: str
-    values: tuple[tuple[str, float | Estimate], ...]
-    quantities: bool
+    return ("statistic", statistic.SerializeToString())
 
 
 class Expectation:
-    """A measured value, or several (`every`), waiting for its limit."""
+    """A measured value, or several (`every`), waiting for its limit. The
+    expectation core holds them (ledare/spec/recording.rs, `Expectation`):
+    it checks each quantity whole, and each value against what `holds` says
+    that it holds, makes its limit of quantities, converts the values into
+    the limit's unit and records the measurement of the one nearest failing,
+    raising `QuantityError` for a quantity that isn't whole or doesn't
+    convert. This refuses what isn't a quantity, naming its Python type."""
 
     def __init__(
         self,
@@ -1779,118 +1639,52 @@ class Expectation:
             value.values if isinstance(value, Every) else (("", value),)
         )
         for key, one in values:
-            named = self._named(label, key)
-            refusal = _refusal(one, named)
+            refusal = _refusal(one, self._named(label, key))
             if refusal is not None:
                 raise TypeError(refusal)
-            if isinstance(one, Quantity):
-                try:
-                    quantities.value_in(one, one.unit)
-                except QuantityError as error:
-                    raise QuantityError(f"{named}: {error}") from None
-        self._values = cast(tuple[tuple[str, Quantity | Estimate], ...], values)
-        if holds is not None:
-            for key, one in self._values:
-                stated = one.unit
-                if holds == SUPPLY_WIRING and quantities.same_dimension(stated, "V"):
-                    one, stated = _converted(one, "V"), "V"
-                if isinstance(one, Quantity):
-                    one = one.value
-                _holding(one, self._named(label, key), stated, holds)
-        self._holds = holds_pb2.HOLDS_UNSPECIFIED if holds is None else holds
+        given = cast(tuple[tuple[str, Quantity | Estimate], ...], values)
+        self._expectation = _expectations.Expectation(
+            label,
+            self._every,
+            [(key, _given(one)) for key, one in given],
+            holds_pb2.HOLDS_UNSPECIFIED if holds is None else holds,
+            QuantityError,
+        )
 
     def _named(self, label: str, key: str) -> str:
         """`label`, and of several values, the key of the one meant:
         "dnl_3sigma[0]"."""
         return f"{label}[{key}]" if self._every else label
 
-    def _record(self, made: _Made) -> bool:
-        return _recorded(self._label, made, self._holds, self._every)
+    def _record(self, made: _expectations.Made) -> bool:
+        return _recorded(made)
 
-    def _stated(self, limit: object) -> Quantity:
-        """`limit`, a bound of a quantity's limit, which is a quantity: a
-        number, 0 too, or another message raises, as 0 degC isn't no
-        temperature."""
+    def _stated(self, limit: object) -> bytes:
+        """`limit`, a bound of a quantity's limit, which is a quantity, as
+        `ledare.Quantity`'s bytes: a number, 0 too, or another message
+        raises, as 0 degC isn't no temperature."""
         if not isinstance(limit, Quantity):
             raise TypeError(
                 f"{self._label}: a limit is a quantity, not {_what(limit)}: make "
                 "one, as Quantity(value=..., unit=...), in the unit that the "
                 "spec states it in"
             )
-        try:
-            quantities.value_in(limit, limit.unit)
-        except QuantityError as error:
-            raise QuantityError(f"{self._label}: its limit is {error}") from None
-        return limit
+        return limit.SerializeToString()
 
-    def _in(self, limit: measurement_pb2.Limit, unit: str) -> _Made:
-        """`limit`, in `unit`, and the values converted into it, where they
-        are compared and recorded. Raises for a value of another dimension,
-        and for a difference of levels in dB held in another unit, which
-        would read it as a level."""
-        converted = []
-        for key, one in self._values:
-            named = self._named(self._label, key)
-            if not quantities.same_dimension(one.unit, unit):
-                raise QuantityError(
-                    f"{named}: a value in {one.unit} is held to a limit in "
-                    f"{unit}, of another dimension"
-                )
-            if (
-                isinstance(one, Estimate)
-                and one._kind() == "difference"
-                and (one.unit != unit)
-            ):
-                raise QuantityError(
-                    f"{named}: a difference of levels, in {one.unit}, as a "
-                    f"spread of them is, is held to a limit in {one.unit}, not "
-                    f"in {unit}, which would read it as a level"
-                )
-            try:
-                converted.append((key, _converted(one, unit, limit)))
-            except QuantityError as error:
-                raise QuantityError(f"{named}: {error}") from None
-        return _Made(limit, unit, tuple(converted), quantities=True)
+    def _at_least(self, limit: Quantity) -> _expectations.Made:
+        return self._expectation.at_least(self._stated(limit))
 
-    def _at_least(self, limit: Quantity) -> _Made:
-        bound = self._stated(limit)
-        return self._in(_at_least(bound.value), bound.unit)
+    def _at_most(self, limit: Quantity) -> _expectations.Made:
+        return self._expectation.at_most(self._stated(limit))
 
-    def _at_most(self, limit: Quantity) -> _Made:
-        bound = self._stated(limit)
-        return self._in(_at_most(bound.value), bound.unit)
+    def _between(self, low: Quantity, high: Quantity) -> _expectations.Made:
+        return self._expectation.between(self._stated(low), self._stated(high))
 
-    def _between(self, low: Quantity, high: Quantity) -> _Made:
-        bottom, top = self._stated(low), self._stated(high)
-        if bottom.unit != top.unit:
-            raise ValueError(
-                f"{self._label}: a range's bounds are in one unit, not in "
-                f"{bottom.unit} and {top.unit}"
-            )
-        return self._in(_between(bottom.value, top.value), bottom.unit)
+    def _within(self, target: Quantity, tolerance: Quantity) -> _expectations.Made:
+        return self._expectation.within(self._stated(target), self._stated(tolerance))
 
-    def _within(self, target: Quantity, tolerance: Quantity) -> _Made:
-        about, by = self._stated(target), self._stated(tolerance)
-        difference = quantities.difference_unit(about.unit)
-        if by.unit != difference:
-            raise ValueError(
-                f"{self._label}: a tolerance about a target in {about.unit} "
-                f"is in {difference}, the unit of its differences, not in "
-                f"{by.unit}"
-            )
-        return self._in(_within(about.value, by.value), about.unit)
-
-    def _within_relative(self, target: Quantity, fraction: float) -> _Made:
-        about = self._stated(target)
-        if not quantities.has_true_zero(about.unit):
-            raise ValueError(
-                f"{self._label}: a tolerance relative to a target in "
-                f"{about.unit} means nothing, as 0 {about.unit} is no zero of "
-                "the quantity: state it in "
-                f"{quantities.difference_unit(about.unit)}, within(target, "
-                "tolerance)"
-            )
-        return self._in(_within_relative(about.value, fraction), about.unit)
+    def _within_relative(self, target: Quantity, fraction: float) -> _expectations.Made:
+        return self._expectation.within_relative(self._stated(target), fraction)
 
     def at_least(self, limit: Quantity) -> bool:
         return self._record(self._at_least(limit))
@@ -1913,66 +1707,20 @@ class Expectation:
         return self._record(self._within_relative(target, fraction))
 
 
-def _recorded(label: str, made: _Made, holds: holds_pb2.Holds, every: bool) -> bool:
-    """Records the measurement labelled `label` that `made` gives, of the
-    value nearest failing its limit, which holds `holds`, and of `every`
-    value's key, in the spec test's recording, and whether it passed."""
+def _recorded(made: _expectations.Made) -> bool:
+    """Records the measurement that `made` gives, of the value nearest
+    failing its limit (ledare/spec/recording.rs, `Made::record`), in the
+    spec test's recording, which gives its test and condition, and whether
+    it passed."""
     recording = _current.get(None)
     if recording is None:
         raise RuntimeError("expect() was called outside of a spec test")
-    limit = made.limit
-    if holds and limit.WhichOneof("kind") == "at_least":
-        raise ValueError(
-            f"{label}: a limit that holds "
-            f"{holds_pb2.Holds.Name(holds)} bounds it from above "
-            "(`at_most`, `between`, `within`), as a budget does"
-        )
-    values = made.values
-    # The value nearest failing, of the figures that the limit checks, a
-    # statistic's bound towards it, and its margins, which the expectation
-    # core computes (ledare/spec/limits.rs, `measure`): the least margin, one
-    # that isn't a number before any, the first of those that tie.
-    index, value, margin, relative, passed = _expectations.measure(
-        limit.SerializeToString(),
-        [
-            (one.lower, one.upper) if isinstance(one, Estimate) else one
-            for _, one in values
-        ],
-    )
-    key, chosen = values[index]
-    sampled: measurement_pb2.Sampled | None = None
-    if isinstance(chosen, Estimate):
-        _check_spread(chosen, limit, f"{label}[{key}]" if every else label)
-        sampled = measurement_pb2.Sampled(
-            estimate=chosen.estimate,
-            samples=chosen.samples,
-            confidence=chosen.confidence,
-        )
     measurement = measurement_pb2.Measurement(
-        test=recording.test,
-        label=label,
-        condition=recording.condition.proto(),
-        value=value,
-        unit=made.unit,
-        limit=limit,
-        passed=passed,
-        margin=margin,
-        sampled=sampled,
-        holds=holds,
-        every=(measurement_pb2.Every(key=key, count=len(values)) if every else None),
+        test=recording.test, condition=recording.condition.proto()
     )
-    # A relative margin is recorded where 0 in the limit's unit is no
-    # quantity, which isn't so of a level or degC, and a measurement that
-    # records none says so (decisions/specs.md, "A margin is the signed
-    # distance from the value to the bound that applies, ..."); a
-    # functional check's always.
-    if not made.quantities or quantities.has_true_zero(made.unit):
-        measurement.relative_margin = relative
-    else:
-        measurement.no_relative_margin = True
-    measurement.quantity = made.quantities
+    measurement.MergeFromString(made.record())
     recording.measurements.append(measurement)
-    return passed
+    return measurement.passed
 
 
 # A limit of expectations of values by their keys (`each`): a quantity, the
@@ -2014,7 +1762,7 @@ class Expectations:
 
     def _check(
         self,
-        limit: Callable[..., _Made],
+        limit: Callable[..., _expectations.Made],
         *bounds: _PerKey | Mapping[Any, float] | float,
     ) -> bool:
         """Checks every key's expectation against its limit, made by
@@ -2369,7 +2117,5 @@ def expect_true(condition: bool | Every, label: str) -> bool:
         values = (("", 1.0 if condition else 0.0),)
     # A functional check records a number, 1 or 0, of no unit, held to at
     # least 1: the one expectation that isn't of quantities.
-    made = _Made(_at_least(1.0), "", values, quantities=False)
-    return _recorded(
-        label, made, holds_pb2.HOLDS_UNSPECIFIED, isinstance(condition, Every)
-    )
+    made = _expectations.functional(label, isinstance(condition, Every), list(values))
+    return _recorded(made)

@@ -1933,23 +1933,24 @@ units are one library in Rust, ..."); and `ledare.spec._expectations`
 (//ledare/spec:expectations_extension), the expectation core, which spec.py and
 reports.py import, an extension of its own, as a spec's expectations are neither
 the layout's nor units', so that the spec checks' tests, which import
-reports.py, don't import the layout's `_core`, and which links of the others'
-crates only quantity.proto's messages, which measurement.proto imports
-(specs.md, "The expectation core is the crate `expectations`, ..."). The second
-links its own copy of the first's crates that it reads, as `_core` does of the
-crate `quantity`, by which `tech` reads the PDK's electromigration figures ("A
-current limit's figures are of the dimension of its layer's kind, ..."), and no
-Rust value crosses between any two. *Rejected:* nanobind (the code behind it is
-Rust, as the Stick front end is, which reads the rows' crates too); PyO3 from
-crate_universe (its build scripts would need the annotations that the module's
-own crates carry); stubs written by hand, with a test that holds them to the
-extension (stubgen's are what the extension defines, its doc comments among
-them); an unoptimized extension in a fastbuild build (the rules and the spacing
-are called often and in small pieces); one extension (the lowering's records
-would carry the placement, and a spec the layout's core); the expectation core
-in `_quantity` (the quantities' package depends on no other of Ledare's, as
-measurement.proto's messages would make it); a wheel built outside Bazel, by
-maturin.
+reports.py, don't import the layout's `_core`, and which links its own copy of
+the crate `quantity`, whose units an expectation's values convert in, as `_core`
+does, and of the layout's crates `python_format` alone, Python's formats of a
+float (specs.md, "The expectation core is the crate `expectations`, ..."). The
+second links its own copy of the first's crates that it reads, as `_core` does
+of the crate `quantity`, by which `tech` reads the PDK's electromigration
+figures ("A current limit's figures are of the dimension of its layer's kind,
+..."), and no Rust value crosses between any two. *Rejected:* nanobind (the code
+behind it is Rust, as the Stick front end is, which reads the rows' crates too);
+PyO3 from crate_universe (its build scripts would need the annotations that the
+module's own crates carry); stubs written by hand, with a test that holds them
+to the extension (stubgen's are what the extension defines, its doc comments
+among them); an unoptimized extension in a fastbuild build (the rules and the
+spacing are called often and in small pieces); one extension (the lowering's
+records would carry the placement, and a spec the layout's core); the
+expectation core in `_quantity` (the quantities' package depends on no other of
+Ledare's, as measurement.proto's messages would make it); a wheel built outside
+Bazel, by maturin.
 
 **ngspice built from source by Bazel.** Hermetic, relocatable, and usable with
 remote execution. Includes KLU and OSDI.

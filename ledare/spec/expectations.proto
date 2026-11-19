@@ -1,0 +1,38 @@
+// The crate `expectations`' own messages (proposals/measurements.md, step
+// 3): what crosses between spec.py and the expectation core where no
+// message of measurement.proto holds it. spec.py writes them, and only the
+// crate and its extension, ledare.spec._expectations, read them, so that
+// the runner of specs as data holds the same values.
+
+syntax = "proto3";
+
+package ledare;
+
+// A statistic of Monte Carlo samples of quantities, as spec.py's `Estimate`
+// holds it (decisions/specs.md, "Monte Carlo statistics"): its point
+// estimate and its one-sided bounds below and above it at `confidence`,
+// all three in `unit`, as a measurement's figures are in its one unit.
+message Statistic {
+  double estimate = 1;
+  double lower = 2;
+  double upper = 3;
+  // How many samples estimate it.
+  int32 samples = 4;
+  // The one-sided confidence of each bound: 0.95.
+  double confidence = 5;
+  // Whether it is a spread of the samples, a standard deviation, scaled or
+  // its absolute value, which a shift makes it no longer: only a spread
+  // may hold resistors' size.
+  bool spread = 6;
+  // Whether a spread was scaled by a negative number an odd number of
+  // times, which its absolute value undoes.
+  bool negated = 7;
+  // The unit of its figures, an expression of the registry's units: its
+  // samples' normative unit, or the one that the statistic names, and that
+  // unit's differences for a spread.
+  string unit = 8;
+  // Whether it is a difference of values in `unit`, a spread or a
+  // statistic less a value of its unit, so that one in dB, a difference of
+  // levels, is held to a limit in dB alone.
+  bool difference = 9;
+}

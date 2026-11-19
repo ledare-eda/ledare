@@ -7,7 +7,11 @@
 //! from spec.py, reports.py and reading.py slice by slice, each keeping
 //! every report's bytes: this one holds a limit made from its bounds, a
 //! value's margins at it (`limits`), and the order in which a value or a
-//! measurement is the one nearest failing (`order`).
+//! measurement is the one nearest failing (`order`); an expectation's
+//! values, quantities or statistics of them, converted into its limit's
+//! unit (`values`), and the expectation stated, its limit made of
+//! quantities, and the measurement that it records (`recording`), on the
+//! crate `quantity`'s units.
 //!
 //! Its arithmetic is Python's, to the bit: IEEE's operations, which round
 //! alike in both languages, in the order in which spec.py wrote them, and
@@ -18,10 +22,13 @@
 pub mod limits;
 pub mod order;
 mod python_float;
+pub mod recording;
+pub mod values;
 
 use std::fmt;
 
-/// Why a limit can't be made, in the words that spec.py raised.
+/// Why a limit can't be made, or a measurement recorded, in the words that
+/// spec.py raised as a `ValueError`.
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub struct Error(String);
 
