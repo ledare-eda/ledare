@@ -1104,7 +1104,11 @@ there):
   never the bench's configuration, the condition or the measurement's
   parameters, which each stage reads where a preparation or a reader reads them,
   a builder binding those that the configuration fixes; and its reader reads the
-  final state, the last stage's sessions and its parameters.
+  final state, the last stage's sessions and its parameters. `advance` takes the
+  bench, which its planning needs, so its `self` can't be `object`, and only
+  this rule keeps its reading to those functions, as the double tail's and the
+  StrongARM's searches do: a narrow planning `Protocol` for its `self` could
+  hold it, if the pinned ty checks one.
 
 So a bench ports mechanically: a fixture becomes a drawing whose values are its
 arguments' and its configuration's expressions, a preparation a type's plan, a

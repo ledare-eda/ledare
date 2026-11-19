@@ -17,7 +17,7 @@ from google.protobuf import text_format
 
 from blocks.strongarm import characterize_pb2, strongarm_parameters
 from blocks.strongarm.strongarm import strongarm
-from blocks.strongarm.strongarm_bench import StrongArmBench
+from blocks.strongarm.strongarm_bench import StrongArmBench, simulated
 from blocks.strongarm.strongarm_pb2 import StrongArmParameters
 from ledare import parameters
 from ledare.circuit import external_spice
@@ -141,9 +141,8 @@ def characterize(
             method=methods[case.integration],
         )
         result.max_step_s = bench.max_step
-        bracket = prepare(
-            use(bench, StrongArmBench.decision_threshold.call(common))
-        ).decision_threshold(common)
+        threshold = bench.decision_threshold(common)
+        bracket = threshold.read(prepare(use(bench, threshold)))
         result.lower_v, result.upper_v = (
             value_in(bracket.lower, "V"),
             value_in(bracket.upper, "V"),
@@ -153,9 +152,9 @@ def characterize(
             differences = [case.trace_inputs_v[-1], *case.trace_inputs_v]
             # The cycles' decisions, and their raw transient, from the data
             # that the executor leaves on the bench as the cycles'.
-            call = StrongArmBench.cycles.call(differences, common)
+            call = bench.cycles(differences, common)
             prepared = prepare(use(bench, call))
-            raw, rising = prepared.simulated(call.data(prepared), differences)
+            raw, rising = simulated(call.data(prepared), differences, bench.period)
             cycles = call.read(prepared).cycles[1:]
             for cycle, start in zip(cycles, rising[1:], strict=True):
                 window = (raw.x >= start) & (raw.x <= start + bench.period * 0.48)

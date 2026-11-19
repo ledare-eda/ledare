@@ -128,10 +128,8 @@ class StrongArmSpec(
     # too slowly, before and after layout (see README.md).
     def _decisions_bench(self, condition: Condition) -> BenchUse[StrongArmBench]:
         common_mode = value_in(condition["common_mode"], "1") * condition.vdd
-        return use(
-            self._bench(condition),
-            StrongArmBench.cycles.call(self._sequence(), common_mode),
-        )
+        bench = self._bench(condition)
+        return use(bench, bench.cycles(self._sequence(), common_mode))
 
     @spec(
         corners() * temperatures(-40, 125) * sweep("common_mode", *_COMMON_MODES),
@@ -179,7 +177,7 @@ class StrongArmSpec(
         smallest = value_in(self.requirements.smallest_input, "V")
         inputs = [sign * smallest] * _ACTIVITY_PERIODS
         return Activity(
-            bench.testbench(inputs, common_mode * condition.vdd),
+            bench.clocked_testbench(inputs, common_mode * condition.vdd),
             bench.transient(_ACTIVITY_PERIODS),
             bench.period,
         )
@@ -216,7 +214,7 @@ class StrongArmSpec(
         bench = self._bench(condition)
         inputs = [sign * _LARGE_INPUT * condition.vdd] * _ACTIVITY_PERIODS
         return Activity(
-            bench.testbench(inputs, _INPUT_RANGE[1] * condition.vdd),
+            bench.clocked_testbench(inputs, _INPUT_RANGE[1] * condition.vdd),
             bench.transient(_ACTIVITY_PERIODS),
             bench.period,
         )
@@ -235,10 +233,8 @@ class StrongArmSpec(
             required.clock_period, "s"
         )
         common_mode = value_in(condition["common_mode"], "1") * condition.vdd
-        return use(
-            self._bench(condition, delay),
-            StrongArmBench.cycles.call(self._sequence(), common_mode),
-        )
+        bench = self._bench(condition, delay)
+        return use(bench, bench.cycles(self._sequence(), common_mode))
 
     @spec(
         corners() * temperatures(-40, 125) * sweep("common_mode", *_COMMON_MODES),
@@ -261,9 +257,10 @@ class StrongArmSpec(
     def _systematic_offset_bench(
         self, condition: Condition
     ) -> BenchUse[StrongArmBench]:
+        bench = self._bench(condition)
         return use(
-            self._bench(condition),
-            StrongArmBench.decision_threshold.call(
+            bench,
+            bench.decision_threshold(
                 value_in(condition["common_mode"], "1") * condition.vdd
             ),
         )
@@ -290,11 +287,10 @@ class StrongArmSpec(
         )
 
     def _offset_bench(self, condition: Condition) -> BenchUse[StrongArmBench]:
+        bench = self._bench(condition)
         return use(
-            self._bench(condition),
-            StrongArmBench.offset.call(
-                _OFFSET_COMMON_MODE * condition.vdd, span=0.06, steps=60
-            ),
+            bench,
+            bench.offset(_OFFSET_COMMON_MODE * condition.vdd, span=0.06, steps=60),
         )
 
     @spec(offsets=MonteCarlo(_offset_bench, samples=30))
@@ -313,11 +309,9 @@ class StrongArmSpec(
         )
 
     def _gradient_bench(self, condition: Condition) -> BenchUse[StrongArmBench]:
+        bench = self._bench(condition)
         return use(
-            self._bench(condition),
-            StrongArmBench.regeneration_offset.call(
-                _OFFSET_COMMON_MODE * condition.vdd
-            ),
+            bench, bench.regeneration_offset(_OFFSET_COMMON_MODE * condition.vdd)
         )
 
     @spec(offsets=Gradients(_gradient_bench))

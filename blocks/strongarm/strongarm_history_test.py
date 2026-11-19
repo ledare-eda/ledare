@@ -26,7 +26,7 @@ from blocks.strongarm import (
     strongarm_parameters,
 )
 from blocks.strongarm.strongarm import strongarm
-from blocks.strongarm.strongarm_bench import StrongArmBench
+from blocks.strongarm.strongarm_bench import StrongArmBench, _read_cycles
 from blocks.strongarm.strongarm_pb2 import Cycles, StrongArmRequirements
 from ledare import analysis
 from ledare.layout import extracted
@@ -39,7 +39,13 @@ from ledare.signoff import report_files
 from ledare.signoff.lvs import lvs_report_pb2
 from ledare.sim.simulator import IntegrationMethod
 from ledare.spec import preparation, preparation_pb2, runner
-from ledare.spec.bench import MeasurementData, Simulation, measurement, use
+from ledare.spec.bench import (
+    MeasurementCall,
+    MeasurementData,
+    Simulation,
+    measurement,
+    use,
+)
 from ledare.spec.conditions import Condition
 from tools.python import sharded_unittest
 
@@ -52,23 +58,43 @@ _SESSION_TIMEOUT_S = 60
 class _CaptureBench(StrongArmBench):
     """Test-local observation only; the production cycles request stays intact."""
 
-    def capture_request(
-        self, differences: Sequence[float], common_mode: float
+    def _prepare_capture(
+        self,
+        differences: Sequence[float],
+        common_mode: float,
+        period: float,
+        supply: float,
     ) -> Simulation:
+        """The cycles' fixture and transient, saving the internal roots too;
+        `period` and `supply` are the reader's alone."""
         return Simulation(
-            self.testbench(differences, common_mode),
+            self.clocked_testbench(differences, common_mode),
             self.condition,
             (self.transient(len(differences)),),
             probes=tuple(f"DUT.{net}" for net in _ROOTS),
         )
 
-    @measurement(prepare=capture_request, result=Cycles)
-    def capture(
-        self, data: MeasurementData, differences: Sequence[float], common_mode: float
+    @measurement(prepare=_prepare_capture, result=Cycles)
+    def _capture(
+        self: object,
+        data: MeasurementData,
+        differences: Sequence[float],
+        common_mode: float,
+        period: float,
+        supply: float,
     ) -> Cycles:
         """The cycles of the transient that saves the internal roots too,
         as `cycles` reads them; the test reads the roots from its data."""
-        return StrongArmBench.cycles.read(self, data, differences, common_mode)
+        return Cycles(cycles=_read_cycles(data, differences, period, supply))
+
+    def capture(
+        self, differences: Sequence[float], common_mode: float
+    ) -> MeasurementCall[_CaptureBench, Cycles]:
+        """`_capture` at `differences` about `common_mode`, of the bench's
+        clock at its condition's supply, which it binds, as `cycles` does."""
+        return _CaptureBench._capture.call(
+            differences, common_mode, period=self.period, supply=self.condition.vdd
+        )
 
 
 def _load(
@@ -146,8 +172,8 @@ class HistoryTest(unittest.TestCase):
             with self.subTest(x=small):
                 differences = [10e-3, small, small, -10e-3, small, small]
                 common_mode = 0.8 * condition.vdd
-                cycles_call = StrongArmBench.cycles.call(differences, common_mode)
-                capture_call = _CaptureBench.capture.call(differences, common_mode)
+                cycles_call = bench.cycles(differences, common_mode)
+                capture_call = bench.capture(differences, common_mode)
                 case = output / ("negative" if small < 0 else "positive")
                 case.mkdir()
                 with _retain_sessions(case / "production"):
@@ -175,7 +201,7 @@ class HistoryTest(unittest.TestCase):
                     self.assertTrue(np.all(np.isfinite(values)))
                 clock = next(
                     d.voltage_source.value.pulse
-                    for d in bench.testbench(
+                    for d in bench.clocked_testbench(
                         differences, common_mode
                     ).module.netlist.devices
                     if d.name == "VCLK"
