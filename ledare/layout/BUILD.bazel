@@ -418,10 +418,15 @@ rust_test(
 )
 
 # Python's own formats and divisions, as Ledare's Rust writes the words
-# and computes the floats that its Python did: the crate `python_format`.
+# and computes the floats that its Python did, the layout's and the spec
+# framework's: the crate `python_format`, with Python's `repr` of a float
+# (python_float.rs), which the expectation core's words and the reports'
+# text write.
 rust_library(
     name = "python_format_rust",
     srcs = [
+        "python_float.rs",
+        "python_float_tests.rs",
         "python_format.rs",
         "python_printable.rs",
     ],

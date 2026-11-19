@@ -1,15 +1,17 @@
 //! The expectation core's part of reading spec checks' reports
 //! (proposals/measurements.md, step 3; decisions/specs.md, "The expectation
 //! core is the crate `expectations`, ..."): the merge of a check's shards
-//! (`merges`), on spec_report.proto's messages, which reading.py reaches
-//! through `ledare.spec._reading`, and the runner of specs as data is to use
-//! as it is. It is a crate of its own beside `reports`, whose summaries it
-//! makes, as the runner, which plans simulations and writes reports, carries
-//! `reports` and nothing of how reports are read, so that a change to it
-//! reruns no planning. It computes as reading.py and reports.py did, to the
-//! bit, and refuses in their words.
+//! (`merges`), and the words in which the spec test and the tables describe
+//! a report (`words`), on spec_report.proto's messages, which reading.py
+//! reaches through `ledare.spec._reading`, and the runner of specs as data
+//! is to use as it is. It is a crate of its own beside `reports`, whose
+//! summaries it makes, as the runner, which plans simulations and writes
+//! reports, carries `reports` and nothing of how reports are read, so that
+//! a change to it reruns no planning. It computes as reading.py and
+//! reports.py did, to the bit, and refuses and writes in their words.
 
 pub mod merges;
+pub mod words;
 
 use std::fmt;
 

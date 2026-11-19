@@ -32,8 +32,12 @@ over all its conditions. `--test`, which can be repeated (`bazel test ...
 and the target's entries of them, from reports that hold all of them, and
 the check's own errors (`reports.CHECKS`) whichever it selects.
 
-The runner doesn't import this module, so that a change to how a report is
-read or printed reruns no planning action.
+The words in which the test and the tables describe a report, and the merge
+of a check's shards, are the expectation core's, in Rust (ledare/spec/words.rs,
+merges.rs), which a report reaches as its bytes; reading the files and the
+arguments, and the test's verdict, are this module's. The runner doesn't
+import this module, so that a change to how a report is read or printed
+reruns no planning action.
 """
 
 from __future__ import annotations
@@ -47,11 +51,10 @@ from google.protobuf import text_format
 from python.runfiles import runfiles
 
 from ledare import arguments, listing
-from ledare.pdk import pdk_pb2
 from ledare.quantity import quantity
-from ledare.spec import _reading, measurement_pb2, prefixes, spec_report_pb2
+from ledare.spec import _reading, measurement_pb2, spec_report_pb2
 from ledare.spec import reports as reports_lib
-from ledare.spec.reports import CHECKS, relative_margin
+from ledare.spec.reports import CHECKS
 
 # The key of the spec after layout in `known_violations` (`CHECKS` in
 # ledare/listing.bzl).
@@ -61,22 +64,10 @@ POSTLAYOUT = "postlayout"
 def describe_value(measurement: measurement_pb2.Measurement) -> str:
     """A measurement's value with its unit; of a statistic of samples, that
     it is a bound and what the estimate is; and of several values, which
-    one it is: "0.0169 V (the 95 % bound of 50 samples' estimate 0.01407
-    V; the worst of 8, at [3])"."""
-    unit = measurement.unit
-    notes = []
-    if measurement.HasField("sampled"):
-        sampled = measurement.sampled
-        estimate = prefixes.joined(f"{sampled.estimate:.6g}", unit)
-        notes.append(
-            f"the {sampled.confidence:.0%} bound of {sampled.samples} samples' "
-            f"estimate {estimate}"
-        )
-    if measurement.HasField("every"):
-        every = measurement.every
-        notes.append(f"the worst of {every.count}, at [{every.key}]")
-    text = prefixes.joined(f"{measurement.value:.6g}", unit)
-    return f"{text} ({'; '.join(notes)})" if notes else text
+    one it is: "0.0169 V (the 95% bound of 50 samples' estimate 0.01407
+    V; the worst of 8, at [3])". The expectation core writes it
+    (ledare/spec/words.rs), as each word that follows."""
+    return _reading.describe_value(measurement.SerializeToString())
 
 
 def describe_margin(measurement: measurement_pb2.Measurement) -> str:
@@ -84,19 +75,14 @@ def describe_margin(measurement: measurement_pb2.Measurement) -> str:
     relative margin, "+12.5%", or, where it records none
     (`no_relative_margin`), as of a level or degC, its margin in the unit
     of its limit's differences, "+3.2 dB" (`quantity.difference_unit`)."""
-    relative = relative_margin(measurement)
-    if relative is not None:
-        return f"{relative:+.1%}"
-    return f"{measurement.margin:+.6g} {quantity.difference_unit(measurement.unit)}"
+    return _reading.describe_margin(
+        measurement.SerializeToString(), quantity.QuantityError
+    )
 
 
 def describe_limit(limit: measurement_pb2.Limit) -> str:
-    kind = limit.WhichOneof("kind")
-    if kind == "at_least":
-        return f">= {limit.at_least:.6g}"
-    if kind == "at_most":
-        return f"<= {limit.at_most:.6g}"
-    return f"in [{limit.between.low:.6g}, {limit.between.high:.6g}]"
+    """A limit's bounds: ">= 1", "<= 2", "in [1, 2]"."""
+    return _reading.describe_limit(limit.SerializeToString())
 
 
 def describe_condition(condition: measurement_pb2.Condition) -> str:
@@ -106,34 +92,9 @@ def describe_condition(condition: measurement_pb2.Condition) -> str:
     passive corner where it isn't the typical one ("ss, passives hl, ..."),
     and its Monte Carlo sample's number, if any. As a spec's condition
     prints (`conditions.Condition.describe`)."""
-    parts = [condition.corner]
-    if condition.passive_corner:
-        parts.append(f"passives {condition.passive_corner}")
-    temperature = quantity.value_in(condition.temperature, "degC")
-    vdd = quantity.value_in(condition.vdd, "V")
-    parts += [f"{temperature:g} °C", f"vdd {vdd:.4g} V"]
-    parts += [
-        f"{swept.name}="
-        + prefixes.joined(f"{swept.quantity.value:g}", swept.quantity.unit)
-        for swept in condition.swept
-    ]
-    if condition.sample:
-        parts.append(f"sample {condition.sample}")
-    return ", ".join(parts)
-
-
-# What a PDK's voltage figures are, in words, by their kind.
-_KINDS = {
-    pdk_pb2.VoltageFigures.RELIABILITY: "its limits for their life",
-    pdk_pb2.VoltageFigures.MODEL_VALIDITY: "where its models of them are valid",
-}
-
-
-def _listed(items: Sequence[str]) -> str:
-    """ "a", "a and b", "a, b and c", of one item or more."""
-    if len(items) == 1:
-        return items[0]
-    return f"{', '.join(items[:-1])} and {items[-1]}"
+    return _reading.describe_condition(
+        condition.SerializeToString(), quantity.QuantityError
+    )
 
 
 def describe_supply_cap(report: spec_report_pb2.SpecReport) -> str | None:
@@ -144,26 +105,7 @@ def describe_supply_cap(report: spec_report_pb2.SpecReport) -> str | None:
     figures allow them, where its models of them are valid (<source>): delay
     and static_levels state 1.1 of nominal."; None where the cap lowers no
     test's supply."""
-    cap = report.supply_cap
-    if not cap.capped:
-        return None
-    stated: dict[tuple[float, ...], list[str]] = {}
-    for test in cap.capped:
-        stated.setdefault(tuple(test.stated), []).append(
-            test.test.removeprefix("test_")
-        )
-    which = "; ".join(
-        f"{_listed(tests)} {'state' if len(tests) > 1 else 'states'} "
-        f"{_listed([f'{scale:g}' for scale in scales])} of nominal"
-        for scales, tests in stated.items()
-    )
-    kind = _KINDS.get(cap.kind, "its figures for them")
-    return (
-        f"On {report.pdk}, a supply above {cap.highest:.4g} V, {cap.scale:.4g} of "
-        f"the {cap.device_class} devices' nominal {cap.nominal:.4g} V, is capped "
-        f"there, the highest that {report.pdk}'s voltage figures allow them, "
-        f"{kind} ({cap.source}): {which}."
-    )
+    return _reading.describe_supply_cap(report.SerializeToString())
 
 
 def resting(chosen: spec_report_pb2.ChosenMismatch) -> str:
@@ -175,16 +117,7 @@ def resting(chosen: spec_report_pb2.ChosenMismatch) -> str:
     "without Ledare's estimated resistor mismatch"; or of Ledare's reading
     of the PDK's documented matching, "with the `mim` mismatch that Ledare
     reads from the PDK's documented matching"."""
-    if not chosen.estimate:
-        return (
-            f"with the `{chosen.device_class}` mismatch that Ledare reads from the "
-            "PDK's documented matching"
-        )
-    if chosen.declined:
-        return f"without {chosen.estimated} {chosen.phrase}"
-    if chosen.own_percent_um:
-        return f"with the block's own {chosen.phrase}, in place of {chosen.firmness}"
-    return f"with {chosen.estimated} {chosen.phrase}"
+    return _reading.resting(chosen.SerializeToString())
 
 
 def describe_chosen(
@@ -207,61 +140,9 @@ def describe_chosen(
     which gives none: "... leave `poly_high` at nominal, declining Ledare's
     estimated resistor mismatch, 3.47 % µm (...): offset. Its BUILD.bazel
     declines it: <why>."."""
-    found = []
-    for chosen in report.chosen:
-        names = [test.removeprefix("test_") for test in chosen.tests]
-        tests = _listed(names) if names else ""
-        figure = f"{chosen.coefficient_percent_um:g} % µm"
-        if not chosen.estimate:
-            found.append(
-                f"On {report.pdk}, the Monte Carlo tests' samples vary "
-                f"`{chosen.device_class}` by the mismatch that Ledare reads from the "
-                f"PDK's documented matching, {figure}, as the PDK's models draw "
-                f"none: {tests}."
-            )
-            continue
-        basis = f"({chosen.basis}: {chosen.source})"
-        estimate = f"{chosen.estimated} {chosen.phrase}"
-        swept_one = chosen.estimate in swept
-        whose = "The sweep's file" if swept_one else "Its BUILD.bazel"
-        own = f"{'the sweep' if swept_one else 'the block'}'s own"
-        why = "" if swept_one else reasons.get(chosen.estimate, "")
-        if chosen.declined:
-            lead = (
-                f"leave `{chosen.device_class}` at nominal, declining {estimate}, "
-                f"{figure} {basis}"
-            )
-            call = f"{whose} declines it"
-            missed = f"{estimate}, which {whose[0].lower() + whose[1:]} declines"
-        elif chosen.own_percent_um:
-            lead = (
-                f"vary `{chosen.device_class}` by {own} {chosen.phrase}, "
-                f"{chosen.own_percent_um:g} % µm, in place of {chosen.firmness}, "
-                f"{figure} {basis}"
-            )
-            call = f"{whose} gives that figure"
-            missed = (
-                f"{estimate}, in place of which {whose[0].lower() + whose[1:]} gives "
-                f"{chosen.own_percent_um:g} % µm"
-            )
-        else:
-            found.append(
-                f"On {report.pdk}, the Monte Carlo tests' samples vary "
-                f"`{chosen.device_class}` by {estimate}, {figure} {basis}, as "
-                f"{chosen.missing}: {tests}."
-            )
-            continue
-        if chosen.tests:
-            sentence = (
-                f"On {report.pdk}, the Monte Carlo tests' samples {lead}: {tests}."
-            )
-        else:
-            sentence = (
-                f"On {report.pdk}, nothing rests on {missed}: no Monte Carlo test's "
-                f"samples have a unit of `{chosen.device_class}`."
-            )
-        found.append(f"{sentence} {call}" + (f": {why}." if why else "."))
-    return found
+    return _reading.describe_chosen(
+        report.SerializeToString(), dict(reasons), set(swept)
+    )
 
 
 def describe_stressed(
@@ -283,50 +164,9 @@ def describe_stressed(
     <why>."; with whose call it is, as `describe_chosen` says it. Without
     `counted`, as a sweep's table says it of variants of other fingers,
     "its extracted fingers" in place of how many."""
-    found = []
-    for chosen in report.stressed:
-        basis = f"({chosen.basis}: {chosen.source})"
-        estimate = f"{chosen.estimated} {chosen.phrase}"
-        swept_one = chosen.estimate in swept
-        whose = "The sweep's file" if swept_one else "Its BUILD.bazel"
-        own = f"{'the sweep' if swept_one else 'the block'}'s own"
-        why = "" if swept_one else reasons.get(chosen.estimate, "")
-        one = counted and chosen.fingers == 1
-        fingers = (
-            f"{chosen.fingers} extracted finger{'' if one else 's'}"
-            if counted
-            else "its extracted fingers"
-        )
-        take = "takes" if one else "take"
-        if chosen.declined:
-            lead = f"{fingers} {'is' if one else 'are'} left without {estimate} {basis}"
-            call = f"{whose} declines it"
-            missed = f"{estimate}, which {whose[0].lower() + whose[1:]} declines"
-        elif chosen.own_scale:
-            lead = (
-                f"{fingers} {take} {own} {chosen.phrase}, {chosen.own_scale:g} "
-                f"times the coefficients of {chosen.firmness} {basis}"
-            )
-            call = f"{whose} gives that scale"
-            missed = (
-                f"{estimate}, of which {whose[0].lower() + whose[1:]} gives the "
-                f"scale {chosen.own_scale:g}"
-            )
-        else:
-            found.append(
-                f"On {report.pdk}, after layout, {fingers} {take} {chosen.firmness} "
-                f"of the {chosen.phrase} {basis}, as {chosen.missing}."
-            )
-            continue
-        if chosen.fingers:
-            sentence = f"On {report.pdk}, after layout, {lead}."
-        else:
-            sentence = (
-                f"On {report.pdk}, nothing rests on {missed}: no extracted "
-                "finger is of its classes."
-            )
-        found.append(f"{sentence} {call}" + (f": {why}." if why else "."))
-    return found
+    return _reading.describe_stressed(
+        report.SerializeToString(), dict(reasons), set(swept), counted
+    )
 
 
 def estimate_problems(report: spec_report_pb2.SpecReport) -> list[str]:
@@ -349,106 +189,15 @@ def estimate_problems(report: spec_report_pb2.SpecReport) -> list[str]:
     back, each problem that the read-backs found, a scale that ngspice's
     delvto shows other than the choice's, and extracted fingers of which
     ngspice shifted none."""
-    found = []
-    for stressed in report.stressed:
-        given = 0.0 if stressed.declined else stressed.own_scale or 1.0
-        other = [scale for scale in stressed.scales if scale != given]
-        if other:
-            found.append(
-                f"the check's sessions on {report.pdk} simulate extracted MOSFETs at "
-                f"{stressed.estimate}'s scale {', '.join(f'{s:g}' for s in other)}, "
-                f"where the block's choice gives {given:g}"
-            )
-        unread = stressed.sessions - stressed.read_back_sessions
-        if unread:
-            found.append(
-                f"{unread} of the check's {stressed.sessions} sessions on "
-                f"{report.pdk} that simulate extracted MOSFETs read nothing back of "
-                f"what ngspice simulated of {stressed.estimate}, which is what holds "
-                "it (ledare/sim/readback.py)"
-            )
-        found.extend(
-            f"ngspice didn't simulate {stressed.estimate} as the check's netlist "
-            f"on {report.pdk} states it: {problem}"
-            for problem in stressed.read_back_problems
-        )
-        shown = [s for s in stressed.read_back_scales if s != given]
-        if shown:
-            found.append(
-                f"ngspice simulated the check's extracted fingers on {report.pdk} at "
-                f"{stressed.estimate}'s scale {', '.join(f'{s:g}' for s in shown)}, "
-                f"where the block's choice gives {given:g}"
-            )
-        if (
-            stressed.read_back_sessions
-            and stressed.fingers
-            and not (stressed.read_back_fingers)
-        ):
-            found.append(
-                f"ngspice shifted none of the check's {stressed.fingers} extracted "
-                f"fingers on {report.pdk} by {stressed.estimate}: none has sa and sb "
-                "as ngspice has them"
-            )
-        if stressed.scaled != stressed.instances:
-            found.append(
-                f"{stressed.instances - stressed.scaled} of the extracted MOSFET "
-                f"instances that the check's {stressed.sessions} sessions on "
-                f"{report.pdk} simulate carry no scale of {stressed.estimate}, "
-                "which the PDK's subcircuits take as 0"
-            )
-    for stressed in report.stressed:
-        if stressed.declined:
-            taken = f"declined_estimates lists {stressed.estimate}"
-        elif stressed.own_scale:
-            taken = (
-                f"estimate_overrides gives {stressed.own_scale:g} times the "
-                f"coefficients for {stressed.estimate} on {report.pdk}"
-            )
-        else:
-            continue
-        if not stressed.fingers:
-            found.append(
-                f"{taken}, but nothing in the block rests on it on {report.pdk}: "
-                "no extracted finger is of its classes; remove it"
-            )
-        if stressed.own_scale == 1:
-            found.append(
-                f"{taken}, which is {stressed.firmness}'s own scale; remove it"
-            )
-    for chosen in report.chosen:
-        if not chosen.estimate:
-            continue
-        if chosen.declined:
-            taken = f"declined_estimates lists {chosen.estimate}"
-        elif chosen.own_percent_um:
-            taken = (
-                f"estimate_overrides gives {chosen.own_percent_um:g} % µm for "
-                f"{chosen.estimate} on {report.pdk}"
-            )
-        else:
-            continue
-        if not chosen.tests:
-            found.append(
-                f"{taken}, but nothing in the block rests on it on {report.pdk}: no "
-                f"Monte Carlo test's samples have a unit of `{chosen.device_class}` "
-                f"({chosen.cell}); remove it"
-            )
-        if (
-            chosen.own_percent_um
-            and chosen.own_percent_um == chosen.coefficient_percent_um
-        ):
-            found.append(f"{taken}, which is {chosen.firmness}'s own figure; remove it")
-    return found
+    return _reading.estimate_problems(report.SerializeToString())
 
 
 # What a target's spec checks leave out, by the key of its `unsimulated`
 # (ledare/listing.bzl's UNSIMULATED, runner.py's, as
 # :unsimulated_kinds_test checks), as the tables name the tests that
-# declare a measurement of that kind.
-UNSIMULATED = {
-    "gradients": "under the gradients across the die",
-    "monte_carlo": "of Monte Carlo samples",
-}
+# declare a measurement of that kind: the expectation core's words
+# (ledare/spec/words.rs).
+UNSIMULATED = dict(_reading.unsimulated_kinds())
 
 
 def unsimulated(lines: Sequence[str]) -> dict[str, str]:
@@ -473,13 +222,7 @@ def describe_unsimulated(left_out: Mapping[str, str]) -> list[str]:
     a sentence a reason, as the qualification and sign-off tables say it:
     "Its tests of Monte Carlo samples and under the gradients across the die
     aren't simulated, as its BUILD.bazel lists: <why>"."""
-    by_why: dict[str, list[str]] = {}
-    for kind, why in sorted(left_out.items(), key=lambda item: item[0], reverse=True):
-        by_why.setdefault(why, []).append(UNSIMULATED[kind])
-    return [
-        f"Its tests {_listed(kinds)} aren't simulated, as its BUILD.bazel lists: {why}"
-        for why, kinds in by_why.items()
-    ]
+    return _reading.describe_unsimulated(list(left_out.items()))
 
 
 def merge(
@@ -500,36 +243,17 @@ def merge(
     return [spec_report_pb2.SpecReport.FromString(report) for report in merged]
 
 
-def _condition(
-    result: measurement_pb2.Measurement | spec_report_pb2.TestError,
-) -> measurement_pb2.Condition | None:
-    """The condition of a measurement or an error, or None for an error of
-    no condition's, such as the generator's not being deterministic."""
-    return result.condition if result.HasField("condition") else None
-
-
-def _where(test: str, condition: measurement_pb2.Condition | None) -> str:
-    return f"{test} [{describe_condition(condition)}]" if condition else test
-
-
 def failures(report: spec_report_pb2.SpecReport) -> list[str]:
     """What fails in `report`: each failed measurement, with its condition,
     value and limit, then each error, with its message."""
-    found = [
-        f"{_where(m.test, _condition(m))} {m.label} = {describe_value(m)}, "
-        f"limit {describe_limit(m.limit)}"
-        for m in report.measurements
-        if not m.passed
-    ]
-    found += [f"{_where(e.test, _condition(e))}: {e.message}" for e in report.errors]
-    return found
+    return _reading.failures(report.SerializeToString(), quantity.QuantityError)
 
 
 def item(test: str, label: str) -> str:
     """An expectation as `known_violations` lists it for `postlayout`, and
     the qualification table names its row: its test, the spec's method
     without `test_`, and its label, "delay: energy"."""
-    return f"{test.removeprefix('test_')}: {label}"
+    return _reading.item(test, label)
 
 
 def known_expectations(lines: Sequence[str]) -> dict[tuple[str, str], str]:
@@ -563,47 +287,12 @@ def problems(
     expectation that meets its limit at every condition, or that the spec
     doesn't have. With `tests`, the methods that the test selects, only
     their entries are judged."""
-    after = report.netlist == spec_report_pb2.SpecReport.EXTRACTED
-    if listed and not after:
-        return [
-            f"the spec before layout takes no entries, but the target lists "
-            f"{', '.join(item(*key) for key in sorted(listed))} for it"
-        ]
-    found = [
-        f"{_where(m.test, _condition(m))} {m.label} = {describe_value(m)}, "
-        f"limit {describe_limit(m.limit)}"
-        for m in report.measurements
-        if not m.passed and (m.test, m.label) not in listed
-    ]
-    found += [f"{_where(e.test, _condition(e))}: {e.message}" for e in report.errors]
-    # After layout, each expectation that falls short unlisted, as an item.
-    found += [
-        f"{item(s.test, s.label)} falls short at {s.failures} of {s.evaluations} "
-        f"condition(s), which known_violations doesn't list for {POSTLAYOUT} on "
-        f"{report.pdk}"
-        for s in report.expectations
-        if after and not s.passed and (s.test, s.label) not in listed
-    ]
-    found += estimate_problems(report)
-    summaries = {(s.test, s.label): s for s in report.expectations}
-    for key in sorted(listed):
-        test, _ = key
-        if tests and test not in tests:
-            continue
-        lists = f"known_violations lists {item(*key)} for {POSTLAYOUT}"
-        summary = summaries.get(key)
-        if summary is None:
-            names = sorted(item(s.test, s.label) for s in report.expectations)
-            found.append(
-                f"{lists}, which names no expectation of the spec's after layout: "
-                f"they are {', '.join(names) or 'none'}"
-            )
-        elif summary.passed:
-            found.append(
-                f"{lists}, which meets its limit at all its {summary.evaluations} "
-                "condition(s): remove it from the list"
-            )
-    return found
+    return _reading.problems(
+        report.SerializeToString(),
+        list(listed.items()),
+        list(tests),
+        quantity.QuantityError,
+    )
 
 
 def print_summary(
@@ -611,32 +300,19 @@ def print_summary(
     listed: Mapping[tuple[str, str], str] = {},
     reasons: Mapping[str, str] = {},
 ) -> None:
-    when = (
-        "after layout"
-        if report.netlist == spec_report_pb2.SpecReport.EXTRACTED
-        else "before layout"
+    """Prints the spec test's summary of `report`: its block, PDK and
+    module, and whether after layout; the cap on its supplies, and the
+    mismatches and the stress of Ledare's choosing that it rests on; each
+    expectation's worst, with its limit and margin, and why the target
+    accepts its shortfall, where `listed` says; and the last line of each
+    error's message. Each line is printed as it is made."""
+    _reading.print_summary(
+        report.SerializeToString(),
+        list(listed.items()),
+        dict(reasons),
+        quantity.QuantityError,
+        print,
     )
-    print(f"Spec report for {report.block} on {report.pdk} ({report.module}), {when}:")
-    capped = describe_supply_cap(report)
-    if capped is not None:
-        print(f"  {capped}")
-    for chosen in describe_chosen(report, reasons):
-        print(f"  {chosen}")
-    for stressed in describe_stressed(report, reasons):
-        print(f"  {stressed}")
-    for summary in report.expectations:
-        worst = summary.worst
-        status = "PASS" if summary.passed else "FAIL"
-        why = listed.get((summary.test, summary.label))
-        print(
-            f"  {status} {summary.test}/{summary.label}: worst "
-            f"{describe_value(worst)} ({describe_limit(worst.limit)}, "
-            f"margin {describe_margin(worst)}) over {summary.evaluations} "
-            f"conditions" + (f"; known: {why}" if why is not None else "")
-        )
-    for error in report.errors:
-        lines = error.message.splitlines() or [""]
-        print(f"  ERROR {error.test}: {lines[-1]}")
 
 
 def read(paths: Sequence[str]) -> list[spec_report_pb2.SpecReport]:

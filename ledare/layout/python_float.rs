@@ -1,11 +1,10 @@
-//! Python's `repr` of a float, as spec.py's errors wrote a bound
-//! (`f"{low}"`), for the crate's words: the shortest decimal that reads back
-//! as the same double, the nearest of those, a tie to the even last digit,
-//! as CPython's `_Py_dg_dtoa` gives it in its mode 0, laid out as Python's
-//! `float_repr_style` "short" lays it (`format_float_short` in CPython's
-//! pystrtod.c, with `'r'` and `Py_DTSF_ADD_DOT_0`). The layout's crate
-//! `python_format` holds Python's other formats of a float, and none of
-//! this, which its own users don't write.
+//! Python's `repr` of a float (`float_repr`), as spec.py's errors wrote a
+//! bound (`f"{low}"`) and protobuf's text format writes a double: the
+//! shortest decimal that reads back as the same double, the nearest of
+//! those, a tie to the even last digit, as CPython's `_Py_dg_dtoa` gives it
+//! in its mode 0, laid out as Python's `float_repr_style` "short" lays it
+//! (`format_float_short` in CPython's pystrtod.c, with `'r'` and
+//! `Py_DTSF_ADD_DOT_0`).
 
 /// `value` as Python's `repr` writes it: "0.5", "100.0", "-0.0", "1e-05",
 /// "1e+16", "1.5e+300", "inf", "-inf" and "nan", whatever the sign of a NaN.

@@ -1,5 +1,6 @@
-//! Python's `repr` of floats at each turn of its layout; the extension's
-//! test holds it to the interpreter's on many doubles.
+//! Python's `repr` of floats at each turn of its layout;
+//! expectations_extension_test holds it to the interpreter's on many
+//! doubles, and text_format_python_test on random reports.
 
 use super::*;
 

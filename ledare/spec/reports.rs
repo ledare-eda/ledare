@@ -17,16 +17,6 @@
 pub mod summaries;
 pub mod text_format;
 
-// Python's `repr` of a float, which a report's doubles are written in:
-// `expectations`' own module, compiled into this crate too, as the crate
-// keeps it private, and making it public would change the extension that
-// every layout action's program carries, `_expectations`, and so rerun
-// them. The words' slice, which brings Python's formats to one crate,
-// makes it that crate's (proposals/measurements.md, step 3, the seventh
-// slice).
-#[path = "python_float.rs"]
-mod python_float;
-
 use std::fmt;
 
 use buffa::{DecodeError, DecodeOptions};

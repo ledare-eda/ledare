@@ -1,7 +1,15 @@
 //! Python's own formats and divisions, as Ledare's Rust writes the words
-//! and computes the floats that its Python did: a float as the formats "g",
-//! ".{precision}g" and "f" write it, a str as `repr` writes it, and an int
-//! divided by an int as Python's `/` divides them, correctly rounded.
+//! and computes the floats that its Python did, the layout's and the spec
+//! framework's alike: a float as the formats "g", ".{precision}g", "f" and
+//! "%" write it, with or without "+", and as `repr` writes it
+//! (`float_repr`), a str as `repr` writes it, a str's lines as
+//! `str.splitlines` splits them, and an int divided by an int as Python's
+//! `/` divides them, correctly rounded.
+
+#[path = "python_float.rs"]
+mod float;
+
+pub use float::repr as float_repr;
 
 /// `value` as Python's format of it with "g" writes it: six significant
 /// digits, without trailing zeros, in an exponent's form below 1e-4 or from
@@ -76,6 +84,54 @@ pub fn format_fixed(value: f64, digits: usize) -> String {
         return if value > 0.0 { "inf" } else { "-inf" }.to_string();
     }
     format!("{value:.digits$}")
+}
+
+/// `value` as Python's format of it with ".{digits}%" writes it: `value`
+/// times 100, as Python multiplies it, in the format "f", and "%".
+pub fn format_percent(value: f64, digits: usize) -> String {
+    format!("{}%", format_fixed(value * 100.0, digits))
+}
+
+/// `written`, a float in one of Python's formats without a sign of its
+/// own, as the format with "+" writes it: a "+" before it, unless it is
+/// negative, -0.0 among them. Python writes no sign of a NaN of its own,
+/// so that "+" writes "+nan" of any.
+pub fn signed(written: &str) -> String {
+    if written.starts_with('-') {
+        written.to_owned()
+    } else {
+        format!("+{written}")
+    }
+}
+
+/// `text`'s lines as Python's `str.splitlines` splits them, without their
+/// ends: at "\n", "\r", "\r\n", the vertical tab, the form feed, the file,
+/// group and record separators, "\u{85}" and the line and paragraph
+/// separators, and no line after the last end.
+pub fn splitlines(text: &str) -> Vec<&str> {
+    let mut lines = Vec::new();
+    let mut start = 0;
+    let mut chars = text.char_indices().peekable();
+    while let Some((at, c)) = chars.next() {
+        let end = match c {
+            '\r' => match chars.peek() {
+                Some((_, '\n')) => {
+                    chars.next();
+                    at + 2
+                }
+                _ => at + 1,
+            },
+            '\n' | '\u{b}' | '\u{c}' | '\u{1c}' | '\u{1d}' | '\u{1e}' | '\u{85}' | '\u{2028}'
+            | '\u{2029}' => at + c.len_utf8(),
+            _ => continue,
+        };
+        lines.push(&text[start..at]);
+        start = end;
+    }
+    if start < text.len() {
+        lines.push(&text[start..]);
+    }
+    lines
 }
 
 /// `text` as Python's repr of a str writes it, for the names in errors: in
@@ -329,6 +385,61 @@ mod tests {
         ] {
             assert_eq!(format_fixed(value, digits), written, "{value:?}");
         }
+    }
+
+    #[test]
+    fn percents_are_a_hundred_times_in_the_fixed_format() {
+        // Python's f"{value:.{digits}%}": the value times 100, as Python
+        // multiplies it, rounded as "f" rounds.
+        for (value, digits, written) in [
+            // 0.95 times 100 rounds to 95 exactly.
+            (0.95, 0, "95%"),
+            // 0.125 times 100 is 12.5 exactly: a tie to the even 12.
+            (0.125, 0, "12%"),
+            // 0.135 times 100 is 13.500000000000002: up to 14.
+            (0.135, 0, "14%"),
+            // A tenth of a percent, rounded at one place.
+            (0.25, 1, "25.0%"),
+            (-0.0123, 1, "-1.2%"),
+            // A negative zero keeps its sign, times 100 as alone.
+            (-0.0, 1, "-0.0%"),
+            (f64::NAN, 1, "nan%"),
+            (f64::INFINITY, 0, "inf%"),
+        ] {
+            assert_eq!(format_percent(value, digits), written, "{value:?}");
+        }
+    }
+
+    #[test]
+    fn a_plus_signs_all_but_the_negative() {
+        // Python's "+" option: "-" stays, every other gets "+", a NaN's
+        // too, as Python writes no sign of a NaN of its own.
+        assert_eq!(signed(&format_percent(0.125, 1)), "+12.5%");
+        assert_eq!(signed(&format_percent(-0.125, 1)), "-12.5%");
+        assert_eq!(signed(&format_general(0.0, 6)), "+0");
+        assert_eq!(signed(&format_general(-0.0, 6)), "-0");
+        assert_eq!(signed(&format_general(-f64::NAN, 6)), "+nan");
+        assert_eq!(signed(&format_general(f64::NEG_INFINITY, 6)), "-inf");
+    }
+
+    #[test]
+    fn lines_split_as_pythons_splitlines_splits_them() {
+        let none: [&str; 0] = [];
+        assert_eq!(splitlines(""), none);
+        assert_eq!(splitlines("\n"), [""]);
+        assert_eq!(splitlines("a"), ["a"]);
+        assert_eq!(splitlines("a\n"), ["a"]);
+        assert_eq!(splitlines("a\n\nb"), ["a", "", "b"]);
+        // "\r\n" is one end, "\n\r" two.
+        assert_eq!(splitlines("a\r\nb\n\rc"), ["a", "b", "", "c"]);
+        assert_eq!(splitlines("a\rb"), ["a", "b"]);
+        // Python's other ends, each one.
+        assert_eq!(
+            splitlines("a\u{b}b\u{c}c\u{1c}d\u{1d}e\u{1e}f\u{85}g\u{2028}h\u{2029}i"),
+            ["a", "b", "c", "d", "e", "f", "g", "h", "i"]
+        );
+        // A tab, a unit separator and a next line's look-alike end none.
+        assert_eq!(splitlines("a\tb\u{1f}c\u{2027}d"), ["a\tb\u{1f}c\u{2027}d"]);
     }
 
     #[test]

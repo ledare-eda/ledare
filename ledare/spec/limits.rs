@@ -8,7 +8,6 @@ use measurement_rust_proto::ledare::{Limit, Range};
 
 use crate::Error;
 use crate::order;
-use crate::python_float;
 
 /// A limit that `bound` bounds from below.
 pub fn at_least(bound: f64) -> Limit {
@@ -34,8 +33,8 @@ pub fn between(low: f64, high: f64) -> Result<Limit, Error> {
     if low > high || low.is_nan() || high.is_nan() {
         return Err(Error(format!(
             "empty range [{}, {}]",
-            python_float::repr(low),
-            python_float::repr(high)
+            python_format::float_repr(low),
+            python_format::float_repr(high)
         )));
     }
     Ok(Limit {
