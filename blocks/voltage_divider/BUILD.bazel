@@ -113,11 +113,9 @@ _PARAMETERS_FILES = {
 ledare_block(
     name = "voltage_divider",
     srcs = [
-        "voltage_divider.py",
         "voltage_divider_bench.py",
         "voltage_divider_spec.py",
     ],
-    generator = "voltage_divider:voltage_divider",
     guideline_declines = _DECLINES["voltage_divider"],
     known_violations = _MATCHING["voltage_divider"],
     layout_deps = [
@@ -130,10 +128,12 @@ ledare_block(
         "voltage_divider_layout.py",
     ],
     parameters_files = _PARAMETERS_FILES,
+    parameters_type = "blocks.voltage_divider.VoltageDividerParameters",
     requirements_files = {
         "gf180mcuD": "requirements/gf180mcuD.txtpb",
         "sky130A": "requirements/sky130A.txtpb",
     },
+    schematic = "voltage_divider.star",
     spec = "voltage_divider_spec:VoltageDividerSpec",
     deps = [
         ":voltage_divider_py_pb2",

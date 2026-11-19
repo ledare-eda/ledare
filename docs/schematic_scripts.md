@@ -76,6 +76,12 @@ parameters.
 | A repeated field | a list, each element read as a field of its type |
 | `ledare.Ratio`, a map, any other scalar | no reading: the message has no such attribute |
 
+`p()` reads the whole message when it is called, so a value of a field that the
+table reads, but that doesn't read, fails the script there, whether the script
+reads its field or not: an enum's number that names no value, which an open enum
+holds, as a test may set one to see a layout refuse it. A field of a kind that
+has no reading is left out of the message, and fails nothing.
+
 A field named as a word that Starlark's lexer keeps for itself can't be read by
 its name after a dot: `p().load` doesn't parse, nor does Buildifier read it.
 `getattr(p(), "load")` reads it. Those words are the language's keywords, `and`,
@@ -251,4 +257,32 @@ byte for byte, on each PDK.
 
 A name that a layout or a bench needs from the schematic, as a capacitor array's
 bottom plates, is read from the circuit, its ports or devices, not stated again
-beside the script.
+beside the script. A layout has its block's circuit as `layout.schematic`, whose
+`module` holds the ports in their order (`module.ports`), the devices sorted by
+name (`module.netlist.devices`) and the nets sorted (`module.netlist.nets`); a
+test builds it with the generator, `voltage_divider(p, pdk).module`. A function
+that a test calls without a layout takes the names that it needs as an argument,
+as the divider's `techniques(p, pdk, chain)` takes its chain's nets.
+
+## Porting a Python generator
+
+A block whose schematic is a `@generator` becomes a script without changing its
+circuit:
+
+1. Before changing anything, build every target's
+   `name_<pdk>_schematic_circuit`, the block's and its variants'
+   (`bazel query 'filter("_schematic_circuit$", //blocks/<block>:*)'`), and keep
+   a copy of each `bazel-bin/blocks/<block>/*_schematic_circuit.binpb`.
+2. Write `<block>.star` from the generator, in its order: the ports, then the
+   parts, then the intents. A module's devices are sorted by name, so the order
+   of the parts' calls doesn't change the circuit, but each part's name, class,
+   pins' nets and size must be the generator's.
+3. In the BUILD, replace `generator` with `schematic = "<block>.star"` and
+   `parameters_type`, keeping the parameters' proto in `deps`, and drop
+   `<block>.py` from `srcs`, then delete it: the build writes a module of that
+   name, and refuses a source of it. What its importers read from it besides the
+   generator is read from the circuit (above).
+4. Build the same targets again and compare each file with its copy, byte for
+   byte (`cmp`): the module's name ends in its content's hash, so equal bytes
+   are the same circuit, and the layouts, goldens and simulations that follow
+   from it are unchanged.

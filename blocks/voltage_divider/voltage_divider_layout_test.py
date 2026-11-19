@@ -190,14 +190,15 @@ class DividerLayoutTest(unittest.TestCase):
                     if pdk_name == "gf180mcuD":
                         nets += [f"top{k}" for k in range(1, p.top_units)]
                         nets += [f"bottom{k}" for k in range(1, p.bottom_units)]
+                    chain = voltage_divider(p, pdks.load(pdk_name)).module.netlist.nets
                     self.assertEqual(
-                        techniques(p, pdk_name), (width(tuple(sorted(nets)), w),)
+                        techniques(p, pdk_name, chain), (width(tuple(sorted(nets)), w),)
                     )
                     drawn = voltage_divider_layout.draw(p, pdks.load(pdk_name))
                     pins = {pin.net: pin.rect for pin in drawn.cell.pins}
                     self.assertEqual((pins["vin"].width, pins["vss"].width), (w, w))
         p = params("voltage_divider", "sky130A")
-        self.assertEqual(techniques(p, "sky130A"), ())
+        self.assertEqual(techniques(p, "sky130A", ["out", "top1", "vin", "vss"]), ())
 
     def test_a_width_that_isnt_positive_is_refused(self) -> None:
         p = params("voltage_divider", "gf180mcuD")
@@ -205,7 +206,7 @@ class DividerLayoutTest(unittest.TestCase):
         with self.assertRaisesRegex(
             LayoutError, "^wire_width is 0 nm; unset, it is the least$"
         ):
-            techniques(p, "gf180mcuD")
+            techniques(p, "gf180mcuD", ["out", "top1", "vin", "vss"])
 
     def test_another_pdk_is_refused_by_name(self) -> None:
         p = params("voltage_divider", "gf180mcuD")

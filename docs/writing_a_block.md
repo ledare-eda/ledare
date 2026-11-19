@@ -260,11 +260,12 @@ def inverter(p: InverterParameters, pdk: Pdk) -> dict[str, Part]:
   write the connections in Python with `Netlist.add` or `Netlist.place`: an
   aligned list of net labels adds no topology.
 - For structure that follows from parameters (arrays, chains), or wiring that
-  only connects pins to named nets, write the generator as code with
-  `@generator` and a `Netlist`; see
-  [blocks/voltage_divider](../blocks/voltage_divider). If the ports follow from
-  the parameters too, give `ports` a function of them, as
-  [blocks/cdac](../blocks/cdac) does for its bits.
+  only connects pins to named nets, write the schematic as a script,
+  `<block>.star` ([schematic_scripts.md](schematic_scripts.md)), as
+  [blocks/voltage_divider](../blocks/voltage_divider) does. Blocks not yet
+  ported write it in Python with `@generator` and a `Netlist`; where the ports
+  follow from the parameters too, `ports` is a function of them, as
+  [blocks/cdac](../blocks/cdac) has for its bits.
 - A net that is no port is on two pins at least, and a port on one: the build
   refuses a net on one pin, naming the module's nearest net, as a mistyped name
   is a second net. Leave a pin open on purpose with `no_connect()` in its net's

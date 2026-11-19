@@ -1,13 +1,18 @@
 # Voltage divider
 
 A resistive divider from chains of identical poly unit resistors, so that the
-ratio does not depend on the sheet resistance. An example of a generator written
-as code: the chains follow from the parameters.
+ratio does not depend on the sheet resistance. Its schematic is a script, as the
+chains follow from the parameters
+([schematic_scripts.md](../../docs/schematic_scripts.md)).
 
-- `voltage_divider.py`: the generator. The unit resistors are a matched group at
-  the moderate level, as resistors that set a ratio are (see "Matching helpers
-  and overrides" in `docs/intents.md` and "Blocks declare their groups at the
-  levels their targets ask for" in `docs/decisions/blocks.md`).
+- `voltage_divider.star`: the schematic, a Starlark script that the build
+  evaluates, with no Python of the block's. The unit resistors are a matched
+  group at the moderate level, as resistors that set a ratio are (see "Matching
+  helpers and overrides" in `docs/intents.md` and "Blocks declare their groups
+  at the levels their targets ask for" in `docs/decisions/blocks.md`). The
+  layout, the bench and the tests import its generator from the module that the
+  build writes, `blocks.voltage_divider.voltage_divider`, and read the chain's
+  nets from its circuit.
 - `voltage_divider_bench.py`: measures the ratio and the total resistance. Its
   fixture, its preparation and its reader stand apart, as
   `docs/decisions/specs.md` ("A bench holds its fixtures, its preparations and
@@ -302,7 +307,7 @@ in `BUILD.bazel`.
 ## Matching
 
 The unit resistors R0 to R2 are a matched group at the moderate level
-(`voltage_divider.py`), as resistors that set a ratio are: the spec holds the
+(`voltage_divider.star`), as resistors that set a ratio are: the spec holds the
 ratio within 0.1 %. The matching test (`:voltage_divider_<pdk>_matching`)
 measures the group by its strips (see "Checks" in
 [layout.md](../../docs/layout.md#checks)), and the symmetry test compares its
