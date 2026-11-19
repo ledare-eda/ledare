@@ -85,6 +85,40 @@ py_binary(
     ],
 )
 
+genrule(
+    name = "spec_fmt_runfile",
+    srcs = ["//ledare/spec/format:spec_fmt"],
+    outs = ["spec_fmt_runfile.py"],
+    cmd = "echo 'SPEC_FMT_RUNFILE = \"$(rlocationpath //ledare/spec/format:spec_fmt)\"' > $@",
+)
+
+# Benches and specs as data, .bench and .spec files, by the format's own
+# formatter (docs/bench_format.md, "Formatting"); ruff_format leaves them to
+# it.
+py_binary(
+    name = "spec_format",
+    srcs = [
+        "spec_format.py",
+        ":spec_fmt_runfile",
+    ],
+    data = ["//ledare/spec/format:spec_fmt"],
+    deps = [
+        ":sources",
+        "@rules_python//python/runfiles",
+    ],
+)
+
+py_test(
+    name = "spec_format_test",
+    size = "small",
+    srcs = ["spec_format_test.py"],
+    data = [
+        ":ruff_format",
+        ":spec_format",
+    ],
+    deps = ["@rules_python//python/runfiles"],
+)
+
 py_test(
     name = "stick_format_test",
     size = "small",
@@ -104,8 +138,9 @@ py_test(
     ],
 )
 
-# rules_lint's language dispatch does not include .txtpb or .stk files. C and C++ are
-# formatted by the pinned clang-format, in Google's style (//:.clang-format).
+# rules_lint's language dispatch does not include .txtpb, .stk or .bench files, and
+# gives .spec files to Python's, which ruff_format leaves to spec_format. C and C++
+# are formatted by the pinned clang-format, in Google's style (//:.clang-format).
 format_multirun(
     name = "code_format",
     cc = "@llvm_toolchain//:clang-format",
@@ -164,6 +199,7 @@ py_test(
         command = ":%s_format" % name,
     )
     for name in [
+        "spec",
         "stick",
         "textproto",
     ]
@@ -178,10 +214,11 @@ py_test(
         name = "format" + suffix,
         commands = [
             "code_format" + suffix,
+            "spec" + suffix,
             "stick" + suffix,
             "textproto" + suffix,
         ],
-        jobs = 3,
+        jobs = 4,
         keep_going = True,
     )
     for suffix in [

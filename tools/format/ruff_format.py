@@ -1,5 +1,7 @@
 """Run Ruff import sorting and formatting as one formatter, then keep the
-routing pictures in `*_picture.py` and `*_layout.py` files in their kept form."""
+routing pictures in `*_picture.py` and `*_layout.py` files in their kept form.
+Benches and specs as data, `.bench` and `.spec`, are left to their own
+formatter, spec_format."""
 
 import os
 import subprocess
@@ -10,6 +12,10 @@ from pathlib import Path
 from python.runfiles import runfiles
 
 from tools.format.ruff_runfile import RUFF_RUNFILE
+
+# The suffixes of the files of benches and specs as data
+# (tools/format/spec_format.py).
+_DATA = (".bench", ".spec")
 
 
 def _run(ruff: str, args: Sequence[str], files: Sequence[str]) -> int:
@@ -46,7 +52,13 @@ def main(argv: Sequence[str]) -> int:
         return 2
 
     mode = argv[1]
-    files = list(argv[2:])
+    given = list(argv[2:])
+    # Benches and specs as data are spec_format's, by the format's own
+    # formatter, though rules_lint gives every *.spec as Python, by
+    # linguist's list.
+    files = [file for file in given if not file.endswith(_DATA)]
+    if given and not files:
+        return 0
     workspace_directory = os.environ.get("BUILD_WORKSPACE_DIRECTORY")
     if workspace_directory:
         workspace = Path(workspace_directory)

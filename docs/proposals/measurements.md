@@ -40,7 +40,9 @@ report, the Python check's to the byte; and the checks that read a spec's DC
 states and activities read the spec of data's as the Python spec's, every report
 the same; and a sweep runs a spec of data's tests for each variant as its check
 runs them, every variant's record the sweep of the Python spec's (d2). The
-format's canonical text is planned as (d3), before any further block is ported.
+format's canonical text is built (d3): a printer of the model, whose formatter
+`//:format` runs on every bench and spec, and to which the OTA's format test
+holds its files.
 
 ## Why
 
@@ -1350,32 +1352,66 @@ requests and rerun simulations (the user's decision of 2026-11-18).
      draw); and a type holds no state between calls, which a sweep holds by a
      fresh instance for each round's calls, as a program answers a file with one
      ("A measurement type holds no state between calls, ...").
-   - **(d3) The format's canonical text** (the user's decision of 2026-11-19), a
-     printer from the model, as Stick has, before any further block is ported:
-     its own MR, after the format's names and docs and before (e), which may run
-     beside (d2).
+   - **(d3) The format's canonical text** (built; the user's decision of
+     2026-11-19), a printer from the model, as Stick has, before any further
+     block is ported, after the format's names and docs and beside (d2)
+     ([decisions/specs.md](../decisions/specs.md#the-format-of-benches-and-specs),
+     "There is one canonical text of a bench or a spec, ...";
+     [bench_format.md, Formatting](../bench_format.md#formatting)).
      - It mirrors Stick's front end
        ([stick_format.md, Formatting](../stick_format.md#formatting);
        [decisions/authored_routing.md](../decisions/authored_routing.md), "There
-       is one canonical text, which `print` writes; ..."): `print(model)` writes
-       the canonical text; `format(text)` reads a file's shape alone; a
-       `spec_fmt` binary formats `*.bench` and `*.spec` in `//:format` and
-       `//:format.check`; each data file's rule checks that its file is
-       canonical; and two properties are tested, `print(read(t)) == t` for every
-       canonical text, and `read(print(m))` equal to `m` but for places and for
-       each expression's text, which the printer canonicalizes
-       (`q("1 V")+q("2 V")` gains spaces): their expressions' trees are equal.
+       is one canonical text, which `print` writes; ..."): `print_bench` and
+       `print_spec` write the canonical text; `format(text, file)` reads a
+       file's shape alone, as the reader does, and prints it; `spec_fmt` formats
+       `*.bench` and `*.spec` in `//:format` and `//:format.check`, and Ruff's
+       formatter leaves them to it; and two properties are tested,
+       `print(read(t)) == t` for every canonical text, and `read(print(m))`
+       equal to `m` but for places and for each expression's text, which the
+       printer canonicalizes (`q("1 V")+q("2 V")` gains spaces): their
+       expressions' trees are equal. They hold on every fixture of the format's
+       tests that reads, on Ledare's own bench and spec, and on 200 benches and
+       200 specs made at random, which set every field of every message of the
+       model, as its descriptors list them, in about a second.
      - Stick's layout: lines of 100 characters; a call, list or dict that fits
        stays on one line, and otherwise breaks one element to a line with a
-       trailing comma; keywords in their signature's order, `doc` last;
-       parentheses only where precedence needs them; strings never broken, and
-       written as JSON writes them; a bench's fixtures first, then a blank line,
-       then `bench(...)`.
+       trailing comma; `fixture`, `bench`, `spec` and `test` always break, and
+       the dicts of elements, measurements, DC states, activities and tests;
+       keywords in their signature's order, `doc` last; parentheses only where
+       precedence needs them; strings never broken, and written as JSON writes
+       them; a bench's fixtures first, each followed by a blank line, then
+       `bench(...)`.
      - Where it differs from Stick: an expression, held as text, prints from its
-       parsed tree, so that its evaluation order, and so its doubles, are kept;
-       a dict keeps the model's order, not sorted, as the elements' order is the
+       parsed tree, so that its evaluation order, and so its doubles, are kept,
+       and breaks before its outermost operators without parentheses; a dict
+       keeps the model's order, not sorted, as the elements' order is the
        netlist's and the tests' the report's; and a drawing prints verbatim, as
        a raw triple-quoted string.
+     - What the plan didn't say: a test's `expect` stays on one line where it
+       fits, so that the OTA's specs were canonical as written, and every place
+       that their tests pin stays; the OTA's bench and Ledare's own changed only
+       in their drawings, which became raw, every request and report the same,
+       but the spec of data's file, which holds the bench's text. The check that
+       each file is canonical is its block's format test
+       (`//blocks/ota:ota_format_test`), not the runner's or `spec_data`'s rule,
+       as a file's layout would fail every action that reads it, whose outputs
+       don't depend on it; Stick's diagrams are held canonical by
+       `//:format.check` alone. The checker refuses a model's drawing that no
+       raw triple-quoted string holds, which no file can write.
+     - What review found, and the MR fixed before it merged: the reader's guards
+       hold the canonical text too (brackets counted as tokens; an expression's
+       charge of operators measured on its canonical text among the brackets
+       that the printer writes around it, as parentheses that the printer leaves
+       out closed their operators' charge; an expression's 1000 bytes and a
+       file's 256 KiB measured on the canonical text; and an activity's one
+       steered port a string, so that the printer adds no bracket); the reader
+       refuses what the printer can't write, `to`'s unit written as strings side
+       by side among it, so that no expression prints as written; Python's own
+       words are no names, as written or as NFKC normalizes them; and `format`
+       reads its output back before giving it. The generator of models reaches
+       the limits and names that no file can write, and every text that it
+       makes, its expressions as written, formats as a text that reads and
+       formats as itself, or doesn't read.
      - A long `doc` is one line, never broken, as Stick's long `why` is, for
        now: a formatter that splits them at word boundaries is to be decided for
        `doc` and Stick's `why` together, later.

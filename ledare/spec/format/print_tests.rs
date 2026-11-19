@@ -1,0 +1,1606 @@
+//! The printer's tests (print.rs): the canonical text that it writes, and
+//! its two properties, that `print(read(t))` is `t` for every canonical
+//! text `t`, and that `read(print(m))` is `m` but for its places and its
+//! expressions' texts, whose trees, as Ruff's parser reads them, are equal.
+//! They hold on every fixture of the format's tests that reads (tests.rs's
+//! `diagnostics` round-trips each), on Ledare's own files, and on models
+//! made at random from every message and field of the model, which a walk
+//! of their descriptors holds the generator to.
+
+use std::collections::BTreeSet;
+use std::sync::Arc;
+
+use buffa::{Inline, Message, MessageField};
+use buffa_descriptor::DescriptorPool;
+use buffa_descriptor::reflect::{DynamicMessage, Value};
+use ruff_python_ast::comparable::ComparableExpr;
+use ruff_text_size::{TextRange, TextSize};
+
+use crate::model::{
+    Activity, Argument, Axis, Bench, Binding, ConditionOverride, DcState, Drawing, Element,
+    Expectation, Expression, Fixture, FixtureParameter, FixtureUse, Flag, Gradients, Instance,
+    Measure, MonteCarlo, Names, Numbers, Passive, Place, Range, Reason, Reference, References,
+    Source, Spec, Test, Tolerance, argument, axis, element, expectation, measure,
+};
+use crate::print::{float, holds, quote};
+use crate::{File, check_bench, format, print_bench, print_spec, read_bench, read_spec};
+
+// ---------------------------------------------------------------------------
+// The properties.
+// ---------------------------------------------------------------------------
+
+/// `text` parsed as the reader parses an expression, as if in parentheses.
+fn parsed(text: &str) -> ruff_python_parser::Parsed<ruff_python_ast::ModExpression> {
+    let range = TextRange::up_to(TextSize::new(u32::try_from(text.len()).expect("short")));
+    ruff_python_parser::parse_parenthesized_expression_range(text, range)
+        .unwrap_or_else(|error| panic!("{text:?} parses: {error}"))
+}
+
+/// That `a` and `b`, two models' expressions' texts in the order of a walk,
+/// are of equal trees, but for their places and parentheses.
+fn same_trees(a: &[String], b: &[String]) {
+    assert_eq!(a.len(), b.len(), "as many expressions: {a:?} and {b:?}");
+    for (a, b) in a.iter().zip(b) {
+        let (left, right) = (parsed(a), parsed(b));
+        assert!(
+            ComparableExpr::from(left.expr()) == ComparableExpr::from(right.expr()),
+            "{a:?} and {b:?} are of one tree"
+        );
+    }
+}
+
+/// `model`'s expressions' texts, in the order of the model, taken out of it
+/// with every place.
+fn stripped_bench(model: &Bench) -> (Bench, Vec<String>) {
+    let (mut model, mut texts) = (model.clone(), Vec::new());
+    crate::walk::bench(&mut model, &mut |e| texts.push(std::mem::take(&mut e.text)));
+    (model, texts)
+}
+
+fn stripped_spec(model: &Spec) -> (Spec, Vec<String>) {
+    let (mut model, mut texts) = (model.clone(), Vec::new());
+    crate::walk::spec(&mut model, &mut |e| texts.push(std::mem::take(&mut e.text)));
+    (model, texts)
+}
+
+/// That `model` prints as a text that reads back to it, but for places and
+/// expressions' texts, whose trees are equal, and that prints again as
+/// itself, as `format` gives it; the text.
+pub(crate) fn round_trips_bench(model: &Bench) -> String {
+    let printed = print_bench(model);
+    let read = read_bench(&printed)
+        .unwrap_or_else(|errors| panic!("the printed bench reads: {errors:?}\n{printed}"));
+    assert_eq!(
+        print_bench(&read),
+        printed,
+        "the printed bench is canonical"
+    );
+    assert_eq!(format(&printed, File::Bench), Ok(printed.clone()));
+    let ((model, texts), (read, again)) = (stripped_bench(model), stripped_bench(&read));
+    assert_eq!(read, model, "the printed bench reads back\n{printed}");
+    same_trees(&texts, &again);
+    printed
+}
+
+/// As [`round_trips_bench`], of a spec.
+pub(crate) fn round_trips_spec(model: &Spec) -> String {
+    let printed = print_spec(model);
+    let read = read_spec(&printed)
+        .unwrap_or_else(|errors| panic!("the printed spec reads: {errors:?}\n{printed}"));
+    assert_eq!(print_spec(&read), printed, "the printed spec is canonical");
+    assert_eq!(format(&printed, File::Spec), Ok(printed.clone()));
+    let ((model, texts), (read, again)) = (stripped_spec(model), stripped_spec(&read));
+    assert_eq!(read, model, "the printed spec reads back\n{printed}");
+    same_trees(&texts, &again);
+    printed
+}
+
+// ---------------------------------------------------------------------------
+// The canonical text.
+// ---------------------------------------------------------------------------
+
+#[test]
+fn the_format_s_fixtures_print_as_texts_that_read_back() {
+    let bench = round_trips_bench(&read_bench(crate::tests::BENCH).expect("the bench reads"));
+    let spec = round_trips_spec(&read_spec(crate::tests::SPEC).expect("the spec reads"));
+    // Their canonical texts are fixed points of formatting.
+    assert_eq!(format(&bench, File::Bench), Ok(bench.clone()));
+    assert_eq!(format(&spec, File::Spec), Ok(spec.clone()));
+    // The spec's limit that its fixture breaks over two lines fits on one.
+    assert!(spec.contains("r().max_offset / process().threshold_gradient,"));
+}
+
+const UNTIDY_BENCH: &str = r#"follower=fixture(ground='vss',drawing="""
+   [vdd]    [inp]
+     |        |
+     p        p
+    VDD      VIN
+     n        n
+     |        |
+   [vss]    [vss]
+
+      DUT([inp] [inp] [vdd] [vss])
+""",elements={"DUT":dut(),"VDD":vsource((condition().vdd)),'VIN':vsource(condition() . vdd/2,ac=q('1 V'),),},parameters={'common_mode':"V"},doc='A follower.')
+bench(measurements={"offset":amplifier_offset(follower,inp="inp",held='out',at=pvt(supply=1,temperature=27.0,corner="tt")),
+"gain":open_loop_response(testbench(follower,common_mode=(condition().vdd)/2),closed=True,currents=['VDD'],start=q("1 Hz")*1E0,per_decade=0x14,),})
+"#;
+
+const TIDY_BENCH: &str = r#"follower = fixture(
+    parameters = {"common_mode": "V"},
+    drawing = r"""
+   [vdd]    [inp]
+     |        |
+     p        p
+    VDD      VIN
+     n        n
+     |        |
+   [vss]    [vss]
+
+      DUT([inp] [inp] [vdd] [vss])
+""",
+    ground = "vss",
+    elements = {
+        "DUT": dut(),
+        "VDD": vsource(condition().vdd),
+        "VIN": vsource(condition().vdd / 2, ac = q("1 V")),
+    },
+    doc = "A follower.",
+)
+
+bench(
+    measurements = {
+        "offset": amplifier_offset(
+            follower,
+            inp = "inp",
+            held = "out",
+            at = pvt(corner = "tt", temperature = 27, supply = 1.0),
+        ),
+        "gain": open_loop_response(
+            testbench(follower, common_mode = condition().vdd / 2),
+            closed = True,
+            currents = ["VDD"],
+            start = q("1 Hz") * 1.0,
+            per_decade = 20,
+        ),
+    },
+)
+"#;
+
+const UNTIDY_SPEC: &str = r#"spec(tests={"t":test(expect=[at_most(((3*sigma(offsets . offset))),r().max_offset,label='o',),],measures={"offsets":monte_carlo(bench().offset,samples=50)},
+    conditions=(corners()*temperatures(-40,27.5))*supplies(1,0.9),),},no_activity="x",dc_states={"follower":dc_state(bench().follower,typical=True,steered="inp")},activities={},)"#;
+
+const TIDY_SPEC: &str = r#"spec(
+    dc_states = {
+        "follower": dc_state(bench().follower, typical = True, steered = "inp"),
+    },
+    no_activity = "x",
+    tests = {
+        "t": test(
+            conditions = corners() * temperatures(-40, 27.5) * supplies(1.0, 0.9),
+            measures = {"offsets": monte_carlo(bench().offset, samples = 50)},
+            expect = [at_most(3 * sigma(offsets.offset), r().max_offset, label = "o")],
+        ),
+    },
+)
+"#;
+
+#[test]
+fn print_writes_the_canonical_text() {
+    // Spacing, line breaks, trailing commas, quotes, the keywords' order,
+    // redundant parentheses, numbers' spellings, a drawing that isn't raw,
+    // an empty dict of a hook, and a product of axes grouped.
+    let bench = read_bench(UNTIDY_BENCH).expect("the bench reads");
+    assert_eq!(print_bench(&bench), TIDY_BENCH);
+    assert_eq!(
+        format(UNTIDY_BENCH, File::Bench),
+        Ok(TIDY_BENCH.to_string())
+    );
+    assert_eq!(round_trips_bench(&bench), TIDY_BENCH);
+    let spec = read_spec(UNTIDY_SPEC).expect("the spec reads");
+    assert_eq!(print_spec(&spec), TIDY_SPEC);
+    assert_eq!(format(UNTIDY_SPEC, File::Spec), Ok(TIDY_SPEC.to_string()));
+    assert_eq!(round_trips_spec(&spec), TIDY_SPEC);
+    // A text that doesn't read is its diagnostics.
+    let refused = format("spec(tests = {})  # a note\n", File::Spec).expect_err("a comment");
+    assert_eq!(refused.len(), 1);
+    assert!(refused[0].message.starts_with("a comment:"));
+}
+
+/// A spec whose one test expects `expectation`.
+fn spec_expecting(expectation: &str) -> String {
+    format!("spec(tests = {{\"t\": test(expect = [{expectation}])}})")
+}
+
+#[test]
+fn print_breaks_what_does_not_fit() {
+    let long = "x".repeat(110);
+    let spec = format!(
+        "spec(no_activity = \"{long}\", tests = {{\"t\": test(expect = [
+            at_least(max(r().aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa, r().bbbbbbbbbbbbbbbbbbbbbbbbbbbbbb, r().ccccccccccccccc), r().aaaaaaaaaaaaaaaaaaaa * r().bbbbbbbbbbbbbbbbbbbbbbbb * (condition().vdd / 2) / process().threshold_gradient - q(\"1 V\"), label = \"l\", doc = \"{long}\"),
+            at_most(-(r().aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa + r().bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb), q(\"1 V\"), label = \"m\"),
+        ], doc = \"short\")}})"
+    );
+    let expected = format!(
+        r#"spec(
+    no_activity = "{long}",
+    tests = {{
+        "t": test(
+            expect = [
+                at_least(
+                    max(
+                        r().aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa,
+                        r().bbbbbbbbbbbbbbbbbbbbbbbbbbbbbb,
+                        r().ccccccccccccccc,
+                    ),
+                    r().aaaaaaaaaaaaaaaaaaaa * r().bbbbbbbbbbbbbbbbbbbbbbbb * (condition().vdd / 2)
+                    / process().threshold_gradient
+                    - q("1 V"),
+                    label = "l",
+                    doc = "{long}",
+                ),
+                at_most(
+                    -(
+                        r().aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+                        + r().bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+                    ),
+                    q("1 V"),
+                    label = "m",
+                ),
+            ],
+            doc = "short",
+        ),
+    }},
+)
+"#
+    );
+    let model = read_spec(&spec).expect("the spec reads");
+    assert_eq!(print_spec(&model), expected);
+    round_trips_spec(&model);
+    // A list and a dict that fit stay on one line, in a test, which is
+    // always broken; and a long string isn't broken.
+    let short = "at_least(q(\"1 V\"), q(\"1 V\"), label = \"a\")";
+    let printed = print_spec(&read_spec(&spec_expecting(short)).expect("reads"));
+    assert_eq!(
+        printed,
+        format!(
+            "spec(\n    tests = {{\n        \"t\": test(\n            expect = [{short}],\n        ),\n    }},\n)\n"
+        )
+    );
+}
+
+#[test]
+fn parentheses_stand_where_precedence_needs_them() {
+    // Each expression as written, and as it prints.
+    let cases = [
+        ("(a * b) / c", "a * b / c"),
+        ("a * (b / c)", "a * (b / c)"),
+        ("a - (b - c)", "a - (b - c)"),
+        ("(a - b) - c", "a - b - c"),
+        ("a + (b * c)", "a + b * c"),
+        ("(a + b) * c", "(a + b) * c"),
+        ("-(a ** b)", "-a ** b"),
+        ("(-a) ** b", "(-a) ** b"),
+        ("a ** (b ** c)", "a ** b ** c"),
+        ("(a ** b) ** c", "(a ** b) ** c"),
+        ("2 ** -1", "2 ** -1"),
+        ("(2) ** (-(1))", "2 ** -1"),
+        ("-(-a)", "--a"),
+        ("+(-a)", "+-a"),
+        ("a * -b", "a * -b"),
+        ("-(a * b)", "-(a * b)"),
+        ("a - -b", "a - -b"),
+        ("((q(\"1 V\")))", "q(\"1 V\")"),
+        ("q(\"1 V\")+q(\"2 V\")", "q(\"1 V\") + q(\"2 V\")"),
+        ("abs((a + b))", "abs(a + b)"),
+        ("to((a / b), 'm')", "to(a / b, \"m\")"),
+        ("p ( ) . x", "p().x"),
+        ("pi ()", "pi()"),
+        (
+            "0x10 + 1_000 + 00 + 1E3 + .5 + 5. + 2.50",
+            "16 + 1000 + 0 + 1000.0 + 0.5 + 5.0 + 2.5",
+        ),
+    ];
+    for (written, printed) in cases {
+        let model = read_spec(&spec_expecting(&format!(
+            "at_most({written}, q(\"1 V\"), label = \"x\")"
+        )))
+        .unwrap_or_else(|errors| panic!("{written} reads: {errors:?}"));
+        let text = round_trips_spec(&model);
+        assert!(
+            text.contains(&format!("at_most({printed}, q(\"1 V\"), label = \"x\")")),
+            "{written} prints as {printed}:\n{text}"
+        );
+    }
+    // A statistic and a map's key, which only an expectation reads.
+    let model = read_spec(&spec_expecting(
+        "at_most(3*sigma( a . b ) + levels . currents [ 'V\"DD' ], q(\"1 V\"), label = \"x\")",
+    ))
+    .expect("reads");
+    assert!(round_trips_spec(&model).contains("3 * sigma(a.b) + levels.currents[\"V\\\"DD\"],"));
+}
+
+#[test]
+fn strings_print_as_json_writes_them() {
+    assert_eq!(
+        quote("a\"b\\c\nd\r\t\u{8}\u{c}\u{1}\u{1f}é😀'\u{7f}"),
+        "\"a\\\"b\\\\c\\nd\\r\\t\\b\\f\\u0001\\u001fé😀'\u{7f}\""
+    );
+    // A doc, a net and a label, each read from a string of escapes in
+    // single quotes, print in double quotes with JSON's escapes alone.
+    let spec = spec_expecting(
+        r#"at_most(q("1 V"), q("1 V"), label = '\x41é\'"\\', doc = 'it\'s "q" \\ \n\t\x01 é 😀')"#,
+    );
+    let text = round_trips_spec(&read_spec(&spec).expect("reads"));
+    assert!(
+        text.contains(r#"label = "Aé'\"\\""#),
+        "the label prints in JSON's escapes:\n{text}"
+    );
+    assert!(
+        text.contains(r#"doc = "it's \"q\" \\ \n\t\u0001 é 😀""#),
+        "the doc prints in JSON's escapes:\n{text}"
+    );
+}
+
+#[test]
+fn numbers_print_as_python_writes_them() {
+    // Python's repr of each.
+    let floats = [
+        (0.1, "0.1"),
+        (1.0, "1.0"),
+        (1e16, "1e+16"),
+        (1e15, "1000000000000000.0"),
+        (1e-5, "1e-05"),
+        (1e-4, "0.0001"),
+        (0.00015, "0.00015"),
+        (2.5e-7, "2.5e-07"),
+        (1.5e300, "1.5e+300"),
+        (5e-324, "5e-324"),
+        (f64::MAX, "1.7976931348623157e+308"),
+        (123456789.0, "123456789.0"),
+        (12345.678, "12345.678"),
+        (0.1 + 0.2, "0.30000000000000004"),
+        (1e22, "1e+22"),
+        (9_007_199_254_740_993.0, "9007199254740992.0"),
+        (f64::INFINITY, "1e999"),
+        (-0.0, "-0.0"),
+    ];
+    for (value, written) in floats {
+        assert_eq!(float(value), written, "{value:e}");
+    }
+    // Each reads back to its bits, as many at random do.
+    let mut random = Random(7);
+    let values = floats
+        .iter()
+        .map(|(value, _)| value.abs())
+        .chain((0..2000).map(|_| f64::from_bits(random.next() >> 1)))
+        .filter(|value| !value.is_nan());
+    for value in values {
+        let written = float(value);
+        let parsed = parsed(&written);
+        let ruff_python_ast::Expr::NumberLiteral(number) = parsed.expr() else {
+            panic!("{written} is a number");
+        };
+        let ruff_python_ast::Number::Float(read) = number.value else {
+            panic!("{written} is a float");
+        };
+        assert_eq!(read.to_bits(), value.to_bits(), "{written}");
+    }
+    // A temperature that is whole is an integer; a supply is a float.
+    let spec = "spec(tests = {\"t\": test(conditions = temperatures(-40.0, 27, 27.5, 1e20, -0.0) \
+                * supplies(1, 0.9, 1e-5), expect = [at_most(q(\"1 V\"), q(\"1 V\"), label = \"x\")])})";
+    let text = round_trips_spec(&read_spec(spec).expect("reads"));
+    assert!(
+        text.contains("temperatures(-40, 27, 27.5, 1e+20, 0) * supplies(1.0, 0.9, 1e-05)"),
+        "{text}"
+    );
+}
+
+#[test]
+fn drawings_print_raw_and_as_they_are() {
+    for (text, double, single) in [
+        ("plain", true, true),
+        ("\"\"\"", false, true),
+        ("'''", true, false),
+        ("ends \"", false, true),
+        ("ends \\\"", true, true),
+        ("\\\"\"\"", false, true),
+        ("ends \\", false, false),
+        ("ends \\\\", true, true),
+        ("\"\"", false, true),
+        ("\"\"\" and '''", false, false),
+    ] {
+        assert_eq!(
+            (holds(text, '"'), holds(text, '\'')),
+            (double, single),
+            "{text:?}"
+        );
+    }
+    // Read from each kind of string literal, a drawing prints raw and
+    // triple-quoted, its text as it is.
+    let bench = |drawing: &str| {
+        format!(
+            "x = fixture(drawing = {drawing}, ground = \"vss\", elements = {{}})\n\nbench(measurements = {{}})\n"
+        )
+    };
+    for (written, printed) in [
+        ("\"\"\"\n [a]\n\"\"\"", "r\"\"\"\n [a]\n\"\"\""),
+        ("r'''\n a\\b \"\"\" \n'''", "r'''\n a\\b \"\"\" \n'''"),
+        ("'one \"\"\" line'", "r'''one \"\"\" line'''"),
+        ("r\"a\\\"\"", "r\"\"\"a\\\"\"\"\""),
+    ] {
+        let model = read_bench(&bench(written)).unwrap_or_else(|e| panic!("{written}: {e:?}"));
+        let text = round_trips_bench(&model);
+        assert!(
+            text.contains(&format!("    drawing = {printed},\n")),
+            "{written} prints as {printed}:\n{text}"
+        );
+    }
+    // A model's drawing that no file can hold is refused.
+    let mut model = read_bench(&bench("\"\"\"[a]\"\"\"")).expect("reads");
+    model.fixtures[0].drawing.get_or_insert_default().text = "\"\"\" and '''".to_string();
+    let messages: Vec<String> = check_bench(&model, &crate::tests::schema())
+        .into_iter()
+        .map(|diagnostic| diagnostic.message)
+        .collect();
+    assert!(
+        messages.contains(&crate::names::UNQUOTABLE.to_string()),
+        "{messages:?}"
+    );
+}
+
+/// The text of the runfile that the variable `variable` names.
+fn runfile(variable: &str) -> String {
+    let runfiles = runfiles::Runfiles::create().expect("the test's runfiles");
+    let path = std::env::var(variable).unwrap_or_else(|_| panic!("{variable} is set"));
+    let file = runfiles.rlocation(&path).expect("the runfile");
+    std::fs::read_to_string(file).expect("the file")
+}
+
+#[test]
+fn ledare_s_own_files_are_canonical() {
+    // The signoff tests' loaded inverter's, which ledare/spec's
+    // data_spec_test reads (ledare/tests/data_spec_test).
+    for (variable, file) in [("LOADED_BENCH", File::Bench), ("LOADED_SPEC", File::Spec)] {
+        let text = runfile(variable);
+        assert_eq!(
+            format(&text, file),
+            Ok(text.clone()),
+            "{variable} is canonical: `bazel run //:format` formats it"
+        );
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Models made at random.
+// ---------------------------------------------------------------------------
+
+/// SplitMix64, seeded, so that a run repeats.
+struct Random(u64);
+
+impl Random {
+    fn next(&mut self) -> u64 {
+        self.0 = self.0.wrapping_add(0x9e37_79b9_7f4a_7c15);
+        let mut z = self.0;
+        z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+        z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
+        z ^ (z >> 31)
+    }
+
+    fn below(&mut self, n: usize) -> usize {
+        (self.next() % n as u64) as usize
+    }
+
+    /// True `percent` times in 100.
+    fn chance(&mut self, percent: u64) -> bool {
+        self.next() % 100 < percent
+    }
+
+    fn pick<'a, T>(&mut self, items: &'a [T]) -> &'a T {
+        &items[self.below(items.len())]
+    }
+}
+
+/// Names that a file may bind, the format's words among them, as no name is
+/// reserved.
+const NAMES: &[&str] = &[
+    "follower",
+    "loop",
+    "offset",
+    "x",
+    "layout",
+    "max",
+    "mean",
+    "sigma",
+    "q",
+    "pi",
+    "p",
+    "bench",
+    "fixture",
+    "test",
+    "doc",
+    "at",
+    "condition",
+    "match",
+];
+
+/// Names that no file can write bare: Python's own words, as written and
+/// as their characters normalize, and one that normalizes to another name.
+const UNWRITABLE: &[&str] = &["if", "in", "class", "None", "ｉｆ", "ｃｌａｓｓ", "ﬁx"];
+
+/// Characters of strings, each that JSON escapes and brackets among them.
+const CHARACTERS: &[char] = &[
+    'a', 'b', 'Z', ' ', '"', '\\', '\n', '\t', '\r', '\u{1}', '\u{1f}', '\u{7f}', 'é', '✓', '😀',
+    '\'', '#', '{', '}', '\u{8}', '\u{c}', '\u{2028}', '(', ')', '[', ']',
+];
+
+const UNITS: &[&str] = &["m", "V", "V/V", "Hz", "s", "1", "A", "%/mm"];
+
+const QUANTITIES: &[&str] = &[
+    "1 V",
+    "0.95 V",
+    "1e9 H",
+    "-40 degC",
+    "5e-05 V",
+    "10 mV/(%/mm)",
+    "1  V",
+    "0 A",
+];
+
+/// Makes models at random, every field of each message set or unset.
+struct Maker {
+    random: Random,
+    count: usize,
+}
+
+impl Maker {
+    fn chance(&mut self, percent: u64) -> bool {
+        self.random.chance(percent)
+    }
+
+    fn below(&mut self, n: usize) -> usize {
+        self.random.below(n)
+    }
+
+    fn place(&mut self) -> MessageField<Place, Inline<Place>> {
+        let mut next = || u32::try_from(self.random.below(1000) + 1).expect("small");
+        Place {
+            line: next(),
+            column: next(),
+            start: next(),
+            end: next(),
+            ..Default::default()
+        }
+        .into()
+    }
+
+    /// A name of `NAMES`, or one with a number, not among `used`, but
+    /// those of `barred`.
+    fn name(&mut self, used: &mut Vec<String>, barred: &[&str]) -> String {
+        loop {
+            self.count += 1;
+            let base = *self.random.pick(NAMES);
+            let name = if self.chance(2) {
+                self.random.pick(UNWRITABLE).to_string()
+            } else if self.chance(50) {
+                base.to_string()
+            } else {
+                format!("{base}{}", self.count)
+            };
+            if !used.contains(&name) && !barred.contains(&name.as_str()) {
+                used.push(name.clone());
+                return name;
+            }
+        }
+    }
+
+    fn element_name(&mut self, used: &mut Vec<String>) -> String {
+        loop {
+            self.count += 1;
+            let base = *self.random.pick(&["DUT", "VDD", "VIN", "CL", "R", "LF"]);
+            let name = if self.chance(50) {
+                base.to_string()
+            } else {
+                format!("{base}{}", self.count)
+            };
+            if !used.contains(&name) {
+                used.push(name.clone());
+                return name;
+            }
+        }
+    }
+
+    /// Any string, an empty one too.
+    fn string(&mut self) -> String {
+        (0..self.below(10))
+            .map(|_| *self.random.pick(CHARACTERS))
+            .collect()
+    }
+
+    /// A string that isn't blank: a doc's, a reason's or a label's.
+    fn words(&mut self) -> String {
+        format!(
+            "{}{}",
+            self.random.pick(&["The", "a", "Its", "x"]),
+            self.string()
+        )
+    }
+
+    fn doc(&mut self) -> String {
+        if self.chance(50) {
+            self.words()
+        } else {
+            String::new()
+        }
+    }
+
+    fn reference(&mut self, name: String) -> Reference {
+        Reference {
+            name,
+            place: self.place(),
+            ..Default::default()
+        }
+    }
+
+    /// A string as Python writes one, in either quotes, raw or not, or each
+    /// character an escape, `\x28` for `(`.
+    fn literal(&mut self, value: &str) -> String {
+        if self.chance(20) {
+            let escaped: String = value
+                .chars()
+                .map(|c| match c as u32 {
+                    code @ 0..=0xff => format!("\\x{code:02x}"),
+                    code @ 0x100..=0xffff => format!("\\u{code:04x}"),
+                    code => format!("\\U{code:08x}"),
+                })
+                .collect();
+            format!("\"{escaped}\"")
+        } else if !value.contains(['\\', '\'', '"', '\n', '\r']) && self.chance(50) {
+            let prefix = if self.chance(30) { "r" } else { "" };
+            format!("{prefix}'{value}'")
+        } else {
+            quote(value)
+        }
+    }
+
+    /// An expression at one of the reader's limits, or one past it: a sum
+    /// whose canonical text is about 1000 bytes long, calls about 32
+    /// deep, signs about 64 deep, and, of a spec's, a key of escaped
+    /// brackets.
+    fn boundary(&mut self, statistics: bool) -> String {
+        match self.below(if statistics { 7 } else { 6 }) {
+            3 => grouped(33 + self.below(6), self.below(6)),
+            4 => {
+                // Groups nested to the left, which the format leaves out.
+                let deep = 29 + self.below(6);
+                format!("{}x{}", "(".repeat(deep), "+x)".repeat(deep))
+            }
+            5 => {
+                // Groups side by side, of signs.
+                let signs = 1 + self.below(8);
+                vec![format!("({}x)", "-".repeat(signs)); 20 + self.below(20)].join("*")
+            }
+            0 => vec!["1e15"; 46 + self.below(4)].join("+"),
+            1 => {
+                let deep = 31 + self.below(3);
+                format!("{}x{}", "abs(".repeat(deep), ")".repeat(deep))
+            }
+            2 => format!("{}x", "-".repeat(61 + self.below(6))),
+            _ => format!(
+                "levels.currents[\"{}\"]",
+                "\\x28".repeat(30 + self.below(40))
+            ),
+        }
+    }
+
+    /// Whitespace between tokens, which an expression's parentheses allow
+    /// over lines.
+    fn space(&mut self) -> &'static str {
+        self.random.pick(&["", " ", " ", "  ", "\n", "\n\t "])
+    }
+
+    fn leaf(&mut self, statistics: bool) -> String {
+        let path = |maker: &mut Maker| {
+            let root = *maker.random.pick(&[
+                "p()",
+                "r()",
+                "condition()",
+                "layout()",
+                "process()",
+                "loop",
+                "offsets",
+            ]);
+            let field = *maker.random.pick(NAMES);
+            format!("{root}{}.{}{field}", maker.space(), maker.space())
+        };
+        if self.chance(1) {
+            return self.boundary(statistics);
+        }
+        match self.below(if statistics { 10 } else { 8 }) {
+            0 => self
+                .random
+                .pick(&[
+                    "0",
+                    "7",
+                    "42",
+                    "1_000",
+                    "0x1F",
+                    "0o17",
+                    "0b101",
+                    "00",
+                    "9223372036854775807",
+                ])
+                .to_string(),
+            1 => {
+                let exponent = self.below(600) as i32 - 300;
+                let value = (self.random.next() >> 11) as f64 / (1u64 << 53) as f64;
+                let written = format!("{:e}", value * 10f64.powi(exponent));
+                self.random
+                    .pick(&[
+                        written.as_str(),
+                        "0.5",
+                        ".5",
+                        "5.",
+                        "1e9",
+                        "1E-3",
+                        "2.50",
+                        "1e999",
+                    ])
+                    .to_string()
+            }
+            2 => {
+                let quantity = *self.random.pick(QUANTITIES);
+                format!("q({})", self.literal(quantity))
+            }
+            3 => self.random.pick(NAMES).to_string(),
+            4 | 5 => path(self),
+            6 => "pi()".to_string(),
+            7 => format!("{}()", self.random.pick(&["p", "condition"])) + ".vdd",
+            8 => {
+                let key = self.string();
+                let key = self.literal(&key);
+                format!("{}[{}{key}{}]", path(self), self.space(), self.space())
+            }
+            _ => {
+                let statistic = *self.random.pick(&[
+                    "sigma",
+                    "mean",
+                    "threshold_sensitivity",
+                    "current_factor_sensitivity",
+                ]);
+                format!("{statistic}({})", path(self))
+            }
+        }
+    }
+
+    /// An expression's text, untidy: spaces, lines, redundant
+    /// parentheses, numbers spelled in each of Python's ways.
+    fn text(&mut self, depth: usize, statistics: bool) -> String {
+        if depth == 0 || self.chance(30) {
+            return self.leaf(statistics);
+        }
+        let operand = |maker: &mut Maker| maker.text(depth - 1, statistics);
+        match self.below(6) {
+            0 | 1 => {
+                let op = *self.random.pick(&["+", "-", "*", "/", "**"]);
+                let (left, right) = (operand(self), operand(self));
+                format!("{left}{}{op}{}{right}", self.space(), self.space())
+            }
+            2 => format!("{}{}", self.random.pick(&["-", "+"]), operand(self)),
+            3 => {
+                let function = *self.random.pick(&["abs", "exp", "ln", "log10", "sqrt"]);
+                format!("{function}({}{})", self.space(), operand(self))
+            }
+            4 => {
+                let function = *self.random.pick(&["max", "min", "to"]);
+                let first = operand(self);
+                let second = if function == "to" {
+                    let unit = *self.random.pick(UNITS);
+                    self.literal(unit)
+                } else {
+                    operand(self)
+                };
+                let comma = if self.chance(30) { "," } else { "" };
+                format!("{function}({first},{}{second}{comma})", self.space())
+            }
+            _ => format!("({}{}{})", self.space(), operand(self), self.space()),
+        }
+    }
+
+    fn expression(&mut self, statistics: bool) -> Expression {
+        Expression {
+            text: self.text(3, statistics),
+            place: self.place(),
+            ..Default::default()
+        }
+    }
+
+    fn expressions(&mut self) -> MessageField<Expression, Inline<Expression>> {
+        self.expression(false).into()
+    }
+
+    /// A finite double, whole or not, small or large, of either sign.
+    fn number(&mut self) -> f64 {
+        match self.below(4) {
+            0 => self.below(400) as f64 - 200.0,
+            1 => *self
+                .random
+                .pick(&[0.9, 1.0, 1.1, -0.0, 27.5, 1e20, 1e-300, 1e300]),
+            _ => {
+                let value = f64::from_bits(self.random.next());
+                if value.is_finite() { value } else { 1.5 }
+            }
+        }
+    }
+
+    /// A drawing's text, as a file can hold it: with quotes and `\` now and
+    /// then.
+    fn drawing(&mut self) -> String {
+        loop {
+            let lines: Vec<String> = (0..self.below(5))
+                .map(|_| {
+                    (0..self.below(12))
+                        .map(|_| {
+                            *self.random.pick(&[
+                                ' ', '[', ']', 'a', '|', 'p', 'D', '(', ')', '\\', '"', '\'',
+                            ])
+                        })
+                        .collect()
+                })
+                .collect();
+            let text = format!("\n{}\n", lines.join("\n"));
+            if holds(&text, '"') || holds(&text, '\'') {
+                return text;
+            }
+        }
+    }
+
+    fn fixture_use(&mut self, fixtures: &[String]) -> MessageField<FixtureUse, Inline<FixtureUse>> {
+        let mut bound = Vec::new();
+        let name = fixtures[self.below(fixtures.len())].clone();
+        let parameters = (0..self.below(3))
+            .map(|_| Binding {
+                name: self.name(&mut bound, &[]),
+                place: self.place(),
+                value: self.expressions(),
+                ..Default::default()
+            })
+            .collect();
+        FixtureUse {
+            fixture: self.reference(name).into(),
+            parameters,
+            ..Default::default()
+        }
+        .into()
+    }
+
+    fn bench(&mut self) -> Bench {
+        let mut names = Vec::new();
+        let fixtures: Vec<Fixture> = (0..self.below(3))
+            .map(|_| self.fixture(&mut names))
+            .collect();
+        let mut used: Vec<String> = fixtures.iter().map(|f| f.name.clone()).collect();
+        let fixture_names = if used.is_empty() {
+            vec!["follower".to_string()]
+        } else {
+            used.clone()
+        };
+        let measurements = (0..self.below(4))
+            .map(|_| self.instance(&mut used, &fixture_names))
+            .collect();
+        Bench {
+            fixtures,
+            measurements,
+            ..Default::default()
+        }
+    }
+
+    fn fixture(&mut self, names: &mut Vec<String>) -> Fixture {
+        let mut parameter_names = Vec::new();
+        let parameters = (0..self.below(3))
+            .map(|_| FixtureParameter {
+                name: self.name(&mut parameter_names, &[]),
+                place: self.place(),
+                dimension: self
+                    .random
+                    .pick(&["V", "A", "s", "Hz", "1", "V/m", "ohm"])
+                    .to_string(),
+                ..Default::default()
+            })
+            .collect();
+        let mut element_names = Vec::new();
+        let elements = (0..self.below(5))
+            .map(|_| self.element(&mut element_names))
+            .collect();
+        Fixture {
+            name: self.name(names, &[]),
+            place: self.place(),
+            parameters,
+            drawing: Drawing {
+                text: self.drawing(),
+                place: self.place(),
+                ..Default::default()
+            }
+            .into(),
+            ground: {
+                let net = self.string();
+                self.reference(net).into()
+            },
+            elements,
+            doc: self.doc(),
+            ..Default::default()
+        }
+    }
+
+    fn element(&mut self, names: &mut Vec<String>) -> Element {
+        let source = |maker: &mut Maker| Source {
+            dc: maker.expressions(),
+            ac: if maker.chance(50) {
+                maker.expressions()
+            } else {
+                MessageField::none()
+            },
+            ..Default::default()
+        };
+        let passive = |maker: &mut Maker| Passive {
+            value: maker.expressions(),
+            ..Default::default()
+        };
+        let kind = match self.below(6) {
+            0 => element::Kind::Dut(Box::default()),
+            1 => element::Kind::VoltageSource(Box::new(source(self))),
+            2 => element::Kind::CurrentSource(Box::new(source(self))),
+            3 => element::Kind::Resistor(Box::new(passive(self))),
+            4 => element::Kind::Capacitor(Box::new(passive(self))),
+            _ => element::Kind::Inductor(Box::new(passive(self))),
+        };
+        Element {
+            name: self.element_name(names),
+            place: self.place(),
+            kind: Some(kind),
+            doc: self.doc(),
+            ..Default::default()
+        }
+    }
+
+    fn instance(&mut self, names: &mut Vec<String>, fixtures: &[String]) -> Instance {
+        let mut keywords = Vec::new();
+        let arguments = (0..self.below(5))
+            .map(|_| {
+                let name = self.name(&mut keywords, &["at", "doc"]);
+                let value = match self.below(4) {
+                    0 => argument::Value::Expression(Box::new(self.expression(false))),
+                    1 => {
+                        let net = self.string();
+                        argument::Value::Reference(Box::new(self.reference(net)))
+                    }
+                    2 => argument::Value::References(Box::new(References {
+                        names: (0..self.below(3))
+                            .map(|_| {
+                                let net = self.string();
+                                self.reference(net)
+                            })
+                            .collect(),
+                        place: self.place(),
+                        ..Default::default()
+                    })),
+                    _ => argument::Value::Flag(Box::new(Flag {
+                        value: self.chance(50),
+                        place: self.place(),
+                        ..Default::default()
+                    })),
+                };
+                Argument {
+                    name,
+                    place: self.place(),
+                    value: Some(value),
+                    ..Default::default()
+                }
+            })
+            .collect();
+        let at = if self.chance(50) {
+            let corner = self.string();
+            let mut over = ConditionOverride {
+                place: self.place(),
+                corner: if self.chance(50) {
+                    self.reference(corner).into()
+                } else {
+                    MessageField::none()
+                },
+                temperature: self.chance(50).then(|| self.number()),
+                supply: self.chance(50).then(|| self.number()),
+                ..Default::default()
+            };
+            if over.corner.is_unset() && over.temperature.is_none() && over.supply.is_none() {
+                over.supply = Some(1.0);
+            }
+            over.into()
+        } else {
+            MessageField::none()
+        };
+        let mut types = Vec::new();
+        let type_name = self.name(&mut types, &[]);
+        Instance {
+            name: self.name(names, &[]),
+            place: self.place(),
+            r#type: self.reference(type_name).into(),
+            fixture: self.fixture_use(fixtures),
+            arguments,
+            at,
+            doc: self.doc(),
+            ..Default::default()
+        }
+    }
+
+    fn reason(&mut self) -> MessageField<Reason, Inline<Reason>> {
+        if self.chance(50) {
+            Reason {
+                why: self.words(),
+                place: self.place(),
+                ..Default::default()
+            }
+            .into()
+        } else {
+            MessageField::none()
+        }
+    }
+
+    fn spec(&mut self) -> Spec {
+        let fixtures = ["follower".to_string(), "open_loop".to_string()];
+        let mut hooks = Vec::new();
+        let dc_states = (0..self.below(3))
+            .map(|_| DcState {
+                name: self.name(&mut hooks, &[]),
+                place: self.place(),
+                fixture: self.fixture_use(&fixtures),
+                typical: self.chance(50),
+                steered: if self.chance(50) {
+                    let port = self.string();
+                    self.reference(port).into()
+                } else {
+                    MessageField::none()
+                },
+                doc: self.doc(),
+                ..Default::default()
+            })
+            .collect();
+        let activities = (0..self.below(3))
+            .map(|_| Activity {
+                name: self.name(&mut hooks, &[]),
+                place: self.place(),
+                fixture: self.fixture_use(&fixtures),
+                stop: self.expressions(),
+                step: self.expressions(),
+                period: self.expressions(),
+                steered: (0..self.below(3))
+                    .map(|_| {
+                        let port = self.string();
+                        self.reference(port)
+                    })
+                    .collect(),
+                doc: self.doc(),
+                ..Default::default()
+            })
+            .collect();
+        let mut tests = Vec::new();
+        Spec {
+            dc_states,
+            no_dc_state: self.reason(),
+            activities,
+            no_activity: self.reason(),
+            no_steering: self.reason(),
+            tests: (0..self.below(3)).map(|_| self.test(&mut tests)).collect(),
+            ..Default::default()
+        }
+    }
+
+    fn test(&mut self, names: &mut Vec<String>) -> Test {
+        let conditions = (0..self.below(4))
+            .map(|_| {
+                let names = |maker: &mut Maker| Names {
+                    names: (0..maker.below(3))
+                        .map(|_| {
+                            let corner = maker.string();
+                            maker.reference(corner)
+                        })
+                        .collect(),
+                    ..Default::default()
+                };
+                let numbers = |maker: &mut Maker| Numbers {
+                    values: (0..maker.below(3) + 1).map(|_| maker.number()).collect(),
+                    ..Default::default()
+                };
+                let kind = match self.below(4) {
+                    0 => axis::Kind::Corners(Box::new(names(self))),
+                    1 => axis::Kind::PassiveCorners(Box::new(names(self))),
+                    2 => axis::Kind::Temperatures(Box::new(numbers(self))),
+                    _ => axis::Kind::Supplies(Box::new(numbers(self))),
+                };
+                Axis {
+                    place: self.place(),
+                    kind: Some(kind),
+                    ..Default::default()
+                }
+            })
+            .collect();
+        let mut measure_names = Vec::new();
+        let measures = (0..self.below(3))
+            .map(|_| {
+                let instance = {
+                    let mut any = Vec::new();
+                    let name = self.name(&mut any, &[]);
+                    self.reference(name)
+                };
+                let population = match self.below(3) {
+                    0 => Some(measure::Population::MonteCarlo(Box::new(MonteCarlo {
+                        samples: *self.random.pick(&[2, 50, 100, u32::MAX]),
+                        place: self.place(),
+                        ..Default::default()
+                    }))),
+                    1 => Some(measure::Population::Gradients(Box::new(Gradients {
+                        place: self.place(),
+                        ..Default::default()
+                    }))),
+                    _ => None,
+                };
+                Measure {
+                    name: self.name(&mut measure_names, &[]),
+                    place: self.place(),
+                    instance: instance.into(),
+                    population,
+                    ..Default::default()
+                }
+            })
+            .collect();
+        let expectations = (0..self.below(3) + 1)
+            .map(|_| {
+                let form = self.below(5);
+                let mut limit = || self.expression(true);
+                let kind = match form {
+                    0 => expectation::Limit::AtLeast(Box::new(limit())),
+                    1 => expectation::Limit::AtMost(Box::new(limit())),
+                    2 => expectation::Limit::Between(Box::new(Range {
+                        low: limit().into(),
+                        high: limit().into(),
+                        ..Default::default()
+                    })),
+                    3 => expectation::Limit::Within(Box::new(Tolerance {
+                        target: limit().into(),
+                        tolerance: limit().into(),
+                        ..Default::default()
+                    })),
+                    _ => expectation::Limit::WithinRelative(Box::new(Tolerance {
+                        target: limit().into(),
+                        tolerance: limit().into(),
+                        ..Default::default()
+                    })),
+                };
+                Expectation {
+                    label: self.words(),
+                    place: self.place(),
+                    value: self.expression(true).into(),
+                    limit: Some(kind),
+                    doc: self.doc(),
+                    ..Default::default()
+                }
+            })
+            .collect();
+        Test {
+            name: self.name(names, &[]),
+            place: self.place(),
+            conditions,
+            measures,
+            expectations,
+            doc: self.doc(),
+            ..Default::default()
+        }
+    }
+}
+
+/// Every field of `message` and of the messages that it holds that is set,
+/// by its message's full name and its own.
+fn covered(message: &DynamicMessage, seen: &mut BTreeSet<String>) {
+    let descriptor = message.pool().message(message.message_index());
+    for field in descriptor.fields() {
+        let Some(value) = message.field_by_number(field.number()) else {
+            continue;
+        };
+        let values: Vec<&Value> = match value {
+            Value::List(items) => items.iter().collect(),
+            one => vec![one],
+        };
+        if values.is_empty() {
+            continue;
+        }
+        seen.insert(format!("{}.{}", descriptor.full_name(), field.name()));
+        for value in values {
+            if let Value::Message(inner) = value {
+                covered(inner, seen);
+            }
+        }
+    }
+}
+
+/// How many benches and specs the test makes: each kind of entry, field and
+/// form at least a few dozen times, in about a second.
+const MODELS: usize = 200;
+
+#[test]
+fn models_made_at_random_print_and_read_back() {
+    let pool = Arc::new(
+        DescriptorPool::decode(runfile_bytes("FORMAT_DESCRIPTORS").as_slice())
+            .expect("the model's descriptors"),
+    );
+    let mut maker = Maker {
+        random: Random(20_261_119),
+        count: 0,
+    };
+    let mut seen = BTreeSet::new();
+    let (mut taken, mut formatted) = (0, 0);
+    for _ in 0..MODELS {
+        let bench = maker.bench();
+        let spec = maker.spec();
+        taken += usize::from(holds_bench(&bench)) + usize::from(holds_spec(&spec));
+        for (text, file) in [
+            (print_bench(&bench), File::Bench),
+            (as_written(|| print_bench(&bench)), File::Bench),
+            (print_spec(&spec), File::Spec),
+            (as_written(|| print_spec(&spec)), File::Spec),
+        ] {
+            formatted += usize::from(formats(&text, file));
+        }
+        for (name, bytes) in [
+            ("ledare.format.Bench", bench.encode_to_vec()),
+            ("ledare.format.Spec", spec.encode_to_vec()),
+        ] {
+            let index = pool.message_index(name).expect("a message of the model");
+            let message = DynamicMessage::decode(Arc::clone(&pool), index, &bytes)
+                .expect("the model decodes");
+            covered(&message, &mut seen);
+        }
+    }
+    // Every field of every message of the model was made, so that none
+    // that the printer drops goes unseen.
+    let missed: Vec<String> = pool
+        .messages()
+        .iter()
+        .filter(|message| message.full_name().starts_with("ledare.format."))
+        .flat_map(|message| {
+            message
+                .fields()
+                .iter()
+                .map(|field| format!("{}.{}", message.full_name(), field.name()))
+                .collect::<Vec<_>>()
+        })
+        .filter(|field| !seen.contains(field))
+        .collect();
+    assert_eq!(missed, Vec::<String>::new(), "fields that no model set");
+    // Most models are a checker's to take, and most texts read, and some
+    // are refused, past the limits or of names that no file can write: 309
+    // of 400 and 630 of 800 at this seed.
+    assert!(
+        (MODELS..2 * MODELS).contains(&taken),
+        "{taken} of {} models taken",
+        2 * MODELS
+    );
+    assert!(
+        (2 * MODELS..4 * MODELS).contains(&formatted),
+        "{formatted} of {} texts formatted",
+        4 * MODELS
+    );
+}
+
+/// What `print` writes with every expression as its text is, untidy.
+fn as_written(print: impl FnOnce() -> String) -> String {
+    crate::print::AS_WRITTEN.set(true);
+    let text = print();
+    crate::print::AS_WRITTEN.set(false);
+    text
+}
+
+/// Whether a checker takes `texts`' expressions: each reads, a
+/// statistic's wherever it stands.
+fn expressions_read(texts: &[String]) -> bool {
+    texts.iter().all(|text| {
+        let expression = Expression {
+            text: text.clone(),
+            ..Default::default()
+        };
+        crate::expression::tree(&expression, true).is_ok()
+    })
+}
+
+/// That `model`, a GUI's, round-trips where the checker's structure takes
+/// it and its expressions read, and that a model whose text doesn't read
+/// is refused so too: so that a model and a file are refused alike.
+/// Whether it was taken.
+fn holds_bench(model: &Bench) -> bool {
+    let taken =
+        crate::structure::bench(model).is_empty() && expressions_read(&stripped_bench(model).1);
+    if taken {
+        round_trips_bench(model);
+    }
+    let reads = read_bench(&print_bench(model)).is_ok();
+    assert!(reads || !taken, "a model taken prints as what reads");
+    taken
+}
+
+/// As [`holds_bench`], of a spec.
+fn holds_spec(model: &Spec) -> bool {
+    let taken =
+        crate::structure::spec(model).is_empty() && expressions_read(&stripped_spec(model).1);
+    if taken {
+        round_trips_spec(model);
+    }
+    let reads = read_spec(&print_spec(model)).is_ok();
+    assert!(reads || !taken, "a model taken prints as what reads");
+    taken
+}
+
+/// That `text`, of `file`'s kind, formats where it reads, as a text that
+/// reads to its model and formats as itself, and is refused where it
+/// doesn't: whether it formatted.
+fn formats(text: &str, file: File) -> bool {
+    let read = match file {
+        File::Bench => read_bench(text).map(|_| ()),
+        File::Spec => read_spec(text).map(|_| ()),
+    };
+    match format(text, file) {
+        Ok(formatted) => {
+            assert!(read.is_ok(), "a text that doesn't read formats:\n{text}");
+            assert_eq!(
+                format(&formatted, file),
+                Ok(formatted.clone()),
+                "format(format(t)) is format(t)"
+            );
+            match file {
+                File::Bench => {
+                    let (a, b) = (read_bench(text), read_bench(&formatted));
+                    let ((a, at), (b, bt)) =
+                        (stripped_bench(&a.unwrap()), stripped_bench(&b.unwrap()));
+                    assert_eq!(a, b);
+                    same_trees(&at, &bt);
+                }
+                File::Spec => {
+                    let (a, b) = (read_spec(text), read_spec(&formatted));
+                    let ((a, at), (b, bt)) =
+                        (stripped_spec(&a.unwrap()), stripped_spec(&b.unwrap()));
+                    assert_eq!(a, b);
+                    same_trees(&at, &bt);
+                }
+            }
+            true
+        }
+        Err(diagnostics) => {
+            assert!(
+                read.is_err(),
+                "a text that reads formats, not {diagnostics:?}:\n{text}"
+            );
+            // Refused by reading, never as the printer's fault: its
+            // canonical text always reads back.
+            assert!(
+                !diagnostics
+                    .iter()
+                    .any(|d| d.message.contains("a fault of the format's printer")),
+                "{diagnostics:?}"
+            );
+            false
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// The reader's limits, which a text and its canonical text are held to
+// alike.
+// ---------------------------------------------------------------------------
+
+/// A spec whose one limit is the sum of `n` of `1e15`, whose canonical text,
+/// `1000000000000000.0 + ...`, is 21 bytes an operand less 3.
+fn sum_of(n: usize) -> String {
+    spec_expecting(&format!(
+        "at_most({}, 1, label = \"x\")",
+        vec!["1e15"; n].join("+")
+    ))
+}
+
+#[test]
+fn an_expression_is_bounded_by_its_canonical_text() {
+    // 47 operands, 984 bytes as the format writes them; 48, 1005, refused
+    // though their text is 239 bytes long.
+    let within = sum_of(47);
+    let formatted = format(&within, File::Spec).expect("47 operands format");
+    assert_eq!(format(&formatted, File::Spec), Ok(formatted.clone()));
+    let past = sum_of(48);
+    assert_eq!(vec!["1e15"; 48].join("+").len(), 239);
+    let refused = read_spec(&past).expect_err("48 operands are refused");
+    assert_eq!(refused.len(), 1);
+    assert!(
+        refused[0].message.starts_with(
+            "an expression is at most 1000 bytes long as the format writes it on one line, and this is 1005"
+        ),
+        "{refused:?}"
+    );
+    assert!(format(&past, File::Spec).is_err());
+}
+
+#[test]
+fn a_bracket_in_a_string_is_no_bracket() {
+    // Brackets escaped in a key print as brackets, which a guard of tokens
+    // doesn't count: past the expression's 32 and the file's 64.
+    for count in [32, 33, 64, 65] {
+        let key = "\\x28".repeat(count);
+        let text = spec_expecting(&format!(
+            "at_most(levels.currents[\"{key}\"], 1, label = \"x\")"
+        ));
+        let formatted = format(&text, File::Spec).unwrap_or_else(|e| panic!("{count}: {e:?}"));
+        assert!(formatted.contains(&format!("levels.currents[\"{}\"]", "(".repeat(count))));
+        assert_eq!(format(&formatted, File::Spec), Ok(formatted.clone()));
+    }
+    // Brackets that are tokens are counted: 32 calls deep read, 33 don't.
+    let calls = |deep: usize| {
+        spec_expecting(&format!(
+            "at_most({}x{}, 1, label = \"x\")",
+            "abs(".repeat(deep),
+            ")".repeat(deep)
+        ))
+    };
+    let formatted = format(&calls(32), File::Spec).expect("32 calls deep format");
+    assert_eq!(format(&formatted, File::Spec), Ok(formatted.clone()));
+    let refused = read_spec(&calls(33)).expect_err("33 calls deep are refused");
+    assert!(
+        refused[0]
+            .message
+            .starts_with("an expression nests at most 32 brackets"),
+        "{refused:?}"
+    );
+}
+
+/// A spec of `k` expectations, each of a sum of 40 operands.
+fn expectations(k: usize) -> String {
+    let one = format!("at_most({}, 1, label = \"x\")", vec!["1e15"; 40].join("+"));
+    spec_expecting(&vec![one; k].join(", "))
+}
+
+#[test]
+fn a_file_is_bounded_by_its_canonical_text() {
+    // The canonical text grows by as many bytes an expectation, whose
+    // operands break each to a line.
+    let length = |k: usize| print_spec(&read_spec(&expectations(k)).expect("reads")).len();
+    let each = length(2) - length(1);
+    let most = (crate::MOST_LENGTH - (length(1) - each)) / each;
+    let within = expectations(most);
+    let formatted = format(&within, File::Spec).expect("the most that fits formats");
+    assert!(formatted.len() <= crate::MOST_LENGTH);
+    let past = expectations(most + 1);
+    assert!(past.len() < crate::MOST_LENGTH / 4, "its text is short");
+    let refused = read_spec(&past).expect_err("one more is refused");
+    assert_eq!(refused.len(), 1);
+    assert!(
+        refused[0].message.starts_with(&format!(
+            "a file is at most {} bytes long, as it is written and as the format writes it, and this is {}",
+            crate::MOST_LENGTH,
+            length(1) - each + (most + 1) * each
+        )),
+        "{refused:?}"
+    );
+}
+
+/// A sum of `n` operands, each of five signs before `q("1 V")` in
+/// parentheses that its tree doesn't need, after `signs` more signs:
+/// charged 2 to the brackets around it an operand as written, as each pair
+/// closes its operators' charge, and 7 as the format writes it, so
+/// `7n - 1 + signs` in all.
+fn grouped(n: usize, signs: usize) -> String {
+    format!(
+        "{}{}",
+        "+".repeat(signs),
+        vec!["(+++++q(\"1 V\"))"; n].join("+")
+    )
+}
+
+/// A spec of one activity that stops at `stop`, and of one test that
+/// expects `value` at most a volt.
+fn activity_and_test(stop: &str, value: &str) -> String {
+    format!(
+        "spec(activities = {{\"a\": activity(bench().f, stop = {stop}, step = q(\"1 ns\"), period = q(\"1 ns\"))}}, tests = {{\"t\": test(expect = [at_most({value}, q(\"1 V\"), label = \"x\")])}})"
+    )
+}
+
+#[test]
+fn an_expression_is_charged_as_the_format_writes_it() {
+    let charged = "more than 256 operators, brackets and keywords in an expression and the brackets around it";
+    let printer = "a fault of the format's printer";
+    // The review's: 37 operands, 258 alone as the format writes them, 74
+    // as written; refused where it is, never as the printer's fault.
+    let refused = read_spec(&spec_expecting(&format!(
+        "at_most({}, q(\"1 V\"), label = \"x\")",
+        grouped(37, 0)
+    )))
+    .expect_err("37 grouped operands are refused");
+    assert_eq!(refused.len(), 1, "{refused:?}");
+    assert!(refused[0].message.contains(charged), "{refused:?}");
+    assert_eq!(
+        refused[0].at.map(|at| (at.line, at.column)),
+        Some((1, 43)),
+        "at the expression, after at_most("
+    );
+    // 36 operands: 251 alone, and 256 among the five brackets around an
+    // expectation's value, which format.
+    let within = activity_and_test("q(\"1 ns\")", &grouped(36, 0));
+    let formatted = format(&within, File::Spec).expect("251 and 5 format");
+    assert_eq!(format(&formatted, File::Spec), Ok(formatted.clone()));
+    // One sign more: 252 alone, which an activity's stop, among three
+    // brackets, takes, and an expectation's value, among five, doesn't.
+    let one_more = grouped(36, 1);
+    let stop = activity_and_test(&one_more, "q(\"1 V\")");
+    let formatted = format(&stop, File::Spec).expect("252 and 3 format");
+    assert_eq!(format(&formatted, File::Spec), Ok(formatted.clone()));
+    let value = activity_and_test("q(\"1 ns\")", &one_more);
+    let refused = format(&value, File::Spec).expect_err("252 and 5 are refused");
+    assert_eq!(refused.len(), 1, "{refused:?}");
+    assert!(
+        refused[0]
+            .message
+            .starts_with("as the format writes it, without the parentheses that its tree doesn't need, more than 256"),
+        "{refused:?}"
+    );
+    assert!(!refused[0].message.contains(printer));
+    let at = refused[0].at.expect("a place");
+    assert_eq!(
+        &value[at.start as usize..at.start as usize + 3],
+        "+(+",
+        "at the expression"
+    );
+    // A model edited so is refused alike, at its expression.
+    let mut model = read_spec(&within).expect("reads");
+    model.tests[0].expectations[0]
+        .value
+        .get_or_insert_default()
+        .text = one_more;
+    let faults: Vec<String> = crate::structure::spec(&model)
+        .into_iter()
+        .map(|diagnostic| diagnostic.message)
+        .collect();
+    assert_eq!(faults.len(), 1, "{faults:?}");
+    assert!(faults[0].contains(charged), "{faults:?}");
+}
+
+#[test]
+fn a_unit_is_one_string_which_the_printer_writes() {
+    // As `quantity_from_python` refuses it, so that no expression falls
+    // back to its text as written.
+    let refused = read_spec(&spec_expecting(
+        "at_most(to(  p().x , \"m\" \"\"  ), 1, label = \"x\")",
+    ))
+    .expect_err("strings side by side are refused");
+    assert!(
+        refused[0]
+            .message
+            .starts_with("strings written side by side: to takes"),
+        "{refused:?}"
+    );
+}
+
+#[test]
+fn a_canonical_text_that_does_not_read_back_is_refused() {
+    let refused =
+        crate::print::verified(File::Spec, "spec()".to_string(), Ok(false)).expect_err("refused");
+    assert_eq!(
+        refused[0].message,
+        "its canonical text reads back to another model, so it is left as it is: a fault of the format's printer"
+    );
+    let unread = read_spec("spec()").expect_err("spec() lacks its tests");
+    let refused =
+        crate::print::verified(File::Spec, "spec()".to_string(), Err(unread)).expect_err("refused");
+    assert!(
+        refused[0]
+            .message
+            .starts_with("its canonical text doesn't read at 1:1: spec needs tests"),
+        "{refused:?}"
+    );
+}
+
+fn runfile_bytes(variable: &str) -> Vec<u8> {
+    let runfiles = runfiles::Runfiles::create().expect("the test's runfiles");
+    let path = std::env::var(variable).unwrap_or_else(|_| panic!("{variable} is set"));
+    std::fs::read(runfiles.rlocation(&path).expect("the runfile")).expect("the file")
+}

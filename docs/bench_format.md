@@ -29,9 +29,12 @@ fixtures at its top and then calls `bench(...)`, and a spec is one call,
   `process().threshold_gradient`.
 - A keyword stands before `=` inside a call: `ground = "vss"`.
 - Any other bare name is one that the file binds: a fixture, `follower`, a
-  fixture's parameter, `common_mode`, or a test's measure, `loop`. So no name is
-  reserved: a measure may be named `layout` or `max`, as `layout.area` reads the
-  measure and `layout().area` the layout.
+  fixture's parameter, `common_mode`, or a test's measure, `loop`. So no word of
+  the format's is reserved: a measure may be named `layout` or `max`, as
+  `layout.area` reads the measure and `layout().area` the layout. Python's own
+  words, `if`, `in`, `class`, `None`, are no names, as written or as their
+  characters normalize (`ｉｆ` reads as `if`); soft keywords, `match`, `case`,
+  `type`, are.
 - A quoted string is a net, an element or a fixed value: `"out"`, `"VIN"`,
   `"tt"`. A dict's key names an element, a measurement, a test, a measure, a DC
   state or an activity.
@@ -77,7 +80,7 @@ value beside the drawing:
 
 ```python
 follower = fixture(
-    drawing = """
+    drawing = r"""
    [vdd]    [vdd]     [inp]    [out]
      |        |         |        |
      p        p         p        a
@@ -110,7 +113,8 @@ follower = fixture(
   `condition().supply_scale`), and the block's parameters and requirements,
   `p().x` and `r().x`. Write a value in the unit in which the Python bench
   computes it, so that its netlist stays the same.
-- A drawing that holds `\` is a raw string, `r"""..."""`.
+- A drawing is a raw string, `r"""..."""`, as the formatter writes it; one that
+  isn't raw reads where it holds no `\`.
 - A fixture may take parameters of its own, each with its dimension, which its
   values read by name, `parameters = {"common_mode": "V"}`, and a use gives:
   `testbench(open_loop, common_mode = condition().vdd / 2)` in place of
@@ -141,7 +145,9 @@ Each variant is an instance of its own: the OTA's bench has `transfer_curve` and
 
 ```python
 spec(
-    dc_states = {"follower": dc_state(bench().follower, typical = True)},
+    dc_states = {
+        "follower": dc_state(bench().follower, typical = True),
+    },
     no_activity = "biased at DC: ...",
     no_steering = "a follower: ...",
     tests = {
@@ -233,4 +239,85 @@ with its name, `open_loop(common_mode = ...)` with
 `doc = "..."`.
 
 A block's test reads and checks its files, as `//blocks/ota:ota_format_test`
-does the OTA's, and holds wrong variants of them to their errors.
+does the OTA's, holds wrong variants of them to their errors, and holds each to
+its canonical text (below).
+
+## Formatting
+
+A file has one canonical text, which the printer writes of its model
+(`print_bench`, `print_spec`), as Stick's does
+([stick_format.md, Formatting](stick_format.md#formatting)): a GUI that edits
+the model prints it so, and the text reads back to the model. The formatter
+reads a file's shape alone, as the reader does, without its block's parameters,
+requirements or types, and prints it: `bazel run //:format` formats every
+`.bench` and `.spec` file with `spec_fmt`, and `bazel run //:format.check`
+checks them; both take paths after `--`. A file whose shape doesn't read is left
+as it is, and its diagnostics fail both. A block's format test holds its files
+to their canonical texts, as `//blocks/ota:ota_format_test` does the OTA's.
+
+- Lines up to 100 characters. A call, list or dict that fits on one line is on
+  one line, else it is broken after its opening bracket with one element per
+  line and a trailing comma. `fixture(...)`, `bench(...)`, `spec(...)` and
+  `test(...)` are always broken, and so are the dicts `elements`,
+  `measurements`, `dc_states`, `activities` and `tests`; a test's `measures` and
+  `expect` stay on one line where they fit.
+- A bench's fixtures come first, each bound to its name and followed by a blank
+  line, then `bench(...)`; a spec is its one `spec(...)`.
+- Keywords in the order of each word's signature: a fixture's `parameters`,
+  `drawing`, `ground` and `elements`; a spec's `dc_states`, `no_dc_state`,
+  `activities`, `no_activity`, `no_steering` and `tests`; a test's `conditions`,
+  `measures` and `expect`; a DC state's `typical` and `steered`; an activity's
+  `stop`, `step`, `period` and `steered`; `pvt(...)`'s `corner`, `temperature`
+  and `supply`; an expectation's `label`. An instance's type's parameters stand
+  in the model's order, as the formatter knows no type's fields, and then `at`.
+  `doc` is last.
+- What says nothing is left out: an empty `parameters`, `dc_states`,
+  `activities`, `conditions`, `measures` or `steered`, `typical = False`, and a
+  `testbench(...)` that gives no parameter. An activity's `steered` is a string
+  where it is one port, as a DC state's is, else a list.
+- A dict keeps the model's order and isn't sorted: an element's order is the
+  netlist's, and a test's, a measure's and an expectation's the report's.
+- An expression prints from the tree that Ruff's parser reads of it, so that its
+  order of evaluation, and so the doubles that it gives, are kept: an operator
+  between spaces, `q("1 V") + q("2 V")`, a sign against its operand, `-x`, and
+  parentheses only where Python's precedences need them to keep the tree:
+  `a * (b / 2)` keeps them, and `(a * b) / 2` is `a * b / 2`. An integer is
+  written in decimal, `0x14` as `20`, and a float as Python's `repr` writes it,
+  `1E3` as `1000.0`. Where it doesn't fit, it is broken before the operators of
+  its outermost operation, the first line holding as many operands as fit and
+  each other on a line of its own at the first's indent, which the brackets
+  around it continue, or a call after its opening bracket; `q(...)` and a word's
+  call, `p()`, are never broken.
+- A temperature of a condition that is a whole number is an integer,
+  `temperatures(-40, 27, 125)`, and a supply's fraction a float,
+  `supplies(0.9, 1.0, 1.1)`, `supply = 1.0`.
+- A string is written as JSON writes it, in double quotes with `"`, `\` and the
+  control characters escaped, and is never broken: a line may be longer for it,
+  as for a long `doc`.
+- A drawing is written as it is, raw and triple-quoted, `r"""..."""`, or
+  `r'''...'''` where it holds `"""`, so that its lines and columns are the
+  file's.
+
+A text that reads formats as one that reads, as the reader holds a text and its
+canonical text alike. Brackets are counted as tokens, so a bracket inside a
+string is none. An expression is charged its operators, brackets and keywords as
+the format writes it too, among the brackets that the format writes around it,
+so a sum of 37 operands `(+++++q("1 V"))` is refused, whose parentheses, which
+the format leaves out, closed their operators' charge. An expression is at most
+1000 bytes long as the format writes it on one line, so `1e15` repeated 48 times
+is refused though its text is 239 bytes long; and a file is at most 256 KiB as
+written and as the format writes it. An expression that the printer can't write
+is refused where it is read. And the formatter reads its output back, leaving a
+file as it is, with a diagnostic, where its canonical text wouldn't read to the
+same model.
+
+The low-offset OTA's limit per threshold gradient, an expectation's argument,
+breaks so:
+
+```python
+to(
+    0.1 * r().max_offset_3sigma_per_reference * (condition().vdd / 2)
+    / process().threshold_gradient,
+    "m",
+),
+```

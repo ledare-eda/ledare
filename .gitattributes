@@ -13,12 +13,13 @@ docs/proposals/done/pdk_rules.md rules-lint-ignored
 *.stk gitlab-language=python
 
 # GitLab highlights benches and specs as data as Python, whose syntax they are
-# written in (docs/bench_format.md). No formatter formats them yet: Ruff's,
-# which rules_lint gives every *.spec as Python by linguist's list, would
-# format the specs and not the benches, in another style than the format's
-# (decisions/specs.md, "A bench file is `<block>.bench` ...").
+# written in (docs/bench_format.md). The format's own formatter formats them
+# (tools/format/spec_format.py); Ruff's, which rules_lint gives every *.spec as
+# Python by linguist's list, leaves them to it (tools/format/ruff_format.py), as
+# it would write another style than the format's (decisions/specs.md, "There is
+# one canonical text of a bench or a spec, ...").
 *.bench gitlab-language=python
-*.spec gitlab-language=python rules-lint-ignored
+*.spec gitlab-language=python
 
 # Stick's fixtures are texts that don't read or aren't canonical, as
 # ledare/layout/stick/frontend:fixtures_test reads them.

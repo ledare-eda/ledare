@@ -190,7 +190,10 @@ with `--build_runfile_links`, as `.bazelrc` builds no runfiles trees.
   `.stk` files, are formatted by Stick's own formatter, and checked in their
   blocks' variants as
   [stick_format.md, Reading and checking](docs/stick_format.md#reading-and-checking)
-  says.
+  says. Benches and specs as data, `.bench` and `.spec` files, are formatted by
+  their format's own, `spec_fmt`, not Ruff's, and a block's format test holds
+  them to their canonical text
+  ([bench_format.md, Formatting](docs/bench_format.md#formatting)).
 
 ## Conventions
 
