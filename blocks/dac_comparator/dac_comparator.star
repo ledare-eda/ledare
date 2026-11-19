@@ -54,9 +54,11 @@ instance(
     vss = "vss",
 )
 
-# The arrays are mirror images, the comparator on the axis; their
-# parasitics are to match, but for the outputs' to the supplies, which the
-# comparator's own schematic lets differ (its README, "Electrical contract
-# and crossing choice").
-intent.symmetric("XP", "XN")
-intent.parasitic_symmetry(exclude_capacitances = [("outp", "vdd"), ("outp", "vss")])
+intents([
+    # The arrays are mirror images, the comparator on the axis.
+    symmetric("XP", "XN"),
+    # The arrays' parasitics are to match, but for the outputs' to the
+    # supplies, which the comparator's own schematic lets differ (its
+    # README, "Electrical contract and crossing choice").
+    parasitic_symmetry(exclude_capacitances = [("outp", "vdd"), ("outp", "vss")]),
+])

@@ -7,11 +7,12 @@
 //!
 //! - [`Inputs`] are the script's name and text, the variant's parameters
 //!   and the circuit of each child that the block's BUILD names.
-//! - [`declare`] evaluates the script: its words record ports, parts and
-//!   intents as they are called, then the module's checks hold the nets'
-//!   rule and the names that the intents give. It gives the declarations, or
-//!   every error as a [`Diagnostic`], which [`Diagnostic::render`] shows at
-//!   its place.
+//! - [`declare`] evaluates the script: its words record parts as they are
+//!   called, and ports and intents as `ports` and `intents` take them; then
+//!   the module's checks hold that `ports` or `intents` took each port and
+//!   intent that a word gave, the nets' rule, and the names that the intents
+//!   give. It gives the declarations, or every error as a [`Diagnostic`],
+//!   which [`Diagnostic::render`] shows at its place.
 //! - [`describe`] writes the declarations as text, a line each.
 //!
 //! The host gives a script no clock, randomness, file or environment, so a

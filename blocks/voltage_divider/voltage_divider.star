@@ -18,5 +18,7 @@ units = ["R%d" % k for k in range(len(chain) - 1)]
 for k, name in enumerate(units):
     resistor(name, "poly_high", a = chain[k], b = chain[k + 1], body = "vss", l = p().unit_length)
 
-# Moderate: the units set the ratio, which the spec holds within 0.1 %.
-intent.moderate_match(units)
+intents([
+    # Moderate: the units set the ratio, which the spec holds within 0.1 %.
+    moderate_match(units),
+])

@@ -49,6 +49,26 @@ pub(crate) struct Intent {
     pub intent: proto::declared_intent::Intent,
 }
 
+/// What a port's or an intent's word gave, which `ports` or `intents` is to
+/// take.
+#[derive(Clone, Debug)]
+pub(crate) enum Gave {
+    /// A port, by its name.
+    Port(String),
+    /// An intent, by its word.
+    Intent(&'static str),
+}
+
+/// A value that a port's or an intent's word gave: what it is, where its
+/// word was called, and whether `ports` or `intents` took it. A value that
+/// neither took is an error after the run (`checks::check`).
+#[derive(Clone, Debug)]
+pub(crate) struct Given {
+    pub gave: Gave,
+    pub place: Place,
+    pub taken: bool,
+}
+
 /// What the script's calls stated, in their order.
 #[derive(Debug, Default)]
 pub(crate) struct Recorder {
@@ -56,11 +76,27 @@ pub(crate) struct Recorder {
     pub ports: Option<(Vec<DeclaredPort>, Place)>,
     /// The devices and instances, in the order of their calls.
     pub parts: Vec<Part>,
-    /// The intents, in the order of their calls.
+    /// The intents that `intents` took, in the list's order.
     pub intents: Vec<Intent>,
+    /// The call of `intents`; `None` until it is called.
+    pub intents_place: Option<Place>,
+    /// The values that the ports' and the intents' words gave, in the order
+    /// of their calls.
+    pub given: Vec<Given>,
 }
 
 impl Recorder {
+    /// Notes the value that a port's or an intent's word gives at `place`,
+    /// and gives its index in `given`.
+    pub fn give(&mut self, gave: Gave, place: &Place) -> usize {
+        self.given.push(Given {
+            gave,
+            place: place.clone(),
+            taken: false,
+        });
+        self.given.len() - 1
+    }
+
     /// The part named `name`, if one is stated.
     pub fn part(&self, name: &str) -> Option<&Part> {
         self.parts.iter().find(|part| part.name == name)

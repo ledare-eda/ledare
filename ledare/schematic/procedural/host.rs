@@ -198,11 +198,11 @@ fn dialect() -> Dialect {
 }
 
 /// Starlark's specified functions, none of the crate's extensions, and the
-/// host's words, the intents' as `intent.<name>`.
+/// host's words.
 fn globals() -> Globals {
     GlobalsBuilder::standard()
         .with(words::words)
-        .with_namespace("intent", words::intents)
+        .with(words::intent_words)
         .build()
 }
 

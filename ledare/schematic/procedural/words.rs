@@ -22,8 +22,10 @@ use starlark::values::{UnpackValue, Value};
 use crate::host::Host;
 use crate::place::{Place, line_and_column};
 use crate::reading::Reading;
-use crate::recorder::{Body, DeclaredPort, Intent, Part};
-use crate::values::{ChildValue, MessageValue, NoConnectValue, PortValue, QuantityValue};
+use crate::recorder::{Body, DeclaredPort, Gave, Intent, Part};
+use crate::values::{
+    ChildValue, IntentValue, MessageValue, NoConnectValue, PortValue, QuantityValue,
+};
 
 /// A word's call: the host, and where the call stands.
 struct Call<'h, 'e> {
@@ -342,6 +344,11 @@ fn port_word<'v>(
         None => false,
         Some(value) => bool_of(&call, "no_connect", value)?,
     };
+    let given = call
+        .host
+        .recorder
+        .borrow_mut()
+        .give(Gave::Port(name.clone()), &call.place);
     let port = Port {
         name,
         direction: word.direction.into(),
@@ -354,6 +361,7 @@ fn port_word<'v>(
         port,
         no_connect,
         place: call.place,
+        given,
     }))
 }
 
@@ -496,13 +504,24 @@ fn device_word<'v>(
     Ok(NoneType)
 }
 
-/// Records the intent `intent`.
-fn record(call: Call, intent: proto::declared_intent::Intent) -> starlark::Result<NoneType> {
-    call.host.recorder.borrow_mut().intents.push(Intent {
-        place: call.place,
+/// The intent `intent` that `word` gives, as a value that `intents` takes.
+fn intent_value<'v>(
+    call: Call,
+    word: &'static str,
+    intent: proto::declared_intent::Intent,
+    eval: &mut Evaluator<'v, '_, '_>,
+) -> starlark::Result<Value<'v>> {
+    let given = call
+        .host
+        .recorder
+        .borrow_mut()
+        .give(Gave::Intent(word), &call.place);
+    Ok(eval.heap().alloc(IntentValue {
+        word,
         intent,
-    });
-    Ok(NoneType)
+        place: call.place,
+        given,
+    }))
 }
 
 /// A matching preset as stated: its members, and its `electrical` and
@@ -518,7 +537,7 @@ fn preset<'v>(
     let known = ["electrical", "without"];
     if let Some(unknown) = keywords.unknown(&known) {
         return Err(call.fail(format!(
-            "`intent.{word}` takes no `{unknown}`: its keywords are {}",
+            "`{word}` takes no `{unknown}`: its keywords are {}",
             listed(&known)
         )));
     }
@@ -635,6 +654,7 @@ pub(crate) fn words(builder: &mut GlobalsBuilder) {
             return Err(call.fail(format!("`ports` is {}: {WANTED}", described(ports))));
         };
         let mut declared: Vec<DeclaredPort> = Vec::new();
+        let mut taken: Vec<usize> = Vec::new();
         for item in list.content() {
             let Some(port) = PortValue::from_value(*item) else {
                 return Err(call.fail(format!("`ports` holds {}: {WANTED}", described(*item))));
@@ -654,8 +674,67 @@ pub(crate) fn words(builder: &mut GlobalsBuilder) {
                 no_connect: port.no_connect,
                 place: port.place.clone(),
             });
+            taken.push(port.given);
         }
-        call.host.recorder.borrow_mut().ports = Some((declared, call.place));
+        let mut recorder = call.host.recorder.borrow_mut();
+        for given in taken {
+            recorder.given[given].taken = true;
+        }
+        recorder.ports = Some((declared, call.place));
+        Ok(NoneType)
+    }
+
+    /// The module's intents, in the list's order; called at most once.
+    fn intents<'v>(
+        #[starlark(require = pos)] intents: Value<'v>,
+        #[starlark(kwargs)] kwargs: DictRef<'v>,
+        eval: &mut Evaluator<'v, '_, '_>,
+    ) -> starlark::Result<NoneType> {
+        let call = Call::new(eval);
+        no_keywords(&call, "intents", kwargs)?;
+        let first = call
+            .host
+            .recorder
+            .borrow()
+            .intents_place
+            .as_ref()
+            .map(|place| call.line(place));
+        if let Some(line) = first {
+            return Err(call.fail(format!(
+                "`intents` is called once at most, and was at line {line}"
+            )));
+        }
+        const WANTED: &str = "a list of intents, as `symmetric(\"a\", \"b\")` gives one";
+        let Some(list) = ListRef::from_value(intents) else {
+            return Err(call.fail(format!("`intents` is {}: {WANTED}", described(intents))));
+        };
+        let mut stated: Vec<&IntentValue> = Vec::new();
+        for (index, item) in list.content().iter().enumerate() {
+            let Some(intent) = IntentValue::from_value(*item) else {
+                return Err(call.fail(format!(
+                    "`intents` holds {} at index {index}: {WANTED}",
+                    described(*item)
+                )));
+            };
+            if let Some(first) = stated.iter().position(|s| s.given == intent.given) {
+                return Err(call.fail(format!(
+                    "`intents` holds the `{}` of line {} at index {first} and again at \
+                     {index}: each intent is stated once",
+                    intent.word,
+                    call.line(&intent.place)
+                )));
+            }
+            stated.push(intent);
+        }
+        let mut recorder = call.host.recorder.borrow_mut();
+        for intent in stated {
+            recorder.given[intent.given].taken = true;
+            recorder.intents.push(Intent {
+                place: intent.place.clone(),
+                intent: intent.intent.clone(),
+            });
+        }
+        recorder.intents_place = Some(call.place);
         Ok(NoneType)
     }
 
@@ -912,20 +991,19 @@ pub(crate) fn words(builder: &mut GlobalsBuilder) {
     }
 }
 
+/// The intents' words: each gives an intent, which `intents` takes.
 #[starlark_module]
-pub(crate) fn intents(builder: &mut GlobalsBuilder) {
+pub(crate) fn intent_words(builder: &mut GlobalsBuilder) {
     /// The precise matching preset over `members`.
     fn precise_match<'v>(
         #[starlark(require = pos)] members: Value<'v>,
         #[starlark(kwargs)] kwargs: DictRef<'v>,
         eval: &mut Evaluator<'v, '_, '_>,
-    ) -> starlark::Result<NoneType> {
+    ) -> starlark::Result<Value<'v>> {
         let call = Call::new(eval);
         let preset = preset("precise_match", members, kwargs, &call)?;
-        record(
-            call,
-            proto::declared_intent::Intent::PreciseMatch(Box::new(preset)),
-        )
+        let intent = proto::declared_intent::Intent::PreciseMatch(Box::new(preset));
+        intent_value(call, "precise_match", intent, eval)
     }
 
     /// The moderate matching preset over `members`.
@@ -933,13 +1011,11 @@ pub(crate) fn intents(builder: &mut GlobalsBuilder) {
         #[starlark(require = pos)] members: Value<'v>,
         #[starlark(kwargs)] kwargs: DictRef<'v>,
         eval: &mut Evaluator<'v, '_, '_>,
-    ) -> starlark::Result<NoneType> {
+    ) -> starlark::Result<Value<'v>> {
         let call = Call::new(eval);
         let preset = preset("moderate_match", members, kwargs, &call)?;
-        record(
-            call,
-            proto::declared_intent::Intent::ModerateMatch(Box::new(preset)),
-        )
+        let intent = proto::declared_intent::Intent::ModerateMatch(Box::new(preset));
+        intent_value(call, "moderate_match", intent, eval)
     }
 
     /// The minimal matching preset over `members`.
@@ -947,13 +1023,11 @@ pub(crate) fn intents(builder: &mut GlobalsBuilder) {
         #[starlark(require = pos)] members: Value<'v>,
         #[starlark(kwargs)] kwargs: DictRef<'v>,
         eval: &mut Evaluator<'v, '_, '_>,
-    ) -> starlark::Result<NoneType> {
+    ) -> starlark::Result<Value<'v>> {
         let call = Call::new(eval);
         let preset = preset("minimal_match", members, kwargs, &call)?;
-        record(
-            call,
-            proto::declared_intent::Intent::MinimalMatch(Box::new(preset)),
-        )
+        let intent = proto::declared_intent::Intent::MinimalMatch(Box::new(preset));
+        intent_value(call, "minimal_match", intent, eval)
     }
 
     /// Two parts that are mirror images.
@@ -962,9 +1036,9 @@ pub(crate) fn intents(builder: &mut GlobalsBuilder) {
         #[starlark(require = pos)] b: Value<'v>,
         #[starlark(kwargs)] kwargs: DictRef<'v>,
         eval: &mut Evaluator<'v, '_, '_>,
-    ) -> starlark::Result<NoneType> {
+    ) -> starlark::Result<Value<'v>> {
         let call = Call::new(eval);
-        no_keywords(&call, "intent.symmetric", kwargs)?;
+        no_keywords(&call, "symmetric", kwargs)?;
         let a = str_of(&call, "a", a, "a part's name, a str")?.to_string();
         let b = str_of(&call, "b", b, "a part's name, a str")?.to_string();
         let pair = proto::Pair {
@@ -972,23 +1046,21 @@ pub(crate) fn intents(builder: &mut GlobalsBuilder) {
             b,
             ..Default::default()
         };
-        record(
-            call,
-            proto::declared_intent::Intent::Symmetric(Box::new(pair)),
-        )
+        let intent = proto::declared_intent::Intent::Symmetric(Box::new(pair));
+        intent_value(call, "symmetric", intent, eval)
     }
 
     /// The parasitics of the module's mirror images held equal.
     fn parasitic_symmetry<'v>(
         #[starlark(kwargs)] kwargs: DictRef<'v>,
         eval: &mut Evaluator<'v, '_, '_>,
-    ) -> starlark::Result<NoneType> {
+    ) -> starlark::Result<Value<'v>> {
         let call = Call::new(eval);
         let keywords = Keywords::new(kwargs);
         let known = ["nets", "capacitance", "resistance", "exclude_capacitances"];
         if let Some(unknown) = keywords.unknown(&known) {
             return Err(call.fail(format!(
-                "`intent.parasitic_symmetry` takes no `{unknown}`: its keywords are {}",
+                "`parasitic_symmetry` takes no `{unknown}`: its keywords are {}",
                 listed(&known)
             )));
         }
@@ -1043,10 +1115,8 @@ pub(crate) fn intents(builder: &mut GlobalsBuilder) {
             exclude_capacitances,
             ..Default::default()
         };
-        record(
-            call,
-            proto::declared_intent::Intent::ParasiticSymmetry(Box::new(symmetry)),
-        )
+        let intent = proto::declared_intent::Intent::ParasiticSymmetry(Box::new(symmetry));
+        intent_value(call, "parasitic_symmetry", intent, eval)
     }
 
     /// A MOSFET whose parameters its use ages.
@@ -1054,18 +1124,16 @@ pub(crate) fn intents(builder: &mut GlobalsBuilder) {
         #[starlark(require = pos)] device: Value<'v>,
         #[starlark(kwargs)] kwargs: DictRef<'v>,
         eval: &mut Evaluator<'v, '_, '_>,
-    ) -> starlark::Result<NoneType> {
+    ) -> starlark::Result<Value<'v>> {
         let call = Call::new(eval);
-        no_keywords(&call, "intent.aging_critical", kwargs)?;
+        no_keywords(&call, "aging_critical", kwargs)?;
         let device = str_of(&call, "device", device, "a MOSFET's name, a str")?.to_string();
         let aging = proto::AgingCritical {
             device,
             ..Default::default()
         };
-        record(
-            call,
-            proto::declared_intent::Intent::AgingCritical(Box::new(aging)),
-        )
+        let intent = proto::declared_intent::Intent::AgingCritical(Box::new(aging));
+        intent_value(call, "aging_critical", intent, eval)
     }
 }
 

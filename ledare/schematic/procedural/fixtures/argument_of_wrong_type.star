@@ -3,4 +3,4 @@
 ports([inp("a"), out("b")])
 resistor("R1", "poly_high", a = "a", b = "b", body = "b", l = 2000)
 resistor("R2", "poly_high", a = "a", b = "b", body = "b", l = 2000)
-intent.precise_match("R1, R2")
+intents([precise_match("R1, R2")])

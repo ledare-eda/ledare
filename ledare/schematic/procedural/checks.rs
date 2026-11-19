@@ -1,6 +1,7 @@
 //! The module's checks, on what a run that completes recorded
 //! (proposals/procedural_schematics.md, "Nets left open and the nets'
-//! rule", "The checks and their errors"): its ports stated, the nets' rule,
+//! rule", "The checks and their errors"): its ports stated, each port and
+//! intent that a word gave taken by `ports` or `intents`, the nets' rule,
 //! and the names that its intents give. Each failure is reported at the
 //! place of what fails, in the order of the text.
 
@@ -10,7 +11,7 @@ use declarations_rust_proto::ledare::procedural::declared_intent::Intent;
 
 use crate::diagnostic::Diagnostic;
 use crate::place::Place;
-use crate::recorder::{Part, Recorder};
+use crate::recorder::{Gave, Part, Recorder};
 
 /// A pin on a net: its part, and the pin itself.
 struct OnNet<'a> {
@@ -80,6 +81,19 @@ pub(crate) fn check(recorder: &Recorder, text: &str) -> Vec<Diagnostic> {
             &no_ports
         }
     };
+    for given in recorder.given.iter().filter(|given| !given.taken) {
+        let message = match &given.gave {
+            Gave::Port(name) => format!(
+                "the port `{name}` is in no `ports([...])`: a port's word states nothing until \
+                 `ports` takes its value"
+            ),
+            Gave::Intent(word) => format!(
+                "the `{word}` intent is in no `intents([...])`: an intent's word states nothing \
+                 until `intents` takes its value"
+            ),
+        };
+        fail(&given.place, message);
+    }
     let port_names: BTreeSet<&str> = ports.iter().map(|port| port.port.name.as_str()).collect();
     // Each net with the pins on it, in the order of the pins' parts.
     let mut order: BTreeMap<&str, usize> = BTreeMap::new();
@@ -219,7 +233,7 @@ pub(crate) fn check(recorder: &Recorder, text: &str) -> Vec<Diagnostic> {
             if !parts.contains(name) {
                 fail(
                     &intent.place,
-                    format!("`intent.{word}` names `{name}`, which is no part of the module"),
+                    format!("`{word}` names `{name}`, which is no part of the module"),
                 );
             }
         }
@@ -227,7 +241,7 @@ pub(crate) fn check(recorder: &Recorder, text: &str) -> Vec<Diagnostic> {
             if !module_nets.contains(name) {
                 fail(
                     &intent.place,
-                    format!("`intent.{word}` names `{name}`, which is no net of the module"),
+                    format!("`{word}` names `{name}`, which is no net of the module"),
                 );
             }
         }

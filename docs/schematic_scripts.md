@@ -116,7 +116,9 @@ specification names. Format strings with `%` and `+`: f-strings are off.
 
 What the host gives is written with its brackets, and a bare name is one that
 the script binds. Each declaration is a call at the top level, in a `for` or an
-`if` there, or in a function that the script defines and calls.
+`if` there, or in a function that the script defines and calls. A port's and an
+intent's words give values, which state nothing until `ports` or `intents` takes
+them.
 
 | Word | By position | By keyword |
 | -- | -- | -- |
@@ -129,10 +131,11 @@ the script binds. Each declaration is a call at the top level, in a `for` or an
 | `diode` | the part's name, its class | `a`, `c`; `w`, `l` |
 | `instance` | the part's name, a child | each of the child's ports |
 | `no_connect` | a net's name, optional |  |
-| `intent.precise_match`, `intent.moderate_match`, `intent.minimal_match` | a list of parts' names | `electrical = None`, `without = []` |
-| `intent.symmetric` | two parts' names |  |
-| `intent.parasitic_symmetry` |  | `nets = []`, `capacitance = True`, `resistance = True`, `exclude_capacitances = []` |
-| `intent.aging_critical` | a MOSFET's name |  |
+| `intents` | a list of intents, once at most |  |
+| `precise_match`, `moderate_match`, `minimal_match` | a list of parts' names | `electrical = None`, `without = []` |
+| `symmetric` | two parts' names |  |
+| `parasitic_symmetry` |  | `nets = []`, `capacitance = True`, `resistance = True`, `exclude_capacitances = []` |
+| `aging_critical` | a MOSFET's name |  |
 
 - **Ports** are one list, the module's interface in the order of its SPICE pins:
   `inp` an input signal, `out` an output signal, `inout` an inout signal,
@@ -148,10 +151,12 @@ the script binds. Each declaration is a call at the top level, in a `for` or an
   beside it: a size scaled by a multiplier is the four by keyword. A resistor's
   `w = None` is its class's own. A size used twice is a dict, `**unit`.
 - **An instance** places `child("dac")` with each of its ports on a net.
-- **Intents** are today's, under their names in snake case. A preset's `without`
-  names the geometric intents that it leaves out, `"end_dummies"`, and its
-  `electrical` the electrical intents in place of the preset's,
-  `["wiring_drop_match"]`, or `[]` for none.
+- **Intents** are one list too, `intents([...])`, as a drawing's `intents=` is,
+  in the order that the module holds them. A script that states none doesn't
+  call it. Their words are today's intents under their names in snake case. A
+  preset's `without` names the geometric intents that it leaves out,
+  `"end_dummies"`, and its `electrical` the electrical intents in place of the
+  preset's, `["wiring_drop_match"]`, or `[]` for none.
 - **`fail(message)`** stops the script with an error at its call, where Python
   would raise `ValueError`.
 
@@ -175,8 +180,18 @@ for k, bit in enumerate(bits):
     capacitor("C" + bit, "mim", a = "top", b = "b" + bit, multiplier = 1 << k, **unit)
 capacitor("CD", "mim", a = "top", b = "bd", **unit)
 
-intent.precise_match(["C" + bit for bit in bits] + ["CD"])
+intents([
+    # Precise: the units' ratios set the DAC's linearity, and the layout
+    # places them as a common centroid.
+    precise_match(["C" + bit for bit in bits] + ["CD"]),
+])
 ```
+
+The list is built as any list is, and a comprehension or a function of the
+script's can make its intents, as `[symmetric(a, b) for a, b in pairs]`. Each
+intent stands at its own word's call, where its errors point. A port or an
+intent that no `ports` or `intents` takes is an error at its word's call, so a
+list that a script forgets to give fails rather than vanishes.
 
 ## Nets
 
@@ -211,14 +226,16 @@ bit(3)
 ^^^^^^
 ```
 
-The host checks each call's arguments where it is made, `ports` once, a name
-stated twice, a keyword that the word doesn't take, a pin left out, a child that
-the BUILD doesn't name, and after the run the nets' rule and the names that the
-intents give. The finish then makes each part from the PDK's class, with its
-checks of the size and the grid, and expands each preset; their errors stand at
-the declaration's place too. Validation reads the module whole, so its errors,
-as a floating gate, stand at no place: `blocks/cdac/cdac.star:` and the
-problems. Starlark's own errors keep their words.
+The host checks each call's arguments where it is made, `ports` once and
+`intents` once at most, a name stated twice, an intent that `intents` holds
+twice, a keyword that the word doesn't take, a pin left out, a child that the
+BUILD doesn't name; and after the run each port and intent that no `ports` or
+`intents` took, the nets' rule and the names that the intents give. The finish
+then makes each part from the PDK's class, with its checks of the size and the
+grid, and expands each preset; their errors stand at the declaration's place
+too. Validation reads the module whole, so its errors, as a floating gate, stand
+at no place: `blocks/cdac/cdac.star:` and the problems. Starlark's own errors
+keep their words.
 
 Every declared variant on each PDK evaluates the script in the build, and the
 action fails, naming the block's `name_<pdk>_schematic_circuit` target, with the

@@ -51,6 +51,20 @@ fn the_declarations_name_the_module_and_the_script() {
     assert_eq!(declarations.script, "blocks/cdac/cdac.star");
 }
 
+#[test]
+fn a_run_that_fails_reports_no_value_that_nothing_took() {
+    // The values that no `ports` or `intents` took are checked after a run
+    // that completes, as the module's other checks are.
+    let script = "symmetric(\"a\", \"b\")\nfail(\"stopped\")\n";
+    assert_eq!(
+        outcome(script)
+            .lines()
+            .filter(|line| line.starts_with("test.star"))
+            .collect::<Vec<_>>(),
+        ["test.star:2:1: fail: stopped"]
+    );
+}
+
 /// A script whose calls nest `depth` deep: a function that calls itself.
 fn nested(depth: usize) -> String {
     format!(

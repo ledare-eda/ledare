@@ -1,5 +1,6 @@
-"""Declarations in a `for`, an `if` and a comprehension: each at its call,
-which no function of the script's makes."""
+"""Declarations in a `for`, an `if` and a comprehension, and intents that a
+comprehension makes: each at its call, which no function of the script's
+makes."""
 
 bits = ["%d" % k for k in range(p().count)]
 
@@ -13,6 +14,6 @@ if p().flag:
 else:
     fail("p().flag is unset")
 
-[resistor("R%d" % k, "poly_high", a = "top", b = "bd", body = "vss", l = 2000 * (k + 1)) for k in range(2)]
+[resistor("R%d" % k, "poly_high", a = "top", b = "bd", body = "vss", l = 2000 * (k + 1)) for k in range(4)]
 
-intent.precise_match(["C" + bit for bit in bits] + ["CD"])
+intents([precise_match(["C" + bit for bit in bits] + ["CD"])] + [symmetric("R%d" % k, "R%d" % (k + 1)) for k in range(0, 4, 2)])

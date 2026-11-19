@@ -71,10 +71,12 @@ for k, name in enumerate(bank):
 diode("D1", "ndiode", a = "vss", c = "mid", w = p().diode_side, l = p().diode_side)
 instance("XR", child("leg"), a = "mid", b = no_connect(), vss = "vss")
 
-intent.symmetric("M1", "M2")
-intent.symmetric("M5", "M6")
-intent.minimal_match(["M1", "M2"])
-intent.moderate_match(chain, electrical = [])
-intent.precise_match(bank, electrical = ["wiring_drop_match"], without = ["end_dummies"])
-intent.parasitic_symmetry(nets = ["outp", "outn"], exclude_capacitances = [("outp", "vdd")])
-intent.aging_critical("M3")
+intents([
+    symmetric("M1", "M2"),
+    symmetric("M5", "M6"),
+    minimal_match(["M1", "M2"]),
+    moderate_match(chain, electrical = []),
+    precise_match(bank, electrical = ["wiring_drop_match"], without = ["end_dummies"]),
+    parasitic_symmetry(nets = ["outp", "outn"], exclude_capacitances = [("outp", "vdd")]),
+    aging_critical("M3"),
+])

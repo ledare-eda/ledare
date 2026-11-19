@@ -108,7 +108,7 @@ for k, bit in enumerate(bits):
     capacitor("C" + bit, "mim", a = "top", b = "b" + bit, multiplier = 1 << k, **unit)
 capacitor("CD", "mim", a = "top", b = "bd", **unit)
 
-intent.precise_match(["C" + bit for bit in bits] + ["CD"])
+intents([precise_match(["C" + bit for bit in bits] + ["CD"])])
 ```
 
 A parent, the DAC comparator, whose children are their built circuits:
@@ -156,8 +156,10 @@ instance(
     vss = "vss",
 )
 
-intent.symmetric("XP", "XN")
-intent.parasitic_symmetry(exclude_capacitances = [("outp", "vdd"), ("outp", "vss")])
+intents([
+    symmetric("XP", "XN"),
+    parasitic_symmetry(exclude_capacitances = [("outp", "vdd"), ("outp", "vss")]),
+])
 ```
 
 Both are as Buildifier formats them, which `//:format` runs on every `.star`
@@ -193,8 +195,9 @@ file, and open with a docstring, as its lint asks
 What the host gives is written with its brackets, as a word of a stick diagram
 is, and a bare name is one that the script binds. Starlark has one namespace, so
 the host can't hold a script to it as Stick's front end holds a diagram, where a
-file may bind a word's name; it is the same spelling for whoever reads both.
-`intent.<name>(...)` is a word of two parts, always called.
+file may bind a word's name; it is the same spelling for whoever reads both. A
+port's and an intent's words give values, which state nothing until `ports` or
+`intents` takes them.
 
 A bench file's check types every expression before anything is evaluated; a
 script is typed as it runs, as Starlark is, and an error stands at the call that
@@ -230,9 +233,12 @@ in a function that the script defines and calls.
 - **Instances: `instance(name, child("dac"), **pins)`,** each of the child's
   ports on a net.
 
-- **Intents: `intent.<name>(...)`,** today's under their names in snake case:
-  `intent.symmetric(a, b)`, `intent.mirrored(a, b)`,
-  `intent.precise_match(members, ...)`. The five blocks state six:
+- **Intents: `intents([...])`, once at most,** each of today's intents under its
+  name in snake case, `symmetric(a, b)`, `mirrored(a, b)`,
+  `precise_match(members, ...)`, in the order that the module holds them. A
+  script that states none doesn't call it, and a second call is an error. The
+  list is built as any list is, by a comprehension or a function of the script's
+  where intents follow from the parameters. The five blocks state six:
   `precise_match`, `moderate_match`, `minimal_match`, `symmetric`,
   `parasitic_symmetry` and `aging_critical`; the others come when a block needs
   them. A preset's `without` names the intents that it leaves out by their
@@ -241,8 +247,11 @@ in a function that the script defines and calls.
 
 - **`fail(message)`,** Starlark's, where a generator raises `ValueError` today.
 
-Ports are one list, devices and instances bare calls and intents prefixed, so
-that a reader tells the three apart.
+Ports and intents are each one list of the values that their words give, the
+intents in the shape of a drawing's `intents=`, and devices and instances bare
+calls. A port or an intent that no `ports` or `intents` takes is an error at its
+word's call, after the run
+([The checks and their errors](#the-checks-and-their-errors)).
 
 ### Nets
 
@@ -317,12 +326,14 @@ Stick's front end and expansion are
   its field.
 - **Out:** a `Declarations` message: the ports as stated, the parts in the
   script's order, each with its class and size as given or its child and its
-  pins' nets, the intents as stated, a preset unexpanded, and the nets left
-  open; each with its line and column. Or the script's errors, rendered at their
-  places, and a failed action.
-- **Its own checks:** `ports` once, a name stated twice, an unknown keyword or
-  pin, a missing pin, a child that the BUILD's `children` lacks, the nets' rule,
-  and a name that an intent gives that is no part or net of the module.
+  pins' nets, the intents in their list's order, a preset unexpanded, and the
+  nets left open; each with its line and column. Or the script's errors,
+  rendered at their places, and a failed action.
+- **Its own checks:** `ports` once and `intents` once at most, a name stated
+  twice, an unknown keyword or pin, a missing pin, a child that the BUILD's
+  `children` lacks, a port or an intent that no `ports` or `intents` took, the
+  nets' rule, and a name that an intent gives that is no part or net of the
+  module.
 
 A parameters message is read through buffa's reflection, as Stick's front end
 reads one to type a diagram's formulas
@@ -617,8 +628,8 @@ own.
 
 ```proto
 // The declarations of a schematic script, `<block>.star`, as its host
-// writes them in one variant of its block: what each call of the script
-// stated, in the order of the calls, each with its place
+// writes them in one variant of its block: what the script's calls
+// stated, each with its place
 // (proposals/procedural_schematics.md, "The host"). They hold what the
 // script stated, not what a PDK makes of it: a device's class by its name
 // and its size as given, a preset unexpanded, and a pin left open as its
@@ -643,7 +654,7 @@ message Declarations {
   Place ports_place = 4;
   // The devices and instances, in the order of their calls.
   repeated Part parts = 5;
-  // The intents, in the order of their calls.
+  // The intents, in the order of the list that `intents` took.
   repeated DeclaredIntent intents = 6;
 }
 
@@ -797,8 +808,7 @@ The host evaluates a script with the `starlark` crate, 0.14.2:
   crate's extensions (`LibraryExtension`): no `print`, which would write to an
   action's stderr, which Bazel shows for every action, and no `struct`, `json`
   or `debug`. The host's words are `#[starlark_module]` functions, added with
-  `.with(...)`, and the intents' with `.with_namespace("intent", ...)`, which
-  makes `intent.precise_match` a word of two parts, always called.
+  `.with(...)`, the intents' too, bare as the ports' are.
 - **The state:** a `Host`, which the evaluator's `extra` holds
   (`ProvidesStaticType`), with the inputs and a `RefCell<Recorder>`. A word
   reads it with `eval.extra`'s `downcast_ref`, as the crate's own example
@@ -816,11 +826,12 @@ The host evaluates a script with the `starlark` crate, 0.14.2:
   (`Module::freeze`) and read as a `FrozenValue`. The host reads none. Each word
   copies what it records, as Rust data, at its call, so that a list that a
   script changes after it has given it changes no declaration. The values that
-  the host gives a script, the parameters' messages, a quantity, a child, a port
-  and a pin left open, are of the host's own types (`StarlarkValue`s, whose
-  `type()` is `message`, `quantity`, `child`, `port` and `no_connect`),
-  allocated on the module's heap, holding Rust data: `Arc`s of the inputs'
-  readings, which a word reads back by downcasting the value that it is given.
+  the host gives a script, the parameters' messages, a quantity, a child, a
+  port, an intent and a pin left open, are of the host's own types
+  (`StarlarkValue`s, whose `type()` is `message`, `quantity`, `child`, `port`,
+  `intent` and `no_connect`), allocated on the module's heap, holding Rust data:
+  `Arc`s of the inputs' readings, which a word reads back by downcasting the
+  value that it is given.
 - **Places:** a word reads its call's place from `eval.call_stack()`: the top
   frame is the word's own, located at its call, and the frames below it, but the
   module's, are the calls of the script's own functions that made it, the
@@ -883,6 +894,7 @@ doesn't give fails at the call.
 | `value_in` | a quantity, a unit |  | a float |
 | `child` | a field's name |  | a child |
 | `ports` | a list of ports |  | None |
+| `intents` | a list of intents |  | None |
 | `inp`, `out`, `inout`, `supply`, `ground`, `bias` | the port's name | `edge = None`, `no_connect = False` | a port |
 | `clock` | the port's name | `edge = None`, `complement = None`, `no_connect = False` | a port |
 | `nmos`, `pmos` | the part's name, its class | `d`, `g`, `s`, `b`; `w`, `l`, `fingers = 1`, `multiplier = 1`, or `size` | None |
@@ -891,10 +903,10 @@ doesn't give fails at the call.
 | `diode` | the part's name, its class | `a`, `c`; `w`, `l` | None |
 | `instance` | the part's name, a child | each of the child's ports | None |
 | `no_connect` | a net's name, optional, None for none |  | a pin left open |
-| `intent.precise_match`, `intent.moderate_match`, `intent.minimal_match` | a list of parts' names | `electrical = None`, `without = []` | None |
-| `intent.symmetric` | two parts' names |  | None |
-| `intent.parasitic_symmetry` |  | `nets = []`, `capacitance = True`, `resistance = True`, `exclude_capacitances = []` | None |
-| `intent.aging_critical` | a MOSFET's name |  | None |
+| `precise_match`, `moderate_match`, `minimal_match` | a list of parts' names | `electrical = None`, `without = []` | an intent |
+| `symmetric` | two parts' names |  | an intent |
+| `parasitic_symmetry` |  | `nets = []`, `capacitance = True`, `resistance = True`, `exclude_capacitances = []` | an intent |
+| `aging_critical` | a MOSFET's name |  | an intent |
 
 - What a word takes by position it takes by position alone
   (`#[starlark(require = pos)]`), and what it takes by keyword by keyword alone,
@@ -921,22 +933,27 @@ doesn't give fails at the call.
   `nmos(w = size.w, l = size.l, fingers = size.fingers, multiplier = size.multiplier)`,
   which the declaration then holds.
 - Each word records:
-  - a port word gives a port, which records nothing until `ports` takes it:
-    `inp` an input signal, `out` an output signal, `inout` an inout signal,
-    `supply` an inout supply, `ground` an inout ground, `bias` an input bias and
-    `clock` an input clock, as `ledare.schematic.schematic`'s; `edge` as
-    `Port.Edge`'s value of its name in upper case; `complement` its name, or ""
-    for None; its call's place;
+  - a port word gives a port, which states nothing until `ports` takes it, and
+    notes the value as given, which the module's checks find untaken where no
+    `ports` takes it: `inp` an input signal, `out` an output signal, `inout` an
+    inout signal, `supply` an inout supply, `ground` an inout ground, `bias` an
+    input bias and `clock` an input clock, as `ledare.schematic.schematic`'s;
+    `edge` as `Port.Edge`'s value of its name in upper case; `complement` its
+    name, or "" for None; its call's place;
   - `ports` records its list's ports, in order, as `DeclaredPort`s, and its own
-    place as `ports_place`;
+    place as `ports_place`, and notes each value taken;
   - a device word records a `Part` with a `Device`: its kind, its class, its
     pins in its kind's order, `width_nm` from `w` or `size`'s `w`, unset for a
     resistor's None, `length_nm` from `l`, and `fingers` and `multiplier` as
     given or their defaults, or `size`'s;
   - `instance` records a `Part` with an `Instance`: the child's field and its
     pins in the child's order;
-  - an intent word records a `DeclaredIntent` of its word's name, its arguments
-    as given.
+  - an intent word gives an intent, its word's name and its arguments as given
+    and its call's place, which states nothing until `intents` takes it, and
+    notes the value as given, as a port word does: so
+    `saved = symmetric("R1", "R2")` alone is an error at its call after the run;
+  - `intents` records its list's intents, in order, each as a `DeclaredIntent`
+    of its word's name at its word's place, and notes each value taken.
 
 ### Nets left open and the nets' rule
 
@@ -979,6 +996,9 @@ At a call, the call fails:
 | What fails | Its words |
 | -- | -- |
 | `ports` called again | `` `ports` is called once, and was at line 5 `` |
+| `intents` called again | `` `intents` is called once at most, and was at line 30 `` |
+| `intents` holding what is no intent, at its index | `` `intents` holds a list at index 1: a list of intents, as `symmetric("a", "b")` gives one `` |
+| `intents` holding one intent twice, the same value | `` `intents` holds the `symmetric` of line 7 at index 0 and again at 2: each intent is stated once `` |
 | A part's name stated twice | `` the part `C3` is stated twice, first at line 12 `` |
 | A port's name stated twice, at the second port's call | `` the port `top` is stated twice, first at line 6 `` |
 | A name of the wrong form | `` `3a` is no part's name: a letter or `_`, then letters, digits and `_` `` |
@@ -1003,7 +1023,9 @@ After the run, at the place of what fails:
 | A port on no pin | the port's word | `` the port `vss` is on no pin: a port that nothing in the module connects is `no_connect = True` `` |
 | A port `no_connect = True` that a pin is on | the port's word | `` the port `vss` is `no_connect = True`, but `b` of `M1` is on it `` |
 | A net left open that another pin or a port is on | the part | `` `no_connect("spare")` leaves `c` of `D1` open on `spare`, which `b` of `R1` is on too: a net left open is a net of its own `` |
-| A name in an intent that is no part, or no net | the intent | `` `intent.symmetric` names `XQ`, which is no part of the module `` |
+| A port that no `ports` took | the port's word | `` the port `spare` is in no `ports([...])`: a port's word states nothing until `ports` takes its value `` |
+| An intent that no `intents` took | the intent's word | `` the `symmetric` intent is in no `intents([...])`: an intent's word states nothing until `intents` takes its value `` |
+| A name in an intent that is no part, or no net | the intent's word | `` `symmetric` names `XQ`, which is no part of the module `` |
 
 The crate's own errors, a syntax error, a name that nothing binds, an operator
 on values that it doesn't take, an attribute that a value lacks, a call's arity
@@ -1397,8 +1419,8 @@ is the same bytes, so nothing after them reruns.
 - **`//ledare/tests/script_block_test`,** a fixture package, `testonly`:
   - `scripted`, a block of a script, `scripted.star`, on both PDKs: a chain of
     `units` resistors of `poly_high` from `vin` to `out`, their bodies on `vss`,
-    and `intent.moderate_match` over them, with a spec of no simulation that
-    holds what its circuit has, as variant_test's `unlaid` does;
+    and `moderate_match` over them, with a spec of no simulation that holds what
+    its circuit has, as variant_test's `unlaid` does;
   - `scripted_long`, a `ledare_variant` of it with more units;
   - `placing`, a block of a script, `placing.star`, which places
     `child("scripted")` `p().copies` times in series, two, and reads its ports,
@@ -1653,7 +1675,11 @@ Of 2026-11-19.
 04. **No `pdk.capacitor_class("mim")`:** a script runs in the context of a PDK,
     and a device is a call, `nmos("M1", ...)`.
 05. **Ports, intents and components are told apart at a glance,** not three
-    kinds of call in one namespace.
+    kinds of call in one namespace. Ports and intents are each one list,
+    `ports([...])` and `intents([...])`, beside the components' bare calls;
+    intents were first statements under `intent.`, which the user then replaced
+    with the list, as a drawing's `intents=` is (decisions/schematics.md, "A
+    schematic in code is a script, ...").
 06. **Nets are strings,** with the check of a net that one pin touches, and
     `no_connect()` for a pin left open.
 07. **A device's class is written,** unless a default is clear. None is:

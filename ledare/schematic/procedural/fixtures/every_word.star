@@ -27,9 +27,11 @@ diode("D1", "ndiode", a = "vss", c = "inp", w = 500, l = 500)
 instance("XR", right, inp = "inp", out = "out", clk = "clk", clkb = "clkb", nbias = "nbias", vdd = "vdd", vss = "vss")
 instance("XL", child("left"), a = "mid", b = no_connect(), vss = no_connect("spare"))
 
-intent.precise_match(["R1", "R2"], electrical = ["wiring_drop_match"], without = ["end_dummies"])
-intent.moderate_match(["M1", "M2"], electrical = [])
-intent.minimal_match(["C1", "D1"])
-intent.symmetric("R1", "R2")
-intent.parasitic_symmetry(nets = ["inp", "out"], capacitance = False, resistance = True, exclude_capacitances = [("out", "vdd"), ["inp", "vss"]])
-intent.aging_critical("M1")
+intents([
+    precise_match(["R1", "R2"], electrical = ["wiring_drop_match"], without = ["end_dummies"]),
+    moderate_match(["M1", "M2"], electrical = []),
+    minimal_match(["C1", "D1"]),
+    symmetric("R1", "R2"),
+    parasitic_symmetry(nets = ["inp", "out"], capacitance = False, resistance = True, exclude_capacitances = [("out", "vdd"), ["inp", "vss"]]),
+    aging_critical("M1"),
+])
