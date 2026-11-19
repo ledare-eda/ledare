@@ -1,0 +1,20 @@
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(top, pair, bottom),
+                a := column("outn", over = inner(contact_set(left(pair), "outn"), 0)),
+                right_end(top, pair, bottom),
+            ],
+            rows = [
+                top := rail("vdd"),
+                t := track(wire("outn", [contacts(left(pair), "outn"), a])),
+                pair := row("M1 | M2", sd = "up"),
+                bottom := rail("vss"),
+            ],
+        ),
+    ],
+    statements = [
+        left_of(a, outer(contact_set(right(pair), "outp"), 1 - 1)),
+    ],
+)

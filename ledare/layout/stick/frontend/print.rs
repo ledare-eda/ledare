@@ -639,11 +639,17 @@ fn gate(gate: &Gate) -> P {
 }
 
 fn contact_set(set: &ContactSet) -> P {
-    call(
+    let mut printed = call(
         "contact_set",
         vec![contacts_of(&set.of), string(&set.net)],
         Vec::new(),
-    )
+    );
+    for part in &set.parts {
+        let mut args = vec![printed];
+        args.extend(part.n.as_ref().map(f));
+        printed = call(part.end.word(), args, Vec::new());
+    }
+    printed
 }
 
 fn rail(rail: &Rail) -> P {
@@ -868,6 +874,19 @@ fn statement(statement: &Statement) -> P {
             vec![name(a), name(b)],
             k.formula("layers", layers),
         ),
+        StatementKind::LeftOfContacts {
+            column,
+            contacts,
+            column_first,
+        } => {
+            let (column, contacts) = (name(column), contact_set(contacts));
+            let args = if *column_first {
+                vec![column, contacts]
+            } else {
+                vec![contacts, column]
+            };
+            ("left_of", args, k)
+        }
         StatementKind::Above { a, b, layers } => {
             ("above", vec![name(a), name(b)], k.formula("layers", layers))
         }

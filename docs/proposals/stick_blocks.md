@@ -1402,10 +1402,12 @@ not everything that it draws.
   columns that its wire lists.
 - Where a column that passes a wire of its own net without a via stands against
   that wire's contacts.
-- Where a column of another net stands against a wire's contacts and gate vias.
-  A picture draws a place: on another layer than the wire it holds none, and on
-  the wire's own layer its expansion holds the side. A diagram writes none, and
-  states the side with `left_of` where the design needs it.
+- Where a column of another net stands against a wire's gate vias. A picture
+  draws a place: on another layer than the wire it holds none, and on the wire's
+  own layer its expansion holds the side. A diagram writes none, and states the
+  side with `left_of` where the design needs it. Against contacts, `left_of`
+  names a set or a part of one, counted from the frame's axis (stick_format.md,
+  "Halves"), and holds the column beside each contact's support, on every layer.
 - A via held on the axis of a `mirror_x` when its net has a partner net.
 - Where on a passive terminal each of several landings or cuts stands, and two
   separately placed landing stacks on one terminal joined by overlays (the
@@ -1420,8 +1422,12 @@ not everything that it draws.
   nothing says that they do.
 - A header name that stands over no vertical wire. (An axis needs none; a joint
   between two units is lost.)
-- One contact of a set: one end of a set that a wire takes whole, or a contact
-  or gate strap in the middle of a set, so no `cuts` of its own.
+- One contact of a set as a join: a wire takes a whole set, so a contact or a
+  gate strap of it has no `cuts` of its own, as the StrongARM's clkb and the
+  folded cascode's single cuts at single contacts of a set. A part of a half's
+  contacts, `inner(set, n)` or `outer(set, n)`, counted from the frame's axis,
+  places a column `over` it, as on one end of a set, and orders a column beside
+  it, but no join takes one yet. A gate strap has no part.
 - Stubs, collectors, accesses and feeds are all `wire`. Which contact gets which
   short metal 1 piece is the lowering's business.
 
@@ -1440,7 +1446,7 @@ not everything that it draws.
 | Brackets `[` `]` | `left_end`, `right_end` |
 | Collector `x.sd↑ ━━━━ x.sd↑` | `wire("x", contacts(row, "x"))` |
 | `◆` on a collector, between its labels | `wire("x", [contacts(row, "x"), name])` |
-| `•` on a collector where a column rises: at the last contact (labels left of it), the first (labels right), the middle (labels on both sides) | The same brackets. For the middle, `over = contact_set(row, "x")` on the column too; the first and the last can't be said |
+| `•` on a collector where a column rises: at the last contact (labels left of it), the first (labels right), the middle (labels on both sides) | The same brackets. For the middle, `over = contact_set(row, "x")` on the column too; for the outermost or innermost of a half's, `over = outer(contact_set(left(row), "x"))` or `inner(...)`, and for two next to each other, `inner(..., 2)` or `outer(..., 2)` |
 | A run that goes on past the collector's last contact to a column (a feed) | `wire("x", contacts(row, "x"), name)`; the column first if it stands left |
 | Access `• x.g↑` or `x.g↓ •` | `wire("x", name, gate(row, "x"))` or `wire("x", gate(row, "x"), name)` by the side the column is drawn on; `wire("x", [gate(row, "x"), name])` if it is drawn on the via. Where the access is on one of several straps: a half's (`gate(left(row), "x")`) if that names it, and otherwise all of them |
 | Stub label with `│` to a via on a track | The same wire lists `contacts(row, net)` or `gate(row, net)` |
@@ -1452,6 +1458,7 @@ not everything that it draws.
 | Each contact of a group labelled in a mirrored row, so that columns can be drawn among them | `[contacts(left(row), net), name, ...]`, or `right(row)` |
 | `║` through a run or rail of the column's own net | The run or rail does not list the column |
 | `║` of another net drawn across a run, or beside its end | Not written. On the run's own layer, `left_of(a, b)` where the design needs the side |
+| `║` of another net drawn beside a contact of a row | `left_of(column, inner(contact_set(left(row), net)))`, or the part on the column's other side, where the design needs the side |
 | Labels of one bundle spread over two lines | Counted left to right as one list, whatever line each stands on |
 | A row of resistors' own rail (`[─── vss ───]` in its band) | Its `body` |
 | A blank line that stands as a track's image under `mirror_y` | `about = ` the track on the axis |

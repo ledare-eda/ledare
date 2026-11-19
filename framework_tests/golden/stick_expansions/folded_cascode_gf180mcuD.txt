@@ -430,14 +430,14 @@ nodes:
   via t_f1_f2_quad1.f1/quad1.f1.sd.5.via m1 to m2
   pin quad1.f1.sd.6 source quad1.f1.sd.6 native_area auto
   via t_f1_f2_quad1.f1/quad1.f1.sd.6.via m1 to m2
-  via f1_left@t_f1_f2_quad1 m2 to m3 on t_f1_f2_quad1.f1/quad1.f1.sd.4.via t_f1_f2_quad1.f1/quad1.f1.sd.6.via
+  via f1_left@t_f1_f2_quad1 m2 to m3 on t_f1_f2_quad1.f1/quad1.f1.sd.5.via t_f1_f2_quad1.f1/quad1.f1.sd.6.via
   pin quad1.f2.sd.13 source quad1.f2.sd.13 native_area auto
   via t_f1_f2_quad1.f2/quad1.f2.sd.13.via m1 to m2
   pin quad1.f2.sd.14 source quad1.f2.sd.14 native_area auto
   via t_f1_f2_quad1.f2/quad1.f2.sd.14.via m1 to m2
   pin quad1.f2.sd.15 source quad1.f2.sd.15 native_area auto
   via t_f1_f2_quad1.f2/quad1.f2.sd.15.via m1 to m2
-  via f2_right@t_f1_f2_quad1 m2 to m3 on t_f1_f2_quad1.f2/quad1.f2.sd.13.via t_f1_f2_quad1.f2/quad1.f2.sd.15.via
+  via f2_right@t_f1_f2_quad1 m2 to m3 on t_f1_f2_quad1.f2/quad1.f2.sd.13.via t_f1_f2_quad1.f2/quad1.f2.sd.14.via
   pin quad1.inp.gate.2 source quad1.inp.gate.2 native_area auto
   via t_inp_inn_quad1.inp.quad1.left.gate/quad1.inp.gate.2.via m1 to m2
   via inp_left@t_inp_inn_quad1 m2 to m3
@@ -498,14 +498,14 @@ nodes:
   via t_f2_f1_quad2.f2/quad2.f2.sd.11.via m1 to m2
   pin quad2.f2.sd.12 source quad2.f2.sd.12 native_area auto
   via t_f2_f1_quad2.f2/quad2.f2.sd.12.via m1 to m2
-  via f2_left@t_f2_f1_quad2 m2 to m3 on t_f2_f1_quad2.f2/quad2.f2.sd.10.via t_f2_f1_quad2.f2/quad2.f2.sd.12.via
+  via f2_left@t_f2_f1_quad2 m2 to m3 on t_f2_f1_quad2.f2/quad2.f2.sd.10.via t_f2_f1_quad2.f2/quad2.f2.sd.11.via
   pin quad2.f1.sd.7 source quad2.f1.sd.7 native_area auto
   via t_f2_f1_quad2.f1/quad2.f1.sd.7.via m1 to m2
   pin quad2.f1.sd.8 source quad2.f1.sd.8 native_area auto
   via t_f2_f1_quad2.f1/quad2.f1.sd.8.via m1 to m2
   pin quad2.f1.sd.9 source quad2.f1.sd.9 native_area auto
   via t_f2_f1_quad2.f1/quad2.f1.sd.9.via m1 to m2
-  via f1_right@t_f2_f1_quad2 m2 to m3 on t_f2_f1_quad2.f1/quad2.f1.sd.7.via t_f2_f1_quad2.f1/quad2.f1.sd.9.via
+  via f1_right@t_f2_f1_quad2 m2 to m3 on t_f2_f1_quad2.f1/quad2.f1.sd.8.via t_f2_f1_quad2.f1/quad2.f1.sd.9.via
   pin quad2.inn.gate.0 source quad2.inn.gate.0 native_area auto
   via t_inn_inp_quad2.inn/quad2.inn.gate.0.via m1 to m2
   via inn_pin@t_inn_inp_quad2 m2 to m3

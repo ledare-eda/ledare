@@ -53,11 +53,11 @@ use statements_rust_proto::ledare::{Alike, AlikeGap, Statement, statement};
 use stick_frontend::Facts;
 use stick_frontend::Span;
 use stick_frontend::variant::{
-    Def, Id, Line, Place, Point, Set, StatementKind, Symmetry, SymmetryKind, Variant,
+    Def, Id, Line, Part, Place, Point, Set, StatementKind, Symmetry, SymmetryKind, Variant,
 };
 
 use super::{Expander, origin};
-use crate::contacts::window;
+use crate::contacts::{self, window};
 use crate::gaps;
 
 /// What a join made of a point of the symmetry statements: of each contact
@@ -157,12 +157,21 @@ impl Expander<'_> {
                 } else {
                     s.text.clone()
                 };
+                // A written `about`'s parts are checked before anything is
+                // paired, so that one is refused where the statement pairs
+                // nothing too, or a variant's `when` leaves it nothing.
+                if !self.about_parts(s) {
+                    continue;
+                }
                 // A written `about` places the centre across the columns
                 // that the contacts' images are mirrored about.
                 let written = self.written_about(s);
                 let centre = written
                     .as_ref()
                     .map(|(a, b)| window(a).x0 + window(a).x1 + window(b).x0 + window(b).x1);
+                if let Some(centre) = centre {
+                    self.over_images(s, centre);
+                }
                 let pairs = self.pairs(s, centre);
                 if pairs.is_empty() {
                     continue;
@@ -321,14 +330,108 @@ impl Expander<'_> {
         None
     }
 
-    /// The first contacts of a written `about`'s sets as placed, where the
-    /// rows place both.
+    /// Whether each part that a written `about` takes of its sets takes no
+    /// more contacts than it is given as the rows are placed: refused at
+    /// the part otherwise.
+    fn about_parts(&mut self, s: &Symmetry) -> bool {
+        let (Some((x, y)), Some(centre)) = (&s.about, s.judged.centres.first()) else {
+            return true;
+        };
+        let mut taken = true;
+        for (set, written) in [(&centre.a, x), (&centre.b, y)] {
+            let Err((part, given)) = self.about_contacts(set, written).map(|_| ()) else {
+                continue;
+            };
+            let words = self.set_words(&set.of, "contacts", &set.net);
+            self.fail(
+                part.range,
+                format!(
+                    "`{}` takes {} of {words}, of which it is given {given} as the rows are \
+                     placed",
+                    part.end.word(),
+                    part.words()
+                ),
+            );
+            taken = false;
+        }
+        taken
+    }
+
+    /// The first contacts of a written `about`'s sets, or of their parts,
+    /// as placed, where the rows place both.
     fn written_about(&self, s: &Symmetry) -> Option<(&Contact, &Contact)> {
-        s.about.as_ref()?;
+        let (x, y) = s.about.as_ref()?;
         let centre = s.judged.centres.first()?;
-        let a = *self.contacts_of(&centre.a).first()?;
-        let b = *self.contacts_of(&centre.b).first()?;
+        let a = *self.about_contacts(&centre.a, x).ok()?.first()?;
+        let b = *self.about_contacts(&centre.b, y).ok()?.first()?;
         Some((a, b))
+    }
+
+    /// The contacts of `set`, which `about` names as `written`, as placed,
+    /// left to right: of its part where `written` names one; or the first
+    /// part that takes more than it is given, with how many it is given.
+    fn about_contacts(
+        &self,
+        set: &Set,
+        written: &stick_frontend::variant::ContactSet,
+    ) -> Result<Vec<&Contact>, (Part, usize)> {
+        let members = self.contacts_of(set);
+        match set.of.half.filter(|_| !written.parts.is_empty()) {
+            Some(half) => contacts::part(&members, half, &written.parts),
+            None => Ok(members),
+        }
+    }
+
+    /// Under a `half_turn` whose centre `about` gives, `centre` its x four
+    /// times over, which may stand off the frame's axis, so that `resolve`
+    /// can't judge a part's image from its word and count, that each two
+    /// columns that it pairs, of which one stands over a part of a set,
+    /// stand over contacts at each other's mirror places, as many as each
+    /// other, as the rows place them: refused at the image's `over`
+    /// otherwise (stick_format.md, "Symmetry").
+    fn over_images(&mut self, s: &Symmetry, centre: i64) {
+        let variant = self.variant;
+        for &(a, b) in &s.columns {
+            let (x, y) = (&variant.column(a).over, &variant.column(b).over);
+            let parted = |over: &Option<stick_frontend::variant::ContactSet>| {
+                over.as_ref().is_some_and(|o| !o.parts.is_empty())
+            };
+            if !parted(x) && !parted(y) {
+                continue;
+            }
+            let range = [y, x]
+                .into_iter()
+                .flatten()
+                .find(|o| !o.parts.is_empty())
+                .map_or(s.range, |o| o.range);
+            let found = match (x, y) {
+                (Some(x), Some(y)) => match (self.set_contacts(x), self.set_contacts(y)) {
+                    (Ok(p), Ok(q)) => Some((p, q)),
+                    // The spine refuses a part that takes none.
+                    _ => continue,
+                },
+                _ => None,
+            };
+            let images = found.is_some_and(|(p, q)| {
+                p.len() == q.len()
+                    && p.iter().all(|c| {
+                        q.iter()
+                            .any(|d| mirrored(&window(c), &window(d), Some(centre)))
+                    })
+            });
+            if !images {
+                self.fail(
+                    range,
+                    format!(
+                        "{} and {} are images under this half_turn, whose centre its `about` \
+                         gives, but the contacts that their `over` names don't stand at each \
+                         other's mirror places as the rows place them",
+                        variant.name(a),
+                        variant.name(b)
+                    ),
+                );
+            }
+        }
     }
 
     /// The x of the axis of the frame of `set`'s row as placed.
@@ -348,7 +451,12 @@ impl Expander<'_> {
         written: &stick_frontend::variant::ContactSet,
     ) -> Option<String> {
         let words = self.set_words(&set.of, "contacts", &set.net);
-        let first = self.contacts_of(set).first().map(|c| c.name.clone());
+        // A part that takes too many is refused before ([`Self::about_parts`]).
+        let first = self
+            .about_contacts(set, written)
+            .ok()?
+            .first()
+            .map(|c| c.name.clone());
         let Some(first) = first else {
             self.fail(
                 written.range,

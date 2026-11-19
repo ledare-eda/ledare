@@ -1,0 +1,24 @@
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(pair, ground),
+                outn_col := column("outn", to = "top"),
+                outp_col := column("outp", to = "top"),
+                right_end(pair, ground),
+            ],
+            rows = [
+                t_out := track(
+                    wire("outn", contacts(left(pair), "outn"), outn_col),
+                    wire("outp", contacts(right(pair), "outp"), outp_col),
+                ),
+                pair := row("M1 | M2", sd = "up"),
+                ground := rail("vss"),
+            ],
+        ),
+    ],
+    statements = [
+        left_of(outn_col, inner(contact_set(left(pair), "tail"))),
+        left_of(outp_col, outer(contact_set(right(pair), "tail"))),
+    ],
+)

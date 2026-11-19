@@ -658,15 +658,62 @@ pub enum Side {
     Right,
 }
 
-/// `contact_set(of, net)`: a net's contacts, which `over` and `about` name.
+/// `contact_set(of, net)`: a net's contacts, which `over`, `about` and
+/// `left_of` name; or a part of them, `inner(set, n)` or `outer(set, n)`,
+/// the words nested.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ContactSet {
     /// Whose contacts.
     pub of: ContactsOf,
     /// Their net.
     pub net: Spanned<String>,
+    /// The parts taken of the set, innermost word first, each of what the
+    /// one before leaves: none for the whole set.
+    pub parts: Vec<Part>,
+    /// The call `contact_set(...)`.
+    pub set: Span,
+    /// The whole reference, its words of parts included.
+    pub range: Span,
+}
+
+/// `inner(set, n)` or `outer(set, n)`: the `n` contacts of a set nearest
+/// to the frame's axis, or farthest from it, as the rows place them; all
+/// but the `|n|` at the other end where `n` is negative.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Part {
+    /// Which end the part is counted from.
+    pub end: PartEnd,
+    /// How many; one where it is left out.
+    pub n: Option<Formula<types::Int>>,
     /// The call.
     pub range: Span,
+}
+
+/// The end of a set that a part is counted from.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum PartEnd {
+    /// `inner`: nearest to the frame's axis.
+    Inner,
+    /// `outer`: farthest from it.
+    Outer,
+}
+
+impl PartEnd {
+    /// The word.
+    pub fn word(self) -> &'static str {
+        match self {
+            PartEnd::Inner => "inner",
+            PartEnd::Outer => "outer",
+        }
+    }
+
+    /// The other end.
+    pub fn other(self) -> PartEnd {
+        match self {
+            PartEnd::Inner => PartEnd::Outer,
+            PartEnd::Outer => PartEnd::Inner,
+        }
+    }
 }
 
 /// `column(...)`: one vertical wire.
@@ -759,7 +806,7 @@ pub enum SymmetryKind {
         /// The lines between which it speaks.
         within: Option<Within>,
         /// Two sets of contacts, midway between whose first the centre is.
-        about: Option<About>,
+        about: Option<Box<About>>,
     },
 }
 
@@ -879,6 +926,16 @@ pub enum StatementKind {
         b: Ref<kinds::Orderable>,
         /// The layers.
         layers: Option<Formula<Option<types::List<types::Layer>>>>,
+    },
+    /// `left_of(column, set)` or `left_of(set, column)`: a column beside
+    /// contacts of a set, or of a part of one.
+    LeftOfContacts {
+        /// The column.
+        column: Ref<kinds::Column>,
+        /// The contacts.
+        contacts: ContactSet,
+        /// Whether the column stands left of them, written first.
+        column_first: bool,
     },
     /// `above(a, b, layers = [...])`.
     Above {

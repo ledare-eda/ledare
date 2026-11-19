@@ -11,6 +11,7 @@
 
 use std::fmt;
 
+pub use crate::document::PartEnd;
 use crate::document::Span;
 use crate::evaluate::EdgePin;
 
@@ -401,15 +402,70 @@ pub struct Gate {
     pub range: Span,
 }
 
-/// `contact_set(of, net)`.
+/// `contact_set(of, net)`, or a part of it, `inner(set, n)` or
+/// `outer(set, n)`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ContactSet {
     /// Whose.
     pub of: Of,
     /// Their net.
     pub net: String,
+    /// The parts taken of the set, innermost word first, each of what the
+    /// one before leaves: none for the whole set. A part's set is a half.
+    pub parts: Vec<Part>,
+    /// The whole reference, its words of parts included.
+    pub range: Span,
+}
+
+/// `inner(set, n)` or `outer(set, n)`: of what it is taken of, the `n`
+/// contacts nearest to the frame's axis, or farthest from it, as the rows
+/// place them; all but the `|n|` at the other end where `n` is negative.
+/// Never 0.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Part {
+    /// Which end it is counted from.
+    pub end: PartEnd,
+    /// How many.
+    pub n: i64,
     /// The call.
     pub range: Span,
+}
+
+impl Part {
+    /// What it takes, in words: "the 2 nearest the frame's axis", "all but
+    /// the 1 farthest from it".
+    pub fn words(&self) -> String {
+        let (n, end) = if self.n > 0 {
+            (format!("the {}", self.n), self.end)
+        } else {
+            (
+                format!("all but the {}", self.n.unsigned_abs()),
+                self.end.other(),
+            )
+        };
+        match end {
+            PartEnd::Inner => format!("{n} nearest the frame's axis"),
+            PartEnd::Outer => format!("{n} farthest from the frame's axis"),
+        }
+    }
+
+    /// Of `members`, contacts in the order of their distance from the
+    /// frame's axis, nearest first, those that the part takes, in the same
+    /// order; `None` where they are fewer than `|n|`, or as many with `n`
+    /// negative, so that the part would take none.
+    pub fn take<T: Copy>(&self, members: &[T]) -> Option<Vec<T>> {
+        let count = usize::try_from(self.n.unsigned_abs()).ok()?;
+        let len = members.len();
+        let kept = if self.n > 0 {
+            (count <= len).then_some(count)?
+        } else {
+            (count < len).then(|| len - count)?
+        };
+        Some(match self.end {
+            PartEnd::Inner => members[..kept].to_vec(),
+            PartEnd::Outer => members[len - kept..].to_vec(),
+        })
+    }
 }
 
 /// `column(...)`: one vertical wire.
@@ -803,6 +859,17 @@ pub enum StatementKind {
         b: Id,
         /// The layers; every layer that both have metal on where `None`.
         layers: Option<Vec<String>>,
+    },
+    /// `left_of(column, set)` or `left_of(set, column)`: a column beside
+    /// each contact of a set or a part of one, against its support, on
+    /// every layer.
+    LeftOfContacts {
+        /// The column.
+        column: Id,
+        /// The contacts.
+        contacts: ContactSet,
+        /// Whether the column stands left of them.
+        column_first: bool,
     },
     /// `above(a, b, layers = [...])`.
     Above {

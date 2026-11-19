@@ -610,6 +610,7 @@ impl<'a> Checker<'a> {
                 self.contact_set(a);
                 self.contact_set(b);
             }
+            self.over_parts(symmetry);
             // A statement speaks of its frame: the lines that it names are
             // its frame's.
             let named = symmetry
@@ -1109,6 +1110,48 @@ impl<'a> Checker<'a> {
             };
             let what = if gate { "gate strap" } else { "contact" };
             self.fail(range, format!("{whose} has no {what} of {net:?}"));
+        }
+    }
+
+    /// Under a statement centred on the frame's axis, which swaps left and
+    /// right, a `mirror_x` or a `half_turn` without `about`, a part's image
+    /// is the image set's part of the same word and count, as the axis is
+    /// the centre that both count from (stick_format.md, "Symmetry"): so
+    /// two columns that it pairs stand over parts alike, or neither over a
+    /// part. Under a `half_turn` about two sets, whose centre may stand off
+    /// the axis, the expansion checks them on the placed rows.
+    fn over_parts(&mut self, symmetry: &Symmetry) {
+        if !symmetry.kind.swaps_x() || symmetry.about.is_some() {
+            return;
+        }
+        let parts = |column: &Column| -> Vec<(PartEnd, i64)> {
+            column
+                .over
+                .iter()
+                .flat_map(|over| over.parts.iter().map(|p| (p.end, p.n)))
+                .collect()
+        };
+        for &(a, b) in &symmetry.columns {
+            let (x, y) = (self.v.column(a), self.v.column(b));
+            let (px, py) = (parts(x), parts(y));
+            if px == py {
+                continue;
+            }
+            let range = [y, x]
+                .iter()
+                .find_map(|c| c.over.as_ref().filter(|o| !o.parts.is_empty()))
+                .map_or(symmetry.range, |over| over.range);
+            self.fail(
+                range,
+                format!(
+                    "{} and {} are images under this {}, which turns about the frame's axis, \
+                     but stand over different parts: a part's image is the image set's part \
+                     of the same word and count",
+                    self.name(a),
+                    self.name(b),
+                    symmetry.kind.word()
+                ),
+            );
         }
     }
 
@@ -1938,6 +1981,9 @@ impl<'a> Checker<'a> {
                 StatementKind::LeftOf { a, b, .. } | StatementKind::Above { a, b, .. } => {
                     self.ordered(&s.kind, *a, *b, range);
                 }
+                // The contacts exist; the column's order against them, which
+                // no written order binds, is the solve's to hold.
+                StatementKind::LeftOfContacts { contacts, .. } => self.contact_set(contacts),
                 StatementKind::LeastGap { a, b, .. } | StatementKind::ExactGap { a, b, .. } => {
                     self.gap(*a, *b, range);
                 }

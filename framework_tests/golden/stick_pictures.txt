@@ -253,38 +253,8 @@ folded_cascode on gf180mcuD: single cuts at a contact of a set
   picture: states single_cuts at via of tail m1-m2 by quad2.tail.sd.18
   picture: states single_cuts at via of tail m1-m2 by quad2.tail.sd.26
 
-folded_cascode on gf180mcuD: f1's and f2's columns land between two inner contacts of the quads
-  picture: net via of f1 m2-m3 1 via from quad1.f1.sd.{5-6}
-  picture: net via of f1 m2-m3 1 via from quad2.f1.sd.{8-9}
-  picture: net via of f1 m2-m3 2 vias from quad1.f1.sd.{5-6}
-  picture: net via of f2 m2-m3 1 via from quad1.f2.sd.{13-14}
-  picture: net via of f2 m2-m3 1 via from quad2.f2.sd.{10-11}
-  picture: net via of f2 m2-m3 2 vias from quad1.f2.sd.{13-14}
-  diagram: net via of f1 m2-m3 1 via from quad1.f1.sd.{4,6}
-  diagram: net via of f1 m2-m3 1 via from quad2.f1.sd.{7,9}
-  diagram: net via of f1 m2-m3 2 vias from quad1.f1.sd.{4,6}
-  diagram: net via of f2 m2-m3 1 via from quad1.f2.sd.{13,15}
-  diagram: net via of f2 m2-m3 1 via from quad2.f2.sd.{10,12}
-  diagram: net via of f2 m2-m3 2 vias from quad1.f2.sd.{13,15}
-
 miller_ota on gf180mcuD: vss's strap to ground2 lands on ground too
   diagram: net via of vss m1-m2 by ground.rail
-
-strongarm on gf180mcuD: M1.d's and M10.d's trunks land on the pair's outermost drains
-  picture: net via of M1.d m1-m2 m2-m3 by pair.M1.d.sd.2
-  picture: net via of M1.d m2-m3 1 via from latch.M1.d.sd.2 pair.M1.d.sd.2
-  picture: net via of M1.d m2-m3 2 vias from latch.M1.d.sd.2 pair.M1.d.sd.2
-  picture: net via of M10.d m1-m2 m2-m3 by pair.M10.d.sd.7
-  picture: net via of M10.d m2-m3 1 via from latch.M10.d.sd.3 pair.M10.d.sd.7
-  picture: net via of M10.d m2-m3 2 vias from latch.M10.d.sd.3 pair.M10.d.sd.7
-  diagram: net via of M1.d m1-m2 by pair.M1.d.sd.2
-  diagram: net via of M1.d m2-m3 1 via from latch.M1.d.sd.2
-  diagram: net via of M1.d m2-m3 1 via from pair.M1.d.sd.{2,4}
-  diagram: net via of M1.d m2-m3 2 vias from latch.M1.d.sd.2
-  diagram: net via of M10.d m1-m2 by pair.M10.d.sd.7
-  diagram: net via of M10.d m2-m3 1 via from latch.M10.d.sd.3
-  diagram: net via of M10.d m2-m3 1 via from pair.M10.d.sd.{5,7}
-  diagram: net via of M10.d m2-m3 2 vias from latch.M10.d.sd.3
 
 strongarm on gf180mcuD: clk's column lands between the middle two of the PMOS row's gates
   picture: net clk exports clk on m3 at top, its run 1 via from pmos.clk.gate.{1-2}
@@ -298,38 +268,6 @@ strongarm on gf180mcuD: clkb's single cuts at two gate straps of the set
   picture: states single_cuts at via of clkb m1-m2 by pmos.clkb.gate.5
   picture: states single_cuts at via of clkb m1-m2 by pmos.clkb.gate.6
 
-strongarm on sky130A: M1.d's and M10.d's trunks land on the pair's outermost drains
-  picture: net via of M1.d m1-m2 m2-m3 by pair.M1.d.sd.2
-  picture: net via of M1.d m2-m3 1 via from latch.M1.d.sd.2 pair.M1.d.sd.2
-  picture: net via of M1.d m2-m3 2 vias from latch.M1.d.sd.2 pair.M1.d.sd.2
-  picture: net via of M10.d m1-m2 m2-m3 by pair.M10.d.sd.9
-  picture: net via of M10.d m2-m3 1 via from latch.M10.d.sd.3 pair.M10.d.sd.9
-  picture: net via of M10.d m2-m3 2 vias from latch.M10.d.sd.3 pair.M10.d.sd.9
-  diagram: net via of M1.d m1-m2 by pair.M1.d.sd.2
-  diagram: net via of M1.d m2-m3 1 via from latch.M1.d.sd.2
-  diagram: net via of M1.d m2-m3 1 via from pair.M1.d.sd.{2,5}
-  diagram: net via of M1.d m2-m3 2 vias from latch.M1.d.sd.2
-  diagram: net via of M10.d m1-m2 by pair.M10.d.sd.9
-  diagram: net via of M10.d m2-m3 1 via from latch.M10.d.sd.3
-  diagram: net via of M10.d m2-m3 1 via from pair.M10.d.sd.{6,9}
-  diagram: net via of M10.d m2-m3 2 vias from latch.M10.d.sd.3
-
-strongarm_four_tracks on gf180mcuD: M1.d's and M10.d's trunks land on the pair's outermost drains
-  picture: net via of M1.d m1-m2 m2-m3 by pair.M1.d.sd.2
-  picture: net via of M1.d m2-m3 1 via from latch.M1.d.sd.2 pair.M1.d.sd.2
-  picture: net via of M1.d m2-m3 2 vias from latch.M1.d.sd.2 pair.M1.d.sd.2
-  picture: net via of M10.d m1-m2 m2-m3 by pair.M10.d.sd.7
-  picture: net via of M10.d m2-m3 1 via from latch.M10.d.sd.3 pair.M10.d.sd.7
-  picture: net via of M10.d m2-m3 2 vias from latch.M10.d.sd.3 pair.M10.d.sd.7
-  diagram: net via of M1.d m1-m2 by pair.M1.d.sd.2
-  diagram: net via of M1.d m2-m3 1 via from latch.M1.d.sd.2
-  diagram: net via of M1.d m2-m3 1 via from pair.M1.d.sd.{2,4}
-  diagram: net via of M1.d m2-m3 2 vias from latch.M1.d.sd.2
-  diagram: net via of M10.d m1-m2 by pair.M10.d.sd.7
-  diagram: net via of M10.d m2-m3 1 via from latch.M10.d.sd.3
-  diagram: net via of M10.d m2-m3 1 via from pair.M10.d.sd.{5,7}
-  diagram: net via of M10.d m2-m3 2 vias from latch.M10.d.sd.3
-
 strongarm_four_tracks on gf180mcuD: clk's column lands between the middle two of the PMOS row's gates
   picture: net clk exports clk on m3 at top, its run 1 via from pmos.clk.gate.{1-2}
   picture: net via of clk m2-m3 1 via from pmos.clk.gate.{1-2}
@@ -341,22 +279,6 @@ strongarm_four_tracks on gf180mcuD: clk's column lands between the middle two of
 strongarm_four_tracks on gf180mcuD: clkb's single cuts at two gate straps of the set
   picture: states single_cuts at via of clkb m1-m2 by pmos.clkb.gate.5
   picture: states single_cuts at via of clkb m1-m2 by pmos.clkb.gate.6
-
-strongarm_four_tracks on sky130A: M1.d's and M10.d's trunks land on the pair's outermost drains
-  picture: net via of M1.d m1-m2 m2-m3 by pair.M1.d.sd.2
-  picture: net via of M1.d m2-m3 1 via from latch.M1.d.sd.2 pair.M1.d.sd.2
-  picture: net via of M1.d m2-m3 2 vias from latch.M1.d.sd.2 pair.M1.d.sd.2
-  picture: net via of M10.d m1-m2 m2-m3 by pair.M10.d.sd.9
-  picture: net via of M10.d m2-m3 1 via from latch.M10.d.sd.3 pair.M10.d.sd.9
-  picture: net via of M10.d m2-m3 2 vias from latch.M10.d.sd.3 pair.M10.d.sd.9
-  diagram: net via of M1.d m1-m2 by pair.M1.d.sd.2
-  diagram: net via of M1.d m2-m3 1 via from latch.M1.d.sd.2
-  diagram: net via of M1.d m2-m3 1 via from pair.M1.d.sd.{2,5}
-  diagram: net via of M1.d m2-m3 2 vias from latch.M1.d.sd.2
-  diagram: net via of M10.d m1-m2 by pair.M10.d.sd.9
-  diagram: net via of M10.d m2-m3 1 via from latch.M10.d.sd.3
-  diagram: net via of M10.d m2-m3 1 via from pair.M10.d.sd.{6,9}
-  diagram: net via of M10.d m2-m3 2 vias from latch.M10.d.sd.3
 
 voltage_divider on gf180mcuD: each head left by two landings
   picture: net via of out m1-m2 by chain.R1.b ×2

@@ -9,11 +9,11 @@
 //! `to` at its ends. A column in brackets with sets stands among them,
 //! which no segment of the run says: it lands on the run between the
 //! first and the last of their vias (`Via.on`), as `Design.land` lands one.
-//! A column whose `over` names one of those sets stands on its middle
-//! contact, whose via rises to the column's layer, or between its middle
-//! two, landed on between their vias, as a collector's spine
-//! (`Design.collect`); between two terminals on the run's own metal, which
-//! no via stands on, by a via of the run between them.
+//! A column whose `over` names one of those sets, or a part of one, stands
+//! on the middle contact of what it names, whose via rises to the column's
+//! layer, or between its middle two, landed on between their vias, as a
+//! collector's spine (`Design.collect`); between two terminals on the run's
+//! own metal, which no via stands on, by a via of the run between them.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -153,8 +153,22 @@ impl<'a> Expander<'a> {
                         if *of == over.of && *net == over.net)
                 });
                 let Some(set) = set else { continue };
+                // Of a part, its contacts alone, which the spine stands over.
+                let chosen = if over.parts.is_empty() {
+                    None
+                } else {
+                    let Some(chosen) = self.contact_set(over) else {
+                        continue;
+                    };
+                    Some(chosen)
+                };
                 let members: Vec<usize> = (0..taken.len())
                     .filter(|&k| taken[k].item == i && taken[k].part == set)
+                    .filter(|&k| {
+                        chosen.as_ref().is_none_or(|chosen| {
+                            chosen.iter().any(|c| c.name == taken[k].contact.name)
+                        })
+                    })
                     .collect();
                 if members.is_empty() {
                     continue;
@@ -168,6 +182,23 @@ impl<'a> Expander<'a> {
                 spined.insert(*via);
             }
         }
+        // The contacts that a column stands over a part of a set of.
+        let parted: BTreeSet<usize> = spines
+            .iter()
+            .filter_map(|s| match s {
+                Spine::Contact(via, k) => Some((*via, *k)),
+                Spine::Gap(..) => None,
+            })
+            .filter(|(via, _)| {
+                let column = self.variant.via(*via).column;
+                self.variant
+                    .column(column)
+                    .over
+                    .as_ref()
+                    .is_some_and(|over| !over.parts.is_empty())
+            })
+            .map(|(_, k)| k)
+            .collect();
         let mut rises: BTreeMap<usize, Id> = spines
             .iter()
             .filter_map(|s| match s {
@@ -219,6 +250,10 @@ impl<'a> Expander<'a> {
         rises = rises
             .into_iter()
             .map(|(k, via)| (shared.get(&k).copied().unwrap_or(k), via))
+            .collect();
+        let parted: BTreeSet<usize> = parted
+            .into_iter()
+            .map(|k| shared.get(&k).copied().unwrap_or(k))
             .collect();
         // Each contact's stop, and the via that an escape reaches.
         let mut stop_of: Vec<Option<Stop>> = vec![None; taken.len()];
@@ -286,8 +321,13 @@ impl<'a> Expander<'a> {
                 }
                 let what = match (&rise, shared.iter().find(|&(_, &u)| u == k)) {
                     (Some((_, _, column)), _) => format!(
-                        "the via of {words} over the middle one of {}, which {column} rises \
+                        "the via of {words} over the middle one of {}{}, which {column} rises \
                          from",
+                        if parted.contains(&k) {
+                            "the part of "
+                        } else {
+                            ""
+                        },
                         t.set
                     ),
                     (None, Some((&lower, _))) => format!(

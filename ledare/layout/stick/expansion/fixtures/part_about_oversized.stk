@@ -1,0 +1,23 @@
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(pair, ground),
+                right_end(pair, ground),
+            ],
+            rows = [
+                pair := row("M1 | M2", sd = "up"),
+                ground := rail("vss"),
+            ],
+            symmetry = [
+                half_turn(
+                    nets = {"outn": "outp"},
+                    about = [
+                        inner(contact_set(left(pair), "outn"), 99),
+                        inner(contact_set(right(pair), "outp"), 99),
+                    ],
+                ),
+            ],
+        ),
+    ],
+)

@@ -1178,12 +1178,39 @@ impl<'a> Builder<'a> {
         })
     }
 
+    /// The set, each part with its count, which is never 0: a part of no
+    /// contacts is refused at its place.
     fn contact_set(&mut self, set: &doc::ContactSet) -> Option<ContactSet> {
         let of = self.contacts_of(&set.of);
         let net = self.net(&set.net);
+        let mut parts = Vec::new();
+        for part in &set.parts {
+            let n = match &part.n {
+                Some(n) => self.value(n)?,
+                None => 1,
+            };
+            if n == 0 {
+                self.fail(
+                    part.range,
+                    format!(
+                        "`{}` takes no contacts with `n` 0: it takes the `n` nearest the axis \
+                         or farthest from it, or with `n` negative all but the `|n|` at the \
+                         other end",
+                        part.end.word()
+                    ),
+                );
+                return None;
+            }
+            parts.push(Part {
+                end: part.end,
+                n,
+                range: part.range,
+            });
+        }
         Some(ContactSet {
             of: of?,
             net,
+            parts,
             range: set.range,
         })
     }
@@ -1425,6 +1452,19 @@ impl<'a> Builder<'a> {
                     StatementKind::LeftOf { a, b, layers }
                 } else {
                     StatementKind::Above { a, b, layers }
+                }
+            }
+            K::LeftOfContacts {
+                column,
+                contacts,
+                column_first,
+            } => {
+                let column = self.reference(column);
+                let contacts = self.contact_set(contacts);
+                StatementKind::LeftOfContacts {
+                    column: column?,
+                    contacts: contacts?,
+                    column_first: *column_first,
                 }
             }
             K::LeastGap { a, b, length } | K::ExactGap { a, b, length } => {

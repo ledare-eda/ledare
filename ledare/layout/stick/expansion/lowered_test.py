@@ -23,6 +23,10 @@ converted by graph_messages.py and lowered by routing/lowered.py, as
   on a track of one gate via (`Via.on`);
 - over.stk: a column over a set's middle contact, whose via rises to it,
   and one over the gap between the middle two;
+- part_over_outer.stk: a column over the outer part of a half's contacts,
+  whose via rises from the outermost;
+- part_left_of_supports.stk: two columns, each held left of the support
+  of a contact of a part of a half's set by a `left_of`;
 - rails.stk: a rail's contacts strapped to it, a column landed on it and
   columns beyond its ends on its metal taken on, on to the cell's edges;
 - straps.stk: straps between two rows, on m1, a diode, and a strap beside
@@ -425,6 +429,48 @@ class LoweredTest(unittest.TestCase):
         vias = {n.name: n for n in graph.nodes if isinstance(n, Via)}
         self.assertEqual(vias["odd@t_tail"].bottom, "m1")
         self.assertIsNotNone(vias["even@t_outn"].on)
+
+    def test_a_column_over_a_sets_outer_part_rises_from_its_outermost_contact(
+        self,
+    ) -> None:
+        # `trunk` stands over the outer one of the left half's two contacts
+        # of tail, whose via rises to it, left of the other's.
+        for pdk in ("gf180mcuD", "sky130A"):
+            with self.subTest(pdk=pdk):
+                graph, _, at = self.lowered("part_over_outer", pdk, mirrored=True)
+                vias = [n for n in graph.nodes if isinstance(n, Via)]
+                (rises,) = [v for v in vias if v.name == "trunk@t_tail"]
+                self.assertEqual((rises.bottom, rises.top), ("m1", "m3"))
+                others = [v.name for v in vias if v.name.startswith("t_tail.tail/")]
+                self.assertEqual(len(others), 1, others)
+                self.assertLess(at["trunk@t_tail"][0], at[others[0]][0])
+
+    def test_a_left_of_against_a_part_lowers_beside_its_contacts_supports(
+        self,
+    ) -> None:
+        # Each column's m3 stands left of the support of the contact that
+        # its statement names, on no layer of its own: `outn_col` left of
+        # the left half's inner tail contact, and `outp_col` left of the
+        # right half's outer one.
+        for pdk in ("gf180mcuD", "sky130A"):
+            with self.subTest(pdk=pdk):
+                graph, _, _ = self.lowered("part_left_of_supports", pdk, mirrored=True)
+                objects = objects_of(self.rows)
+                stated = [
+                    o
+                    for o in graph.orders
+                    if o.items[1] in objects and objects[o.items[1]].role == "support"
+                ]
+                self.assertEqual(
+                    sorted((o.items[0], o.layers) for o in stated),
+                    [("outn_col/t_out-top", ()), ("outp_col/t_out-top", ())],
+                )
+                for order in stated:
+                    piece, support = order.items
+                    right = max(
+                        s.rect.x1 for owner, s in self.drawn.shapes if owner == piece
+                    )
+                    self.assertLessEqual(right, objects[support].rect.x0, order.name)
 
     def test_a_rails_contacts_landings_and_metal_beyond_its_ends_lower(
         self,
@@ -964,6 +1010,8 @@ def main() -> None:
         "--rail_landing_brackets",
         "--passive_straps",
         "--over_shared",
+        "--part_over_outer",
+        "--part_left_of_supports",
         "--pin_landings",
         "--frames_ordered",
         "--order_columns",

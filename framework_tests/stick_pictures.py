@@ -793,40 +793,6 @@ EXPECTED: tuple[Difference, ...] = (
         picture=(r"states single_cuts at via of (f1|f2|p1|p2|tail) m1-m2 by \S+",),
     ),
     Difference(
-        "f1's and f2's columns land between two inner contacts of the quads",
-        "The picture lands each of f1's and f2's columns on its strap over "
-        "a half of quad1 or quad2 between two of the half's three contacts, "
-        "next to each other, not the middle one, which the diagram writes "
-        "in brackets with the half's contacts, so that it lands anywhere "
-        "from their first to their last, as the lowering chooses: brackets "
-        "say first to last, and `over` the middle contact, or between the "
-        'middle two (stick_format.md, "Where the joins stand", '
-        '"Columns"); neither says two others. The places of the columns\' '
-        "other ends read from these landings too.",
-        ("folded_cascode on gf180mcuD",),
-        picture=(r"net via of f[12] m2-m3 \d vias? from quad[12]\.f[12]\.sd\.\S+",),
-        diagram=(r"net via of f[12] m2-m3 \d vias? from quad[12]\.f[12]\.sd\.\S+",),
-    ),
-    Difference(
-        "M1.d's and M10.d's trunks land on the pair's outermost drains",
-        "The picture stands M1.d's and M10.d's trunks (A and B) on the "
-        "pair's outermost drains, each a stack from m1 to m3 on the "
-        "contact, where the diagram writes each in brackets with the row's "
-        "contacts of its net, so that it lands on the m2 strap anywhere "
-        "from their first to their last: brackets say first to last, and "
-        '`over` the middle contact (stick_format.md, "Where the joins '
-        'stand", "Columns"), so no diagram stands a column on an outermost '
-        "contact. The diagram's mirror_x pairs the two trunks. The places "
-        "of the trunks' other vias read from these landings too.",
-        tuple(
-            f"{name} on {pdk}"
-            for name in ("strongarm", "strongarm_four_tracks")
-            for pdk in ("gf180mcuD", "sky130A")
-        ),
-        picture=(r"net via of M10?\.d .+",),
-        diagram=(r"net via of M10?\.d .+",),
-    ),
-    Difference(
         "clk's column lands between the middle two of the PMOS row's gates",
         "On gf180mcuD the PMOS row has four gate straps of clk, and the "
         "picture's collector lands the clock's column between the middle "

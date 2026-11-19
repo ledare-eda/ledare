@@ -459,6 +459,24 @@ order.stk:37:38: this column, written after `bottom`, stands left of its right e
                 strap("vss", bottom, outn_col, layer = "m2"),
                                      ^^^^^^^^
 
+== parts_images.stk
+passes on: 
+parts_images.stk:8:44: `b` and `c` are images under this mirror_x, which turns about the frame's axis, but stand over different parts: a part's image is the image set's part of the same word and count (in gf180mcuD, sky130A)
+                c := column("outp", over = inner(contact_set(right(pair), "outp"), 2)),
+                                           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+parts_images.stk:27:20: the left half of `pair` has no contact of "vdd" (in gf180mcuD, sky130A)
+        left_of(a, inner(contact_set(left(pair), "vdd"))),
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== parts_zero.stk
+passes on: 
+parts_zero.stk:6:44: `inner` takes no contacts with `n` 0: it takes the `n` nearest the axis or farthest from it, or with `n` negative all but the `|n|` at the other end (in gf180mcuD, sky130A)
+                a := column("outn", over = inner(contact_set(left(pair), "outn"), 0)),
+                                           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+parts_zero.stk:18:20: `outer` takes no contacts with `n` 0: it takes the `n` nearest the axis or farthest from it, or with `n` negative all but the `|n|` at the other end (in gf180mcuD, sky130A)
+        left_of(a, outer(contact_set(right(pair), "outp"), 1 - 1)),
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
 == passes.stk
 passes on: gf180mcuD, sky130A
 unpaired: passes.stk:16:52: "outn" at `load`'s gate straps of "outn" on `t_load_gate` has no image under the symmetry statement at line 35 that compares it (in gf180mcuD, sky130A)

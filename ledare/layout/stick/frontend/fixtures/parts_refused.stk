@@ -1,0 +1,25 @@
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(pair),
+                a := column("outn", over = inner(contact_set(pair, "outn"))),
+                b := column("outp", over = outer(contact_set(right(pair), "outp"), "two")),
+                c := column("outp", over = inner(left(pair))),
+                d := column("outp", over = inner(contact_set(right(pair), "outp"), 1, 2)),
+                right_end(pair),
+            ],
+            rows = [
+                t := track(wire("outn", [contacts(left(pair), "outn"), a])),
+                pair := row("M1 M2 | M2 M1", sd = "up"),
+            ],
+        ),
+    ],
+    statements = [
+        above(a, inner(contact_set(left(pair), "tail"))),
+        left_of(inner(contact_set(left(pair), "tail")), outer(contact_set(right(pair), "tail"))),
+        left_of(a, inner(contact_set(left(pair), "tail")), layers = ["m3"]),
+        left_of(t, inner(contact_set(left(pair), "tail"))),
+        left_of(a, contacts(left(pair), "tail")),
+    ],
+)

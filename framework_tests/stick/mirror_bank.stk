@@ -122,6 +122,8 @@ layout(
         ),
     ],
     statements = [
+        left_of(outa_left, inner(contact_set(left(r3), "vss"))),
+        left_of(inner(contact_set(right(r3), "vss")), outb_right),
         shield("ibias", by = "vss"),
         spacing(["ibias"], ["outa", "outb"], times = 2),
         require(
