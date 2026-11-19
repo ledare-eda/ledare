@@ -452,6 +452,7 @@ today's `Pdk`, `Netlist` and intents, so that nothing is written twice
    current DAC's, is a trial of the format too: a fresh agent ports it, given
    the guide and the first two scripts and nothing of this proposal's history,
    and its MR counts the rounds that it took to an unchanged module name.
+   Ported: the power switch, `blocks/power_switch/power_switch.star`.
 
 6. **`@generator` out of block code:** the guide of a block's generator in code
    goes, a check refuses the decorator in a block's sources, and the rest of

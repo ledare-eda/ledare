@@ -14,9 +14,12 @@ sees, and at least width the path's resistance is more than the switch's own.
 Its picture states the width of `vdd`'s and `vvdd`'s wires, and the rail's (see
 [Widths](#widths)).
 
-- `power_switch.py`: the schematic, one PMOS (`MP`) from `vdd` to `vvdd`, its
-  gate `sleep`, its bulk `vdd`; `vss` is the substrate around its n-well, which
-  the layout ties with a tap, a port that no device uses.
+- `power_switch.star`: the schematic, a script
+  ([schematic_scripts.md](../../docs/schematic_scripts.md)), one PMOS (`MP`)
+  from `vdd` to `vvdd`, its gate `sleep`, its bulk `vdd`; `vss` is the substrate
+  around its n-well, which the layout ties with a tap, a port that no device
+  uses. The build writes its generator, `blocks.power_switch.power_switch`,
+  which the layout and the tests import.
 - `power_switch_bench.py`: the drop from `vdd` to `vvdd` at a load current, the
   switch on (an operating point); the current that it leaks into the domain held
   at ground, the switch off; and the energy that a cycle of `sleep` takes from
@@ -226,8 +229,8 @@ what checked it and what came of it, is in its sign-off table, which
 `bazel run //blocks/power_switch:power_switch_signoff_table` prints
 ([Rendering the tables](../../docs/writing_a_block.md#rendering-the-tables)).
 
-MP is stated aging-critical (`AgingCritical`, in power_switch.py), as it
-conducts the domain's current in its linear region and its drop is the spec's
+MP is stated aging-critical (`intent.aging_critical`, in power_switch.star), as
+it conducts the domain's current in its linear region and its drop is the spec's
 limit. The hot carrier check holds it at the least length on gf180mcuD, to
 GF180MCU's 14.1.4.1 a and b: it conducts at most at 0.021 V, 0.012 of the
 figure, as the switch is on across its drop alone and off without a current. On

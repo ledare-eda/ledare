@@ -34,8 +34,14 @@ ledare_block(
     parameters_type = "blocks.cdac.CdacParameters",
     schematic = "cdac.star",
     ...
+    deps = [":cdac_py_pb2"],
 )
 ```
+
+The message is in a proto of the block's own, whose `py_proto_library` stays in
+`deps`, as the bench, the spec and the layout import it: the build finds the
+message in the descriptors that it gathers from `deps`, and fails, saying that
+it has no such message, where it isn't there.
 
 A block's schematic is a script or Python's, never both, and its BUILD file
 fails to load, saying why, where it names both or neither, a `schematic` that
