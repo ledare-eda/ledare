@@ -325,13 +325,13 @@ Stick's front end and expansion are
 
 A parameters message is read through buffa's reflection, as Stick's front end
 reads one to type a diagram's formulas
-(`ledare/layout/stick/frontend/schema.rs`), by code that the two share. The host
-gives a script no clock, randomness, file or environment, so a script is a
-function of its inputs. It has no `while`; the crate allows recursion, which
-Starlark doesn't, so the host bounds the depth of a script's calls and the steps
-that it takes, and a script that passes either fails, saying so.
-[Step 2 in detail](#step-2-in-detail) gives the message, the program, each
-word's signature, the checks and the bounds.
+(`ledare/layout/stick/frontend/schema.rs`), by code that the two share
+(`ledare/frontend/`). The host gives a script no clock, randomness, file or
+environment, so a script is a function of its inputs. It has no `while`; the
+crate allows recursion, which Starlark doesn't, so the host bounds the depth of
+a script's calls and the steps that it takes, and a script that passes either
+fails, saying so. [Step 2 in detail](#step-2-in-detail) gives the message, the
+program, each word's signature, the checks and the bounds.
 
 ## The finish
 
@@ -419,7 +419,8 @@ today's `Pdk`, `Netlist` and intents, so that nothing is written twice
    kind of field, and the bounds of a script's work. Two MRs: 2a moves the
    reading of a block's parameters and the rendering of an error, which Stick's
    front end and the host share, into a crate of their own, and 2b is the host
-   ([Step 2 in detail](#step-2-in-detail)).
+   ([Step 2 in detail](#step-2-in-detail)). 2a built: the crate `frontend`, in
+   `ledare/frontend/`.
 
 3. **The finish in Python and the `Generator` of a script,** with a fixture in
    `ledare/tests` that states one block as a script and as a `@generator`, and
@@ -486,15 +487,14 @@ parser or the `starlark` crate:
   number, buffa's `FieldKind`, whether it is required, and its `[default = ...]`
   as written. The two answers that buffa gives otherwise
   ([done/stick.md](done/stick.md), "The protobuf library") come from the raw
-  `FileDescriptorProto`, as schema.rs reads them today: `raw_message` and
-  `is_required` move here. And `length_nm(&DynamicMessage)`, a `ledare.Length`
-  in nm, which is evaluate.rs's `length` today, its four failures a
-  `LengthError` (no value, not finite, no whole number of nm, beyond 64 bits)
-  that each caller words.
+  `FileDescriptorProto`, as schema.rs read them: `raw_message` and `is_required`
+  move here. And `length_nm(&DynamicMessage)`, a `ledare.Length` in nm, which
+  was evaluate.rs's `length`, its four failures a `LengthError` (no value, not
+  finite, no whole number of nm, beyond 64 bits) that each caller words.
 - **`frontend::render(path, text, range, message)`:** `path:line:column:`, the
   message, then the line where the range starts and carets under the range on
-  it, lines and columns from 1 and columns in characters: the body of
-  `Diagnostic::render` today.
+  it, lines and columns from 1 and columns in characters: what was the body of
+  `Diagnostic::render`.
 
 Stick's `Schema` keeps its `Reading`, which it builds from `fields`, and its
 `Diagnostic` keeps its variants, which it adds to the message before it calls

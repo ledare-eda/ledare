@@ -1,0 +1,11 @@
+// A proto2 message, whose `required` fields are required by their label.
+
+syntax = "proto2";
+
+package ledare.frontend_test.proto2;
+
+message Legacy {
+  required int32 count = 1 [default = 5];
+  optional string label = 2 [default = "x"];
+  optional Legacy next = 3;
+}

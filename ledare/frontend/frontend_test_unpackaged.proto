@@ -1,0 +1,10 @@
+// Messages of a file without a package, whose full names have no package's
+// prefix.
+
+edition = "2023";
+
+message Unpackaged {
+  message Nested {
+    int32 count = 1 [features.field_presence = LEGACY_REQUIRED];
+  }
+}

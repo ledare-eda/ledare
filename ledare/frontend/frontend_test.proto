@@ -1,0 +1,39 @@
+// The messages that the crate's tests read: fields of each kind, their
+// defaults, and fields required by their own features.
+
+edition = "2023";
+
+package ledare.frontend_test;
+
+import "ledare/units.proto";
+
+message Fields {
+  // Listed out of their numbers' order.
+  int32 count = 2 [default = 2];
+  bool doubled = 1 [default = true];
+  string label = 3 [default = "a b"];
+
+  enum Crossing {
+    THREE_LEVELS = 0;
+    FOUR_TRACKS = 1;
+  }
+  Crossing crossing = 4 [default = FOUR_TRACKS];
+  int64 plain = 5;
+
+  // A message field, which buffa reports of explicit presence, required or
+  // not.
+  ledare.Length width = 6;
+  ledare.Length gap = 7 [features.field_presence = LEGACY_REQUIRED];
+  // A scalar field that is required.
+  uint32 fingers = 8 [features.field_presence = LEGACY_REQUIRED];
+
+  repeated int32 counts = 9;
+  map<string, int32> named = 10;
+
+  // A nested message, whose fields are found in its parent's.
+  message Inner {
+    ledare.Length pitch = 1 [features.field_presence = LEGACY_REQUIRED];
+    double ratio = 2 [default = 1.5];
+  }
+  Inner inner = 11;
+}

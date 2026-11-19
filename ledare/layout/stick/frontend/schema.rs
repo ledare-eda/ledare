@@ -3,11 +3,6 @@
 
 use std::collections::BTreeMap;
 
-use buffa_descriptor::generated::descriptor::feature_set::FieldPresence;
-use buffa_descriptor::generated::descriptor::field_descriptor_proto::Label;
-use buffa_descriptor::generated::descriptor::{
-    DescriptorProto, FeatureSet, FieldDescriptorProto, FileDescriptorProto,
-};
 use buffa_descriptor::{DescriptorPool, FieldKind, ScalarType, SingularKind};
 
 use crate::diagnostic::Diagnostic;
@@ -92,10 +87,10 @@ impl Schema {
     /// as `blocks.ota.OtaParameters`) of the descriptors in `pool`, for a
     /// block on `pdks`, the PDKs that its parameters files are keyed by.
     ///
-    /// Two of buffa's answers are taken from the raw `FileDescriptorProto`
-    /// instead (proposals/done/stick.md, "The protobuf library"): whether a
-    /// message field is marked `LEGACY_REQUIRED`, which buffa's `presence()`
-    /// reports as explicit, and a scalar field's `[default = ...]`.
+    /// Whether a field is required, and its `[default = ...]`, are as
+    /// `frontend::fields` reads them, from the raw `FileDescriptorProto` where
+    /// buffa answers otherwise (proposals/done/stick.md, "The protobuf
+    /// library").
     pub fn new(
         pool: &DescriptorPool,
         parameters: &str,
@@ -179,23 +174,12 @@ impl Builder<'_> {
             fields: BTreeMap::new(),
         });
         let pool = self.pool;
-        let descriptor = pool
-            .message_by_name(full_name)
-            .expect("the pool links every message that a field names");
-        let raw = raw_message(pool, full_name);
         let mut fields = BTreeMap::new();
-        for field in descriptor.fields() {
-            let raw_field = raw.as_ref().and_then(|(file, chain)| {
-                let message = chain.last()?;
-                let f = message
-                    .field
-                    .iter()
-                    .find(|f| f.number == Some(field.number() as i32))?;
-                Some((*file, chain.as_slice(), f))
-            });
-            let required = raw_field.is_some_and(|(file, chain, f)| is_required(file, chain, f));
-            let default = raw_field.and_then(|(_, _, f)| f.default_value.clone());
-            let reading = match field.kind() {
+        for field in frontend::fields(pool, full_name)
+            .expect("the pool links every message that a field names")
+        {
+            let (required, default) = (field.required, field.default);
+            let reading = match field.kind {
                 FieldKind::Singular(SingularKind::Scalar(scalar)) => {
                     scalar_reading(scalar, default)
                 }
@@ -239,7 +223,7 @@ impl Builder<'_> {
                     what: "a map".to_string(),
                 },
             };
-            fields.insert(field.name().to_string(), reading);
+            fields.insert(field.name, reading);
         }
         self.messages[index].fields = fields;
         index
@@ -261,66 +245,4 @@ fn scalar_reading(scalar: ScalarType, default: Option<String>) -> Reading {
             what: format!("a `{}`", format!("{other:?}").to_lowercase()),
         },
     }
-}
-
-/// The file that defines `full_name`, and the chain of messages from the
-/// file's top level to it.
-fn raw_message<'a>(
-    pool: &'a DescriptorPool,
-    full_name: &str,
-) -> Option<(&'a FileDescriptorProto, Vec<&'a DescriptorProto>)> {
-    let file = pool.file_containing_symbol(full_name)?;
-    let package = file.package.as_deref().unwrap_or("");
-    let relative = if package.is_empty() {
-        full_name
-    } else {
-        full_name.strip_prefix(package)?.strip_prefix('.')?
-    };
-    let mut chain: Vec<&DescriptorProto> = Vec::new();
-    for name in relative.split('.') {
-        let candidates = match chain.last() {
-            Some(parent) => &parent.nested_type,
-            None => &file.message_type,
-        };
-        chain.push(
-            candidates
-                .iter()
-                .find(|m| m.name.as_deref() == Some(name))?,
-        );
-    }
-    Some((file, chain))
-}
-
-/// Whether a field is required: `LEGACY_REQUIRED` by its own features or the
-/// nearest that its messages or its file set, or `required` in proto2.
-fn is_required(
-    file: &FileDescriptorProto,
-    chain: &[&DescriptorProto],
-    field: &FieldDescriptorProto,
-) -> bool {
-    if field.label == Some(Label::LABEL_REQUIRED) {
-        return true;
-    }
-    let presence = |features: Option<&FeatureSet>| features.and_then(|f| f.field_presence);
-    let own = field
-        .options
-        .as_option()
-        .and_then(|options| presence(options.features.as_option()));
-    let inherited = || {
-        chain
-            .iter()
-            .rev()
-            .find_map(|message| {
-                message
-                    .options
-                    .as_option()
-                    .and_then(|options| presence(options.features.as_option()))
-            })
-            .or_else(|| {
-                file.options
-                    .as_option()
-                    .and_then(|options| presence(options.features.as_option()))
-            })
-    };
-    own.or_else(inherited) == Some(FieldPresence::LEGACY_REQUIRED)
 }

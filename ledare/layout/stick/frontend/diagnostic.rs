@@ -55,28 +55,16 @@ impl Diagnostic {
         merged
     }
 
-    /// The diagnostic as a reader sees it: `path:line:column: message`, then
-    /// the line of `text` where it starts, with carets under its range there.
+    /// The diagnostic as a reader sees it: `path:line:column: message`, its
+    /// variants after the message, then the line of `text` where it starts,
+    /// with carets under its range there, as `frontend::render` writes it.
     /// Lines and columns count from 1, and columns in characters.
     pub fn render(&self, path: &str, text: &str) -> String {
-        let start = (self.range.start as usize).min(text.len());
-        let end = (self.range.end as usize).clamp(start, text.len());
-        let line_start = text[..start].rfind('\n').map_or(0, |i| i + 1);
-        let line_end = text[start..].find('\n').map_or(text.len(), |i| start + i);
-        let line_number = text[..start].matches('\n').count() + 1;
-        let column = text[line_start..start].chars().count() + 1;
-        let mut out = format!("{path}:{line_number}:{column}: {}", self.message);
+        let mut message = self.message.clone();
         if !self.variants.is_empty() {
-            let _ = write!(out, " (in {})", self.variants.join(", "));
+            let _ = write!(message, " (in {})", self.variants.join(", "));
         }
-        out.push('\n');
-        let line = &text[line_start..line_end];
-        out.push_str(line);
-        out.push('\n');
-        let width = text[start..end.min(line_end)].chars().count().max(1);
-        out.push_str(&" ".repeat(column - 1));
-        out.push_str(&"^".repeat(width));
-        out.push('\n');
-        out
+        let range = self.range.start as usize..self.range.end as usize;
+        frontend::render(path, text, range, &message)
     }
 }

@@ -13,6 +13,7 @@ use std::fmt;
 
 use buffa_descriptor::reflect::{DynamicMessage, ReflectMessage, Value as Field};
 use buffa_descriptor::{FieldKind, SingularKind};
+use frontend::LengthError;
 
 use crate::diagnostic::Diagnostic;
 use crate::document::types::FormulaType;
@@ -667,39 +668,18 @@ impl<'a> Evaluator<'a> {
     /// A `ledare.Length` in nm, which a diagnostic calls `what`: one in µm
     /// must be a whole number of nm, as Python's `units.length_nm` holds it.
     fn length(&mut self, node: &Node, what: &str, length: &DynamicMessage) -> Result<i64, Failed> {
-        let field = |name: &str| {
-            length
-                .message_descriptor()
-                .field_by_name(name)
-                .and_then(|field| length.field_by_number(field.number()))
-        };
-        match (field("nm"), field("um")) {
-            (Some(Field::I64(nm)), _) => Ok(*nm),
-            (_, Some(Field::F64(um))) => {
-                // 2^63, the least magnitude beyond a 64-bit integer, which
-                // a double holds exactly.
-                const BEYOND: f64 = 9_223_372_036_854_775_808.0;
-                if !um.is_finite() {
-                    return self.fail(node.range, format!("{what} is {um} µm, which is no length"));
-                }
-                let scaled = um * 1000.0;
-                let rounded = scaled.round();
-                if (scaled - rounded).abs() > 1e-6 {
-                    return self.fail(
-                        node.range,
-                        format!("{what} is {um} µm, which is no whole number of nm"),
-                    );
-                }
-                if !(-BEYOND..BEYOND).contains(&rounded) {
-                    return self.fail(
-                        node.range,
-                        format!("{what} is {um} µm, a number of nm beyond 64 bits"),
-                    );
-                }
-                Ok(rounded as i64)
+        let message = match frontend::length_nm(length) {
+            Ok(nm) => return Ok(nm),
+            Err(LengthError::NoValue) => format!("{what} is a length with no value"),
+            Err(LengthError::NotFinite(um)) => format!("{what} is {um} µm, which is no length"),
+            Err(LengthError::NotWhole(um)) => {
+                format!("{what} is {um} µm, which is no whole number of nm")
             }
-            _ => self.fail(node.range, format!("{what} is a length with no value")),
-        }
+            Err(LengthError::Beyond64Bits(um)) => {
+                format!("{what} is {um} µm, a number of nm beyond 64 bits")
+            }
+        };
+        self.fail(node.range, message)
     }
 
     fn pin(&mut self, node: &Node, written: &str, pin: &DynamicMessage) -> Result<EdgePin, Failed> {
