@@ -9,10 +9,11 @@ comments say where each comes from.
 
 from __future__ import annotations
 
-from blocks.buck_stage.buck_stage_bench import BuckStageBench, Switching
+from blocks.buck_stage.buck_stage_bench import BuckStageBench
 from blocks.buck_stage.buck_stage_pb2 import (
     BuckStageParameters,
     BuckStageRequirements,
+    Switching,
 )
 from ledare.quantity.quantity import Quantity, value_in
 from ledare.spec.conditions import Condition, corners, pvt, supplies, temperatures

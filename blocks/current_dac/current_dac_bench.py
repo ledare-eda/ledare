@@ -13,18 +13,22 @@ externally; their drive energy is outside the static current budget.
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass, field
+from collections.abc import Sequence
 
 import numpy as np
 
+from blocks.current_dac.current_dac_pb2 import (
+    CodeTransition,
+    OperatingPoint,
+    TransferCurve,
+)
 from ledare import analysis
 from ledare.circuit import circuit_pb2
 from ledare.quantity.quantity import Quantity, value_in
 from ledare.schematic import parts
 from ledare.schematic.schematic import GROUND, Block, Netlist, ground
-from ledare.sim.simulator import IntegrationMethod, Op, Tran
+from ledare.sim.simulator import IntegrationMethod, Op, Result, Tran
 from ledare.spec.bench import (
-    UNDECLARED,
     Bench,
     MeasurementData,
     Simulation,
@@ -50,258 +54,166 @@ def _check_code(code: int) -> None:
         raise ValueError("code must be an integer from 0 to 7")
 
 
-@dataclass(frozen=True)
-class OperatingPoint:
-    """One code, with both outputs connected to specified receiver voltages.
-
-    Currents are in amperes, positive into the block. Supply current is
-    included for completeness even though vdd only drives a switch gate.
-    """
-
-    outp: Quantity
-    outn: Quantity
-    input_voltage: Quantity
-    supply_current: Quantity
-
-    @property
-    def differential(self) -> Quantity:
-        return Quantity(
-            value=value_in(self.outp, "A") - value_in(self.outn, "A"), unit="A"
-        )
+def _operating_point(result: Result) -> OperatingPoint:
+    """One code's operating point, from its testbench's."""
+    outp, outn = result.scalar_i("AP"), result.scalar_i("AN")
+    return OperatingPoint(
+        outp=Quantity(value=outp, unit="A"),
+        outn=Quantity(value=outn, unit="A"),
+        input_voltage=Quantity(value=result.scalar_v("ibias"), unit="V"),
+        supply_current=Quantity(value=-result.scalar_i("VDD"), unit="A"),
+        differential=Quantity(value=outp - outn, unit="A"),
+    )
 
 
-@dataclass(frozen=True)
-class TransferCurve:
-    """The eight DC codes with one correlated realization of mismatch.
+def _quantities(values: np.ndarray, unit: str) -> list[Quantity]:
+    """`values`, numbers in `unit`, as quantities."""
+    return [Quantity(value=float(v), unit=unit) for v in values]
 
-    DNL and INL use the straight line through codes 0 and 7. A differential
-    LSB is nominally twice the reference current. Gain and offset retain
-    the absolute reference, which endpoint fitting removes from linearity.
-    """
 
-    outp_a: np.ndarray
-    outn_a: np.ndarray
-    input_voltage_v: np.ndarray
-    supply_current_a: np.ndarray
-    reference_a: float
-
-    def __post_init__(self) -> None:
-        if not math.isfinite(self.reference_a) or self.reference_a <= 0:
-            raise ValueError("reference_a must be finite and positive")
-        for vector in (
-            self.outp_a,
-            self.outn_a,
-            self.input_voltage_v,
-            self.supply_current_a,
-        ):
-            if vector.shape != (_CODES,) or not np.all(np.isfinite(vector)):
-                raise ValueError(
-                    "a transfer curve needs eight finite values per vector"
-                )
-
-    @property
-    def differential_a(self) -> np.ndarray:
-        return self.outp_a - self.outn_a
-
-    @property
-    def endpoint_lsb_a(self) -> float:
-        current = self.differential_a
-        step = float((current[-1] - current[0]) / (_CODES - 1))
-        if not math.isfinite(step) or step <= 0:
-            raise ValueError("the endpoint differential step must be positive")
-        return step
-
-    @property
-    def _dnl_lsb(self) -> np.ndarray:
-        """Signed errors of the seven adjacent code steps, in fitted LSB."""
-        return np.diff(self.differential_a) / self.endpoint_lsb_a - 1
-
-    @property
-    def _inl_lsb(self) -> np.ndarray:
-        """Signed departures from the endpoint line, including its zero ends."""
-        current = self.differential_a
-        line = current[0] + np.arange(_CODES) * self.endpoint_lsb_a
-        return (current - line) / self.endpoint_lsb_a
-
-    @property
-    def dnl(self) -> list[Quantity]:
-        """Signed errors of adjacent code steps, in fitted LSB."""
-        return [Quantity(value=float(v), unit="LSB") for v in self._dnl_lsb]
-
-    @property
-    def inl(self) -> list[Quantity]:
-        """Signed departures from the endpoint line, including its zero ends."""
-        return [Quantity(value=float(v), unit="LSB") for v in self._inl_lsb]
-
-    @property
-    def gain_error(self) -> Quantity:
-        """Fractional departure of the endpoint step from 2 Iref."""
-        return Quantity(
-            value=self.endpoint_lsb_a / (2 * self.reference_a) - 1, unit="1"
-        )
-
-    @property
-    def offset(self) -> Quantity:
-        """Code zero's error from -8 Iref, in nominal differential LSB."""
-        return Quantity(
-            value=float(self.differential_a[0] / (2 * self.reference_a) + 4), unit="LSB"
-        )
-
-    @property
-    def current_budget(self) -> list[Quantity]:
-        """Static reference plus both outputs and vdd, for every code.
-
-        This is a current cost, not dynamic power: it excludes the six
-        complementary controls' external drivers and their charging energy.
-        """
-        return [
-            Quantity(value=float(i), unit="A")
-            for i in self.reference_a
-            + self.outp_a
-            + self.outn_a
-            + self.supply_current_a
-        ]
-
-    @property
-    def input_voltage(self) -> list[Quantity]:
-        """The reference input's headroom voltage at each code."""
-        return [Quantity(value=float(v), unit="V") for v in self.input_voltage_v]
-
-    def linearity(self) -> dict[str, Quantity]:
-        """Signed per-code values, safe to differentiate and sample.
-
-        Taking the worst absolute error before a central finite difference
-        would hide odd gradient sensitivity at a symmetric placement. Monte
-        Carlo likewise needs each code's spread before selecting the worst.
-        The INL of codes 0 and 7 is left out: the endpoint line passes
-        through them, so it is 0 in every realization, and its Monte Carlo
-        spread would measure nothing.
-        """
-        inner = enumerate(self._inl_lsb[1:-1], start=1)
-        return {
+def transfer_curve(
+    outp_a: np.ndarray,
+    outn_a: np.ndarray,
+    input_voltage_v: np.ndarray,
+    supply_current_a: np.ndarray,
+    reference_a: float,
+) -> TransferCurve:
+    """The transfer of eight codes whose output currents are `outp_a` and
+    `outn_a`, positive into the block, at reference input voltages
+    `input_voltage_v` and supply currents `supply_current_a`, from a
+    reference of `reference_a` amperes. Raises ValueError unless every
+    vector has eight finite values, the reference is finite and positive,
+    and so is the endpoint line's step."""
+    if not math.isfinite(reference_a) or reference_a <= 0:
+        raise ValueError("reference_a must be finite and positive")
+    for vector in (outp_a, outn_a, input_voltage_v, supply_current_a):
+        if vector.shape != (_CODES,) or not np.all(np.isfinite(vector)):
+            raise ValueError("a transfer curve needs eight finite values per vector")
+    current = outp_a - outn_a
+    lsb = float((current[-1] - current[0]) / (_CODES - 1))
+    if not math.isfinite(lsb) or lsb <= 0:
+        raise ValueError("the endpoint differential step must be positive")
+    # Signed errors of the seven adjacent code steps, and departures from
+    # the endpoint line, its zero ends included, in fitted LSB.
+    dnl = np.diff(current) / lsb - 1
+    line = current[0] + np.arange(_CODES) * lsb
+    inl = (current - line) / lsb
+    inner = enumerate(inl[1:-1], start=1)
+    return TransferCurve(
+        outp=outp_a,
+        outn=outn_a,
+        lsb=Quantity(value=lsb, unit="A"),
+        dnl=_quantities(dnl, "LSB"),
+        inl=_quantities(inl, "LSB"),
+        gain_error=Quantity(value=lsb / (2 * reference_a) - 1, unit="1"),
+        offset=Quantity(value=float(current[0] / (2 * reference_a) + 4), unit="LSB"),
+        current_budget=_quantities(
+            reference_a + outp_a + outn_a + supply_current_a, "A"
+        ),
+        input_voltage=_quantities(input_voltage_v, "V"),
+        linearity={
             **{
                 f"dnl_{code}_{code + 1}": Quantity(value=float(v), unit="LSB")
-                for code, v in enumerate(self._dnl_lsb)
+                for code, v in enumerate(dnl)
             },
             **{
                 f"inl_{code}": Quantity(value=float(v), unit="LSB") for code, v in inner
             },
-        }
+        },
+    )
 
 
-@dataclass(frozen=True)
-class CodeTransition:
-    """One transition, measured against an independent final-code DC point.
-
-    Time is in seconds from the end of the last digital edge, including
-    the initial hold and ramps at negative times. Current is in amperes.
-    A differential LSB is nominally 2 Iref, so dynamic error has a fixed
-    scale even when a variant's gain or static linearity is poor.
-    """
-
-    before_code: int
-    after_code: int
-    time: np.ndarray
-    outp_a: np.ndarray
-    outn_a: np.ndarray
-    bias_voltage_v: np.ndarray
-    final_differential_a: float
-    reference_a: float
-    # Supply energy of nonrecovering rail-to-rail control drivers,
-    # including MD's vdd gate, the dummy LSB's switch's, over the full
-    # waveform.
-    drive_energy: Quantity = field(default_factory=lambda: Quantity(value=0, unit="J"))
-
-    def __post_init__(self) -> None:
-        if not math.isfinite(self.reference_a) or self.reference_a <= 0:
-            raise ValueError("reference_a must be finite and positive")
-        if not math.isfinite(self.final_differential_a):
-            raise ValueError("final_differential_a must be finite")
-        if (
-            not math.isfinite(value_in(self.drive_energy, "J"))
-            or value_in(self.drive_energy, "J") < 0
-        ):
-            raise ValueError("drive_energy must be finite and nonnegative")
-        if (
-            self.time.ndim != 1
-            or len(self.time) < 2
-            or not np.all(np.isfinite(self.time))
-            or not np.all(np.diff(self.time) > 0)
-            or self.time[0] > 0
-            or self.time[-1] < 0
-        ):
-            raise ValueError("time must increase across the end of the digital edges")
-        for vector in (self.outp_a, self.outn_a, self.bias_voltage_v):
-            if vector.shape != self.time.shape or not np.all(np.isfinite(vector)):
-                raise ValueError("transition vectors must be finite and match time")
-
-    @property
-    def differential_a(self) -> np.ndarray:
-        return self.outp_a - self.outn_a
-
-    @property
-    def bias_kick(self) -> Quantity:
-        return Quantity(
-            value=float(np.max(np.abs(self.bias_voltage_v - self.bias_voltage_v[0]))),
-            unit="V",
-        )
-
-    def _check_time(self, after_s: float) -> None:
-        last = float(self.time[-1])
+def code_transition(
+    before_code: int,
+    after_code: int,
+    time: np.ndarray,
+    outp_a: np.ndarray,
+    outn_a: np.ndarray,
+    bias_voltage_v: np.ndarray,
+    final_differential_a: float,
+    reference_a: float,
+    drive_energy_j: float = 0.0,
+    sample_s: Sequence[float] = (),
+    band_lsb: float | None = None,
+) -> CodeTransition:
+    """An update from `before_code` to `after_code`, from its waveforms:
+    `time` in seconds from the end of the last digital edge, the output
+    currents `outp_a` and `outn_a`, positive into the block, and the
+    reference input's `bias_voltage_v`, against the final code's
+    differential current at its own operating point, `final_differential_a`,
+    in LSB of twice `reference_a`. Its error and residual charge at each of
+    `sample_s`, which must be in the observation window, and its settling
+    into `band_lsb`, which must be finite and positive. Raises ValueError
+    for waveforms that don't cross the end of the edges or have values
+    that aren't finite, and for a reference, a final current or a drive
+    energy that isn't finite, a negative energy or a reference that isn't
+    positive."""
+    if not math.isfinite(reference_a) or reference_a <= 0:
+        raise ValueError("reference_a must be finite and positive")
+    if not math.isfinite(final_differential_a):
+        raise ValueError("final_differential_a must be finite")
+    if not math.isfinite(drive_energy_j) or drive_energy_j < 0:
+        raise ValueError("drive_energy must be finite and nonnegative")
+    if (
+        time.ndim != 1
+        or len(time) < 2
+        or not np.all(np.isfinite(time))
+        or not np.all(np.diff(time) > 0)
+        or time[0] > 0
+        or time[-1] < 0
+    ):
+        raise ValueError("time must increase across the end of the digital edges")
+    for vector in (outp_a, outn_a, bias_voltage_v):
+        if vector.shape != time.shape or not np.all(np.isfinite(vector)):
+            raise ValueError("transition vectors must be finite and match time")
+    last = float(time[-1])
+    for after_s in sample_s:
         if (
             not math.isfinite(after_s)
             or after_s < 0
             or (after_s > last and not math.isclose(after_s, last, rel_tol=1e-12))
         ):
             raise ValueError("after_s must be within the observation window")
-
-    def error(self, after_s: float) -> Quantity:
-        """Signed current error at `after_s` after the last digital edge."""
-        self._check_time(after_s)
-        measured = analysis.value_at(self.time, self.differential_a, after_s)
-        return Quantity(
-            value=(measured - self.final_differential_a) / (2 * self.reference_a),
-            unit="LSB",
-        )
-
-    def absolute_error(self, after_s: float) -> Quantity:
-        """Magnitude of the sampled error, in nominal differential LSB."""
-        return Quantity(value=abs(value_in(self.error(after_s), "LSB")), unit="LSB")
-
-    def settling(self, tolerance_lsb: float) -> Quantity:
-        """First sample after the last excursion outside a final-DC band.
-
-        Zero means it stays in band throughout the observation window;
-        infinity means it is outside at the end of that window.
-        """
-        if not math.isfinite(tolerance_lsb) or tolerance_lsb <= 0:
-            raise ValueError("tolerance_lsb must be finite and positive")
-        return Quantity(
-            value=analysis.settling_time(
-                self.time,
-                self.differential_a,
-                self.final_differential_a,
-                tolerance_lsb * 2 * self.reference_a,
-            ),
-            unit="s",
-        )
-
-    def residual_charge(self, after_s: float) -> Quantity:
-        """Signed integral of final-code error from the last edge to `after_s`.
-
-        This is residual charge delivered to the specified receiver, not a
-        bound on voltage glitch or on a receiver's recovered signal.
-        """
-        self._check_time(after_s)
-        return Quantity(
+    if band_lsb is not None and (not math.isfinite(band_lsb) or band_lsb <= 0):
+        raise ValueError("tolerance_lsb must be finite and positive")
+    differential = outp_a - outn_a
+    transition = CodeTransition(
+        before_code=before_code,
+        after_code=after_code,
+        time=time,
+        differential=differential,
+        bias_voltage=bias_voltage_v,
+        final_differential=Quantity(value=final_differential_a, unit="A"),
+        drive_energy=Quantity(value=drive_energy_j, unit="J"),
+        bias_kick=Quantity(
+            value=float(np.max(np.abs(bias_voltage_v - bias_voltage_v[0]))),
+            unit="V",
+        ),
+    )
+    for after_s in sample_s:
+        measured = analysis.value_at(time, differential, after_s)
+        error = (measured - final_differential_a) / (2 * reference_a)
+        transition.error.add(value=error, unit="LSB")
+        transition.absolute_error.add(value=abs(error), unit="LSB")
+        transition.residual_charge.add(
             value=analysis.integral(
-                self.time,
-                self.differential_a - self.final_differential_a,
-                0.0,
-                after_s,
+                time, differential - final_differential_a, 0.0, after_s
             ),
             unit="C",
         )
+    if band_lsb is not None:
+        transition.settling.CopyFrom(
+            Quantity(
+                value=analysis.settling_time(
+                    time,
+                    differential,
+                    final_differential_a,
+                    band_lsb * 2 * reference_a,
+                ),
+                unit="s",
+            )
+        )
+    return transition
 
 
 class CurrentDacBench(Bench):
@@ -414,7 +326,7 @@ class CurrentDacBench(Bench):
             analyses=[Op()],
         )
 
-    @measurement(prepare=_prepare_operating_point, result=UNDECLARED)
+    @measurement(prepare=_prepare_operating_point, result=OperatingPoint)
     def operating_point(
         self,
         data: MeasurementData,
@@ -425,12 +337,7 @@ class CurrentDacBench(Bench):
         receiver_resistance_ohms: float = 0.0,
     ) -> OperatingPoint:
         (result,) = data.sessions[0]
-        return OperatingPoint(
-            outp=Quantity(value=result.scalar_i("AP"), unit="A"),
-            outn=Quantity(value=result.scalar_i("AN"), unit="A"),
-            input_voltage=Quantity(value=result.scalar_v("ibias"), unit="V"),
-            supply_current=Quantity(value=-result.scalar_i("VDD"), unit="A"),
-        )
+        return _operating_point(result)
 
     def _prepare_transfer(
         self,
@@ -454,7 +361,7 @@ class CurrentDacBench(Bench):
             for code in range(_CODES)
         )
 
-    @measurement(prepare=_prepare_transfer, result=UNDECLARED)
+    @measurement(prepare=_prepare_transfer, result=TransferCurve)
     def transfer(
         self,
         data: MeasurementData,
@@ -474,7 +381,7 @@ class CurrentDacBench(Bench):
         the circuit once a seed. No DAC is replicated for the measurement.
         """
         points = [session[0] for session in data.sessions]
-        return TransferCurve(
+        return transfer_curve(
             outp_a=np.array([point.scalar_i("AP") for point in points]),
             outn_a=np.array([point.scalar_i("AN") for point in points]),
             input_voltage_v=np.array([point.scalar_v("ibias") for point in points]),
@@ -495,6 +402,8 @@ class CurrentDacBench(Bench):
         receiver_resistance_ohms: float = 100.0,
         max_step_s: float | None = None,
         method: IntegrationMethod = "gear",
+        sample_s: tuple[float, ...] = (),
+        band_lsb: float | None = None,
     ) -> tuple[Simulation, Simulation]:
         _check_code(before_code)
         _check_code(after_code)
@@ -559,7 +468,7 @@ class CurrentDacBench(Bench):
             ),
         )
 
-    @measurement(prepare=_prepare_transition, result=UNDECLARED)
+    @measurement(prepare=_prepare_transition, result=CodeTransition)
     def transition(
         self,
         data: MeasurementData,
@@ -574,6 +483,8 @@ class CurrentDacBench(Bench):
         receiver_resistance_ohms: float = 100.0,
         max_step_s: float | None = None,
         method: IntegrationMethod = "gear",
+        sample_s: tuple[float, ...] = (),
+        band_lsb: float | None = None,
     ) -> CodeTransition:
         """Ramp a code's controls into the defined finite-impedance receiver.
 
@@ -590,19 +501,16 @@ class CurrentDacBench(Bench):
         integration, the default `method`,
         damps numerical RC ringing; fast peaks and initial band entry need
         a refined step. Refined edge checks also use `method="trapezoidal"`.
+
+        The error and the residual charge are read at each of `sample_s`
+        after the last edge, and the settling into a band of `band_lsb`
+        about the final code's current (`code_transition`).
         """
-        level = self.condition.vdd / 2 if output_voltage is None else output_voltage
         start = 20 * rise_s + abs(skew_s)
         end = start + max(0.0, skew_s) + rise_s
         (result,) = data.sessions[0]
-        target = type(self).operating_point.read(
-            self,
-            MeasurementData(sessions=(data.sessions[1],)),
-            after_code,
-            level,
-            output_negative_voltage=output_negative_voltage,
-            receiver_resistance_ohms=receiver_resistance_ohms,
-        )
+        (final,) = data.sessions[1]
+        target = _operating_point(final)
         # A rail driver takes charge from its supply on a rising edge,
         # and dumps discharge to ground rather than recovering it. Net
         # signed charge, or ideal-source PWL voltage times current, would
@@ -617,14 +525,16 @@ class CurrentDacBench(Bench):
             )
             for source in drivers
         )
-        return CodeTransition(
-            before_code=before_code,
-            after_code=after_code,
-            time=result.x - end,
-            outp_a=np.real(result.i("AP")).astype(np.float64),
-            outn_a=np.real(result.i("AN")).astype(np.float64),
-            bias_voltage_v=np.real(result.v("ibias")).astype(np.float64),
-            final_differential_a=value_in(target.differential, "A"),
-            reference_a=self.reference,
-            drive_energy=Quantity(value=self.condition.vdd * charge, unit="J"),
+        return code_transition(
+            before_code,
+            after_code,
+            result.x - end,
+            np.real(result.i("AP")).astype(np.float64),
+            np.real(result.i("AN")).astype(np.float64),
+            np.real(result.v("ibias")).astype(np.float64),
+            value_in(target.differential, "A"),
+            self.reference,
+            self.condition.vdd * charge,
+            sample_s,
+            band_lsb,
         )

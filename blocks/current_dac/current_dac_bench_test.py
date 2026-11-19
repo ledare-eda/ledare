@@ -5,23 +5,27 @@ from __future__ import annotations
 import math
 import unittest
 from dataclasses import replace
+from typing import TypeVar
 
 import numpy as np
 
 from blocks.current_dac import current_dac_parameters
 from blocks.current_dac.current_dac import current_dac
 from blocks.current_dac.current_dac_bench import (
-    CodeTransition,
     CurrentDacBench,
-    TransferCurve,
+    code_transition,
+    transfer_curve,
 )
+from blocks.current_dac.current_dac_pb2 import CodeTransition, TransferCurve
 from ledare.pdk import pdk as pdk_lib
 from ledare.quantity.quantity import value_in
 from ledare.sim.simulator import Op
-from ledare.spec.bench import use
+from ledare.spec.bench import MeasurementCall, use
 from ledare.spec.conditions import nominal
 from ledare.spec.preparation import prepare
 from tools.python import sharded_unittest
+
+T = TypeVar("T")
 
 _REFERENCE_A = 5e-6
 
@@ -38,7 +42,7 @@ def _bench(name: str, *, supply_scale: float = 1.0) -> CurrentDacBench:
 
 
 def _curve(differential_lsb: np.ndarray) -> TransferCurve:
-    return TransferCurve(
+    return transfer_curve(
         outp_a=(4 + differential_lsb) * _REFERENCE_A,
         outn_a=(4 - differential_lsb) * _REFERENCE_A,
         input_voltage_v=np.full(8, 0.7),
@@ -51,7 +55,7 @@ def _weighted(msb: float) -> TransferCurve:
     codes = np.arange(8)
     positive = (codes & 1) + 2 * ((codes >> 1) & 1) + msb * ((codes >> 2) & 1)
     negative = 1 + 1 + 2 + msb - positive
-    return TransferCurve(
+    return transfer_curve(
         outp_a=positive * _REFERENCE_A,
         outn_a=negative * _REFERENCE_A,
         input_voltage_v=np.full(8, 0.7),
@@ -60,9 +64,13 @@ def _weighted(msb: float) -> TransferCurve:
     )
 
 
-def _transition(errors_lsb: list[float]) -> CodeTransition:
+def _transition(
+    errors_lsb: list[float],
+    sample_s: tuple[float, ...] = (),
+    band_lsb: float | None = None,
+) -> CodeTransition:
     error_a = np.array(errors_lsb) * 2 * _REFERENCE_A
-    return CodeTransition(
+    return code_transition(
         before_code=3,
         after_code=4,
         time=np.arange(-1, len(errors_lsb) - 1, dtype=float) * 1e-9,
@@ -71,7 +79,19 @@ def _transition(errors_lsb: list[float]) -> CodeTransition:
         bias_voltage_v=np.array([0.7, 0.71] + [0.7] * (len(errors_lsb) - 2)),
         final_differential_a=0.0,
         reference_a=_REFERENCE_A,
+        sample_s=sample_s,
+        band_lsb=band_lsb,
     )
+
+
+def _measure(bench: CurrentDacBench, call: MeasurementCall[CurrentDacBench, T]) -> T:
+    """`call`'s result on `bench`, simulated alone."""
+    return call.read(prepare(use(bench, call)))
+
+
+def _linearity(curve: TransferCurve) -> dict[str, float]:
+    """The curve's signed errors by name, in LSB."""
+    return {name: value_in(q, "LSB") for name, q in curve.linearity.items()}
 
 
 class TransferCurveTest(unittest.TestCase):
@@ -89,7 +109,7 @@ class TransferCurveTest(unittest.TestCase):
             np.testing.assert_allclose(
                 [value_in(i, "A") for i in curve.current_budget], 9 * _REFERENCE_A
             )
-        self.assertAlmostEqual(ideal.endpoint_lsb_a, 2 * _REFERENCE_A)
+        self.assertAlmostEqual(value_in(ideal.lsb, "A"), 2 * _REFERENCE_A)
         self.assertAlmostEqual(value_in(ideal.gain_error, "1"), 0)
         self.assertAlmostEqual(value_in(ideal.offset, "LSB"), 0)
         self.assertAlmostEqual(value_in(shifted.gain_error, "1"), 0.1)
@@ -110,26 +130,23 @@ class TransferCurveTest(unittest.TestCase):
         )
         self.assertAlmostEqual(value_in(curve.gain_error, "1"), 0.1)
         self.assertAlmostEqual(value_in(curve.offset, "LSB"), -0.35)
-        self.assertAlmostEqual(value_in(curve.linearity()["dnl_3_4"], "LSB"), 6 / 11)
-        self.assertAlmostEqual(value_in(curve.linearity()["inl_3"], "LSB"), -3 / 11)
-        self.assertAlmostEqual(value_in(curve.linearity()["inl_4"], "LSB"), 3 / 11)
-        # The endpoint line's own codes, 0 in every realization, aren't measured.
+        linearity = _linearity(curve)
+        self.assertAlmostEqual(linearity["dnl_3_4"], 6 / 11)
+        self.assertAlmostEqual(linearity["inl_3"], -3 / 11)
+        self.assertAlmostEqual(linearity["inl_4"], 3 / 11)
+        # Every step's DNL, and the INL but of the endpoint line's own
+        # codes, 0 in every realization.
         self.assertEqual(
-            [key for key in curve.linearity() if key.startswith("inl_")],
-            [f"inl_{code}" for code in range(1, 7)],
+            sorted(linearity),
+            [f"dnl_{code}_{code + 1}" for code in range(7)]
+            + [f"inl_{code}" for code in range(1, 7)],
         )
 
     def test_signed_code_errors_keep_the_odd_part_of_a_gradient(self) -> None:
         """Differentiate each code before selecting its absolute worst value."""
         step = 1e-3
-        positive = {
-            name: value_in(q, "LSB")
-            for name, q in _weighted(4 + step).linearity().items()
-        }
-        negative = {
-            name: value_in(q, "LSB")
-            for name, q in _weighted(4 - step).linearity().items()
-        }
+        positive = _linearity(_weighted(4 + step))
+        negative = _linearity(_weighted(4 - step))
         slopes = {key: (positive[key] - negative[key]) / (2 * step) for key in positive}
         self.assertAlmostEqual(slopes["dnl_3_4"], 6 / 7, delta=1e-7)
         self.assertAlmostEqual(slopes["dnl_0_1"], -1 / 7, delta=1e-7)
@@ -137,28 +154,42 @@ class TransferCurveTest(unittest.TestCase):
         self.assertAlmostEqual(slopes["inl_4"], 3 / 7, delta=1e-7)
 
     def test_a_reversed_transfer_cannot_report_valid_linearity(self) -> None:
-        curve = _curve(4 - np.arange(8, dtype=float))
         with self.assertRaisesRegex(ValueError, "positive"):
-            _ = curve.dnl
+            _curve(4 - np.arange(8, dtype=float))
 
 
 class CodeTransitionTest(unittest.TestCase):
     def test_error_is_signed_interpolated_and_uses_independent_final_dc(self) -> None:
-        response = _transition([2, 0.2, 0, -0.2, 0])
-        self.assertAlmostEqual(value_in(response.error(5e-10), "LSB"), 0.1)
-        self.assertAlmostEqual(value_in(response.error(1.5e-09), "LSB"), -0.1)
+        response = _transition([2, 0.2, 0, -0.2, 0], sample_s=(5e-10, 1.5e-09))
+        errors = [value_in(e, "LSB") for e in response.error]
+        self.assertAlmostEqual(errors[0], 0.1)
+        self.assertAlmostEqual(errors[1], -0.1)
+        self.assertAlmostEqual(value_in(response.absolute_error[1], "LSB"), 0.1)
         self.assertAlmostEqual(value_in(response.bias_kick, "V"), 0.01)
         self.assertAlmostEqual(
-            value_in(response.residual_charge(5e-10), "C"), 7.5e-16, delta=1e-28
+            value_in(response.residual_charge[0], "C"), 7.5e-16, delta=1e-28
         )
-        persistent = _transition([2, 0.2, 0.1, 0.1])
-        self.assertAlmostEqual(value_in(persistent.error(2e-09), "LSB"), 0.1)
-        self.assertEqual(value_in(persistent.settling(0.05), "s"), math.inf)
+        self.assertFalse(response.HasField("settling"))
+        persistent = _transition([2, 0.2, 0.1, 0.1], sample_s=(2e-09,), band_lsb=0.05)
+        self.assertAlmostEqual(value_in(persistent.error[0], "LSB"), 0.1)
+        self.assertEqual(value_in(persistent.settling, "s"), math.inf)
 
     def test_settling_waits_for_the_last_excursion_after_the_edges(self) -> None:
-        response = _transition([2, 0.2, 0, 0.2, 0, 0])
-        self.assertAlmostEqual(value_in(response.settling(0.05), "s"), 3e-9)
-        self.assertEqual(value_in(_transition([2, 0, 0, 0]).settling(0.05), "s"), 0)
+        response = _transition([2, 0.2, 0, 0.2, 0, 0], band_lsb=0.05)
+        self.assertAlmostEqual(value_in(response.settling, "s"), 3e-9)
+        self.assertEqual(
+            value_in(_transition([2, 0, 0, 0], band_lsb=0.05).settling, "s"), 0
+        )
+
+    def test_invalid_times_and_bands_are_refused(self) -> None:
+        for after in (-1e-9, 3e-9, math.nan, math.inf):
+            with self.subTest(after=after):
+                with self.assertRaisesRegex(ValueError, "observation window"):
+                    _transition([2, 0, 0, 0], sample_s=(after,))
+        for band in (0.0, -0.05, math.nan, math.inf):
+            with self.subTest(band=band):
+                with self.assertRaisesRegex(ValueError, "finite and positive"):
+                    _transition([2, 0, 0, 0], band_lsb=band)
 
 
 class BenchTest(unittest.TestCase):
@@ -220,9 +251,10 @@ class BenchTest(unittest.TestCase):
             reference = bench.reference
             with self.subTest(pdk=name):
                 curve = prepare(use(bench, CurrentDacBench.transfer.call())).transfer()
-                self.assertTrue(np.all(np.diff(curve.outp_a) > 0))
-                self.assertTrue(np.all(np.diff(curve.outn_a) < 0))
-                total = curve.outp_a + curve.outn_a
+                outp, outn = np.array(curve.outp), np.array(curve.outn)
+                self.assertTrue(np.all(np.diff(outp) > 0))
+                self.assertTrue(np.all(np.diff(outn) < 0))
+                total = outp + outn
                 self.assertLess(float(np.ptp(total)), 1e-3 * reference)
                 np.testing.assert_allclose(total, 8 * reference, rtol=0.03)
 
@@ -251,13 +283,10 @@ class BenchTest(unittest.TestCase):
                         CurrentDacBench.operating_point.call(0, condition.vdd / 2),
                     )
                 ).operating_point(0, condition.vdd / 2)
-                self.assertLess(float(np.ptp(sampled.input_voltage_v)), 1e-8)
+                inputs = [value_in(v, "V") for v in sampled.input_voltage]
+                self.assertLess(float(np.ptp(inputs)), 1e-8)
                 self.assertGreater(
-                    abs(
-                        float(sampled.input_voltage_v[0])
-                        - value_in(another.input_voltage, "V")
-                    ),
-                    1e-6,
+                    abs(inputs[0] - value_in(another.input_voltage, "V")), 1e-6
                 )
 
 
@@ -269,55 +298,60 @@ class TransitionTest(unittest.TestCase):
             bench = _bench(name)
             condition, reference = bench.condition, bench.reference
             with self.subTest(pdk=name):
-                coarse = prepare(
-                    use(bench, CurrentDacBench.transition.call(3, 4))
-                ).transition(3, 4)
-                fine = prepare(
-                    use(bench, CurrentDacBench.transition.call(3, 4, max_step_s=5e-11))
-                ).transition(3, 4, max_step_s=5e-11)
-                falling = prepare(
-                    use(bench, CurrentDacBench.transition.call(4, 3))
-                ).transition(4, 3)
+                # The error at 500 ns and at the window's end, 600 ns, and
+                # the settling into 0.05 LSB.
+                coarse = _measure(
+                    bench,
+                    CurrentDacBench.transition.call(
+                        3, 4, sample_s=(5e-07, 6e-07), band_lsb=0.05
+                    ),
+                )
+                fine = _measure(
+                    bench,
+                    CurrentDacBench.transition.call(
+                        3, 4, max_step_s=5e-11, sample_s=(5e-07, 6e-07), band_lsb=0.05
+                    ),
+                )
+                falling = _measure(
+                    bench,
+                    CurrentDacBench.transition.call(4, 3, sample_s=(5e-07, 6e-07)),
+                )
                 loaded_points = {
-                    code: prepare(
-                        use(
-                            bench,
-                            CurrentDacBench.operating_point.call(
-                                code, condition.vdd / 2, receiver_resistance_ohms=100
-                            ),
-                        )
-                    ).operating_point(
-                        code, condition.vdd / 2, receiver_resistance_ohms=100
+                    code: _measure(
+                        bench,
+                        CurrentDacBench.operating_point.call(
+                            code, condition.vdd / 2, receiver_resistance_ohms=100
+                        ),
                     )
                     for code in (3, 4)
                 }
                 for response in (coarse, falling):
                     before, after = response.before_code, response.after_code
                     self.assertAlmostEqual(
-                        float(response.differential_a[0]),
+                        float(response.differential[0]),
                         value_in(loaded_points[before].differential, "A"),
                         delta=1e-6 * reference,
                     )
                     self.assertAlmostEqual(
-                        response.final_differential_a,
+                        value_in(response.final_differential, "A"),
                         value_in(loaded_points[after].differential, "A"),
                         delta=1e-6 * reference,
                     )
-                    self.assertLess(abs(value_in(response.error(6e-07), "LSB")), 0.1)
+                    self.assertLess(abs(value_in(response.error[1], "LSB")), 0.1)
                     self.assertAlmostEqual(float(response.time[-1]), 600e-9)
                 self.assertGreater(
-                    float(coarse.differential_a[-1] - coarse.differential_a[0]), 0
+                    float(coarse.differential[-1] - coarse.differential[0]), 0
                 )
                 self.assertLess(
-                    float(falling.differential_a[-1] - falling.differential_a[0]), 0
+                    float(falling.differential[-1] - falling.differential[0]), 0
                 )
                 self.assertAlmostEqual(
-                    value_in(coarse.error(5e-07), "LSB"),
-                    value_in(fine.error(5e-07), "LSB"),
+                    value_in(coarse.error[0], "LSB"),
+                    value_in(fine.error[0], "LSB"),
                     delta=0.005,
                 )
-                self.assertLessEqual(value_in(coarse.settling(0.05), "s"), 500e-9)
-                self.assertLessEqual(value_in(fine.settling(0.05), "s"), 500e-9)
+                self.assertLessEqual(value_in(coarse.settling, "s"), 500e-9)
+                self.assertLessEqual(value_in(fine.settling, "s"), 500e-9)
                 self.assertGreater(value_in(coarse.drive_energy, "J"), 0)
                 self.assertAlmostEqual(
                     value_in(coarse.drive_energy, "J"),
@@ -337,30 +371,26 @@ class EdgeTest(unittest.TestCase):
                 # converges with a coarser step than the nanosecond peak and
                 # initial band entry. Refine those measurements in a shorter
                 # window.
-                peak_coarse = prepare(
-                    use(
-                        bench,
-                        CurrentDacBench.transition.call(
-                            3, 4, observe_s=5e-08, max_step_s=2e-11
-                        ),
-                    )
-                ).transition(3, 4, observe_s=5e-08, max_step_s=2e-11)
-                peak_fine = prepare(
-                    use(
-                        bench,
-                        CurrentDacBench.transition.call(
-                            3, 4, observe_s=5e-08, max_step_s=1e-11
-                        ),
-                    )
-                ).transition(3, 4, observe_s=5e-08, max_step_s=1e-11)
+                peak_coarse = _measure(
+                    bench,
+                    CurrentDacBench.transition.call(
+                        3, 4, observe_s=5e-08, max_step_s=2e-11, band_lsb=0.05
+                    ),
+                )
+                peak_fine = _measure(
+                    bench,
+                    CurrentDacBench.transition.call(
+                        3, 4, observe_s=5e-08, max_step_s=1e-11, band_lsb=0.05
+                    ),
+                )
                 self.assertAlmostEqual(
                     value_in(peak_coarse.bias_kick, "V"),
                     value_in(peak_fine.bias_kick, "V"),
                     delta=max(1e-6, 0.01 * value_in(peak_fine.bias_kick, "V")),
                 )
                 self.assertAlmostEqual(
-                    value_in(peak_coarse.settling(0.05), "s"),
-                    value_in(peak_fine.settling(0.05), "s"),
+                    value_in(peak_coarse.settling, "s"),
+                    value_in(peak_fine.settling, "s"),
                     delta=50e-12,
                 )
                 self.assertAlmostEqual(
@@ -370,19 +400,15 @@ class EdgeTest(unittest.TestCase):
                 )
                 # A second integration method guards against Gear merely
                 # damping a real edge response. Compare at a refined step.
-                trapezoidal = prepare(
-                    use(
-                        bench,
-                        CurrentDacBench.transition.call(
-                            3,
-                            4,
-                            observe_s=50e-9,
-                            max_step_s=10e-12,
-                            method="trapezoidal",
-                        ),
-                    )
-                ).transition(
-                    3, 4, observe_s=50e-9, max_step_s=10e-12, method="trapezoidal"
+                trapezoidal = _measure(
+                    bench,
+                    CurrentDacBench.transition.call(
+                        3,
+                        4,
+                        observe_s=50e-9,
+                        max_step_s=10e-12,
+                        method="trapezoidal",
+                    ),
                 )
                 self.assertAlmostEqual(
                     value_in(peak_fine.bias_kick, "V"),
@@ -406,23 +432,28 @@ class FiniteReceiverTest(unittest.TestCase):
         repeat with a 50 ps maximum time step.
         """
         bench = _bench("gf180mcuD", supply_scale=1.1)
-        coarse = prepare(use(bench, CurrentDacBench.transition.call(0, 7))).transition(
-            0, 7
+        coarse = _measure(
+            bench,
+            CurrentDacBench.transition.call(0, 7, sample_s=(5e-07,), band_lsb=0.05),
         )
-        fine = prepare(
-            use(bench, CurrentDacBench.transition.call(0, 7, max_step_s=5e-11))
-        ).transition(0, 7, max_step_s=5e-11)
+        fine = _measure(
+            bench,
+            CurrentDacBench.transition.call(
+                0, 7, max_step_s=5e-11, sample_s=(5e-07,), band_lsb=0.05
+            ),
+        )
         for response in (coarse, fine):
-            late = response.time >= 500e-9
+            late = np.array(response.time) >= 500e-9
             self.assertGreater(int(np.count_nonzero(late)), 100)
-            error_lsb = (
-                response.differential_a[late] - response.final_differential_a
-            ) / (2 * bench.reference)
+            final = value_in(response.final_differential, "A")
+            error_lsb = (np.array(response.differential)[late] - final) / (
+                2 * bench.reference
+            )
             self.assertLess(float(np.max(np.abs(error_lsb))), 0.05)
-            self.assertLessEqual(value_in(response.settling(0.05), "s"), 500e-9)
+            self.assertLessEqual(value_in(response.settling, "s"), 500e-9)
         self.assertAlmostEqual(
-            value_in(coarse.error(5e-07), "LSB"),
-            value_in(fine.error(5e-07), "LSB"),
+            value_in(coarse.error[0], "LSB"),
+            value_in(fine.error[0], "LSB"),
             delta=0.005,
         )
 
