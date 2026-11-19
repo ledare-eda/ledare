@@ -2,10 +2,11 @@
 
 Status: proposed; steps 1 to 6 are built: the host, the finish, the build, the
 five blocks ported, and `@generator` out of block code. Steps 2 to 4 are
-detailed below ([Step 2 in detail](#step-2-in-detail),
-[Step 3 in detail](#step-3-in-detail), [Step 4 in detail](#step-4-in-detail));
-steps 1, 5 and 6 are outlined, each with what it decided, and step 7, the finish
-in Rust, is a list of its parts.
+detailed below as they were before they were built
+([Step 2 in detail](#step-2-in-detail), [Step 3 in detail](#step-3-in-detail),
+[Step 4 in detail](#step-4-in-detail)), and step 7, the finish in Rust, before
+it is built ([Step 7 in detail](#step-7-in-detail)); steps 1, 5 and 6 are
+outlined, each with what it decided.
 
 ## Why
 
@@ -359,7 +360,8 @@ intent names its place in the script.
 
 At first it is a function of Ledare's Python, which replays the declarations on
 today's `Pdk`, `Netlist` and intents, so that nothing is written twice
-([Step 3 in detail](#step-3-in-detail)). Step 7 moves it to the host's crate.
+([Step 3 in detail](#step-3-in-detail)). Step 7 moves it to Rust, in crates of
+its own beside the host's ([Step 7 in detail](#step-7-in-detail)).
 
 ## The build
 
@@ -518,23 +520,29 @@ today's `Pdk`, `Netlist` and intents, so that nothing is written twice
    `Netlist.add`. The decisions are in
    [What it changes of the decisions](#what-it-changes-of-the-decisions).
 
-7. **The finish in Rust,** in the host's crate, a part an MR, in the order that
-   their imports give: the PDK's parts and their checks, with the devices'
-   kinds, which the later parts read (`pdk/pdk.py`, `schematic/parts.py`,
-   `circuit/devices.py`, 880 lines); the intents and their presets
-   (`schematic/intents.py`, `circuit/intents.py`, 890); the symmetry and the
-   exclusions that the canonical form reads, with the nets' images
+7. **The finish in Rust,** in crates of its own, `circuit`, `pdk_classes` and
+   `procedural_finish`, which the host's doesn't link, a part an MR, in the
+   order that their imports give: the PDK's parts and their checks, with the
+   devices' kinds, which the later parts read (`pdk/pdk.py`,
+   `schematic/parts.py`, `circuit/devices.py`, 880 lines); the intents and their
+   presets (`schematic/intents.py`, `circuit/intents.py`, 890); the symmetry and
+   the exclusions that the canonical form reads, with the nets' images
    (`circuit/symmetry.py`, `electrical.py`, 730); the hash, the name and the
    canonical form (`circuit/canonical.py`, 200); and validation, with the
    floating gates (`circuit/validate.py`, `floating.py`, 880). Each is held to
    the Python on every block's circuit, the drawn ones too, whose packages the
-   Rust canonicalizes and validates beside the Python. Done when a script's two
-   actions run no Python and write the same bytes, and the generated module's
-   finish is a second run of the program. The Python stays for what else builds
-   or reads a circuit in Python: the drawn schematics, the benches'
-   `Netlist.build`, the layout's reading of the symmetry and the sign-off's
-   programs. So about 3,600 lines exist twice until those go, and the test that
-   holds the two equal on every block's circuit stays with them.
+   Rust canonicalizes and validates beside the Python, by a test that answers
+   each in both languages, and on a corpus of cases that the blocks' circuits
+   don't reach. A sixth MR writes the finish and switches to it. Done when a
+   script's two actions run no Python and write the same bytes, and the
+   generated module's finish is a second run of the program. The Python stays
+   for what else builds or reads a circuit in Python: the drawn schematics, the
+   benches' `Netlist.build`, the layout's reading of the symmetry and the
+   sign-off's programs. So what the Rust copies of the 3,600 lines exists twice
+   until the last of those goes, the drawings when a format of data replaces
+   them, which this finish is to serve too, and the test that holds the two
+   equal on every block's circuit stays with them
+   ([Step 7 in detail](#step-7-in-detail)).
 
 ## Step 2 in detail
 
@@ -1539,6 +1547,693 @@ Done when the fixture package's targets build and its tests pass,
 `bazel test //...` passes, its scripts pass `//:format.check`, and
 `//tools/lint:markdown_links` passes.
 
+## Step 7 in detail
+
+Six MRs: five that each write a part of the finish in Rust and hold it to the
+Python, on every block's circuit and on a corpus of cases, and one that writes
+the finish itself, switches the build and the generated module to it, and
+deletes the Python finish. Steps 1 to 6 come before it, and the words of every
+intent (!779), whose `DeclaredIntent` arms the finish expands, before 7b.
+
+### The crates
+
+Three crates, each of the Python that it copies, none of them the host's:
+
+| Crate | Target | Copies |
+| -- | -- | -- |
+| `circuit` | `//ledare/circuit:circuit_rust` | devices.py, intents.py, symmetry.py, electrical.py, canonical.py, floating.py and validate.py of ledare/circuit, and `images` of ledare/schematic_circuit.py |
+| `pdk_classes` | `//ledare/pdk:pdk_classes_rust` | pdk.py's `Pdk` and its classes, and parts.py's PDK parts |
+| `procedural_finish` | `//ledare/schematic/procedural:procedural_finish` | finish.py, with what it replays of ledare/schematic/intents.py and of schematic.py's `Netlist` |
+
+- `circuit`'s modules are `devices`, `modules`, `names`, `intents`, `symmetry`,
+  `electrical`, `images`, `canonical`, `floating` and `validate`, its root
+  `circuit.rs`; `pdk_classes` is one module, `pdk_classes.rs`;
+  `procedural_finish`'s are `parts`, `intents`, `netlist` and `finish`, its
+  root.
+- `circuit` depends on `circuit_rust_proto`, `net_images_rust_proto`,
+  `python_format` (`//ledare/layout:python_format_rust`) and `sha2` (`@crates`);
+  `pdk_classes` on `circuit`, `pdk_rust_proto` and `python_format`;
+  `procedural_finish` on both, `declarations_rust_proto` and `frontend`. None
+  depends on `@starlark_crates`.
+- The finish's program, `script_circuit`, is a `rust_binary` on
+  `procedural_finish`, in ledare/schematic/procedural/, beside the host's.
+- Each module's tests are in `<module>_tests.rs` beside it, as the host's are,
+  and each crate has its `rust_test`.
+
+Not in the host's crate: the host's program would link the finish, so that an
+edit of validation would rerun every host action, and the finish's program would
+carry the interpreter, which a repository of its own keeps from what else links
+(decisions/pdks_and_tools.md, "Rust crates come from crates.io through
+crate_universe, ..."). The circuit's library is no script's: a data schematic's
+finish ([What stays in Python](#what-stays-in-python)), a sign-off program in
+Rust and Stick's front end can share it, and none of them should carry the host.
+`pdk_classes` is the PDK's, in ledare/pdk beside `pdk_rust_proto`, as pdk.py is.
+
+*Rejected:* the finish in the host's crate (above); one crate for all of it (a
+reader of circuits would carry the PDK's parts, which Python keeps in another
+library); a crate for each Python module (seven crates whose modules pass
+internal values among themselves, a module's parts and the symmetry's ways).
+
+### The proto bindings
+
+All exist: `circuit_rust_proto`, `net_images_rust_proto`, `pdk_rust_proto`, with
+`quantity_rust_proto`, and `declarations_rust_proto`, `buffa_rust_library`s of
+their `proto_library`s, which //tools/buffa's generator writes in the build.
+`circuit_rust_proto_test` and `pdk_rust_proto_test` hold buffa's bytes to
+Python's on a testbench and on each PDK's descriptor. No crate needs
+`ordered_maps`: circuit.proto, net_images.proto and declarations.proto have no
+map. The finish reads the descriptor that the Python action reads,
+`//ledare/pdk:<pdk>_descriptor_binpb`, whole, so that an edit of it reruns every
+script's finish, as it does today. declarations.proto gains `IntentSources` (7f,
+[The switch](#the-switch)), and the parity's message ([The parity](#the-parity))
+is a testonly `buffa_rust_library` of its own.
+
+### What moves
+
+Only what the finish calls moves; of these files, what only the layout, sign-off
+or a bench reads stays Python's alone
+([What stays in Python](#what-stays-in-python)). Each function keeps its
+Python's name, without a leading `_`, and fails where its Python raises
+([Where the Python raises](#where-the-python-raises)).
+
+**The PDK's parts (7a),** `pdk_classes`:
+
+| Rust | Python |
+| -- | -- |
+| `Pdk::new(descriptor)`, `name()` | `Pdk(descriptor)`, `name` |
+| `Pdk::device_class(name) -> Result<DeviceClass, PdkError>`, and `resistor_class`, `capacitor_class`, `diode_class` | the same |
+| `DeviceClass::nmos(MosfetSize) -> Result<device::Kind, PdkError>` and `pmos`; `MosfetSize { width_nm, length_nm, fingers, multiplier }` | `DeviceClass.nmos(w=, l=, fingers=, multiplier=)` and `pmos` |
+| `ResistorClass::resistor(length_nm, width_nm: Option<i64>, multiplier)` | `ResistorClass.resistor(l=, w=None, multiplier=)` |
+| `CapacitorClass::capacitor(width_nm, length_nm, multiplier)` | `CapacitorClass.capacitor` |
+| `DiodeClass::diode(width_nm, length_nm)` | `DiodeClass.diode` |
+| `PdkError`, its words | `PdkError` |
+
+A class gives circuit.proto's `Device.kind`, its nets empty, of which
+`circuit::devices::placed(name, kind, nets)` makes a `Device` with its terminals
+on the nets, as parts.py's `device(name, nets)` does; parts.py's dataclasses
+have no copy. Sizes are ints of nm, as the declarations hold them; `Length` and
+`nmos_of` stay Python's, as the host reads `size =`. Each method checks in
+pdk.py's order and fails at the first check that fails, so that its error is the
+Python's. `Pdk::new` refuses a descriptor whose grid is 0 nm, which no PDK's is,
+where Python would divide by 0 at the first check. Not moved: `nominal_supply`,
+`min_length_nm`, `min_width_nm`, `load`, the roots, `IN_DESCRIPTOR`, and
+parts.py's ideal parts and sources.
+
+`procedural_finish::parts::make(&Pdk, &declarations::Device)`, finish.py's
+`_device`, makes a declared device by its class: `fingers` and `multiplier` 1
+where they are unset, and a resistor's width its class's where `width_nm` is.
+
+**Devices and kinds (7a),** `circuit::devices`: `Kind`, the `kind` oneof's
+fields in their order, with `name()`, `"mosfet"`;
+`Facts { terminals, ends, ideal }` and `facts(Kind)`, the three of `KINDS`'
+facts that the Rust reads; `kind(&Device) -> Option<Kind>`, Python's `which`;
+`terminals(&Device)`; and `placed`. A site that does something for each kind
+matches `device::Kind` with an arm for each variant and no `_`, so that the
+compiler names each site that a new kind must reach, as ty does of
+`assert_never` (decisions.md, "Code that branches on a device's kind matches
+every kind, ..."). `KINDS`' other facts stay Python's alone, as no Rust reads
+them.
+
+**Modules and names (7a).** `circuit::modules::Modules`: a package's modules by
+name as `{m.name: m for m in package.modules}` holds them, each name where it
+first comes, with the last module of that name; `of(&Package)`, `get` and
+`iter`. Every function that takes Python's `modules` takes it. `circuit::names`:
+`is_name`, `is_module_name` and `is_net_name`, validation's `_NAME`, `_MODULE`
+and `_NET` as `re.match` reads them, whose `$` matches before a final `\n` too,
+so that `"M1\n"` is a name.
+
+**The intents (7b).** `circuit::intents`, what validation reads of
+circuit/intents.py: `classified_nets(module, Classification)`, of `Sensitive` or
+`Aggressor`, a `BTreeSet`; `carrying(device, nets)`; `complements(module)`, a
+`BTreeMap`; `ratio(&DummySwitch)`; and `is_geometry(i32)` and
+`is_electrical(i32)`, whether a number names one of `GEOMETRY`'s or
+`ELECTRICAL`'s properties, whose display names the Rust doesn't need. Not moved:
+what the layout and sign-off read (`speed_critical`, `resistance_critical`,
+`enclosed_as_matched`, `forward_biased`, `aging_critical`, `matched_members`,
+`asking`), `PRESETS`, `geometric_grade` and the display names.
+
+**The intents' words (7b),** `procedural_finish::intents`, every arm of
+`DeclaredIntent` as finish.py's `_intents` replays it:
+
+- `GROUPS`, the twenty properties of a matched group by their words,
+  schematic/intents.py's `GEOMETRIC` in its order and then its two electrical
+  ones, each `MatchGroup.Geometry`'s or `MatchGroup.Electrical`'s value named in
+  lower case, `end_dummies`, which is its class's name in snake case: the one
+  table that a preset's `without` and `electrical` and a group's `kind` read.
+- `expand(&DeclaredIntent) -> Result<Vec<Sourced>, Refused>`, each intent with
+  its source, the preset's word or its class's name, `CommonCentroid`, as
+  Python's carries it:
+  - a preset: its first 5, 13 or 18 of `GEOMETRIC` but `without`'s, then
+    `electrical`'s, or the preset's own where it is unset, each in a group of
+    its own, as `_match` gives them;
+  - `group`: its kind's property, on its members;
+  - `symmetric` and `mirrored`: the pair; `sensitive`, `aggressor`,
+    `speed_critical` and `resistance_critical`: the net; `forward_biased`, the
+    device, the terminal and why, and `parasitic_symmetry` and `aging_critical`,
+    as stated, which validation holds;
+  - `dummy_switch`: its ratio as `Fraction(numerator, denominator)` makes it, in
+    `i128`: reduced by the two's greatest common divisor, its sign on the
+    numerator. It is refused where it isn't positive, in `DummySwitch`'s words,
+    `XD's ratio is -1/2, not positive`, the ratio as `Fraction`'s `str` writes
+    it, `n` or `n/d`; and where a reduced term passes 64 bits, which Python's
+    protobuf refuses, in the finish's.
+- `Refused` is the finish's refusal at the intent's place
+  ([Errors in Rust](#errors-in-rust)), a group of a kind that `GROUPS` lacks
+  among them, as finish.py refuses one; or `Caller`, for a ratio over 0, on
+  which the Python fails with a `ZeroDivisionError`, and an intent of no arm,
+  neither of which the host writes.
+
+These are the only constructor checks and normalizations that the arms reach:
+the other intents' classes take their values as given. `describe`,
+`EffectiveIntent` and `dummy_switch_size` stay Python's.
+
+**Symmetry, exclusions and images (7c).**
+
+- `circuit::symmetry`: `pairs(module)`, `mirrored(module)`,
+  `mirror(modules, name)` and `partial(modules, name)`, each a
+  `Result<BTreeMap<String, String>, Failure>`;
+  `complete(modules, name, choices)`, a `Result<Option<...>, Failure>`; and the
+  private functions in the Python's steps. A `Failure` is `Symmetry(String)`,
+  Python's `SymmetryError` and its words, `Missing` or `Unsupported`.
+- `circuit::electrical`: `exclusion_errors(value, nets)` and
+  `exclusions(value, modules, name)`, a
+  `Result<BTreeMap<(String, String), BTreeSet<String>>, Failure>`, whose
+  `Failure` adds `Exclusion(String)`, Python's `ExclusionError`. `covers` stays
+  Python's, which sign-off alone calls.
+- `circuit::images::images(package, name)`, schematic_circuit.py's `images`, a
+  `Result<NetImages, Failure>` whose `Symmetry` is the images' `no_symmetry`, as
+  the Python catches `SymmetryError` alone.
+
+**The canonical form and the hash (7d),** `circuit::canonical`:
+`canonicalize(&Package) -> Result<Package, Unsupported>`, which keeps a mirror
+parasitics' declaration as stated where `exclusions` fails with `Symmetry`,
+`Exclusion` or `Missing`, the three that the Python catches, and fails where it
+fails with `Unsupported`, which the Python doesn't catch; `content_hash`, which
+fails alike; and `closure(&Package, name)` and `module_hash(&Package, name)`,
+which fail with `Missing` too.
+
+**Validation and floating gates (7e):**
+`circuit::floating::gates(&Modules) -> Result<Vec<String>, Missing>`;
+`circuit::validate::problems(&Package) -> Result<Vec<String>, Unsupported>` and
+`validate(&Package)`, whose error is `Unsupported` or a `CircuitError`, whose
+`Display` is `invalid circuit:` and each problem on a line of its own after two
+spaces, as `CircuitError`'s. `python_format::is_space(char)`, which the crate
+`python_format` gains, is Python's `str.isspace`: Unicode's White_Space, which
+Rust's `char::is_whitespace` reads, and U+001C to U+001F, which Python counts
+too, as their bidirectional class is B or S. A forward bias's `why` is empty, to
+validation's `why.strip()`, where each of its characters is one.
+
+**The finish (7f),** `procedural_finish`:
+
+- `netlist::Netlist`, what the finish replays of `Netlist`:
+  `place_device(name, kind, pins)`,
+  `place_instance(name, child: &Package, pins)`, `add_intents(Vec<Sourced>)`,
+  and `build(base, &[DeclaredPort]) -> Result<Package, String>`, with `place`'s,
+  `build`'s and `_check_nets`' checks. `build` names the module as
+  `Netlist.build` does: of the package of the children's modules and the module,
+  named `""`, its top `""`, the first 12 of `module_hash(package, "")` after
+  `<base>_`; then it renames the module, makes it the top, canonicalizes the
+  package and validates it.
+- `finish(declarations, text, pdk, children: &BTreeMap<String, Package>) -> Result<Finished, Failed>`,
+  finish.py's `finish`: each part made by its class and placed, in the
+  declarations' order, each intent expanded, then the module built. `Finished`
+  is the package and each intent's source, in the order expanded. `Failed` is
+  `Script(String)`, the errors rendered at their places, or `Caller(String)`,
+  where the declarations aren't the host's: an instance of a child that
+  `children` lacks, a part or an intent of no kind, a ratio over 0, or an input
+  of the library's `Missing` or `Unsupported`, which a package of the finish's
+  making never is.
+- The finish reads a place only to render an error, through one function of the
+  place and the text; nothing else of it reads a line, a column or the text. A
+  data schematic's places would be of another kind
+  ([What stays in Python](#what-stays-in-python)), which would change that
+  function alone.
+- `script_circuit`, the program, takes script_circuit.py's flags,
+  `--declarations --script --pdk-descriptor [--child=<field>=<path> ...] --circuit --images`,
+  and `--sources=<path>`, which the generated module alone gives. It writes the
+  package, `images(package, top)` and, where asked, the sources, and exits 0;
+  prints `Script`'s words on stdout and exits 1; and says on stderr what doesn't
+  read, an input or a `Caller`'s, and exits 2, as the host does.
+
+### Byte for byte
+
+The Rust writes the bytes that the Python writes, so that no module's name
+moves. Where they could differ, and how each is held:
+
+| Where | How it is held |
+| -- | -- |
+| Protobuf's encoding: the fields' order, packed enums (`geometry`, `electrical`), a oneof's empty message, an empty singular message that is present, proto3's defaults left out | buffa's bytes against Python's `SerializeToString(deterministic=True)`, which differs from the plain encoding in maps alone, which none of these protos has: the parity's `encoded`, on every block's circuit, every case and 7a's wire cases. If they differ on one, step 7 stops at 7a for a decision, as step 1 would have for the interpreter. |
+| Unknown fields | Both decoders keep a message's unknown fields, and both encoders write them after its known ones in the order read, as a probe of both found. The Python keeps them where it copies a message (`CopyFrom`, a child's modules, a device bared for symmetry's comparison of parts, an intent that the canonical form keeps) and drops them where it builds one anew (the canonical form's merged groups and mirror parasitics, and the `Intent` around a mirror parasitics that it keeps as stated, whose own it keeps; `closure`'s package; `Netlist.build`'s module and package). The Rust clones where the Python copies and builds from `Default` where it builds anew. 7a's wire cases hold the decoders, and 7d's answers on them the boundaries. |
+| The hash's input | the module's closure (`closure`), its own name and the package's top emptied, canonical, encoded as above; SHA-256 by `sha2`, in lower-case hex; its first 12 after `<base>_`. The parity's `hashes`. |
+| Sorting | Python sorts a str by code point and Rust a `str` by byte, the same in UTF-8; tuples and lists lexicographically, as Rust's tuples and `Vec`s; intents by their encoded bytes, as `Vec<u8>`; enum values by their numbers, an unknown one's too. Python's sort is stable, and so are `sort_by` and `sort_by_key`, which the Rust uses, not `sort_unstable`. |
+| Python's dicts | iterated in the order of their first insertion: where that order reaches a result (validation's problems, `_reach`'s groups, `kinds` and `values` in `_check_group`), the Rust keeps it, by `Modules` or a `Vec` of the keys in order. The Python reads a set only through `sorted` or by membership, so it is a `BTreeSet`. |
+| The searches | `_search` and `_most_mirrored`: the parts in sorted order, each part's options in `possible`'s order, a pair's ends straight and then crossed, the first part of the fewest options, the first step of `min`'s least key, a stable sort that tries first the ways that fit, and `_MAX_TRIES` counted at each call of the inner `search`, as the Python counts it. |
+| Ints | Python's are unbounded: a MOSFET's whole width, `finger_width_nm * fingers * multiplier`, is an `i128`; a dummy switch's products of a width and a ratio's term, to 2^188, compare as 256-bit products, by a widening product of the crate's own, tested at the ends of the fields' ranges; `//` and `%` round to the floor, as `div_euclid` and `rem_euclid` do for a positive divisor; a capacitor's aspect, an int against `max_aspect_ratio * min(w, l)`, a float, compares exactly, as Python compares an int with a float. |
+| Floats | none is formatted into a circuit or its images. An ideal element's passes through as its eight bytes, a NaN's payload and a negative zero too, which both decoders keep (7a's wire cases). The one in an error, `max_aspect_ratio:g`, is `python_format::format_g`. |
+| Python's str | `repr` (`!r`) is `python_format::repr`, and `isspace`, which `strip` reads, `python_format::is_space`. No other method of str that the moved code calls differs: `replace`, `join` and membership in an ASCII literal. |
+| Names | `circuit::names`, whose `$` matches before a final newline. |
+| Words in a result | the images' `no_symmetry` holds `SymmetryError`'s words. A validated package has none, as validation fails on them first, but the words are the Python's ([Errors in Rust](#errors-in-rust)). |
+
+### Where the Python raises
+
+Each function of the Rust fails where its Python raises, with the error that
+stands for the Python's, and never panics:
+
+| The Python raises | The Rust returns |
+| -- | -- |
+| `PdkError`, `SymmetryError`, `ExclusionError`, `CircuitError` | the same error, in the Python's words |
+| a `KeyError` of a lookup: a part, a module or a terminal that the package lacks, as symmetry meets in a package that validation refuses | `Missing` |
+| a `ValueError` of an input that no caller of the library gives: a device of no kind among a module's parts, `Polarity.Name` of a number that names no polarity | `Unsupported` |
+| a `ZeroDivisionError` of a grid of 0 nm | none: `Pdk::new` refuses the descriptor |
+
+A function's `Result` holds what its Python can raise, so that its preconditions
+are in its type: `images` and `exclusions` fail with `Missing` on a package that
+validation refuses, `canonicalize` with `Unsupported` on a device of no kind,
+and `problems` on a MOSFET of a polarity that names none in a matched group or a
+dummy switch. The finish's packages meet none of them.
+
+### Errors in Rust
+
+- **The library's words are the Python's,** byte for byte: the PDK's classes',
+  symmetry's, the exclusions', the floating gates' and validation's, with a name
+  as `python_format::repr` writes it where the Python writes `!r`. So a script's
+  errors read as a drawing's, and the parity compares them as it compares the
+  rest.
+- **The finish's own words are for a script:** a preset's (a `without` that
+  names no geometric intent, or none of the preset's, or that leaves out all of
+  them; an `electrical` that names no electrical intent), by the names that a
+  script writes, `end_dummies`, where `_match` names Python's classes; a group
+  of no kind and a ratio's term past 64 bits; and `Netlist`'s, in its words but
+  for the hint of a drawing's label and the nearest net that `difflib` finds,
+  which a script meets only in declarations that aren't the host's, as the host
+  checks the same first. A ratio that isn't positive is in `DummySwitch`'s. The
+  finish's fixtures hold them.
+- **Where they stand,** as finish.py puts them: a class's refusal and
+  `Netlist`'s at the part's place, an intent's at its place, and validation's
+  and `build`'s at no place, `path:` and the words. A place's span becomes bytes
+  of the text, which `frontend::render` renders with its callers, as the host
+  renders its own.
+
+### The parity
+
+**What it compares.** `ledare/circuit/parity/`, a testonly package, holds
+`circuit_answers`, a `rust_binary` on the three crates, and `parity.py`, a
+test's program that answers in Python what `circuit_answers` answers in Rust, of
+the same input, and fails on a difference, printing both sides. The answers are
+a message:
+
+```proto
+// What the circuit's library answers of one input, in Python and in
+// Rust, which the circuit parity test holds equal
+// (proposals/procedural_schematics.md, "Step 7 in detail"). Each of step
+// 7's MRs adds the answers of its part.
+
+syntax = "proto3";
+
+package ledare.parity;
+
+import "ledare/circuit/circuit.proto";
+
+// How an operation ended (proposals/procedural_schematics.md, "Where the
+// Python raises").
+enum Ending {
+  ENDING_UNSPECIFIED = 0;
+  // It gave its answer.
+  VALUE = 1;
+  // The library's own error, whose words are compared but `expanded`'s.
+  ERROR = 2;
+  // Python's KeyError, the Rust's Missing.
+  MISSING = 3;
+  // Python's ValueError of an input that no caller gives, the Rust's
+  // Unsupported.
+  UNSUPPORTED = 4;
+}
+
+message Answers {
+  // 7a: the package as decoded and encoded again.
+  bytes encoded = 1;
+  // 7a: each kind of device, in the oneof's order.
+  repeated KindFacts kinds = 2;
+  // 7a: each PDK device of each netlist module, made again by its class.
+  repeated Made remade = 3;
+  // 7a: each device of the declarations given, made by its class on each
+  // PDK given.
+  repeated Made made = 4;
+  // 7b: each netlist module's intents as validation reads them.
+  repeated ModuleIntents intents = 5;
+  // 7b: each intent of the declarations given, expanded.
+  repeated Expanded expanded = 6;
+  // 7c: each netlist module's symmetry.
+  repeated ModuleSymmetry symmetry = 7;
+  // 7d: the package canonical, and each module's hash.
+  Canonical canonical = 8;
+  repeated ModuleHash hashes = 9;
+  // 7e: validation's problems, in its order.
+  Problems problems = 10;
+}
+
+message KindFacts {
+  string kind = 1;
+  repeated string terminals = 2;
+  repeated string ends = 3;
+  bool ideal = 4;
+}
+
+message Made {
+  string pdk = 1;
+  // The module, or "" for a device of the declarations.
+  string module = 2;
+  string name = 3;
+  Ending ending = 4;
+  // "PdkError: " and its words.
+  string error = 5;
+  ledare.Device device = 6;
+}
+
+message ModuleIntents {
+  string module = 1;
+  repeated string sensitive = 2;
+  repeated string aggressor = 3;
+  // Each clock port, `a`, and its complement, `b`.
+  repeated ledare.NetPair complements = 4;
+  // Each net, and the devices that carry its current.
+  repeated Carried carrying = 5;
+  // Each dummy switch's ratio, in the intents' order.
+  repeated string ratios = 6;
+}
+
+message Carried {
+  string net = 1;
+  repeated string devices = 2;
+}
+
+message Expanded {
+  Ending ending = 1;
+  // The intents in the order expanded.
+  repeated Sourced intents = 2;
+}
+
+message Sourced {
+  string source = 1;
+  // The intent, encoded.
+  bytes intent = 2;
+}
+
+message ModuleSymmetry {
+  string module = 1;
+  Images pairs = 2;
+  Images mirrored = 3;
+  Images mirror = 4;
+  Images partial = 5;
+  // Each mirror_parasitics intent's exclusions, in the intents' order.
+  repeated Exclusions exclusions = 6;
+  // `images` of the module.
+  Encoded images = 7;
+}
+
+// A map of names, sorted.
+message Images {
+  Ending ending = 1;
+  // "SymmetryError: " and its words.
+  string error = 2;
+  repeated ledare.NetPair map = 3;
+}
+
+message Exclusions {
+  Ending ending = 1;
+  // "ExclusionError: " or "SymmetryError: " and the words.
+  string error = 2;
+  repeated Excluded excluded = 3;
+}
+
+message Excluded {
+  ledare.NetPair pair = 1;
+  repeated string nets = 2;
+}
+
+// A message's bytes, where the operation gave one.
+message Encoded {
+  Ending ending = 1;
+  bytes bytes = 2;
+}
+
+message Canonical {
+  Ending ending = 1;
+  bytes package = 2;
+}
+
+message ModuleHash {
+  string module = 1;
+  Ending ending = 2;
+  // module_hash's hex.
+  string hash = 3;
+}
+
+message Problems {
+  Ending ending = 1;
+  repeated string problems = 2;
+}
+```
+
+- `circuit_answers --package=<package.binpb> [--pdk=<descriptor.binpb> ...] [--declarations=<declarations.binpb>] --output=<answers.binpb>`
+  writes the Rust's answers.
+- `parity.py` gives the Python's, from ledare/circuit, pdk.py, parts.py,
+  schematic/intents.py and schematic_circuit.py. `remade` makes each PDK device
+  of a module again by its class: a MOSFET by `nmos` or `pmos` of its polarity,
+  its `w` its finger width times its fingers, and none of neither polarity; a
+  resistor with its width. `made` and `expanded` replay the declarations'
+  devices and intents as finish.py does, through its `_device` and `_intents`
+  until 7f deletes them, then through `parity.py`'s own copy of their few lines.
+- **Each operation ends on its own.** An ending other than `VALUE` ends that
+  operation alone: the others are answered and compared, so that validation's
+  problems are compared on a package whose symmetry fails with `MISSING`. The
+  test compares each operation's ending and its value, and an `ERROR`'s words
+  but `expanded`'s, which are the finish's own. A Python exception of another
+  class fails the test, naming the case and the operation, as a case that the
+  corpus shouldn't hold or a fault of the Python's to fix first.
+- **A valid package is also scrambled:** where the Python's validation finds no
+  problem in it, the test answers it again scrambled, and holds the scrambled
+  package's canonical form and hashes to the package's, in each language.
+  Scrambling reverses only the repeated fields whose order the canonical form
+  discards, `Package.modules`, `Netlist.nets`, `instances`, `devices` and
+  `intents`, `Instance.connections`, `MatchGroup.members`, and
+  `MirrorParasitics.nets` and `exclude_capacitances`; swaps `a` and `b` of each
+  `SymmetryPair`, `MirroredPair` and excluded `NetPair`; and splits each matched
+  group into a group of each of its properties. Ports, a waveform's points and
+  every other field keep their order, and a matched group of no property stays
+  as it is. A package that validation refuses is answered as it is, as its
+  errors may follow from an order (the last module of a name is the one that a
+  lookup finds).
+
+**Every block's circuit.** `_block_checks` (ledare/ledare.bzl) gives every block
+and variant `name_circuit_parity_test`, a `py_test` of `parity.py` made by
+`_check_test("circuit_parity", ...)`: on each of its processes, it answers its
+`name_<pdk>_schematic_circuit.binpb` with that PDK's descriptor, as it is and
+scrambled. `circuit_parity` joins `BLOCK_TEST_CHECKS`, so
+`//blocks:circuit_parity_tests` gathers the blocks' (decisions/blocks.md,
+"Generated checks have a tag per check and aggregate suites over the real blocks
+and their variants"). Its data are those circuits, the PDKs' descriptors and
+`circuit_answers`: 59 circuits of the blocks and their variants, and 34 of
+Ledare's fixture blocks. A drawn block's circuit is Python's, and a script's the
+Python finish's until 7f and the Rust's after it: the test answers it in both
+languages, so that it doesn't matter which wrote it.
+
+**The cases.** The blocks' circuits are valid, their devices of sizes that their
+classes take, and the build writes them, so `//ledare/circuit/parity:cases_test`
+answers a corpus of what they aren't, with both PDKs' descriptors:
+
+- `testdata/cases/<case>.txtpb`, each a `ledare.Package` that protoc encodes in
+  a genrule, as the host's fixtures are;
+- `testdata/wire/<case>.binpb`, packages that a textproto can't state, which a
+  genrule writes by `testdata/wire_cases.py`, a testonly program that builds
+  each from known fields and from raw bytes merged into its nested messages
+  (`MergeFromString`);
+- `testdata/requests/<case>.txtpb`, each a `ledare.procedural.Declarations` of
+  devices or intents, answered as `made` and `expanded`, which a package can't
+  state: a size as given, a default left unset.
+
+Each MR adds its part's:
+
+- 7a: requests of each class of either PDK, answered on both, with each of its
+  refusals, its defaults left unset (a resistor's width, a MOSFET's fingers and
+  multiplier) and several of its checks broken at once, so that their order is
+  held, `w = 1001, fingers = 2` among them; the wire cases, with unknown fields
+  at the package, a module, a device, an intent, a matched group and a mirror
+  parasitics, among their known fields; a NaN with a payload, a negative zero,
+  the infinities and a subnormal in ideal elements; an unknown enum value in a
+  packed field and in a scalar; repeated enums written unpacked; an empty oneof
+  message; and an empty singular message, present; and testdata/inverter.txtpb,
+  a testbench;
+- 7b: requests of every arm of `DeclaredIntent`: each preset with `electrical`
+  unset, empty, of one and of both, and `without` of each of the 18 and of a
+  name of none; each of the twenty group kinds, and a kind of none; a dummy
+  switch's ratio unreduced, negative over negative, of numerator 0, negative,
+  and past 64 bits once reduced; and a package of every kind of intent;
+- 7c: each of symmetry's and the exclusions' errors, a block on its parent's
+  axis, a search that `_MAX_TRIES` stops, mirrored pairs that are a symmetry,
+  mirrored pairs that leave a net without an image, and a pair that names a part
+  that the module lacks, whose symmetry and images end `MISSING`;
+- 7d: orders that the canonical form sorts, intents stated twice, mirror
+  parasitics that it unites and that it keeps as stated, a device of no kind
+  among the parts that an exclusion's resolution reads, which ends
+  `UNSUPPORTED`, and the wire cases' unknown fields through it;
+- 7e: for each message of validate.py and floating.py, a package that gives it,
+  and a forward bias whose `why` is U+001C, U+001F, a space and U+001D, U+3000,
+  U+0085, or U+200B, which isn't a space to either.
+
+circuit_test.py's and schematic_test.py's circuits are their sources.
+
+**Each part's MR** adds its answers to `Answers`, the Rust's to
+`circuit_answers` and the Python's to `parity.py`, and its cases; the earlier
+answers keep being compared. So a part is held before the finish exists, and the
+finish is the parts already held, the replay and the naming, which the switch's
+check holds whole ([The switch](#the-switch)).
+
+**It stays** with the Python. A change of the library after 7a changes both
+languages in one MR, or the parity fails.
+
+*Rejected:* a comparison program on a recording outside the source tree, as the
+lowering's (a block's circuit is a build output already, and the comparison
+stays as long as the Python does); a Rust test of the Python's outputs alone,
+that `canonicalize` keeps a block's package and that its modules' names end in
+their hashes (it holds no error, and after 7f a script's circuit is the Rust's);
+a Bazel aspect over `//blocks/...`, or one test over all the blocks' circuits
+(no target lists every variant, and the macro already gives each its checks);
+every repeated field scrambled (a waveform's points carry their order, which
+validation reads).
+
+### The switch
+
+7f, one MR:
+
+- `_schematic_circuit`'s `_finish` is the Rust program, which
+  `script_circuit_actions` runs with `ctx.actions.run`, as it runs the host: it
+  needs no `single_cpu_action`, which was for Python's NumPy.
+- The generated module runs it too, a second run of the program.
+  `ScriptGenerator` takes `finish`, its path in the runfiles,
+  `_main/ledare/schematic/procedural/script_circuit`, which the rule
+  `generated_module` gives as it gives `host`, and the writer writes into the
+  module; `name_code` carries the program, as it carries the host. Its build
+  writes the PDK's descriptor beside its other inputs,
+  `pdk.descriptor.SerializeToString(deterministic=True)`, runs the host and then
+  the finish, with `--sources`, and gives
+  `Block(package, _blocks=..., _intent_sources=...)`: each instance's child by
+  the instance's name, which it reads from the declarations, and each source's
+  `describe(intent)` with that source, as `Netlist.add_intents` makes them. Exit
+  1 of either program raises `ScriptError`, which moves to script.py, with what
+  it printed; another exit but 0 a `RuntimeError`.
+- finish.py, finish_test.py, script_circuit.py and their targets go; script.py
+  depends on `declarations_py_pb2` and the two programs.
+
+**The intents' sources stay.** The finish expands each intent with its source,
+so it writes them where asked, `--sources`, a `ledare.procedural.IntentSources`
+of declarations.proto: each intent as expanded, `ledare.Intent`, with its
+source. The build's action doesn't ask, so no circuit's or images' bytes change,
+and nothing that reads them reruns. So a script's block and a drawing's describe
+their intents alike, `describe_intents()` says `(from precise_match)` of both,
+and alike_test keeps holding a script's to the `@generator`'s. The ports'
+sources, `bias port` and `clock port`, are `Block.intents`' own, from the
+module's ports, so a script's block has them as a drawing's does. *Rejected:* a
+script's block without sources (its intents would read otherwise than a
+drawing's, for a field of an output that the finish can write at no cost); the
+sources in the net images (a file that Stick's checks read, for what only
+Python's inventory reads); the generated module expanding the declarations again
+(the presets in Python a second time).
+
+**The finish's fixtures,** in ledare/schematic/procedural/:
+
+- `finish_fixtures/<case>.star`, each declared by the host's crate, a dependency
+  of the test alone, on the host's fixtures' parameters and children, and
+  finished on both PDKs;
+- `finish_fixtures/<case>.txtpb`, a `Declarations` written by hand, where the
+  host refuses what the finish is to meet: the nets' rule, a part placed twice,
+  a child not given, a part of no kind, a group of no kind, a ratio over 0;
+- `finish_golden.txt`: for each case and PDK, the top module's name, which ends
+  in its hash, its images' lines and its sources, or each error rendered at its
+  place; `finish_fixtures_test.rs` writes it with `--update`.
+
+The cases are finish_test.py's, with each class's refusal, a size refused in a
+function of the script's, at its callers, each of the finish's refusals of an
+intent, a floating gate, validation's at no place, a span over lines, and a
+column past a character that isn't ASCII.
+
+**Done when:**
+
+- every script block's and variant's `name_<pdk>_schematic_circuit.binpb` and
+  `name_<pdk>_net_images.binpb`, of the five blocks and of the fixture blocks,
+  are the same bytes at the MR as at its base, which the MR shows by building
+  them at both and comparing each file;
+- alike_test, with `describe_intents()`, and `bazel test //...` pass;
+- `bazel aquery` of a script block's two schematic actions shows no Python
+  interpreter among their inputs ([Acceptance](#acceptance));
+- the decisions and the guide say so
+  ([What it changes of the decisions](#what-it-changes-of-the-decisions)).
+
+### What stays in Python
+
+| What | Why |
+| -- | -- |
+| `Netlist`, `draw`, `@schematic`, the parts' and intents' API, `Pdk`'s classes, and the library that they call | the drawn schematics, the benches' testbenches and the `@generator`s of Ledare's tests build circuits in Python, in their process |
+| `symmetry` | `Layout.state`, the rows' inputs, the pictures' expansion and the routing's assistance call it in their process, with the choices that a picture gives, until layouts are Stick's or sandboxed programs; Stick reads the images' file in Rust already |
+| `symmetry`, `electrical.covers` and the readers of circuit/intents.py | the sign-off programs read them |
+| `ScriptGenerator` and its module's writer | the Python that imports a script's generator ([Decided](#decided), 7) |
+
+So what the Rust copies of the 3,600 lines, less than them, exists twice, with
+the parity between, until the last of these callers goes; only then has Python's
+circuit code no caller but Ledare's tests, and the copies end (the user's
+decision 16). The drawings are to go: the user means to replace the ASCII
+drawings with a schematic format of data, for a GUI editor and with geometry,
+designed by prototyping the editor first. A data schematic, as a script, becomes
+a canonical, hashed and validated circuit, so this finish is to be their shared
+path, which drawings join when the format lands. The benches go when they are
+data, and the layout's reading of the symmetry when layouts are Stick's or
+sandboxed programs. The sign-off programs' reading has no plan yet: the copies
+last until it moves too.
+
+*Rejected:* Python's library calling the Rust, through a PyO3 extension, so that
+nothing is written twice, as decisions/layout_library.md moved the layout's
+shared pieces (the user's decision 16): it would join Python to Rust for the
+drawings, the one caller that matters, which are the one being replaced.
+
+### The MRs
+
+| MR | What | Done when |
+| -- | -- | -- |
+| 7a | `circuit` with `devices`, `modules` and `names`; `pdk_classes`; `procedural_finish` with `parts`; the parity's package, its test of every block and its cases, wire cases and requests, answering `encoded`, `kinds`, `remade` and `made`; the decisions' entry of the library in two languages | every block's, variant's and fixture block's parity test passes, and the cases' test with a request of each class's refusal on each PDK, defaults left unset and checks broken together, and with the wire cases; and `bazel test //...` |
+| 7b | `circuit::intents`; `procedural_finish::intents`, every arm; `intents` and `expanded` | the same, with 7b's cases |
+| 7c | `circuit::symmetry`, `electrical` and `images`; `symmetry` | the same, with 7c's |
+| 7d | `circuit::canonical`; `canonical` and `hashes` | the same, with 7d's |
+| 7e | `circuit::floating` and `validate`; `python_format::is_space`; `problems` | the same, with 7e's, one for each message |
+| 7f | the finish, its program, its sources and its fixtures; the switch | [The switch](#the-switch) |
+
+In that order, which the Python's imports give. Each MR's description says what
+it moved of the Python and the cases that it added.
+
+### Risks
+
+- **buffa's bytes.** Its tests hold a testbench and the PDKs' descriptors, but
+  no matched group's packed enums and no intent's empty message, and a probe the
+  rest of 7a's wire cases. 7a holds every block's circuit and every wire case
+  before anything is built on it; a difference stops the step for a decision.
+- **Symmetry,** two searches whose results follow from their orders, is the
+  hardest to copy exactly. 7c ports it line for line: each inner `def` a
+  function of its own that takes what it read of its closure, and no step
+  reordered. If the parity fails and the cause isn't plain, each side writes the
+  search's steps, each call's part, its options and the tries left, under a flag
+  of `circuit_answers` and a test-only hook of `parity.py`, as the lowering's
+  trace did, until the first that differs. If 7c is too large for one MR, it
+  splits: `pairs`, `mirrored`, `mirror` and their errors, then `partial`,
+  `complete` and `_mirrored_symmetry`.
+- **The Python's own faults.** Where the parity shows that a Python result
+  follows from an order that it shouldn't, the Python is fixed first, in an MR
+  of its own; a fix that changes a block's module name or golden is the user's
+  to decide.
+- **Floating gates** are a union-find and words; **validation** is about 75
+  messages. The risk of both is in their words, which the cases hold one by one.
+- **Drift.** Every MR that changes the library after 7a, another agent's too,
+  changes the Rust alike, or the parity fails. That is the cost of two copies
+  until the Python's last caller goes.
+
 ## Acceptance
 
 - A ported block's circuit is the one that its Python generator built: the
@@ -1555,7 +2250,8 @@ None is edited by this proposal: step 4 edits those that say what language a
 schematic in code is, what a script's child is and how its module is named,
 records what steps 2 to 4 decided, and adds the guide
 ([The decisions and the guide](#the-decisions-and-the-guide)); each port edits
-its block's, and step 6 the rest.
+its block's, step 6 the rest of a generator's, and step 7 what its crates, its
+parity and its finish change ([Step 7 in detail](#step-7-in-detail)).
 
 - Step 4: [decisions.md](../decisions.md), "Python for block code", "Strict
   scope, enforced by the build" and "Protobuf for Ledare's own data formats",
@@ -1584,6 +2280,25 @@ its block's, and step 6 the rest.
   "ASCII drawings for hand-designed cells, ..." (a block's schematic is one of
   the two) and "A drawing may be a function of the parameters, ..." (the
   alternative rejected is a script).
+- Step 7, 7a:
+  [decisions/schematics.md](../decisions/schematics.md#circuits-and-drawings)
+  gains an entry: the circuit's library is Python's and Rust's, the crates
+  `circuit` and `pdk_classes`, and the circuit parity test holds the Rust to the
+  Python on every block's circuit and on a corpus of cases until the Python has
+  no caller but Ledare's tests (the drawings, the benches, the layout's and
+  sign-off's reading of the circuit), so that a change of one changes both; no
+  bridge joins the two (the user's decision 16). In
+  [decisions.md](../decisions.md), "Code that branches on a device's kind
+  matches every kind, ...", and its entry: in Rust, a `match` with an arm for
+  each kind and no `_`.
+- Step 7, 7f: [decisions/schematics.md](../decisions/schematics.md#scripts),
+  "The host writes the declarations as the script states them, and the finish
+  makes the circuit from them" (the finish is Rust, `procedural_finish` and its
+  program `script_circuit`, on `circuit` and `pdk_classes`, and not the host's
+  crate) and "Python imports a script's generator from a module that the build
+  writes" (the module runs the host's program and the finish's, whose intents'
+  sources its block carries); and the guide's "The Python that imports its
+  generator".
 
 ## Not chosen
 
@@ -1665,6 +2380,16 @@ its block's, and step 6 the rest.
   would write: a variant of the parent has only its block's provider, and a
   child without the process would be a missing target rather than an error that
   says why.
+- **Python's circuit library calling the Rust,** through a PyO3 extension: it
+  would join Python to Rust for the drawings, the one caller that matters, which
+  are being replaced (the user's decision 16).
+- **The finish in the host's crate:** the host's program would link the finish,
+  and the finish's the interpreter, and the circuit's library is no script's
+  ([Step 7 in detail](#step-7-in-detail), "The crates").
+- **The parity as a Rust test of the Python's outputs alone,** that
+  `canonicalize` keeps a block's package and that its modules' names end in
+  their hashes: it holds no error, and after step 7 a script's circuit is the
+  Rust's.
 - **A test of the generated module in each variant:** a variant runs the same
   programs on the same script, which the block's test holds; the fixture's
   variant has its own.
@@ -1721,3 +2446,14 @@ Of 2026-11-19.
 15. **The suffix stays `.star`.** How another file names a script, as a bench
     that takes a fixture from one might, is settled when it comes, by a word of
     its own such as `load_schematic`.
+16. **Python's circuit code doesn't call the Rust: no PyO3 bridge.** The two
+    copies stay, held equal by the parity, until Python's circuit code has no
+    caller but Ledare's tests. The user means to replace the ASCII drawings with
+    a schematic format of data, for a GUI editor and with geometry, designed by
+    prototyping the editor first; a data schematic, as a script, becomes a
+    canonical, hashed and validated circuit, so step 7's finish is to be their
+    shared path, which drawings join when the format lands. The benches go when
+    they are data; the layout's and sign-off's reading of the circuit, which
+    stays Python's beside them, must move too before the copies end. A bridge
+    would join Python to Rust for the drawings, the one caller that matters and
+    the one being replaced.
