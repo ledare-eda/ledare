@@ -286,7 +286,8 @@ circuit:
 2. Write `<block>.star` from the generator, in its order: the ports, then the
    parts, then the intents. A module's devices are sorted by name, so the order
    of the parts' calls doesn't change the circuit, but each part's name, class,
-   pins' nets and size must be the generator's.
+   pins' nets and size must be the generator's. The generator's calls become the
+   script's words (below).
 3. In the BUILD, replace `generator` with `schematic = "<block>.star"` and
    `parameters_type`, keeping the parameters' proto in `deps`, and drop
    `<block>.py` from `srcs`, then delete it: the build writes a module of that
@@ -300,3 +301,26 @@ circuit:
    the request and result files of the block's `*_simulations` targets, built
    before and after with `--remote_download_all`, which only then are all on
    disk.
+
+What a generator writes, a script writes so:
+
+| The generator | The script |
+| -- | -- |
+| `@generator(ports=[...])` | `ports([...])`, of the same words and `edge` |
+| `p.unit`, `value_in(p.current, "A")` | `p().unit`, `value_in(p().current, "A")` |
+| `netlist.add("M1", pdk.device_class("core").nmos(w=..., ...), d=..., ...)` | `nmos("M1", "core", d = ..., ..., w = ..., ...)`, `w` the total width in both |
+| `core.nmos_of(p.unit)` | `size = p().unit`, which takes no `multiplier` beside it: a size scaled by a multiplier is the four by keyword |
+| `netlist.add_intents(*precise_match(names))` | `intent.precise_match(names)` |
+| `raise ValueError(...)` | `fail(...)` |
+
+Starlark is not Python, and a generator's Python fails to parse where it uses
+what Starlark lacks: `**` (`1 << k` is a power of two, and Starlark has no
+`pow`), `*` in a list or a tuple (`[a] + [b for b in bs]`), a generator
+expression (a list comprehension), an f-string (`%`), `while`, a class, and
+`import`.
+
+To try a piece of a script outside its block's build, run the host as the
+block's declarations action does:
+`bazel aquery 'mnemonic(LedareScriptDeclarations, //blocks/<block>:<block>_<pdk>_schematic_circuit)'`
+prints the action's command line, which takes a script in `scratch/` in place of
+the block's.

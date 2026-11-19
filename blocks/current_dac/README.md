@@ -16,6 +16,13 @@ routed from a routing picture (`current_dac_layout.py`). Claims, named pattern
 helpers and dummy rows remain follow-up work, to be designed against its
 findings.
 
+Its schematic is a script, `current_dac.star`
+([schematic_scripts.md](../../docs/schematic_scripts.md)): the five sources, the
+bits' steering pairs and MD, at sizes that follow from `unit`, `steering` and
+`reference_units`. The build writes its generator,
+`blocks.current_dac.current_dac`, which the layout and the tests import; a test
+that needs the sources' names reads them from the circuit.
+
 ## Circuit and interface
 
 M0 takes the reference current into its drain and common gate, `ibias`. M1, M2
