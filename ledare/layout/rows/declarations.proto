@@ -85,6 +85,8 @@ message Resistors {
   Value flipped = 4;
   // Its names, where it is no str.
   repeated string flipped_names = 5;
+  // The place that wrote it, as a row of transistors' (`Transistors`).
+  optional string source = 6;
 }
 
 // A row of one capacitor (`capacitors`).
@@ -92,6 +94,8 @@ message Capacitors {
   repeated string names = 1;
   Value name = 2;
   Value contacts = 3;
+  // The place that wrote it, as a row of transistors' (`Transistors`).
+  optional string source = 4;
 }
 
 message Names {

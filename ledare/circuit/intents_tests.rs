@@ -1,8 +1,8 @@
 use super::*;
 use circuit_rust_proto::ledare::{
     Aggressor, CurrentSource, ExternalSpice, IdealCapacitor, IdealInductor, IdealResistor, Intent,
-    Mosfet, Netlist, PdkCapacitor, PdkDiode, PdkResistor, Port, Sensitive, SpeedCritical, Vccs,
-    Vcvs, VoltageSource, device,
+    MatchGroup, Mosfet, Netlist, PdkCapacitor, PdkDiode, PdkResistor, Port, ResistanceCritical,
+    Sensitive, SpeedCritical, Vccs, Vcvs, VoltageSource, device,
 };
 
 fn port(name: &str, role: port::Role, complement: &str) -> Port {
@@ -266,4 +266,149 @@ fn each_named_property_but_the_unspecified_is_one() {
     assert_eq!(geometric, (1..=18).collect::<Vec<i32>>());
     let electrical: Vec<i32> = (-1..=20).filter(|n| is_electrical(*n)).collect();
     assert_eq!(electrical, [1, 2]);
+}
+
+fn matched(members: &[&str], geometry: &[Geometry]) -> Intent {
+    stated(
+        MatchGroup {
+            members: members.iter().map(|m| m.to_string()).collect(),
+            geometry: geometry.iter().map(|g| (*g).into()).collect(),
+            ..Default::default()
+        }
+        .into(),
+    )
+}
+
+fn resistance_critical_net(net: &str) -> Intent {
+    stated(
+        ResistanceCritical {
+            net: net.to_string(),
+            ..Default::default()
+        }
+        .into(),
+    )
+}
+
+fn named(name: &str, kind: device::Kind) -> Device {
+    Device {
+        name: name.to_string(),
+        ..device(kind)
+    }
+}
+
+fn mosfet(name: &str, d: &str, g: &str, s: &str) -> Device {
+    named(
+        name,
+        Mosfet {
+            d: d.to_string(),
+            g: g.to_string(),
+            s: s.to_string(),
+            b: "vss".to_string(),
+            ..Default::default()
+        }
+        .into(),
+    )
+}
+
+/// A module of `devices` and `intents`.
+fn netlist_of(devices: Vec<Device>, intents: Vec<Intent>) -> Module {
+    Module {
+        name: "cell".to_string(),
+        body: Some(
+            Netlist {
+                devices,
+                intents,
+                ..Default::default()
+            }
+            .into(),
+        ),
+        ..Default::default()
+    }
+}
+
+#[test]
+fn the_matched_members_are_of_every_group_whatever_its_intents() {
+    let cell = module(
+        vec![],
+        vec![
+            matched(&["M1", "M2"], &[Geometry::UNIT_DEVICES]),
+            matched(&["X1", "M2"], &[]),
+            sensitive("M3"),
+        ],
+    );
+    assert_eq!(matched_members(&cell), BTreeSet::from(["M1", "M2", "X1"]));
+    assert!(matched_members(&Module::default()).is_empty());
+}
+
+#[test]
+fn the_resistance_critical_nets_are_those_stated() {
+    let cell = module(
+        vec![],
+        vec![
+            resistance_critical_net("out"),
+            sensitive("in"),
+            resistance_critical_net("vdd"),
+            resistance_critical_net("out"),
+        ],
+    );
+    assert_eq!(resistance_critical(&cell), BTreeSet::from(["out", "vdd"]));
+}
+
+#[test]
+fn a_device_that_carries_a_resistance_critical_current_is_enclosed_as_matched() {
+    let resistor = named(
+        "R1",
+        PdkResistor {
+            a: "out".to_string(),
+            b: "x".to_string(),
+            body: "vss".to_string(),
+            ..Default::default()
+        }
+        .into(),
+    );
+    let devices = vec![
+        mosfet("M1", "out", "in", "vss"),
+        mosfet("M2", "y", "out", "vss"),
+        mosfet("M3", "a", "b", "c"),
+        resistor,
+    ];
+    let cell = netlist_of(
+        devices.clone(),
+        vec![
+            matched(&["M3", "M4"], &[Geometry::PROXIMITY]),
+            resistance_critical_net("out"),
+        ],
+    );
+    // M2's gate carries none of out's current.
+    assert_eq!(
+        enclosed_as_matched(&cell),
+        BTreeSet::from(["M1", "M3", "M4", "R1"])
+    );
+    // No net stated resistance-critical: the members alone.
+    let members = netlist_of(devices, vec![matched(&["M3"], &[])]);
+    assert_eq!(enclosed_as_matched(&members), BTreeSet::from(["M3"]));
+}
+
+#[test]
+fn the_groups_asking_for_a_property_are_in_the_intents_order() {
+    let cell = module(
+        vec![],
+        vec![
+            matched(&["M3", "M4"], &[Geometry::CURRENT_DIRECTION]),
+            matched(&["M1", "M2"], &[Geometry::UNIT_DEVICES]),
+            matched(
+                &["M5", "M6", "M5"],
+                &[Geometry::UNIT_DEVICES, Geometry::CURRENT_DIRECTION],
+            ),
+        ],
+    );
+    assert_eq!(
+        asking(&cell, Geometry::CURRENT_DIRECTION),
+        [BTreeSet::from(["M3", "M4"]), BTreeSet::from(["M5", "M6"])]
+    );
+    assert_eq!(
+        asking(&cell, Geometry::UNIT_DEVICES),
+        [BTreeSet::from(["M1", "M2"]), BTreeSet::from(["M5", "M6"])]
+    );
+    assert!(asking(&cell, Geometry::COMMON_CENTROID).is_empty());
 }

@@ -289,6 +289,7 @@ fn resistors_and_capacitors() {
         name: Value::from("loads"),
         flipped: Value::List(vec![Value::from("R1")]),
         flipped_names: strs(&["R1"]),
+        source: Some("a.py:3".into()),
     };
     assert_eq!(
         resistors_repr(&row),

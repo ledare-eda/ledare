@@ -971,30 +971,41 @@ its tests are the crate's, beside it (rows/planning_tests.rs, ...;
 proposals/done/rows_in_rust.md). Python calls a stage through the extension
 `_placement` only where a caller outside the crate needs it: declarations.py
 checks the declarations and reads a row's pattern (rows/declarations.rs),
-inputs.py reads the mirroring's images (`mirroring::images`), native.py places
-the rows (below), which checks them with `checking::native_problems` inside
-Rust's `native::place`, and keeps the placement's copy of the PDK's rules
-(`rules`), and sign-off's `source_taps` draws again what a cell records of the
-rows (redrawing.py: `building::redrawn`, `building::shifted`, `rings::recorded`
-and `stacking::least_gap`); the stacking and the rows' taps have no Python, as
-the placement calls them whole. native.py also holds the transistor row as
-planned, `MosRow`, a value in both languages (layout_library.md, "A value type's
-data may be in both languages, ..."), and rows/testing.py the tests' seams
-(`place`, `place_frames`, `parse_row`). The placement's entry is one function on
-messages, `place(PlaceRequest) -> PlaceResult` (rows/placement.proto, which
-imports declarations.proto and placed.proto, the lowering's rows): native.py's
-`request` writes the declarations as given into a request, and `placed` reads
-its result into a `NativeRows`, so that a placement crosses the extension once,
-and the Stick front end calls it in Rust. `rows:inputs` (inputs.py) builds the
-request from a layout's schematic module, statements and rules, and checks the
-rows' pairs against the schematic's symmetry ("A row's axis mirrors the
-schematic's pairs").
+native.py places the rows (below), which checks them with
+`checking::native_problems` inside Rust's `native::place`, and keeps the
+placement's copy of the PDK's rules (`rules`), and sign-off's `source_taps`
+draws again what a cell records of the rows (redrawing.py: `building::redrawn`,
+`building::shifted`, `rings::recorded` and `stacking::least_gap`); the stacking
+and the rows' taps have no Python, as the placement calls them whole. native.py
+also holds the transistor row as planned, `MosRow`, a value in both languages
+(layout_library.md, "A value type's data may be in both languages, ..."), and
+rows/testing.py the tests' seams (`place`, `place_frames`, `parse_row`). The
+placement's entry is one function on messages,
+`place(PlaceRequest) -> PlaceResult` (rows/placement.proto, which imports
+declarations.proto and placed.proto, the lowering's rows): native.py's `request`
+writes the declarations as given into a request, and `placed` reads its result
+into a `NativeRows`, so that a placement crosses the extension once, and the
+Stick front end calls it in Rust. The crate `rows_inputs` (rows/inputs.rs),
+beside `rows`, derives the rest of the request from a layout's schematic module,
+statements and rules (`request`: the rows' least figures, the matched devices,
+the groups that ask for one current direction and the nets that keep single
+cuts), and checks the rows' pairs against the schematic's symmetry
+(`check_pairs`, "A row's axis mirrors the schematic's pairs"), on the circuit's
+intents and symmetry, `circuit`'s copies of the Python's (schematics.md, "The
+circuit's library is Python's and Rust's, ..."), and the statements' crate, so
+that a program that places rows calls no Python
+(proposals/procedural_layouts.md, step 2a). `rows:inputs` (inputs.py) calls it
+through `_placement`, the module, the statements and the declarations as their
+messages' bytes.
 
 The crates, each a `rust_library` with its tests beside it:
 
 - `rows` (rows/): the declarations' checks and patterns, the rows' checks and
-  each stage, the assembly and `place`, and Python's words and set order
-  (`text`);
+  each stage, the assembly and `place`, the rows' problems in words
+  (`messages::rendered`), and Python's words and set order (`text`);
+- `rows_inputs` (rows/): the request's derivation and the rows' pairs' check, on
+  `rows`, `circuit` and `statements`, a crate of its own so that `rows` depends
+  on neither the circuit's library nor the statements';
 - `placed` (rows/): what the placement and the lowering both read, the gaps,
   reaches and steps (placed.py), the frames' facing (facing.py) and a pin's
   landing window (native_ports.py's `vertical_window`);
@@ -1016,11 +1027,12 @@ the lowering's records and conversions may import, and the helpers that the
 lowering shares with them, `statements`, `fingers`, `cut_connections`,
 `margins`, `cornered` and `straight_runs`; the lowering's program links the
 crates that it reads of these itself (proposals/done/lowering_in_rust.md,
-"Helpers outside the package"); `ledare.layout.rows._placement` links `rows`,
-with its own copy of the crates that it reads: the declarations' checks, the
-stages and `place`, which the lowering's records and conversions don't import
-(their library, `routing/lowering:lowering`, depends on no module of the rows
-but rows:placed). No Rust value crosses between them.
+"Helpers outside the package"); `ledare.layout.rows._placement` links `rows` and
+`rows_inputs`, with its own copy of the crates that they read, `circuit` and
+`statements` among them: the declarations' checks, the stages, `place`, the
+request's derivation and the pairs' check, which the lowering's records and
+conversions don't import (their library, `routing/lowering:lowering`, depends on
+no module of the rows but rows:placed). No Rust value crosses between them.
 
 What stays Python's:
 
@@ -1028,15 +1040,14 @@ What stays Python's:
 - the declarations' types, whose constructors take their source from the stack
   before they call the crate, so that an error stands at the call that wrote the
   row ("A row's declaration records the line of code that made it");
-- `DeclarationError`, which renders the problems with the declarations as given
-  ("Native placement's problems are plain data, ...");
+- `DeclarationError`, which raises the problems in the crate's words with the
+  declarations placed ("Native placement's problems are plain data, ...");
 - `NativeRows`, Python's values read from `Placed`, which the lowering, the
   checks and the tests read and replace;
-- inputs.py: the statements that the request reads are `Layout`'s, Python's; and
-  the pairs' check compares the Rust mirroring's images with the circuit's
-  symmetry (`circuit.symmetry`'s `partial` and `complete`), which the circuit's
-  validation, its canonical form and sign-off read too, so it stays beside the
-  circuit.
+- inputs.py's wrappers of `rows_inputs`: `place` and `check_pairs`, and
+  `least_rows`, `with_least_rows` and `matched`, which `Layout.state`,
+  `Snapshot.state` and `Layout._matched` call for the rules that the statements
+  keep and the resistors that `Layout.resistors` draws directly.
 
 These were the rows engine's stages, whose routing was a library beside them, so
 deleting it left placement, and what it draws, as it was: every block's golden
@@ -1050,58 +1061,76 @@ and objects would add state to follow without hiding any); the tap checks in
 `planning` (it would need the PDK's rules and the drawn rows for them alone);
 one extension (the lowering would carry the placement); the stages crossing the
 extension one by one (each row converted at each crossing, where the message
-crosses once); the pairs' check in Rust (the circuit's symmetry would be in both
-languages, or its validation and sign-off would call the placement's extension);
-each stage's Python module kept as wrappers of the crate for Python's tests, as
-the port left them (modules that only tests called, and tests of the crate that
-reached it through the extension, where the crate's own tests test it beside
-it); the request's inputs and the pairs' check in layout.py (`Layout` would hold
-what the placement reads, apart from it).
+crosses once); the request's inputs and the pairs' check in Python, as they were
+until proposals/procedural_layouts.md's step 2a (a program that places rows
+without Python, a procedural layout's host or Stick's rows step, would need them
+again in Rust, two to keep alike; they were Python's while the circuit's
+symmetry was Python's alone, which the procedural schematics' step 7c copied
+into Rust, held to it by the circuit's parity test); the derivation and the
+check in the crate `rows` (the placement would carry the circuit's library and
+the statements'); each stage's Python module kept as wrappers of the crate for
+Python's tests, as the port left them (modules that only tests called, and tests
+of the crate that reached it through the extension, where the crate's own tests
+test it beside it); the request's inputs and the pairs' check in layout.py
+(`Layout` would hold what the placement reads, apart from it).
 
 **A row's declaration records the line of code that made it.** Each row (`Taps`,
-`Transistors`) has a `source`: the file and line of the call that made it
-("ota_layout.py:31"), from the first frame whose module isn't in the rows
-package, so that a helper that returns rows names its own line. A source stays
-out of equality. `source` is keyword-only, declared once on a private base class
-whose `__post_init__` sets it, so that an argument too many isn't taken for a
-source. `row` refuses at once, after its line, a string that isn't a row (a
-second `|`, sides of different lengths, no names, several lines, `tap ...` or
-`#`), a turning that is none of "up" and "down", and dummies that aren't a whole
-number from 0: a `DeclarationError`, which `place_rows` and `place_frames` turn
-into a `LayoutError` that names the block. What a declaration refuses, its
-pattern and its code are the rows' crate's (rows/declarations.rs), which the
-constructors call after taking their source from the stack, and which the Stick
-front end checks a diagram's rows with. *Rejected:* rows named only by their
-content (the line is cheap and says where to change the layout); `source` as
-each declaration's last positional field (an argument too many would be taken
-for it).
+`Transistors`, and the passive rows, `Resistors` and `Capacitors`) has a
+`source`: the file and line of the call that made it ("ota_layout.py:31"), from
+the first frame whose module isn't in the rows package, so that a helper that
+returns rows names its own line; a stick diagram's rows have the diagram's line
+("mirror_bank.stk:12"), which Stick's expansion writes. A source stays out of
+equality. `source` is keyword-only, declared once on a private base class whose
+`__post_init__` sets it, so that an argument too many isn't taken for a source.
+`row` refuses at once, after its line, a string that isn't a row (a second `|`,
+sides of different lengths, no names, several lines, `tap ...` or `#`), a
+turning that is none of "up" and "down", and dummies that aren't a whole number
+from 0: a `DeclarationError`, which `place_rows` and `place_frames` turn into a
+`LayoutError` that names the block. `resistors` and `capacitors` refuse after
+theirs (a `RowsError`), and so do the placement and the pairs' check of a
+passive row, as of a row of transistors: until proposals/procedural_layouts.md's
+step 2a, a passive row had no source, and its refusals named it by its
+declaration alone. What a declaration refuses, its pattern and its code are the
+rows' crate's (rows/declarations.rs), which the constructors call after taking
+their source from the stack, and which the Stick front end checks a diagram's
+rows with. *Rejected:* rows named only by their content (the line is cheap and
+says where to change the layout); `source` as each declaration's last positional
+field (an argument too many would be taken for it); a passive row's place found
+by a procedural layout's host alone, from a problem's path (a passive row's
+refusals carry no path, and a source on the declaration serves Python's and
+Stick's errors too).
 
-**Native placement's problems are plain data, which `DeclarationError`
-renders.** The rows' checks (`checking::native_problems`) return `Problem`s, a
-row's path, what is wrong and what would be valid, plain data that checks in
-another language could return too. `DeclarationError.invalid_native` renders
-each on a line, as "{source}: {row}: {wrong}; {valid}", without the source if
-the row has none and without "; {valid}" if `valid` is empty, then an empty
-line, a line `Rows:` and the rows as `place_rows` takes them, passive rows
-included, numbering its problems' paths among them, and naming a problem of them
-all `place_rows(...)`'s. A path names a row (`rows[2]`, or "" for the rows); one
-that names none, such as a path into a row (`rows[2].sd`), is printed as it is,
-without a source. In `place_frames`, a frame's rows are numbered within it, as
-its `frame(...)` lists them (`frames[1].rows[2]`), after a line
-`Rows of frame('core', ...):`, and a problem of them all is the frame's
-(`frames[1]`), named `frame('core', ...)`, so that a path finds the row in the
-call as written: numbered across all the frames, a row would be found by
-counting the frames before its own. The placement's result carries them so
-(placement.proto's `Problems`: each problem with its path among its frame's rows
-of transistors and taps, the source of the row that it names, and the frame's
-name and index), and native.py renders them with the declarations that it gave,
-as the Stick front end may render them with its own; an error that is no problem
-of the rows' own comes back as the class that Python raised it of and its words
-(`Failure`). *Rejected:* checks that format their own messages (each would need
-the rows' sources and their listing); numbering the problems among the rows of
-transistors and taps only (the numbers would skip the passive rows); the result
-carrying the rendered words (another caller's rows would be written as Python
-writes them).
+**Native placement's problems are plain data, which the rows' crate says in
+words and `DeclarationError` raises.** The rows' checks
+(`checking::native_problems`) return `Problem`s, a row's path, what is wrong and
+what would be valid, plain data that checks in another language could return
+too. `rows::messages::rendered` says each on a line, which
+`DeclarationError.invalid_native` raises, as "{source}: {row}: {wrong};
+{valid}", without the source if the row has none and without "; {valid}" if
+`valid` is empty, then an empty line, a line `Rows:` and the rows as
+`place_rows` takes them, passive rows included, numbering its problems' paths
+among them, and naming a problem of them all `place_rows(...)`'s. A path names a
+row (`rows[2]`, or "" for the rows); one that names none, such as a path into a
+row (`rows[2].sd`), is printed as it is, without a source. In `place_frames`, a
+frame's rows are numbered within it, as its `frame(...)` lists them
+(`frames[1].rows[2]`), after a line `Rows of frame('core', ...):`, and a problem
+of them all is the frame's (`frames[1]`), named `frame('core', ...)`, so that a
+path finds the row in the call as written: numbered across all the frames, a row
+would be found by counting the frames before its own. The placement's result
+carries them so (placement.proto's `Problems`: each problem with its path among
+its frame's rows of transistors and taps, the source of the row that it names,
+and the frame's name and index), and native.py has the crate say them with the
+declarations that it placed (`rendered`, and `numbered`, the problems with their
+paths among all the frame's rows, which `DeclarationError.problems` holds), as a
+program in Rust that places rows says them with its own; an error that is no
+problem of the rows' own comes back as the class that Python raised it of and
+its words (`Failure`). *Rejected:* checks that format their own messages (each
+would need the rows' sources and their listing); numbering the problems among
+the rows of transistors and taps only (the numbers would skip the passive rows);
+the result carrying the rendered words (another caller's rows would be written
+as Python writes them); rendering them in Python, as `DeclarationError` did
+until proposals/procedural_layouts.md's step 2a (a program that places rows
+without Python would write them again).
 
 **The placement computes as another language can, to the bit: lengths and their
 comparisons in integers where they are whole nm, and the tap distance in floats

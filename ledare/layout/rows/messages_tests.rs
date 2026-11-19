@@ -1,7 +1,7 @@
 //! That the declarations come back from their message as they went in, each
-//! kind of row and of value, and a gap and an alignment of every kind; and
-//! that a request that places nothing that it can is answered with the
-//! failure's kind and words.
+//! kind of row and of value, and a gap and an alignment of every kind; that
+//! a request that places nothing that it can is answered with the
+//! failure's kind and words; and the rows' problems in words.
 
 use super::*;
 use crate::native::MEASURES;
@@ -50,11 +50,13 @@ fn declarations() -> message::Declarations {
             name: Value::Str("loads".into()),
             flipped: Value::Tuple(vec![Value::Str("R1".into())]),
             flipped_names: vec!["R1".into()],
+            source: Some("a.py:3".into()),
         }),
         Native::Capacitors(Capacitors {
             names: vec!["CC".into()],
             name: Value::Str("cc".into()),
             contacts: Value::List(vec![Value::Int(-3), Value::None]),
+            source: None,
         }),
         Native::Other(Value::Str("a".into())),
         Native::Other(Value::None),
@@ -306,11 +308,13 @@ fn declarations_refuse_invalid_names_sizes_and_patterns() {
         name: Value::Str("loads".into()),
         flipped: Value::Str("R1".into()),
         flipped_names: Vec::new(),
+        source: Some("layout.py:7".into()),
     }));
     let (kind, words) = refused(&inverter(rows, Vec::new()));
     assert_eq!(kind, Kind::ROWS);
+    // After the row's source, as a row of transistors' refusal.
     assert!(
-        words.starts_with("resistors('R1', name='loads', flipped='R1'): "),
+        words.starts_with("layout.py:7: resistors('R1', name='loads', flipped='R1'): "),
         "{words}"
     );
     let mut rows = inverter_rows();
@@ -318,6 +322,7 @@ fn declarations_refuse_invalid_names_sizes_and_patterns() {
         names: vec!["C1".into(), "C2".into()],
         name: Value::Str("cc".into()),
         contacts: Value::Str("left".into()),
+        source: None,
     }));
     let (kind, words) = refused(&inverter(rows, Vec::new()));
     assert_eq!(kind, Kind::ROWS);
@@ -414,4 +419,167 @@ fn rows_placed_again_are_measured_at_their_least_once() {
     least.least_rows = vec!["poly".into()];
     place(&least);
     assert_eq!(MEASURES.load(Ordering::Relaxed) - before, 3);
+}
+
+fn problem(path: &str, wrong: &str, valid: &str) -> message::Problem {
+    message::Problem {
+        path: path.into(),
+        wrong: wrong.into(),
+        valid: valid.into(),
+        ..Default::default()
+    }
+}
+
+fn row_of_pair(name: &str, source: &str) -> Native {
+    Native::Cell(CellRow::Transistors(Transistors {
+        name: name.into(),
+        left: vec!["M1".into()],
+        right: Some(vec!["M2".into()]),
+        marks: Vec::new(),
+        sd: Value::Str("up".into()),
+        dummies: Value::Int(0),
+        butted: Value::Bool(false),
+        source: Some(source.into()),
+    }))
+}
+
+fn declared_frame(name: &str, rows: &[Native]) -> message::DeclaredFrame {
+    message::DeclaredFrame {
+        name: name.into(),
+        rows: rows.iter().map(row_message).collect(),
+        ..Default::default()
+    }
+}
+
+#[test]
+fn the_rows_problems_name_their_rows() {
+    // Each problem of a row after its source and its declaration, numbered
+    // among the rows as place_rows takes them; a problem of them all after
+    // place_rows(...); any other path as it is; then the rows.
+    let top = Native::Cell(CellRow::Taps(Taps {
+        name: "top".into(),
+        source: Some("a.py:1".into()),
+        ..Taps::on("vdd")
+    }));
+    let loads = Native::Resistors(Resistors {
+        left: vec!["R1".into(), "R2".into()],
+        right: None,
+        name: Value::Str("loads".into()),
+        flipped: Value::Tuple(Vec::new()),
+        flipped_names: Vec::new(),
+        source: Some("a.py:3".into()),
+    });
+    let ground = Native::Cell(CellRow::Taps(Taps {
+        name: "ground".into(),
+        source: Some("a.py:4".into()),
+        ..Taps::on("vss")
+    }));
+    let declared = message::Declarations {
+        frames: vec![declared_frame(
+            "",
+            &[top, row_of_pair("pair", "a.py:2"), loads, ground],
+        )],
+        ..Default::default()
+    };
+    let problems = message::Problems {
+        problems: vec![
+            problem("rows[1]", "wrong", "valid"),
+            problem("", "nothing", ""),
+            problem("rows[2].sd", "deep", ""),
+        ],
+        ..Default::default()
+    };
+    assert_eq!(
+        rendered(&problems, &declared),
+        [
+            "a.py:2: row(\"M1 | M2\", sd=\"up\", name=\"pair\"): wrong; valid",
+            "place_rows(...): nothing",
+            "rows[3].sd: deep",
+            "",
+            "Rows:",
+            "    tap(\"vdd\", name=\"top\"),  # rows[0]",
+            "    row(\"M1 | M2\", sd=\"up\", name=\"pair\"),  # rows[1]",
+            "    resistors('R1 R2', name='loads'),  # rows[2]",
+            "    tap(\"vss\", name=\"ground\"),  # rows[3]",
+        ]
+        .join("\n")
+    );
+    let paths: Vec<String> = numbered(&problems, &declared)
+        .into_iter()
+        .map(|p| p.path)
+        .collect();
+    assert_eq!(paths, ["rows[1]", "", "rows[3].sd"]);
+}
+
+#[test]
+fn a_frames_problems_are_within_it() {
+    let declared = message::Declarations {
+        frames: vec![
+            declared_frame("left", &[row_of_pair("other", "a.py:9")]),
+            declared_frame("core", &[row_of_pair("pair", "a.py:2")]),
+        ],
+        ..Default::default()
+    };
+    let problems = message::Problems {
+        problems: vec![
+            problem("rows[0]", "wrong", ""),
+            problem("", "all", ""),
+            // A row past the frame's, as it is within the frame.
+            problem("rows[7]", "past", ""),
+        ],
+        frame: "core".into(),
+        index: 1,
+        ..Default::default()
+    };
+    assert_eq!(
+        rendered(&problems, &declared),
+        [
+            "a.py:2: row(\"M1 | M2\", sd=\"up\", name=\"pair\"): wrong",
+            "frame('core', ...): all",
+            "frames[1].rows[7]: past",
+            "",
+            "Rows of frame('core', ...):",
+            "    row(\"M1 | M2\", sd=\"up\", name=\"pair\"),  # frames[1].rows[0]",
+        ]
+        .join("\n")
+    );
+    let paths: Vec<String> = numbered(&problems, &declared)
+        .into_iter()
+        .map(|p| p.path)
+        .collect();
+    assert_eq!(
+        paths,
+        ["frames[1].rows[0]", "frames[1]", "frames[1].rows[7]"]
+    );
+}
+
+#[test]
+fn a_row_without_a_source_is_named_by_its_declaration_alone() {
+    let declared = message::Declarations {
+        frames: vec![declared_frame(
+            "",
+            &[Native::Cell(CellRow::Taps(Taps::on("vss")))],
+        )],
+        ..Default::default()
+    };
+    let problems = message::Problems {
+        problems: vec![problem("rows[0]", "w", "v")],
+        ..Default::default()
+    };
+    assert!(
+        rendered(&problems, &declared).starts_with("tap(\"vss\"): w; v\n"),
+        "{}",
+        rendered(&problems, &declared)
+    );
+}
+
+#[test]
+fn a_leading_row_is_a_number_in_brackets() {
+    assert_eq!(leading_row("rows[2]"), Some((2, 7)));
+    assert_eq!(leading_row("rows[02].sd"), Some((2, 8)));
+    assert_eq!(leading_row("rows[]"), None);
+    assert_eq!(leading_row("rows[2"), None);
+    assert_eq!(leading_row("rows[x]"), None);
+    assert_eq!(leading_row("frames[1].rows[2]"), None);
+    assert_eq!(leading_row("rows[99999999999999999999999]"), None);
 }

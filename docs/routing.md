@@ -536,7 +536,7 @@ remain the physical clearance obstacles. The result also exposes the native
 shapes, actual row envelopes and finger/dummy accounting.
 
 Placement checks devices, body topology and mirrored pairs (the rows' own rules,
-`rows/checking.rs`, and the schematic's pairs, `rows/inputs.py`) before any
+`rows/checking.rs`, and the schematic's pairs, `rows/inputs.rs`) before any
 shapes are added. Layout registers real and dummy fingers, keeps the rows'
 description for errors, and checks promised dummy placement, port exports,
 device counts and connectivity in `finish`. One cell gets one set of rows.
@@ -1680,12 +1680,13 @@ Native placement is the rows' package's (`//ledare/layout/rows`): each stage is
 a module of the crate `rows` there (`rows/*.rs`), tested beside it, which Python
 calls through the extension `_placement`, and `native.py` places through one
 call on messages, `place` (`rows/placement.proto`), which checks the rows with
-`checking::native_problems` (`rows/checking.rs`). `rows/inputs.py` builds that
-request from the layout's schematic and statements and checks the schematic's
-pairs; what the lowering reads of the placed rows is `rows/placed.py` and
-`rows/facing.py`, in the crate `placed`; the devices' drawing is `devices/`
-(`primitives.py`, `mos.py`, `passives.py`, in the crate `devices`), and the
-spacing `spacing.py`, in the crate `spacing`, both through the extension `_core`
+`checking::native_problems` (`rows/checking.rs`). The crate `rows_inputs`
+(`rows/inputs.rs`), which `rows/inputs.py` calls, derives that request from the
+layout's schematic and statements and checks the schematic's pairs; what the
+lowering reads of the placed rows is `rows/placed.py` and `rows/facing.py`, in
+the crate `placed`; the devices' drawing is `devices/` (`primitives.py`,
+`mos.py`, `passives.py`, in the crate `devices`), and the spacing `spacing.py`,
+in the crate `spacing`, both through the extension `_core`
 ([decisions/rows.md](decisions/rows.md), "The rows' placement is a package of
 its own, ..."). Adoption as a block default follows its own parameter and
 electrical qualification.

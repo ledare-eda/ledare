@@ -17,14 +17,16 @@ their shapes allow, but at least the gap stated from the one before:
 pinned, or at least a value, which a lowering widens.
 
 The placement is the rows' crate's (rows/native.rs), on messages
-(placement.proto): `request` writes the declarations, the circuit, the
-statements and the rules into a `PlaceRequest`, `placed` sends it through
-the extension (`_placement.place`) and reads its `PlaceResult` into a
-`NativeRows`, which keeps the declarations that it was given and the
-`Placed` message that it was read from, or raises the error that it
-names, the rows' problems rendered by `DeclarationError`. rows/inputs.py
-does both for a layout; rows/testing.py's `place` and `place_frames` for
-the tests, of the schematic's devices given by name.
+(placement.proto): `declared` writes the declarations as given into a
+`PlaceRequest`, `placed` sends a request through the extension
+(`_placement.place`) and reads its `PlaceResult` into a `NativeRows`,
+which keeps the declarations that it was given and the `Placed` message
+that it was read from, or raises the error that it names, the rows'
+problems in the crate's words (`DeclarationError.invalid_native`).
+rows/inputs.py has the rows' inputs' crate derive the rest of a layout's
+request from its module and statements; `request` fills it in with the
+inputs that rows/testing.py's `place` and `place_frames` give for the
+tests, of the schematic's devices given by name.
 """
 
 from __future__ import annotations
@@ -42,16 +44,18 @@ from ledare.layout.devices import mos
 from ledare.layout.geometry import Rect
 from ledare.layout.rows import (
     _placement,
+    declarations_pb2,
     placed_pb2,
     placement_pb2,
 )
 from ledare.layout.rows.declarations import (
     DeclarationError,
-    Problem,
     RowsError,
     Source,
     Taps,
     Transistors,
+    _caller,
+    _Statement,
     crate,
 )
 from ledare.layout.rows.facing import Edges
@@ -74,16 +78,18 @@ from ledare.layout.taps.taps import Furthest
 from ledare.layout.tech import Tech, TechError
 
 
-@dataclass(frozen=True)
-class Resistors:
+@dataclass(frozen=True, repr=False)
+class Resistors(_Statement):
     """A row of the schematic's PDK resistors, as the item `resistors`
-    writes it: ``left``, the whole row or the left half of a mirrored one,
-    and ``right``, a mirrored row's right half, as many as ``left`` (None
-    if the row isn't mirrored), each resistor named once; and ``flipped``,
-    the resistors drawn with terminal b at the top rather than a. They are
-    drawn as matched resistors are (`passives.resistors`): of one size,
-    side by side at the descriptor's strip space, upright, each multiplier
-    a strip, merging each marker where its layer's minimum space requires
+    writes it, and where it was written (`source`, as a row of
+    transistors' is, which its refusals stand after): ``left``, the whole
+    row or the left half of a mirrored one, and ``right``, a mirrored
+    row's right half, as many as ``left`` (None if the row isn't
+    mirrored), each resistor named once; and ``flipped``, the resistors
+    drawn with terminal b at the top rather than a. They are drawn as
+    matched resistors are (`passives.resistors`): of one size, side by
+    side at the descriptor's strip space, upright, each multiplier a
+    strip, merging each marker where its layer's minimum space requires
     it, with a substrate tap below them whose "m1" rail is their body
     terminal. The resistors at a mirrored row's mirrored places are mirror
     images, of as many strips each; which way round each is turned, the
@@ -96,6 +102,7 @@ class Resistors:
     flipped: tuple[str, ...] = ()
 
     def __post_init__(self) -> None:
+        super().__post_init__()
         crate.check_resistors(self)
 
     @property
@@ -119,29 +126,36 @@ def resistors(names: str, *, name: str, flipped: Collection[str] = ()) -> Resist
     resistor named once. ``flipped`` names those drawn with terminal b at
     the top: resistors("R1 | R2", name="loads"), resistors("R0 R1 R2",
     name="chain", flipped=("R1",)). A row string that isn't one, a name
-    twice, and a flipped name that isn't the row's, are a RowsError."""
-    left, right = crate.resistors(names, name, flipped)
+    twice, and a flipped name that isn't the row's, are a RowsError, after
+    this call's line."""
+    source = _caller()
+    left, right = crate.resistors(names, name, flipped, source)
     return Resistors(
-        tuple(left), None if right is None else tuple(right), name, tuple(flipped)
+        tuple(left),
+        None if right is None else tuple(right),
+        name,
+        tuple(flipped),
+        source=source,
     )
 
 
-@dataclass(frozen=True)
-class Capacitors:
+@dataclass(frozen=True, repr=False)
+class Capacitors(_Statement):
     """A row of one of the schematic's MIM capacitors, as the item
-    `capacitors` writes it: ``names``, the capacitor, one; and
-    ``contacts``, the side ("left" or "right") of its top plates on which
-    its bottom plate's cuts stand, terminal b. It is drawn as
-    `Layout.capacitor` draws one (`passives.capacitor`): each multiplier a
-    top plate, side by side, on one bottom plate, both terminals on the
-    metal above the bottom plate, a over the top plates and b over the
-    cuts. A row that isn't one is a RowsError."""
+    `capacitors` writes it, and where it was written (`source`):
+    ``names``, the capacitor, one; and ``contacts``, the side ("left" or
+    "right") of its top plates on which its bottom plate's cuts stand,
+    terminal b. It is drawn as `Layout.capacitor` draws one
+    (`passives.capacitor`): each multiplier a top plate, side by side, on
+    one bottom plate, both terminals on the metal above the bottom plate,
+    a over the top plates and b over the cuts. A row that isn't one is a RowsError."""
 
     names: tuple[str, ...]
     name: str
     contacts: Literal["left", "right"]
 
     def __post_init__(self) -> None:
+        super().__post_init__()
         crate.check_capacitors(self)
 
     def images(self) -> dict[str, str]:
@@ -161,9 +175,11 @@ def capacitors(
     plate's cuts, terminal b, stand, "left" or "right", which a row states
     as a row of transistors states ``sd``: capacitors("CC", name="cc",
     contacts="left"). A row of no capacitor or of several, an axis, and
-    contacts that are neither side, are a RowsError."""
-    words = crate.capacitors(names, name, contacts)
-    return Capacitors(tuple(words), name, contacts)
+    contacts that are neither side, are a RowsError, after this call's
+    line."""
+    source = _caller()
+    words = crate.capacitors(names, name, contacts, source)
+    return Capacitors(tuple(words), name, contacts, source=source)
 
 
 # A native row's declaration: transistors, taps, resistors or a capacitor.
@@ -622,6 +638,47 @@ _REQUESTS = _placement.Requests(
 )
 
 
+def declared(
+    *,
+    rows: Sequence[object] | None = None,
+    frames: Sequence[object] | None = None,
+    gaps: Sequence[object] = (),
+    align: object = None,
+    rail_widths: Mapping[str, object] | None = None,
+    at: Sequence[Sequence[int]] | None = None,
+    apart: Sequence[int] | None = None,
+) -> placement_pb2.PlaceRequest:
+    """A request of what no derivation gives: ``rows`` as `place_rows`
+    places them, with ``gaps`` between them, or else ``frames`` side by
+    side as `Layout.place_frames` places them, with ``gaps`` between them
+    and aligned as ``align`` says, each declaration as given; the legacy
+    ``rail_widths``; and, placed again at the gaps that a lowering found,
+    ``at``, each frame's gaps between its rows, ``rows``' one frame's too,
+    and ``apart``, the gaps between the frames (`Again`). The rest is a
+    layout's, which the rows' inputs' crate derives (rows/inputs.py), or a
+    test's (`request`)."""
+    found = placement_pb2.PlaceRequest.FromString(
+        _REQUESTS.request(rows, frames, list(gaps), align, rail_widths or {})
+    )
+    if at is not None:
+        found.again.at.SetInParent()
+        for frame_gaps in at:
+            found.again.at.frames.add(nm=list(frame_gaps))
+    if apart is not None:
+        found.again.apart.SetInParent()
+        found.again.apart.nm.extend(apart)
+    return found
+
+
+def declarations(rows: Sequence[object]) -> declarations_pb2.Declarations:
+    """``rows`` as one frame of no name, as their message, each
+    declaration as given, which no placement requests: as the rows' pairs'
+    check reads them (rows/inputs.py's `check_pairs`)."""
+    return placement_pb2.PlaceRequest.FromString(
+        _REQUESTS.request(rows, None, [], None, {})
+    ).declarations
+
+
 def request(
     tech: Tech,
     circuit: circuit_pb2.Module,
@@ -637,19 +694,21 @@ def request(
     at: Sequence[Sequence[int]] | None = None,
     apart: Sequence[int] | None = None,
 ) -> placement_pb2.PlaceRequest:
-    """The request that places ``rows`` as `place_rows` places them, with
-    ``gaps`` between them, or else ``frames`` side by side as
-    `Layout.place_frames` places them, with ``gaps`` between them and aligned as
-    ``align`` says: each declaration as given, ``circuit`` the module whose
+    """The request that places the declarations of `declared` with the
+    inputs that a test gives (rows/testing.py): ``circuit`` the module whose
     devices they draw, ``tech``'s rules with the rows' figures that it
     keeps at the least, the devices of ``matched``, the groups of
-    ``current`` and the nets of ``single`` (as `inputs.matched`, `current` and
-    `single` give them), and the
-    legacy ``rail_widths``. Placed again at the gaps that a lowering found,
-    ``at`` are each frame's gaps between its rows, ``rows``' one frame's
-    too, and ``apart`` the gaps between the frames (`Again`)."""
-    found = placement_pb2.PlaceRequest.FromString(
-        _REQUESTS.request(rows, frames, list(gaps), align, rail_widths or {})
+    ``current`` and the nets of ``single``, each sorted, as the rows'
+    inputs' crate writes a layout's of its module and statements
+    (rows/inputs.py's `place`)."""
+    found = declared(
+        rows=rows,
+        frames=frames,
+        gaps=gaps,
+        align=align,
+        rail_widths=rail_widths,
+        at=at,
+        apart=apart,
     )
     found.rules.CopyFrom(tech.pdk.descriptor)
     found.least_rows.extend(sorted(tech.least_rows))
@@ -658,13 +717,6 @@ def request(
     for members in current:
         found.current.add(members=sorted(members))
     found.single.extend(sorted(single))
-    if at is not None:
-        found.again.at.SetInParent()
-        for frame_gaps in at:
-            found.again.at.frames.add(nm=list(frame_gaps))
-    if apart is not None:
-        found.again.apart.SetInParent()
-        found.again.apart.nm.extend(apart)
     return found
 
 
@@ -687,7 +739,7 @@ def placed(
         _placement.place(found.SerializeToString())
     )
     if result.HasField("problems"):
-        raise _error(result.problems, rows, frames)
+        raise _error(result.problems, found.declarations)
     declared: dict[str, Native] = {}
     for row in rows if rows is not None else [r for f in frames or () for r in f.rows]:
         declared.setdefault(row.name, row)
@@ -710,28 +762,14 @@ _RAISED: dict[int, type[Exception]] = {
 
 
 def _error(
-    problems: placement_pb2.Problems,
-    rows: Sequence[Native] | None,
-    frames: Sequence[Frame] | None,
+    problems: placement_pb2.Problems, declarations: declarations_pb2.Declarations
 ) -> Exception:
-    """The error of ``problems``: the rows' problems of a frame's rows, as
-    `DeclarationError.invalid_native` renders them with the rows as
-    given, or the failure's error with its words (none for an assertion
-    or a `StopIteration` of none)."""
+    """The error of ``problems``: the rows' problems of a frame's rows, of
+    ``declarations``, the rows placed, as `DeclarationError.invalid_native`
+    says them, or the failure's error with its words (none for an
+    assertion or a `StopIteration` of none)."""
     if problems.problems:
-        own: list[Native] = (
-            list(rows)
-            if rows is not None
-            else list((frames or ())[problems.index].rows)
-        )
-        cells = [r for r in own if isinstance(r, (Taps, Transistors))]
-        return DeclarationError.invalid_native(
-            own,
-            cells,
-            [Problem(p.path, p.wrong, p.valid) for p in problems.problems],
-            problems.frame,
-            problems.index,
-        )
+        return DeclarationError.invalid_native(problems, declarations)
     failure = problems.failure
     raised = _RAISED[failure.kind]
     words = failure.words

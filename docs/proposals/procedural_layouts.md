@@ -1,8 +1,10 @@
 # Proposal: procedural layouts in Starlark
 
-Status: proposed, decided; step 1 is built: what the hosts share, the crate
-`procedural_host` (ledare/procedural/), on which the schematic's host runs. The
-user settled every question that the proposal left open on 2026-11-19, as
+Status: proposed, decided; steps 1 and 2a are built: what the hosts share, the
+crate `procedural_host` (ledare/procedural/), on which the schematic's host
+runs, and the rows' request and pairs' check in Rust, the crate `rows_inputs`
+(ledare/layout/rows/inputs.rs), which rows/inputs.py calls. The user settled
+every question that the proposal left open on 2026-11-19, as
 [The user's decisions](#the-users-decisions) records, each with its reason.
 
 ## Why
@@ -867,16 +869,15 @@ protobuf in and out, as the schematic's host and Stick's programs are:
   of the graph, which the lowering refuses too, but at no place of the script's.
 
 It shares with the schematic's host what both are: the dialect, the bounds and
-the run, the places and the diagnostics, and `p()` and `value_in`, their
-reading and values, with the call and the refusals of an argument that their
-words read their calls by, which step 1 moved into a crate of their own
-([Steps](#steps), 1). The evaluator's `extra` is the run's `Host`, every
-host's, which holds the host's own state, its inputs and its recorder, behind
-`AnyLifetime`, and gives it to the host's words by its type (`Host::state`):
-`p()` and `value_in` are `#[starlark_module]` functions, which can't be generic
-over a host's state. A place's conversion to a message is each host's, as the
-schematic's `Declarations` and the layout's `Expanded` hold places in messages
-of their own.
+the run, the places and the diagnostics, and `p()` and `value_in`, their reading
+and values, with the call and the refusals of an argument that their words read
+their calls by, which step 1 moved into a crate of their own ([Steps](#steps),
+1). The evaluator's `extra` is the run's `Host`, every host's, which holds the
+host's own state, its inputs and its recorder, behind `AnyLifetime`, and gives
+it to the host's words by its type (`Host::state`): `p()` and `value_in` are
+`#[starlark_module]` functions, which can't be generic over a host's state. A
+place's conversion to a message is each host's, as the schematic's
+`Declarations` and the layout's `Expanded` hold places in messages of their own.
 It shares with Stick the IR, the rows' crate and the `Expanded`'s message and
 its text's writer, never the front end's or the expansion's code: it links
 neither the front end, with Ruff's parser, nor the expansion
@@ -1042,15 +1043,14 @@ host's outputs, as `name_<pdk>_stick` shows Stick's steps'.
 ## Steps
 
 01. **What the hosts share,** a crate of their own, `procedural_host` in
-    `ledare/procedural/`: the dialect, the bounds and the run, whose `Host`,
-    the evaluator's `extra`, holds the host's own state, the places, the
+    `ledare/procedural/`: the dialect, the bounds and the run, whose `Host`, the
+    evaluator's `extra`, holds the host's own state, the places, the
     diagnostics, and `p()` and `value_in`, their reading and values, and the
-    call and the refusals of an argument that their words read their calls
-    by, moved out of `procedural_schematic`,
-    which depends on it, as step 2a of the procedural schematics moved what the
-    schematic's host and Stick's front end share into `file_format`. Done when
-    the schematic host's fixtures' golden file is unchanged, and `//ledare/...`
-    and `//framework_tests/...` pass.
+    call and the refusals of an argument that their words read their calls by,
+    moved out of `procedural_schematic`, which depends on it, as step 2a of the
+    procedural schematics moved what the schematic's host and Stick's front end
+    share into `file_format`. Done when the schematic host's fixtures' golden
+    file is unchanged, and `//ledare/...` and `//framework_tests/...` pass.
 
 02. **The rows' placement and the layout's statements in Rust.** 2a:
     `rows_inputs_rust` (`ledare/layout/rows/inputs.rs`), the request's
@@ -1160,7 +1160,6 @@ beside native.py, so that the rows' crate keeps no dependency on the circuit's
 library or the statements':
 
 ```rust
-pub fn statements_before(parameters: &[Stated], script: &[Stated]) -> Vec<Stated>;
 pub fn least_rows(statements: &[Stated]) -> BTreeSet<String>;
 pub fn matched(module: &Module, statements: &[Stated]) -> BTreeSet<String>;
 pub fn current(module: &Module) -> Vec<BTreeSet<String>>;
@@ -1174,14 +1173,26 @@ pub fn check_pairs(
     package: &Package,
     module: &Module,
     declarations: &Declarations,
-) -> Result<(), String>;
+) -> Result<(), Failure>;
 ```
 
 - `request` fills what the table in [The placement](#the-placement) gives: the
   least rows, `matched`, `current` and `single`, sorted as Python's `request`
-  sorts them, each set as its Python reads it.
+  sorts them, each set as its Python reads it. The least rows are the
+  statements', where Python's request read `Tech.least_rows`, which
+  `Layout.state` fills from the same statements. The legacy rail widths and the
+  gaps that a lowering found, which no derivation gives, are the caller's:
+  Python's `native.declared` writes them with the declarations, and the
+  extension's `request` keeps them.
 - `check_pairs` is inputs.py's, with its words, each problem after its row's
-  source.
+  source, a resistor row's turning's too (`_turned`), of the rows of every frame
+  of the declarations. It fails as the Python raised: `Failure::Rows`, a
+  `RowsError`, or `Failure::Circuit`, the circuit's symmetry's own failure, a
+  `SymmetryError` of pairs that are no pairs.
+- The statements before the rows, the parameters' and then the script's, are
+  their caller's, step 2c's program and step 3's host, which read the
+  parameters' statements by their types (`statements_before`, which 2a doesn't
+  build, as no caller of it is Python's).
 - `circuit::intents` gains the four functions of circuit/intents.py that the
   derivation reads, `matched_members`, `resistance_critical`,
   `enclosed_as_matched` and `asking`, beside its `carrying`. They stay Python's
@@ -1189,17 +1200,21 @@ pub fn check_pairs(
   step 7 left the circuit's library in both languages with a parity test
   (decisions/schematics.md, "The circuit's library is Python's and Rust's,
   ..."), whose cases gain these four.
-- The extension (`_placement`) gains `least_rows`, `matched`, `current`,
-  `request` and `check_pairs` on messages, the statements as statements.proto's,
-  which statements_messages.py writes. inputs.py's `place` and `check_pairs`
-  call them, and its `least_rows`, `with_least_rows` and `matched` become thin
-  wrappers of them, which `Layout.state`, `Snapshot.state` and `Layout._matched`
-  keep calling; `current`, `single`, `declined_cuts`, `_turned` and
-  `_undeclared_symmetry` go from Python, which nothing else calls.
+- The extension (`_placement`) gains `least_rows`, `matched` and `request` on
+  messages, the statements as statements.proto's, which statements_messages.py
+  writes, and `Pairs`, the pairs' check, made with `RowsError` and
+  `SymmetryError`, which it raises; not `current`, which no Python calls
+  (decisions/rows.md: a stage is called from Python only where a caller outside
+  the crate needs it). inputs.py's `place` and `check_pairs` call them, and its
+  `least_rows`, `with_least_rows` and `matched` become thin wrappers of them,
+  which `Layout.state`, `Snapshot.state` and `Layout._matched` keep calling;
+  `current`, `single`, `declined_cuts`, `_turned` and `_undeclared_symmetry` go
+  from Python, which nothing else calls.
 - The rows' problems in words:
   `rows::messages::rendered(&Problems, &Declarations) -> String`,
   `DeclarationError.invalid_native`'s text, which Python's `_error` then calls,
-  so that one renders them.
+  so that one renders them, with `numbered`, the problems with their paths among
+  all the frame's rows, which `DeclarationError.problems` holds.
 - Passive rows' sources: `Resistors` and `Capacitors` gain
   `optional string source` in rows/declarations.proto, which Python's
   `resistors` and `capacitors` take from the stack and Stick's expansion writes,
@@ -1285,15 +1300,15 @@ The schematic host's
 interpreter"), from step 1's crate: the same dialect, the standard's functions
 and none of the crate's extensions, `print`, `struct` and `json` among them; the
 host's state, its inputs and its recorder, held by the run's `Host`, the
-evaluator's `extra`, which its words read by its type (`Host::state`); the
-words as `#[starlark_module]` functions, reading their calls by step 1's `Call`
-and refusals (`str_of`, `Keywords`, `known_keywords`), and moving into that
-crate any other refusal that both hosts word alike, as the schematic's
-`bool_of` and `strs`; and `rules()`' methods and an image's `counterpart` as methods of
-their values' types (`MethodsBuilder`), the handles' attributes by `get_attr`,
-and each handle's hash and equality by its thing (`get_hash`, `equals`), so that
-it keys a dict. A handle holds the index of its thing in the host's recorder,
-which holds the IR as Rust data; a word copies what it records at its call.
+evaluator's `extra`, which its words read by its type (`Host::state`); the words
+as `#[starlark_module]` functions, reading their calls by step 1's `Call` and
+refusals (`str_of`, `Keywords`, `known_keywords`), and moving into that crate
+any other refusal that both hosts word alike, as the schematic's `bool_of` and
+`strs`; and `rules()`' methods and an image's `counterpart` as methods of their
+values' types (`MethodsBuilder`), the handles' attributes by `get_attr`, and
+each handle's hash and equality by its thing (`get_hash`, `equals`), so that it
+keys a dict. A handle holds the index of its thing in the host's recorder, which
+holds the IR as Rust data; a word copies what it records at its call.
 
 ### The words' checks
 

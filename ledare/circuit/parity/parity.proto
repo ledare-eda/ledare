@@ -78,6 +78,24 @@ message ModuleIntents {
   repeated Carried carrying = 5;
   // Each dummy switch's ratio, in the intents' order.
   repeated string ratios = 6;
+  // What the rows' placement reads (rows/inputs.py): `matched_members`,
+  // `resistance_critical` and `enclosed_as_matched`, each sorted, and
+  // `asking` of each geometric property, in `GEOMETRY`'s order.
+  repeated string matched_members = 7;
+  repeated string resistance_critical = 8;
+  repeated string enclosed_as_matched = 9;
+  repeated Asked asking = 10;
+}
+
+// The matched groups that ask for a geometric property, in the intents'
+// order, each its members sorted.
+message Asked {
+  int32 geometry = 1;
+  repeated Members groups = 2;
+}
+
+message Members {
+  repeated string members = 1;
 }
 
 message Carried {

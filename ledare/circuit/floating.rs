@@ -13,7 +13,7 @@
 //!
 //! The Python's `_reach` recurses into each module that a module places;
 //! here each module whose reach is being found is a frame of a stack of its
-//! own ([`Frame`]), as `_reach`'s call holds it, taken in the Python's
+//! own ([`ReachCall`]), as `_reach`'s call holds it, taken in the Python's
 //! order, so that no depth of calls follows from the depth of the
 //! hierarchy, and a module that places itself, on which the Python
 //! recurses until it raises a `RecursionError`, is [`Unsupported`].
@@ -64,7 +64,7 @@ type Gated = Vec<(Vec<String>, Vec<String>)>;
 /// What a module's channels and resistors join, as a parent sees it:
 /// `_Reach`.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
-struct Reach {
+struct ModuleReach {
     /// The module's ports, in the groups that they join, in the order of
     /// each group's first port, each group's ports in their order, each
     /// with the gates on the group's nets.
@@ -74,13 +74,13 @@ struct Reach {
     floating: Gated,
 }
 
-impl Reach {
+impl ModuleReach {
     /// The reach of a module whose body is no netlist, as SPICE text's: all
     /// of its ports joined, the most that what it holds could join, with no
     /// gate of its own.
-    fn joining(module: &Module) -> Reach {
+    fn joining(module: &Module) -> ModuleReach {
         let ports: Vec<String> = module.ports.iter().map(|port| port.name.clone()).collect();
-        Reach {
+        ModuleReach {
             groups: if ports.is_empty() {
                 Vec::new()
             } else {
@@ -129,7 +129,7 @@ impl<'a> Sets<'a> {
 
 /// A netlist module whose reach is being found: what the Python's call of
 /// `_reach` holds when it comes to the module's instance `next`.
-struct Frame<'a> {
+struct ReachCall<'a> {
     module: &'a Module,
     sets: Sets<'a>,
     /// Each net with gates on it, and those gates: the Python's dict,
@@ -139,10 +139,10 @@ struct Frame<'a> {
     next: usize,
 }
 
-impl<'a> Frame<'a> {
+impl<'a> ReachCall<'a> {
     /// The module's nets, each a set of its own, joined by its devices'
     /// channels and resistors, with its MOSFETs' gates.
-    fn new(module: &'a Module) -> Frame<'a> {
+    fn new(module: &'a Module) -> ReachCall<'a> {
         let mut sets = Sets::default();
         for net in modules::nets(module) {
             sets.find(net);
@@ -174,7 +174,7 @@ impl<'a> Frame<'a> {
                 | device::Kind::Vccs(_) => {}
             }
         }
-        Frame {
+        ReachCall {
             module,
             sets,
             gates,
@@ -186,7 +186,7 @@ impl<'a> Frame<'a> {
     /// joins their ports, and puts each group's gates on the net of its
     /// first port. Fails with [`Missing`] for a port that the instance
     /// leaves unconnected, as `nets[port]` raises.
-    fn join(&mut self, instance: &'a Instance, child: &Reach) -> Result<(), Missing> {
+    fn join(&mut self, instance: &'a Instance, child: &ModuleReach) -> Result<(), Missing> {
         // `{c.port: c.net for c in instance.connections}`: of a port given
         // twice, the last.
         let nets: HashMap<&str, &'a str> = instance
@@ -223,7 +223,7 @@ impl<'a> Frame<'a> {
     }
 
     /// The module's reach, once each of its instances is joined.
-    fn reach(mut self) -> Reach {
+    fn reach(mut self) -> ModuleReach {
         // Each root that a port is in, in the order of its first port, with
         // its ports.
         let mut groups: Vec<(&'a str, Vec<String>)> = Vec::new();
@@ -276,7 +276,7 @@ impl<'a> Frame<'a> {
                 (nets.into_iter().map(str::to_string).collect(), on)
             })
             .collect();
-        Reach { groups, floating }
+        ModuleReach { groups, floating }
     }
 }
 
@@ -288,16 +288,16 @@ impl<'a> Frame<'a> {
 fn reach<'a>(
     module: &'a Module,
     modules: &Modules<'a>,
-    found: &mut HashMap<&'a str, Reach>,
+    found: &mut HashMap<&'a str, ModuleReach>,
 ) -> Result<(), Failure> {
     if found.contains_key(module.name.as_str()) {
         return Ok(());
     }
     if modules::netlist(module).is_none() {
-        found.insert(module.name.as_str(), Reach::joining(module));
+        found.insert(module.name.as_str(), ModuleReach::joining(module));
         return Ok(());
     }
-    let mut stack = vec![Frame::new(module)];
+    let mut stack = vec![ReachCall::new(module)];
     // The names of the modules on the stack.
     let mut on_stack: HashSet<&str> = HashSet::from([module.name.as_str()]);
     while let Some(frame) = stack.last_mut() {
@@ -317,7 +317,7 @@ fn reach<'a>(
             continue;
         }
         if modules::netlist(child).is_none() {
-            found.insert(child.name.as_str(), Reach::joining(child));
+            found.insert(child.name.as_str(), ModuleReach::joining(child));
             continue;
         }
         if on_stack.contains(child.name.as_str()) {
@@ -332,7 +332,7 @@ fn reach<'a>(
             ))));
         }
         on_stack.insert(child.name.as_str());
-        stack.push(Frame::new(child));
+        stack.push(ReachCall::new(child));
     }
     Ok(())
 }

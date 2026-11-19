@@ -1764,12 +1764,7 @@ class Layout:
             drawn = self._again().placed_at(
                 rows=rows, gaps=gaps, rail_widths=rail_widths or {}
             )
-            rows_inputs.check_pairs(
-                self.schematic.package,
-                self.schematic.module,
-                [r for r in rows if not isinstance(r, PassiveRow)],
-                passive=[r for r in rows if isinstance(r, PassiveRow)],
-            )
+            rows_inputs.check_pairs(self.schematic.package, self.schematic.module, rows)
         except RowsError as error:
             raise LayoutError(f"{self.schematic.name}: {error}") from error
         return self._draw_native(drawn)
@@ -1819,12 +1814,7 @@ class Layout:
             drawn = self._again().placed_at(
                 frames=frames, gaps=gaps, align=align, rail_widths=rail_widths or {}
             )
-            rows_inputs.check_pairs(
-                self.schematic.package,
-                self.schematic.module,
-                [r for r in rows if not isinstance(r, PassiveRow)],
-                passive=[r for r in rows if isinstance(r, PassiveRow)],
-            )
+            rows_inputs.check_pairs(self.schematic.package, self.schematic.module, rows)
         except RowsError as error:
             raise LayoutError(f"{self.schematic.name}: {error}") from error
         return self._draw_native(drawn)

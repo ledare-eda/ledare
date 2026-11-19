@@ -10,7 +10,7 @@ import pickle
 import unittest
 from typing import Any, cast
 
-from ledare.layout.rows import testing
+from ledare.layout.rows import placement_pb2, testing
 from ledare.layout.rows.declarations import (
     DeclarationError,
     Problem,
@@ -21,6 +21,7 @@ from ledare.layout.rows.declarations import (
     row,
     tap,
 )
+from ledare.layout.rows.native import Resistors, declared, frame
 
 # What is wrong with a mark that isn't between two names, by the mark.
 _MISPLACED = (
@@ -283,24 +284,44 @@ class SourceTest(unittest.TestCase):
         self.assertIsNone(Taps("vdd", source=None).source)
 
 
+def _problems(
+    problems: list[Problem], frame: str = "", index: int = 0
+) -> placement_pb2.Problems:
+    """``problems`` as a placement's result names them."""
+    return placement_pb2.Problems(
+        problems=[
+            placement_pb2.Problem(path=p.path, wrong=p.wrong, valid=p.valid)
+            for p in problems
+        ],
+        frame=frame,
+        index=index,
+    )
+
+
 class ErrorTest(unittest.TestCase):
+    """The rows' problems as `DeclarationError` says them, in the rows'
+    crate's words (rows/messages_tests.rs holds every case of them)."""
+
     maxDiff = None
 
     def test_native_problems_name_their_rows(self) -> None:
         """Each problem of a row after its source and its declaration,
-        numbered among the rows as place_rows takes them; a problem of them
-        all after place_rows(...); any other path as it is; then the rows."""
+        numbered among the rows as place_rows takes them, a passive row
+        among them; a problem of them all after place_rows(...); any other
+        path as it is; then the rows."""
         top = Taps("vdd", name="top", source="a.py:1")
         pair = Transistors(("M1",), ("M2",), sd="up", name="pair", source="a.py:2")
+        loads = Resistors(("R1", "R2"), None, "loads", source="a.py:3")
         ground = Taps("vss", name="ground", source="a.py:4")
-        loads = cast(Any, "resistors(...)")
         rows = [top, pair, loads, ground]
         problems = [
             Problem("rows[1]", "wrong", "valid"),
             Problem("", "nothing", ""),
             Problem("rows[2].sd", "deep", ""),
         ]
-        error = DeclarationError.invalid_native(rows, [top, pair, ground], problems)
+        error = DeclarationError.invalid_native(
+            _problems(problems), declared(rows=rows).declarations
+        )
         self.assertEqual(
             str(error),
             "\n".join(
@@ -312,7 +333,7 @@ class ErrorTest(unittest.TestCase):
                     "Rows:",
                     '    tap("vdd", name="top"),  # rows[0]',
                     '    row("M1 | M2", sd="up", name="pair"),  # rows[1]',
-                    "    'resistors(...)',  # rows[2]",
+                    "    resistors('R1 R2', name='loads'),  # rows[2]",
                     '    tap("vss", name="ground"),  # rows[3]',
                 ]
             ),
@@ -323,8 +344,13 @@ class ErrorTest(unittest.TestCase):
 
     def test_a_frames_problems_are_within_it(self) -> None:
         pair = Transistors(("M1",), ("M2",), sd="up", name="pair", source="a.py:2")
+        other = Transistors(("M3",), None, sd="up", name="other", source="a.py:9")
         problems = [Problem("rows[0]", "wrong", ""), Problem("", "all", "")]
-        error = DeclarationError.invalid_native([pair], [pair], problems, "core", 1)
+        frames = [frame("left", other), frame("core", pair)]
+        error = DeclarationError.invalid_native(
+            _problems(problems, "core", 1),
+            declared(frames=frames, align="top").declarations,
+        )
         self.assertEqual(
             str(error),
             "\n".join(
@@ -346,7 +372,8 @@ class ErrorTest(unittest.TestCase):
         self.assertTrue(issubclass(RowsError, ValueError))
         rows = [Taps("vss")]
         error = DeclarationError.invalid_native(
-            rows, rows, [Problem("rows[0]", "w", "v")]
+            _problems([Problem("rows[0]", "w", "v")]),
+            declared(rows=rows).declarations,
         )
         copied = pickle.loads(pickle.dumps(error))
         self.assertEqual(str(copied), str(error))

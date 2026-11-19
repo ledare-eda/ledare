@@ -36,22 +36,26 @@ py_library(
     ],
 )
 
-# The placement's inputs beside the declarations (inputs.py): the request
-# built from the schematic's module, the layout's statements and the rules,
-# and the rows' pairs checked against the schematic's symmetry, which is the
-# circuit's (decisions/rows.md, "The rows' placement is a package of its
-# own, ..."). Apart from :placement, so that the placement's other users
-# (sign-off's source_taps, latchup.py, techniques) don't carry the
-# statements and the circuit's symmetry, which only the request reads.
+# The placement's inputs beside the declarations (inputs.py), the rows'
+# inputs' crate's (inputs.rs) through placement_extension: the request
+# derived from the schematic's module, the layout's statements and the
+# rules, and the rows' pairs checked against the schematic's symmetry
+# (decisions/rows.md, "The rows' placement is a package of its own, ...").
+# Apart from :placement, so that the placement's other users (sign-off's
+# source_taps, latchup.py, techniques) don't carry the statements, which
+# only the request reads.
 py_library(
     name = "inputs",
     srcs = ["inputs.py"],
     deps = [
         ":placement",
+        ":placement_extension",
+        ":placement_py_pb2",
         "//ledare/circuit",
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/layout:cells",
         "//ledare/layout:statements",
+        "//ledare/layout:statements_py_pb2",
     ],
 )
 
@@ -329,10 +333,14 @@ pyo3_module(
     module = "_placement",
     deps = [
         ":placement_rust_proto",
+        ":rows_inputs_rust",
         ":rows_rust",
+        "//ledare/circuit:circuit_rust",
         "//ledare/circuit:circuit_rust_proto",
         "//ledare/layout:mirrored_rust",
         "//ledare/layout:python_format_rust",
+        "//ledare/layout:statements_rust",
+        "//ledare/layout:statements_rust_proto",
         "//ledare/layout:tech_rust",
         "//ledare/layout/devices:devices_rust",
         "//ledare/layout/taps:taps_rust",
@@ -425,6 +433,46 @@ rust_test(
         "@crates//:sha2",
         "@rules_rust//rust/runfiles",
     ],
+)
+
+# The crate `rows_inputs`: the placement's request derived from the
+# declarations, the schematic's module, the layout's statements and the
+# PDK's rules, and the rows' pairs checked against the schematic's symmetry
+# (inputs.rs; proposals/procedural_layouts.md, step 2a), which inputs.py
+# calls through placement_extension and a program that places rows
+# without Python links. A crate of its own beside rows_rust, as inputs.py
+# is beside the placement, so that the rows' crate depends on neither the
+# circuit's library nor the statements'.
+rust_library(
+    name = "rows_inputs_rust",
+    srcs = [
+        "inputs.rs",
+        "inputs_tests.rs",
+    ],
+    crate_name = "rows_inputs",
+    crate_root = "inputs.rs",
+    rustc_flags = ["-Coverflow-checks=on"],
+    deps = [
+        ":placement_rust_proto",
+        ":rows_rust",
+        "//ledare/circuit:circuit_rust",
+        "//ledare/circuit:circuit_rust_proto",
+        "//ledare/layout:python_format_rust",
+        "//ledare/layout:statements_rust",
+        "//ledare/pdk:pdk_rust_proto",
+        "@crates//:buffa",
+    ],
+)
+
+# The request's inputs and the pairs' check, in their words, on modules
+# written by hand.
+rust_test(
+    name = "rows_inputs_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":rows_inputs_rust",
 )
 
 # Every Rust source of the repository's own that the placement extension

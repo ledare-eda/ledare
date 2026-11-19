@@ -5,11 +5,13 @@ placed (`RowsError`, and `DeclarationError` for a declaration that is
 wrong).
 
 Each declaration records the line that made it (its `source`), for
-messages to name; it is excluded from equality.
-`DeclarationError.invalid_native` renders the problems that
-`checking::native_problems` (rows/checking.rs) finds in the rows (`Problem`),
-each after its row's source and declaration, then the rows as `place_rows`
-or a frame took them.
+messages to name; it is excluded from equality, and the passive rows'
+declarations (rows/native.py) record theirs alike.
+`DeclarationError.invalid_native` says the problems that
+`checking::native_problems` (rows/checking.rs) finds in the rows (`Problem`)
+in the rows' crate's words (`rows::messages::rendered`), each after its
+row's source and declaration, then the rows as `place_rows` or a frame
+took them.
 
 What a declaration's constructor refuses, a row's pattern and the code
 that `repr` gives are the rows' crate's (`crate`, rows/declarations.rs),
@@ -22,14 +24,13 @@ from __future__ import annotations
 
 import inspect
 import os
-import re
 from collections.abc import Sequence
 from dataclasses import dataclass, field, replace
 from types import FrameType
 from typing import Literal
 
 from ledare.layout.cell import Edge
-from ledare.layout.rows import _placement
+from ledare.layout.rows import _placement, declarations_pb2, placement_pb2
 from ledare.layout.rows.placed import RowsError
 
 __all__ = [
@@ -67,12 +68,12 @@ class Problem:
 
 class DeclarationError(RowsError):
     """A declaration of rows that is wrong. From native placement
-    (`invalid_native`): each problem on a line, as "{source}: {row}:
-    {wrong}; {valid}", without "{source}: " if the row has none and without
-    "; {valid}" if `valid` is ""; then an empty line, a line "Rows:" and the
-    rows, as `place_rows` takes them, or "Rows of frame('core', ...):" and a
-    frame's, as `place_frames` takes them. From `row` or `tap`: the call's
-    line, the call, and what is wrong."""
+    (`invalid_native`, in the rows' crate's words): each problem on a line,
+    as "{source}: {row}: {wrong}; {valid}", without "{source}: " if the row
+    has none and without "; {valid}" if `valid` is ""; then an empty line,
+    a line "Rows:" and the rows, as `place_rows` takes them, or "Rows of
+    frame('core', ...):" and a frame's, as `place_frames` takes them. From
+    `row` or `tap`: the call's line, the call, and what is wrong."""
 
     def __init__(self, message: str, problems: Sequence[Problem] = ()) -> None:
         super().__init__(message)
@@ -83,56 +84,27 @@ class DeclarationError(RowsError):
     @classmethod
     def invalid_native(
         cls,
-        rows: Sequence[object],
-        cells: Sequence[CellRow],
-        problems: Sequence[Problem],
-        frame: str = "",
-        index: int = 0,
+        problems: placement_pb2.Problems,
+        declarations: declarations_pb2.Declarations,
     ) -> DeclarationError:
-        """The error of native placement's `rows`, as `place_rows` takes
-        them, with `problems` of `cells`, their rows of transistors and
-        taps, which the problems' paths number: each problem of a row after
-        its source and its declaration, the paths numbered among `rows`, a
-        problem of them all named `place_rows(...)`, and, after a line
-        "Rows:", each of `rows` with its path, passive rows included. Given
-        the name of a `frame`, the ``index``th of `place_frames`' frames,
-        the rows are that frame's, as `place_frames` takes them: every path
-        is within it ("frames[1].rows[2]", and "frames[1]" for a problem of
-        them all, which is named `frame('core', ...)`), and the line before
-        the rows is "Rows of frame('core', ...):"."""
-        held = [k for k, row in enumerate(rows) if any(row is r for r in cells)]
-        whole = f"frames[{index}]" if frame else ""
-        within = f"{whole}." if frame else ""
-        named = f"frame({frame!r}, ...)" if frame else "place_rows(...)"
-
-        def held_row(path: str) -> int | None:
-            """The row of `cells` that `path` is, if it is one."""
-            found = _ROW.fullmatch(path)
-            return int(found[1]) if found and int(found[1]) < len(held) else None
-
-        def numbered(problem: Problem) -> Problem:
-            if not problem.path:
-                return replace(problem, path=whole)
-            found = _ROW.match(problem.path)
-            if found is None or int(found[1]) >= len(held):
-                return replace(problem, path=within + problem.path)
-            path = f"rows[{held[int(found[1])]}]" + problem.path[found.end() :]
-            return replace(problem, path=within + path)
-
-        renumbered = [numbered(problem) for problem in problems]
-        lines: list[str] = []
-        for old, new in zip(problems, renumbered, strict=True):
-            text = new.wrong + (f"; {new.valid}" if new.valid else "")
-            k = held_row(old.path)
-            if not old.path:
-                lines.append(f"{named}: {text}")
-            elif k is not None:
-                lines.append(located(cells[k].source, f"{cells[k]!r}: {text}"))
-            else:
-                lines.append(f"{new.path}: {text}")
-        header = f"Rows of {named}:" if frame else "Rows:"
-        listing = [f"    {row!r},  # {within}rows[{k}]" for k, row in enumerate(rows)]
-        return cls("\n".join([*lines, "", header, *listing]), renumbered)
+        """The error of native placement's rows, of `declarations` as
+        placed, with the rows' own problems that its result names,
+        `problems`, of one frame's rows of transistors and taps, in the
+        rows' crate's words (`rows::messages::rendered`): each problem of
+        a row after its source and its declaration, the paths numbered
+        among all the frame's rows, a problem of them all named
+        `place_rows(...)`, and, after a line "Rows:", each of the rows with
+        its path, passive rows included. Where `problems` name a frame,
+        the ``index``th of `place_frames`' frames, the rows are that
+        frame's, as `place_frames` takes them: every path is within it
+        ("frames[1].rows[2]", and "frames[1]" for a problem of them all,
+        which is named `frame('core', ...)`), and the line before the rows
+        is "Rows of frame('core', ...):". Its problems are `problems` with
+        their paths so numbered."""
+        message, numbered = _placement.rendered(
+            problems.SerializeToString(), declarations.SerializeToString()
+        )
+        return cls(message, [Problem(*p) for p in numbered])
 
 
 Sd = Literal["up", "down"]  # sources and drains up or down
@@ -140,9 +112,6 @@ Sd = Literal["up", "down"]  # sources and drains up or down
 # Where a declaration was written: "" until `__post_init__` sets it from
 # the caller, None for nowhere that a message can name.
 Source = str | None
-
-# A path of one of the rows: "rows[2]".
-_ROW = re.compile(r"rows\[(\d+)\]")
 
 
 @dataclass(frozen=True, repr=False)
