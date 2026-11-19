@@ -1,0 +1,24 @@
+a = p().width / 2
+b = max(p().width, 2)
+c = f"{p().width}"
+d = (1, 2)
+e = (x := 2)
+f = [n for n in ["a"]]
+g = 1 < p().width < 3
+h = 1.5
+i = p().width ** 2
+j = "a" "b"
+k = ["a", p().label]
+l = {"a": 1, "b": 2}
+m = 99999999999999999999
+o = p().width.nm
+q = p().input[0]
+r = +p().width
+
+schematic(
+    ports = [inp("a"), ground("vss")],
+    drawing = r"""
+[a]---gM1b---[vss]
+""",
+    parts = {"M1": nmos("core", size = p().input)},
+)

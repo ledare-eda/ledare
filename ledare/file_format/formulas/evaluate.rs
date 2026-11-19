@@ -172,7 +172,8 @@ pub struct Evaluator<'a> {
     bindings: &'a [Binding],
     schema: &'a Schema,
     parameters: &'a DynamicMessage,
-    pdk: &'a Pdk,
+    /// The variant's PDK; none for a format that reads no PDK.
+    pdk: Option<&'a Pdk>,
     /// The named formulas evaluated so far; `None` for one that failed.
     bound: BTreeMap<String, Option<Bound>>,
     positions: BTreeMap<Span, Evaluated>,
@@ -208,7 +209,35 @@ impl<'a> Evaluator<'a> {
         if !schema.pdks().contains(pdk) {
             return Err(Mismatch::Pdk { given: pdk.clone() });
         }
-        Ok(Evaluator {
+        Ok(Evaluator::of(bindings, schema, parameters, Some(pdk)))
+    }
+
+    /// An evaluator of the formulas of a file of a format that reads no
+    /// PDK, whose front end refuses `pdk()` ([`Schema::without_pdks`]),
+    /// that `bindings` begins with and `schema` typed, in the variant of
+    /// `parameters`. Or why the variant isn't one of the schema's block:
+    /// its parameters a message of another name.
+    pub fn without_pdk(
+        bindings: &'a [Binding],
+        schema: &'a Schema,
+        parameters: &'a DynamicMessage,
+    ) -> Result<Evaluator<'a>, Mismatch> {
+        let full_name = parameters.message_descriptor().full_name();
+        if full_name != schema.parameters() {
+            return Err(Mismatch::Parameters {
+                given: full_name.to_string(),
+            });
+        }
+        Ok(Evaluator::of(bindings, schema, parameters, None))
+    }
+
+    fn of(
+        bindings: &'a [Binding],
+        schema: &'a Schema,
+        parameters: &'a DynamicMessage,
+        pdk: Option<&'a Pdk>,
+    ) -> Evaluator<'a> {
+        Evaluator {
             bindings,
             schema,
             parameters,
@@ -217,7 +246,7 @@ impl<'a> Evaluator<'a> {
             positions: BTreeMap::new(),
             reads: Vec::new(),
             diagnostics: Vec::new(),
-        })
+        }
     }
 
     /// Every formula's value in the variant: each named formula's that was
@@ -327,7 +356,14 @@ impl<'a> Evaluator<'a> {
                 })
             }
             Expr::Pdk => {
-                let value = Value::Str(self.pdk.as_str().to_string());
+                let Some(pdk) = self.pdk else {
+                    // A format without a PDK refuses `pdk()` where it reads one.
+                    return self.fail(
+                        node.range,
+                        "`pdk()` has no value: the format reads no PDK".to_string(),
+                    );
+                };
+                let value = Value::Str(pdk.as_str().to_string());
                 self.read("pdk()".to_string(), &value);
                 Ok(Evaluated {
                     value,

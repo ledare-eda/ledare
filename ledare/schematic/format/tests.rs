@@ -1,0 +1,439 @@
+//! Tests of reading, typing and printing, on format_test.proto's
+//! parameters. Each rule of reading's diagnostic is fixtures_test's, in
+//! fixtures_golden.txt; the words' test is words_tests.rs.
+
+use std::sync::Arc;
+
+use schematic_words::{DefaultValue, Keyword};
+
+use super::*;
+
+const PARAMETERS: &str = "ledare.schematic_format_test.FormatTestParameters";
+
+#[test]
+fn an_identifier_that_normalizes_to_another_is_refused_in_both_modes() {
+    let messages_of = |found: Result<String, Vec<Diagnostic>>| -> Vec<String> {
+        found
+            .unwrap_err()
+            .into_iter()
+            .map(|diagnostic| diagnostic.message)
+            .collect()
+    };
+    // A binding and a name that read as one of Python's own words, which
+    // the printer would write as no name: `if = ...`.
+    let text = file(
+        "ｉｆ = p().fingers\n",
+        "nmos(\"core\", w = 1000, l = ｉｆ)",
+        "",
+        "",
+    );
+    let reserved = "`ｉｆ` reads as `if`, one of Python's own words, which no name can be: name it \
+                    otherwise";
+    assert_eq!(messages(&text), [reserved, reserved]);
+    assert_eq!(messages_of(format(&text)), [reserved, reserved]);
+    // A word, a keyword and a field that read as another name.
+    let text = file(
+        "",
+        "ｎｍｏｓ(\"core\", ｗ = 1000, l = 500, multiplier = p().ｃｏｐｉｅｓ)",
+        "",
+        "",
+    );
+    let expected = [
+        "`ｎｍｏｓ` reads as `nmos`, another name: write `nmos`",
+        "`ｗ` reads as `w`, another name: write `w`",
+        "`ｃｏｐｉｅｓ` reads as `copies`, another name: write `copies`",
+    ];
+    assert_eq!(messages(&text), expected);
+    assert_eq!(messages_of(format(&text)), expected);
+}
+
+#[test]
+fn the_formatter_refuses_a_canonical_text_that_reads_back_otherwise() {
+    let text = file("", "nmos(\"core\", size = p().input)", "", "");
+    let document = read::read_shape(&text).unwrap();
+    assert_eq!(verified(&document, text.clone()), Ok(text.clone()));
+    let refused = |printed: String| -> String {
+        let diagnostics = verified(&document, printed).unwrap_err();
+        assert_eq!(diagnostics.len(), 1);
+        diagnostics[0].message.clone()
+    };
+    assert_eq!(
+        refused(text.replace("p().input", "p().load")),
+        "its canonical text reads back to another document, so it is left as it is: a fault of \
+         the format's printer"
+    );
+    assert!(
+        refused(text.replace("schematic(", "schematic(("))
+            .starts_with("its canonical text doesn't read at 1:"),
+    );
+}
+
+/// A file of the one port `port` and the one intent `intent`, which the
+/// formatter reads for its shape alone.
+fn shape(port: &str, intent: &str) -> String {
+    format!(
+        "schematic(ports = [{port}], drawing = r\"\"\"\n\"\"\", parts = {{}}, intents = [{intent}])\n"
+    )
+}
+
+/// What the keyword `keyword` of a word's table writes where it isn't its
+/// default.
+fn other_than_default(keyword: &Keyword) -> String {
+    match (keyword.name, keyword.default) {
+        (_, Some(DefaultValue::Bool(value))) => (if value { "False" } else { "True" }).into(),
+        ("edge", Some(DefaultValue::Unset)) => "\"top\"".into(),
+        ("complement", Some(DefaultValue::Unset)) => "\"clkb\"".into(),
+        ("electrical", Some(DefaultValue::Unset)) => "[]".into(),
+        ("exclude_capacitances", Some(DefaultValue::Empty)) => "[(\"a\", \"b\")]".into(),
+        (_, Some(DefaultValue::Empty)) => "[\"a\"]".into(),
+        (name, default) => panic!("no value of `{name}` but {default:?} for the test"),
+    }
+}
+
+/// Holds the literal keywords of the call `word(args` to the table's
+/// `keywords`: each left out is read as its default written, which the
+/// printer leaves out, and a value other than its default is printed.
+fn holds_to_the_table(file: impl Fn(&str) -> String, call: &str, keywords: &[Keyword]) {
+    let left_out = file(&format!("{call})"));
+    let erased = |text: &str| read::read_shape(text).unwrap().erased();
+    for keyword in keywords {
+        let Some(default) = keyword.default else {
+            continue;
+        };
+        let written = file(&format!(
+            "{call}, {} = {})",
+            keyword.name,
+            default.written()
+        ));
+        assert_eq!(erased(&written), erased(&left_out), "{written}");
+        assert_eq!(
+            format(&written).unwrap(),
+            format(&left_out).unwrap(),
+            "{written}"
+        );
+        let other = format!("{} = {}", keyword.name, other_than_default(keyword));
+        let given = file(&format!("{call}, {other})"));
+        assert_ne!(erased(&given), erased(&left_out), "{given}");
+        assert!(format(&given).unwrap().contains(&other), "{given}");
+    }
+}
+
+#[test]
+fn literal_keywords_left_out_are_their_tables_defaults_and_print_so() {
+    for port in schematic_words::PORT_WORDS.iter() {
+        holds_to_the_table(
+            |call| shape(call, "parasitic_symmetry()"),
+            &format!("{}(\"clk\"", port.word),
+            port.keywords(),
+        );
+    }
+    let symmetry = &schematic_words::PARASITIC_SYMMETRY;
+    holds_to_the_table(
+        |call| shape("inp(\"a\")", &call.replacen("(, ", "(", 1)),
+        "parasitic_symmetry(",
+        symmetry.keywords,
+    );
+    for preset in schematic_words::PresetWord::ALL {
+        let word = preset.word();
+        holds_to_the_table(
+            |call| shape("inp(\"a\")", call),
+            &format!("{}([\"M1\"]", word.word),
+            word.keywords,
+        );
+    }
+    holds_to_the_table(
+        |call| shape("inp(\"a\")", call),
+        "preset_match([\"M1\"], level = \"minimal\"",
+        schematic_words::PresetWord::PreciseMatch.word().keywords,
+    );
+}
+
+fn schema() -> Schema {
+    let runfiles = runfiles::Runfiles::create().expect("the test's runfiles");
+    let path = std::env::var("FORMAT_TEST_DESCRIPTORS").expect("FORMAT_TEST_DESCRIPTORS");
+    let path = runfiles.rlocation(&path).expect("the descriptor set");
+    let pool = DescriptorPool::decode(&std::fs::read(path).unwrap()).unwrap();
+    Schema::new(Arc::new(pool), PARAMETERS).unwrap()
+}
+
+/// A file of `formulas`, and a schematic of two ports and one part, `M1`,
+/// whose call is `part`, with `intents` and `requires` where they aren't
+/// empty.
+fn file(formulas: &str, part: &str, intents: &str, requires: &str) -> String {
+    let blank = if formulas.is_empty() { "" } else { "\n" };
+    let mut text = format!(
+        "{formulas}{blank}schematic(
+    ports = [
+        inp(\"a\"),
+        ground(\"vss\"),
+    ],
+    drawing = r\"\"\"
+[a]---gM1b---[vss]
+\"\"\",
+    parts = {{
+        \"M1\": {part},
+    }},
+"
+    );
+    if !intents.is_empty() {
+        text.push_str(&format!("    intents = [\n{intents}    ],\n"));
+    }
+    if !requires.is_empty() {
+        text.push_str(&format!("    requires = [\n{requires}    ],\n"));
+    }
+    text.push_str(")\n");
+    text
+}
+
+fn messages(text: &str) -> Vec<String> {
+    match read(text, &schema()) {
+        Ok(_) => Vec::new(),
+        Err(diagnostics) => diagnostics.into_iter().map(|d| d.message).collect(),
+    }
+}
+
+/// `document` without its text ranges.
+fn without_ranges(document: &Document) -> Document {
+    document.erased()
+}
+
+#[test]
+fn schema_refuses_an_unknown_message() {
+    let runfiles = runfiles::Runfiles::create().expect("the test's runfiles");
+    let path = std::env::var("FORMAT_TEST_DESCRIPTORS").unwrap();
+    let pool = DescriptorPool::decode(&std::fs::read(runfiles.rlocation(&path).unwrap()).unwrap())
+        .unwrap();
+    assert!(Schema::new(Arc::new(pool), "ledare.schematic_format_test.Missing").is_err());
+    assert_eq!(schema().parameters(), PARAMETERS);
+}
+
+#[test]
+fn each_size_takes_a_formula_of_its_type() {
+    let typed = [
+        "nmos(\"core\", w = p().width, l = p().length, fingers = p().fingers, multiplier = 2)",
+        "nmos(\"core\", w = p().width * 2 // 3, l = 180)",
+        "nmos(\"core\", w = wide if p().doubled else 1000, l = p().length)",
+        "nmos(\"core\", w = {\"four_tracks\": 2000, \"three_levels\": 1000}[p().crossing], l = 500)",
+        "resistor(\"poly_high\", l = p().length, w = p().resistor_width)",
+        "resistor(\"poly_high\", l = p().length, w = None)",
+        "capacitor(\"mim\", w = p().width, l = p().length, multiplier = p().copies)",
+        "diode(\"ndiode\", w = p().width, l = p().length)",
+    ];
+    for part in typed {
+        let formulas = if part.contains("wide") {
+            "wide = p().width * 2\n"
+        } else {
+            ""
+        };
+        let text = file(formulas, part, "", "");
+        assert_eq!(messages(&text), Vec::<String>::new(), "{part}");
+    }
+    let refused = [
+        (
+            "nmos(\"core\", w = p().resistor_width, l = 180)",
+            "`nmos`'s `w` is of type `Int`, and this formula is of type `Int?`",
+        ),
+        (
+            "nmos(\"core\", w = p().label, l = 180)",
+            "`nmos`'s `w` is of type `Int`, and this formula is of type `Str`",
+        ),
+        (
+            "capacitor(\"mim\", w = 1000, l = 1000, multiplier = p().doubled)",
+            "`capacitor`'s `multiplier` is of type `Int`, and this formula is of type `Bool`",
+        ),
+    ];
+    for (part, message) in refused {
+        let text = file("", part, "", "");
+        assert_eq!(messages(&text), [message], "{part}");
+    }
+}
+
+#[test]
+fn a_level_is_a_formula_of_the_levels_names() {
+    let typed = [
+        "level = p().matching",
+        "level = \"precise\"",
+        "level = \"moderate\" if p().doubled else \"minimal\"",
+        "level = {\"four_tracks\": \"precise\", \"three_levels\": \"minimal\"}[p().crossing]",
+    ];
+    for level in typed {
+        let intents = format!("        preset_match([\"M1\"], {level}),\n");
+        let text = file("", "nmos(\"core\", size = p().input)", &intents, "");
+        assert_eq!(messages(&text), Vec::<String>::new(), "{level}");
+    }
+    let refused = [
+        "level = \"precis\"",
+        "level = p().label",
+        "level = p().crossing",
+        "level = 3",
+    ];
+    for level in refused {
+        let intents = format!("        preset_match([\"M1\"], {level}),\n");
+        let text = file("", "nmos(\"core\", size = p().input)", &intents, "");
+        let found = messages(&text);
+        assert_eq!(found.len(), 1, "{level}: {found:?}");
+        assert!(
+            found[0].starts_with("`preset_match`'s `level` is of type `Level`"),
+            "{level}: {found:?}"
+        );
+    }
+}
+
+#[test]
+fn a_path_reads_a_required_message_of_its_type() {
+    for part in [
+        "nmos(\"core\", size = p().input)",
+        "pmos(\"core\", size = p().leg.size)",
+    ] {
+        let text = file("", part, "", "");
+        assert_eq!(messages(&text), Vec::<String>::new(), "{part}");
+    }
+    let intents =
+        "        dummy_switch(\"M1\", switch = \"M1\", node = \"a\", ratio = p().leg.ratio),\n";
+    let text = file("", "nmos(\"core\", size = p().input)", intents, "");
+    assert_eq!(messages(&text), Vec::<String>::new());
+    let refused = [
+        (
+            "nmos(\"core\", size = p().spare)",
+            "`p().spare` may be unset, and `size` reads a `ledare.MosfetSize` marked \
+             LEGACY_REQUIRED, which is always set",
+        ),
+        (
+            "nmos(\"core\", size = p().optional_leg.size)",
+            "`p().optional_leg` may be unset, and a path reads the fields of a message marked \
+             LEGACY_REQUIRED only",
+        ),
+        (
+            "nmos(\"core\", size = p().width)",
+            "`size` takes a path to a `ledare.MosfetSize` of `p()`, and `p().width` is a \
+             `ledare.Length`",
+        ),
+        (
+            "nmos(\"core\", size = p().fingers.w)",
+            "`p().fingers` is an `int32`, which has no fields",
+        ),
+        (
+            "nmos(\"core\", size = p().inputs)",
+            "`p()`, a `ledare.schematic_format_test.FormatTestParameters`, has no field `inputs`",
+        ),
+    ];
+    for (part, message) in refused {
+        let text = file("", part, "", "");
+        assert_eq!(messages(&text), [message], "{part}");
+    }
+}
+
+#[test]
+fn a_require_is_a_test_of_bool_and_its_why() {
+    let requires = "        require(p().width % p().fingers == 0, why = \"whole fingers\"),\n";
+    let text = file("", "nmos(\"core\", size = p().input)", "", requires);
+    assert_eq!(messages(&text), Vec::<String>::new());
+    let requires = "        require(p().width, why = \"a width\"),\n";
+    let text = file("", "nmos(\"core\", size = p().input)", "", requires);
+    assert_eq!(
+        messages(&text),
+        ["`require`'s test is of type `Bool`, and this formula is of type `Int`"]
+    );
+}
+
+#[test]
+fn print_reads_back_to_the_same_document() {
+    let intents = "        mirrored(\"M1\", \"M1\"),\n        preset_match([\"M1\"], level = p().matching),\n";
+    let requires = "        require(n > 0 and (n == 1 or not p().doubled), why = \"w\"),\n";
+    let text = file(
+        "n = p().fingers\nm = (n + 1) * 2 - -n\n",
+        "nmos(\"core\", w = p().width, l = p().length, multiplier = m)",
+        intents,
+        requires,
+    );
+    let schema = schema();
+    let document = read(&text, &schema).unwrap();
+    let printed = print(&document);
+    assert_eq!(printed, text);
+    assert_eq!(
+        without_ranges(&read(&printed, &schema).unwrap()),
+        without_ranges(&document)
+    );
+}
+
+#[test]
+fn print_writes_the_canonical_text() {
+    let text = "schematic(parts={'M1': nmos('core', size=p().input, \
+                doc=\"One side.\")}, drawing=r'''\n[a]---gM1b---[vss]\n''', \
+                ports=[inp('a', edge=None, no_connect=False), ground('vss')], \
+                intents=[parasitic_symmetry(capacitance=True, resistance=False), \
+                minimal_match(['M1'], electrical=None, without=[])], requires=[], \
+                doc='The pair.')";
+    let expected = "schematic(
+    ports = [
+        inp(\"a\"),
+        ground(\"vss\"),
+    ],
+    drawing = r\"\"\"
+[a]---gM1b---[vss]
+\"\"\",
+    parts = {
+        \"M1\": nmos(\"core\", size = p().input, doc = \"One side.\"),
+    },
+    intents = [
+        parasitic_symmetry(resistance = False),
+        minimal_match([\"M1\"]),
+    ],
+    doc = \"The pair.\",
+)
+";
+    let schema = schema();
+    assert_eq!(print(&read(text, &schema).unwrap()), expected);
+    assert_eq!(format(text).unwrap(), expected);
+}
+
+#[test]
+fn a_long_doc_is_a_block_and_a_paragraph_break_breaks_its_call() {
+    let long = "The input pair, whose gates are the inputs and whose drains the load's, with its \
+                tail below it, which the bias sets.";
+    let part = format!("nmos(\"core\", size = p().input, doc = {:?})", long);
+    let text = file("", &part, "", "");
+    let printed = print(&read(&text, &schema()).unwrap());
+    assert!(
+        printed.contains(
+            "        \"M1\": nmos(
+            \"core\",
+            size = p().input,
+            doc = \"\"\"
+                The input pair, whose gates are the inputs and whose drains the load's, with its
+                tail below it, which the bias sets.
+            \"\"\",
+        ),"
+        ),
+        "{printed}"
+    );
+    let part = "nmos(\"core\", size = p().input, doc = \"One.\\n\\nTwo.\")";
+    let printed = print(&read(&file("", part, "", ""), &schema()).unwrap());
+    assert!(
+        printed
+            .contains("            doc = \"\"\"\n                One.\n\n                Two.\n"),
+        "{printed}"
+    );
+    // Prose whose whitespace is exact stays a string, however long.
+    let exact = format!("{long}  {long}");
+    let part = format!("nmos(\"core\", size = p().input, doc = {:?})", exact);
+    let printed = print(&read(&file("", &part, "", ""), &schema()).unwrap());
+    assert!(
+        printed.contains(&format!("doc = {:?},", exact)),
+        "{printed}"
+    );
+}
+
+#[test]
+fn the_formatter_reads_a_shape_without_binding_or_typing() {
+    // Names bound nowhere, a formula of the wrong type, a path to no field
+    // and a name of no form: the formatter prints them as they are.
+    let text = file(
+        "",
+        "nmos(\"core\", w = nowhere, l = p().label, multiplier = p().no.such)",
+        "        symmetric(\"M1\", \"3x\"),\n",
+        "",
+    );
+    assert!(read(&text, &schema()).is_err());
+    assert_eq!(format(&text).unwrap(), text);
+}

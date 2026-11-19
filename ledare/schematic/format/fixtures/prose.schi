@@ -1,0 +1,22 @@
+schematic(
+    ports = [
+        inp("""a"""),
+        inp("b", doc = r"""A raw doc."""),
+        inp("c", doc = """A doc with a \ in it."""),
+        inp("d", doc = "  "),
+        inp("e", doc = """
+
+        """),
+        ground("vss", doc = "A doc" " in two."),
+        supply("vdd", doc = 1),
+    ],
+    drawing = r"""
+[a]---gM1b---[vss]
+""",
+    parts = {"M1": nmos('''core''', size = p().input)},
+    intents = [
+        forward_biased("M1", "d", why = ""),
+        forward_biased("""M1""", "s", why = "a why"),
+    ],
+    requires = [require(True, why = " ")],
+)

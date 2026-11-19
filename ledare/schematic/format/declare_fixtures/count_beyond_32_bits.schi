@@ -1,0 +1,27 @@
+schematic(
+    ports = [
+        inp("a"),
+        out("y"),
+        supply("vdd"),
+        ground("vss"),
+    ],
+    drawing = r"""
+        [vdd]
+          |
+          s
+  [a]---gM1b---[vdd]
+          d
+          |
+         [y]
+          |
+          d
+  [a]---gM2b---[vss]
+          s
+          |
+        [vss]
+""",
+    parts = {
+        "M1": pmos("core", w = 1000, l = 500, multiplier = 3000000000),
+        "M2": nmos("core", w = 1000, l = 500, fingers = p().copies * 1000000000),
+    },
+)

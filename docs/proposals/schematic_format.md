@@ -1,12 +1,17 @@
 # Proposal: drawn schematics as data, `<block>.schi`
 
-Status: proposed; steps 1, 2a, 2b, 2c and 2d are built: the rename, the
+Status: proposed; steps 1, 2a, 2b, 2c, 2d and 3 are built: the rename, the
 formulas' crate, which Stick's front end uses, a drawing in a file, which the
 bench format uses, the words of a schematic in a crate of their own,
 `schematic_words` (ledare/schematic/words/), which the scripts' host and the
-finish read, and `copies` and `dummy_switch_size` in it and in scripts. The
-other steps are outlined, each with what it is done by; a step's MR may detail
-it first, as the other proposals' steps were.
+finish read, and `copies` and `dummy_switch_size` in it and in scripts; and the
+front end's crate, `schematic_format` (ledare/schematic/format/), which reads a
+file, types its formulas and paths and formats it, `schi_fmt` (3a), writes a
+variant's declarations, `schi_declarations`, which a fixture in ledare/tests
+holds to a `@schematic`'s circuit, the same bytes (3b), and reads `copies` and
+`dummy_switch_size` (3c) ([Step 3 in detail](#step-3-in-detail)). The other
+steps are outlined, each with what it is done by; a step's MR may detail it
+first, as the other proposals' steps were.
 
 ## Why
 
@@ -762,6 +767,11 @@ touches Ledare, and the lint and format checks.
    Done when both pass. If the bytes differ, the proposal stops here for a
    decision ([Risks](#risks)).
 
+   Built in three commits ([Step 3 in detail](#step-3-in-detail)): 3a, the
+   reading, the typing and the formatter; 3b, a variant's declarations and the
+   fixture in `ledare/tests`; and 3c, `copies` and `dummy_switch_size`, after
+   step 2d. The bytes are the same.
+
 4. **The build:** the attribute by its extension, the action, the generated
    module for either kind of file, one module's target for a file that two
    blocks name, the formatter's hookup, and a fixture package in `ledare/tests`
@@ -813,6 +823,204 @@ touches Ledare, and the lint and format checks.
 
 Steps 1 to 4 are in order, 2a to 2d in any order but 2d after 2c. Steps 5 and 6
 are independent of each other.
+
+## Step 3 in detail
+
+Three commits on one branch. 3a reads a file, types it and formats it; 3b
+evaluates it in a variant, parses its drawing, checks its module and writes its
+declarations, with the fixture that holds a `.schi` file to its `@schematic`
+byte for byte; 3c reads `copies` and `dummy_switch_size`, once step 2d made them
+words of the vocabulary
+([copies and dummy_switch_size (3c)](#copies-and-dummy_switch_size-3c)).
+
+### The crate (3a)
+
+`ledare/schematic/format/`, the crate `schematic_format` (the target
+`//ledare/schematic/format`, as `spec_format` is `//ledare/spec/format`), on
+`formulas`, `file_format`, `file_drawing`, `prose_blocks`, `schematic_words`,
+buffa's descriptors and Ruff's parser, and on no layout's check and no Starlark:
+
+- `Schema::new(pool, message)`: the block's descriptors and the full name of its
+  parameters message, which type a file. A `.schi` file reads no PDK, so its
+  formulas' schema has none: the formulas crate gains `Schema::without_pdks` and
+  `Evaluator::without_pdk`, which change nothing of Stick's, and the reader
+  refuses `pdk()` wherever a formula reads it.
+- `read(text, &schema) -> Result<Document, Vec<Diagnostic>>`: the file's
+  `Document`, its formulas and its `Schematic`, each part of it with its range,
+  or every diagnostic of reading, which are the formulas crate's, rendered as
+  Stick's are. A `Document` is a file whose names all resolve and whose formulas
+  and paths all type, in every variant.
+- `print(&document)` and `format(text)`, the canonical text, `format` of a
+  text's shape alone, which `schi_fmt` prints, as `stick_fmt` does:
+  `schi_fmt [--name=PATH] < in.schi > out.schi`, exiting 1 with its diagnostics
+  on stderr where the shape doesn't read.
+- The modules: `document` (the model), `read` (the reader, the formulas'
+  `Host`), `paths` (a path to a message), `types` (the positions' formula
+  types), `words` (the lookup), `print` and `prose` (the format's width and its
+  refusals of prose).
+
+### Words and their arguments (3a)
+
+- **Each call's word is looked up** in the vocabulary's tables, `PORT_WORDS`,
+  `DEVICE_WORDS`, `INTENT_WORDS` and `GROUP_WORDS`, or among the format's own,
+  `schematic`, `instance`, `child`, `p`, `preset_match` and `require`; what a
+  word takes by position and by keyword is its table's. A test holds the words
+  that the reader reads to the tables', every one and no other, but its own.
+  `when` and `sheet` are refused, as any unknown keyword and word, until step 6.
+- **A position takes the words of its kind:** `ports` a port's, `parts` a
+  device's or `instance`, `intents` an intent's, a group property's or
+  `preset_match`, `requires` `require`; another word there is refused, naming
+  what the position takes.
+- **The words of reading's refusals are Stick's** for a call's shape (a
+  positional argument too many or left out, a keyword written twice, unknown or
+  left out, a positional one written as a keyword), and **the host's** for a
+  name's form, a size's keywords and a name stated twice, "the part `M1` is
+  stated twice, first at line 17". Every argument of a port and an intent is a
+  literal, so a name's and an edge's form is checked when the file is read,
+  where the host checks them at a call.
+- **A `doc` is the last keyword,** as the bench format's reader holds it, and
+  neither empty nor blank; `require` takes none, as its `why` says why.
+- **A written ratio is an int or a tuple of two ints,** `(1, 2)`, and a pair of
+  `exclude_capacitances` a tuple of two strings, `("outp", "vdd")`: one way to
+  write each, where a script takes a list too. A denominator of 0 is refused
+  when the file is read.
+- **`preset_match`'s level is of the type `Level`,** the names of
+  `ledare.MatchGroup.Level` in lower case, which a test holds to the enum.
+- **An identifier is refused where it reads as another,** in both of reading's
+  modes, as the bench format refuses one: Ruff reads an identifier as Python
+  does, normalized (NFKC), so `ﬁx` would print as `fix`, and `ｉｆ` as `if`, one
+  of Python's own words, which reads as no name. A binding's, a name's, a
+  word's, a keyword's and a field's are each refused where they are written.
+- **A name stated twice is refused whether or not either entry reads,** a port's
+  and a part's alike.
+
+### Paths (3a)
+
+A path to a message, `size = p().input` or a ratio's `p().dummies`, is no
+formula: `paths.rs` types it against the descriptors, once, as a formula is
+typed against its schema. Each field but the last is a message's that is always
+set (`LEGACY_REQUIRED`), as a formula reads the fields of one alone, and the
+last is a field of the position's message, `ledare.MosfetSize` or
+`ledare.Ratio`, always set too: a path to one that may be unset is refused, as
+every drawn block's sizes and ratios are required. Step 6 widens this to a path
+through an optional message where its `when` says that it is set.
+
+### The canonical text (3a)
+
+As [The front end](#the-front-end) gives it, and:
+
+- **A literal keyword whose value is its table's default is left out,** as it
+  says nothing, as Stick leaves a `None` reference out and the bench format a
+  `typical = False`: a port's `edge = None`, `complement = None` and
+  `no_connect = False`, a preset's `electrical = None` and `without = []`,
+  `parasitic_symmetry`'s `nets = []`, `capacitance = True`, `resistance = True`
+  and `exclude_capacitances = []`. A keyword whose value is a formula keeps it
+  as written, `fingers = 1` and a resistor's `w = None` too, as Stick keeps a
+  formula keyword's `None`. The defaults are the vocabulary's tables'
+  (`Keyword::default`), which the reader fills an omitted keyword with and the
+  printer compares a value with, neither stating one of its own; a test holds
+  both to the tables, keyword by keyword.
+- A drawing that holds `"""` is written `r'''...'''`, as `file_drawing` prints
+  it.
+- **The formatter reads its output back,** as the bench format's does, and
+  leaves a file as it is, with a diagnostic, where its canonical text doesn't
+  read, or reads to another document but for its ranges: a fault of the
+  printer's, which no file meets.
+
+The fixtures (`fixtures/*.schi`, `fixtures_golden.txt`) hold what each file
+reads to: a file that reads prints back to itself, or the golden text holds its
+canonical text, which the formatter prints too and which reads back to it; a
+file that doesn't has each diagnostic at its place. `every_word.schi` states
+every word, and `schi_fmt_test` runs the program on it, on an untidy file and on
+one that doesn't read.
+
+### The declarations (3b)
+
+`Inputs::new(name, text, parameters, children)` and
+`declare(&inputs) -> Result<Declarations, Vec<Diagnostic>>`, as the host's: the
+file's schema is its parameters' own descriptors and message, and a child is its
+top module's ports. `declare` stops where a file doesn't read or type; else it
+evaluates the variant, parses the drawing and checks the module, and reports the
+failures of all three together, in the order of the text; else it writes the
+declarations, refusing what the vocabulary's constructors refuse, a count beyond
+32 bits, at its entry.
+
+- **The variant** (`variant.rs`): every formula bound at the top, every
+  `require`, and the formulas of every entry, on `Evaluator::without_pdk`, whose
+  words a failure keeps. A size by its path reads its four fields as formulas,
+  `p().input.w` and the others at the path's place, so that a length that holds
+  no whole number of nm fails in the formulas' words; a ratio by its path is
+  read as `units.fraction` reads it, and refused in its words where its
+  denominator isn't positive: "`p().dummies`: a ratio's denominator is positive,
+  got 1/0". A `preset_match` whose level is `"level_unspecified"` is refused at
+  the level.
+- **The module** (`module.rs`): the drawing parsed by `file_drawing` with each
+  part's pins, an instance's its child's ports; a child that the BUILD doesn't
+  name refused at its field in the host's words. Then the checks, each at its
+  place: a part not drawn at its entry, and a drawn element of no part, a pin
+  not connected and a pin alone on an unlabelled net at the element's name in
+  the drawing, in the bench format's words; a net that is no port on one pin, at
+  its pin's element, and a port on no pin or `no_connect = True` with a pin, at
+  its call, in the host's, with the nearest net as a hint; a label that is no
+  port and on no pin at its first label in the drawing, which the parser doesn't
+  place and the module checks find by its text; and a part or net that an intent
+  names and the module lacks, at the intent's call, in the host's words. A
+  drawing can't leave a pin open, so the hint "A pin left open is
+  `no_connect()`" is the host's alone.
+- **The places:** a port's and an intent's call, a part's entry from its key to
+  the end of its call, `ports_place` the list; none has callers, as a file calls
+  no function of its own.
+
+`schi_declarations` takes `script_declarations`' flags, `--script` the file too,
+so that `ScriptGenerator` runs it in the host's place, as step 4's rule is to.
+The declare fixtures (`declare_fixtures/`, with their parameters and the child
+`leg`) hold what each file declares, as the host's `describe` writes it, so that
+a script's and a file's read alike, or its errors; `schi_declarations_test` runs
+the program, its exit codes 0, 1 and 2.
+
+### The fixture (3b)
+
+`ledare/tests/schi_test`: `alike.schi` and its `@schematic`, `alike.py`, a
+differential pair with resistive loads, a capacitor between its outputs, a tail
+mirrored from a diode, an equalizer and its dummy switch on one output, so its
+pairs are `mirrored`; MOSFETs by `size`, with `copies` (the tail) and by keyword
+(the diode), a dummy switch with its intent and its size by `dummy_switch_size`,
+a preset and a `preset_match`, a labelled net and an unlabelled one, the tail,
+which an intent names by its first pin. `alike_test` builds the file through a
+`ScriptGenerator` whose host is `schi_declarations` and whose finish is
+`script_circuit`, and holds its package and its intents' sources to the
+`@schematic`'s at two sizes, of another level each, on both PDKs; and it runs
+the two programs as the build's actions do, and holds the images of the nets
+that the finish writes beside the circuit to those that
+`schematic_circuit.images` gives of the `@schematic`'s, the inputs each other's:
+**the same bytes**, as [The same circuit](#the-same-circuit) argued, the
+`@schematic`'s tail `multiplier = p.bias.multiplier * p.tail_ratio` and its
+dummy Python's `dummy_switch_size`.
+
+### copies and dummy_switch_size (3c)
+
+The two words of step 2d, read from the vocabulary as every other: `COPIES`
+among a MOSFET's `by_size` keywords, and `dummy_switch_size` the word of
+`SIZE_WORDS`, which stands at `size` alone and is refused elsewhere, as any word
+where its position doesn't take it.
+
+- **`copies = n`** is a formula of a count, beside a size by its path alone,
+  kept as written by the printer, `copies = 1` too, as a formula keyword is. It
+  is refused beside the four sizes by keyword and beside `dummy_switch_size`, in
+  the host's words. In a variant, `MosfetSize::copies` makes the size, and its
+  refusals, of copies that aren't positive or a count past 32 bits, alone or
+  times the size's multiplier, stand at the formula.
+- **`size = dummy_switch_size(p().switch, ratio)`** takes the switch's size by
+  its path, typed as `size`'s is, and its ratio as a dummy switch's intent takes
+  one: an int, a pair of ints, or a path to a `ledare.Ratio`, read by
+  `Ratio::read`. In a variant, the vocabulary's `dummy_switch_size`, held to
+  Python's by step 2d's parity test, makes the size, and its refusals, in the
+  Python's words, stand at the call.
+
+`every_word.schi` of both fixtures' sets gains both; `sizes.schi` each refusal
+of reading, and `copies_fails`, `copies_multiply_beyond`, `dummy_size_fails` and
+`dummy_size_not_whole` each of a variant; `alike.schi` states its tail by
+`copies` and its dummy by `dummy_switch_size`, with the same bytes as before.
 
 ## Acceptance
 

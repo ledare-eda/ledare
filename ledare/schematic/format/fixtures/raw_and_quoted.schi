@@ -1,0 +1,7 @@
+schematic(
+    ports = [inp('a', edge = r"top"), ground("vss")],
+    drawing = r'''
+[a]---gM1b---[vss] """
+''',
+    parts = {"M1": nmos("core", size = p().input, doc = 'It\'s "quoted".')},
+)

@@ -1,0 +1,9 @@
+schematic(
+    ports = [nmos("core"), vss, "vdd", ground("vss")],
+    drawing = r"""
+[a]---gM1b---[vss]
+""",
+    parts = {"M1": inp("a"), "M2": precise_match(["M1"]), "M3": child("leg")},
+    intents = [require(True, why = "w"), schematic(), p()],
+    requires = [mirrored("M1", "M2"), True],
+)

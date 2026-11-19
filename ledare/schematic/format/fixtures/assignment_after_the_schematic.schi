@@ -1,0 +1,8 @@
+schematic(
+    ports = [inp("a"), ground("vss")],
+    drawing = r"""
+[a]---gM1b---[vss]
+""",
+    parts = {"M1": nmos("core", size = p().input)},
+)
+n = p().fingers

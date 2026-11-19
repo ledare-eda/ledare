@@ -1,0 +1,27 @@
+schematic(
+    ports = [
+        inp("a", doc = '''
+
+              The input,      whose words
+        	read as one paragraph   '''),
+        ground("vss"),
+    ],
+    drawing = r"""
+[a]---gM1b---[vss]
+""",
+    parts = {
+        "M1": nmos("core", size = p().input, doc = """One line,
+            then two,
+
+            then a paragraph of its own."""),
+    },
+    intents = [
+        forward_biased("M1", "s", why = u"""the source, on a block that a hand wrote untidy,
+           whose words read as one paragraph, which the circuit carries as they read"""),
+    ],
+    requires = [
+        require(p().copies > 0, why = "A why whose whitespace is exact:  two spaces, which no block holds, so it stays a string however long it is."),
+    ],
+    doc = '''An untidy block,
+       as a hand writes one''',
+)

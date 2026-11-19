@@ -1,0 +1,8 @@
+schematic(
+    ports = [port("a"), ground("vss")],
+    drawing = sheet(r"""
+[a]---gM1b---[vss]
+"""),
+    parts = {"M1": transistor("core", size = p().input)},
+    intents = [match(["M1"]), x.symmetric("M1", "M1")],
+)

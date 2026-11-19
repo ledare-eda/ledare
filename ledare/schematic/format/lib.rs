@@ -1,0 +1,110 @@
+//! A drawn schematic's front end, the crate `schematic_format`: it reads a
+//! `.schi` file, a block's ports, its drawing, the part that each drawn
+//! element is and its intents, into a [`Document`], and prints a document as
+//! the format's one canonical text (proposals/schematic_format.md, "The
+//! format", "The front end").
+//!
+//! A `.schi` file is written in Python's syntax, with none of Python's
+//! meaning, as a stick diagram, a bench and a spec are: Ruff's parser reads
+//! it, and its syntax tree stays inside [`read`]. What it shares with the
+//! other formats and with a script's host is each one's crate:
+//!
+//! - its formulas are the crate `formulas`' (ledare/file_format/formulas/),
+//!   Stick's, typed against the block's parameters with no PDK, as a
+//!   `.schi` file reads none;
+//! - its drawing is held as a bench's fixture holds its own, by the crate
+//!   `file_drawing` (ledare/file_format/drawing/);
+//! - its prose is written by the rule of the crate `prose_blocks`
+//!   (ledare/file_format/prose/);
+//! - its words are the vocabulary's, the crate `schematic_words`
+//!   (ledare/schematic/words/), which the reader looks each call's word up
+//!   in, beside the format's own (`schematic`, `instance`, `child`, `p`,
+//!   `preset_match` and `require`).
+//!
+//! The API:
+//!
+//! - [`Schema::new`] takes what types a file: the block's descriptors and
+//!   the full name of its parameters message.
+//! - [`read`] refuses everything that the format refuses before a variant,
+//!   each refusal a [`Diagnostic`] at its place in the text: so a `Document`
+//!   is a file whose names all resolve and whose formulas and paths all
+//!   type, for every variant.
+//! - [`print`] is the formatter: `print(read(t))` is `t` for every canonical
+//!   text `t`, and `read(print(d))` is `d` but for text ranges.
+//! - [`format`] prints a text that it reads without a schema, which the
+//!   formatter, `schi_fmt`, does, as it knows no block.
+//! - [`declare`] writes a variant's declarations, the `Declarations` that a
+//!   script's host writes (ledare/schematic/procedural/declarations.proto),
+//!   so that the same finish makes the circuit: it reads and types the file
+//!   of its [`Inputs`], evaluates it on the variant's parameters, parses its
+//!   drawing with each part's pins, checks the module, and writes each port,
+//!   part and intent with the place of its entry; or gives every error at
+//!   its place. `schi_declarations` runs it, with the scripts' host's
+//!   arguments and exit codes.
+
+#![deny(missing_docs)]
+
+mod declare;
+mod document;
+mod module;
+mod paths;
+mod print;
+mod prose;
+mod read;
+mod schema;
+mod types;
+mod variant;
+mod words;
+
+#[cfg(test)]
+mod tests;
+
+pub use buffa_descriptor::DescriptorPool;
+pub use declare::{Inputs, declare};
+pub use document::*;
+pub use formulas::Diagnostic;
+pub use print::{WIDTH, print};
+pub use read::read;
+pub use schema::Schema;
+
+/// The canonical text of `text`, read for its shape alone: its words,
+/// keywords, positions and literals, with no name bound, no formula or path
+/// typed and no name's form checked. For a text that [`read`] reads, it is
+/// `print(read(text))`. Or the diagnostics of why its shape doesn't read;
+/// or, where the canonical text doesn't read back to the same document but
+/// for its ranges, why it is left as it is, so that no formatter writes a
+/// text that means another or nothing, as the bench format's formatter holds
+/// its own (ledare/spec/format/print.rs, `format`).
+pub fn format(text: &str) -> Result<String, Vec<Diagnostic>> {
+    let document = read::read_shape(text)?;
+    let printed = print(&document);
+    verified(&document, printed)
+}
+
+/// `printed`, the canonical text of `document`, where it reads back to
+/// `document` but for its ranges; else why it is refused, at the text's
+/// start, as a fault of the printer's.
+fn verified(document: &Document, printed: String) -> Result<String, Vec<Diagnostic>> {
+    let refused = |why: String| {
+        Err(vec![Diagnostic::new(
+            Span::default(),
+            format!(
+                "its canonical text {why}, so it is left as it is: a fault of the format's printer"
+            ),
+        )])
+    };
+    match read::read_shape(&printed) {
+        Ok(again) if again.erased() == document.erased() => Ok(printed),
+        Ok(_) => refused("reads back to another document".to_string()),
+        Err(diagnostics) => {
+            let first = &diagnostics[0];
+            let before = &printed[..(first.range.start as usize).min(printed.len())];
+            let line = before.matches('\n').count() + 1;
+            let column = before.rsplit('\n').next().unwrap_or("").chars().count() + 1;
+            refused(format!(
+                "doesn't read at {line}:{column}: {}",
+                first.message
+            ))
+        }
+    }
+}

@@ -1,0 +1,17 @@
+schematic(
+    ports = [inp("a"), ground("vss")],
+    drawing = r"""
+X1([a] [vss])
+""",
+    parts = {
+        "X1": instance("leg"),
+        "X2": instance(child(1)),
+        "X3": instance(child("leg"), a = "a"),
+        "X4": instance(p().leg),
+        "X5": instance(child()),
+        "X6": instance(child("leg", "other")),
+        "X7": instance(child(field = "leg")),
+        "X8": instance(child("leg", doc = "a doc")),
+        "X9": instance(),
+    },
+)

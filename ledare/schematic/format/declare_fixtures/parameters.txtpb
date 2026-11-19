@@ -1,0 +1,32 @@
+# proto-file: ledare/schematic/format/format_test.proto
+# proto-message: ledare.schematic_format_test.FormatTestParameters
+# The parameters that every declare fixture reads, but one that reads its
+# own beside it.
+input {
+  w { nm: 2000 }
+  l { nm: 500 }
+  fingers: 2
+}
+load {
+  w { nm: 1000 }
+  l { nm: 500 }
+}
+copies: 3
+fingers: 2
+width { nm: 4000 }
+length { um: 0.5 }
+resistor_width { nm: 1000 }
+label: "x"
+matching: PRECISE
+crossing: FOUR_TRACKS
+dummies { numerator: 1 denominator: 2 }
+leg {
+  length { nm: 2000 }
+  size {
+    w { nm: 1000 }
+    l { nm: 500 }
+    multiplier: 2
+  }
+  ratio { numerator: 1 denominator: 4 }
+}
+current { value: 10 unit: "uA" }

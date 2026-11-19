@@ -1,0 +1,272 @@
+load("@protobuf//bazel:proto_library.bzl", "proto_library")
+load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
+load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
+
+package(default_visibility = ["//ledare:users"])
+
+# The crate `schematic_format`, a drawn schematic's front end: reads a
+# `.schi` file, types its formulas and paths against the block's
+# parameters, and prints its canonical text (proposals/schematic_format.md,
+# "The front end"). Its formulas are the crate `formulas`', its drawing is
+# held by `file_drawing`, its prose by `prose_blocks`, and its words are the
+# vocabulary's, `schematic_words`. It links no layout's checks and no
+# Starlark.
+rust_library(
+    name = "format",
+    srcs = [
+        "declare.rs",
+        "document.rs",
+        "lib.rs",
+        "module.rs",
+        "paths.rs",
+        "print.rs",
+        "prose.rs",
+        "read.rs",
+        "schema.rs",
+        "tests.rs",
+        "types.rs",
+        "variant.rs",
+        "words.rs",
+        "words_tests.rs",
+    ],
+    crate_name = "schematic_format",
+    deps = [
+        "//ledare/circuit:circuit_rust_proto",
+        "//ledare/file_format",
+        "//ledare/file_format/drawing",
+        "//ledare/file_format/formulas",
+        "//ledare/file_format/prose",
+        "//ledare/schematic/parser",
+        "//ledare/schematic/procedural:declarations_rust_proto",
+        "//ledare/schematic/words:schematic_words",
+        "@crates//:buffa",
+        "@crates//:buffa-descriptor",
+        "@crates//:ruff_python_ast",
+        "@crates//:ruff_python_parser",
+        "@crates//:ruff_text_size",
+    ],
+)
+
+# The front end's program: writes a variant's declarations, a binary
+# ledare.procedural.Declarations, of a `.schi` file, or prints its errors
+# at their places and exits 1; exits 2 where its inputs don't read. Its
+# arguments are the scripts' host's, script_declarations', so that the
+# build's action and the generator of a script run either program the same
+# way (schi_declarations.rs).
+rust_binary(
+    name = "schi_declarations",
+    srcs = ["schi_declarations.rs"],
+    deps = [
+        ":format",
+        "//ledare/circuit:circuit_rust_proto",
+        "@crates//:buffa",
+        "@crates//:buffa-descriptor",
+    ],
+)
+
+# Formats a `.schi` file: reads it from stdin and writes its canonical text
+# to stdout, or its diagnostics to stderr and exits 1, reading its shape
+# alone, as it knows no block (schi_fmt.rs).
+rust_binary(
+    name = "schi_fmt",
+    srcs = ["schi_fmt.rs"],
+    deps = [":format"],
+)
+
+# The parameters that the tests and the fixtures read: a field of each kind.
+proto_library(
+    name = "format_test_proto",
+    testonly = True,
+    srcs = ["format_test.proto"],
+    visibility = ["//visibility:private"],
+    deps = [
+        "//ledare:parameters_proto",
+        "//ledare:units_proto",
+        "//ledare/circuit:circuit_proto",
+        "//ledare/quantity:quantity_proto",
+    ],
+)
+
+descriptor_set(
+    name = "format_test_descriptors",
+    testonly = True,
+    visibility = ["//visibility:private"],
+    deps = [":format_test_proto"],
+)
+
+rust_test(
+    name = "format_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":format",
+    data = [":format_test_descriptors"],
+    env = {"FORMAT_TEST_DESCRIPTORS": "$(rlocationpath :format_test_descriptors)"},
+    deps = ["@rules_rust//rust/runfiles"],
+)
+
+# The fixtures, each read against format_test.proto's parameters: what each
+# prints, or each rule of reading that it breaks, with its diagnostics at
+# their places, as fixtures_golden.txt holds them. After a change that is
+# meant to change them, update the golden file with
+# `bazel run //ledare/schematic/format:fixtures_test -- --update`.
+rust_test(
+    name = "fixtures_test",
+    size = "small",
+    srcs = ["fixtures_test.rs"],
+    args = [
+        "--descriptors=$(rlocationpath :format_test_descriptors)",
+        "--golden=$(rlocationpath fixtures_golden.txt)",
+    ] + ["$(rlocationpath %s)" % fixture for fixture in glob(["fixtures/*.schi"])],
+    data = [
+        "fixtures_golden.txt",
+        ":format_test_descriptors",
+    ] + glob(["fixtures/*.schi"]),
+    use_libtest_harness = False,
+    deps = [
+        ":format",
+        "@rules_rust//rust/runfiles",
+    ],
+)
+
+# schi_fmt on a file that reads and on one whose shape doesn't: its output,
+# its diagnostics and its exit codes, 0 and 1.
+rust_test(
+    name = "schi_fmt_test",
+    size = "small",
+    srcs = ["schi_fmt_test.rs"],
+    args = [
+        "--schi_fmt=$(rlocationpath :schi_fmt)",
+        "--canonical=$(rlocationpath fixtures/every_word.schi)",
+        "--untidy=$(rlocationpath fixtures/formatting.schi)",
+        "--refused=$(rlocationpath fixtures/comment.schi)",
+    ],
+    data = [
+        "fixtures/comment.schi",
+        "fixtures/every_word.schi",
+        "fixtures/formatting.schi",
+        ":schi_fmt",
+    ],
+    use_libtest_harness = False,
+    deps = ["@rules_rust//rust/runfiles"],
+)
+
+# The declare fixtures' parameters in binary, as the build writes a block's
+# (name_<pdk>_parameters.binpb), encoded by protoc from each textproto:
+# declare_fixtures/parameters.txtpb, which every fixture reads, and a
+# fixture's own beside it.
+_PARAMETERS = [path.removesuffix(".txtpb") for path in glob(["declare_fixtures/*.txtpb"])]
+
+[
+    genrule(
+        name = path.removeprefix("declare_fixtures/") + "_parameters",
+        testonly = True,
+        srcs = [
+            path + ".txtpb",
+            ":format_test_descriptors",
+        ],
+        outs = [path + ".binpb"],
+        cmd = "$(execpath @protobuf//:protoc) --descriptor_set_in=$(execpath :format_test_descriptors) " +
+              "--encode=ledare.schematic_format_test.FormatTestParameters " +
+              "ledare/schematic/format/format_test.proto < $(execpath %s.txtpb) > $@" % path,
+        tools = ["@protobuf//:protoc"],
+        visibility = ["//visibility:private"],
+    )
+    for path in _PARAMETERS
+]
+
+# The descriptors of the child's circuit.
+descriptor_set(
+    name = "circuit_descriptors",
+    testonly = True,
+    visibility = ["//visibility:private"],
+    deps = ["//ledare/circuit:circuit_proto"],
+)
+
+# The child that every declare fixture is given, `leg`, in binary, as the
+# build writes a child's circuit (name_<pdk>_schematic_circuit.binpb).
+genrule(
+    name = "child_leg",
+    testonly = True,
+    srcs = [
+        "declare_fixtures/children/leg.txtpb",
+        ":circuit_descriptors",
+    ],
+    outs = ["declare_fixtures/children/leg.binpb"],
+    cmd = "$(execpath @protobuf//:protoc) --descriptor_set_in=$(execpath :circuit_descriptors) " +
+          "--encode=ledare.Package ledare/circuit/circuit.proto " +
+          "< $(execpath declare_fixtures/children/leg.txtpb) > $@",
+    tools = ["@protobuf//:protoc"],
+    visibility = ["//visibility:private"],
+)
+
+# The declare fixtures, each declared in its variant, with
+# declare_fixtures/parameters.txtpb or its own parameters beside it, and the
+# child `leg`: its declarations, as the scripts' host's `describe` writes
+# them, or each error at its place, as declare_fixtures_golden.txt holds
+# them. After a change that is meant to change them, update the golden file
+# with `bazel run //ledare/schematic/format:declare_fixtures_test -- --update`.
+rust_test(
+    name = "declare_fixtures_test",
+    size = "small",
+    srcs = ["declare_fixtures_test.rs"],
+    args = [
+        "--descriptors=$(rlocationpath :format_test_descriptors)",
+        "--parameters=$(rlocationpath declare_fixtures/parameters.binpb)",
+        "--leg=$(rlocationpath declare_fixtures/children/leg.binpb)",
+        "--golden=$(rlocationpath declare_fixtures_golden.txt)",
+    ] + [
+        "$(rlocationpath %s):$(rlocationpath %s)" % (
+            fixture,
+            fixture.removesuffix(".schi") + ".binpb",
+        ) if fixture.removesuffix(".schi") in _PARAMETERS else "$(rlocationpath %s)" % fixture
+        for fixture in glob(["declare_fixtures/*.schi"])
+    ],
+    data = [
+        "declare_fixtures/children/leg.binpb",
+        "declare_fixtures_golden.txt",
+        ":format_test_descriptors",
+    ] + glob(["declare_fixtures/*.schi"]) + [path + ".binpb" for path in _PARAMETERS],
+    use_libtest_harness = False,
+    deps = [
+        ":format",
+        "//ledare/circuit:circuit_rust_proto",
+        # The host's `describe`, which writes the declarations as its own
+        # fixtures' golden text does.
+        "//ledare/schematic/procedural:procedural_schematic",
+        "@crates//:buffa",
+        "@crates//:buffa-descriptor",
+        "@rules_rust//rust/runfiles",
+    ],
+)
+
+# schi_declarations on a fixture that declares and on one that fails, and
+# with inputs that don't read: its outputs and its exit codes, 0, 1 and 2.
+rust_test(
+    name = "schi_declarations_test",
+    size = "small",
+    srcs = ["schi_declarations_test.rs"],
+    args = [
+        "--schi_declarations=$(rlocationpath :schi_declarations)",
+        "--descriptors=$(rlocationpath :format_test_descriptors)",
+        "--parameters=$(rlocationpath declare_fixtures/parameters.binpb)",
+        "--leg=$(rlocationpath declare_fixtures/children/leg.binpb)",
+        "--reads=$(rlocationpath declare_fixtures/every_word.schi)",
+        "--fails=$(rlocationpath declare_fixtures/nets_rule.schi)",
+    ],
+    data = [
+        "declare_fixtures/children/leg.binpb",
+        "declare_fixtures/every_word.schi",
+        "declare_fixtures/nets_rule.schi",
+        "declare_fixtures/parameters.binpb",
+        ":format_test_descriptors",
+        ":schi_declarations",
+    ],
+    use_libtest_harness = False,
+    deps = [
+        "//ledare/schematic/procedural:declarations_rust_proto",
+        "@crates//:buffa",
+        "@rules_rust//rust/runfiles",
+    ],
+)

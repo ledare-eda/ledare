@@ -1,0 +1,60 @@
+// The parameters that the front end's tests and fixtures read: a field of
+// each kind that a formula or a path reads, and of each that neither can.
+
+edition = "2023";
+
+package ledare.schematic_format_test;
+
+import "ledare/circuit/circuit.proto";
+import "ledare/parameters.proto";
+import "ledare/quantity/quantity.proto";
+import "ledare/units.proto";
+
+message FormatTestParameters {
+  // Sizes that `size` reads, a path to each.
+  ledare.MosfetSize input = 1 [features.field_presence = LEGACY_REQUIRED];
+  ledare.MosfetSize load = 2 [features.field_presence = LEGACY_REQUIRED];
+  // A size that may be unset, which no path reads.
+  ledare.MosfetSize spare = 3;
+  // Counts, `copies` and `fingers`, an int; a total width and a length, in
+  // nm.
+  int32 copies = 4 [default = 2];
+  int32 fingers = 5 [default = 1];
+  ledare.Length width = 6 [features.field_presence = LEGACY_REQUIRED];
+  ledare.Length length = 7 [features.field_presence = LEGACY_REQUIRED];
+  // A resistor's width, its class's own where unset.
+  ledare.Length resistor_width = 8;
+  bool doubled = 9;
+  string label = 10;
+  // A matched group's level, which `preset_match` takes.
+  ledare.MatchGroup.Level matching = 11 [features.field_presence = LEGACY_REQUIRED];
+  // Another enum, whose values are no levels.
+  enum Crossing {
+    THREE_LEVELS = 0;
+    FOUR_TRACKS = 1;
+  }
+  Crossing crossing = 12;
+  // A dummy switch's ratio, a path to it; and one that may be unset.
+  ledare.Ratio dummies = 13 [features.field_presence = LEGACY_REQUIRED];
+  ledare.Ratio spare_ratio = 14;
+  // The child placed by `instance`, whose fields a path reads through it;
+  // and a message that may be unset.
+  Leg leg = 15 [features.field_presence = LEGACY_REQUIRED];
+  Leg optional_leg = 16;
+  // Fields that neither a formula nor a path reads.
+  double gain = 17;
+  repeated int32 counts = 18;
+  map<string, int32> table = 19;
+  ledare.Quantity current = 20 [
+    (ledare.dimension) = "A",
+    features.field_presence = LEGACY_REQUIRED
+  ];
+}
+
+// The child's parameters, and a size and a ratio that a path reads through
+// the parent's field.
+message Leg {
+  ledare.Length length = 1 [features.field_presence = LEGACY_REQUIRED];
+  ledare.MosfetSize size = 2 [features.field_presence = LEGACY_REQUIRED];
+  ledare.Ratio ratio = 3 [features.field_presence = LEGACY_REQUIRED];
+}

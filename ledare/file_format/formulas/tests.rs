@@ -210,6 +210,43 @@ fn schema_refuses_an_unknown_message_and_no_pdks() {
 }
 
 #[test]
+fn a_format_that_reads_no_pdk_has_a_schema_and_an_evaluator_without_one() {
+    let pool = pool();
+    assert!(Schema::without_pdks(&pool, "ledare.formulas_test.Missing").is_err());
+    let schema = Schema::without_pdks(&pool, PARAMETERS).unwrap();
+    assert_eq!(schema.pdks(), &[] as &[Pdk]);
+    // The fields read as `Schema::new` reads them.
+    assert_eq!(
+        schema.message(schema.root()),
+        self::schema().message(self::schema().root())
+    );
+    let (bindings, messages) = bindings("n = p().count + 1\nx = pdk()\n", &schema);
+    assert_eq!(messages, Vec::<String>::new());
+    let parameters = parameters(&[0x08, 5]);
+    let mut evaluator = Evaluator::without_pdk(&bindings, &schema, &parameters).unwrap();
+    assert_eq!(
+        evaluator.named("n").map(|evaluated| evaluated.value),
+        Some(Value::Int(6))
+    );
+    // Its front end refuses `pdk()`, which has no value here.
+    assert_eq!(evaluator.named("x"), None);
+    let messages: Vec<String> = evaluator
+        .finish()
+        .unwrap_err()
+        .into_iter()
+        .map(|diagnostic| diagnostic.message)
+        .collect();
+    assert_eq!(messages, ["`pdk()` has no value: the format reads no PDK"]);
+    let size = DynamicMessage::new_by_name(pool, "ledare.MosfetSize").unwrap();
+    assert_eq!(
+        Evaluator::without_pdk(&[], &schema, &size).err(),
+        Some(Mismatch::Parameters {
+            given: "ledare.MosfetSize".to_string()
+        })
+    );
+}
+
+#[test]
 fn formulas_read_type_and_evaluate_as_python_would() {
     let schema = schema();
     let (bindings, messages) = bindings(

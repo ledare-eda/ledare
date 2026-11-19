@@ -1,0 +1,17 @@
+schematic(
+    ports = [
+        inp("a", edge = "middle"),
+        inp("a"),
+        ground("vss", no_connect = 1),
+        ground("vss"),
+        out("b", when = on),
+        out("b"),
+    ],
+    drawing = r"""
+[a]---gMb---[vss]
+""",
+    parts = {
+        "M": nmos("core"),
+        "M": nmos("core", w = 1, l = 1),
+    },
+)
