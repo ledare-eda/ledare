@@ -13,7 +13,7 @@ use std::fmt;
 
 use buffa_descriptor::reflect::{DynamicMessage, ReflectMessage, Value as Field};
 use buffa_descriptor::{FieldKind, SingularKind};
-use frontend::LengthError;
+use file_format::LengthError;
 
 use crate::diagnostic::Diagnostic;
 use crate::document::types::FormulaType;
@@ -668,7 +668,7 @@ impl<'a> Evaluator<'a> {
     /// A `ledare.Length` in nm, which a diagnostic calls `what`: one in µm
     /// must be a whole number of nm, as Python's `units.length_nm` holds it.
     fn length(&mut self, node: &Node, what: &str, length: &DynamicMessage) -> Result<i64, Failed> {
-        let message = match frontend::length_nm(length) {
+        let message = match file_format::length_nm(length) {
             Ok(nm) => return Ok(nm),
             Err(LengthError::NoValue) => format!("{what} is a length with no value"),
             Err(LengthError::NotFinite(um)) => format!("{what} is {um} µm, which is no length"),

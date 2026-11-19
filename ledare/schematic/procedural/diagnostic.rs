@@ -41,15 +41,20 @@ impl Diagnostic {
     /// The error as the host prints it, for the script `text` that `path`
     /// names: `path:line:column:`, the message, the line and carets under
     /// the range, then each caller's place, line and carets with the message
-    /// `called here` (`frontend::render`); or `path:` and the message where
+    /// `called here` (`file_format::render`); or `path:` and the message where
     /// the error has no place.
     pub fn render(&self, path: &str, text: &str) -> String {
         let Some(range) = &self.range else {
             return format!("{path}: {}\n", self.message);
         };
-        let mut out = frontend::render(path, text, range.clone(), &self.message);
+        let mut out = file_format::render(path, text, range.clone(), &self.message);
         for caller in &self.callers {
-            out.push_str(&frontend::render(path, text, caller.clone(), "called here"));
+            out.push_str(&file_format::render(
+                path,
+                text,
+                caller.clone(),
+                "called here",
+            ));
         }
         out
     }

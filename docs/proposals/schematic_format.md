@@ -1,7 +1,8 @@
 # Proposal: drawn schematics as data, `<block>.schi`
 
-Status: proposed; nothing is built. The steps are outlined, each with what it is
-done by; a step's MR may detail it first, as the other proposals' steps were.
+Status: proposed; step 1, the rename, is built. The steps are outlined, each
+with what it is done by; a step's MR may detail it first, as the other
+proposals' steps were.
 
 ## Why
 
@@ -563,9 +564,9 @@ Then the finish reads the vocabulary's.
   It holds what Ledare's file formats share. The formats themselves stay in
   their areas.
 - **`file_format` itself stays without Ruff's parser,** as its crate promises
-  today (`ledare/frontend/lib.rs`): the scripts' host links it, and a script is
-  no file of Python's syntax. So what reads Ruff's tree is in crates of its own
-  beneath it, `formulas` and `file_drawing`, which the host doesn't link.
+  today (`ledare/file_format/lib.rs`): the scripts' host links it, and a script
+  is no file of Python's syntax. So what reads Ruff's tree is in crates of its
+  own beneath it, `formulas` and `file_drawing`, which the host doesn't link.
   `prose_blocks`, beneath it too, reads no tree of Ruff's.
 - **`declarations.proto`, the finish and `script.bzl` stay in `procedural/`**
   though both kinds of file now use them, as step 7 of procedural_schematics.md
@@ -585,11 +586,11 @@ Then the finish reads the vocabulary's.
   another evaluator, of quantities as doubles, and don't serve: a size is an
   exact integer of nm.
 - **The prose rule is a crate already,** `prose_blocks`
-  (`ledare/frontend/prose/`), which `spec_format` and Stick's front end link
+  (`ledare/file_format/prose/`), which `spec_format` and Stick's front end link
   since Stick's `why` took the rule
   ([decisions/authored_routing.md](../decisions/authored_routing.md#stick-diagrams),
   "A long `why` is printed as a wrapped `\"\"\"` block where that is lossless,
-  ..."). It moves with its parent in step 1 and keeps its crate's name. The
+  ..."). It moved with its parent in step 1 and kept its crate's name. The
   `.schi` front end is its third user, with a module of its own that lays a
   block out at the format's width and words its refusals, as
   `ledare/spec/format/prose.rs` is the bench format's.

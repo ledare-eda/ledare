@@ -6,7 +6,7 @@
 //! `no_steering`; nothing else is, neither a name, a net, a label, a unit
 //! nor a drawing.
 //!
-//! The rule is the crate `prose_blocks`'s (ledare/frontend/prose), which
+//! The rule is the crate `prose_blocks`'s (ledare/file_format/prose), which
 //! Stick's `why` follows too: how a block reads, which strings are
 //! wrap-safe, and a block's lines. This module lays a block out at the
 //! format's [`WIDTH`] and [`INDENT`], and words the reader's refusals.

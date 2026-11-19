@@ -344,7 +344,7 @@ Stick's front end and expansion are
 A parameters message is read through buffa's reflection, as Stick's front end
 reads one to type a diagram's formulas
 (`ledare/layout/stick/frontend/schema.rs`), by code that the two share
-(`ledare/frontend/`). The host gives a script no clock, randomness, file or
+(`ledare/file_format/`). The host gives a script no clock, randomness, file or
 environment, so a script is a function of its inputs. It has no `while`; the
 crate allows recursion, which Starlark doesn't, so the host bounds the depth of
 a script's calls and the steps that it takes, and a script that passes either
@@ -439,9 +439,11 @@ its own beside the host's ([Step 7 in detail](#step-7-in-detail)).
    kind of field, and the bounds of a script's work. Two MRs: 2a moves the
    reading of a block's parameters and the rendering of an error, which Stick's
    front end and the host share, into a crate of their own, and 2b is the host
-   ([Step 2 in detail](#step-2-in-detail)). Built: 2a, the crate `frontend`, in
-   `ledare/frontend/`; 2b, the host, the crate `procedural_schematic` and its
-   program `script_declarations`, in `ledare/schematic/procedural/`.
+   ([Step 2 in detail](#step-2-in-detail)). Built: 2a, the crate now
+   `file_format`, in `ledare/file_format/` (renamed by
+   [schematic_format.md](../schematic_format.md), step 1); 2b, the host, the
+   crate `procedural_schematic` and its program `script_declarations`, in
+   `ledare/schematic/procedural/`.
 
 3. **The finish in Python and the `Generator` of a script,** with a fixture in
    `ledare/tests` that states one block as a script and as a `@generator`, and
@@ -555,11 +557,12 @@ crate and program, and their fixtures. Step 1's crate and 2a come before 2b.
 
 The host reads a block's parameters as Stick's front end reads them, and renders
 its errors as the front end renders its diagnostics. Both move out of
-`stick_frontend` into the crate `frontend`, in `ledare/frontend/`, which Stick's
-front end and the host depend on, and which depends on neither, nor on Ruff's
-parser or the `starlark` crate:
+`stick_frontend` into a crate of their own, now `file_format`, in
+`ledare/file_format/` (renamed by [schematic_format.md](../schematic_format.md),
+step 1), which Stick's front end and the host depend on, and which depends on
+neither, nor on Ruff's parser or the `starlark` crate:
 
-- **`frontend::fields`:** a message's fields as its descriptor declares them,
+- **`file_format::fields`:** a message's fields as its descriptor declares them,
   `fields(pool, full_name) -> Option<Vec<Field>>`, each `Field` its name, its
   number, buffa's `FieldKind`, whether it is required, and its `[default = ...]`
   as written. The two answers that buffa gives otherwise
@@ -568,10 +571,10 @@ parser or the `starlark` crate:
   move here. And `length_nm(&DynamicMessage)`, a `ledare.Length` in nm, which
   was evaluate.rs's `length`, its four failures a `LengthError` (no value, not
   finite, no whole number of nm, beyond 64 bits) that each caller words.
-- **`frontend::render(path, text, range, message)`:** `path:line:column:`, the
-  message, then the line where the range starts and carets under the range on
-  it, lines and columns from 1 and columns in characters: what was the body of
-  `Diagnostic::render`.
+- **`file_format::render(path, text, range, message)`:** `path:line:column:`,
+  the message, then the line where the range starts and carets under the range
+  on it, lines and columns from 1 and columns in characters: what was the body
+  of `Diagnostic::render`.
 
 Stick's `Schema` keeps its `Reading`, which it builds from `fields`, and its
 `Diagnostic` keeps its variants, which it adds to the message before it calls
@@ -591,7 +594,7 @@ alike).
   `declarations_proto`, `declarations_py_pb2` and `declarations_rust_proto`,
   whose `deps` hold the circuit's crate, as it imports circuit.proto;
 - the crate `procedural_schematic`, a `rust_library` on
-  `@starlark_crates//:starlark`, `frontend`, `quantity_rust`,
+  `@starlark_crates//:starlark`, `file_format`, `quantity_rust`,
   `circuit_rust_proto` and `declarations_rust_proto`, and on
   `@starlark_crates//:allocative`, whose trait `Allocative` every value of the
   host's own types implements, which starlark names and doesn't re-export; whose
@@ -599,7 +602,7 @@ alike).
   inputs being the script's name and text, the decoded parameters, which carry
   their descriptor pool, and the children's packages by field, each `Diagnostic`
   a range, none for the step bound's ([The bounds](#the-bounds)), a message and
-  its callers' ranges, which `frontend::render` renders; and
+  its callers' ranges, which `file_format::render` renders; and
   `describe(&Declarations) -> String`, a line for each port, part and intent,
   its fields in the proto's order and its place as `line:column`, its callers'
   after `via`, which the fixtures' golden file holds;
@@ -856,9 +859,9 @@ The host evaluates a script with the `starlark` crate, 0.14.2:
 ### The reading of `p()`, `value_in` and `child`
 
 **`p()`** gives the parameters message, which the host reads whole at the first
-call of `p()`, by `frontend::fields`; each later call gives the same reading. A
-message is a value of the host's whose attributes are its fields that read, and
-`dir()` lists them:
+call of `p()`, by `file_format::fields`; each later call gives the same reading.
+A message is a value of the host's whose attributes are its fields that read,
+and `dir()` lists them:
 
 | The field | Reads as |
 | -- | -- |
@@ -875,12 +878,12 @@ message is a value of the host's whose attributes are its fields that read, and
 
 Where the parameters don't read, `p()`'s call fails at its place, naming the
 field's path as Stick's evaluation does: a length that holds no value or no
-whole number of nm (`frontend::length_nm`), and an enum's number that its enum
-doesn't name. A required field is never unset in a block's built parameters,
-which the build holds to `LEGACY_REQUIRED`. A field with no reading fails as a
-field that the message lacks does, at its reading, in the crate's words,
-`` Object of type `message` has no attribute `ratio`  ``: an attribute of a
-value can't fail with words of its own (`StarlarkValue::get_attr` gives an
+whole number of nm (`file_format::length_nm`), and an enum's number that its
+enum doesn't name. A required field is never unset in a block's built
+parameters, which the build holds to `LEGACY_REQUIRED`. A field with no reading
+fails as a field that the message lacks does, at its reading, in the crate's
+words, `` Object of type `message` has no attribute `ratio`  ``: an attribute of
+a value can't fail with words of its own (`StarlarkValue::get_attr` gives an
 `Option`), and refusing the field at `p()` would refuse a block whose script
 never reads it.
 
@@ -995,9 +998,9 @@ finish then meets; the host's check gives each failure its place.
 A word whose call fails stops the run there, as an error of Starlark's own does,
 so one error of the run is reported. After a run that completes, the module's
 checks report every failure, in the order of the text. Each error is rendered by
-`frontend::render`: the place of the call that made it, the message, the call's
-line with carets under it, and then each caller's place, line and carets, the
-innermost first, with the message `called here`:
+`file_format::render`: the place of the call that made it, the message, the
+call's line with carets under it, and then each caller's place, line and carets,
+the innermost first, with the message `called here`:
 
 ```text
 blocks/x/x.star:9:5: the net `tpo` is on one pin, `b` of `C3`, and a net that is no port is on two pins at least; the nearest of the module's nets is `top`. A pin left open is `no_connect()`.
@@ -1575,7 +1578,7 @@ Three crates, each of the Python that it copies, none of them the host's:
   `python_format` (`//ledare/layout:python_format_rust`), `buffa`, whose encoder
   symmetry's bared devices and the hash's input read, and `sha2` (`@crates`);
   `pdk_classes` on `circuit_rust_proto`, `pdk_rust_proto` and `python_format`;
-  `procedural_finish` on both, `declarations_rust_proto`, `frontend` and
+  `procedural_finish` on both, `declarations_rust_proto`, `file_format` and
   `python_format`, whose `repr` `Netlist`'s words read. None depends on
   `@starlark_crates`.
 - The finish's program, `script_circuit`, is a `rust_binary` on
@@ -1928,7 +1931,7 @@ kind, whose kind its words name. The finish's packages meet none of them.
 - **Where they stand,** as finish.py puts them: a class's refusal and
   `Netlist`'s at the part's place, an intent's at its place, and validation's
   and `build`'s at no place, `path:` and the words. A place's span becomes bytes
-  of the text, which `frontend::render` renders with its callers, as the host
+  of the text, which `file_format::render` renders with its callers, as the host
   renders its own.
 
 ### The parity

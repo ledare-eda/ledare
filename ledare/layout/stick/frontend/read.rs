@@ -807,7 +807,7 @@ impl<'t> Reader<'t> {
     }
 
     /// A `why`, prose: a string literal, as `string` reads it, or a block,
-    /// `"""..."""`, read as its words (ledare/frontend/prose), which holds no
+    /// `"""..."""`, read as its words (ledare/file_format/prose), which holds no
     /// `\` and isn't raw (stick_format.md, "Formatting").
     fn prose(&mut self, expr: &Py) -> Option<Spanned<String>> {
         const WHAT: &str = "`why`";

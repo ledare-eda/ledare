@@ -3,7 +3,7 @@
 
 edition = "2023";
 
-package ledare.frontend_test;
+package ledare.file_format_test;
 
 import "ledare/units.proto";
 

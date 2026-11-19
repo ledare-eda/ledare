@@ -6105,13 +6105,13 @@ when a block is written and how it reads, with its reasons and rejected
 alternatives, is [specs.md](specs.md#the-format-of-benches-and-specs)'s "A long
 prose string is printed as a `"""` block, ...". Its code, how a block reads,
 `wrap_safe` and a block's lines, is one crate, `prose_blocks`
-(`ledare/frontend/prose/`), which Stick's front end and `spec_format` depend on
-and which depends on neither, nor on their parser. So `print(read(t))` is still
-`t` and `read(print(d))` is `d` but for ranges; Stick has no reader's guard that
-a block's longer text could pass. A block moves the text ranges after it, which
-the expansion's index of the graph's origins holds; the layouts it draws are the
-same bytes. *Rejected:* a `why` on one line however long, as Stick had
-(specs.md's reason); a copy of the rule in Stick's front end (two to keep in
+(`ledare/file_format/prose/`), which Stick's front end and `spec_format` depend
+on and which depends on neither, nor on their parser. So `print(read(t))` is
+still `t` and `read(print(d))` is `d` but for ranges; Stick has no reader's
+guard that a block's longer text could pass. A block moves the text ranges after
+it, which the expansion's index of the graph's origins holds; the layouts it
+draws are the same bytes. *Rejected:* a `why` on one line however long, as Stick
+had (specs.md's reason); a copy of the rule in Stick's front end (two to keep in
 step); either format's crate depending on the other's (each stands alone, and
 shares only the rule).
 

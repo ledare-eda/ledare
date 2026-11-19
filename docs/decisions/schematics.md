@@ -1176,25 +1176,25 @@ writes already, as Stick's programs take theirs).
 **A script reads its parameters as a stick diagram does, a quantity through
 `value_in`, and a child as its built circuit.** `p()` is the parameters message,
 read through buffa's reflection by the code that Stick's front end shares
-(`ledare/frontend/`): an int, a bool and a string as themselves, an enum as its
-value's name in lower case, a `ledare.Length` as an int of nm, which a device's
-`w` and `l` take, a `double` as a float, a repeated field as a list, and a
-message by its fields. A `ledare.Quantity` is read as a number in a unit that
-the script names, `value_in(p().reference_current, "A")`, as Python reads one,
-since no script needs a quantity as a value. `child(field)` is the built circuit
-of the child that the BUILD's `children` names for that field, whose `ports` a
-parent reads; so a script can't place a child at parameters that no target has,
-which the children test checks of a Python schematic. A field named as a word
-that Starlark's lexer keeps, `load` or `class`, can't be read by its name after
-a dot, which doesn't parse, and `getattr(p(), "load")` reads it, so no field
-needs another name. A field with no reading, as a `ledare.Ratio`, fails where it
-is read, in the crate's words. *Rejected:* refusing a field with no reading at
-`p()` (a block whose script never reads it would fail); quantities as values
-with arithmetic, as benches and specs have (new code, for a reading that no
-script needs yet); `child().ports` as values of the port words (a child's edges
-are its cell's, and a parent's own ports state its own); the host depending on
-Stick's front end for `p()` (Ruff's parser and a layout's checks in a
-schematic's program).
+(`ledare/file_format/`): an int, a bool and a string as themselves, an enum as
+its value's name in lower case, a `ledare.Length` as an int of nm, which a
+device's `w` and `l` take, a `double` as a float, a repeated field as a list,
+and a message by its fields. A `ledare.Quantity` is read as a number in a unit
+that the script names, `value_in(p().reference_current, "A")`, as Python reads
+one, since no script needs a quantity as a value. `child(field)` is the built
+circuit of the child that the BUILD's `children` names for that field, whose
+`ports` a parent reads; so a script can't place a child at parameters that no
+target has, which the children test checks of a Python schematic. A field named
+as a word that Starlark's lexer keeps, `load` or `class`, can't be read by its
+name after a dot, which doesn't parse, and `getattr(p(), "load")` reads it, so
+no field needs another name. A field with no reading, as a `ledare.Ratio`, fails
+where it is read, in the crate's words. *Rejected:* refusing a field with no
+reading at `p()` (a block whose script never reads it would fail); quantities as
+values with arithmetic, as benches and specs have (new code, for a reading that
+no script needs yet); `child().ports` as values of the port words (a child's
+edges are its cell's, and a parent's own ports state its own); the host
+depending on Stick's front end for `p()` (Ruff's parser and a layout's checks in
+a schematic's program).
 
 **A script's errors stand at its places.** Each is rendered as Stick's
 diagnostics are: the path, line and column of the call that made it, the
@@ -1214,7 +1214,7 @@ error: the finish refuses them as its caller's, on stderr with exit 2, as a
 program's inputs that don't read. The crate's own errors keep its words. A
 failing action names its target, so its block and process, and prints the
 errors. So an author fixes a script where its error is, as a stick diagram's, in
-one form of diagnostic for both, which `frontend::render` writes; a Python
+one form of diagnostic for both, which `file_format::render` writes; a Python
 generator's error is a traceback through Ledare's code. *Rejected:* the crate's
 checks of a word's keywords, with its words (they would word a pin left out as
 any call's missing parameter, where the host's say that `no_connect()` leaves

@@ -57,7 +57,7 @@ impl Diagnostic {
 
     /// The diagnostic as a reader sees it: `path:line:column: message`, its
     /// variants after the message, then the line of `text` where it starts,
-    /// with carets under its range there, as `frontend::render` writes it.
+    /// with carets under its range there, as `file_format::render` writes it.
     /// Lines and columns count from 1, and columns in characters.
     pub fn render(&self, path: &str, text: &str) -> String {
         let mut message = self.message.clone();
@@ -65,6 +65,6 @@ impl Diagnostic {
             let _ = write!(message, " (in {})", self.variants.join(", "));
         }
         let range = self.range.start as usize..self.range.end as usize;
-        frontend::render(path, text, range, &message)
+        file_format::render(path, text, range, &message)
     }
 }

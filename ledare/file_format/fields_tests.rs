@@ -1,4 +1,4 @@
-//! Tests of `fields` on frontend_test.proto's messages: each kind of field,
+//! Tests of `fields` on file_format_test.proto's messages: each kind of field,
 //! the defaults as written, and the fields that are required by their own
 //! features, by their file's or their messages', and by proto2's label.
 
@@ -10,7 +10,7 @@ use super::*;
 
 fn pool() -> DescriptorPool {
     let runfiles = runfiles::Runfiles::create().expect("the test's runfiles");
-    let path = std::env::var("FRONTEND_TEST_DESCRIPTORS").expect("FRONTEND_TEST_DESCRIPTORS");
+    let path = std::env::var("FILE_FORMAT_TEST_DESCRIPTORS").expect("FILE_FORMAT_TEST_DESCRIPTORS");
     let path = runfiles.rlocation(&path).expect("the descriptor set");
     DescriptorPool::decode(&std::fs::read(path).unwrap()).unwrap()
 }
@@ -54,7 +54,7 @@ fn message_of(pool: &DescriptorPool, kind: FieldKind) -> String {
 fn fields_are_listed_as_declared() {
     let pool = pool();
     assert_eq!(
-        summary(&pool, "ledare.frontend_test.Fields"),
+        summary(&pool, "ledare.file_format_test.Fields"),
         [
             row("count", 2, false, Some("2")),
             row("doubled", 1, false, Some("true")),
@@ -74,7 +74,7 @@ fn fields_are_listed_as_declared() {
 #[test]
 fn kinds_are_buffas() {
     let pool = pool();
-    let fields = fields(&pool, "ledare.frontend_test.Fields").unwrap();
+    let fields = fields(&pool, "ledare.file_format_test.Fields").unwrap();
     let kind = |name: &str| fields.iter().find(|f| f.name == name).unwrap().kind;
     assert_eq!(
         kind("count"),
@@ -97,12 +97,12 @@ fn kinds_are_buffas() {
     };
     assert_eq!(
         pool.enumeration(crossing).full_name(),
-        "ledare.frontend_test.Fields.Crossing"
+        "ledare.file_format_test.Fields.Crossing"
     );
     assert_eq!(message_of(&pool, kind("gap")), "ledare.Length");
     assert_eq!(
         message_of(&pool, kind("inner")),
-        "ledare.frontend_test.Fields.Inner"
+        "ledare.file_format_test.Fields.Inner"
     );
     assert!(matches!(kind("named"), FieldKind::Map { .. }));
 }
@@ -111,7 +111,7 @@ fn kinds_are_buffas() {
 fn a_nested_messages_fields_are_found_in_its_parents() {
     let pool = pool();
     assert_eq!(
-        summary(&pool, "ledare.frontend_test.Fields.Inner"),
+        summary(&pool, "ledare.file_format_test.Fields.Inner"),
         [
             row("pitch", 1, true, None),
             row("ratio", 2, false, Some("1.5"))
@@ -127,7 +127,7 @@ fn a_nested_messages_fields_are_found_in_its_parents() {
 fn proto2s_required_label_is_required() {
     let pool = pool();
     assert_eq!(
-        summary(&pool, "ledare.frontend_test.proto2.Legacy"),
+        summary(&pool, "ledare.file_format_test.proto2.Legacy"),
         [
             row("count", 1, true, Some("5")),
             row("label", 2, false, Some("x")),
@@ -145,7 +145,7 @@ fn presence(features: &mut FeatureSet, presence: FieldPresence) {
 fn presence_is_inherited_from_the_nearest_message_or_the_file() {
     let pool = pool();
     let mut file = pool
-        .file_containing_symbol("ledare.frontend_test.Inherited")
+        .file_containing_symbol("ledare.file_format_test.Inherited")
         .unwrap()
         .clone();
     // The file makes every field required, but a field's own features
@@ -193,7 +193,7 @@ fn presence_is_inherited_from_the_nearest_message_or_the_file() {
     })
     .unwrap();
     assert_eq!(
-        summary(&pool, "ledare.frontend_test.Inherited"),
+        summary(&pool, "ledare.file_format_test.Inherited"),
         [
             row("from_file", 1, true, None),
             row("own", 2, false, None),
@@ -201,7 +201,7 @@ fn presence_is_inherited_from_the_nearest_message_or_the_file() {
         ]
     );
     assert_eq!(
-        summary(&pool, "ledare.frontend_test.Inherited.Nested"),
+        summary(&pool, "ledare.file_format_test.Inherited.Nested"),
         [
             row("from_message", 1, false, None),
             row("own", 2, true, None)
@@ -212,6 +212,6 @@ fn presence_is_inherited_from_the_nearest_message_or_the_file() {
 #[test]
 fn a_message_that_the_pool_lacks_has_no_fields() {
     let pool = pool();
-    assert_eq!(fields(&pool, "ledare.frontend_test.Missing"), None);
+    assert_eq!(fields(&pool, "ledare.file_format_test.Missing"), None);
     assert_eq!(fields(&pool, "Fields"), None);
 }

@@ -88,7 +88,7 @@ impl Schema {
     /// block on `pdks`, the PDKs that its parameters files are keyed by.
     ///
     /// Whether a field is required, and its `[default = ...]`, are as
-    /// `frontend::fields` reads them, from the raw `FileDescriptorProto` where
+    /// `file_format::fields` reads them, from the raw `FileDescriptorProto` where
     /// buffa answers otherwise (proposals/done/stick.md, "The protobuf
     /// library").
     pub fn new(
@@ -175,7 +175,7 @@ impl Builder<'_> {
         });
         let pool = self.pool;
         let mut fields = BTreeMap::new();
-        for field in frontend::fields(pool, full_name)
+        for field in file_format::fields(pool, full_name)
             .expect("the pool links every message that a field names")
         {
             let (required, default) = (field.required, field.default);

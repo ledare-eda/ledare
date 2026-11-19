@@ -58,7 +58,7 @@ rust_library(
     deps = [
         ":declarations_rust_proto",
         "//ledare/circuit:circuit_rust_proto",
-        "//ledare/frontend",
+        "//ledare/file_format",
         "//ledare/quantity:quantity_rust",
         "//ledare/quantity:quantity_rust_proto",
         "@crates//:buffa",
@@ -120,7 +120,7 @@ rust_library(
         ":declarations_rust_proto",
         "//ledare/circuit:circuit_rust",
         "//ledare/circuit:circuit_rust_proto",
-        "//ledare/frontend",
+        "//ledare/file_format",
         "//ledare/layout:python_format_rust",
         "//ledare/pdk:pdk_classes_rust",
     ],

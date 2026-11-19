@@ -8,7 +8,7 @@ use super::*;
 
 fn pool() -> Arc<DescriptorPool> {
     let runfiles = runfiles::Runfiles::create().expect("the test's runfiles");
-    let path = std::env::var("FRONTEND_TEST_DESCRIPTORS").expect("FRONTEND_TEST_DESCRIPTORS");
+    let path = std::env::var("FILE_FORMAT_TEST_DESCRIPTORS").expect("FILE_FORMAT_TEST_DESCRIPTORS");
     let path = runfiles.rlocation(&path).expect("the descriptor set");
     Arc::new(DescriptorPool::decode(&std::fs::read(path).unwrap()).unwrap())
 }

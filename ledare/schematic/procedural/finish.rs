@@ -17,7 +17,7 @@
 //!
 //! An error of a part or an intent stands at the place of the declaration
 //! that made it, and the module's, the nets' rule's and validation's, at no
-//! place, each rendered as the host renders its own (`frontend::render`).
+//! place, each rendered as the host renders its own (`file_format::render`).
 
 #![deny(missing_docs)]
 
@@ -180,16 +180,16 @@ fn connections(name: &str, pins: &[Pin]) -> BTreeMap<String, Connected> {
 
 /// `message` at `place` in the script `text`, which `path` names, as the
 /// host renders an error: at its call, and then each caller with `called
-/// here`, the innermost first, each by `frontend::render`; or `path:` and
+/// here`, the innermost first, each by `file_format::render`; or `path:` and
 /// the message where `place` has no call. The one reader of a place's
 /// lines and columns, and of the text, in the finish.
 fn rendered(path: &str, text: &str, place: &Place, message: &str) -> String {
     let Some(call) = place.call.as_option() else {
         return format!("{path}: {message}\n");
     };
-    let mut out = frontend::render(path, text, range(text, call), message);
+    let mut out = file_format::render(path, text, range(text, call), message);
     for caller in &place.callers {
-        out.push_str(&frontend::render(
+        out.push_str(&file_format::render(
             path,
             text,
             range(text, caller),
