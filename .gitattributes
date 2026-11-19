@@ -20,6 +20,7 @@ docs/proposals/done/pdk_rules.md rules-lint-ignored
 # one canonical text of a bench or a spec, ...").
 *.bench gitlab-language=python
 *.spec gitlab-language=python
+*.star gitlab-language=python
 
 # Stick's fixtures are texts that don't read or aren't canonical, as
 # ledare/layout/stick/frontend:fixtures_test reads them.
