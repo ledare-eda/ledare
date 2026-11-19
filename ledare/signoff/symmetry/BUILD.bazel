@@ -103,7 +103,6 @@ py_library(
         "//ledare/sim:session_cache",
         "//ledare/sim:simulator",
         "//ledare/spec",
-        "//ledare/spec:quantiles",
         "@pypi//numpy",
     ],
 )
@@ -185,7 +184,6 @@ py_library(
         "//ledare/spec",
         "//ledare/spec:preparation",
         "//ledare/spec:preparation_py_pb2",
-        "//ledare/spec:quantiles",
         "@pypi//numpy",
     ],
 )
@@ -210,7 +208,6 @@ py_test(
         "//ledare/quantity",
         "//ledare/schematic",
         "//ledare/spec",
-        "//ledare/spec:quantiles",
         "@pypi//numpy",
     ],
 )

@@ -325,10 +325,9 @@ imports one of `layout_py_srcs`, or a library of `layout_deps` alone, fails to
 build; and each block's `name_check_imports_test`, judged at analysis, holds
 that the programs of its checks carry none of its layout's code, nor the routing
 or CP-SAT, nor any PDK's files or Ledare's copies of the models, and
-`name_planner_imports_test` that its planners carry no quantiles
-(netlists_and_simulation.md, "A spec check's simulations and reports are rules
-that read the block's ..."), nor, with `layout_py_srcs`, scipy, which a block's
-layout in its generator's module brings to its planners. An unfinished block's
+`name_planner_imports_test` that its spec checks' planners and reports' programs
+carry no scipy (netlists_and_simulation.md, "A spec check's simulations and
+reports are rules that read the block's ..."). An unfinished block's
 `name_schematic` fails to build, as its `name` does, and its checks depend on
 `name_library_schematic`. A block that uses another's code other than as a child
 depends on its `name_schematic` in `deps` and on its `name` in `layout_deps`, as

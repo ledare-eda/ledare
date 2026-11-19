@@ -50,16 +50,15 @@ inputs declares its steered states, ...").
 from __future__ import annotations
 
 import contextvars
-import importlib
 import inspect
 import math
+import struct
 from collections.abc import Callable, Iterable, Mapping, Sequence
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, fields, replace
 from typing import (
     Any,
     Generic,
     Never,
-    Protocol,
     TypeVar,
     cast,
     get_args,
@@ -68,7 +67,6 @@ from typing import (
 )
 
 import numpy as np
-import numpy.typing as npt
 from google.protobuf.message import Message
 
 from ledare import parameters as parameters_lib
@@ -994,8 +992,10 @@ def record(test: str, condition: Condition) -> _Recording:
 
 # The confidence at which a statistic of Monte Carlo samples meets its
 # limit: the one-sided bound of every `Estimate` (decisions/specs.md,
-# "A statistic of Monte Carlo samples is checked by its confidence bound").
-CONFIDENCE = 0.95
+# "A statistic of Monte Carlo samples is checked by its confidence bound"),
+# the expectation core's, at which it holds scipy's quantiles
+# (ledare/spec/quantiles.rs).
+CONFIDENCE: float = _expectations.CONFIDENCE
 
 
 @dataclass(frozen=True)
@@ -1040,7 +1040,15 @@ class Estimate:
     would leave in doubt. `difference` says whether it is a difference of
     values in `unit`, a spread or a statistic less a value of its unit, so
     that one in dB, a difference of levels, is held to a limit in dB
-    alone, never converted as a level."""
+    alone, never converted as a level.
+
+    Its arithmetic is the expectation core's (ledare/spec/estimates.rs),
+    which raises `QuantityError` of a unit: each operation makes the core's
+    value of its fields, and the estimate of the result's, which keeps
+    each field of this one that the operation left as it was as this one's
+    own object, as `dataclasses.replace` kept those that it didn't replace,
+    so that an estimate of a NaN that `abs` or `stated` leaves is still
+    equal to it."""
 
     estimate: float
     lower: float
@@ -1052,33 +1060,31 @@ class Estimate:
     unit: str = ""
     difference: bool = False
 
-    def _mapped(self, low: float, high: float, estimate: float) -> Estimate:
-        return replace(
-            self, estimate=estimate, lower=min(low, high), upper=max(low, high)
+    def _held(self) -> _expectations.Estimate:
+        """The expectation core's value of its fields, on which an operation
+        computes, its flags as Python reads their truth."""
+        return _expectations.Estimate(
+            self.estimate,
+            self.lower,
+            self.upper,
+            self.samples,
+            self.confidence,
+            bool(self.spread),
+            bool(self.negated),
+            self.unit,
+            bool(self.difference),
+            QuantityError,
         )
 
-    def _kind(self) -> str:
-        """What kind of value it is: "difference" of a difference of levels,
-        as a spread in dB is; else its unit's kind (`quantity.kind`),
-        "level", "absolute" (degC), "slope" or "linear", a spread in V or K
-        among the last, as a difference in a linear unit is a value of it;
-        "" of a number, an estimate divided by a quantity."""
-        if not self.unit:
-            return ""
-        kind = quantities.kind(self.unit)
-        return "difference" if self.difference and kind == "level" else kind
-
-    def _absolute(self, what: str) -> None:
-        """Raises where it is a level or an absolute temperature, not a
-        difference, which `what`, a scale or an absolute value, means
-        nothing of: 2 times 40 dB isn't 80 dB, nor 2 times 25 degC 50 degC."""
-        kind = self._kind()
-        if kind in ("level", "absolute"):
-            what_it_is = "a level" if kind == "level" else "an absolute temperature"
-            raise ValueError(
-                f"an estimate in {self.unit}, {what_it_is}, takes no {what}: take "
-                f"it of a difference, the estimate less a quantity in {self.unit}"
+    def _made(self, held: _expectations.Estimate) -> Estimate:
+        """The estimate of `held`'s fields, an operation's result on this
+        one, of each that it left as it was this one's own (`_kept`)."""
+        return Estimate(
+            *(
+                _kept(getattr(self, name), getattr(held, name))
+                for name in _ESTIMATE_FIELDS
             )
+        )
 
     def __mul__(self, factor: float) -> Estimate:
         if isinstance(factor, Message):
@@ -1087,11 +1093,7 @@ class Estimate:
                 "so a product with a quantity is made by hand where the spec "
                 "computes it"
             )
-        self._absolute("scale")
-        scaled = self._mapped(
-            self.lower * factor, self.upper * factor, self.estimate * factor
-        )
-        return replace(scaled, negated=self.spread and self.negated != (factor < 0))
+        return self._made(self._held().scaled(factor))
 
     def __rmul__(self, factor: float) -> Estimate:
         return self * factor
@@ -1109,31 +1111,7 @@ class Estimate:
         as a spread in dB by 10 dBm."""
         if not isinstance(divisor, Quantity):
             return self * (1 / divisor)
-        if not self.unit:
-            raise TypeError(
-                "an estimate of a number divides by a number: one whose unit "
-                "isn't known can't be converted to a quantity's unit, so state "
-                f"its unit first, .stated(...), then divide by a quantity in "
-                f"{divisor.unit}"
-            )
-        if self._kind() == "difference":
-            if not self._of_differences(divisor):
-                raise ValueError(
-                    f"an estimate that is a difference, in {self.unit}, divides "
-                    f"by a difference of its unit, not by a value in {divisor.unit}"
-                )
-            by = quantities.value_in(divisor, self.unit)
-        elif self._kind() != "linear" or quantities.kind(divisor.unit) != "linear":
-            raise ValueError(
-                f"an estimate in {self.unit} has no ratio to a quantity in "
-                f"{divisor.unit}: only a linear value divides by a linear one, "
-                "and a difference by a difference of its unit"
-            )
-        elif quantities.same_dimension(divisor.unit, self.unit):
-            by = quantities.value_in(divisor, self.unit)
-        else:
-            by = quantities.value_in(divisor, divisor.unit)
-        return replace(self * (1 / by), unit="", difference=False)
+        return self._made(self._held().divided(divisor.SerializeToString()))
 
     def __neg__(self) -> Estimate:
         return self * -1
@@ -1148,110 +1126,57 @@ class Estimate:
         difference of dB, held to a limit in dB alone, and one in degC or
         dBm raises, as its unit is K or dB. Raises for an estimate that
         has a unit, which a unit stated by hand would replace."""
-        if self.unit:
-            raise ValueError(
-                f"an estimate in {self.unit} has its unit, which {unit!r} would "
-                "replace: a unit is stated of an estimate of a number"
-            )
-        quantities.check_unit(unit)
-        if not self.spread:
-            return replace(self, unit=unit)
-        difference = quantities.difference_unit(unit)
-        if difference != unit:
-            raise ValueError(
-                f"a spread is a difference, whose unit is {difference}, not "
-                f"{unit}: state it in {difference}"
-            )
-        return replace(self, unit=unit, difference=True)
-
-    def _shifted(self, offset: float, unit: str, difference: bool) -> Estimate:
-        shifted = self._mapped(
-            self.lower + offset, self.upper + offset, self.estimate + offset
-        )
-        return replace(
-            shifted, spread=False, negated=False, unit=unit, difference=difference
-        )
-
-    def _of_differences(self, offset: Quantity) -> bool:
-        """Whether `offset` is a difference of this estimate's unit: in the
-        unit of its differences (`difference_unit`), dB of a level, or of
-        that unit's kind and dimension otherwise, K or mK of degC, mV of V;
-        never an absolute temperature nor a level of another reference."""
-        difference = quantities.difference_unit(self.unit)
-        if quantities.kind(difference) == "level":
-            return offset.unit == difference
-        return quantities.kind(offset.unit) == quantities.kind(
-            difference
-        ) and quantities.same_dimension(offset.unit, difference)
-
-    def _shift(self, offset: Quantity, sign: float) -> Estimate:
-        """Shifted by `offset` times `sign`: by a difference of its unit,
-        keeping its unit; or, of a level or an absolute temperature, less a
-        value of its unit, a difference, in the unit of its differences, as
-        `mean(levels) - 40 dB` and `mean(temperatures) - target` are. A
-        difference shifts by a difference alone. Anything else has no
-        meaning, as a spread in dB plus a gain in V/V, or a temperature plus
-        a temperature, and raises."""
-        if not self.unit:
-            raise TypeError(
-                "an estimate of a number shifts by a number, not by a quantity: "
-                "the spec states its unit first (`stated`)"
-            )
-        difference = quantities.difference_unit(self.unit)
-        if (
-            sign < 0
-            and self._kind() in ("level", "absolute")
-            and quantities.same_dimension(offset.unit, self.unit)
-        ):
-            by = quantities.value_in(offset, self.unit)
-            return self._shifted(-by, difference, True)
-        if self._of_differences(offset):
-            by = quantities.value_in(offset, difference)
-            return self._shifted(sign * by, self.unit, self.difference)
-        raise ValueError(
-            f"an estimate in {self.unit}"
-            + (", a difference," if self.difference else "")
-            + f" shifts by a difference of its unit, in {difference}"
-            + (
-                f", or less a value in {self.unit}"
-                if self._kind() in ("level", "absolute")
-                else ""
-            )
-            + f", not {'by' if sign > 0 else 'less'} a value in {offset.unit}"
-        )
+        return self._made(self._held().stated(unit))
 
     def __add__(self, offset: float | Quantity) -> Estimate:
+        """Shifted by a difference of its unit, keeping its unit; or, of a
+        level or an absolute temperature, less a value of its unit, a
+        difference; or, an estimate of a number, by a number."""
         if isinstance(offset, Quantity):
-            return self._shift(offset, 1.0)
-        if self.unit:
-            raise TypeError(
-                f"an estimate in {self.unit} shifts by a quantity, not by a number"
-            )
-        return self._shifted(offset, "", False)
+            return self._made(self._held().plus(offset.SerializeToString()))
+        return self._made(self._held().plus_number(offset))
 
     def __radd__(self, offset: float | Quantity) -> Estimate:
         return self + offset
 
     def __sub__(self, offset: float | Quantity) -> Estimate:
         if isinstance(offset, Quantity):
-            return self._shift(offset, -1.0)
+            return self._made(self._held().minus(offset.SerializeToString()))
         return self + -offset
 
     def __abs__(self) -> Estimate:
         """|x|: an interval about 0 gives 0 to the larger of its ends' sizes
         (its upper bound holds at the confidence, as each side's does)."""
-        self._absolute("absolute value")
-        if self.lower >= 0:
-            return replace(self, negated=False)
-        if self.upper <= 0:
-            return replace(-self, negated=False)
-        return replace(
-            self,
-            estimate=abs(self.estimate),
-            lower=0.0,
-            upper=max(-self.lower, self.upper),
-            negated=False,
-        )
+        return self._made(self._held().absolute())
+
+
+# `Estimate`'s fields, in order.
+_ESTIMATE_FIELDS = tuple(field.name for field in fields(Estimate))
+
+
+def _estimate_of(held: _expectations.Estimate) -> Estimate:
+    """The estimate of the expectation core's value `held`, its fields
+    read once each, so that each is one object."""
+    return Estimate(
+        held.estimate,
+        held.lower,
+        held.upper,
+        held.samples,
+        held.confidence,
+        held.spread,
+        held.negated,
+        held.unit,
+        held.difference,
+    )
+
+
+def _kept(own: Any, made: Any) -> Any:
+    """`own`, a field of an estimate, where an operation's result on it,
+    `made`, leaves it as it was, the same double to the bit or an equal
+    value, else `made`."""
+    if isinstance(own, float) and isinstance(made, float):
+        return own if struct.pack("<d", own) == struct.pack("<d", made) else made
+    return own if own == made else made
 
 
 def _refusal(value: object) -> str | None:
@@ -1282,34 +1207,6 @@ def _refusal(value: object) -> str | None:
     )
 
 
-def _normative(samples: Sequence[Quantity], statistic: str) -> str:
-    """The normative unit of `samples`, quantities, which those whose units
-    have one establish, whatever their order: `mean([100 V/V, 40 dB])` and
-    `mean([40 dB, 100 V/V])` are both of V/V. Raises where none has one, as
-    samples in dB alone don't say whether they are of V/V or W/W, or where
-    they disagree, as V and A do: the statistic names its unit then."""
-    found = []
-    for sample in samples:
-        try:
-            found.append(quantities.normative(sample.unit))
-        except QuantityError:
-            continue
-    established = list(dict.fromkeys(found))
-    if len(established) == 1:
-        return established[0]
-    units = ", ".join(dict.fromkeys(sample.unit for sample in samples))
-    why = (
-        f"samples in {units} establish no normative unit"
-        if not established
-        else f"samples in {units} disagree on their normative unit, "
-        f"{' or '.join(established)}"
-    )
-    raise QuantityError(
-        f"{statistic}: {why}; name the unit that the statistic is of, "
-        f'{statistic}(..., unit="dB") for one of levels'
-    )
-
-
 def _what(value: object) -> str:
     """What `value` is, as a refusal names it: "a number", "a Voltage"."""
     if isinstance(value, (int, float, np.number, np.bool_)):
@@ -1317,13 +1214,11 @@ def _what(value: object) -> str:
     return _a(type(value).__name__)
 
 
-def _samples(
-    values: Iterable[Quantity], unit: str | None, statistic: str
-) -> tuple[npt.NDArray[np.float64], str]:
-    """`values`, quantities, as an array of numbers in one unit, and that
-    unit: `unit`, or else their normative unit (`_normative`), the same
-    for every unit of their dimension. Raises for a value that isn't a
-    quantity, as a number, whose unit nothing would state."""
+def _quantities(values: Iterable[Quantity], statistic: str) -> list[bytes]:
+    """`values`, samples of the statistic named `statistic`, which are
+    quantities, as `ledare.Quantity`'s bytes, as they cross to the
+    expectation core. Raises for a value that isn't a quantity, as a
+    number, whose unit nothing would state."""
     listed: list[object] = list(values)
     for value in listed:
         if not isinstance(value, Quantity):
@@ -1332,52 +1227,20 @@ def _samples(
                 "make each one in the unit that it is in, as "
                 'Quantity(value=..., unit="V")'
             )
-    samples = cast(list[Quantity], listed)
-    if unit is not None:
-        stated = unit
-    elif samples:
-        stated = _normative(samples, statistic)
-    else:
-        stated = ""
-    array = np.asarray(
-        [quantities.value_in(value, stated) for value in samples], dtype=np.float64
+    return [cast(Quantity, value).SerializeToString() for value in listed]
+
+
+def _samples(
+    values: Iterable[Quantity], unit: str | None, statistic: str
+) -> tuple[list[float], str]:
+    """`values`, quantities, as numbers in one unit, and that unit: `unit`,
+    or else their normative unit, which those whose units have one
+    establish, whatever their order, the same for every unit of their
+    dimension (ledare/spec/statistics.rs, `samples`). Raises for a value
+    that isn't a quantity, as a number, whose unit nothing would state."""
+    return _expectations.samples(
+        _quantities(values, statistic), unit, statistic, QuantityError
     )
-    if array.ndim != 1 or array.size < 2:
-        raise ValueError(
-            f"a statistic of samples needs at least two values, got {array.shape}"
-        )
-    return array, stated
-
-
-class _Quantiles(Protocol):
-    """The quantiles that bound a Monte Carlo statistic, scipy's
-    (quantiles.py)."""
-
-    def chi_square_exceeded(self, degrees: int, probability: float) -> float: ...
-
-    def student_t(self, degrees: int, probability: float) -> float: ...
-
-
-def _quantiles() -> _Quantiles:
-    """The quantiles, imported by name when a statistic is bounded: a spec
-    check's planner imports this module, with a block's spec, and runs none
-    of its tests, so that this library doesn't depend on them, and scipy is
-    in none of the planners' runfiles; a program that runs a spec's tests
-    depends on //ledare/spec:quantiles, or on a block, which carries them
-    (decisions/netlists_and_simulation.md, "A spec check's simulations and
-    reports are rules ...")."""
-    try:
-        module = importlib.import_module("ledare.spec.quantiles")
-    except ModuleNotFoundError as error:
-        if error.name != "ledare.spec.quantiles":
-            raise
-        raise ModuleNotFoundError(
-            "bounding a Monte Carlo statistic needs scipy's quantiles"
-            " (ledare/spec/quantiles.py), which this program doesn't carry:"
-            " depend on //ledare/spec:quantiles, or on a block, which carries them",
-            name=error.name,
-        ) from error
-    return cast(_Quantiles, module)
 
 
 def sigma(values: Iterable[Quantity], unit: str | None = None) -> Estimate:
@@ -1391,25 +1254,11 @@ def sigma(values: Iterable[Quantity], unit: str | None = None) -> Estimate:
     and in that unit's differences (`difference_unit`): a spread of gains
     in V/V is in V/V, `sigma(gains, unit="dB")` the spread of their levels,
     in dB, and a spread of temperatures in degC is in K. A sample that is
-    a number raises, as nothing would state its unit."""
-    quantiles = _quantiles()
-    array, stated = _samples(values, unit, "sigma")
-    n = array.size
-    s = float(np.std(array, ddof=1))
-    tail = 1 - CONFIDENCE
-    # The chi-square values that n - 1 degrees exceed with probability
-    # `tail` and 1 - `tail`.
-    high = quantiles.chi_square_exceeded(n - 1, tail)
-    low = quantiles.chi_square_exceeded(n - 1, 1 - tail)
-    return Estimate(
-        estimate=s,
-        lower=s * math.sqrt((n - 1) / high),
-        upper=s * math.sqrt((n - 1) / low),
-        samples=n,
-        spread=True,
-        unit=quantities.difference_unit(stated),
-        difference=True,
-    )
+    a number raises, as nothing would state its unit. The expectation core
+    computes it (ledare/spec/statistics.rs), as numpy and scipy did, of at
+    most 10,000 samples, of whose degrees it holds scipy's quantiles."""
+    held = _expectations.sigma(_quantities(values, "sigma"), unit, QuantityError)
+    return _estimate_of(held)
 
 
 def mean(values: Iterable[Quantity], unit: str | None = None) -> Estimate:
@@ -1422,17 +1271,10 @@ def mean(values: Iterable[Quantity], unit: str | None = None) -> Estimate:
     and in that unit: the mean of levels isn't the level of their mean, so
     a mean of gains is of V/V, unless the spec asks for the mean of their
     levels, `mean(gains, unit="dB")`. A sample that is a number raises, as
-    nothing would state its unit."""
-    quantiles = _quantiles()
-    array, stated = _samples(values, unit, "mean")
-    n = array.size
-    m = float(np.mean(array))
-    half = (
-        quantiles.student_t(n - 1, CONFIDENCE)
-        * float(np.std(array, ddof=1))
-        / math.sqrt(n)
-    )
-    return Estimate(estimate=m, lower=m - half, upper=m + half, samples=n, unit=stated)
+    nothing would state its unit. The expectation core computes it
+    (ledare/spec/statistics.rs), as `sigma`."""
+    held = _expectations.mean(_quantities(values, "mean"), unit, QuantityError)
+    return _estimate_of(held)
 
 
 # What a limit holds beside its use's requirement, as `expect`'s `holds`

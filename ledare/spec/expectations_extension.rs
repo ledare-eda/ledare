@@ -6,10 +6,13 @@
 //! `ledare.Quantity`'s bytes, a statistic of Monte Carlo samples as
 //! `ledare.Statistic`'s (expectations.proto), and the measurement that an
 //! expectation records as `ledare.Measurement`'s; several values (`every`,
-//! `each`) stay the crate's values, which spec.py holds. An error is a
-//! `ValueError` or a `TypeError` with the crate's words, as spec.py raised
-//! it, or of a quantity the caller's `QuantityError`, which an expectation
-//! takes when it is made.
+//! `each`) stay the crate's values, which spec.py holds; and a statistic's
+//! estimate crosses as the crate's value, `Estimate`, which spec.py makes of
+//! its `Estimate`'s fields for each operation. An error is a `ValueError` or
+//! a `TypeError` with the crate's words, as spec.py raised it, of an
+//! estimate's arithmetic also a `ZeroDivisionError`, or of a quantity the
+//! caller's `QuantityError`, which an expectation or an estimate takes when
+//! it is made.
 
 #[pyo3::pymodule]
 mod _expectations {
@@ -438,5 +441,247 @@ mod _expectations {
         several::functional(label, checked.0)
             .map(Made)
             .map_err(unstated)
+    }
+
+    // Statistics of Monte Carlo samples and their arithmetic
+    // (`statistics`, `estimates`): samples cross as `ledare.Quantity`'s
+    // bytes, an estimate as the crate's value, which spec.py makes of an
+    // `Estimate`'s fields for each operation and reads the result's fields
+    // of, and a quantity that one is shifted or divided by as its bytes. An error is a TypeError, a ValueError or a
+    // ZeroDivisionError in spec.py's words, or of a quantity the caller's
+    // `QuantityError`, which a statistic is given, and an estimate when it
+    // is made, which passes it on to those that it makes.
+
+    use expectations::estimates;
+    use expectations::quantiles as table;
+    use expectations::statistics;
+    use expectations_rust_proto::ledare::Statistic;
+    use pyo3::exceptions::PyZeroDivisionError;
+    use quantity_rust_proto::ledare::Quantity;
+
+    /// The one-sided confidence of every statistic's bounds.
+    #[pymodule_export]
+    const CONFIDENCE: f64 = table::CONFIDENCE;
+
+    /// The most samples of which a statistic is bounded, of whose degrees
+    /// the crate holds scipy's quantiles.
+    #[pymodule_export]
+    const MOST_SAMPLES: usize = table::MOST_SAMPLES;
+
+    /// Python's error for arithmetic or a statistic refused: `error`, the
+    /// caller's `QuantityError`, of a quantity.
+    fn undefined(error: &Bound<'_, PyType>, refusal: estimates::Refusal) -> PyErr {
+        match refusal {
+            estimates::Refusal::Type(words) => PyTypeError::new_err(words),
+            estimates::Refusal::Value(words) => PyValueError::new_err(words),
+            estimates::Refusal::Quantity(words) => PyErr::from_type(error.clone(), words),
+            refusal @ estimates::Refusal::ZeroDivision => {
+                PyZeroDivisionError::new_err(refusal.to_string())
+            }
+        }
+    }
+
+    /// Samples as Python gives them, `ledare.Quantity`'s bytes each.
+    fn quantities(samples: &[Bound<'_, PyBytes>]) -> PyResult<Vec<Quantity>> {
+        samples
+            .iter()
+            .map(|sample| decoded(sample.as_bytes(), "a sample"))
+            .collect()
+    }
+
+    /// A statistic of Monte Carlo samples (`estimates::Estimate`), which
+    /// raises `error`, the caller's `QuantityError`, of a quantity, and
+    /// gives it to the estimates that its arithmetic makes.
+    #[pyclass(frozen)]
+    struct Estimate {
+        value: estimates::Estimate,
+        error: Py<PyType>,
+    }
+
+    impl Estimate {
+        fn of(
+            error: &Bound<'_, PyType>,
+            made: Result<estimates::Estimate, estimates::Refusal>,
+        ) -> PyResult<Estimate> {
+            made.map(|value| Estimate {
+                value,
+                error: error.clone().unbind(),
+            })
+            .map_err(|refusal| undefined(error, refusal))
+        }
+
+        fn made(
+            &self,
+            py: Python<'_>,
+            made: Result<estimates::Estimate, estimates::Refusal>,
+        ) -> PyResult<Estimate> {
+            Estimate::of(self.error.bind(py), made)
+        }
+    }
+
+    #[pymethods]
+    impl Estimate {
+        /// The estimate of these fields, `ledare.Statistic`'s, unchecked.
+        // As many arguments as the statistic has fields, as `Estimate`
+        // takes them.
+        #[allow(clippy::too_many_arguments)]
+        #[new]
+        fn new(
+            estimate: f64,
+            lower: f64,
+            upper: f64,
+            samples: i32,
+            confidence: f64,
+            spread: bool,
+            negated: bool,
+            unit: String,
+            difference: bool,
+            error: &Bound<'_, PyType>,
+        ) -> Self {
+            let statistic = Statistic {
+                estimate,
+                lower,
+                upper,
+                samples,
+                confidence,
+                spread,
+                negated,
+                unit,
+                difference,
+                ..Default::default()
+            };
+            Estimate {
+                value: estimates::Estimate(statistic),
+                error: error.clone().unbind(),
+            }
+        }
+
+        #[getter]
+        fn estimate(&self) -> f64 {
+            self.value.0.estimate
+        }
+
+        #[getter]
+        fn lower(&self) -> f64 {
+            self.value.0.lower
+        }
+
+        #[getter]
+        fn upper(&self) -> f64 {
+            self.value.0.upper
+        }
+
+        #[getter]
+        fn samples(&self) -> i32 {
+            self.value.0.samples
+        }
+
+        #[getter]
+        fn confidence(&self) -> f64 {
+            self.value.0.confidence
+        }
+
+        #[getter]
+        fn spread(&self) -> bool {
+            self.value.0.spread
+        }
+
+        #[getter]
+        fn negated(&self) -> bool {
+            self.value.0.negated
+        }
+
+        #[getter]
+        fn unit(&self) -> &str {
+            &self.value.0.unit
+        }
+
+        #[getter]
+        fn difference(&self) -> bool {
+            self.value.0.difference
+        }
+
+        /// Scaled by `factor`.
+        fn scaled(&self, py: Python<'_>, factor: f64) -> PyResult<Estimate> {
+            self.made(py, self.value.scaled(factor))
+        }
+
+        /// Divided by `divisor`, `ledare.Quantity`'s bytes.
+        fn divided(&self, py: Python<'_>, divisor: &[u8]) -> PyResult<Estimate> {
+            let divisor: Quantity = decoded(divisor, "a divisor")?;
+            self.made(py, self.value.divided(&divisor))
+        }
+
+        /// In `unit`, which the spec states of an estimate of a number.
+        fn stated(&self, py: Python<'_>, unit: &str) -> PyResult<Estimate> {
+            self.made(py, self.value.stated(unit))
+        }
+
+        /// Plus `offset`, `ledare.Quantity`'s bytes.
+        fn plus(&self, py: Python<'_>, offset: &[u8]) -> PyResult<Estimate> {
+            let offset: Quantity = decoded(offset, "an offset")?;
+            self.made(py, self.value.plus(&offset))
+        }
+
+        /// Less `offset`, `ledare.Quantity`'s bytes.
+        fn minus(&self, py: Python<'_>, offset: &[u8]) -> PyResult<Estimate> {
+            let offset: Quantity = decoded(offset, "an offset")?;
+            self.made(py, self.value.minus(&offset))
+        }
+
+        /// Plus `offset`, a number.
+        fn plus_number(&self, py: Python<'_>, offset: f64) -> PyResult<Estimate> {
+            self.made(py, self.value.plus_number(offset))
+        }
+
+        /// Its absolute value.
+        fn absolute(&self, py: Python<'_>) -> PyResult<Estimate> {
+            self.made(py, self.value.absolute())
+        }
+    }
+
+    /// `samples`, `ledare.Quantity`'s bytes, as numbers in one unit, and
+    /// that unit: `unit`, or their normative unit, of the statistic named
+    /// `statistic` (`statistics::samples`).
+    #[pyfunction]
+    fn samples(
+        samples: Vec<Bound<'_, PyBytes>>,
+        unit: Option<&str>,
+        statistic: &str,
+        error: &Bound<'_, PyType>,
+    ) -> PyResult<(Vec<f64>, String)> {
+        statistics::samples(&quantities(&samples)?, unit, statistic)
+            .map_err(|refusal| undefined(error, refusal))
+    }
+
+    /// The standard deviation of `samples`, `ledare.Quantity`'s bytes, in
+    /// `unit` or their normative unit, with its bounds (`statistics::sigma`).
+    #[pyfunction]
+    fn sigma(
+        samples: Vec<Bound<'_, PyBytes>>,
+        unit: Option<&str>,
+        error: &Bound<'_, PyType>,
+    ) -> PyResult<Estimate> {
+        Estimate::of(error, statistics::sigma(&quantities(&samples)?, unit))
+    }
+
+    /// The mean of `samples`, `ledare.Quantity`'s bytes, in `unit` or their
+    /// normative unit, with its bounds (`statistics::mean`).
+    #[pyfunction]
+    fn mean(
+        samples: Vec<Bound<'_, PyBytes>>,
+        unit: Option<&str>,
+        error: &Bound<'_, PyType>,
+    ) -> PyResult<Estimate> {
+        Estimate::of(error, statistics::mean(&quantities(&samples)?, unit))
+    }
+
+    /// The quantiles of `degrees` degrees of freedom that the crate holds,
+    /// the chi-square's exceeded with probability 1 - `CONFIDENCE` and
+    /// with `CONFIDENCE`, and Student's t's below which `CONFIDENCE` of it
+    /// lies; None of none, or of more than it holds.
+    #[pyfunction]
+    fn quantiles(degrees: usize) -> Option<(f64, f64, f64)> {
+        table::of(degrees).map(|q| (q.chi_square_high, q.chi_square_low, q.student_t))
     }
 }

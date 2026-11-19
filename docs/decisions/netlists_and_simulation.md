@@ -1120,20 +1120,15 @@ the reports' program, `<check>_report_tool`, are the runner
 layout's (`name_schematic`; blocks.md, "A block's layout code is apart from its
 other code, ..."), its PDK's descriptor and the runner, which the macro makes
 beside the check: the pool takes the planner as its `runner`, and the reports
-the reports' program, which adds scipy's quantiles (ledare/spec/quantiles.py),
-as only a spec's tests evaluate a Monte Carlo statistic, and planning runs none
-of them, so that no planning action loads scipy or holds it; spec.py imports the
-quantiles by name when `sigma` or `mean` is called, typed by what it asks of
-them, and doesn't depend on them; a block's own target carries them, so that a
-program that depends on the block, a sweep, a probe or a test, can run its
-spec's tests, and another program that runs them depends on them, and is told so
-if it doesn't (`quantiles_missing_test`)
-(`//ledare/spec:spec_scipy_imports_test` holds that the spec library and the
-runner carry neither, and each block's `name_planner_imports_test` that its
-planners carry no quantiles, nor scipy where its layout's code is apart from the
-rest). Neither carries the PDK's files nor Ledare's copies of its models, each
-over 850 files on sky130A: a request names the copy that it simulates with by
-the kernel's placeholder, which the simulator writes in its deck
+the reports' program. Neither carries scipy: the expectation core holds the
+quantiles that bound a Monte Carlo statistic, scipy's, compiled in (specs.md,
+"The quantiles that bound a statistic are scipy's, ..."), so that no planning or
+report action loads scipy or holds it (`//ledare/spec:spec_scipy_imports_test`
+holds that the spec library and the runner carry none, and each block's
+`name_planner_imports_test` that its spec checks' planners and reports' programs
+carry none). Neither carries the PDK's files nor Ledare's copies of its models,
+each over 850 files on sky130A: a request names the copy that it simulates with
+by the kernel's placeholder, which the simulator writes in its deck
 (`_Simulator.lowered`), and which the kernel, or `session_cache` in a process
 that simulates, puts the copy in the place of. So what is chosen when BUILD
 files load stays there (each check's name, its shards and tags, the PDK's
@@ -1150,15 +1145,14 @@ needs only the PDK's descriptor (a cycle and testonly still, to save a binary
 beside a check that the macro makes per process anyway); the planner with the
 PDK and Ledare's copies of its models, as it was (both were in every planning
 and report action's runfiles, where planning looked the copy up only to replace
-its path by the placeholder); one program that plans and writes the reports, as
-it was (scipy, with which only the reports bound their statistics, was in every
-planning action's sandbox, and its import took about 0.5 s of each); the
-quantiles as a dependency for type checking alone (`pyi_deps`), and imported in
-`sigma` (rules_python's binaries carry the sources of every dependency's PyInfo,
-into which a library merges its `pyi_deps`, so that each planner carried scipy's
-Python files, as the blocks' `name_planner_imports_test` found); the reports
-written by the pool, three targets per check rather than four (the pools' rules
-share `_pool` with the symmetry test's, which has no report).
+its path by the placeholder); scipy's quantiles in the reports' program,
+imported in `sigma` and `mean`, as they were (scipy was in every report action's
+sandbox, and its import took about 0.5 s of each, where the core's table of them
+is a lookup; and a dependency for type checking alone, `pyi_deps`, put its
+sources in every planner's runfiles, as rules_python's binaries carry those of
+every dependency's PyInfo); the reports written by the pool, three targets per
+check rather than four (the pools' rules share `_pool` with the symmetry test's,
+which has no report).
 
 ## In-process worker budgets
 

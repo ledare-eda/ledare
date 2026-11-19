@@ -396,9 +396,9 @@ pool, which is why they are rules. The pool plans with
 `<check>_simulations_plan`, and the reports check with `<check>_report_tool`,
 each the runner as a binary with the check's own dependencies, the block's code
 without its layout's (`<block>_schematic`), which `ledare_block` makes beside
-each check; the reports' program adds the quantiles that bound a Monte Carlo
-statistic, which planning never evaluates (see "A spec check's simulations and
-reports are rules that read the block's LedareBlockInfo, ..." in
+each check; neither carries scipy, whose quantiles bound a Monte Carlo
+statistic, as the expectation core holds them (see "A spec check's simulations
+and reports are rules that read the block's LedareBlockInfo, ..." in
 [decisions/netlists_and_simulation.md](decisions/netlists_and_simulation.md)).
 
 Judge a method alone without adding BUILD targets:

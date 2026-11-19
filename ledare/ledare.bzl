@@ -1097,13 +1097,13 @@ def _spec_check_report(name, block, schematic, pdk, shard_count, layout = None, 
     # take, each its library (ledare/pdk/mismatch_estimates.py,
     # stress_estimates.py), so that an edit of one reruns the planning on
     # its PDK alone. No PDK file and no copy of the models:
-    # planning names the copy by the kernel's placeholder. The reports'
-    # program adds scipy's quantiles, by which its Monte Carlo statistics are
-    # bounded, which planning, which runs none of the spec's tests, doesn't
-    # load (decisions/netlists_and_simulation.md, "A spec check's
-    # simulations and reports are rules ..."). Each depends on the block's
-    # targets, not its sources: neither is in LedareBlockInfo (see
-    # block_info.bzl).
+    # planning names the copy by the kernel's placeholder. Neither carries
+    # scipy: the expectation core holds scipy's quantiles, by which the
+    # reports bound their Monte Carlo statistics, compiled in
+    # (ledare/spec/quantiles.rs), so the reports' program, which was apart
+    # so that it alone carried them, could now be the planner. Each
+    # depends on the block's targets, not its sources: neither is in
+    # LedareBlockInfo (see block_info.bzl).
     program = [schematic, "//ledare/pdk:" + pdk + "_descriptor", "//ledare/spec:runner"] + [
         "//ledare/pdk:%s_%s" % (pdk, estimate)
         for estimate in estimates_of(pdk, "mismatch") + estimates_of(pdk, "stress")
@@ -1121,7 +1121,7 @@ def _spec_check_report(name, block, schematic, pdk, shard_count, layout = None, 
         name = reporter,
         testonly = True,
         main_module = "ledare.spec.runner",
-        deps = program + ["//ledare/spec:quantiles"],
+        deps = program,
         tags = ["manual"],
     )
     pool = name + "_simulations"
@@ -1502,8 +1502,8 @@ def ledare_block(
       judged when the build is analysed, that the programs of its checks
       that draw nothing carry no PDK's files nor Ledare's copies of the
       models, and with `layout_py_srcs` none of its layout's code, nor the
-      routing or HiGHS; and that its spec checks' planners carry neither
-      scipy's quantiles nor, with `layout_py_srcs`, scipy.
+      routing or HiGHS; and that its spec checks' planners and reports'
+      programs carry no scipy.
     * `name_signoff_table`: a binary that renders the block's sign-off
       table: on each PDK, a line per check that a foundry's sign-off asks
       for, but those that the PDK can't support in the block, rated OK, Not
@@ -2129,15 +2129,11 @@ def ledare_block(
     # The block's code, which `name` forwards, and which the binaries that
     # `name` names import: `name` depends on them, so they can't depend on
     # it. A parent's children are among its dependencies, so that an
-    # unfinished one fails the parent's `name`, with its reason. With a
-    # spec, it carries scipy's quantiles, which `spec.sigma` and `spec.mean`
-    # import by name, so that a program that depends on the block, a sweep,
-    # a probe or a test, can bound its statistics; the planners, which
-    # depend on `name_schematic`, carry none.
+    # unfinished one fails the parent's `name`, with its reason.
     py_library(
         name = name + "_code",
         srcs = sorted(srcs + layout_py_srcs),
-        deps = _distinct(deps + layout_deps + list(children.values())) + _FRAMEWORK_DEPS + (["//ledare/layout"] if layout_py else []) + (["//ledare/spec:quantiles"] if spec else []),
+        deps = _distinct(deps + layout_deps + list(children.values())) + _FRAMEWORK_DEPS + (["//ledare/layout"] if layout_py else []),
         # A block's code may name a PDK, which the pdk_names aspect reads in
         # Ledare's other Python (ledare/lint/pdk_names.bzl).
         tags = [BLOCK_CODE],
@@ -4356,10 +4352,12 @@ def _block_checks(
     programs = [layout_generator] if layout_generator else []
 
     # The programs of its checks, which read what the layout's action drew
-    # and draw nothing, and of them the spec checks' planners, which
-    # `name_check_imports_test` and `name_planner_imports_test` hold.
+    # and draw nothing, and of them the spec checks' planners and reports'
+    # programs, which `name_check_imports_test` and
+    # `name_planner_imports_test` hold.
     checking = []
     planners = []
+    reporters = []
     for pdk in processes:
         # The block places other blocks' modules only at its children's
         # parameters, which it names in its LedareBlockInfo; see
@@ -4386,6 +4384,7 @@ def _block_checks(
             programs.append(":%s_%s_simulations_plan" % (name, pdk))
             programs.append(":%s_%s_report_tool" % (name, pdk))
             planners.append(":%s_%s_simulations_plan" % (name, pdk))
+            reporters.append(":%s_%s_report_tool" % (name, pdk))
             checking.append(":%s_%s_report_tool" % (name, pdk))
         if not layout:
             continue
@@ -4438,6 +4437,7 @@ def _block_checks(
             programs.append(":%s_%s_postlayout_simulations_plan" % (name, pdk))
             programs.append(":%s_%s_postlayout_report_tool" % (name, pdk))
             planners.append(":%s_%s_postlayout_simulations_plan" % (name, pdk))
+            reporters.append(":%s_%s_postlayout_report_tool" % (name, pdk))
             checking.append(":%s_%s_postlayout_report_tool" % (name, pdk))
 
     # That none of them carries signoff.proto's generated code, so that a
@@ -4461,10 +4461,10 @@ def _block_checks(
     # of the block's layout's code, nor the routing, the lowering's program
     # or HiGHS, which only drawing uses (decisions/blocks.md, "A block's
     # layout code is apart from its other code, ..."); and that its spec
-    # checks' planners carry
-    # neither scipy's quantiles, which only the reports bound statistics
-    # with, nor, with `layout_py_srcs`, scipy, so that a dependency that
-    # brought them back fails here, at analysis.
+    # checks' planners and reports' programs carry no scipy, as the
+    # expectation core holds the quantiles that bound a statistic
+    # (ledare/spec/quantiles.rs), so that a dependency that brought it back
+    # fails here, at analysis.
     pdk_files = ["@%s//:%s" % (REPOSITORIES[pdk], pdk) for pdk in PDKS] + [
         "//ledare/pdk:%s_%s" % (pdk, copy)
         for pdk in PDKS
@@ -4490,9 +4490,9 @@ def _block_checks(
             name = name + "_planner_imports_test",
             size = "small",
             tags = ["ledare_check_check_imports"],
-            programs = planners,
-            forbidden_targets = ["//ledare/spec:quantiles"] + (["@pypi//scipy"] if layout_files else []),
-            why = "A spec check's planner runs none of the spec's tests, and carries none of scipy, which only its reports' program bounds a Monte Carlo statistic with (decisions/netlists_and_simulation.md, \"A spec check's simulations and reports are rules ...\")",
+            programs = planners + reporters,
+            forbidden_targets = ["@pypi//scipy"],
+            why = "A spec check's planner and reports' program carry no scipy, as the expectation core holds the quantiles that bound a Monte Carlo statistic, scipy's, compiled in (ledare/spec/quantiles.rs; decisions/netlists_and_simulation.md, \"A spec check's simulations and reports are rules ...\")",
         )
 
     # Golden hashes of what the layout generator draws from the parameters

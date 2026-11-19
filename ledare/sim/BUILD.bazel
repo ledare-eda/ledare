@@ -132,7 +132,6 @@ py_test(
         ":mismatch",
         "//ledare/quantity",
         "//ledare/spec",
-        "//ledare/spec:quantiles",
         "//ledare/spec:sampling_error",
     ],
 )

@@ -1138,7 +1138,6 @@ py_test(
             "//ledare/sim:session_py_pb2",
             "//ledare/sim:simulator",
             "//ledare/spec",
-            "//ledare/spec:quantiles",
             "//ledare/spec:sampling_error",
         ] + [
             ":" + pdk + "_" + name
