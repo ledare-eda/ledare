@@ -1,4 +1,15 @@
-"""Measurements of a current mirror."""
+"""Measurements of a current mirror.
+
+The bench holds its fixture, its preparation and its readers apart
+(decisions/specs.md, "A bench holds its fixtures, its preparations and its
+readers apart, ..."): `testbench` builds the mirror from the bench's
+configuration, the DUT and the condition, and from its own arguments, the
+input current and the output's level; `_prepare_output_current` names it
+and its operating point; and each reader reads its measurement's parameters
+and its data alone, its `self` an `object`, so that ty refuses any reading
+of the bench. Every parameter is the spec's own, so the measurements are
+public, and the spec declares their calls.
+"""
 
 from __future__ import annotations
 
@@ -37,7 +48,7 @@ class CurrentMirrorBench(Bench):
 
     @measurement(prepare=_prepare_output_current, result=dimension("A"))
     def output_current(
-        self, data: MeasurementData, input_current: float, output_voltage: float
+        self: object, data: MeasurementData, input_current: float, output_voltage: float
     ) -> Quantity:
         """The current the mirror sinks at its output, in amperes, with
         `input_current` into its input and the output held at
@@ -49,7 +60,7 @@ class CurrentMirrorBench(Bench):
 
     @measurement(prepare=_prepare_output_current, result=dimension("A/A"))
     def current_ratio(
-        self, data: MeasurementData, input_current: float, output_voltage: float
+        self: object, data: MeasurementData, input_current: float, output_voltage: float
     ) -> Quantity:
         """The measured output current relative to the imposed input."""
         return Quantity(

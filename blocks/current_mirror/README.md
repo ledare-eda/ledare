@@ -9,7 +9,9 @@ transistor `ratio` times as large.
 - `current_mirror.py`: the schematic, with M1 and M2 a matched group (see
   [Matching](#matching)).
 - `current_mirror_bench.py`: measures the output current for a given input
-  current and output voltage.
+  current and output voltage. Its fixture, its preparation and its readers stand
+  apart, as `docs/decisions/specs.md` ("A bench holds its fixtures, its
+  preparations and its readers apart, ...") asks.
 - `current_mirror_layout.py`: the layout, one row above a substrate tap, with
   the output transistor's fingers split in two around the input transistor's
   (`M2 M1 M2`), so that both have their centre in the middle of the row and a

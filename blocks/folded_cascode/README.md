@@ -32,6 +32,9 @@ supply (`nb`, `pb`). The ports are `vdd`, `vss`, `inp`, `inn`, `out` and
   And the switched-capacitor stage itself, in its amplifying phase: a sampling
   capacitor into `inn`, a feedback capacitor to `out` and the load, stepped
   across the output's range and back, for the time each step takes to settle.
+  Its fixtures, the follower and the step, its preparations and its readers
+  stand apart, as `docs/decisions/specs.md` ("A bench holds its fixtures, its
+  preparations and its readers apart, ...") asks.
 - `folded_cascode_layout.py`: the layout (see below).
 - `folded_cascode_spec.py`: the requirements below, over corners, temperatures
   (-40, 27 and 125 °C) and supplies (0.9, 1 and 1.1 of the nominal one), the

@@ -11,6 +11,7 @@ from __future__ import annotations
 from blocks.cdac.cdac_bench import CdacBench
 from blocks.cdac.cdac_pb2 import CdacParameters, CdacRequirements, Weights
 from ledare.quantity.quantity import Quantity, value_in
+from ledare.spec.bench import BenchUse, use
 from ledare.spec.conditions import Condition
 from ledare.spec.spec import (
     MonteCarlo,
@@ -34,7 +35,13 @@ class CdacSpec(
     def _bench(self, condition: Condition) -> CdacBench:
         return CdacBench(self.dut, condition, self.parameters.bits)
 
-    @spec(weights=(_bench, CdacBench.weights.call()))
+    def _weighed(self, condition: Condition) -> BenchUse[CdacBench]:
+        """The bits' weights, of the parameters' bits, which the bench
+        binds."""
+        bench = self._bench(condition)
+        return use(bench, bench.weights())
+
+    @spec(weights=_weighed)
     def test_linearity(self, condition: Condition, weights: Weights) -> None:
         """DNL and INL from the bits' weights, the gain, and the array's
         capacitance with its top plate's, without mismatch. Corners and
@@ -69,7 +76,7 @@ class CdacSpec(
         expect(size.width, "width").at_least(self.requirements.min_width)
         expect(size.area, "area").at_most(self.requirements.max_area)
 
-    @spec(weights=MonteCarlo((_bench, CdacBench.weights.call()), samples=_SAMPLES))
+    @spec(weights=MonteCarlo(_weighed, samples=_SAMPLES))
     def test_mismatch(self, condition: Condition, weights: Samples[Weights]) -> None:
         """The spread of DNL and INL from the capacitors' mismatch at every
         code, over Monte Carlo samples."""

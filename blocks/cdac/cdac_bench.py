@@ -8,6 +8,17 @@ it is also the ratio of the currents into bottom plate k and into the top
 plate when the top plate is driven and every bottom plate is held at AC
 ground, which one AC simulation gives for every bit, with the same Monte
 Carlo values for all of them.
+
+The bench holds its fixture, its preparation and its reader apart
+(decisions/specs.md, "A bench holds its fixtures, its preparations and its
+readers apart, ..."): `testbench` builds the array from the bench's
+configuration, the DUT, and from its own argument, the number of bits;
+`_prepare_weights` names it and its AC analysis; and `_weights` reads its
+parameter and its data alone, its `self` an `object`, so that ty refuses
+any reading of the bench. The number of bits, whose bottom plates the
+fixture holds and the reader reads, is a parameter that the bench's
+configuration fixes, which `weights`, the call that a spec declares, binds
+from it, and which the preparation gives the fixture.
 """
 
 from __future__ import annotations
@@ -23,6 +34,7 @@ from ledare.schematic.schematic import GROUND, Block, Netlist, ground
 from ledare.sim.simulator import Ac
 from ledare.spec.bench import (
     Bench,
+    MeasurementCall,
     MeasurementData,
     Simulation,
     measurement,
@@ -39,26 +51,32 @@ class CdacBench(Bench):
         self.condition = condition
         self.bits = bits
 
-    def _prepare_weights(self) -> Simulation:
+    def testbench(self, bits: int) -> Block:
+        """The array of `bits` bits, its top plate driven by a source of
+        0 V and 1 V of AC, each bottom plate held at AC ground by a source
+        of its own, of 0 V."""
         netlist = Netlist(kind=circuit_pb2.Module.TESTBENCH)
         nets = {pin: GROUND if pin == "vss" else pin for pin in self.dut.pins}
         netlist.place("DUT", self.dut, nets)
         netlist.add("VTOP", parts.vsource(0, ac=1), p="top", n=GROUND)
-        bottoms = bottom_plates(self.bits)
-        for net in bottoms:
+        for net in bottom_plates(bits):
             netlist.add(f"V{net.upper()}", parts.vsource(0), p=net, n=GROUND)
-        bench = netlist.build("testbench", [ground(GROUND)])
+        return netlist.build("testbench", [ground(GROUND)])
+
+    def _prepare_weights(self, bits: int) -> Simulation:
+        """The array of `bits` bits at one frequency, far below where its
+        plates' resistance matters."""
         return Simulation(
-            bench=bench,
+            bench=self.testbench(bits),
             condition=self.condition,
             analyses=[Ac(_FREQUENCY_HZ, _FREQUENCY_HZ, 1)],
         )
 
     @measurement(prepare=_prepare_weights, result=Weights)
-    def weights(self, data: MeasurementData) -> Weights:
-        """The bits' weights, from the currents into the bottom plates with
-        the top plate driven."""
-        bottoms = bottom_plates(self.bits)
+    def _weights(self: object, data: MeasurementData, bits: int) -> Weights:
+        """The weights of the array's `bits` bits, from the currents into
+        the bottom plates with the top plate driven."""
+        bottoms = bottom_plates(bits)
         (result,) = data.sessions[0]
         omega = 2 * np.pi * _FREQUENCY_HZ
         # ngspice's currents flow from the circuit into a source's p: VTOP's
@@ -71,20 +89,25 @@ class CdacBench(Bench):
         weights = {net: (current / top).real for net, current in into.items()}
         array = sum(current.imag for current in into.values()) / omega
         parasitic = top.imag / omega - array
-        bits = [weights[net] for net in bottoms[:-1]]
-        dnl, inl = _nonlinearity(bits)
+        bit_weights = [weights[net] for net in bottoms[:-1]]
+        dnl, inl = _nonlinearity(bit_weights)
         return Weights(
-            bits=bits,
+            bits=bit_weights,
             dummy=weights["bd"],
             array=Quantity(value=array, unit="F"),
             parasitic=Quantity(value=parasitic, unit="F"),
-            gain=Quantity(value=sum(bits) + weights["bd"], unit="V/V"),
+            gain=Quantity(value=sum(bit_weights) + weights["bd"], unit="V/V"),
             capacitance=Quantity(value=array + parasitic, unit="F"),
             dnl=_lsb(dnl),
             dnl_magnitude=_lsb(np.abs(dnl)),
             inl=_lsb(inl),
             inl_magnitude=_lsb(np.abs(inl)),
         )
+
+    def weights(self) -> MeasurementCall[CdacBench, Weights]:
+        """`_weights` of the bench's bits, which it binds: the call that a
+        spec declares."""
+        return CdacBench._weights.call(bits=self.bits)
 
 
 def _nonlinearity(bits: list[float]) -> tuple[np.ndarray, np.ndarray]:

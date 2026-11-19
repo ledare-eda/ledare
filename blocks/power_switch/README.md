@@ -21,7 +21,10 @@ Its picture states the width of `vdd`'s and `vvdd`'s wires, and the rail's (see
   switch on (an operating point); the current that it leaks into the domain held
   at ground, the switch off; and the energy that a cycle of `sleep` takes from
   what drives the gate (a transient). The measurements return quantities: drop
-  in V, off current in A and gate energy in J.
+  in V, off current in A and gate energy in J. Its fixtures, the switch on, off
+  and through a cycle of `sleep`, its preparations and its readers stand apart,
+  as `docs/decisions/specs.md` ("A bench holds its fixtures, its preparations
+  and its readers apart, ...") asks.
 - `power_switch_spec.py`: the drop at the domain's current over corners,
   temperatures and supplies, the current while off over the same, the gate's
   energy over corners and temperatures, and the cell's area.

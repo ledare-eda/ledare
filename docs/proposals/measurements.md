@@ -14,8 +14,9 @@ margins and the order of measurements, recording a measurement, and `every` and
 `expectations`, ..."). Step 4 is under way: its pattern is decided
 ([decisions/specs.md](../decisions/specs.md), "A bench holds its fixtures, its
 preparations and its readers apart, ..."), and the OTA's, the voltage divider's,
-the inverter's, the double tail's and the StrongARM's benches follow it; the
-other 12 are listed in step 4.
+the inverter's, the double tail's, the StrongARM's, the current mirror's, the RC
+low-pass's, the folded cascode's, the Miller OTA's, the power switch's, the
+CDAC's and the buffer's benches follow it; the other 5 are listed in step 4.
 
 ## Why
 
@@ -879,20 +880,11 @@ requests and rerun simulations (the user's decision of 2026-11-18).
    and the StrongARM's (with its four tracks'), the last two with `advance`s,
    whose searches read their stages through functions of their data, their state
    and their parameters, the clock's period and the supply, which their builders
-   bind, and plan through their fixtures. Left, each with its spec's calls, by
-   size; "takes the supply" means a parameter that a call builder binds:
+   bind, and plan through their fixtures; then the current mirror's, the RC
+   low-pass's, the folded cascode's, the Miller OTA's, the power switch's, the
+   CDAC's and the buffer's. Left, each with its spec's calls, by size; "takes
+   the supply" means a parameter that a call builder binds:
 
-   - The current mirror, the RC low-pass: their readers read nothing of their
-     benches, so `self: object` alone.
-   - The folded cascode and the Miller OTA: `self: object`, and the
-     switched-capacitor step's testbench, which `_prepare_settling` and
-     `_prepare_step` build inline from `_netlist`, a fixture.
-   - The power switch: `drop` and `gate_energy` take the supply; the off state's
-     and the gate's cycle's testbenches, built inline, fixtures.
-   - The CDAC: its testbench, built inline in `_prepare_weights`, a fixture;
-     `weights` takes `bits`, which the bench's configuration fixes.
-   - The buffer: as the inverter, `transfer_curve`, `energy_per_cycle` and
-     `delays` take the supply, and the cycle's testbench is a fixture.
    - The preamplifier, with the resistor preamplifier's subclass: `_offset`, a
      method that reads the common mode, a function of the DC sweep and the
      common mode, a parameter of `measure` and `offset` that their builders bind

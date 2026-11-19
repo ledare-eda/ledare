@@ -40,10 +40,10 @@ class PowerSwitchSpec(
         return bench.on(value_in(self.requirements.load_current, "A"))
 
     def _drop_bench(self, condition: Condition) -> BenchUse[PowerSwitchBench]:
-        return use(
-            self._bench(condition),
-            PowerSwitchBench.drop.call(value_in(self.requirements.load_current, "A")),
-        )
+        """The switch on, the domain drawing the load current: its drop
+        below the supply, which the bench binds."""
+        bench = self._bench(condition)
+        return use(bench, bench.drop(value_in(self.requirements.load_current, "A")))
 
     @spec(pvt, drop=_drop_bench)
     def test_drop(self, condition: Condition, drop: Quantity) -> None:
@@ -75,11 +75,12 @@ class PowerSwitchSpec(
         )
 
     def _gate_bench(self, condition: Condition) -> BenchUse[PowerSwitchBench]:
+        """A cycle of sleep, the domain drawing the load current while on:
+        the energy that the gate takes at the supply, which the bench
+        binds."""
+        bench = self._bench(condition)
         return use(
-            self._bench(condition),
-            PowerSwitchBench.gate_energy.call(
-                value_in(self.requirements.load_current, "A")
-            ),
+            bench, bench.gate_energy(value_in(self.requirements.load_current, "A"))
         )
 
     @spec(corners() * temperatures(-40, 125), energy=_gate_bench)
