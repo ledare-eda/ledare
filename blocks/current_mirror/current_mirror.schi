@@ -1,0 +1,29 @@
+schematic(
+    ports = [
+        inout("iin"),
+        inout("iout"),
+        ground("vss"),
+    ],
+    drawing = r"""
+       [iin]          [iout]
+         |              |
+         *-----*        |
+         |     |        |
+         d     |        d
+  [vss]-bM1g---*------gM2b-[vss]
+         s              s
+         |              |
+       [vss]          [vss]
+""",
+    parts = {
+        "M1": nmos("core", w = p().w, l = p().l, fingers = p().fingers),
+        "M2": nmos("core", w = p().w, l = p().l, fingers = p().fingers, multiplier = p().ratio),
+    },
+    intents = [
+        moderate_match(
+            ["M1", "M2"],
+            doc = "Moderate, as a mirror that sets a ratio is (see README.md, \"Matching\").",
+        ),
+    ],
+    doc = "An NMOS current mirror.",
+)

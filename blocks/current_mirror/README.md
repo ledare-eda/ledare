@@ -3,8 +3,9 @@
 A simple NMOS current mirror: a diode-connected input transistor and an output
 transistor `ratio` times as large.
 
-- `current_mirror.py`: the schematic, with M1 and M2 a matched group (see
-  [Matching](#matching)).
+- `current_mirror.schi`: the schematic
+  ([schematic_format.md](../../docs/schematic_format.md)), with M1 and M2 a
+  matched group (see [Matching](#matching)).
 - `current_mirror_layout.py`: the layout, one row above a substrate tap, with
   the output transistor's fingers split in two around the input transistor's
   (`M2 M1 M2`), so that both have their centre in the middle of the row and a
@@ -150,8 +151,8 @@ The base and variant layout goldens live in [golden/](golden). Update them with
 
 ## Matching
 
-M1 and M2 are a matched group at the moderate level (`intents=` in
-`current_mirror.py`; see "Matching helpers and overrides" in
+M1 and M2 are a matched group at the moderate level (`intents` in
+`current_mirror.schi`; see "Matching helpers and overrides" in
 [intents.md](../../docs/intents.md#matching-helpers-and-overrides) and "Blocks
 declare their groups at the levels their targets ask for" in
 [decisions/blocks.md](../../docs/decisions/blocks.md)), as a mirror that sets a
