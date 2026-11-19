@@ -2413,10 +2413,9 @@ def ledare_block(
         spec of data. Each file is in one block's `srcs` or
         `layout_py_srcs`.
       generator: The schematic generator of Python's, as "module:function",
-        where module is a file in this package without ".py", e.g.
-        "inverter:inverter"; or None for a block whose schematic is a
-        file (`schematic`). A block states one of the two, and its BUILD
-        file fails to load where it states both or neither
+        where module is a file in this package without ".py"; or None for
+        a block whose schematic is a file (`schematic`). A block states one of the two,
+        and its BUILD file fails to load where it states both or neither
         (`schematic_problems` in ledare/schematic/procedural/script.bzl).
       schematic: The block's schematic file in this package, told by its
         extension: a drawn schematic, `<block>.schi`, which a Rust front

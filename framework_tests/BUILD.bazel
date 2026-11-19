@@ -1490,8 +1490,8 @@ check_arguments_test(
         "--child-use=first|blocks.inverter.inverter_spec:InverterSpec|_main/blocks/inverter/inverter_gf180mcuD_requirements.txtpb",
         "--child=second|//blocks/buffer:inverter_x3|blocks.inverter.inverter:inverter|_main/blocks/buffer/inverter_x3_gf180mcuD_parameters.txtpb",
         "--child-use=second|blocks.inverter.inverter_spec:InverterSpec|_main/blocks/buffer/inverter_x3_gf180mcuD_requirements.txtpb",
-        "--other=//blocks/inverter:inverter|blocks.inverter.inverter:inverter|blocks.inverter.inverter,blocks.inverter.inverter_bench,blocks.inverter.inverter_layout,blocks.inverter.inverter_spec",
-        "--other=//blocks/buffer:inverter_x3|blocks.inverter.inverter:inverter|blocks.inverter.inverter,blocks.inverter.inverter_bench,blocks.inverter.inverter_layout,blocks.inverter.inverter_spec",
+        "--other=//blocks/inverter:inverter|blocks.inverter.inverter:inverter|blocks.inverter.inverter_bench,blocks.inverter.inverter_layout,blocks.inverter.inverter_spec,blocks.inverter.inverter",
+        "--other=//blocks/buffer:inverter_x3|blocks.inverter.inverter:inverter|blocks.inverter.inverter_bench,blocks.inverter.inverter_layout,blocks.inverter.inverter_spec,blocks.inverter.inverter",
     ],
     files = [
         "--child",

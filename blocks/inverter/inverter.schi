@@ -1,0 +1,26 @@
+schematic(
+    ports = [
+        inp("a", edge = "top"),
+        out("y", edge = "top"),
+        supply("vdd"),
+        ground("vss"),
+    ],
+    drawing = r"""
+               [vdd]
+                |
+                s
+          *---gMPb---[vdd]
+          |     d
+   [a]----*     *----[y]
+          |     d
+          *---gMNb---[vss]
+                s
+                |
+               [vss]
+""",
+    parts = {
+        "MP": pmos("core", w = p().wp, l = p().l),
+        "MN": nmos("core", w = p().wn, l = p().l),
+    },
+    doc = "A CMOS inverter.",
+)
