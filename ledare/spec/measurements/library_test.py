@@ -6,7 +6,8 @@ The amplifier's gain is A = gm R / (1 + s R C): 1000 at DC, falling to 1 at
 sqrt((gm R)^2 - 1) / (2 pi R C), about 159 MHz, where its phase is
 -atan(sqrt((gm R)^2 - 1)), so that its phase margin is about 90.06
 degrees. As a follower, its input at 0.5 V, its output is A / (1 + A) of
-it, and its offset 0.5 V / (1 + A).
+it, and its offset 0.5 V / (1 + A); its response T = A / (1 + A), whose
+T / (1 - T), its loop gain, is A again.
 """
 
 from __future__ import annotations
@@ -30,10 +31,11 @@ from ledare.spec.measurements.amplifier_offset_pb2 import (
     AmplifierOffsetParameters,
     AmplifierOffsetResult,
 )
+from ledare.spec.measurements.gain_pb2 import GainFigures
 from ledare.spec.measurements.harness import program, run
+from ledare.spec.measurements.loop_gain_pb2 import LoopGainParameters
 from ledare.spec.measurements.open_loop_response_pb2 import (
     OpenLoopResponseParameters,
-    OpenLoopResponseResult,
 )
 from ledare.spec.measurements.operating_point_pb2 import (
     OperatingPointParameters,
@@ -131,14 +133,23 @@ def _measured(kind: str, parameters: Message, testbench: Block) -> protocol_pb2.
     return extracted.result
 
 
-def _response(*, closed: bool, stop_hz: float = 10e9) -> OpenLoopResponseParameters:
+def _response(*, stop_hz: float = 10e9) -> OpenLoopResponseParameters:
     return OpenLoopResponseParameters(
         output=Net(name="out"),
         source=Source(name="VIN"),
         start=Quantity(value=1.0, unit="Hz"),
         stop=Quantity(value=stop_hz, unit="Hz"),
         per_decade=20,
-        closed=closed,
+    )
+
+
+def _loop_gain() -> LoopGainParameters:
+    return LoopGainParameters(
+        output=Net(name="out"),
+        source=Source(name="VIN"),
+        start=Quantity(value=1.0, unit="Hz"),
+        stop=Quantity(value=10e9, unit="Hz"),
+        per_decade=20,
     )
 
 
@@ -180,31 +191,37 @@ class LibraryTest(unittest.TestCase):
         self.assertAlmostEqual(value_in(found.currents["VB"], "A"), 1e-3, places=12)
         self.assertAlmostEqual(value_in(found.currents["VIN"], "A"), 0.0, places=12)
 
+    def _assert_the_amplifier_s_gain(self, found: GainFigures) -> None:
+        self.assertAlmostEqual(value_in(found.dc_gain, "V/V") / _A, 1.0, places=4)
+        self.assertAlmostEqual(
+            value_in(found.unity_gain_frequency, "Hz") / _UNITY_GAIN_HZ,
+            1.0,
+            places=3,
+        )
+        self.assertEqual(found.phase_margin.unit, "deg")
+        self.assertAlmostEqual(
+            value_in(found.phase_margin, "deg"), _PHASE_MARGIN_DEG, places=2
+        )
+
     def test_open_loop_response(self) -> None:
-        """Of the open amplifier, and of the follower, whose T / (1 - T) is
-        the same gain."""
-        for closed in (False, True):
-            with self.subTest(closed=closed):
-                found = unpack(
-                    _measured(
-                        "open_loop_response",
-                        _response(closed=closed),
-                        _amplifier(closed=closed),
-                    ),
-                    OpenLoopResponseResult,
-                )
-                self.assertAlmostEqual(
-                    value_in(found.dc_gain, "V/V") / _A, 1.0, places=4
-                )
-                self.assertAlmostEqual(
-                    value_in(found.unity_gain_frequency, "Hz") / _UNITY_GAIN_HZ,
-                    1.0,
-                    places=3,
-                )
-                self.assertEqual(found.phase_margin.unit, "deg")
-                self.assertAlmostEqual(
-                    value_in(found.phase_margin, "deg"), _PHASE_MARGIN_DEG, places=2
-                )
+        """Of the open amplifier, its response the gain A."""
+        self._assert_the_amplifier_s_gain(
+            unpack(
+                _measured("open_loop_response", _response(), _amplifier(closed=False)),
+                GainFigures,
+            )
+        )
+
+    def test_loop_gain(self) -> None:
+        """Of the follower, whose response T is A / (1 + A), 0.999 at DC,
+        and whose T / (1 - T) is A: the same figures as the open
+        amplifier's."""
+        self._assert_the_amplifier_s_gain(
+            unpack(
+                _measured("loop_gain", _loop_gain(), _amplifier(closed=True)),
+                GainFigures,
+            )
+        )
 
     def test_a_gain_that_never_falls_to_1(self) -> None:
         """Up to 1 MHz the gain stays above 1: its unity-gain frequency and
@@ -212,10 +229,10 @@ class LibraryTest(unittest.TestCase):
         found = unpack(
             _measured(
                 "open_loop_response",
-                _response(closed=False, stop_hz=1e6),
+                _response(stop_hz=1e6),
                 _amplifier(closed=False),
             ),
-            OpenLoopResponseResult,
+            GainFigures,
         )
         self.assertTrue(found.HasField("dc_gain"))
         self.assertFalse(found.HasField("unity_gain_frequency"))

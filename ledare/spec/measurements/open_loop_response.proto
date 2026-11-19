@@ -1,5 +1,5 @@
-// The schemas of the measurement type OpenLoopResponse
-// (open_loop_response.py).
+// The parameters of the measurement type OpenLoopResponse
+// (open_loop_response.py), whose result is GainFigures (gain.proto).
 
 syntax = "proto3";
 
@@ -8,6 +8,10 @@ package ledare.measurements;
 import "ledare/quantity/quantity.proto";
 import "ledare/spec/measurements/roles.proto";
 
+// Of a fixture whose loop is open at the analysed frequencies, as the
+// OTA's follower is, closed at DC by an inductor and its `inn` held by a
+// capacitor, so that the response is the amplifier's gain. A fixture in
+// unity feedback is LoopGain's (loop_gain.proto).
 message OpenLoopResponseParameters {
   // The net whose voltage is the response.
   ledare.Net output = 1;
@@ -18,20 +22,8 @@ message OpenLoopResponseParameters {
   ledare.Quantity start = 3 [(ledare.dimension) = "Hz"];
   ledare.Quantity stop = 4 [(ledare.dimension) = "Hz"];
   int32 per_decade = 5;
-  // The fixture closes the loop, as a follower whose `inn` is its output,
-  // so the response is the closed loop's T, and the gain T / (1 - T),
-  // the gain that gives T in unity feedback; otherwise the response is
-  // the gain.
-  bool closed = 6;
-}
-
-message OpenLoopResponseResult {
-  // The gain's magnitude at `start`.
-  ledare.Quantity dc_gain = 1 [(ledare.dimension) = "V/V"];
-  // Where the gain falls to 1; unset where it doesn't between `start` and
-  // `stop`.
-  ledare.Quantity unity_gain_frequency = 2 [(ledare.dimension) = "Hz"];
-  // 180 degrees plus the gain's phase at the unity-gain frequency, its
-  // phase unwrapped from `start`; unset where that is.
-  ledare.Quantity phase_margin = 3 [(ledare.dimension) = "rad"];
+  // `closed`, which made the gain T / (1 - T) of a fixture in unity
+  // feedback, the type that LoopGain is now.
+  reserved 6;
+  reserved "closed";
 }

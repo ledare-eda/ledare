@@ -100,11 +100,10 @@ bench(
             per_decade = 20,
             doc = "The open-loop gain at the lowest frequency, inn held by CF.",
         ),
-        "loop": open_loop_response(
+        "loop": loop_gain(
             in_use,
             output = "out",
             source = "VIN",
-            closed = True,
             start = q("1 Hz"),
             stop = q("10 GHz"),
             per_decade = 20,

@@ -1986,6 +1986,20 @@ fn pi_is_a_word() {
 }
 
 #[test]
+fn a_bool_parameter_is_true_or_false() {
+    let with = |value: &str| {
+        bench_with(
+            "step = q(\"1 mV\"),\n",
+            &format!("step = q(\"1 mV\"),\n            falling = {value},\n"),
+        )
+    };
+    assert_eq!(with("True"), Vec::<String>::new());
+    assert_eq!(with("False"), Vec::<String>::new());
+    assert_eq!(with("1"), ["bench:62:23: falling is True or False"]);
+    assert_eq!(with("\"yes\""), ["bench:62:23: falling is True or False"]);
+}
+
+#[test]
 fn an_integer_parameter_is_held_to_its_fields_range() {
     assert_eq!(
         bench_with("per_decade = 10", "per_decade = 2147483648"),

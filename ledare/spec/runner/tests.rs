@@ -235,7 +235,7 @@ bench(
             sources = ["VDD", "VIN"],
             start = q("1 kHz"),
             per_decade = 2 * p().ratio,
-            closed = True,
+            inverted = True,
             scale = 0.1,
             label = "x",
         ),
@@ -753,7 +753,7 @@ fn a_calls_parameters_are_its_instances_evaluated() {
     );
     // Twice the ratio at its default, 3.
     assert_eq!(get("per_decade"), Some(Field::I32(6)));
-    assert_eq!(get("closed"), Some(Field::Bool(true)));
+    assert_eq!(get("inverted"), Some(Field::Bool(true)));
     assert_eq!(get("scale"), Some(Field::F32(0.1)));
     assert_eq!(get("label"), Some(Field::String("x".to_string())));
     assert_eq!(get("start"), Some(quantity(&pool, 1.0, "kHz")));

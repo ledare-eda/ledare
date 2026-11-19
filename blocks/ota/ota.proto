@@ -169,20 +169,10 @@ message OtaLowOffsetRequirements {
   ledare.Lifetime lifetime = 11;
 }
 
-// What the OTA's bench (ota.bench) measures beside single quantities, each
-// a quantity (ledare.Quantity), as its loop's figures are here: a spec's
-// expectation converts each into its limit's unit.
-
-// The loop gain of the OTA as a unity-gain follower, with `inn` joined to
-// `out`.
-message Loop {
-  // Where the loop gain falls to 1.
-  ledare.Quantity unity_gain_frequency = 1 [(ledare.dimension) = "Hz"];
-  // 180 degrees plus the loop gain's phase at the unity-gain frequency.
-  ledare.Quantity phase_margin = 2 [(ledare.dimension) = "rad"];
-}
-
-// The open-loop DC transfer curve, with `inn` at the common mode.
+// The open-loop DC transfer curve, with `inn` at the common mode: the
+// result of the OTA's own measurement type, AmplifierSwing
+// (amplifier_swing.py), whose figures are quantities (ledare.Quantity),
+// which a spec's expectation converts into its limit's unit.
 message TransferCurve {
   // The input differences (inp - inn) and the output's voltages, in volts:
   // arrays of figures, repeated doubles, as a result's schema keeps them

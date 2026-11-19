@@ -23,9 +23,11 @@ checks its blocks against, every report and table the Python's bytes, and its
 Python bench and specs are gone. Its measurement types run as programs of their
 own: their interface, `MeasurementType`, their roles, `ledare.Net` and
 `ledare.Source`, the protocol that a type's program speaks,
-`ledare_measurement`, and the OTA's four types, AmplifierOffset, OperatingPoint
-and OpenLoopResponse in Ledare's library and AmplifierSwing in `blocks/ota`,
-each held to the Python bench's requests and figures on both PDKs
+`ledare_measurement`, and the OTA's types, AmplifierOffset, OperatingPoint,
+OpenLoopResponse and LoopGain in Ledare's library and AmplifierSwing in
+`blocks/ota`, each held to the Python bench's requests and figures on both PDKs,
+LoopGain as the OpenLoopResponse with a flag that it was split from (the user's
+decision of 2026-11-19)
 ([decisions/specs.md](../decisions/specs.md#measurement-types),
 [measurement_types.md](../measurement_types.md)). And the format of benches and
 specs is built: its model's protos, its reader and its type checker, the crate
@@ -129,7 +131,7 @@ ledare_measurement(
     name = "open_loop_response",
     src = "open_loop_response.py",
     parameters = ":open_loop_response_proto",
-    result = ":open_loop_response_proto",
+    result = ":gain_proto",
 )
 ```
 
@@ -149,11 +151,12 @@ decisions, 2). The type as built (`open_loop_response.py`), in outline:
 
 ```python
 class OpenLoopResponse:
-    """The gain from a fixture's AC source to its output: at the lowest
-    frequency, where it falls to 1, and the phase margin there."""
+    """The gain from a fixture's AC source to its output, the fixture's
+    loop open at the analysed frequencies: at the lowest frequency, where
+    it falls to 1, and the phase margin there."""
 
     parameters = OpenLoopResponseParameters
-    result = OpenLoopResponseResult
+    result = GainFigures
 
     def plan(
         self,
@@ -161,12 +164,13 @@ class OpenLoopResponse:
         fixture: Fixture,
         condition: Condition,
     ) -> Simulation:
-        start, stop = value_in(p.start, "Hz"), value_in(p.stop, "Hz")
-        return Simulation(analyses=(Ac(start, stop, p.per_decade),))
+        return gain.plan(p, fixture)  # Ac(start, stop, per_decade)
 
     def extract(
         self, p: OpenLoopResponseParameters, fixture: Fixture, results: Results
-    ) -> OpenLoopResponseResult: ...
+    ) -> GainFigures:
+        frequency, response = gain.response(p, fixture, results)
+        return gain.figures(frequency, response)
 
 
 if __name__ == "__main__":
@@ -180,11 +184,9 @@ message OpenLoopResponseParameters {
   ledare.Quantity start = 3 [(ledare.dimension) = "Hz"];
   ledare.Quantity stop = 4 [(ledare.dimension) = "Hz"];
   int32 per_decade = 5;
-  // The fixture closes the loop, so the response is T, and the gain T / (1 - T).
-  bool closed = 6;
 }
 
-message OpenLoopResponseResult {
+message GainFigures {
   ledare.Quantity dc_gain = 1 [(ledare.dimension) = "V/V"];
   ledare.Quantity unity_gain_frequency = 2 [(ledare.dimension) = "Hz"];
   ledare.Quantity phase_margin = 3 [(ledare.dimension) = "rad"];
@@ -274,10 +276,9 @@ bench(
             stop = q("10 GHz"),
             per_decade = 20,
         ),
-        "loop": open_loop_response(
+        "loop": loop_gain(
             in_use,
             output = "out",
-            closed = True,
             start = q("1 Hz"),
             stop = q("10 GHz"),
             per_decade = 20,
@@ -566,7 +567,7 @@ unless the table says doubles or arrays; units are the bench's.
 | 31 | ota | `systematic_drift(nominal_common_mode)` | The offset less its nominal value scaled with the supply | Op ×2: the condition, the nominal one | 1 | `Quantity` V | AmplifierOffset at the condition and at the nominal one; the drift an expression |
 | 32 | ota | `supply_current` | The supply's current, from 30's request | Op | 1 | `Quantity` A | OperatingPoint |
 | 33 | ota | `dc_gain` | The open-loop gain at 1 Hz | Ac | 1 | `Quantity` V/V | OpenLoopResponse |
-| 34 | ota | `loop` | The follower's loop gain, T / (1 − T): unity-gain frequency, phase margin | Op, Ac | 1 | proto `Loop`: unity_gain_frequency Hz, phase_margin (angle) | OpenLoopResponse, closed, and OperatingPoint, on one fixture |
+| 34 | ota | `loop` | The follower's loop gain, T / (1 − T): unity-gain frequency, phase margin | Op, Ac | 1 | proto `Loop`: unity_gain_frequency Hz, phase_margin (angle) | LoopGain and OperatingPoint, on one fixture |
 | 35 | ota | `transfer_curve(span, step)` | The outputs over which the gain is at least half its peak | Dc | 1 | proto `TransferCurve`: difference, output (repeated doubles), high, low V | Custom: an amplifier's swing; one user |
 | 36 | power_switch | `drop(load_current)` | vdd − vvdd, the switch on | Op | 1 | `Quantity` V | OperatingPoint; the drop an expression |
 | 37 | power_switch | `off_current` | Leakage into a domain held at ground | Op | 1 | `Quantity` A | OperatingPoint |
@@ -629,7 +630,8 @@ subclass. Its roles are what an instance binds of its fixture.
 | -- | -- | -- | -- | -- |
 | OperatingPoint | The nets whose voltages, and the sources whose currents, it reads; probes inside the DUT | The nets and sources read | `voltages`, `currents`: maps of V and A, a source's current into the circuit | buck_stage, current_dac, current_mirror, mirror_bank, ota, power_switch, resistor_preamp, voltage_divider; folded_cascode, miller_ota and preamp beside other types on one fixture |
 | AmplifierOffset | — | in+; the input that the fixture's feedback holds (the OTA's `out`, the others' `inn`) | `offset` V | ota (2), folded_cascode, miller_ota |
-| OpenLoopResponse | start, stop, points a decade; `closed` (the response is T, the gain T / (1 − T)) | output; the AC source | `dc_gain` V/V, `unity_gain_frequency` Hz, `phase_margin` rad | ota (2), folded_cascode, miller_ota |
+| OpenLoopResponse | start, stop, points a decade; of a fixture whose loop is open at the analysed frequencies | output; the AC source | `GainFigures`: `dc_gain` V/V, `unity_gain_frequency` Hz, `phase_margin` rad | ota, folded_cascode, miller_ota |
+| LoopGain | start, stop, points a decade; of a fixture in unity feedback, whose response T makes the gain T / (1 − T) | output; the AC source | `GainFigures`, as OpenLoopResponse's | ota: one user, split from OpenLoopResponse, of which it was a flag (the user's decision of 2026-11-19) |
 | LowPassResponse | start, stop, points a decade | output, or a differential pair | `gain` V/V at the start, `bandwidth` Hz at −3 dB | rc_lowpass (2), preamp, resistor_preamp |
 | SweptOffset | span, step | the swept source; the differential output | `offset` V | preamp, resistor_preamp |
 | LogicTransfer | points; inverting; the threshold, where the output equals the input or crosses half the supply | in, out; the swept source | `high`, `low`, `threshold` V, `gain` V/V | inverter, buffer |
@@ -1126,11 +1128,12 @@ requests and rerun simulations (the user's decision of 2026-11-18).
    AmplifierOffset, `supply_current` an OperatingPoint's current of VDD,
    `systematic_drift` an expression of two AmplifierOffsets or two
    OperatingPoints, at the condition and at the nominal one, `dc_gain` and
-   `loop` OpenLoopResponses, the loop's `closed`, and `transfer_curve` an
-   AmplifierSwing, whose result is ota.proto's `TransferCurve`. The loop's
-   request runs its AC analysis without the operating point before it, which no
-   reader read, and its figures from that request are the bench's to the bit on
-   both PDKs, so its port reruns its simulations once and moves no figure.
+   `loop` OpenLoopResponses, the loop's `closed` (a LoopGain since the user's
+   decision of 2026-11-19), and `transfer_curve` an AmplifierSwing, whose result
+   is ota.proto's `TransferCurve`. The loop's request runs its AC analysis
+   without the operating point before it, which no reader read, and its figures
+   from that request are the bench's to the bit on both PDKs, so its port reruns
+   its simulations once and moves no figure.
 
    **Built: the format of benches and specs**
    ([decisions/specs.md](../decisions/specs.md#the-format-of-benches-and-specs),

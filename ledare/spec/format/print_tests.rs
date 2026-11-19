@@ -122,7 +122,7 @@ const UNTIDY_BENCH: &str = r#"follower=fixture(ground='vss',drawing="""
       DUT([inp] [inp] [vdd] [vss])
 """,elements={"DUT":dut(),"VDD":vsource((condition().vdd)),'VIN':vsource(condition() . vdd/2,ac=q('1 V'),),},parameters={'common_mode':"V"},doc='A follower.')
 bench(measurements={"offset":amplifier_offset(follower,inp="inp",held='out',at=pvt(supply=1,temperature=27.0,corner="tt")),
-"gain":open_loop_response(testbench(follower,common_mode=(condition().vdd)/2),closed=True,currents=['VDD'],start=q("1 Hz")*1E0,per_decade=0x14,),})
+"gain":loop_gain(testbench(follower,common_mode=(condition().vdd)/2),currents=['VDD'],start=q("1 Hz")*1E0,per_decade=0x14,),})
 "#;
 
 const TIDY_BENCH: &str = r#"follower = fixture(
@@ -155,9 +155,8 @@ bench(
             held = "out",
             at = pvt(corner = "tt", temperature = 27, supply = 1.0),
         ),
-        "gain": open_loop_response(
+        "gain": loop_gain(
             testbench(follower, common_mode = condition().vdd / 2),
-            closed = True,
             currents = ["VDD"],
             start = q("1 Hz") * 1.0,
             per_decade = 20,

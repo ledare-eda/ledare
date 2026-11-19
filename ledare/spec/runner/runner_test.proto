@@ -26,7 +26,7 @@ message ProbeParameters {
   repeated ledare.Source sources = 2;
   ledare.Quantity start = 3 [(ledare.dimension) = "Hz"];
   int32 per_decade = 4;
-  bool closed = 5;
+  bool inverted = 5;
   float scale = 6;
   string label = 7;
 }

@@ -839,37 +839,38 @@ what it computes itself.** A figure's unit is stated where the figure is
 computed, the bench's code, which knows it, rather than where the spec holds it
 to a limit, where nothing checked it against the bench and every spec that read
 the figure restated it. A bench's measurement returns a `Quantity`, or a message
-whose figures are quantities, of its block's proto, as the OTA's `Loop`: a list
-a repeated field, a dict a map, and arrays that it computes with stay numbers, a
-message's repeated doubles, their unit in the field's comment. `@measurement`
-takes the result's type, `result=`, which it requires: a message class,
-`result=Loop`, or `result=dimension("V")`, a `Quantity` of the dimension that a
-proto's field would state (`(ledare.dimension)`), in any unit of it, so that
-`dimension("V/V")` takes a gain in dB. `MeasurementCall.read`, through which
-`Catalog.read` gives a test its results and a bench's own tests read theirs,
-checks each result as it reads it: a message of the class, whose every quantity
-has its value and its unit, of its field's dimension (`quantity.check`), a
-figure that the reader can't find left unset; or a `Quantity` so. A result that
-isn't what its measurement declares raises `ResultError`, naming the bench, the
-measurement and the field, which fails the test's case at that condition before
-the test runs, as a reader that raises does, where it failed at `expect`, after
-its pool, or passed where a limit shared the wrong dimension. A check costs
-about 1 us a quantity and 5 us a message, against simulations of seconds.
-`measurement`'s overloads tie the reader's return type to `result`, which ty
-checks. A helper that several measurements read is a function that they call on
-their data, not a measurement. The sign-off's own measurements, whose results
-are waveforms and per-device figures that a check computes with rather than
-figures that a spec holds, declare messages too: of the package that owns the
-measurement, as signoff/channels.proto's `ActivityChannels`, or the state
-message of its last stage where that holds the result, as the electromigration
-check's `DcTerminalsState` and the symmetry check's `CalibrationState`; and a
-function of the check's makes the classes that it computes with of it, reading
-its maps sorted by their keys, as `simulation.waveforms` does. Converting a
-period's arrays to repeated doubles and back costs about 20 ns a double each way
-under upb, filled from `tolist()` and read by `np.fromiter`: reading one of the
-double tail's activities at a condition, 120 waveforms of 419 times, takes 3.1
-rather than 1.9 ms, about half a second of its electromigration check's 12 s and
-its voltage check's 5 s, at 75 conditions. A spec passes results to `expect`,
+whose figures are quantities, of its block's proto, as the folded cascode's
+`OpenLoop`: a list a repeated field, a dict a map, and arrays that it computes
+with stay numbers, a message's repeated doubles, their unit in the field's
+comment. `@measurement` takes the result's type, `result=`, which it requires: a
+message class, `result=OpenLoop`, or `result=dimension("V")`, a `Quantity` of
+the dimension that a proto's field would state (`(ledare.dimension)`), in any
+unit of it, so that `dimension("V/V")` takes a gain in dB.
+`MeasurementCall.read`, through which `Catalog.read` gives a test its results
+and a bench's own tests read theirs, checks each result as it reads it: a
+message of the class, whose every quantity has its value and its unit, of its
+field's dimension (`quantity.check`), a figure that the reader can't find left
+unset; or a `Quantity` so. A result that isn't what its measurement declares
+raises `ResultError`, naming the bench, the measurement and the field, which
+fails the test's case at that condition before the test runs, as a reader that
+raises does, where it failed at `expect`, after its pool, or passed where a
+limit shared the wrong dimension. A check costs about 1 us a quantity and 5 us a
+message, against simulations of seconds. `measurement`'s overloads tie the
+reader's return type to `result`, which ty checks. A helper that several
+measurements read is a function that they call on their data, not a measurement.
+The sign-off's own measurements, whose results are waveforms and per-device
+figures that a check computes with rather than figures that a spec holds,
+declare messages too: of the package that owns the measurement, as
+signoff/channels.proto's `ActivityChannels`, or the state message of its last
+stage where that holds the result, as the electromigration check's
+`DcTerminalsState` and the symmetry check's `CalibrationState`; and a function
+of the check's makes the classes that it computes with of it, reading its maps
+sorted by their keys, as `simulation.waveforms` does. Converting a period's
+arrays to repeated doubles and back costs about 20 ns a double each way under
+upb, filled from `tolist()` and read by `np.fromiter`: reading one of the double
+tail's activities at a condition, 120 waveforms of 419 times, takes 3.1 rather
+than 1.9 ms, about half a second of its electromigration check's 12 s and its
+voltage check's 5 s, at 75 conditions. A spec passes results to `expect`,
 `every`, `each` and the statistics as they are, and makes a quantity only of a
 limit that it computes, `Quantity(value=0.95 * condition.vdd, unit="V")`, or a
 target beside a requirement, until the data format's expressions combine units.
@@ -1233,16 +1234,16 @@ inherits nothing.** A type is a class of its own whose members are
 (ledare/spec/measurements/measurement_type.py), or a search's, `Search`, beside
 it (the user's decision of 2026-11-18, proposals/measurements.md, "Measurement
 types: the library"); what types share, as the crossing of a gain with 1, is a
-function that they call, OpenLoopResponse's `unity_gain`.
-`plan(parameters, fixture, condition)` gives the simulations of the instance's
-one fixture at the condition that it is given, each its analyses, its probes and
-the sources that it drives otherwise than the fixture (below), of a search its
-first `Step`; `advance(parameters, fixture, condition, results)` a search's next
-`Step` or `Done`; and `extract(parameters, fixture, results)` its result,
-leaving unset a figure that it can't find. A type plans what it reads and
-nothing else: the OTA's `loop` ran an operating point before its AC analysis
-that no reader read, which OpenLoopResponse doesn't plan, and whose figures from
-its own request were the Python bench's to the bit on both PDKs
+function that they call, gain.py's `unity_gain`, which OpenLoopResponse and
+LoopGain call. `plan(parameters, fixture, condition)` gives the simulations of
+the instance's one fixture at the condition that it is given, each its analyses,
+its probes and the sources that it drives otherwise than the fixture (below), of
+a search its first `Step`; `advance(parameters, fixture, condition, results)` a
+search's next `Step` or `Done`; and `extract(parameters, fixture, results)` its
+result, leaving unset a figure that it can't find. A type plans what it reads
+and nothing else: the OTA's `loop` ran an operating point before its AC analysis
+that no reader read, which its type doesn't plan, and whose figures from its own
+request were the Python bench's to the bit on both PDKs
 (proposals/measurements.md, step 5). A figure at another condition or of another
 fixture is another instance, which the bench's expression combines, as the OTA's
 drift is its offset at the condition less the supply's scale times its offset at
@@ -1274,6 +1275,31 @@ fixtures (an instance that measures more than the bench declares of it, as the
 OTA's Python bench's `_systematic_drift` made the follower at the nominal
 condition itself); the condition given to `extract` (the bench's state by
 another door).
+
+**A measurement type measures one thing of one kind of fixture; a configuration
+of the fixture that changes what is computed is another type, not a flag.** A
+type's name says what it measures, and its docstring and its parameters' comment
+say which fixture it expects, so that a bench's instance reads as what it
+measures and a type's code makes one computation. The OTA's `loop` was an
+OpenLoopResponse with `closed = True`: of its follower in unity feedback, whose
+`inn` is its output, it read the closed loop's response T and reported T / (1 -
+T), the loop gain, so that `open_loop_response(in_use, closed = True)` read as a
+contradiction, and a bool hid what was measured. It is a LoopGain,
+`loop_gain(in_use, ...)`, and an OpenLoopResponse reads a fixture whose loop is
+open at the analysed frequencies, as `dc_gain`'s follower is (the user's
+decision of 2026-11-19). Types that differ in their fixture alone share the rest
+through a function that they call, and a result message where they report the
+same figures: both plan one AC analysis and report `GainFigures`
+(ledare/spec/measurements/gain.proto) of their gain through gain.py, and each
+one's `extract` states in its line how it makes the gain of the response.
+*Rejected:* the flag renamed,
+`open_loop_response(in_use, unity_feedback = True, ...)` (still one type that
+computes two things by a bool, under a name that says "open loop" of a closed
+one); a neutral type with an enum,
+`amplifier_response(..., feedback = "none" | "unity")` (a name that says nothing
+of what is measured, and a switch in the type that each kind of feedback grows);
+a result message of each type's own (the same three figures of a gain, which one
+function fills, as two messages that nothing holds alike).
 
 **A type's roles are the fields of its parameters message whose types are
 `ledare.Net`, a net of its fixture's testbench's own module, and
@@ -1432,15 +1458,16 @@ source .py in the `srcs` and `data` of a target of the main repository,
 filegroups' among them, that a type's `deps` reach through their `deps` and
 `data`, outside Ledare's framework, its tools and third parties' code (`ledare`,
 `tools`, `third_party`), or test-only in them, a test's fixture; they may import
-the type's interface, its roles' and Ledare's types' schemas, and call the
-framework's entry point, `serve` of `ledare.spec.measurements.program`, only in
-their `if __name__ == "__main__":`, and nothing else of it.** A custom type is
-Python in a block's package that the runner runs as an action, so that reading a
-file, the environment or unseeded randomness would make its results depend on
-where it ran (concepts.md, "What block code may not do"); the entry point reads
-the requests' file and writes the responses', which no type's code does. A
-helper that reads the environment, in a library of a type's `deps`, or in a
-dependency's `data`, through a filegroup or directly, fails the type's test
+the type's interface, its roles' and Ledare's types' schemas and what Ledare's
+types share (gain.py), and call the framework's entry point, `serve` of
+`ledare.spec.measurements.program`, only in their `if __name__ == "__main__":`,
+and nothing else of it.** A custom type is Python in a block's package that the
+runner runs as an action, so that reading a file, the environment or unseeded
+randomness would make its results depend on where it ran (concepts.md, "What
+block code may not do"); the entry point reads the requests' file and writes the
+responses', which no type's code does. A helper that reads the environment, in a
+library of a type's `deps`, or in a dependency's `data`, through a filegroup or
+directly, fails the type's test
 (ledare/spec/measurements/purity_sources_test.py). The check trusts external
 repositories, which are third parties' code, and Ledare's framework, so that a
 block's code must be in the main repository, as every block's is, for its types

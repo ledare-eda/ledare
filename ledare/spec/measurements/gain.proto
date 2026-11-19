@@ -1,0 +1,21 @@
+// The result of the measurement types that read a gain from an AC
+// analysis, OpenLoopResponse (open_loop_response.py) and LoopGain
+// (loop_gain.py), which differ in what fixture they measure and in how
+// they make the gain of its response, and report the same figures of it
+// (gain.py).
+
+syntax = "proto3";
+
+package ledare.measurements;
+
+import "ledare/quantity/quantity.proto";
+
+message GainFigures {
+  // The gain's magnitude at the analysis's lowest frequency.
+  ledare.Quantity dc_gain = 1 [(ledare.dimension) = "V/V"];
+  // Where the gain falls to 1; unset where it doesn't within the analysis.
+  ledare.Quantity unity_gain_frequency = 2 [(ledare.dimension) = "Hz"];
+  // 180 degrees plus the gain's phase at the unity-gain frequency, its
+  // phase unwrapped from the lowest frequency; unset where that is.
+  ledare.Quantity phase_margin = 3 [(ledare.dimension) = "rad"];
+}

@@ -1,0 +1,27 @@
+// The parameters of the measurement type LoopGain (loop_gain.py), whose
+// result is GainFigures (gain.proto).
+
+syntax = "proto3";
+
+package ledare.measurements;
+
+import "ledare/quantity/quantity.proto";
+import "ledare/spec/measurements/roles.proto";
+
+// Of a fixture in unity feedback, a follower whose `inn` is its output, as
+// the OTA's `in_use` is, so that the response is the closed loop's T, and
+// the gain T / (1 - T), the loop gain, the gain that gives T in unity
+// feedback. A fixture open at the analysed frequencies is
+// OpenLoopResponse's (open_loop_response.proto).
+message LoopGainParameters {
+  // The net whose voltage is the response, the follower's output.
+  ledare.Net output = 1;
+  // The voltage source that drives the AC analysis at the follower's
+  // input, of phase 0, per volt of whose AC magnitude the response is
+  // read.
+  ledare.Source source = 2;
+  // The AC analysis: from `start` to `stop`, `per_decade` points a decade.
+  ledare.Quantity start = 3 [(ledare.dimension) = "Hz"];
+  ledare.Quantity stop = 4 [(ledare.dimension) = "Hz"];
+  int32 per_decade = 5;
+}

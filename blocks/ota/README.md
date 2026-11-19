@@ -19,15 +19,15 @@ mirrors the bias current fed into `ibias` through the diode-connected M6,
   operating point) and its open-loop gain at DC (`dc_gain`, an OpenLoopResponse,
   an AC analysis), the three in one solver session at each corner and
   temperature; the follower's loop gain with `inn` joined to `out`, as in use
-  (`loop`), from which the specs read the unity-gain frequency and the phase
-  margin; and the open-loop DC transfer curve (`transfer_curve`, an
-  AmplifierSwing, the OTA's own measurement type, `amplifier_swing.py`, whose
-  test, `amplifier_swing_test.py`, holds its arithmetic on a curve of its own),
-  for the output range over which it still amplifies. Each figure is a quantity,
-  the gain a magnitude in V/V, which the specs hold to the requirements' limits,
-  in dB for the gain, as their reports record it. `nominal_offset` is the offset
-  at the nominal condition, from which the low-offset spec's drift is the
-  offset's departure, scaled with the supply.
+  (`loop`, a LoopGain, T / (1 - T) of the follower's response T), from which the
+  specs read the unity-gain frequency and the phase margin; and the open-loop DC
+  transfer curve (`transfer_curve`, an AmplifierSwing, the OTA's own measurement
+  type, `amplifier_swing.py`, whose test, `amplifier_swing_test.py`, holds its
+  arithmetic on a curve of its own), for the output range over which it still
+  amplifies. Each figure is a quantity, the gain a magnitude in V/V, which the
+  specs hold to the requirements' limits, in dB for the gain, as their reports
+  record it. `nominal_offset` is the offset at the nominal condition, from which
+  the low-offset spec's drift is the offset's departure, scaled with the supply.
 - `ota_layout.py`: the layout, which `ota_fast` draws too: the rows, and their
   routing as a [routing picture](../../docs/pictures.md) (see
   [Layout](#layout)). `ota_layout_test.py` checks that the picture is kept
