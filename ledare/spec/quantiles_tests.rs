@@ -23,10 +23,20 @@ fn it_holds_each_number_of_degrees_up_to_the_most_samples() {
     assert_eq!(of(0), None);
 }
 
+/// How far a quantile of the table may stand from scipy's below, relative
+/// to it. The build computes the table with the scipy of the platform that
+/// builds it, and scipy's special functions differ in their last bits
+/// between platforms' maths libraries: chdtri(1, 0.05) is
+/// 3.8414588206941205 below, and 3.841458820694124 on Linux, 8 ulps more.
+/// A wrong probability, distribution or number of degrees stands off by
+/// far more.
+const SCIPYS: f64 = 1e-12;
+
 #[test]
 fn its_quantiles_are_scipys() {
     // scipy 1.16.1's chdtri(d, 1 - 0.95), chdtri(d, 1 - (1 - 0.95)) and
-    // stdtrit(d, 0.95), as quantiles.py gave them to spec.py.
+    // stdtrit(d, 0.95), as quantiles.py gave them to spec.py, each held
+    // within `SCIPYS` of it.
     for (degrees, high, low, t) in [
         (
             1,
@@ -44,15 +54,17 @@ fn its_quantiles_are_scipys() {
             1.6450060333112988,
         ),
     ] {
-        assert_eq!(
-            of(degrees),
-            Some(Quantile {
-                chi_square_high: high,
-                chi_square_low: low,
-                student_t: t,
-            }),
-            "{degrees} degrees"
-        );
+        let found = of(degrees).unwrap_or_else(|| panic!("no quantiles of {degrees} degrees"));
+        for (name, found, scipys) in [
+            ("chi_square_high", found.chi_square_high, high),
+            ("chi_square_low", found.chi_square_low, low),
+            ("student_t", found.student_t, t),
+        ] {
+            assert!(
+                ((found - scipys) / scipys).abs() <= SCIPYS,
+                "{degrees} degrees: {name} is {found}, where scipy's is {scipys}"
+            );
+        }
     }
 }
 
