@@ -1,0 +1,24 @@
+schematic(
+    ports = [
+        inp("in"),
+        out("out"),
+        ground("vss"),
+    ],
+    drawing = r"""
+         [vss]
+          |
+          body
+  [in]---aRb----*----[out]
+                |
+                a
+                C
+                b
+                |
+               [vss]
+""",
+    parts = {
+        "R": resistor("poly_high", l = p().r_length),
+        "C": capacitor("mim", w = p().c_width, l = p().c_length),
+    },
+    doc = "A first-order RC low-pass filter.",
+)
