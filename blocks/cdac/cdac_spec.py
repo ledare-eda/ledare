@@ -8,8 +8,8 @@ whose comments say where each comes from.
 
 from __future__ import annotations
 
-from blocks.cdac.cdac_bench import CdacBench, Weights
-from blocks.cdac.cdac_pb2 import CdacParameters, CdacRequirements
+from blocks.cdac.cdac_bench import CdacBench
+from blocks.cdac.cdac_pb2 import CdacParameters, CdacRequirements, Weights
 from ledare.quantity.quantity import Quantity, value_in
 from ledare.spec.conditions import Condition
 from ledare.spec.spec import (

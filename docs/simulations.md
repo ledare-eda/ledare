@@ -163,9 +163,9 @@ and `x` as before. Vectors are read-only. A measurement's result is never
 serialized: the test receives what it returns, checked against what it declares.
 A measurement gives its figures as quantities, a `Quantity` or a result whose
 fields and properties that a spec reads are, a message, or until it is converted
-a dataclass, as the CDAC's `Weights`, while the arrays that it computes with
-stay numbers ([decisions/specs.md](decisions/specs.md), "A measurement gives its
-figures as quantities, ...").
+a dataclass, while the arrays that it computes with stay numbers
+([decisions/specs.md](decisions/specs.md), "A measurement gives its figures as
+quantities, ...").
 
 Preparation and reading are pure computation. Bench constructors contain
 configuration, not mutable execution state. Configuration uses values, circuit

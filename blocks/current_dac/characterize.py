@@ -268,21 +268,10 @@ def _transition(
 ) -> dict[str, float]:
     observe = 50e-9 if fine else _OBSERVATION_PER_SETTLING * need.settling_s
     level = need.middle * bench.condition.vdd
-    bench = prepare(
-        use(
-            bench,
-            CurrentDacBench.transition.call(
-                before,
-                after,
-                skew_s=skew,
-                observe_s=observe,
-                output_voltage=level,
-                receiver_resistance_ohms=need.receiver_ohms,
-                max_step_s=20e-12 if fine else None,
-            ),
-        )
-    )
-    result = bench.transition(
+    # The error at 20 ns, at the window's end and, unrefined, at the
+    # settling time; the residual charge at the window's end.
+    sample_s = (2e-08, observe) if fine else (2e-08, observe, need.settling_s)
+    call = CurrentDacBench.transition.call(
         before,
         after,
         skew_s=skew,
@@ -290,25 +279,28 @@ def _transition(
         output_voltage=level,
         receiver_resistance_ohms=need.receiver_ohms,
         max_step_s=20e-12 if fine else None,
+        sample_s=sample_s,
+        band_lsb=need.band_lsb,
     )
-    error = (result.differential_a - result.final_differential_a) / (
-        2 * bench.reference
-    )
-    tail = result.time >= (20e-9 if fine else need.settling_s)
+    bench = prepare(use(bench, call))
+    result = call.read(bench)
+    final = value_in(result.final_differential, "A")
+    error = (np.array(result.differential) - final) / (2 * bench.reference)
+    tail = np.array(result.time) >= (20e-9 if fine else need.settling_s)
     values = {
         "bias_peak_v": value_in(result.bias_kick, "V"),
-        "error_20ns_lsb": value_in(result.error(2e-08), "LSB"),
-        "error_final_lsb": value_in(result.error(observe), "LSB"),
+        "error_20ns_lsb": value_in(result.error[0], "LSB"),
+        "error_final_lsb": value_in(result.error[1], "LSB"),
         "raw_tail_max_lsb": float(np.max(np.abs(error[tail]))),
         f"settle_{need.band_lsb:g}lsb_s".replace(".", "p"): value_in(
-            result.settling(need.band_lsb), "s"
+            result.settling, "s"
         ),
-        "residual_charge_c": value_in(result.residual_charge(observe), "C"),
+        "residual_charge_c": value_in(result.residual_charge[1], "C"),
         "drive_energy_j": value_in(result.drive_energy, "J"),
     }
     if not fine:
         values[f"error_{need.settling_s * 1e9:g}ns_lsb"] = value_in(
-            result.error(need.settling_s), "LSB"
+            result.error[2], "LSB"
         )
     print(
         "TRANSITION",

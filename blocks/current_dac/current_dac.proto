@@ -131,3 +131,95 @@ message CurrentDacRequirements {
   // process whose descriptor gives electromigration limits.
   ledare.Lifetime lifetime = 14;
 }
+
+// What the bench's `operating_point` gives: one code, with both outputs
+// held by the receiver. Currents are positive into the block.
+message OperatingPoint {
+  // Each output's current.
+  ledare.Quantity outp = 1 [(ledare.dimension) = "A"];
+  ledare.Quantity outn = 2 [(ledare.dimension) = "A"];
+  // The reference input's voltage, which its source must leave room for.
+  ledare.Quantity input_voltage = 3 [(ledare.dimension) = "V"];
+  // vdd's current, for completeness: vdd drives only a switch's gate.
+  ledare.Quantity supply_current = 4 [(ledare.dimension) = "A"];
+  // outp's current less outn's.
+  ledare.Quantity differential = 5 [(ledare.dimension) = "A"];
+}
+
+// What the bench's `transfer` gives: the eight codes' operating points,
+// with one realization of mismatch. DNL and INL are from the straight
+// line through codes 0 and 7, whose differential LSB is nominally twice
+// the reference current; the gain error and the offset keep the absolute
+// reference, which that line removes from the linearity.
+message TransferCurve {
+  // Each code's output currents, in amperes, positive into the block.
+  repeated double outp = 1;
+  repeated double outn = 2;
+  // The endpoint line's step of the differential current: the fitted LSB.
+  ledare.Quantity lsb = 3 [(ledare.dimension) = "A"];
+  // The signed errors of the seven steps between adjacent codes, from
+  // code 0's to code 1's, in fitted LSB.
+  repeated ledare.Quantity dnl = 4 [(ledare.dimension) = "LSB"];
+  // Each code's signed departure from the endpoint line, codes 0 and 7's
+  // 0 by its construction.
+  repeated ledare.Quantity inl = 5 [(ledare.dimension) = "LSB"];
+  // The fitted LSB's fractional departure from twice the reference
+  // current.
+  ledare.Quantity gain_error = 6 [(ledare.dimension) = "1"];
+  // Code 0's error from -8 reference currents, in nominal differential
+  // LSB.
+  ledare.Quantity offset = 7 [(ledare.dimension) = "LSB"];
+  // Each code's static current, the reference's, both outputs' and vdd's:
+  // a cost of current, not of dynamic power, without the six
+  // complementary controls' external drivers and their charge.
+  repeated ledare.Quantity current_budget = 8 [(ledare.dimension) = "A"];
+  // Each code's reference input voltage, against its headroom.
+  repeated ledare.Quantity input_voltage = 9 [(ledare.dimension) = "V"];
+  // Each signed error by its name, safe to differentiate and sample: each
+  // step's DNL, "dnl_3_4", and each code's INL but codes 0 and 7's,
+  // "inl_3", which the endpoint line holds at 0 in every realization, so
+  // that their spread would measure nothing. Taking the worst absolute
+  // error before a finite difference would hide an odd sensitivity to a
+  // gradient at a symmetric placement, and Monte Carlo needs each code's
+  // spread before the worst. In no order, as a map.
+  map<string, ledare.Quantity> linearity = 10 [(ledare.dimension) = "LSB"];
+}
+
+// What the bench's `transition` gives: one update of the code, against an
+// independent operating point of the final code. A differential LSB is
+// nominally twice the reference current, so that the error has a fixed
+// scale even where a variant's gain or static linearity is poor.
+message CodeTransition {
+  int32 before_code = 1;
+  int32 after_code = 2;
+  // Each time point, in seconds from the end of the last digital edge;
+  // negative times are the initial hold and the edges.
+  repeated double time = 3;
+  // The differential current, outp's less outn's, in amperes, and the
+  // reference input's voltage, in volts, at each time point.
+  repeated double differential = 4;
+  repeated double bias_voltage = 5;
+  // The final code's differential current at its operating point, with
+  // the same receiver.
+  ledare.Quantity final_differential = 6 [(ledare.dimension) = "A"];
+  // The supply energy of the rail-to-rail control drivers, which recover
+  // nothing, MD's vdd gate, the dummy LSB's switch's, included, over the
+  // whole waveform.
+  ledare.Quantity drive_energy = 7 [(ledare.dimension) = "J"];
+  // The largest departure of the reference input from its initial
+  // voltage.
+  ledare.Quantity bias_kick = 8 [(ledare.dimension) = "V"];
+  // At each of the call's `sample_s` after the last edge, in their order:
+  // the signed error of the differential current from the final code's,
+  // interpolated, in nominal differential LSB, and its magnitude; and the
+  // signed integral of that error from the last edge, the residual charge
+  // delivered to the receiver, not a bound on a glitch of its voltage.
+  repeated ledare.Quantity error = 9 [(ledare.dimension) = "LSB"];
+  repeated ledare.Quantity absolute_error = 10 [(ledare.dimension) = "LSB"];
+  repeated ledare.Quantity residual_charge = 11 [(ledare.dimension) = "C"];
+  // The first sample after the last excursion outside the call's band
+  // about the final code's current, `band_lsb`: 0 if it stays in band
+  // throughout the window, infinite if it is outside at its end. Unset
+  // without a band.
+  ledare.Quantity settling = 12 [(ledare.dimension) = "s"];
+}

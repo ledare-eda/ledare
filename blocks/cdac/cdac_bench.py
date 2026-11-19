@@ -12,18 +12,16 @@ Carlo values for all of them.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
-
 import numpy as np
 
 from blocks.cdac.cdac import bottom_plates
+from blocks.cdac.cdac_pb2 import Weights
 from ledare.circuit import circuit_pb2
-from ledare.quantity.quantity import Quantity, value_in
+from ledare.quantity.quantity import Quantity
 from ledare.schematic import parts
 from ledare.schematic.schematic import GROUND, Block, Netlist, ground
 from ledare.sim.simulator import Ac
 from ledare.spec.bench import (
-    UNDECLARED,
     Bench,
     MeasurementData,
     Simulation,
@@ -33,72 +31,6 @@ from ledare.spec.conditions import Condition
 
 # Far below where the plates' series resistance matters.
 _FREQUENCY_HZ = 1e6
-
-
-@dataclass(frozen=True)
-class Weights:
-    """The weights of an array's bits, and what they make of it as a DAC."""
-
-    # Each bit's weight, LSB first, and the dummy LSB's.
-    bits: tuple[float, ...]
-    dummy: float
-    # The top plate's capacitance to the bottom plates, and to everything
-    # else (ground), in farads.
-    array: Quantity
-    parasitic: Quantity
-
-    @property
-    def gain(self) -> Quantity:
-        """The fraction of a step on every bottom plate that reaches the top
-        plate: 1 without parasitic capacitance."""
-        return Quantity(value=sum(self.bits) + self.dummy, unit="V/V")
-
-    def levels(self) -> np.ndarray:
-        """The top plate's step for each code, in units of a step on the
-        bottom plates."""
-        codes = np.arange(2 ** len(self.bits))
-        on = (codes[:, None] >> np.arange(len(self.bits))) & 1
-        return on @ np.array(self.bits)
-
-    def _dnl(self) -> np.ndarray:
-        """The differential nonlinearity of each code from the first, in
-        LSB: each step's difference from the average step."""
-        steps = np.diff(self.levels())
-        return steps / steps.mean() - 1
-
-    def _inl(self) -> np.ndarray:
-        """The integral nonlinearity of each code, in LSB: the difference
-        from the line through the first and last codes' levels."""
-        levels = self.levels()
-        lsb = (levels[-1] - levels[0]) / (len(levels) - 1)
-        return (levels - levels[0]) / lsb - np.arange(len(levels))
-
-    @property
-    def capacitance(self) -> Quantity:
-        """The total load on the top plate, including its parasitic."""
-        return Quantity(
-            value=value_in(self.array, "F") + value_in(self.parasitic, "F"), unit="F"
-        )
-
-    @property
-    def dnl(self) -> tuple[Quantity, ...]:
-        """Each code's DNL, in LSB."""
-        return tuple(Quantity(value=float(v), unit="LSB") for v in self._dnl())
-
-    @property
-    def dnl_magnitude(self) -> tuple[Quantity, ...]:
-        """Each code's DNL magnitude, in LSB."""
-        return tuple(Quantity(value=float(v), unit="LSB") for v in np.abs(self._dnl()))
-
-    @property
-    def inl(self) -> tuple[Quantity, ...]:
-        """Each code's INL, in LSB."""
-        return tuple(Quantity(value=float(v), unit="LSB") for v in self._inl())
-
-    @property
-    def inl_magnitude(self) -> tuple[Quantity, ...]:
-        """Each code's INL magnitude, in LSB."""
-        return tuple(Quantity(value=float(v), unit="LSB") for v in np.abs(self._inl()))
 
 
 class CdacBench(Bench):
@@ -122,7 +54,7 @@ class CdacBench(Bench):
             analyses=[Ac(_FREQUENCY_HZ, _FREQUENCY_HZ, 1)],
         )
 
-    @measurement(prepare=_prepare_weights, result=UNDECLARED)
+    @measurement(prepare=_prepare_weights, result=Weights)
     def weights(self, data: MeasurementData) -> Weights:
         """The bits' weights, from the currents into the bottom plates with
         the top plate driven."""
@@ -138,9 +70,38 @@ class CdacBench(Bench):
         }
         weights = {net: (current / top).real for net, current in into.items()}
         array = sum(current.imag for current in into.values()) / omega
+        parasitic = top.imag / omega - array
+        bits = [weights[net] for net in bottoms[:-1]]
+        dnl, inl = _nonlinearity(bits)
         return Weights(
-            bits=tuple(weights[net] for net in bottoms[:-1]),
+            bits=bits,
             dummy=weights["bd"],
             array=Quantity(value=array, unit="F"),
-            parasitic=Quantity(value=top.imag / omega - array, unit="F"),
+            parasitic=Quantity(value=parasitic, unit="F"),
+            gain=Quantity(value=sum(bits) + weights["bd"], unit="V/V"),
+            capacitance=Quantity(value=array + parasitic, unit="F"),
+            dnl=_lsb(dnl),
+            dnl_magnitude=_lsb(np.abs(dnl)),
+            inl=_lsb(inl),
+            inl_magnitude=_lsb(np.abs(inl)),
         )
+
+
+def _nonlinearity(bits: list[float]) -> tuple[np.ndarray, np.ndarray]:
+    """The DNL of each code from the first and the INL of each code, in
+    LSB, of an array whose bits weigh `bits`, LSB first: each step's
+    difference from the average step, and each level's from the line
+    through the first and last codes' levels."""
+    codes = np.arange(2 ** len(bits))
+    on = (codes[:, None] >> np.arange(len(bits))) & 1
+    # The top plate's step for each code, in units of a step on the
+    # bottom plates.
+    levels = on @ np.array(bits)
+    steps = np.diff(levels)
+    lsb = (levels[-1] - levels[0]) / (len(levels) - 1)
+    return steps / steps.mean() - 1, (levels - levels[0]) / lsb - np.arange(len(levels))
+
+
+def _lsb(values: np.ndarray) -> list[Quantity]:
+    """`values`, numbers in LSB, as quantities."""
+    return [Quantity(value=float(v), unit="LSB") for v in values]

@@ -184,18 +184,21 @@ chosen output from `before_v` to `after_v`, and observes the response for
 sources are ideal; a DAC's reference driver, switches and loads will give its
 own conditions.
 
-The returned `OutputStep` keeps `time`, the stepped output's `voltage`,
-`bias_voltage` and all outputs' `currents`. Time is in seconds from the end of
-the ramp; negative samples include the initial hold and ramp. `bias_kick` is a
-quantity in V for the largest departure of `ibias` from its initial voltage,
-including the ramp. `current_error(output, after_s)` is a quantity in `1` for
-the signed fractional departure of an output's current from its initial current,
-interpolated at a time in the observation window. `settling(output, fraction)`
-gives a quantity in seconds for the first sample after the last excursion
-outside that fraction of the initial current, or zero if always inside and
-infinity if outside at the end of observation. Using the initial current
+The returned `OutputStep`, a message of `mirror_bank.proto`, keeps `time`, the
+stepped output's `voltage` and `bias_voltage`, and each output's current in
+`outputs`, a map by its net. Time is in seconds from the end of the ramp;
+negative samples include the initial hold and ramp. `bias_kick` is a quantity in
+V for the largest departure of `ibias` from its initial voltage, including the
+ramp. What the step is read at are the measurement's parameters: at each of
+`sample_s`, each output's `error` is a quantity in `1` for the signed fractional
+departure of its current from its initial current, interpolated at a time in the
+observation window, and `absolute_error` its magnitude; for each of `fractions`,
+its `settling` is a quantity in seconds for the first sample after the last
+excursion outside that fraction of the initial current, or zero if always inside
+and infinity if outside at the end of observation. Using the initial current
 matters: a permanent change must not appear to recover to its new value. A
-fractional error of a zero initial current is undefined and refused.
+fractional error of a zero initial current is undefined: such an output keeps
+its current but has none of these figures, and the other outputs keep theirs.
 
 ```python
 response = bench.output_step(
@@ -204,10 +207,12 @@ response = bench.output_step(
     after_v=condition.vdd / 2 + 0.5,
     rise_s=1e-9,
     observe_s=400e-9,
+    sample_s=(20e-9,),
+    fractions=(0.01,),
 )
 kick = response.bias_kick
-error = response.current_error("outa", after_s=20e-9)
-recovery = response.settling("outa", fraction=0.01)
+(error,) = response.outputs["outa"].error
+(recovery,) = response.outputs["outa"].settling
 ```
 
 The spec's `test_output_step` runs that 1 V ramp in 1 ns, rising and falling as

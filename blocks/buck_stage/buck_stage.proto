@@ -108,3 +108,27 @@ message BuckStageRequirements {
   // wires and cuts to, and the voltage check its devices.
   ledare.Lifetime lifetime = 11 [features.field_presence = LEGACY_REQUIRED];
 }
+
+// What the bench's `switching` gives: a period of the converter, its last,
+// and what it does to the stage.
+message Switching {
+  // How far lx falls below vss: the body diode's drop at the inductor's
+  // current, in the dead times.
+  ledare.Quantity undershoot = 1 [(ledare.dimension) = "V"];
+  // How far lx rises above vdd, or how far below it it stays, negative:
+  // where MP's drain junction stands.
+  ledare.Quantity rise_above_supply = 2 [(ledare.dimension) = "V"];
+  // The energy that the period loses: what the supply and the gates'
+  // drivers give the stage, less what it passes on to the inductor.
+  ledare.Quantity energy = 3 [(ledare.dimension) = "J"];
+  // The inductor's average current over the period: the load's, once the
+  // converter has settled.
+  ledare.Quantity inductor_current = 4 [(ledare.dimension) = "A"];
+  // The inductor's least current over the period: above 0 where the
+  // converter conducts continuously, its current never reversing.
+  ledare.Quantity inductor_minimum = 5 [(ledare.dimension) = "A"];
+  // How far the inductor's average current over the period differs from
+  // its average over the period before, as a fraction of it: how far the
+  // converter is from its periodic state.
+  ledare.Quantity inductor_drift = 6 [(ledare.dimension) = "1"];
+}

@@ -6,7 +6,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from blocks.buck_stage.buck_stage_pb2 import BuckStageRequirements
+from blocks.buck_stage.buck_stage_pb2 import BuckStageRequirements, Switching
 from ledare import analysis
 from ledare.circuit import circuit_pb2
 from ledare.quantity.quantity import Quantity, value_in
@@ -14,7 +14,6 @@ from ledare.schematic import parts
 from ledare.schematic.schematic import GROUND, Block, Netlist, ground
 from ledare.sim.simulator import Op, Tran
 from ledare.spec.bench import (
-    UNDECLARED,
     Bench,
     MeasurementData,
     Simulation,
@@ -106,32 +105,6 @@ def timing(converter: Converter) -> Timing:
     ng_rises = pg_rises + edge + dead
     ng_falls = ng_rises + low
     return Timing(pg_falls, pg_rises, ng_rises, ng_falls, high, low)
-
-
-@dataclass(frozen=True)
-class Switching:
-    """What a period of the converter does to the stage, its last."""
-
-    # How far lx falls below vss, in volts: the body diode's drop at the
-    # inductor's current, in the dead times.
-    undershoot: Quantity
-    # How far lx rises above vdd, in volts, or how far below it it stays,
-    # negative: where MP's drain junction stands.
-    rise_above_supply: Quantity
-    # The energy that the period loses, in joules: what the supply and the
-    # gates' drivers give the stage, less what it passes on to the inductor.
-    energy: Quantity
-    # The inductor's average current over the period, in amperes: the
-    # load's, once the converter has settled.
-    inductor_current: Quantity
-    # The inductor's least current over the period, in amperes: above 0
-    # where the converter conducts continuously, its current never
-    # reversing.
-    inductor_minimum: Quantity
-    # How far the inductor's average current over the period differs from
-    # its average over the period before, as a fraction of it: how far the
-    # converter is from its periodic state.
-    inductor_drift: Quantity
 
 
 class BuckStageBench(Bench):
@@ -245,7 +218,7 @@ class BuckStageBench(Bench):
             analyses=(self.converter_transient(),),
         )
 
-    @measurement(prepare=_prepare_switching, result=UNDECLARED)
+    @measurement(prepare=_prepare_switching, result=Switching)
     def switching(self, data: MeasurementData) -> Switching:
         """The converter's last period: how far lx falls below vss and
         rises above vdd, the energy that the stage and its gates' drivers

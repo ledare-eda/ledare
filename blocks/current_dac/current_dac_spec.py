@@ -16,14 +16,12 @@ each comes from.
 from __future__ import annotations
 
 from blocks import process
-from blocks.current_dac.current_dac_bench import (
-    CodeTransition,
-    CurrentDacBench,
-    TransferCurve,
-)
+from blocks.current_dac.current_dac_bench import CurrentDacBench
 from blocks.current_dac.current_dac_pb2 import (
+    CodeTransition,
     CurrentDacParameters,
     CurrentDacRequirements,
+    TransferCurve,
 )
 from ledare.quantity.quantity import Quantity, value_in
 from ledare.schematic.schematic import Block
@@ -74,6 +72,14 @@ _OUTPUT_CASES = (
 # 600 ns, for 500 ns of settling.
 _OBSERVATION_PER_SETTLING = 1.2
 _TRANSITIONS = ((0, 7), (7, 0), (3, 4), (4, 3))
+
+
+def _linearity(curve: TransferCurve) -> dict[str, Quantity]:
+    """The curve's signed errors by name (`TransferCurve.linearity`), whose
+    map has no order, in the report's: each step's DNL from code 0's, then
+    each code's INL, the order into which their names sort, as each code is
+    one digit."""
+    return dict(sorted(curve.linearity.items()))
 
 
 class CurrentDacSpec(
@@ -133,7 +139,7 @@ class CurrentDacSpec(
 
     def _check_linearity(self, curve: TransferCurve) -> None:
         required = self.requirements
-        expect(each(curve.linearity()), "{}").within(
+        expect(each(_linearity(curve)), "{}").within(
             Quantity(value=0, unit=required.max_systematic_error.unit),
             required.max_systematic_error,
         )
@@ -222,7 +228,7 @@ class CurrentDacSpec(
         Systematic error is checked independently by test_transfer.
         """
         # Each sample's signed errors, never an absolute maximum.
-        samples = [curve.linearity() for curve in curves]
+        samples = [_linearity(curve) for curve in curves]
         spreads = {
             name: 3 * sigma([sample[name] for sample in samples]) for name in samples[0]
         }
@@ -247,7 +253,7 @@ class CurrentDacSpec(
         )
         threshold = budget / process.THRESHOLD_GRADIENT_V_PER_M[self.pdk.name]
         factor = budget / process.CURRENT_FACTOR_GRADIENT_PERCENT_PER_MM[self.pdk.name]
-        gradients = gradient_sensitivities([curve.linearity() for curve in curves])
+        gradients = gradient_sensitivities([_linearity(curve) for curve in curves])
         # The sensitivities are in LSB/(V/m) and LSB/(%/mm); the first is
         # held in LSB*m/V, its unit as the threshold's budget is computed.
         expect(
@@ -262,16 +268,20 @@ class CurrentDacSpec(
     def _code_transition_bench(self, condition: Condition) -> BenchUse[CurrentDacBench]:
         before, after = _TRANSITIONS[int(value_in(condition["transition"], "1"))]
         required = self.requirements
+        settling = value_in(required.max_settling_time, "s")
         return use(
             self._bench(condition),
             CurrentDacBench.transition.call(
                 before,
                 after,
                 rise_s=1e-09,
-                observe_s=_OBSERVATION_PER_SETTLING
-                * value_in(required.max_settling_time, "s"),
+                observe_s=_OBSERVATION_PER_SETTLING * settling,
                 output_voltage=self._middle(condition),
                 receiver_resistance_ohms=value_in(required.receiver_resistance, "ohm"),
+                # The error sampled at the settling time, and the settling
+                # into the band that the sampled error has.
+                sample_s=(settling,),
+                band_lsb=value_in(required.max_sampled_error, "LSB"),
             ),
         )
 
@@ -294,11 +304,9 @@ class CurrentDacSpec(
         this spec assumes the parent supplies the stated complementary edges.
         """
         required = self.requirements
-        settling = value_in(required.max_settling_time, "s")
-        band = value_in(required.max_sampled_error, "LSB")
-        error = response.absolute_error(settling)
+        (error,) = response.absolute_error
         expect(error, "sampled_error").at_most(required.max_sampled_error)
-        expect(response.settling(band), "settling").at_most(required.max_settling_time)
+        expect(response.settling, "settling").at_most(required.max_settling_time)
         energy = response.drive_energy
         expect(energy, "drive_energy").at_least(Quantity(value=0, unit="J"))
         expect(energy, "drive_energy_budget").at_most(required.max_drive_energy)

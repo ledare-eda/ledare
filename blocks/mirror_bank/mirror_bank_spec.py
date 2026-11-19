@@ -14,17 +14,18 @@ from."""
 
 from __future__ import annotations
 
+from collections.abc import Mapping
+from typing import TypeVar
+
 from blocks import process
 from blocks.mirror_bank.mirror_bank import OUTPUTS
-from blocks.mirror_bank.mirror_bank_bench import (
-    MirrorBankBench,
-    OperatingPoint,
-    OutputCurve,
-    OutputStep,
-)
+from blocks.mirror_bank.mirror_bank_bench import MirrorBankBench
 from blocks.mirror_bank.mirror_bank_pb2 import (
     MirrorBankParameters,
     MirrorBankRequirements,
+    OperatingPoint,
+    OutputCurve,
+    OutputStep,
 )
 from ledare.quantity.quantity import Quantity, value_in
 from ledare.schematic.schematic import Block
@@ -42,6 +43,8 @@ from ledare.spec.spec import (
     sigma,
     spec,
 )
+
+T = TypeVar("T")
 
 # The spread of the ratios grows as the units' overdrive falls: at -40 C
 # it is up to 5 % larger at the fast NMOS corners than at tt on sky130A (3 %
@@ -61,6 +64,18 @@ _MATCHING_CONDITIONS = corners("tt") * temperatures(-40, 27, 125) + corners(
 # by the whole budget, so that at worst, both gradients in their worst
 # directions add a fifth to it.
 _GRADIENT_SHARE = 0.1
+
+# The output step's other outputs: their errors are read 20 ns after the
+# ramp, and their recovery within 1 % and 0.2 % of their currents before it
+# (README.md, "Output steps").
+_STEP_SAMPLE_S = 20e-9
+_STEP_FRACTIONS = (0.01, 0.002)
+
+
+def _by_output(values: Mapping[str, T]) -> dict[str, T]:
+    """`values`, a result's map by output net, which has no order, in the
+    outputs' order, outa to outd, in which the report names them."""
+    return {net: values[net] for net, _ in OUTPUTS.values()}
 
 
 class MirrorBankSpec(
@@ -112,7 +127,7 @@ class MirrorBankSpec(
         current that the bank takes, the reference's and the outputs'."""
         required = self.requirements
         # Transfers of current, in A/A (proposals/done/units.md, "Levels").
-        ratios = point.ratios
+        ratios = _by_output(point.ratios)
         weights = {
             net: Quantity(value=weight, unit="A/A") for net, weight in OUTPUTS.values()
         }
@@ -143,6 +158,8 @@ class MirrorBankSpec(
                 rise_s=1e-09,
                 observe_s=4e-07,
                 held_v=level,
+                sample_s=(_STEP_SAMPLE_S,),
+                fractions=_STEP_FRACTIONS,
             ),
         )
 
@@ -163,22 +180,24 @@ class MirrorBankSpec(
         required = self.requirements
         kick = response.bias_kick
         expect(kick, "step_ibias_kick").at_most(required.max_step_kick)
-        others = ("outa", "outb", "outc")
-        errors = {o: response.absolute_current_error(o, 20e-9) for o in others}
+        others = {o: response.outputs[o] for o in ("outa", "outb", "outc")}
+        errors = {o: r.absolute_error[0] for o, r in others.items()}
         expect(each(errors), "step_error_20ns_{}").at_most(required.max_step_error_20ns)
         expect(
-            each({o: response.settling(o, 0.01) for o in others}),
+            each({o: r.settling[0] for o, r in others.items()}),
             "step_settling_1pct_{}",
         ).at_most(required.max_step_settling_1pct)
         expect(
-            each({o: response.settling(o, 0.002) for o in others}),
+            each({o: r.settling[1] for o, r in others.items()}),
             "step_settling_0p2pct_{}",
         ).at_most(required.max_step_settling_0p2pct)
 
     def _output_range_bench(self, condition: Condition) -> BenchUse[MirrorBankBench]:
         highest_supply = max(c.vdd for c in pvt.resolve(self.pdk))
+        band = value_in(self.requirements.max_output_error, "1")
         return use(
-            self._bench(condition), MirrorBankBench.output_curve.call(highest_supply)
+            self._bench(condition),
+            MirrorBankBench.output_curve.call(highest_supply, fraction=band),
         )
 
     @spec(pvt, curve=_output_range_bench)
@@ -191,20 +210,15 @@ class MirrorBankSpec(
         # supply, so that the three supplies of a corner and temperature
         # share one simulation.
         required = self.requirements
-        reference = self._reference()
-        band = value_in(required.max_output_error, "1")
-        spans = {
-            net: curve.span(net, weight * reference, band)
-            for net, weight in OUTPUTS.values()
-        }
+        spans = _by_output(curve.outputs)
         lowest = value_in(required.lowest_output_per_supply, "1") * condition.vdd
         highest = value_in(required.highest_output_per_supply, "1") * condition.vdd
         expect(
-            each({net: low for net, (low, _) in spans.items()}),
+            each({net: span.low for net, span in spans.items()}),
             "compliance_{}",
         ).at_most(Quantity(value=lowest, unit="V"))
         expect(
-            each({net: high for net, (_, high) in spans.items()}),
+            each({net: span.high for net, span in spans.items()}),
             "highest_{}",
         ).at_least(Quantity(value=highest, unit="V"))
 
@@ -248,7 +262,7 @@ class MirrorBankSpec(
             budget / process.CURRENT_FACTOR_GRADIENT_PERCENT_PER_MM[self.pdk.name]
         )
         gradients = gradient_sensitivities(
-            [point.normalized_ratios for point in points]
+            [_by_output(point.normalized_ratios) for point in points]
         )
         # The sensitivities are in 1/(V/m) and 1/(%/mm), of a ratio's error
         # as a fraction of its weight; the first is held in m/V, as the
