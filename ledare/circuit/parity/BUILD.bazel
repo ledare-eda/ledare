@@ -1,0 +1,224 @@
+load("@protobuf//bazel:proto_library.bzl", "proto_library")
+load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
+load("@rules_python//python:py_binary.bzl", "py_binary")
+load("@rules_python//python:py_library.bzl", "py_library")
+load("@rules_python//python:py_test.bzl", "py_test")
+load("@rules_rust//rust:defs.bzl", "rust_binary")
+load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
+load("//ledare/pdk:pdks.bzl", "PDKS")
+load("//tools/buffa:defs.bzl", "buffa_rust_library")
+
+# The circuit parity test: what the circuit's library answers in Python and
+# in Rust, held equal on every block's circuit, each block's and variant's
+# `name_circuit_parity_test` (ledare/ledare.bzl), and on a corpus of cases
+# (proposals/procedural_schematics.md, "The parity"; decisions/schematics.md,
+# "The circuit's library is Python's and Rust's, ...").
+package(default_visibility = ["//ledare:users"])
+
+# The answers of one input, in either language.
+proto_library(
+    name = "parity_proto",
+    testonly = True,
+    srcs = ["parity.proto"],
+    deps = ["//ledare/circuit:circuit_proto"],
+)
+
+py_proto_library(
+    name = "parity_py_pb2",
+    testonly = True,
+    deps = [":parity_proto"],
+)
+
+buffa_rust_library(
+    name = "parity_rust_proto",
+    testonly = True,
+    proto = ":parity_proto",
+    deps = ["//ledare/circuit:circuit_rust_proto"],
+)
+
+# The Rust's answers (circuit_answers.rs).
+rust_binary(
+    name = "circuit_answers",
+    testonly = True,
+    srcs = ["circuit_answers.rs"],
+    deps = [
+        ":parity_rust_proto",
+        "//ledare/circuit:circuit_rust",
+        "//ledare/circuit:circuit_rust_proto",
+        "//ledare/pdk:pdk_classes_rust",
+        "//ledare/pdk:pdk_rust_proto",
+        "//ledare/schematic/procedural:declarations_rust_proto",
+        "//ledare/schematic/procedural:procedural_finish",
+        "@crates//:buffa",
+    ],
+)
+
+# The Python's answers and the test that compares them with the Rust's
+# (parity.py), the program of the blocks' tests and of the cases'.
+py_library(
+    name = "parity",
+    testonly = True,
+    srcs = ["parity.py"],
+    data = [":circuit_answers"],
+    deps = [
+        ":parity_py_pb2",
+        "//ledare/circuit",
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/pdk",
+        "//ledare/pdk:pdk_py_pb2",
+        "//ledare/schematic:parts",
+        "//ledare/schematic/procedural:declarations_py_pb2",
+        "//ledare/schematic/procedural:finish",
+        "//tools/python:protobuf",
+        "@rules_python//python/runfiles",
+    ],
+)
+
+# The test's own pieces: endings, scrambling and its report of a difference.
+py_test(
+    name = "parity_test",
+    size = "small",
+    srcs = ["parity_test.py"],
+    deps = [
+        ":parity",
+        ":parity_py_pb2",
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/pdk",
+        "//tools/python:protobuf",
+    ],
+)
+
+# The descriptors of the cases' messages, by which protoc encodes them.
+descriptor_set(
+    name = "case_descriptors",
+    testonly = True,
+    visibility = ["//visibility:private"],
+    deps = [
+        "//ledare/circuit:circuit_proto",
+        "//ledare/pdk:pdk_proto",
+        "//ledare/schematic/procedural:declarations_proto",
+    ],
+)
+
+# A descriptor of the test's own, testdata/limits.txtpb, a ledare.Pdk that
+# protoc encodes: what neither PDK's states, a most finger width, a
+# negative grid and a fractional aspect ratio.
+genrule(
+    name = "limits_descriptor",
+    testonly = True,
+    srcs = [
+        "testdata/limits.txtpb",
+        ":case_descriptors",
+    ],
+    outs = ["testdata/limits.binpb"],
+    cmd = "$(execpath @protobuf//:protoc) --descriptor_set_in=$(execpath :case_descriptors) " +
+          "--encode=ledare.Pdk ledare/pdk/pdk.proto < $(execpath testdata/limits.txtpb) > $@",
+    tools = ["@protobuf//:protoc"],
+    visibility = ["//visibility:private"],
+)
+
+# The cases: packages that the blocks' circuits aren't, each a
+# ledare.Package that protoc encodes, testdata/cases/<case>.txtpb.
+_CASES = [path.removesuffix(".txtpb") for path in glob(["testdata/cases/*.txtpb"])]
+
+[
+    genrule(
+        name = path.removeprefix("testdata/cases/") + "_case",
+        testonly = True,
+        srcs = [
+            path + ".txtpb",
+            ":case_descriptors",
+        ],
+        outs = [path + ".binpb"],
+        cmd = "$(execpath @protobuf//:protoc) --descriptor_set_in=$(execpath :case_descriptors) " +
+              "--encode=ledare.Package ledare/circuit/circuit.proto < $(execpath %s.txtpb) > $@" % path,
+        tools = ["@protobuf//:protoc"],
+        visibility = ["//visibility:private"],
+    )
+    for path in _CASES
+]
+
+# The requests: devices that a script declares, each a
+# ledare.procedural.Declarations, testdata/requests/<case>.txtpb, which a
+# package can't state: a size as given, a default left unset.
+_REQUESTS = [path.removesuffix(".txtpb") for path in glob(["testdata/requests/*.txtpb"])]
+
+[
+    genrule(
+        name = path.removeprefix("testdata/requests/") + "_request",
+        testonly = True,
+        srcs = [
+            path + ".txtpb",
+            ":case_descriptors",
+        ],
+        outs = [path + ".binpb"],
+        cmd = "$(execpath @protobuf//:protoc) --descriptor_set_in=$(execpath :case_descriptors) " +
+              "--encode=ledare.procedural.Declarations ledare/schematic/procedural/declarations.proto " +
+              "< $(execpath %s.txtpb) > $@" % path,
+        tools = ["@protobuf//:protoc"],
+        visibility = ["//visibility:private"],
+    )
+    for path in _REQUESTS
+]
+
+# The wire cases: packages that a textproto can't state, written field by
+# field (testdata/wire_cases.py), testdata/wire/<case>.binpb.
+_WIRE_CASES = [
+    "empty_messages",
+    "floats",
+    "merged",
+    "unknown_enums",
+    "unknown_fields",
+    "unpacked_enums",
+]
+
+py_binary(
+    name = "wire_cases_writer",
+    testonly = True,
+    srcs = ["testdata/wire_cases.py"],
+    main = "testdata/wire_cases.py",
+    visibility = ["//visibility:private"],
+    deps = [
+        "//ledare/circuit:circuit_py_pb2",
+        "//tools/python:protobuf",
+    ],
+)
+
+genrule(
+    name = "wire_cases",
+    testonly = True,
+    outs = ["testdata/wire/%s.binpb" % case for case in _WIRE_CASES],
+    cmd = "$(execpath :wire_cases_writer) $(OUTS)",
+    tools = [":wire_cases_writer"],
+    visibility = ["//visibility:private"],
+)
+
+# The cases, the wire cases and the requests, each answered on every PDK
+# and on the test's own descriptor, with testdata/inverter.txtpb of
+# ledare/circuit, a testbench.
+_PACKAGES = [path + ".binpb" for path in _CASES] + [
+    "testdata/wire/%s.binpb" % case
+    for case in _WIRE_CASES
+] + ["//ledare/circuit:inverter_binpb"]
+
+_PDKS = ["//ledare/pdk:%s_descriptor_binpb" % pdk for pdk in PDKS] + [
+    "testdata/limits.binpb",
+]
+
+py_test(
+    name = "cases_test",
+    size = "small",
+    args = ["--circuit_answers=$(rlocationpath :circuit_answers)"] + [
+        "--pdk=$(rlocationpath %s)" % pdk
+        for pdk in _PDKS
+    ] + [
+        "--package=$(rlocationpath %s)" % package
+        for package in _PACKAGES
+    ] + [
+        "--request=$(rlocationpath %s.binpb)" % path
+        for path in _REQUESTS
+    ],
+    data = [":circuit_answers"] + _PACKAGES + _PDKS + [path + ".binpb" for path in _REQUESTS],
+    main_module = "ledare.circuit.parity.parity",
+    deps = [":parity"],
+)

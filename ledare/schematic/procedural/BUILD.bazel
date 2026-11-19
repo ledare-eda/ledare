@@ -96,6 +96,39 @@ rust_binary(
     ],
 )
 
+# The finish in Rust, the crate `procedural_finish`, written part by part,
+# each held to finish.py by the circuit parity test (ledare/circuit/parity),
+# before it replaces finish.py (proposals/procedural_schematics.md, "Step 7
+# in detail"): so far `parts`, a declared device made by its class. Not the
+# host's crate, whose program would link it and rerun at each edit of it.
+rust_library(
+    name = "procedural_finish",
+    srcs = [
+        "finish.rs",
+        "parts.rs",
+        "parts_tests.rs",
+    ],
+    crate_root = "finish.rs",
+    deps = [
+        ":declarations_rust_proto",
+        "//ledare/circuit:circuit_rust_proto",
+        "//ledare/pdk:pdk_classes_rust",
+    ],
+)
+
+rust_test(
+    name = "procedural_finish_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":procedural_finish",
+    deps = [
+        "//ledare/pdk:pdk_rust_proto",
+        "@crates//:buffa",
+    ],
+)
+
 # The finish: the circuit from a script's declarations, replayed on the
 # PDK's parts, `Netlist` and the intents, with its errors at the script's
 # places (proposals/procedural_schematics.md, "The finish's replay").

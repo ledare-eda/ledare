@@ -1,0 +1,115 @@
+# proto-file: ledare/schematic/procedural/declarations.proto
+# proto-message: ledare.procedural.Declarations
+#
+# Resistors of each class of either PDK, answered on both: made, with
+# their width and multiplier left unset, the width their class's, and each
+# refusal of a class, several of its checks broken at once.
+
+module: "resistors"
+script: "ledare/circuit/parity/resistors.star"
+# Its width and multiplier left unset: of the class's fixed width on
+# sky130A and of its least on gf180mcuD.
+parts {
+  name: "R_default"
+  device {
+    kind: RESISTOR
+    device_class: "poly_high"
+    pins { pin: "a" net: "a" }
+    pins { pin: "b" net: "b" }
+    pins { pin: "body" net: "vss" }
+    length_nm: 2000
+  }
+}
+# A width given: refused on sky130A, whose class's width is fixed.
+parts {
+  name: "R_wide"
+  device {
+    kind: RESISTOR
+    device_class: "poly_high"
+    pins { pin: "a" net: "a" }
+    pins { pin: "b" net: "b" }
+    pins { pin: "body" net: "vss" }
+    width_nm: 2000
+    length_nm: 2000
+    multiplier: 2
+  }
+}
+# A class of gf180mcuD's alone; of no multiplier, which the class doesn't
+# check.
+parts {
+  name: "R_poly_p"
+  device {
+    kind: RESISTOR
+    device_class: "poly_p"
+    pins { pin: "a" net: "a" }
+    pins { pin: "b" net: "b" }
+    pins { pin: "body" net: "vss" }
+    width_nm: 800
+    length_nm: 1000
+    multiplier: 0
+  }
+}
+# Every check broken: not the fixed width, below the least and off the
+# grid. On sky130A the fixed width is first, on gf180mcuD the least sizes.
+parts {
+  name: "R_broken"
+  device {
+    kind: RESISTOR
+    device_class: "poly_high"
+    pins { pin: "a" net: "a" }
+    pins { pin: "b" net: "b" }
+    pins { pin: "body" net: "vss" }
+    width_nm: 351
+    length_nm: 7
+  }
+}
+# Its length below the least.
+parts {
+  name: "R_short"
+  device {
+    kind: RESISTOR
+    device_class: "poly_high"
+    pins { pin: "a" net: "a" }
+    pins { pin: "b" net: "b" }
+    pins { pin: "body" net: "vss" }
+    length_nm: 500
+  }
+}
+# The width off the grid, the length too: the width is first, on
+# gf180mcuD.
+parts {
+  name: "R_width_grid"
+  device {
+    kind: RESISTOR
+    device_class: "poly_high"
+    pins { pin: "a" net: "a" }
+    pins { pin: "b" net: "b" }
+    pins { pin: "body" net: "vss" }
+    width_nm: 1001
+    length_nm: 2003
+  }
+}
+# The length off the grid.
+parts {
+  name: "R_length_grid"
+  device {
+    kind: RESISTOR
+    device_class: "poly_high"
+    pins { pin: "a" net: "a" }
+    pins { pin: "b" net: "b" }
+    pins { pin: "body" net: "vss" }
+    length_nm: 2003
+  }
+}
+# A class that neither PDK has.
+parts {
+  name: "R_class"
+  device {
+    kind: RESISTOR
+    device_class: "diffusion"
+    pins { pin: "a" net: "a" }
+    pins { pin: "b" net: "b" }
+    pins { pin: "body" net: "vss" }
+    length_nm: 2000
+  }
+}

@@ -1,0 +1,258 @@
+//! The Rust's answers of the circuit parity test
+//! (proposals/procedural_schematics.md, "The parity"): what the circuit's
+//! library in Rust, the crates `circuit`, `pdk_classes` and
+//! `procedural_finish`, answers of a package, on the PDKs given, and of
+//! the declarations given, a binary `ledare.parity.Answers`, which
+//! parity.py holds to the Python's. Each operation ends on its own: an
+//! error of one is its answer, and the others are answered. It writes the
+//! answers and exits 0; where its inputs don't read, it says so on stderr
+//! and exits 2.
+//!
+//! Usage:
+//!
+//! ```text
+//! circuit_answers --package=<package.binpb> [--pdk=<descriptor.binpb> ...]
+//!     [--declarations=<declarations.binpb>] --output=<answers.binpb>
+//! ```
+
+use std::collections::BTreeMap;
+use std::process::ExitCode;
+
+use buffa::Message;
+use circuit::devices::{self, Kind};
+use circuit_rust_proto::ledare::{Device, Package, Polarity, device, module};
+use declarations_rust_proto::ledare::procedural::{Declarations, part};
+use parity_rust_proto::ledare::parity::{Answers, Ending, KindFacts, Made};
+use pdk_classes::{MosfetSize, Pdk, PdkError};
+use procedural_finish::parts::{self, Refused};
+
+struct Args {
+    package: String,
+    pdks: Vec<String>,
+    declarations: Option<String>,
+    output: String,
+}
+
+fn args() -> Result<Args, String> {
+    let mut package = None;
+    let mut pdks = Vec::new();
+    let mut declarations = None;
+    let mut output = None;
+    for arg in std::env::args().skip(1) {
+        let Some((flag, value)) = arg.split_once('=') else {
+            return Err(format!("{arg}: not --flag=value"));
+        };
+        let once = match flag {
+            "--pdk" => {
+                pdks.push(value.to_string());
+                continue;
+            }
+            "--package" => &mut package,
+            "--declarations" => &mut declarations,
+            "--output" => &mut output,
+            _ => return Err(format!("{flag} is no flag of circuit_answers")),
+        };
+        if once.replace(value.to_string()).is_some() {
+            return Err(format!("{flag} is given twice"));
+        }
+    }
+    Ok(Args {
+        package: package.ok_or("--package is required")?,
+        pdks,
+        declarations,
+        output: output.ok_or("--output is required")?,
+    })
+}
+
+fn read_file(path: &str) -> Result<Vec<u8>, String> {
+    std::fs::read(path).map_err(|e| format!("{path}: {e}"))
+}
+
+fn main() -> ExitCode {
+    match run() {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(error) => {
+            eprintln!("circuit_answers: {error}");
+            ExitCode::from(2)
+        }
+    }
+}
+
+fn run() -> Result<(), String> {
+    let args = args()?;
+    let bytes = read_file(&args.package)?;
+    let package =
+        Package::decode_from_slice(&bytes).map_err(|e| format!("{}: {e}", args.package))?;
+    let mut pdks = Vec::new();
+    for path in &args.pdks {
+        let descriptor = pdk_rust_proto::ledare::Pdk::decode_from_slice(&read_file(path)?)
+            .map_err(|e| format!("{path}: {e}"))?;
+        pdks.push(Pdk::new(descriptor).map_err(|e| format!("{path}: {e}"))?);
+    }
+    let declarations = match &args.declarations {
+        Some(path) => Some(
+            Declarations::decode_from_slice(&read_file(path)?)
+                .map_err(|e| format!("{path}: {e}"))?,
+        ),
+        None => None,
+    };
+    let answers = Answers {
+        encoded: package.encode_to_vec(),
+        kinds: kinds(),
+        remade: remade(&package, &pdks),
+        made: declarations
+            .map(|declarations| made(&declarations, &pdks))
+            .unwrap_or_default(),
+        ..Default::default()
+    };
+    std::fs::write(&args.output, answers.encode_to_vec())
+        .map_err(|e| format!("{}: {e}", args.output))
+}
+
+/// Each kind of device and the facts of it that the Rust reads, in the
+/// oneof's order.
+fn kinds() -> Vec<KindFacts> {
+    Kind::ALL
+        .iter()
+        .map(|kind| {
+            let facts = devices::facts(*kind);
+            KindFacts {
+                kind: kind.name().to_string(),
+                terminals: facts.terminals.iter().map(|t| t.to_string()).collect(),
+                ends: facts
+                    .ends
+                    .map(|(a, b)| vec![a.to_string(), b.to_string()])
+                    .unwrap_or_default(),
+                ideal: facts.ideal,
+                ..Default::default()
+            }
+        })
+        .collect()
+}
+
+/// The device of `device`'s kind and size, made again by its class on
+/// `pdk`: a MOSFET by `nmos` or `pmos` of its polarity, its width its
+/// finger width times its fingers, and a resistor with its width; `None`
+/// for an ideal element, a device of no kind and a MOSFET of neither
+/// polarity.
+fn remake(pdk: &Pdk, device: &Device) -> Option<Result<device::Kind, PdkError>> {
+    let made = match device.kind.as_ref()? {
+        device::Kind::Mosfet(m) => {
+            let size = MosfetSize {
+                width_nm: i128::from(m.finger_width_nm) * i128::from(m.fingers),
+                length_nm: m.length_nm,
+                fingers: m.fingers,
+                multiplier: m.multiplier,
+            };
+            match m.polarity.as_known() {
+                Some(Polarity::NMOS) => pdk
+                    .device_class(&m.device_class)
+                    .and_then(|class| class.nmos(size)),
+                Some(Polarity::PMOS) => pdk
+                    .device_class(&m.device_class)
+                    .and_then(|class| class.pmos(size)),
+                Some(Polarity::POLARITY_UNSPECIFIED) | None => return None,
+            }
+        }
+        device::Kind::PdkResistor(r) => pdk
+            .resistor_class(&r.device_class)
+            .and_then(|class| class.resistor(r.length_nm, Some(r.width_nm), r.multiplier)),
+        device::Kind::PdkCapacitor(c) => pdk
+            .capacitor_class(&c.device_class)
+            .and_then(|class| class.capacitor(c.width_nm, c.length_nm, c.multiplier)),
+        device::Kind::PdkDiode(d) => pdk
+            .diode_class(&d.device_class)
+            .and_then(|class| class.diode(d.width_nm, d.length_nm)),
+        device::Kind::IdealResistor(_)
+        | device::Kind::IdealCapacitor(_)
+        | device::Kind::IdealInductor(_)
+        | device::Kind::VoltageSource(_)
+        | device::Kind::CurrentSource(_)
+        | device::Kind::Vcvs(_)
+        | device::Kind::Vccs(_) => return None,
+    };
+    Some(made)
+}
+
+/// The answer of a device `name`, of `made` placed on `nets`.
+fn answer(
+    pdk: &Pdk,
+    module: &str,
+    name: &str,
+    made: Result<device::Kind, Refused>,
+    nets: &BTreeMap<String, String>,
+) -> Made {
+    let mut answer = Made {
+        pdk: pdk.name().to_string(),
+        module: module.to_string(),
+        name: name.to_string(),
+        ..Default::default()
+    };
+    match made {
+        Ok(kind) => match devices::placed(name, kind, nets) {
+            Ok(device) => {
+                answer.ending = Ending::VALUE.into();
+                answer.device = buffa::MessageField::some(device);
+            }
+            Err(_) => answer.ending = Ending::MISSING.into(),
+        },
+        Err(Refused::Pdk(error)) => {
+            answer.ending = Ending::ERROR.into();
+            answer.error = format!("PdkError: {error}");
+        }
+        Err(Refused::Caller(_)) => answer.ending = Ending::UNSUPPORTED.into(),
+    }
+    answer
+}
+
+/// Each PDK device of each netlist module of `package`, made again by its
+/// class on each of `pdks`, with its terminals on its nets.
+fn remade(package: &Package, pdks: &[Pdk]) -> Vec<Made> {
+    let mut answers = Vec::new();
+    for pdk in pdks {
+        for module in &package.modules {
+            let Some(module::Body::Netlist(netlist)) = &module.body else {
+                continue;
+            };
+            for device in &netlist.devices {
+                let Some(made) = remake(pdk, device) else {
+                    continue;
+                };
+                // A device of a kind has its terminals.
+                let nets = devices::terminals(device)
+                    .unwrap_or_default()
+                    .into_iter()
+                    .map(|(terminal, net)| (terminal.to_string(), net.to_string()))
+                    .collect();
+                answers.push(answer(
+                    pdk,
+                    &module.name,
+                    &device.name,
+                    made.map_err(Refused::Pdk),
+                    &nets,
+                ));
+            }
+        }
+    }
+    answers
+}
+
+/// Each device of `declarations`, made by its class on each of `pdks` as
+/// the finish makes it, with its pins on their nets.
+fn made(declarations: &Declarations, pdks: &[Pdk]) -> Vec<Made> {
+    let mut answers = Vec::new();
+    for pdk in pdks {
+        for part in &declarations.parts {
+            let Some(part::Part::Device(device)) = &part.part else {
+                continue;
+            };
+            let nets = device
+                .pins
+                .iter()
+                .map(|pin| (pin.pin.clone(), pin.net.clone()))
+                .collect();
+            answers.push(answer(pdk, "", &part.name, parts::make(pdk, device), &nets));
+        }
+    }
+    answers
+}

@@ -1,0 +1,588 @@
+"""The circuit parity test: what the circuit's library answers of an input
+in Python, which this program answers, is what it answers in Rust, which
+`circuit_answers` answers (proposals/procedural_schematics.md, "The
+parity"). It fails on a difference, printing both sides.
+
+Each input is a package, a binary `ledare.Package`, answered on the PDKs
+given, and the declarations of a script, a binary
+`ledare.procedural.Declarations`, whose devices are made on them; a
+request is answered with a package of no module. The answers are
+`ledare.parity.Answers`: the package decoded and encoded again, the kinds
+of device, each PDK device of the package made again by its class, and each
+device of the declarations made by its class as the finish makes it. Each
+operation ends on its own, with its value or its error, and the others are
+answered all the same; an exception of a class that no ending stands for
+fails the test, naming the input and the operation.
+
+A package that the Python's validation finds no problem in is answered
+again scrambled: the repeated fields whose order the canonical form
+discards reversed, the pairs' two sides swapped and each matched group
+split into a group of each of its properties.
+
+Usage (see `name_circuit_parity_test` in ledare/ledare.bzl, and
+`cases_test` in ledare/circuit/parity/BUILD.bazel):
+
+    parity --circuit_answers=<the program's path in the runfiles>
+        [--circuit=<package>:<its PDK's descriptor> ...]
+        [--pdk=<descriptor> ...] [--package=<package> ...]
+        [--request=<declarations> ...]
+
+Each path is in the runfiles. A `--circuit` is answered on its own PDK, a
+`--package` and a `--request` on every `--pdk`.
+"""
+
+from __future__ import annotations
+
+import argparse
+import functools
+import subprocess
+import sys
+import tempfile
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass
+from pathlib import Path
+from typing import assert_never
+
+from google.protobuf import descriptor as descriptor_lib
+from google.protobuf import message, text_format
+from python.runfiles import runfiles
+
+from ledare.circuit import circuit_pb2, devices, validate
+from ledare.circuit.parity import parity_pb2
+from ledare.pdk import pdk_pb2
+from ledare.pdk.pdk import Pdk, PdkError
+from ledare.schematic.parts import DevicePart
+from ledare.schematic.procedural import declarations_pb2, finish
+
+# The bytes on either side of a difference in an encoding that a failure
+# prints.
+_CONTEXT = 16
+
+
+class _Raised(Exception):
+    """An exception of a class that no ending stands for, raised by an
+    operation, which fails the test."""
+
+    def __init__(self, operation: str, error: Exception) -> None:
+        super().__init__(f"{operation} raised {type(error).__name__}: {error}")
+
+
+@dataclass(frozen=True)
+class _Ended[T]:
+    """How an operation ended: its value, or its error's ending and words."""
+
+    ending: parity_pb2.Ending
+    error: str
+    value: T | None
+
+
+def _ended[T](operation: str, call: Callable[[], T]) -> _Ended[T]:
+    """`call`'s value, or the ending of the error that it raises: the
+    library's own (`PdkError`) with its words, `KeyError` as MISSING, and
+    another `ValueError` as UNSUPPORTED. Raises `_Raised` for any other."""
+    try:
+        return _Ended(parity_pb2.VALUE, "", call())
+    except PdkError as error:
+        return _Ended(parity_pb2.ERROR, f"PdkError: {error}", None)
+    except KeyError:
+        return _Ended(parity_pb2.MISSING, "", None)
+    except ValueError:
+        return _Ended(parity_pb2.UNSUPPORTED, "", None)
+    except Exception as error:
+        raise _Raised(operation, error) from error
+
+
+def _kinds() -> list[parity_pb2.KindFacts]:
+    """Each kind of device and the facts of it that the Rust reads, in
+    `KINDS`' order, the oneof's."""
+    return [
+        parity_pb2.KindFacts(
+            kind=kind,
+            terminals=facts.terminals,
+            ends=facts.ends or (),
+            ideal=facts.ideal,
+        )
+        for kind, facts in devices.KINDS.items()
+    ]
+
+
+def _remake(pdk: Pdk, device: circuit_pb2.Device) -> DevicePart | None:
+    """The part of `device`'s kind and size, made again by its class on
+    `pdk`: a MOSFET by `nmos` or `pmos` of its polarity, its width its
+    finger width times its fingers, and a resistor with its width; None for
+    an ideal element, a device of no kind and a MOSFET of neither
+    polarity."""
+    kind = devices.which(device)
+    match kind:
+        case "mosfet":
+            m = device.mosfet
+            if m.polarity == circuit_pb2.NMOS:
+                make = pdk.device_class(m.device_class).nmos
+            elif m.polarity == circuit_pb2.PMOS:
+                make = pdk.device_class(m.device_class).pmos
+            else:
+                return None
+            return make(
+                w=m.finger_width_nm * m.fingers,
+                l=m.length_nm,
+                fingers=m.fingers,
+                multiplier=m.multiplier,
+            )
+        case "pdk_resistor":
+            r = device.pdk_resistor
+            return pdk.resistor_class(r.device_class).resistor(
+                l=r.length_nm, w=r.width_nm, multiplier=r.multiplier
+            )
+        case "pdk_capacitor":
+            c = device.pdk_capacitor
+            return pdk.capacitor_class(c.device_class).capacitor(
+                w=c.width_nm, l=c.length_nm, multiplier=c.multiplier
+            )
+        case "pdk_diode":
+            d = device.pdk_diode
+            return pdk.diode_class(d.device_class).diode(w=d.width_nm, l=d.length_nm)
+        case (
+            "ideal_resistor"
+            | "ideal_capacitor"
+            | "ideal_inductor"
+            | "voltage_source"
+            | "current_source"
+            | "vcvs"
+            | "vccs"
+            | None
+        ):
+            return None
+        case _:
+            assert_never(kind)
+
+
+def _made(
+    pdk: Pdk,
+    module: str,
+    name: str,
+    ending: parity_pb2.Ending,
+    error: str,
+    device: circuit_pb2.Device | None,
+) -> parity_pb2.Made:
+    """The answer of the device `name`, as it ended."""
+    return parity_pb2.Made(
+        pdk=pdk.name,
+        module=module,
+        name=name,
+        ending=ending,
+        error=error,
+        device=device,
+    )
+
+
+def _remade_device(pdk: Pdk, device: circuit_pb2.Device) -> circuit_pb2.Device | None:
+    """`device` made again by its class on `pdk`, with its terminals on its
+    nets, or None where it is no PDK device of a polarity."""
+    part = _remake(pdk, device)
+    if part is None:
+        return None
+    return part.device(device.name, dict(devices.terminals(device)))
+
+
+def _remade(package: circuit_pb2.Package, pdks: Sequence[Pdk]) -> list[parity_pb2.Made]:
+    """Each PDK device of each netlist module of `package`, made again by
+    its class on each of `pdks`, with its terminals on its nets."""
+    answers = []
+    for pdk in pdks:
+        for module in package.modules:
+            if module.WhichOneof("body") != "netlist":
+                continue
+            for device in module.netlist.devices:
+                ended = _ended(
+                    f"remade of {module.name}'s {device.name} on {pdk.name}",
+                    functools.partial(_remade_device, pdk, device),
+                )
+                if ended.ending == parity_pb2.VALUE and ended.value is None:
+                    continue
+                answers.append(
+                    _made(
+                        pdk,
+                        module.name,
+                        device.name,
+                        ended.ending,
+                        ended.error,
+                        ended.value,
+                    )
+                )
+    return answers
+
+
+def _declared(pdk: Pdk, part: declarations_pb2.Part) -> circuit_pb2.Device:
+    """The device of `part`, made on `pdk` as the finish makes it, through
+    its `_device`, with its pins on their nets."""
+    made = finish._device(pdk, part.device)
+    assert isinstance(made, DevicePart)
+    return made.device(part.name, {pin.pin: pin.net for pin in part.device.pins})
+
+
+def _made_of(
+    declarations: declarations_pb2.Declarations, pdks: Sequence[Pdk]
+) -> list[parity_pb2.Made]:
+    """Each device of `declarations`, made by its class on each of `pdks`
+    as the finish makes it, with its pins on their nets."""
+    answers = []
+    for pdk in pdks:
+        for part in declarations.parts:
+            if part.WhichOneof("part") != "device":
+                continue
+            ended = _ended(
+                f"made of {part.name} on {pdk.name}",
+                functools.partial(_declared, pdk, part),
+            )
+            answers.append(
+                _made(pdk, "", part.name, ended.ending, ended.error, ended.value)
+            )
+    return answers
+
+
+def python_answers(
+    package: bytes,
+    pdks: Sequence[Pdk],
+    declarations: declarations_pb2.Declarations | None,
+) -> parity_pb2.Answers:
+    """What the Python answers of `package` on `pdks`, and of
+    `declarations`."""
+    decoded = circuit_pb2.Package.FromString(package)
+    answers = parity_pb2.Answers(
+        encoded=decoded.SerializeToString(deterministic=True),
+        kinds=_kinds(),
+        remade=_remade(decoded, pdks),
+    )
+    if declarations is not None:
+        answers.made.extend(_made_of(declarations, pdks))
+    return answers
+
+
+def _split(intent: circuit_pb2.Intent) -> list[circuit_pb2.Intent]:
+    """`intent`, or a matched group of each of its properties where it is
+    a matched group of more than one."""
+    if intent.WhichOneof("kind") != "match":
+        return [intent]
+    group = intent.match
+    properties = [("geometry", value) for value in group.geometry] + [
+        ("electrical", value) for value in group.electrical
+    ]
+    if not properties:
+        return [intent]
+    pieces = []
+    for field, value in properties:
+        piece = circuit_pb2.Intent()
+        piece.CopyFrom(intent)
+        del piece.match.geometry[:]
+        del piece.match.electrical[:]
+        getattr(piece.match, field).append(value)
+        pieces.append(piece)
+    return pieces
+
+
+def _swap(
+    pair: circuit_pb2.SymmetryPair | circuit_pb2.MirroredPair | circuit_pb2.NetPair,
+) -> None:
+    pair.a, pair.b = pair.b, pair.a
+
+
+def scrambled(package: circuit_pb2.Package) -> circuit_pb2.Package:
+    """`package` in another order that the canonical form discards: its
+    modules, each netlist's nets, instances, devices and intents, each
+    instance's connections, each matched group's members and each mirror
+    parasitics' nets and excluded pairs reversed; each pair's two sides
+    swapped; and each matched group split into a group of each of its
+    properties. Ports, a waveform's points and every other field keep their
+    order."""
+    result = circuit_pb2.Package()
+    result.CopyFrom(package)
+    result.modules.reverse()
+    for module in result.modules:
+        if module.WhichOneof("body") != "netlist":
+            continue
+        netlist = module.netlist
+        netlist.nets.reverse()
+        netlist.instances.reverse()
+        netlist.devices.reverse()
+        for instance in netlist.instances:
+            instance.connections.reverse()
+        intents = [piece for intent in netlist.intents for piece in _split(intent)]
+        del netlist.intents[:]
+        netlist.intents.extend(reversed(intents))
+        for intent in netlist.intents:
+            kind = intent.WhichOneof("kind")
+            if kind == "match":
+                intent.match.members.reverse()
+            elif kind == "symmetry":
+                _swap(intent.symmetry)
+            elif kind == "mirrored":
+                _swap(intent.mirrored)
+            elif kind == "mirror_parasitics":
+                parasitics = intent.mirror_parasitics
+                parasitics.nets.reverse()
+                parasitics.exclude_capacitances.reverse()
+                for pair in parasitics.exclude_capacitances:
+                    _swap(pair)
+    return result
+
+
+def _valid(package: bytes) -> bool:
+    """Whether the Python's validation finds no problem in `package`."""
+    try:
+        return not validate.problems(circuit_pb2.Package.FromString(package))
+    except (KeyError, ValueError):
+        return False
+
+
+def _fields(data: bytes) -> list[tuple[int, int, bytes, bytes]] | None:
+    """Each field of an encoding: its number, its wire type, its value's
+    bytes and the field's own; or None where `data` isn't one."""
+    fields = []
+    at = 0
+
+    def varint() -> int:
+        nonlocal at
+        value = shift = 0
+        while True:
+            if at >= len(data):
+                raise IndexError
+            byte = data[at]
+            at += 1
+            value |= (byte & 0x7F) << shift
+            shift += 7
+            if not byte & 0x80:
+                return value
+
+    try:
+        while at < len(data):
+            start = at
+            tag = varint()
+            number, wire = tag >> 3, tag & 7
+            if wire == 0:
+                value_start = at
+                varint()
+            elif wire == 1:
+                value_start = at
+                at += 8
+            elif wire == 2:
+                length = varint()
+                value_start = at
+                at += length
+            elif wire == 5:
+                value_start = at
+                at += 4
+            else:
+                return None
+            if at > len(data):
+                return None
+            fields.append((number, wire, data[value_start:at], data[start:at]))
+    except IndexError:
+        return None
+    return fields
+
+
+def _wire_difference(
+    descriptor: descriptor_lib.Descriptor, python: bytes, rust: bytes, path: str
+) -> str:
+    """Where the encodings `python` and `rust` of a message of `descriptor`
+    first differ: the path of fields to it and both sides' bytes there."""
+    python_fields, rust_fields = _fields(python), _fields(rust)
+    if python_fields is None or rust_fields is None:
+        return f"{path}: python {python.hex()} rust {rust.hex()}"
+    for index, (p, r) in enumerate(zip(python_fields, rust_fields, strict=False)):
+        if p == r:
+            continue
+        field = descriptor.fields_by_number.get(p[0])
+        name = field.name if field is not None else f"unknown field {p[0]}"
+        where = f"{path}.{name} (field {p[0]}, at index {index} on the wire)"
+        if (
+            p[:2] == r[:2]
+            and field is not None
+            and field.message_type is not None
+            and p[1] == 2
+        ):
+            return _wire_difference(field.message_type, p[2], r[2], where)
+        return f"{where}: python {p[3].hex()} rust {r[3].hex()}"
+    shorter, longer, side = (
+        (rust_fields, python_fields, "python")
+        if len(python_fields) > len(rust_fields)
+        else (python_fields, rust_fields, "rust")
+    )
+    extra = longer[len(shorter)]
+    return f"{path}: {side} has field {extra[0]} more: {extra[3].hex()}"
+
+
+def _encoded_difference(python: bytes, rust: bytes) -> str:
+    """Where Python's and Rust's encodings of a package first differ."""
+    package = circuit_pb2.Package.DESCRIPTOR
+    assert package is not None
+    at = next(
+        (i for i, (p, r) in enumerate(zip(python, rust, strict=False)) if p != r),
+        min(len(python), len(rust)),
+    )
+    return (
+        f"the encodings differ at byte {at} of {len(python)} (python) and "
+        f"{len(rust)} (rust)\n"
+        f"  python: {python[max(0, at - _CONTEXT) : at + _CONTEXT].hex()}\n"
+        f"  rust:   {rust[max(0, at - _CONTEXT) : at + _CONTEXT].hex()}\n"
+        f"  first at "
+        f"{_wire_difference(package, python, rust, 'Package')}"
+    )
+
+
+def _text(value: message.Message) -> str:
+    return text_format.MessageToString(value, as_one_line=True)
+
+
+def differences(python: parity_pb2.Answers, rust: parity_pb2.Answers) -> list[str]:
+    """Each answer that the two languages give differently, with both
+    sides."""
+    found = []
+    if python.encoded != rust.encoded:
+        found.append(f"encoded: {_encoded_difference(python.encoded, rust.encoded)}")
+    for field in ("kinds", "remade", "made"):
+        python_items = getattr(python, field)
+        rust_items = getattr(rust, field)
+        for index in range(max(len(python_items), len(rust_items))):
+            p = python_items[index] if index < len(python_items) else None
+            r = rust_items[index] if index < len(rust_items) else None
+            if p != r:
+                found.append(
+                    f"{field}[{index}]:\n"
+                    f"  python: {_text(p) if p is not None else '(none)'}\n"
+                    f"  rust:   {_text(r) if r is not None else '(none)'}"
+                )
+    return found
+
+
+@dataclass(frozen=True)
+class _Input:
+    """An input of the test: a package, the PDKs that it is answered on and
+    the declarations, if any."""
+
+    name: str
+    package: bytes
+    descriptors: tuple[Path, ...]
+    declarations: Path | None
+
+
+def _located(path: str) -> Path:
+    files = runfiles.Create()
+    located = files.Rlocation(path) if files is not None else None
+    if located is None or not Path(located).exists():
+        raise FileNotFoundError(f"cannot find {path} in the runfiles")
+    return Path(located)
+
+
+def _pdk(path: Path) -> Pdk:
+    return Pdk(pdk_pb2.Pdk.FromString(path.read_bytes()))
+
+
+def _rust_answers(
+    program: Path, input_: _Input, directory: Path
+) -> parity_pb2.Answers | str:
+    """What `circuit_answers` answers of `input_`, or why it failed."""
+    package = directory / "package.binpb"
+    package.write_bytes(input_.package)
+    output = directory / "answers.binpb"
+    command = [
+        str(program),
+        f"--package={package}",
+        *(f"--pdk={path}" for path in input_.descriptors),
+        f"--output={output}",
+    ]
+    if input_.declarations is not None:
+        command.append(f"--declarations={input_.declarations}")
+    run = subprocess.run(command, capture_output=True, text=True, check=False)
+    if run.returncode != 0:
+        return f"circuit_answers exited {run.returncode}: {run.stderr.strip()}"
+    return parity_pb2.Answers.FromString(output.read_bytes())
+
+
+def _check(program: Path, input_: _Input) -> list[str]:
+    """Each difference of the two languages' answers of `input_`, and of
+    it scrambled where it is valid, or why it couldn't be answered."""
+    inputs = [input_]
+    if _valid(input_.package):
+        inputs.append(
+            _Input(
+                f"{input_.name}, scrambled",
+                scrambled(
+                    circuit_pb2.Package.FromString(input_.package)
+                ).SerializeToString(deterministic=True),
+                input_.descriptors,
+                input_.declarations,
+            )
+        )
+    failures = []
+    for each in inputs:
+        pdks = [_pdk(path) for path in each.descriptors]
+        declarations = (
+            declarations_pb2.Declarations.FromString(each.declarations.read_bytes())
+            if each.declarations is not None
+            else None
+        )
+        try:
+            python = python_answers(each.package, pdks, declarations)
+        except _Raised as raised:
+            failures.append(f"{each.name}: {raised}")
+            continue
+        with tempfile.TemporaryDirectory() as directory:
+            rust = _rust_answers(program, each, Path(directory))
+        if isinstance(rust, str):
+            failures.append(f"{each.name}: {rust}")
+            continue
+        failures += [f"{each.name}: {found}" for found in differences(python, rust)]
+    return failures
+
+
+def _circuit(argument: str) -> tuple[str, str]:
+    package, separator, descriptor = argument.partition(":")
+    if not separator or not package or not descriptor:
+        raise argparse.ArgumentTypeError(
+            f"a circuit is <package>:<its PDK's descriptor>, not {argument!r}"
+        )
+    return package, descriptor
+
+
+def main(argv: Sequence[str]) -> int:
+    parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    parser.add_argument("--circuit_answers", required=True)
+    parser.add_argument("--circuit", action="append", default=[], type=_circuit)
+    parser.add_argument("--pdk", action="append", default=[])
+    parser.add_argument("--package", action="append", default=[])
+    parser.add_argument("--request", action="append", default=[])
+    args = parser.parse_args(argv)
+    program = _located(args.circuit_answers)
+    descriptors = tuple(_located(path) for path in args.pdk)
+    inputs = [
+        _Input(package, _located(package).read_bytes(), (_located(descriptor),), None)
+        for package, descriptor in args.circuit
+    ]
+    inputs += [
+        _Input(package, _located(package).read_bytes(), descriptors, None)
+        for package in args.package
+    ]
+    inputs += [
+        _Input(request, b"", descriptors, _located(request)) for request in args.request
+    ]
+    if not inputs:
+        parser.error("no input: give a --circuit, a --package or a --request")
+    failures = []
+    for input_ in inputs:
+        failures += _check(program, input_)
+    for failure in failures:
+        print(failure, file=sys.stderr)
+    answered = len(inputs)
+    if failures:
+        print(
+            f"{len(failures)} differences in the answers of {answered} inputs",
+            file=sys.stderr,
+        )
+        return 1
+    print(f"the two languages answer {answered} inputs alike")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

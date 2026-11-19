@@ -128,7 +128,8 @@ levels their targets ask for, ...") and [checks](decisions/verification.md).
 **Code that branches on a device's kind matches every kind, ending in
 `assert_never`, and what is a kind's alone is in `devices.KINDS`,** so that ty
 names each site in layout, simulation and sign-off that a new kind must reach,
-and a new kind states each of its facts.
+and a new kind states each of its facts; in Rust, a `match` with an arm for each
+kind and no `_`, which the compiler names.
 [Details](decisions/schematics.md#circuits-and-drawings).
 
 ## Specs and simulation

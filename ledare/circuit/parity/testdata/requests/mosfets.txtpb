@@ -1,0 +1,277 @@
+# proto-file: ledare/schematic/procedural/declarations.proto
+# proto-message: ledare.procedural.Declarations
+#
+# MOSFETs of each class of either PDK, answered on both: made, with their
+# fingers and multiplier left unset, and each refusal of a class, several
+# of its checks broken at once, so that the first in pdk.py's order is the
+# error. No PDK states a most finger width: testdata/limits.txtpb's NMOS
+# refuses a finger above it.
+
+module: "mosfets"
+script: "ledare/circuit/parity/mosfets.star"
+# Made on both, its fingers and multiplier given.
+parts {
+  name: "M_core"
+  device {
+    kind: NMOS
+    device_class: "core"
+    pins { pin: "d" net: "y" }
+    pins { pin: "g" net: "a" }
+    pins { pin: "s" net: "vss" }
+    pins { pin: "b" net: "vss" }
+    width_nm: 10000
+    length_nm: 1000
+    fingers: 2
+    multiplier: 3
+  }
+}
+# Its fingers and multiplier left unset, 1 each; refused on gf180mcuD,
+# whose thick oxide's least NMOS length is 700 nm.
+parts {
+  name: "M_thick"
+  device {
+    kind: NMOS
+    device_class: "thick_oxide"
+    pins { pin: "d" net: "y" }
+    pins { pin: "g" net: "a" }
+    pins { pin: "s" net: "vss" }
+    pins { pin: "b" net: "vss" }
+    width_nm: 1000
+    length_nm: 600
+  }
+}
+parts {
+  name: "MP_thick"
+  device {
+    kind: PMOS
+    device_class: "thick_oxide"
+    pins { pin: "d" net: "y" }
+    pins { pin: "g" net: "a" }
+    pins { pin: "s" net: "vdd" }
+    pins { pin: "b" net: "vdd" }
+    width_nm: 3000
+    length_nm: 1000
+    fingers: 3
+  }
+}
+# A class that the PDK lacks, by a name that repr writes in double quotes.
+parts {
+  name: "M_class"
+  device {
+    kind: PMOS
+    device_class: "it's"
+    pins { pin: "d" net: "y" }
+    pins { pin: "g" net: "a" }
+    pins { pin: "s" net: "vdd" }
+    pins { pin: "b" net: "vdd" }
+    width_nm: 1000
+    length_nm: 1000
+  }
+}
+# Every check broken: no fingers, a width that 2 doesn't split, off the
+# grid and below the least sizes. The fingers' check is first.
+parts {
+  name: "M_fingers"
+  device {
+    kind: NMOS
+    device_class: "core"
+    pins { pin: "d" net: "y" }
+    pins { pin: "g" net: "a" }
+    pins { pin: "s" net: "vss" }
+    pins { pin: "b" net: "vss" }
+    width_nm: 1001
+    length_nm: 7
+    fingers: 0
+  }
+}
+parts {
+  name: "M_multiplier"
+  device {
+    kind: NMOS
+    device_class: "core"
+    pins { pin: "d" net: "y" }
+    pins { pin: "g" net: "a" }
+    pins { pin: "s" net: "vss" }
+    pins { pin: "b" net: "vss" }
+    width_nm: 1000
+    length_nm: 1000
+    multiplier: -1
+  }
+}
+# `w = 1001, fingers = 2`, its length also off the grid and below the
+# least: the split is first.
+parts {
+  name: "M_split"
+  device {
+    kind: NMOS
+    device_class: "core"
+    pins { pin: "d" net: "y" }
+    pins { pin: "g" net: "a" }
+    pins { pin: "s" net: "vss" }
+    pins { pin: "b" net: "vss" }
+    width_nm: 1001
+    length_nm: 7
+    fingers: 2
+  }
+}
+# A negative width that 2 doesn't split, as Python's `%` reads it.
+parts {
+  name: "M_negative_split"
+  device {
+    kind: PMOS
+    device_class: "core"
+    pins { pin: "d" net: "y" }
+    pins { pin: "g" net: "a" }
+    pins { pin: "s" net: "vdd" }
+    pins { pin: "b" net: "vdd" }
+    width_nm: -1001
+    length_nm: 1000
+    fingers: 2
+  }
+}
+# A finger off the grid, its length too and below the least: the finger's
+# grid is first.
+parts {
+  name: "M_finger_grid"
+  device {
+    kind: NMOS
+    device_class: "core"
+    pins { pin: "d" net: "y" }
+    pins { pin: "g" net: "a" }
+    pins { pin: "s" net: "vss" }
+    pins { pin: "b" net: "vss" }
+    width_nm: 1002
+    length_nm: 7
+    fingers: 2
+  }
+}
+# The length off the grid and below the least, the finger below too: the
+# length's grid is first.
+parts {
+  name: "M_length_grid"
+  device {
+    kind: NMOS
+    device_class: "core"
+    pins { pin: "d" net: "y" }
+    pins { pin: "g" net: "a" }
+    pins { pin: "s" net: "vss" }
+    pins { pin: "b" net: "vss" }
+    width_nm: 200
+    length_nm: 7
+  }
+}
+# The length below the least, the finger too: the length is first.
+parts {
+  name: "M_length"
+  device {
+    kind: PMOS
+    device_class: "core"
+    pins { pin: "d" net: "y" }
+    pins { pin: "g" net: "a" }
+    pins { pin: "s" net: "vdd" }
+    pins { pin: "b" net: "vdd" }
+    width_nm: 200
+    length_nm: 145
+  }
+}
+# The finger below the least.
+parts {
+  name: "M_finger"
+  device {
+    kind: NMOS
+    device_class: "thick_oxide"
+    pins { pin: "d" net: "y" }
+    pins { pin: "g" net: "a" }
+    pins { pin: "s" net: "vss" }
+    pins { pin: "b" net: "vss" }
+    width_nm: 400
+    length_nm: 1000
+    fingers: 2
+  }
+}
+# A negative width that 2 splits: a finger below the least.
+parts {
+  name: "M_negative"
+  device {
+    kind: NMOS
+    device_class: "core"
+    pins { pin: "d" net: "y" }
+    pins { pin: "g" net: "a" }
+    pins { pin: "s" net: "vss" }
+    pins { pin: "b" net: "vss" }
+    width_nm: -1000
+    length_nm: 1000
+    fingers: 2
+  }
+}
+# Its width left unset, which reads 0.
+parts {
+  name: "M_unset"
+  device {
+    kind: PMOS
+    device_class: "core"
+    pins { pin: "d" net: "y" }
+    pins { pin: "g" net: "a" }
+    pins { pin: "s" net: "vdd" }
+    pins { pin: "b" net: "vdd" }
+    length_nm: 1000
+  }
+}
+# A finger above the most width of testdata/limits.txtpb's NMOS, which
+# neither PDK states, so that both PDKs make it; its PMOS has none.
+parts {
+  name: "M_wide_finger"
+  device {
+    kind: NMOS
+    device_class: "core"
+    pins { pin: "d" net: "y" }
+    pins { pin: "g" net: "a" }
+    pins { pin: "s" net: "vss" }
+    pins { pin: "b" net: "vss" }
+    width_nm: 2010
+    length_nm: 1000
+    fingers: 2
+  }
+}
+parts {
+  name: "MP_wide_finger"
+  device {
+    kind: PMOS
+    device_class: "core"
+    pins { pin: "d" net: "y" }
+    pins { pin: "g" net: "a" }
+    pins { pin: "s" net: "vdd" }
+    pins { pin: "b" net: "vdd" }
+    width_nm: 2010
+    length_nm: 1000
+  }
+}
+# Made, but a pin that it lacks, its bulk: missing where it is placed.
+parts {
+  name: "M_pin"
+  device {
+    kind: NMOS
+    device_class: "core"
+    pins { pin: "d" net: "y" }
+    pins { pin: "g" net: "a" }
+    pins { pin: "s" net: "vss" }
+    width_nm: 1000
+    length_nm: 1000
+  }
+}
+# A pin given twice, whose last net stands, and a pin of no terminal.
+parts {
+  name: "M_pins"
+  device {
+    kind: NMOS
+    device_class: "core"
+    pins { pin: "d" net: "first" }
+    pins { pin: "g" net: "a" }
+    pins { pin: "s" net: "vss" }
+    pins { pin: "b" net: "vss" }
+    pins { pin: "d" net: "y" }
+    pins { pin: "x" net: "z" }
+    width_nm: 1000
+    length_nm: 1000
+  }
+}

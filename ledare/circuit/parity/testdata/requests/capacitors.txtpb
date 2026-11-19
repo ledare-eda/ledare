@@ -1,0 +1,120 @@
+# proto-file: ledare/schematic/procedural/declarations.proto
+# proto-message: ledare.procedural.Declarations
+#
+# Capacitors of each class of either PDK, answered on both: made, with
+# their multiplier left unset, and each refusal of a class, several of its
+# checks broken at once. sky130A's MIM holds an aspect ratio of at most 20;
+# gf180mcuD's none.
+
+module: "capacitors"
+script: "ledare/circuit/parity/capacitors.star"
+# Its multiplier left unset.
+parts {
+  name: "C_square"
+  device {
+    kind: CAPACITOR
+    device_class: "mim"
+    pins { pin: "a" net: "a" }
+    pins { pin: "b" net: "b" }
+    width_nm: 10000
+    length_nm: 10000
+  }
+}
+# Of an aspect ratio of 20 exactly, which sky130A takes.
+parts {
+  name: "C_ratio"
+  device {
+    kind: CAPACITOR
+    device_class: "mim"
+    pins { pin: "a" net: "a" }
+    pins { pin: "b" net: "b" }
+    width_nm: 100000
+    length_nm: 5000
+    multiplier: 4
+  }
+}
+# Past it, and off the grid: the ratio is first on sky130A, the grid on
+# gf180mcuD.
+parts {
+  name: "C_long"
+  device {
+    kind: CAPACITOR
+    device_class: "mim"
+    pins { pin: "a" net: "a" }
+    pins { pin: "b" net: "b" }
+    width_nm: 100001
+    length_nm: 5000
+  }
+}
+# Past it the other way round, on the grid: made on gf180mcuD.
+parts {
+  name: "C_tall"
+  device {
+    kind: CAPACITOR
+    device_class: "mim"
+    pins { pin: "a" net: "a" }
+    pins { pin: "b" net: "b" }
+    width_nm: 5000
+    length_nm: 100005
+  }
+}
+# Below the least on gf180mcuD, past the ratio and off the grid too: the
+# least sizes are first.
+parts {
+  name: "C_small"
+  device {
+    kind: CAPACITOR
+    device_class: "mim"
+    pins { pin: "a" net: "a" }
+    pins { pin: "b" net: "b" }
+    width_nm: 4000
+    length_nm: 100001
+  }
+}
+# Its width left unset, which reads 0.
+parts {
+  name: "C_unset"
+  device {
+    kind: CAPACITOR
+    device_class: "mim"
+    pins { pin: "a" net: "a" }
+    pins { pin: "b" net: "b" }
+    length_nm: 10000
+  }
+}
+# The width off the grid, the length too: the width is first.
+parts {
+  name: "C_width_grid"
+  device {
+    kind: CAPACITOR
+    device_class: "mim"
+    pins { pin: "a" net: "a" }
+    pins { pin: "b" net: "b" }
+    width_nm: 10001
+    length_nm: 10003
+  }
+}
+# The length off the grid.
+parts {
+  name: "C_length_grid"
+  device {
+    kind: CAPACITOR
+    device_class: "mim"
+    pins { pin: "a" net: "a" }
+    pins { pin: "b" net: "b" }
+    width_nm: 10000
+    length_nm: 10003
+  }
+}
+# A class that neither PDK has.
+parts {
+  name: "C_class"
+  device {
+    kind: CAPACITOR
+    device_class: "mom"
+    pins { pin: "a" net: "a" }
+    pins { pin: "b" net: "b" }
+    width_nm: 10000
+    length_nm: 10000
+  }
+}

@@ -1,0 +1,30 @@
+# proto-file: ledare/schematic/procedural/declarations.proto
+# proto-message: ledare.procedural.Declarations
+#
+# Parts that the host never writes: a device of no kind and one of a kind
+# that the enum doesn't name, each of a class that the PDK lacks, which the
+# finish refuses before it asks for a class; and an instance, which
+# `made` passes over.
+
+module: "no_kind"
+script: "ledare/circuit/parity/no_kind.star"
+parts {
+  name: "X_none"
+  device {
+    device_class: "thick"
+    pins { pin: "a" net: "a" }
+    width_nm: 1000
+    length_nm: 1000
+  }
+}
+parts {
+  name: "X_unknown"
+  device { kind: 9 device_class: "thick" width_nm: 1000 length_nm: 1000 }
+}
+parts {
+  name: "X_child"
+  instance {
+    child: "dac"
+    pins { pin: "a" net: "a" }
+  }
+}
