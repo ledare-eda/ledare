@@ -23,7 +23,9 @@ as blocks/process.py states them.
 
 A spec check's Python program builds the same block in its own process;
 this one writes it for the runner, which builds the testbenches that place
-it (ledare/spec/runner). Its arguments are the check's planner's that say
+it (ledare/spec/runner). A sweep builds a variant's in its own process
+(`block_under_test`), without the cases of its code, which a sweep's Python
+spec doesn't run either. Its arguments are the check's planner's that say
 what it builds, with the full name of the requirements' message, which a
 spec of data doesn't declare as a Python spec's class does:
 
@@ -45,7 +47,7 @@ from __future__ import annotations
 import argparse
 import importlib
 import sys
-from collections.abc import Collection, Mapping, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from pathlib import Path
 from types import SimpleNamespace
 from typing import cast
@@ -55,11 +57,13 @@ from google.protobuf.message import Message
 
 from ledare import child, parameters
 from ledare.layout import cell_pb2, extracted
+from ledare.layout.cell import Cell
 from ledare.pdk import estimate_part_pb2, mismatch_estimates, stress_estimates
 from ledare.pdk import estimates as estimates_lib
 from ledare.pdk import pdk as pdk_lib
 from ledare.quantity import quantity
 from ledare.quantity.quantity import Quantity
+from ledare.schematic.schematic import Block, Generator
 from ledare.signoff.lvs import lvs_report_pb2
 from ledare.spec import spec as spec_lib
 from ledare.spec import spec_report_pb2
@@ -135,6 +139,111 @@ def gradients(module: str, pdk: str) -> tuple[Quantity, Quantity]:
     )
 
 
+def block_under_test(
+    *,
+    label: str,
+    reference: str,
+    generator: Generator[Message],
+    parameters: Message,
+    requirements: Message,
+    pdk: pdk_lib.Pdk,
+    schematic: Block,
+    dut: Block,
+    lvs: lvs_report_pb2.LvsReport | None,
+    places: Callable[[], Cell] | None,
+    area: Callable[[], Cell] | None,
+    estimated: Sequence[estimate_part_pb2.EstimatePart],
+    stressed: Sequence[estimate_part_pb2.EstimatePart],
+    declined: Collection[str],
+    overrides: Mapping[str, float],
+    process: str | None,
+    cases: bool,
+) -> dut_pb2.BlockUnderTest:
+    """What the runner reads of the block `label`, whose generator,
+    `reference`, made `schematic` of `parameters` on `pdk`: `dut`, the
+    schematic or the block extracted from its layout, whose LVS report is
+    `lvs`, with the places of its fingers, and of an extracted block its
+    units, from `places`, the cells that its layout drew, made when asked
+    for (`read_cell`, `drawn_cell`), if given, its layout's area from `area`,
+    likewise, and Ledare's estimates as the block takes them; a check gives
+    its cells for both, and a sweep each where its tests read it, so that
+    it draws no layout that they don't read, as a Python spec's run draws
+    none;
+    with the cases of its code, that its generator is deterministic and
+    that its extracted fingers can be placed, where `cases` (a check's, not
+    a sweep's)."""
+    netlist = (
+        spec_report_pb2.SpecReport.EXTRACTED
+        if lvs is not None
+        else spec_report_pb2.SpecReport.SCHEMATIC
+    )
+    report = spec_report_pb2.SpecReport(
+        block=label, pdk=pdk.name, module=dut.name, netlist=netlist, lvs=lvs
+    )
+    dut = with_stress(
+        with_places(dut, places, schematic.package, pdk, estimated=estimated),
+        pdk,
+        stressed,
+        declined,
+        overrides,
+    )
+    # As the Python check records them (`SpecRun`, `main` of runner.py),
+    # whose helpers read a spec's block and PDK alone.
+    spec = cast(spec_lib.Spec, SimpleNamespace(dut=dut, pdk=pdk))
+    record_resting(spec, report, stressed, declined, overrides)
+    record_stressed(spec, report, stressed, declined, overrides)
+    if cases:
+        found_cases = [
+            determinism_case(reference, generator, parameters, pdk, schematic, report)
+        ]
+        if lvs is not None and dut.places is not None:
+            found_cases.append(places_case(dut, report))
+        run_cases(found_cases, report)
+    found = dut_pb2.BlockUnderTest(
+        pdk=pdk.descriptor,
+        dut=fixture_proto(dut),
+        parameters=parameters.SerializeToString(deterministic=True),
+        requirements=requirements.SerializeToString(deterministic=True),
+        report=report,
+        mismatches=[
+            chosen_mismatch(estimate, declined, overrides)
+            for estimate in sorted(estimated, key=lambda estimate: estimate.name)
+        ],
+    )
+    size = layout_size(area)
+    if size is not None:
+        found.area.CopyFrom(size().area)
+    if process:
+        threshold, current_factor = gradients(process, pdk.name)
+        found.threshold_gradient.CopyFrom(threshold)
+        found.current_factor_gradient.CopyFrom(current_factor)
+    for dealt in estimates_lib.dealt(
+        pdk, estimated, *mismatch_choices(estimated, declined, overrides)
+    ):
+        estimate = protocol_pb2.Estimate(
+            name=dealt.name,
+            cell=dealt.cell,
+            parameter=dealt.parameter,
+            parallel=dealt.parallel,
+        )
+        if dealt.scale is not None:
+            estimate.scale = dealt.scale
+        found.estimated.append(estimate)
+    # As a check's reading holds what its sessions read back (`SpecRun`).
+    for name, coefficients in sorted(
+        stress_estimates.coefficients(pdk, stressed or None).items()
+    ):
+        found.cells.add(
+            cell=name,
+            kvth0=coefficients.kvth0,
+            ku0=coefficients.ku0,
+            wkvth0=coefficients.wkvth0,
+            wku0=coefficients.wku0,
+            reference=coefficients.reference,
+        )
+    return found
+
+
 def main(argv: Sequence[str]) -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--generator", required=True)
@@ -189,6 +298,7 @@ def main(argv: Sequence[str]) -> int:
                 f"schematic, {schematic.name}"
             )
         cell = read_cell(library)
+    dut = schematic
     if args.extracted:
         lvs = lvs_report_pb2.LvsReport.FromString(Path(args.lvs).read_bytes())
         try:
@@ -200,78 +310,30 @@ def main(argv: Sequence[str]) -> int:
                 file=sys.stderr,
             )
             return 1
-        netlist = spec_report_pb2.SpecReport.EXTRACTED
-    else:
-        dut = schematic
-        netlist = spec_report_pb2.SpecReport.SCHEMATIC
-    report = spec_report_pb2.SpecReport(
-        block=args.block, pdk=pdk.name, module=dut.name, netlist=netlist, lvs=lvs
-    )
-    dut = with_stress(
-        with_places(dut, cell, schematic.package, pdk, estimated=estimated),
-        pdk,
-        stressed,
-        declined,
-        overrides,
-    )
     requirements = parameters.parse(
         Path(args.requirements_file).read_text(),
         requirements_class(args.requirements_type),
         args.requirements_file,
     )
-    # As the Python check records them (`SpecRun`, `main` of runner.py),
-    # whose helpers read a spec's block and PDK alone.
-    spec = cast(spec_lib.Spec, SimpleNamespace(dut=dut, pdk=pdk))
-    record_resting(spec, report, stressed, declined, overrides)
-    record_stressed(spec, report, stressed, declined, overrides)
-    cases = [
-        determinism_case(args.generator, generator, params, pdk, schematic, report)
-    ]
-    if args.extracted and dut.places is not None:
-        cases.append(places_case(dut, report))
-    run_cases(cases, report)
-    found = dut_pb2.BlockUnderTest(
-        pdk=pdk.descriptor,
-        dut=fixture_proto(dut),
-        parameters=params.SerializeToString(deterministic=True),
-        requirements=requirements.SerializeToString(deterministic=True),
-        report=report,
-        mismatches=[
-            chosen_mismatch(estimate, declined, overrides)
-            for estimate in sorted(estimated, key=lambda estimate: estimate.name)
-        ],
+    found = block_under_test(
+        label=args.block,
+        reference=args.generator,
+        generator=generator,
+        parameters=params,
+        requirements=requirements,
+        pdk=pdk,
+        schematic=schematic,
+        dut=dut,
+        lvs=lvs,
+        places=cell,
+        area=cell,
+        estimated=estimated,
+        stressed=stressed,
+        declined=declined,
+        overrides=overrides,
+        process=args.process,
+        cases=True,
     )
-    size = layout_size(cell)
-    if size is not None:
-        found.area.CopyFrom(size().area)
-    if args.process:
-        threshold, current_factor = gradients(args.process, pdk.name)
-        found.threshold_gradient.CopyFrom(threshold)
-        found.current_factor_gradient.CopyFrom(current_factor)
-    for dealt in estimates_lib.dealt(
-        pdk, estimated, *mismatch_choices(estimated, declined, overrides)
-    ):
-        estimate = protocol_pb2.Estimate(
-            name=dealt.name,
-            cell=dealt.cell,
-            parameter=dealt.parameter,
-            parallel=dealt.parallel,
-        )
-        if dealt.scale is not None:
-            estimate.scale = dealt.scale
-        found.estimated.append(estimate)
-    # As a check's reading holds what its sessions read back (`SpecRun`).
-    for cell, coefficients in sorted(
-        stress_estimates.coefficients(pdk, stressed or None).items()
-    ):
-        found.cells.add(
-            cell=cell,
-            kvth0=coefficients.kvth0,
-            ku0=coefficients.ku0,
-            wkvth0=coefficients.wkvth0,
-            wku0=coefficients.wku0,
-            reference=coefficients.reference,
-        )
     Path(args.out).write_bytes(found.SerializeToString(deterministic=True))
     return 0
 

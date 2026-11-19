@@ -1348,6 +1348,25 @@ that it reads, as the AC analysis of the OTA's loop without its operating
 point); `google.protobuf.Any` for the parameters and the result (`Packed` holds
 the same, a type's name and its bytes, as a plan's `WorkflowState` does).
 
+**A measurement type holds no state between calls: a call's outcome is its
+request's alone, and nothing of the type's instance, its class or its module
+carries what a call changes; a search's state crosses in its request
+(`WorkflowState`), as the protocol carries it.** A type's program makes one
+instance of its type and answers one file of calls with it (`program.serve`),
+the calls of one round of one check; a sweep answers each round's calls of a
+type with a fresh instance of its class (ledare/spec/data_run.py, `answered`),
+as its program answers a file, in a process that checks one variant after
+another. So a call answered by an action, by a sweep, or after another check's
+in the same process gives the same response, as an action's key holds its
+requests alone. The types that exist keep none; a test holds a fresh instance to
+each file of calls (`//ledare/spec:data_run_test`). Module or class state that
+no call changes, as a type's messages or constants, is no state. *Rejected:* one
+instance for a sweep's whole run (a note that an instance kept would reach
+another round's or another variant's calls, where an action's never could); a
+fresh instance for each call (the program answers a file with one, and a type's
+constructor takes nothing, so the two can't differ but by state, which a type
+mustn't hold).
+
 **A simulation drives its fixture's sources otherwise than the fixture only by
 its drives, each a source of the testbench's own module, by its element's name
 or by the `ledare.Source` role that binds it, and its whole value, DC, AC and
@@ -1787,10 +1806,11 @@ shaped on the premise that each is one scalar.
 
 The runner of benches and specs as data, Rust in `ledare/spec/runner`
 (proposals/measurements.md, step 5, "The runner, in five MRs"), so far its
-planning, its pool, its extractions, its report and the hooks that the checks
-read. A change to the runner, its rules (runner.bzl), what it reads of a block
-(`ledare/spec/dut`) or a spec of data's class (ledare/spec/data_spec.py) reads
-this section.
+planning, its pool, its extractions, its report, the hooks that the checks read
+and a sweep's tests of a spec of data. A change to the runner, its rules
+(runner.bzl), what it reads of a block (`ledare/spec/dut`), a spec of data's
+class (ledare/spec/data_spec.py) or how a sweep runs one
+(ledare/spec/data_run.py) reads this section.
 
 **The runner plans a spec check as calls on its types' programs: one action,
 `spec_runner plan`, reads the bench and the spec, checks them, and writes each
@@ -2008,6 +2028,55 @@ Rust now (they are Python, and porting them isn't step 5's work); the extension
 on the whole runner's crate (every edit of the runner would rerun every check);
 the class named as the Python spec's, to keep a plan's identity (it would claim
 a module that no longer exists).
+
+**A sweep runs a spec of data's tests through the runner's crate in process:
+each step the function that a command of `spec_runner` calls, through the
+extension `ledare.spec._runner`; each type's calls answered by
+`program.respond`, which its program's `serve` calls, a fresh instance of the
+class that its module and its description name for each round's calls, as the
+program answers a file; each round merged by the pool's merge tool and its
+sessions simulated through the run's session cache; on the block under test that
+a check's `dut` program writes, built in process (`dut.block_under_test`).**
+ledare/spec/data_run.py runs a check's rounds as runner.bzl's actions run them:
+the first round's calls (`plan`), each round's plan gathered from its calls'
+responses (`gather`), but a round whose previous plan is complete, copied as the
+planning tool copies it (`preparation_merge::copy::copied`), each search's
+advances (`advance`), each round's merged sessions simulated under their
+requests' names, as the solver actions write them, each call's extraction
+(`extract`) and the report (`report`), as many rounds as its types' longest
+search, as a sweep's Python pool plans them; of the tests that the sweep names
+(`test_<name>`), or all. A sweep knows a spec of data by its reference,
+`ledare.spec.data_spec:<file>`, and is given the module of the gradients that
+every spec assumes (`--process`), as a check of data is (`spec_runner_plan`'s
+`process`); the spec of data's file names each type's module
+(`DataSpec.Type.module`, from `LedareMeasurementInfo`'s `module`). Its block
+under test records none of a check's cases of the block's code, the determinism
+and places cases, which runner.py's `run_spec`, a sweep's Python spec's run,
+doesn't run either; and it carries of the variant's layout, which the sweep
+draws in process, only what the tests that it runs read
+(`data_run.layout_reads`, from the spec): its area where an expectation reads
+`layout().area`, and its fingers' places where a test measures the gradients'
+cases, or, after layout, Monte Carlo samples, which deal its mismatch by its
+units, as `run_spec` draws the layout only where a test asks, so that a
+`schematic_only` sweep of tests that read none needs no layout that draws. A
+check's `dut` program gives its cells for both, unchanged. So a variant's report
+is what the spec check of its parameters writes, and a sweep of the OTA's spec
+of data records every variant as the sweep of its Python spec does, to the byte,
+through layout (`//blocks/ota:ota_sweep_data_test`, ota on both PDKs and
+ota_low_offset on sky130A, in 4.5 minutes). The extension links the runner's
+crate, as no check's program imports it, so that an edit of the runner reruns
+sweeps' tests alone; and the session cache makes a round's results the kernel's
+bytes, as a sweep's Python spec's are. *Rejected:* the runner's programs as
+subprocesses, `spec_runner` and each type's program (runner.bzl and the sweep
+would each build their command lines, which the sweep's `volts` column was
+rejected for, and each step and each type's calls would start a process, a dozen
+for each report); the sweep's own Bazel actions (a nested build, rejected for
+its sessions, "A sweep's variants share their sessions' results within a run,
+..."); the rounds ported to Python (two implementations of what the runner
+does); the steps in `_hooks`, which the checks' programs import (every edit of
+the runner would rerun every check that reads a spec's hooks); the cases
+recorded (a sweep's Python spec's report has none, and a sweep checks a
+variant's parameters, not its block's code).
 
 ## A spec's class
 
@@ -2387,50 +2456,55 @@ the reason for a choice, it stays, as above).
 [sweeps.md](../sweeps.md)) checks variants of a block's parameters with the
 spec's tests at all their conditions, before and after layout, with DRC, LVS and
 the sign-off checks (next entry); a sweep of a block without a layout stops
-before layout, as the block's checks do. Exploring the StrongARM by hand showed
-why each part matters: five hand-picked conditions missed the real worst one, so
-a change predicted to reach 1.28 ns reached 1.34 ns (with the extraction of the
-time); and without LVS, an extraction can look right and be wrong
-(verification.md, "Post-layout results need a layout that passes LVS"). Its
-variants' Monte Carlo samples deal Ledare's estimates, as the block's checks'
-do, with the block's declines and overrides, whose names and values ledare.bzl
-gives it from its LedareBlockInfo, which its table's legend and its record name
-("A spec check's report names the mismatches of Ledare's choosing ..."). A
-sweep's file may decline or override an estimate too, without a reason, for its
-variants, in the place of the block's of the same estimate
-(`declined_estimates`, `estimate_overrides`), to measure what an estimate costs
-the block or how it fares at another figure, and its legend and record say whose
-each is (decided by the user: proposals/done/estimates.md, decision 2): nothing
-that it finds reaches the block without the BUILD file's decline or override and
-its reason, which review reads, and a variant copied from it meets the block's
-own in its tests. *Rejected* (decision 2): a decline or an override in
-BUILD.bazel alone (what an estimate costs takes a run without it to measure); a
-reason in the sweep's file (a scratch file's reason adds little that its record
-doesn't say). Variants are textproto merged over the block's parameter file,
-after the fields that they clear, so a sweep states only what changes, and the
-result is a parameter file to copy; every variant keeps the block's requirements
-(see "What a use requires of a block is data"). A variant may change a parent's
-children's fields; it then places a cell that no target declares, which the
-sweep reports and checks all the same (schematics.md, "A parent names its
-children's targets, ..."). Each variant runs in a process of its own, as many at
-once as the CPUs and memory allow, and the report keeps every measurement; each
-process holds BLAS and OpenMP to one thread, as the sweep's program sets them
-before numpy loads (netlists_and_simulation.md, "Every Bazel action and test
-uses one CPU unless it declares more"). A variant's layout is held to the
-electromigration limits as the block's test holds it, at every DC state and over
-every activity's period at every condition (verification.md, "A layout's wires
-and cuts are held to the PDK's electromigration limits ..."), and its `em`
-column counts the nets' layers over their limits, as `match` counts the rules
-that the matched groups fall short of: a sweep reads neither the block's
-`known_violations` nor its target's `unchecked`, so it counts the block's listed
-shortfalls too, and a spec that declares no DC state and no activity reads `-`;
-a variant of a comparator simulates its activities' 60 transients, about 12.5
-minutes of CPU on SKY130 before !253, which a variant after it with the same
-schematic reads (next entry). *Rejected:* a sweep with its own conditions or
-figures of merit, which would drift from the spec; a Bazel target per variant,
-which builds one at a time and can't be generated from a grid; counting the
-wires and cuts over their limits (a net's layer that falls short would count
-once for each, where `known_violations` lists it once).
+before layout, as the block's checks do. A spec of data's tests run as its
+check's (The runner, "A sweep runs a spec of data's tests through the runner's
+crate in process, ..."). Each report is named, its block, PDK, module and
+netlist, before its records, as a check's is, which say what its netlist rests
+on by which it is: a report after layout named after them recorded what a
+schematic's rests on. Exploring the StrongARM by hand showed why each part
+matters: five hand-picked conditions missed the real worst one, so a change
+predicted to reach 1.28 ns reached 1.34 ns (with the extraction of the time);
+and without LVS, an extraction can look right and be wrong (verification.md,
+"Post-layout results need a layout that passes LVS"). Its variants' Monte Carlo
+samples deal Ledare's estimates, as the block's checks' do, with the block's
+declines and overrides, whose names and values ledare.bzl gives it from its
+LedareBlockInfo, which its table's legend and its record name ("A spec check's
+report names the mismatches of Ledare's choosing ..."). A sweep's file may
+decline or override an estimate too, without a reason, for its variants, in the
+place of the block's of the same estimate (`declined_estimates`,
+`estimate_overrides`), to measure what an estimate costs the block or how it
+fares at another figure, and its legend and record say whose each is (decided by
+the user: proposals/done/estimates.md, decision 2): nothing that it finds
+reaches the block without the BUILD file's decline or override and its reason,
+which review reads, and a variant copied from it meets the block's own in its
+tests. *Rejected* (decision 2): a decline or an override in BUILD.bazel alone
+(what an estimate costs takes a run without it to measure); a reason in the
+sweep's file (a scratch file's reason adds little that its record doesn't say).
+Variants are textproto merged over the block's parameter file, after the fields
+that they clear, so a sweep states only what changes, and the result is a
+parameter file to copy; every variant keeps the block's requirements (see "What
+a use requires of a block is data"). A variant may change a parent's children's
+fields; it then places a cell that no target declares, which the sweep reports
+and checks all the same (schematics.md, "A parent names its children's targets,
+..."). Each variant runs in a process of its own, as many at once as the CPUs
+and memory allow, and the report keeps every measurement; each process holds
+BLAS and OpenMP to one thread, as the sweep's program sets them before numpy
+loads (netlists_and_simulation.md, "Every Bazel action and test uses one CPU
+unless it declares more"). A variant's layout is held to the electromigration
+limits as the block's test holds it, at every DC state and over every activity's
+period at every condition (verification.md, "A layout's wires and cuts are held
+to the PDK's electromigration limits ..."), and its `em` column counts the nets'
+layers over their limits, as `match` counts the rules that the matched groups
+fall short of: a sweep reads neither the block's `known_violations` nor its
+target's `unchecked`, so it counts the block's listed shortfalls too, and a spec
+that declares no DC state and no activity reads `-`; a variant of a comparator
+simulates its activities' 60 transients, about 12.5 minutes of CPU on SKY130
+before !253, which a variant after it with the same schematic reads (next
+entry). *Rejected:* a sweep with its own conditions or figures of merit, which
+would drift from the spec; a Bazel target per variant, which builds one at a
+time and can't be generated from a grid; counting the wires and cuts over their
+limits (a net's layer that falls short would count once for each, where
+`known_violations` lists it once).
 
 **A sweep has two sign-off columns, as there are two tests: `signoff`, the
 checks of a variant's cell and circuit, and `volts`, the checks that read the

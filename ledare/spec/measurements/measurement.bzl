@@ -26,6 +26,9 @@ simulates, and the program that answers its calls.""",
 `ledare.measurements.Description` (description.proto): its parameters' and
 result's messages' full names and their files, whether it searches and in
 how many stages at most, and its roles.""",
+        "module": """The module that defines it, "blocks.ota.amplifier_swing",
+whose attribute of its description's `type` is its class, which a sweep
+answers its calls through in process (`program.respond`).""",
         "name": """Its name, as a bench calls it: `ledare_measurement`'s
 `name`, "open_loop_response".""",
         "program": """Its program's FilesToRunProvider, in the exec
@@ -49,6 +52,7 @@ def _description_impl(ctx):
         DefaultInfo(files = depset([output])),
         LedareMeasurementInfo(
             description = output,
+            module = ctx.attr.module,
             name = ctx.attr.type_name,
             program = program,
         ),
@@ -58,6 +62,10 @@ _description = rule(
     implementation = _description_impl,
     doc = "A measurement type's description, which its program writes.",
     attrs = {
+        "module": attr.string(
+            doc = "The module that defines the type.",
+            mandatory = True,
+        ),
         "program": attr.label(
             doc = "The type's program.",
             executable = True,
@@ -214,6 +222,7 @@ def ledare_measurement(name, src, parameters, result, srcs = [], deps = [], visi
     )
     _description(
         name = name + "_description",
+        module = (native.package_name() + "/" + src.removesuffix(".py")).replace("/", "."),
         program = ":" + name + "_program",
         type_name = name,
         testonly = testonly,

@@ -5,7 +5,7 @@ load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
 load("//ledare:dependency_test.bzl", "no_dependency_test")
-load("//ledare:listing.bzl", "UNSIMULATED")
+load("//ledare:listing.bzl", "UNSIMULATED", "estimates_of")
 load("//ledare:parallel.bzl", "parallel_py_test")
 load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
 load("//tools/buffa:defs.bzl", "buffa_rust_library")
@@ -1217,6 +1217,25 @@ pyo3_module(
     ],
 )
 
+# ledare.spec._runner, which data_run.py imports: the runner's steps of a
+# spec check of data in process, which a sweep runs for each variant. The
+# sweep's alone, so that an edit of the runner reruns no check's program.
+pyo3_module(
+    name = "runner_extension",
+    srcs = ["runner_extension.rs"],
+    module = "_runner",
+    visibility = ["//visibility:private"],
+    deps = [
+        "//ledare/spec/format",
+        "//ledare/spec/merge",
+        "//ledare/spec/merge:preparation_rust_proto",
+        "//ledare/spec/runner",
+        "//ledare/spec/runner:preparation_rust_proto",
+        "@crates//:buffa",
+        "@rrprd//:prost",
+    ],
+)
+
 # A spec of data and what reads it, in one file, which a check's program
 # reads by its spec's reference.
 proto_library(
@@ -1246,6 +1265,74 @@ py_library(
         "//ledare/spec/measurements:protocol_py_pb2",
         "//tools/python:protobuf",
         "@rules_python//python/runfiles",
+    ],
+)
+
+# A spec of data's tests run in process on a block under test, as a spec
+# check's actions run them, for a sweep's variant (decisions/specs.md, "A
+# sweep runs a spec of data's tests through the runner's crate in process,
+# ...").
+py_library(
+    name = "data_run",
+    srcs = ["data_run.py"],
+    deps = [
+        ":data_spec_py_pb2",
+        ":preparation",
+        ":runner_extension",
+        ":spec_report_py_pb2",
+        "//ledare:parallel",
+        "//ledare/pdk",
+        "//ledare/sim:session_cache",
+        "//ledare/sim:session_py_pb2",
+        "//ledare/sim:simulator",
+        "//ledare/spec/dut:dut_py_pb2",
+        "//ledare/spec/measurements",
+        "//ledare/spec/measurements:description_py_pb2",
+        "//ledare/spec/measurements:protocol_py_pb2",
+    ],
+)
+
+# That a spec of data's tests run in process, on Ledare's own fixture: its
+# types made of their modules or refused, its report recorded as a check's,
+# of every test or those named, and an unknown test refused. It simulates
+# one operating point.
+py_test(
+    name = "data_run_test",
+    size = "small",
+    srcs = ["data_run_test.py"],
+    data = [
+        "//ledare/spec/measurements:operating_point_description",
+        "//ledare/tests/data_spec_test:loaded.bench",
+        "//ledare/tests/data_spec_test:loaded.spec",
+        "//ledare/tests/data_spec_test:loaded_descriptors",
+    ],
+    deps = [
+        ":conditions",
+        ":data_run",
+        ":data_spec",
+        ":data_spec_py_pb2",
+        ":runner_extension",
+        ":spec_report_py_pb2",
+        "//ledare:units",
+        "//ledare/pdk",
+        "//ledare/pdk:gf180mcuD",
+        "//ledare/pdk:gf180mcuD_descriptor",
+        "//ledare/pdk:mismatch_estimates",
+        "//ledare/pdk:stress_estimates",
+        "//ledare/signoff:testing",
+        "//ledare/signoff/electromigration:testing",
+        "//ledare/signoff/electromigration:testing_py_pb2",
+        "//ledare/spec/dut",
+        "//ledare/spec/dut:dut_py_pb2",
+        "//ledare/spec/measurements",
+        "//ledare/spec/measurements:description_py_pb2",
+        "//ledare/spec/measurements:operating_point_library",
+        "//ledare/spec/measurements:operating_point_py_pb2",
+        "//ledare/spec/measurements:protocol_py_pb2",
+        "@rules_python//python/runfiles",
+    ] + [
+        "//ledare/pdk:gf180mcuD_" + name
+        for name in estimates_of("gf180mcuD", "mismatch") + estimates_of("gf180mcuD", "stress")
     ],
 )
 

@@ -38,8 +38,9 @@ every request the Python checks' to the byte but the loop's, extracts every
 figure that the Python's readers give, to the bit, and writes every check's
 report, the Python check's to the byte; and the checks that read a spec's DC
 states and activities read the spec of data's as the Python spec's, every report
-the same. The sweeps from data are planned as (d2), and the format's canonical
-text as (d3), before any further block is ported.
+the same; and a sweep runs a spec of data's tests for each variant as its check
+runs them, every variant's record the sweep of the Python spec's (d2). The
+format's canonical text is planned as (d3), before any further block is ported.
 
 ## Why
 
@@ -1309,17 +1310,46 @@ requests and rerun simulations (the user's decision of 2026-11-18).
      checks' programs aren't wired now, as a change to them, or to their
      dependencies, would rerun every block's checks for no figure, so the switch
      gives the OTA's checks the spec's reference and file.
-   - **(d2) The sweeps from data.** A block's sweep checks each variant in
-     process: its spec's tests through runner.py's `run_spec`, and its layout's
-     checks, which read a spec of data's hooks through its class already (d).
-     Its tests of a spec of data run the runner's rounds in process, as
-     runner.bzl's actions run them: the runner's steps through an extension of
-     its crate (plan, gather, advance, extract, report), each type's calls
-     through its program's own entry in process, each round's requests through
-     the sweep's simulator and its sessions' cache, and the report through the
-     crate. Tested: the OTA's sweep of its own parameters gives the same sweep
-     report from the spec of data as from the Python spec. A separate MR, as it
-     is the runner's whole pool again, in process.
+   - **(d2) The sweeps from data** (built). A block's sweep checks each variant
+     in process: a Python spec's tests through runner.py's `run_spec`, and a
+     spec of data's, `ledare.spec.data_spec:<file>`, through the runner's rounds
+     in process, as runner.bzl's actions run them (ledare/spec/data_run.py):
+     each step the function that a command of `spec_runner` calls, through the
+     extension `ledare.spec._runner`, which no check's program imports; each
+     type's calls through `program.respond`, which its program's `serve` calls,
+     of the class that its module, which the spec of data's file now names, and
+     its description give; each round's merged sessions through the run's shared
+     sessions; on the block under test that the check's `dut` program writes,
+     built in process (`dut.block_under_test`), without its cases of the block's
+     code, which a sweep's Python spec doesn't run either. Its layout's checks
+     read the spec of data's hooks through its class (d). The decision, in
+     process rather than through the runner's programs, with what it rejected,
+     is [decisions/specs.md](../decisions/specs.md#the-runner)'s "A sweep runs a
+     spec of data's tests through the runner's crate in process, ...".
+     `//blocks/ota:ota_sweep_data_test` holds a sweep of the OTA's spec of data
+     to the sweep of its Python spec, of ota on both PDKs, one variant drawing a
+     wider tail, and of ota_low_offset on sky130A, each through layout, DRC, LVS
+     and extraction: every variant's record the same bytes, its spec's reports
+     before and after layout, its layout's checks and their columns, in 4.5
+     minutes, the spec of data's simulating only the loop's sessions, which the
+     Python's don't share; and a spec of data of another limit records another
+     report. `//ledare/spec:data_run_test` holds a type made of its module, or
+     refused where the module lacks its class or its description is stale, and
+     an unknown test refused. What the plan didn't say: a sweep's report after
+     layout was named after its records, so that it said what a schematic rests
+     on, without Ledare's estimate of a finger's stress, where its check says
+     what its extracted netlist rests on; a sweep now names a report before its
+     records, as a check does, which the comparison found, and which moves every
+     block's sweep's `resting` after layout to what its check records.
+     `//blocks/ota:ota_data_sweep` and `ota_low_offset_data_sweep` run a sweep
+     of the spec of data until (e). On review: a variant's block under test
+     carries of its layout only what its tests read, its area and its fingers'
+     places and units, so that a `schematic_only` sweep of tests that read none,
+     as `test_operating_point` alone, needs no layout that draws, as the
+     Python's doesn't (`ota_sweep_data_test` holds a variant whose layout can't
+     draw); and a type holds no state between calls, which a sweep holds by a
+     fresh instance for each round's calls, as a program answers a file with one
+     ("A measurement type holds no state between calls, ...").
    - **(d3) The format's canonical text** (the user's decision of 2026-11-19), a
      printer from the model, as Stick has, before any further block is ported:
      its own MR, after the format's names and docs and before (e), which may run
