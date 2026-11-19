@@ -17,7 +17,7 @@ use buffa_descriptor::reflect::{DynamicMessage, ReflectMessageMut, Value as Fiel
 use buffa_descriptor::{DescriptorPool, FieldDescriptor, FieldKind, ScalarType, SingularKind};
 use quantity::evaluator::Value;
 use spec_format::model::{Bench, Fixture, Instance, Spec, Test, argument, measure};
-use spec_format::{Binds, FieldType, MeasurementType, field_type};
+use spec_format::{Binds, FieldType, Formulas, MeasurementType, Values, field_type};
 
 use crate::BlockUnderTest;
 use crate::conditions::{Condition, gradients, monte_carlo, overridden, resolve};
@@ -44,8 +44,9 @@ pub const UNSIMULATED: &[(&str, &str)] = &[
 pub struct Check<'a> {
     pub bench: &'a Bench,
     pub spec: &'a Spec,
-    /// The bench's file, as an error names it.
+    /// The bench's file and the spec's, as an error names them.
     pub bench_file: &'a str,
+    pub spec_file: &'a str,
     pub pool: Arc<DescriptorPool>,
     pub types: &'a [MeasurementType],
     pub block: &'a BlockUnderTest,
@@ -108,8 +109,14 @@ pub fn simulated<'s>(spec: &'s Spec, unsimulated: &[String]) -> Result<Vec<&'s T
 /// type of `check.types` with its requests, none where no test reads it;
 /// or every reason that it can't plan them.
 pub fn plan(check: &Check) -> Result<BTreeMap<String, protocol::Requests>, Vec<String>> {
+    // Each file's formulas, each converted or expanded once.
+    let bench_formulas =
+        Formulas::of(&check.bench.formulas, check.bench_file).map_err(|why| vec![why])?;
+    let spec_formulas =
+        Formulas::of(&check.spec.formulas, check.spec_file).map_err(|why| vec![why])?;
     let mut planner = Planner {
         check,
+        formulas: &bench_formulas,
         requests: check
             .types
             .iter()
@@ -130,7 +137,10 @@ pub fn plan(check: &Check) -> Result<BTreeMap<String, protocol::Requests>, Vec<S
         .as_option()
         .ok_or_else(|| vec!["the block under test names no PDK".to_string()])?;
     for test in tests {
-        let conditions = resolve(&test.conditions, pdk).map_err(|why| vec![why])?;
+        let axes = spec_formulas
+            .expanded(&test.conditions, check.spec_file)
+            .map_err(|why| vec![why])?;
+        let conditions = resolve(&axes, pdk).map_err(|why| vec![why])?;
         for (index, condition) in conditions.iter().enumerate() {
             for found in &test.measures {
                 planner.measure(test, index, condition, found);
@@ -147,6 +157,8 @@ pub fn plan(check: &Check) -> Result<BTreeMap<String, protocol::Requests>, Vec<S
 
 struct Planner<'c> {
     check: &'c Check<'c>,
+    /// The bench's formulas, which its fixtures and instances read.
+    formulas: &'c Formulas,
     requests: BTreeMap<String, protocol::Requests>,
     errors: Vec<String>,
 }
@@ -217,11 +229,16 @@ impl Planner<'_> {
         let pdk = check.block.pdk.as_option().ok_or("no PDK")?;
         let vdd = condition.vdd(pdk)?;
         let none = BTreeMap::new();
+        // The bench's formulas at the call's condition, its instance's own
+        // where it states one, each evaluated once, when first read.
+        let formulas = Values::new(self.formulas, check.bench_file);
         let bench_scope = Scope {
             messages: check.messages,
             condition,
             vdd,
             local: &none,
+            formulas: &formulas,
+            block: None,
         };
         let (fixture, local) = fixture_of(
             check.bench,

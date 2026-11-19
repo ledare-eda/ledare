@@ -13,6 +13,7 @@ use std::collections::BTreeMap;
 
 use pdk_rust_proto::ledare::Pdk;
 use quantity::evaluator::Value;
+use spec_format::Values;
 use spec_format::model::{Bench, Fixture, FixtureUse};
 
 use crate::conditions::{Condition, Gradient, nominal_supply};
@@ -139,15 +140,23 @@ impl Hooks<'_> {
     ) -> Result<protocol::Fixture, String> {
         let loaded = self.loaded;
         let none = BTreeMap::new();
+        // The hook's fixture's parameters are the spec's expressions, and
+        // its elements' values the bench's, each reading its file's
+        // formulas.
+        let spec_formulas = Values::new(&loaded.spec_formulas, &loaded.spec_file);
         let scope = Scope {
             messages: &loaded.messages,
             condition,
             vdd,
             local: &none,
+            formulas: &spec_formulas,
+            block: None,
         };
         let (fixture, local) = fixture_of(&loaded.bench, used, &scope, &loaded.spec_file)?;
+        let bench_formulas = Values::new(&loaded.bench_formulas, &loaded.bench_file);
         let scope = Scope {
             local: &local,
+            formulas: &bench_formulas,
             ..scope
         };
         let dut = loaded
@@ -189,11 +198,14 @@ impl Hooks<'_> {
             .find(|found| found.name == name)
             .ok_or_else(|| format!("the spec declares no activity {name}"))?;
         let none = BTreeMap::new();
+        let formulas = Values::new(&loaded.spec_formulas, &loaded.spec_file);
         let scope = Scope {
             messages: &loaded.messages,
             condition: &condition,
             vdd,
             local: &none,
+            formulas: &formulas,
+            block: None,
         };
         let seconds = |expression, what: &str| {
             let value = evaluated(expression, &scope, &loaded.spec_file)?;

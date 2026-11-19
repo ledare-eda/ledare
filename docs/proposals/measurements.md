@@ -49,7 +49,13 @@ every variant's record the sweep of the Python spec's (d2); and at the switch
 specs went, the switch rerunning no solver action but the loop's sessions. The
 format's canonical text is built (d3): a printer of the model, whose formatter
 `//:format` runs on every bench and spec, and to which the OTA's format test
-holds its files.
+holds its files. And formulas are built: a bench or a spec binds them at its
+top, `reference = condition().vdd / 2`, as a stick diagram does, and a spec a
+product of conditions too, `pvt = corners() * temperatures(-40, 27, 125)`, which
+the OTA's files bind, every request, report and table the same bytes (the user's
+decision of 2026-11-19, 10;
+[decisions/specs.md](../decisions/specs.md#the-format-of-benches-and-specs), "A
+bench or a spec binds formulas at its top, ...").
 
 ## Why
 
@@ -387,7 +393,12 @@ pool.
   mappings for `each`, `sigma`, `mean` and the gradient sensitivities, tables of
   cases indexed by a condition (the current DAC's `_OUTPUT_CASES`), and the
   framework's figures. The evaluator's scope is step 1's; what it lacks shows in
-  the port and is added there.
+  the port and is added there: `every` and `each`, activities that drive their
+  block and a block's own axes of conditions each at the port of the first block
+  that needs it, `every` and `each` over a slice, `cycles.cycles[1:]`, and a
+  field read across a repeated message, `cycles.cycles.decision_time`, where
+  that port states its meaning (the user's decisions of 2026-11-19, 11 to 13). A
+  file's formulas name what its expressions repeat (10).
 
 ## Granularity
 
@@ -1498,7 +1509,23 @@ requests and rerun simulations (the user's decision of 2026-11-18).
    CDAC and the buck stage. Each port's bench tests (`*_bench_test.py`) become
    its types' tests in the library, and its `characterize.py` reads instances.
    Done when no block has a bench or a spec in Python, and each port kept its
-   reports' figures, or named each that it moved.
+   reports' figures, or named each that it moved. What the format lacks for a
+   block is built at the port of the first block that needs it, none before (the
+   user's decisions of 2026-11-19, 11 to 13):
+
+   - `every` and `each`, of a figure over its cases or a repeated message's
+     elements, which the comparators' cycles and the current DAC's transitions
+     need; over a slice written as Python writes one, `cycles.cycles[1:]`, not a
+     `start` keyword;
+   - a field read across a repeated message, `cycles.cycles.decision_time`, each
+     cycle's decision time, which that port states: what it yields, how a slice
+     and `every`'s positions combine with it, and what it refuses;
+   - activities that drive their block, time-varying sources, pulse and PWL, and
+     a transient's options, which a logic block's clock and a comparator's
+     inputs need;
+   - a block's own axes of conditions, as the StrongARM's
+     `sweep("common_mode", ...)`, and tables of cases chosen by the condition,
+     as the current DAC's.
 
 ## Rejected
 
@@ -1523,64 +1550,90 @@ requests and rerun simulations (the user's decision of 2026-11-18).
 
 ## The user's decisions
 
-1. **Fixtures are drawn as ASCII schematics,** decided: it is what the framework
-   has, and the user will work on a replacement later (the user's decision of
-   2026-11-18). A fixture of a fixed count of repeated parts draws each, as the
-   current DAC's six controls and the mirror bank's four ammeters; a stimulus,
-   as the comparators' input sequences or the DAC's control levels per code,
-   isn't topology, and is the type's, which drives a source that the fixture
-   gives it as a role (2). Later, not now (the user's decision of 2026-11-18):
-   - **Fixtures that a program generates,** as a block's schematic can be: a
-     sandboxed Python program whose only input is the block and its parameters
-     and whose only output is a schematic proto, so that a fixture is a
-     schematic proto however it is made. It gives the parts whose count a
-     parameter sets, as the CDAC's source on each of its plates, which until
-     then a custom type of the CDAC's builds.
-   - **Stimuli from files,** inputs that Bazel declares, which a user may
-     generate with a genrule: a waveform that a source role takes from a file
-     rather than from its type.
-2. **A type declares its fixture interface explicitly, as fields of its
-   parameters,** decided: each role is a field of the type's parameters message
-   whose type is a reference to a fixture's net or element (`ledare.Net`,
-   `ledare.Source` or the like), never a net that a fixture must name by
-   convention (the user's decision of 2026-11-18). An instance binds its roles
-   as it sets its other parameters,
-   `amplifier_offset(follower, inp = "inp", held = "out", ...)`, and the type
-   checker checks each reference against its fixture: that it names a net, or an
-   element of the role's kind. *Not chosen:* the roles as fields of
-   `ledare_measurement` (build metadata, untyped, apart from the schema that
-   holds the rest of what an instance gives).
-3. **Parameters are expressions,** decided: the quantity crate's type checker
-   checks them when a file is read, and the planner evaluates them at each
-   condition through the crate, from Python until the runner is ported to Rust,
-   which the user plans (the user's decision of 2026-11-18).
-4. **Granularity,** decided: structured types, with one generic type, the
-   operating point; waveform functions join the expressions only when a figure
-   needs one that no type gives (the user's decision of 2026-11-18).
-5. **Where a type's schemas live,** decided: with the type, which
-   `ledare_measurement(parameters = ..., result = ...)` names, so Ledare's
-   types' protos are in Ledare and a block's own types' in its package (the
-   user's decision of 2026-11-18).
-6. **Where a custom type lives** is decided: in any package, declared by
-   `ledare_measurement` and named by a bench's `deps` (the user's decision of
-   2026-11-18), with its schemas (5).
-7. **A spec names a measurement instance by its name in the bench alone,**
-   decided: every variant is an instance of its own, as the folded cascode's
-   open loop at its low and high outputs, `open_loop_low` and `open_loop_high`,
-   and the current DAC's four transitions (the user's decision of 2026-11-18).
-   What a spec computes for a call today from its requirements, as a
-   comparator's sequence of smallest inputs, moves into the bench's expressions,
-   which see the same scope, its parameters, requirements and condition. A
-   compact way to declare a family of instances may come later, if the
-   repetition hurts. *Not chosen:* a spec overriding an instance's parameters,
-   or instances with free parameters that a spec fills in (each puts a
-   measurement's parameters in the spec, between bench and spec).
-8. **A quantity is written `q("0.95 V")`,** decided: a call of one string, so
-   that a quantity reads as one beside the names of nets and fixtures, which are
-   plain strings in the same arguments (the user's decision of 2026-11-18). The
-   parser is Ruff's, as Stick's is.
-9. **Unified or kept apart,** decided case by case at each port: two users'
-   arithmetic of a figure is unified where the difference is incidental, its MR
-   naming the figures that move, and kept as a parameter where it is physical,
-   as the comparators' reset levels read from different outputs of different
-   topologies (the user's decision of 2026-11-18).
+01. **Fixtures are drawn as ASCII schematics,** decided: it is what the
+    framework has, and the user will work on a replacement later (the user's
+    decision of 2026-11-18). A fixture of a fixed count of repeated parts draws
+    each, as the current DAC's six controls and the mirror bank's four ammeters;
+    a stimulus, as the comparators' input sequences or the DAC's control levels
+    per code, isn't topology, and is the type's, which drives a source that the
+    fixture gives it as a role (2). Later, not now (the user's decision of
+    2026-11-18):
+    - **Fixtures that a program generates,** as a block's schematic can be: a
+      sandboxed Python program whose only input is the block and its parameters
+      and whose only output is a schematic proto, so that a fixture is a
+      schematic proto however it is made. It gives the parts whose count a
+      parameter sets, as the CDAC's source on each of its plates, which until
+      then a custom type of the CDAC's builds.
+    - **Stimuli from files,** inputs that Bazel declares, which a user may
+      generate with a genrule: a waveform that a source role takes from a file
+      rather than from its type.
+02. **A type declares its fixture interface explicitly, as fields of its
+    parameters,** decided: each role is a field of the type's parameters message
+    whose type is a reference to a fixture's net or element (`ledare.Net`,
+    `ledare.Source` or the like), never a net that a fixture must name by
+    convention (the user's decision of 2026-11-18). An instance binds its roles
+    as it sets its other parameters,
+    `amplifier_offset(follower, inp = "inp", held = "out", ...)`, and the type
+    checker checks each reference against its fixture: that it names a net, or
+    an element of the role's kind. *Not chosen:* the roles as fields of
+    `ledare_measurement` (build metadata, untyped, apart from the schema that
+    holds the rest of what an instance gives).
+03. **Parameters are expressions,** decided: the quantity crate's type checker
+    checks them when a file is read, and the planner evaluates them at each
+    condition through the crate, from Python until the runner is ported to Rust,
+    which the user plans (the user's decision of 2026-11-18).
+04. **Granularity,** decided: structured types, with one generic type, the
+    operating point; waveform functions join the expressions only when a figure
+    needs one that no type gives (the user's decision of 2026-11-18).
+05. **Where a type's schemas live,** decided: with the type, which
+    `ledare_measurement(parameters = ..., result = ...)` names, so Ledare's
+    types' protos are in Ledare and a block's own types' in its package (the
+    user's decision of 2026-11-18).
+06. **Where a custom type lives** is decided: in any package, declared by
+    `ledare_measurement` and named by a bench's `deps` (the user's decision of
+    2026-11-18), with its schemas (5).
+07. **A spec names a measurement instance by its name in the bench alone,**
+    decided: every variant is an instance of its own, as the folded cascode's
+    open loop at its low and high outputs, `open_loop_low` and `open_loop_high`,
+    and the current DAC's four transitions (the user's decision of 2026-11-18).
+    What a spec computes for a call today from its requirements, as a
+    comparator's sequence of smallest inputs, moves into the bench's
+    expressions, which see the same scope, its parameters, requirements and
+    condition. A compact way to declare a family of instances may come later, if
+    the repetition hurts. *Not chosen:* a spec overriding an instance's
+    parameters, or instances with free parameters that a spec fills in (each
+    puts a measurement's parameters in the spec, between bench and spec).
+08. **A quantity is written `q("0.95 V")`,** decided: a call of one string, so
+    that a quantity reads as one beside the names of nets and fixtures, which
+    are plain strings in the same arguments (the user's decision of 2026-11-18).
+    The parser is Ruff's, as Stick's is.
+09. **Unified or kept apart,** decided case by case at each port: two users'
+    arithmetic of a figure is unified where the difference is incidental, its MR
+    naming the figures that move, and kept as a parameter where it is physical,
+    as the comparators' reset levels read from different outputs of different
+    topologies (the user's decision of 2026-11-18).
+10. **Formulas,** decided and built: a bench or a spec binds them at its top,
+    `name = <expression>`, as a stick diagram does, the same rule in both files,
+    the top binding names before one call; a bench's formulas before its
+    fixtures; a spec's of conditions too,
+    `pvt = corners() * temperatures(-40, 27, 125)`, which a test's conditions
+    read; no `doc` on a formula, whose meaning goes in the `doc` of an entry
+    that reads it (the user's decision of 2026-11-19;
+    [decisions/specs.md](../decisions/specs.md), "A bench or a spec binds
+    formulas at its top, ..."). *Not chosen:* the expression repeated, as the
+    low-offset spec's reference was six times; formulas with `doc`; formulas
+    interleaved with fixtures; textual expansion.
+11. **What the format lacks is built at the port of the first block that needs
+    it,** decided: `every` and `each`; activities that drive their block,
+    time-varying sources such as pulse and PWL and a transient's options; and
+    condition axes of a block's own, the StrongARM's `sweep("common_mode", ...)`
+    and the current DAC's tables of cases by condition (the user's decision of
+    2026-11-19; step 6).
+12. **`every` and `each` take Python's slicing,** `cycles.cycles[1:]`, not a
+    `start` keyword, as the better-known form (the user's decision of
+    2026-11-19).
+13. **A field read across a repeated message,** `cycles.cycles.decision_time`
+    for each cycle's decision time, is welcome where its meaning is clear: the
+    port that builds it states what it yields, how a slice and `every`'s
+    positions combine with it, and what it refuses (the user's decision of
+    2026-11-19).

@@ -214,7 +214,7 @@ pub fn supply_cap(pdk: &Pdk) -> Result<Option<SupplyCap>, String> {
     }))
 }
 
-/// The supplies that `axes`, a test's conditions, state, as scales of the
+/// The supplies that `axes`, a test's conditions, expanded, state, as scales of the
 /// nominal supply, that `cap` lowers, in increasing order, each once
 /// (conditions.py's `above_cap`).
 pub fn above_cap(axes: &[Axis], cap: &SupplyCap) -> Vec<f64> {
@@ -242,7 +242,8 @@ enum Assigned {
 }
 
 /// The conditions of a test whose conditions are `axes`, a product of them,
-/// on `pdk`, in conditions.py's order: the first axis's values slowest; a
+/// each formula of conditions expanded into its axes, on `pdk`, in
+/// conditions.py's order: the first axis's values slowest; a
 /// supply above the PDK's cap at the cap, and two conditions that the cap
 /// makes one, once; no axis, the nominal condition alone.
 pub fn resolve(axes: &[Axis], pdk: &Pdk) -> Result<Vec<Condition>, String> {
@@ -268,6 +269,12 @@ pub fn resolve(axes: &[Axis], pdk: &Pdk) -> Result<Vec<Condition>, String> {
                 .map(|&s| Assigned::Supply(s))
                 .collect(),
             None => return Err("an axis of conditions of no kind".to_string()),
+            Some(axis::Kind::Formula(name)) => {
+                return Err(format!(
+                    "{} is a formula of conditions, which a test's conditions read expanded (`Formulas::expanded`)",
+                    name.name
+                ));
+            }
         };
         assignments = assignments
             .iter()

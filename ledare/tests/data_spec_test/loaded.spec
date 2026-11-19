@@ -1,3 +1,5 @@
+steered_level = condition().vdd * 0.75
+
 spec(
     dc_states = {
         "midway": dc_state(
@@ -6,7 +8,7 @@ spec(
             doc = "Its typical DC state, as LoadedSpec's (ledare/signoff/testing.py).",
         ),
         "high": dc_state(
-            testbench(bench().held, level = condition().vdd * 0.75),
+            testbench(bench().held, level = steered_level),
             steered = "a",
             doc = "A steered DC state.",
         ),

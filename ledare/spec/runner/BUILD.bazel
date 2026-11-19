@@ -97,6 +97,7 @@ rust_library(
     srcs = [
         "evaluation.rs",
         "figures.rs",
+        "formulas_tests.rs",
         "hooks_tests.rs",
         "lib.rs",
         "plan.rs",
@@ -181,6 +182,8 @@ descriptor_set(
 
 rust_test(
     name = "runner_test",
+    # Small: about 12 s, of which formulas_tests.rs's expressions made at
+    # random take 11.
     size = "small",
     # One thread, as every test uses one CPU unless it declares more
     # (decisions/netlists_and_simulation.md).

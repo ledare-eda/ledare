@@ -1,3 +1,5 @@
+half = condition().vdd / 2
+
 midway = fixture(
     drawing = r"""
    [vdd]     [a]
@@ -14,9 +16,9 @@ midway = fixture(
     elements = {
         "DUT": dut(),
         "VDD": vsource(condition().vdd),
-        "VA": vsource(condition().vdd / 2),
+        "VA": vsource(half),
     },
-    doc = "Its input at half the supply, each element in the order in which `_midway` adds it.",
+    doc = "Its input at half the supply, the formula half, each element in the order in which `_midway` adds it.",
 )
 
 held = fixture(

@@ -50,6 +50,12 @@ fn hooked() -> Loaded {
 
 /// `bench` and `spec`, loaded as `hooked` loads the tests' own.
 fn hooked_with(bench: &str, spec: &str) -> Loaded {
+    loading(bench, spec).expect("the bench and the spec check")
+}
+
+/// `bench` and `spec`, loaded as `hooked` loads the tests' own; or every
+/// reason that they don't read or check.
+pub(crate) fn loading(bench: &str, spec: &str) -> Result<Loaded, Vec<String>> {
     let pool = pool();
     let parameters = message(
         &pool,
@@ -85,7 +91,6 @@ fn hooked_with(bench: &str, spec: &str) -> Loaded {
             types: vec![probe(false)],
         },
     )
-    .expect("the bench and the spec check")
 }
 
 /// The testbench of the bench's fixture `index` at `at`, its own
@@ -103,11 +108,15 @@ fn fixture(index: usize, at: &Condition, level: Option<f64>) -> protocol::Fixtur
         })
         .into_iter()
         .collect();
+    let formulas = crate::tests::no_formulas();
+    let values = spec_format::Values::new(&formulas, "test.bench");
     let scope = Scope {
         messages: &messages,
         condition: at,
         vdd: at.vdd(&pdk()).expect("a supply"),
         local: &local,
+        formulas: &values,
+        block: None,
     };
     built(&bench.fixtures[index], &scope, &dut(), "test.bench").expect("a testbench")
 }

@@ -32,6 +32,8 @@ rust_library(
         "diagnostic.rs",
         "estimates.rs",
         "expression.rs",
+        "formulas.rs",
+        "formulas_tests.rs",
         "lib.rs",
         "names.rs",
         "print.rs",

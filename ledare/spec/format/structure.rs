@@ -1,14 +1,21 @@
 //! A model's structure, which the checker holds every model to before it
 //! checks its meaning: a GUI edits the proto without a file, so the checker
 //! trusts no reader. Each name is of its kind and once among its siblings,
-//! a bench's fixtures and measurements of one namespace, each oneof is set,
+//! a bench's fixtures and measurements of one namespace, a file's formulas
+//! bound once at its top, beside a bench's fixtures, and each bare name of
+//! one thing in its file, so that no fixture's parameter or test's measure
+//! is named as a formula; a bench's formulas are values, and each of a
+//! spec's of the kind that its file reads it as; each oneof is set,
 //! and each count, reason, doc, drawing and name that the printer writes
 //! bare, and the model's canonical text's length, is one that a file could
 //! write, in the reader's words (names.rs), so that a model and a file are
 //! refused alike.
 
+use quantity::evaluator::{Binary, Node};
+
 use crate::diagnostic::{At, Diagnostic, File};
-use crate::model::{Bench, FixtureUse, Place, Reason, Spec, axis, measure};
+use crate::expression;
+use crate::model::{Axis, Bench, FixtureUse, Formula, Place, Reason, Spec, axis, formula, measure};
 use crate::names::{self, Key, LEAST_SAMPLES};
 use crate::print;
 
@@ -99,6 +106,128 @@ impl Structure {
         }
     }
 
+    /// That `formulas`, a file's, are each named as a name is, bound once,
+    /// and bind a value, or, where `conditions`, of a spec's, a product of
+    /// conditions; each of the kind that its file reads it as: conditions
+    /// where it calls an axis or names a formula of conditions above it, a
+    /// value elsewhere (read.rs, `is_conditions`).
+    fn formulas(&mut self, formulas: &[Formula], conditions: bool) {
+        self.keys(
+            "formulas",
+            Some(Key::Name),
+            formulas.iter().map(|f| (f.name.as_str(), &*f.place)),
+        );
+        let of_conditions = |above: &[Formula], name: &str| {
+            above.iter().any(|bound| {
+                bound.name == name && matches!(bound.value, Some(formula::Value::Conditions(_)))
+            })
+        };
+        for (index, bound) in formulas.iter().enumerate() {
+            let above = &formulas[..index];
+            match &bound.value {
+                None => self.error(
+                    &bound.place,
+                    format!("formula {} binds nothing", bound.name),
+                ),
+                Some(formula::Value::Expression(expression)) => {
+                    // A value whose product names a formula of conditions
+                    // above it reads as conditions.
+                    let Ok(converted) = expression::tree(expression, false) else {
+                        continue;
+                    };
+                    let mut factors = vec![&converted.tree];
+                    while let Some(factor) = factors.pop() {
+                        match &factor.node {
+                            Node::Binary(Binary::Multiply, left, right) => {
+                                factors.push(left);
+                                factors.push(right);
+                            }
+                            Node::Name(path)
+                                if path.len() == 1 && of_conditions(above, &path[0]) =>
+                            {
+                                self.error(
+                                    &bound.place,
+                                    format!(
+                                        "{} names {}, a formula of conditions above it, as a factor, so its file reads it as a product of conditions: bind it as one",
+                                        bound.name, path[0]
+                                    ),
+                                );
+                                break;
+                            }
+                            _ => {}
+                        }
+                    }
+                }
+                Some(formula::Value::Conditions(_)) if !conditions => self.error(
+                    &bound.place,
+                    format!(
+                        "{} binds conditions, which a bench has none of: a spec's tests read conditions",
+                        bound.name
+                    ),
+                ),
+                Some(formula::Value::Conditions(product)) => {
+                    self.axes(&product.axes);
+                    let read = product.axes.iter().any(|found| match &found.kind {
+                        Some(axis::Kind::Formula(name)) => of_conditions(above, &name.name),
+                        _ => true,
+                    });
+                    if !read {
+                        self.error(
+                            &bound.place,
+                            format!(
+                                "a formula of conditions calls an axis or names a formula of conditions above it, as pvt = corners() * temperatures(-40, 27, 125): {} does neither, and would read as a formula of a value",
+                                bound.name
+                            ),
+                        );
+                    }
+                }
+            }
+        }
+    }
+
+    /// That a bare name of `kind`, `name` at `place`, isn't a formula's of
+    /// `formulas`: one bare name means one thing in a file.
+    fn unshadowed(&mut self, formulas: &[Formula], name: &str, place: &Place, kind: &str) {
+        if formulas.iter().any(|bound| bound.name == name) {
+            self.error(
+                place,
+                format!(
+                    "{name} is a formula and {kind}: one bare name means one thing in a file, so name them apart"
+                ),
+            );
+        }
+    }
+
+    /// That `axes`, a product of conditions, each has its kind, each of
+    /// numbers a value or more, each finite, and each formula named as one.
+    fn axes(&mut self, axes: &[Axis]) {
+        for condition in axes {
+            match &condition.kind {
+                None => self.error(&condition.place, "an axis of conditions has no kind"),
+                Some(axis::Kind::Temperatures(numbers)) | Some(axis::Kind::Supplies(numbers))
+                    if numbers.values.is_empty() =>
+                {
+                    self.error(
+                        &condition.place,
+                        "an axis of numbers takes one value or more",
+                    );
+                }
+                Some(axis::Kind::Temperatures(numbers)) => {
+                    for value in &numbers.values {
+                        self.number(&condition.place, *value, names::TEMPERATURE);
+                    }
+                }
+                Some(axis::Kind::Supplies(numbers)) => {
+                    for value in &numbers.values {
+                        self.number(&condition.place, *value, names::SUPPLY);
+                    }
+                }
+                Some(axis::Kind::Formula(name)) => self.identifier(&name.place, &name.name),
+                Some(_) => {}
+            }
+        }
+    }
+
     fn reason(&mut self, reason: Option<&Reason>, what: &str) {
         if let Some(reason) = reason
             && reason.why.trim().is_empty()
@@ -114,11 +243,25 @@ pub fn bench(bench: &Bench) -> Vec<Diagnostic> {
         file: File::Bench,
         diagnostics: Vec::new(),
     };
+    structure.formulas(&bench.formulas, false);
     structure.keys(
         "fixtures",
         Some(Key::Name),
         bench.fixtures.iter().map(|f| (f.name.as_str(), &*f.place)),
     );
+    // A bench binds its formulas and its fixtures at its top, each name once.
+    for fixture in &bench.fixtures {
+        if bench
+            .formulas
+            .iter()
+            .any(|bound| bound.name == fixture.name)
+        {
+            structure.error(
+                &fixture.place,
+                format!("{} is bound twice: a name is bound once", fixture.name),
+            );
+        }
+    }
     for fixture in &bench.fixtures {
         structure.doc(&fixture.place, &fixture.doc);
         // A file holds a drawing as it is, in a raw triple-quoted string,
@@ -139,6 +282,12 @@ pub fn bench(bench: &Bench) -> Vec<Diagnostic> {
             if let Some(why) = names::dimension_refusal(&parameter.dimension) {
                 structure.error(&parameter.place, why);
             }
+            structure.unshadowed(
+                &bench.formulas,
+                &parameter.name,
+                &parameter.place,
+                &format!("a parameter of fixture {}", fixture.name),
+            );
         }
         structure.keys(
             "elements",
@@ -220,6 +369,7 @@ pub fn spec(spec: &Spec) -> Vec<Diagnostic> {
         file: File::Spec,
         diagnostics: Vec::new(),
     };
+    structure.formulas(&spec.formulas, true);
     structure.keys(
         "dc_states",
         Some(Key::Name),
@@ -268,36 +418,19 @@ pub fn spec(spec: &Spec) -> Vec<Diagnostic> {
         if let Some(why) = names::test_refusal(&test.name) {
             structure.error(&test.place, why);
         }
-        for condition in &test.conditions {
-            match &condition.kind {
-                None => structure.error(&condition.place, "an axis of conditions has no kind"),
-                Some(axis::Kind::Temperatures(numbers)) | Some(axis::Kind::Supplies(numbers))
-                    if numbers.values.is_empty() =>
-                {
-                    structure.error(
-                        &condition.place,
-                        "an axis of numbers takes one value or more",
-                    );
-                }
-                Some(axis::Kind::Temperatures(numbers)) => {
-                    for value in &numbers.values {
-                        structure.number(&condition.place, *value, names::TEMPERATURE);
-                    }
-                }
-                Some(axis::Kind::Supplies(numbers)) => {
-                    for value in &numbers.values {
-                        structure.number(&condition.place, *value, names::SUPPLY);
-                    }
-                }
-                Some(_) => {}
-            }
-        }
+        structure.axes(&test.conditions);
         structure.keys(
             "measures",
             Some(Key::Name),
             test.measures.iter().map(|m| (m.name.as_str(), &*m.place)),
         );
         for measure in &test.measures {
+            structure.unshadowed(
+                &spec.formulas,
+                &measure.name,
+                &measure.place,
+                &format!("a measure of test {}", test.name),
+            );
             structure.identifier(&measure.instance.place, &measure.instance.name);
             if let Some(measure::Population::MonteCarlo(samples)) = &measure.population
                 && samples.samples < LEAST_SAMPLES

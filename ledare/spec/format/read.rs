@@ -20,11 +20,13 @@ use ruff_text_size::{Ranged, TextRange};
 
 use crate::diagnostic::{At, Diagnostic, File, Lines, listed, to_u32};
 use crate::expression;
+use crate::formulas::AXES;
 use crate::model::{
-    Activity, Argument, Axis, Bench, Binding, ConditionOverride, DcState, Drawing, Element,
-    Expectation, Expression, Fixture, FixtureParameter, FixtureUse, Flag, Gradients, Instance,
-    Measure, MonteCarlo, Names, Numbers, Passive, Place, Range, Reason, Reference, References,
-    Source, Spec, Test, Tolerance, argument, axis, element, expectation, measure,
+    Activity, Argument, Axis, Bench, Binding, ConditionOverride, Conditions, DcState, Drawing,
+    Element, Expectation, Expression, Fixture, FixtureParameter, FixtureUse, Flag, Formula,
+    Gradients, Instance, Measure, MonteCarlo, Names, Numbers, Passive, Place, Range, Reason,
+    Reference, References, Source, Spec, Test, Tolerance, argument, axis, element, expectation,
+    formula, measure,
 };
 use crate::names::{self, Key};
 use crate::print;
@@ -71,7 +73,7 @@ pub fn read_bench(text: &str) -> Result<Bench, Vec<Diagnostic>> {
 /// in the order of the text.
 pub fn read_spec(text: &str) -> Result<Spec, Vec<Diagnostic>> {
     let mut reader = Reader::new(text, File::Spec);
-    let spec = reader.file("spec", Reader::spec);
+    let spec = reader.spec_file();
     let spec = reader.done(spec)?;
     within(text, File::Spec, print::faults_spec(&spec))?;
     Ok(spec)
@@ -253,13 +255,85 @@ impl<'t> Reader<'t> {
         (!syntax).then_some(parsed)
     }
 
-    /// The file's one call of `word`, read by `read`.
-    fn file<T>(&mut self, word: &str, read: fn(&mut Self, &ExprCall) -> Option<T>) -> Option<T> {
+    /// A file's top, `word` its call's word, `bench` or `spec`: its
+    /// formulas, each bound to its name, `reference = condition().vdd / 2`;
+    /// of a bench, its fixtures after them, each `follower = fixture(...)`;
+    /// and then its one call of `word`, which `read` reads. Each name is
+    /// bound once, and nothing else stands at the top.
+    fn top<T>(
+        &mut self,
+        word: &str,
+        read: fn(&mut Self, &ExprCall) -> Option<T>,
+    ) -> Option<(Vec<Formula>, Vec<Fixture>, T)> {
         let parsed = self.parsed()?;
-        let shape = format!("a {word} file is one call, {word}(...): it has no other statement");
+        let bench = self.file == File::Bench;
+        let shape = if bench {
+            "a bench file binds its formulas, each as name = <expression>, then its fixtures, each as follower = fixture(...), and then calls bench(...): it has no other statement".to_string()
+        } else {
+            "a spec file binds its formulas, each as name = <expression>, and then calls spec(...): it has no other statement".to_string()
+        };
+        let mut formulas = Vec::new();
+        let mut fixtures: Vec<Fixture> = Vec::new();
+        let mut bound: Vec<String> = Vec::new();
+        let mut first_fixture: Option<String> = None;
+        // The formulas of conditions bound so far, which a formula that
+        // names one is too.
+        let mut conditions: Vec<String> = Vec::new();
         let mut found = None;
+        let mut ok = true;
         for statement in &parsed.syntax().body {
             match statement {
+                Stmt::Assign(assign) => {
+                    if found.is_some() {
+                        let what = if is_fixture(&assign.value) {
+                            "a fixture"
+                        } else {
+                            "a formula"
+                        };
+                        self.error(
+                            assign.range,
+                            format!("{what} is bound at the top of the file, above {word}(...)"),
+                        );
+                        ok = false;
+                        continue;
+                    }
+                    let Some((id, range)) = self.binding(assign, &mut bound) else {
+                        ok = false;
+                        continue;
+                    };
+                    let read = if is_fixture(&assign.value) {
+                        let Py::Call(call) = &*assign.value else {
+                            unreachable!("a fixture is a call");
+                        };
+                        if !bench {
+                            self.error(
+                                call.func.range(),
+                                format!("{id} is bound to fixture(...), which its bench binds: a spec binds formulas, as reference = condition().vdd / 2"),
+                            );
+                            ok = false;
+                            continue;
+                        }
+                        first_fixture.get_or_insert_with(|| id.clone());
+                        self.fixture(id, range, call)
+                            .map(|fixture| fixtures.push(fixture))
+                    } else if let Some(first) = &first_fixture {
+                        self.error(
+                            range,
+                            format!("{id} is a formula bound below a fixture: a bench binds its formulas first, then its fixtures, so bind it above {first}"),
+                        );
+                        ok = false;
+                        continue;
+                    } else {
+                        self.formula(id, range, &assign.value, &conditions)
+                            .map(|formula| {
+                                if matches!(formula.value, Some(formula::Value::Conditions(_))) {
+                                    conditions.push(formula.name.clone());
+                                }
+                                formulas.push(formula)
+                            })
+                    };
+                    ok &= read.is_some();
+                }
                 Stmt::Expr(statement) => match &*statement.value {
                     Py::Call(call) if word_of(call) == Some(word) && found.is_none() => {
                         found = Some(call);
@@ -274,71 +348,58 @@ impl<'t> Reader<'t> {
         }
         let Some(call) = found else {
             let end = TextRange::empty(to_u32(self.text.len()).into());
-            return self.fail(
-                end,
-                format!("a {word} file is a call {word}(...), which it lacks"),
-            );
+            let binds = if bench {
+                "a bench file binds its formulas and its fixtures and then calls bench(...), which it lacks"
+            } else {
+                "a spec file binds its formulas and then calls spec(...), which it lacks"
+            };
+            return self.fail(end, binds);
         };
-        read(self, call)
-    }
-
-    /// A bench file: its fixtures, each bound to its name at the top, and
-    /// then its one call of `bench`.
-    fn bench_file(&mut self) -> Option<Bench> {
-        let parsed = self.parsed()?;
-        let shape = "a bench file binds its fixtures, each as follower = fixture(...), and then calls bench(...): it has no other statement";
-        let mut fixtures = Vec::new();
-        let mut bound: Vec<String> = Vec::new();
-        let mut found = None;
-        let mut ok = true;
-        for statement in &parsed.syntax().body {
-            match statement {
-                Stmt::Assign(assign) if found.is_some() => {
-                    self.error(
-                        assign.range,
-                        "a fixture is bound at the top of the file, above bench(...)",
-                    );
-                    ok = false;
-                }
-                Stmt::Assign(assign) => match self.binding(assign, &mut bound) {
-                    Some(fixture) => fixtures.push(fixture),
-                    None => ok = false,
-                },
-                Stmt::Expr(statement) => match &*statement.value {
-                    Py::Call(call) if word_of(call) == Some("bench") && found.is_none() => {
-                        found = Some(call);
-                    }
-                    Py::Call(call) if word_of(call) == Some("bench") => {
-                        self.error(call.range(), "a bench file has one bench(...)");
-                    }
-                    other => self.error(other.range(), shape),
-                },
-                other => self.error(other.range(), shape),
-            }
-        }
-        let Some(call) = found else {
-            let end = TextRange::empty(to_u32(self.text.len()).into());
-            return self.fail(
-                end,
-                "a bench file binds its fixtures and then calls bench(...), which it lacks",
-            );
-        };
-        let measurements = self.bench(call);
+        let read = read(self, call);
         if !ok {
             return None;
         }
+        Some((formulas, fixtures, read?))
+    }
+
+    /// A bench file: its formulas and its fixtures, each bound to its name
+    /// at the top, and then its one call of `bench`.
+    fn bench_file(&mut self) -> Option<Bench> {
+        let (formulas, fixtures, measurements) = self.top("bench", Reader::bench)?;
         Some(Bench {
+            formulas,
             fixtures,
-            measurements: measurements?,
+            measurements,
             ..Default::default()
         })
     }
 
-    /// A fixture bound at the top of a bench, `follower = fixture(...)`, of
-    /// a name that `bound`, the names bound above it, doesn't hold, which
-    /// it is added to.
-    fn binding(&mut self, assign: &StmtAssign, bound: &mut Vec<String>) -> Option<Fixture> {
-        let form = "a fixture is bound to one name, as follower = fixture(...)";
+    /// A spec file: its formulas, each bound to its name at the top, and
+    /// then its one call of `spec`.
+    fn spec_file(&mut self) -> Option<Spec> {
+        let (formulas, _, mut spec) = self.top("spec", Reader::spec)?;
+        spec.formulas = formulas;
+        Some(spec)
+    }
+
+    /// The name that `assign`, a binding at the top of the file, binds, and
+    /// where it stands, of a name that `bound`, the names bound above it,
+    /// doesn't hold, which it is added to.
+    fn binding(
+        &mut self,
+        assign: &StmtAssign,
+        bound: &mut Vec<String>,
+    ) -> Option<(String, TextRange)> {
+        let what = if is_fixture(&assign.value) {
+            "a fixture"
+        } else {
+            "a formula"
+        };
+        let form = if is_fixture(&assign.value) {
+            "a fixture is bound to one name, as follower = fixture(...)"
+        } else {
+            "a formula is bound to one name, as reference = condition().vdd / 2"
+        };
         let [target] = &assign.targets[..] else {
             return self.fail(assign.range, form);
         };
@@ -349,7 +410,7 @@ impl<'t> Reader<'t> {
         if let Some(why) = self.identifier_refusal(&id, name.range) {
             return self.fail(name.range, why);
         }
-        if let Some(why) = names::refusal(&id, "a fixture", Key::Name) {
+        if let Some(why) = names::refusal(&id, what, Key::Name) {
             return self.fail(name.range, why);
         }
         if bound.contains(&id) {
@@ -359,17 +420,40 @@ impl<'t> Reader<'t> {
             );
         }
         bound.push(id.clone());
-        match &*assign.value {
-            Py::Call(call) if word_of(call) == Some("fixture") => {
-                self.fixture(id, name.range, call)
+        Some((id, name.range))
+    }
+
+    /// A formula bound to `name`, at `range`, of `value`: a product of
+    /// conditions, a spec's, where it calls an axis or names one of
+    /// `conditions`, the formulas of conditions above it, else an
+    /// expression.
+    fn formula(
+        &mut self,
+        name: String,
+        range: TextRange,
+        value: &Py,
+        conditions: &[String],
+    ) -> Option<Formula> {
+        let bound = if is_conditions(value, conditions) {
+            if self.file == File::Bench {
+                return self.fail(
+                    value.range(),
+                    format!("{name} binds conditions, which a bench has none of: a spec's tests read conditions"),
+                );
             }
-            other => self.fail(
-                other.range(),
-                format!(
-                    "{id} is bound to what isn't a fixture: the top of a bench binds fixtures, as {id} = fixture(...)"
-                ),
-            ),
-        }
+            formula::Value::Conditions(Box::new(Conditions {
+                axes: self.conditions(value)?,
+                ..Default::default()
+            }))
+        } else {
+            formula::Value::Expression(Box::new(self.expression(value, false)?))
+        };
+        Some(Formula {
+            name,
+            place: self.place(range).into(),
+            value: Some(bound),
+            ..Default::default()
+        })
     }
 
     /// `call`'s arguments, bound to `signature`: or none, each fault an
@@ -598,8 +682,9 @@ impl<'t> Reader<'t> {
             },
             _ => None,
         };
-        match value {
-            Some(value) if value.is_finite() => Some(if negative { -value } else { value }),
+        match (value, literal) {
+            (Some(value), _) if value.is_finite() => Some(if negative { -value } else { value }),
+            (_, Py::Name(name)) => self.fail(expr.range(), names::not_written(what, &name.id)),
             _ => self.fail(expr.range(), names::not_a_number(what)),
         }
     }
@@ -1320,9 +1405,33 @@ impl<'t> Reader<'t> {
         ok.then_some(axes)
     }
 
+    /// An axis of conditions: a call of an axis's word, or a formula of
+    /// conditions, by its name.
     fn axis(&mut self, expr: &Py) -> Option<Axis> {
-        const WORDS: &[&str] = &["corners", "passive_corners", "temperatures", "supplies"];
-        let (call, word) = self.call_of(expr, WORDS, "an axis of conditions")?;
+        if let Py::Name(name) = expr {
+            if let Some(why) = self.identifier_refusal(&name.id, name.range) {
+                return self.fail(name.range, why);
+            }
+            return Some(Axis {
+                place: self.place(name.range).into(),
+                kind: Some(axis::Kind::Formula(Box::new(Reference {
+                    name: name.id.to_string(),
+                    place: self.place(name.range).into(),
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            });
+        }
+        let mut forms: Vec<String> = AXES.iter().map(|word| format!("{word}(...)")).collect();
+        forms.push("a formula of conditions, by its name".to_string());
+        let is = format!("an axis of conditions is {}", or_listed(&forms));
+        let (call, word) = match expr {
+            Py::Call(call) => match word_of(call) {
+                Some(word) if AXES.contains(&word) => (call, word),
+                _ => return self.fail(call.func.range(), is),
+            },
+            other => return self.fail(other.range(), is),
+        };
         let bound = self.bind(call, &signature(0, usize::MAX, &[]))?;
         let kind = match word {
             "corners" | "passive_corners" => {
@@ -1407,9 +1516,13 @@ impl<'t> Reader<'t> {
                         _ => None,
                     };
                     let Some(count) = count else {
+                        let what = "samples is a whole number of samples, at least 2, as 50";
                         return self.fail(
                             samples.range(),
-                            "samples is a whole number of samples, at least 2, as 50",
+                            match samples {
+                                Py::Name(name) => names::not_written(what, &name.id),
+                                _ => what.to_string(),
+                            },
                         );
                     };
                     (
@@ -1652,6 +1765,37 @@ pub(crate) fn bounded(
 
 /// What a comment is refused with: a note is an entry's doc.
 const COMMENT: &str = "a comment: a bench or a spec has none, as a GUI that edits its model couldn't keep it; a note is a doc = \"...\" on the entry that it describes, or, of the file as a whole, in the block's README";
+
+/// Whether `value`, bound at the top of a bench, is a fixture.
+fn is_fixture(value: &Py) -> bool {
+    matches!(value, Py::Call(call) if word_of(call) == Some("fixture"))
+}
+
+/// Whether `value`, a formula's, is a product of conditions: a product, of
+/// `*`, of which a factor calls an axis, `corners(...)`, `passive_corners(...)`,
+/// `temperatures(...)` or `supplies(...)`, or names one of `conditions`, the
+/// formulas of conditions above it, so that a formula's kind is what the
+/// bindings that it reads make it: an alias of conditions, `other = pvt`, is
+/// conditions. Read without recursing along it.
+fn is_conditions(value: &Py, conditions: &[String]) -> bool {
+    let mut stack = vec![value];
+    while let Some(expr) = stack.pop() {
+        match expr {
+            Py::BinOp(binary) if binary.op == ruff_python_ast::Operator::Mult => {
+                stack.push(&binary.right);
+                stack.push(&binary.left);
+            }
+            Py::Call(call) if word_of(call).is_some_and(|word| AXES.contains(&word)) => {
+                return true;
+            }
+            Py::Name(name) if conditions.iter().any(|found| found == name.id.as_str()) => {
+                return true;
+            }
+            _ => {}
+        }
+    }
+    false
+}
 
 /// The word that `call` calls, where it is a name.
 fn word_of(call: &ExprCall) -> Option<&str> {

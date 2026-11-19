@@ -16,6 +16,11 @@
 // An entry's doc, `doc = "..."` in its file, describes it: free text that a
 // reader or a GUI shows beside it, without meaning; empty where it has none,
 // and never blank. A file has no comments, which no model could keep.
+//
+// A file's formulas, bound at its top, are kept in its order too, as a
+// formula reads those above it: each a name for a value, an expression's,
+// or, of a spec, for a product of conditions. A formula has no doc: what it
+// means goes in the doc of an entry that reads it.
 
 syntax = "proto3";
 
@@ -47,12 +52,36 @@ message Reference {
   Place place = 2;
 }
 
+// A formula, bound at the top of a file, `reference = condition().vdd / 2`:
+// a name for a value, which the file's expressions read by it, each at its
+// own condition, as its expression written in place would give it; or, of a
+// spec, for a product of conditions, which calls an axis, `pvt = corners() *
+// temperatures(-40, 27, 125)`, and which its tests' conditions read, as
+// `conditions = pvt * supplies(0.9, 1.0, 1.1)`. It reads the formulas bound
+// above it. Its place is its name's.
+message Formula {
+  string name = 1;
+  Place place = 2;
+  oneof value {
+    Expression expression = 3;
+    Conditions conditions = 4;
+  }
+}
+
+// A product of axes of conditions, as a formula binds it.
+message Conditions {
+  repeated Axis axes = 1;
+}
+
 // ---------------------------------------------------------------------------
-// A bench file: its fixtures, each bound at the top, `follower =
-// fixture(...)`, then `bench(measurements = {...})`.
+// A bench file: its formulas, each bound at the top, `half = condition().vdd
+// / 2`, then its fixtures, `follower = fixture(...)`, then `bench(measurements
+// = {...})`.
 // ---------------------------------------------------------------------------
 
 message Bench {
+  // Its formulas of values, in the order of their bindings.
+  repeated Formula formulas = 3;
   // Its testbenches, by name, in the order of their bindings.
   repeated Fixture fixtures = 1;
   // Its measurement instances, by name, which its specs read. A fixture and
@@ -191,10 +220,14 @@ message ConditionOverride {
 }
 
 // ---------------------------------------------------------------------------
-// A spec file: `spec(dc_states = {...}, tests = {...}, ...)`.
+// A spec file: its formulas, each bound at the top, then `spec(dc_states =
+// {...}, tests = {...}, ...)`.
 // ---------------------------------------------------------------------------
 
 message Spec {
+  // Its formulas, of values and of conditions, in the order of their
+  // bindings.
+  repeated Formula formulas = 7;
   // The DC states at which checks of the layout hold the block, each a
   // fixture of the bench (decisions/specs.md, "Hooks, DC states and
   // activities"); or why it has none.
@@ -265,6 +298,8 @@ message Axis {
     Numbers temperatures = 4;
     // Supplies, as fractions of the nominal supply.
     Numbers supplies = 5;
+    // A formula of conditions bound above, by its name: its axes, in place.
+    Reference formula = 6;
   }
 }
 

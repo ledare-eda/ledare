@@ -24,6 +24,10 @@
 //!   of its kind that the fixture's drawing has, every name that the spec
 //!   reads one that exists, and every expectation's value and limit of one
 //!   dimension (check.rs).
+//! - [`Formulas`] are a file's formulas, each converted or expanded once,
+//!   which the checker types and the runner evaluates at each condition,
+//!   each once, when first read ([`Values`]): one environment of what a
+//!   formula means, wherever its file reads it (formulas.rs).
 //! - [`print_bench`] and [`print_spec`] are the printer: a model's one
 //!   canonical text (print.rs). `print(read(t))` is `t` for every canonical
 //!   text `t`, and `read(print(m))` is `m` but for its places and its
@@ -35,6 +39,7 @@ mod check;
 mod diagnostic;
 pub mod estimates;
 mod expression;
+pub mod formulas;
 mod names;
 mod print;
 mod read;
@@ -43,6 +48,8 @@ mod schema;
 mod structure;
 mod walk;
 
+#[cfg(test)]
+mod formulas_tests;
 #[cfg(test)]
 mod print_tests;
 #[cfg(test)]
@@ -57,6 +64,7 @@ pub use expression::{
     CONDITION, Converted, LAYOUT, PARAMETERS, PROCESS, Population, REQUIREMENTS, Read, STATISTICS,
     Statistic, WORDS, names, tree,
 };
+pub use formulas::{Formulas, MOST_AXES, Values, placed};
 pub use print::{WIDTH, format, print_bench, print_spec};
 pub use read::{MOST_LENGTH, MOST_NESTING, MOST_OPERATORS, read_bench, read_spec};
 pub use roles::{Binds, ElementKind, ROLES, Role, role};

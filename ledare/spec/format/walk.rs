@@ -1,5 +1,6 @@
 //! A walk of a model that unsets every place and gives each expression to a
-//! function, in the order of the model: so that two models compare but for
+//! function, in the order of the model, its formulas first, as its file
+//! writes them: so that two models compare but for
 //! their places and their expressions' texts, as `format` compares what it
 //! read with what its canonical text reads back to (print.rs), and the
 //! printer's tests do (print_tests.rs).
@@ -7,8 +8,8 @@
 use buffa::{MessageField, ProtoBox};
 
 use crate::model::{
-    Bench, Expression, FixtureUse, Place, Reason, Reference, Spec, argument, axis, element,
-    expectation, measure,
+    Axis, Bench, Expression, FixtureUse, Formula, Place, Reason, Reference, Spec, argument, axis,
+    element, expectation, formula, measure,
 };
 
 fn unplace<P: ProtoBox<Place>>(place: &mut MessageField<Place, P>) {
@@ -53,7 +54,34 @@ impl Walk<'_> {
         }
     }
 
+    fn axes(&mut self, axes: &mut [Axis]) {
+        for condition in axes {
+            unplace(&mut condition.place);
+            match &mut condition.kind {
+                Some(axis::Kind::Corners(names)) | Some(axis::Kind::PassiveCorners(names)) => {
+                    for name in &mut names.names {
+                        unplace(&mut name.place);
+                    }
+                }
+                Some(axis::Kind::Formula(name)) => unplace(&mut name.place),
+                _ => {}
+            }
+        }
+    }
+
+    fn formulas(&mut self, formulas: &mut [Formula]) {
+        for bound in formulas {
+            unplace(&mut bound.place);
+            match &mut bound.value {
+                Some(formula::Value::Expression(value)) => self.expression(value),
+                Some(formula::Value::Conditions(conditions)) => self.axes(&mut conditions.axes),
+                None => {}
+            }
+        }
+    }
+
     fn bench(&mut self, bench: &mut Bench) {
+        self.formulas(&mut bench.formulas);
         for fixture in &mut bench.fixtures {
             unplace(&mut fixture.place);
             for parameter in &mut fixture.parameters {
@@ -105,6 +133,7 @@ impl Walk<'_> {
     }
 
     fn spec(&mut self, spec: &mut Spec) {
+        self.formulas(&mut spec.formulas);
         for state in &mut spec.dc_states {
             unplace(&mut state.place);
             self.fixture_use(&mut state.fixture);
@@ -125,16 +154,7 @@ impl Walk<'_> {
         self.reason(&mut spec.no_steering);
         for test in &mut spec.tests {
             unplace(&mut test.place);
-            for condition in &mut test.conditions {
-                unplace(&mut condition.place);
-                if let Some(axis::Kind::Corners(names)) | Some(axis::Kind::PassiveCorners(names)) =
-                    &mut condition.kind
-                {
-                    for name in &mut names.names {
-                        unplace(&mut name.place);
-                    }
-                }
-            }
+            self.axes(&mut test.conditions);
             for read in &mut test.measures {
                 unplace(&mut read.place);
                 self.reference(&mut read.instance);

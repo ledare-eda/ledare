@@ -196,7 +196,7 @@ fn rendered(diagnostics: &[Diagnostic], bench: &str, spec: &str) -> Vec<String> 
 /// Every diagnostic of reading and checking `bench` and `spec`. Each that
 /// reads prints as a canonical text that reads back to its model
 /// (print_tests.rs), so that every fixture of the tests holds the printer.
-fn diagnostics(bench: &str, spec: &str) -> Vec<String> {
+pub(crate) fn diagnostics(bench: &str, spec: &str) -> Vec<String> {
     let (read_bench, read_spec) = (read_bench(bench), read_spec(spec));
     if let Ok(model) = &read_bench {
         crate::print_tests::round_trips_bench(model);
@@ -231,7 +231,7 @@ pub(crate) fn schema() -> Schema {
 }
 
 /// `text` with `old`, which it holds, replaced by `new`, once.
-fn replaced(text: &str, old: &str, new: &str) -> String {
+pub(crate) fn replaced(text: &str, old: &str, new: &str) -> String {
     assert!(text.contains(old), "{old:?} is in the text");
     text.replacen(old, new, 1)
 }
@@ -326,20 +326,25 @@ fn a_spec_reads_into_its_model() {
 
 #[test]
 fn a_bench_binds_its_fixtures_and_then_calls_bench() {
-    let shape = "a bench file binds its fixtures, each as follower = fixture(...), and then calls bench(...): it has no other statement";
+    let shape = "a bench file binds its formulas, each as name = <expression>, then its fixtures, each as follower = fixture(...), and then calls bench(...): it has no other statement";
     assert_eq!(
         diagnostics("x += 1\nbench(measurements = {})\n", SPEC),
         [format!("bench:1:1: {shape}")]
     );
+    // A binding of anything but a fixture is a formula, of an expression.
     assert_eq!(
-        diagnostics("x = 1\nbench(measurements = {})\n", SPEC),
-        [
-            "bench:1:5: x is bound to what isn't a fixture: the top of a bench binds fixtures, as x = fixture(...)"
-        ]
+        read_bench("x = vsource(1)\nbench(measurements = {})\n")
+            .err()
+            .map(|errors| rendered(&errors, "x = vsource(1)\n", "")),
+        Some(vec![
+            "bench:1:5: no function is named vsource: the functions are abs, exp, ln, log10, max, min, sqrt".to_string()
+        ])
     );
     assert_eq!(
         diagnostics("", SPEC),
-        ["bench:1:1: a bench file binds its fixtures and then calls bench(...), which it lacks"]
+        [
+            "bench:1:1: a bench file binds its formulas and its fixtures and then calls bench(...), which it lacks"
+        ]
     );
     assert_eq!(
         diagnostics("bench(measurements = {}\n", SPEC),
@@ -374,10 +379,11 @@ fn a_bench_binds_its_fixtures_and_then_calls_bench() {
             "bench:22:1: \"Biased\" is no name of a fixture: a name is a lower-case letter, then lower-case letters, digits and underscores, as \"follower\""
         ]
     );
+    // A formula is bound above the fixtures.
     assert_eq!(
         bench_with("biased = fixture(", "biased = vsource("),
         [
-            "bench:22:10: biased is bound to what isn't a fixture: the top of a bench binds fixtures, as biased = fixture(...)"
+            "bench:22:1: biased is a formula bound below a fixture: a bench binds its formulas first, then its fixtures, so bind it above buffer"
         ]
     );
     // As an earlier version of the format wrote them, in bench(...).
@@ -395,8 +401,10 @@ fn a_bench_binds_its_fixtures_and_then_calls_bench() {
         ["spec:44:1: a spec file has one spec(...)"]
     );
     assert_eq!(
-        diagnostics(BENCH, &format!("x = 1\n{SPEC}")),
-        ["spec:1:1: a spec file is one call, spec(...): it has no other statement"]
+        diagnostics(BENCH, &format!("x += 1\n{SPEC}")),
+        [
+            "spec:1:1: a spec file binds its formulas, each as name = <expression>, and then calls spec(...): it has no other statement"
+        ]
     );
 }
 
@@ -548,7 +556,7 @@ fn values_are_of_their_shapes() {
             "conditions = corners(\"tt\", \"ss\") + supplies(1.0)"
         ),
         [
-            "spec:7:26: an axis of conditions is corners(...), passive_corners(...), temperatures(...) or supplies(...)"
+            "spec:7:26: an axis of conditions is corners(...), passive_corners(...), temperatures(...), supplies(...) or a formula of conditions, by its name"
         ]
     );
     assert_eq!(

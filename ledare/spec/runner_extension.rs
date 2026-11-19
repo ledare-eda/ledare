@@ -272,6 +272,7 @@ mod _runner {
                 bench: &loaded.bench,
                 spec: &loaded.spec,
                 bench_file: &loaded.bench_file,
+                spec_file: &loaded.spec_file,
                 pool: loaded.pool.clone(),
                 types: &loaded.types,
                 block: &loaded.block,

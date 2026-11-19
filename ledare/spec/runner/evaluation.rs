@@ -33,7 +33,7 @@ use quantity_from_python::Location;
 use quantity_rust_proto::ledare::Quantity;
 use spec_format::estimates::{Operand, Step, analysis, binary, call, unary};
 use spec_format::model::{Expectation, Expression, Test, expectation, measure};
-use spec_format::{LAYOUT, PROCESS, Read, Statistic};
+use spec_format::{Formulas, Read, Statistic, Values};
 
 use crate::BlockUnderTest;
 use crate::conditions::{Condition, gradients};
@@ -71,10 +71,11 @@ pub struct Recorded {
 }
 
 /// What a spec's tests read beside their measures' extractions: the spec's
-/// file, as an error names it, the block's messages and what its Python
-/// wrote of it.
+/// file, as an error names it, its formulas, the block's messages and what
+/// its Python wrote of it.
 pub struct Evaluation<'a> {
     pub spec_file: &'a str,
+    pub formulas: &'a Formulas,
     pub messages: &'a Messages,
     pub block: &'a BlockUnderTest,
     pub extracted: &'a Extracted,
@@ -87,22 +88,6 @@ fn quantity(value: &Value) -> Quantity {
         value: Some(value.value),
         unit: Some(value.unit.clone()),
         ..Default::default()
-    }
-}
-
-/// The value of `found`, a quantity of the block's, as an expression reads
-/// it; or `missing`, where the block has none.
-fn given(found: Option<&Quantity>, missing: &str) -> Result<Value, String> {
-    match found {
-        Some(Quantity {
-            value: Some(value),
-            unit: Some(unit),
-            ..
-        }) => Ok(Value::new(*value, unit)),
-        Some(_) => Err(format!(
-            "{missing}: a quantity without its value or its unit"
-        )),
-        None => Err(missing.to_string()),
     }
 }
 
@@ -142,11 +127,16 @@ impl Evaluation<'_> {
             }
         }
         let none = BTreeMap::new();
+        // The spec's formulas at the condition, each evaluated once, when
+        // an expectation first reads it.
+        let formulas = Values::new(self.formulas, self.spec_file);
         let scope = Scope {
             messages: self.messages,
             condition,
             vdd,
             local: &none,
+            formulas: &formulas,
+            block: Some(self.block),
         };
         let at = Reading {
             evaluation: self,
@@ -260,7 +250,7 @@ impl Reading<'_> {
     /// samples, whose arithmetic is the estimate's (`Arithmetic`).
     fn figure(&self, expression: &Expression, statistics: bool) -> Result<Figure, String> {
         let file = self.file();
-        let converted = spec_format::tree(expression, statistics).map_err(|errors| {
+        let mut converted = spec_format::tree(expression, statistics).map_err(|errors| {
             errors
                 .into_iter()
                 .map(|(at, message)| match at {
@@ -270,6 +260,8 @@ impl Reading<'_> {
                 .collect::<Vec<_>>()
                 .join("\n")
         })?;
+        // A literal formula reads as its literal, as the checker typed it.
+        self.scope.formulas.in_place(&mut converted.tree);
         let mut arithmetic = Arithmetic {
             file,
             values: BTreeMap::new(),
@@ -300,45 +292,22 @@ impl Reading<'_> {
     }
 
     /// The value of the name `path`, and whether it is a number: a figure of
-    /// a measure's result, the block's layout's area, a gradient that every
-    /// spec assumes, or what a bench's expressions read (`Scope::named`).
+    /// a measure's result, or what the scope gives, a formula, the block's
+    /// layout's area, a gradient that every spec assumes, or what a bench's
+    /// expressions read (`Scope::named`).
     fn name(&self, path: &[String]) -> Result<(Value, bool), String> {
         let [root, rest @ ..] = path else {
             return Err("a name is empty".to_string());
         };
-        let block = self.evaluation.block;
-        let quantity = |found: Result<Value, String>| found.map(|value| (value, false));
-        match (root.as_str(), rest) {
-            (LAYOUT, [field]) if field == "area" => {
-                let module = block
-                    .report
-                    .as_option()
-                    .map_or("the block", |report| report.module.as_str());
-                quantity(given(
-                    block.area.as_option(),
-                    &format!(
-                        "{module} has no layout generator, so its spec can't measure its layout"
-                    ),
-                ))
+        match self.test.measures.iter().find(|found| &found.name == root) {
+            Some(found) if found.population.is_none() => {
+                let id = format!("{}/{}/{root}/0", self.test.name, self.index);
+                self.evaluation.extracted.figure(&id, root, rest)
             }
-            (PROCESS, [field]) if field == "threshold_gradient" => quantity(given(
-                block.threshold_gradient.as_option(),
-                "the check names no gradient of threshold that its spec assumes",
+            Some(_) => Err(format!(
+                "{root} is a population, which an expression reads through a statistic"
             )),
-            (PROCESS, [field]) if field == "current_factor_gradient" => quantity(given(
-                block.current_factor_gradient.as_option(),
-                "the check names no gradient of current factor that its spec assumes",
-            )),
-            _ => match self.test.measures.iter().find(|found| &found.name == root) {
-                Some(found) if found.population.is_none() => {
-                    let id = format!("{}/{}/{root}/0", self.test.name, self.index);
-                    self.evaluation.extracted.figure(&id, root, rest)
-                }
-                Some(_) => Err(format!(
-                    "{root} is a population, which an expression reads through a statistic"
-                )),
-                None => self.scope.named(path),
-            },
+            None => self.scope.named(path),
         }
     }
 
