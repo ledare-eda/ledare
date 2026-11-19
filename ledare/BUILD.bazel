@@ -55,6 +55,26 @@ py_test(
     ],
 )
 
+# Descriptor sets of messages' files, written from Python's own
+# descriptors, for the programs that read a message that they haven't
+# compiled.
+py_library(
+    name = "descriptor_set",
+    srcs = ["descriptor_set.py"],
+    deps = ["//tools/python:protobuf"],
+)
+
+py_test(
+    name = "descriptor_set_test",
+    size = "small",
+    srcs = ["descriptor_set_test.py"],
+    deps = [
+        ":descriptor_set",
+        ":parameters_py_pb2",
+        "//tools/python:protobuf",
+    ],
+)
+
 py_library(
     name = "analysis",
     srcs = ["analysis.py"],

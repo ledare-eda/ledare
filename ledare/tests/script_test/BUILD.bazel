@@ -1,0 +1,54 @@
+load("@protobuf//bazel:proto_library.bzl", "proto_library")
+load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
+load("@rules_python//python:py_library.bzl", "py_library")
+load("@rules_python//python:py_test.bzl", "py_test")
+
+package(default_testonly = True)
+
+# A fixture of Ledare's own: one circuit as a schematic script, alike.star,
+# and as a `@generator`, alike.py, whose packages alike_test holds byte for
+# byte the same (proposals/procedural_schematics.md, "The fixture").
+proto_library(
+    name = "alike_proto",
+    srcs = ["alike.proto"],
+    deps = [
+        "//ledare:parameters_proto",
+        "//ledare:units_proto",
+        "//ledare/quantity:quantity_proto",
+    ],
+)
+
+py_proto_library(
+    name = "alike_py_pb2",
+    deps = [":alike_proto"],
+)
+
+py_library(
+    name = "alike",
+    srcs = ["alike.py"],
+    deps = [
+        ":alike_py_pb2",
+        "//ledare/pdk",
+        "//ledare/quantity",
+        "//ledare/schematic",
+    ],
+)
+
+py_test(
+    name = "alike_test",
+    size = "small",
+    srcs = ["alike_test.py"],
+    data = ["alike.star"],
+    deps = [
+        ":alike",
+        ":alike_py_pb2",
+        "//ledare:parameters_py_pb2",
+        "//ledare:units",
+        "//ledare/pdk",
+        "//ledare/pdk:gf180mcuD_descriptor",
+        "//ledare/pdk:sky130A_descriptor",
+        "//ledare/quantity:quantity_py_pb2",
+        "//ledare/schematic/procedural:script",
+        "@rules_python//python/runfiles",
+    ],
+)

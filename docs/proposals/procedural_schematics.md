@@ -1,10 +1,10 @@
 # Proposal: procedural schematics in Starlark
 
-Status: proposed; steps 1, 1b and 2 are built. Steps 2 to 4 are detailed below
-([Step 2 in detail](#step-2-in-detail), [Step 3 in detail](#step-3-in-detail),
-[Step 4 in detail](#step-4-in-detail)); steps 1, 5 and 6 are outlined, the last
-two to be detailed as they come, and step 7, the finish in Rust, is a list of
-its parts.
+Status: proposed; steps 1, 1b, 2 and 3 are built. Steps 2 to 4 are detailed
+below ([Step 2 in detail](#step-2-in-detail),
+[Step 3 in detail](#step-3-in-detail), [Step 4 in detail](#step-4-in-detail));
+steps 1, 5 and 6 are outlined, the last two to be detailed as they come, and
+step 7, the finish in Rust, is a list of its parts.
 
 ## Why
 
@@ -426,7 +426,9 @@ today's `Pdk`, `Netlist` and intents, so that nothing is written twice
 3. **The finish in Python and the `Generator` of a script,** with a fixture in
    `ledare/tests` that states one block as a script and as a `@generator`, and
    holds the two packages byte for byte the same, at two sizes and on both PDKs
-   ([Step 3 in detail](#step-3-in-detail)).
+   ([Step 3 in detail](#step-3-in-detail)). Built: the finish and the generator
+   in `ledare/schematic/procedural/`, `finish.py` and `script.py`, with their
+   tests, and the fixture in `ledare/tests/script_test/`.
 
 4. **The build:** the attribute, the two actions, `name_parameters_descriptors`
    for a script's block, the generated module, and a fixture block whose targets
@@ -1087,7 +1089,10 @@ circuit's hash.
 - validation's `CircuitError`, which `netlist.build` raises on the module whole,
   at no place: `blocks/cdac/cdac.star:` and its problems, which name the parts,
   nets and intents. Floating gates, a matched group of parts of two kinds and a
-  pair that is no symmetry are among them.
+  pair that is no symmetry are among them. So too the `SchematicError` of the
+  nets' rule, which `netlist.build` raises on the module whole and the host has
+  checked already, at its places, so that the finish meets it only on
+  declarations that aren't the host's.
 
 A declaration that names a child that `children` lacks is a `ValueError` of the
 caller's, which gave the finish other children than the host.
@@ -1158,12 +1163,15 @@ NMOS of `w` and `l`, with fingers and a multiplier, and a PMOS of `size`; a
 resistor with `w` and one without; a capacitor; a diode; an instance of the
 child with a pin left open; and the six intents, a preset with `electrical` and
 with `without`. The large size has more units, so that its loops take other
-turns. Beside it, `finish_test.py` holds each error of the finish to its place,
-from declarations that it writes itself, and `script_test.py` holds the
-generator's: the host's errors as a `ScriptError`, the children built at their
-fields, and the cache.
+turns. Beside it, in the package of the code that they test,
+`ledare/schematic/procedural/`, `finish_test.py` holds each error of the finish
+to its place, from declarations that it writes itself, and `script_test.py`
+holds the generator's: the host's errors and the finish's as a `ScriptError`,
+the children built at their fields, and the cache, with scripts of its own on
+the host's fixtures' parameters (`ProceduralTestParameters`).
 
-Done when `//ledare/tests/script_test:alike_test` and the two tests pass.
+Done when `//ledare/tests/script_test:alike_test`,
+`//ledare/schematic/procedural:finish_test` and `:script_test` pass.
 
 ## Step 4 in detail
 
@@ -1427,7 +1435,15 @@ in code is Python, so that no block is a script before they say so:
   file, its BUILD and its docstring; what it reads; each word; nets; errors and
   bounds; formatting; and the Python that imports its generator. AGENTS.md's
   table gains its row, "Write or edit a schematic script", with the guide and
-  "schematics.md, Scripts".
+  "schematics.md, Scripts". It says that a script can't read a parameter named
+  as a word that the crate's lexer keeps for itself, as `p().load`, which
+  doesn't parse (nor in Buildifier): its keywords, `and`, `break`, `continue`,
+  `def`, `elif`, `else`, `for`, `if`, `in`, `lambda`, `load`, `not`, `or`,
+  `pass` and `return`, and the words that it reserves, `as`, `assert`, `async`,
+  `await`, `class`, `del`, `except`, `finally`, `from`, `global`, `import`,
+  `is`, `nonlocal`, `raise`, `try`, `while`, `with` and `yield`; so a block
+  whose script reads such a field renames it (step 3's fixture reads
+  `load_size`).
 
 Step 6 keeps concepts.md, writing_a_block.md's account of a generator, and the
 check that refuses `@generator` in a block's sources.

@@ -1,5 +1,7 @@
 load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
+load("@rules_python//python:py_library.bzl", "py_library")
+load("@rules_python//python:py_test.bzl", "py_test")
 load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
 load("//tools/buffa:defs.bzl", "buffa_rust_library")
@@ -92,6 +94,71 @@ rust_binary(
     ],
 )
 
+# The finish: the circuit from a script's declarations, replayed on the
+# PDK's parts, `Netlist` and the intents, with its errors at the script's
+# places (proposals/procedural_schematics.md, "The finish's replay").
+py_library(
+    name = "finish",
+    srcs = ["finish.py"],
+    deps = [
+        ":declarations_py_pb2",
+        "//ledare/circuit",
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/pdk",
+        "//ledare/schematic",
+        "//ledare/schematic:parts",
+    ],
+)
+
+py_test(
+    name = "finish_test",
+    size = "small",
+    srcs = ["finish_test.py"],
+    deps = [
+        ":declarations_py_pb2",
+        ":finish",
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/pdk",
+        "//ledare/pdk:gf180mcuD_descriptor",
+        "//ledare/schematic",
+    ],
+)
+
+# The generator of a script, which runs the host and the finish in its
+# process, for the Python that builds a block's schematic through a
+# `Generator` (proposals/procedural_schematics.md, "The generator of a
+# script").
+py_library(
+    name = "script",
+    srcs = ["script.py"],
+    data = [":script_declarations"],
+    deps = [
+        ":declarations_py_pb2",
+        ":finish",
+        "//ledare:descriptor_set",
+        "//ledare/pdk",
+        "//ledare/schematic",
+        "@rules_python//python/runfiles",
+    ],
+)
+
+py_test(
+    name = "script_test",
+    size = "small",
+    srcs = ["script_test.py"],
+    data = ["fixtures/parameters.txtpb"],
+    deps = [
+        ":finish",
+        ":procedural_test_py_pb2",
+        ":script",
+        "//ledare/pdk",
+        "//ledare/pdk:gf180mcuD_descriptor",
+        "//ledare/schematic",
+        "//tools/python:protobuf",
+        "@rules_python//python/runfiles",
+    ],
+)
+
 # The parameters that the fixtures read.
 proto_library(
     name = "procedural_test_proto",
@@ -103,6 +170,13 @@ proto_library(
         "//ledare:units_proto",
         "//ledare/quantity:quantity_proto",
     ],
+)
+
+py_proto_library(
+    name = "procedural_test_py_pb2",
+    testonly = True,
+    visibility = ["//visibility:private"],
+    deps = [":procedural_test_proto"],
 )
 
 descriptor_set(
