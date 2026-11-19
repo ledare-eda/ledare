@@ -29,7 +29,7 @@ use crate::{Missing, Unsupported};
 /// How [`gates`] fails: a module that the package lacks, or a port that
 /// an instance leaves unconnected, as the Python's lookups raise a
 /// `KeyError`, or a module that places itself, on which it recurses until
-/// it raises a `RecursionError` (proposals/procedural_schematics.md,
+/// it raises a `RecursionError` (proposals/done/procedural_schematics.md,
 /// "Where the Python raises"). A package that validation finds no problem
 /// in meets neither.
 #[derive(Clone, Debug, PartialEq, Eq)]

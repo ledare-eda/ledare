@@ -676,7 +676,7 @@ drawing states each of its labels, and a bench a node); a mark in the circuit
 (every module's name would change); the check in validation (it reads a circuit,
 which holds no statement of what is open on purpose); ports left out of the rule
 (a port that nothing connects would pass unstated, where the Starlark scripts of
-proposals/procedural_schematics.md, "Nets", state it as Python does).
+proposals/done/procedural_schematics.md, "Nets", state it as Python does).
 
 **A block's parameters contain the parameters of the blocks inside it, which the
 build fills in from their targets.** A parameter message has fields of the inner
@@ -953,8 +953,8 @@ proto (a generated table for what only Python reads).
 **The circuit's library is Python's and Rust's: the crates `circuit` and
 `pdk_classes` copy what a script's finish calls of it, and the circuit parity
 test holds the two equal, so that a change of one changes both.** The finish of
-a schematic script is Rust's (proposals/procedural_schematics.md, "Step 7 in
-detail"), but the drawings, the benches' testbenches and the `@generator`s of
+a schematic script is Rust's (proposals/done/procedural_schematics.md, "Step 7
+in detail"), but the drawings, the benches' testbenches and the `@generator`s of
 Ledare's tests build circuits in Python in their process, and the layout and
 sign-off read a circuit's symmetry and intents there, so Python's library stays
 until it has no caller but Ledare's tests; then the copies end. A module's name
@@ -974,10 +974,10 @@ devices and intents replayed by its own copy of the Python finish's few lines,
 and fails on a difference, printing both sides. A change of the library changes
 both languages in one MR, or the parity fails. *Rejected:* Python's library
 calling the Rust through a PyO3 extension, so that nothing is written twice, as
-layout_library.md's pieces moved (proposals/procedural_schematics.md, the user's
-decision 16): it would join Python to Rust for the drawings, the one caller that
-matters, which a schematic format of data is to replace; a Rust test of the
-Python's outputs alone (it holds no error, and a script's circuit is the
+layout_library.md's pieces moved (proposals/done/procedural_schematics.md, the
+user's decision 16): it would join Python to Rust for the drawings, the one
+caller that matters, which a schematic format of data is to replace; a Rust test
+of the Python's outputs alone (it holds no error, and a script's circuit is the
 Rust's); one crate for all of it (a reader of circuits would carry the PDK's
 parts, which Python keeps in another library).
 
@@ -1063,7 +1063,7 @@ layout doesn't draw).
 
 A schematic in code, its format, its host and finish, and the Python that
 imports its generator ([../schematic_scripts.md](../schematic_scripts.md);
-[../proposals/procedural_schematics.md](../proposals/procedural_schematics.md)).
+[../proposals/done/procedural_schematics.md](../proposals/done/procedural_schematics.md)).
 A change to a script reads this section.
 
 **A schematic in code is a script, `<block>.star`, that a Rust host evaluates in
@@ -1149,7 +1149,7 @@ the PDK's classes, the crates `circuit` and `pdk_classes`, which copy Python's
 and which the circuit parity test holds to it ("The circuit's library is
 Python's and Rust's, ...", above), so its circuit is the bytes that Python's
 replay of the declarations on `Pdk`, `Netlist` and the intents made, and a
-module's name didn't move (proposals/procedural_schematics.md, "Step 7 in
+module's name didn't move (proposals/done/procedural_schematics.md, "Step 7 in
 detail"). Its words for `Netlist`'s checks are `Netlist`'s, but for the nearest
 net and a drawing's label, which a script meets only in declarations that the
 host didn't write. It writes each intent as expanded with its source,
@@ -1278,14 +1278,14 @@ module expanding the declarations again (the presets in Python a second time).
 
 **A block's code makes no generator in code: its schematic is a drawing,
 `@schematic`, or a script, and no check enforces it.** With every block that
-wrote `@generator` ported (proposals/procedural_schematics.md, step 6), a third
-way would bring back what scripts removed, a block's Python in the path from its
-parameters to its circuit, pure by a lint's word. The guides teach the two ways
-alone, and `@generator`, with the `Generator` that it builds, stays in Ledare as
-it is, for its tests and fixtures: Ledare's fixture blocks, its tests of the
-finish, which compare a script with a `@generator`, and a test of a block that
-makes a parent of its own to place the block in, as the voltage divider's and
-the resistor preamplifier's layout tests do. Nothing refuses it in a block's
+wrote `@generator` ported (proposals/done/procedural_schematics.md, step 6), a
+third way would bring back what scripts removed, a block's Python in the path
+from its parameters to its circuit, pure by a lint's word. The guides teach the
+two ways alone, and `@generator`, with the `Generator` that it builds, stays in
+Ledare as it is, for its tests and fixtures: Ledare's fixture blocks, its tests
+of the finish, which compare a script with a `@generator`, and a test of a block
+that makes a parent of its own to place the block in, as the voltage divider's
+and the resistor preamplifier's layout tests do. Nothing refuses it in a block's
 code: Python that a block's author may write is being narrowed as a whole, so a
 check of one spelling of it isn't worth keeping. *Rejected:* a scanner of block
 code's sources, an aspect that refused the decorator and the class by their

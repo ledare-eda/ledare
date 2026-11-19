@@ -2,7 +2,7 @@
 state, whose encodings are written field by field, known fields and raw
 bytes among them, so that both languages' decoders read what Python's
 encoder never writes and their encoders write it again
-(proposals/procedural_schematics.md, "The parity"): unknown fields among a
+(proposals/done/procedural_schematics.md, "The parity"): unknown fields among a
 message's known ones; floats that a textproto writes as no bits, a NaN's
 payload, a negative zero, the infinities and a subnormal; enum values that
 name none of the enum's, in a packed field and in a scalar; repeated enums
@@ -344,7 +344,7 @@ def merged() -> bytes:
 def canonical_unknown_fields() -> bytes:
     """Unknown fields where the canonical form copies a message, which
     keeps them, and where it builds one anew, which drops them
-    (proposals/procedural_schematics.md, "Byte for byte"). Kept: in an
+    (proposals/done/procedural_schematics.md, "Byte for byte"). Kept: in an
     instance and its connection, a symmetric pair and its intent, a
     sensitive net stated with them and without, which are two statements,
     a matched group of no property and its intent, and a mirror parasitics

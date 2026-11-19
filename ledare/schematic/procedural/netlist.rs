@@ -7,7 +7,7 @@
 //! Its words are `Netlist`'s, but for the hint of a drawing's label and the
 //! nearest net that `difflib` finds, which a script meets only in
 //! declarations that aren't the host's, as the host checks the nets' rule
-//! first and names the nearest net itself (proposals/procedural_schematics.md,
+//! first and names the nearest net itself (proposals/done/procedural_schematics.md,
 //! "Errors in Rust"). A module is always manufacturable, as a script's is,
 //! and nets come only from the pins placed on them: `net()`, by which a
 //! drawing states a net that no pin is on, has no copy, so neither has

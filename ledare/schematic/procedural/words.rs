@@ -1,5 +1,5 @@
 //! The host's words, as `#[starlark_module]` functions
-//! (proposals/procedural_schematics.md, "The words"). A word takes what it
+//! (proposals/done/procedural_schematics.md, "The words"). A word takes what it
 //! takes by position by position alone and the rest by keyword alone, as its
 //! `**kwargs`, which every word takes, one that takes no keyword too; and
 //! each argument as a `Value` whose type it checks itself. So every refusal

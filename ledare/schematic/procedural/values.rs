@@ -1,6 +1,6 @@
 //! The values that the host gives a script, of its own types: the
 //! parameters' messages, a quantity, a child, a port, an intent and a pin
-//! left open (proposals/procedural_schematics.md, "The interpreter", "Frozen
+//! left open (proposals/done/procedural_schematics.md, "The interpreter", "Frozen
 //! values").
 //! Each holds Rust data, which a word reads back by downcasting the value
 //! that it is given, and lives on the module's heap.

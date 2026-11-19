@@ -1,5 +1,5 @@
 //! The Rust's answers of the circuit parity test
-//! (proposals/procedural_schematics.md, "The parity"): what the circuit's
+//! (proposals/done/procedural_schematics.md, "The parity"): what the circuit's
 //! library in Rust, the crates `circuit`, `pdk_classes` and
 //! `procedural_finish`, answers of a package, on the PDKs given, and of
 //! the declarations given, their devices made and their intents expanded,

@@ -6,7 +6,7 @@ programs, run in its process from the runfiles: it builds each child
 through the child's generator, runs the host, `script_declarations`, on the
 script, the parameters and the children's circuits, and then the finish,
 `script_circuit`, on the declarations that it writes, the PDK's descriptor
-and the children's circuits (proposals/procedural_schematics.md, "The
+and the children's circuits (proposals/done/procedural_schematics.md, "The
 switch"). Both are Ledare's programs, deterministic functions of their
 inputs, as the drawing parser is (drawing.py).
 """

@@ -150,7 +150,7 @@ def _block_circuits_impl(ctx):
 # write, gathered for the blocks whose scripts place it, whose `name`
 # depends on it (`_children_circuits`), as `name_cells` gathers its cells:
 # every block and variant has one, so that a parent never names a target
-# that its child doesn't have (proposals/procedural_schematics.md, "The
+# that its child doesn't have (proposals/done/procedural_schematics.md, "The
 # children's circuits").
 _block_circuits = rule(
     implementation = _block_circuits_impl,
@@ -2751,7 +2751,7 @@ def ledare_block(
     # the script's name that the build writes in the package, which the
     # block's code holds in place of a generator of its own, with the
     # generator of a script and the programs that it runs, the host's and
-    # the finish's (proposals/procedural_schematics.md, "The generated
+    # the finish's (proposals/done/procedural_schematics.md, "The generated
     # module", "The switch").
     script_srcs = []
     script_deps = []

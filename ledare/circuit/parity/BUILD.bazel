@@ -11,7 +11,7 @@ load("//tools/buffa:defs.bzl", "buffa_rust_library")
 # The circuit parity test: what the circuit's library answers in Python and
 # in Rust, held equal on every block's circuit, each block's and variant's
 # `name_circuit_parity_test` (ledare/ledare.bzl), and on a corpus of cases
-# (proposals/procedural_schematics.md, "The parity"; decisions/schematics.md,
+# (proposals/done/procedural_schematics.md, "The parity"; decisions/schematics.md,
 # "The circuit's library is Python's and Rust's, ...").
 package(default_visibility = ["//ledare:users"])
 

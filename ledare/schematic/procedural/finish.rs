@@ -2,7 +2,7 @@
 //! circuit from a script's declarations, which the host wrote, the PDK's
 //! descriptor and the children's circuits, on the circuit's library
 //! (`circuit`) and the PDK's classes (`pdk_classes`)
-//! (proposals/procedural_schematics.md, "Step 7 in detail"). Each part is
+//! (proposals/done/procedural_schematics.md, "Step 7 in detail"). Each part is
 //! made by its class, with the class's checks of its size and the grid,
 //! and placed; each preset expanded into its intents; the module named by
 //! its content's hash; the package canonical and validated. Not the host's

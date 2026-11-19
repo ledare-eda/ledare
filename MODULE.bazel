@@ -285,7 +285,7 @@ crate.from_specs(
 use_repo(crate, "crates")
 
 # The interpreter of procedural schematics' scripts
-# (proposals/procedural_schematics.md, "Decided"), in a crate repository of its
+# (proposals/done/procedural_schematics.md, "Decided"), in a crate repository of its
 # own (decisions/pdks_and_tools.md, "Rust crates come from crates.io through
 # crate_universe, ..."): crate_universe builds a crate with the union of its
 # users' features within a repository, and starlark's would change those of

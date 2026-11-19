@@ -2,7 +2,7 @@
 //! schematic script calls of Python's ledare/circuit, which this copies
 //! function by function, each with its Python's name, failing where its
 //! Python raises, and writing the bytes and the words that its Python writes
-//! (proposals/procedural_schematics.md, "Step 7 in detail"). Python's
+//! (proposals/done/procedural_schematics.md, "Step 7 in detail"). Python's
 //! library stays, for the drawings, the benches, the layout and sign-off,
 //! and the circuit parity test (ledare/circuit/parity) holds the two equal
 //! on every block's circuit and on a corpus of cases, so that a change of
@@ -38,7 +38,7 @@
 //! that error, in its words; one on which it raises a `KeyError` of a
 //! lookup with [`Missing`], and one that no caller of the library gives,
 //! on which it raises a `ValueError`, with [`Unsupported`]
-//! (proposals/procedural_schematics.md, "Where the Python raises"). No
+//! (proposals/done/procedural_schematics.md, "Where the Python raises"). No
 //! function panics.
 
 #![deny(missing_docs)]

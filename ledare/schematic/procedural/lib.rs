@@ -1,4 +1,4 @@
-//! The host of procedural schematics (proposals/procedural_schematics.md,
+//! The host of procedural schematics (proposals/done/procedural_schematics.md,
 //! "Step 2 in detail"): evaluates a schematic script, `<block>.star`, in one
 //! variant of its block with the `starlark` crate, and gives the
 //! declarations that its calls made, each with its place, or its errors at

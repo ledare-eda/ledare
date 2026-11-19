@@ -6,7 +6,7 @@ of the attributes that its BUILD file fails to load with
 (`schematic_problems`), the two actions that write its circuit on a process,
 the host's and the finish's (`script_circuit_actions`), and the rule that
 writes the Python module of its generator (`generated_module`)
-(proposals/procedural_schematics.md, "Step 4 in detail").
+(proposals/done/procedural_schematics.md, "Step 4 in detail").
 """
 
 load("//ledare:block_info.bzl", "LedareBlockInfo", "check_process")
@@ -132,7 +132,7 @@ def script_circuit_actions(ctx, info, pdk, parameters, pdk_descriptor, host, fin
     and writes its declarations, `name_<pdk>_declarations.binpb`; the
     finish's, `LedareScriptCircuit`, writes the circuit and the images of
     its nets from them, the script, the PDK's descriptor and the children's
-    circuits (proposals/procedural_schematics.md, "The actions").
+    circuits (proposals/done/procedural_schematics.md, "The actions").
 
     Args:
       ctx: The context of `name_<pdk>_schematic_circuit`, whose name, without

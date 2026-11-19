@@ -420,8 +420,8 @@ its parameters library).
 **A block's schematic is a script or Python's, never both:
 `schematic = "<block>.star"` with `parameters_type`, or `generator`; a script's
 circuit is written by two actions of its own, and its generator by a module that
-the build writes (proposals/procedural_schematics.md, step 4).** Python's is a
-drawing, `@schematic` (schematics.md, "A block's code makes no generator in
+the build writes (proposals/done/procedural_schematics.md, step 4).** Python's
+is a drawing, `@schematic` (schematics.md, "A block's code makes no generator in
 code, ..."); Ledare's fixture blocks may state theirs with `@generator`.
 `ledare_block` fails when its BUILD file loads (`schematic_problems`,
 ledare/schematic/procedural/script.bzl) on both or neither, a `schematic` that

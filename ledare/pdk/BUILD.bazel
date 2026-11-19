@@ -393,7 +393,7 @@ rust_test(
 # and its classes, which make a device of a size that they check, as
 # parts.py's PDK parts, which the circuit parity test
 # (ledare/circuit/parity) holds to the Python's
-# (proposals/procedural_schematics.md, "What moves").
+# (proposals/done/procedural_schematics.md, "What moves").
 rust_library(
     name = "pdk_classes_rust",
     srcs = [

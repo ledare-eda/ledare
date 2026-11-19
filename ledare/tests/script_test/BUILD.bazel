@@ -7,7 +7,7 @@ package(default_testonly = True)
 
 # A fixture of Ledare's own: one circuit as a schematic script, alike.star,
 # and as a `@generator`, alike.py, whose packages alike_test holds byte for
-# byte the same (proposals/procedural_schematics.md, "The fixture").
+# byte the same (proposals/done/procedural_schematics.md, "The fixture").
 proto_library(
     name = "alike_proto",
     srcs = ["alike.proto"],

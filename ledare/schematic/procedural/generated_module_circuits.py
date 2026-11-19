@@ -2,7 +2,7 @@
 build actions wrote: on each process, the package that the module's
 generator builds from the block's parameters library, byte for byte the
 block's `name_<pdk>_schematic_circuit.binpb`
-(proposals/procedural_schematics.md, "The tests and the fixture block").
+(proposals/done/procedural_schematics.md, "The tests and the fixture block").
 
 The Python that imports a script's generator, its layout, bench and tests,
 builds the circuit in its process, by the host and the finish run there; the

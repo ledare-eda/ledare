@@ -1,6 +1,6 @@
 """The circuit parity test: what the circuit's library answers of an input
 in Python, which this program answers, is what it answers in Rust, which
-`circuit_answers` answers (proposals/procedural_schematics.md, "The
+`circuit_answers` answers (proposals/done/procedural_schematics.md, "The
 parity"). It fails on a difference, printing both sides.
 
 Each input is a package, a binary `ledare.Package`, answered on the PDKs
@@ -240,7 +240,7 @@ def _remade(package: circuit_pb2.Package, pdks: Sequence[Pdk]) -> list[parity_pb
 # The replay of the declarations' devices and intents that finish.py, the
 # Python finish, made, which the Rust's `parts::make` and `intents::expand`
 # copy: this test's own copy of its few lines, since the finish is Rust's
-# alone (proposals/procedural_schematics.md, "The parity"). It builds the
+# alone (proposals/done/procedural_schematics.md, "The parity"). It builds the
 # devices and the intents through Python's library, the PDK's classes and
 # intents.py's declarations, which the parity holds the Rust to.
 
@@ -506,7 +506,7 @@ def _expanded(
     `Fraction` raises a `ZeroDivisionError`, and an intent of no word, on
     which `_declared_intents` raises a `ValueError`, are UNSUPPORTED: declarations
     that the host never writes, which the Rust's finish refuses as its
-    caller's (proposals/procedural_schematics.md, "What moves"). Raises
+    caller's (proposals/done/procedural_schematics.md, "What moves"). Raises
     `_Raised` for any other exception."""
     try:
         return parity_pb2.Expanded(ending=parity_pb2.VALUE, intents=_sourced(intent))

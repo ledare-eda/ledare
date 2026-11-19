@@ -1,5 +1,5 @@
 //! The module's checks, on what a run that completes recorded
-//! (proposals/procedural_schematics.md, "Nets left open and the nets'
+//! (proposals/done/procedural_schematics.md, "Nets left open and the nets'
 //! rule", "The checks and their errors"): its ports stated, each port and
 //! intent that a word gave taken by `ports` or `intents`, the nets' rule,
 //! and the names that its intents give. Each failure is reported at the

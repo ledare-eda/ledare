@@ -15,7 +15,7 @@ use crate::{Missing, Unsupported};
 
 /// How [`exclusions`] fails: Python's `ExclusionError` or `SymmetryError`,
 /// in its words, a `KeyError` of a lookup, or a `ValueError` of an input
-/// that no caller gives (proposals/procedural_schematics.md, "Where the
+/// that no caller gives (proposals/done/procedural_schematics.md, "Where the
 /// Python raises").
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Failure {

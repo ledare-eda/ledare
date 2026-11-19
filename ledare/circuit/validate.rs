@@ -1,7 +1,7 @@
 //! Checks the rules of circuit.proto that the schema itself cannot
 //! express: validate.py's `problems` and `validate`, and its private
 //! checks, each with its Python's name without its leading `_`, writing
-//! each problem in the Python's words (proposals/procedural_schematics.md,
+//! each problem in the Python's words (proposals/done/procedural_schematics.md,
 //! "Errors in Rust").
 //!
 //! The problems come in the Python's order, which follows its dicts' and

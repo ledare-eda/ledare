@@ -1,6 +1,6 @@
 """The writer of a script's generated module: the module of a fixture's
 descriptor set with children, and what it refuses
-(proposals/procedural_schematics.md, "The tests and the fixture block")."""
+(proposals/done/procedural_schematics.md, "The tests and the fixture block")."""
 
 from __future__ import annotations
 
