@@ -215,8 +215,8 @@ intents.
 ## Sensitive nets and aggressors
 
 `Sensitive("inp")` and `Aggressor("out")` classify local nets for extracted
-wiring-coupling measurements. Add them to `intents=`; a script has no word for
-them ([schematic_scripts.md](schematic_scripts.md#the-words)).
+wiring-coupling measurements. Add them to `intents=`; a script states them as
+`sensitive("inp")` and `aggressor("out")` in its `intents([...])`.
 Parameter-dependent declarations use the same `intents=` function as other
 intents. A net can be both; the double tail's integrating nodes and outputs are
 examples.
@@ -463,4 +463,9 @@ identity.
 
 For parameter-dependent declarations, pass a function returning intents to
 `@schematic(intents=...)`; see the OTA. A script states them as one list,
-`intents([precise_match(members), ...])`; see the CDAC and current DAC.
+`intents([...])`, of the words of every declaration of this guide, each its
+class's name in snake case: `precise_match(members)`,
+`common_centroid(members)`,
+`dummy_switch("MD", switch = "MS", node = "x", ratio = (1, 2))`
+([schematic_scripts.md](schematic_scripts.md#the-words)); see the CDAC and
+current DAC.

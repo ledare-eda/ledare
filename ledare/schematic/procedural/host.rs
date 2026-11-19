@@ -203,6 +203,7 @@ fn globals() -> Globals {
     GlobalsBuilder::standard()
         .with(words::words)
         .with(words::intent_words)
+        .with(words::group_words)
         .build()
 }
 

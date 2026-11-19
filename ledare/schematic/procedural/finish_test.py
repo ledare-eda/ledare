@@ -5,12 +5,14 @@ of the declaration that made it, or at no place for validation's."""
 from __future__ import annotations
 
 import unittest
+from fractions import Fraction
+from typing import Any
 
 from ledare.circuit import circuit_pb2
 from ledare.pdk import pdk as pdk_lib
 from ledare.schematic import intents
 from ledare.schematic.procedural import declarations_pb2
-from ledare.schematic.procedural.finish import ScriptError, finish, render
+from ledare.schematic.procedural.finish import ScriptError, _intents, finish, render
 from ledare.schematic.schematic import (
     Block,
     Netlist,
@@ -151,6 +153,38 @@ def _match(
     intent = declarations_pb2.DeclaredIntent(place=place)
     getattr(intent, word).CopyFrom(preset)
     return intent
+
+
+def _intent(**case: Any) -> declarations_pb2.DeclaredIntent:
+    """The intent of the one case `case`, at the place of line 8's."""
+    return declarations_pb2.DeclaredIntent(
+        place=_match("minimal_match", []).place, **case
+    )
+
+
+# Each group property's word, as the host states it, and its declaration.
+_GROUPS: dict[str, type[intents.GroupIntent]] = {
+    "unit_devices": intents.UnitDevices,
+    "gate_direction": intents.GateDirection,
+    "proximity": intents.Proximity,
+    "same_well": intents.SameWell,
+    "same_contact_positions": intents.SameContactPositions,
+    "current_direction": intents.CurrentDirection,
+    "interdigitation": intents.Interdigitation,
+    "end_dummies": intents.EndDummies,
+    "equal_diffusion_lengths": intents.EqualDiffusionLengths,
+    "equal_metal_coverage": intents.EqualMetalCoverage,
+    "no_mim_above": intents.NoMimAbove,
+    "non_minimum_size": intents.NonMinimumSize,
+    "equal_wiring": intents.EqualWiring,
+    "common_centroid": intents.CommonCentroid,
+    "equal_second_moments": intents.EqualSecondMoments,
+    "compact_placement": intents.CompactPlacement,
+    "equal_well_edges": intents.EqualWellEdges,
+    "no_unrelated_conductors": intents.NoUnrelatedConductors,
+    "wiring_drop_match": intents.WiringDropMatch,
+    "equal_coupling_per_unit": intents.EqualCouplingPerUnit,
+}
 
 
 def _leaf() -> Block:
@@ -305,6 +339,147 @@ class FinishTest(unittest.TestCase):
         expected = netlist.build("finished", [inout("a"), inout("b"), ground("vss")])
         self.assertEqual(block.package, expected.package)
         self.assertEqual(block.describe_intents(), expected.describe_intents())
+
+    def test_each_case_is_its_declaration(self) -> None:
+        pair = declarations_pb2.Pair(a="C1", b="C2")
+        net = declarations_pb2.Net(net="a")
+        cases: list[tuple[declarations_pb2.DeclaredIntent, intents.Intent]] = [
+            (_intent(symmetric=pair), intents.Symmetric(("C1", "C2"))),
+            (_intent(mirrored=pair), intents.Mirrored(("C1", "C2"))),
+            (_intent(sensitive=net), intents.Sensitive("a")),
+            (_intent(aggressor=net), intents.Aggressor("a")),
+            (_intent(speed_critical=net), intents.SpeedCritical("a")),
+            (_intent(resistance_critical=net), intents.ResistanceCritical("a")),
+            (
+                _intent(
+                    forward_biased=declarations_pb2.ForwardBiased(
+                        device="M1", terminal="s", why="a swings below vss"
+                    )
+                ),
+                intents.ForwardBiased("M1", "s", "a swings below vss"),
+            ),
+            (
+                _intent(aging_critical=declarations_pb2.AgingCritical(device="M1")),
+                intents.AgingCritical("M1"),
+            ),
+            (
+                _intent(
+                    dummy_switch=declarations_pb2.DummySwitch(
+                        dummy="MD", switch="MS", node="a", numerator=2, denominator=4
+                    )
+                ),
+                intents.DummySwitch("MD", switch="MS", node="a", ratio=Fraction(1, 2)),
+            ),
+            (
+                _intent(
+                    parasitic_symmetry=declarations_pb2.ParasiticSymmetry(
+                        nets=["a"],
+                        capacitance=True,
+                        resistance=False,
+                        exclude_capacitances=[pair],
+                    )
+                ),
+                intents.ParasiticSymmetry(
+                    nets=("a",),
+                    resistance=False,
+                    exclude_capacitances=(("C1", "C2"),),
+                ),
+            ),
+        ]
+        cases += [
+            (
+                _intent(group=declarations_pb2.Group(kind=word, members=["C1", "C2"])),
+                kind(("C1", "C2")),
+            )
+            for word, kind in _GROUPS.items()
+        ]
+        for stated, expected in cases:
+            with self.subTest(case=stated.WhichOneof("intent")):
+                (made,) = _intents(stated)
+                self.assertEqual(made, expected)
+                self.assertIs(type(made), type(expected))
+                self.assertEqual(made.expand(), expected.expand())
+        # Every case of the oneof is one of the cases above or a preset's,
+        # so the finish knows each that the host states.
+        stated_cases = {stated.WhichOneof("intent") for stated, _ in cases}
+        presets = {"precise_match", "moderate_match", "minimal_match"}
+        descriptor = declarations_pb2.DeclaredIntent.DESCRIPTOR
+        assert descriptor is not None
+        oneof = descriptor.oneofs_by_name["intent"]
+        self.assertEqual(stated_cases | presets, {field.name for field in oneof.fields})
+        # Every declaration of intents.py, each concrete subclass of
+        # `Intent` but `GroupIntent` itself, is one of the cases above: a
+        # declaration added without a word fails here.
+        declarations: set[type[intents.Intent]] = set()
+        unseen: list[type[intents.Intent]] = [intents.Intent]
+        while unseen:
+            for kind in unseen.pop().__subclasses__():
+                unseen.append(kind)
+                declarations.add(kind)
+        declarations.discard(intents.GroupIntent)
+        self.assertEqual(declarations, {type(expected) for _, expected in cases})
+        # The group words are each of intents.py's group properties.
+        self.assertEqual(
+            set(_GROUPS.values()),
+            {*intents.GEOMETRIC, intents.WiringDropMatch, intents.EqualCouplingPerUnit},
+        )
+
+    def test_a_group_of_no_property_and_a_ratio_not_positive_at_their_place(
+        self,
+    ) -> None:
+        group = _intent(group=declarations_pb2.Group(kind="centroid", members=["C1"]))
+        message = self.error(_declarations(stated=[group]))
+        self.assertTrue(
+            message.startswith(
+                f"{_PATH}:8:10: a group of no property that the finish knows "
+                "(centroid); the declarations aren't the host's\n"
+            ),
+            message,
+        )
+        dummy = _intent(
+            dummy_switch=declarations_pb2.DummySwitch(
+                dummy="C1", switch="C2", node="a", numerator=-1, denominator=2
+            )
+        )
+        message = self.error(_declarations(stated=[dummy]))
+        self.assertTrue(
+            message.startswith(f"{_PATH}:8:10: C1's ratio is -1/2, not positive\n"),
+            message,
+        )
+
+    def test_intents_merge_as_the_netlists_do(self) -> None:
+        """A group property on a preset's members joins its group, and an
+        intent stated twice is one, as `Netlist.add_intents` makes them."""
+        group = declarations_pb2.Group(kind="common_centroid", members=["C1", "C2"])
+        net = declarations_pb2.Net(net="a")
+        block = self.finished(
+            _declarations(
+                stated=[
+                    _match("minimal_match", ["C1", "C2"]),
+                    _intent(group=group),
+                    _intent(sensitive=net),
+                    _intent(sensitive=net),
+                ]
+            )
+        )
+        mim = self.pdk.capacitor_class("mim")
+        netlist = Netlist()
+        netlist.add("C1", mim.capacitor(w=5000, l=5000), a="a", b="b")
+        netlist.add("C2", mim.capacitor(w=5000, l=5000, multiplier=2), a="a", b="b")
+        netlist.add("XL", self.leaf, a="a", b=no_connect(), vss="vss")
+        netlist.add_intents(
+            *intents.minimal_match(("C1", "C2")),
+            intents.CommonCentroid(("C1", "C2")),
+            intents.Sensitive("a"),
+            intents.Sensitive("a"),
+        )
+        expected = netlist.build("finished", [inout("a"), inout("b"), ground("vss")])
+        self.assertEqual(
+            block.package.SerializeToString(deterministic=True),
+            expected.package.SerializeToString(deterministic=True),
+        )
+        self.assertEqual(block.describe_intents(), expected.describe_intents())
+        self.assertEqual(len(block.module.netlist.intents), 2)
 
     def test_validation_at_no_place(self) -> None:
         message = self.error(

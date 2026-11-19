@@ -46,6 +46,11 @@ nmos(
     multiplier = int(tail_ua // 10),
 )
 nmos("M4", "core", d = "outp", g = "clkb", s = "outn", b = "vss", w = p().input_width, l = p().input_length)
+
+# M4's dummy switches, one on each of its nodes, each half as wide, their
+# gates on clk, the complement of M4's clock.
+for name, node in [("MDP", "outp"), ("MDN", "outn")]:
+    nmos(name, "core", d = node, g = "clk", s = node, b = "vss", w = p().input_width // 2, l = p().input_length)
 for name, drain in [("M5", "outp"), ("M6", "outn")]:
     pmos(name, "core", d = drain, g = "clk", s = "vdd", b = "vdd", size = p().load_size)
 
@@ -79,4 +84,33 @@ intents([
     precise_match(bank, electrical = ["wiring_drop_match"], without = ["end_dummies"]),
     parasitic_symmetry(nets = ["outp", "outn"], exclude_capacitances = [("outp", "vdd")]),
     aging_critical("M3"),
+    mirrored("R0", "R1"),
+    sensitive("vb"),
+    aggressor("clk"),
+    speed_critical("clk"),
+    resistance_critical("tail"),
+    forward_biased("M4", "d", why = "clkb's feedthrough kicks outp below vss as M4 turns off"),
+    symmetric("MDP", "MDN"),
+    dummy_switch("MDP", switch = "M4", node = "outp", ratio = (1, 2)),
+    dummy_switch("MDN", switch = "M4", node = "outn", ratio = (1, 2)),
+    unit_devices(["M5", "M6"]),
+    gate_direction(["M5", "M6"]),
+    proximity(["M5", "M6"]),
+    same_well(["M5", "M6"]),
+    same_contact_positions(["M5", "M6"]),
+    current_direction(["M5", "M6"]),
+    interdigitation(["M5", "M6"]),
+    end_dummies(["M5", "M6"]),
+    equal_diffusion_lengths(["M5", "M6"]),
+    equal_metal_coverage(["M5", "M6"]),
+    no_mim_above(["M5", "M6"]),
+    non_minimum_size(["M5", "M6"]),
+    equal_wiring(["M5", "M6"]),
+    common_centroid(["M5", "M6"]),
+    equal_second_moments(["M5", "M6"]),
+    compact_placement(["M5", "M6"]),
+    equal_well_edges(["M5", "M6"]),
+    no_unrelated_conductors(["M5", "M6"]),
+    wiring_drop_match(["M5", "M6"]),
+    equal_coupling_per_unit(["M5", "M6"]),
 ])

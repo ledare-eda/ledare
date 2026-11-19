@@ -238,12 +238,16 @@ in a function that the script defines and calls.
   `precise_match(members, ...)`, in the order that the module holds them. A
   script that states none doesn't call it, and a second call is an error. The
   list is built as any list is, by a comprehension or a function of the script's
-  where intents follow from the parameters. The five blocks state six:
+  where intents follow from the parameters. The words are all of today's: each
+  of ledare/schematic/intents.py's thirty declarations, the twenty group
+  properties each alone, `common_centroid(members)`, and the three presets. A
+  preset's `without` names the intents that it leaves out by their names, as
+  strings, where Python gives their classes, and its `electrical` the electrical
+  intents in place of the preset's, where Python gives their values. A dummy
+  switch's `ratio` is an int or a pair of ints, `(1, 2)`, as Starlark has no
+  fraction. Status: every declaration has its word; the five blocks state six,
   `precise_match`, `moderate_match`, `minimal_match`, `symmetric`,
-  `parasitic_symmetry` and `aging_critical`; the others come when a block needs
-  them. A preset's `without` names the intents that it leaves out by their
-  names, as strings, where Python gives their classes, and its `electrical` the
-  electrical intents in place of the preset's, where Python gives their values.
+  `parasitic_symmetry` and `aging_critical`.
 
 - **`fail(message)`,** Starlark's, where a generator raises `ValueError` today.
 
@@ -904,9 +908,13 @@ doesn't give fails at the call.
 | `instance` | the part's name, a child | each of the child's ports | None |
 | `no_connect` | a net's name, optional, None for none |  | a pin left open |
 | `precise_match`, `moderate_match`, `minimal_match` | a list of parts' names | `electrical = None`, `without = []` | an intent |
-| `symmetric` | two parts' names |  | an intent |
+| `unit_devices`, `common_centroid` and each other group property | a list of parts' names |  | an intent |
+| `symmetric`, `mirrored` | two parts' names |  | an intent |
 | `parasitic_symmetry` |  | `nets = []`, `capacitance = True`, `resistance = True`, `exclude_capacitances = []` | an intent |
+| `sensitive`, `aggressor`, `speed_critical`, `resistance_critical` | a net's name |  | an intent |
 | `aging_critical` | a MOSFET's name |  | an intent |
+| `forward_biased` | a MOSFET's name, `"d"` or `"s"` | `why` | an intent |
+| `dummy_switch` | the dummy's name | `switch`, `node`, `ratio`, an int or a pair of ints | an intent |
 
 - What a word takes by position it takes by position alone
   (`#[starlark(require = pos)]`), and what it takes by keyword by keyword alone,

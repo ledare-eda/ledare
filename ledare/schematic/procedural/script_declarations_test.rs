@@ -72,7 +72,7 @@ fn main() {
     assert_eq!(declarations.script, "blocks/fixture/every_word.star");
     assert_eq!(declarations.ports.len(), 9);
     assert_eq!(declarations.parts.len(), 8);
-    assert_eq!(declarations.intents.len(), 6);
+    assert_eq!(declarations.intents.len(), 33);
     std::fs::remove_file(&output).expect("the declarations removed");
 
     // A script that fails, under the name that places give.

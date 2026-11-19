@@ -133,14 +133,19 @@ them.
 | `no_connect` | a net's name, optional |  |
 | `intents` | a list of intents, once at most |  |
 | `precise_match`, `moderate_match`, `minimal_match` | a list of parts' names | `electrical = None`, `without = []` |
-| `symmetric` | two parts' names |  |
+| `unit_devices`, `common_centroid` and each other group property | a list of parts' names |  |
+| `symmetric`, `mirrored` | two parts' names |  |
 | `parasitic_symmetry` |  | `nets = []`, `capacitance = True`, `resistance = True`, `exclude_capacitances = []` |
+| `sensitive`, `aggressor`, `speed_critical`, `resistance_critical` | a net's name |  |
 | `aging_critical` | a MOSFET's name |  |
+| `forward_biased` | a MOSFET's name, its terminal, `"d"` or `"s"` | `why` |
+| `dummy_switch` | the dummy's name | `switch`, `node`, `ratio` |
 
 - **Ports** are one list, the module's interface in the order of its SPICE pins:
   `inp` an input signal, `out` an output signal, `inout` an inout signal,
   `supply` and `ground` inout supplies, `bias` an input bias and `clock` an
   input clock, as `ledare.schematic.schematic`'s helpers.
+
 - **A device** is its kind's word, the part's name and its class, the PDK's by
   the name that its descriptor gives it (`"core"`, `"thick_oxide"`,
   `"poly_high"`, `"mim"`), always written: it chooses an oxide and a voltage
@@ -150,13 +155,39 @@ them.
   gives a `ledare.MosfetSize` in place of the four, and takes no `multiplier`
   beside it: a size scaled by a multiplier is the four by keyword. A resistor's
   `w = None` is its class's own. A size used twice is a dict, `**unit`.
+
 - **An instance** places `child("dac")` with each of its ports on a net.
+
 - **Intents** are one list too, `intents([...])`, as a drawing's `intents=` is,
   in the order that the module holds them. A script that states none doesn't
-  call it. Their words are today's intents under their names in snake case. A
-  preset's `without` names the geometric intents that it leaves out,
-  `"end_dummies"`, and its `electrical` the electrical intents in place of the
-  preset's, `["wiring_drop_match"]`, or `[]` for none.
+  call it. Each declaration of ledare/schematic/intents.py is a word, its
+  class's name in snake case, which takes what the class takes
+  ([intents.md](intents.md)): `Symmetric(("M1", "M2"))` is
+  `symmetric("M1", "M2")`, and a helper, `precise_match`, is its own name. A
+  group property alone is the word of its class over the members, as
+  `common_centroid(["C0", "C1"])`, `no_mim_above(...)` or
+  `wiring_drop_match(...)`, one for each of the eighteen geometric and two
+  electrical properties, and combines with a preset on the same members as
+  `netlist.add_intents` combines them. A preset's `without` names the geometric
+  properties that it leaves out by the same words, `"end_dummies"`, and its
+  `electrical` the electrical ones in place of the preset's,
+  `["wiring_drop_match"]`, or `[]` for none.
+
+- **A dummy switch's `ratio`** is exact: an int, `ratio = 1`, or a pair of ints,
+  its numerator and its denominator, `ratio = (1, 2)`, as `Fraction(1, 2)`; a
+  float is refused, as Python refuses one. Size the dummy in the script from its
+  switch's size, as `dummy_switch_size` does in Python: at the switch's length
+  and multiplier, `ratio` times its fingers where that is a whole number, each
+  finger as wide as the switch's, and validation holds the dummy's width to the
+  ratio, which counts the multiplier on both. Half as wide as a switch of one
+  finger:
+
+  ```python
+  switch = p().switch
+  nmos("MS", "core", d = "x", g = "clk", s = "y", b = "vss", size = switch)
+  nmos("MD", "core", d = "x", g = "clkb", s = "x", b = "vss", w = switch.w // 2, l = switch.l, multiplier = switch.multiplier)
+  ```
+
 - **`fail(message)`** stops the script with an error at its call, where Python
   would raise `ValueError`.
 

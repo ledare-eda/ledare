@@ -1051,36 +1051,54 @@ declarations at its top level, as a BUILD file declares its package's targets:
 `clock`; each device by its kind's word, `nmos("M1", "core", d = ..., ...)`,
 with the PDK's class by the name that its descriptor gives it as its second
 argument, always written; `instance(name, child("dac"), **pins)`; and
-`intents([...])` once at most, each `precise_match`, `symmetric` or another
-intent's word in snake case, in the order that the module holds them. Ports and
-intents are each one list of the values that their words give, and devices and
-instances bare calls: a reader finds a module's intents in one place, in the
-shape of a drawing's `intents=`, which each drawn block states as one list or as
-a function of the parameters that returns one. No intent needs to be a statement
-of its own: the five scripts state their seven intents at the top level, after
-the parts, none in a `for` or an `if`, and the five generators that they
-replaced each called `add_intents` once or twice, at the end. *Rejected:*
-intents as statements under `intent.`, `intent.symmetric("XP", "XN")` (it bought
-an intent in a `for` or an `if`, which no script, generator or drawing uses, and
-gave scripts a second shape beside drawings'; a comprehension or a function of
-the script's builds the list where intents follow from the parameters); CPython
-in a WASM sandbox with an allowlist (Python's whole language and Ledare's Python
-closure in the sandbox, and a WASI build of CPython and protobuf, for generators
-that use a small part of it); a script that exports a function returning the
-module (the file isn't the module, and a duplicate name in a dict is lost
-without an error); a suffix of the format's own, `.psci` or
-`cdac.schematic.star` (`.star` is what editors, GitLab and Buildifier know, and
-a word that loads a script can say what it loads); `load`, for a function that
-two scripts share (no script needs one, and it wants a loader and its files
-among each action's inputs); the crate's type checking before a script runs
-(every declared variant evaluates its whole script in the build, and the host
-checks each call's arguments); f-strings (a bare name alone, and a second way to
-format beside `%`); `print` (an action's stderr, which Bazel shows for every
-action); a function for each class, `mim_capacitor(...)` (the classes are each
-PDK's data, and a new class would be a new builtin); a default class (`"core"`
-chooses an oxide and a voltage rating); the class by a keyword (Ledare's `kind`
-is a MOSFET or a resistor, and the descriptor's own word, `class`, Starlark
-reserves).
+`intents([...])` once at most, in the order that the module holds them, of the
+words of every declaration of ledare/schematic/intents.py, each its class's name
+in snake case taking what the class takes, `symmetric("XP", "XN")`, a group
+property alone over its members, `common_centroid(["C0", "C1"])`, and the three
+presets by their helpers' names; so a script states whatever a drawing's
+`intents=` can, and the finish makes each class from its word's declaration. A
+group property's word is the name that a preset's `without` and `electrical`
+give it, and the finish reads both from one table. A dummy switch's `ratio` is
+an int or a pair of ints, `(1, 2)`, its numerator and its denominator, which the
+declarations hold as given and the finish's `Fraction` reduces: Starlark has no
+fraction, and Python's `DummySwitch` takes an exact `Fraction` or an int and
+refuses a float. Its size is the script's arithmetic, not a word:
+`dummy_switch_size` is a helper of Python's, and a word would write it again in
+the host. Ports and intents are each one list of the values that their words
+give, and devices and instances bare calls: a reader finds a module's intents in
+one place, in the shape of a drawing's `intents=`, which each drawn block states
+as one list or as a function of the parameters that returns one. No intent needs
+to be a statement of its own: the five scripts state their seven intents at the
+top level, after the parts, none in a `for` or an `if`, and the five generators
+that they replaced each called `add_intents` once or twice, at the end.
+*Rejected:* intents as statements under `intent.`,
+`intent.symmetric("XP", "XN")` (it bought an intent in a `for` or an `if`, which
+no script, generator or drawing uses, and gave scripts a second shape beside
+drawings'; a comprehension or a function of the script's builds the list where
+intents follow from the parameters); a word for each of intents.py's
+declarations as a block needs it (a block in code couldn't state the others
+until then, once scripts are the only schematics in code); one word for every
+group property, `group(members, "common_centroid")` (a name in a string where
+each has a word, and a drawing writes `CommonCentroid(...)`); a ratio as a float
+(`1/3` isn't one) or a string, `"1/2"` (a syntax of its own to parse);
+`dummy_switch_size` as a word (its arithmetic in Rust beside Python's, until the
+finish moves to the host's crate in step 7); CPython in a WASM sandbox with an
+allowlist (Python's whole language and Ledare's Python closure in the sandbox,
+and a WASI build of CPython and protobuf, for generators that use a small part
+of it); a script that exports a function returning the module (the file isn't
+the module, and a duplicate name in a dict is lost without an error); a suffix
+of the format's own, `.psci` or `cdac.schematic.star` (`.star` is what editors,
+GitLab and Buildifier know, and a word that loads a script can say what it
+loads); `load`, for a function that two scripts share (no script needs one, and
+it wants a loader and its files among each action's inputs); the crate's type
+checking before a script runs (every declared variant evaluates its whole script
+in the build, and the host checks each call's arguments); f-strings (a bare name
+alone, and a second way to format beside `%`); `print` (an action's stderr,
+which Bazel shows for every action); a function for each class,
+`mim_capacitor(...)` (the classes are each PDK's data, and a new class would be
+a new builtin); a default class (`"core"` chooses an oxide and a voltage
+rating); the class by a keyword (Ledare's `kind` is a MOSFET or a resistor, and
+the descriptor's own word, `class`, Starlark reserves).
 
 **The host writes the declarations as the script states them, and the finish
 makes the circuit from them.** The host knows no PDK: it writes a `Declarations`
