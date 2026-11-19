@@ -215,10 +215,11 @@ intents.
 ## Sensitive nets and aggressors
 
 `Sensitive("inp")` and `Aggressor("out")` classify local nets for extracted
-wiring-coupling measurements. Add them to `intents=`, or use
-`netlist.add_intents(Sensitive("inp"), Aggressor("out"))`. Parameter-dependent
-declarations use the same `intents=` function as other intents. A net can be
-both; the double tail's integrating nodes and outputs are examples.
+wiring-coupling measurements. Add them to `intents=`; a script has no word for
+them ([schematic_scripts.md](schematic_scripts.md#the-words)).
+Parameter-dependent declarations use the same `intents=` function as other
+intents. A net can be both; the double tail's integrating nodes and outputs are
+examples.
 
 `Block.sensitive` includes bias ports and `Block.aggressors` includes clock
 ports. These defaults are read from port roles, not stored as added intents.
@@ -461,5 +462,5 @@ without running the authoring helpers. Provenance does not change the module's
 identity.
 
 For parameter-dependent declarations, pass a function returning intents to
-`@schematic(intents=...)`; see the OTA. For generated circuits, call
-`netlist.add_intents(*precise_match(members))`; see the CDAC and current DAC.
+`@schematic(intents=...)`; see the OTA. A script states them with its `intent.`
+words, `intent.precise_match(members)`; see the CDAC and current DAC.

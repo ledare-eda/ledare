@@ -1,11 +1,11 @@
 # Proposal: procedural schematics in Starlark
 
-Status: proposed; steps 1, 1b, 2, 3 and 4 are built, and of step 5 the voltage
-divider, the power switch and the capacitor array are ported. Steps 2 to 4 are
+Status: proposed; steps 1 to 6 are built: the host, the finish, the build, the
+five blocks ported, and `@generator` out of block code. Steps 2 to 4 are
 detailed below ([Step 2 in detail](#step-2-in-detail),
 [Step 3 in detail](#step-3-in-detail), [Step 4 in detail](#step-4-in-detail));
-steps 1, 5 and 6 are outlined, the last two to be detailed as they come, and
-step 7, the finish in Rust, is a list of its parts.
+steps 1, 5 and 6 are outlined, each with what it decided, and step 7, the finish
+in Rust, is a list of its parts.
 
 ## Why
 
@@ -483,9 +483,25 @@ today's `Pdk`, `Netlist` and intents, so that nothing is written twice
    circuits are the same bytes on both PDKs.
 
 6. **`@generator` out of block code:** the guide of a block's generator in code
-   goes, a check refuses the decorator in a block's sources, and the rest of
+   goes, and the rest of
    [What it changes of the decisions](#what-it-changes-of-the-decisions) is
-   edited.
+   edited. Built without the check, the user's decision on !776: `@generator`
+   stays in Ledare as it is, for its tests and fixtures and the three tests of
+   blocks that make a parent of their own, and nothing refuses it in a block's
+   code, as the Python that a block's author may write is being narrowed as a
+   whole. An aspect that scanned block code's sources was built and reviewed,
+   and the review evaded it with a helper module, an alias bound again in a
+   function's scope and a re-export; moving `@generator` into a `testonly`
+   library would change the imports of 55 files (schematics.md, "A block's code
+   makes no generator in code, ..."). writing_a_block.md's "Schematic generator"
+   is "Schematic", a drawing or a script; schematic_scripts.md's "Porting a
+   Python generator" kept its byte comparison, as "Changing a script without
+   changing its circuit", which serves any change meant to keep the circuit, and
+   the Python that Starlark lacks, and lost its table of a generator's calls,
+   which taught `@generator`, as no block has one left to port; intents.md,
+   layout.md and schematic_syntax.md teach a script's words where they taught
+   `Netlist.add`. The decisions are in
+   [What it changes of the decisions](#what-it-changes-of-the-decisions).
 
 7. **The finish in Rust,** in the host's crate, a part an MR, in the order that
    their imports give: the PDK's parts and their checks, with the devices'
@@ -1487,8 +1503,7 @@ in code is Python, so that no block is a script before they say so:
   `finally`, `from`, `global`, `import`, `is`, `nonlocal`, `raise`, `try`,
   `while`, `with` and `yield`.
 
-Step 6 keeps concepts.md, writing_a_block.md's account of a generator, and the
-check that refuses `@generator` in a block's sources.
+Step 6 keeps concepts.md and writing_a_block.md's account of a generator.
 
 Done when the fixture package's targets build and its tests pass,
 `bazel test //...` passes, its scripts pass `//:format.check`, and
@@ -1529,7 +1544,16 @@ its block's, and step 6 the rest.
   which this list first gave step 6, as its fixture's parent is a script.
 - Step 4: a guide of the format, which AGENTS.md's table names.
 - Step 6: [concepts.md](../concepts.md), "Blocks" and "Schematics", and
-  writing_a_block.md's account of a generator.
+  writing_a_block.md's account of a generator. Done, with an entry in
+  [schematics.md, Scripts](../decisions/schematics.md#scripts), "A block's code
+  makes no generator in code, ...", that no check enforces it, which
+  decisions.md's "Python for block code, ..." cites, and blocks.md's "A block's
+  schematic is a script or Python's, never both, ..." too; in schematics.md,
+  "Schematic intents compose through `intents=`" (a script states them with its
+  words, and `Netlist`'s `add_intents` is the Python of fixtures and benches),
+  "ASCII drawings for hand-designed cells, ..." (a block's schematic is one of
+  the two) and "A drawing may be a function of the parameters, ..." (the
+  alternative rejected is a script).
 
 ## Not chosen
 

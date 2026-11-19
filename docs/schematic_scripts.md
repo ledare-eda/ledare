@@ -20,9 +20,9 @@ a picture
 ## The file and its BUILD
 
 The script is `<block>.star` in the block's package. Its first statement is a
-docstring that says what the block is, as a generator's module states what it
-builds; Buildifier's lint asks for it. The BUILD names it in place of a
-generator, with the full name of the block's parameters message:
+docstring that says what the block is, as a drawn block's Python module does;
+Buildifier's lint asks for it. The BUILD names it in place of a drawn
+schematic's `generator`, with the full name of the block's parameters message:
 
 ```starlark
 ledare_block(
@@ -144,15 +144,16 @@ the script binds. Each declaration is a call at the top level, in a `for` or an
   rating, so no class is a default. Then its pins' nets and its size, by
   keyword. `w` and `l` are ints of nm, as `p()` reads a length. A MOSFET's `w`
   is its total width, which the PDK splits into its fingers; `size = p().header`
-  gives a `ledare.MosfetSize` in place of the four. A resistor's `w = None` is
-  its class's own. A size used twice is a dict, `**unit`.
+  gives a `ledare.MosfetSize` in place of the four, and takes no `multiplier`
+  beside it: a size scaled by a multiplier is the four by keyword. A resistor's
+  `w = None` is its class's own. A size used twice is a dict, `**unit`.
 - **An instance** places `child("dac")` with each of its ports on a net.
 - **Intents** are today's, under their names in snake case. A preset's `without`
   names the geometric intents that it leaves out, `"end_dummies"`, and its
   `electrical` the electrical intents in place of the preset's,
   `["wiring_drop_match"]`, or `[]` for none.
-- **`fail(message)`** stops the script with an error at its call, where a
-  generator would raise `ValueError`.
+- **`fail(message)`** stops the script with an error at its call, where Python
+  would raise `ValueError`.
 
 What a word takes by keyword it takes by keyword alone, so a pin without its
 keyword is an error. The capacitor array:
@@ -247,13 +248,14 @@ The layout, the bench and the tests are Python, which imports a block's
 generator. The build writes a Python module of the script's name in its package,
 `blocks/cdac/cdac.py`, which holds a `ScriptGenerator` named as the script,
 `cdac`, of the script's text, its parameters' class and its children's
-generators; so `from blocks.cdac.cdac import cdac` imports it as before, and the
-block's generator is `blocks.cdac.cdac:cdac` to every tool. Building a block
-with it runs the host and the finish in the process, as the build's actions run
-them (ledare/schematic/procedural/script.py). Don't edit the module: edit the
-script. The block's `name_generated_module_test` holds the circuit that the
-module builds from the block's parameters to the one that its actions wrote,
-byte for byte, on each PDK.
+generators; so `from blocks.cdac.cdac import cdac` imports it, as a drawn
+block's generator is imported, and the block's generator is
+`blocks.cdac.cdac:cdac` to every tool. Building a block with it runs the host
+and the finish in the process, as the build's actions run them
+(ledare/schematic/procedural/script.py). Don't edit the module: edit the script.
+The block's `name_generated_module_test` holds the circuit that the module
+builds from the block's parameters to the one that its actions wrote, byte for
+byte, on each PDK.
 
 A name that a layout or a bench needs from the schematic, as a capacitor array's
 bottom plates, is read from the circuit, its ports or devices, not stated again
@@ -268,54 +270,37 @@ layout reads a child's from the child's block,
 `self.dut.pins`, which it gives a measurement as an argument, a tuple, as the
 reader's `self` reads nothing of the bench. A parent whose ports follow from
 such names is a script, which reads them from `child("dac").ports`, as
-blocks/dac_comparator's does: `@generator`'s `ports` is given the parameters
-alone, so it can't read a child that the generator's body builds.
+blocks/dac_comparator's does.
 
-## Porting a Python generator
+## Changing a script without changing its circuit
 
-A block whose schematic is a `@generator` becomes a script without changing its
-circuit:
+A change meant to leave the circuit as it is, as a script rewritten to read
+better, is checked by the circuit's bytes:
 
 1. Before changing anything, build every target's
    `name_<pdk>_schematic_circuit`, the block's and its variants'
    (`bazel query 'filter("_schematic_circuit$", //blocks/<block>:*)'`), and
    those of each parent that places it, whose module holds the block's, and keep
    a copy of each `*_schematic_circuit.binpb` in `bazel-bin`.
-2. Write `<block>.star` from the generator, in its order: the ports, then the
-   parts, then the intents. A module's devices are sorted by name, so the order
-   of the parts' calls doesn't change the circuit, but each part's name, class,
-   pins' nets and size must be the generator's. The generator's calls become the
-   script's words (below).
-3. In the BUILD, replace `generator` with `schematic = "<block>.star"` and
-   `parameters_type`, keeping the parameters' proto in `deps`, and drop
-   `<block>.py` from `srcs`, then delete it: the build writes a module of that
-   name, and refuses a source of it. What its importers read from it besides the
-   generator is read from the circuit (above).
-4. Build the same targets again and compare each file with its copy, byte for
+2. Change the script. A module's devices are sorted by name, so the order of the
+   parts' calls doesn't change the circuit, but each part's name, class, pins'
+   nets and size do.
+3. Build the same targets again and compare each file with its copy, byte for
    byte (`cmp`): the module's name ends in its content's hash, so equal bytes
    are the same circuit, and the layouts, goldens and simulations that follow
-   from it are unchanged. Where a bench changes, as to read a name from its
-   block under test, its simulations' requests stay the same bytes too: compare
-   the request and result files of the block's `*_simulations` targets, built
-   before and after with `--remote_download_all`, which only then are all on
-   disk.
+   from it are unchanged. Where a bench changes too, as to read a name from its
+   block under test, its simulations' requests stay the same bytes: compare the
+   request and result files of the block's `*_simulations` targets, built before
+   and after with `--remote_download_all`, which only then are all on disk.
 
-What a generator writes, a script writes so:
+## Starlark is not Python
 
-| The generator | The script |
-| -- | -- |
-| `@generator(ports=[...])` | `ports([...])`, of the same words and `edge` |
-| `p.unit`, `value_in(p.current, "A")` | `p().unit`, `value_in(p().current, "A")` |
-| `netlist.add("M1", pdk.device_class("core").nmos(w=..., ...), d=..., ...)` | `nmos("M1", "core", d = ..., ..., w = ..., ...)`, `w` the total width in both |
-| `core.nmos_of(p.unit)` | `size = p().unit`, which takes no `multiplier` beside it: a size scaled by a multiplier is the four by keyword |
-| `netlist.add_intents(*precise_match(names))` | `intent.precise_match(names)` |
-| `raise ValueError(...)` | `fail(...)` |
+Python fails to parse in a script where it uses what Starlark lacks: `**`
+(`1 << k` is a power of two, and Starlark has no `pow`), `*` in a list or a
+tuple (`[a] + [b for b in bs]`), a generator expression (a list comprehension),
+an f-string (`%`), `while`, a class, `import`, and `raise` (`fail(...)`).
 
-Starlark is not Python, and a generator's Python fails to parse where it uses
-what Starlark lacks: `**` (`1 << k` is a power of two, and Starlark has no
-`pow`), `*` in a list or a tuple (`[a] + [b for b in bs]`), a generator
-expression (a list comprehension), an f-string (`%`), `while`, a class, and
-`import`.
+## Trying a piece of a script
 
 To try a piece of a script outside its block's build, run the host as the
 block's declarations action does:

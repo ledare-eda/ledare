@@ -2,7 +2,8 @@
 
 A drawing is text in which elements are connected by wires. The parser
 (`ledare/schematic/parser`) finds which pin of which element is on which net;
-sizes and device types come from the generator's code, not the drawing.
+sizes and device types come from the function that `@schematic` decorates, not
+the drawing.
 
 ```text
                [vdd]
@@ -53,9 +54,9 @@ that no other pin is on is an error, with its line and column, in a testbench's
 drawing too. So is a label on one pin that is no port, in a block's drawing,
 which the schematic's build refuses, naming the nearest net, as it is often a
 mistyped name; a testbench may label a node on one pin, to read it. A drawing
-can't leave a pin open; a schematic that must is code, with `no_connect()`
-([Writing a block](writing_a_block.md#schematic-generator)). A port that no pin
-is on, as a substrate that only the layout taps, is declared so with its port,
+can't leave a pin open; a schematic that must is a script, with `no_connect()`
+([Schematic scripts](schematic_scripts.md#nets)). A port that no pin is on, as a
+substrate that only the layout taps, is declared so with its port,
 `ground("vss", no_connect=True)`.
 
 ## Pins

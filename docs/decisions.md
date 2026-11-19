@@ -31,16 +31,18 @@ benches and specs are data.** Layouts, drawn schematics' generators and
 measurement types share one language; tools that work only on protos may use
 another. A schematic in code is a script, `<block>.star`, which a Rust host
 evaluates in a build action, and Python that imports its generator imports a
-module that the build writes. A block's bench and spec are files in the format
-of benches and specs (`<block>.bench`, `<spec>.spec`), which the runner, in
-Rust, reads and checks, and checks the block against, each type's program
-answering its calls: the OTA's since step 5 of proposals/measurements.md, every
-other block's at its port, its Python bench and spec until then. A block's stick
-diagram is no Python either: a `.stk` file, which people and agents read and
-write and Stick's front end, in Rust, types and checks. A diagram, a bench and a
-spec are written in Python's syntax, with none of Python's meaning.
-[Details](decisions/blocks.md#all-blocks);
-[scripts](decisions/schematics.md#scripts);
+module that the build writes; a block's code makes no generator in Python but a
+drawing's, which the guides teach and no check enforces. A block's bench and
+spec are files in the format of benches and specs (`<block>.bench`,
+`<spec>.spec`), which the runner, in Rust, reads and checks, and checks the
+block against, each type's program answering its calls: the OTA's since step 5
+of proposals/measurements.md, every other block's at its port, its Python bench
+and spec until then. A block's stick diagram is no Python either: a `.stk` file,
+which people and agents read and write and Stick's front end, in Rust, types and
+checks. A diagram, a bench and a spec are written in Python's syntax, with none
+of Python's meaning. [Details](decisions/blocks.md#all-blocks);
+[scripts](decisions/schematics.md#scripts), "A schematic in code is a script,
+..." and "A block's code makes no generator in code, ...";
 [benches and specs](decisions/specs.md#the-format-of-benches-and-specs),
 [the runner](decisions/specs.md#the-runner);
 [stick diagrams](decisions/authored_routing.md#stick-diagrams).
