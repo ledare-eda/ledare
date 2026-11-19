@@ -1798,6 +1798,12 @@ else.
 
 ## Reading and editing
 
+A block that has a stick diagram in `framework_tests/stick/`, which is to
+replace its pictures (proposals/stick_blocks.md, steps 4 and 5), says the same
+in both until its port: a change to its pictures, or to what its layout or
+parameters state, is made in its diagram too, or
+`//framework_tests:stick_pictures_test` fails, printing what each says.
+
 Positions count as the parser's messages do, `line L, column C`: lines from the
 first line below the header, columns from the left edge, both from 1. In stacked
 pictures, lines run on through all of them.

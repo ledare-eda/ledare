@@ -52,8 +52,8 @@ layout(
                     sd = "down",
                     dummies = 1,
                 ),
-                t_outb := track(wire("outb", outb_left, outb_right, pin = True)),
-                t_outa := track(wire("outa", outa_left, outa_right, pin = True)),
+                t_outb := track(wire("outb", outb_left, outb_right, layer = "m4", pin = True)),
+                t_outa := track(wire("outa", outa_left, outa_right, layer = "m4", pin = True)),
                 r2 := row(
                     "M2 M2 M0 | M0 M1 M1",
                     above = [

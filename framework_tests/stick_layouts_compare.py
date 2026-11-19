@@ -27,6 +27,7 @@ from unittest import mock
 from python.runfiles import runfiles
 
 from framework_tests import stick_layouts
+from framework_tests.graph_parts import joined
 from ledare.layout.cell import Shape
 from ledare.layout.geometry import Rect
 from ledare.layout.routing import lowered
@@ -48,54 +49,23 @@ class NetCounts:
         return ", ".join(f"{k} {n}" for k, n in sorted(self.segments.items())) or "-"
 
 
-class _Parts:
-    """The parts of a graph: each name's part, by union."""
-
-    def __init__(self) -> None:
-        self._parent: dict[str, str] = {}
-
-    def find(self, name: str) -> str:
-        parent = self._parent.setdefault(name, name)
-        if parent != name:
-            parent = self.find(parent)
-            self._parent[name] = parent
-        return parent
-
-    def join(self, a: str, b: str) -> None:
-        self._parent[self.find(a)] = self.find(b)
-
-
 def counts(graph: Graph, pins: Mapping[str, Shape]) -> dict[str, NetCounts]:
     """`graph`'s vias and segments, by the net of the rows' terminals that
-    each part of it joins, `pins` the rows' terminals by name. A part is
-    what its segments join, with each via's node that it stands at
-    (`Via.at`) and the two that it lands between (`Via.on`), and each
-    access's pin node and landing (`NativeAccess.pin`, `landing`), all
-    graph nodes by name; a `Pin` node stands for the terminal that its
+    each part of it joins (graph_parts.py, `joined`), `pins` the rows'
+    terminals by name; a `Pin` node stands for the terminal that its
     `source` names, the one bridge from the graph to the rows' terminals,
     whose name may differ from its own. A part that joins the terminals of
     several nets, or exports, is counted under their names joined by "+";
     one that joins none, under "(no pin)"."""
-    parts = _Parts()
+    parts = joined(graph)
     nets: dict[str, set[str]] = {}
 
     def add(name: str, net: str) -> None:
         nets.setdefault(name, set()).add(net)
 
     for node in graph.nodes:
-        parts.find(node.name)
         if isinstance(node, Pin) and node.source in pins:
             add(node.name, pins[node.source].net)
-        elif isinstance(node, Via):
-            if node.at is not None:
-                parts.join(node.name, node.at)
-            if node.on is not None:
-                parts.join(node.name, node.on[0])
-                parts.join(node.name, node.on[1])
-    for segment in graph.segments:
-        parts.join(segment.start, segment.end)
-    for access in graph.accesses:
-        parts.join(access.landing, access.pin)
     starts = {s.name: s.start for s in graph.segments}
     for export in graph.exports:
         if export.segment in starts:

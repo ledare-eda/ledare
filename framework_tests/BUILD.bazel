@@ -1810,6 +1810,7 @@ py_library(
     name = "stick_layouts",
     testonly = True,
     srcs = [
+        "graph_parts.py",
         "stick_layouts.py",
         "stick_layouts_failures.py",
     ],
@@ -2020,6 +2021,109 @@ py_test(
     tags = ["layout_golden"],
     deps = [
         ":stick_layouts",
+        "@rules_python//python/runfiles",
+    ] + depset([d for deps in _STICK_BLOCK_DEPS.values() for d in deps]).to_list(),
+)
+
+# What a stick diagram and its block's picture ask of the lowering, in one
+# normal form, and the differences between the two that
+# stick_pictures_test pins (stick_pictures.py).
+py_library(
+    name = "stick_pictures",
+    testonly = True,
+    srcs = ["stick_pictures.py"],
+    deps = [
+        ":stick_layouts",
+        "//ledare/layout:cells",
+        "//ledare/layout:statements",
+        "//ledare/layout/routing",
+        "//ledare/layout/routing/lowering",
+        "//ledare/layout/routing/pictures",
+        "//ledare/pdk",
+    ],
+)
+
+# The stick harness's programs and the seven diagrams' variants, by their
+# rlocation paths, as stick_pictures_test and its normal form's test read
+# them, with the files that they read.
+_STICK_PICTURES_ARGS = [
+    "--stick_expand=$(rlocationpath //ledare/layout/stick/expansion:stick_expand)",
+    "--pdk-descriptors=$(rlocationpath //ledare/layout/stick/frontend:pdk_descriptors)",
+] + [
+    "--diagram=%s:$(rlocationpath stick/%s.stk):$(rlocationpath :%s_parameters_descriptors):%s:%s" % (
+        block,
+        block,
+        block,
+        message,
+        ",".join(pdks),
+    )
+    for block, (message, pdks) in _STICK_DIAGRAMS.items()
+] + [
+    "--variant=%s:%s:%s:%s" % (
+        block,
+        variant,
+        pdk,
+        ":".join(["$(rlocationpath %s)" % f for f in files]),
+    )
+    for (block, variant, pdk), files in _STICK_LAYOUT_FILES.items()
+]
+
+_STICK_PICTURES_DATA = [
+    "//ledare/layout/stick/expansion:stick_expand",
+    "//ledare/layout/stick/frontend:pdk_descriptors",
+] + [
+    "stick/%s.stk" % block
+    for block in _STICK_DIAGRAMS
+] + [
+    ":%s_parameters_descriptors" % block
+    for block in _STICK_DIAGRAMS
+] + depset([f for files in _STICK_LAYOUT_FILES.values() for f in files]).to_list()
+
+# That each of the seven diagrams says what its block's picture says, in
+# each declared variant of its block that it passes in, but for the
+# differences that stick_pictures.py pins with their reasons and the
+# golden file holds line for line: their statements, abutting edges, pins'
+# places and their routing's connectivity, of the lowering's first request
+# of each, stopped there before any solve. Small: its 20 variants, 16 of
+# them drawn from both their diagram and their picture, took 7 s in all
+# (2026-11-19). `bazel run` with `-- --update` writes the golden file.
+py_test(
+    name = "stick_pictures_test",
+    size = "small",
+    srcs = ["stick_pictures_test.py"],
+    args = _STICK_PICTURES_ARGS + [
+        "--golden=$(rlocationpath golden/stick_pictures.txt)",
+    ],
+    data = _STICK_PICTURES_DATA + ["golden/stick_pictures.txt"],
+    deps = [
+        ":stick_layouts",
+        ":stick_pictures",
+        "//ledare/layout/routing",
+        "//ledare/pdk",
+        "@rules_python//python/runfiles",
+    ] + depset([d for deps in _STICK_BLOCK_DEPS.values() for d in deps]).to_list(),
+)
+
+# That stick_pictures_test's normal form tells apart what it should and
+# reads alike what it should, on the lowering's first requests of some of
+# the blocks' pictures, changed in memory: a via of a single cut taken
+# away, an access moved to another layer, one of two like exports taken
+# away, a difference pinned for one PDK shown on another; a segment split
+# in two, the graph's names renamed, a stack drawn as two vias. Small:
+# its six pictures' requests took 3 s (2026-11-19).
+py_test(
+    name = "stick_pictures_normal_form_test",
+    size = "small",
+    srcs = ["stick_pictures_normal_form_test.py"],
+    args = _STICK_PICTURES_ARGS,
+    data = _STICK_PICTURES_DATA,
+    deps = [
+        ":stick_layouts",
+        ":stick_pictures",
+        "//ledare/layout:statements",
+        "//ledare/layout/routing",
+        "//ledare/layout/routing/lowering",
+        "//ledare/pdk",
         "@rules_python//python/runfiles",
     ] + depset([d for deps in _STICK_BLOCK_DEPS.values() for d in deps]).to_list(),
 )

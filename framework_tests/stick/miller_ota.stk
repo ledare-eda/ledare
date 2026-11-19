@@ -134,6 +134,7 @@ layout(
                 ),
                 out_lane := column("out", layer = "m4"),
                 out_cc := column("out", layer = "m4"),
+                y_rz := column("y", layer = "m2"),
             ],
             rows = [
                 well2 := rail(
@@ -164,7 +165,8 @@ layout(
                 ),
                 driver_0 := row("M6", sd = "up", butted = True),
                 t_y_driver_0 := track(
-                    wire("y", y_link_driver := via(y_link), gate(driver_0, "y"), contacts(rz, "y")),
+                    wire("y", y_link_driver := via(y_link), gate(driver_0, "y"), y_rz),
+                    wire("y", y_rz, contacts(rz, "y"), layer = "m1"),
                 ),
                 ground2 := rail("vss", vss2, width = p().rail_width),
             ],
