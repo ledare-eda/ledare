@@ -60,6 +60,11 @@ rust_library(
         "conditions.rs",
         "lib.rs",
         "plan.rs",
+        "readback.rs",
+        "readback_tests.rs",
+        "results.rs",
+        "rounds.rs",
+        "rounds_tests.rs",
         "scope.rs",
         "testbench.rs",
         "tests.rs",
@@ -67,8 +72,11 @@ rust_library(
     crate_name = "spec_runner",
     deps = [
         ":dut_rust_proto",
+        ":preparation_rust_proto",
         ":protocol_rust_proto",
+        ":session_rust_proto",
         "//ledare/circuit:circuit_rust_proto",
+        "//ledare/layout:python_format_rust",
         "//ledare/pdk:pdk_rust_proto",
         "//ledare/quantity:from_python",
         "//ledare/quantity:quantity_rust",
@@ -87,11 +95,20 @@ rust_binary(
     name = "spec_runner",
     srcs = ["main.rs"],
     deps = [
+        ":preparation_rust_proto",
         ":runner",
         "//ledare/spec/format",
         "@crates//:buffa",
         "@crates//:buffa-descriptor",
     ],
+)
+
+# A runner pool's action that answers a type's calls, without starting its
+# program where it has none. Of std alone, as it is in each such action's
+# key.
+rust_binary(
+    name = "answer",
+    srcs = ["answer.rs"],
 )
 
 # The tests' own block and measurement type, whose parameters have a default

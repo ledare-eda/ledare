@@ -1681,8 +1681,8 @@ shaped on the premise that each is one scalar.
 
 The runner of benches and specs as data, Rust in `ledare/spec/runner`
 (proposals/measurements.md, step 5, "The runner, in five MRs"), so far its
-planning; simulating, extracting and the report come in that plan's next MRs. A
-change to the runner, its rules (runner.bzl) or what it reads of a block
+planning, its pool and its extractions; the report comes in that plan's next MR.
+A change to the runner, its rules (runner.bzl) or what it reads of a block
 (`ledare/spec/dut`) reads this section.
 
 **The runner plans a spec check as calls on its types' programs: one action,
@@ -1717,16 +1717,18 @@ writes for the runner, one action a check (`ledare/spec/dut`, `BlockUnderTest`
 of dut.proto): the block under test, from its generator or extracted from its
 layout, with its fingers' places, its units and its scale of the stress, as a
 fixture of it alone; its parameters and its use's requirements in binary; the
-PDK's descriptor; and the estimates of a mismatch that its samples deal, of the
-block's choices.** It builds the block through ledare/spec/runner.py's helpers,
-`with_places` and `with_stress`, so that it is the block that the Python check
-simulates, and they move to it when runner.py goes. A spec of data declares no
-requirements' message, as a Python spec's class does, so the check's rule names
-it (`requirements_type`). *Rejected:* the extraction's reader and the places
-ported to Rust now (much of the layout's Python, for what no type needs but as a
-testbench's block); requirements read by the runner from their text (buffa's
-reflection reads no text format); the PDK's descriptor from //ledare/pdk
-(private to its package, and the program loads the PDK anyway).
+PDK's descriptor; the estimates of a mismatch that its samples deal, of the
+block's choices; and the coefficients of its estimates of a finger's stress, by
+cell, which what ngspice read back is held to.** It builds the block through
+ledare/spec/runner.py's helpers, `with_places` and `with_stress`, so that it is
+the block that the Python check simulates, and they move to it when runner.py
+goes. A spec of data declares no requirements' message, as a Python spec's class
+does, so the check's rule names it (`requirements_type`). *Rejected:* the
+extraction's reader and the places ported to Rust now (much of the layout's
+Python, for what no type needs but as a testbench's block); requirements read by
+the runner from their text (buffa's reflection reads no text format); the PDK's
+descriptor from //ledare/pdk (private to its package, and the program loads the
+PDK anyway).
 
 **A fixture's testbench is built as `Netlist.build` builds a drawn testbench, so
 that its request is the Python bench's: a module of kind TESTBENCH whose one
@@ -1751,6 +1753,59 @@ request would not be the Python bench's, though SPICE reads the same nodes);
 `canonicalize` ported whole (its intents' merging is a schematic's, which a
 testbench has none of); no validation, as the checker types each value's
 dimension (a load of -1 F planned a request that `Netlist.build` refuses).
+
+**The runner's pool is the Python pool's rounds, on the Python pool's merge,
+round copy and solver actions: each round, the runner writes each type's calls,
+the first round's plans and later a search's advances, each type answers in its
+action, and the runner gathers their simulations into the plan and requests that
+`plan_stage` writes (`rounds.rs`, `gather`), through the planning tool, which
+copies a complete round; then the stage's merge and its solver actions,
+`merged_stage` and `solved` of simulation.bzl; and after the last round, each
+call's extraction, kept by its id (`extracted.binpb`, a `Responses`).** So a
+request of the runner's is the Python's to the byte, and a session's group,
+which the merge makes of a stage's requests, too, but the loop's, as the plans'
+test shows (`//blocks/ota:ota_runner_plan_test`). A plan's identity is the hash
+of the first round's calls, as a Python plan's is its catalog's, and a round
+whose type has no calls answers it without starting the type's program
+(`answer`), as the planning tool copies a complete round. The runner holds a
+search to its type's `max_stages`, from its description, where its advance plans
+a stage past them, apart from the pool's stages and the program's own guard. A
+solver action's key holds its pool's paths, so another pool's actions can't
+share it: while the Python check runs beside the runner's, the runner's pool
+takes the Python pool's results of the sessions that it simulated, by their
+digests (`reused`, `fresh`), and simulates the others alone, the loop's 15 of
+each OTA check; at the switch, the runner's pool takes the Python pool's name
+and its directories' (`stage_<n>_plan`, `requests_<n>`, `results_<n>`), so that
+its solver actions' keys are the Python's. That holds only where everything else
+of each solver action is the Python's too, which the switch's MR checks and
+keeps: the package and the pool's name, the configuration, each stage's
+directories' and each request's paths, each request's bytes, the paths and
+contents of the copies of the models, the kernel's closure and the action's
+environment. *Rejected:* the runner's pool simulating every session under its
+own name (each of the OTA's twelve checks' sessions again, for no figure, until
+the switch); the types called inside the runner's action (their calls cached
+apart from each other's and the runner's, as for planning); merging or copying a
+round in the runner (the merge's bytes are in every solver action's key, which
+one implementation keeps).
+
+**Every session's result reaches a search's advance or an extraction after what
+it read back of each finger's stress is held to the estimate, by the
+coefficients that `ledare/spec/dut` writes, as `data_of` holds it
+(`readback.rs`, a port of ledare/sim/readback.py's `checked` in its words, which
+stays the Python check's until it goes, so that a change to the one is a change
+to the other); a session that fails it fails an advance's round, as a Python
+pool's planning fails, and refuses its call's extraction, which keeps the error
+by its id, as a Python check's test records it; and a result that the filesystem
+fails to give, as too many open files or an I/O error, or anything but a file in
+its place, fails the action wherever it is read, as runner.py's
+`raise_transient` fails it, so that Bazel caches no refusal of the machine's.**
+A result missing, of another request or that doesn't decode is the data's, a
+refusal (`Unread` of results.rs). A type's program reads no PDK's coefficients
+and gives an extraction only its analyses' plots ("A measurement type is a
+program of its own, ..."), so the check is the runner's. *Rejected:* the
+read-back held in a Python program of the framework's beside the types' (a
+Python start each round, for arithmetic); held after the extraction (a type
+would read results that its netlist's stress didn't give).
 
 ## A spec's class
 

@@ -1,0 +1,456 @@
+//! rounds.rs's and results.rs's tests: a pool's rounds of two types of the
+//! tests' own, a type of one stage, `probe`, and a search of at most two,
+//! `scan`, on results written to a directory of their own.
+
+use std::collections::BTreeMap;
+use std::os::unix::fs::PermissionsExt;
+use std::path::{Path, PathBuf};
+
+use buffa::{Message, MessageField};
+use preparation_rust_proto::ledare::spec::{
+    CombinedSession, Preparation, PreparedSession, StressedSession, WorkflowState,
+};
+use session_rust_proto::ledare::sim::{Output, SessionRequest, SessionResult, Waveform};
+use sha2::{Digest, Sha256};
+use spec_format::{FileDescriptorSet, MeasurementType};
+
+use crate::protocol::{self, request::Call, response::Outcome};
+use crate::results::{Results, Unread, member_result};
+use crate::rounds::{EXCEEDED, First, advances, collected, extractions, gathered};
+
+fn kind(name: &str, search: bool) -> MeasurementType {
+    MeasurementType {
+        name: name.to_string(),
+        parameters: format!("test.{name}"),
+        result: format!("test.{name}"),
+        descriptors: FileDescriptorSet::default(),
+        roles: Vec::new(),
+        search,
+        max_stages: if search { 2 } else { 1 },
+    }
+}
+
+fn types() -> Vec<MeasurementType> {
+    vec![kind("probe", false), kind("scan", true)]
+}
+
+/// The first round's calls: two of `probe` and one of `scan`, each on its
+/// fixture at its condition.
+fn first() -> First {
+    let call = |id: &str, corner: &str| protocol::Request {
+        id: id.to_string(),
+        parameters: MessageField::some(protocol::Packed {
+            type_name: "test.parameters".to_string(),
+            payload: id.as_bytes().to_vec(),
+            ..Default::default()
+        }),
+        fixture: format!("bench_{corner}"),
+        call: Some(Call::Plan(Box::new(protocol::Plan {
+            condition: MessageField::some(protocol::Condition {
+                corner: corner.to_string(),
+                ..Default::default()
+            }),
+            ..Default::default()
+        }))),
+        ..Default::default()
+    };
+    let requests = |calls: Vec<protocol::Request>| {
+        let mut found = protocol::Requests {
+            requests: calls,
+            ..Default::default()
+        };
+        for request in &found.requests.clone() {
+            found
+                .fixtures
+                .insert(request.fixture.clone(), protocol::Fixture::default());
+        }
+        found
+    };
+    First::new(BTreeMap::from([
+        (
+            "probe".to_string(),
+            requests(vec![call("t/0/a/0", "tt"), call("t/1/a/0", "ss")]),
+        ),
+        ("scan".to_string(), requests(vec![call("t/0/s/0", "tt")])),
+    ]))
+    .expect("a round")
+}
+
+/// A simulation of one analysis, its deck `deck`, at `seed`.
+fn simulation(deck: &str, seed: u32) -> protocol::PlannedSimulation {
+    let request = SessionRequest {
+        deck: deck.to_string(),
+        outputs: vec![Output {
+            name: format!("{seed}_0.raw"),
+            plot_prefix: "operating point".to_string(),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let digest = hex(&Sha256::digest(request.encode_to_vec()));
+    protocol::PlannedSimulation {
+        session: MessageField::some(PreparedSession {
+            digest: digest.clone(),
+            seed,
+            commands: vec!["op".to_string()],
+            plot_prefixes: vec!["operating point".to_string()],
+            ..Default::default()
+        }),
+        stressed: MessageField::some(StressedSession {
+            digest,
+            ..Default::default()
+        }),
+        request: MessageField::some(request),
+        ..Default::default()
+    }
+}
+
+fn hex(bytes: &[u8]) -> String {
+    bytes.iter().map(|byte| format!("{byte:02x}")).collect()
+}
+
+fn planned(
+    simulations: Vec<protocol::PlannedSimulation>,
+    state: Option<&str>,
+) -> protocol::Response {
+    protocol::Response {
+        outcome: Some(Outcome::Planned(Box::new(protocol::Planned {
+            simulations,
+            state: MessageField::from(state.map(|name| WorkflowState {
+                type_name: name.to_string(),
+                payload: name.as_bytes().to_vec(),
+                ..Default::default()
+            })),
+            ..Default::default()
+        }))),
+        ..Default::default()
+    }
+}
+
+/// The first round's responses: the probes share a request, and the scan
+/// plans its first stage.
+fn responses() -> BTreeMap<String, protocol::Response> {
+    BTreeMap::from([
+        (
+            "t/0/a/0".to_string(),
+            planned(vec![simulation("a", 0)], None),
+        ),
+        (
+            "t/1/a/0".to_string(),
+            planned(vec![simulation("a", 0)], None),
+        ),
+        (
+            "t/0/s/0".to_string(),
+            planned(vec![simulation("s1", 0)], Some("test.State")),
+        ),
+    ])
+}
+
+#[test]
+fn the_first_rounds_plan_is_plan_stage_s() {
+    let first = first();
+    let round = gathered(None, &first, &types(), &responses(), false).expect("a round");
+    let plan = &round.plan;
+    assert_eq!(plan.identity, first.identity());
+    assert_eq!(plan.identity.len(), 64);
+    let ids: Vec<&str> = plan.invocations.iter().map(|i| i.id.as_str()).collect();
+    assert_eq!(ids, ["t/0/a/0", "t/0/s/0", "t/1/a/0"]);
+    let probe = &plan.invocations[0];
+    assert!(probe.complete);
+    assert_eq!(probe.stages, 1);
+    assert!(!probe.state.is_set());
+    assert_eq!(probe.stressed.len(), 1);
+    let scan = &plan.invocations[1];
+    assert!(!scan.complete);
+    assert_eq!(
+        scan.state.as_option().map(|s| s.type_name.as_str()),
+        Some("test.State")
+    );
+    // One request of each distinct digest, its bytes the request's.
+    assert_eq!(round.requests.len(), 2);
+    for (digest, bytes) in &round.requests {
+        assert_eq!(&hex(&Sha256::digest(bytes)), digest);
+    }
+    // Its last round refuses the scan, which isn't done.
+    assert_eq!(
+        gathered(None, &first, &types(), &responses(), true).err(),
+        Some(vec![EXCEEDED.to_string()])
+    );
+}
+
+#[test]
+fn a_round_refuses_what_plan_stage_refuses() {
+    let first = first();
+    let mut given = responses();
+    given.insert(
+        "t/1/a/0".to_string(),
+        protocol::Response {
+            outcome: Some(Outcome::Error("it raised".to_string())),
+            ..Default::default()
+        },
+    );
+    let mut wrong = simulation("b", 0);
+    if let Some(session) = wrong.session.as_option_mut() {
+        session.digest = "0".repeat(64);
+    }
+    given.insert("t/0/a/0".to_string(), planned(vec![wrong], None));
+    given.insert(
+        "t/0/s/0".to_string(),
+        planned(vec![simulation("s1", 0)], None),
+    );
+    let errors = gathered(None, &first, &types(), &given, false).expect_err("refused");
+    assert_eq!(
+        errors,
+        [
+            "t/0/s/0: scan planned no state, which a search's first stage gives".to_string(),
+            "t/1/a/0: it raised".to_string(),
+            format!(
+                "t/0/a/0: its request's digest is {}, and its session names {}",
+                hex(&Sha256::digest(wrong_request("b").encode_to_vec())),
+                "0".repeat(64)
+            ),
+        ]
+    );
+}
+
+fn wrong_request(deck: &str) -> SessionRequest {
+    simulation(deck, 0)
+        .request
+        .as_option()
+        .cloned()
+        .expect("a request")
+}
+
+/// The first round merged, as the merge tool merges it: its requests seen.
+fn merged(round: &crate::rounds::Round) -> Preparation {
+    let mut plan = round.plan.clone();
+    plan.seen_requests = round.requests.keys().cloned().collect();
+    plan
+}
+
+/// A directory of the results of `requests`' sessions, each `raw` at its
+/// seed, and the results' reader.
+fn results(name: &str, plan: &Preparation) -> (PathBuf, Results) {
+    let directory =
+        std::env::temp_dir().join(format!("rounds_tests_{name}_{}", std::process::id()));
+    std::fs::create_dir_all(&directory).expect("a directory");
+    for session in plan.invocations.iter().flat_map(|i| &i.sessions) {
+        let result = SessionResult {
+            request_digest: session.digest.clone(),
+            waveforms: vec![Waveform {
+                name: format!("{}_0.raw", session.seed),
+                raw: session.digest.as_bytes().to_vec(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+        std::fs::write(
+            directory.join(format!("{}.binpb", session.digest)),
+            result.encode_to_vec(),
+        )
+        .expect("a result");
+    }
+    let found = Results::new(vec![directory.clone()], Vec::new(), &plan.combined);
+    (directory, found)
+}
+
+#[test]
+fn a_search_advances_until_it_is_done_and_no_further_than_its_stages() {
+    let first = first();
+    let round = gathered(None, &first, &types(), &responses(), false).expect("a round");
+    let previous = merged(&round);
+    let (directory, mut found) = results("advance", &previous);
+    let calls = advances(&previous, &first, &mut found, &BTreeMap::new()).expect("advances");
+    assert_eq!(calls.keys().collect::<Vec<_>>(), ["scan"]);
+    let scan = &calls["scan"];
+    assert!(scan.fixtures.contains_key("bench_tt"));
+    let Some(Call::Advance(advance)) = &scan.requests[0].call else {
+        panic!("no advance");
+    };
+    assert_eq!(advance.stage, 1);
+    assert_eq!(
+        advance.condition.as_option().map(|c| c.corner.as_str()),
+        Some("tt")
+    );
+    assert_eq!(advance.results[0].analyses[0].command, "op");
+    // Its second stage.
+    let next = BTreeMap::from([(
+        "t/0/s/0".to_string(),
+        planned(vec![simulation("s2", 0)], Some("test.State2")),
+    )]);
+    let second = gathered(Some(&previous), &first, &types(), &next, false).expect("a round");
+    let scan = &second.plan.invocations[1];
+    assert_eq!(
+        (scan.stages, scan.complete, scan.sessions.len()),
+        (2, false, 1)
+    );
+    assert_eq!(scan.stressed.len(), 2);
+    assert_eq!(second.requests.len(), 1);
+    assert_eq!(second.plan.seen_requests, previous.seen_requests);
+    // A third, past its type's two stages, is the runner's to refuse.
+    assert_eq!(
+        gathered(Some(&merged(&second)), &first, &types(), &next, false).err(),
+        Some(vec!["t/0/s/0 exceeded its 2 stage budget".to_string()])
+    );
+    // Done, with its state, in the last round.
+    let done = BTreeMap::from([(
+        "t/0/s/0".to_string(),
+        protocol::Response {
+            outcome: Some(Outcome::Done(Box::new(WorkflowState {
+                type_name: "test.End".to_string(),
+                ..Default::default()
+            }))),
+            ..Default::default()
+        },
+    )]);
+    let last = gathered(Some(&merged(&second)), &first, &types(), &done, true).expect("done");
+    assert!(last.plan.invocations.iter().all(|i| i.complete));
+    assert!(last.requests.is_empty());
+    std::fs::remove_dir_all(directory).expect("removed");
+}
+
+#[test]
+fn each_call_is_extracted_or_refused_with_why() {
+    let first = first();
+    let mut plan = gathered(None, &first, &types(), &responses(), false)
+        .expect("a round")
+        .plan;
+    for invocation in &mut plan.invocations {
+        invocation.complete = true;
+    }
+    let (directory, mut found) = results("extract", &plan);
+    // The second probe's result is missing.
+    let mut missing = plan.clone();
+    missing.invocations[2].sessions[0].digest = "f".repeat(64);
+    let (calls, refused) =
+        extractions(&missing, &first, &mut found, &BTreeMap::new()).expect("extractions");
+    assert_eq!(calls["probe"].requests.len(), 1);
+    let Some(Call::Extract(extract)) = &calls["scan"].requests[0].call else {
+        panic!("no extraction");
+    };
+    assert_eq!(
+        extract.state.as_option().map(|s| s.type_name.as_str()),
+        Some("test.State")
+    );
+    assert_eq!(refused.responses.len(), 1);
+    assert_eq!(refused.responses[0].id, "t/1/a/0");
+    assert_eq!(
+        refused.responses[0].outcome,
+        Some(Outcome::Error(format!(
+            "missing simulation result {}",
+            "f".repeat(64)
+        )))
+    );
+    let answered = protocol::Responses {
+        responses: vec![protocol::Response {
+            id: "t/0/a/0".to_string(),
+            outcome: Some(Outcome::Result(Box::default())),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let all = collected(vec![answered.clone(), refused.clone()]).expect("collected");
+    let ids: Vec<&str> = all.responses.iter().map(|r| r.id.as_str()).collect();
+    assert_eq!(ids, ["t/0/a/0", "t/1/a/0"]);
+    assert_eq!(
+        collected(vec![answered.clone(), answered]).err(),
+        Some("t/0/a/0 is extracted twice".to_string())
+    );
+    std::fs::remove_dir_all(directory).expect("removed");
+}
+
+/// The first round's plan, every call complete, and a directory of its
+/// results.
+fn complete(name: &str) -> (First, Preparation, PathBuf) {
+    let first = first();
+    let mut plan = gathered(None, &first, &types(), &responses(), false)
+        .expect("a round")
+        .plan;
+    for invocation in &mut plan.invocations {
+        invocation.complete = true;
+    }
+    let (directory, _) = results(name, &plan);
+    (first, plan, directory)
+}
+
+#[test]
+fn a_result_that_the_filesystem_fails_to_give_fails_the_extraction() {
+    // A directory where the probes' result is, which no data puts there.
+    let (first, plan, directory) = complete("unread");
+    let digest = plan.invocations[0].sessions[0].digest.clone();
+    let path = directory.join(format!("{digest}.binpb"));
+    std::fs::remove_file(&path).expect("removed");
+    std::fs::create_dir(&path).expect("a directory in its place");
+    let mut found = Results::new(vec![directory.clone()], Vec::new(), &plan.combined);
+    assert!(matches!(found.result(&digest, false), Err(Unread::Io(_))));
+    let mut found = Results::new(vec![directory.clone()], Vec::new(), &plan.combined);
+    let why = extractions(&plan, &first, &mut found, &BTreeMap::new())
+        .expect_err("the action fails, refusing no call");
+    assert!(
+        why.starts_with(&format!("t/0/a/0: {}: ", path.display())),
+        "{why}"
+    );
+    std::fs::remove_dir_all(directory).expect("removed");
+
+    // A result that can't be read, of the scan; of a user whom permissions
+    // don't hold, as root, it reads.
+    let (first, plan, directory) = complete("unreadable");
+    let digest = plan.invocations[1].sessions[0].digest.clone();
+    let path = directory.join(format!("{digest}.binpb"));
+    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o000)).expect("its mode");
+    if std::fs::read(&path).is_err() {
+        let mut found = Results::new(vec![directory.clone()], Vec::new(), &plan.combined);
+        let why = extractions(&plan, &first, &mut found, &BTreeMap::new())
+            .expect_err("the action fails, refusing no call");
+        assert!(
+            why.starts_with(&format!("t/0/s/0: {}: ", path.display())),
+            "{why}"
+        );
+    }
+    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o644)).expect("its mode");
+    std::fs::remove_dir_all(directory).expect("removed");
+}
+
+#[test]
+fn a_member_reads_its_own_of_its_sessions_outputs() {
+    let session = SessionResult {
+        request_digest: "s".to_string(),
+        waveforms: ["m0_0_0.raw", "m1_0_0.raw", "stress_3.show", "other"]
+            .map(|name| Waveform {
+                name: name.to_string(),
+                raw: name.as_bytes().to_vec(),
+                ..Default::default()
+            })
+            .to_vec(),
+        ..Default::default()
+    };
+    let own = member_result(&session, 1, "b", &["stress_3.show".to_string()]);
+    assert_eq!(own.request_digest, "b");
+    let names: Vec<&str> = own.waveforms.iter().map(|w| w.name.as_str()).collect();
+    assert_eq!(names, ["0_0.raw", "stress_3.show"]);
+    assert_eq!(own.waveforms[0].raw, b"m1_0_0.raw");
+    // Read through a combined session's file.
+    let directory =
+        std::env::temp_dir().join(format!("rounds_tests_member_{}", std::process::id()));
+    std::fs::create_dir_all(&directory).expect("a directory");
+    std::fs::write(
+        Path::new(&directory).join("s.binpb"),
+        session.encode_to_vec(),
+    )
+    .expect("written");
+    let combined = CombinedSession {
+        digest: "s".to_string(),
+        members: vec!["a".to_string(), "b".to_string()],
+        shared_outputs: vec!["stress_3.show".to_string()],
+        ..Default::default()
+    };
+    let mut found = Results::new(vec![directory.clone()], Vec::new(), &[combined]);
+    assert_eq!(found.result("b", false), Ok(own));
+    assert_eq!(
+        found.result("b", true).err(),
+        Some(Unread::Data(
+            "missing simulation result b with the models that deal mismatch".to_string()
+        ))
+    );
+    std::fs::remove_dir_all(directory).expect("removed");
+}

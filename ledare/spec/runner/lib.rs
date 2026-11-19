@@ -7,7 +7,9 @@
 //! population of Monte Carlo samples or gradients' cases, its fixture built
 //! into a testbench and its parameters evaluated, as a call on its type's
 //! program (ledare/spec/measurements/protocol.proto). Each type's program
-//! answers its calls in an action of its own (runner.bzl).
+//! answers its calls in an action of its own (runner.bzl), and the runner's
+//! pool simulates what they plan as a Python pool does, round by round,
+//! and calls them again to extract each call's result.
 //!
 //! This crate is `spec_runner`:
 //!
@@ -18,7 +20,13 @@
 //!   parameters;
 //! - [`testbench`] builds a fixture's testbench from its drawing and its
 //!   elements' values, as `Netlist.build` builds one, named by its content;
-//! - [`plan`] makes every type's calls of a spec check.
+//! - [`plan`] makes every type's calls of a spec check's first round;
+//! - [`rounds`] gathers a round's plan and requests from its calls'
+//!   responses, as a Python pool's planning writes them, and makes a
+//!   search's advances and each call's extraction;
+//! - [`results`] reads a pool's results by their requests' digests;
+//! - [`readback`] holds what ngspice read back of each finger's stress to
+//!   Ledare's estimate before any result reaches a type.
 //!
 //! What it reads of the block that only Python builds, the block under test
 //! and its messages, a Python program of the framework's writes
@@ -26,9 +34,16 @@
 
 pub mod conditions;
 pub mod plan;
+pub mod readback;
+pub mod results;
+pub mod rounds;
 pub mod scope;
 pub mod testbench;
 
+#[cfg(test)]
+mod readback_tests;
+#[cfg(test)]
+mod rounds_tests;
 #[cfg(test)]
 mod tests;
 

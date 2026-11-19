@@ -4,8 +4,9 @@
 // ..."): the block under test as built, from its schematic or extracted
 // from its layout, with what its blocks carry beside their circuits; its
 // parameters and its use's requirements on the PDK, in binary; the PDK's
-// descriptor; and Ledare's estimates of a mismatch that the PDK's models
-// don't draw, as a Monte Carlo sample deals them.
+// descriptor; Ledare's estimates of a mismatch that the PDK's models don't
+// draw, as a Monte Carlo sample deals them; and the coefficients of its
+// estimates of a finger's stress, which what ngspice read back is held to.
 
 syntax = "proto3";
 
@@ -33,4 +34,20 @@ message BlockUnderTest {
   // Monte Carlo sample's netlist deals them, of the block's choices, which
   // every condition of the check carries (`Condition.estimated`).
   repeated ledare.measurements.Estimate estimated = 5;
+  // The coefficients of each MOSFET cell that Ledare's estimates of a
+  // finger's stress shift, sorted by cell, against which the runner holds
+  // what ngspice read back of each instance (ledare/sim/readback.py), as a
+  // Python check holds it (`stress_estimates.coefficients`).
+  repeated StressCoefficients cells = 6;
+}
+
+// BSIM4's stress coefficients of a cell (`ledare.sim.stress.Coefficients`).
+message StressCoefficients {
+  string cell = 1;
+  // KVTH0, in V m, and KU0, WKVTH0, WKU0 and SAREF = SBREF, in m.
+  double kvth0 = 2;
+  double ku0 = 3;
+  double wkvth0 = 4;
+  double wku0 = 5;
+  double reference = 6;
 }

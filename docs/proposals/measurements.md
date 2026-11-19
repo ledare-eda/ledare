@@ -31,8 +31,10 @@ specs is built: its model's protos, its reader and its type checker, the crate
 [bench_format.md](../bench_format.md)), with the OTA's bench and its two specs
 in it (`blocks/ota/ota.bench`, `ota.spec`, `ota_low_offset.spec`), checked
 against the types' descriptions. Of the runner, planned in five MRs (step 5),
-the first is built, its planning: it plans the OTA's checks from its files as
-data, every request the Python checks' to the byte but the loop's.
+the first two are built, its planning and its pool: it plans and simulates the
+OTA's checks from its files as data, every request the Python checks' to the
+byte but the loop's, and extracts every figure that the Python's readers give,
+to the bit.
 
 ## Why
 
@@ -1180,24 +1182,40 @@ requests and rerun simulations (the user's decision of 2026-11-18).
      (`buffa_rust_library(ordered_maps = True)`), as buffa's HashMaps encode a
      map in a random order, and an action's output is the same bytes in every
      run.
-   - **(b) Simulation and extraction.** The runner's pool, a rule beside
-     `spec_simulations` with its stages: each round, `spec_runner` writes each
-     type's calls, the first round's plans and a search's advances after, each
-     type answers in its action, and `spec_runner` gathers their simulations
-     into the round's plan (`Preparation`) and requests as `plan_stage` writes
-     them, so that the merge (`LedareMerge`), the copy of a complete round and
-     the solver's actions (`LedareSimulate`) run on them as they are, with the
-     Python pool's digests, and so its cache. It holds a search to its type's
-     `max_stages`, from its description, by `Advance.stage`, apart from the
-     pool's capacity, as `plan_stage` holds a measurement. Then each call's
-     extraction, from the last stage's results of its simulations
-     (`simulation_result`), after the runner holds what ngspice read back of
-     each finger's stress to the estimate, `data_of`'s check (readback.py's
-     `checked`, ported), by the coefficients of the PDK's stress estimates,
-     which `dut` writes. Tested: the runner's pools' results are the Python
-     pools', request by request, but the loop's, and each extraction's figures
-     the Python bench's readers' to the bit, the loop's from its own request; a
-     test of the runner's own holds a search to its stages, as the OTA has none.
+   - **(b) Simulation and extraction** (built). The runner's pool,
+     `spec_runner_simulations`, beside the Python check's: each round,
+     `spec_runner` writes each type's calls, the first round's plans and a
+     search's advances after, each type answers in its action, and
+     `spec_runner gather` gathers their simulations into the round's plan
+     (`Preparation`) and requests as `plan_stage` writes them, through the
+     planning tool, which copies a complete round; then the Python pools' merge
+     (`LedareMerge`) and solver actions (`LedareSimulate`), through
+     simulation.bzl's `merged_stage` and `solved`, which `_pool` calls too. It
+     holds a search to its type's `max_stages`, from its description, apart from
+     the pool's stages and the program's guard. After the last round, each
+     call's extraction, from its last stage's results, after the runner holds
+     what ngspice read back of each finger's stress to the estimate
+     (`readback.rs`, readback.py's `checked` ported), by the coefficients that
+     `dut` now writes too; a call whose results fail it, or can't be read, is
+     refused with why, and every call's outcome is kept by its id
+     (`extracted.binpb`). `//blocks/ota:ota_runner_results_test` holds the pools
+     of the OTA's twelve checks to the Python checks': what every session of
+     each call gives its type, its seed's plots and read-back, is the Python's
+     of the same id to the byte, the loop's without its operating point's plot;
+     and every extracted figure is the Python reader's of the same id to the
+     bit, read through the Python check's own catalog, held to its plan's
+     identity, the loop's too; 125 figures a check of the OTA and ota_fast, 296
+     of ota_low_offset. The comparisons fail where a figure differs, a result is
+     missing or two samples are swapped; the runner's own tests hold a search to
+     its stages, as the OTA has none. What the plan didn't say: a solver
+     action's key holds its pool's paths, so that no other pool's actions can
+     share it. So while the Python check runs, the runner's pool takes its
+     results of the sessions that both simulate, by their digests, and simulates
+     the others alone, the loop's 15 of each check (`reused`); at the switch the
+     runner's pool takes the Python pool's name and directories, so that its
+     solver actions' keys are the Python's
+     ([decisions/specs.md](../decisions/specs.md#the-runner), "The runner's pool
+     is the Python pool's rounds, ...").
    - **(c) Expectations and the report.** `spec_runner` evaluates each test's
      expectations at each condition through the expectation core's crates,
      natively: values and limits from the extracted results, the block's

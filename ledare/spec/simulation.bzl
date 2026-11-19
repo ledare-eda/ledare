@@ -135,6 +135,65 @@ def _solve(template_ctx, *, input_directories, output_directories, tools, additi
             progress_message = "Simulating %{label}: " + request.basename,
         )
 
+def merged_stage(ctx, stage, manifest, requests):
+    """A pool's stage's merge (ledare/spec/merge, `LedareMerge`).
+
+    Args:
+      ctx: The pool's rule's context, with `_merge`.
+      stage: The stage's number, from 0.
+      manifest: The File of the stage's plan.
+      requests: The directory of the stage's requests.
+
+    Returns:
+      The merged plan, `<name>/stage_<stage>.binpb`, and the directories of
+      the requests of its sessions, `<name>/requests_<stage>`, and of those
+      that simulate with the copy of the models that deals mismatch by
+      device, `<name>/mismatch_requests_<stage>`, which the plans name
+      (`PreparedSession.mismatch_models`), so that the other requests'
+      solver actions don't depend on it.
+    """
+    merged = ctx.actions.declare_file(ctx.label.name + "/stage_%d.binpb" % stage)
+    unique = ctx.actions.declare_directory(ctx.label.name + "/requests_%d" % stage)
+    dealt = ctx.actions.declare_directory(ctx.label.name + "/mismatch_requests_%d" % stage)
+    single_cpu_action(
+        ctx,
+        runner = ctx.attr._merge[DefaultInfo].files_to_run,
+        args = ["--manifest=" + manifest.path, "--requests=" + requests.path, "--output=" + merged.path, "--requests-output=" + unique.path, "--mismatch-requests-output=" + dealt.path],
+        inputs = [manifest, requests],
+        outputs = [merged, unique, dealt],
+        mnemonic = "LedareMerge",
+    )
+    return merged, unique, dealt
+
+def solved(ctx, requests, models, name):
+    """A solver action of each session of a stage (`LedareSimulate`).
+
+    The kernel runs each with `models`.
+
+    Args:
+      ctx: The pool's rule's context, with `_kernel`.
+      requests: The directory of the sessions' requests.
+      models: The File of the copy of the PDK's models.
+      name: The directory of the results, in the rule's own,
+        `results_<stage>` or `mismatch_results_<stage>`.
+
+    Returns:
+      The directory of the results, each named as its request.
+    """
+    result = ctx.actions.declare_directory(ctx.label.name + "/" + name)
+    ctx.actions.map_directory(
+        input_directories = {"requests": requests},
+        output_directories = {"results": result},
+        tools = {"kernel": ctx.attr._kernel[DefaultInfo].files_to_run},
+        additional_inputs = {"models": depset([models])},
+        additional_params = {"model_root": models.path},
+        env = SINGLE_CPU_ENV,
+        resource_set = _resources,
+        mnemonic = "LedareSimulate",
+        implementation = _solve,
+    )
+    return result
+
 def _pool(ctx, *, runner, args, parameters_file, requirements_file, files, schedule):
     """Plans and simulates a pool's stages; returns the pool's providers.
 
@@ -202,41 +261,13 @@ def _pool(ctx, *, runner, args, parameters_file, requirements_file, files, sched
         )
         if stage == 0:
             first_plan = [manifest, request_dir]
-        merged = ctx.actions.declare_file(ctx.label.name + "/stage_%d.binpb" % stage)
-        unique = ctx.actions.declare_directory(ctx.label.name + "/requests_%d" % stage)
-
-        # The requests of the sessions that simulate with the copy of the
-        # models that deals mismatch by device, which the plans name
-        # (`PreparedSession.mismatch_models`), in solver actions of their
-        # own, so that the other requests' actions don't depend on it.
-        dealt = ctx.actions.declare_directory(ctx.label.name + "/mismatch_requests_%d" % stage)
-        single_cpu_action(
-            ctx,
-            runner = ctx.attr._merge[DefaultInfo].files_to_run,
-            args = ["--manifest=" + manifest.path, "--requests=" + request_dir.path, "--output=" + merged.path, "--requests-output=" + unique.path, "--mismatch-requests-output=" + dealt.path],
-            inputs = [manifest, request_dir],
-            outputs = [merged, unique, dealt],
-            mnemonic = "LedareMerge",
-        )
+        merged, unique, dealt = merged_stage(ctx, stage, manifest, request_dir)
         previous = merged
         if stage < schedule.stages:
-            for requests_of, results_name, models, into in [
-                (unique, "results_%d", ctx.file.models, results),
-                (dealt, "mismatch_results_%d", ctx.file.mismatch_models, mismatch_results),
-            ]:
-                result = ctx.actions.declare_directory(ctx.label.name + "/" + results_name % stage)
-                ctx.actions.map_directory(
-                    input_directories = {"requests": requests_of},
-                    output_directories = {"results": result},
-                    tools = {"kernel": ctx.attr._kernel[DefaultInfo].files_to_run},
-                    additional_inputs = {"models": depset([models])},
-                    additional_params = {"model_root": models.path},
-                    env = SINGLE_CPU_ENV,
-                    resource_set = _resources,
-                    mnemonic = "LedareSimulate",
-                    implementation = _solve,
-                )
-                into.append(result)
+            results.append(solved(ctx, unique, ctx.file.models, "results_%d" % stage))
+            mismatch_results.append(
+                solved(ctx, dealt, ctx.file.mismatch_models, "mismatch_results_%d" % stage),
+            )
     return [
         DefaultInfo(files = depset([previous] + results + mismatch_results)),
         OutputGroupInfo(first_plan = depset(first_plan)),
@@ -252,8 +283,8 @@ def _pool(ctx, *, runner, args, parameters_file, requirements_file, files, sched
 # interpreter's runfiles (decisions/netlists_and_simulation.md, "Merging is
 # a Rust program, ..." and "A solver action runs the kernel alone, ..."),
 # and so is the planning tool, which runs the planner only where a round
-# has work to plan.
-_ATTRS = {
+# has work to plan. The runner's pool has them too (ledare/spec/runner).
+POOL_ATTRS = {
     "mismatch_models": attr.label(allow_single_file = True, mandatory = True),
     "models": attr.label(allow_single_file = True, mandatory = True),
     "_kernel": attr.label(default = "//ledare/sim/solver:kernel", executable = True, cfg = "exec"),
@@ -288,7 +319,7 @@ def _spec_simulations_impl(ctx):
 # from the layout's LedareLayoutInfo.
 spec_simulations = rule(
     implementation = _spec_simulations_impl,
-    attrs = dict(_ATTRS, **{
+    attrs = dict(POOL_ATTRS, **{
         # The block's `name` (`name_library` for an unfinished
         # block, or for one without a spec), whose LedareBlockInfo
         # says what to plan.
@@ -352,7 +383,7 @@ def _symmetry_simulations_impl(ctx):
 # must be of the layout.
 symmetry_simulations = rule(
     implementation = _symmetry_simulations_impl,
-    attrs = dict(_ATTRS, **{
+    attrs = dict(POOL_ATTRS, **{
         # The block's `name` (`name_library` for an unfinished
         # block, or for one without a spec), whose LedareBlockInfo
         # says what to plan.
@@ -430,7 +461,7 @@ def _layout_pool(ctx, schedule):
 # states no lifetime).
 electromigration_simulations = rule(
     implementation = _electromigration_simulations_impl,
-    attrs = dict(_ATTRS, **{
+    attrs = dict(POOL_ATTRS, **{
         # The block's `name` (`name_library` for an unfinished
         # block, or for one without a spec), whose LedareBlockInfo
         # says what to plan.
@@ -459,7 +490,7 @@ def _channel_simulations_impl(ctx):
 # by `runner` as `electromigration_simulations` plans its own.
 channel_simulations = rule(
     implementation = _channel_simulations_impl,
-    attrs = dict(_ATTRS, **{
+    attrs = dict(POOL_ATTRS, **{
         # The block's `name`, as `electromigration_simulations`'.
         "block": attr.label(mandatory = True, providers = [LedareBlockInfo]),
         # The block's `name_<pdk>_layout`.
