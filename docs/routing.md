@@ -229,11 +229,12 @@ The [OTA's picture](../blocks/ota/ota_layout.py) adds native bundles, collectors
 and partially reflected groups, with its M3 trunk the output. It is the layout
 of `ota` and `ota_fast`, each qualified against its unchanged spec on both PDKs.
 
-The [mirror bank](../blocks/mirror_bank/mirror_bank_layout.py) routes six native
-transistor rows and four tap rails from its picture, whose symmetries relate the
-unit outputs' crossing by reflections and half turns. Its
-[qualification](../blocks/mirror_bank/qualification/README.md) gives the
-parameter points swept through the full spec.
+The [mirror bank](../blocks/mirror_bank/mirror_bank.stk) routed six native
+transistor rows and four tap rails from its picture, whose symmetries related
+the unit outputs' crossing by reflections and half turns; it is the first block
+that draws from its [stick diagram](stick_format.md) instead, which states the
+same. Its [qualification](../blocks/mirror_bank/qualification/README.md) gives
+the parameter points swept through the full spec.
 
 The [double-tail comparator](../blocks/double_tail/double_tail_layout.py) routes
 two stages from its pictures: reflected supply and integrating-node trunks,

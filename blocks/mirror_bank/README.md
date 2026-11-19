@@ -22,10 +22,11 @@ doesn't have (see [Dummies and turning](#dummies-and-turning)).
   step's, its preparations and its readers stand apart, as
   `docs/decisions/specs.md` ("A bench holds its fixtures, its preparations and
   its readers apart, ...") asks.
-- `mirror_bank_layout.py`: the layout: the units in a common-centroid array of
-  six rows between four tap rows, placed as native rows and routed from a
-  [routing picture](../../docs/pictures.md) in the same file, `ROUTING`, which
-  states its symmetries and its shield (see [Layout](#layout)).
+- `mirror_bank.stk`: the layout, a [stick diagram](../../docs/stick_format.md)
+  that the BUILD names (`layout = "mirror_bank.stk"`), which the framework draws
+  in build actions: the units in a common-centroid array of six rows between
+  four tap rows, placed as native rows, and their routing, with its symmetries
+  and its shield (see [Layout](#layout)).
 - `mirror_bank_spec.py`: with the reference current of the parameters (5 µA):
   each output's ratio to the reference with the outputs at half the supply, and
   the input's voltage, over corners, temperatures (-40, 27 and 125 °C) and
@@ -255,7 +256,7 @@ excursion and a persistent error that must never count as recovered.
 
 The schematic classifies all four outputs as `Aggressor` in `intents=`; `ibias`
 is sensitive by its bias-port role. `test_coupling` sums their extracted wiring
-capacitances to `ibias`: 7.34 fF on gf180mcuD and 10.53 fF on sky130A. Its fixed
+capacitances to `ibias`: 7.92 fF on gf180mcuD and 8.83 fF on sky130A. Its fixed
 limits, 13.8 and 24.1 fF, are about a quarter more than the rows engine's layout
 of the bank, without a shield, took when they were set (11.05 and 19.28 fF).
 Before layout the query records zero, excluding intrinsic MOS capacitance. This
@@ -266,19 +267,20 @@ the classifications select the measurement.
 
 ## The shield
 
-The picture states `shield("ibias", by="vss")`: its columns S and T flank
-`ibias`'s column I, and land on the tap rows' rails. `expand` checks it against
-the picture, and `finish` against the drawn cell. A spacing,
-`spacing("ibias", "outd", times=k)` (pictures.md, "Techniques"), was measured
-against it, on the same picture without S and T, through the ordinary sweep
-after layout on both PDKs, with the gaps that the layout stated before they were
-`auto`. There `outd`'s column D already stands three columns from I, with
-`vss`'s V and `outc`'s C between, beyond the nearest neighbours between which
-Magic extracts sidewall coupling: they are 1.4 µm apart on gf180mcuD's `m3`,
-five spacings, so up to four times draws the same, and the lowering fits up to
-12 times on gf180mcuD and 16 on sky130A. The worst over the nominal step bench's
-directions and outputs, with the spec's output-to-bias coupling and the matched
-group's `same metal`:
+The diagram states `shield("ibias", by = "vss")`: its columns `shield_left` and
+`shield_right` flank `ibias`'s column, and land on the tap rows' rails. Stick's
+front end checks it against the diagram, and `finish` against the drawn cell.
+When the bank drew a routing picture, a spacing,
+`spacing("ibias", "outd", times=k)`, was measured against it, on the same
+picture without the two shield columns, through the ordinary sweep after layout
+on both PDKs, with the gaps that the layout stated before they were `auto`.
+There `outd`'s column already stood three columns from `ibias`'s, with `vss`'s
+and `outc`'s between, beyond the nearest neighbours between which Magic extracts
+sidewall coupling: they are 1.4 µm apart on gf180mcuD's `m3`, five spacings, so
+up to four times draws the same, and the lowering fits up to 12 times on
+gf180mcuD and 16 on sky130A. The worst over the nominal step bench's directions
+and outputs, with the spec's output-to-bias coupling and the matched group's
+`same metal`:
 
 |  | Cell | Output-to-bias coupling | Bias kick | `outa` within 1 % | Same metal |
 | -- | -- | -- | -- | -- | -- |
@@ -296,38 +298,43 @@ and 0.4 ns beyond the shield, in 1.1 % more area than the shield's, where the
 wider cell moves the units off its centre: after layout, `outd`'s ratio moves
 0.066 ppm per %/mm of current-factor gradient against the shield's 0.051, and
 0.020 against 0.016 ppm per mV/mm of threshold gradient. Neither changes
-`same metal`, as the picture's columns stand beside the rows, and the full spec
-passes with the shield and with 12 (gf180mcuD) and 16 (sky130A) times. The
-variants without S and T were scratch layouts that blanked the two columns'
-glyphs, each given to the sweep as its `--layout`.
+`same metal`, as the columns stand beside the rows, and the full spec passes
+with the shield and with 12 (gf180mcuD) and 16 (sky130A) times. The variants
+without the shield were scratch layouts that blanked the two columns' glyphs,
+each given to the sweep as its `--layout`.
 
 The shield buys the bank little, then, but the bank keeps it: the blocks are
 examples and tests of the API as well as designs, and the bank is the block
-whose picture states a shield, so that `expand`'s and `finish`'s checks of one
-run on a real layout, through DRC, LVS and the spec (decisions/blocks.md, "The
-bank keeps its shield, as the block that exercises a picture's `shield`").
+whose layout states a shield, so that the front end's and `finish`'s checks of
+one run on a real layout, through DRC, LVS and the spec (decisions/blocks.md,
+"The bank keeps its shield, as the block that exercises a layout's `shield`").
 
 The output crossing uses `m4`, with equal `m3` lifts from the four `m2`
 accesses. This separates both tracks from the reference drain feeds and their
 pads on `m2`. The bias feeds remain separate from the gates' distribution, so
-the reference current keeps its original path. The existing double spacing
-between `ibias` and the outputs remains stated by `_SPACINGS`.
+the reference current keeps its original path. The diagram states the double
+spacing between `ibias` and the outputs
+(`spacing(["ibias"], ["outa", "outb"], times = 2)`), and holds each of the
+crossing's four `m3` columns beside its own contacts, past the middle row's
+inner `vss` contact on its side (`left_of` with `inner(contact_set(...))`), as
+the picture drew them.
 
 With Magic 8.3.703 and the companion PDK update, the old `m2` crossing exposed
 bias-coupling differences of 0.04978 fF on SKY130 and 0.03617 fF on GF180MCU,
-past the unchanged symmetry limits. The `m4` crossing measures:
+past the unchanged symmetry limits. The `m4` crossing, drawn from the diagram,
+measures:
 
 | PDK | `ibias`–`outa` (fF) | `ibias`–`outb` (fF) | Difference (fF) | Limit (fF) |
 | -- | -- | -- | -- | -- |
-| SKY130 | 1.719993 | 1.714214 | 0.005779 | 0.027200 |
-| GF180MCU | 1.264752 | 1.257679 | 0.007073 | 0.022648 |
+| SKY130 | 1.7931 | 1.7862 | 0.0069 | 0.0279 |
+| GF180MCU | 1.2527 | 1.2389 | 0.0138 | 0.0225 |
 
-These differences use 21% and 31% of their limits, respectively.
-Output-to-ground coupling differs by 0.000860 fF on SKY130 and 0.001194 fF on
-GF180MCU. All 266 mirror comparisons pass on each PDK, as do the existing
-matching and DC-drop checks. This is electrical margin from layer separation:
-the rightward bias branches themselves remain geometrically asymmetric under a
-half turn.
+These differences use 25 % and 61 % of their limits; the picture's drew 21 and
+31 %. Output-to-ground coupling differs by 0.0005 fF on SKY130 and 0.0076 fF on
+GF180MCU, 2 and 30 % of their limits (the picture's 4 and 5 %). All 266 mirror
+comparisons pass on each PDK, as do the existing matching and DC-drop checks.
+This is electrical margin from layer separation: the rightward bias branches
+themselves remain geometrically asymmetric under a half turn.
 
 Scratch alternatives retained in `scratch/mirror-bank-symmetry` explain the
 choice. Local drain-to-gate ties reduced bias coupling but shifted reference
@@ -408,60 +415,68 @@ channel between them (see [Dummies and turning](#dummies-and-turning)).
 
 ### The layout drawn
 
-`place_bank` places the array's six rows, each with a dummy at each end, between
-four tap rows of `vss` (`Layout.place_rows`), the rows of each pair facing each
-other. Their gaps are `auto`, which the lowering widens to the room that the
-picture needs. At the parameter-file sizes, the nine gaps in order from `tap3`
-to `tap0`, as the rows' description reports, are:
+The diagram, `mirror_bank.stk`, declares the array's six rows, `r5` to `r0` from
+the top, each with a dummy at each end (`dummies = 1`), between four tap rows of
+`vss`, `tap3` to `tap0` (`rail`), the rows of each pair facing each other
+(`sd = "down"` above, `"up"` below). No gap is stated: the lowering widens each
+to the room that the routing needs. At the parameter-file sizes, the nine gaps
+in order from `tap3` to `tap0`, as the rows' description reports, are:
 
-- GF180MCU: 925, 1250, 925, 480, 2400, 480, 925, 1250 and 925 nm.
-- SKY130: 200, 710, 170, 170, 760, 170, 170, 710 and 200 nm.
+- GF180MCU: 925, 1150, 925, 480, 2400, 480, 925, 1150 and 925 nm.
+- SKY130: 200, 350, 170, 170, 675, 170, 170, 350 and 200 nm.
 
-The picture states the array's symmetry top to bottom (`SYMMETRY`'s `mirror_y`,
+The diagram states the array's symmetry top to bottom (its frame's `mirror_y()`,
 the rows and tap rows each other's images), so that the derived gaps keep every
-row as far from the array's middle as its image. Without it, the 3.6 µm units'
-array on GF180MCU once derived its middle pair 35 nm nearer one tap row than the
-other, its members' centroids 35 nm apart. `ROUTING` routes the rows, and
-`bazel run :mirror_bank_picture_explain` shows what each element expands to:
+row as far from the array's middle as its image, and the cell is marked its own
+image top to bottom, so that its fill is mirrored too. Without it, the 3.6 µm
+units' array on GF180MCU once derived its middle pair 35 nm nearer one tap row
+than the other, its members' centroids 35 nm apart. Its tracks route the rows,
+and `bazel build :mirror_bank_<pdk>_stick` writes the expansion as text:
 
 - Each row's gates are collected on an `m2` track beside its tap row and fed
-  right to `ibias`'s column I.
+  right to `ibias`'s column.
 - Each row's sources are collected on `m2` over the row and fed right to `vss`'s
-  column V; the rows of a pair join theirs on `m1` in the channel between them.
+  column `vss`; the rows of a pair join theirs on `m1` in the channel between
+  them (`strap`).
 - In the outer pairs' channels, `outc`'s and `outd`'s drains are collected on
-  `m2` and fed right to their columns C and D; the inner row's `outd` drain on
-  the axis joins its collector on `m1`.
+  `m2` and fed right to their columns; one track collects `outd`'s drains of
+  both rows of the pair.
 - In the middle rows, the reference's drains, on `ibias`, are collected on `m2`
-  over each row and fed to I, and join on `m1` across the channel: M0 is a
-  diode.
-- `outa` and `outb` cross between the middle rows on two `m4` tracks, their four
-  drains' accesses lifted to `m3` and joined to the tracks. The accesses mirror
-  each other across the axis, the lower ones are the upper ones turned half a
-  turn about their own column, and the tracks are each other turned half a turn
-  about the block's centre, so that both nets have the same lengths and via
-  counts (`SYMMETRY`, which `expand` checks). The middle rows' collectors are
-  each other's images in y; layer separation reduces the effect of their
-  rightward branches on the crossing ("The shield").
-- The six `m3` columns stand right of the array, from the left S, I, T, V, C and
-  D: `ibias` between its shields, S and T, which land on every tap row's rail,
-  as V does.
+  over each row and fed to `ibias`'s column, and join on `m1` across the
+  channel: M0 is a diode.
+- `outa` and `outb` cross between the middle rows on two `m4` tracks, `t_outa`
+  and `t_outb`, their four drains' accesses lifted to `m3` columns and joined to
+  the tracks. The accesses mirror each other across the axis (`mirror_x`), the
+  lower ones are the upper ones turned half a turn about their own column, and
+  the tracks are each other turned half a turn about the block's centre
+  (`half_turn`), so that both nets have the same lengths and via counts. Each of
+  the four `m3` columns stands beside its own contacts, outward of the middle
+  row's inner `vss` contact on its side (`left_of`, with `inner`). The middle
+  rows' collectors are each other's images in y; layer separation reduces the
+  effect of their rightward branches on the crossing ("The shield").
+- Six `m3` columns stand right of the array, from the left `shield_left`,
+  `ibias`, `shield_right`, `vss`, `outc` and `outd`: `ibias` between its
+  shields, which land on every tap row's rail on `m2`, as `vss`'s does.
 
 `outa`'s and `outb`'s pins are their crossing tracks, on `m4` across the middle
 of the cell; `ibias`'s, `vss`'s, `outc`'s and `outd`'s are lengths of their
 columns, on `m3` at its right edge. A parent uses authored routing to join the
 `m4` outputs: `Layout.connect` currently accepts child pins below `m4` only. The
-cell is 75.175 × 28.96 µm (2177 µm²) on gf180mcuD and 71.74 × 21.68 µm (1555
+cell is 73.825 × 28.76 µm (2123 µm²) on gf180mcuD and 70.505 × 20.875 µm (1472
 µm²) on sky130A, and passes DRC and LVS on both, LVS comparing it with the
-schematic and the dummies that its cell reports. On sky130A the middle tap rows,
-`tap1` and `tap2`, each other's images, hold two rows of contacts each
-(`tap(..., contact_rows=2)`): with one row in every tap, the substrate's 780
+schematic and the dummies that its cell reports. When the bank drew its routing
+picture, the cell was 75.175 × 28.96 µm (2177 µm²) and 71.74 × 21.68 µm (1555
+µm²): the diagram binds less than the picture's drawing did, and the lowering
+packs the outer pairs' channels tighter, 1150 and 350 nm against 1250 and 710,
+and on sky130A the middle one, 675 against 760 nm. On sky130A the middle tap
+rows, `tap1` and `tap2`, each other's images, hold two rows of contacts each
+(`contact_rows`, a table by PDK): with one row in every tap, the substrate's 780
 contacts were 2.94 % of its channels' 768 µm², short of Ledare's rough estimate
 of more than 3 % (GF180MCU's LU.7, as SkyWater's latch-up rules are under NDA),
-a shortfall that the block listed; the 1170 contacts of two are 4.40 %, and the
-cell is 0.02 µm taller than its 21.7 µm. gf180mcuD's 584 contacts are 3.68 %,
-and its taps keep one row. The members' centroids are within 10 nm of each
-other. The symmetry test compares 266 parasitics on each PDK with their mirror
-images' (by the symmetric pair, `outa`'s with `outb`'s), and none differ.
+a shortfall that the block listed; two hold 4.40 %. gf180mcuD's taps keep one
+row. The members' centroids are within 10 nm of each other. The symmetry test
+compares 266 parasitics on each PDK with their mirror images' (by the symmetric
+pair, `outa`'s with `outb`'s), and none differ beyond its limits.
 
 Before and after layout, the range over each test's conditions:
 
@@ -478,8 +493,13 @@ Before and after layout, the range over each test's conditions:
 | `outb` | 2.30 % (2.61) | 2.27 % (2.58) | 2.96 % (3.35) | 2.97 % (3.36) | 3.5 % |
 | `outc` | 1.91 % (2.16) | 1.88 % (2.13) | 2.32 % (2.63) | 2.32 % (2.63) | 3.5 % |
 | `outd` | 1.83 % (2.07) | 1.80 % (2.04) | 1.97 % (2.24) | 1.97 % (2.24) | 3.5 % |
-| Coupling of the outputs to `ibias` |  | 7.34 fF |  | 10.53 fF | at most 13.8 fF, 24.1 fF |
-| Area | 1692 µm² |  | 1500 µm² |  | at most 2709 µm², 2240 µm² |
+| Coupling of the outputs to `ibias` |  | 7.92 fF |  | 8.83 fF | at most 13.8 fF, 24.1 fF |
+| Area | 2123 µm² | 2123 µm² | 1472 µm² | 1472 µm² | at most 2709 µm², 2240 µm² |
+
+The port from the routing picture to the diagram moved none of the worst values
+that the spec records of the rows above the coupling by more than 0.1 mV, and
+the step's by at most 0.7 % (its qualification tables before and after, in its
+merge request).
 
 The bank has no supply pin, so its currents don't depend on the supply, and at a
 given corner and temperature the band ends above half the supply at one voltage,
@@ -511,12 +531,13 @@ to 0.4 mV (gf180mcuD) and 4.7 mV (sky130A), the highest output by up to 32 and
 weight is the change of the ratio over its weight, the measure of the 1.5 %
 tolerance.) `vss` carries the units' source current to its column at the cell's
 right edge, and the symmetry test finds the members' mean potentials on it and
-on `ibias` at most 30.1 µV (gf180mcuD) and 49.0 µV (sky130A) apart, the gates'
-on `ibias` (see [Matching](#matching)). The currents are small, 45 µA in all
-through `vss`. In a DAC, `ibias` is the sensitive net, the gate of every unit,
-and the outputs are aggressors; their wiring has 3.81, 3.81, 12.78 and 14.10 fF
-(`outa` to `outd`) on gf180mcuD and 5.10, 5.09, 13.92 and 16.48 fF on sky130A,
-which a DAC's settling would see.
+on `ibias` at most 21.5 µV (gf180mcuD, the gates' on `ibias`) and 53.6 µV
+(sky130A, the sources' on `vss`) apart (see [Matching](#matching)). The currents
+are small, 45 µA in all through `vss`. In a DAC, `ibias` is the sensitive net,
+the gate of every unit, and the outputs are aggressors; their wiring has 5.19,
+5.17, 19.49 and 20.54 fF to the block's other nets (`outa` to `outd`) on
+gf180mcuD and 6.82, 6.81, 23.35 and 24.23 fF on sky130A, which a DAC's settling
+would see.
 
 ### Dummies and turning
 
@@ -544,7 +565,7 @@ rails through the substrate. MD drew the same layout but for the dummies' ties,
 with a part and a parameter that only the layout needed (decisions/blocks.md,
 "The mirror bank's dummies are the rows'"). The parameters that chose these for
 the rows engine's layout, `dummies`, `dummy_fingers` (MD's) and `turning`, went
-with that layout, as did `ibias_shield`, as the picture states its shield (see
+with that layout, as did `ibias_shield`, as the layout states its shield (see
 [The shield](#the-shield)).
 
 ## Matching
@@ -568,7 +589,7 @@ shortfalls are listed in `known_violations`):
 
 | Group | Level | Meets | Falls short of |
 | -- | -- | -- | -- |
-| M0 to M4 | precise | minimal | same diffusion lengths (29.7 / 29.8 % apart), dispersion (117 / 117 % of the group's mean squared distance from its centroid), same metal (7.2 / 3.8 % apart); on gf180mcuD same wiring (on `ibias`, M0's gates 5.11 ohms a finger to M3's and M4's 8.92 and 8.76, 42.7 % apart; on sky130A 8.75 %, within it) |
+| M0 to M4 | precise | minimal | same diffusion lengths (29.7 / 29.8 % apart), dispersion (106 / 118 % of the group's mean squared distance from its centroid), same metal (`m2` over 14.1 to 21.2 % / 7.2 to 10.8 % of the members' gate areas); on gf180mcuD same wiring (on `ibias`, M0's gates 6.83 ohms a finger to M3's and M4's 16.8 and 16.3, 59.3 % apart; on sky130A 8.58 %, within it) |
 | M1, M2 | precise | precise | None |
 
 The array meets common centroid (every member's centroid within 10 nm of the
@@ -597,13 +618,16 @@ distances from their gates to the diffusion's edges (`sa`, `sb`) that the
 models' stress terms would need, so no simulation here shows the first, and the
 spec's gradients are linear, so it doesn't show the second.
 
-The columns stand right of the array, so neither group has unrelated metal over
-its gates. The collectors over the rows are `m2`: over 21 % of M0's gate area on
-gf180mcuD and 21.2 % of M1's and M2's, as the middle rows collect the
-reference's drains as well as their sources, and over 14 % of M3's and M4's
-(10.5, 10.8 and 7.0 % on sky130A): the bank's `same metal` shortfall. The unit
-outputs have equal coverage and meet every precise geometric requirement. Stated
-in the picture, the same metal holds neither way: kept off the gates
+The columns stand right of the array but the crossing's, so neither group has
+unrelated metal over its gates beyond the 1 % that MP.10 allows: on sky130A the
+crossing's `m3` and `m4` stand over 0.034 % of M1's and of M2's gate area,
+`outb`'s over M1 and `outa`'s over M2, alike. The collectors over the rows are
+`m2`: over 21.2 % of M0's gate area on gf180mcuD and 21.1 % of M1's and M2's, as
+the middle rows collect the reference's drains as well as their sources, and
+over 14 % of M3's and M4's (10.8, 10.6 and 7.2 % on sky130A): the bank's
+`same metal` shortfall. The unit outputs have equal coverage and meet every
+precise geometric requirement. Stated in the routing picture that the bank drew
+then, the same metal held neither way: kept off the gates
 (`same_metal(..., coverage="none")`), the lowering refuses after its solver's
 budget runs out (!320); covered alike (`coverage="equal"`), it refuses in under
 4 s on either PDK, as what covers M0's gates stands where the rows' contacts put
@@ -615,19 +639,19 @@ declares (`nominal_outputs` in `mirror_bank_spec.py`: the reference current in
 and the outputs at half the supply, as `test_ratios` and `test_matching`
 simulate the bank). The same drops are within their limits, a tenth of two
 units' random offset scaled to the members' fingers: the largest difference is
-of the gates' mean potentials on `ibias`, the reference's and `outd`'s 30.1 µV
-apart on gf180mcuD (limit 65.9 µV), and `outa`'s and `outd`'s 49.0 µV on sky130A
-(59.7 µV), 82 % of the limit, which takes the lower 95 % bound of the units'
-spread over 100 samples; the unit outputs' are alike. The bank falls short of
-the same coupling, which `known_violations` lists: each output's drains are
-collected and fed to its column on wiring whose length doesn't follow its number
-of fingers, so per finger `outa`'s and `outb`'s 4 couple 0.16 fF to `vss`,
-`outc`'s 8 0.78 fF and `outd`'s 16 0.41 fF on gf180mcuD (0.37, 0.92 and 0.52 fF
-on sky130A), and to `ibias` 0.38, 0.21 and 0.17 fF (0.51, 0.30 and 0.26 fF),
-where the limit is 0.01 fF and 1 %. A ratioed group's drains can't be wired
-alike per finger short of wiring every unit alike. The reference, whose drain is
-on `ibias`, is left out, as a diode is, and the unit outputs' coupling is left
-to the symmetry test's pairs, which find them alike.
+of the gates' mean potentials on `ibias`, `outb`'s and `outd`'s 21.5 µV apart on
+gf180mcuD (limit 65.9 µV), and of the sources' on `vss`, the reference's and
+`outc`'s 53.6 µV on sky130A (65.4 µV), 82 % of the limit, which takes the lower
+95 % bound of the units' spread over 100 samples; the unit outputs' are alike.
+The bank falls short of the same coupling, which `known_violations` lists: each
+output's drains are collected and fed to its column on wiring whose length
+doesn't follow its number of fingers, so per finger `outa`'s and `outb`'s 4
+couple 0.40 fF to `vss`, `outc`'s 8 1.37 fF and `outd`'s 16 0.68 fF on gf180mcuD
+(0.26, 1.38 and 0.68 fF on sky130A), and to `ibias` 0.31, 0.27 and 0.20 fF
+(0.45, 0.26 and 0.20 fF), where the limit is 0.01 fF and 1 %. A ratioed group's
+drains can't be wired alike per finger short of wiring every unit alike. The
+reference, whose drain is on `ibias`, is left out, as a diode is, and the unit
+outputs' coupling is left to the symmetry test's pairs, which find them alike.
 
 ### Gradients
 
@@ -643,18 +667,21 @@ current factor. Worst over the direction, before / after layout:
 
 |  | `outa` | `outb` | `outc` | `outd` |
 | -- | -- | -- | -- | -- |
-| gf180mcuD, threshold | 0.011 / 0.001 | 0.011 / 0.001 | 0.011 / 0.006 | 0.011 / 0.011 |
-| gf180mcuD, current factor | 0.040 / 0.010 | 0.040 / 0.010 | 0.040 / 0.022 | 0.040 / 0.039 |
-| sky130A, threshold | 0.036 / 0.015 | 0.036 / 0.014 | 0.036 / 0.016 | 0.036 / 0.014 |
-| sky130A, current factor | 0.060 / 0.043 | 0.060 / 0.043 | 0.060 / 0.040 | 0.060 / 0.022 |
+| gf180mcuD, threshold | 0.017 / 0.007 | 0.017 / 0.007 | 0.017 / 0.011 | 0.017 / 0.017 |
+| gf180mcuD, current factor | 0.066 / 0.023 | 0.066 / 0.024 | 0.066 / 0.036 | 0.066 / 0.059 |
+| sky130A, threshold | 0.040 / 0.030 | 0.040 / 0.029 | 0.040 / 0.030 | 0.040 / 0.010 |
+| sky130A, current factor | 0.067 / 0.092 | 0.067 / 0.088 | 0.067 / 0.091 | 0.067 / 0.020 |
 
 - The common centroid cancels each output's error against the reference to a
   common shift, the same for every output before layout, as the array's centre
   is off the cell's, which moves the ratios by the outputs' drain voltage
-  against the diode's; after layout the wiring takes from it, by up to 0.03 ppm
-  per %/mm.
+  against the diode's; after layout the wiring moves it, by up to 0.05 ppm per
+  %/mm. Before layout too the figures follow the cell drawn, as the gradient
+  takes each finger's place in it: the diagram's, smaller than the picture's,
+  moved them from 0.022 and 0.054 ppm per mV/mm, and after layout sky130A's
+  threshold's up to 1.7 times, from 0.018.
 - Against the limits, 350 ppm per mV/mm and 3500 ppm per %/mm, the array takes
-  at most 0.010 % and 0.002 %. A scratch copy of the bank, drawn by the rows
+  at most 0.009 % and 0.003 %. A scratch copy of the bank, drawn by the rows
   engine with each transistor's units together (`M4` in the top two rows and one
   more, `M3` below them, and the reference and the unit outputs in the bottom
   two rows), erred by 52 to 155 ppm per mV/mm and 70 to 171 ppm per %/mm: 31 %
@@ -674,9 +701,9 @@ current factor. Worst over the direction, before / after layout:
 ### G13's relaxed spaces
 
 On gf180mcuD the layout draws two nets' metal at G13's relaxed space, 10 % above
-the least, but the picture states `least_spaces` on `m2`: the rows' m2 tracks at
-the relaxed space would stand the matched groups' rows 5.17 µm apart, past the 5
-µm that their compactness allows (see Matching).
+the least, but the diagram states `least_spaces` on `m2` there (`when = gf180`):
+the rows' m2 tracks at the relaxed space would stand the matched groups' rows
+5.17 µm apart, past the 5 µm that their compactness allows (see Matching).
 
 ## Sign-off
 

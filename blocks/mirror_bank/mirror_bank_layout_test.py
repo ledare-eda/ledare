@@ -1,26 +1,57 @@
-"""The bank's layout: its picture is kept formatted, it draws every finger
-and a pin of each port, on both PDKs, and it refuses other than four
-reference fingers.
+"""The bank's layout, drawn from its stick diagram (mirror_bank.stk): the
+cells that its layout actions drew have every finger, a dummy at each end
+of each row and a pin of each port, on both PDKs; and the diagram refuses
+other than four reference fingers, before anything is placed.
 
-What the layout draws is pinned by the block's layout golden. The tests of
-Ledare that use the bank's picture are in framework_tests.
+What the layout draws is pinned by the block's layout golden, which also
+recognises its fingers against the schematic. The tests of Ledare that
+use the bank's diagram are in framework_tests.
+
+    mirror_bank_layout_test --cells=<pdk>=<rlocation>
+        --circuit=<pdk>=<rlocation> ... --diagram=<rlocation>
+        --descriptors=<rlocation> --stick-declarations=<rlocation>
+        --stick-expand=<rlocation> --pdk-descriptors=<rlocation>
 """
 
-import textwrap
+from __future__ import annotations
+
+import argparse
+import re
+import sys
 import unittest
+from collections import Counter
+from pathlib import Path
+
+from python.runfiles import runfiles
 
 from blocks.mirror_bank import mirror_bank_parameters
 from blocks.mirror_bank.mirror_bank import mirror_bank
-from blocks.mirror_bank.mirror_bank_layout import (
-    ROUTING,
-    mirror_bank_layout,
-    place_bank,
-)
 from blocks.mirror_bank.mirror_bank_pb2 import MirrorBankParameters
-from ledare.layout import fingers
-from ledare.layout.layout import Layout, LayoutError
-from ledare.layout.routing.pictures import parse
+from ledare.circuit import circuit_pb2
+from ledare.layout import cell_pb2, fingers
+from ledare.layout.cell import from_library
+from ledare.layout.stick import diagram
 from ledare.pdk import pdk as pdks
+
+_BLOCK = "//blocks/mirror_bank:mirror_bank"
+
+
+def _runfile(rlocation: str) -> Path:
+    files = runfiles.Create()
+    located = files.Rlocation(rlocation) if files is not None else None
+    if located is None or not Path(located).exists():
+        raise FileNotFoundError(f"{rlocation} is not in the runfiles")
+    return Path(located)
+
+
+class _Files:
+    """The test's files, from its arguments: each PDK's cells and circuit
+    as the layout action wrote them, and what draws the diagram in the
+    test's process."""
+
+    cells: dict[str, Path] = {}
+    circuits: dict[str, Path] = {}
+    layout: diagram.DiagramLayout
 
 
 def params(name: str) -> MirrorBankParameters:
@@ -28,22 +59,24 @@ def params(name: str) -> MirrorBankParameters:
 
 
 class BankLayoutTest(unittest.TestCase):
-    def test_picture_is_kept_formatted(self) -> None:
-        source = textwrap.dedent(ROUTING).strip("\n") + "\n"
-        self.assertEqual(parse(ROUTING).formatted(), source)
-
     def test_draws_every_finger_and_a_pin_of_each_port(self) -> None:
         # outa's and outb's pins are their m4 crossing tracks, the others'
         # lengths of their columns right of the array.
         for name in mirror_bank_parameters.PROCESSES:
             with self.subTest(pdk=name):
-                drawn = mirror_bank_layout.draw(params(name), pdks.load(name))
-                self.assertEqual(drawn.drawn, dict(M0=4, M1=4, M2=4, M3=8, M4=16))
-                found = fingers.fingers(drawn.cell, drawn.schematic.package)
-                self.assertEqual(len(found), 48)
+                library = cell_pb2.Library.FromString(_Files.cells[name].read_bytes())
+                package = circuit_pb2.Package.FromString(
+                    _Files.circuits[name].read_bytes()
+                )
+                cell = from_library(library)
+                found = fingers.fingers(cell, package)
+                self.assertEqual(
+                    Counter(f.device for f in found if not f.dummy),
+                    Counter(M0=4, M1=4, M2=4, M3=8, M4=16),
+                )
                 self.assertEqual(sum(f.dummy for f in found), 12)
                 self.assertEqual(
-                    {(pin.net, pin.layer) for pin in drawn.cell.pins},
+                    {(pin.net, pin.layer) for pin in cell.pins},
                     {
                         ("outa", "m4"),
                         ("outb", "m4"),
@@ -55,16 +88,54 @@ class BankLayoutTest(unittest.TestCase):
                 )
 
     def test_refuses_other_than_four_reference_fingers(self) -> None:
+        # The diagram's `require`, which its front end checks in the
+        # variant before it declares any row.
         for name in mirror_bank_parameters.PROCESSES:
             with self.subTest(pdk=name):
-                pdk = pdks.load(name)
                 p = params(name)
                 p.unit.fingers = 4
-                layout = Layout(mirror_bank(p, pdk), pdk)
-                with self.assertRaisesRegex(LayoutError, "four reference fingers"):
-                    place_bank(p, layout)
-                self.assertIsNone(layout.native_rows)
+                with self.assertRaises(diagram.DiagramError) as raised:
+                    _Files.layout.draw(p, pdks.load(name))
+                self.assertEqual(raised.exception.stage, "declarations")
+                self.assertRegex(
+                    str(raised.exception),
+                    re.escape(
+                        "the bank's rows are written for four reference "
+                        "fingers, one per place"
+                    ),
+                )
+
+
+def main(argv: list[str]) -> None:
+    p = argparse.ArgumentParser()
+    p.add_argument("--cells", action="append", default=[], help="pdk=rlocation")
+    p.add_argument("--circuit", action="append", default=[], help="pdk=rlocation")
+    p.add_argument("--diagram", required=True)
+    p.add_argument("--descriptors", required=True)
+    p.add_argument("--stick-declarations", required=True)
+    p.add_argument("--stick-expand", required=True)
+    p.add_argument("--pdk-descriptors", required=True)
+    args, rest = p.parse_known_args(argv[1:])
+    for given, into in ((args.cells, _Files.cells), (args.circuit, _Files.circuits)):
+        for item in given:
+            pdk, _, rlocation = item.partition("=")
+            into[pdk] = _runfile(rlocation)
+    _Files.layout = diagram.DiagramLayout(
+        mirror_bank,
+        diagram.Diagram(
+            _runfile(args.diagram),
+            _runfile(args.descriptors),
+            tuple(mirror_bank_parameters.PROCESSES),
+            _BLOCK,
+        ),
+        diagram.Programs(
+            _runfile(args.stick_declarations),
+            _runfile(args.stick_expand),
+            _runfile(args.pdk_descriptors),
+        ),
+    )
+    unittest.main(argv=[argv[0], *rest])
 
 
 if __name__ == "__main__":
-    unittest.main()
+    main(sys.argv)

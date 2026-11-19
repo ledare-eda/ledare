@@ -129,13 +129,16 @@ class Variant:
         return f"{self.name} on {self.pdk}"
 
 
-# Each block's layout generator, module:attribute of blocks.
+# Each block's layout generator, module:attribute of blocks: the blocks
+# whose layout is still Python's, which the BUILD file gives the variants
+# of. A block that draws from its own diagram has no Python to hold its
+# declarations to, and leaves this test (proposals/stick_blocks.md, "A
+# port, steps 4 and 5").
 _GENERATORS = {
     "buck_stage": "buck_stage.buck_stage_layout:buck_stage_layout",
     "current_dac": "current_dac.current_dac_layout:current_dac_layout",
     "folded_cascode": "folded_cascode.folded_cascode_layout:folded_cascode_layout",
     "miller_ota": "miller_ota.miller_ota_layout:miller_ota_layout",
-    "mirror_bank": "mirror_bank.mirror_bank_layout:mirror_bank_layout",
     "strongarm": "strongarm.strongarm_layout:strongarm_layout",
     "voltage_divider": "voltage_divider.voltage_divider_layout:voltage_divider_layout",
 }

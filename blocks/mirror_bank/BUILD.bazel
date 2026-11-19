@@ -2,7 +2,7 @@ load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("//blocks:butted_taps.bzl", "unbutted")
-load("//ledare:ledare.bzl", "ledare_block", "picture_explain")
+load("//ledare:ledare.bzl", "ledare_block")
 
 package(default_visibility = ["//blocks:users"])
 
@@ -49,12 +49,12 @@ _UNBUTTED = {
 }
 
 # The gates' wiring to ibias's pin, which each row collects on m2 and feeds
-# right to ibias's column (I), between its shields.
-_GATE_WIRING = "each row collects its gates on m2 and feeds them right to ibias's column (I), so a gate's wiring to the pin depends on its row and its place along it: %s; no current crosses the gates, and their same drops are within the symmetry test's limits"
+# right to ibias's column, right of the array between its shields.
+_GATE_WIRING = "each row collects its gates on m2 and feeds them right to ibias's column, right of the array between its shields, so a gate's wiring to the pin depends on its row and its place along it: %s; no current crosses the gates, and their same drops are within the symmetry test's limits"
 
-# On sky130A the gates are within the same wiring's 10 %, 8.75 % apart.
+# On sky130A the gates are within the same wiring's 10 %, 8.58 % apart.
 _GATE_OHMS = {
-    "gf180mcuD": "M0's 5.11 ohms a finger, M1's and M2's 6.7 and 6.73, M3's 8.92 and M4's 8.76",
+    "gf180mcuD": "M0's 6.83 ohms a finger, M1's and M2's 8.75, M3's 16.8 and M4's 16.3",
 }
 
 ledare_block(
@@ -82,9 +82,7 @@ ledare_block(
         }
         for pdk in _PARAMETERS_FILES
     },
-    layout_deps = ["//ledare/layout/routing/pictures"],
-    layout_py = "mirror_bank_layout:mirror_bank_layout",
-    layout_py_srcs = ["mirror_bank_layout.py"],
+    layout = "mirror_bank.stk",
     parameters_files = _PARAMETERS_FILES,
     requirements_files = {
         "gf180mcuD": "requirements/gf180mcuD.txtpb",
@@ -125,26 +123,57 @@ py_test(
     ],
 )
 
+# The cells that its layout actions drew from its diagram, their fingers,
+# dummies and pins on both PDKs, and its diagram's refusal of other than
+# four reference fingers, its front end run in the test's process at those
+# parameters (mirror_bank_layout_test.py).
 py_test(
     name = "mirror_bank_layout_test",
     size = "small",
     srcs = ["mirror_bank_layout_test.py"],
+    args = [
+        "--%s=%s=$(rlocationpath :mirror_bank_%s_%s.binpb)" % (flag, pdk, pdk, flag)
+        for pdk in _PARAMETERS_FILES
+        for flag in ("cells", "circuit")
+    ] + [
+        "--diagram=$(rlocationpath mirror_bank.stk)",
+        "--descriptors=$(rlocationpath :mirror_bank_parameters_descriptors)",
+        "--stick-declarations=$(rlocationpath //ledare/layout/stick:stick_declarations)",
+        "--stick-expand=$(rlocationpath //ledare/layout/stick:stick_expand)",
+        "--pdk-descriptors=$(rlocationpath //ledare/layout/stick/frontend:pdk_descriptors)",
+    ],
+    data = [
+        ":mirror_bank_%s_%s.binpb" % (pdk, kind)
+        for pdk in _PARAMETERS_FILES
+        for kind in ("cells", "circuit")
+    ] + [
+        "mirror_bank.stk",
+        ":mirror_bank_parameters_descriptors",
+        "//ledare/layout/stick:stick_declarations",
+        "//ledare/layout/stick:stick_expand",
+        "//ledare/layout/stick/frontend:pdk_descriptors",
+    ],
     deps = [
         ":mirror_bank",
         ":mirror_bank_parameters",
         ":mirror_bank_py_pb2",
-        "//ledare/layout",
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/layout:cell_py_pb2",
+        "//ledare/layout:cells",
         "//ledare/layout:fingers",
-        "//ledare/layout/routing/pictures",
+        "//ledare/layout/stick:diagram",
+        "//ledare/pdk",
         "//ledare/pdk:gf180mcuD_descriptor",
         "//ledare/pdk:sky130A_descriptor",
+        "@rules_python//python/runfiles",
     ],
 )
 
-# What each element of the routing picture expands to, for reading it:
-# `bazel run //blocks/mirror_bank:mirror_bank_picture_explain`.
-picture_explain(
-    name = "mirror_bank_picture_explain",
-    layout_py = "mirror_bank_layout:mirror_bank_layout",
-    parameters = ":mirror_bank_parameters",
+# The diagram, which Ledare's tests in framework_tests take as a specimen:
+# the stick harness draws it, and pins the points that its symmetry
+# statements leave without an image (framework_tests/README.md).
+filegroup(
+    name = "mirror_bank_diagram",
+    srcs = ["mirror_bank.stk"],
+    visibility = ["//framework_tests:__pkg__"],
 )

@@ -68,6 +68,7 @@ from ledare.layout.stick import diagram as diagram_lib
 from ledare.layout.stick.expansion import expansion_pb2
 from ledare.layout.tech import Tech
 from ledare.pdk import pdk as pdk_lib
+from ledare.schematic.schematic import Generator
 from ledare.signoff.drc import drc_check
 from ledare.signoff.lvs import lvs_check
 
@@ -124,15 +125,23 @@ def _cpu_deadline(seconds: int) -> Iterator[None]:
 
 
 # Each block's layout generator, module:attribute of blocks, whose
-# schematic draws each of its variants.
+# schematic draws each of its variants: of the blocks whose layout is still
+# their picture, which stick_layouts_compare and stick_pictures_test hold
+# their diagrams to.
 GENERATORS = {
     "buck_stage": "buck_stage.buck_stage_layout:buck_stage_layout",
     "current_dac": "current_dac.current_dac_layout:current_dac_layout",
     "folded_cascode": "folded_cascode.folded_cascode_layout:folded_cascode_layout",
     "miller_ota": "miller_ota.miller_ota_layout:miller_ota_layout",
-    "mirror_bank": "mirror_bank.mirror_bank_layout:mirror_bank_layout",
     "strongarm": "strongarm.strongarm_layout:strongarm_layout",
     "voltage_divider": "voltage_divider.voltage_divider_layout:voltage_divider_layout",
+}
+
+# The schematic generator, module:attribute of blocks, of each block that
+# draws from its own diagram, which has no layout generator of Python's
+# (proposals/stick_blocks.md, steps 4 and 5).
+SCHEMATICS = {
+    "mirror_bank": "mirror_bank.mirror_bank:mirror_bank",
 }
 
 
@@ -255,11 +264,23 @@ class Outcome:
 
 
 def generator(block: str) -> LayoutGenerator[Message]:
-    """`block`'s layout generator, whose schematic each of its variants is
-    drawn of."""
+    """`block`'s layout generator, of a block whose layout is still its
+    picture."""
     module, _, attribute = f"blocks.{GENERATORS[block]}".partition(":")
     found = getattr(importlib.import_module(module), attribute)
     assert isinstance(found, LayoutGenerator)
+    return found
+
+
+def schematic(block: str) -> Generator[Message]:
+    """`block`'s schematic generator, which each of its variants is drawn
+    of: its layout generator's, or, for a block that draws from its own
+    diagram, the one that `SCHEMATICS` names."""
+    if block not in SCHEMATICS:
+        return generator(block).schematic
+    module, _, attribute = f"blocks.{SCHEMATICS[block]}".partition(":")
+    found = getattr(importlib.import_module(module), attribute)
+    assert isinstance(found, Generator)
     return found
 
 
@@ -362,7 +383,7 @@ def draw(
     pdk = pdk_lib.load(variant.pdk)
     start = time.perf_counter()
     cpu = _cpu()
-    layout = Layout(generator(variant.block).schematic(params, pdk), pdk)
+    layout = Layout(schematic(variant.block)(params, pdk), pdk)
     layout.state(*parameters_no_matched_enclosures(params))
     outcome.layout = layout
     declarations = Declarations.FromString(Path(variant.declarations).read_bytes())

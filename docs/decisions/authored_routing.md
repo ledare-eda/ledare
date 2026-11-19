@@ -6,10 +6,10 @@ side), the lowering, the statements that the routing IR carries, and routing
 pictures, which state it as drawings and are a block's default layout wherever
 they can draw it (their syntax, expansion, edit tools and explain), and stick
 diagrams, a stored text of a leaf block's rows and routing, which its front end
-reads and checks and the framework's build actions draw, and which no real block
-draws from yet. See [routing.md](../routing.md), [pictures.md](../pictures.md)
-and [stick_format.md](../stick_format.md) for their use, and
-[proposals/done/routing.md](../proposals/done/routing.md),
+reads and checks and the framework's build actions draw, and which the mirror
+bank draws from, the first block ported. See [routing.md](../routing.md),
+[pictures.md](../pictures.md) and [stick_format.md](../stick_format.md) for
+their use, and [proposals/done/routing.md](../proposals/done/routing.md),
 [proposals/routing_pictures.md](../proposals/routing_pictures.md) and
 [proposals/stick_blocks.md](../proposals/stick_blocks.md) for which blocks use
 them and what remains.
@@ -5168,7 +5168,7 @@ pins, its orders, its symmetry statements' correspondences, and its other
 statements and cuts. A leaf block's BUILD names its diagram as its layout
 (`layout = "<block>.stk"`), and the framework draws it in build actions
 (`ledare/layout/stick/diagram.py`; layout.md, "Drawing a block from its stick
-diagram"); only Ledare's fixture does yet. The blocks' port is
+diagram"); Ledare's fixture and the mirror bank do. The blocks' port is
 [proposals/stick_blocks.md](../proposals/stick_blocks.md), and how the front end
 was built is [proposals/done/stick.md](../proposals/done/stick.md). A change to
 the format, its front end, its expansion or the actions that draw a diagram
@@ -5556,19 +5556,21 @@ that added the two orders that
 `left_of(outa_left, inner(contact_set(left(r3), "vss")))` and its mirror state
 now held all four within 515 nm of their contacts, the half turns'
 correspondences carrying the bound to the other two, and orders on both sides of
-each column pushed them outward and failed gf180mcuD. *Rejected:* a `beside` or
-`near` statement (the IR states no distance); reordering the lowering's
-objective, wire length before the rows' span (it is global, and a preference
-rather than a statement of the diagram's, against "The lowering's objective is
-lexicographic: ..."); a column per contact, or brackets around one contact (the
-partner column, the mirror image, overlaps it, as both would stand on one
-contact's place); indexing from the left, `contact(set, 2)` (it breaks as a
-finger count changes, and a contact's mirror image is named by another index);
-naming a contact by its device and finger (fingers share diffusion, so one
-contact is two devices' or two fingers'); a part of a whole row's set (its
-contacts stand on both sides of the axis, so nearest and farthest are two
-contacts each); `layers` on a `left_of` against contacts (the support stands for
-every layer); `above` against contacts (the rows place them).
+each column pushed them outward and failed gf180mcuD. Drawn with those two
+orders, the port passes the symmetry check on both PDKs
+(proposals/stick_blocks.md, step 4). *Rejected:* a `beside` or `near` statement
+(the IR states no distance); reordering the lowering's objective, wire length
+before the rows' span (it is global, and a preference rather than a statement of
+the diagram's, against "The lowering's objective is lexicographic: ..."); a
+column per contact, or brackets around one contact (the partner column, the
+mirror image, overlaps it, as both would stand on one contact's place); indexing
+from the left, `contact(set, 2)` (it breaks as a finger count changes, and a
+contact's mirror image is named by another index); naming a contact by its
+device and finger (fingers share diffusion, so one contact is two devices' or
+two fingers'); a part of a whole row's set (its contacts stand on both sides of
+the axis, so nearest and farthest are two contacts each); `layers` on a
+`left_of` against contacts (the support stands for every layer); `above` against
+contacts (the rows place them).
 
 **A column written within a band's ends is held there by the IR's own relation,
 not by an approximation.** stick_format.md's "Row ends" binds a column written

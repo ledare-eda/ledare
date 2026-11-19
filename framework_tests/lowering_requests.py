@@ -36,10 +36,12 @@ class Target:
 _MIRROR = "current_mirror.current_mirror_layout:current_mirror_layout"
 _DIVIDER = "voltage_divider.voltage_divider_layout:voltage_divider_layout"
 
-# Every block's and variant's layout that lowers a graph of its own: the 51
-# layouts that profile the lowering, as the solve-hash runs count them. The
-# buffer's, the DAC comparator's, the CDAC's and the RC lowpass's own cells
-# lower none.
+# Every block's and variant's layout of Python's that lowers a graph of its
+# own, 49 on their PDKs: the 51 layouts that profile the lowering, as the
+# solve-hash runs counted them, but the mirror bank's two, which its stick
+# diagram draws in the build's actions (proposals/stick_blocks.md, step 4). The buffer's,
+# the DAC comparator's, the CDAC's and the RC lowpass's own cells lower
+# none.
 LAYOUTS = (
     Target("buck_stage.buck_stage_layout:buck_stage_layout", "buck_stage.buck_stage"),
     Target(
@@ -69,10 +71,6 @@ LAYOUTS = (
     Target("inverter.inverter_layout:inverter_layout", "inverter.inverter"),
     Target("inverter.inverter_layout:inverter_layout", "buffer.inverter_x3"),
     Target("miller_ota.miller_ota_layout:miller_ota_layout", "miller_ota.miller_ota"),
-    Target(
-        "mirror_bank.mirror_bank_layout:mirror_bank_layout",
-        "mirror_bank.mirror_bank",
-    ),
     Target("ota.ota_layout:ota_layout", "ota.ota"),
     Target("ota.ota_layout:ota_layout", "ota.ota_fast"),
     Target("ota.ota_low_offset_layout:ota_low_offset_layout", "ota.ota_low_offset"),

@@ -11,9 +11,10 @@ routing construction (see [routing.md](routing.md)).
 placed rows (`Design` calls and spatial orders), and `draw` lowers that like any
 authored routing. Block code imports them from `ledare.layout.routing.pictures`.
 The blocks drawn so far are the examples:
-`blocks/{current_mirror,inverter,ota,mirror_bank,strongarm,double_tail,preamp,power_switch,folded_cascode,current_dac,resistor_preamp,voltage_divider}/*_layout.py`.
-The design and its history are in
-[proposals/routing_pictures.md](proposals/routing_pictures.md).
+`blocks/{current_mirror,inverter,ota,strongarm,double_tail,preamp,power_switch,folded_cascode,current_dac,resistor_preamp,voltage_divider}/*_layout.py`;
+the mirror bank's, the first ported, draws from its stick diagram
+([proposals/stick_blocks.md](proposals/stick_blocks.md)). The design and its
+history are in [proposals/routing_pictures.md](proposals/routing_pictures.md).
 
 Pictures are written in ASCII, or edited with ASCII characters, and kept in
 Unicode, which `bazel run //:format` writes column for column but for labels'
@@ -1004,7 +1005,7 @@ equal, as alone it may be one side's; a pinned one holds its images as wide as
 it is placed, and `draw` refuses images that can't stand so
 (`image_gaps_test.py`). `draw` refuses a group whose centroids the gaps it
 derives could move apart, and names those gaps: state them, or place the rows so
-and declare their symmetry over all of them, as the mirror bank does.
+and declare their symmetry over all of them, as the mirror bank's picture did.
 
 ## Techniques
 
