@@ -15,10 +15,13 @@ takes the comparator's outputs and drives its clock from above
   (`:dac_comparator_<pdk>_parameters`), so that the cells placed are the ones
   that the blocks' own tests check. `:dac_comparator_<pdk>_children` tests that
   the schematic places them so.
-- `dac_comparator.py`: the schematic, which declares the arrays a symmetric
-  pair, the comparator on their axis, and `ParasiticSymmetry` but for the
-  outputs' capacitances to the supplies, which the comparator's own schematic
-  lets differ.
+- `dac_comparator.star`: the schematic, a script
+  ([schematic_scripts.md](../../docs/schematic_scripts.md)), which places the
+  array twice and reads its bottom plates, for its own ports, from the array's
+  ports (`child("dac").ports`) but `top` and `vss`, in their order. It declares
+  the arrays a symmetric pair, the comparator on their axis, and parasitic
+  symmetry but for the outputs' capacitances to the supplies, which the
+  comparator's own schematic lets differ.
 - `dac_comparator_layout.py`: the layout, which places the blocks' own cells
   (see [Layout](#layout)).
 - `dac_comparator_layout_test.py`: that the comparator's inputs meet the arrays'

@@ -1,5 +1,5 @@
 """The layout of the capacitor DAC of a SAR ADC and the comparator that
-stands on it (dac_comparator.py).
+stands on it (dac_comparator.star).
 
 The layout composes the blocks as a designer does by hand, each block's
 pins fixed by its own layout before this one places it:

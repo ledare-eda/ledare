@@ -471,13 +471,16 @@ today's `Pdk`, `Netlist` and intents, so that nothing is written twice
    plates, which `weights` binds from the DUT's pins. A sixth file read a shared
    name, the DAC comparator's generator, whose ports follow from the plates: it
    reads them from the array's block, which it builds before it states its
-   ports, so it is a `Generator` of a function of the parameters and the PDK, as
-   `@generator` states ports from the parameters alone, until its own port. And
-   the current DAC, `blocks/current_dac/current_dac.star`, the trial: a fresh
-   agent ported it from the guide and the first two scripts in one round to the
-   same bytes on both PDKs, read none of the framework's code, and added to the
-   guide what a generator's calls are in a script and the Python that Starlark
-   lacks (!773's description holds the trial's record).
+   ports, so it was a `Generator` of a function of the parameters and the PDK,
+   as `@generator` states ports from the parameters alone, until its own port.
+   And the current DAC, `blocks/current_dac/current_dac.star`, the trial: a
+   fresh agent ported it from the guide and the first two scripts in one round
+   to the same bytes on both PDKs, read none of the framework's code, and added
+   to the guide what a generator's calls are in a script and the Python that
+   Starlark lacks (!773's description holds the trial's record). Ported last:
+   the DAC comparator, `blocks/dac_comparator/dac_comparator.star`, which reads
+   the plates from `child("dac").ports` and places the array twice, and whose
+   circuits are the same bytes on both PDKs.
 
 6. **`@generator` out of block code:** the guide of a block's generator in code
    goes, a check refuses the decorator in a block's sources, and the rest of

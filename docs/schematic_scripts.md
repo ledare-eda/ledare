@@ -266,12 +266,10 @@ as the divider's `techniques(p, pdk, chain)` takes its chain's nets. A parent's
 layout reads a child's from the child's block,
 `layout.schematic.instance("XP")`; a bench from the block under test,
 `self.dut.pins`, which it gives a measurement as an argument, a tuple, as the
-reader's `self` reads nothing of the bench; and a parent's Python generator from
-the child's block that it builds, `cdac(p.dac, pdk).pins`. A parent whose ports
-follow from such names builds the child before it states them, which
-`@generator`'s `ports`, a function of the parameters alone, can't: until it is a
-script, which reads them from `child("dac").ports`, it is a `Generator` of a
-function of the parameters and the PDK, as blocks/dac_comparator's.
+reader's `self` reads nothing of the bench. A parent whose ports follow from
+such names is a script, which reads them from `child("dac").ports`, as
+blocks/dac_comparator's does: `@generator`'s `ports` is given the parameters
+alone, so it can't read a child that the generator's body builds.
 
 ## Porting a Python generator
 
