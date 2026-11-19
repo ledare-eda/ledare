@@ -46,7 +46,7 @@ resistor_classes {
   description: "High-resistance p+ poly resistor, 0.35 um wide"
   cell: "sky130_fd_pr__res_high_po_0p35"
   # Measured in the models: 6.14 kOhm at 5 um long, 22.7 kOhm at 20 um.
-  sheet_resistance { value: 387 unit: "ohm" }
+  sheet_resistance { value: 387 unit: "ohm/sq" }
   end_resistance { value: 610 unit: "ohm" }
   # rend, both heads with their contacts (rcon, 590 ohms).
   heads_in_model: true
@@ -137,7 +137,7 @@ simulation {
   diffusion_stress: true
   # Each MOSFET card's rsh, 1.0, which no corner scales but the SRAM pass
   # transistor's (rshn_mult).
-  diffusion_sheet_resistance { value: 1 unit: "ohm" }
+  diffusion_sheet_resistance { value: 1 unit: "ohm/sq" }
   # SKY130's library pairs each MOSFET corner with each corner of its
   # resistors and capacitors in a section of its own, which includes the
   # MOSFET corner's files in corners/ and the passive corner's in r+c/,

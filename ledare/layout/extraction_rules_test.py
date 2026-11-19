@@ -948,7 +948,7 @@ class ExtractionRulesTest(unittest.TestCase):
             extracted = float(parameters[descriptor.spice.length])
             unit = self.pdk.descriptor.simulation.length_unit_m
             width = descriptor.fixed_width_nm or descriptor.min_width_nm
-            body = value_in(descriptor.sheet_resistance, "ohm") * length / width
+            body = value_in(descriptor.sheet_resistance, "ohm/sq") * length / width
             wiring = max(_to_terminal(spice, end, k) for k, end in ((1, "a"), (2, "b")))
             with self.subTest(resistor_class=name):
                 self._check(

@@ -99,10 +99,11 @@ message ResistorClass {
   string name = 1;
   string description = 2;
   string cell = 3;
-  // Approximate sheet resistance, per square, and resistance of the two
-  // ends (contacts and heads) together, at the typical corner and 27 °C.
-  // For estimates; the models are the reference.
-  ledare.Quantity sheet_resistance = 4 [(ledare.dimension) = "ohm"];
+  // Approximate sheet resistance, per square (ohm/sq: times a strip's
+  // squares, its length over its width, a resistance), and resistance of
+  // the two ends (contacts and heads) together, at the typical corner and
+  // 27 °C. For estimates; the models are the reference.
+  ledare.Quantity sheet_resistance = 4 [(ledare.dimension) = "ohm/sq"];
   ledare.Quantity end_resistance = 9 [(ledare.dimension) = "ohm"];
   // Whether the model has the resistance of the resistor's heads, the
   // conductor at each end of the body with its contacts, which extraction
@@ -318,8 +319,8 @@ message Simulation {
   // a terminal's nrs or nrd into its series resistance, by which the
   // extraction says how much Ledare's estimate of the squares adds to a
   // terminal (ledare/layout/extraction.py). Each PDK's conformance test
-  // holds it against the models, in ohms.
-  ledare.Quantity diffusion_sheet_resistance = 16 [(ledare.dimension) = "ohm"];
+  // holds it against the models, in ohm/sq.
+  ledare.Quantity diffusion_sheet_resistance = 16 [(ledare.dimension) = "ohm/sq"];
 
   // Where the subcircuits that wrap the MOSFETs' models are, into which
   // Ledare's copies of the models write its estimate of each finger's

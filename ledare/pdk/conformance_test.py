@@ -696,7 +696,7 @@ class ConformanceTest(unittest.TestCase):
             d = self.pdk.resistor_class(name).descriptor
             width = d.fixed_width_nm or d.min_width_nm
             estimate_r = value_in(
-                d.sheet_resistance, "ohm"
+                d.sheet_resistance, "ohm/sq"
             ) * 10_000 / width + value_in(d.end_resistance, "ohm")
             with self.subTest(resistor=name):
                 self.assertAlmostEqual(typical_r[name] / estimate_r, 1, delta=0.1)
@@ -1072,7 +1072,7 @@ class ConformanceTest(unittest.TestCase):
                     # unit's taken for a pair's or the other way round.
                     width_um = resistor.min_width_nm / 1000
                     length_um = units.length_nm(_RESISTOR_LENGTH) / 1000
-                    sheet = value_in(resistor.sheet_resistance, "ohm")
+                    sheet = value_in(resistor.sheet_resistance, "ohm/sq")
                     body = sheet * length_um / width_um
                     share = body / (body + value_in(resistor.end_resistance, "ohm"))
                     expected = coefficient / 100 / math.sqrt(width_um * length_um)
@@ -1347,7 +1347,9 @@ class ConformanceTest(unittest.TestCase):
             cases,
         )
         currents = dict(zip(cases, found))
-        rsh = value_in(self.pdk.descriptor.simulation.diffusion_sheet_resistance, "ohm")
+        rsh = value_in(
+            self.pdk.descriptor.simulation.diffusion_sheet_resistance, "ohm/sq"
+        )
         self.assertGreater(rsh, 0)
         for polarity, cell, _ in cases[::2]:
             with self.subTest(cell=cell):

@@ -36,7 +36,7 @@ resistor_classes {
   description: "1 kOhm/sq high-resistance p+ poly resistor (3.3 V area)"
   cell: "ppolyf_u_1k"
   # Measured in the models: 5.32 kOhm at 5 um long, 20.7 kOhm at 20 um.
-  sheet_resistance { value: 1029 unit: "ohm" }
+  sheet_resistance { value: 1029 unit: "ohm/sq" }
   end_resistance { value: 170 unit: "ohm" }
   # rt1 and rt2, the heads with their contacts.
   heads_in_model: true
@@ -56,7 +56,7 @@ resistor_classes {
   cell: "ppolyf_u"
   # Measured in the models, at the least width: 2.50 kOhm at 5 um long,
   # 9.50 kOhm at 20 um.
-  sheet_resistance { value: 374 unit: "ohm" }
+  sheet_resistance { value: 374 unit: "ohm/sq" }
   end_resistance { value: 160 unit: "ohm" }
   # rt1 and rt2, the heads with their contacts.
   heads_in_model: true
@@ -574,7 +574,7 @@ simulation {
   spiceinit: "set ngbehavior=hsa"
   nominal_temperature { value: 25 unit: "degC" }
   # Each of the 198 MOSFET cards' rsh in sm141064.ngspice.
-  diffusion_sheet_resistance { value: 7 unit: "ohm" }
+  diffusion_sheet_resistance { value: 7 unit: "ohm/sq" }
 }
 
 verification {

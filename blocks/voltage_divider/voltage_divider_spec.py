@@ -105,7 +105,7 @@ class VoltageDividerSpec(
         resistor = self.pdk.resistor_class("poly_high").descriptor
         width = resistor.fixed_width_nm or resistor.min_width_nm
         squares = units.length_nm(p.unit_length) / width
-        sheet = value_in(resistor.sheet_resistance, "ohm")
+        sheet = value_in(resistor.sheet_resistance, "ohm/sq")
         unit = sheet * squares + value_in(resistor.end_resistance, "ohm")
         estimate = unit * (p.top_units + p.bottom_units)
         expect(measured.total_resistance, "total_resistance").within_relative(

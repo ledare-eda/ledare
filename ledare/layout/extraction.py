@@ -952,7 +952,9 @@ puts "{eda.MARK} SCALE [cif scale out]"
     shapes = _shapes(workdir / "flat.gds", _diffusion_layers(pdk))
     diffusions = _diffusions(shapes, found)
     spice = _with_diffusions(spice, diffusions, pdk)
-    rsh = quantity.value_in(pdk.descriptor.simulation.diffusion_sheet_resistance, "ohm")
+    rsh = quantity.value_in(
+        pdk.descriptor.simulation.diffusion_sheet_resistance, "ohm/sq"
+    )
     estimated = (
         extracted_marks.estimated_squares_line(
             sum(d.estimated for d in diffusions.values()),
