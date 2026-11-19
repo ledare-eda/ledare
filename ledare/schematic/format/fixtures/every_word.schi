@@ -1,0 +1,107 @@
+wide = p().width * 2
+tail = p().copies + 1
+whole = p().width % p().fingers == 0
+
+schematic(
+    ports = [
+        inp("inp", edge = "bottom", doc = "The input, whose rise the output follows."),
+        out("out", edge = "top"),
+        inout("mid", edge = "left"),
+        bias("vb", edge = "right"),
+        clock("clk", edge = "top", complement = "clkb"),
+        clock("clkb", complement = "clk"),
+        supply("vdd"),
+        ground("vss"),
+        ground("sub", no_connect = True),
+    ],
+    drawing = r"""
+              [vdd]             [vdd]
+                |                 |
+                s                 s
+      [clk]---gM2b---[vdd]  [clkb]---gMDb---[vdd]
+                d                 d
+                |                 |
+              [out]             [out]
+                |
+                d
+      [inp]---gM1b---[vss]
+                s
+                |
+              [vss]
+
+  [vdd]---R1---[mid]---R2---[vb]---R3---[vss]
+  [vdd]---C1---[vss]
+  [vss]---aD1c---[mid]
+  XL([mid] [vss])
+""",
+    parts = {
+        "M1": nmos("core", size = p().input, doc = "The input, which the clock's dummy matches."),
+        "M2": pmos("core", w = wide, l = p().length, fingers = p().fingers, multiplier = tail),
+        "MD": pmos("core", size = p().leg.size),
+        "M3": nmos("core", size = p().input, copies = tail),
+        "M4": nmos("core", size = p().input, copies = 1),
+        "M5": pmos("core", size = dummy_switch_size(p().load, (1, 2))),
+        "M6": pmos("core", size = dummy_switch_size(p().leg.size, p().dummies)),
+        "M7": pmos("core", size = dummy_switch_size(p().load, 1), doc = "As wide as its switch."),
+        "R1": resistor("poly_high", l = p().length, w = p().resistor_width),
+        "R2": resistor("poly_high", l = p().length, w = None, multiplier = 2),
+        "R3": resistor("poly_high", l = 2000),
+        "C1": capacitor("mim", w = p().width, l = p().width, multiplier = 4),
+        "D1": diode("ndiode", w = 500, l = 500),
+        "XL": instance(child("leg"), doc = "The leg, its length its own."),
+    },
+    intents = [
+        precise_match(["C1"], electrical = ["wiring_drop_match"], without = ["end_dummies"]),
+        moderate_match(["R1", "R2"], electrical = []),
+        minimal_match(["M1", "M2"]),
+        preset_match(["R2", "R3"], level = p().matching, without = ["end_dummies"]),
+        symmetric("M1", "M2"),
+        mirrored("R1", "R2"),
+        parasitic_symmetry(
+            nets = ["inp", "out"],
+            capacitance = False,
+            resistance = False,
+            exclude_capacitances = [("inp", "vdd")],
+        ),
+        parasitic_symmetry(),
+        aging_critical("M1"),
+        sensitive("vb"),
+        aggressor("clk"),
+        speed_critical("clk"),
+        resistance_critical("mid"),
+        forward_biased("M2", "d", why = "clk's feedthrough kicks out above vdd as M2 turns off"),
+        dummy_switch("MD", switch = "M2", node = "out", ratio = 1),
+        dummy_switch("MD", switch = "M2", node = "out", ratio = (1, 2)),
+        dummy_switch("MD", switch = "M2", node = "out", ratio = p().dummies, doc = "By its path."),
+        unit_devices(["M1", "M2"]),
+        gate_direction(["M1", "M2"]),
+        proximity(["M1", "M2"]),
+        same_well(["M1", "M2"]),
+        same_contact_positions(["M1", "M2"]),
+        current_direction(["M1", "M2"]),
+        interdigitation(["M1", "M2"]),
+        end_dummies(["M1", "M2"]),
+        equal_diffusion_lengths(["M1", "M2"]),
+        equal_metal_coverage(["M1", "M2"]),
+        no_mim_above(["M1", "M2"]),
+        non_minimum_size(["M1", "M2"]),
+        equal_wiring(["M1", "M2"]),
+        common_centroid(["M1", "M2"]),
+        equal_second_moments(["M1", "M2"]),
+        compact_placement(["M1", "M2"]),
+        equal_well_edges(["M1", "M2"]),
+        no_unrelated_conductors(["M1", "M2"]),
+        wiring_drop_match(["M1", "M2"]),
+        equal_coupling_per_unit(["M1", "M2"], doc = "The last group property."),
+    ],
+    requires = [
+        require(whole, why = "the width splits into whole fingers"),
+        require(p().copies > 0, why = "a tail of one copy at least"),
+    ],
+    doc = """
+        A fixture of the front end's, which states every word of the format: every port, each kind
+        of part, by its size, by keyword and as a child, and every intent.
+
+        A second paragraph, which a doc's block holds apart.
+    """,
+)

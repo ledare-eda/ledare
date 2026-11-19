@@ -1,0 +1,22 @@
+schematic(
+    ports = [
+        inp("3a"),
+        inp("a.b"),
+        out("o", edge = "middle"),
+        out("p", edge = 1),
+        clock("clk", complement = "clk b"),
+        clock("clk2", complement = 2),
+        inp("a1"),
+        inp("a1", edge = "top"),
+        ground("vss"),
+    ],
+    drawing = r"""
+[a]---gM1b---[vss]
+""",
+    parts = {
+        "M1": nmos("core", size = p().input),
+        "1M": nmos("core", size = p().input),
+        "M 2": nmos("core", size = p().input),
+        "M1": pmos("core", size = p().load),
+    },
+)

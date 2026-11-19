@@ -2,8 +2,9 @@
 //! values that depend on a parameter, written in Python's expression syntax
 //! with none of Python's meaning (stick_format.md, "Formulas"). A stick
 //! diagram's front end, in ledare/layout/stick/frontend/, reads its formulas
-//! with this crate; a drawn schematic's is to
-//! (proposals/schematic_format.md, "What a file reads").
+//! with this crate, and so does a drawn schematic's, in
+//! ledare/schematic/format/ (proposals/schematic_format.md, "What a file
+//! reads").
 //!
 //! This crate is `formulas`. It depends on neither front end, on no layout's
 //! check, and on Ruff's syntax tree, which the crate `file_format` that it
@@ -16,11 +17,14 @@
 //! - [`read::node`] reads a formula of Ruff's syntax tree, given what of its
 //!   format is the front end's, a [`read::Host`].
 //! - [`Schema::new`] takes what types a block's formulas, its parameters'
-//!   descriptors and its PDKs, and a [`Typer`] types the formulas against
-//!   it, once, without any variant's values.
+//!   descriptors and its PDKs, or [`Schema::without_pdks`] its parameters'
+//!   alone, for a format that reads no PDK, as a drawn schematic's; and a
+//!   [`Typer`] types the formulas against it, once, without any variant's
+//!   values.
 //! - An [`Evaluator`] evaluates them in a variant, its parameters and its
-//!   PDK, to their [`Values`], each with its [`Source`]: a formula that fails
-//!   there is its diagnostic.
+//!   PDK, or its parameters alone ([`Evaluator::without_pdk`]), to their
+//!   [`Values`], each with its [`Source`]: a formula that fails there is its
+//!   diagnostic.
 //! - [`print`] writes a formula's canonical text.
 //! - A [`Diagnostic`] is a failure at a place in the text, in the variants
 //!   where it holds, which a front end renders.

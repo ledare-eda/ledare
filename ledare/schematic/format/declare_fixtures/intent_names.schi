@@ -1,0 +1,34 @@
+schematic(
+    ports = [
+        inp("a"),
+        out("y"),
+        supply("vdd"),
+        ground("vss"),
+    ],
+    drawing = r"""
+        [vdd]
+          |
+          s
+  [a]---gM1b---[vdd]
+          d
+          |
+         [y]
+          |
+          d
+  [a]---gM2b---[vss]
+          s
+          |
+        [vss]
+""",
+    parts = {
+        "M1": pmos("core", size = p().load),
+        "M2": nmos("core", size = p().input),
+    },
+    intents = [
+        mirrored("M1", "M9"),
+        sensitive("q"),
+        resistance_critical("M2.d"),
+        dummy_switch("M8", switch = "M1", node = "x", ratio = 1),
+        parasitic_symmetry(nets = ["a", "w"], exclude_capacitances = [("y", "u")]),
+    ],
+)

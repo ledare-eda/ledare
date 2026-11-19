@@ -1,0 +1,76 @@
+schematic(
+    ports = [
+        inp("inp", edge = "bottom"),
+        inp("inn", edge = "bottom"),
+        out("outp", edge = "top"),
+        out("outn", edge = "top"),
+        bias("vb", edge = "left"),
+        clock("clk", edge = "right", complement = "clkb"),
+        clock("clkb", edge = "right", complement = "clk"),
+        supply("vdd"),
+        ground("vss"),
+    ],
+    drawing = r"""
+               [vdd]                       [vdd]
+                 |                           |
+                 a                           a
+     [vss]--bodyR1               [vss]--bodyR2
+                 b                           b
+                 |                           |
+               [outp]---aC1b---------------[outn]
+                 |                           |
+                 d                           d
+        [inp]--gM1b--[vss]           [vss]-bM2g--[inn]
+                 s                           s
+                 |                           |
+                 *-------------*-------------*
+                               |
+                               d
+                       [vb]--gM3b--[vss]
+                               s
+                               |
+                             [vss]
+
+              [clk]                       [clkb]
+                |                           |
+                g                           g
+     [outp]---dM4s---[outn]      [outp]---dMDs---[outp]
+                b                           b
+                |                           |
+              [vss]                       [vss]
+
+         [vb]
+           |
+           d
+  [vb]---gM6b---[vss]
+           s
+           |
+         [vss]
+""",
+    parts = {
+        "M1": nmos("core", size = p().input),
+        "M2": nmos("core", size = p().input),
+        "M3": nmos("core", size = p().bias, copies = p().tail_ratio),
+        "M4": nmos("core", size = p().switch),
+        "MD": nmos("core", size = dummy_switch_size(p().switch, (1, 2))),
+        "M6": nmos("core", w = p().diode_width, l = p().diode_length),
+        "R1": resistor("poly_high", l = p().load_length, w = p().load_width),
+        "R2": resistor("poly_high", l = p().load_length, w = p().load_width),
+        "C1": capacitor("mim", w = p().capacitor_side, l = p().capacitor_side),
+    },
+    intents = [
+        mirrored("M1", "M2"),
+        mirrored("R1", "R2"),
+        preset_match(["M1", "M2"], level = p().input_matching),
+        minimal_match(["R1", "R2"]),
+        dummy_switch("MD", switch = "M4", node = "outp", ratio = (1, 2)),
+        resistance_critical("M1.s"),
+    ],
+    doc = """
+        A fixture of Ledare's, which alike.py states as a `@schematic` too: a differential pair
+        with its resistive loads and a capacitor between its outputs, its tail a mirror of a
+        diode, and an equalizer with its dummy switch, on one output alone, so that the pairs are
+        mirrored, not symmetric. Its tail is an unlabelled net, which an intent names by its
+        first pin.
+    """,
+)

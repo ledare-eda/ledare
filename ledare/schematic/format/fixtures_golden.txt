@@ -1,0 +1,872 @@
+# What each fixture of fixtures/ reads to, as fixtures_test writes it.
+
+== arguments.schi
+arguments.schi:3:18: `inp` takes one argument by position
+        inp("a", "b"),
+                 ^^^
+arguments.schi:4:9: `inp` takes its `name`, which is left out
+        inp(),
+        ^^^^^
+arguments.schi:5:32: the keyword `edge` is written twice
+        out("o", edge = "top", edge = "bottom"),
+                               ^^^^^^^^^^^^^^^
+arguments.schi:6:9: `inp` takes its `name`, which is left out
+        inp(name = "n"),
+        ^^^^^^^^^^^^^^^
+arguments.schi:6:13: `inp`'s `name` is positional: write it without `name = `
+        inp(name = "n"),
+            ^^^^^^^^^^
+arguments.schi:7:23: `supply` takes no `complement`: its keywords are `edge`, `no_connect` and `doc`
+        supply("vdd", complement = "vss"),
+                      ^^^^^^^^^^^^^^^^^^
+arguments.schi:8:22: `clock` takes no `when`: its keywords are `edge`, `complement`, `no_connect` and `doc`
+        clock("clk", when = on),
+                     ^^^^^^^^^
+arguments.schi:9:9: `ground` takes its `name`, which is left out
+        ground(*names),
+        ^^^^^^^^^^^^^^
+arguments.schi:9:16: `*` is outside the format
+        ground(*names),
+               ^^^^^^
+arguments.schi:10:23: `**` is outside the format: write each keyword
+        ground("vss", **edges),
+                      ^^^^^^^
+arguments.schi:11:18: `doc` is the last keyword of `inp`: write it after the others
+        inp("i", doc = "First.", edge = "top"),
+                 ^^^^^^^^^^^^^^
+arguments.schi:16:51: `doc` is the last keyword of `nmos`: write it after the others
+    parts = {"M1": nmos("core", size = p().input, doc = "M1.", doc = "Again.")},
+                                                  ^^^^^^^^^^^
+arguments.schi:16:64: the keyword `doc` is written twice
+    parts = {"M1": nmos("core", size = p().input, doc = "M1.", doc = "Again.")},
+                                                               ^^^^^^^^^^^^^^
+arguments.schi:18:9: `dummy_switch` takes `node = `, which is left out
+        dummy_switch("MD", switch = "M1", ratio = 1),
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+arguments.schi:19:9: `forward_biased` takes `why = `, which is left out
+        forward_biased("M1", "d"),
+        ^^^^^^^^^^^^^^^^^^^^^^^^^
+arguments.schi:20:9: `symmetric` takes its `b`, which is left out
+        symmetric("M1"),
+        ^^^^^^^^^^^^^^^
+arguments.schi:21:30: `mirrored` takes 2 arguments by position
+        mirrored("M1", "M2", "M3"),
+                             ^^^^
+arguments.schi:22:24: `sensitive` takes no `why`: its keyword is `doc`
+        sensitive("a", why = "a net"),
+                       ^^^^^^^^^^^^^
+arguments.schi:23:33: `common_centroid` takes no `without`: its keyword is `doc`
+        common_centroid(["M1"], without = []),
+                                ^^^^^^^^^^^^
+arguments.schi:24:28: `parasitic_symmetry` takes no argument by position
+        parasitic_symmetry(["a"]),
+                           ^^^^^
+arguments.schi:27:9: `require` takes `why = `, which is left out
+        require(True),
+        ^^^^^^^^^^^^^
+arguments.schi:28:34: `require` takes no `doc`: its keyword is `why`
+        require(True, why = "w", doc = "a doc"),
+                                 ^^^^^^^^^^^^^
+
+== assignment_after_the_schematic.schi
+assignment_after_the_schematic.schi:8:1: `=` binds a formula at the top of the file, above `schematic(...)`
+n = p().fingers
+^^^^^^^^^^^^^^^
+
+== comment.schi
+comment.schi:1:1: a comment: a `.schi` file has none, as the formatter couldn't keep it in place; a note is a `doc`, which stays with its entry
+# A schematic with a comment, which a doc replaces.
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+comment.schi:4:20: a comment: a `.schi` file has none, as the formatter couldn't keep it in place; a note is a `doc`, which stays with its entry
+        inp("a"),  # the input
+                   ^^^^^^^^^^^
+
+== drawing_escaped.schi
+drawing_escaped.schi:3:15: a drawing holds `\`, which a string reads as an escape: write it raw, r"""..."""
+    drawing = """
+              ^^^
+
+== drawing_not_a_string.schi
+drawing_not_a_string.schi:3:15: a drawing is a string, as """...""" over its lines
+    drawing = ["[a]---gM1b---[vss]"],
+              ^^^^^^^^^^^^^^^^^^^^^^
+
+== drawing_side_by_side.schi
+drawing_side_by_side.schi:3:15: strings written side by side: a drawing is one string
+    drawing = r"""
+              ^^^^
+
+== every_word.schi
+reads, and prints back to itself
+
+== formatting.schi
+reads, and prints:
+level = {"four_tracks": "precise", "three_levels": "minimal"}[p().crossing]
+long = p().width * 2 + p().width * 3 + p().width * 4 + p().width * 5 + p().width * 6 + p().width
+
+schematic(
+    ports = [
+        ground("vss"),
+        inp("a", doc = "The input."),
+        supply("vdd"),
+    ],
+    drawing = r"""
+[vdd]---C1---[vss]
+[a]---gM1b---[vss]
+""",
+    parts = {
+        "M1": nmos("core", w = p().width, l = long, fingers = p().fingers, multiplier = 1),
+        "M2": nmos("core", size = p().input, copies = 2),
+        "M3": pmos("core", size = dummy_switch_size(p().load, (1, 2))),
+        "C1": capacitor(
+            "mim",
+            w = 1000,
+            l = 1000,
+            doc = "A capacitor whose doc is long enough that its call doesn't fit on its line.",
+        ),
+    },
+    intents = [
+        parasitic_symmetry(),
+        preset_match(["M1"], level = level),
+        symmetric("M1", "M1"),
+    ],
+    requires = [
+        require(p().fingers > 0, why = "fingers, at least one"),
+    ],
+    doc = """
+        An untidy file, which the formatter writes canonical: its keywords in their order, its
+        defaults left out, its lines broken where they don't fit.
+    """,
+)
+
+== formula_names.schi
+formula_names.schi:2:1: the formula `n` is bound twice: a formula is bound once
+n = p().copies
+^
+formula_names.schi:3:5: `later` is used above its binding: a formula names formulas bound above it
+m = later + 1
+    ^^^^^
+formula_names.schi:5:1: the formula `unused` is used nowhere
+unused = p().width
+^^^^^^
+formula_names.schi:12:37: `nowhere` is bound nowhere
+    parts = {"M1": nmos("core", w = nowhere, l = p().length, fingers = n + m)},
+                                    ^^^^^^^
+
+== formula_syntax.schi
+formula_syntax.schi:1:5: `/`: lengths are integers, and `//` divides them
+a = p().width / 2
+    ^^^^^^^^^^^^^
+formula_syntax.schi:2:5: `max(...)` in a formula: a formula calls `p()` only, to read a parameter
+b = max(p().width, 2)
+    ^^^^^^^^^^^^^^^^^
+formula_syntax.schi:3:5: an f-string is outside the format's formulas
+c = f"{p().width}"
+    ^^^^^^^^^^^^^^
+formula_syntax.schi:4:5: a tuple is outside the format's formulas
+d = (1, 2)
+    ^^^^^^
+formula_syntax.schi:5:6: `:=` in a formula: a `.schi` file labels nothing, and a formula is bound with `=` at the top of the file
+e = (x := 2)
+     ^^^^^^
+formula_syntax.schi:6:5: a comprehension is outside the format's formulas
+f = [n for n in ["a"]]
+    ^^^^^^^^^^^^^^^^^^
+formula_syntax.schi:7:5: a chained comparison, `a < b < c`: write `a < b and b < c`
+g = 1 < p().width < 3
+    ^^^^^^^^^^^^^^^^^
+formula_syntax.schi:8:5: a number that isn't an integer: lengths are integers, in nm
+h = 1.5
+    ^^^
+formula_syntax.schi:9:5: `**` is outside the format's formulas
+i = p().width ** 2
+    ^^^^^^^^^^^^^^
+formula_syntax.schi:10:5: strings written side by side: a string is one literal, never broken
+j = "a" "b"
+    ^^^^^^^
+formula_syntax.schi:11:11: a list in a formula holds string literals: a list whose members differ by variant is `[...] if c else [...]`
+k = ["a", p().label]
+          ^^^^^^^^^
+formula_syntax.schi:12:5: a dict in a formula is a table, which its key subscripts: `{"a": x, "b": y}[key]`
+l = {"a": 1, "b": 2}
+    ^^^^^^^^^^^^^^^^
+formula_syntax.schi:13:5: an integer too large for 64 bits
+m = 99999999999999999999
+    ^^^^^^^^^^^^^^^^^^^^
+formula_syntax.schi:14:1: the formula `o` is used nowhere
+o = p().width.nm
+^
+formula_syntax.schi:14:5: `p().width` is of type `Int`, which has no fields
+o = p().width.nm
+    ^^^^^^^^^^^^
+formula_syntax.schi:15:5: a subscript that isn't a table's, `{"a": x, "b": y}[key]`
+q = p().input[0]
+    ^^^^^^^^^^^^
+formula_syntax.schi:16:5: unary `+` is outside the format's formulas
+r = +p().width
+    ^^^^^^^^^^
+
+== formulas_that_do_not_type.schi
+formulas_that_do_not_type.schi:1:64: the table's key, of type `"four_tracks" | "three_levels"`, can't be "two_levels"
+choice = {"three_levels": "minimal", "four_tracks": "precise", "two_levels": "moderate"}[p().crossing]
+                                                               ^^^^^^^^^^^^
+formulas_that_do_not_type.schi:2:11: the table leaves out "four_tracks", which its key can be: a table names every value of its key
+partial = {"three_levels": 1}[p().crossing]
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+formulas_that_do_not_type.schi:3:20: a table's key is of a string type with fixed values, not of type `Bool`: a `Bool` is `x if c else y`, and an `Int` or a `Str` has no list of values to cover
+by_bool = {"a": 1}[p().doubled]
+                   ^^^^^^^^^^^
+formulas_that_do_not_type.schi:4:7: `+` takes `Int`s, not of type `Str`
+sum = p().label + 1
+      ^^^^^^^^^
+formulas_that_do_not_type.schi:5:12: `==` compares two sides of one type, or a `T?` with `None`, and no value of `"four_tracks" | "three_levels"` is one of `"four_track"`
+compared = p().crossing == "four_track"
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+formulas_that_do_not_type.schi:6:15: `not` takes a `Bool`, not of type `Int`
+negated = not p().width
+              ^^^^^^^^^
+formulas_that_do_not_type.schi:14:32: `nmos`'s `w` is of type `Int`, and this formula is of type `Str`
+        "M1": nmos("core", w = p().label, l = p().resistor_width, fingers = p().doubled),
+                               ^^^^^^^^^
+formulas_that_do_not_type.schi:14:47: `nmos`'s `l` is of type `Int`, and this formula is of type `Int?`
+        "M1": nmos("core", w = p().label, l = p().resistor_width, fingers = p().doubled),
+                                              ^^^^^^^^^^^^^^^^^^
+formulas_that_do_not_type.schi:14:77: `nmos`'s `fingers` is of type `Int`, and this formula is of type `Bool`
+        "M1": nmos("core", w = p().label, l = p().resistor_width, fingers = p().doubled),
+                                                                            ^^^^^^^^^^^
+formulas_that_do_not_type.schi:15:51: `resistor`'s `w` is of type `Int?`, and this formula is of type `"wide"`
+        "R1": resistor("poly_high", l = 1000, w = "wide"),
+                                                  ^^^^^^
+formulas_that_do_not_type.schi:19:38: `preset_match`'s `level` is of type `Level`, and this formula is of type `"precis"`
+        preset_match(["M1"], level = "precis"),
+                                     ^^^^^^^^
+formulas_that_do_not_type.schi:20:38: `preset_match`'s `level` is of type `Level`, and this formula is of type `Str`
+        preset_match(["M1"], level = p().label),
+                                     ^^^^^^^^^
+formulas_that_do_not_type.schi:21:38: `preset_match`'s `level` is of type `Level`, and this formula is of type `"four_tracks" | "three_levels"`
+        preset_match(["M1"], level = p().crossing),
+                                     ^^^^^^^^^^^^
+formulas_that_do_not_type.schi:25:17: `require`'s test is of type `Bool`, and this formula is of type `Int`
+        require(p().width, why = "a width"),
+                ^^^^^^^^^
+
+== identifiers.schi
+identifiers.schi:1:1: `ｉｆ` reads as `if`, one of Python's own words, which no name can be: name it otherwise
+ｉｆ = p().width
+^^
+identifiers.schi:2:1: `ﬁngers` reads as `fingers`, another name: write `fingers`
+ﬁngers = p().fingers
+^^^^^^
+identifiers.schi:3:9: `ｃｏｐｉｅｓ` reads as `copies`, another name: write `copies`
+n = p().ｃｏｐｉｅｓ
+        ^^^^^^
+identifiers.schi:11:15: `ｎｍｏｓ` reads as `nmos`, another name: write `nmos`
+        "M1": ｎｍｏｓ("core", w = ｉｆ, l = 500, ﬁngers = ﬁngers, multiplier = n),
+              ^^^^
+identifiers.schi:11:32: `ｉｆ` reads as `if`, one of Python's own words, which no name can be: name it otherwise
+        "M1": ｎｍｏｓ("core", w = ｉｆ, l = 500, ﬁngers = ﬁngers, multiplier = n),
+                               ^^
+identifiers.schi:11:45: `ﬁngers` reads as `fingers`, another name: write `fingers`
+        "M1": ｎｍｏｓ("core", w = ｉｆ, l = 500, ﬁngers = ﬁngers, multiplier = n),
+                                            ^^^^^^
+identifiers.schi:11:54: `ﬁngers` reads as `fingers`, another name: write `fingers`
+        "M1": ｎｍｏｓ("core", w = ｉｆ, l = 500, ﬁngers = ﬁngers, multiplier = n),
+                                                     ^^^^^^
+identifiers.schi:12:39: `ｉｎｐｕｔ` reads as `input`, another name: write `input`
+        "M2": nmos("core", size = p().ｉｎｐｕｔ),
+                                      ^^^^^
+
+== instances.schi
+instances.schi:7:24: `instance` places a child, `child("field")`: the child that the block's BUILD names for that field of its parameters
+        "X1": instance("leg"),
+                       ^^^^^
+instances.schi:8:30: a child's field is a string literal, `"..."`
+        "X2": instance(child(1)),
+                             ^
+instances.schi:9:38: `instance` takes no `a`: its keyword is `doc`
+        "X3": instance(child("leg"), a = "a"),
+                                     ^^^^^^^
+instances.schi:10:24: `instance` places a child, `child("field")`: the child that the block's BUILD names for that field of its parameters
+        "X4": instance(p().leg),
+                       ^^^^^^^
+instances.schi:11:24: `child` takes its `field`, which is left out
+        "X5": instance(child()),
+                       ^^^^^^^
+instances.schi:12:37: `child` takes one argument by position
+        "X6": instance(child("leg", "other")),
+                                    ^^^^^^^
+instances.schi:13:24: `child` takes its `field`, which is left out
+        "X7": instance(child(field = "leg")),
+                       ^^^^^^^^^^^^^^^^^^^^
+instances.schi:13:30: `child`'s `field` is positional: write it without `field = `
+        "X7": instance(child(field = "leg")),
+                             ^^^^^^^^^^^^^
+instances.schi:14:37: `child` takes no `doc`: it takes no keywords
+        "X8": instance(child("leg", doc = "a doc")),
+                                    ^^^^^^^^^^^^^
+instances.schi:15:15: `instance` takes its `child`, which is left out
+        "X9": instance(),
+              ^^^^^^^^^^
+
+== literals.schi
+literals.schi:2:13: `ports` is a list, `[...]`
+    ports = inp("a"),
+            ^^^^^^^^
+literals.schi:6:13: `parts` is a dict, `{"M1": nmos(...), ...}`, from each drawn element's name to its part
+    parts = [nmos("core", size = p().input)],
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+literals.schi:7:15: `intents` is a list, `[...]`
+    intents = (mirrored("M1", "M2"),),
+              ^^^^^^^^^^^^^^^^^^^^^^^
+
+== literals_of_the_wrong_kind.schi
+literals_of_the_wrong_kind.schi:3:13: a port's name is a string literal, `"..."`
+        inp(a),
+            ^
+literals_of_the_wrong_kind.schi:4:13: a port's name is a string literal, `"..."`
+        inp(1),
+            ^
+literals_of_the_wrong_kind.schi:5:36: `ground`'s `no_connect` is `True` or `False`
+        ground("vss", no_connect = 1),
+                                   ^
+literals_of_the_wrong_kind.schi:6:36: `ground`'s `no_connect` is `True` or `False`
+        ground("vdd", no_connect = "True"),
+                                   ^^^^^^
+literals_of_the_wrong_kind.schi:7:13: strings written side by side: a string is one literal, never broken
+        inp("x" "y"),
+            ^^^^^^^
+literals_of_the_wrong_kind.schi:8:13: an escape of a lone surrogate, `\ud800` to `\udfff`, which a string can't hold
+        inp("\ud800"),
+            ^^^^^^^^
+literals_of_the_wrong_kind.schi:14:9: a part's name is a string literal, `"..."`
+        M1: nmos("core", size = p().input),
+        ^^
+literals_of_the_wrong_kind.schi:15:20: a device's class is a string literal, `"..."`
+        "M2": nmos(1, size = p().input),
+                   ^
+literals_of_the_wrong_kind.schi:16:11: `**` is outside the format: write each part
+        **others,
+          ^^^^^^
+literals_of_the_wrong_kind.schi:19:23: `precise_match`'s `members` is a list of string literals, `["M1", "M2"]`
+        precise_match("M1, M2"),
+                      ^^^^^^^^
+literals_of_the_wrong_kind.schi:20:30: `precise_match`'s `members` is a string literal, `"..."`
+        precise_match(["M1", 2]),
+                             ^
+literals_of_the_wrong_kind.schi:21:44: `precise_match`'s `electrical` is a list of string literals, `["M1", "M2"]`
+        precise_match(["M1"], electrical = "wiring_drop_match"),
+                                           ^^^^^^^^^^^^^^^^^^^
+literals_of_the_wrong_kind.schi:22:41: `precise_match`'s `without` is a list of string literals, `["M1", "M2"]`
+        precise_match(["M1"], without = None),
+                                        ^^^^
+literals_of_the_wrong_kind.schi:23:19: `symmetric`'s `a` is a string literal, `"..."`
+        symmetric(M1, "M2"),
+                  ^^
+literals_of_the_wrong_kind.schi:24:35: `parasitic_symmetry`'s `nets` is a list of string literals, `["M1", "M2"]`
+        parasitic_symmetry(nets = "a", capacitance = 1, resistance = None),
+                                  ^^^
+literals_of_the_wrong_kind.schi:24:54: `parasitic_symmetry`'s `capacitance` is `True` or `False`
+        parasitic_symmetry(nets = "a", capacitance = 1, resistance = None),
+                                                     ^
+literals_of_the_wrong_kind.schi:24:70: `parasitic_symmetry`'s `resistance` is `True` or `False`
+        parasitic_symmetry(nets = "a", capacitance = 1, resistance = None),
+                                                                     ^^^^
+literals_of_the_wrong_kind.schi:25:52: `parasitic_symmetry`'s `exclude_capacitances` is a list of pairs of nets, each `("a", "b")`
+        parasitic_symmetry(exclude_capacitances = [["a", "b"], ("a",), "a"]),
+                                                   ^^^^^^^^^^
+literals_of_the_wrong_kind.schi:25:64: `parasitic_symmetry`'s `exclude_capacitances` is a list of pairs of nets, each `("a", "b")`
+        parasitic_symmetry(exclude_capacitances = [["a", "b"], ("a",), "a"]),
+                                                               ^^^^^^
+literals_of_the_wrong_kind.schi:25:72: `parasitic_symmetry`'s `exclude_capacitances` is a list of pairs of nets, each `("a", "b")`
+        parasitic_symmetry(exclude_capacitances = [["a", "b"], ("a",), "a"]),
+                                                                       ^^^
+literals_of_the_wrong_kind.schi:26:51: `parasitic_symmetry`'s `exclude_capacitances` is a list of pairs of nets, each `("a", "b")`
+        parasitic_symmetry(exclude_capacitances = ("a", "b")),
+                                                  ^^^^^^^^^^
+literals_of_the_wrong_kind.schi:27:25: `common_centroid`'s `members` is a list of string literals, `["M1", "M2"]`
+        common_centroid(("M1", "M2")),
+                        ^^^^^^^^^^^^
+
+== named_twice.schi
+named_twice.schi:3:25: `edge` is "middle": an edge is None, "top", "bottom", "left" or "right"
+        inp("a", edge = "middle"),
+                        ^^^^^^^^
+named_twice.schi:4:9: the port `a` is stated twice, first at line 3
+        inp("a"),
+        ^^^^^^^^
+named_twice.schi:5:36: `ground`'s `no_connect` is `True` or `False`
+        ground("vss", no_connect = 1),
+                                   ^
+named_twice.schi:6:9: the port `vss` is stated twice, first at line 5
+        ground("vss"),
+        ^^^^^^^^^^^^^
+named_twice.schi:7:18: `out` takes no `when`: its keywords are `edge`, `no_connect` and `doc`
+        out("b", when = on),
+                 ^^^^^^^^^
+named_twice.schi:8:9: the port `b` is stated twice, first at line 7
+        out("b"),
+        ^^^^^^^^
+named_twice.schi:14:14: `nmos` takes `w = `, which is left out
+        "M": nmos("core"),
+             ^^^^^^^^^^^^
+named_twice.schi:14:14: `nmos` takes `l = `, which is left out
+        "M": nmos("core"),
+             ^^^^^^^^^^^^
+named_twice.schi:15:9: the part `M` is stated twice, first at line 14
+        "M": nmos("core", w = 1, l = 1),
+        ^^^
+
+== names_and_edges.schi
+names_and_edges.schi:3:13: `3a` is no port's name: a letter or `_`, then letters, digits and `_`
+        inp("3a"),
+            ^^^^
+names_and_edges.schi:4:13: `a.b` is no port's name: a letter or `_`, then letters, digits and `_`
+        inp("a.b"),
+            ^^^^^
+names_and_edges.schi:5:25: `edge` is "middle": an edge is None, "top", "bottom", "left" or "right"
+        out("o", edge = "middle"),
+                        ^^^^^^^^
+names_and_edges.schi:6:25: `edge` is no string: an edge is None, "top", "bottom", "left" or "right"
+        out("p", edge = 1),
+                        ^
+names_and_edges.schi:7:35: `clk b` is no port's name: a letter or `_`, then letters, digits and `_`
+        clock("clk", complement = "clk b"),
+                                  ^^^^^^^
+names_and_edges.schi:8:36: `complement` is None or a port's name, a string literal, `"..."`
+        clock("clk2", complement = 2),
+                                   ^
+names_and_edges.schi:10:9: the port `a1` is stated twice, first at line 9
+        inp("a1", edge = "top"),
+        ^^^^^^^^^^^^^^^^^^^^^^^
+names_and_edges.schi:18:9: `1M` is no part's name: a letter or `_`, then letters, digits and `_`
+        "1M": nmos("core", size = p().input),
+        ^^^^
+names_and_edges.schi:19:9: `M 2` is no part's name: a letter or `_`, then letters, digits and `_`
+        "M 2": nmos("core", size = p().input),
+        ^^^^^
+names_and_edges.schi:20:9: the part `M1` is stated twice, first at line 17
+        "M1": pmos("core", size = p().load),
+        ^^^^
+
+== no_schematic.schi
+no_schematic.schi:2:1: the file ends in `schematic(...)`, which it lacks
+
+^
+
+== parameters_that_do_not_read.schi
+parameters_that_do_not_read.schi:1:5: `p().gain` is a `double`, which a formula can't read
+a = p().gain > 0
+    ^^^^^^^^
+parameters_that_do_not_read.schi:2:5: `p().counts` is a repeated field, which a formula can't read
+b = p().counts == None
+    ^^^^^^^^^^
+parameters_that_do_not_read.schi:3:5: `p().table` is a map, which a formula can't read
+c = p().table == None
+    ^^^^^^^^^
+parameters_that_do_not_read.schi:4:5: `p().dummies` is a `ledare.Ratio`, which a formula can't read
+d = p().dummies == None
+    ^^^^^^^^^^^
+parameters_that_do_not_read.schi:5:5: `p().input` is a message: a formula reads a field of it
+e = p().input == None
+    ^^^^^^^^^
+parameters_that_do_not_read.schi:6:5: `p().current.value` is a `double`, which a formula can't read
+f = p().current.value > 0
+    ^^^^^^^^^^^^^^^^^
+parameters_that_do_not_read.schi:7:5: `p().optional_leg` may be unset, and a `T?` has no fields: a formula reads the fields of a message marked LEGACY_REQUIRED only
+g = p().optional_leg.length > 0
+    ^^^^^^^^^^^^^^^^^^^^^^^
+parameters_that_do_not_read.schi:8:5: `p()` is the parameters message: a formula reads a field of it, `p().field`
+h = p() == None
+    ^^^
+parameters_that_do_not_read.schi:9:5: an attribute that isn't a parameter's path, `p().field.field`
+i = p(1).width > 0
+    ^^^^^^^^^^
+parameters_that_do_not_read.schi:10:5: `p().width` is of type `Int`, which has no fields
+j = p().width.nm > 0
+    ^^^^^^^^^^^^
+parameters_that_do_not_read.schi:11:9: `p()`, a `ledare.schematic_format_test.FormatTestParameters`, has no field `inputs`
+k = p().inputs > 0
+        ^^^^^^
+
+== paths.schi
+paths.schi:7:35: `p().spare` may be unset, and `size` reads a `ledare.MosfetSize` marked LEGACY_REQUIRED, which is always set
+        "M1": nmos("core", size = p().spare),
+                                  ^^^^^^^^^
+paths.schi:8:35: `p().optional_leg` may be unset, and a path reads the fields of a message marked LEGACY_REQUIRED only
+        "M2": nmos("core", size = p().optional_leg.size),
+                                  ^^^^^^^^^^^^^^^^^^^^^
+paths.schi:9:35: `size` takes a path to a `ledare.MosfetSize` of `p()`, and `p().width` is a `ledare.Length`
+        "M3": nmos("core", size = p().width),
+                                  ^^^^^^^^^
+paths.schi:10:35: `p().fingers` is an `int32`, which has no fields
+        "M4": nmos("core", size = p().fingers.w),
+                                  ^^^^^^^^^^^^^
+paths.schi:11:39: `p()`, a `ledare.schematic_format_test.FormatTestParameters`, has no field `inputs`
+        "M5": nmos("core", size = p().inputs),
+                                      ^^^^^^
+paths.schi:12:35: `size` takes a path to a `ledare.MosfetSize` of `p()`, and `p()` is the parameters message
+        "M6": nmos("core", size = p()),
+                                  ^^^
+paths.schi:13:35: `p()` takes no arguments
+        "M7": nmos("core", size = p(1).input),
+                                  ^^^^
+paths.schi:14:35: `size` takes a path to a `ledare.MosfetSize` of `p()`, and `p().counts` is a repeated field
+        "M8": nmos("core", size = p().counts),
+                                  ^^^^^^^^^^
+paths.schi:15:35: `size` takes a path to a `ledare.MosfetSize` of `p()`, and `p().crossing` is an enum, `ledare.schematic_format_test.FormatTestParameters.Crossing`
+        "M9": nmos("core", size = p().crossing),
+                                  ^^^^^^^^^^^^
+paths.schi:16:35: `size` takes a path to a `ledare.MosfetSize` of `p()`, and `p().leg.ratio` is a `ledare.Ratio`
+        "MA": nmos("core", size = p().leg.ratio),
+                                  ^^^^^^^^^^^^^
+paths.schi:19:63: `dummy_switch`'s `ratio` takes a path to a `ledare.Ratio` of `p()`, and `p().input` is a `ledare.MosfetSize`
+        dummy_switch("M1", switch = "M2", node = "a", ratio = p().input),
+                                                              ^^^^^^^^^
+paths.schi:20:63: `p().spare_ratio` may be unset, and `dummy_switch`'s `ratio` reads a `ledare.Ratio` marked LEGACY_REQUIRED, which is always set
+        dummy_switch("M1", switch = "M2", node = "a", ratio = p().spare_ratio),
+                                                              ^^^^^^^^^^^^^^^
+paths.schi:21:63: `dummy_switch`'s `ratio` takes a path to a `ledare.Ratio` of `p()`, and `p().dummies.numerator` is an `int64`
+        dummy_switch("M1", switch = "M2", node = "a", ratio = p().dummies.numerator),
+                                                              ^^^^^^^^^^^^^^^^^^^^^
+paths.schi:22:63: `dummy_switch`'s `ratio` takes a path to a `ledare.Ratio` of `p()`, and `p().gain` is a `double`
+        dummy_switch("M1", switch = "M2", node = "a", ratio = p().gain),
+                                                              ^^^^^^^^
+
+== pdk.schi
+pdk.schi:1:9: `pdk()` in a schematic: a `.schi` file reads no PDK's name, and a schematic that must differ between PDKs reads a parameter
+gf180 = pdk() == "gf180mcuD"
+        ^^^^^
+pdk.schi:8:45: `pdk()` in a schematic: a `.schi` file reads no PDK's name, and a schematic that must differ between PDKs reads a parameter
+    parts = {"M1": nmos("core", w = 1000 if pdk() == "sky130A" else 2000, l = 500)},
+                                            ^^^^^
+
+== prose.schi
+prose.schi:3:13: a port's name is a string literal, `"..."`: a block of prose, """...""", reads as its words, its paragraphs apart by blank lines, which only a `doc` and a `why` are, and a drawing is raw, r"""..."""
+        inp("""a"""),
+            ^^^^^^^
+prose.schi:4:24: a `doc` is prose, which r"""...""", a drawing's form, doesn't write: write """...""", which a block of prose, """...""", reads as its words, its paragraphs apart by blank lines, or "...", whose whitespace is exact
+        inp("b", doc = r"""A raw doc."""),
+                       ^^^^^^^^^^^^^^^^^
+prose.schi:5:40: a block of prose holds no `\`, which a string reads as an escape: write a `doc` as "...", whose escapes are exact
+        inp("c", doc = """A doc with a \ in it."""),
+                                       ^
+prose.schi:6:24: a blank `doc`: a doc describes its entry, as a docstring does: write it, or leave `doc` out
+        inp("d", doc = "  "),
+                       ^^^^
+prose.schi:7:24: a blank `doc`: a doc describes its entry, as a docstring does: write it, or leave `doc` out
+        inp("e", doc = """
+                       ^^^
+prose.schi:10:29: strings written side by side: a string is one literal, never broken
+        ground("vss", doc = "A doc" " in two."),
+                            ^^^^^^^^^^^^^^^^^^
+prose.schi:11:29: a `doc` is a string literal, `"..."`
+        supply("vdd", doc = 1),
+                            ^
+prose.schi:16:25: a device's class is a string literal, `"..."`: a block of prose, """...""", reads as its words, its paragraphs apart by blank lines, which only a `doc` and a `why` are, and a drawing is raw, r"""..."""
+    parts = {"M1": nmos('''core''', size = p().input)},
+                        ^^^^^^^^^^
+prose.schi:18:41: a blank `why`: a `why` says why the circuit may forward-bias the junction, which the circuit carries
+        forward_biased("M1", "d", why = ""),
+                                        ^^
+prose.schi:19:24: `forward_biased`'s `device` is a string literal, `"..."`: a block of prose, """...""", reads as its words, its paragraphs apart by blank lines, which only a `doc` and a `why` are, and a drawing is raw, r"""..."""
+        forward_biased("""M1""", "s", why = "a why"),
+                       ^^^^^^^^
+prose.schi:21:37: a blank `why`: a `why` says why the schematic requires it, which a variant that fails it reads
+    requires = [require(True, why = " ")],
+                                    ^^^
+
+== prose_blocks.schi
+reads, and prints:
+schematic(
+    ports = [
+        inp("a", doc = "The input, whose words read as one paragraph"),
+        ground("vss"),
+    ],
+    drawing = r"""
+[a]---gM1b---[vss]
+""",
+    parts = {
+        "M1": nmos(
+            "core",
+            size = p().input,
+            doc = """
+                One line, then two,
+
+                then a paragraph of its own.
+            """,
+        ),
+    },
+    intents = [
+        forward_biased(
+            "M1",
+            "s",
+            why = """
+                the source, on a block that a hand wrote untidy, whose words read as one paragraph,
+                which the circuit carries as they read
+            """,
+        ),
+    ],
+    requires = [
+        require(
+            p().copies > 0,
+            why = "A why whose whitespace is exact:  two spaces, which no block holds, so it stays a string however long it is.",
+        ),
+    ],
+    doc = "An untidy block, as a hand writes one",
+)
+
+== ratio_bounds.schi
+reads, and prints back to itself
+
+== ratios.schi
+ratios.schi:8:63: `dummy_switch`'s `ratio` is a number that isn't an integer: a ratio is exact
+        dummy_switch("M1", switch = "M1", node = "a", ratio = 0.5),
+                                                              ^^^
+ratios.schi:9:63: `dummy_switch`'s `ratio` is (1, 0), whose denominator is 0
+        dummy_switch("M1", switch = "M1", node = "a", ratio = (1, 0)),
+                                                              ^^^^^^
+ratios.schi:10:63: `dummy_switch`'s `ratio` is an int, a pair of ints, its numerator and its denominator, as `(1, 2)`, or a path to a `ledare.Ratio` of `p()`, as `p().ratio`
+        dummy_switch("M1", switch = "M1", node = "a", ratio = (1, 2, 3)),
+                                                              ^^^^^^^^^
+ratios.schi:11:63: `dummy_switch`'s `ratio` is an int, a pair of ints, its numerator and its denominator, as `(1, 2)`, or a path to a `ledare.Ratio` of `p()`, as `p().ratio`
+        dummy_switch("M1", switch = "M1", node = "a", ratio = [1, 2]),
+                                                              ^^^^^^
+ratios.schi:12:63: `dummy_switch`'s `ratio` is an int, a pair of ints, its numerator and its denominator, as `(1, 2)`, or a path to a `ledare.Ratio` of `p()`, as `p().ratio`
+        dummy_switch("M1", switch = "M1", node = "a", ratio = "1/2"),
+                                                              ^^^^^
+ratios.schi:13:63: an integer too large for 64 bits
+        dummy_switch("M1", switch = "M1", node = "a", ratio = 99999999999999999999),
+                                                              ^^^^^^^^^^^^^^^^^^^^
+ratios.schi:14:67: `dummy_switch`'s `ratio` is a number that isn't an integer: a ratio is exact
+        dummy_switch("M1", switch = "M1", node = "a", ratio = (1, 2.0)),
+                                                                  ^^^
+ratios.schi:15:63: `dummy_switch`'s `ratio` is an int, a pair of ints, its numerator and its denominator, as `(1, 2)`, or a path to a `ledare.Ratio` of `p()`, as `p().ratio`
+        dummy_switch("M1", switch = "M1", node = "a", ratio = half),
+                                                              ^^^^
+ratios.schi:18:63: an integer too large for 64 bits
+        dummy_switch("M1", switch = "M1", node = "a", ratio = 9223372036854775808),
+                                                              ^^^^^^^^^^^^^^^^^^^
+ratios.schi:19:63: an integer too large for 64 bits
+        dummy_switch("M1", switch = "M1", node = "a", ratio = -9223372036854775809),
+                                                              ^^^^^^^^^^^^^^^^^^^^
+ratios.schi:20:64: an integer too large for 64 bits
+        dummy_switch("M1", switch = "M1", node = "a", ratio = (-9223372036854775809, 1)),
+                                                               ^^^^^^^^^^^^^^^^^^^^
+ratios.schi:21:67: an integer too large for 64 bits
+        dummy_switch("M1", switch = "M1", node = "a", ratio = (1, 9223372036854775808)),
+                                                                  ^^^^^^^^^^^^^^^^^^^
+
+== raw_and_quoted.schi
+reads, and prints:
+schematic(
+    ports = [
+        inp("a", edge = "top"),
+        ground("vss"),
+    ],
+    drawing = r'''
+[a]---gM1b---[vss] """
+''',
+    parts = {
+        "M1": nmos("core", size = p().input, doc = "It's \"quoted\"."),
+    },
+)
+
+== schematic_keywords.schi
+schematic_keywords.schi:1:1: `schematic` takes `ports = `, which is left out
+schematic(
+^^^^^^^^^^
+schematic_keywords.schi:1:1: `schematic` takes `drawing = `, which is left out
+schematic(
+^^^^^^^^^^
+schematic_keywords.schi:1:1: `schematic` takes `parts = `, which is left out
+schematic(
+^^^^^^^^^^
+schematic_keywords.schi:2:5: `schematic` takes no argument by position
+    [inp("a")],
+    ^^^^^^^^^^
+schematic_keywords.schi:3:5: `schematic` takes no `sheets`: its keywords are `ports`, `drawing`, `parts`, `intents`, `requires` and `doc`
+    sheets = [],
+    ^^^^^^^^^^^
+schematic_keywords.schi:4:11: a blank `doc`: a doc describes its entry, as a docstring does: write it, or leave `doc` out
+    doc = "",
+          ^^
+
+== sizes.schi
+sizes.schi:7:15: `size` is in place of `w`, `l`, `fingers` and `multiplier`, and the call gives `w` too
+        "M1": nmos("core", size = p().input, w = 1000),
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+sizes.schi:8:15: `nmos` takes `w = `, which is left out
+        "M2": nmos("core"),
+              ^^^^^^^^^^^^
+sizes.schi:8:15: `nmos` takes `l = `, which is left out
+        "M2": nmos("core"),
+              ^^^^^^^^^^^^
+sizes.schi:9:15: `pmos` takes `l = `, which is left out
+        "M3": pmos("core", w = 1000),
+              ^^^^^^^^^^^^^^^^^^^^^^
+sizes.schi:10:35: `size` takes a path to a `ledare.MosfetSize` of `p()`, and `p().input.w` is a `ledare.Length`
+        "M4": nmos("core", size = p().input.w),
+                                  ^^^^^^^^^^^
+sizes.schi:11:35: `size` takes a path to a `ledare.MosfetSize` of `p()`, as `p().input`: no formula yields a message
+        "M5": nmos("core", size = dummy(p().input)),
+                                  ^^^^^^^^^^^^^^^^
+sizes.schi:12:35: `size` takes a path to a `ledare.MosfetSize` of `p()`, as `p().input`: no formula yields a message
+        "M6": nmos("core", size = input),
+                                  ^^^^^
+sizes.schi:13:32: `nmos`'s `w` is of type `Int`, and this formula is of type `None`
+        "M7": nmos("core", w = None, l = 180),
+                               ^^^^
+sizes.schi:14:47: `resistor` takes no `fingers`: its keywords are `l`, `w`, `multiplier` and `doc`
+        "R1": resistor("poly_high", l = 1000, fingers = 2),
+                                              ^^^^^^^^^^^
+sizes.schi:15:37: `resistor` takes no `size`: its keywords are `l`, `w`, `multiplier` and `doc`
+        "R2": resistor("poly_high", size = p().input),
+                                    ^^^^^^^^^^^^^^^^
+sizes.schi:16:15: `resistor` takes `l = `, which is left out
+        "R3": resistor("poly_high"),
+              ^^^^^^^^^^^^^^^^^^^^^
+sizes.schi:17:15: `capacitor` takes `l = `, which is left out
+        "C1": capacitor("mim", w = 1000),
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^
+sizes.schi:18:49: `diode` takes no `multiplier`: its keywords are `w`, `l` and `doc`
+        "D1": diode("ndiode", w = 500, l = 500, multiplier = 2),
+                                                ^^^^^^^^^^^^^^
+sizes.schi:19:20: a device's class is a string literal, `"..."`
+        "M8": nmos(core, size = p().input),
+                   ^^^^
+sizes.schi:20:20: a device's class is a string literal, `"..."`
+        "M9": nmos(p().label, size = p().input),
+                   ^^^^^^^^^
+sizes.schi:21:15: `copies` stands beside `size` alone: where a part takes its sizes by keyword, `multiplier` says it
+        "MA": nmos("core", w = 1000, l = 500, copies = 2),
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+sizes.schi:22:15: `dummy_switch_size` takes no `copies` beside it: its ratio says how wide the dummy is, and its multiplier is its switch's
+        "MB": nmos("core", size = dummy_switch_size(p().load, (1, 2)), copies = 2),
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+sizes.schi:23:35: `dummy_switch_size` takes its `ratio`, which is left out
+        "MC": nmos("core", size = dummy_switch_size(p().load)),
+                                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+sizes.schi:24:53: `dummy_switch_size`'s `size` takes a path to a `ledare.MosfetSize` of `p()`, and `p().width` is a `ledare.Length`
+        "MD": nmos("core", size = dummy_switch_size(p().width, (1, 2))),
+                                                    ^^^^^^^^^
+sizes.schi:25:63: `dummy_switch_size`'s `ratio` is (1, 0), whose denominator is 0
+        "ME": nmos("core", size = dummy_switch_size(p().load, (1, 0))),
+                                                              ^^^^^^
+sizes.schi:26:55: `nmos`'s `copies` is of type `Int`, and this formula is of type `Str`
+        "MF": nmos("core", size = p().input, copies = p().label),
+                                                      ^^^^^^^^^
+sizes.schi:27:71: `dummy_switch_size` takes no `x`: it takes no keywords
+        "MG": nmos("core", size = dummy_switch_size(p().load, (1, 2), x = 1)),
+                                                                      ^^^^^
+sizes.schi:28:53: `p().spare` may be unset, and `dummy_switch_size`'s `size` reads a `ledare.MosfetSize` marked LEGACY_REQUIRED, which is always set
+        "MH": nmos("core", size = dummy_switch_size(p().spare, p().spare_ratio)),
+                                                    ^^^^^^^^^
+sizes.schi:28:64: `p().spare_ratio` may be unset, and `dummy_switch_size`'s `ratio` reads a `ledare.Ratio` marked LEGACY_REQUIRED, which is always set
+        "MH": nmos("core", size = dummy_switch_size(p().spare, p().spare_ratio)),
+                                                               ^^^^^^^^^^^^^^^
+sizes.schi:29:32: `dummy_switch_size(...)` in a formula: a formula calls `p()` only, to read a parameter
+        "MI": nmos("core", w = dummy_switch_size(p().load, 1), l = 500),
+                               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+sizes.schi:30:47: `resistor` takes no `copies`: its keywords are `l`, `w`, `multiplier` and `doc`
+        "R4": resistor("poly_high", l = 1000, copies = 2),
+                                              ^^^^^^^^^^
+sizes.schi:32:16: `dummy_switch_size(...)` can't stand here: `intents` takes an intent's word, as `mirrored(...)`, `precise_match(...)`, `preset_match(...)` or `common_centroid(...)`
+    intents = [dummy_switch_size(p().load, 1)],
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== statements.schi
+statements.schi:1:1: a `.schi` file is named formulas, `name = formula`, then `schematic(...)`, and nothing else
+"""A module's docstring, which is the schematic's doc."""
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+statements.schi:2:1: a `.schi` file is named formulas, `name = formula`, then `schematic(...)`, and nothing else: it has no other Python statement
+import ledare
+^^^^^^^^^^^^^
+statements.schi:3:1: `=` binds one name to a formula: `name = formula`
+a = b = p().fingers
+^^^^^^^^^^^^^^^^^^^
+statements.schi:4:1: `=` binds one name to a formula: `name = formula`
+c, d = 1, 2
+^^^^^^^^^^^
+statements.schi:5:1: a `.schi` file is named formulas, `name = formula`, then `schematic(...)`, and nothing else: it has no other Python statement
+e: int = 1
+^^^^^^^^^^
+statements.schi:6:1: a `.schi` file is named formulas, `name = formula`, then `schematic(...)`, and nothing else: it has no other Python statement
+f += 1
+^^^^^^
+statements.schi:7:1: a `.schi` file is named formulas, `name = formula`, then `schematic(...)`, and nothing else: it has no other Python statement
+if p().doubled:
+^^^^^^^^^^^^^^^
+statements.schi:9:1: a `.schi` file is named formulas, `name = formula`, then `schematic(...)`, and nothing else
+p().fingers
+^^^^^^^^^^^
+
+== syntax_error.schi
+syntax_error.schi:3:5: Python syntax error: Expected `,`, found identifier
+    drawing = r"""
+    ^^^^^^^
+syntax_error.schi:3:13: Python syntax error: Expected `,`, found `=`
+    drawing = r"""
+            ^
+syntax_error.schi:6:11: Python syntax error: Expected `,`, found `=`
+    parts = {"M1": nmos("core", size = p().input)},
+          ^
+syntax_error.schi:7:1: Python syntax error: Expected `]`, found `)`
+)
+^
+
+== two_schematics.schi
+two_schematics.schi:8:1: a file has one `schematic(...)`
+schematic(
+^^^^^^^^^^
+
+== unknown_words.schi
+unknown_words.schi:2:14: unknown word `port`
+    ports = [port("a"), ground("vss")],
+             ^^^^
+unknown_words.schi:3:15: a drawing is a string, as """...""" over its lines
+    drawing = sheet(r"""
+              ^^^^^^^^^^
+unknown_words.schi:6:20: unknown word `transistor`
+    parts = {"M1": transistor("core", size = p().input)},
+                   ^^^^^^^^^^
+unknown_words.schi:7:16: unknown word `match`
+    intents = [match(["M1"]), x.symmetric("M1", "M1")],
+               ^^^^^
+unknown_words.schi:7:31: a word is a name, as `inp(...)`
+    intents = [match(["M1"]), x.symmetric("M1", "M1")],
+                              ^^^^^^^^^^^
+
+== words_out_of_place.schi
+words_out_of_place.schi:2:14: `nmos(...)` can't stand here: `ports` takes a port's word: `inp(...)`, `out(...)`, `inout(...)`, `supply(...)`, `ground(...)`, `bias(...)` or `clock(...)`
+    ports = [nmos("core"), vss, "vdd", ground("vss")],
+             ^^^^^^^^^^^^
+words_out_of_place.schi:2:28: `ports` takes a port's word: `inp(...)`, `out(...)`, `inout(...)`, `supply(...)`, `ground(...)`, `bias(...)` or `clock(...)`
+    ports = [nmos("core"), vss, "vdd", ground("vss")],
+                           ^^^
+words_out_of_place.schi:2:33: `ports` takes a port's word: `inp(...)`, `out(...)`, `inout(...)`, `supply(...)`, `ground(...)`, `bias(...)` or `clock(...)`
+    ports = [nmos("core"), vss, "vdd", ground("vss")],
+                                ^^^^^
+words_out_of_place.schi:6:20: `inp(...)` can't stand here: a part in `parts` is a device's word, `nmos(...)`, `pmos(...)`, `resistor(...)`, `capacitor(...)` or `diode(...)`, or `instance(...)`
+    parts = {"M1": inp("a"), "M2": precise_match(["M1"]), "M3": child("leg")},
+                   ^^^^^^^^
+words_out_of_place.schi:6:36: `precise_match(...)` can't stand here: a part in `parts` is a device's word, `nmos(...)`, `pmos(...)`, `resistor(...)`, `capacitor(...)` or `diode(...)`, or `instance(...)`
+    parts = {"M1": inp("a"), "M2": precise_match(["M1"]), "M3": child("leg")},
+                                   ^^^^^^^^^^^^^^^^^^^^^
+words_out_of_place.schi:6:65: `child(...)` can't stand here: a part in `parts` is a device's word, `nmos(...)`, `pmos(...)`, `resistor(...)`, `capacitor(...)` or `diode(...)`, or `instance(...)`
+    parts = {"M1": inp("a"), "M2": precise_match(["M1"]), "M3": child("leg")},
+                                                                ^^^^^^^^^^^^
+words_out_of_place.schi:7:16: `require(...)` can't stand here: `intents` takes an intent's word, as `mirrored(...)`, `precise_match(...)`, `preset_match(...)` or `common_centroid(...)`
+    intents = [require(True, why = "w"), schematic(), p()],
+               ^^^^^^^^^^^^^^^^^^^^^^^^
+words_out_of_place.schi:7:42: `schematic(...)` can't stand here: `intents` takes an intent's word, as `mirrored(...)`, `precise_match(...)`, `preset_match(...)` or `common_centroid(...)`
+    intents = [require(True, why = "w"), schematic(), p()],
+                                         ^^^^^^^^^^^
+words_out_of_place.schi:7:55: `p(...)` can't stand here: `intents` takes an intent's word, as `mirrored(...)`, `precise_match(...)`, `preset_match(...)` or `common_centroid(...)`
+    intents = [require(True, why = "w"), schematic(), p()],
+                                                      ^^^
+words_out_of_place.schi:8:17: `mirrored(...)` can't stand here: `requires` takes `require(...)`
+    requires = [mirrored("M1", "M2"), True],
+                ^^^^^^^^^^^^^^^^^^^^
+words_out_of_place.schi:8:39: `requires` takes `require(...)`
+    requires = [mirrored("M1", "M2"), True],
+                                      ^^^^

@@ -1,0 +1,28 @@
+# proto-file: ledare/circuit/circuit.proto
+# proto-message: ledare.Package
+# The child `leg` that every declare fixture is given: a module of three
+# ports, whose netlist is a resistor between its signals.
+top: "leg_0123456789ab"
+modules {
+  name: "leg_0123456789ab"
+  kind: MANUFACTURABLE
+  ports { name: "a" direction: INOUT role: SIGNAL }
+  ports { name: "b" direction: INOUT role: SIGNAL }
+  ports { name: "vss" direction: INOUT role: GROUND }
+  netlist {
+    nets: [ "a", "b", "vss" ]
+    devices {
+      name: "R1"
+      pdk_resistor {
+        a: "a"
+        b: "b"
+        body: "vss"
+        cell: "res"
+        device_class: "poly_high"
+        width_nm: 1000
+        length_nm: 2000
+        multiplier: 1
+      }
+    }
+  }
+}

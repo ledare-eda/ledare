@@ -1,0 +1,16 @@
+schematic(
+    ports = [
+        inp("a"),
+        out("y"),
+        supply("vdd"),
+        ground("vss"),
+    ],
+    drawing = r"""
+  [a]---gM1b---[vdd
+          ?
+""",
+    parts = {
+        "M1": pmos("core", size = p().load),
+        "M2": nmos("core", size = p().input),
+    },
+)

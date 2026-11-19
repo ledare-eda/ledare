@@ -1,0 +1,34 @@
+whole = p().width % p().fingers == 0
+
+schematic(
+    ports = [
+        inp("a"),
+        out("y"),
+        supply("vdd"),
+        ground("vss"),
+    ],
+    drawing = r"""
+        [vdd]
+          |
+          s
+  [a]---gM1b---[vdd]
+          d
+          |
+         [y]
+          |
+          d
+  [a]---gM2b---[vss]
+          s
+          |
+        [vss]
+""",
+    parts = {
+        "M1": pmos("core", size = p().load),
+        "M2": nmos("core", size = p().input),
+    },
+    requires = [
+        require(whole, why = "the width splits into whole fingers"),
+        require(p().copies > 0 and p().doubled, why = "copies, and doubled"),
+        require(p().copies > 0, why = "a copy at least"),
+    ],
+)

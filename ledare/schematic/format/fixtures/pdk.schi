@@ -1,0 +1,10 @@
+gf180 = pdk() == "gf180mcuD"
+
+schematic(
+    ports = [inp("a"), ground("vss")],
+    drawing = r"""
+[a]---gM1b---[vss]
+""",
+    parts = {"M1": nmos("core", w = 1000 if pdk() == "sky130A" else 2000, l = 500)},
+    requires = [require(gf180, why = "a PDK")],
+)

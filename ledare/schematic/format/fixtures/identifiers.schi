@@ -1,0 +1,14 @@
+ｉｆ = p().width
+ﬁngers = p().fingers
+n = p().ｃｏｐｉｅｓ
+
+schematic(
+    ports = [inp("a"), ground("vss")],
+    drawing = r"""
+[a]---gM1b---[vss]
+""",
+    parts = {
+        "M1": ｎｍｏｓ("core", w = ｉｆ, l = 500, ﬁngers = ﬁngers, multiplier = n),
+        "M2": nmos("core", size = p().ｉｎｐｕｔ),
+    },
+)

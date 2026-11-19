@@ -1,0 +1,23 @@
+schematic(
+    ports = [inp("a"), ground("vss")],
+    drawing = r"""
+[a]---gM1b---[vss]
+""",
+    parts = {"M1": nmos("core", size = p().input)},
+    intents = [
+        dummy_switch("M1", switch = "M1", node = "a", ratio = 0.5),
+        dummy_switch("M1", switch = "M1", node = "a", ratio = (1, 0)),
+        dummy_switch("M1", switch = "M1", node = "a", ratio = (1, 2, 3)),
+        dummy_switch("M1", switch = "M1", node = "a", ratio = [1, 2]),
+        dummy_switch("M1", switch = "M1", node = "a", ratio = "1/2"),
+        dummy_switch("M1", switch = "M1", node = "a", ratio = 99999999999999999999),
+        dummy_switch("M1", switch = "M1", node = "a", ratio = (1, 2.0)),
+        dummy_switch("M1", switch = "M1", node = "a", ratio = half),
+        dummy_switch("M1", switch = "M1", node = "a", ratio = -1),
+        dummy_switch("M1", switch = "M1", node = "a", ratio = (-1, -2)),
+        dummy_switch("M1", switch = "M1", node = "a", ratio = 9223372036854775808),
+        dummy_switch("M1", switch = "M1", node = "a", ratio = -9223372036854775809),
+        dummy_switch("M1", switch = "M1", node = "a", ratio = (-9223372036854775809, 1)),
+        dummy_switch("M1", switch = "M1", node = "a", ratio = (1, 9223372036854775808)),
+    ],
+)

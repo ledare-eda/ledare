@@ -1,0 +1,13 @@
+# A schematic with a comment, which a doc replaces.
+schematic(
+    ports = [
+        inp("a"),  # the input
+        ground("vss"),
+    ],
+    drawing = r"""
+[a]---gM1b---[vss]
+""",
+    parts = {
+        "M1": nmos("core", size = p().input),
+    },
+)

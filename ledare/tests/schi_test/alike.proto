@@ -1,0 +1,30 @@
+// The parameters of the circuit that alike.schi and alike.py state alike,
+// as a drawn schematic's file and as a `@schematic`: the sizes, a count and
+// a level that both read.
+
+edition = "2023";
+
+package ledare.tests.schi_test;
+
+import "ledare/circuit/circuit.proto";
+import "ledare/parameters.proto";
+import "ledare/units.proto";
+
+message AlikeParameters {
+  // The input pair, M1 and M2.
+  ledare.MosfetSize input = 1 [features.field_presence = LEGACY_REQUIRED];
+  // How well the pair must match, which `preset_match` chooses by.
+  ledare.MatchGroup.Level input_matching = 2 [features.field_presence = LEGACY_REQUIRED];
+  // The tail M3 is `tail_ratio` copies of the bias size, which the diode M6
+  // takes by its own width and length.
+  ledare.MosfetSize bias = 3 [features.field_presence = LEGACY_REQUIRED];
+  int32 tail_ratio = 4 [default = 1];
+  ledare.Length diode_width = 5 [features.field_presence = LEGACY_REQUIRED];
+  ledare.Length diode_length = 6 [features.field_presence = LEGACY_REQUIRED];
+  // The equalizer M4, and its dummy switch MD, half as wide.
+  ledare.MosfetSize switch = 7 [features.field_presence = LEGACY_REQUIRED];
+  // The loads, R1 and R2, and the capacitor C1 between the outputs.
+  ledare.Length load_width = 8 [features.field_presence = LEGACY_REQUIRED];
+  ledare.Length load_length = 9 [features.field_presence = LEGACY_REQUIRED];
+  ledare.Length capacitor_side = 10 [features.field_presence = LEGACY_REQUIRED];
+}

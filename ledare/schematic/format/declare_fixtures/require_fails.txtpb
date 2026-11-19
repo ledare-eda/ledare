@@ -1,0 +1,25 @@
+# proto-file: ledare/schematic/format/format_test.proto
+# proto-message: ledare.schematic_format_test.FormatTestParameters
+# A width that three fingers don't split, and no copies.
+input {
+  w { nm: 2000 }
+  l { nm: 500 }
+}
+load {
+  w { nm: 1000 }
+  l { nm: 500 }
+}
+copies: 0
+fingers: 3
+width { nm: 4000 }
+length { nm: 500 }
+dummies { numerator: 1 denominator: 2 }
+leg {
+  length { nm: 2000 }
+  size {
+    w { nm: 1000 }
+    l { nm: 500 }
+  }
+  ratio { numerator: 1 denominator: 4 }
+}
+current { value: 10 unit: "uA" }

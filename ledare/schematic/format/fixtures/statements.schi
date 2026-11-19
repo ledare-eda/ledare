@@ -1,0 +1,17 @@
+"""A module's docstring, which is the schematic's doc."""
+import ledare
+a = b = p().fingers
+c, d = 1, 2
+e: int = 1
+f += 1
+if p().doubled:
+    g = 1
+p().fingers
+
+schematic(
+    ports = [inp("a"), ground("vss")],
+    drawing = r"""
+[a]---gM1b---[vss]
+""",
+    parts = {"M1": nmos("core", size = p().input)},
+)

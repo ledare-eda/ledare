@@ -1,0 +1,28 @@
+choice = {"three_levels": "minimal", "four_tracks": "precise", "two_levels": "moderate"}[p().crossing]
+partial = {"three_levels": 1}[p().crossing]
+by_bool = {"a": 1}[p().doubled]
+sum = p().label + 1
+compared = p().crossing == "four_track"
+negated = not p().width
+
+schematic(
+    ports = [inp("a"), ground("vss")],
+    drawing = r"""
+[a]---gM1b---[vss]
+""",
+    parts = {
+        "M1": nmos("core", w = p().label, l = p().resistor_width, fingers = p().doubled),
+        "R1": resistor("poly_high", l = 1000, w = "wide"),
+        "C1": capacitor("mim", w = choice, l = partial, multiplier = by_bool),
+    },
+    intents = [
+        preset_match(["M1"], level = "precis"),
+        preset_match(["M1"], level = p().label),
+        preset_match(["M1"], level = p().crossing),
+        preset_match(["M1"], level = sum),
+    ],
+    requires = [
+        require(p().width, why = "a width"),
+        require(compared and negated, why = "a crossing"),
+    ],
+)

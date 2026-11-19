@@ -1,0 +1,34 @@
+n = p().copies // (p().fingers - 2)
+m = p().width
+level = {"four_tracks": "precise", "three_levels": "minimal"}[p().crossing]
+
+schematic(
+    ports = [
+        inp("a"),
+        out("y"),
+        supply("vdd"),
+        ground("vss"),
+    ],
+    drawing = r"""
+        [vdd]
+          |
+          s
+  [a]---gM1b---[vdd]
+          d
+          |
+         [y]
+          |
+          d
+  [a]---gM2b---[vss]
+          s
+          |
+        [vss]
+""",
+    parts = {
+        "M1": pmos("core", w = m, l = p().length, fingers = n),
+        "M2": nmos("core", size = p().input),
+    },
+    intents = [
+        preset_match(["M1", "M2"], level = level),
+    ],
+)

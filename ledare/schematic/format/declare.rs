@@ -1,0 +1,358 @@
+//! A variant's declarations (proposals/schematic_format.md, "The front end"):
+//! the file read and typed, evaluated in the variant, its drawing parsed
+//! with each part's pins, its module checked, and the declarations written,
+//! the `Declarations` that a script's host writes, so that the same finish
+//! makes the circuit ("The same circuit"):
+//!
+//! - the module's name, the file's without `.schi`;
+//! - the ports and the intents in the file's order;
+//! - the parts sorted by name, as Python sorts strings, which is the order
+//!   in which `draw` places them, each pin on the parser's net;
+//! - each size the integers that the Python gives the PDK's class, each
+//!   preset that a `preset_match`'s level chose, and each ratio as given;
+//! - each port, part and intent with the place of its entry, so that the
+//!   finish's errors, as a size off the PDK's grid, stand there.
+
+use std::collections::BTreeMap;
+use std::sync::Arc;
+
+use buffa_descriptor::reflect::{DynamicMessage, ReflectMessage};
+use circuit_rust_proto::ledare::{Package, Port as CircuitPort};
+use declarations_rust_proto::ledare::procedural as proto;
+use formulas::{Diagnostic, Span};
+use schematic_words::{Name, Net};
+
+use crate::document::*;
+use crate::module::{self, Pins, line_and_column};
+use crate::read::read;
+use crate::schema::Schema;
+use crate::variant::{self, Chosen, Variant};
+
+/// What a file is declared with: its name and text, the variant's
+/// parameters and its schema, and the ports of the child of each field that
+/// the block's BUILD names.
+pub struct Inputs {
+    name: String,
+    module: String,
+    text: String,
+    schema: Schema,
+    parameters: DynamicMessage,
+    children: BTreeMap<String, Arc<Vec<CircuitPort>>>,
+}
+
+/// Whether `name` is a module's name: a letter, then letters, digits and
+/// `_` (decisions/schematics.md, "Module names start with a letter").
+fn is_module_name(name: &str) -> bool {
+    let mut chars = name.chars();
+    chars.next().is_some_and(|c| c.is_ascii_alphabetic())
+        && chars.all(|c| c.is_ascii_alphanumeric() || c == '_')
+}
+
+impl Inputs {
+    /// The inputs of the file `text`, which `name` names, the path that its
+    /// places and errors give (`blocks/ota/ota.schi`), whose file's name
+    /// without `.schi` names the module; `parameters`, the variant's
+    /// parameters, decoded by the descriptor set of the block's protos, which
+    /// types the file; and `children`, each child's circuit from its
+    /// schematic by its field. Fails where `name`'s stem is no module's
+    /// name, or a child's package lacks its top module, as the scripts'
+    /// host does.
+    pub fn new(
+        name: &str,
+        text: String,
+        parameters: DynamicMessage,
+        children: &BTreeMap<String, Package>,
+    ) -> Result<Inputs, String> {
+        let file = name.rsplit('/').next().unwrap_or(name);
+        let Some(module) = file.strip_suffix(".schi") else {
+            return Err(format!("{name}: a drawn schematic's name ends in `.schi`"));
+        };
+        if !is_module_name(module) {
+            return Err(format!(
+                "{name}: `{module}` is no module's name: a letter, then letters, digits and `_`"
+            ));
+        }
+        let message = parameters.message_descriptor().full_name().to_string();
+        let schema = Schema::new(parameters.pool().clone(), &message).map_err(|diagnostics| {
+            let messages: Vec<String> = diagnostics.into_iter().map(|d| d.message).collect();
+            messages.join("; ")
+        })?;
+        let children = children
+            .iter()
+            .map(|(field, package)| {
+                let top = package
+                    .modules
+                    .iter()
+                    .find(|module| module.name == package.top)
+                    .ok_or_else(|| {
+                        format!(
+                            "the child `{field}`'s package has no module {:?}, its top",
+                            package.top
+                        )
+                    })?;
+                Ok((field.clone(), Arc::new(top.ports.clone())))
+            })
+            .collect::<Result<_, String>>()?;
+        Ok(Inputs {
+            name: name.to_string(),
+            module: module.to_string(),
+            text,
+            schema,
+            parameters,
+            children,
+        })
+    }
+
+    /// The path that the file's places and errors give.
+    pub fn name(&self) -> &str {
+        &self.name
+    }
+
+    /// The file's text.
+    pub fn text(&self) -> &str {
+        &self.text
+    }
+}
+
+/// The declarations of the file of `inputs` in its variant, or its errors,
+/// each at its place, in the order of the text: those of reading and
+/// typing, which every variant has; else those of the variant's formulas,
+/// `require`s and paths, with those of its drawing and its module's checks;
+/// else those of a declaration that the vocabulary refuses.
+pub fn declare(inputs: &Inputs) -> Result<proto::Declarations, Vec<Diagnostic>> {
+    let document = read(&inputs.text, &inputs.schema)?;
+    let schematic = &document.schematic;
+    let variant = variant::evaluate(&document, &inputs.schema, &inputs.parameters);
+    let drawn = module::draw(&inputs.text, schematic, &inputs.children);
+    let (variant, pins) = match (variant, drawn) {
+        (Ok(variant), Ok(pins)) => (variant, pins),
+        (variant, drawn) => {
+            let mut failures: Vec<Diagnostic> = variant
+                .err()
+                .into_iter()
+                .chain(drawn.err())
+                .flatten()
+                .collect();
+            failures.sort_by_key(|diagnostic| (diagnostic.range.start, diagnostic.range.end));
+            return Err(failures);
+        }
+    };
+    Writer {
+        text: &inputs.text,
+        failures: Vec::new(),
+    }
+    .declarations(inputs, schematic, &variant, &pins)
+}
+
+/// The declarations' writer: the file's text, which places are in, and the
+/// failures of what the vocabulary refuses.
+struct Writer<'t> {
+    text: &'t str,
+    failures: Vec<Diagnostic>,
+}
+
+impl Writer<'_> {
+    /// `range` as the declarations hold a place: its lines and columns,
+    /// from 1, columns in characters, the end past its last character; no
+    /// callers, as a file calls no function of its own.
+    fn place(&self, range: Span) -> proto::Place {
+        let at = |offset: u32| line_and_column(self.text, offset as usize);
+        let ((line, column), (end_line, end_column)) = (at(range.start), at(range.end));
+        proto::Place {
+            call: buffa::MessageField::some(proto::Span {
+                line,
+                column,
+                end_line,
+                end_column,
+                ..Default::default()
+            }),
+            ..Default::default()
+        }
+    }
+
+    fn fail(&mut self, range: Span, message: impl Into<String>) {
+        self.failures.push(Diagnostic::new(range, message));
+    }
+
+    fn declarations(
+        mut self,
+        inputs: &Inputs,
+        schematic: &Schematic,
+        variant: &Variant,
+        pins: &Pins,
+    ) -> Result<proto::Declarations, Vec<Diagnostic>> {
+        let ports = schematic.ports.iter().map(|port| self.port(port)).collect();
+        let mut order: Vec<usize> = (0..schematic.parts.len()).collect();
+        order.sort_by(|a, b| {
+            schematic.parts[*a]
+                .name
+                .value
+                .cmp(&schematic.parts[*b].name.value)
+        });
+        let parts = order
+            .into_iter()
+            .filter_map(|index| {
+                self.part(&schematic.parts[index], variant.sizes[index], &pins[index])
+            })
+            .collect();
+        let intents = schematic
+            .intents
+            .iter()
+            .zip(&variant.intents)
+            .map(|(intent, chosen)| self.intent(intent, *chosen))
+            .collect();
+        if !self.failures.is_empty() {
+            self.failures
+                .sort_by_key(|diagnostic| (diagnostic.range.start, diagnostic.range.end));
+            return Err(self.failures);
+        }
+        Ok(proto::Declarations {
+            module: inputs.module.clone(),
+            script: inputs.name.clone(),
+            ports,
+            ports_place: buffa::MessageField::some(self.place(schematic.ports_range)),
+            parts,
+            intents,
+            ..Default::default()
+        })
+    }
+
+    fn port(&self, port: &Port) -> proto::DeclaredPort {
+        const READ: &str = "reading holds a port's names to their form and its edge to one";
+        let name = Name::port(&port.name.value).expect(READ);
+        let edge = port
+            .edge
+            .as_ref()
+            .map(|edge| schematic_words::edge_named(&edge.value).expect(READ));
+        let complement = port
+            .complement
+            .as_ref()
+            .map(|complement| Name::port(&complement.value).expect(READ));
+        proto::DeclaredPort {
+            port: buffa::MessageField::some(port.word.port(name, edge, complement)),
+            no_connect: port.no_connect,
+            place: buffa::MessageField::some(self.place(port.range)),
+            ..Default::default()
+        }
+    }
+
+    /// Each pin of `pins` on its net.
+    fn pins(&mut self, part: &Part, pins: &[(String, String)]) -> Option<Vec<proto::Pin>> {
+        let mut made = Vec::new();
+        for (pin, net) in pins {
+            match Net::new(net) {
+                Ok(net) => made.push(schematic_words::pin(pin, net)),
+                Err(refused) => {
+                    self.fail(part.range, refused.to_string());
+                    return None;
+                }
+            }
+        }
+        Some(made)
+    }
+
+    fn part(
+        &mut self,
+        part: &Part,
+        sizes: Option<schematic_words::Sizes>,
+        pins: &[(String, String)],
+    ) -> Option<proto::Part> {
+        let pins = self.pins(part, pins)?;
+        let made = match &part.kind {
+            PartKind::Device(device) => {
+                let sizes = sizes.expect("a device's sizes are the variant's");
+                match device.word.device(device.class.value.clone(), pins, sizes) {
+                    Ok(made) => proto::part::Part::Device(Box::new(made)),
+                    Err(refused) => {
+                        self.fail(part.range, refused.to_string());
+                        return None;
+                    }
+                }
+            }
+            PartKind::Instance(instance) => proto::part::Part::Instance(Box::new(
+                schematic_words::instance(&instance.child.value, pins),
+            )),
+        };
+        Some(proto::Part {
+            name: part.name.value.clone(),
+            place: buffa::MessageField::some(self.place(part.range)),
+            part: Some(made),
+            ..Default::default()
+        })
+    }
+
+    fn intent(&self, intent: &Intent, chosen: Chosen) -> proto::DeclaredIntent {
+        let names = |names: &Names| -> Vec<String> {
+            names.iter().map(|name| name.value.clone()).collect()
+        };
+        let value = |value: &Spanned<String>| value.value.clone();
+        let made = match &intent.kind {
+            IntentKind::Preset {
+                word,
+                members,
+                electrical,
+                without,
+            } => word.intent(
+                names(members),
+                electrical.as_ref().map(names),
+                Some(names(without)),
+            ),
+            IntentKind::PresetMatch {
+                members,
+                electrical,
+                without,
+                ..
+            } => {
+                let Chosen::Preset(word) = chosen else {
+                    unreachable!("the variant chose a preset of each level");
+                };
+                word.intent(
+                    names(members),
+                    electrical.as_ref().map(names),
+                    Some(names(without)),
+                )
+            }
+            IntentKind::Pair { word, a, b } => word.intent(value(a), value(b)),
+            IntentKind::ParasiticSymmetry {
+                nets,
+                capacitance,
+                resistance,
+                exclude_capacitances,
+            } => schematic_words::parasitic_symmetry(
+                Some(names(nets)),
+                Some(*capacitance),
+                Some(*resistance),
+                Some(
+                    exclude_capacitances
+                        .iter()
+                        .map(|(a, b)| (value(a), value(b)))
+                        .collect(),
+                ),
+            ),
+            IntentKind::AgingCritical { device } => schematic_words::aging_critical(value(device)),
+            IntentKind::Net { word, net } => word.intent(value(net)),
+            IntentKind::ForwardBiased {
+                device,
+                terminal,
+                why,
+            } => schematic_words::forward_biased(value(device), value(terminal), value(why)),
+            IntentKind::DummySwitch {
+                dummy,
+                switch,
+                node,
+                ..
+            } => {
+                let Chosen::Ratio(ratio) = chosen else {
+                    unreachable!("the variant gave each dummy switch its ratio");
+                };
+                schematic_words::dummy_switch(value(dummy), value(switch), value(node), ratio)
+            }
+            IntentKind::Group { word, members } => word.intent(names(members)),
+        };
+        proto::DeclaredIntent {
+            place: buffa::MessageField::some(self.place(intent.range)),
+            intent: Some(made),
+            ..Default::default()
+        }
+    }
+}

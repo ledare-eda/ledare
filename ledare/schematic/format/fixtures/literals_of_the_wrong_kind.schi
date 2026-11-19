@@ -1,0 +1,29 @@
+schematic(
+    ports = [
+        inp(a),
+        inp(1),
+        ground("vss", no_connect = 1),
+        ground("vdd", no_connect = "True"),
+        inp("x" "y"),
+        inp("\ud800"),
+    ],
+    drawing = r"""
+[a]---gM1b---[vss]
+""",
+    parts = {
+        M1: nmos("core", size = p().input),
+        "M2": nmos(1, size = p().input),
+        **others,
+    },
+    intents = [
+        precise_match("M1, M2"),
+        precise_match(["M1", 2]),
+        precise_match(["M1"], electrical = "wiring_drop_match"),
+        precise_match(["M1"], without = None),
+        symmetric(M1, "M2"),
+        parasitic_symmetry(nets = "a", capacitance = 1, resistance = None),
+        parasitic_symmetry(exclude_capacitances = [["a", "b"], ("a",), "a"]),
+        parasitic_symmetry(exclude_capacitances = ("a", "b")),
+        common_centroid(("M1", "M2")),
+    ],
+)

@@ -131,16 +131,44 @@ impl Schema {
         if sorted.len() != pdks.len() {
             return fail("a PDK is given twice".to_string());
         }
+        Ok(Schema {
+            messages: Schema::messages(pool, parameters),
+            pdks: sorted,
+        })
+    }
+
+    /// The schema of the parameters message `parameters` of the descriptors
+    /// in `pool`, for a format that reads no PDK, as a drawn schematic's
+    /// file (proposals/schematic_format.md, "What a file reads"): it has no
+    /// PDKs, its front end refuses `pdk()` where it reads one, and an
+    /// [`Evaluator::without_pdk`](crate::Evaluator::without_pdk) evaluates
+    /// its formulas. Or why the pool has no such message.
+    pub fn without_pdks(
+        pool: &DescriptorPool,
+        parameters: &str,
+    ) -> Result<Schema, Vec<Diagnostic>> {
+        if pool.message_by_name(parameters).is_none() {
+            return Err(vec![Diagnostic::new(
+                Span::default(),
+                format!("the descriptor set has no message `{parameters}`"),
+            )]);
+        }
+        Ok(Schema {
+            messages: Schema::messages(pool, parameters),
+            pdks: Vec::new(),
+        })
+    }
+
+    /// The messages that `p()` reaches of `parameters`, a message of
+    /// `pool`, the parameters message first.
+    fn messages(pool: &DescriptorPool, parameters: &str) -> Vec<MessageSchema> {
         let mut builder = Builder {
             pool,
             indices: BTreeMap::new(),
             messages: Vec::new(),
         };
         builder.message(parameters);
-        Ok(Schema {
-            messages: builder.messages,
-            pdks: sorted,
-        })
+        builder.messages
     }
 
     /// The full name of the parameters message.
@@ -148,7 +176,8 @@ impl Schema {
         &self.messages[0].full_name
     }
 
-    /// The block's PDKs, sorted by name.
+    /// The block's PDKs, sorted by name; none for a format that reads no
+    /// PDK ([`Schema::without_pdks`]).
     pub fn pdks(&self) -> &[Pdk] {
         &self.pdks
     }

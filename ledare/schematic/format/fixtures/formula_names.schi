@@ -1,0 +1,13 @@
+n = p().fingers
+n = p().copies
+m = later + 1
+later = p().copies
+unused = p().width
+
+schematic(
+    ports = [inp("a"), ground("vss")],
+    drawing = r"""
+[a]---gM1b---[vss]
+""",
+    parts = {"M1": nmos("core", w = nowhere, l = p().length, fingers = n + m)},
+)

@@ -1,0 +1,24 @@
+schematic(
+    ports = [inp("a"), ground("vss")],
+    drawing = r"""
+[a]---gM1b---[vss]
+""",
+    parts = {
+        "M1": nmos("core", size = p().spare),
+        "M2": nmos("core", size = p().optional_leg.size),
+        "M3": nmos("core", size = p().width),
+        "M4": nmos("core", size = p().fingers.w),
+        "M5": nmos("core", size = p().inputs),
+        "M6": nmos("core", size = p()),
+        "M7": nmos("core", size = p(1).input),
+        "M8": nmos("core", size = p().counts),
+        "M9": nmos("core", size = p().crossing),
+        "MA": nmos("core", size = p().leg.ratio),
+    },
+    intents = [
+        dummy_switch("M1", switch = "M2", node = "a", ratio = p().input),
+        dummy_switch("M1", switch = "M2", node = "a", ratio = p().spare_ratio),
+        dummy_switch("M1", switch = "M2", node = "a", ratio = p().dummies.numerator),
+        dummy_switch("M1", switch = "M2", node = "a", ratio = p().gain),
+    ],
+)
