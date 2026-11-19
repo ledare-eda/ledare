@@ -1,0 +1,249 @@
+//! A report's summaries and the check of a label's units, as reports.py
+//! made them: the cases that spec_test.py checks through `summarize`, and
+//! the orders and words that it doesn't reach.
+
+use measurement_rust_proto::ledare::Condition;
+
+use super::*;
+
+fn measured(test: &str, label: &str, relative: f64, passed: bool) -> Measurement {
+    Measurement {
+        test: test.to_owned(),
+        label: label.to_owned(),
+        value: relative,
+        relative_margin: relative,
+        passed,
+        ..Default::default()
+    }
+}
+
+fn in_unit(label: &str, unit: &str, quantity: bool) -> Measurement {
+    Measurement {
+        test: "t".to_owned(),
+        label: label.to_owned(),
+        unit: unit.to_owned(),
+        quantity,
+        passed: true,
+        ..Default::default()
+    }
+}
+
+fn labels(report: &SpecReport) -> Vec<(&str, &str)> {
+    report
+        .expectations
+        .iter()
+        .map(|s| (s.test.as_str(), s.label.as_str()))
+        .collect()
+}
+
+#[test]
+fn groups_are_in_the_order_that_first_names_them() {
+    let groups = grouped([("b", 1), ("a", 2), ("b", 3)]);
+    assert_eq!(groups, vec![("b", vec![1, 3]), ("a", vec![2])]);
+    let measurements = [
+        measured("t", "y", 1.0, true),
+        measured("t", "x", 2.0, true),
+        measured("t", "y", 3.0, true),
+    ];
+    let by = by_label(&measurements);
+    let keys: Vec<Key> = by.iter().map(|(key, _)| *key).collect();
+    assert_eq!(keys, [("t", "y"), ("t", "x")]);
+    assert_eq!(
+        by[0].1.iter().map(|m| m.value).collect::<Vec<_>>(),
+        [1.0, 3.0]
+    );
+}
+
+#[test]
+fn a_summary_counts_and_holds_the_worst() {
+    let measurements = [
+        measured("t", "x", 0.5, true),
+        measured("t", "x", -0.25, false),
+        measured("t", "x", 0.1, true),
+    ];
+    let all: Vec<&Measurement> = measurements.iter().collect();
+    let made = summary("t", "x", &all).unwrap();
+    assert_eq!((made.test.as_str(), made.label.as_str()), ("t", "x"));
+    assert!(!made.passed);
+    assert_eq!((made.evaluations, made.failures), (3, 1));
+    assert_eq!(*made.worst, measurements[1]);
+    // Of measurements that all pass.
+    let made = summary("t", "x", &[&measurements[0], &measurements[2]]).unwrap();
+    assert!(made.passed);
+    assert_eq!(made.failures, 0);
+    assert_eq!(made.worst.value, 0.1);
+    // Of none, as Python's `min` refuses it.
+    assert_eq!(
+        summary("t", "x", &[]).unwrap_err().to_string(),
+        "min() iterable argument is empty"
+    );
+}
+
+#[test]
+fn a_summarys_worst_is_set_though_it_is_empty() {
+    // As Python's message, made with `worst=`, sets it whatever it holds.
+    let empty = Measurement::default();
+    assert!(summary("", "", &[&empty]).unwrap().worst.is_set());
+}
+
+#[test]
+fn a_count_out_of_an_int32s_range_is_refused_in_protobufs_words() {
+    assert_eq!(int32(i64::from(i32::MAX)), Ok(i32::MAX));
+    assert_eq!(
+        int32(1 << 31).unwrap_err().to_string(),
+        "Value out of range: 2147483648"
+    );
+}
+
+#[test]
+fn a_label_in_two_units_or_of_quantities_and_numbers_is_a_problem() {
+    let measurements = [
+        in_unit("x", "", false),
+        in_unit("x", "no unit", false),
+        in_unit("y", "V", false),
+        in_unit("y", "V", true),
+        in_unit("z", "mV", true),
+        in_unit("w", "V", true),
+        in_unit("w", "mV", true),
+        in_unit("w", "", true),
+        in_unit("w", "V", true),
+    ];
+    assert_eq!(
+        unit_problems(&measurements),
+        [
+            (
+                ("t", "x"),
+                "t/x is recorded in no unit and in no unit: a label's measurements are in \
+                 one unit at every condition, its limit's"
+                    .to_owned()
+            ),
+            (
+                ("t", "y"),
+                "t/y is recorded as a quantity at some conditions and as a number at \
+                 others: a label's measurements are all quantities or none"
+                    .to_owned()
+            ),
+            (
+                ("t", "w"),
+                "t/w is recorded in V, mV and in no unit: a label's measurements are in \
+                 one unit at every condition, its limit's"
+                    .to_owned()
+            ),
+        ]
+    );
+}
+
+#[test]
+fn a_refused_label_is_its_tests_error_once_in_the_order_of_labels() {
+    let mut report = SpecReport {
+        measurements: vec![
+            in_unit("y", "V", true),
+            in_unit("y", "mV", true),
+            in_unit("x", "V", true),
+            in_unit("x", "A", true),
+            in_unit("ok", "V", true),
+        ],
+        ..Default::default()
+    };
+    summarize(&mut report).unwrap();
+    assert_eq!(labels(&report), [("t", "ok")]);
+    let errors: Vec<&str> = report.errors.iter().map(|e| e.message.as_str()).collect();
+    assert_eq!(
+        errors,
+        [
+            "t/x is recorded in V and in A: a label's measurements are in one unit at \
+             every condition, its limit's",
+            "t/y is recorded in V and in mV: a label's measurements are in one unit at \
+             every condition, its limit's",
+        ]
+    );
+    assert!(
+        report
+            .errors
+            .iter()
+            .all(|e| e.test == "t" && e.condition.is_unset())
+    );
+    // Once, though summarized again, as a merged report is.
+    let refused = refuse_mixed_units(&mut report);
+    assert_eq!(report.errors.len(), 2);
+    let mut refused: Vec<(String, String)> = refused.into_iter().collect();
+    refused.sort();
+    assert_eq!(
+        refused,
+        [
+            ("t".to_owned(), "x".to_owned()),
+            ("t".to_owned(), "y".to_owned())
+        ]
+    );
+    // An error of the same words at a condition is another: a test's own.
+    report.errors.retain(|e| !e.message.starts_with("t/x"));
+    report.errors.push(TestError {
+        test: "t".to_owned(),
+        message: "t/x is recorded in V and in A: a label's measurements are in one unit \
+                  at every condition, its limit's"
+            .to_owned(),
+        condition: MessageField::some(Condition {
+            corner: "ss".to_owned(),
+            ..Default::default()
+        }),
+        ..Default::default()
+    });
+    refuse_mixed_units(&mut report);
+    assert_eq!(report.errors.len(), 3);
+    assert!(report.errors[2].condition.is_unset());
+}
+
+#[test]
+fn a_report_without_problems_is_left_as_it_is() {
+    let mut report = SpecReport {
+        measurements: vec![in_unit("x", "V", true)],
+        expectations: vec![ExpectationSummary {
+            test: "stale".to_owned(),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let before = report.clone();
+    assert!(refuse_mixed_units(&mut report).is_empty());
+    assert_eq!(report, before);
+}
+
+#[test]
+fn summaries_are_sorted_by_test_then_label_by_code_point() {
+    let mut report = SpecReport {
+        measurements: vec![
+            measured("test_b", "a", 1.0, true),
+            measured("test_a", "z", 1.0, true),
+            measured("test_a", "é", 1.0, true),
+            measured("test_a", "Z", 1.0, true),
+            measured("test_a", "\u{10000}", 1.0, true),
+            measured("test_a", "\u{ff61}", 1.0, true),
+            measured("test_a", "z", -1.0, false),
+        ],
+        // Replaced, whatever they were.
+        expectations: vec![ExpectationSummary::default()],
+        ..Default::default()
+    };
+    summarize(&mut report).unwrap();
+    assert_eq!(
+        labels(&report),
+        [
+            ("test_a", "Z"),
+            ("test_a", "z"),
+            ("test_a", "é"),
+            ("test_a", "\u{ff61}"),
+            ("test_a", "\u{10000}"),
+            ("test_b", "a"),
+        ]
+    );
+    let z = &report.expectations[1];
+    assert_eq!((z.evaluations, z.failures, z.passed), (2, 1, false));
+    assert!(report.errors.is_empty());
+}
+
+#[test]
+fn a_report_of_no_measurements_has_no_summaries() {
+    let mut report = SpecReport::default();
+    summarize(&mut report).unwrap();
+    assert_eq!(report, SpecReport::default());
+}

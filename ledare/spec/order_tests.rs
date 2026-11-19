@@ -60,7 +60,7 @@ fn the_worst_by_relative_margin_or_by_margin_where_any_has_none() {
     assert_eq!(worst(&mixed), Some(1));
     assert_eq!(least(&mixed, false), Some(1));
     assert_eq!(least(&relative, true), Some(1));
-    assert_eq!(worst(&[]), None);
+    assert_eq!(worst::<Measurement>(&[]), None);
 }
 
 #[test]

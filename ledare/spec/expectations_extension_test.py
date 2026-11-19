@@ -1,12 +1,12 @@
 """The expectation core in Rust, ledare.spec._expectations
-(expectations_extension.rs), imported as spec.py and reports.py import it:
-an expectation's values cross as `ledare.Quantity`'s bytes and a statistic
-as `ledare.Statistic`'s, its limit's bounds as quantities, and the
-measurement that it records as `ledare.Measurement`'s bytes; its errors are
-ValueErrors in the words that spec.py raised, or of a quantity the caller's
-own class; and it is a library of its own, apart from the layout's core and
-the quantities' extension. expectations_rust_test tests what the crate
-computes, and spec_test the Python API over it."""
+(expectations_extension.rs), imported as spec.py imports it: an
+expectation's values cross as `ledare.Quantity`'s bytes and a statistic as
+`ledare.Statistic`'s, its limit's bounds as quantities, and the measurement
+that it records as `ledare.Measurement`'s bytes; its errors are ValueErrors
+in the words that spec.py raised, or of a quantity the caller's own class;
+and it is a library of its own, apart from the layout's core, the
+quantities' extension and the reports'. expectations_rust_test tests what
+the crate computes, and spec_test the Python API over it."""
 
 import math
 import random
@@ -51,6 +51,7 @@ class ExpectationsExtensionTest(unittest.TestCase):
     def test_it_is_apart_from_the_other_extensions(self) -> None:
         self.assertNotIn("ledare.layout._core", sys.modules)
         self.assertNotIn("ledare.quantity._quantity", sys.modules)
+        self.assertNotIn("ledare.spec._reports", sys.modules)
 
     def test_a_measurement_crosses_as_its_message(self) -> None:
         measured = _recorded(_expectation(_quantity(0.5, "mV")).at_most(_q(1, "V")))
@@ -95,27 +96,6 @@ class ExpectationsExtensionTest(unittest.TestCase):
         self.assertEqual(functional.every.key, "1")
         self.assertFalse(functional.passed)
         self.assertFalse(functional.quantity)
-
-    def test_measurements_cross_as_messages(self) -> None:
-        def measurement(margin: float, relative: float | None) -> bytes:
-            m = measurement_pb2.Measurement(margin=margin, passed=margin >= 0)
-            if relative is None:
-                m.no_relative_margin = True
-            else:
-                m.relative_margin = relative
-            return m.SerializeToString()
-
-        relative = [measurement(3.0, 0.1), measurement(1.0, 0.5)]
-        self.assertIs(_expectations.by_margin(relative), False)
-        self.assertEqual(_expectations.worst(relative), 0)
-        self.assertEqual(_expectations.least(relative, True), 1)
-        mixed = [measurement(3.0, 0.1), measurement(1.0, None)]
-        self.assertIs(_expectations.by_margin(mixed), True)
-        self.assertEqual(_expectations.worst(mixed), 1)
-        with self.assertRaisesRegex(
-            ValueError, r"^min\(\) iterable argument is empty$"
-        ):
-            _expectations.worst([])
 
     def test_a_quantity_is_refused_by_the_callers_error(self) -> None:
         with self.assertRaisesRegex(

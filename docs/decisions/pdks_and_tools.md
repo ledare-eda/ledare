@@ -1915,8 +1915,8 @@ optimized itself, an extension adds `<module>.so` and its stub to a program's
 runfiles, and nothing else. Each piece brought its crate when it moved, and its
 Python calls it (layout_library.md, "A ported piece's Python holds its Rust
 value and keeps its API, ..."); rows.md's "The rows' placement is a package of
-its own, ..." lists the crates and what each extension links. Four extensions,
-as the Bazel targets are kept apart (proposals/done/rows_in_rust.md, "The
+its own, ..." lists the crates and what each extension links. Six extensions, as
+the Bazel targets are kept apart (proposals/done/rows_in_rust.md, "The
 extension"; proposals/done/units.md, "The library"; proposals/measurements.md,
 step 3): `ledare.layout._core` (//ledare/layout:core_extension), which the
 lowering's records and conversions (`routing/lowering:lowering`) may import,
@@ -1929,25 +1929,32 @@ rows:placed; and `ledare.quantity._quantity`
 (//ledare/quantity:quantity_extension), quantities' units, which only
 ledare/quantity/quantity.py imports, an extension of its own so that specs,
 which read units, don't import the layout's `_core` (specs.md, "Quantities'
-units are one library in Rust, ..."); and `ledare.spec._expectations`
-(//ledare/spec:expectations_extension), the expectation core, which spec.py and
-reports.py import, an extension of its own, as a spec's expectations are neither
-the layout's nor units', so that the spec checks' tests, which import
-reports.py, don't import the layout's `_core`, and which links its own copy of
-the crate `quantity`, whose units an expectation's values convert in, as `_core`
-does, and of the layout's crates `python_format` alone, Python's formats of a
-float (specs.md, "The expectation core is the crate `expectations`, ..."). The
-second links its own copy of the first's crates that it reads, as `_core` does
-of the crate `quantity`, by which `tech` reads the PDK's electromigration
-figures ("A current limit's figures are of the dimension of its layer's kind,
-..."), and no Rust value crosses between any two. *Rejected:* nanobind (the code
-behind it is Rust, as the Stick front end is, which reads the rows' crates too);
-PyO3 from crate_universe (its build scripts would need the annotations that the
-module's own crates carry); stubs written by hand, with a test that holds them
-to the extension (stubgen's are what the extension defines, its doc comments
-among them); an unoptimized extension in a fastbuild build (the rules and the
-spacing are called often and in small pieces); one extension (the lowering's
-records would carry the placement, and a spec the layout's core); the
+units are one library in Rust, ..."); `ledare.spec._expectations`
+(//ledare/spec:expectations_extension), the expectation core, which spec.py
+imports, an extension of its own, as a spec's expectations are neither the
+layout's nor units', so that specs don't import the layout's `_core`, and which
+links its own copy of the crate `quantity`, whose units an expectation's values
+convert in, as `_core` does, and of the layout's crates `python_format` alone,
+Python's formats of a float; `ledare.spec._reports`
+(//ledare/spec:reports_extension), the expectation core's part of a report, its
+summaries, which reports.py imports, an extension of its own so that block code,
+which carries spec.py, carries none of spec_report.proto's messages, which it
+links with pdk.proto's and lvs_report.proto's; and `ledare.spec._reading`
+(//ledare/spec:reading_extension), the merge of a check's shards, which
+reading.py imports, so that the runner, which writes reports, carries nothing of
+how they are read (specs.md, "The expectation core is the crate `expectations`,
+..."). The second links its own copy of the first's crates that it reads, as
+`_core` does of the crate `quantity`, by which `tech` reads the PDK's
+electromigration figures ("A current limit's figures are of the dimension of its
+layer's kind, ..."), and no Rust value crosses between any two. *Rejected:*
+nanobind (the code behind it is Rust, as the Stick front end is, which reads the
+rows' crates too); PyO3 from crate_universe (its build scripts would need the
+annotations that the module's own crates carry); stubs written by hand, with a
+test that holds them to the extension (stubgen's are what the extension defines,
+its doc comments among them); an unoptimized extension in a fastbuild build (the
+rules and the spacing are called often and in small pieces); one extension (the
+lowering's records would carry the placement, a spec the layout's core, block
+code the report's messages, and the runner how reports are read); the
 expectation core in `_quantity` (the quantities' package depends on no other of
 Ledare's, as measurement.proto's messages would make it); a wheel built outside
 Bazel, by maturin.

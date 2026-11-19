@@ -1164,7 +1164,7 @@ def run_spec(
     their conditions, recording into `report`, which it returns summarized.
     Failures are in the report rather than raised, as is a label recorded
     in two units, whose summary `summarize` drops
-    (`reports.refuse_mixed_units`).
+    (`reports.unit_problems`).
     `layout` is the block's layout generator, if it has one, for tests that
     measure its layout or simulate it under a gradient (see `with_places`),
     which it draws in process, the blocks that it places drawn first by

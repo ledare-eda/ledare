@@ -8,6 +8,8 @@
 //! an infinite one too, and keeps the first of those that tie, as Python's
 //! `min` with spec.py's and reports.py's keys did.
 
+use std::borrow::Borrow;
+
 use measurement_rust_proto::ledare::Measurement;
 
 /// Python's `min(a, b)` of two floats: `b` where it is less than `a`, else
@@ -48,8 +50,8 @@ pub fn nearer_failing(a: f64, b: f64) -> bool {
 /// Whether measurements of one label are ranked by margin: where any of
 /// them records no relative margin (`no_relative_margin`), as their
 /// margins are in the label's one unit; else by relative margin.
-pub fn by_margin(measurements: &[Measurement]) -> bool {
-    measurements.iter().any(|m| m.no_relative_margin)
+pub fn by_margin<M: Borrow<Measurement>>(measurements: &[M]) -> bool {
+    measurements.iter().any(|m| m.borrow().no_relative_margin)
 }
 
 /// Whether measurement `a` is worse than `b`, strictly, by their margins or
@@ -79,14 +81,16 @@ fn worse(a: &Measurement, b: &Measurement, by_margin: bool) -> bool {
 /// `by_margin`, else by relative margin (`worse`), the first of those that
 /// tie; None of none. A merge picks the worst of its shards' worsts so,
 /// each ranked alike.
-pub fn least(measurements: &[Measurement], by_margin: bool) -> Option<usize> {
-    first_least(measurements, |a, b| worse(a, b, by_margin))
+pub fn least<M: Borrow<Measurement>>(measurements: &[M], by_margin: bool) -> Option<usize> {
+    first_least(measurements, |a, b| {
+        worse(a.borrow(), b.borrow(), by_margin)
+    })
 }
 
 /// The index of the worst of `measurements`, of one label: the one of least
 /// relative margin, or of least margin where any records none
 /// (`by_margin`), as `least` ranks them; None of none.
-pub fn worst(measurements: &[Measurement]) -> Option<usize> {
+pub fn worst<M: Borrow<Measurement>>(measurements: &[M]) -> Option<usize> {
     least(measurements, by_margin(measurements))
 }
 
