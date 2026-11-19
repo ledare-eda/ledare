@@ -23,9 +23,12 @@ use graph_rust_proto::ledare::routing::within::End;
 use graph_rust_proto::ledare::routing::{
     Landing, NativeAccess, Via, Within, native_access, node, segment,
 };
+use placed_rust_proto::ledare::rows::Contact;
 use placed_rust_proto::ledare::rows::contact::Kind;
 use stick_frontend::Span;
-use stick_frontend::variant::{Def, Edge, Half, Id, Line, Of, Place, Point, Set, Side};
+use stick_frontend::variant::{
+    Def, Edge, Half, Id, Line, Of, Part as SetPart, Place, Point, Set, Side,
+};
 
 use super::stations::node_junction;
 use super::{Expander, Taken, origin};
@@ -33,11 +36,13 @@ use crate::contacts::{layer_of, window};
 
 /// A join of a run, as the run reads it.
 pub(super) enum Part {
-    /// `contacts(of, net)`, or `gate(of, net)` where `gate`.
+    /// `contacts(of, net)`, or `gate(of, net)` where `gate`, or a part of
+    /// one, of a wire's, by the part's words (`parts`).
     Set {
         of: Of,
         net: String,
         gate: bool,
+        parts: Vec<SetPart>,
         range: Span,
     },
     /// A column: its via.
@@ -98,7 +103,7 @@ enum Spine {
     Gap(Id, usize, usize),
 }
 
-fn middle(contact: &placed_rust_proto::ledare::rows::Contact) -> i64 {
+fn middle(contact: &Contact) -> i64 {
     let w = window(contact);
     (w.x0 + w.x1) / 2
 }
@@ -121,23 +126,74 @@ impl<'a> Expander<'a> {
         let wire_layer = run.layer.clone();
         let top = self.metal(&wire_layer);
         let mut taken: Vec<Taken<'a>> = Vec::new();
+        // Where each set is first written in the run, which its parts'
+        // contacts make one point of.
+        let mut keys: BTreeMap<(Of, &str, bool), Span> = BTreeMap::new();
         for (i, (_, parts)) in run.items.iter().enumerate() {
             for (j, part) in parts.iter().enumerate() {
                 if let Part::Set {
                     of,
                     net,
                     gate,
+                    parts,
                     range,
                 } = part
                 {
-                    let found = self.take(run.track, of, net, *gate, *range, i, j);
-                    taken.extend(found);
+                    let key = *keys.entry((*of, net.as_str(), *gate)).or_insert(*range);
+                    let found = self.take(run.track, of, net, *gate, parts, *range, i, j);
+                    taken.extend(found.into_iter().map(|t| Taken { key, ..t }));
                 }
             }
         }
+        // Each set's contacts left to right, of its parts too, the sets in
+        // the order first written.
+        taken.sort_by_key(|t| (t.key.start, middle(t.contact)));
+        // The contacts between two columns, by the sets' items and parts:
+        // a column, an end or a rail that the run passes through starts
+        // another group.
+        let mut group: BTreeMap<(usize, usize), usize> = BTreeMap::new();
+        let mut at = 0;
+        for (i, (bracket, parts)) in run.items.iter().enumerate() {
+            let among = *bracket && parts.iter().any(|p| matches!(p, Part::Set { .. }));
+            for (j, part) in parts.iter().enumerate() {
+                match part {
+                    Part::Set { .. } => {
+                        group.insert((i, j), at);
+                    }
+                    Part::Column(_) if among => {}
+                    _ => at += 1,
+                }
+            }
+        }
+        let group_of = |t: &Taken| group.get(&(t.item, t.part)).copied();
+        // A contact or gate strap on the frame's axis, which is in both
+        // halves of its row (stick_format.md, "Halves"), that the joins of
+        // both halves take in one group, is taken once, by the first: its
+        // via is the other join's too.
+        let mut twice: Vec<(Taken<'a>, usize)> = Vec::new();
+        let mut once: Vec<Taken<'a>> = Vec::new();
+        for t in taken {
+            let first = once.iter().position(|u| {
+                u.contact.name == t.contact.name
+                    && group_of(u) == group_of(&t)
+                    && u.of.band == t.of.band
+                    && u.of.half.is_some()
+                    && t.of.half.is_some()
+                    && u.of.half != t.of.half
+            });
+            match first {
+                Some(u) => twice.push((t, u)),
+                None => once.push(t),
+            }
+        }
+        let taken = once;
         // The columns over a set of the run, in brackets with it.
         let mut spines: Vec<Spine> = Vec::new();
         let mut spined: BTreeSet<Id> = BTreeSet::new();
+        // Of a column that rises from a contact on the axis that another
+        // half's join takes, the set that its `over` names, in the
+        // diagram's words.
+        let mut axis: BTreeMap<Id, String> = BTreeMap::new();
         for (i, (bracket, parts)) in run.items.iter().enumerate() {
             if !bracket {
                 continue;
@@ -148,11 +204,16 @@ impl<'a> Expander<'a> {
                 let Some(over) = &self.variant.column(column).over else {
                     continue;
                 };
-                let set = parts.iter().position(|p| {
-                    matches!(p, Part::Set { of, net, gate: false, .. }
-                        if *of == over.of && *net == over.net)
-                });
-                let Some(set) = set else { continue };
+                // The joins in the brackets of the set, or of parts of it.
+                let sets: Vec<usize> = (0..parts.len())
+                    .filter(|&j| {
+                        matches!(&parts[j], Part::Set { of, net, gate: false, .. }
+                            if *of == over.of && *net == over.net)
+                    })
+                    .collect();
+                if sets.is_empty() {
+                    continue;
+                }
                 // Of a part, its contacts alone, which the spine stands over.
                 let chosen = if over.parts.is_empty() {
                     None
@@ -162,22 +223,63 @@ impl<'a> Expander<'a> {
                     };
                     Some(chosen)
                 };
-                let members: Vec<usize> = (0..taken.len())
-                    .filter(|&k| taken[k].item == i && taken[k].part == set)
-                    .filter(|&k| {
-                        chosen.as_ref().is_none_or(|chosen| {
-                            chosen.iter().any(|c| c.name == taken[k].contact.name)
-                        })
-                    })
+                // The set's contacts that the joins in the brackets take,
+                // left to right, each with its set in the diagram's words: a
+                // contact on the axis that the other half's join takes first
+                // is these joins' too, by the via that the two share.
+                let mut members: Vec<(usize, &str)> = (0..taken.len())
+                    .filter(|&k| taken[k].item == i && sets.contains(&taken[k].part))
+                    .map(|k| (k, taken[k].set.as_str()))
+                    .chain(
+                        twice
+                            .iter()
+                            .filter(|(t, _)| t.item == i && sets.contains(&t.part))
+                            .map(|(t, u)| (*u, t.set.as_str())),
+                    )
                     .collect();
+                members.sort_by_key(|&(k, _)| middle(taken[k].contact));
+                // A part's contacts that the brackets don't take, as
+                // another of the set's joins does, where the column can't
+                // stand: `resolve` refuses a whole set's on the text.
+                if let Some(chosen) = &chosen {
+                    let outside: Vec<&str> = chosen
+                        .iter()
+                        .filter(|c| {
+                            !members
+                                .iter()
+                                .any(|&(k, _)| taken[k].contact.name == c.name)
+                        })
+                        .map(|c| c.name.as_str())
+                        .collect();
+                    if !outside.is_empty() {
+                        self.fail(
+                            over.range,
+                            format!(
+                                "{}'s `over` names {}, which the joins in brackets with it \
+                                 don't take: a column stands over contacts that its brackets \
+                                 hold, so list it with the part's join that takes them, or \
+                                 name in `over` contacts of the joins in its brackets",
+                                self.variant.name(column),
+                                outside.join(", ")
+                            ),
+                        );
+                        continue;
+                    }
+                    members
+                        .retain(|&(k, _)| chosen.iter().any(|c| c.name == taken[k].contact.name));
+                }
                 if members.is_empty() {
                     continue;
                 }
                 let n = members.len();
                 spines.push(if n % 2 == 1 {
-                    Spine::Contact(*via, members[n / 2])
+                    let (k, set) = members[n / 2];
+                    if set != taken[k].set {
+                        axis.insert(*via, set.to_string());
+                    }
+                    Spine::Contact(*via, k)
                 } else {
-                    Spine::Gap(*via, members[n / 2 - 1], members[n / 2])
+                    Spine::Gap(*via, members[n / 2 - 1].0, members[n / 2].0)
                 });
                 spined.insert(*via);
             }
@@ -206,24 +308,6 @@ impl<'a> Expander<'a> {
                 Spine::Gap(..) => None,
             })
             .collect();
-        // The contacts between two columns, by the sets' items and parts:
-        // a column, an end or a rail that the run passes through starts
-        // another group.
-        let mut group: BTreeMap<(usize, usize), usize> = BTreeMap::new();
-        let mut at = 0;
-        for (i, (bracket, parts)) in run.items.iter().enumerate() {
-            let among = *bracket && parts.iter().any(|p| matches!(p, Part::Set { .. }));
-            for (j, part) in parts.iter().enumerate() {
-                match part {
-                    Part::Set { .. } => {
-                        group.insert((i, j), at);
-                    }
-                    Part::Column(_) if among => {}
-                    _ => at += 1,
-                }
-            }
-        }
-        let group_of = |t: &Taken| group.get(&(t.item, t.part)).copied();
         // Each contact of the row below that faces one of the row above,
         // with no column between them: its via is the upper one's.
         let mut shared: BTreeMap<usize, usize> = BTreeMap::new();
@@ -328,7 +412,10 @@ impl<'a> Expander<'a> {
                         } else {
                             ""
                         },
-                        t.set
+                        rises
+                            .get(&k)
+                            .and_then(|via| axis.get(via))
+                            .unwrap_or(&t.set)
                     ),
                     (None, Some((&lower, _))) => format!(
                         "the via of {words} over one of {} and the one of {} that faces it",
@@ -440,8 +527,19 @@ impl<'a> Expander<'a> {
         // its own metal, which the rows place. A wire's join is a point of
         // its track; a strap's, which takes no track, is its row's own, and
         // where it names a whole row with halves, each half's.
-        for (k, t) in taken.iter().enumerate() {
+        let points = taken
+            .iter()
+            .enumerate()
+            .chain(twice.iter().map(|(t, u)| (*u, t)));
+        for (k, t) in points {
             let node = node_of(k).filter(|n| self.vias.contains(n));
+            if let Some(via) = &node
+                && t.range != taken[k].range
+            {
+                // The via of a contact that another join takes too is its
+                // join's, which the join's `cuts` names.
+                self.join_vias.entry(t.range).or_default().push(via.clone());
+            }
             for (line, of) in self.points_of(run.track, t) {
                 let point = Point {
                     line: Line::Line(line),
@@ -451,7 +549,7 @@ impl<'a> Expander<'a> {
                         gate: t.gate,
                     }),
                 };
-                self.made_point(point, node.clone(), window(t.contact), t.range);
+                self.made_point(point, node.clone(), window(t.contact), t.key);
             }
         }
         // The stops in the order written: the contacts between two columns

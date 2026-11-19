@@ -459,6 +459,51 @@ order.stk:37:38: this column, written after `bottom`, stands left of its right e
                 strap("vss", bottom, outn_col, layer = "m2"),
                                      ^^^^^^^^
 
+== part_joins_cover.stk
+passes on: 
+part_joins_cover.stk:21:47: the parts of the left half of `pair`'s contacts of "outn" that this wire joins don't cover them exactly once: `inner` takes the 1 nearest the frame's axis of what it is given, and no join of this wire takes the rest, `outer(..., -1)`; a wire takes a set whole, so a part's join is written beside its complement's, `outer(S, n)` beside `inner(S, -n)` (in gf180mcuD, sky130A)
+                t_alone := track(wire("outn", inner(contacts(left(pair), "outn")))),
+                                              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+part_joins_cover.stk:25:25: the parts of the left half of `pair`'s contacts of "outp" that this wire joins don't cover them exactly once: this join takes what another part beside it takes too; a wire takes a set whole, so a part's join is written beside its complement's, `outer(S, n)` beside `inner(S, -n)` (in gf180mcuD, sky130A)
+                        contacts(left(pair), "outp"),
+                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+part_joins_cover.stk:34:25: the parts of the right half of `pair`'s contacts of "outn" that this wire joins don't cover them exactly once: `outer` takes all but the 1 nearest the frame's axis of what it is given, which is no complement of another part beside it, so the parts overlap or leave contacts out; a wire takes a set whole, so a part's join is written beside its complement's, `outer(S, n)` beside `inner(S, -n)` (in gf180mcuD, sky130A)
+                        outer(contacts(right(pair), "outn"), -1),
+                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+part_joins_cover.stk:38:34: the parts of the right half of `pair`'s contacts of "outp" that this wire joins don't cover them exactly once: `inner` takes the 1 nearest the frame's axis of what it is given, and no join of this wire takes the rest, `outer(..., -1)`; a wire takes a set whole, so a part's join is written beside its complement's, `outer(S, n)` beside `inner(S, -n)` (in gf180mcuD, sky130A)
+                    wire("outp", inner(contacts(right(pair), "outp"))),
+                                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+part_joins_cover.stk:39:34: the parts of the right half of `pair`'s contacts of "outp" that this wire joins don't cover them exactly once: `outer` takes all but the 1 nearest the frame's axis of what it is given, and no join of this wire takes the rest, `inner(..., 1)`; a wire takes a set whole, so a part's join is written beside its complement's, `outer(S, n)` beside `inner(S, -n)` (in gf180mcuD, sky130A)
+                    wire("outp", outer(contacts(right(pair), "outp"), -1)),
+                                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== part_joins_images.stk
+passes on: 
+part_joins_images.stk:22:25: this join states cuts = "one" of the part `inner(S, 1)`, where its image under mirror_x, "outn" at `pair`'s contacts of "outn" in its right half on `t_missing`, whose join of the part `inner(S, 1)` states no `cuts`: a via and its image say the same, and a part's image is the image set's part of the same words and counts (in gf180mcuD, sky130A)
+                        inner(contacts(left(pair), "outn", cuts = "one")),
+                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+part_joins_images.stk:34:25: this join states cuts = "one" of the part `inner(S, 1)`, where its image under mirror_x, "tail" at `pair`'s contacts of "tail" in its right half on `t_unlike`, which doesn't join the part `inner(S, 1)`: a via and its image say the same, and a part's image is the image set's part of the same words and counts (in gf180mcuD, sky130A)
+                        inner(contacts(left(pair), "tail", cuts = "one")),
+                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+part_joins_images.stk:40:25: this join states cuts = "one" of the part `outer(S, 1)`, where its image under mirror_x, "tail" at `pair`'s contacts of "tail" in its left half on `t_unlike`, which doesn't join the part `outer(S, 1)`: a via and its image say the same, and a part's image is the image set's part of the same words and counts (in gf180mcuD, sky130A)
+                        outer(contacts(right(pair), "tail", cuts = "one")),
+                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+part_joins_images.stk:44:34: this join states cuts = "one" of the whole set, where its image under mirror_x, "outp" at `pair`'s contacts of "outp" in its right half on `t_whole`, is joined in parts: a via and its image say the same, and a set's image is joined alike (in gf180mcuD, sky130A)
+                    wire("outp", contacts(left(pair), "outp", cuts = "one")),
+                                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+part_joins_images.stk:47:25: this join states cuts = "one" of the part `inner(S, 1)`, where its image under mirror_x, "outp" at `pair`'s contacts of "outp" in its left half on `t_whole`, which doesn't join the part `inner(S, 1)`: a via and its image say the same, and a part's image is the image set's part of the same words and counts (in gf180mcuD, sky130A)
+                        inner(contacts(right(pair), "outp", cuts = "one")),
+                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+part_joins_images.stk:48:25: this join states cuts = "one" of the part `outer(S, -1)`, where its image under mirror_x, "outp" at `pair`'s contacts of "outp" in its left half on `t_whole`, which doesn't join the part `outer(S, -1)`: a via and its image say the same, and a part's image is the image set's part of the same words and counts (in gf180mcuD, sky130A)
+                        outer(contacts(right(pair), "outp", cuts = "one"), -1),
+                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== part_joins_over.stk
+passes on: 
+part_joins_over.stk:7:48: `split`'s `over` stands it on the middle of the left half of `pair`'s contacts of "outp", but this run joins some of them outside the brackets that list it: a column stands over contacts that its brackets hold, so list it in brackets with every part of the set, or name in `over` a part of those in its brackets (in gf180mcuD, sky130A)
+                split := column("outp", over = contact_set(left(pair), "outp"), to = "top"),
+                                               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
 == parts_images.stk
 passes on: 
 parts_images.stk:8:44: `b` and `c` are images under this mirror_x, which turns about the frame's axis, but stand over different parts: a part's image is the image set's part of the same word and count (in gf180mcuD, sky130A)
@@ -470,10 +515,10 @@ parts_images.stk:27:20: the left half of `pair` has no contact of "vdd" (in gf18
 
 == parts_zero.stk
 passes on: 
-parts_zero.stk:6:44: `inner` takes no contacts with `n` 0: it takes the `n` nearest the axis or farthest from it, or with `n` negative all but the `|n|` at the other end (in gf180mcuD, sky130A)
+parts_zero.stk:6:44: `inner` takes nothing with `n` 0: it takes the `n` nearest the axis or farthest from it, or with `n` negative all but the `|n|` at the other end (in gf180mcuD, sky130A)
                 a := column("outn", over = inner(contact_set(left(pair), "outn"), 0)),
                                            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-parts_zero.stk:18:20: `outer` takes no contacts with `n` 0: it takes the `n` nearest the axis or farthest from it, or with `n` negative all but the `|n|` at the other end (in gf180mcuD, sky130A)
+parts_zero.stk:18:20: `outer` takes nothing with `n` 0: it takes the `n` nearest the axis or farthest from it, or with `n` negative all but the `|n|` at the other end (in gf180mcuD, sky130A)
         left_of(a, outer(contact_set(right(pair), "outp"), 1 - 1)),
                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 

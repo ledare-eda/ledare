@@ -355,6 +355,10 @@ struct Taken<'a> {
     part: usize,
     /// The join's call.
     range: Span,
+    /// Where the join's set is written in the run: the place of the first
+    /// join that takes the set, or a part of it, which the set's point of
+    /// the symmetry statements holds for every part of it in the run.
+    key: Span,
     /// Its set in the diagram's words: "`pair`'s contacts of \"tail\"".
     set: String,
     /// Its set, as the symmetry statements' points name it.
@@ -729,7 +733,10 @@ impl<'a> Expander<'a> {
     }
 
     /// What a `contacts` or `gate` join of a run or a strap takes, left to
-    /// right as placed; refused where it takes nothing as placed. Where
+    /// right as placed, of a part of a half's set (`parts`) those that the
+    /// part takes; refused where it takes nothing as placed, and at a part's
+    /// place where it takes more than it is given, as only the placed rows
+    /// know how many a half holds (stick_format.md, "Halves"). Where
     /// `track` is a wire's, a transistor's contacts and gate straps escape
     /// to it, on the side of their row that it stands on.
     #[allow(clippy::too_many_arguments)]
@@ -739,6 +746,7 @@ impl<'a> Expander<'a> {
         of: &Of,
         net: &str,
         gate: bool,
+        parts: &[Part],
         range: Span,
         item: usize,
         part: usize,
@@ -779,10 +787,27 @@ impl<'a> Expander<'a> {
         let Some(row) = self.row(of.band, range) else {
             return Vec::new();
         };
-        let contacts = self.placed.select(row, kind, net, of.half);
+        let mut contacts = self.placed.select(row, kind, net, of.half);
         if contacts.is_empty() {
             self.fail(range, format!("{set} are none as the rows are placed"));
             return Vec::new();
+        }
+        if let Some(half) = of.half.filter(|_| !parts.is_empty()) {
+            match contacts::part(&contacts, half, parts) {
+                Ok(taken) => contacts = taken,
+                Err((part, given)) => {
+                    self.fail(
+                        part.range,
+                        format!(
+                            "`{}` takes {} of {set}, of which it is given {given} as the rows \
+                             are placed",
+                            part.end.word(),
+                            part.words()
+                        ),
+                    );
+                    return Vec::new();
+                }
+            }
         }
         contacts
             .into_iter()
@@ -795,6 +820,7 @@ impl<'a> Expander<'a> {
                 item,
                 part,
                 range,
+                key: range,
                 set: set.clone(),
                 of: *of,
                 net: net.to_string(),

@@ -100,8 +100,22 @@ layout(
                     wire("bpc", [contacts(right(pcas), "bpc"), bpc_right]),
                 ),
                 casp := track(
-                    wire("p1", [contacts(pcas, "p1"), p1_left]),
-                    wire("p2", [contacts(pcas, "p2"), p2_right]),
+                    wire(
+                        "p1",
+                        [
+                            outer(contacts(left(pcas), "p1"), -1),
+                            inner(contacts(left(pcas), "p1", cuts = "one")),
+                            p1_left,
+                        ],
+                    ),
+                    wire(
+                        "p2",
+                        [
+                            inner(contacts(right(pcas), "p2", cuts = "one")),
+                            outer(contacts(right(pcas), "p2"), -1),
+                            p2_right,
+                        ],
+                    ),
                 ),
                 t_pb_pcas := track(wire("pb", contacts(pcas, "pb", cuts = "one"))),
                 pcas := row("MB9 MB7 M7 | M8 MB7 MB9", sd = "up"),
@@ -152,8 +166,18 @@ layout(
                     wire("f2", via(f2_right, cuts = "one"), contacts(right(sink1), "f2")),
                 ),
                 t_f2_f1_sink1 := track(
-                    wire("f2", via(f2_left, cuts = "one"), contacts(left(sink1), "f2")),
-                    wire("f1", contacts(right(sink1), "f1"), via(f1_right, cuts = "one")),
+                    wire(
+                        "f2",
+                        via(f2_left, cuts = "one"),
+                        outer(contacts(left(sink1), "f2", cuts = "one"), 2),
+                        inner(contacts(left(sink1), "f2"), -2),
+                    ),
+                    wire(
+                        "f1",
+                        inner(contacts(right(sink1), "f1"), -2),
+                        outer(contacts(right(sink1), "f1", cuts = "one"), 2),
+                        via(f1_right, cuts = "one"),
+                    ),
                 ),
                 vss_sink := rail("vss", contacts(sink1, "vss"), vss_left, vss_right),
                 bias2 := track(wire("ibias", ibias_left, gate(sink2, "ibias"), ibias_right)),
@@ -186,7 +210,21 @@ layout(
                     wire("inp", gate(right(quad1), "inp"), via(inp_pin, cuts = "one")),
                     wire("inn", inn_right, gate(right(quad1), "inn")),
                 ),
-                tail2 := track(wire("tail", [contacts(quad2, "tail"), tail_left, tail_right])),
+                tail2 := track(
+                    wire(
+                        "tail",
+                        [
+                            inner(outer(contacts(left(quad2), "tail", cuts = "one"), 3)),
+                            outer(outer(contacts(left(quad2), "tail"), 3), -1),
+                            inner(contacts(left(quad2), "tail"), -3),
+                            inner(contacts(right(quad2), "tail"), -3),
+                            outer(outer(contacts(right(quad2), "tail"), 3), -1),
+                            inner(outer(contacts(right(quad2), "tail", cuts = "one"), 3)),
+                            tail_left,
+                            tail_right,
+                        ],
+                    ),
+                ),
                 t_f1_f2_quad2 := track(
                     wire("f1", f1_left, contacts(left(quad2), "f1")),
                     wire("f2", contacts(right(quad2), "f2"), f2_right),

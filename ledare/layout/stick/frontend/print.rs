@@ -623,28 +623,42 @@ fn contacts_of(of: &ContactsOf) -> P {
 }
 
 fn contacts<O>(contacts: &Contacts<O>, of: impl Fn(&O) -> P) -> P {
-    call(
-        "contacts",
-        vec![of(&contacts.of), string(&contacts.net)],
-        Keywords::new().formula("cuts", &contacts.cuts).done(),
+    parts(
+        call(
+            "contacts",
+            vec![of(&contacts.of), string(&contacts.net)],
+            Keywords::new().formula("cuts", &contacts.cuts).done(),
+        ),
+        &contacts.parts,
     )
 }
 
 fn gate(gate: &Gate) -> P {
-    call(
-        "gate",
-        vec![of(&gate.of), string(&gate.net)],
-        Keywords::new().formula("cuts", &gate.cuts).done(),
+    parts(
+        call(
+            "gate",
+            vec![of(&gate.of), string(&gate.net)],
+            Keywords::new().formula("cuts", &gate.cuts).done(),
+        ),
+        &gate.parts,
     )
 }
 
 fn contact_set(set: &ContactSet) -> P {
-    let mut printed = call(
-        "contact_set",
-        vec![contacts_of(&set.of), string(&set.net)],
-        Vec::new(),
-    );
-    for part in &set.parts {
+    parts(
+        call(
+            "contact_set",
+            vec![contacts_of(&set.of), string(&set.net)],
+            Vec::new(),
+        ),
+        &set.parts,
+    )
+}
+
+/// `set` with the words of `parts` around it, the innermost first.
+fn parts(set: P, parts: &[Part]) -> P {
+    let mut printed = set;
+    for part in parts {
         let mut args = vec![printed];
         args.extend(part.n.as_ref().map(f));
         printed = call(part.end.word(), args, Vec::new());

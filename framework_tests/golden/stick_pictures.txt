@@ -243,16 +243,6 @@ folded_cascode on gf180mcuD: its two cuts
   picture: states two_cuts along y at via of x m2-m3 1 via from ncas.x.sd.{30-31}
   picture: states two_cuts along y at via of x m2-m3 1 via from pcas.x.sd.{28,31}
 
-folded_cascode on gf180mcuD: single cuts at a contact of a set
-  picture: states single_cuts at via of f1 m1-m2 by sink1.f1.sd.5
-  picture: states single_cuts at via of f1 m1-m2 by sink1.f1.sd.6
-  picture: states single_cuts at via of f2 m1-m2 by sink1.f2.sd.7
-  picture: states single_cuts at via of f2 m1-m2 by sink1.f2.sd.8
-  picture: states single_cuts at via of p1 m1-m2 by pcas.p1.sd.16
-  picture: states single_cuts at via of p2 m1-m2 by pcas.p2.sd.17
-  picture: states single_cuts at via of tail m1-m2 by quad2.tail.sd.18
-  picture: states single_cuts at via of tail m1-m2 by quad2.tail.sd.26
-
 miller_ota on gf180mcuD: vss's strap to ground2 lands on ground too
   diagram: net via of vss m1-m2 by ground.rail
 
@@ -264,10 +254,6 @@ strongarm on gf180mcuD: clk's column lands between the middle two of the PMOS ro
   diagram: net via of clk m2-m3 1 via from pmos.clk.gate.{0,3}
   diagram: net via of clk m2-m3 2 vias from pmos.clk.gate.{0,3}
 
-strongarm on gf180mcuD: clkb's single cuts at two gate straps of the set
-  picture: states single_cuts at via of clkb m1-m2 by pmos.clkb.gate.5
-  picture: states single_cuts at via of clkb m1-m2 by pmos.clkb.gate.6
-
 strongarm_four_tracks on gf180mcuD: clk's column lands between the middle two of the PMOS row's gates
   picture: net clk exports clk on m3 at top, its run 1 via from pmos.clk.gate.{1-2}
   picture: net via of clk m2-m3 1 via from pmos.clk.gate.{1-2}
@@ -275,10 +261,6 @@ strongarm_four_tracks on gf180mcuD: clk's column lands between the middle two of
   diagram: net clk exports clk on m3 at top, its run 1 via from pmos.clk.gate.{0,3}
   diagram: net via of clk m2-m3 1 via from pmos.clk.gate.{0,3}
   diagram: net via of clk m2-m3 2 vias from pmos.clk.gate.{0,3}
-
-strongarm_four_tracks on gf180mcuD: clkb's single cuts at two gate straps of the set
-  picture: states single_cuts at via of clkb m1-m2 by pmos.clkb.gate.5
-  picture: states single_cuts at via of clkb m1-m2 by pmos.clkb.gate.6
 
 voltage_divider on gf180mcuD: each head left by two landings
   picture: net via of out m1-m2 by chain.R1.b ×2

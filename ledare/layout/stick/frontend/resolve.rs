@@ -1020,6 +1020,7 @@ impl<'a> Builder<'a> {
                             of,
                             net,
                             cuts,
+                            parts: Vec::new(),
                             range: contacts.range,
                         }));
                     }
@@ -1155,10 +1156,12 @@ impl<'a> Builder<'a> {
         let of = self.contacts_of(&contacts.of);
         let net = self.net(&contacts.net);
         let cuts = self.cuts(&contacts.cuts);
+        let parts = self.parts(&contacts.parts);
         Some(Contacts {
             of: of?,
             net,
             cuts,
+            parts: parts?,
             range: contacts.range,
         })
     }
@@ -1170,10 +1173,12 @@ impl<'a> Builder<'a> {
         };
         let net = self.net(&gate.net);
         let cuts = self.cuts(&gate.cuts);
+        let parts = self.parts(&gate.parts);
         Some(Gate {
             of: of?,
             net,
             cuts,
+            parts: parts?,
             range: gate.range,
         })
     }
@@ -1183,8 +1188,20 @@ impl<'a> Builder<'a> {
     fn contact_set(&mut self, set: &doc::ContactSet) -> Option<ContactSet> {
         let of = self.contacts_of(&set.of);
         let net = self.net(&set.net);
+        let parts = self.parts(&set.parts);
+        Some(ContactSet {
+            of: of?,
+            net,
+            parts: parts?,
+            range: set.range,
+        })
+    }
+
+    /// Parts of a set, each with its count, which is never 0: a part that
+    /// takes nothing is refused at its place.
+    fn parts(&mut self, written: &[doc::Part]) -> Option<Vec<Part>> {
         let mut parts = Vec::new();
-        for part in &set.parts {
+        for part in written {
             let n = match &part.n {
                 Some(n) => self.value(n)?,
                 None => 1,
@@ -1193,9 +1210,9 @@ impl<'a> Builder<'a> {
                 self.fail(
                     part.range,
                     format!(
-                        "`{}` takes no contacts with `n` 0: it takes the `n` nearest the axis \
-                         or farthest from it, or with `n` negative all but the `|n|` at the \
-                         other end",
+                        "`{}` takes nothing with `n` 0: it takes the `n` nearest the axis or \
+                         farthest from it, or with `n` negative all but the `|n|` at the other \
+                         end",
                         part.end.word()
                     ),
                 );
@@ -1207,12 +1224,7 @@ impl<'a> Builder<'a> {
                 range: part.range,
             });
         }
-        Some(ContactSet {
-            of: of?,
-            net,
-            parts,
-            range: set.range,
-        })
+        Some(parts)
     }
 
     fn strap(&mut self, strap: &doc::Strap, frame: Option<usize>) -> Option<Strap> {

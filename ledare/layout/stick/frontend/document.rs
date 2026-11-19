@@ -594,7 +594,8 @@ pub struct Via {
 }
 
 /// `contacts(of, net)`: every contact of `net` in a row, a half or a passive
-/// row.
+/// row; or, as a wire's join, a part of a half's, `inner(contacts(...), n)`
+/// or `outer(...)`, the words nested.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Contacts<O = ContactsOf> {
     /// Whose contacts.
@@ -603,11 +604,17 @@ pub struct Contacts<O = ContactsOf> {
     pub net: Spanned<String>,
     /// The room for cuts at each.
     pub cuts: Option<Formula<Option<types::Cuts>>>,
-    /// The call.
+    /// The parts taken of the set, innermost word first, each of what the
+    /// one before leaves: none for the whole set, and always none on a rail
+    /// or a strap.
+    pub parts: Vec<Part>,
+    /// The join, its words of parts included.
     pub range: Span,
 }
 
-/// `gate(of, net)`: one via on each gate strap of `net` in a row or a half.
+/// `gate(of, net)`: one via on each gate strap of `net` in a row or a half;
+/// or, as a wire's join, a part of a half's, `inner(gate(...), n)` or
+/// `outer(...)`, the words nested.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Gate {
     /// Whose gate straps.
@@ -616,7 +623,9 @@ pub struct Gate {
     pub net: Spanned<String>,
     /// The room for cuts at each.
     pub cuts: Option<Formula<Option<types::Cuts>>>,
-    /// The call.
+    /// The parts taken of the set, as a `contacts` join's.
+    pub parts: Vec<Part>,
+    /// The join, its words of parts included.
     pub range: Span,
 }
 
@@ -676,9 +685,9 @@ pub struct ContactSet {
     pub range: Span,
 }
 
-/// `inner(set, n)` or `outer(set, n)`: the `n` contacts of a set nearest
-/// to the frame's axis, or farthest from it, as the rows place them; all
-/// but the `|n|` at the other end where `n` is negative.
+/// `inner(set, n)` or `outer(set, n)`: the `n` contacts or gate straps of
+/// a set nearest to the frame's axis, or farthest from it, as the rows
+/// place them; all but the `|n|` at the other end where `n` is negative.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Part {
     /// Which end the part is counted from.

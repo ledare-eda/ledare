@@ -59,10 +59,17 @@ struct Found {
     /// The cuts that its join states, where it is a via's join: the value,
     /// `None` where the lowering chooses.
     cuts: Option<Option<Cuts>>,
+    /// Of a set that a wire takes in parts, the cuts that each part's join
+    /// states, by the part's words and counts, innermost first, with the
+    /// join's place.
+    parts: BTreeMap<Words, (Option<Cuts>, Span)>,
     pin_end: bool,
 }
 
 type Key = (Line, Place);
+
+/// A part's words and counts, innermost first.
+type Words = Vec<(PartEnd, i64)>;
 
 struct Points<'a> {
     ix: &'a Index<'a>,
@@ -90,6 +97,7 @@ impl<'a> Points<'a> {
             range,
             what: what(),
             cuts: None,
+            parts: BTreeMap::new(),
             pin_end: false,
         });
         point.layers.extend(layers.iter().map(|l| l.to_string()));
@@ -392,12 +400,14 @@ fn wire_points(p: &mut Points, id: Id, wire: &Wire) {
                 of,
                 net,
                 cuts,
+                parts,
                 range,
             })
             | Join::Gate(Gate {
                 of,
                 net,
                 cuts,
+                parts,
                 range,
             }) => {
                 let gate = matches!(join, Join::Gate(_));
@@ -412,6 +422,9 @@ fn wire_points(p: &mut Points, id: Id, wire: &Wire) {
                         gate,
                     }),
                 );
+                // A part's join states its cuts of its part alone: the
+                // set's point holds them by the part.
+                let whole = parts.is_empty().then_some(*cuts);
                 p.add(
                     key.clone(),
                     f,
@@ -420,8 +433,14 @@ fn wire_points(p: &mut Points, id: Id, wire: &Wire) {
                     &dirs,
                     *range,
                     || what,
-                    Some(*cuts),
+                    whole,
                 );
+                if !parts.is_empty()
+                    && let Some(point) = p.points.get_mut(&key)
+                {
+                    let words = parts.iter().map(|part| (part.end, part.n)).collect();
+                    point.parts.insert(words, (*cuts, *range));
+                }
                 for dir in toward {
                     p.reach_row(*of, net, gate, opposite(dir));
                 }
@@ -917,6 +936,78 @@ fn point(key: &Key) -> Point {
     }
 }
 
+/// Of a point and its image under `s`, where one is a set that a wire
+/// takes in parts, a diagnostic at each join of `point`'s that states cuts
+/// that its image doesn't state alike. Under a statement that turns about
+/// the frame's axis, or `mirror_y`, which turns none, a part's image is the
+/// image set's part of the same words and counts, as both count from the
+/// axis (stick_format.md, "Symmetry"), whose join states the same cuts; a
+/// set's join whole has as image a join whole. Under a `half_turn` about
+/// two sets, whose centre may stand off the axis, the text can't say which
+/// part is a part's image, and the expansion pairs their contacts by their
+/// places alone.
+fn part_cuts(
+    s: &Symmetry,
+    point: &Found,
+    other: &Found,
+    say: impl Fn(Option<Cuts>) -> String,
+) -> Vec<Diagnostic> {
+    let mut found = Vec::new();
+    if s.about.is_some() || (point.parts.is_empty() && other.parts.is_empty()) {
+        return found;
+    }
+    let image = |words: &Words| -> String {
+        if words.is_empty() {
+            return "the set whole".to_string();
+        }
+        let named = words.iter().fold("S".to_string(), |set, (end, n)| {
+            format!("{}({set}, {n})", end.word())
+        });
+        format!("the part `{named}`")
+    };
+    // The whole set's join, where one states cuts, against the image's.
+    if let Some(Some(cuts)) = point.cuts
+        && !other.parts.is_empty()
+    {
+        found.push(Diagnostic::new(
+            point.range,
+            format!(
+                "this join states {} of the whole set, where its image under {}, {}, is joined \
+                 in parts: a via and its image say the same, and a set's image is joined alike",
+                say(Some(cuts)),
+                s.kind.word(),
+                other.what
+            ),
+        ));
+    }
+    for (words, (cuts, range)) in &point.parts {
+        if cuts.is_none() {
+            continue;
+        }
+        let theirs = other.parts.get(words).map(|(c, _)| *c);
+        if theirs == Some(*cuts) {
+            continue;
+        }
+        let stated = match theirs {
+            Some(c) => format!("whose join of {} states {}", image(words), say(c)),
+            None => format!("which doesn't join {}", image(words)),
+        };
+        found.push(Diagnostic::new(
+            *range,
+            format!(
+                "this join states {} of {}, where its image under {}, {}, {stated}: a via and \
+                 its image say the same, and a part's image is the image set's part of the \
+                 same words and counts",
+                say(*cuts),
+                image(words),
+                s.kind.word(),
+                other.what
+            ),
+        ));
+    }
+    found
+}
+
 fn check_points(ix: &Index, facts: &Facts) -> Checked {
     let v = ix.variant;
     let p = points(ix, facts);
@@ -950,14 +1041,15 @@ fn check_points(ix: &Index, facts: &Facts) -> Checked {
                     };
                     pairs.insert(pair);
                     let other = &p.points[&image_key];
+                    let say = |c: Option<Cuts>| match c {
+                        Some(c) => format!("cuts = {:?}", c.as_str()),
+                        None => "no `cuts`".to_string(),
+                    };
+                    diagnostics.extend(part_cuts(s, point, other, say));
                     if let (Some(mine), Some(theirs)) = (point.cuts, other.cuts)
                         && mine.is_some()
                         && mine != theirs
                     {
-                        let say = |c: Option<Cuts>| match c {
-                            Some(c) => format!("cuts = {:?}", c.as_str()),
-                            None => "no `cuts`".to_string(),
-                        };
                         diagnostics.push(Diagnostic::new(
                             point.range,
                             format!(

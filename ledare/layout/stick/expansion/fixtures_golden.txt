@@ -3585,10 +3585,412 @@ refused: part_about_unmirrored.stk:13:28: `outn_up` and `outp_down` are images u
                     over = inner(contact_set(right(pair), "outp")),
                            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+== part_axis.stk
+nodes:
+  boundary c.top on m3 side TOP
+  pin pair.vss.sd.5 source pair.vss.sd.5 native_area auto
+  via t_vss.vss/pair.vss.sd.5.via m1 to m2
+  pin pair.vss.sd.6 source pair.vss.sd.6 native_area auto
+  via t_vss.vss/pair.vss.sd.6.via m1 to m2
+  pin pair.vss.sd.7 source pair.vss.sd.7 native_area auto
+  via t_vss.vss/pair.vss.sd.7.via m1 to m2
+  pin pair.vss.sd.8 source pair.vss.sd.8 native_area auto
+  via t_vss.vss/pair.vss.sd.8.via m1 to m2
+  pin pair.vss.sd.9 source pair.vss.sd.9 native_area auto
+  via t_vss.vss/pair.vss.sd.9.via m1 to m2
+  via c@t_vss m2 to m3 on t_vss.vss/pair.vss.sd.5.via t_vss.vss/pair.vss.sd.9.via
+segments:
+  c/t_vss-top on m3: c@t_vss up to c.top
+  t_vss.vss/pair.vss.sd.5.escape on m1: pair.vss.sd.5 up to t_vss.vss/pair.vss.sd.5.via
+  t_vss.vss/pair.vss.sd.6.escape on m1: pair.vss.sd.6 up to t_vss.vss/pair.vss.sd.6.via
+  t_vss.vss/pair.vss.sd.7.escape on m1: pair.vss.sd.7 up to t_vss.vss/pair.vss.sd.7.via
+  t_vss.vss/pair.vss.sd.8.escape on m1: pair.vss.sd.8 up to t_vss.vss/pair.vss.sd.8.via
+  t_vss.vss/pair.vss.sd.9.escape on m1: pair.vss.sd.9 up to t_vss.vss/pair.vss.sd.9.via
+  t_vss.vss/pair.vss.sd.5-pair.vss.sd.6 on m2: t_vss.vss/pair.vss.sd.5.via right to t_vss.vss/pair.vss.sd.6.via
+  t_vss.vss/pair.vss.sd.6-pair.vss.sd.7 on m2: t_vss.vss/pair.vss.sd.6.via right to t_vss.vss/pair.vss.sd.7.via
+  t_vss.vss/pair.vss.sd.7-pair.vss.sd.8 on m2: t_vss.vss/pair.vss.sd.7.via right to t_vss.vss/pair.vss.sd.8.via
+  t_vss.vss/pair.vss.sd.8-pair.vss.sd.9 on m2: t_vss.vss/pair.vss.sd.8.via right to t_vss.vss/pair.vss.sd.9.via
+accesses:
+  t_vss.vss/pair.vss.sd.5 of pair.vss.sd.5 at t_vss.vss/pair.vss.sd.5.via up, envelope [t_vss.vss/pair.vss.sd.5.via, t_vss.vss/pair.vss.sd.6.via, t_vss.vss/pair.vss.sd.7.via, t_vss.vss/pair.vss.sd.8.via, t_vss.vss/pair.vss.sd.9.via]
+  t_vss.vss/pair.vss.sd.6 of pair.vss.sd.6 at t_vss.vss/pair.vss.sd.6.via up, envelope [t_vss.vss/pair.vss.sd.5.via, t_vss.vss/pair.vss.sd.6.via, t_vss.vss/pair.vss.sd.7.via, t_vss.vss/pair.vss.sd.8.via, t_vss.vss/pair.vss.sd.9.via]
+  t_vss.vss/pair.vss.sd.7 of pair.vss.sd.7 at t_vss.vss/pair.vss.sd.7.via up, envelope [t_vss.vss/pair.vss.sd.5.via, t_vss.vss/pair.vss.sd.6.via, t_vss.vss/pair.vss.sd.7.via, t_vss.vss/pair.vss.sd.8.via, t_vss.vss/pair.vss.sd.9.via]
+  t_vss.vss/pair.vss.sd.8 of pair.vss.sd.8 at t_vss.vss/pair.vss.sd.8.via up, envelope [t_vss.vss/pair.vss.sd.5.via, t_vss.vss/pair.vss.sd.6.via, t_vss.vss/pair.vss.sd.7.via, t_vss.vss/pair.vss.sd.8.via, t_vss.vss/pair.vss.sd.9.via]
+  t_vss.vss/pair.vss.sd.9 of pair.vss.sd.9 at t_vss.vss/pair.vss.sd.9.via up, envelope [t_vss.vss/pair.vss.sd.5.via, t_vss.vss/pair.vss.sd.6.via, t_vss.vss/pair.vss.sd.7.via, t_vss.vss/pair.vss.sd.8.via, t_vss.vss/pair.vss.sd.9.via]
+orders:
+  above(t_vss, pair)/t_vss.vss/pair.vss.sd.5-pair.vss.sd.6/row.pair: t_vss.vss/pair.vss.sd.5-pair.vss.sd.6 above row.pair, own, labelled above(t_vss, pair)
+correspondences:
+  mirror_x(columns = {c: c}): mirror_x about pair.vss.sd.5, pair.vss.sd.9
+    c@t_vss ~ c@t_vss
+    t_vss.vss/pair.vss.sd.5.via ~ t_vss.vss/pair.vss.sd.9.via
+    t_vss.vss/pair.vss.sd.6.via ~ t_vss.vss/pair.vss.sd.8.via
+    t_vss.vss/pair.vss.sd.7.via ~ t_vss.vss/pair.vss.sd.7.via
+statements:
+  single cuts [vss] at [t_vss.vss/pair.vss.sd.5.via, t_vss.vss/pair.vss.sd.9.via]: the block's stick diagram states it; the block's BUILD gives the reason
+provenance:
+  c.top: part_axis.stk:6:17: the end of `c` at the cell's top edge
+  pair.vss.sd.5: part_axis.stk:14:29: one of `pair`'s contacts of "vss" in its left half
+  t_vss.vss/pair.vss.sd.5.via: part_axis.stk:14:29: the via of the wire of "vss" on `t_vss` over one of `pair`'s contacts of "vss" in its left half
+  pair.vss.sd.6: part_axis.stk:15:29: one of `pair`'s contacts of "vss" in its left half
+  t_vss.vss/pair.vss.sd.6.via: part_axis.stk:15:29: the via of the wire of "vss" on `t_vss` over one of `pair`'s contacts of "vss" in its left half
+  pair.vss.sd.7: part_axis.stk:15:29: one of `pair`'s contacts of "vss" in its left half
+  t_vss.vss/pair.vss.sd.7.via: part_axis.stk:15:29: the via of the wire of "vss" on `t_vss` over one of `pair`'s contacts of "vss" in its left half
+  pair.vss.sd.8: part_axis.stk:16:29: one of `pair`'s contacts of "vss" in its right half
+  t_vss.vss/pair.vss.sd.8.via: part_axis.stk:16:29: the via of the wire of "vss" on `t_vss` over one of `pair`'s contacts of "vss" in its right half
+  pair.vss.sd.9: part_axis.stk:17:29: one of `pair`'s contacts of "vss" in its right half
+  t_vss.vss/pair.vss.sd.9.via: part_axis.stk:17:29: the via of the wire of "vss" on `t_vss` over one of `pair`'s contacts of "vss" in its right half
+  c@t_vss: part_axis.stk:18:29: the landing of `c` on the wire of "vss" on `t_vss` among the sets in its brackets
+  c/t_vss-top: part_axis.stk:6:17: a piece of `c`
+  t_vss.vss/pair.vss.sd.5.escape: part_axis.stk:14:29: the escape from one of `pair`'s contacts of "vss" in its left half to the wire of "vss" on `t_vss`
+  t_vss.vss/pair.vss.sd.6.escape: part_axis.stk:15:29: the escape from one of `pair`'s contacts of "vss" in its left half to the wire of "vss" on `t_vss`
+  t_vss.vss/pair.vss.sd.7.escape: part_axis.stk:15:29: the escape from one of `pair`'s contacts of "vss" in its left half to the wire of "vss" on `t_vss`
+  t_vss.vss/pair.vss.sd.8.escape: part_axis.stk:16:29: the escape from one of `pair`'s contacts of "vss" in its right half to the wire of "vss" on `t_vss`
+  t_vss.vss/pair.vss.sd.9.escape: part_axis.stk:17:29: the escape from one of `pair`'s contacts of "vss" in its right half to the wire of "vss" on `t_vss`
+  t_vss.vss/pair.vss.sd.5-pair.vss.sd.6: part_axis.stk:11:21: a piece of the wire of "vss" on `t_vss`
+  t_vss.vss/pair.vss.sd.6-pair.vss.sd.7: part_axis.stk:11:21: a piece of the wire of "vss" on `t_vss`
+  t_vss.vss/pair.vss.sd.7-pair.vss.sd.8: part_axis.stk:11:21: a piece of the wire of "vss" on `t_vss`
+  t_vss.vss/pair.vss.sd.8-pair.vss.sd.9: part_axis.stk:11:21: a piece of the wire of "vss" on `t_vss`
+  t_vss.vss/pair.vss.sd.5: part_axis.stk:14:29: the access from the wire of "vss" on `t_vss` to one of `pair`'s contacts of "vss" in its left half
+  t_vss.vss/pair.vss.sd.6: part_axis.stk:15:29: the access from the wire of "vss" on `t_vss` to one of `pair`'s contacts of "vss" in its left half
+  t_vss.vss/pair.vss.sd.7: part_axis.stk:15:29: the access from the wire of "vss" on `t_vss` to one of `pair`'s contacts of "vss" in its left half
+  t_vss.vss/pair.vss.sd.8: part_axis.stk:16:29: the access from the wire of "vss" on `t_vss` to one of `pair`'s contacts of "vss" in its right half
+  t_vss.vss/pair.vss.sd.9: part_axis.stk:17:29: the access from the wire of "vss" on `t_vss` to one of `pair`'s contacts of "vss" in its right half
+  above(t_vss, pair)/t_vss.vss/pair.vss.sd.5-pair.vss.sd.6/row.pair: part_axis.stk:10:17: the order of `t_vss` above `pair`, the nearest band below it in `rows`
+  mirror_x(columns = {c: c}): part_axis.stk:26:17: the correspondence of a mirror_x
+  row.pair: part_axis.stk:22:17: the bound of `pair`, as the rows place it
+
+== part_axis_over_left.stk
+nodes:
+  boundary c.top on m3 side TOP
+  pin pair.vss.sd.5 source pair.vss.sd.5 native_area auto
+  via t_vss.vss/pair.vss.sd.5.via m1 to m2
+  pin pair.vss.sd.6 source pair.vss.sd.6 native_area auto
+  via t_vss.vss/pair.vss.sd.6.via m1 to m2
+  pin pair.vss.sd.7 source pair.vss.sd.7 native_area auto
+  via c@t_vss m1 to m3
+  pin pair.vss.sd.8 source pair.vss.sd.8 native_area auto
+  via t_vss.vss/pair.vss.sd.8.via m1 to m2
+  pin pair.vss.sd.9 source pair.vss.sd.9 native_area auto
+  via t_vss.vss/pair.vss.sd.9.via m1 to m2
+segments:
+  c/t_vss-top on m3: c@t_vss up to c.top
+  t_vss.vss/pair.vss.sd.5.escape on m1: pair.vss.sd.5 up to t_vss.vss/pair.vss.sd.5.via
+  t_vss.vss/pair.vss.sd.6.escape on m1: pair.vss.sd.6 up to t_vss.vss/pair.vss.sd.6.via
+  t_vss.vss/pair.vss.sd.7.escape on m1: pair.vss.sd.7 up to c@t_vss
+  t_vss.vss/pair.vss.sd.8.escape on m1: pair.vss.sd.8 up to t_vss.vss/pair.vss.sd.8.via
+  t_vss.vss/pair.vss.sd.9.escape on m1: pair.vss.sd.9 up to t_vss.vss/pair.vss.sd.9.via
+  t_vss.vss/pair.vss.sd.5-pair.vss.sd.6 on m2: t_vss.vss/pair.vss.sd.5.via right to t_vss.vss/pair.vss.sd.6.via
+  t_vss.vss/pair.vss.sd.6-pair.vss.sd.7 on m2: t_vss.vss/pair.vss.sd.6.via right to c@t_vss
+  t_vss.vss/pair.vss.sd.7-pair.vss.sd.8 on m2: c@t_vss right to t_vss.vss/pair.vss.sd.8.via
+  t_vss.vss/pair.vss.sd.8-pair.vss.sd.9 on m2: t_vss.vss/pair.vss.sd.8.via right to t_vss.vss/pair.vss.sd.9.via
+accesses:
+  t_vss.vss/pair.vss.sd.5 of pair.vss.sd.5 at t_vss.vss/pair.vss.sd.5.via up, envelope [t_vss.vss/pair.vss.sd.5.via, t_vss.vss/pair.vss.sd.6.via, c@t_vss, t_vss.vss/pair.vss.sd.8.via, t_vss.vss/pair.vss.sd.9.via]
+  t_vss.vss/pair.vss.sd.6 of pair.vss.sd.6 at t_vss.vss/pair.vss.sd.6.via up, envelope [t_vss.vss/pair.vss.sd.5.via, t_vss.vss/pair.vss.sd.6.via, c@t_vss, t_vss.vss/pair.vss.sd.8.via, t_vss.vss/pair.vss.sd.9.via]
+  t_vss.vss/pair.vss.sd.7 of pair.vss.sd.7 at c@t_vss up, envelope [t_vss.vss/pair.vss.sd.5.via, t_vss.vss/pair.vss.sd.6.via, c@t_vss, t_vss.vss/pair.vss.sd.8.via, t_vss.vss/pair.vss.sd.9.via]
+  t_vss.vss/pair.vss.sd.8 of pair.vss.sd.8 at t_vss.vss/pair.vss.sd.8.via up, envelope [t_vss.vss/pair.vss.sd.5.via, t_vss.vss/pair.vss.sd.6.via, c@t_vss, t_vss.vss/pair.vss.sd.8.via, t_vss.vss/pair.vss.sd.9.via]
+  t_vss.vss/pair.vss.sd.9 of pair.vss.sd.9 at t_vss.vss/pair.vss.sd.9.via up, envelope [t_vss.vss/pair.vss.sd.5.via, t_vss.vss/pair.vss.sd.6.via, c@t_vss, t_vss.vss/pair.vss.sd.8.via, t_vss.vss/pair.vss.sd.9.via]
+orders:
+  above(t_vss, pair)/t_vss.vss/pair.vss.sd.5-pair.vss.sd.6/row.pair: t_vss.vss/pair.vss.sd.5-pair.vss.sd.6 above row.pair, own, labelled above(t_vss, pair)
+provenance:
+  c.top: part_axis_over_left.stk:6:17: the end of `c` at the cell's top edge
+  pair.vss.sd.5: part_axis_over_left.stk:14:29: one of `pair`'s contacts of "vss" in its left half
+  t_vss.vss/pair.vss.sd.5.via: part_axis_over_left.stk:14:29: the via of the wire of "vss" on `t_vss` over one of `pair`'s contacts of "vss" in its left half
+  pair.vss.sd.6: part_axis_over_left.stk:15:29: one of `pair`'s contacts of "vss" in its left half
+  t_vss.vss/pair.vss.sd.6.via: part_axis_over_left.stk:15:29: the via of the wire of "vss" on `t_vss` over one of `pair`'s contacts of "vss" in its left half
+  pair.vss.sd.7: part_axis_over_left.stk:15:29: one of `pair`'s contacts of "vss" in its left half
+  c@t_vss: part_axis_over_left.stk:15:29: the via of the wire of "vss" on `t_vss` over the middle one of the part of `pair`'s contacts of "vss" in its left half, which `c` rises from
+  pair.vss.sd.8: part_axis_over_left.stk:16:29: one of `pair`'s contacts of "vss" in its right half
+  t_vss.vss/pair.vss.sd.8.via: part_axis_over_left.stk:16:29: the via of the wire of "vss" on `t_vss` over one of `pair`'s contacts of "vss" in its right half
+  pair.vss.sd.9: part_axis_over_left.stk:17:29: one of `pair`'s contacts of "vss" in its right half
+  t_vss.vss/pair.vss.sd.9.via: part_axis_over_left.stk:17:29: the via of the wire of "vss" on `t_vss` over one of `pair`'s contacts of "vss" in its right half
+  c/t_vss-top: part_axis_over_left.stk:6:17: a piece of `c`
+  t_vss.vss/pair.vss.sd.5.escape: part_axis_over_left.stk:14:29: the escape from one of `pair`'s contacts of "vss" in its left half to the wire of "vss" on `t_vss`
+  t_vss.vss/pair.vss.sd.6.escape: part_axis_over_left.stk:15:29: the escape from one of `pair`'s contacts of "vss" in its left half to the wire of "vss" on `t_vss`
+  t_vss.vss/pair.vss.sd.7.escape: part_axis_over_left.stk:15:29: the escape from one of `pair`'s contacts of "vss" in its left half to the wire of "vss" on `t_vss`
+  t_vss.vss/pair.vss.sd.8.escape: part_axis_over_left.stk:16:29: the escape from one of `pair`'s contacts of "vss" in its right half to the wire of "vss" on `t_vss`
+  t_vss.vss/pair.vss.sd.9.escape: part_axis_over_left.stk:17:29: the escape from one of `pair`'s contacts of "vss" in its right half to the wire of "vss" on `t_vss`
+  t_vss.vss/pair.vss.sd.5-pair.vss.sd.6: part_axis_over_left.stk:11:21: a piece of the wire of "vss" on `t_vss`
+  t_vss.vss/pair.vss.sd.6-pair.vss.sd.7: part_axis_over_left.stk:11:21: a piece of the wire of "vss" on `t_vss`
+  t_vss.vss/pair.vss.sd.7-pair.vss.sd.8: part_axis_over_left.stk:11:21: a piece of the wire of "vss" on `t_vss`
+  t_vss.vss/pair.vss.sd.8-pair.vss.sd.9: part_axis_over_left.stk:11:21: a piece of the wire of "vss" on `t_vss`
+  t_vss.vss/pair.vss.sd.5: part_axis_over_left.stk:14:29: the access from the wire of "vss" on `t_vss` to one of `pair`'s contacts of "vss" in its left half
+  t_vss.vss/pair.vss.sd.6: part_axis_over_left.stk:15:29: the access from the wire of "vss" on `t_vss` to one of `pair`'s contacts of "vss" in its left half
+  t_vss.vss/pair.vss.sd.7: part_axis_over_left.stk:15:29: the access from the wire of "vss" on `t_vss` to one of `pair`'s contacts of "vss" in its left half
+  t_vss.vss/pair.vss.sd.8: part_axis_over_left.stk:16:29: the access from the wire of "vss" on `t_vss` to one of `pair`'s contacts of "vss" in its right half
+  t_vss.vss/pair.vss.sd.9: part_axis_over_left.stk:17:29: the access from the wire of "vss" on `t_vss` to one of `pair`'s contacts of "vss" in its right half
+  above(t_vss, pair)/t_vss.vss/pair.vss.sd.5-pair.vss.sd.6/row.pair: part_axis_over_left.stk:10:17: the order of `t_vss` above `pair`, the nearest band below it in `rows`
+  row.pair: part_axis_over_left.stk:22:17: the bound of `pair`, as the rows place it
+
+== part_axis_over_right.stk
+nodes:
+  boundary c.top on m3 side TOP
+  pin pair.vss.sd.5 source pair.vss.sd.5 native_area auto
+  via t_vss.vss/pair.vss.sd.5.via m1 to m2
+  pin pair.vss.sd.6 source pair.vss.sd.6 native_area auto
+  via t_vss.vss/pair.vss.sd.6.via m1 to m2
+  pin pair.vss.sd.7 source pair.vss.sd.7 native_area auto
+  via c@t_vss m1 to m3
+  pin pair.vss.sd.8 source pair.vss.sd.8 native_area auto
+  via t_vss.vss/pair.vss.sd.8.via m1 to m2
+  pin pair.vss.sd.9 source pair.vss.sd.9 native_area auto
+  via t_vss.vss/pair.vss.sd.9.via m1 to m2
+segments:
+  c/t_vss-top on m3: c@t_vss up to c.top
+  t_vss.vss/pair.vss.sd.5.escape on m1: pair.vss.sd.5 up to t_vss.vss/pair.vss.sd.5.via
+  t_vss.vss/pair.vss.sd.6.escape on m1: pair.vss.sd.6 up to t_vss.vss/pair.vss.sd.6.via
+  t_vss.vss/pair.vss.sd.7.escape on m1: pair.vss.sd.7 up to c@t_vss
+  t_vss.vss/pair.vss.sd.8.escape on m1: pair.vss.sd.8 up to t_vss.vss/pair.vss.sd.8.via
+  t_vss.vss/pair.vss.sd.9.escape on m1: pair.vss.sd.9 up to t_vss.vss/pair.vss.sd.9.via
+  t_vss.vss/pair.vss.sd.5-pair.vss.sd.6 on m2: t_vss.vss/pair.vss.sd.5.via right to t_vss.vss/pair.vss.sd.6.via
+  t_vss.vss/pair.vss.sd.6-pair.vss.sd.7 on m2: t_vss.vss/pair.vss.sd.6.via right to c@t_vss
+  t_vss.vss/pair.vss.sd.7-pair.vss.sd.8 on m2: c@t_vss right to t_vss.vss/pair.vss.sd.8.via
+  t_vss.vss/pair.vss.sd.8-pair.vss.sd.9 on m2: t_vss.vss/pair.vss.sd.8.via right to t_vss.vss/pair.vss.sd.9.via
+accesses:
+  t_vss.vss/pair.vss.sd.5 of pair.vss.sd.5 at t_vss.vss/pair.vss.sd.5.via up, envelope [t_vss.vss/pair.vss.sd.5.via, t_vss.vss/pair.vss.sd.6.via, c@t_vss, t_vss.vss/pair.vss.sd.8.via, t_vss.vss/pair.vss.sd.9.via]
+  t_vss.vss/pair.vss.sd.6 of pair.vss.sd.6 at t_vss.vss/pair.vss.sd.6.via up, envelope [t_vss.vss/pair.vss.sd.5.via, t_vss.vss/pair.vss.sd.6.via, c@t_vss, t_vss.vss/pair.vss.sd.8.via, t_vss.vss/pair.vss.sd.9.via]
+  t_vss.vss/pair.vss.sd.7 of pair.vss.sd.7 at c@t_vss up, envelope [t_vss.vss/pair.vss.sd.5.via, t_vss.vss/pair.vss.sd.6.via, c@t_vss, t_vss.vss/pair.vss.sd.8.via, t_vss.vss/pair.vss.sd.9.via]
+  t_vss.vss/pair.vss.sd.8 of pair.vss.sd.8 at t_vss.vss/pair.vss.sd.8.via up, envelope [t_vss.vss/pair.vss.sd.5.via, t_vss.vss/pair.vss.sd.6.via, c@t_vss, t_vss.vss/pair.vss.sd.8.via, t_vss.vss/pair.vss.sd.9.via]
+  t_vss.vss/pair.vss.sd.9 of pair.vss.sd.9 at t_vss.vss/pair.vss.sd.9.via up, envelope [t_vss.vss/pair.vss.sd.5.via, t_vss.vss/pair.vss.sd.6.via, c@t_vss, t_vss.vss/pair.vss.sd.8.via, t_vss.vss/pair.vss.sd.9.via]
+orders:
+  above(t_vss, pair)/t_vss.vss/pair.vss.sd.5-pair.vss.sd.6/row.pair: t_vss.vss/pair.vss.sd.5-pair.vss.sd.6 above row.pair, own, labelled above(t_vss, pair)
+provenance:
+  c.top: part_axis_over_right.stk:6:17: the end of `c` at the cell's top edge
+  pair.vss.sd.5: part_axis_over_right.stk:14:29: one of `pair`'s contacts of "vss" in its left half
+  t_vss.vss/pair.vss.sd.5.via: part_axis_over_right.stk:14:29: the via of the wire of "vss" on `t_vss` over one of `pair`'s contacts of "vss" in its left half
+  pair.vss.sd.6: part_axis_over_right.stk:15:29: one of `pair`'s contacts of "vss" in its left half
+  t_vss.vss/pair.vss.sd.6.via: part_axis_over_right.stk:15:29: the via of the wire of "vss" on `t_vss` over one of `pair`'s contacts of "vss" in its left half
+  pair.vss.sd.7: part_axis_over_right.stk:15:29: one of `pair`'s contacts of "vss" in its left half
+  c@t_vss: part_axis_over_right.stk:15:29: the via of the wire of "vss" on `t_vss` over the middle one of the part of `pair`'s contacts of "vss" in its right half, which `c` rises from
+  pair.vss.sd.8: part_axis_over_right.stk:16:29: one of `pair`'s contacts of "vss" in its right half
+  t_vss.vss/pair.vss.sd.8.via: part_axis_over_right.stk:16:29: the via of the wire of "vss" on `t_vss` over one of `pair`'s contacts of "vss" in its right half
+  pair.vss.sd.9: part_axis_over_right.stk:17:29: one of `pair`'s contacts of "vss" in its right half
+  t_vss.vss/pair.vss.sd.9.via: part_axis_over_right.stk:17:29: the via of the wire of "vss" on `t_vss` over one of `pair`'s contacts of "vss" in its right half
+  c/t_vss-top: part_axis_over_right.stk:6:17: a piece of `c`
+  t_vss.vss/pair.vss.sd.5.escape: part_axis_over_right.stk:14:29: the escape from one of `pair`'s contacts of "vss" in its left half to the wire of "vss" on `t_vss`
+  t_vss.vss/pair.vss.sd.6.escape: part_axis_over_right.stk:15:29: the escape from one of `pair`'s contacts of "vss" in its left half to the wire of "vss" on `t_vss`
+  t_vss.vss/pair.vss.sd.7.escape: part_axis_over_right.stk:15:29: the escape from one of `pair`'s contacts of "vss" in its left half to the wire of "vss" on `t_vss`
+  t_vss.vss/pair.vss.sd.8.escape: part_axis_over_right.stk:16:29: the escape from one of `pair`'s contacts of "vss" in its right half to the wire of "vss" on `t_vss`
+  t_vss.vss/pair.vss.sd.9.escape: part_axis_over_right.stk:17:29: the escape from one of `pair`'s contacts of "vss" in its right half to the wire of "vss" on `t_vss`
+  t_vss.vss/pair.vss.sd.5-pair.vss.sd.6: part_axis_over_right.stk:11:21: a piece of the wire of "vss" on `t_vss`
+  t_vss.vss/pair.vss.sd.6-pair.vss.sd.7: part_axis_over_right.stk:11:21: a piece of the wire of "vss" on `t_vss`
+  t_vss.vss/pair.vss.sd.7-pair.vss.sd.8: part_axis_over_right.stk:11:21: a piece of the wire of "vss" on `t_vss`
+  t_vss.vss/pair.vss.sd.8-pair.vss.sd.9: part_axis_over_right.stk:11:21: a piece of the wire of "vss" on `t_vss`
+  t_vss.vss/pair.vss.sd.5: part_axis_over_right.stk:14:29: the access from the wire of "vss" on `t_vss` to one of `pair`'s contacts of "vss" in its left half
+  t_vss.vss/pair.vss.sd.6: part_axis_over_right.stk:15:29: the access from the wire of "vss" on `t_vss` to one of `pair`'s contacts of "vss" in its left half
+  t_vss.vss/pair.vss.sd.7: part_axis_over_right.stk:15:29: the access from the wire of "vss" on `t_vss` to one of `pair`'s contacts of "vss" in its left half
+  t_vss.vss/pair.vss.sd.8: part_axis_over_right.stk:16:29: the access from the wire of "vss" on `t_vss` to one of `pair`'s contacts of "vss" in its right half
+  t_vss.vss/pair.vss.sd.9: part_axis_over_right.stk:17:29: the access from the wire of "vss" on `t_vss` to one of `pair`'s contacts of "vss" in its right half
+  above(t_vss, pair)/t_vss.vss/pair.vss.sd.5-pair.vss.sd.6/row.pair: part_axis_over_right.stk:10:17: the order of `t_vss` above `pair`, the nearest band below it in `rows`
+  row.pair: part_axis_over_right.stk:22:17: the bound of `pair`, as the rows place it
+
+== part_axis_over_whole.stk
+nodes:
+  boundary c.top on m3 side TOP
+  pin pair.vss.sd.5 source pair.vss.sd.5 native_area auto
+  via t_vss.vss/pair.vss.sd.5.via m1 to m2
+  pin pair.vss.sd.6 source pair.vss.sd.6 native_area auto
+  via t_vss.vss/pair.vss.sd.6.via m1 to m2
+  pin pair.vss.sd.7 source pair.vss.sd.7 native_area auto
+  via t_vss.vss/pair.vss.sd.7.via m1 to m2
+  pin pair.vss.sd.8 source pair.vss.sd.8 native_area auto
+  via c@t_vss m1 to m3
+  pin pair.vss.sd.9 source pair.vss.sd.9 native_area auto
+  via t_vss.vss/pair.vss.sd.9.via m1 to m2
+segments:
+  c/t_vss-top on m3: c@t_vss up to c.top
+  t_vss.vss/pair.vss.sd.5.escape on m1: pair.vss.sd.5 up to t_vss.vss/pair.vss.sd.5.via
+  t_vss.vss/pair.vss.sd.6.escape on m1: pair.vss.sd.6 up to t_vss.vss/pair.vss.sd.6.via
+  t_vss.vss/pair.vss.sd.7.escape on m1: pair.vss.sd.7 up to t_vss.vss/pair.vss.sd.7.via
+  t_vss.vss/pair.vss.sd.8.escape on m1: pair.vss.sd.8 up to c@t_vss
+  t_vss.vss/pair.vss.sd.9.escape on m1: pair.vss.sd.9 up to t_vss.vss/pair.vss.sd.9.via
+  t_vss.vss/pair.vss.sd.5-pair.vss.sd.6 on m2: t_vss.vss/pair.vss.sd.5.via right to t_vss.vss/pair.vss.sd.6.via
+  t_vss.vss/pair.vss.sd.6-pair.vss.sd.7 on m2: t_vss.vss/pair.vss.sd.6.via right to t_vss.vss/pair.vss.sd.7.via
+  t_vss.vss/pair.vss.sd.7-pair.vss.sd.8 on m2: t_vss.vss/pair.vss.sd.7.via right to c@t_vss
+  t_vss.vss/pair.vss.sd.8-pair.vss.sd.9 on m2: c@t_vss right to t_vss.vss/pair.vss.sd.9.via
+accesses:
+  t_vss.vss/pair.vss.sd.5 of pair.vss.sd.5 at t_vss.vss/pair.vss.sd.5.via up, envelope [t_vss.vss/pair.vss.sd.5.via, t_vss.vss/pair.vss.sd.6.via, t_vss.vss/pair.vss.sd.7.via, c@t_vss, t_vss.vss/pair.vss.sd.9.via]
+  t_vss.vss/pair.vss.sd.6 of pair.vss.sd.6 at t_vss.vss/pair.vss.sd.6.via up, envelope [t_vss.vss/pair.vss.sd.5.via, t_vss.vss/pair.vss.sd.6.via, t_vss.vss/pair.vss.sd.7.via, c@t_vss, t_vss.vss/pair.vss.sd.9.via]
+  t_vss.vss/pair.vss.sd.7 of pair.vss.sd.7 at t_vss.vss/pair.vss.sd.7.via up, envelope [t_vss.vss/pair.vss.sd.5.via, t_vss.vss/pair.vss.sd.6.via, t_vss.vss/pair.vss.sd.7.via, c@t_vss, t_vss.vss/pair.vss.sd.9.via]
+  t_vss.vss/pair.vss.sd.8 of pair.vss.sd.8 at c@t_vss up, envelope [t_vss.vss/pair.vss.sd.5.via, t_vss.vss/pair.vss.sd.6.via, t_vss.vss/pair.vss.sd.7.via, c@t_vss, t_vss.vss/pair.vss.sd.9.via]
+  t_vss.vss/pair.vss.sd.9 of pair.vss.sd.9 at t_vss.vss/pair.vss.sd.9.via up, envelope [t_vss.vss/pair.vss.sd.5.via, t_vss.vss/pair.vss.sd.6.via, t_vss.vss/pair.vss.sd.7.via, c@t_vss, t_vss.vss/pair.vss.sd.9.via]
+orders:
+  above(t_vss, pair)/t_vss.vss/pair.vss.sd.5-pair.vss.sd.6/row.pair: t_vss.vss/pair.vss.sd.5-pair.vss.sd.6 above row.pair, own, labelled above(t_vss, pair)
+provenance:
+  c.top: part_axis_over_whole.stk:6:17: the end of `c` at the cell's top edge
+  pair.vss.sd.5: part_axis_over_whole.stk:14:29: one of `pair`'s contacts of "vss" in its left half
+  t_vss.vss/pair.vss.sd.5.via: part_axis_over_whole.stk:14:29: the via of the wire of "vss" on `t_vss` over one of `pair`'s contacts of "vss" in its left half
+  pair.vss.sd.6: part_axis_over_whole.stk:15:29: one of `pair`'s contacts of "vss" in its left half
+  t_vss.vss/pair.vss.sd.6.via: part_axis_over_whole.stk:15:29: the via of the wire of "vss" on `t_vss` over one of `pair`'s contacts of "vss" in its left half
+  pair.vss.sd.7: part_axis_over_whole.stk:15:29: one of `pair`'s contacts of "vss" in its left half
+  t_vss.vss/pair.vss.sd.7.via: part_axis_over_whole.stk:15:29: the via of the wire of "vss" on `t_vss` over one of `pair`'s contacts of "vss" in its left half
+  pair.vss.sd.8: part_axis_over_whole.stk:16:29: one of `pair`'s contacts of "vss" in its right half
+  c@t_vss: part_axis_over_whole.stk:16:29: the via of the wire of "vss" on `t_vss` over the middle one of `pair`'s contacts of "vss" in its right half, which `c` rises from
+  pair.vss.sd.9: part_axis_over_whole.stk:17:29: one of `pair`'s contacts of "vss" in its right half
+  t_vss.vss/pair.vss.sd.9.via: part_axis_over_whole.stk:17:29: the via of the wire of "vss" on `t_vss` over one of `pair`'s contacts of "vss" in its right half
+  c/t_vss-top: part_axis_over_whole.stk:6:17: a piece of `c`
+  t_vss.vss/pair.vss.sd.5.escape: part_axis_over_whole.stk:14:29: the escape from one of `pair`'s contacts of "vss" in its left half to the wire of "vss" on `t_vss`
+  t_vss.vss/pair.vss.sd.6.escape: part_axis_over_whole.stk:15:29: the escape from one of `pair`'s contacts of "vss" in its left half to the wire of "vss" on `t_vss`
+  t_vss.vss/pair.vss.sd.7.escape: part_axis_over_whole.stk:15:29: the escape from one of `pair`'s contacts of "vss" in its left half to the wire of "vss" on `t_vss`
+  t_vss.vss/pair.vss.sd.8.escape: part_axis_over_whole.stk:16:29: the escape from one of `pair`'s contacts of "vss" in its right half to the wire of "vss" on `t_vss`
+  t_vss.vss/pair.vss.sd.9.escape: part_axis_over_whole.stk:17:29: the escape from one of `pair`'s contacts of "vss" in its right half to the wire of "vss" on `t_vss`
+  t_vss.vss/pair.vss.sd.5-pair.vss.sd.6: part_axis_over_whole.stk:11:21: a piece of the wire of "vss" on `t_vss`
+  t_vss.vss/pair.vss.sd.6-pair.vss.sd.7: part_axis_over_whole.stk:11:21: a piece of the wire of "vss" on `t_vss`
+  t_vss.vss/pair.vss.sd.7-pair.vss.sd.8: part_axis_over_whole.stk:11:21: a piece of the wire of "vss" on `t_vss`
+  t_vss.vss/pair.vss.sd.8-pair.vss.sd.9: part_axis_over_whole.stk:11:21: a piece of the wire of "vss" on `t_vss`
+  t_vss.vss/pair.vss.sd.5: part_axis_over_whole.stk:14:29: the access from the wire of "vss" on `t_vss` to one of `pair`'s contacts of "vss" in its left half
+  t_vss.vss/pair.vss.sd.6: part_axis_over_whole.stk:15:29: the access from the wire of "vss" on `t_vss` to one of `pair`'s contacts of "vss" in its left half
+  t_vss.vss/pair.vss.sd.7: part_axis_over_whole.stk:15:29: the access from the wire of "vss" on `t_vss` to one of `pair`'s contacts of "vss" in its left half
+  t_vss.vss/pair.vss.sd.8: part_axis_over_whole.stk:16:29: the access from the wire of "vss" on `t_vss` to one of `pair`'s contacts of "vss" in its right half
+  t_vss.vss/pair.vss.sd.9: part_axis_over_whole.stk:17:29: the access from the wire of "vss" on `t_vss` to one of `pair`'s contacts of "vss" in its right half
+  above(t_vss, pair)/t_vss.vss/pair.vss.sd.5-pair.vss.sd.6/row.pair: part_axis_over_whole.stk:10:17: the order of `t_vss` above `pair`, the nearest band below it in `rows`
+  row.pair: part_axis_over_whole.stk:22:17: the bound of `pair`, as the rows place it
+
 == part_count_min.stk
 refused: part_count_min.stk:8:28: `inner` takes all but the 9223372036854775808 farthest from the frame's axis of `pair`'s contacts of "vss" in its right half, of which it is given 3 as the rows are placed
                     over = inner(contact_set(right(pair), "vss"), -9223372036854775807 - 1),
                            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== part_cuts.stk
+nodes:
+  boundary vss_left.top on m3 side TOP
+  boundary vss_right.top on m3 side TOP
+  pin pair.vss.sd.5 source pair.vss.sd.5 native_area auto
+  via t_left.vss/pair.vss.sd.5.via m1 to m2
+  pin pair.vss.sd.6 source pair.vss.sd.6 native_area auto
+  via t_left.vss/pair.vss.sd.6.via m1 to m2
+  pin pair.vss.sd.7 source pair.vss.sd.7 native_area auto
+  via t_left.vss/pair.vss.sd.7.via m1 to m2
+  via vss_left@t_left m2 to m3
+  via t_right.vss/pair.vss.sd.7.via m1 to m2
+  pin pair.vss.sd.8 source pair.vss.sd.8 native_area auto
+  via t_right.vss/pair.vss.sd.8.via m1 to m2
+  pin pair.vss.sd.9 source pair.vss.sd.9 native_area auto
+  via t_right.vss/pair.vss.sd.9.via m1 to m2
+  via vss_right@t_right m2 to m3
+segments:
+  vss_left/t_left-top on m3: vss_left@t_left up to vss_left.top
+  vss_right/t_right-top on m3: vss_right@t_right up to vss_right.top
+  t_left.vss/pair.vss.sd.5.escape on m1: pair.vss.sd.5 up to t_left.vss/pair.vss.sd.5.via
+  t_left.vss/pair.vss.sd.6.escape on m1: pair.vss.sd.6 up to t_left.vss/pair.vss.sd.6.via
+  t_left.vss/pair.vss.sd.7.escape on m1: pair.vss.sd.7 up to t_left.vss/pair.vss.sd.7.via
+  t_left.vss/vss_left-pair.vss.sd.5 on m2: vss_left@t_left right to t_left.vss/pair.vss.sd.5.via
+  t_left.vss/pair.vss.sd.5-pair.vss.sd.6 on m2: t_left.vss/pair.vss.sd.5.via right to t_left.vss/pair.vss.sd.6.via
+  t_left.vss/pair.vss.sd.6-pair.vss.sd.7 on m2: t_left.vss/pair.vss.sd.6.via right to t_left.vss/pair.vss.sd.7.via
+  t_right.vss/pair.vss.sd.7.escape on m1: pair.vss.sd.7 up to t_right.vss/pair.vss.sd.7.via
+  t_right.vss/pair.vss.sd.8.escape on m1: pair.vss.sd.8 up to t_right.vss/pair.vss.sd.8.via
+  t_right.vss/pair.vss.sd.9.escape on m1: pair.vss.sd.9 up to t_right.vss/pair.vss.sd.9.via
+  t_right.vss/pair.vss.sd.7-pair.vss.sd.8 on m2: t_right.vss/pair.vss.sd.7.via right to t_right.vss/pair.vss.sd.8.via
+  t_right.vss/pair.vss.sd.8-pair.vss.sd.9 on m2: t_right.vss/pair.vss.sd.8.via right to t_right.vss/pair.vss.sd.9.via
+  t_right.vss/pair.vss.sd.9-vss_right on m2: t_right.vss/pair.vss.sd.9.via right to vss_right@t_right
+accesses:
+  t_left.vss/pair.vss.sd.5 of pair.vss.sd.5 at t_left.vss/pair.vss.sd.5.via up, envelope [t_left.vss/pair.vss.sd.5.via, t_left.vss/pair.vss.sd.6.via, t_left.vss/pair.vss.sd.7.via]
+  t_left.vss/pair.vss.sd.6 of pair.vss.sd.6 at t_left.vss/pair.vss.sd.6.via up, envelope [t_left.vss/pair.vss.sd.5.via, t_left.vss/pair.vss.sd.6.via, t_left.vss/pair.vss.sd.7.via]
+  t_left.vss/pair.vss.sd.7 of pair.vss.sd.7 at t_left.vss/pair.vss.sd.7.via up, envelope [t_left.vss/pair.vss.sd.5.via, t_left.vss/pair.vss.sd.6.via, t_left.vss/pair.vss.sd.7.via]
+  t_right.vss/pair.vss.sd.7 of pair.vss.sd.7 at t_right.vss/pair.vss.sd.7.via up, envelope [t_right.vss/pair.vss.sd.7.via, t_right.vss/pair.vss.sd.8.via, t_right.vss/pair.vss.sd.9.via]
+  t_right.vss/pair.vss.sd.8 of pair.vss.sd.8 at t_right.vss/pair.vss.sd.8.via up, envelope [t_right.vss/pair.vss.sd.7.via, t_right.vss/pair.vss.sd.8.via, t_right.vss/pair.vss.sd.9.via]
+  t_right.vss/pair.vss.sd.9 of pair.vss.sd.9 at t_right.vss/pair.vss.sd.9.via up, envelope [t_right.vss/pair.vss.sd.7.via, t_right.vss/pair.vss.sd.8.via, t_right.vss/pair.vss.sd.9.via]
+orders:
+  left_of(vss_left, vss_right)/vss_left/t_left-top/vss_right/t_right-top: vss_left/t_left-top left of vss_right/t_right-top on m3, own, labelled left_of(vss_left, vss_right)
+  above(t_left, t_right)/t_left.vss/vss_left-pair.vss.sd.5/t_right.vss/pair.vss.sd.7-pair.vss.sd.8: t_left.vss/vss_left-pair.vss.sd.5 above t_right.vss/pair.vss.sd.7-pair.vss.sd.8 on m2, own, labelled above(t_left, t_right)
+  above(t_left, pair)/t_left.vss/vss_left-pair.vss.sd.5/row.pair: t_left.vss/vss_left-pair.vss.sd.5 above row.pair, own, labelled above(t_left, pair)
+  above(t_right, pair)/t_right.vss/pair.vss.sd.7-pair.vss.sd.8/row.pair: t_right.vss/pair.vss.sd.7-pair.vss.sd.8 above row.pair, own, labelled above(t_right, pair)
+statements:
+  single cuts [vss] at [t_left.vss/pair.vss.sd.6.via]: the block's stick diagram states it; the block's BUILD gives the reason
+  two cuts along y at [t_right.vss/pair.vss.sd.7.via, t_right.vss/pair.vss.sd.8.via]
+provenance:
+  vss_left.top: part_cuts.stk:6:17: the end of `vss_left` at the cell's top edge
+  vss_right.top: part_cuts.stk:7:17: the end of `vss_right` at the cell's top edge
+  pair.vss.sd.5: part_cuts.stk:16:25: one of `pair`'s contacts of "vss" in its left half
+  t_left.vss/pair.vss.sd.5.via: part_cuts.stk:16:25: the via of the wire of "vss" on `t_left` over one of `pair`'s contacts of "vss" in its left half
+  pair.vss.sd.6: part_cuts.stk:15:25: one of `pair`'s contacts of "vss" in its left half
+  t_left.vss/pair.vss.sd.6.via: part_cuts.stk:15:25: the via of the wire of "vss" on `t_left` over one of `pair`'s contacts of "vss" in its left half
+  pair.vss.sd.7: part_cuts.stk:17:25: one of `pair`'s contacts of "vss" in its left half
+  t_left.vss/pair.vss.sd.7.via: part_cuts.stk:17:25: the via of the wire of "vss" on `t_left` over one of `pair`'s contacts of "vss" in its left half
+  vss_left@t_left: part_cuts.stk:14:25: the via where `vss_left` joins the wire of "vss" on `t_left`
+  t_right.vss/pair.vss.sd.7.via: part_cuts.stk:23:25: the via of the wire of "vss" on `t_right` over one of `pair`'s contacts of "vss" in its right half
+  pair.vss.sd.8: part_cuts.stk:23:25: one of `pair`'s contacts of "vss" in its right half
+  t_right.vss/pair.vss.sd.8.via: part_cuts.stk:23:25: the via of the wire of "vss" on `t_right` over one of `pair`'s contacts of "vss" in its right half
+  pair.vss.sd.9: part_cuts.stk:24:25: one of `pair`'s contacts of "vss" in its right half
+  t_right.vss/pair.vss.sd.9.via: part_cuts.stk:24:25: the via of the wire of "vss" on `t_right` over one of `pair`'s contacts of "vss" in its right half
+  vss_right@t_right: part_cuts.stk:25:25: the via where `vss_right` joins the wire of "vss" on `t_right`
+  vss_left/t_left-top: part_cuts.stk:6:17: a piece of `vss_left`
+  vss_right/t_right-top: part_cuts.stk:7:17: a piece of `vss_right`
+  t_left.vss/pair.vss.sd.5.escape: part_cuts.stk:16:25: the escape from one of `pair`'s contacts of "vss" in its left half to the wire of "vss" on `t_left`
+  t_left.vss/pair.vss.sd.6.escape: part_cuts.stk:15:25: the escape from one of `pair`'s contacts of "vss" in its left half to the wire of "vss" on `t_left`
+  t_left.vss/pair.vss.sd.7.escape: part_cuts.stk:17:25: the escape from one of `pair`'s contacts of "vss" in its left half to the wire of "vss" on `t_left`
+  t_left.vss/vss_left-pair.vss.sd.5: part_cuts.stk:12:21: a piece of the wire of "vss" on `t_left`
+  t_left.vss/pair.vss.sd.5-pair.vss.sd.6: part_cuts.stk:12:21: a piece of the wire of "vss" on `t_left`
+  t_left.vss/pair.vss.sd.6-pair.vss.sd.7: part_cuts.stk:12:21: a piece of the wire of "vss" on `t_left`
+  t_right.vss/pair.vss.sd.7.escape: part_cuts.stk:23:25: the escape from one of `pair`'s contacts of "vss" in its right half to the wire of "vss" on `t_right`
+  t_right.vss/pair.vss.sd.8.escape: part_cuts.stk:23:25: the escape from one of `pair`'s contacts of "vss" in its right half to the wire of "vss" on `t_right`
+  t_right.vss/pair.vss.sd.9.escape: part_cuts.stk:24:25: the escape from one of `pair`'s contacts of "vss" in its right half to the wire of "vss" on `t_right`
+  t_right.vss/pair.vss.sd.7-pair.vss.sd.8: part_cuts.stk:21:21: a piece of the wire of "vss" on `t_right`
+  t_right.vss/pair.vss.sd.8-pair.vss.sd.9: part_cuts.stk:21:21: a piece of the wire of "vss" on `t_right`
+  t_right.vss/pair.vss.sd.9-vss_right: part_cuts.stk:21:21: a piece of the wire of "vss" on `t_right`
+  t_left.vss/pair.vss.sd.5: part_cuts.stk:16:25: the access from the wire of "vss" on `t_left` to one of `pair`'s contacts of "vss" in its left half
+  t_left.vss/pair.vss.sd.6: part_cuts.stk:15:25: the access from the wire of "vss" on `t_left` to one of `pair`'s contacts of "vss" in its left half
+  t_left.vss/pair.vss.sd.7: part_cuts.stk:17:25: the access from the wire of "vss" on `t_left` to one of `pair`'s contacts of "vss" in its left half
+  t_right.vss/pair.vss.sd.7: part_cuts.stk:23:25: the access from the wire of "vss" on `t_right` to one of `pair`'s contacts of "vss" in its right half
+  t_right.vss/pair.vss.sd.8: part_cuts.stk:23:25: the access from the wire of "vss" on `t_right` to one of `pair`'s contacts of "vss" in its right half
+  t_right.vss/pair.vss.sd.9: part_cuts.stk:24:25: the access from the wire of "vss" on `t_right` to one of `pair`'s contacts of "vss" in its right half
+  left_of(vss_left, vss_right)/vss_left/t_left-top/vss_right/t_right-top: part_cuts.stk:7:17: the order of `vss_left` left of `vss_right`, as `columns` writes them and their metal on m3 overlaps in height
+  above(t_left, t_right)/t_left.vss/vss_left-pair.vss.sd.5/t_right.vss/pair.vss.sd.7-pair.vss.sd.8: part_cuts.stk:20:17: the order of `t_left` above `t_right`, as the frame's lines write them and both have wires on m2
+  above(t_left, pair)/t_left.vss/vss_left-pair.vss.sd.5/row.pair: part_cuts.stk:11:17: the order of `t_left` above `pair`, the nearest band below it in `rows`
+  above(t_right, pair)/t_right.vss/pair.vss.sd.7-pair.vss.sd.8/row.pair: part_cuts.stk:20:17: the order of `t_right` above `pair`, the nearest band below it in `rows`
+  row.pair: part_cuts.stk:28:17: the bound of `pair`, as the rows place it
+
+== part_cuts_lowered.stk
+nodes:
+  boundary trunk.bottom on m3 side BOTTOM
+  pin pair.tail.sd.4 source pair.tail.sd.4 native_area auto
+  via t_tail.tail/pair.tail.sd.4.via m1 to m2
+  pin pair.tail.sd.5 source pair.tail.sd.5 native_area auto
+  via t_tail.tail/pair.tail.sd.5.via m1 to m2
+  via trunk@t_tail m2 to m3
+segments:
+  trunk/bottom-t_tail on m3: trunk.bottom up to trunk@t_tail
+  t_tail.tail/pair.tail.sd.4.escape on m1: pair.tail.sd.4 down to t_tail.tail/pair.tail.sd.4.via
+  t_tail.tail/pair.tail.sd.5.escape on m1: pair.tail.sd.5 down to t_tail.tail/pair.tail.sd.5.via
+  t_tail.tail/pair.tail.sd.4-pair.tail.sd.5 on m2: t_tail.tail/pair.tail.sd.4.via right to t_tail.tail/pair.tail.sd.5.via
+  t_tail.tail/pair.tail.sd.5-trunk on m2: t_tail.tail/pair.tail.sd.5.via right to trunk@t_tail
+accesses:
+  t_tail.tail/pair.tail.sd.4 of pair.tail.sd.4 at t_tail.tail/pair.tail.sd.4.via down, envelope [t_tail.tail/pair.tail.sd.4.via, t_tail.tail/pair.tail.sd.5.via]
+  t_tail.tail/pair.tail.sd.5 of pair.tail.sd.5 at t_tail.tail/pair.tail.sd.5.via down, envelope [t_tail.tail/pair.tail.sd.4.via, t_tail.tail/pair.tail.sd.5.via]
+orders:
+  above(pair, t_tail)/row.pair/t_tail.tail/pair.tail.sd.4-pair.tail.sd.5: row.pair above t_tail.tail/pair.tail.sd.4-pair.tail.sd.5, own, labelled above(pair, t_tail)
+  above(t_tail, ground)/t_tail.tail/pair.tail.sd.4-pair.tail.sd.5/row.ground: t_tail.tail/pair.tail.sd.4-pair.tail.sd.5 above row.ground, own, labelled above(t_tail, ground)
+withins:
+  left_end(ground), trunk, right_end(ground)/trunk/bottom-t_tail: trunk/bottom-t_tail within row.ground, by its points, labelled left_end(ground), trunk, right_end(ground)
+statements:
+  single cuts [tail] at [t_tail.tail/pair.tail.sd.4.via]: the block's stick diagram states it; the block's BUILD gives the reason
+provenance:
+  trunk.bottom: part_cuts_lowered.stk:6:17: the end of `trunk` at the cell's bottom edge
+  pair.tail.sd.4: part_cuts_lowered.stk:14:25: one of `pair`'s contacts of "tail" in its left half
+  t_tail.tail/pair.tail.sd.4.via: part_cuts_lowered.stk:14:25: the via of the wire of "tail" on `t_tail` over one of `pair`'s contacts of "tail" in its left half
+  pair.tail.sd.5: part_cuts_lowered.stk:15:25: one of `pair`'s contacts of "tail" in its left half
+  t_tail.tail/pair.tail.sd.5.via: part_cuts_lowered.stk:15:25: the via of the wire of "tail" on `t_tail` over one of `pair`'s contacts of "tail" in its left half
+  trunk@t_tail: part_cuts_lowered.stk:16:25: the via where `trunk` joins the wire of "tail" on `t_tail`
+  trunk/bottom-t_tail: part_cuts_lowered.stk:6:17: a piece of `trunk`
+  t_tail.tail/pair.tail.sd.4.escape: part_cuts_lowered.stk:14:25: the escape from one of `pair`'s contacts of "tail" in its left half to the wire of "tail" on `t_tail`
+  t_tail.tail/pair.tail.sd.5.escape: part_cuts_lowered.stk:15:25: the escape from one of `pair`'s contacts of "tail" in its left half to the wire of "tail" on `t_tail`
+  t_tail.tail/pair.tail.sd.4-pair.tail.sd.5: part_cuts_lowered.stk:12:21: a piece of the wire of "tail" on `t_tail`
+  t_tail.tail/pair.tail.sd.5-trunk: part_cuts_lowered.stk:12:21: a piece of the wire of "tail" on `t_tail`
+  t_tail.tail/pair.tail.sd.4: part_cuts_lowered.stk:14:25: the access from the wire of "tail" on `t_tail` to one of `pair`'s contacts of "tail" in its left half
+  t_tail.tail/pair.tail.sd.5: part_cuts_lowered.stk:15:25: the access from the wire of "tail" on `t_tail` to one of `pair`'s contacts of "tail" in its left half
+  above(pair, t_tail)/row.pair/t_tail.tail/pair.tail.sd.4-pair.tail.sd.5: part_cuts_lowered.stk:11:17: the order of `t_tail` below `pair`, the nearest band above it in `rows`
+  above(t_tail, ground)/t_tail.tail/pair.tail.sd.4-pair.tail.sd.5/row.ground: part_cuts_lowered.stk:11:17: the order of `t_tail` above `ground`, the nearest band below it in `rows`
+  left_end(ground), trunk, right_end(ground)/trunk/bottom-t_tail: part_cuts_lowered.stk:6:17: the hold of `trunk` within the width of `ground`, as `columns` writes it between the band's ends
+  row.ground: part_cuts_lowered.stk:19:17: the bound of `ground`, as the rows place it
+  row.pair: part_cuts_lowered.stk:10:17: the bound of `pair`, as the rows place it
+
+== part_gate_too_few.stk
+refused: part_gate_too_few.stk:10:65: `outer` takes all but the 1 nearest the frame's axis of `pair`'s gate straps of "inp" in its left half, of which it is given 1 as the rows are placed
+                    wire("inp", inner(gate(left(pair), "inp")), outer(gate(left(pair), "inp"), -1)),
+                                                                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== part_join_too_few.stk
+refused: part_join_too_few.stk:13:25: `outer` takes all but the 3 nearest the frame's axis of `pair`'s contacts of "vss" in its right half, of which it is given 3 as the rows are placed
+                        outer(contacts(right(pair), "vss"), -3),
+                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == part_left_of.stk
 nodes:
@@ -3830,6 +4232,11 @@ provenance:
   left_end(ground), trunk, right_end(ground)/trunk/bottom-t_tail: part_over_outer.stk:6:17: the hold of `trunk` within the width of `ground`, as `columns` writes it between the band's ends
   row.ground: part_over_outer.stk:16:17: the bound of `ground`, as the rows place it
   row.pair: part_over_outer.stk:14:17: the bound of `pair`, as the rows place it
+
+== part_over_outside.stk
+refused: part_over_outside.stk:8:28: `trunk`'s `over` names pair.tail.sd.5, which the joins in brackets with it don't take: a column stands over contacts that its brackets hold, so list it with the part's join that takes them, or name in `over` contacts of the joins in its brackets
+                    over = inner(contact_set(left(pair), "tail")),
+                           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == part_too_few.stk
 refused: part_too_few.stk:6:43: `outer` takes all but the 2 nearest the frame's axis of `pair`'s contacts of "vss" in its right half, of which it is given 2 as the rows are placed

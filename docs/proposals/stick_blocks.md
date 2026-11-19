@@ -131,7 +131,32 @@ against their blocks.
    `layout_py` until Stick can say it; Stick grows hierarchy later
    (decisions/blocks.md, "A block's layout is its stick diagram or Python,
    ..."). Each port's open question becomes what the diagram must say for the
-   block to leave Python.
+   block to leave Python. A layout in Python that stays beside a block's diagram
+   is a block of its own (8).
+8. **A layout drawn by authored routing in Python is a block of its own beside
+   the block drawn from its diagram, never a variant of it (the user's decision
+   of 2026-11-19).** The voltage divider's authored variants
+   (`voltage_divider_authored`, `voltage_divider_units2_2_authored`) and the
+   double tail's (`double_tail_authored`) draw with Python today, beside the
+   pictures, from one `layout_py` that a parameter switches
+   (`routing: AUTHORED`). They stay, as the authored routing API's examples, and
+   as the escape hatch where Stick can't say what a block needs: in the user's
+   words, they "demonstrate the authored API… the Stick format is not always
+   going to be sufficiently powerful and then it's good to have an escape
+   hatch". So Decided 7 holds block by block: a block's layout is its diagram or
+   Python, never both, and a variant draws with its block's layout. At the
+   voltage divider's and the double tail's ports, each authored construction
+   becomes a block of its own over the same schematic, spec and parameters'
+   message, with `layout_py` (decisions.md, "A block at other sizes, or for
+   another use, is a variant of it; another block only where its measurements or
+   layout differ"), and the block itself draws from its diagram; the `routing`
+   parameter goes, and the authored variants with it. The build needs no change
+   for it: a block's `layout` beside `layout_py` fails at analysis today, which
+   this keeps. *Rejected:* a variant that draws with its own layout, Python
+   beside its block's diagram (two layouts behind one block's name, which the
+   macros refuse and Decided 7 rules out); the authored constructions removed
+   with the pictures (the API would lose its examples, and a block that Stick
+   can't say its escape).
 
 ## Steps
 
@@ -258,11 +283,24 @@ against their blocks.
      labels renamed drawing the same cell. What a picture's edit tools did has
      none (Acceptance, "The pictures' removal, step 7").
 
-5. **The other 13,** one MR each, each done as [Acceptance](#acceptance) says:
-   the voltage divider first, then the five other blocks that !481 wrote
-   diagrams for (the Miller OTA, the StrongARM, the buck stage, the current DAC,
-   the folded cascode), then the seven without one (current_mirror, double_tail,
-   inverter, ota, power_switch, preamp, resistor_preamp).
+5. **The other 13,** one MR each, each done as [Acceptance](#acceptance) says,
+   in this order (the user's decision of 2026-11-19):
+
+   1. the current DAC and the buck stage, ported in parallel;
+   2. the StrongARM and the folded cascode, once a wire's joins on parts of a
+      set state their single cuts at some contacts of a set (stick_format.md,
+      "Joins on parts"), which their diagrams in `framework_tests/stick/` now
+      write;
+   3. the voltage divider, after a small change that lets `cuts` reach a strap's
+      landing on a rail, for its single cut at vss's landing on gf180mcuD; its
+      authored variants become a block of their own (Decided, 8);
+   4. the Miller OTA, whose sky130A picture has two frames where gf180mcuD's has
+      three: how its diagram serves both, frames per variant or another way, is
+      its port's to decide (done/stick.md, "Open questions", "Frames per
+      variant");
+   5. the seven without a diagram (current_mirror, double_tail, inverter, ota,
+      power_switch, preamp, resistor_preamp), the double tail's authored variant
+      a block of its own (Decided, 8).
 
 6. **Reports in the diagram's names,** after lowering.md's step 6: each open
    choice's value, and the conflicts, by the diagram's labels and places.
@@ -1459,12 +1497,15 @@ not everything that it draws.
   nothing says that they do.
 - A header name that stands over no vertical wire. (An axis needs none; a joint
   between two units is lost.)
-- One contact of a set as a join: a wire takes a whole set, so a contact or a
-  gate strap of it has no `cuts` of its own, as the StrongARM's clkb and the
-  folded cascode's single cuts at single contacts of a set. A part of a half's
-  contacts, `inner(set, n)` or `outer(set, n)`, counted from the frame's axis,
-  places a column `over` it, as on one end of a set, and orders a column beside
-  it, but no join takes one yet. A gate strap has no part.
+- One contact of a set as a join on its own: a wire takes a whole set. A part of
+  a half's contacts or gate straps, `inner(set, n)` or `outer(set, n)`, counted
+  from the frame's axis and nested for one in mid-set, places a column `over`
+  it, as on one end of a set, orders a column beside it, and is a wire's join
+  with `cuts` of its own beside its complement, which takes the rest of the set
+  (stick_format.md, "Joins on parts"): the StrongARM's clkb and the folded
+  cascode's single cuts at single contacts of a set are written so. A rail and a
+  strap take no part, so a strap's landing on a rail has no `cuts` yet: the
+  voltage divider's single cut at vss's landing.
 - Stubs, collectors, accesses and feeds are all `wire`. Which contact gets which
   short metal 1 piece is the lowering's business.
 

@@ -93,7 +93,17 @@ layout(
                     sd = "up",
                 ),
                 t_clk_pmos := track(wire("clk", [gate(pmos, "clk"), clk])),
-                t_clkb_pmos := track(wire("clkb", clkb_left, gate(pmos, "clkb"), clkb_right)),
+                t_clkb_pmos := track(
+                    wire(
+                        "clkb",
+                        clkb_left,
+                        outer(gate(left(pmos), "clkb"), -1),
+                        inner(gate(left(pmos), "clkb", cuts = "one" if gf180 else None)),
+                        inner(gate(right(pmos), "clkb", cuts = "one" if gf180 else None)),
+                        outer(gate(right(pmos), "clkb"), -1),
+                        clkb_right,
+                    ),
+                ),
                 t_outp_outn_pmos := track(
                     wire("outp", outp_gates, gate(pmos, "outp")),
                     wire("outn", gate(pmos, "outn"), outn_gates),
