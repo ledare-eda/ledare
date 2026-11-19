@@ -193,9 +193,11 @@ rust_prost = use_extension("@rules_rust_prost//:extensions.bzl", "rust_ext")
 use_repo(rust_prost, "rrprd")
 
 # Other crates, from crates.io, each pinned with its checksum in
-# //third_party/rust's lockfiles (decisions/pdks_and_tools.md, "Rust crates
+# lockfiles under //third_party/rust (decisions/pdks_and_tools.md, "Rust crates
 # come from crates.io through crate_universe, ..."). After changing a spec,
-# repin: CARGO_BAZEL_REPIN=1 bazel query @crates//:all.
+# repin its repository alone:
+#   @crates:          CARGO_BAZEL_REPIN=1 CARGO_BAZEL_REPIN_ONLY=crates bazel query @crates//:all
+#   @starlark_crates: CARGO_BAZEL_REPIN=1 CARGO_BAZEL_REPIN_ONLY=starlark_crates bazel query @starlark_crates//:all
 crate = use_extension("@rules_rust//crate_universe:extensions.bzl", "crate")
 
 # The protobuf runtime of Ledare's Rust but the solver kernel's and the merge
@@ -281,6 +283,40 @@ crate.from_specs(
     ],
 )
 use_repo(crate, "crates")
+
+# The interpreter of procedural schematics' scripts
+# (proposals/procedural_schematics.md, "Decided"), in a crate repository of its
+# own (decisions/pdks_and_tools.md, "Rust crates come from crates.io through
+# crate_universe, ..."): crate_universe builds a crate with the union of its
+# users' features within a repository, and starlark's would change those of
+# crates that the solver kernel, the lowering and Stick link. The usage is
+# isolated (.bazelrc's --experimental_isolated_extension_usages) because a spec
+# that names no `repositories` applies to every repository of its usage: in
+# the usage above, @crates' specs would enter this repository too, unless each
+# named @crates.
+starlark_crate = use_extension(
+    "@rules_rust//crate_universe:extensions.bzl",
+    "crate",
+    isolate = True,
+)
+
+# Pinned exactly: starlark is pre-1.0, and an upgrade, which may change what a
+# script means, is an MR of its own.
+starlark_crate.spec(
+    package = "starlark",
+    version = "=0.14.2",
+)
+starlark_crate.from_specs(
+    name = "starlark_crates",
+    cargo_lockfile = "//third_party/rust/starlark:Cargo.lock",
+    lockfile = "//third_party/rust/starlark:Cargo.Bazel.lock",
+    supported_platform_triples = [
+        "aarch64-apple-darwin",
+        "x86_64-apple-darwin",
+        "x86_64-unknown-linux-gnu",
+    ],
+)
+use_repo(starlark_crate, "starlark_crates")
 
 # ---------------------------------------------------------------------------
 # OR-Tools' CP-SAT, the metric solve's solver; see //third_party/ortools

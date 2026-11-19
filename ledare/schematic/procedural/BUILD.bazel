@@ -1,0 +1,17 @@
+load("@rules_rust//rust:defs.bzl", "rust_test")
+
+package(default_visibility = ["//ledare:users"])
+
+# The interpreter that procedural schematics' scripts run in, evaluating a
+# script as the host will: statements at the top level, no `load`, no types,
+# and a builtin that records its calls (proposals/procedural_schematics.md,
+# step 1).
+rust_test(
+    name = "starlark_test",
+    size = "small",
+    srcs = ["starlark_test.rs"],
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    deps = ["@starlark_crates//:starlark"],
+)

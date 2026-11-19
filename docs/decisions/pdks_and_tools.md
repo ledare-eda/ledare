@@ -1820,9 +1820,9 @@ OR-Tools' requirements); `git_override` (`archive_override` keeps the archive in
 the repository cache).
 
 **Rust crates come from crates.io through crate_universe, each pinned by its
-checksum in //third_party/rust's lockfiles.** MODULE.bazel names each crate that
-Ledare's Rust uses directly (`crate.spec`), with its default features off where
-it needs none, for Linux on x86-64 and macOS on ARM64 and x86-64;
+checksum in lockfiles under //third_party/rust.** MODULE.bazel names each crate
+that Ledare's Rust uses directly (`crate.spec`), with its default features off
+where it needs none, for Linux on x86-64 and macOS on ARM64 and x86-64;
 `CARGO_BAZEL_REPIN=1` rewrites the lockfiles after a spec or the supported
 platforms change, and a build without it fetches what they pin. The first is
 `sha2`, for the merge tool's and the solver kernel's SHA-256
@@ -1834,13 +1834,25 @@ of megabytes. The runfiles library is rules_rust's own
 kernel and the merge tool ("Ledare's Rust reads and writes protobuf with buffa,
 ..."). What the kernel links is in every solver action's key, so a crate added
 to it, or upgraded, reruns every simulation: it uses std where a crate would
-save a few lines, as for its session's directory. *Rejected:* a SHA-256 of
-Ledare's own (a few dozen lines, checkable against the standard's vectors, but
-cryptographic code to review and keep, and a portable one several times slower
-than the SHA instructions); the crates' sources vendored into the repository
-(`crates_vendor`: thousands of lines of others' code in review, for what a
-checksum pins as well); OpenSSL or BoringSSL built by Bazel (a large C library
-for one hash); rules_rust_prost's crate repository (it has no SHA-256).
+save a few lines, as for its session's directory. Within a crate repository,
+each crate is built once per platform with the union of the features that its
+users ask for. So a large dependency that one program alone uses, such as the
+schematic host's `starlark`, gets a repository of its own (`@starlark_crates`,
+its lockfiles in //third_party/rust/starlark), and its features change nothing
+that the solver kernel, the lowering or Stick link; a crate in both repositories
+builds once for each. Its `use_extension` is isolated, as a `crate.spec` that
+names no repository applies to every repository of its usage. *Rejected:* one
+shared repository (adding `starlark` to `@crates` changed the features of libc,
+which the kernel links on ARM64 Macs through `cpufeatures`, so that every
+simulation there would rerun, and rebuilt the lowering and Stick's front end);
+one usage whose specs each name their repository (a spec that forgot would enter
+both); a SHA-256 of Ledare's own (a few dozen lines, checkable against the
+standard's vectors, but cryptographic code to review and keep, and a portable
+one several times slower than the SHA instructions); the crates' sources
+vendored into the repository (`crates_vendor`: thousands of lines of others'
+code in review, for what a checksum pins as well); OpenSSL or BoringSSL built by
+Bazel (a large C library for one hash); rules_rust_prost's crate repository (it
+has no SHA-256).
 
 **Ledare's Rust reads and writes protobuf with buffa, but the solver kernel and
 the merge tool, which keep prost.** `buffa` from crates.io, with
