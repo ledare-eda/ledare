@@ -126,6 +126,7 @@ ledare_block(
     deps = [
         ":resistor_preamp_py_pb2",
         "//blocks:process",
+        "//blocks/preamp:preamp_py_pb2",
         "//blocks/preamp:preamp_schematic",
         "//ledare/quantity",
     ],

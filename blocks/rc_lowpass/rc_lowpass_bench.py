@@ -11,7 +11,6 @@ from ledare.schematic import parts
 from ledare.schematic.schematic import GROUND, Block, Netlist, ground
 from ledare.sim.simulator import Ac
 from ledare.spec.bench import (
-    UNDECLARED,
     Bench,
     MeasurementData,
     Simulation,
@@ -19,6 +18,14 @@ from ledare.spec.bench import (
     measurement,
 )
 from ledare.spec.conditions import Condition
+
+
+def _frequency_response(data: MeasurementData) -> tuple[np.ndarray, np.ndarray]:
+    """The frequencies and the complex response from in to out, of the AC
+    analysis that `data` holds: what the measurements of the response read,
+    each from the simulation that it prepares."""
+    result = data.sessions[0][0]
+    return result.x, np.asarray(result.v("out"))
 
 
 class RcLowpassBench(Bench):
@@ -40,21 +47,11 @@ class RcLowpassBench(Bench):
             bench=bench, condition=self.condition, analyses=(Ac(start_hz, stop_hz, 50),)
         )
 
-    @measurement(prepare=_prepare_frequency_response, result=UNDECLARED)
-    def frequency_response(
-        self, data: MeasurementData, start_hz: float, stop_hz: float
-    ) -> tuple[np.ndarray, np.ndarray]:
-        """Frequencies and the complex response from in to out."""
-        result = data.sessions[0][0]
-        return result.x, np.asarray(result.v("out"))
-
     @measurement(prepare=_prepare_frequency_response, result=dimension("Hz"))
     def cutoff_frequency(
         self, data: MeasurementData, start_hz: float, stop_hz: float
     ) -> Quantity:
-        frequency, response = type(self).frequency_response.read(
-            self, data, start_hz, stop_hz
-        )
+        frequency, response = _frequency_response(data)
         return Quantity(value=analysis.cutoff_frequency(frequency, response), unit="Hz")
 
     def _prepare_input_capacitance(self, frequency_hz: float) -> Simulation:
@@ -83,7 +80,5 @@ class RcLowpassBench(Bench):
 
     @measurement(prepare=_prepare_passband_gain, result=dimension("V/V"))
     def passband_gain(self, data: MeasurementData, frequency_hz: float) -> Quantity:
-        frequency, response = type(self).frequency_response.read(
-            self, data, frequency_hz, frequency_hz * 10
-        )
+        frequency, response = _frequency_response(data)
         return Quantity(value=float(analysis.db(response)[0]), unit="dB")

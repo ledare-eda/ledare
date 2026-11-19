@@ -15,14 +15,12 @@ from __future__ import annotations
 import math
 
 from blocks import process
-from blocks.folded_cascode.folded_cascode_bench import (
-    FoldedCascodeBench,
-    OpenLoop,
-    Settling,
-)
+from blocks.folded_cascode.folded_cascode_bench import FoldedCascodeBench
 from blocks.folded_cascode.folded_cascode_pb2 import (
     FoldedCascodeParameters,
     FoldedCascodeRequirements,
+    OpenLoop,
+    Settling,
 )
 from ledare.quantity.quantity import Quantity, value_in
 from ledare.schematic.schematic import Block

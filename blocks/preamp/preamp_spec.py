@@ -15,8 +15,12 @@ from __future__ import annotations
 import numpy as np
 
 from blocks import process
-from blocks.preamp.preamp_bench import Measurements, PreampBench
-from blocks.preamp.preamp_pb2 import PreampParameters, PreampRequirements
+from blocks.preamp.preamp_bench import PreampBench
+from blocks.preamp.preamp_pb2 import (
+    Measurements,
+    PreampParameters,
+    PreampRequirements,
+)
 from ledare.quantity.quantity import Quantity, value_in
 from ledare.schematic.schematic import Block
 from ledare.spec.bench import BenchUse, use

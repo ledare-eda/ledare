@@ -128,3 +128,39 @@ message FoldedCascodeRequirements {
   // process whose descriptor gives electromigration limits.
   ledare.Lifetime lifetime = 13;
 }
+
+// What FoldedCascodeBench's `open_loop` gives (folded_cascode_bench.py):
+// the OTA with its output held at a level, open loop for AC, from one
+// simulation of its operating point and its frequency response.
+message OpenLoop {
+  // The input-referred offset: v(inp) - v(inn), the differential input the
+  // OTA needs to hold its output at the level. inn follows the output less
+  // the level shift, so it is the level less the output.
+  ledare.Quantity offset = 1 [(ledare.dimension) = "V"];
+  // From the supply, including the bias current.
+  ledare.Quantity supply_current = 2 [(ledare.dimension) = "A"];
+  // The open-loop gain from inp to out at the lowest frequency: its
+  // magnitude, a ratio of voltages, which the spec holds to its least in dB.
+  ledare.Quantity dc_gain = 3 [(ledare.dimension) = "V/V"];
+  // Where the open-loop gain falls to 1.
+  ledare.Quantity unity_gain_frequency = 4 [(ledare.dimension) = "Hz"];
+  // 180 degrees plus the open-loop phase at the unity-gain frequency.
+  ledare.Quantity phase_margin = 5 [(ledare.dimension) = "rad"];
+}
+
+// What FoldedCascodeBench's `settling` gives: the switched-capacitor
+// stage's output after a step each way.
+message Settling {
+  // From each step until the output stays within the tolerance of where it
+  // ends; infinite if it never does.
+  ledare.Quantity rising = 1 [(ledare.dimension) = "s"];
+  ledare.Quantity falling = 2 [(ledare.dimension) = "s"];
+  // The output's levels before and after the rising step.
+  ledare.Quantity low = 3 [(ledare.dimension) = "V"];
+  ledare.Quantity high = 4 [(ledare.dimension) = "V"];
+  // The times, in seconds, and the output, in volts, for looking at: arrays
+  // of samples, repeated doubles, as a result's schema keeps them
+  // (proposals/measurements.md, "Measurement types: the library").
+  repeated double time = 5;
+  repeated double output = 6;
+}

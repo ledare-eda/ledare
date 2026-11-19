@@ -13,10 +13,10 @@ a SAR conversion steps the inputs.
 from __future__ import annotations
 
 from collections.abc import Sequence
-from dataclasses import dataclass
 
 import numpy as np
 
+from blocks.preamp.preamp_pb2 import Measurements
 from ledare import analysis
 from ledare.circuit import circuit_pb2
 from ledare.quantity.quantity import Quantity
@@ -24,7 +24,6 @@ from ledare.schematic import parts
 from ledare.schematic.schematic import GROUND, Block, Netlist, ground
 from ledare.sim.simulator import Ac, Dc, Op, Result, Tran
 from ledare.spec.bench import (
-    UNDECLARED,
     Bench,
     MeasurementData,
     Simulation,
@@ -51,25 +50,6 @@ _OFFSET_STEP = 5e-3
 _EDGE_FRACTION = 0.02
 
 
-@dataclass(frozen=True)
-class Measurements:
-    """The preamplifier at one input common-mode level."""
-
-    # The differential gain, (outp - outn) / (inp - inn), at the lowest
-    # frequency: its magnitude, a ratio of voltages, in V/V, which the
-    # specs hold to their requirement in dB.
-    gain: Quantity
-    # Where the differential gain has fallen 3 dB below that, in hertz.
-    bandwidth: Quantity
-    # The mean of the outputs with the inputs equal, in volts.
-    output_common_mode: Quantity
-    # From the supply, including the bias current, in amperes.
-    supply_current: Quantity
-    # The input-referred offset: the input difference (inp - inn) at which
-    # the outputs are equal, in volts.
-    offset: Quantity
-
-
 class PreampBench(Bench):
     def __init__(
         self,
@@ -92,10 +72,10 @@ class PreampBench(Bench):
             analyses=[Op(), Ac(_AC_START_HZ, _AC_STOP_HZ, 20), self._sweep()],
         )
 
-    @measurement(prepare=_prepare_measure, result=UNDECLARED)
+    @measurement(prepare=_prepare_measure, result=Measurements)
     def measure(self, data: MeasurementData) -> Measurements:
         """The operating point, the differential frequency response and the
-        offset, in one simulation."""
+        offset, in one simulation (`Measurements`, preamp.proto)."""
         (op, ac, dc) = data.sessions[0]
         response = np.asarray(ac.v("outp")) - np.asarray(ac.v("outn"))
         return Measurements(
