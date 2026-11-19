@@ -2024,6 +2024,80 @@ py_test(
     ] + depset([d for deps in _STICK_BLOCK_DEPS.values() for d in deps]).to_list(),
 )
 
+# The descriptor set of the protos of each diagram's block's code, as a
+# block drawn from its diagram gets it (`name_parameters_descriptors`).
+[
+    rules_for_tests.parameters_descriptors(
+        name = block + "_code_descriptors",
+        testonly = True,
+        deps = ["//blocks/folded_cascode:folded_cascode_library" if block == "folded_cascode" else "//blocks/" + block],
+    )
+    for block in _STICK_DIAGRAMS
+]
+
+# That the build's actions that draw a block from its stick diagram read
+# the seven diagrams as the harness does, in each variant that passes:
+# their declarations and rows' statements the harness's genrules', and their
+# expansions golden/stick_expansions/ (stick_chain_test.py). Each step runs
+# in the test's process, as its action runs it, with no block code; Stick's
+# programs as processes. Small: the 20 variants' steps took 2 s in all
+# (2026-11-18).
+py_test(
+    name = "stick_chain_test",
+    size = "small",
+    srcs = ["stick_chain_test.py"],
+    args = [
+        "--stick-declarations=$(rlocationpath //ledare/layout/stick:stick_declarations)",
+        "--stick-expand=$(rlocationpath //ledare/layout/stick:stick_expand)",
+        "--pdk-descriptors=$(rlocationpath //ledare/layout/stick/frontend:pdk_descriptors)",
+    ] + [
+        "--diagram=%s:$(rlocationpath stick/%s.stk):$(rlocationpath :%s_code_descriptors):%s" % (
+            block,
+            block,
+            block,
+            ",".join(pdks),
+        )
+        for block, (_, pdks) in _STICK_DIAGRAMS.items()
+    ] + [
+        "--variant=%s:%s:%s:%s" % (
+            block,
+            variant,
+            pdk,
+            ":".join(["$(rlocationpath %s)" % f for f in _STICK_LAYOUT_FILES[(block, variant, pdk)][:2] + [
+                "//blocks/%s:%s_%s_parameters" % (block, variant, pdk),
+            ] + _STICK_LAYOUT_FILES[(block, variant, pdk)][2:]]),
+        )
+        for (block, variant, pdk) in _STICK_LAYOUT_FILES
+    ] + [
+        "--golden=$(rlocationpath %s)" % f
+        for f in glob(["golden/stick_expansions/*.txt"])
+    ],
+    data = [
+        "//ledare/layout/stick:stick_declarations",
+        "//ledare/layout/stick:stick_expand",
+        "//ledare/layout/stick/frontend:pdk_descriptors",
+    ] + [
+        "stick/%s.stk" % block
+        for block in _STICK_DIAGRAMS
+    ] + [
+        ":%s_code_descriptors" % block
+        for block in _STICK_DIAGRAMS
+    ] + glob(["golden/stick_expansions/*.txt"]) + depset([
+        f
+        for files in _STICK_LAYOUT_FILES.values()
+        for f in files
+    ] + [
+        "//blocks/%s:%s_%s_parameters" % key
+        for key in _STICK_LAYOUT_FILES
+    ]).to_list(),
+    deps = [
+        "//ledare:parameters_py_pb2",
+        "//ledare/layout/stick:diagram",
+        "//ledare/layout/stick:stick_layout_lib",
+        "@rules_python//python/runfiles",
+    ],
+)
+
 # The comparison of each variant's layout drawn from its diagram with its
 # block's picture layout: the cell's area, and per net the graph's vias and
 # segments by layer (stick_layouts_compare.py). No test: run it with

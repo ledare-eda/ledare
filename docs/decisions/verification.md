@@ -90,7 +90,7 @@ test holds the drops' opt-out to its report's `typical_state` and
 the spec's class (`check.symmetry_report`). The action measures what the spec
 declares, as the pool has simulated it, also where the steered states are wrong,
 which fails the test alone. An action does take what isn't a listing but a fact
-of the build: which cells blocks' own tests draw and whose code each module is
+of the build: which cells blocks' own tests check and whose code each module is
 (the matching action's `--tested` and `--other`), and a parent's children (the
 electromigration action's `--child`, by which it names the child whose cell
 holds a wire over its limit, `WireCurrent.child`, which the test marks `inner`
@@ -823,19 +823,21 @@ descriptor, which the macro makes beside the test and the pool and the report,
 that read the block's LedareBlockInfo, ..."); the electromigration check's,
 `name_<pdk>_electromigration_plan_tool`, and the programs of the pool's other
 checks, alike; and the matching check's program, `name_<pdk>_matching_tool`,
-signoff/matching/matching.py with the block, all its code, as it draws the
-children that it tests, and its PDK's descriptor. The report rules
-(`_symmetry_report`, `_matching_report`, `_pool_report`) give their actions the
-files by their paths, from the same providers and the pools, and nothing that
-the block lists ("A check's action measures, and its test judges by what the
-block lists"). The matching report's arguments include, as `--cells`, the cells
-that the layout action drew, from the layout's LedareLayoutInfo, which the
-action reads; as `--tested`, the layout and parameter file on the process of
-every block that the block depends on, its own after theirs, which the
-`_depended_on` aspect gathers from their LedareBlockInfo (see "A placed block's
-groups are measured in the parent"); and, as `--other`, the declared generator
-and sources' modules of each of those but the block's own, as the children
-test's do (see "A cell placed that another block's code made ...").
+signoff/matching/matching.py with the block, all its code, as it finds the
+block's schematic generator through its layout's reference, and its PDK's
+descriptor. The report rules (`_symmetry_report`, `_matching_report`,
+`_pool_report`) give their actions the files by their paths, from the same
+providers and the pools, and nothing that the block lists ("A check's action
+measures, and its test judges by what the block lists"). The matching report's
+arguments include, as `--cells`, the cells that the layout action drew, from the
+layout's LedareLayoutInfo, which the action reads; as `--tested`, the cells that
+the layout actions of the blocks that it places, at any depth, drew at their
+targets' parameters, from the children in its LedareBlockInfo (`_tested_cells`),
+which the action reads rather than drawing those blocks again (see "A placed
+block's groups are measured in the parent"); and, as `--other`, the declared
+generator and sources' modules of each block that the block depends on but its
+own, which the `_depended_on` aspect gathers from their LedareBlockInfo, as the
+children test's do (see "A cell placed that another block's code made ...").
 `name_<pdk>_symmetry_arguments`, `name_<pdk>_matching_arguments` and
 `name_<pdk>_electromigration_arguments` write the tests' arguments, one a line:
 the report, and what the target lists for the checks that each test reads,
@@ -2316,23 +2318,23 @@ reports it then, and the parent's `known_violations` can't list it. A shortfall
 that the parent's shapes add to, or of a cell that no test of its own draws,
 counts against the parent, which lists it if it is on purpose. So a level of a
 hierarchy reports what its own shapes and sizes add, and what no other test
-sees. To know which cells blocks' own tests draw, each block's `name` returns
-its layout (module:function) and parameter files in its LedareBlockInfo, which
-adds nothing to the runfiles of what uses it (blocks.md, "A block's name is a
-rule that forwards its code and returns LedareBlockInfo"), and each matching
-test gets, among its arguments (`name_<pdk>_matching_arguments`), those of every
-block that the block depends on, which an aspect gathers (`_depended_on`); the
-test draws those whose module is placed in the cell and compares cells by their
-fingerprints. It decides whose a shortfall is one level down only: it finds the
-cells that blocks' own tests check at any depth only for the next entry's check,
-that a cell of another block's code is one of them. So a child's tested cell
-placed inside a cell of the parent's own code, as inside a unit cell that places
-a block, has its shortfalls charged to the parent, as the cell one level down is
-no test's; comparing with the nearest cell further down that is a test's stays
-rejected, below. A test places a block of two transistors drawn side by side
-twice, as the cell its own test checks, with an `m4` wire over one member of the
-first: that group falls short of the same metal and of no unrelated conductors
-in the parent, and both fall short of four rules by themselves, which are their
+sees. To know which cells blocks' own tests check, each matching action gets, as
+`--tested`, the cells that the layout actions of the children that the block's
+target declares, at any depth, drew at their targets' parameters, the cells that
+its own layout action placed (layout_library.md, "A placed block's cell is the
+one that its own layout drew, ..."), from the children in its LedareBlockInfo
+(`_tested_cells` in ledare.bzl); it reads those whose module is placed in the
+cell, drawing no block, and compares cells by their fingerprints. It decides
+whose a shortfall is one level down only: it finds the cells that blocks' own
+tests check at any depth only for the next entry's check, that a cell of another
+block's code is one of them. So a child's tested cell placed inside a cell of
+the parent's own code, as inside a unit cell that places a block, has its
+shortfalls charged to the parent, as the cell one level down is no test's;
+comparing with the nearest cell further down that is a test's stays rejected,
+below. A test places a block of two transistors drawn side by side twice, as the
+cell its own test checks, with an `m4` wire over one member of the first: that
+group falls short of the same metal and of no unrelated conductors in the
+parent, and both fall short of four rules by themselves, which are their
 block's; a wire over a member that a column of the block's own already crosses
 makes both metal rules the parent's; and placed as another cell, of the parent's
 own code, every shortfall is the parent's. `ledare/known_failure_test`'s
@@ -2354,10 +2356,14 @@ it); when the cell one level down isn't one that a block's test draws, comparing
 with the nearest cell further down that is (the report would have to say which;
 so this cell's test reports such shortfalls again, and its block lists them);
 the parameter files in the runfiles of the blocks' libraries (every spec test
-that uses a block would rerun when one changed).
+that uses a block would rerun when one changed); the matching action drawing, in
+its process, the layout of every block that the block depends on at its target's
+parameters, as it did (every ancestor's action drew each child again, its
+lowering's solves included, once per ancestor, where its cells are a build
+output already).
 
 **A cell placed that another block's code made is one that a block's own test
-draws, or the matching test fails.** Every use of another block is a child's
+checks, or the matching test fails.** Every use of another block is a child's
 target, whose own tests check its cell at its parameters (blocks.md, "Every use
 of a block depends on a declared target, ..."), so a cell placed that no test of
 its own checks can only be of the parent's own code: a module that its generator
@@ -2365,41 +2371,41 @@ made, or a helper's that no block declares or defines (an array's unit cell),
 whose shortfalls are the parent's, as above. The matching test fails, naming the
 instance by its path and whose code made its module, for a cell placed, in the
 cell or in a cell of the parent's own code, that another block's code made and
-that the own test of none of the blocks that the parent depends on draws
-(`untested` in the MatchingReport), whatever `known_violations` lists; inside a
-cell that a block's own test checks, that test looks. It accepts the cell that
-any of those blocks' tests draws, and the children test holds the module to a
-child's parameters (schematics.md, "A parent names its children's targets,
-..."). It tells another block's code as the children test does, by the generator
-that made each module (`Block.origin`) and the declared generators and sources'
-modules of the blocks that the block depends on, which the `_depended_on` aspect
-gathers and both tests get as `--other`; `whose` in ledare/child.py classifies
-for both, cells are matched to modules by name, and both count a module's
-instances by every path to it. The children test checks the schematic and the
-benches, and this the layout, which can place a child's module at the child's
-parameters as a cell that no target draws. A sweep calls `matching.report`
-without the cells that blocks' own tests check and without whose code the
-modules are, so that a variant that changes a child's fields, which places a
-cell that no test draws, is reported with every shortfall the parent's (the
-`match` column), not refused; the sweep names the instances of such cells, which
-the children test would fail for, from the schematic and the benches
-(`undeclared` in its report; schematics.md, "A parent names its children's
-targets, ..."). A block's other layout is a variant's, whose own matching test
-applies the rule. *Rejected:* charging such a cell's shortfalls to the parent,
-as before (a block at sizes that no target declares would pass the parent's
-test, its shortfalls listed in the parent's BUILD file, where every use is to be
-checked by the block's own suite); the children test alone (it passes a child's
-module that the layout draws otherwise); checking the layout in the children
-test or in a test of its own (the matching test already draws the cells that
-blocks' own tests check, to compare them, and every block with a layout has one;
-the children test draws no layout); refusing every cell that no test draws (an
-array's unit cell would need a target of its own); refusing only cells whose
-groups the test measures (a use is a use whether or not its block declares
-groups, and a cell placed inside it may have some); telling another block's
-cells among the blocks' tested cells by their modules' names (a block at other
-sizes is another module, named by its content); sweeps given the blocks' code to
-refuse such variants (a sweep reports its variants, and a winner that needs
-another size of a child becomes a variant of it).
+that the own test of none of the children that the parent's target declares, at
+any depth, checks (`untested` in the MatchingReport), whatever
+`known_violations` lists; inside a cell that a block's own test checks, that
+test looks. It accepts the cell that any of those children's tests checks, and
+the children test holds the module to a child's parameters (schematics.md, "A
+parent names its children's targets, ..."). It tells another block's code as the
+children test does, by the generator that made each module (`Block.origin`) and
+the declared generators and sources' modules of the blocks that the block
+depends on, which the `_depended_on` aspect gathers and both tests get as
+`--other`; `whose` in ledare/child.py classifies for both, cells are matched to
+modules by name, and both count a module's instances by every path to it. The
+children test checks the schematic and the benches, and this the layout, which
+can place a child's module at the child's parameters as a cell that no target
+draws. A sweep calls `matching.report` without the cells that blocks' own tests
+check and without whose code the modules are, so that a variant that changes a
+child's fields, which places a cell that no test draws, is reported with every
+shortfall the parent's (the `match` column), not refused; the sweep names the
+instances of such cells, which the children test would fail for, from the
+schematic and the benches (`undeclared` in its report; schematics.md, "A parent
+names its children's targets, ..."). A block's other layout is a variant's,
+whose own matching test applies the rule. *Rejected:* charging such a cell's
+shortfalls to the parent, as before (a block at sizes that no target declares
+would pass the parent's test, its shortfalls listed in the parent's BUILD file,
+where every use is to be checked by the block's own suite); the children test
+alone (it passes a child's module that the layout draws otherwise); checking the
+layout in the children test or in a test of its own (the matching test already
+reads the cells that blocks' own tests check, to compare them, and every block
+with a layout has one; the children test draws no layout); refusing every cell
+that no test draws (an array's unit cell would need a target of its own);
+refusing only cells whose groups the test measures (a use is a use whether or
+not its block declares groups, and a cell placed inside it may have some);
+telling another block's cells among the blocks' tested cells by their modules'
+names (a block at other sizes is another module, named by its content); sweeps
+given the blocks' code to refuse such variants (a sweep reports its variants,
+and a winner that needs another size of a child becomes a variant of it).
 
 **Shortfalls are listed by PDK, `matching` and item, a group and a rule,
 `M1/M2: dummies`, and the matching test is strict both ways.** In the form of
@@ -5580,13 +5586,14 @@ states keeps single cuts (`single_cuts`), or drawn by a via of the routing that
 its statement names (`at`), it is a shortfall that the block accepts only with a
 `guideline_declines` entry for each net and layer, pinned to its exact count.
 The report lists it apart; the sign-off table rates Not OK, naming it with its
-reason and its vias (two cuts by default, with a stated opt-out, decided by the
-user, 2026-10-31, proposals/done/signoff.md's decision 19; Not OK as decision 9
-rates every accepted shortfall; the statement's name and form, the author's
-calls, pending the user's review; the vias by name agreed with the user,
-2026-11-01, and their cuts recorded in the cell, the author's call, pending the
-user's review).** x.18, flagged RR, "Recommended rule at any IP level", reads:
-"Use redundant mcon, via, via2, via3 and via4"; "Locations where additional
+reason, the statement's, or for a block on a stick diagram its entry's, and its
+vias (two cuts by default, with a stated opt-out, decided by the user,
+2026-10-31, proposals/done/signoff.md's decision 19; Not OK as decision 9 rates
+every accepted shortfall; the statement's name and form, the author's calls,
+pending the user's review; the vias by name agreed with the user, 2026-11-01,
+and their cuts recorded in the cell, the author's call, pending the user's
+review).** x.18, flagged RR, "Recommended rule at any IP level", reads: "Use
+redundant mcon, via, via2, via3 and via4"; "Locations where additional
 vias/contacts can be added to existing single vias/contacts will be identified
 by this rule"; "Single via under areaid.core and areaid.standarc are excluded
 from the single via check", markers that Ledare draws neither of. GF180MCU's
@@ -5621,7 +5628,14 @@ reads the cell flat:
   lines name theirs ("A line of the sign-off table is rated OK, Not OK, ..."),
   so that the trade-off is read where the block's sign-off is. The statement
   stays in the parameters because it tells the lowering and the rows not to make
-  room; its acceptance is in `guideline_declines`;
+  room; its acceptance is in `guideline_declines`. A block on a stick diagram
+  states it in the diagram, with no reason of its own, as the expansion gives it
+  a fixed text that says where the reason is, and the table of the block, or of
+  a block that places it at any depth, gives each item's from its entry in
+  `guideline_declines` (`--diagram`, from the LedareBlockInfo's `diagram` of the
+  block and its children), so that the reason is written once, in the BUILD, and
+  an edit of it reruns no action (authored_routing.md, "A stick diagram states
+  cuts in the forms of today's statements, ...");
 - of a statement that names the vias that keep one cut (`at`), only a single cut
   that one of them drew is: the lowering, which knows the owner of each shape
   that it draws, records each named via's cuts in the cell with the via's name

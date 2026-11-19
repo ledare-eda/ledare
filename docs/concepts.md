@@ -136,9 +136,14 @@ or gives its own figure in its place, with a reason, which its results name too.
 
 A layout draws the circuit that its schematic declares. Native placement
 provides device terminals; routing pictures state wires, layers, connections and
-local orders on them. Authored routing in Python complements what a picture
-cannot state. The lowering sizes and places that construction by the PDK's
-rules, preserving its topology. [Pictures](pictures.md),
+local orders on them. A stick diagram states the same in a text of its own, the
+rows and the routing of every variant of a leaf block, which people and agents
+read and write; the block's BUILD names it, and the framework draws it in build
+actions, with no Python of the block's, as data that the block's checks and its
+parents read. Diagrams are to replace the pictures. Authored routing in Python
+complements what a picture or a diagram cannot state. The lowering sizes and
+places that construction by the PDK's rules, preserving its topology.
+[Pictures](pictures.md), [stick diagrams](stick_format.md),
 [authored routing](routing.md) and the [layout guide](layout.md) describe the
 respective APIs.
 

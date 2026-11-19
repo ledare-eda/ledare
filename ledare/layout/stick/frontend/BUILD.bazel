@@ -455,7 +455,9 @@ rust_test(
 )
 
 # stick_edit on an edit fixture: a move to stdout and in place, a refused
-# merge, and an edit that doesn't parse: its exit codes and what it prints.
+# merge, and an edit that doesn't parse; and with the fixtures' schema and
+# variants, a merge that they refuse and the text alone doesn't: its exit
+# codes and what it prints.
 rust_test(
     name = "stick_edit_test",
     size = "small",
@@ -463,10 +465,22 @@ rust_test(
     args = [
         "--stick_edit=$(rlocationpath :stick_edit)",
         "--fixture=$(rlocationpath edit_fixtures/channel.stk)",
+        "--descriptors=$(rlocationpath :stick_test_descriptors)",
+        "--pdk-descriptors=$(rlocationpath :pdk_descriptors)",
+        "--parameters=$(rlocationpath edit_fixtures/parameters.binpb)",
+        "--circuit=$(rlocationpath check_fixtures/circuit.binpb)",
+        "--images=$(rlocationpath check_fixtures/net_images.binpb)",
+        "--pdk=$(rlocationpath check_fixtures/pdk.binpb)",
     ],
     data = [
+        "check_fixtures/circuit.binpb",
+        "check_fixtures/net_images.binpb",
+        "check_fixtures/pdk.binpb",
         "edit_fixtures/channel.stk",
+        "edit_fixtures/parameters.binpb",
+        ":pdk_descriptors",
         ":stick_edit",
+        ":stick_test_descriptors",
     ],
     use_libtest_harness = False,
     deps = ["@rules_rust//rust/runfiles"],

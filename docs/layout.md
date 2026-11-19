@@ -17,6 +17,7 @@ can mix the ways to draw:
 
 |  | For | How |
 | -- | -- | -- |
+| A stick diagram, which the block's BUILD names, `layout = "<block>.stk"` | The rows and routing of a leaf block, in a text that people and agents read and write, with no Python of the block's | The diagram ([stick_format.md](stick_format.md)) declares the rows and the routing; the framework's build actions place, expand, lower and finish it ([Drawing a block from its stick diagram](#drawing-a-block-from-its-stick-diagram)). Only Ledare's fixture draws so yet; diagrams replace the pictures as the blocks are ported ([proposals/stick_blocks.md](proposals/stick_blocks.md)) |
 | `layout.place_rows` or `place_frames`, then a picture's `parse`, `expand` and `draw` | Transistors: amplifiers, comparators, mirrors, logic-like cells; and resistors and capacitors among them, or alone | Rows placed from named declarations ([Rows](#rows)), with explicit orientations, and gaps normally `auto`, which the lowering widens to the room that the routing needs ([routing.md](routing.md#native-transistor-rows)); rows of resistors and of a capacitor among them (`resistors("R1 \| R2", name="loads")`, `capacitors("CC", name="cc", contacts="left")`); frames of such rows side by side, aligned at their top or bottom rows or at named rows' rails, the gaps between them `auto` too unless stated (`frame`, [routing.md](routing.md#frames-side-by-side)); the picture states the routing, which the lowering sizes and places ([pictures.md](pictures.md)) |
 | `Design` calls ([routing.md](routing.md)) | Routing that a picture can't state | Typed wires, vias, paths and orders on placed terminals, lowered alike |
 | `layout.instance`, `side_by_side`, `connect` | Blocks made of blocks | Place the blocks' cells, join their pins by net |
@@ -25,9 +26,111 @@ can mix the ways to draw:
 
 [layout_coverage.md](layout_coverage.md) sets the analog layout techniques that
 designers use (common centroid, dummies, guard rings, ...) against what these
-ways can express, and how each can be checked. This page describes the rows, the
-pins and the edges where a parent joins them, which hold for every layout, then
-blocks of blocks, passives, shapes, checks and golden files.
+ways can express, and how each can be checked. This page describes drawing a
+block from its stick diagram, the rows, the pins and the edges where a parent
+joins them, which hold for every layout, then blocks of blocks, passives,
+shapes, checks and golden files.
+
+## Drawing a block from its stick diagram
+
+A leaf block's stick diagram, `<block>.stk` in its package, states its rows and
+its routing in the Stick format ([stick_format.md](stick_format.md)). Its BUILD
+names it as the block's layout, and the block has no layout code:
+
+```starlark
+ledare_block(
+    name = "mirror_bank",
+    srcs = [...],
+    generator = "mirror_bank:mirror_bank",
+    layout = "mirror_bank.stk",
+    guideline_declines = {"gf180mcuD": {"redundant_cuts": {
+        "vss: via1": {"at_most": 2, "why": "..."},
+    }}},
+    ...
+)
+```
+
+A block's layout is its diagram or Python (`layout_py`), never both, and a
+diagram draws a leaf block: a block with `layout` and `layout_py`, or with
+`layout` and `children`, fails to build, saying why. A block that needs Python
+beside its diagram, children, passives, direct drawing such as `leave_open`, or
+routing lowered together with the diagram's, stays on `layout_py` until Stick
+can say it ([decisions/blocks.md](decisions/blocks.md#all-blocks), "A block's
+layout is its stick diagram or Python, ...").
+
+The framework draws the diagram on each of the block's processes, and each
+variant's at the variant's own parameters, in four build actions
+(`ledare/layout/stick/diagram.py`;
+[decisions/authored_routing.md, Stick diagrams](decisions/authored_routing.md#stick-diagrams)):
+
+1. **declarations**: Stick's front end, `stick_declarations`, reads, evaluates
+   and checks the diagram in the variant (stick_format.md, "Each variant
+   checks"), and writes its rows' declarations and the statements that the rows
+   draw by;
+2. **rows**: the rows placed from them, as `Layout.place_declarations` places
+   them;
+3. **expand**: Stick's expansion, `stick_expand`, on the rows: the routing IR's
+   graph, its statements, the cell's abutting edges and its pins' places;
+4. **draw**: the rows placed again in the layout, the expansion's statements
+   stated, the graph lowered once, the layout finished, and the files written
+   that a Python layout's action writes, which the block's checks, golden,
+   tables and parents read.
+
+`bazel build :<block>_<pdk>_stick` shows what the first three wrote, the
+expansion as text too (`<block>_<pdk>_stick_expanded.txt`), and
+`bazel build :<block>_<pdk>_layout` draws it. An edit of the diagram reruns the
+steps whose inputs it changes; the lowering, a CP-SAT solve, runs once for each
+declared variant, which a parent places as data, never drawing it again
+([decisions/layout_library.md](decisions/layout_library.md#hierarchy-and-pins),
+"A placed block's cell is the one that its own layout drew, ..."). A sweep, a
+standalone golden test or a parent's tool that draws the block at parameters
+that no target declares runs the same steps in its process.
+
+**Single cuts** are stated in the diagram (`single_cuts([...])`, or
+`cuts = "one"` on a join), not in the parameters, which the actions refuse for a
+block on a diagram: their reasons are its BUILD's `redundant_cuts` entries,
+which the sign-off table gives, as the diagram's statement gives none. A parent
+of the block lists them too, in its own BUILD, as its cells hold them.
+
+**What fails** is reported at the diagram's places, and fails the action, so
+nothing that reads the layout builds. The front end's diagnostics and the
+expansion's refusals are the programs', each at its line with carets under its
+place:
+
+```text
+//ledare/stick_block_test:drawn: its stick diagram fails in the variant:
+diagnostic.stk:15:55: `d_col` is on "d", where a wire on "g" lists only columns of its own net (in drawn on gf180mcuD)
+                t_g := track(wire("g", gate(m1, "g"), d_col, g_col)),
+                                                      ^^^^^
+```
+
+A conflict of the lowering's names each thing of the diagram's in it with its
+place, and then shows each place's line:
+
+```text
+contradictory geometry constraints: these 4 can't all hold, as they add up to 0 >= 0.265 um:
+  above(t_d, m1): row.m1 (conflict.stk:14:17) above t_d.d/m1.d.sd.1-d_col (conflict.stk:13:30): ...
+  ...
+Where the diagram writes them:
+conflict.stk:13:30: t_d.d/m1.d.sd.1-d_col: a piece of the wire of "d" on `t_d`
+                t_d := track(wire("d", contacts(m1, "d"), d_col)),
+                             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+```
+
+**Track edits.** One diagram covers every variant of its block on every PDK, by
+its formulas and `when`. `<block>_stick_edit` makes a track edit
+(stick_format.md, "Editing tracks") on the diagram in the source tree, checked
+against the block's own parameters on each of its PDKs; each variant's build
+then checks the variant:
+
+```sh
+bazel run //blocks/mirror_bank:mirror_bank_stick_edit -- move t_a --above=t_b
+bazel run //blocks/mirror_bank:mirror_bank_stick_edit -- --in-place merge t_a t_b --order=upper,lower
+```
+
+`//ledare/stick_block_test:drawn` is a block of Ledare's own drawn so, one
+transistor below its tap, with a variant, a Python parent that places it, and a
+sweep.
 
 ## Rows
 
@@ -485,12 +588,12 @@ def buffer_layout(p: BufferParameters, layout: Layout) -> None:
   test that draws a parent in its process, at sizes that no target declares,
   draws the children first with their own layout generators and gives their
   cells to it, as `child_cells.draw(buffer_layout, p, pdk, [inverter_layout])`
-  does; a sweep, a golden test that draws in its process and the matching test
-  draw them so with the layouts of the children that the block's target
-  declares, and theirs (`--child-layout`). An instance whose cells aren't given
-  fails, naming the instance and the fix. A layout drawn on trial, to see what
-  fits, is given the same:
-  `Layout(layout.schematic, layout.pdk, layout.children)`.
+  does; a sweep and a golden test that draws in its process draw them so with
+  the layouts of the children that the block's target declares, and theirs
+  (`--child-layout`). The matching check draws none: it reads the cells that the
+  children's layout actions drew. An instance whose cells aren't given fails,
+  naming the instance and the fix. A layout drawn on trial, to see what fits, is
+  given the same: `Layout(layout.schematic, layout.pdk, layout.children)`.
 - `side_by_side(*instances)` places them left to right, bottoms level, as close
   as the rules between their shapes allow (e.g. their wells' space).
 - `connect(net)` joins the instances' pins on `net` with a horizontal `m4` wire

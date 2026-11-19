@@ -36,11 +36,13 @@ ALLOWED_MODULES = (
     # The blocks of the framework's tests: the known failures, which place
     # each other, the block that reads its requirements' message, the block
     # whose variants read its parameters' message, the resistor of Ledare's
-    # estimates, which a parent places, and the transistor of a block's own
-    # figure for its transients.
+    # estimates, which a parent places, the transistor of a block's own
+    # figure for its transients, and the block drawn from its stick diagram,
+    # which a parent places.
     "ledare.estimates_test",
     "ledare.known_failure_test",
     "ledare.requirements_files_test",
+    "ledare.stick_block_test",
     "ledare.transient_figures_test",
     "ledare.variant_test",
     "ledare.analysis",

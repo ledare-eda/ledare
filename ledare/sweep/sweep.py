@@ -61,9 +61,10 @@ from ledare import children as children_lib
 from ledare import requirements as requirements_lib
 from ledare.child import Child, Other
 from ledare.circuit import circuit_pb2
-from ledare.layout import child_cells, dummies, extracted, verified
+from ledare.layout import child_cells, dummies, extracted, references, verified
 from ledare.layout import gds as gds_lib
 from ledare.layout.cell import Cell
+from ledare.layout.child_cells import Drawer
 from ledare.layout.fill import fill
 from ledare.layout.tech import Tech
 from ledare.pdk import (
@@ -571,8 +572,10 @@ def _check_variant(
         report.undeclared.extend(undeclared(generator, instance, children, others))
     except Exception:  # noqa: BLE001 - reported, and the variant checked.
         report.undeclared_error = traceback.format_exc()
-    layout = runner.layout_generator(block.layout, generator) if block.layout else None
-    placed = child_cells.child_layouts(block.child_layouts)
+    layout = layout_of(block.layout, generator) if block.layout else None
+    placed = child_cells.child_layouts(
+        block.child_layouts, references.resolver(_runfile)
+    )
     runner.run_spec(
         spec_class,
         schematic,
@@ -1513,6 +1516,21 @@ def default_jobs(variants: int, workers: int) -> int:
     per_job_gb = _WORKER_GB + workers * _SIMULATION_GB
     by_memory = int(0.75 * available_gb / per_job_gb)
     return max(1, min(variants, cpus // workers, by_memory))
+
+
+def layout_of(reference: str, generator: Generator[Message]) -> Drawer:
+    """The layout that `reference` names, a layout generator of Python's,
+    "module:attribute", or a block's stick diagram, its files in the
+    runfiles (ledare/layout/references.py), after checking that it lays
+    out the block's schematic, `generator`, so that a spec measures the
+    layout of the block that it checks."""
+    layout = references.resolve(reference, _runfile)
+    if layout.schematic is not generator:
+        raise TypeError(
+            f"{reference} lays out {layout.schematic.name}, not the block's "
+            f"schematic, {generator.name}"
+        )
+    return layout
 
 
 def _runfile(path: str) -> Path:

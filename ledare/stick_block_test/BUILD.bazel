@@ -1,0 +1,312 @@
+load("@protobuf//bazel:proto_library.bzl", "proto_library")
+load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
+load("@rules_python//python:py_test.bzl", "py_test")
+load("//ledare:block_info_test.bzl", "block_info_test")
+load("//ledare:layout_check_test.bzl", "layout_action_test")
+load("//ledare:ledare.bzl", "layout_golden_test", "ledare_block", "ledare_variant", "rules_for_tests", "simulation_schedule")
+load("//ledare:single_cpu.bzl", "SINGLE_CPU_ENV")
+load("//ledare/known_failure_test:known_failure_test.bzl", "fails_to_build_test")
+
+# Why its narrow transistor's source and drain keep one cut each, which its
+# diagram states (`single_cuts(["d", "s"])`) without a reason, as a block's
+# BUILD gives it (decisions/authored_routing.md, "A stick diagram states
+# cuts in the forms of today's statements, ..."), and its sign-off table
+# gives it from here.
+_NARROW = "the narrow transistor's source and drain hold one contact each"
+
+# Its source on its body at its row's ends, which no tap butts: a fixture
+# whose subject isn't the butted taps (gf180mcuD's LU.8,
+# ledare/signoff/butted_taps/butted_taps.py); and its single cuts.
+_GUIDELINE_DECLINES = {
+    "gf180mcuD": {
+        "butted_taps": {"M1": {"why": "a fixture whose subject isn't the butted taps"}},
+        "redundant_cuts": {
+            "%s: %s" % (net, layer): {
+                "at_most": 1,
+                "why": _NARROW,
+            }
+            for net in ("d", "s")
+            for layer in ("contact", "via1", "via2")
+        },
+    },
+}
+
+# The checks that have nothing to read in it: its spec declares no DC state
+# and no activity.
+_UNCHECKED = {
+    check: "a fixture of the stick diagrams' actions, which simulates nothing: its spec declares no DC state and no activity"
+    for check in ("electromigration", "hot_carriers", "narrow_poly", "poly_currents", "voltages")
+}
+
+proto_library(
+    name = "drawn_proto",
+    srcs = ["drawn.proto"],
+    visibility = ["//ledare/layout/stick:__pkg__"],
+    deps = ["//ledare:units_proto"],
+)
+
+py_proto_library(
+    name = "drawn_py_pb2",
+    visibility = ["//ledare/layout/stick:__pkg__"],
+    deps = [":drawn_proto"],
+)
+
+# A block drawn from its stick diagram, drawn.stk, which its BUILD names
+# (`layout`): Ledare's own fixture of the framework's actions that draw a
+# block from its diagram (ledare/layout/stick/diagram.py), whose layout,
+# checks, golden, spec and sweep read and draw it as a block's, with no
+# Python of its own that draws.
+ledare_block(
+    name = "drawn",
+    srcs = [
+        "drawn.py",
+        "drawn_spec.py",
+    ],
+    generator = "drawn:drawn",
+    guideline_declines = _GUIDELINE_DECLINES,
+    layout = "drawn.stk",
+    parameters_files = {"gf180mcuD": "parameters/gf180mcuD.txtpb"},
+    spec = "drawn_spec:DrawnSpec",
+    unchecked = _UNCHECKED,
+    visibility = [
+        "//framework_tests:__pkg__",
+        "//ledare/layout/stick:__pkg__",
+    ],
+    deps = [":drawn_py_pb2"],
+)
+
+# A declared variant of the block, which its diagram draws at the variant's
+# own parameters, a wider transistor, in the variant's own actions: its
+# source and drain wide enough for two contacts, which the rows draw.
+ledare_variant(
+    name = "drawn_variant",
+    block = ":drawn",
+    guideline_declines = {"gf180mcuD": {
+        "butted_taps": _GUIDELINE_DECLINES["gf180mcuD"]["butted_taps"],
+        "redundant_cuts": {
+            item: entry
+            for item, entry in _GUIDELINE_DECLINES["gf180mcuD"]["redundant_cuts"].items()
+            if not item.endswith(": contact")
+        },
+    }},
+    parameters = {"gf180mcuD": {"w": {"nm": 880}}},
+    unchecked = _UNCHECKED,
+)
+
+# What the block's and its variant's `name` return of the diagram: its
+# file, which a variant takes from its block, and no layout generator.
+[
+    block_info_test(
+        name = name + "_block_info_test",
+        block = "//ledare/stick_block_test:" + name,
+        diagram = "ledare/stick_block_test/drawn.stk",
+        generator = "ledare.stick_block_test.drawn:drawn",
+        layout = "ledare/stick_block_test/drawn.stk",
+        parameters_files = {"gf180mcuD": "ledare/stick_block_test/%s_gf180mcuD_parameters.txtpb" % name},
+        processes = ["gf180mcuD"],
+        requirements_files = {"gf180mcuD": "ledare/stick_block_test/%s_gf180mcuD_requirements.txtpb" % name},
+        simulations = json.encode(simulation_schedule()),
+        sources = ["ledare/stick_block_test/drawn.py"],
+        spec = "ledare.stick_block_test.drawn_spec:DrawnSpec",
+        symmetry_simulations = json.encode(simulation_schedule(stages = 3)),
+        target_under_test = ":" + name,
+        unchecked = _UNCHECKED,
+    )
+    for name in ("drawn", "drawn_variant")
+]
+
+# A block whose layout is both a diagram and Python, and a diagram's block
+# that places children, which fail to build, saying why and what to do:
+# their `name`s alone, made by the rule that a block's is.
+rules_for_tests.block(
+    name = "both",
+    block = "//ledare/stick_block_test:both",
+    diagram = "drawn.stk",
+    diagram_descriptors = ":drawn_parameters_descriptors",
+    layout = "ledare.stick_block_test.drawn:drawn",
+    parameters_files = {"gf180mcuD": "parameters/gf180mcuD.txtpb"},
+    processes = ["gf180mcuD"],
+    tags = ["manual"],
+    deps = [":drawn_code"],
+)
+
+fails_to_build_test(
+    name = "both_test",
+    message = "//ledare/stick_block_test:both: its layout is both a stick diagram, `layout = \"drawn.stk\"`, and Python, `layout_py = \"ledare.stick_block_test.drawn:drawn\"`, but a block's layout is one or the other: keep `layout` and remove `layout_py` and `layout_py_srcs`",
+    target_under_test = ":both",
+)
+
+rules_for_tests.block(
+    name = "parent_drawn",
+    block = "//ledare/stick_block_test:parent_drawn",
+    children = {"drawn": ":drawn"},
+    diagram = "drawn.stk",
+    diagram_descriptors = ":drawn_parameters_descriptors",
+    parameters_files = {"gf180mcuD": "parameters/gf180mcuD.txtpb"},
+    processes = ["gf180mcuD"],
+    tags = ["manual"],
+    deps = [":drawn_code"],
+)
+
+fails_to_build_test(
+    name = "parent_drawn_test",
+    message = "//ledare/stick_block_test:parent_drawn: it places other blocks (`children`), but its layout is a stick diagram, `layout = \"drawn.stk\"`, which draws a leaf block alone: draw it in Python with `layout_py` and `layout_py_srcs`",
+    target_under_test = ":parent_drawn",
+)
+
+proto_library(
+    name = "placing_proto",
+    srcs = ["placing.proto"],
+    deps = [":drawn_proto"],
+)
+
+py_proto_library(
+    name = "placing_py_pb2",
+    deps = [":placing_proto"],
+)
+
+# A block of Python's that places the block drawn from its diagram, whose
+# layout action places the cells that the child's own actions drew, given
+# to it as data (ledare/layout/child_cells.py).
+ledare_block(
+    name = "placing",
+    srcs = [
+        "placing.py",
+        "placing_spec.py",
+    ],
+    children = {"drawn": ":drawn"},
+    generator = "placing:placing",
+    # Its own single cuts, and its child's, which its cells state.
+    guideline_declines = {"gf180mcuD": {"redundant_cuts": {
+        "%s: via3" % net: {
+            "at_most": 1,
+            "why": "connect joins the ports by one cut, as the fixture draws it",
+        }
+        for net in ("d", "g", "s")
+    } | {
+        "%s: %s" % (net, layer): {
+            "at_most": 1,
+            "why": _NARROW,
+        }
+        for net in ("d", "s")
+        for layer in ("contact", "via1", "via2")
+    }}},
+    layout_py = "placing:placing_layout",
+    # None of its own: its child's are all its parameters.
+    parameters = {"gf180mcuD": {}},
+    spec = "placing_spec:PlacingSpec",
+    unchecked = _UNCHECKED,
+    deps = [":placing_py_pb2"],
+)
+
+# The parent's matching action reads the cells that the child's own
+# actions drew, which the parent's layout action placed, rather than
+# drawing the child again, its lowering's solve included: it is given
+# neither the child's layout nor its diagram.
+layout_action_test(
+    name = "placing_matching_report_test",
+    absent = [
+        "--child-layout",
+        "--known",
+    ],
+    arguments = [
+        "report",
+        "--layout=ledare.stick_block_test.placing:placing_layout",
+        "--pdk=gf180mcuD",
+    ],
+    environment = SINGLE_CPU_ENV,
+    executable = "ledare/stick_block_test/placing_gf180mcuD_matching_tool",
+    files = ["--tested=ledare/stick_block_test/drawn_gf180mcuD_cells.binpb"],
+    inputs = {
+        "--cells": "ledare/stick_block_test/placing_gf180mcuD_cells.binpb",
+        "--parameters-file": "ledare/stick_block_test/placing_gf180mcuD_parameters.txtpb",
+    },
+    mnemonic = "LedareMatchingReport",
+    outputs = {"--report": "ledare/stick_block_test/placing_gf180mcuD_matching_report.binpb"},
+    target_under_test = ":placing_gf180mcuD_matching_report",
+    unread = ["ledare/stick_block_test/drawn.stk"],
+)
+
+# A golden test of the parent drawn in the test's process, as a sweep draws
+# it: the child drawn first, from its diagram, by the framework's steps run
+# in the process (`--child-layout`, ledare/layout/references.py), and its
+# cells given to the parent's layout. Its entry is the parent's own
+# golden's, as its layout action drew it.
+layout_golden_test(
+    name = "placing_drawn_golden",
+    block = ":placing",
+    processes = ["gf180mcuD"],
+)
+
+# A golden test of the block drawn in the test's process, as a sweep draws
+# it, which holds the drawing to the one that its build's actions drew,
+# and of its size variants, which no target declares.
+layout_golden_test(
+    name = "drawn_drawn_golden",
+    block = ":drawn",
+    processes = ["gf180mcuD"],
+)
+
+# A sweep of the block (ledare/sweep), its diagram drawn at widths that no
+# target declares, through layout, DRC, LVS and post-layout simulation of
+# its spec (drawn_sweep_test.py). Medium: two variants, each through
+# extraction.
+py_test(
+    name = "drawn_sweep_test",
+    size = "medium",
+    srcs = ["drawn_sweep_test.py"],
+    args = ["$(rlocationpath :drawn_sweep_arguments)"],
+    data = [
+        ":drawn_sweep",
+        ":drawn_sweep_arguments",
+    ],
+    deps = [
+        ":drawn_py_pb2",
+        "//ledare/sweep",
+        "//ledare/sweep:sweep_py_pb2",
+        "//tools/python:protobuf",
+        "@rules_python//python/runfiles",
+    ],
+)
+
+# The block's `drawn_stick_edit` (ledare/layout/stick/edit.py), its main run
+# with the arguments that `ledare_block` gives it, on a copy of the diagram
+# (drawn_stick_edit_test.py).
+py_test(
+    name = "drawn_stick_edit_test",
+    size = "small",
+    srcs = ["drawn_stick_edit_test.py"],
+    args = [
+        "$(rlocationpath drawn.stk)",
+        "--source=ledare/stick_block_test/drawn.stk",
+        "--stick-edit=$(rlocationpath //ledare/layout/stick/frontend:stick_edit)",
+        "--descriptors=$(rlocationpath :drawn_parameters_descriptors)",
+        "--pdks=gf180mcuD",
+        "--pdk-descriptors=$(rlocationpath //ledare/layout/stick/frontend:pdk_descriptors)",
+        "--parameters-text=$(rlocationpath :drawn_gf180mcuD_parameters)",
+        "--variant=drawn:gf180mcuD:%s" % ":".join([
+            "$(rlocationpath %s)" % f
+            for f in (
+                ":drawn_gf180mcuD_parameters.binpb",
+                ":drawn_gf180mcuD_schematic_circuit.binpb",
+                ":drawn_gf180mcuD_net_images.binpb",
+                "//ledare/pdk:gf180mcuD_descriptor_binpb",
+            )
+        ]),
+    ],
+    data = [
+        "drawn.stk",
+        ":drawn_gf180mcuD_net_images.binpb",
+        ":drawn_gf180mcuD_parameters",
+        ":drawn_gf180mcuD_parameters.binpb",
+        ":drawn_gf180mcuD_schematic_circuit.binpb",
+        ":drawn_parameters_descriptors",
+        "//ledare/layout/stick/frontend:pdk_descriptors",
+        "//ledare/layout/stick/frontend:stick_edit",
+        "//ledare/pdk:gf180mcuD_descriptor_binpb",
+    ],
+    deps = [
+        "//ledare/layout/stick:edit",
+        "@rules_python//python/runfiles",
+    ],
+)

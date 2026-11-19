@@ -11,10 +11,12 @@ load("//tools/buffa:defs.bzl", "buffa_rust_library")
 # (decisions/authored_routing.md, "Stick's expansion depends on its front end,
 # never the reverse, ..."), so its targets are visible only to the packages
 # downstream of it, each named below: the step that adds a user of the
-# expansion adds its package here. Visibility checks direct dependencies only,
-# but no package that the front end depends on, as the rows', is in the list,
-# so no path from the front end reaches a target here. The negation is
-# redundant today; it states the rule, and holds if the list is widened.
+# expansion adds its package here, as step 3 added the framework's entry,
+# //ledare/layout/stick, that package alone, not the front end's below it.
+# Visibility checks direct dependencies only, but no package that the front
+# end depends on, as the rows', is in the list, so no path from the front
+# end reaches a target here. The negation is redundant today; it states the
+# rule, and holds if the list is widened.
 package(default_visibility = [":users"])
 
 package_group(
@@ -22,6 +24,7 @@ package_group(
     packages = [
         "-//ledare/layout/stick/frontend/...",
         "//framework_tests/...",
+        "//ledare/layout/stick",
         "//ledare/layout/stick/expansion/...",
         "//scratch/...",
     ],

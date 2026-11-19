@@ -111,9 +111,8 @@ from ledare import requirements as requirements_lib
 from ledare.circuit import canonical, circuit_pb2, external_spice
 from ledare.layout import cell_pb2, child_cells, extracted, extracted_marks, places
 from ledare.layout.cell import Cell, from_library
-from ledare.layout.child_cells import ChildLayout
+from ledare.layout.child_cells import ChildLayout, Drawer
 from ledare.layout.fingers import FingerError
-from ledare.layout.layout import LayoutGenerator
 from ledare.parallel import map_conditions
 from ledare.pdk import estimate_part_pb2, mismatch_estimates, stress_estimates
 from ledare.pdk import estimates as estimates_lib
@@ -1075,7 +1074,7 @@ def _once(make: Callable[[], T]) -> Callable[[], T]:
 
 
 def drawn_cell(
-    layout: LayoutGenerator[P],
+    layout: Drawer,
     parameters: P,
     pdk: pdk_lib.Pdk,
     children: Sequence[ChildLayout] = (),
@@ -1150,7 +1149,7 @@ def run_spec(
     parameters: P,
     report: spec_report_pb2.SpecReport,
     tests: Sequence[str] = (),
-    layout: LayoutGenerator[P] | None = None,
+    layout: Drawer | None = None,
     requirements: Message | None = None,
     *,
     children: Sequence[ChildLayout] = (),
@@ -1240,25 +1239,6 @@ def _load_params(
 ) -> Message:
     text = (Path(path) if direct else _runfile(path)).read_text()
     return parameters.parse(text, generator.parameters_type, path)
-
-
-def layout_generator(
-    reference: str, generator: Generator[Message]
-) -> LayoutGenerator[Message]:
-    """The layout generator that `reference` ("module:attribute") names,
-    after checking that it lays out the block's schematic, `generator`, so
-    that a spec measures the layout of the block that it checks: a sweep's,
-    which draws its variants' layouts."""
-    imported = _import(reference)
-    if not isinstance(imported, LayoutGenerator):
-        raise TypeError(f"{reference} is not a layout generator")
-    if imported.schematic is not generator:
-        raise TypeError(
-            f"{reference} lays out {imported.schematic.name}, not the block's "
-            f"schematic, {generator.name}"
-        )
-    layout: LayoutGenerator[Message] = imported
-    return layout
 
 
 def main(argv: Sequence[str]) -> int:

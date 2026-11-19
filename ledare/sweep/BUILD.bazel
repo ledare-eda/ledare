@@ -45,6 +45,7 @@ py_library(
     name = "sweep",
     srcs = ["sweep.py"],
     deps = [
+        "//ledare/layout:references",
         "//ledare/signoff/electromigration:at",
         "//ledare/pdk:signoff",
         ":sweep_py_pb2",

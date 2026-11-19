@@ -85,7 +85,6 @@ from __future__ import annotations
 import argparse
 import copy
 import functools
-import importlib
 import sys
 from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass
@@ -96,10 +95,16 @@ from python.runfiles import runfiles
 
 from ledare import arguments, parameters, units
 from ledare.circuit import circuit_pb2
-from ledare.layout import cell_pb2, child_cells, fingers, golden, golden_pb2
+from ledare.layout import (
+    cell_pb2,
+    child_cells,
+    fingers,
+    golden,
+    golden_pb2,
+    references,
+)
 from ledare.layout.cell import from_library
-from ledare.layout.child_cells import ChildLayout
-from ledare.layout.layout import LayoutGenerator
+from ledare.layout.child_cells import ChildLayout, Drawer
 from ledare.parameters_pb2 import MosfetSize
 from ledare.pdk import pdk as pdk_lib
 
@@ -197,7 +202,7 @@ def variants(
 
 def _entry(
     name: str,
-    generator: LayoutGenerator[Message],
+    generator: Drawer,
     make: Callable[[], Message],
     pdk: pdk_lib.Pdk,
     unrecognised: list[str],
@@ -224,7 +229,7 @@ def _entry(
 
 
 def entries(
-    generator: LayoutGenerator[Message],
+    generator: Drawer,
     parameters: dict[str, Message],
     unrecognised: list[str] | None = None,
     *,
@@ -437,10 +442,7 @@ def main(argv: Sequence[str]) -> None:
         sys.exit(report(status, unrecognised, args.update))
     if not args.layout:
         p.error("give --layout, or --drawing, --cells and --circuit")
-    module, _, attribute = args.layout.partition(":")
-    generator = getattr(importlib.import_module(module), attribute)
-    if not isinstance(generator, LayoutGenerator):
-        raise TypeError(f"{args.layout} is not a layout generator")
+    generator = references.resolve(args.layout, _runfile)
     params: dict[str, Message] = {}
     for arg in args.parameters_files:
         name, _, rlocation = arg.partition("=")
@@ -455,7 +457,9 @@ def main(argv: Sequence[str]) -> None:
         unrecognised,
         changes=args.changes,
         shard=shard,
-        children=child_cells.child_layouts(args.child_layouts),
+        children=child_cells.child_layouts(
+            args.child_layouts, references.resolver(_runfile)
+        ),
     )
     status = golden.run(args, drawn, shard=shard)
     sys.exit(report(status, unrecognised, args.update))

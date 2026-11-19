@@ -15,8 +15,11 @@ where it stands. What is symmetric is declared in a statement and checked.
 This page defines the language. Its front end, the Rust crate `stick_frontend`
 in `ledare/layout/stick/frontend/`, reads it, evaluates it and checks it in each
 variant (see [Reading and checking](#reading-and-checking)), and edits its
-tracks (see [Editing tracks](#editing-tracks)); no block draws from one yet. The
-decisions behind it are in
+tracks (see [Editing tracks](#editing-tracks)). A leaf block's BUILD names its
+diagram as its layout, `layout = "<block>.stk"`, and the framework's build
+actions draw it
+([layout.md, Drawing a block from its stick diagram](layout.md#drawing-a-block-from-its-stick-diagram)),
+though only Ledare's fixture does yet. The decisions behind it are in
 [decisions/authored_routing.md, Stick diagrams](decisions/authored_routing.md#stick-diagrams),
 and how the front end was built in
 [proposals/done/stick.md](proposals/done/stick.md).
@@ -1381,7 +1384,9 @@ today, as below.
   together alike. `finish`: each via that a statement names is a via of the
   routing. Sign-off: the redundant cuts' check takes the single cuts as
   shortfalls, which the block's BUILD lists under `redundant_cuts` with a
-  reason, and the sign-off table rates Not OK
+  reason, which the sign-off table gives, as the diagram's statement gives none,
+  and rates Not OK; the block's parameters state none, which its layout's
+  actions refuse
   ([decisions/authored_routing.md, "A stick diagram states cuts in the forms of today's statements, ..."](decisions/authored_routing.md#stick-diagrams)).
 - **`cut_choices(mode)`.** `resolve`: one at most. The lowering: it states it
   before it draws, and chooses the cuts in that mode.
@@ -1752,10 +1757,22 @@ bazel run //ledare/layout/stick/frontend:stick_edit -- [--in-place] FILE merge U
 bazel run //ledare/layout/stick/frontend:stick_edit -- [--in-place] FILE split TRACK NEW --below --wires=2,3
 ```
 
-It reads the file's shape alone, as the formatter does, and knows no block, so
-it makes the checks of the text alone: a merge's wires in each variant, and the
-result's checks, are `edit`'s, which a search makes, and `stick_check` checks
-the result in each variant. A split's `--wires` counts the track's wires from 1.
+Given a file alone, it reads the file's shape, as the formatter does, and knows
+no block, so it makes the checks of the text alone: a merge's wires in each
+variant, and the result's checks, are `edit`'s, which a search makes, and
+`stick_check` checks the result in each variant. A block drawn from its diagram
+has its own, `<block>_stick_edit`, which gives it the block's schema and its
+built files on each of its PDKs, as `stick_check` takes them, and it makes the
+edit on the diagram in the source tree with `edit`: a merge's wires as the block
+stands them, and the result's checks. Each variant of the block is checked by
+its own build, which draws it from the edited diagram
+([layout.md, Drawing a block from its stick diagram](layout.md#drawing-a-block-from-its-stick-diagram)):
+
+```text
+bazel run //blocks/<block>:<block>_stick_edit -- [--in-place] move TRACK --above=OTHER
+```
+
+A split's `--wires` counts the track's wires from 1.
 
 ## Searching for a better track order
 

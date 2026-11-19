@@ -167,9 +167,8 @@ rules of their own.
 
     matching report --layout=module:generator --parameters-file=<path>
                     --pdk=<pdk> --cells=<path>
-                    [--tested=<module:generator>|<path> ...]
+                    [--tested=<path> ...]
                     [--other=<target>|<module:function>|<module>,... ...]
-                    [--child-layout=<path>|<module:generator> ...]
                     --report=<path>
 
 `--cells` is the cells that the block's layout action drew (a binary
@@ -177,26 +176,27 @@ Library), which the action reads rather than drawing the layout, building
 only the schematic, from the layout generator's schematic generator; a
 cell of another module than the schematic's is an error. A sweep, which
 has no layout action, gives `report` the cell that it draws itself. A
-`--tested` entry is a block's layout generator and the parameters that
-its own matching test checks it at on the PDK; an `--other` entry, a block
-whose code another block's is, as the children test reads it
-(ledare/child.py); a `--child-layout` entry, the layout of a child that
-the block's target declares, at any depth, which draws the children of a
-tested block that places others (`tested_cells`). `ledare_block` gives the action those of every
-block that its library depends on. An action given neither takes every
-module placed as the block's own and every shortfall as the block's. The
-action names its files by their paths, as Bazel's actions do.
+`--tested` entry is the cells (a binary Library) that the layout action
+of a block that the block places, at any depth, drew at the parameters
+of the child's target, which its own matching test checks, and which the
+block's layout action placed: the action reads them rather than drawing
+the child again (`tested_cells`). An `--other` entry is a block whose
+code another block's is, as the children test reads it (ledare/child.py).
+`ledare_block` gives the action the cells of every child that the
+block's target declares, at any depth, and the code of every block that
+its library depends on. An action given neither takes every module
+placed as the block's own and every shortfall as the block's. The action
+names its files by their paths, as Bazel's actions do.
 """
 
 from __future__ import annotations
 
 import argparse
-import importlib
 import sys
 from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, assert_never
+from typing import assert_never
 
 from google.protobuf.message import Message
 from python.runfiles import runfiles
@@ -206,11 +206,10 @@ from ledare import child as child_lib
 from ledare.circuit import circuit_pb2
 from ledare.circuit import devices as circuit_devices
 from ledare.circuit import intents as circuit_intents
-from ledare.layout import cell_pb2, child_cells
+from ledare.layout import cell_pb2, references
 from ledare.layout import fingers as fingers_lib
 from ledare.layout.cell import Cell, from_library
-from ledare.layout.child_cells import ChildLayout
-from ledare.layout.layout import LayoutGenerator
+from ledare.layout.child_cells import Drawer
 from ledare.layout.tech import Tech
 from ledare.pdk import check_estimates, estimates_pb2, pdk_pb2
 from ledare.pdk import pdk as pdk_lib
@@ -691,17 +690,15 @@ def _runfile(rlocation: str) -> Path:
     return Path(located)
 
 
-def _generator(spec: str) -> LayoutGenerator[Any]:
-    """The layout generator that `spec`, "module:generator", names."""
-    module, _, attribute = spec.partition(":")
-    generator = getattr(importlib.import_module(module), attribute)
-    if not isinstance(generator, LayoutGenerator):
-        raise TypeError(f"{spec} is not a layout generator")
-    return generator
+def _generator(spec: str, locate: Callable[[str], Path] = _runfile) -> Drawer:
+    """The layout that `spec` names, a layout generator, "module:generator",
+    or a block's stick diagram, its files found by `locate`
+    (ledare/layout/references.py)."""
+    return references.resolve(spec, locate)
 
 
 def _params(
-    generator: LayoutGenerator[Any],
+    generator: Drawer,
     path: str,
     locate: Callable[[str], Path] = _runfile,
 ) -> Message:
@@ -715,45 +712,31 @@ def tested_cells(
     cell: Cell,
     pdk: Pdk,
     locate: Callable[[str], Path] = _runfile,
-    children: Sequence[ChildLayout] = (),
 ) -> list[Cell]:
     """The cells placed in `cell`, at any depth, that their blocks' own
-    matching tests draw, of those that `--tested` entries name: each a
-    block's layout generator and the parameter file it is drawn from on
-    `pdk`, "<module:generator>|<path>", which `locate` finds. A block that
-    places others is drawn with their cells drawn first
-    (child_cells.drawn), as its layout action places those that their own
-    actions drew: by the layouts of the children that its target declares,
-    as `children`, the layouts of the children of `cell`'s block's target
-    at any depth, give them; or, a block that none of those is, by the
-    entries' generators."""
+    matching tests check, of those that `--tested` entries name: each the
+    cells, a binary Library that `locate` finds, that a child's layout
+    action drew on `pdk` at its target's parameters, which the layout
+    action of `cell`'s block placed as data, read here rather than drawn
+    again. A ValueError for cells drawn on another PDK."""
     placed = set(cell.cells()) - {cell.name}
-    tested = [
-        (_generator(spec), path)
-        for spec, _, path in (entry.partition("|") for entry in entries)
-    ]
-    generators = list({id(g): g for g, _ in tested}.values())
     found: list[Cell] = []
-    for generator, path in tested:
-        params = _params(generator, path, locate)
-        # Only a block placed here is drawn: a block's cell is named after
-        # its module, which its schematic gives.
-        schematic = generator.schematic(params, pdk)
-        if schematic.name in placed:
-            declared = child_cells.of(children, generator)
-            drawn = (
-                child_cells.drawn(
-                    schematic, pdk, generators if declared is None else declared
-                )
-                if schematic.blocks
-                else None
+    for path in entries:
+        library = cell_pb2.Library.FromString(locate(path).read_bytes())
+        if library.pdk != pdk.name:
+            raise ValueError(
+                f"{path} has the cells of {library.top} on {library.pdk}, not on "
+                f"{pdk.name}"
             )
-            found.append(generator(params, pdk, drawn))
+        # Only a block placed here is read: a block's cell is named after
+        # its module.
+        if library.top in placed:
+            found.append(from_library(library))
     return found
 
 
 def layout_of(
-    generator: LayoutGenerator[Any],
+    generator: Drawer,
     params: Message,
     pdk: Pdk,
     cells: str,
@@ -775,7 +758,7 @@ def layout_of(
 def measure(args: argparse.Namespace) -> matching_report_pb2.MatchingReport:
     """The report that the check's action writes: the layout measured,
     without what the block lists, from the files at the arguments' paths."""
-    generator = _generator(args.layout)
+    generator = _generator(args.layout, Path)
     params = _params(generator, args.parameters_file, Path)
     pdk = pdk_lib.load(args.pdk)
     cell, schematic = layout_of(generator, params, pdk, args.cells, Path)
@@ -788,9 +771,7 @@ def measure(args: argparse.Namespace) -> matching_report_pb2.MatchingReport:
         estimated=estimated,
         layout=pdk.descriptor.layout,
         tech=Tech(pdk),
-        tested=tested_cells(
-            args.tested, cell, pdk, Path, child_cells.child_layouts(args.child_layouts)
-        ),
+        tested=tested_cells(args.tested, cell, pdk, Path),
         foreign=foreign_modules(
             schematic, [child_lib.other(entry) for entry in args.other]
         ),
@@ -812,20 +793,16 @@ def main(argv: Sequence[str]) -> int:
         help="path of the cells that the layout action drew, a Library",
     )
     measuring.add_argument(
-        "--tested", action="append", default=[], help="<module:generator>|<path>"
+        "--tested",
+        action="append",
+        default=[],
+        help="path of the cells that a child's layout action drew, a Library",
     )
     measuring.add_argument(
         "--other",
         action="append",
         default=[],
         help="<target>|<module:function>|<module>,...",
-    )
-    measuring.add_argument(
-        "--child-layout",
-        action="append",
-        default=[],
-        dest="child_layouts",
-        help="<path>|<module:generator>",
     )
     measuring.add_argument("--report", required=True, help="path to write")
     args = arguments.parse(parser, argv)

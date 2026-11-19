@@ -1033,9 +1033,13 @@ check_arguments_test(
     target_under_test = ":mismatched_gf180mcuD_symmetry_arguments",
 )
 
+# A block that places none reads no other block's cells.
 layout_action_test(
     name = "mismatched_matching_report_test",
-    absent = ["--known"],
+    absent = [
+        "--known",
+        "--tested",
+    ],
     arguments = [
         "report",
         "--layout=ledare.known_failure_test.mismatched:mismatched_layout",
@@ -1043,7 +1047,6 @@ layout_action_test(
     ],
     environment = SINGLE_CPU_ENV,
     executable = "ledare/known_failure_test/mismatched_gf180mcuD_matching_tool",
-    files = ["--tested=ledare.known_failure_test.mismatched:mismatched_layout|ledare/known_failure_test/mismatched_gf180mcuD_parameters.txtpb"],
     inputs = {
         "--cells": "ledare/known_failure_test/mismatched_gf180mcuD_cells.binpb",
         "--parameters-file": "ledare/known_failure_test/mismatched_gf180mcuD_parameters.txtpb",
@@ -1590,29 +1593,27 @@ layout_action_test(
     target_under_test = ":mismatched_parent_overcurrents_report",
 )
 
-# The parent's matching test knows the placed block as drawn by its own
-# test, from the parameters that the block's LedareBlockInfo names, as it
-# knows itself; whose code the placed block is, as its children test
-# knows it, so that a cell of the block's that no test of its own checks
-# fails it; and the layouts of its children's targets, by their fields,
-# which draw the children of a tested block that places others.
+# The parent's matching test knows the placed block by the cells that the
+# block's own layout action drew, which its own test checks and the
+# parent's layout action placed, and reads them rather than drawing the
+# block again, so it is given no layout of its children; and whose code
+# the placed block is, as its children test knows it, so that a cell of
+# the block's that no test of its own checks fails it.
 layout_action_test(
     name = "mismatched_parent_matching_report_test",
-    absent = ["--known"],
+    absent = [
+        "--child-layout",
+        "--known",
+    ],
     arguments = [
         "report",
         "--layout=ledare.known_failure_test.mismatched_parent:mismatched_parent_layout",
         "--pdk=gf180mcuD",
         "--other=//ledare/known_failure_test:mismatched|ledare.known_failure_test.mismatched:mismatched|ledare.known_failure_test.mismatched,ledare.known_failure_test.mismatched_spec",
-        "--child-layout=mismatched|ledare.known_failure_test.mismatched:mismatched_layout",
     ],
     environment = SINGLE_CPU_ENV,
     executable = "ledare/known_failure_test/mismatched_parent_gf180mcuD_matching_tool",
-    # The placed block as its own test draws it, and the parent itself.
-    files = [
-        "--tested=ledare.known_failure_test.mismatched:mismatched_layout|ledare/known_failure_test/mismatched_gf180mcuD_parameters.txtpb",
-        "--tested=ledare.known_failure_test.mismatched_parent:mismatched_parent_layout|ledare/known_failure_test/mismatched_parent_gf180mcuD_parameters.txtpb",
-    ],
+    files = ["--tested=ledare/known_failure_test/mismatched_gf180mcuD_cells.binpb"],
     inputs = {
         "--cells": "ledare/known_failure_test/mismatched_parent_gf180mcuD_cells.binpb",
         "--parameters-file": "ledare/known_failure_test/mismatched_parent_gf180mcuD_parameters.txtpb",

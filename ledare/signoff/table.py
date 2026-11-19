@@ -56,6 +56,9 @@ which the table's first line names. The file of arguments, which
     --block=<label>                the block's, as its checks name it
     --layout                       if it has a layout
     --spec                         if it has a spec
+    --diagram                      if it, or a block that it places, draws
+                                   from a stick diagram, whose single
+                                   cuts' reasons its BUILD gives
     --unfinishing=<check> ...      each check whose listed shortfall marks a
                                    block unfinished (`CHECKS` in listing.bzl)
     --unchecked=<check>|<why> ...  what its `unchecked` names
@@ -213,13 +216,14 @@ class Process:
 @dataclass
 class Block:
     """What the table reads of a block or a variant (`--block`, `--layout`,
-    `--spec`, `--unfinishing`, `--unchecked`, `--unsimulated`,
+    `--spec`, `--diagram`, `--unfinishing`, `--unchecked`, `--unsimulated`,
     `--declined-estimate`, `--estimate-override`), and of each of its
     processes."""
 
     label: str = ""
     layout: bool = False
     spec: bool = False
+    diagram: bool = False
     unfinishing: set[str] = field(default_factory=set)
     unchecked: list[str] = field(default_factory=list)
     unsimulated: list[str] = field(default_factory=list)
@@ -248,7 +252,7 @@ def parse(argv: Sequence[str]) -> tuple[Options, Block]:
     process: Process | None = None
     for argument in argv:
         name, _, value = argument.partition("=")
-        if argument in ("--layout", "--spec"):
+        if argument in ("--layout", "--spec", "--diagram"):
             setattr(block, name[2:], True)
         elif name in ("--target", "--output"):
             setattr(options, name[2:], value)
@@ -310,6 +314,10 @@ class Listed:
     transient_figures: Mapping[str, listing.TransientFigure] = field(
         default_factory=dict
     )
+    # Whether the block, or a block that it places, draws from a stick
+    # diagram, which states its single cuts without a reason, as the BUILD
+    # gives them (`--diagram`).
+    diagram: bool = False
 
     def known_of(self, *checks: str) -> list[str]:
         """The `--known` lines of `checks`, as a test that reads them gets
@@ -1645,7 +1653,7 @@ def signoff_line(
     if declined:
         return Line(name, by, _declined(declined[0], taken), UNCHECKED)
     stated = (
-        _stated(report)
+        _stated(report, listed)
         if hazard == "redundant_cuts"
         else _stated_enclosures(report)
         if hazard == "matched_cuts"
@@ -1716,20 +1724,25 @@ def _stated_enclosures(report: report_pb2.SignoffReport) -> list[str]:
     ]
 
 
-def _stated(report: report_pb2.SignoffReport) -> list[str]:
+def _stated(report: report_pb2.SignoffReport, listed: Listed) -> list[str]:
     """The redundant cuts' stated answers, the single cuts on nets that the
     block states keep them, which it accepts, each with how many, and each
     via that drew them where the statement names the vias: a sentence a
     reason, as the other checks' lines say what they accept, "Accepts
     `inn: via1` (2) and `inp: via1` (2): ...", "Accepts `f1: via2` (1, at
     `via.E.sink1+3`): ..." (decisions/verification.md, "The redundant cuts
-    hold every connection to two cuts ...")."""
+    hold every connection to two cuts ..."). The reason is the statement's,
+    or for a block on a stick diagram, or one that places such a block,
+    whose cells state theirs without one of their own, its BUILD's entry's
+    for the item (`listed.diagram`): an item that the BUILD doesn't list
+    keeps the statement's, which the test fails."""
+    entries = listed.entries("redundant_cuts") if listed.diagram else {}
     by_why: dict[str, list[str]] = {}
     for stated in sorted(report.stated, key=lambda s: _natural(s.item)):
         at = f", at {_and([_code(v) for v in stated.at])}" if stated.at else ""
-        by_why.setdefault(stated.why, []).append(
-            f"{_code(stated.item)} ({stated.cuts}{at})"
-        )
+        entry = entries.get(stated.item)
+        why = entry.why if entry is not None else stated.why
+        by_why.setdefault(why, []).append(f"{_code(stated.item)} ({stated.cuts}{at})")
     return [f"Accepts {_and(items)}: {why}" for why, items in by_why.items()]
 
 
@@ -4143,6 +4156,7 @@ def render(block: Block, target: str) -> str:
                     ]
                 ),
                 listing.transient_figures(block.transient_figures).get(process.pdk, {}),
+                block.diagram,
             ),
             block.layout,
             block.spec,

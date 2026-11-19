@@ -1,0 +1,148 @@
+load("@rules_python//python:py_binary.bzl", "py_binary")
+load("@rules_python//python:py_library.bzl", "py_library")
+load("@rules_python//python:py_test.bzl", "py_test")
+load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
+
+package(default_visibility = ["//ledare:users"])
+
+# A block's layout drawn from its stick diagram (proposals/stick_blocks.md,
+# step 3): the four steps of the build's actions, and `DiagramLayout`, which
+# runs them in a tool's or a test's process (decisions/authored_routing.md,
+# "A block's stick diagram is drawn by a chain of build actions, ...").
+# Stick's programs are given to it by their paths, never found by it.
+py_library(
+    name = "diagram",
+    srcs = ["diagram.py"],
+    deps = [
+        "//ledare:parameters_py_pb2",
+        "//ledare:schematic_circuit",
+        "//ledare/layout",
+        "//ledare/layout:abutment",
+        "//ledare/layout:cells",
+        "//ledare/layout:errors",
+        "//ledare/layout:statements",
+        "//ledare/layout:statements_py_pb2",
+        "//ledare/layout/routing",
+        "//ledare/layout/routing/lowering",
+        "//ledare/layout/rows:placement_py_pb2",
+        "//ledare/layout/stick/expansion:expansion_py_pb2",
+        "//ledare/pdk",
+        "//ledare/schematic",
+        "//tools/python:protobuf",
+    ],
+)
+
+# The program of the build's actions that draw a block's layout from its
+# diagram, a step an action (stick_layout.py), which `block_layout` runs
+# (ledare/layout/layout.bzl).
+py_binary(
+    name = "stick_layout",
+    srcs = ["stick_layout.py"],
+    deps = [":stick_layout_lib"],
+)
+
+# Its main, which a test runs as the actions run it.
+py_library(
+    name = "stick_layout_lib",
+    srcs = ["stick_layout.py"],
+    deps = [
+        ":diagram",
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/layout",
+        "//ledare/layout:errors",
+        "//ledare/layout:generate",
+        "//ledare/layout:statements_py_pb2",
+        "//ledare/layout/routing/lowering",
+        "//ledare/layout/rows:placement_py_pb2",
+        "//ledare/layout/stick/expansion:expansion_py_pb2",
+        "//ledare/pdk",
+        "//ledare/pdk:pdk_py_pb2",
+        "//ledare/schematic",
+        "//tools/python:protobuf",
+    ],
+)
+
+# Stick's programs, which the build's actions and the tools that draw a
+# diagram in their process run, by their paths, as a block's LedareBlockInfo
+# and `block_layout` name them (ledare/ledare.bzl, ledare/layout/layout.bzl).
+# The expansion's targets are visible only to the packages downstream of it
+# (stick/expansion/BUILD.bazel), this one among them; its program is given
+# to Ledare's rules here, as a program, never a library to link.
+alias(
+    name = "stick_declarations",
+    actual = "//ledare/layout/stick/expansion:stick_declarations",
+)
+
+alias(
+    name = "stick_expand",
+    actual = "//ledare/layout/stick/expansion:stick_expand",
+)
+
+# The main of a block's `<block>_stick_edit` (ledare_block's `layout` of a
+# diagram): a track edit on the block's diagram in the source tree, checked
+# by `stick_edit` against the block's own parameters on each of its PDKs
+# (edit.py).
+py_library(
+    name = "edit",
+    srcs = ["edit.py"],
+    deps = [
+        ":diagram",
+        "@rules_python//python/runfiles",
+    ],
+)
+
+# The descriptor sets of the parameters of the tests' schematics, as a
+# block on a diagram gets its code's (`name_parameters_descriptors`).
+descriptor_set(
+    name = "drawn_descriptors",
+    testonly = True,
+    deps = ["//ledare/stick_block_test:drawn_proto"],
+)
+
+descriptor_set(
+    name = "stated_descriptors",
+    testonly = True,
+    deps = ["//ledare/layout:layout_test_proto"],
+)
+
+# The steps run in the test's process, as a tool runs them, on the
+# schematic of Ledare's own block drawn from its diagram, fixtures/
+# transistor.stk a copy of its diagram: the failing fixtures' messages at
+# the diagram's places, the refusals, the pins' places and the references
+# (diagram_test.py). Small: its nine draws take about a second.
+py_test(
+    name = "diagram_test",
+    size = "small",
+    srcs = ["diagram_test.py"],
+    args = [
+        "--stick-declarations=$(rlocationpath :stick_declarations)",
+        "--stick-expand=$(rlocationpath :stick_expand)",
+        "--pdk-descriptors=$(rlocationpath //ledare/layout/stick/frontend:pdk_descriptors)",
+        "--parameters-descriptors=$(rlocationpath :drawn_descriptors)",
+        "--stated-descriptors=$(rlocationpath :stated_descriptors)",
+    ] + [
+        "--fixture=$(rlocationpath %s)" % f
+        for f in glob(["fixtures/*.stk"])
+    ],
+    data = glob(["fixtures/*.stk"]) + [
+        ":drawn_descriptors",
+        ":stated_descriptors",
+        ":stick_declarations",
+        ":stick_expand",
+        "//ledare/layout/stick/frontend:pdk_descriptors",
+    ],
+    deps = [
+        ":diagram",
+        "//ledare:parameters_py_pb2",
+        "//ledare:units",
+        "//ledare/layout:errors",
+        "//ledare/layout:layout_test_py_pb2",
+        "//ledare/layout/routing/lowering",
+        "//ledare/pdk",
+        "//ledare/pdk:gf180mcuD_descriptor",
+        "//ledare/schematic",
+        "//ledare/stick_block_test:drawn",
+        "//ledare/stick_block_test:drawn_py_pb2",
+        "@rules_python//python/runfiles",
+    ],
+)

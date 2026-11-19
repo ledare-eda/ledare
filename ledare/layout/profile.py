@@ -6,7 +6,11 @@ binary with the block's normal layout dependencies. For example:
     bazel run //<package>:<name>_<pdk>_profile -- \
         --limit=40 --sort=cumulative --output=scratch/layout.prof
 
-Only `LayoutGenerator.draw` is profiled, including schematic generation and
+Only the layout's `draw` is profiled, a layout generator's or, for a block
+drawn from its stick diagram, the framework's steps run in the process,
+Stick's programs and the lowering's as processes of their own, which the
+profile counts only as waits (ledare/layout/stick/diagram.py,
+`DiagramLayout`), including schematic generation and
 finish checks. Imports, parameter parsing and reading a parent's children's
 cells, which their layout actions drew and the layout places as its action
 does (child_cells.py), happen before the profile starts; so a parent's
@@ -21,7 +25,6 @@ from __future__ import annotations
 
 import argparse
 import cProfile
-import importlib
 import os
 import pstats
 import sys
@@ -33,17 +36,17 @@ from google.protobuf.message import Message
 from python.runfiles import runfiles
 
 from ledare import arguments, parameters
-from ledare.layout import child_cells
-from ledare.layout.child_cells import ChildCells
-from ledare.layout.layout import Layout, LayoutGenerator
+from ledare.layout import child_cells, references
+from ledare.layout.child_cells import ChildCells, Drawer
+from ledare.layout.layout import Layout
 from ledare.pdk import pdk as pdk_lib
 
 SORTS = ("cumulative", "time", "calls")
 
 
-def profile_draw[P: Message](
-    generator: LayoutGenerator[P],
-    params: P,
+def profile_draw(
+    generator: Drawer,
+    params: Message,
     pdk: pdk_lib.Pdk,
     children: ChildCells | None = None,
     *,
@@ -119,13 +122,7 @@ def main(argv: Sequence[str]) -> int:
     )
     parser.add_argument("--output", help="optional cProfile statistics output path")
     args = arguments.parse(parser, argv)
-    module, separator, attribute = args.layout.partition(":")
-    if not separator or not module or not attribute:
-        parser.error("--layout must be module:layout_generator")
-    imported = getattr(importlib.import_module(module), attribute)
-    if not isinstance(imported, LayoutGenerator):
-        raise TypeError(f"{args.layout} is not a layout generator")
-    generator: LayoutGenerator[Message] = imported
+    generator = references.resolve(args.layout, _runfile)
     file = _runfile(args.parameters_file)
     params = parameters.parse(
         file.read_text(), generator.schematic.parameters_type, str(file)

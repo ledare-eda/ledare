@@ -1096,7 +1096,10 @@ that draw nothing, as the spec checks' planners, depend on the rest alone
 (`:inverter_schematic`), so that an edit of the layout's code reruns none of
 them; a generator, bench or spec that imports the layout's code, or a library of
 `layout_deps`, fails its type check ([decisions/blocks.md](decisions/blocks.md),
-"A block's layout code is apart from its other code, ...").
+"A block's layout code is apart from its other code, ..."). A leaf block drawn
+from a stick diagram names it with `layout = "<block>.stk"` instead of
+`layout_py`, and has no layout code
+([layout.md, Drawing a block from its stick diagram](layout.md#drawing-a-block-from-its-stick-diagram)).
 
 This creates `:inverter`, the block, which other blocks depend on to use its
 code, a spec test per PDK (`:inverter_sky130A`, `:inverter_gf180mcuD`) and

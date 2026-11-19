@@ -314,11 +314,15 @@ fails `finish`, which names both.
 
 **Routing is authored on placed terminals, and automatic routing is to be
 rebuilt on top of it.** Pictures are the default where they can state the
-construction; Python routing complements them. The lowering sizes and places it
-by the PDK's rules without choosing a topology, layer or detour. It preserves
-stated orders and moves only within the placement freedoms that the layout
-declares. A block adopts it once qualified against its unchanged spec.
-[Details](decisions/authored_routing.md#authored-routing).
+construction; Python routing complements them. Stick diagrams, texts of a leaf
+block's rows and routing, which its BUILD names as its layout and the
+framework's build actions draw, are to replace the pictures as the blocks are
+ported; a block's layout is a diagram or Python, never both. The lowering sizes
+and places it by the PDK's rules without choosing a topology, layer or detour.
+It preserves stated orders and moves only within the placement freedoms that the
+layout declares. A block adopts it once qualified against its unchanged spec.
+[Details](decisions/authored_routing.md#authored-routing);
+[stick diagrams](decisions/authored_routing.md#stick-diagrams).
 
 **The lowering's input, the IR and the statements, and its objective are a
 stable contract.** A block states what its specs need, as the lowering models no
@@ -404,11 +408,14 @@ heads hold two; direct drawing draws what its call asks (`cuts=2`); the
 redundant cuts' check holds every single cut, and those on the nets that the
 block's parameters state (`single_cuts`, each variant its own), or of the vias
 that they name (`at`), are shortfalls that it accepts, which the sign-off table
-rates Not OK with the reason.
+rates Not OK with the reason. A block drawn from a stick diagram states them in
+the diagram instead, its parameters' refused, and its BUILD's `redundant_cuts`
+entries give the reasons, which its table gives.
 [Details](decisions/verification.md#the-tap-contacts-the-contact-coverage-the-redundant-cuts-and-the-matched-cuts);
 [the lowering](decisions/authored_routing.md#routing-statements),
 [the rows](decisions/rows.md#rows),
-[the statement](decisions/blocks.md#all-blocks).
+[the statement](decisions/blocks.md#all-blocks),
+[a stick diagram's](decisions/authored_routing.md#stick-diagrams).
 
 **The extracted netlist retains schematic net names and wiring parasitics.**
 Benches probe the circuit alike before and after layout; extraction retains

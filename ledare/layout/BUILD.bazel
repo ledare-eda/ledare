@@ -1101,6 +1101,20 @@ py_library(
     ],
 )
 
+# What draws a block's layout in a tool's or a test's process, from the
+# reference that the build gives: a layout generator of Python's, or a
+# block's stick diagram, drawn by the framework's steps (references.py).
+# Not for the checks' programs, which draw nothing: it carries the routing
+# and the lowering's program.
+py_library(
+    name = "references",
+    srcs = ["references.py"],
+    deps = [
+        ":layout",
+        "//ledare/layout/stick:diagram",
+    ],
+)
+
 py_library(
     name = "block_golden",
     srcs = ["block_golden.py"],
@@ -1111,6 +1125,7 @@ py_library(
         ":golden",
         ":golden_py_pb2",
         ":layout",
+        ":references",
         "//ledare:arguments",
         "//ledare:parameters",
         "//ledare:parameters_py_pb2",
@@ -1148,6 +1163,7 @@ py_library(
     srcs = ["profile.py"],
     deps = [
         ":layout",
+        ":references",
         "//ledare:arguments",
         "//ledare:parameters",
         "//ledare/pdk",

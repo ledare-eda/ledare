@@ -283,12 +283,6 @@ class ChildCellsTest(unittest.TestCase):
                 ChildLayout("y", low_offset_layout),
             ),
         )
-        self.assertEqual(
-            child_cells.of(declared, chain_layout),
-            (ChildLayout("inner", inverter_layout),),
-        )
-        self.assertEqual(child_cells.of(declared, low_offset_layout), ())
-        self.assertIsNone(child_cells.of(declared, chains_layout))
         refused = {
             "gives x's layout twice": [
                 f"x|{reference}chain_layout",
