@@ -1988,6 +1988,7 @@ py_test(
     deps = [
         ":cells",
         ":choices",
+        ":golden",
         ":inverter_case",
         ":layout",
         ":layout_test_py_pb2",

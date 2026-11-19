@@ -1725,26 +1725,29 @@ families. The ordinary `golden_update` command finds them along with the blocks
 and size variants.
 
 An entry is the SHA-256 of a layout's canonical form (`Drawing` in
-`ledare/layout/golden.proto`: every cell's shapes, pins, placements and dummies,
-sorted, what was drawn of each device and the bounding box; rows drawn on their
-own are one cell, with the dummies that they report), with supplementary hashes
-of its pins, shapes and other data, so a change can say which differs, and its
-numbers of shapes, pins and cells and its bounding box beside it, the SHA-256 of
-the rows' description (`describe()`), and the number of orders that its routing
-pictures' `draw` completed from the lowering's proof, with their SHA-256
-(`Layout.completed`, which a change of the rows' gaps may change with no change
-of the picture); or, if it can't be drawn, the error, word for word (a block's
-own layout that can't be drawn fails its layout action instead, and its golden
-test fails to build). A block's cells are named after the hash of its
-schematic's circuit, and the names are part of what is drawn, so a change to a
-block's schematic changes its entries even if it draws the same shapes. The
-tests take seconds. One that fails names each entry that changed and how: which
-of those facts changed, or that the drawing, only the description or the orders
-that `draw` completed differ, or how the error changed. Its summary names the
-entries that drew before and now fail, including when `--update` accepts the new
-errors; `--dump` lists those orders, one a line. It also writes the golden file
-that `--update` would write, with every error in full, to
-`bazel-testlogs/<package>/<test>/test.outputs/`.
+`ledare/layout/golden.proto`: every cell whole, its shapes, pins, placements and
+dummies and every other field of its geometry, such as whether it is drawn top
+to bottom, its tap rows and its G13 outcomes, which the fill, the checks and the
+sign-off read, those whose order means nothing sorted, and its shapes without
+what drew them, which only the checks read; what was drawn of each device and
+the bounding box; rows drawn on their own are one cell, with the dummies that
+they report), with supplementary hashes of its pins, shapes and other data, so a
+change can say which differs, and its numbers of shapes, pins and cells and its
+bounding box beside it, the SHA-256 of the rows' description (`describe()`), and
+the number of orders that its routing pictures' `draw` completed from the
+lowering's proof, with their SHA-256 (`Layout.completed`, which a change of the
+rows' gaps may change with no change of the picture); or, if it can't be drawn,
+the error, word for word (a block's own layout that can't be drawn fails its
+layout action instead, and its golden test fails to build). A block's cells are
+named after the hash of its schematic's circuit, and the names are part of what
+is drawn, so a change to a block's schematic changes its entries even if it
+draws the same shapes. The tests take seconds. One that fails names each entry
+that changed and how: which of those facts changed, or that the drawing, only
+the description or the orders that `draw` completed differ, or how the error
+changed. Its summary names the entries that drew before and now fail, including
+when `--update` accepts the new errors; `--dump` lists those orders, one a line.
+It also writes the golden file that `--update` would write, with every error in
+full, to `bazel-testlogs/<package>/<test>/test.outputs/`.
 
 An expensive golden test of size variants sets `layout_golden_test`'s
 `shard_count`. Bazel distributes the ordered entries round-robin, and each shard

@@ -81,7 +81,8 @@ message Drawn {
   // keeps cell names and body kinds. Pins keeps pins and placements;
   // shapes keeps shapes, placements and external GDS bytes and cell name;
   // other keeps everything except pins, shapes, placements and external
-  // GDS bytes/cell name (notably devices, dummies and bbox). Placements are
+  // GDS bytes/cell name (notably devices, bbox, dummies and the geometry's
+  // other fields, such as top_to_bottom and tap_rows). Placements are
   // in both pins and shapes, including translation, rotation and mirror,
   // so moving a child cannot look like unchanged geometry or pins.
   // Description and completed orders remain separate from all of these.
@@ -102,14 +103,22 @@ message BoxUm {
 // it depends on the order in which shapes, pins or instances were added,
 // and nothing but the description depends on how Python formats numbers.
 message Drawing {
-  // The top cell and every cell below it, sorted by name, each with its
-  // shapes sorted by (layer, net, x0, y0, x1, y1), its placements by name,
-  // its pins by (net, layer, x0, y0, x1, y1) and its dummies (which a cell
-  // without dummies doesn't write, so that its bytes are as they were
-  // before cells reported them) by name; a cell drawn elsewhere
-  // (ExternalGds) with its pins sorted the same way. Rows drawn on their own
-  // are one cell without a name. A block's cells are named after the hash
-  // of their schematic's circuit, so a change to a schematic that draws the
+  // The top cell and every cell below it, sorted by name, each whole, with
+  // every field of its geometry, also one added to Geometry later: its
+  // shapes sorted by (layer, net, x0, y0, x1, y1, relaxed_strip) and
+  // without what drew them (`source`, checking metadata, which GDS hasn't;
+  // `relaxed_strip` is kept, as GDS merges a net's metal on a layer where
+  // G13 added some), its placements by name, its pins by (net, layer, x0,
+  // y0, x1, y1), its dummies (which a cell without dummies doesn't write, so
+  // that its bytes are as they were before cells reported them) by name, and
+  // the other repeated fields whose order means nothing, which golden.py
+  // names (`_SORTED`: the records and statements that the fill, the checks
+  // and the sign-off read, such as `tap_rows` and `g13_outcomes`), by their
+  // bytes as `Drawn.sha256` says them; a repeated field that it doesn't name,
+  // and those inside the records, keep their order. A cell drawn elsewhere
+  // (ExternalGds) has its pins sorted the same way. Rows drawn on their own
+  // are one cell without a name. A block's cells are named after the hash of
+  // their schematic's circuit, so a change to a schematic that draws the
   // same shapes changes the Drawing all the same.
   repeated Cell cells = 1;
   // What was drawn of each device of the top cell (fingers of a

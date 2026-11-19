@@ -12,11 +12,13 @@ import os
 import random
 import tempfile
 import unittest
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 from unittest import mock
 
 from google.protobuf import text_format
+from google.protobuf.descriptor import Descriptor, FieldDescriptor
+from google.protobuf.message import Message
 
 from ledare.circuit import circuit_pb2
 from ledare.layout import cell_pb2, golden, golden_pb2
@@ -485,6 +487,166 @@ class ComponentHashesTest(unittest.TestCase):
         self.assertEqual(
             golden.differences([old], [new]),
             ["x: the drawing differs, its facts don't"],
+        )
+
+
+def _descriptor(message: type[Message]) -> Descriptor:
+    descriptor = message.DESCRIPTOR
+    assert descriptor is not None
+    return descriptor
+
+
+# Geometry's fields, as its descriptor lists them: those added later too.
+_GEOMETRY = _descriptor(cell_pb2.Geometry)
+
+
+def _value(field: FieldDescriptor) -> object:
+    """A value of scalar `field` other than its default."""
+    if field.type == FieldDescriptor.TYPE_BOOL:
+        return True
+    if field.type == FieldDescriptor.TYPE_STRING:
+        return "set"
+    if field.type == FieldDescriptor.TYPE_BYTES:
+        return b"set"
+    if field.type in (FieldDescriptor.TYPE_FLOAT, FieldDescriptor.TYPE_DOUBLE):
+        return 1.5
+    return 1  # An integer, or an enum's first value but its default.
+
+
+def _set(message: Message, field: FieldDescriptor) -> None:
+    """Sets `field` of `message` to something other than its default: a
+    repeated field to one element, an empty message if it is of messages."""
+    if field.is_repeated:
+        values = getattr(message, field.name)
+        if field.message_type is not None:
+            values.add()
+        else:
+            values.append(_value(field))
+    elif field.message_type is not None:
+        getattr(message, field.name).SetInParent()
+    else:
+        setattr(message, field.name, _value(field))
+
+
+class WholeGeometryTest(unittest.TestCase):
+    """The canonical form keeps every field of a cell's geometry but what
+    drew its shapes, so that a change to any of them, also to one that
+    the fill, the checks or the sign-off read rather than GDS, changes the
+    drawing's hash and the other data's; a field added to Geometry later
+    is kept too, with no change to golden.py."""
+
+    def _hashed(
+        self, edit: Callable[[cell_pb2.Geometry], object] = lambda g: None
+    ) -> golden_pb2.Drawn:
+        """The hashes of `_top()` and its child with `edit` made to the top
+        cell's geometry before its canonical form is taken."""
+        cells = [c.proto() for c in _top().cells().values()]
+        top = next(c for c in cells if c.name == "top")
+        edit(top.geometry)
+        drawing = golden_pb2.Drawing(cells=golden.canonical_cells(cells))
+        return golden.golden(golden.drawn("x", drawing)).drawn
+
+    def _assert_changes(
+        self, before: golden_pb2.Drawn, after: golden_pb2.Drawn, changed: set[str]
+    ) -> None:
+        self.assertNotEqual(before.sha256, after.sha256)
+        for part in ("pins", "shapes", "other"):
+            with self.subTest(part=part):
+                self.assertEqual(
+                    getattr(before, f"{part}_sha256")
+                    != getattr(after, f"{part}_sha256"),
+                    part in changed,
+                )
+
+    def test_a_cell_drawn_top_to_bottom_changes_the_other_data(self) -> None:
+        def drawn(top_to_bottom: bool) -> golden_pb2.Drawn:
+            top = _top()
+            top.top_to_bottom = top_to_bottom
+            return golden.golden(
+                golden.drawn("x", golden.cell_drawing(top, DEVICES, "plan"))
+            ).drawn
+
+        self._assert_changes(drawn(False), drawn(True), {"other"})
+
+    def test_the_records_that_the_checks_read_change_the_other_data(self) -> None:
+        before = self._hashed()
+        edits: dict[str, Callable[[cell_pb2.Geometry], object]] = {
+            "a tap row": lambda g: g.tap_rows.add(
+                tap=cell_pb2.Rect(x0=0, y0=0, x1=100, y1=50),
+                contact_rows=1,
+                rail_height_nm=50,
+            ),
+            "a G13 outcome": lambda g: g.g13_outcomes.add(
+                line=cell_pb2.Shape(layer="m1", net="a"), reason="no room"
+            ),
+            "an open layer": lambda g: g.open_layers.add(layers=["m3"], why="over"),
+        }
+        for what, edit in edits.items():
+            with self.subTest(what):
+                self._assert_changes(before, self._hashed(edit), {"other"})
+
+    def test_every_field_of_a_geometry_is_hashed(self) -> None:
+        """Each field of Geometry, as its descriptor lists them, so also one
+        added later: set, it changes the drawing's hash and the hashes of
+        the parts that keep it, the other data's unless it is the shapes,
+        the pins or the placements."""
+        before = self._hashed()
+        parts = {
+            "shapes": {"shapes"},
+            "pins": {"pins"},
+            "placements": {"pins", "shapes"},
+        }
+        for field in _GEOMETRY.fields:
+            with self.subTest(field.name):
+                after = self._hashed(lambda g, f=field: _set(g, f))
+                self._assert_changes(before, after, parts.get(field.name, {"other"}))
+
+    def test_what_drew_a_shape_changes_nothing(self) -> None:
+        def source(geometry: cell_pb2.Geometry) -> None:
+            geometry.shapes[0].source = cell_pb2.Shape.BLOCK
+
+        self.assertEqual(self._hashed(source), self._hashed())
+
+    def test_a_relaxed_strip_changes_the_shapes(self) -> None:
+        """GDS merges a net's metal on a layer where G13 added some, so a
+        shape that G13 added draws differently from one drawn otherwise."""
+
+        def relaxed(geometry: cell_pb2.Geometry) -> None:
+            geometry.shapes[1].relaxed_strip = True
+
+        self._assert_changes(self._hashed(), self._hashed(relaxed), {"shapes"})
+
+    def test_the_fields_whose_order_means_nothing_are_sorted(self) -> None:
+        def two(name: str, set_first: bool) -> golden_pb2.Drawn:
+            """The hashes with two elements of field `name`, an empty one
+            and one with its first field set, in either order."""
+
+            def edit(geometry: cell_pb2.Geometry) -> None:
+                values = getattr(geometry, name)
+                first, second = values.add(), values.add()
+                chosen = first if set_first else second
+                _set(chosen, chosen.DESCRIPTOR.fields[0])
+
+            return self._hashed(edit)
+
+        for name in golden._SORTED:
+            with self.subTest(name):
+                field = _GEOMETRY.fields_by_name[name]
+                self.assertTrue(field.is_repeated)
+                self.assertEqual(two(name, True), two(name, False))
+                self.assertNotEqual(two(name, True), self._hashed())
+
+    def test_a_records_own_order_is_kept(self) -> None:
+        """A transistor row's groups are left to right: the canonical form
+        sorts the rows, not what is in them."""
+
+        def row(*devices: str) -> Callable[[cell_pb2.Geometry], object]:
+            return lambda g: g.transistor_rows.add(
+                groups=[cell_pb2.RowGroup(device=d, fingers=2) for d in devices]
+            )
+
+        self.assertNotEqual(
+            self._hashed(row("M1", "M2")).sha256, self._hashed(row("M2", "M1")).sha256
         )
 
 

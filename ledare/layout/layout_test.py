@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import dataclasses
 import inspect
+import itertools
 import re
 import unittest
 from typing import Any, cast
@@ -19,6 +20,7 @@ from ledare.layout import (
     cell_pb2,
     child_cells,
     connectivity,
+    golden,
     inverter_case,
     techniques,
 )
@@ -1001,6 +1003,71 @@ class ShapesTest(unittest.TestCase):
             if opted:
                 self.assertEqual(cell.g13_lines[0].statement, "least_widths")
                 self.assertEqual(cell.g13_lines[0].why, "measured pin load")
+
+    def test_g13_records_the_same_whatever_the_order_of_drawing(self) -> None:
+        """A line of a, which G13 would widen, between two nets' metal that
+        each leave it no room, or two nets' pins where it would widen: in
+        every order of drawing the metal and the pins, G13 names the same
+        of them, and the cell's golden hashes are the same. Named by the
+        first drawn, b's in one order and c's in another, the reason in the
+        cell's G13 outcomes changed its golden hashes, no shape moved."""
+        cases = {
+            "neighbours": (
+                {
+                    "a": Rect(-140, -2000, 140, 2000),
+                    "b": Rect(-850, -2000, -450, 2000),
+                    "c": Rect(450, -2000, 850, 2000),
+                },
+                {
+                    "a": Rect(-140, 1500, 140, 2000),
+                    "b": Rect(-850, 1500, -450, 2000),
+                    "c": Rect(450, 1500, 850, 2000),
+                },
+                "no room: b's m3",
+            ),
+            "pins": (
+                {
+                    "a": Rect(-140, -2000, 140, 2000),
+                    "b": Rect(-560, 0, -150, 2000),
+                    "c": Rect(150, 0, 560, 2000),
+                },
+                {
+                    "a": Rect(-140, -2000, 140, -1500),
+                    "b": Rect(-160, 0, -150, 2000),
+                    "c": Rect(150, 0, 160, 2000),
+                },
+                "no room: b's pin",
+            ),
+        }
+        for case, (metal, pins, reason) in cases.items():
+            hashes: set[str] = set()
+            for order in itertools.permutations("abc"):
+                with self.subTest(case=case, order=order):
+                    netlist = Netlist()
+                    layout = Layout(
+                        netlist.build(
+                            "drawing_order",
+                            [inout(net, no_connect=True) for net in "abc"],
+                        ),
+                        self.pdk,
+                    )
+                    # A marker, which no rule of these holds, to give the
+                    # cell its box.
+                    layout.add("res_mk", Rect(-3000, -3000, 3000, 3000))
+                    for net in order:
+                        layout.add("m3", metal[net], net)
+                    for net in reversed(order):
+                        layout.pin(net, "m3", pins[net])
+                    cell = layout.finish()
+                    self.assertEqual(
+                        [(o.line.net, o.reason) for o in cell.g13_outcomes],
+                        [("a", reason)],
+                    )
+                    drawn = golden.golden(
+                        golden.drawn("x", golden.cell_drawing(cell, {}, ""))
+                    ).drawn
+                    hashes.add(drawn.sha256 + drawn.other_sha256)
+            self.assertEqual(len(hashes), 1, case)
 
     def test_the_rows_least_spaces_are_recorded_in_the_cell(self) -> None:
         """A statement that the rows keep a figure at the PDK's least is in

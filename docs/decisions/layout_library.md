@@ -377,21 +377,25 @@ whole line cannot widen, a stretch of at least 1 µm may widen between already
 wide metal or a line end, without a new width step, notch or rule finding. The
 pass records why it leaves each line below the figure, which G13's check reads
 (verification.md, "G13's check reads the finished cell apart from the width
-pass, ..."). GDS writes the union of a net's metal where G13 added metal, so a
-polygon-level deck sees the new width or pad as the same conductor. A cut at the
-end of a line at most twice the cut's width gets a pad wider than the line by
-the cut's end enclosure on each side, if it fits, on the conductors that the
-descriptor names for the cut (`end_pad_layers`), those that the DMF.5 deck
-reads: poly at a contact, not Metal1, and both metals at a via. A poly pad keeps
-PL.5a's space from COMP. Mirrored cuts get both pads or neither, and a group
-closed under both mirrors, four at a rectangle's corners, all or none, its fill
-its own image under each; a group that isn't closed, as three of the four, gets
-none. Cuts are mirror images, for the pads and the end caps, only where the
-block states its symmetry: a module that states no symmetric or mirrored pairs
-pairs none of them, as two of its cuts may stand mirrored about the cell's
-centre line by coincidence, and pairing them withholds pads that have room; on
-gf180mcuD the current DAC's cuts without a pad went from 97 to 26 so and its
-relaxed enclosures from 22 to 7, and the power switch's from 8 to 6, its
+pass, ..."). Each of G13's passes reads what is drawn in a canonical order, by
+layer, rectangle and net, and of the shapes or pins that stop an addition names
+the first by net, then layer, then the check that it fails, so that neither the
+order of drawing nor a mirror of the cell changes what it records of why, which
+the cell's golden hash holds. GDS writes the union of a net's metal where G13
+added metal, so a polygon-level deck sees the new width or pad as the same
+conductor. A cut at the end of a line at most twice the cut's width gets a pad
+wider than the line by the cut's end enclosure on each side, if it fits, on the
+conductors that the descriptor names for the cut (`end_pad_layers`), those that
+the DMF.5 deck reads: poly at a contact, not Metal1, and both metals at a via. A
+poly pad keeps PL.5a's space from COMP. Mirrored cuts get both pads or neither,
+and a group closed under both mirrors, four at a rectangle's corners, all or
+none, its fill its own image under each; a group that isn't closed, as three of
+the four, gets none. Cuts are mirror images, for the pads and the end caps, only
+where the block states its symmetry: a module that states no symmetric or
+mirrored pairs pairs none of them, as two of its cuts may stand mirrored about
+the cell's centre line by coincidence, and pairing them withholds pads that have
+room; on gf180mcuD the current DAC's cuts without a pad went from 97 to 26 so
+and its relaxed enclosures from 22 to 7, and the power switch's from 8 to 6, its
 enclosures OK. The lines keep their pairing. The pads are decided as the lines
 are, in rounds, two that want the same room both going without, so that the
 order of the cuts and a mirror of the cell change nothing. Each child finishes
@@ -405,11 +409,14 @@ figure (does not read the PDK's 10 %), pads on all cuts (adds metal outside
 DMF.5's end-landing case), the lines too paired only about a stated symmetry
 (the current DAC's lines below the figure went from 12 to 20, each current
 mirror's from 1 to 3), deciding lines one at a time in the order drawn (another
-order, or a mirror of the cell, widens differently), judging pads one cut at a
-time (the first of two that want the same room takes it, by the order of the
-cuts; on the gf180mcuD blocks most such pairs were one net's, which the same-net
-fill now draws together), and measuring spaces along x or y alone (blocks room
-at diagonal corners that DRC passes).
+order, or a mirror of the cell, widens differently), naming the first shape that
+stops an addition in the order drawn (a line between two nets' metal named
+either by the order in which they were drawn, so that a refactor changed the
+golden hash with no shape moved) or in the canonical order (a mirror of the cell
+names the other), judging pads one cut at a time (the first of two that want the
+same room takes it, by the order of the cuts; on the gf180mcuD blocks most such
+pairs were one net's, which the same-net fill now draws together), and measuring
+spaces along x or y alone (blocks room at diagonal corners that DRC passes).
 
 **G13 fills with a net's metal the notch that an end pad would leave beside more
 of the net, where the fill keeps the rules, and draws the pad with it.**
@@ -1526,27 +1533,35 @@ can show that it does, golden tests draw their entries (every block's layout
 from its parameters, which its layout action draws and its golden test reads,
 and the picture layouts' size variants: see the next three decisions for what
 they pin, and what they don't) and put each in a canonical form (`Drawing` in
-`golden.proto`: the cells, sorted by name, each with its shapes sorted by layer,
-net and rectangle, its placements by name and its pins, also those of a cell
-drawn elsewhere, by net, layer and rectangle; what was drawn of each device; the
-bounding box; `describe()`; and the orders that the layout's own routing
-pictures' `draw` completed from the lowering's proof, `Layout.completed`,
-sorted, not those of the blocks that it places, which their own entries count).
-A textproto golden file in the test's package has an entry per line: the SHA-256
-of the Drawing without its description and those orders, the numbers of shapes,
-pins and cells, the bounding box in um, the SHA-256 of the description, and the
-number of the orders with their SHA-256; or the error of an entry that can't be
-drawn. Supplementary hashes separate the pins, shapes and other drawing data,
-preserving the complete hash: each keeps cell names and hierarchy, placement
-transforms affect both pins and shapes, external GDS bytes affect shapes and its
-declared pins affect pins. The other hash retains bounding boxes, device counts,
-dummies and other fields, so a pin-only change can be identified without
-overlooking other changes. Adding these hashes to an older baseline reports
-added metadata separately from a changed complete drawing hash. The description
-is hashed apart so that a change that rewords it changes only the description's
-hashes, and the others still show that nothing drawn changed; the orders, so
-that a changed entry says whether `draw` completed others, as a change of the
-rows' gaps, or of what stands beside a column that no contact fixes, may make it
+`golden.proto`: the cells, sorted by name, each whole, with every field of its
+geometry, so that a field added to `Geometry` later is hashed with no change to
+`golden.py`, its shapes sorted by layer, net, rectangle and whether G13 added
+them (`relaxed_strip`, which GDS reads: it writes a net's metal on a layer
+merged into polygons where G13 added some) and without what drew them (`source`,
+checking metadata, which the checks read to attribute what they find and GDS
+hasn't), its placements by name, its pins, also those of a cell drawn elsewhere,
+by net, layer and rectangle, and the other repeated fields whose order means
+nothing, which `golden.py` names (the records and statements that the fill, the
+checks and the sign-off read, such as its tap rows and G13 outcomes), by their
+bytes; what was drawn of each device; the bounding box; `describe()`; and the
+orders that the layout's own routing pictures' `draw` completed from the
+lowering's proof, `Layout.completed`, sorted, not those of the blocks that it
+places, which their own entries count). A textproto golden file in the test's
+package has an entry per line: the SHA-256 of the Drawing without its
+description and those orders, the numbers of shapes, pins and cells, the
+bounding box in um, the SHA-256 of the description, and the number of the orders
+with their SHA-256; or the error of an entry that can't be drawn. Supplementary
+hashes separate the pins, shapes and other drawing data, preserving the complete
+hash: each keeps cell names and hierarchy, placement transforms affect both pins
+and shapes, external GDS bytes affect shapes and its declared pins affect pins.
+The other hash retains bounding boxes, device counts, dummies and the geometry's
+other fields, so a pin-only change can be identified without overlooking other
+changes. Adding these hashes to an older baseline reports added metadata
+separately from a changed complete drawing hash. The description is hashed apart
+so that a change that rewords it changes only the description's hashes, and the
+others still show that nothing drawn changed; the orders, so that a changed
+entry says whether `draw` completed others, as a change of the rows' gaps, or of
+what stands beside a column that no contact fixes, may make it
 (authored_routing.md, "Explain lists each column or point whose x no contact
 fixes, ..."); only an entry that `Layout.finish` fails would show another error,
 as `finish` puts the description below what is wrong, and none of the pinned
@@ -1583,13 +1598,19 @@ runs shows each one that changed whole, with its layer and net.
 machinery itself, so that a mistake in it doesn't first show when the golden
 files are needed. *Rejected:* hashing GDS bytes (they follow the order in which
 shapes were added, which a refactor may change without changing the layout, and
-say nothing of the fingers drawn or the rows' description); checking in GDS
-files (binary diffs that say nothing, of megabytes); the drawings themselves as
-golden files (hundreds of thousands of lines to review, where a hash with facts
-says which layouts changed and `--dump` how); hashing only the shapes (a change
-to the fingers drawn or to the rows' description would pass); one hash of the
-drawing and its description (rewording the description would change the hash of
-every entry with rows, and the update would accept any shape that the same
+say nothing of the fingers drawn or the rows' description); a cell's shapes,
+placements, pins and dummies alone, as the Drawing had them (a change to what
+the fill, the checks or the sign-off read of a cell, such as whether a stick
+diagram's cell is drawn top to bottom, passed every golden, and so would one to
+a field added later); sorting every repeated field of `Geometry`, also one added
+later (a field whose order means something would hide a change of its order,
+where one kept in its order at worst shows a refactor's reordering); checking in
+GDS files (binary diffs that say nothing, of megabytes); the drawings themselves
+as golden files (hundreds of thousands of lines to review, where a hash with
+facts says which layouts changed and `--dump` how); hashing only the shapes (a
+change to the fingers drawn or to the rows' description would pass); one hash of
+the drawing and its description (rewording the description would change the hash
+of every entry with rows, and the update would accept any shape that the same
 change moved); pinning only an error's type (a picture that fails for another
 reason, another net shorted or another rule broken, would pass); hashing an
 error's message apart, as the description is (the diff would show that an error
