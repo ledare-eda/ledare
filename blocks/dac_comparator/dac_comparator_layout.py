@@ -31,7 +31,6 @@ and matching tests, and its placement with dac_comparator_layout_test.py.
 
 from __future__ import annotations
 
-from blocks.cdac.cdac import bottom_plates
 from blocks.dac_comparator.dac_comparator import dac_comparator
 from blocks.dac_comparator.dac_comparator_pb2 import DacComparatorParameters
 from ledare.layout.layout import Instance, Layout, Rect, layout
@@ -134,7 +133,10 @@ def dac_comparator_layout(p: DacComparatorParameters, layout: Layout) -> None:
     for port in ("clk", "clkb", "outp", "outn"):
         for pin in comparator.pins(port):
             _pin(layout, port, pin.rect, pin.layer)
+    # The arrays' top plates and bottom plates: their ports but the
+    # substrate, in their order, as the schematic places them.
+    ports = [pin for pin in layout.schematic.instance("XP").pins if pin != "vss"]
     for array, side in ((left, "p"), (right, "n")):
-        for port in ("top", *bottom_plates(p.dac.bits)):
+        for port in ports:
             pin = array.pin(port)
             _pin(layout, f"{port}{side}", pin.rect, pin.layer)

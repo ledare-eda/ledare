@@ -11,21 +11,27 @@ images, the comparator on their axis, so the schematic declares the arrays
 a symmetric pair, and the comparator maps its own inputs and outputs by its
 own symmetry.
 
+The arrays' bottom plates are read from the array's circuit, its ports but
+`top` and `vss`, in their order (blocks/cdac/cdac.star), and its ports
+follow from them, so the generator builds the array before it states its
+ports, which `@generator` states from the parameters alone.
+
 The layout, which composes the blocks, is dac_comparator_layout.py.
 """
 
 from __future__ import annotations
 
-from blocks.cdac.cdac import bottom_plates, cdac
+from blocks.cdac.cdac import cdac
 from blocks.dac_comparator.dac_comparator_pb2 import DacComparatorParameters
 from blocks.strongarm.strongarm import strongarm
 from ledare.pdk.pdk import Pdk
 from ledare.schematic.intents import ParasiticSymmetry, Symmetric
 from ledare.schematic.schematic import (
+    Block,
+    Generator,
     Netlist,
     PortSpec,
     clock,
-    generator,
     ground,
     inp,
     out,
@@ -33,8 +39,7 @@ from ledare.schematic.schematic import (
 )
 
 
-def _ports(p: DacComparatorParameters) -> list[PortSpec]:
-    plates = bottom_plates(p.dac.bits)
+def _ports(plates: list[str]) -> list[PortSpec]:
     return [
         inp("topp", edge="bottom"),
         inp("topn", edge="bottom"),
@@ -49,10 +54,10 @@ def _ports(p: DacComparatorParameters) -> list[PortSpec]:
     ]
 
 
-@generator(parameters=DacComparatorParameters, ports=_ports)
-def dac_comparator(p: DacComparatorParameters, pdk: Pdk, netlist: Netlist) -> None:
+def _dac_comparator(p: DacComparatorParameters, pdk: Pdk) -> Block:
     array = cdac(p.dac, pdk)
-    plates = bottom_plates(p.dac.bits)
+    plates = [pin for pin in array.pins if pin not in ("top", "vss")]
+    netlist = Netlist()
     for name, side in (("XP", "p"), ("XN", "n")):
         connections = {b: f"{b}{side}" for b in plates}
         netlist.add(name, array, top=f"top{side}", vss="vss", **connections)
@@ -76,3 +81,9 @@ def dac_comparator(p: DacComparatorParameters, pdk: Pdk, netlist: Netlist) -> No
         Symmetric(("XP", "XN")),
         ParasiticSymmetry(exclude_capacitances=(("outp", "vdd"), ("outp", "vss"))),
     )
+    return netlist.build("dac_comparator", _ports(plates))
+
+
+dac_comparator = Generator(
+    "dac_comparator", DacComparatorParameters, _dac_comparator, __name__
+)

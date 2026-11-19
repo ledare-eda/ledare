@@ -11,11 +11,16 @@ tracks' metal, which runs left to the top plate's column. So the top
 plates' wiring and the bottom plates' never cross, and tracks on vss at
 the edges of the channels keep the bottom plates' tracks from coupling to
 the top plates' wiring beside them.
+
+The bottom plates and their capacitors are the schematic's, read from its
+circuit (cdac.star): the plates are the array's ports but `top` and `vss`,
+in their order, LSB first, then the dummy's, and each plate's capacitor is
+the one whose `b` is on it.
 """
 
 from __future__ import annotations
 
-from blocks.cdac.cdac import bottom_plates, cdac, devices
+from blocks.cdac.cdac import cdac
 from blocks.cdac.cdac_pb2 import CdacParameters
 from blocks.cdac.cdac_placement import common_centroid
 from ledare.layout.layout import Layout, layout, single_cuts
@@ -35,7 +40,15 @@ def cdac_layout(p: CdacParameters, layout: Layout) -> None:
         for c, name in enumerate(row)
         if name
     }
-    nets = dict(zip(devices(p.bits), bottom_plates(p.bits)))
+    # Each capacitor's bottom plate, by the capacitor, in the order of the
+    # ports: LSB first, then the dummy's.
+    module = layout.schematic.module
+    capacitors = {d.pdk_capacitor.b: d.name for d in module.netlist.devices}
+    nets = {
+        capacitors[port.name]: port.name
+        for port in module.ports
+        if port.name not in ("top", "vss")
+    }
     # The columns stand at their least pitch, and the tracks that pass
     # them at theirs, so a column's via has no room for a second cut
     # across either (decisions/verification.md, "The redundant cuts hold
@@ -161,7 +174,7 @@ def cdac_layout(p: CdacParameters, layout: Layout) -> None:
     # such a gap in a cell 40 um or more across (README.md). Fill in it
     # would change the units' parasitics and their matching too.
     layout.exclude_fill(
-        *devices(p.bits),
+        *nets,
         why=(
             "the array has no diffusion across gaps of 20 um and more, which "
             "fill would otherwise have to meet, and fill in it would change its "
