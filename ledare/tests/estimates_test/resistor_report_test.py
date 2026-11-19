@@ -55,7 +55,7 @@ class ResistorReportTest(unittest.TestCase):
         descriptor = self.pdk.resistor_class("poly_high").descriptor
         width_um = descriptor.min_width_nm / 1000
         length_um = units.length_nm(resistor.LENGTH) / 1000
-        body = value_in(descriptor.sheet_resistance, "ohm") * length_um / width_um
+        body = value_in(descriptor.sheet_resistance, "ohm/sq") * length_um / width_um
         share = body / (body + value_in(descriptor.end_resistance, "ohm"))
         coefficient = self.own or value_in(self.estimate.mismatch.coefficient, "%*um")
         expected = coefficient / 100 / math.sqrt(width_um * length_um) * share

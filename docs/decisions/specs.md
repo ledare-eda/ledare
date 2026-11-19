@@ -166,23 +166,53 @@ would be `1` where `V/V` isn't); products by juxtaposition, `V A` (a symbol
 could be read as two); refusing redundant parentheses for one spelling per unit
 (a product's order would still give two).
 
-**Two units are of one dimension where a value converts from one to the other,
-and a quotient of two units of one dimension is a ratio of it, which neither
-cancels nor loses its power degree.** A dimension is a product of base
-dimensions and of ratios, each to a rational power, so that `V/V`, `A/A`, `W/W`
-and `1` are four dimensions, and `mV/V` is `V/V`'s; a ratio stays in a compound,
-as a gain's gradient sensitivity in `(V/V)/(%/mm)`. A ratio is keyed by its
-dimension over the greatest common divisor of its exponents, which becomes the
-ratio's power, so that `V^2/V^2` is `(V/V)^2`: a dimension of its own, which
-`dB` takes, at 10 log10, but a field of dimension `V/V` or `W/W` doesn't, as no
-conversion of the three kinds takes a square root. `degC` alone is a dimension
-apart from `K`; in a compound it is `K`. A field states its dimension as a unit
-that is no level (`"V/V"` for a gain in `dB`, `"W"` for a power in `dBm`), or a
-slope's (`"dB/K"`), or `"any"`. *Rejected:* dimensions as base exponents alone
-(`V/V` would be `1`, and `dB` couldn't tell 20 log10 from 10 log10); `V^2/V^2`
-taken where `V/V` is (a conversion by a square root, which the proposal's kinds
-don't hold); a level as a field's dimension (`dB` would take both `V/V` and
-`W/W`, which aren't one dimension).
+**Two units are of one dimension where a value converts from one to the other; a
+quotient of two units of one dimension is a ratio of it, which doesn't cancel to
+`1` nor lose its power degree; and a ratio, once formed, is a dimension of its
+own, whose powers add and cancel as a base's do, by the user's decision of
+2026-11-19.** A dimension is a product of base dimensions and of ratios, each to
+a rational power, so that `V/V`, `A/A`, `W/W` and `1` are four dimensions, and
+`mV/V` is `V/V`'s; a ratio stays in a compound, as a gain's gradient sensitivity
+in `(V/V)/(%/mm)`. The rule that a ratio doesn't cancel is of forming one from
+units: `V` over `V` is `V/V`, not `1`. Once formed, its powers add and cancel as
+a base's: `(V/V)/(V/V)` is `1`, `sq/sq` is `1` and `(ohm/sq)*sq` is `ohm`
+(quantity_tests.rs, `a_ratios_powers_cancel_as_a_bases_do`), so that a gain's
+relative error, a difference of gains over a gain, is a number. The cost is that
+a ratio of two gains is a number, which no `dB` writes: a spec writes the
+difference of their levels in `dB` instead. A ratio is keyed by its dimension
+over the greatest common divisor of its exponents, which becomes the ratio's
+power, so that `V^2/V^2` is `(V/V)^2`: a dimension of its own, which `dB` takes,
+at 10 log10, but a field of dimension `V/V` or `W/W` doesn't, as no conversion
+of the three kinds takes a square root. `degC` alone is a dimension apart from
+`K`; in a compound it is `K`. A field states its dimension as a unit that is no
+level (`"V/V"` for a gain in `dB`, `"W"` for a power in `dBm`), or a slope's
+(`"dB/K"`), or `"any"`. *Rejected:* dimensions as base exponents alone (`V/V`
+would be `1`, and `dB` couldn't tell 20 log10 from 10 log10); `V^2/V^2` taken
+where `V/V` is (a conversion by a square root, which the proposal's kinds don't
+hold); a level as a field's dimension (`dB` would take both `V/V` and `W/W`,
+which aren't one dimension); nested ratios, a quotient of two ratios a ratio of
+a ratio, which `dB` would take at 20 log10 (a new kind of dimension, and a
+gain's relative error would not be a number).
+
+**A square, `sq`, is the ratio of two lengths, `m/m`, a scale of no prefix, and
+a sheet resistance is per square, `ohm/sq`, by the user's decision of
+2026-11-19: so that a strip's squares, its length over its width, a quotient of
+two lengths, times a sheet resistance is a resistance in `ohm`, as the ratio's
+powers sum to none.** A spec of data reads an exact length as a quantity of
+length (bench_format.md), so a count of squares, `p().unit_length / width`, is
+`m/m` by the entry above, never a number; `ohm/sq` times it is `ohm`, the values
+multiplied and nothing converted, where `ohm` times it would be `ohm*(m/m)`,
+which no resistance adds to. `sq` is `m/m`'s, not `1`'s, as no ratio is formed
+as `1`, and its powers cancel as a base's do (the entry above): a sheet
+resistance's `1/sq` times it leaves none of it. So the PDK's descriptor states
+both of its sheet resistances, a resistor class's `sheet_resistance` and the
+models' `diffusion_sheet_resistance`, in `ohm/sq`, and every reader reads them
+in `ohm/sq` (quantity_tests.rs, `a_square_is_a_ratio_of_lengths`). *Rejected:*
+`ohm/(m/m)` written out (the same dimension, which a reader of a descriptor
+reads less readily than the conventional symbol); a length read as a number of
+nanometres (the user's choice was a quantity of length); a sheet resistance in
+`ohm` with squares as a number (a quotient of lengths is a ratio, not a number,
+by the entry above).
 
 **What the proposal leaves open of levels: a level over a unit of `Hz`'s
 dimension or its square root is a density, over any other unit a slope; a

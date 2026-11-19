@@ -48,6 +48,34 @@ fn scales() {
     assert_eq!(converts(2.0, "%/K", "ppm/K"), 20000.0);
 }
 
+/// A square, `sq`, is the ratio of two lengths, m/m, with no prefix: a sheet
+/// resistance in ohm/sq times a count of squares, a length over a length, is
+/// a resistance in ohm, as the ratio's powers sum to none, where a ratio
+/// alone never cancels to 1 (decisions/specs.md, "A square, sq, is the ratio
+/// of two lengths, ...").
+#[test]
+fn a_square_is_a_ratio_of_lengths() {
+    assert!(same_dimension("sq", "m/m").unwrap());
+    assert!(same_dimension("sq", "nm/nm").unwrap());
+    assert_eq!(converts(3.0, "sq", "nm/nm"), 3.0);
+    assert_eq!(converts(6000.0, "nm/um", "sq"), 6.0);
+    assert!(!same_dimension("sq", "1").unwrap());
+    assert!(!same_dimension("sq", "V/V").unwrap());
+    // ohm/sq times a ratio of lengths is ohm, the values multiplied and
+    // nothing converted.
+    let resistance = product("ohm/sq", "nm/nm").unwrap();
+    assert!(same_dimension(&resistance, "ohm").unwrap());
+    assert_eq!(converts(2322.0, &resistance, "ohm"), 2322.0);
+    assert_eq!(converts(387.0, "ohm/sq", "kohm/sq"), 0.387);
+    assert!(!same_dimension("ohm/sq", "ohm").unwrap());
+    // A ratio alone is still a dimension of its own, never 1.
+    assert!(!same_dimension(&quotient("nm", "nm").unwrap(), "1").unwrap());
+    // No prefix: a square is a count.
+    assert!(check_unit("ksq").is_err());
+    assert!(check_unit("msq").is_err());
+    assert_eq!(normative("ohm/sq").unwrap(), "V/((m/m)*A)");
+}
+
 #[test]
 fn a_power_of_ten_converts_as_the_decimal_reads() {
     assert_eq!(converts(37575.0, "nm", "um"), 37.575);
@@ -173,6 +201,33 @@ fn a_level_is_20_log10_of_degree_one_half_and_10_log10_of_degree_one() {
     assert!(refused(1.0, "ohm", "dBm").contains("another dimension"));
     assert!(refused(0.0, "dBm", "dBV").contains("levels of different dimensions"));
     assert!(refused(0.0, "dBm", "V").contains("another dimension"));
+}
+
+/// A quotient of two units of one dimension is a ratio of it, never 1; once
+/// formed, a ratio is a dimension of its own, whose powers add and cancel as
+/// a base's do, by the user's decision of 2026-11-19 (decisions/specs.md,
+/// "Two units are of one dimension where a value converts from one to the
+/// other, ...").
+#[test]
+fn a_ratios_powers_cancel_as_a_bases_do() {
+    // A ratio of ratios of one dimension is a number, its value unconverted
+    // but by the ratios' prefixes.
+    assert!(same_dimension("(V/V)/(V/V)", "1").unwrap());
+    assert_eq!(converts(3.0, "(V/V)/(V/V)", "1"), 3.0);
+    assert_eq!(converts(500.0, "(mV/V)/(V/V)", "1"), 0.5);
+    assert!(same_dimension(&quotient("V/V", "V/V").unwrap(), "1").unwrap());
+    assert!(same_dimension("sq/sq", "1").unwrap());
+    assert_eq!(converts(2.0, "sq/sq", "1"), 2.0);
+    // A ratio times its inverse leaves none of it.
+    assert!(same_dimension("(ohm/sq)*sq", "ohm").unwrap());
+    assert_eq!(converts(387.0, "(ohm/sq)*sq", "ohm"), 387.0);
+    assert!(same_dimension(&product("ohm/sq", "sq").unwrap(), "ohm").unwrap());
+    // A ratio by itself is still no number.
+    assert!(!same_dimension("V/V", "1").unwrap());
+    assert!(refused(1.0, "V/V", "1").contains("different dimensions"));
+    assert!(!same_dimension("sq", "1").unwrap());
+    // The cost: a ratio of two gains is a number, which no dB writes.
+    assert!(refused(1.0, "(V/V)/(V/V)", "dB").contains("a level of a ratio of a unit to itself"));
 }
 
 #[test]
