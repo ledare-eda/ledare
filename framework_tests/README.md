@@ -61,13 +61,19 @@ What belongs here, for any block:
   text, without lowering (`stick_expansions_golden`); the same expansions, and
   the same declarations, written by the build's actions that draw a block from
   its diagram, run as the actions run them (`stick_chain_test`; stick_blocks.md,
-  step 3); and compared with the block's picture layouts by
-  `stick_layouts_compare`, which `bazel run` runs (stick_blocks.md, step 2c,
-  "The harness"). A change that is meant to change what a variant draws follows
-  the steps in stick_layouts_check_test.py's docstring: run the block's check
-  tests, edit the variant's entry in the list by hand to what they print, and
-  write the golden files with
-  `bazel run //ledare/layout:golden_update -- //framework_tests/...`;
+  step 3); what each says, held to what its block's picture says, but for the
+  differences that the test pins with their reasons, by variant, and its golden
+  file line for line: its statements, abutting edges and pins' places, and its
+  routing's connectivity, each via and export placed by the rows' terminals
+  nearest it, of the lowering's first request of each, before any solve
+  (`stick_pictures_test`, its normal form tested on its own by
+  `stick_pictures_normal_form_test`; stick_blocks.md, "A port, steps 4 and 5");
+  and compared with the block's picture layouts by `stick_layouts_compare`,
+  which `bazel run` runs (stick_blocks.md, step 2c, "The harness"). A change
+  that is meant to change what a variant draws follows the steps in
+  stick_layouts_check_test.py's docstring: run the block's check tests, edit the
+  variant's entry in the list by hand to what they print, and write the golden
+  files with `bazel run //ledare/layout:golden_update -- //framework_tests/...`;
 - what a check's rule writes of a real block that no fixture of Ledare's is
   like: `buffer_children_arguments_test`, the children test's arguments of a
   parent whose children state lifetimes, which its `cooler` reads.

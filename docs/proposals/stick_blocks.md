@@ -1283,6 +1283,16 @@ of the text alone, as before. A variant's own build checks it.
   for byte. So the harness's lowered layouts, which pass `finish`, DRC and LVS,
   stand for the actions' on the real diagrams without a port.
 - `table_test`, of the reasons from the BUILD.
+- **`//framework_tests:stick_pictures_test`:** for the seven diagrams' variants
+  that a picture draws, what each diagram says, held to what its block's picture
+  says today, but for the differences that it pins with their reasons, by
+  variant, and its golden file line for line: the statements, the abutting edges
+  and the pins' places, and the routing's connectivity, each via and export
+  placed by the rows' terminals nearest it, of each layout's first request of
+  the lowering, before any solve; the orders left out ([Decided](#decided), 2).
+  So a picture that moves before its port fails it until its diagram moves too,
+  and a port starts from a diagram that states what its picture states
+  ([A port, steps 4 and 5](#a-port-steps-4-and-5)).
 
 The harness keeps its own draw: its stages' times and outcomes, its limit on a
 lowering's CPU and the search's modes (`free`, `limits`), which no build gives,
@@ -1329,7 +1339,14 @@ A port is done when:
   after, as "What a port may move" ([Open questions](#open-questions)) allows;
 - the points that its diagram's symmetry statements leave without an image are
   pinned by its test in `framework_tests`, as its picture test pins
-  `Expansion.asymmetric`, and its MR compares the two lists.
+  `Expansion.asymmetric`, and its MR compares the two lists;
+- `stick_pictures_test` passes with its diagram before the block draws from it,
+  and its MR lists the differences that the test pins for the block, with their
+  reasons, as what the port changes of what the block states. Once the block
+  draws from its own diagram, it has no picture to hold the diagram to: the MR
+  takes the block out of the test, with its pinned differences and their lines
+  in the test's golden file, and the block's own diagram is then what its
+  goldens and checks hold.
 
 ### The pictures' removal, step 7
 

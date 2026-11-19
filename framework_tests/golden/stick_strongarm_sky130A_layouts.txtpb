@@ -15,28 +15,28 @@
 entries {
   name: "strongarm sky130A"
   drawn {
-    sha256: "9000632ad912a1c4e4ea3ce9cbbe818b2c8163dc2e8791cc0dc61acee53ec69d"
-    shapes: 1259
+    sha256: "a15e047c4b8ba58d1a9127c1fae67c931b5c9ea2a8a6db4e74625f0f964bbbad"
+    shapes: 1258
     pins: 11
     cells: 1
     bbox { x0: -5.58 y0: -0.315 x1: 5.58 y1: 14.01 }
     description_sha256: "89d32b8d476b2b8e67d743764c499c4d627d9d40dcfb30688776f70183ff8786"
     pins_sha256: "24a1fcb727c044c8a8d278c45a740f6bceb2ec2f2d7d773562d09adbc415820f"
-    shapes_sha256: "53928dcbf853c21c26060fe7becda87ebd7426bdd70970923ffab817cad05f0b"
+    shapes_sha256: "91be3777fb90861d966371e1b78a64727375dccf0f435d14013756d14dd9f33f"
     other_sha256: "efb6ad8d1f4b326eccaed41833c553752f54663ee95744e8ecb540de714c4e19"
   }
 }
 entries {
   name: "strongarm_four_tracks sky130A"
   drawn {
-    sha256: "4a574f06755f28b8cfefdd1633b111935e3cdd58a4d2d31083507aa4639e6273"
-    shapes: 1301
+    sha256: "e18cd7c1076fe42dcb852d5fe40602e9eb7c23f75ace38e73e6e0c3e50344a28"
+    shapes: 1300
     pins: 11
     cells: 1
     bbox { x0: -5.58 y0: -0.315 x1: 5.58 y1: 14.76 }
     description_sha256: "50eba7030abcc113a6b5deb6efbc71207e658d3c86bc99bc506ad5ae96ef444e"
     pins_sha256: "f16d03c0b02249cf414a276f7c1ec7a41bfb2ddb664bff844656fb536f044037"
-    shapes_sha256: "ea2c65950aeb49c1500e7b217856d8f636a359a5d3aebd7e24d7347c2fd78e82"
+    shapes_sha256: "c3725d91a733d5e7dfef29875fe34280bf0c54f8a79130a602326422393c1fcd"
     other_sha256: "d2720877d14bb458bd1533f8487a8ecd52fe0a3aed48c186e81d5fae953a9864"
   }
 }

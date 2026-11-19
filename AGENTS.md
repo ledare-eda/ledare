@@ -127,7 +127,10 @@ change what the picture says is refused, but the tool checks only the constant
 it edits: after editing a stacked or overlaid picture, run `check` and the
 block's tests. After changing a block's picture, run
 `bazel test //framework_tests/...` too, whose tests pin what the blocks'
-pictures mean. See [docs/pictures.md](docs/pictures.md).
+pictures mean. Until its port, a block with a stick diagram in
+`framework_tests/stick/` must say the same there: make the same change in the
+diagram, to its picture or to what its layout or parameters state, or
+`stick_pictures_test` fails. See [docs/pictures.md](docs/pictures.md).
 
 ## Looking at a layout
 

@@ -137,14 +137,13 @@ nodes:
   pin pair.tail.sd.10 source pair.tail.sd.10 native_area auto
   via t_tail_pair.tail/pair.tail.sd.10.via m1 to m2
   pin pair.tail.sd.11 source pair.tail.sd.11 native_area auto
-  via t_tail_pair.tail/pair.tail.sd.11.via m1 to m2
+  via tail_trunk@t_tail_pair m1 to m3
   pin pair.tail.sd.12 source pair.tail.sd.12 native_area auto
   via t_tail_pair.tail/pair.tail.sd.12.via m1 to m2
   pin pair.tail.sd.13 source pair.tail.sd.13 native_area auto
   via t_tail_pair.tail/pair.tail.sd.13.via m1 to m2
   pin pair.tail.sd.14 source pair.tail.sd.14 native_area auto
   via t_tail_pair.tail/pair.tail.sd.14.via m1 to m2
-  via tail_trunk@t_tail_pair m2 to m3 on t_tail_pair.tail/pair.tail.sd.8.via t_tail_pair.tail/pair.tail.sd.14.via
   pin tail.clk.gate.0 source tail.clk.gate.0 native_area auto
   via t_clk_tail.clk/tail.clk.gate.0.via m1 to m2
   via clk_left@t_clk_tail m2 to m3
@@ -287,14 +286,14 @@ segments:
   t_tail_pair.tail/pair.tail.sd.8.escape on m1: pair.tail.sd.8 up to t_tail_pair.tail/pair.tail.sd.8.via
   t_tail_pair.tail/pair.tail.sd.9.escape on m1: pair.tail.sd.9 up to t_tail_pair.tail/pair.tail.sd.9.via
   t_tail_pair.tail/pair.tail.sd.10.escape on m1: pair.tail.sd.10 up to t_tail_pair.tail/pair.tail.sd.10.via
-  t_tail_pair.tail/pair.tail.sd.11.escape on m1: pair.tail.sd.11 up to t_tail_pair.tail/pair.tail.sd.11.via
+  t_tail_pair.tail/pair.tail.sd.11.escape on m1: pair.tail.sd.11 up to tail_trunk@t_tail_pair
   t_tail_pair.tail/pair.tail.sd.12.escape on m1: pair.tail.sd.12 up to t_tail_pair.tail/pair.tail.sd.12.via
   t_tail_pair.tail/pair.tail.sd.13.escape on m1: pair.tail.sd.13 up to t_tail_pair.tail/pair.tail.sd.13.via
   t_tail_pair.tail/pair.tail.sd.14.escape on m1: pair.tail.sd.14 up to t_tail_pair.tail/pair.tail.sd.14.via
   t_tail_pair.tail/pair.tail.sd.8-pair.tail.sd.9 on m2: t_tail_pair.tail/pair.tail.sd.8.via right to t_tail_pair.tail/pair.tail.sd.9.via
   t_tail_pair.tail/pair.tail.sd.9-pair.tail.sd.10 on m2: t_tail_pair.tail/pair.tail.sd.9.via right to t_tail_pair.tail/pair.tail.sd.10.via
-  t_tail_pair.tail/pair.tail.sd.10-pair.tail.sd.11 on m2: t_tail_pair.tail/pair.tail.sd.10.via right to t_tail_pair.tail/pair.tail.sd.11.via
-  t_tail_pair.tail/pair.tail.sd.11-pair.tail.sd.12 on m2: t_tail_pair.tail/pair.tail.sd.11.via right to t_tail_pair.tail/pair.tail.sd.12.via
+  t_tail_pair.tail/pair.tail.sd.10-pair.tail.sd.11 on m2: t_tail_pair.tail/pair.tail.sd.10.via right to tail_trunk@t_tail_pair
+  t_tail_pair.tail/pair.tail.sd.11-pair.tail.sd.12 on m2: tail_trunk@t_tail_pair right to t_tail_pair.tail/pair.tail.sd.12.via
   t_tail_pair.tail/pair.tail.sd.12-pair.tail.sd.13 on m2: t_tail_pair.tail/pair.tail.sd.12.via right to t_tail_pair.tail/pair.tail.sd.13.via
   t_tail_pair.tail/pair.tail.sd.13-pair.tail.sd.14 on m2: t_tail_pair.tail/pair.tail.sd.13.via right to t_tail_pair.tail/pair.tail.sd.14.via
   t_clk_tail.clk/tail.clk.gate.0.escape on m1: tail.clk.gate.0 up to t_clk_tail.clk/tail.clk.gate.0.via
@@ -347,13 +346,13 @@ accesses:
   t_M1_d_M10_d_pair.M10.d/pair.M10.d.sd.5 of pair.M10.d.sd.5 at t_M1_d_M10_d_pair.M10.d/pair.M10.d.sd.5.via up, envelope [t_M1_d_M10_d_pair.M10.d/pair.M10.d.sd.5.via, t_M1_d_M10_d_pair.M10.d/pair.M10.d.sd.6.via, t_M1_d_M10_d_pair.M10.d/pair.M10.d.sd.7.via]
   t_M1_d_M10_d_pair.M10.d/pair.M10.d.sd.6 of pair.M10.d.sd.6 at t_M1_d_M10_d_pair.M10.d/pair.M10.d.sd.6.via up, envelope [t_M1_d_M10_d_pair.M10.d/pair.M10.d.sd.5.via, t_M1_d_M10_d_pair.M10.d/pair.M10.d.sd.6.via, t_M1_d_M10_d_pair.M10.d/pair.M10.d.sd.7.via]
   t_M1_d_M10_d_pair.M10.d/pair.M10.d.sd.7 of pair.M10.d.sd.7 at t_M1_d_M10_d_pair.M10.d/pair.M10.d.sd.7.via up, envelope [t_M1_d_M10_d_pair.M10.d/pair.M10.d.sd.5.via, t_M1_d_M10_d_pair.M10.d/pair.M10.d.sd.6.via, t_M1_d_M10_d_pair.M10.d/pair.M10.d.sd.7.via]
-  t_tail_pair.tail/pair.tail.sd.8 of pair.tail.sd.8 at t_tail_pair.tail/pair.tail.sd.8.via up, envelope [t_tail_pair.tail/pair.tail.sd.8.via, t_tail_pair.tail/pair.tail.sd.9.via, t_tail_pair.tail/pair.tail.sd.10.via, t_tail_pair.tail/pair.tail.sd.11.via, t_tail_pair.tail/pair.tail.sd.12.via, t_tail_pair.tail/pair.tail.sd.13.via, t_tail_pair.tail/pair.tail.sd.14.via]
-  t_tail_pair.tail/pair.tail.sd.9 of pair.tail.sd.9 at t_tail_pair.tail/pair.tail.sd.9.via up, envelope [t_tail_pair.tail/pair.tail.sd.8.via, t_tail_pair.tail/pair.tail.sd.9.via, t_tail_pair.tail/pair.tail.sd.10.via, t_tail_pair.tail/pair.tail.sd.11.via, t_tail_pair.tail/pair.tail.sd.12.via, t_tail_pair.tail/pair.tail.sd.13.via, t_tail_pair.tail/pair.tail.sd.14.via]
-  t_tail_pair.tail/pair.tail.sd.10 of pair.tail.sd.10 at t_tail_pair.tail/pair.tail.sd.10.via up, envelope [t_tail_pair.tail/pair.tail.sd.8.via, t_tail_pair.tail/pair.tail.sd.9.via, t_tail_pair.tail/pair.tail.sd.10.via, t_tail_pair.tail/pair.tail.sd.11.via, t_tail_pair.tail/pair.tail.sd.12.via, t_tail_pair.tail/pair.tail.sd.13.via, t_tail_pair.tail/pair.tail.sd.14.via]
-  t_tail_pair.tail/pair.tail.sd.11 of pair.tail.sd.11 at t_tail_pair.tail/pair.tail.sd.11.via up, envelope [t_tail_pair.tail/pair.tail.sd.8.via, t_tail_pair.tail/pair.tail.sd.9.via, t_tail_pair.tail/pair.tail.sd.10.via, t_tail_pair.tail/pair.tail.sd.11.via, t_tail_pair.tail/pair.tail.sd.12.via, t_tail_pair.tail/pair.tail.sd.13.via, t_tail_pair.tail/pair.tail.sd.14.via]
-  t_tail_pair.tail/pair.tail.sd.12 of pair.tail.sd.12 at t_tail_pair.tail/pair.tail.sd.12.via up, envelope [t_tail_pair.tail/pair.tail.sd.8.via, t_tail_pair.tail/pair.tail.sd.9.via, t_tail_pair.tail/pair.tail.sd.10.via, t_tail_pair.tail/pair.tail.sd.11.via, t_tail_pair.tail/pair.tail.sd.12.via, t_tail_pair.tail/pair.tail.sd.13.via, t_tail_pair.tail/pair.tail.sd.14.via]
-  t_tail_pair.tail/pair.tail.sd.13 of pair.tail.sd.13 at t_tail_pair.tail/pair.tail.sd.13.via up, envelope [t_tail_pair.tail/pair.tail.sd.8.via, t_tail_pair.tail/pair.tail.sd.9.via, t_tail_pair.tail/pair.tail.sd.10.via, t_tail_pair.tail/pair.tail.sd.11.via, t_tail_pair.tail/pair.tail.sd.12.via, t_tail_pair.tail/pair.tail.sd.13.via, t_tail_pair.tail/pair.tail.sd.14.via]
-  t_tail_pair.tail/pair.tail.sd.14 of pair.tail.sd.14 at t_tail_pair.tail/pair.tail.sd.14.via up, envelope [t_tail_pair.tail/pair.tail.sd.8.via, t_tail_pair.tail/pair.tail.sd.9.via, t_tail_pair.tail/pair.tail.sd.10.via, t_tail_pair.tail/pair.tail.sd.11.via, t_tail_pair.tail/pair.tail.sd.12.via, t_tail_pair.tail/pair.tail.sd.13.via, t_tail_pair.tail/pair.tail.sd.14.via]
+  t_tail_pair.tail/pair.tail.sd.8 of pair.tail.sd.8 at t_tail_pair.tail/pair.tail.sd.8.via up, envelope [t_tail_pair.tail/pair.tail.sd.8.via, t_tail_pair.tail/pair.tail.sd.9.via, t_tail_pair.tail/pair.tail.sd.10.via, tail_trunk@t_tail_pair, t_tail_pair.tail/pair.tail.sd.12.via, t_tail_pair.tail/pair.tail.sd.13.via, t_tail_pair.tail/pair.tail.sd.14.via]
+  t_tail_pair.tail/pair.tail.sd.9 of pair.tail.sd.9 at t_tail_pair.tail/pair.tail.sd.9.via up, envelope [t_tail_pair.tail/pair.tail.sd.8.via, t_tail_pair.tail/pair.tail.sd.9.via, t_tail_pair.tail/pair.tail.sd.10.via, tail_trunk@t_tail_pair, t_tail_pair.tail/pair.tail.sd.12.via, t_tail_pair.tail/pair.tail.sd.13.via, t_tail_pair.tail/pair.tail.sd.14.via]
+  t_tail_pair.tail/pair.tail.sd.10 of pair.tail.sd.10 at t_tail_pair.tail/pair.tail.sd.10.via up, envelope [t_tail_pair.tail/pair.tail.sd.8.via, t_tail_pair.tail/pair.tail.sd.9.via, t_tail_pair.tail/pair.tail.sd.10.via, tail_trunk@t_tail_pair, t_tail_pair.tail/pair.tail.sd.12.via, t_tail_pair.tail/pair.tail.sd.13.via, t_tail_pair.tail/pair.tail.sd.14.via]
+  t_tail_pair.tail/pair.tail.sd.11 of pair.tail.sd.11 at tail_trunk@t_tail_pair up, envelope [t_tail_pair.tail/pair.tail.sd.8.via, t_tail_pair.tail/pair.tail.sd.9.via, t_tail_pair.tail/pair.tail.sd.10.via, tail_trunk@t_tail_pair, t_tail_pair.tail/pair.tail.sd.12.via, t_tail_pair.tail/pair.tail.sd.13.via, t_tail_pair.tail/pair.tail.sd.14.via]
+  t_tail_pair.tail/pair.tail.sd.12 of pair.tail.sd.12 at t_tail_pair.tail/pair.tail.sd.12.via up, envelope [t_tail_pair.tail/pair.tail.sd.8.via, t_tail_pair.tail/pair.tail.sd.9.via, t_tail_pair.tail/pair.tail.sd.10.via, tail_trunk@t_tail_pair, t_tail_pair.tail/pair.tail.sd.12.via, t_tail_pair.tail/pair.tail.sd.13.via, t_tail_pair.tail/pair.tail.sd.14.via]
+  t_tail_pair.tail/pair.tail.sd.13 of pair.tail.sd.13 at t_tail_pair.tail/pair.tail.sd.13.via up, envelope [t_tail_pair.tail/pair.tail.sd.8.via, t_tail_pair.tail/pair.tail.sd.9.via, t_tail_pair.tail/pair.tail.sd.10.via, tail_trunk@t_tail_pair, t_tail_pair.tail/pair.tail.sd.12.via, t_tail_pair.tail/pair.tail.sd.13.via, t_tail_pair.tail/pair.tail.sd.14.via]
+  t_tail_pair.tail/pair.tail.sd.14 of pair.tail.sd.14 at t_tail_pair.tail/pair.tail.sd.14.via up, envelope [t_tail_pair.tail/pair.tail.sd.8.via, t_tail_pair.tail/pair.tail.sd.9.via, t_tail_pair.tail/pair.tail.sd.10.via, tail_trunk@t_tail_pair, t_tail_pair.tail/pair.tail.sd.12.via, t_tail_pair.tail/pair.tail.sd.13.via, t_tail_pair.tail/pair.tail.sd.14.via]
   t_clk_tail.clk/tail.clk.gate.0 of tail.clk.gate.0 at t_clk_tail.clk/tail.clk.gate.0.via up, envelope []
   t_inp_inn_pair.inp/pair.inp.gate.1 of pair.inp.gate.1 at t_inp_inn_pair.inp/pair.inp.gate.1.via down, envelope []
   t_inp_inn_pair.inn/pair.inn.gate.0 of pair.inn.gate.0 at t_inp_inn_pair.inn/pair.inn.gate.0.via down, envelope []
@@ -1018,7 +1017,6 @@ correspondences:
     t_tail_pair.tail/pair.tail.sd.8.via ~ t_tail_pair.tail/pair.tail.sd.14.via
     t_tail_pair.tail/pair.tail.sd.9.via ~ t_tail_pair.tail/pair.tail.sd.13.via
     t_tail_pair.tail/pair.tail.sd.10.via ~ t_tail_pair.tail/pair.tail.sd.12.via
-    t_tail_pair.tail/pair.tail.sd.11.via ~ t_tail_pair.tail/pair.tail.sd.11.via
     clk_left@t_clk_tail ~ clk_right@t_clk_tail
     t_clk_tail.clk/tail.clk.gate.0.via ~ t_clk_tail.clk/tail.clk.gate.0.via
     inp@t_inp_inn_pair ~ inn@t_inp_inn_pair
@@ -1202,14 +1200,13 @@ provenance:
   pair.tail.sd.10: strongarm.stk:127:60: one of `pair`'s contacts of "tail"
   t_tail_pair.tail/pair.tail.sd.10.via: strongarm.stk:127:60: the via of the wire of "tail" on `t_tail_pair` over one of `pair`'s contacts of "tail"
   pair.tail.sd.11: strongarm.stk:127:60: one of `pair`'s contacts of "tail"
-  t_tail_pair.tail/pair.tail.sd.11.via: strongarm.stk:127:60: the via of the wire of "tail" on `t_tail_pair` over one of `pair`'s contacts of "tail"
+  tail_trunk@t_tail_pair: strongarm.stk:127:60: the via of the wire of "tail" on `t_tail_pair` over the middle one of `pair`'s contacts of "tail", which `tail_trunk` rises from
   pair.tail.sd.12: strongarm.stk:127:60: one of `pair`'s contacts of "tail"
   t_tail_pair.tail/pair.tail.sd.12.via: strongarm.stk:127:60: the via of the wire of "tail" on `t_tail_pair` over one of `pair`'s contacts of "tail"
   pair.tail.sd.13: strongarm.stk:127:60: one of `pair`'s contacts of "tail"
   t_tail_pair.tail/pair.tail.sd.13.via: strongarm.stk:127:60: the via of the wire of "tail" on `t_tail_pair` over one of `pair`'s contacts of "tail"
   pair.tail.sd.14: strongarm.stk:127:60: one of `pair`'s contacts of "tail"
   t_tail_pair.tail/pair.tail.sd.14.via: strongarm.stk:127:60: the via of the wire of "tail" on `t_tail_pair` over one of `pair`'s contacts of "tail"
-  tail_trunk@t_tail_pair: strongarm.stk:127:84: the landing of `tail_trunk` on the wire of "tail" on `t_tail_pair` among the sets in its brackets
   tail.clk.gate.0: strongarm.stk:131:59: one of `tail`'s gate straps of "clk"
   t_clk_tail.clk/tail.clk.gate.0.via: strongarm.stk:131:59: the via of the wire of "clk" on `t_clk_tail` over one of `tail`'s gate straps of "clk"
   clk_left@t_clk_tail: strongarm.stk:131:49: the via where `clk_left` joins the wire of "clk" on `t_clk_tail`

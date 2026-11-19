@@ -1,0 +1,366 @@
+"""That stick_pictures.py's normal form (`said`) tells apart what a port
+must not change unnoticed, and reads alike what differs only in how a
+graph is written, on the lowering's first requests of some of the blocks'
+pictures (`stick_pictures.picture`), changed in memory:
+
+- it reads a single cut at one via fewer, an access moved to another
+  layer with its vias, and one of two like exports taken away, as a
+  review's probes changed them, which its first form read alike; and the
+  kinds of difference that `EXPECTED` pins explain a line only in the
+  variants that they name, so that a single cut pinned for gf180mcuD is
+  unexplained on sky130A;
+- it reads alike a segment split in two, an exported one among them, the
+  graph's names all renamed, and a stack of vias drawn as two vias, one
+  on the other, as a picture's via from m1 to m3 and a diagram's two.
+
+Its arguments are stick_pictures_test's, of which it reads `--variant`:
+the variants, by their rlocation paths (`stick_layouts.Variant`)."""
+
+from __future__ import annotations
+
+import argparse
+import dataclasses
+import functools
+import sys
+import unittest
+from collections.abc import Callable
+
+from python.runfiles import runfiles
+
+from framework_tests import stick_layouts
+from framework_tests.stick_pictures import EXPECTED, Asked, picture, said, sort_out
+from ledare.layout.routing.graph import (
+    Boundary,
+    Graph,
+    Junction,
+    Node,
+    Pin,
+    Segment,
+    Via,
+)
+from ledare.layout.routing.lowering.request import Request
+from ledare.layout.statements import Sided, SingleCuts, Stated, TwoCuts
+from ledare.layout.tech import Tech
+from ledare.pdk import pdk as pdk_lib
+
+_VARIANTS: dict[str, stick_layouts.Variant] = {}
+
+
+@functools.cache
+def _picture(label: str) -> Asked:
+    """What the picture of the variant `label` asks of the lowering."""
+    return picture(_VARIANTS[label])
+
+
+def _said(label: str, asked: Asked) -> frozenset[str]:
+    """What `asked` says in the normal form, on the PDK of the variant
+    `label`."""
+    return said(asked, Tech(pdk_lib.load(_VARIANTS[label].pdk)).conductors)
+
+
+def _changed(asked: Asked, change: Callable[[Request], Request]) -> Asked:
+    """`asked`, its request changed by `change`."""
+    return dataclasses.replace(asked, request=change(asked.request))
+
+
+def _graph(request: Request, **fields: object) -> Request:
+    """`request`, its graph's `fields` replaced."""
+    return dataclasses.replace(
+        request, graph=dataclasses.replace(request.graph, **fields)
+    )
+
+
+def _split(request: Request, name: str) -> Request:
+    """`request`, its segment `name` split in two at a new junction, the
+    first half keeping its name, and its exports with it."""
+    segment = next(s for s in request.graph.segments if s.name == name)
+    middle = Junction(f"{name}.middle", segment.layer)
+    halves = (
+        dataclasses.replace(segment, end=middle.name),
+        dataclasses.replace(segment, name=f"{name}.second", start=middle.name),
+    )
+    return _graph(
+        request,
+        nodes=(*request.graph.nodes, middle),
+        segments=tuple(
+            half
+            for s in request.graph.segments
+            for half in (halves if s.name == name else (s,))
+        ),
+    )
+
+
+def _renamed(request: Request) -> Request:
+    """`request`, every name of its graph's nodes, segments and accesses
+    written otherwise, where the graph and the statements name them; the
+    terminals that `Pin` nodes stand on keep theirs, as both sides name
+    them alike. The orders, the correspondences and the withins, which the
+    normal form doesn't read, are dropped."""
+    names = {n.name for n in request.graph.nodes}
+    names |= {s.name for s in request.graph.segments}
+
+    def new(name: str) -> str:
+        return f"renamed/{name}" if name in names else name
+
+    def node(n: Node) -> Node:
+        if isinstance(n, Via):
+            return dataclasses.replace(
+                n,
+                name=new(n.name),
+                at=None if n.at is None else new(n.at),
+                on=None if n.on is None else (new(n.on[0]), new(n.on[1])),
+            )
+        assert isinstance(n, (Pin, Junction, Boundary))
+        return dataclasses.replace(n, name=new(n.name))
+
+    def statement(s: Stated) -> Stated:
+        if isinstance(s, (SingleCuts, TwoCuts)):
+            return dataclasses.replace(s, at=tuple(map(new, s.at)))
+        if isinstance(s, Sided):
+            return dataclasses.replace(s, via=new(s.via), other=new(s.other))
+        return s
+
+    graph = request.graph
+    return dataclasses.replace(
+        request,
+        stated=tuple(map(statement, request.stated)),
+        graph=Graph(
+            nodes=tuple(map(node, graph.nodes)),
+            segments=tuple(
+                dataclasses.replace(
+                    s, name=new(s.name), start=new(s.start), end=new(s.end)
+                )
+                for s in graph.segments
+            ),
+            exports=tuple(
+                dataclasses.replace(e, segment=new(e.segment)) for e in graph.exports
+            ),
+            accesses=tuple(
+                dataclasses.replace(
+                    a,
+                    name=f"renamed/{a.name}",
+                    pin=new(a.pin),
+                    landing=new(a.landing),
+                    envelope=tuple(map(new, a.envelope)),
+                )
+                for a in graph.accesses
+            ),
+            spacings=graph.spacings,
+            widths=graph.widths,
+            same_metals=graph.same_metals,
+        ),
+    )
+
+
+def _unstacked(request: Request, name: str, middle: str) -> Request:
+    """`request`, its via `name`, which spans `middle`, drawn as two vias,
+    the upper landing on the lower alone, as a diagram draws a stack: the
+    lower keeps the name, and the segments above `middle` meet the upper."""
+    via = next(n for n in request.graph.nodes if n.name == name)
+    assert isinstance(via, Via)
+    lower = dataclasses.replace(via, top=middle)
+    upper = Via(f"{name}.upper", middle, via.top, on=(name, name))
+    conductors = list(request.graph.nodes)
+    conductors[conductors.index(via)] = lower
+    conductors.append(upper)
+
+    def above(s: Segment) -> bool:
+        return s.layer == via.top
+
+    return _graph(
+        request,
+        nodes=tuple(conductors),
+        segments=tuple(
+            dataclasses.replace(
+                s,
+                start=upper.name if s.start == name and above(s) else s.start,
+                end=upper.name if s.end == name and above(s) else s.end,
+            )
+            for s in request.graph.segments
+        ),
+    )
+
+
+class NormalFormTest(unittest.TestCase):
+    def test_a_single_cut_at_one_via_fewer_differs(self) -> None:
+        label = "folded_cascode on gf180mcuD"
+        asked = _picture(label)
+        for via in ("sink1.f1.sd.access.5.via", "sink1.f2.sd.access.2.via"):
+            with self.subTest(via):
+                self.assertTrue(
+                    any(
+                        isinstance(s, SingleCuts) and via in s.at
+                        for s in asked.request.stated
+                    )
+                )
+
+                def without(request: Request, via: str = via) -> Request:
+                    return dataclasses.replace(
+                        request,
+                        stated=tuple(
+                            dataclasses.replace(
+                                s, at=tuple(a for a in s.at if a != via)
+                            )
+                            if isinstance(s, SingleCuts)
+                            else s
+                            for s in request.stated
+                        ),
+                    )
+
+                self.assertNotEqual(
+                    _said(label, _changed(asked, without)), _said(label, asked)
+                )
+
+    def test_an_access_on_another_layer_differs(self) -> None:
+        # The mirror bank's access of outa in r3 to its column X, moved from
+        # m2 to m4 with the vias at its ends: outa has m2, m3 and m4
+        # elsewhere, so its layers alone don't change.
+        label = "mirror_bank on gf180mcuD"
+        asked = _picture(label)
+
+        def moved(request: Request) -> Request:
+            vias = {
+                "r3.outa.sd.access.via": {"top": "m4"},
+                "via.X.r3+4": {"bottom": "m3", "top": "m4"},
+            }
+            return _graph(
+                request,
+                nodes=tuple(
+                    dataclasses.replace(n, **vias[n.name]) if n.name in vias else n
+                    for n in request.graph.nodes
+                ),
+                segments=tuple(
+                    dataclasses.replace(s, layer="m4")
+                    if s.name == "wire.r3+4.P-X"
+                    else s
+                    for s in request.graph.segments
+                ),
+            )
+
+        self.assertNotEqual(_said(label, _changed(asked, moved)), _said(label, asked))
+
+    def test_one_of_two_like_exports_fewer_differs(self) -> None:
+        # The StrongARM's clkb, exported at the top on columns K and L, and
+        # the Miller OTA's vdd, at both edges on D, V and the second
+        # stage's Q.
+        for label, net, segment in (
+            ("strongarm on gf180mcuD", "clkb", "wire.L."),
+            ("miller_ota on gf180mcuD", "vdd", "wire.Q."),
+        ):
+            with self.subTest(label):
+                asked = _picture(label)
+                (export,) = [
+                    e
+                    for e in asked.request.graph.exports
+                    if e.net == net and e.segment.startswith(segment)
+                ]
+
+                def without(request: Request, export: object = export) -> Request:
+                    return _graph(
+                        request,
+                        exports=tuple(e for e in request.graph.exports if e != export),
+                    )
+
+                self.assertNotEqual(
+                    _said(label, _changed(asked, without)), _said(label, asked)
+                )
+
+    def test_a_difference_pinned_for_one_pdk_is_unexplained_on_another(
+        self,
+    ) -> None:
+        # clkb's single cuts at the PMOS row's middle gate straps, which
+        # EXPECTED pins for gf180mcuD, stated on sky130A.
+        label = "strongarm on sky130A"
+        asked = _picture(label)
+
+        def cut(request: Request) -> Request:
+            return dataclasses.replace(
+                request,
+                stated=(
+                    *request.stated,
+                    SingleCuts(
+                        ("clkb",),
+                        why="",
+                        at=(
+                            "pmos.clkb.gate.collect.via1",
+                            "pmos.clkb.gate.collect.via2",
+                        ),
+                    ),
+                ),
+            )
+
+        added = _said(label, _changed(asked, cut)) - _said(label, asked)
+        self.assertEqual(len(added), 2)
+        self.assertEqual(
+            sort_out(label, added, (), EXPECTED).unexplained,
+            tuple(f"picture: {line}" for line in sorted(added)),
+        )
+        explained = sort_out("strongarm on gf180mcuD", added, (), EXPECTED)
+        self.assertEqual(explained.unexplained, ())
+        self.assertEqual(
+            list(explained.pinned), ["clkb's single cuts at two gate straps of the set"]
+        )
+
+    def test_a_segment_split_in_two_reads_alike(self) -> None:
+        for label, segment in (
+            ("mirror_bank on gf180mcuD", "wire.r3+4.P-X"),
+            # The export of clkb on column L, its run the same.
+            ("strongarm on gf180mcuD", "wire.L.top-pmos+3"),
+        ):
+            with self.subTest(segment):
+                asked = _picture(label)
+                self.assertEqual(
+                    _said(
+                        label,
+                        _changed(asked, lambda r, s=segment: _split(r, s)),
+                    ),
+                    _said(label, asked),
+                )
+
+    def test_renamed_graph_names_read_alike(self) -> None:
+        for label in ("folded_cascode on gf180mcuD", "strongarm on gf180mcuD"):
+            with self.subTest(label):
+                asked = _picture(label)
+                self.assertEqual(
+                    _said(label, _changed(asked, _renamed)), _said(label, asked)
+                )
+
+    def test_a_stack_drawn_as_two_vias_reads_alike(self) -> None:
+        # The current DAC's access to r5's gate of ibias, from m1 to m3.
+        label = "current_dac on gf180mcuD"
+        asked = _picture(label)
+        self.assertEqual(
+            _said(
+                label,
+                _changed(
+                    asked,
+                    lambda r: _unstacked(r, "r5.ibias.gate.access.via", "m2"),
+                ),
+            ),
+            _said(label, asked),
+        )
+
+
+def _runfile(rlocation: str) -> str:
+    files = runfiles.Create()
+    assert files is not None
+    found = files.Rlocation(rlocation)
+    assert found is not None, rlocation
+    return found
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--stick_expand")
+    parser.add_argument("--pdk-descriptors")
+    parser.add_argument("--diagram", action="append", default=[])
+    parser.add_argument("--variant", action="append", default=[])
+    args, rest = parser.parse_known_args()
+    for given in args.variant:
+        variant = stick_layouts.Variant.parse(given).located(_runfile)
+        _VARIANTS[variant.label] = variant
+    unittest.main(argv=[sys.argv[0], *rest])
+
+
+if __name__ == "__main__":
+    main()

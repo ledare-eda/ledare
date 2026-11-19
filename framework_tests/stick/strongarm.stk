@@ -22,7 +22,7 @@ layout(
                 inp := column("inp", to = "bottom", pin = "bottom"),
                 outp_step4 := column("outp", layer = "m2", when = four_tracks),
                 clk := column("clk", to = "top", pin = "top"),
-                tail_trunk := column("tail"),
+                tail_trunk := column("tail", over = contact_set(pair, "tail")),
                 outn_step4 := column("outn", layer = "m2", when = four_tracks),
                 inn := column("inn", to = "bottom", pin = "bottom"),
                 right_end(latch, tail),
