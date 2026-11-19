@@ -19,7 +19,8 @@ tracks (see [Editing tracks](#editing-tracks)). A leaf block's BUILD names its
 diagram as its layout, `layout = "<block>.stk"`, and the framework's build
 actions draw it
 ([layout.md, Drawing a block from its stick diagram](layout.md#drawing-a-block-from-its-stick-diagram)),
-though only Ledare's fixture does yet. The decisions behind it are in
+as they draw Ledare's fixture and the mirror bank, the first block ported from
+its picture. The decisions behind it are in
 [decisions/authored_routing.md, Stick diagrams](decisions/authored_routing.md#stick-diagrams),
 and how the front end was built in
 [proposals/done/stick.md](proposals/done/stick.md).
@@ -1727,9 +1728,10 @@ every declared variant of its block, from the files that the block's targets
 write for each (its parameters, its circuit and its nets' images in binary, and
 the PDK's descriptor), and prints each diagnostic at its place with the variants
 that it holds in, then the points that the symmetry statements give no image.
-Until a block draws from its diagram, `//framework_tests:stick_diagrams_test`
-checks the seven example diagrams in `framework_tests/stick/` so, and pins their
-unpaired points in `<block>_unpaired.txt` beside each.
+`//framework_tests:stick_diagrams_test` checks the seven example diagrams so,
+those in `framework_tests/stick/` and the mirror bank's in its package, which it
+draws from, and pins their unpaired points in `framework_tests/stick/`, in
+`<block>_unpaired.txt` each.
 
 ## Formatting
 

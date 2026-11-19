@@ -17,7 +17,7 @@ can mix the ways to draw:
 
 |  | For | How |
 | -- | -- | -- |
-| A stick diagram, which the block's BUILD names, `layout = "<block>.stk"` | The rows and routing of a leaf block, in a text that people and agents read and write, with no Python of the block's | The diagram ([stick_format.md](stick_format.md)) declares the rows and the routing; the framework's build actions place, expand, lower and finish it ([Drawing a block from its stick diagram](#drawing-a-block-from-its-stick-diagram)). Only Ledare's fixture draws so yet; diagrams replace the pictures as the blocks are ported ([proposals/stick_blocks.md](proposals/stick_blocks.md)) |
+| A stick diagram, which the block's BUILD names, `layout = "<block>.stk"` | The rows and routing of a leaf block, in a text that people and agents read and write, with no Python of the block's | The diagram ([stick_format.md](stick_format.md)) declares the rows and the routing; the framework's build actions place, expand, lower and finish it ([Drawing a block from its stick diagram](#drawing-a-block-from-its-stick-diagram)). Ledare's fixture and the mirror bank draw so; diagrams replace the pictures as the blocks are ported ([proposals/stick_blocks.md](proposals/stick_blocks.md)) |
 | `layout.place_rows` or `place_frames`, then a picture's `parse`, `expand` and `draw` | Transistors: amplifiers, comparators, mirrors, logic-like cells; and resistors and capacitors among them, or alone | Rows placed from named declarations ([Rows](#rows)), with explicit orientations, and gaps normally `auto`, which the lowering widens to the room that the routing needs ([routing.md](routing.md#native-transistor-rows)); rows of resistors and of a capacitor among them (`resistors("R1 \| R2", name="loads")`, `capacitors("CC", name="cc", contacts="left")`); frames of such rows side by side, aligned at their top or bottom rows or at named rows' rails, the gaps between them `auto` too unless stated (`frame`, [routing.md](routing.md#frames-side-by-side)); the picture states the routing, which the lowering sizes and places ([pictures.md](pictures.md)) |
 | `Design` calls ([routing.md](routing.md)) | Routing that a picture can't state | Typed wires, vias, paths and orders on placed terminals, lowered alike |
 | `layout.instance`, `side_by_side`, `connect` | Blocks made of blocks | Place the blocks' cells, join their pins by net |
@@ -131,7 +131,8 @@ bazel run //blocks/mirror_bank:mirror_bank_stick_edit -- --in-place merge t_a t_
 
 `//ledare/tests/stick_block_test:drawn` is a block of Ledare's own drawn so, one
 transistor below its tap, with a variant, a Python parent that places it, and a
-sweep.
+sweep; the mirror bank (`blocks/mirror_bank/mirror_bank.stk`) is the first real
+block drawn so.
 
 ## Rows
 

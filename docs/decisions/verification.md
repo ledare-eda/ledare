@@ -2627,7 +2627,7 @@ matching test holds it as "same wiring", at moderate in `RULES`, last
   the gf180mcuD OTA's load, whose vdd pin is on M3's side, 15.9 and 46.9 %
   (`ota_fast` and `ota`), and the arrays' and the folded cascode's bias groups'
   14.1 to 48.9 %. But some unalike wiring passes: the mirror bank's gates on
-  sky130A, fed from one side, 8.75 %, and the low-offset OTA's load's gates on
+  sky130A, fed from one side, 8.58 %, and the low-offset OTA's load's gates on
   sky130A, 9.84 %. The figure itself is the lower end of GF180MCU's 5.3 item 2,
   "increase the minimum line and space values by 10% to 20%", a rule about
   widening least widths, where the number comes from, not its evidence. The rule
@@ -2651,7 +2651,7 @@ accepted for `NoMimAbove`, `NonMinimumSize` and `SameWell`. On today's blocks
 the CDAC's top plates (48.9 and 46.3 %), the current DAC's gates on ibias (23.8
 and 22.9 %, and on gf180mcuD its sources on vss, 22.4 %), the folded cascode's
 three bias groups (18.8, 34.1 and 17.1 %), the mirror bank's gates on gf180mcuD
-(42.7 %), the current mirror's gates (11.2 to 21.7 %, in every variant), the
+(59.3 %), the current mirror's gates (11.2 to 21.7 %, in every variant), the
 gf180mcuD OTA's load (46.9 and 15.9 %) and the low-offset OTA's load's gates on
 gf180mcuD (13.9 %) fall short, which they list, each with why.
 

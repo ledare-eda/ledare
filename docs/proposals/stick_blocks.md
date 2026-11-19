@@ -1,13 +1,13 @@
 # Proposal: blocks drawn from stick diagrams, and the pictures removed
 
-Status: proposed; steps 1, 1b, 2, 3 and 8 are built, and step 6b's track edits,
-the rest isn't: step 2 is done, the harness's list empty since a frame's tracks
-keep their written order strictly (2f, below), and step 3 built the framework's
-build actions that draw a leaf block from its diagram, which only Ledare's
-fixture draws from yet. Step 2 is detailed below into six MRs, 2a to 2f
-([Step 2 in detail](#step-2-in-detail)), and step 3 in one
-([Step 3 in detail](#step-3-in-detail)); steps 4 to 7 are to be detailed as they
-come. What step 2 needs has landed: Stick's front end
+Status: proposed; steps 1, 1b, 2, 3, 4 and 8 are built, and step 6b's track
+edits, the rest isn't: step 2 is done, the harness's list empty since a frame's
+tracks keep their written order strictly (2f, below), step 3 built the
+framework's build actions that draw a leaf block from its diagram, and step 4
+ported the first block, the mirror bank, which draws from its own. Step 2 is
+detailed below into six MRs, 2a to 2f ([Step 2 in detail](#step-2-in-detail)),
+and step 3 in one ([Step 3 in detail](#step-3-in-detail)); steps 4 to 7 are to
+be detailed as they come. What step 2 needs has landed: Stick's front end
 ([done/stick.md](done/stick.md)), the rows' placement in Rust
 ([done/rows_in_rust.md](done/rows_in_rust.md)), which reads `declarations.proto`
 and gives the placed rows (`placed.proto`), and the general IR and its messages
@@ -218,12 +218,45 @@ against their blocks.
      `//ledare/layout/stick:diagram_test`; and
      `//framework_tests:stick_chain_test`, which holds the actions' steps on the
      seven diagrams' 20 variants to the harness's declarations and expansions.
-     No real block draws from its diagram yet.
+     No real block drew from its diagram then; step 4 ported the first.
 
 4. **The first block, the mirror bank,** through DRC, LVS and post-layout
    simulation, with its sign-off tables before and after in the MR description,
    and the framework tests' counterparts for a block on Stick, done as
    [Acceptance](#acceptance) says.
+
+   - Built: `blocks/mirror_bank/mirror_bank.stk`, moved from
+     `framework_tests/ stick/`, as the block's `layout`, its layout module and
+     `picture_explain` gone. It waited for two changes of the framework's: a
+     diagram whose one frame is its own image top to bottom marks its cell so,
+     for its fill, as a picture's draw did (`Expanded.top_to_bottom`), and the
+     parts of a set, `inner` and `outer`, whose `left_of` holds the crossing's
+     four `m3` columns beside their own contacts, as the picture stood them:
+     without either, sky130A's symmetry check failed
+     (decisions/authored_routing.md, "A diagram names some of a set's contacts
+     by their distance from the frame's axis, ..."; decisions/layout_library.md,
+     "A block carries its own fill, ..."). Its cell is 2.5 % smaller on
+     gf180mcuD and 5.4 % on sky130A, the lowering packing the outer pairs'
+     channels tighter where the diagram binds less than the picture's drawing
+     did; its checks and its spec pass with the same shortfalls, the sign-off's
+     ratings unchanged, and its MR gives the tables. The block's layout test
+     reads the cells that its actions drew and runs the diagram's front end at
+     four other reference fingers. In `framework_tests`, its diagram is the
+     block's (`_STICK_FILES`), which the harness, `stick_diagrams_test`, its
+     unpaired points' file, `stick_chain_test`, `stick_expansions_golden`, the
+     size variants' golden and the proof's soundness test, which draws a diagram
+     through `references` now, still read, and `derived_gaps_test` draws it from
+     its diagram in its process, its gaps pinned where its rows' `place_rows`
+     places them; it left the comparisons with its Python
+     (`stick_declarations_test`, `stick_pictures_test`, `stick_layouts_compare`,
+     `lowering_requests.py`, `picture_explain_test`), and the normal form's test
+     took other pictures for the three cases that used its picture.
+     `mirror_bank_stick_test` holds the counterparts of its picture's test: the
+     rows, the shield refused at its place by the front end and in the drawn
+     cell by `finish`, a `mirror_y` over part of the array refused by the
+     expansion, the derived gaps' symmetry, a swap of the output columns, and
+     labels renamed drawing the same cell. What a picture's edit tools did has
+     none (Acceptance, "The pictures' removal, step 7").
 
 5. **The other 13,** one MR each, each done as [Acceptance](#acceptance) says:
    the voltage divider first, then the five other blocks that !481 wrote
@@ -1384,6 +1417,10 @@ a block's, and in the crate's fixtures or the lowering's tests for Ledare's own
 - the gaps that a symmetry holds: mirror_bank's
   `test_derived_gaps_keep_the_array_symmetric`.
 
+The mirror bank's have theirs since step 4, in
+`framework_tests/mirror_bank_stick_test.py` and `stick_diagrams_test`'s unpaired
+points; its picture's test is gone with its picture.
+
 A test of what only a picture has, an edit tool's or a picture's text, goes with
 the pictures.
 
@@ -1488,7 +1525,9 @@ not everything that it draws.
 
 - **Size variants.** `framework_tests` draws the picture layouts at sizes that
   no block declares. Their counterparts draw the diagrams there, where the
-  written order binds less than a picture's drawing did.
+  written order binds less than a picture's drawing did: the mirror bank's
+  golden of its size variants draws its diagram since step 4, the same target,
+  as a standalone golden test draws a diagram block through its reference.
 - **What a port may move.** Keeping a layout the same isn't a goal of its own
   (decisions/authored_routing.md, "A diagram's orders narrow the lowering's
   choices and never keep a layout legal, ..."), so a port may move a block's

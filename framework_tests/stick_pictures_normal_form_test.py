@@ -7,7 +7,8 @@ pictures (`stick_pictures.picture`), changed in memory:
   layer with its vias, and one of two like exports taken away, as a
   review's probes changed them, which its first form read alike; a cell
   that isn't its own image top to bottom where the picture's is, as the
-  mirror bank's diagram drew it once, a layer left open, edges abutted
+  mirror bank's diagram drew it once before it drew from its own, a layer
+  left open, edges abutted
   at and pins' places other than the request's, and a statement, an
   order among them, stated after the request: what a draw sets outside
   the request, each set after the lowering, as a block's Python could
@@ -237,17 +238,14 @@ class NormalFormTest(unittest.TestCase):
                 )
 
     def test_an_access_on_another_layer_differs(self) -> None:
-        # The mirror bank's access of outa in r3 to its column X, moved from
-        # m2 to m4 with the vias at its ends: outa has m2, m3 and m4
-        # elsewhere, so its layers alone don't change.
-        label = "mirror_bank on gf180mcuD"
+        # The StrongARM's access of M1's drain in the latch to its column A,
+        # moved from m2 to m3, its access's via then a stack up to m3: the
+        # net has m2 and m3 elsewhere, so its layers alone don't change.
+        label = "strongarm on gf180mcuD"
         asked = _picture(label)
 
         def moved(request: Request) -> Request:
-            vias = {
-                "r3.outa.sd.access.via": {"top": "m4"},
-                "via.X.r3+4": {"bottom": "m3", "top": "m4"},
-            }
+            vias = {"latch.M1.d.sd.access.via": {"top": "m3"}}
             return _graph(
                 request,
                 nodes=tuple(
@@ -255,8 +253,8 @@ class NormalFormTest(unittest.TestCase):
                     for n in request.graph.nodes
                 ),
                 segments=tuple(
-                    dataclasses.replace(s, layer="m4")
-                    if s.name == "wire.r3+4.P-X"
+                    dataclasses.replace(s, layer="m3")
+                    if s.name == "wire.latch+1.A-C+4"
                     else s
                     for s in request.graph.segments
                 ),
@@ -291,18 +289,20 @@ class NormalFormTest(unittest.TestCase):
                 )
 
     def test_a_cell_that_differs_top_to_bottom_differs(self) -> None:
-        # The mirror bank's picture is its own image top to bottom as a
-        # whole (`mirror_y` without `within`), which its draw sets on the
-        # cell after its lowering, outside the request, for its fill: a
-        # diagram's draw that didn't set it differs, on a line that no kind
-        # explains, as the mirror bank's once did.
-        label = "mirror_bank on gf180mcuD"
+        # A picture that is its own image top to bottom as a whole
+        # (`mirror_y` without `within`), as the mirror bank's was before it
+        # drew from its diagram, has its draw set it on the cell after its
+        # lowering, outside the request, for its fill: a diagram's draw
+        # that didn't set it differs, on a line that no kind explains, as
+        # the mirror bank's once did. No picture left is, so the StrongARM's
+        # is marked so in memory.
+        label = "strongarm on gf180mcuD"
         asked = _picture(label)
-        self.assertTrue(asked.outside.top_to_bottom)
-        unset = dataclasses.replace(
-            asked, outside=dataclasses.replace(asked.outside, top_to_bottom=False)
+        self.assertFalse(asked.outside.top_to_bottom)
+        marked = dataclasses.replace(
+            asked, outside=dataclasses.replace(asked.outside, top_to_bottom=True)
         )
-        missing = _said(label, asked) - _said(label, unset)
+        missing = _said(label, marked) - _said(label, asked)
         self.assertEqual(missing, {"cell is its own image top to bottom"})
         self.assertEqual(
             sort_out(label, missing, (), EXPECTED).unexplained,
@@ -419,7 +419,8 @@ class NormalFormTest(unittest.TestCase):
 
     def test_a_segment_split_in_two_reads_alike(self) -> None:
         for label, segment in (
-            ("mirror_bank on gf180mcuD", "wire.r3+4.P-X"),
+            # The current DAC's access of xd in r3 to its column D.
+            ("current_dac on gf180mcuD", "wire.r3+3.I-D"),
             # The export of clkb on column L, its run the same.
             ("strongarm on gf180mcuD", "wire.L.top-pmos+3"),
         ):

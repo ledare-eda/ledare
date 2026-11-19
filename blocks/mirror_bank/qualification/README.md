@@ -1,8 +1,8 @@
 # Qualification
 
-The default is the routing picture in `mirror_bank_layout.py` on native rows
-(`Layout.place_rows`). Schematic parameters, electrical limits and parasitic
-tolerances are those of the spec.
+The default is the stick diagram `mirror_bank.stk`, which the framework draws on
+native rows in the block's build actions. Schematic parameters, electrical
+limits and parasitic tolerances are those of the spec.
 
 ## Reproduce
 
@@ -33,29 +33,32 @@ and matching reports as well as its expectations.
 
 `bazel test //...` checks the nominal block through the standard block tests on
 both PDKs: DRC, LVS, matching, parasitics, the schematic and post-layout spec,
-and the geometry golden. `mirror_bank_layout_test` checks that the picture draws
-every finger and a pin of each port, and the refusal of other reference finger
-counts; `framework_tests/mirror_bank_picture_test` checks its shield in the
-picture and in the drawn cell, its crossing's symmetry, and every edit that the
-edit tools accept.
+and the geometry golden. `mirror_bank_layout_test` checks that the layout's
+cells have every finger, the rows' dummies and a pin of each port, and that the
+diagram refuses other reference finger counts;
+`framework_tests/mirror_bank_stick_test` checks its shield in the diagram and in
+the drawn cell, the refusal of a symmetry over part of the array, the derived
+gaps' symmetry, and that a swap of the output columns and renamed labels draw,
+and `framework_tests/stick_diagrams_test` pins the points that its symmetry
+statements leave without an image.
 
 ## Construction and support boundary
 
 Six native rows of the common-centroid array, each with a native dummy finger at
-each end, stand between four `vss` tap rows. Their gaps are `auto`, which the
-lowering widens to the room that the picture needs. The block README's
+each end, stand between four `vss` tap rows. No gap is stated: the lowering
+widens each to the room that the routing needs. The block README's
 [layout description](../README.md#the-layout-drawn) gives the current nominal
 gaps; each size derives its own, with the array's full `mirror_y` keeping the
 rows' centroids together.
 
-The picture is drawn for four reference fingers
-(`unit.fingers * unit.multiplier * reference_units == 4`), one a place, so that
-each unit output has one source/drain contact in each middle row, which the
-crossing joins. Other counts raise a named `LayoutError` before placement, which
-Ledare's size variants of the bank record
-(`//framework_tests:mirror_bank_size_variants_golden`), where twice the unit's
-length draws, on both PDKs. Other widths and lengths draw too, as the sweep
-points below do.
+The diagram is written for four reference fingers
+(`require(p().unit.fingers * p().unit.multiplier * p().reference_units == 4)`),
+one a place, so that each unit output has one source/drain contact in each
+middle row, which the crossing joins. Other counts fail its front end before any
+row is declared, at the `require`'s place, which Ledare's size variants of the
+bank record (`//framework_tests:mirror_bank_size_variants_golden`), where twice
+the unit's length draws, on both PDKs. Other widths and lengths draw too, as the
+sweep points below do.
 
 `outa` and `outb` export their `m4` crossing tracks, across the middle of the
 cell; `ibias`, `vss`, `outc` and `outd` export lengths of their `m3` columns,
@@ -64,39 +67,38 @@ windows, using authored routing for the `m4` outputs: `Layout.connect` currently
 accepts child pins below `m4` only.
 
 The nominal layout now separates the output crossing from the bias feeds on
-`m4`, as [the block README](../README.md#the-shield) describes. Historical sweep
-results below used the earlier `m2` crossing and tool pins; they do not qualify
-these sweep points with the updated layout, Magic and PDKs. The standard block
-suite qualifies the parameter-file sizes. The framework checks drawing at 3.6 µm
-width and twice the length, without qualifying their electrical performance.
+`m4`, as [the block README](../README.md#the-shield) describes, and is drawn
+from the stick diagram, whose cell is smaller than the routing picture's was.
+Historical sweep results below used the picture's earlier `m2` crossing and tool
+pins; they do not qualify these sweep points with the updated layout, Magic and
+PDKs. The standard block suite qualifies the parameter-file sizes. The framework
+checks drawing at 3.6 µm width and twice the length, without qualifying their
+electrical performance.
 
 ## Matching and capacitance
 
-The unit outputs' crossing is balanced by its symmetries (`SYMMETRY`) and the
-middle rows' mirrored collectors: the symmetry test finds no resistance or
-capacitance of `outa` that differs from `outb`'s, at 0.01 fF plus 1 % and 1 ohm
-plus 2 %, at the base and, in the last sweep, at every sweep point on both PDKs.
-The unit outputs meet every precise geometric requirement. The whole ratioed
-bank falls short of three geometric rules, unequal diffusion lengths, unequal
-second moments and unequal gate-metal coverage, and of equal per-finger
-coupling, as `known_violations` lists ([README](../README.md#matching)).
+The unit outputs' crossing is balanced by its symmetry statements (`mirror_x`
+and `half_turn`) and the middle rows' mirrored collectors: the symmetry test
+finds no resistance or capacitance of `outa` that differs from `outb`'s, at 0.01
+fF plus 1 % and 1 ohm plus 2 %, at the base and, in the last sweep, at every
+sweep point on both PDKs. The unit outputs meet every precise geometric
+requirement. The whole ratioed bank falls short of three geometric rules,
+unequal diffusion lengths, unequal second moments and unequal gate-metal
+coverage, and of equal per-finger coupling, as `known_violations` lists
+([README](../README.md#matching)).
 
-Nominal wiring capacitances, from the LVS-verified extractions, measured on
-2026-10-25 with the repository's pinned tools, at the derived gaps (at the gaps
-stated before, on 2026-10-24, in parentheses), but GF180's outside the
-parentheses, the block's extraction's of 2026-10-31, after step 8c's metal
-around the matched contacts (proposals/done/signoff.md) and !317's around their
-first via1s:
+Nominal wiring capacitances, from the LVS-verified extractions of the layout
+drawn from the stick diagram, on 2026-11-19 with the repository's pinned tools:
 
 | Wiring | GF180 | SKY130 |
 | -- | -: | -: |
-| C(ibias, outa / outb), fF | 1.423 / 1.415 (1.067 / 1.057) | 2.038 / 2.022 (1.647 / 1.634) |
-| C(vss, outa / outb), fF | 0.741 / 0.755 (1.008 / 1.021) | 1.497 / 1.510 (1.906 / 1.920) |
-| C(outa, outb), fF | 1.643 (1.623) | 1.562 (1.549) |
-| Sum C(outputs, ibias), fF | 7.342 (5.467) | 10.530 (8.760) |
-| C(ibias, vss), fF | 111.821 (91.566) | 107.337 (109.180) |
-| C(outc, vss), fF | 6.472 (7.600) | 7.349 (8.255) |
-| C(outd, vss), fF | 6.846 (8.211) | 8.235 (9.262) |
+| C(ibias, outa / outb), fF | 1.253 / 1.239 | 1.793 / 1.786 |
+| C(vss, outa / outb), fF | 1.585 / 1.577 | 1.038 / 1.038 |
+| C(outa, outb), fF | 2.335 | 3.942 |
+| Sum C(outputs, ibias), fF | 7.921 | 8.826 |
+| C(ibias, vss), fF | 120.112 | 133.567 |
+| C(outc, vss), fF | 10.939 | 11.003 |
+| C(outd, vss), fF | 10.946 | 10.879 |
 
 These sum the extracted SPICE `C` elements between two nets, grouping resistive
 subnodes such as `outb.n2` back into `outb`, and exclude intrinsic MOS

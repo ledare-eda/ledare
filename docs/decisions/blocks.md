@@ -2071,37 +2071,43 @@ doesn't need); keeping the choices as parameters (the picture draws one turning,
 and a parameter that only refuses its other values gives a sweep nothing to
 compare).
 
-**The mirror bank's layout is its picture.** `mirror_bank_layout.py` places the
-six rows between four tap rows, their gaps `auto`, and routes them from one
-picture (`ROUTING`), which states the array's symmetry top to bottom
-(`mirror_y`), so that the derived gaps keep the members' centroids together
-(without it, 3.6 µm units on GF180MCU derived the middle pair 35 nm off the
-array's middle, failing common centroid): each row's gates, sources and drains
-collected on `m2` and fed to six `m3` columns right of the array, `ibias`
-between two `vss` shields, then `vss`, `outc` and `outd`; the facing rows'
-sources joined on `m1`; `outa` and `outb` crossing between the middle rows. It
-draws the construction of the authored Python layout that it replaced, on the
-same placement, with its pins on the same layers, in a cell 0.7 % narrower on
-gf180mcuD and the same on sky130A, and passes DRC, LVS, the matching and
-symmetry tests and the unchanged spec before and after layout on both PDKs, with
-the same shortfalls; no margin is more than 0.2 points smaller than the authored
-layout's (!147). The authored Python and the rows engine's layout, kept for
-comparisons, are gone, with the column-spacing study that drew the latter.
-*Rejected:* keeping the authored Python as the layout (the same construction in
-some 300 lines that neither the edit tools nor explain read, against a picture
-of 37 lines that both do); keeping either as an alternative ("A block is its
-schematic, bench and spec, and its layout once drawn").
+**The mirror bank's layout is its stick diagram.** `mirror_bank.stk`, which its
+BUILD names (`layout = "mirror_bank.stk"`), declares the six rows between four
+tap rows, no gap stated, and their routing, and states the array's symmetry top
+to bottom (its frame's `mirror_y()`), so that the derived gaps keep the members'
+centroids together (without it, 3.6 µm units on GF180MCU derived the middle pair
+35 nm off the array's middle, failing common centroid): each row's gates,
+sources and drains collected on `m2` and fed to six `m3` columns right of the
+array, `ibias` between two `vss` shields, then `vss`, `outc` and `outd`; the
+facing rows' sources joined on `m1`; `outa` and `outb` crossing between the
+middle rows on `m4`, each of the crossing's `m3` columns held beside its own
+contacts (`left_of` with `inner`). It is the first block ported from its routing
+picture (proposals/stick_blocks.md, step 4): it states what the picture stated,
+held to it by `stick_pictures_test` before the port, and draws a cell 2.5 %
+smaller on gf180mcuD and 5.4 % on sky130A (2123 against 2177 µm², 1472 against
+1555), as the lowering packs the outer pairs' channels tighter, and sky130A's
+middle one, where the diagram binds less than the picture's drawing did, with
+the same shortfalls of the matching, symmetry and sign-off checks, and passes
+DRC, LVS and the unchanged spec before and after layout on both PDKs; its MR
+gives the tables. The picture, which had replaced an authored Python layout
+(!147), is gone with its layout module and `picture_explain`. *Rejected:*
+keeping the picture until every block can port (two clients of the lowering for
+one block, and no real block would draw from a diagram); holding the port to the
+picture's area (keeping a layout the same isn't a goal of a port,
+proposals/stick_blocks.md, "What a port may move", and the checks and the spec
+decide).
 
 **The mirror bank separates its output crossing from the bias feeds while
 keeping a separate path for reference-drain current.** Equal access dimensions
 and via counts alone do not balance `outa` and `outb` electrically. The crossing
 tracks are each other turned half a turn about the block's centre, and the
-middle rows' bias and ground collectors are each other's images in y
-(`SYMMETRY`). Their rightward feeds are not half-turn images. The output tracks
-run on `m4`, lifted from the four `m2` accesses on `m3`, above those `m2` feeds
-and landing pads. With the updated Magic and PDKs this leaves bias-coupling
-differences using 21% and 31% of the unchanged limits on SKY130 and GF180MCU
-(README, "The shield"). The feeds keep reference current off the gate
+middle rows' bias and ground collectors are each other's images in y (the
+diagram's `half_turn` and `mirror_y`). Their rightward feeds are not half-turn
+images. The output tracks run on `m4`, lifted from the four `m2` accesses on
+`m3`, above those `m2` feeds and landing pads. With the updated Magic and PDKs
+this leaves bias-coupling differences using 25 % and 61 % of the unchanged
+limits on SKY130 and GF180MCU, drawn from the diagram (21 and 31 % from the
+picture; README, "The shield"). The feeds keep reference current off the gate
 connections: local diode ties improve coupling but fail SKY130's gate-wiring and
 voltage-drop checks.
 
@@ -2118,40 +2124,41 @@ adding a wiring-drop exception for a middle-only ground feed's imbalance or the
 local diode ties; changing the generic lowerer's objective to balance this
 block.
 
-**The bank's picture is drawn for four reference fingers, one a place, and
+**The bank's diagram is written for four reference fingers, one a place, and
 refuses others before placement.** The rows split a device's fingers evenly
-between its places, and the picture names one contact of each net a place: with
-four reference fingers each output has one source/drain contact in each middle
-row, which the crossing joins. A unit's fingers times its multiplier times the
-reference's units other than 4 raise a named `LayoutError` before placement,
-which Ledare's size variants of the bank record
-(`//framework_tests:mirror_bank_size_variants_golden`), where twice the length
-draws. Widths and lengths draw; the qualification sweep checks five sizes
-through the whole spec on demand, and only the parameter files' size is checked
-by `bazel test //...`. *Rejected:* choosing an arbitrary contact of a resized
-output; claiming every parameter value is qualified because the nominal layout
-passes.
+between its places, and the diagram's crossing joins one contact of each net a
+place: with four reference fingers each output has one source/drain contact in
+each middle row. A unit's fingers times its multiplier times the reference's
+units other than 4 fail the diagram's `require` in its front end, before any row
+is declared, which the block's layout test and Ledare's size variants of the
+bank record (`//framework_tests:mirror_bank_size_variants_golden`), where twice
+the length draws. Widths and lengths draw; the qualification sweep checks five
+sizes through the whole spec on demand, and only the parameter files' size is
+checked by `bazel test //...`. *Rejected:* choosing an arbitrary contact of a
+resized output; claiming every parameter value is qualified because the nominal
+layout passes.
 
-**The bank keeps its shield, as the block that exercises a picture's `shield`.**
-The picture states `shield("ibias", by="vss")`, which buys the bank little.
-Against neither, measured through the sweep after layout on the same picture
-without the shield's columns, it takes 0.04 and 0.03 fF from the outputs'
-coupling to `ibias` on gf180mcuD and sky130A (0.7 and 0.3 %), up to 0.02 mV from
-the step's kick and 0.2 ns from its recovery, for 1.6 and 1.9 % more area:
-`outd`'s column already stands beyond the neighbours between which the
-extraction finds sidewall coupling. The bank keeps it because the blocks are
+**The bank keeps its shield, as the block that exercises a layout's `shield`.**
+Its layout states `shield("ibias", by = "vss")`, which buys the bank little.
+Against neither, measured through the sweep after layout on the routing picture
+that the bank drew then without the shield's columns, it takes 0.04 and 0.03 fF
+from the outputs' coupling to `ibias` on gf180mcuD and sky130A (0.7 and 0.3 %),
+up to 0.02 mV from the step's kick and 0.2 ns from its recovery, for 1.6 and 1.9
+% more area: `outd`'s column already stands beyond the neighbours between which
+the extraction finds sidewall coupling. The bank keeps it because the blocks are
 examples and tests of the API as well as designs, and it is the block whose
-picture states a shield: `expand`'s and `finish`'s checks of one, and the edit
-tools' edits that break it, run on a real layout through DRC, LVS and the spec.
-A spacing, `spacing("ibias", "outd", times=k)`, took nothing on sky130A up to 16
-times; on gf180mcuD, at 12 times, it took a little more than the shield (5.44
-against 5.47 fF, 50.5 against 50.9 ns), in a cell 1.1 % larger and with larger
-gradient sensitivities after layout. Neither changes `same metal`, as the
-columns stand beside the rows (the README's "The shield"). *Rejected:* neither
-(the gains above are small, but no block would then exercise a picture's
-shield); a spacing instead (nothing on sky130A, as little as the shield on
-gf180mcuD in a larger cell, and the StrongARM's picture already exercises
-`spacing`).
+layout states a shield, now its stick diagram's: the front end's and `finish`'s
+checks of one, and a swap of its columns that breaks it
+(framework_tests/mirror_bank_stick_test.py), run on a real layout through DRC,
+LVS and the spec. A spacing, `spacing("ibias", "outd", times=k)`, took nothing
+on sky130A up to 16 times; on gf180mcuD, at 12 times, it took a little more than
+the shield (5.44 against 5.47 fF, 50.5 against 50.9 ns), in a cell 1.1 % larger
+and with larger gradient sensitivities after layout. Neither changes
+`same metal`, as the columns stand beside the rows (the README's "The shield").
+*Rejected:* neither (the gains above are small, but no block would then exercise
+a layout's shield); a spacing instead (nothing on sky130A, as little as the
+shield on gf180mcuD in a larger cell, and the StrongARM's picture already
+exercises `spacing`).
 
 ## Miller OTA
 

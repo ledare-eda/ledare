@@ -1,9 +1,11 @@
-"""The separation proof's soundness on the blocks' picture layouts
-(decisions/authored_routing.md, "The separation proof holds whatever the
-solve prefers, ..."): every layout that a block's layout generator draws
-under the order completion's rule, from the block's parameters on each PDK
-and, given changes, from each size variant that they make of them, draws
-and finishes with the solve's preferences perturbed. It compares nothing
+"""The separation proof's soundness on the blocks' picture layouts, and
+on those drawn from a stick diagram (decisions/authored_routing.md, "The
+separation proof holds whatever the solve prefers, ..."): every layout
+that a block's layout generator, or its diagram drawn in the test's
+process (ledare/layout/references.py), draws under the order completion's
+rule, from the block's parameters on each PDK and, given changes, from each
+size variant that they make of them, draws and finishes with the solve's
+preferences perturbed. It compares nothing
 with a golden file: the perturbation moves layouts, which may draw
 otherwise, but none that the proof accepts may fail `Layout.finish`, which
 a layout generator's `draw` calls. A layout that the perturbation fails is
@@ -27,7 +29,7 @@ metal's and the relaxed space where no `least_spaces` statement covers the
 two (`connectivity.unspaced`): a perturbed layout with narrower or nearer
 metal or such cuts fails the test whatever today's rule draws.
 
-    proof_soundness_test --layout=module:generator
+    proof_soundness_test --layout=module:generator|stick:...
                          --parameters-file=<pdk>=<rlocation> ...
                          [--changes=<change> ...] [@<rlocation>]
 
@@ -51,7 +53,6 @@ from __future__ import annotations
 import argparse
 import copy
 import functools
-import importlib
 import sys
 from collections.abc import Callable, Iterator, Sequence
 from pathlib import Path
@@ -61,9 +62,10 @@ from google.protobuf.message import Message
 from python.runfiles import runfiles
 
 from ledare import arguments, parameters
-from ledare.layout import block_golden, connectivity, golden
+from ledare.layout import block_golden, connectivity, golden, references
 from ledare.layout.cell import Cell
-from ledare.layout.layout import Layout, LayoutError, LayoutGenerator, Routed
+from ledare.layout.child_cells import Drawer
+from ledare.layout.layout import Layout, LayoutError, Routed
 from ledare.layout.routing import lowered
 from ledare.layout.routing.lowering.array_conformance import read_arrays
 from ledare.layout.routing.lowering.request import Rule
@@ -76,7 +78,7 @@ PERTURBED: Rule = "reversed"
 
 
 def layouts(
-    generator: LayoutGenerator[Message],
+    generator: Drawer,
     params: dict[str, Message],
     changes: Sequence[str],
 ) -> Iterator[tuple[str, Callable[[], Message], pdk_lib.Pdk]]:
@@ -115,9 +117,7 @@ _ARRAYS = "a lowering draws cuts in an array under its space, which DRC refuses"
 _DRC = (_NARROW, _UNSPACED, _ARRAYS)
 
 
-def _error(
-    generator: LayoutGenerator[Message], make: Callable[[], Message], pdk: pdk_lib.Pdk
-) -> str:
+def _error(generator: Drawer, make: Callable[[], Message], pdk: pdk_lib.Pdk) -> str:
     """What keeps ``generator`` from drawing the layout of ``make``'s
     parameters on ``pdk`` and finishing it, or nothing where it draws:
     whether `Layout.finish` refuses it, of the layout or of a child that it
@@ -200,7 +200,7 @@ def _least(routed: Routed) -> Callable[[str, str, str], bool]:
 
 
 def unsound(
-    generator: LayoutGenerator[Message],
+    generator: Drawer,
     make: Callable[[], Message],
     pdk: pdk_lib.Pdk,
     perturbed: Rule = PERTURBED,
@@ -220,7 +220,9 @@ def unsound(
 
 def main(argv: Sequence[str]) -> int:
     p = argparse.ArgumentParser()
-    p.add_argument("--layout", required=True, help="module:generator")
+    p.add_argument(
+        "--layout", required=True, help="module:generator, or a diagram's stick:..."
+    )
     p.add_argument(
         "--parameters-file",
         action="append",
@@ -239,10 +241,7 @@ def main(argv: Sequence[str]) -> int:
     for flag in ("--golden", "--source", "--target"):
         p.add_argument(flag, default="", help="a golden test's, unread")
     args = arguments.parse(p, argv)
-    module, _, attribute = args.layout.partition(":")
-    generator = getattr(importlib.import_module(module), attribute)
-    if not isinstance(generator, LayoutGenerator):
-        raise TypeError(f"{args.layout} is not a layout generator")
+    generator = references.resolve(args.layout, _runfile)
     params: dict[str, Message] = {}
     for arg in args.parameters_files:
         name, _, rlocation = arg.partition("=")

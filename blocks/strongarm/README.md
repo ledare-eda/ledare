@@ -1653,7 +1653,7 @@ threshold's bracket moves by two of its 25 µV steps on sky130A, all within the
 spec's limits, in a cell 0.56 % larger on gf180mcuD. The 3-sigma offset is 15.0
 against 14.4 mV on gf180mcuD (and 9.7 mV on sky130A either way), each from 30
 Monte Carlo samples of its own extraction, which the spread of two such
-estimates allows (see Standing on the DAC). The mirror bank, whose picture
+estimates allows (see Standing on the DAC). The mirror bank, whose layout
 shields `ibias`, keeps its shield as the block that exercises one, though a
 spacing would buy it as little (its README, "The shield").
 

@@ -326,26 +326,41 @@ py_test(
     ],
 )
 
-# Large: it draws the bank on both PDKs, from its picture, and expands the
-# picture again for each edit, move and swap of columns that the edit tools
-# accept on it, on both PDKs, in 82 to 99 s at a low load, and 292 s, of
-# medium's 300 s, in a `bazel test //...` that started at a load average
-# of 30 (2026-11-01). See decisions/netlists_and_simulation.md, "A test's
-# size is the least whose timeout ...".
+# The mirror bank, which draws from its own stick diagram: the counterparts
+# on Stick of what its picture's test held (mirror_bank_stick_test.py),
+# each draw in the test's process, of its diagram or of a copy changed in
+# memory. Medium: its eight lowerings took 30 s at a low load (2026-11-19),
+# which a loaded machine's slower draws could take past small's 60 s. See
+# decisions/netlists_and_simulation.md, "A test's size is the least whose
+# timeout ...".
 py_test(
-    name = "mirror_bank_picture_test",
-    size = "large",
-    srcs = ["mirror_bank_picture_test.py"],
+    name = "mirror_bank_stick_test",
+    size = "medium",
+    srcs = ["mirror_bank_stick_test.py"],
+    args = [
+        "--diagram=$(rlocationpath //blocks/mirror_bank:mirror_bank_diagram)",
+        "--descriptors=$(rlocationpath :mirror_bank_code_descriptors)",
+        "--stick-declarations=$(rlocationpath //ledare/layout/stick:stick_declarations)",
+        "--stick-expand=$(rlocationpath //ledare/layout/stick:stick_expand)",
+        "--pdk-descriptors=$(rlocationpath //ledare/layout/stick/frontend:pdk_descriptors)",
+    ],
+    data = [
+        ":mirror_bank_code_descriptors",
+        "//blocks/mirror_bank:mirror_bank_diagram",
+        "//ledare/layout/stick:stick_declarations",
+        "//ledare/layout/stick:stick_expand",
+        "//ledare/layout/stick/frontend:pdk_descriptors",
+    ],
     deps = [
         "//blocks/mirror_bank",
         "//blocks/mirror_bank:mirror_bank_parameters",
         "//blocks/mirror_bank:mirror_bank_py_pb2",
         "//ledare/layout",
-        "//ledare/layout/routing:renaming",
-        "//ledare/layout/routing/pictures",
-        "//ledare/layout/routing/pictures:testing",
+        "//ledare/layout/stick:diagram",
+        "//ledare/pdk",
         "//ledare/pdk:gf180mcuD_descriptor",
         "//ledare/pdk:sky130A_descriptor",
+        "@rules_python//python/runfiles",
     ],
 )
 
@@ -475,8 +490,6 @@ py_library(
         "//blocks/inverter:inverter_parameters",
         "//blocks/miller_ota",
         "//blocks/miller_ota:miller_ota_parameters",
-        "//blocks/mirror_bank",
-        "//blocks/mirror_bank:mirror_bank_parameters",
         "//blocks/ota",
         "//blocks/ota:ota_fast_parameters",
         "//blocks/ota:ota_low_offset",
@@ -563,7 +576,8 @@ py_test(
 # (decisions/authored_routing.md, "A gap between native rows is pinned, or
 # at least a value, ..."): each block's and variant's layout whose rows'
 # gaps derive (derived_gaps_test.py's LAYOUTS, which says why the folded
-# cascode's isn't among them) drawn, then again with the gaps that its
+# cascode's isn't among them), the mirror bank's from its stick diagram in
+# the test's process, which its arguments give, drawn, then again with the gaps that its
 # lowerings reported pinned, with its rooms and open orders too, as
 # reported, and with its rooms alone; and the folded cascode's open draw
 # against its pinned one. It
@@ -580,6 +594,19 @@ py_test(
     name = "derived_gaps_test",
     size = "large",
     srcs = ["derived_gaps_test.py"],
+    args = [
+        "--diagram=mirror_bank:$(rlocationpath //blocks/mirror_bank:mirror_bank_diagram):$(rlocationpath :mirror_bank_code_descriptors)",
+        "--stick-declarations=$(rlocationpath //ledare/layout/stick:stick_declarations)",
+        "--stick-expand=$(rlocationpath //ledare/layout/stick:stick_expand)",
+        "--pdk-descriptors=$(rlocationpath //ledare/layout/stick/frontend:pdk_descriptors)",
+    ],
+    data = [
+        ":mirror_bank_code_descriptors",
+        "//blocks/mirror_bank:mirror_bank_diagram",
+        "//ledare/layout/stick:stick_declarations",
+        "//ledare/layout/stick:stick_expand",
+        "//ledare/layout/stick/frontend:pdk_descriptors",
+    ],
     shard_count = 5,
     deps = [
         "//blocks/buffer:inverter_x3_parameters",
@@ -620,11 +647,13 @@ py_test(
         "//ledare/layout",
         "//ledare/layout:techniques",
         "//ledare/layout/routing/pictures:derived_gaps",
+        "//ledare/layout/stick:diagram",
         "//ledare/pdk",
         "//ledare/pdk:gf180mcuD",
         "//ledare/pdk:sky130A",
         "//tools/python:protobuf",
         "//tools/python:sharded_unittest",
+        "@rules_python//python/runfiles",
     ],
 )
 
@@ -982,7 +1011,8 @@ layout_golden_test(
 # The separation proof's soundness (decisions/authored_routing.md, "The
 # separation proof holds whatever the solve prefers, ..."): each picture
 # layout, a block's or a variant's on each of its PDKs and its size
-# variants, drawn with the order completion perturbed, each choice's
+# variants, and the mirror bank's, drawn from its stick diagram in the
+# test's process, drawn with the order completion perturbed, each choice's
 # relations reversed, must draw and finish wherever it does under the
 # completion's rule (proof_soundness_test.py). Of the
 # layouts whose size variants a golden test above draws, from that test's
@@ -993,7 +1023,8 @@ layout_golden_test(
 # and 243 tests that started at a low load: the OTA's, the fast OTA's and the
 # preamplifier's took 12 to 15 s, so they are small; the
 # StrongARM's 51 s, the Miller OTA's and the low-offset OTA's 54 s, the mirror
-# bank's 55 s, the four tracks' 59 s and the resistor preamplifier's 60 s, so
+# bank's picture's 55 s (from its diagram, 16 s at a low load, 2026-11-19),
+# the four tracks' 59 s and the resistor preamplifier's 60 s, so
 # they are medium; and the double tail's 78 s and the current DAC's 199 s, so
 # they are large.
 [
@@ -1013,6 +1044,7 @@ layout_golden_test(
             "//ledare/layout:block_golden",
             "//ledare/layout:cells",
             "//ledare/layout:golden",
+            "//ledare/layout:references",
             "//ledare/layout:statements",
             "//ledare/layout/routing",
             "//ledare/layout/routing:ir",
@@ -1089,6 +1121,7 @@ layout_golden_test(
             "//ledare/layout:block_golden",
             "//ledare/layout:cells",
             "//ledare/layout:golden",
+            "//ledare/layout:references",
             "//ledare/layout:statements",
             "//ledare/layout/routing",
             "//ledare/layout/routing:ir",
@@ -1232,12 +1265,6 @@ picture_explain_test(
     name = "folded_cascode_picture_explain_test",
     layout_py = "folded_cascode_layout:folded_cascode_layout",
     parameters = "//blocks/folded_cascode:folded_cascode_parameters",
-)
-
-picture_explain_test(
-    name = "mirror_bank_picture_explain_test",
-    layout_py = "mirror_bank_layout:mirror_bank_layout",
-    parameters = "//blocks/mirror_bank:mirror_bank_parameters",
 )
 
 picture_explain_test(
@@ -1505,6 +1532,22 @@ _STICK_DIAGRAMS = {
     "voltage_divider": ("blocks.voltage_divider.VoltageDividerParameters", _PDKS),
 }
 
+# Each diagram's file: in stick/, but a block's that draws from its own
+# diagram, which its package holds (proposals/stick_blocks.md, steps 4 and
+# 5), and which the tests here draw and check as the others.
+_STICK_FILES = {
+    block: "stick/%s.stk" % block
+    for block in _STICK_DIAGRAMS
+} | {
+    "mirror_bank": "//blocks/mirror_bank:mirror_bank_diagram",
+}
+
+# The blocks whose layout is still their picture, which the tests that hold
+# a diagram to its block's Python compare it with: a block that draws from
+# its own diagram has no picture or Python layout to hold it to, and leaves
+# them (proposals/stick_blocks.md, "A port, steps 4 and 5").
+_STICK_PICTURE_BLOCKS = [block for block in _STICK_DIAGRAMS if block != "mirror_bank"]
+
 [
     descriptor_set(
         name = block + "_parameters_descriptors",
@@ -1579,8 +1622,8 @@ rust_test(
     size = "small",
     srcs = ["stick_diagrams_test.rs"],
     args = [
-        "$(rlocationpath stick/%s.stk):$(rlocationpath :%s_parameters_descriptors):%s:%s" % (
-            block,
+        "$(rlocationpath %s):$(rlocationpath :%s_parameters_descriptors):%s:%s" % (
+            _STICK_FILES[block],
             block,
             message,
             ",".join(pdks),
@@ -1604,7 +1647,7 @@ rust_test(
         "'--fails=%s:%s:%s'" % (variant, pdk, message)
         for (variant, pdk), message in _STICK_FAILURES.items()
     ],
-    data = ["stick/%s.stk" % block for block in _STICK_DIAGRAMS] + [
+    data = [_STICK_FILES[block] for block in _STICK_DIAGRAMS] + [
         "stick/%s_unpaired.txt" % block
         for block in _STICK_DIAGRAMS
     ] + [
@@ -1648,9 +1691,9 @@ rust_test(
     size = "small",
     srcs = ["stick_edits_test.rs"],
     args = [
-        "--diagram=%s:$(rlocationpath stick/%s.stk):$(rlocationpath :%s_parameters_descriptors):%s:%s" % (
+        "--diagram=%s:$(rlocationpath %s):$(rlocationpath :%s_parameters_descriptors):%s:%s" % (
             block,
-            block,
+            _STICK_FILES[block],
             block,
             _STICK_DIAGRAMS[block][0],
             ",".join(_STICK_DIAGRAMS[block][1]),
@@ -1677,7 +1720,7 @@ rust_test(
         for block, edits in _STICK_EDITS_REFUSED.items()
         for words in edits
     ],
-    data = ["stick/%s.stk" % block for block in _STICK_EDITS] + [
+    data = [_STICK_FILES[block] for block in _STICK_EDITS] + [
         ":%s_parameters_descriptors" % block
         for block in _STICK_EDITS
     ] + [
@@ -1713,7 +1756,7 @@ _STICK_DECLARATIONS = {
         name = "%s_%s_stick_declarations" % (variant, pdk),
         testonly = True,
         srcs = [
-            "stick/%s.stk" % block,
+            _STICK_FILES[block],
             ":%s_parameters_descriptors" % block,
             "//ledare/layout/stick/frontend:pdk_descriptors",
         ] + files,
@@ -1723,7 +1766,7 @@ _STICK_DECLARATIONS = {
         ],
         cmd = " ".join([
             "$(execpath //ledare/layout/stick/expansion:stick_declarations)",
-            "--diagram=$(execpath stick/%s.stk)" % block,
+            "--diagram=$(execpath %s)" % _STICK_FILES[block],
             "--descriptors=$(execpath :%s_parameters_descriptors)" % block,
             "--message=" + _STICK_DIAGRAMS[block][0],
             "--pdks=" + ",".join(_STICK_DIAGRAMS[block][1]),
@@ -1744,11 +1787,12 @@ _STICK_DECLARATIONS = {
 # That each diagram's rows' declarations, in each declared variant of its
 # block that it passes in, are what the block's Python declares, but for
 # the differences that stick_declarations_test.py pins with their reasons
-# (proposals/stick_blocks.md, step 1). Each layout is drawn only as far as
+# (proposals/stick_blocks.md, step 1), of the blocks whose layout is still
+# Python's (`_STICK_PICTURE_BLOCKS`). Each layout is drawn only as far as
 # its rows' placement's request, which it stops at, as lowering_requests.py
 # stops at the lowering's, but the voltage divider's authored variants',
 # which make none and are drawn whole: small, as the 20 draws took 0.8 s in
-# all (2026-11-14).
+# all (2026-11-14), before the mirror bank's two left it.
 py_test(
     name = "stick_declarations_test",
     size = "small",
@@ -1762,10 +1806,12 @@ py_test(
             pdk,
         )
         for (block, variant, pdk) in _STICK_DECLARATIONS
+        if block in _STICK_PICTURE_BLOCKS
     ],
     data = [
         "stick/%s_%s_declarations.binpb" % (variant, pdk)
-        for (_, variant, pdk) in _STICK_DECLARATIONS
+        for (block, variant, pdk) in _STICK_DECLARATIONS
+        if block in _STICK_PICTURE_BLOCKS
     ],
     deps = [
         "//blocks/buck_stage",
@@ -1776,8 +1822,6 @@ py_test(
         "//blocks/folded_cascode:folded_cascode_parameters",
         "//blocks/miller_ota",
         "//blocks/miller_ota:miller_ota_parameters",
-        "//blocks/mirror_bank",
-        "//blocks/mirror_bank:mirror_bank_parameters",
         "//blocks/strongarm",
         "//blocks/strongarm:strongarm_four_tracks_parameters",
         "//blocks/strongarm:strongarm_parameters",
@@ -1827,6 +1871,7 @@ py_library(
         "//ledare/layout/stick:diagram",
         "//ledare/layout/stick/expansion:expansion_py_pb2",
         "//ledare/pdk",
+        "//ledare/schematic",
         "//ledare/signoff/drc:drc_check",
         "//ledare/signoff/lvs:lvs_check",
         "//tools/python:protobuf",
@@ -1834,7 +1879,8 @@ py_library(
 )
 
 # The block's targets that the harness imports of each diagram's block:
-# its layout generator, and each variant's parameters library.
+# its layout generator, or its schematic generator where it draws from its
+# own diagram, and each variant's parameters library.
 _STICK_BLOCK_DEPS = {
     block: [
         "//blocks/folded_cascode:folded_cascode_library" if block == "folded_cascode" else "//blocks/" + block,
@@ -1922,9 +1968,9 @@ _STICK_CHECK_SIZES = {
             "--pdk-descriptors=$(rlocationpath //ledare/layout/stick/frontend:pdk_descriptors)",
             "--magic=$(rlocationpath //tools/magic)",
             "--netgen=$(rlocationpath //tools/netgen)",
-            "--diagram=%s:$(rlocationpath stick/%s.stk):$(rlocationpath :%s_parameters_descriptors):%s:%s" % (
+            "--diagram=%s:$(rlocationpath %s):$(rlocationpath :%s_parameters_descriptors):%s:%s" % (
                 block,
-                block,
+                _STICK_FILES[block],
                 block,
                 _STICK_DIAGRAMS[block][0],
                 ",".join(_STICK_DIAGRAMS[block][1]),
@@ -1943,7 +1989,7 @@ _STICK_CHECK_SIZES = {
         ],
         data = [
             "golden/stick_%s_%s_layouts.txtpb" % (block, pdk),
-            "stick/%s.stk" % block,
+            _STICK_FILES[block],
             ":%s_parameters_descriptors" % block,
             "//ledare/layout/stick/expansion:stick_expand",
             "//ledare/layout/stick/frontend:pdk_descriptors",
@@ -1982,9 +2028,9 @@ py_test(
         "--stick_expand=$(rlocationpath //ledare/layout/stick/expansion:stick_expand)",
         "--pdk-descriptors=$(rlocationpath //ledare/layout/stick/frontend:pdk_descriptors)",
     ] + [
-        "--diagram=%s:$(rlocationpath stick/%s.stk):$(rlocationpath :%s_parameters_descriptors):%s:%s" % (
+        "--diagram=%s:$(rlocationpath %s):$(rlocationpath :%s_parameters_descriptors):%s:%s" % (
             block,
-            block,
+            _STICK_FILES[block],
             block,
             message,
             ",".join(pdks),
@@ -2009,7 +2055,7 @@ py_test(
         "//ledare/layout/stick/expansion:stick_expand",
         "//ledare/layout/stick/frontend:pdk_descriptors",
     ] + [
-        "stick/%s.stk" % block
+        _STICK_FILES[block]
         for block in _STICK_DIAGRAMS
     ] + [
         ":%s_parameters_descriptors" % block
@@ -2044,21 +2090,23 @@ py_library(
     ],
 )
 
-# The stick harness's programs and the seven diagrams' variants, by their
+# The stick harness's programs and the variants of the diagrams whose
+# blocks still draw a picture (`_STICK_PICTURE_BLOCKS`), by their
 # rlocation paths, as stick_pictures_test and its normal form's test read
 # them, with the files that they read.
 _STICK_PICTURES_ARGS = [
     "--stick_expand=$(rlocationpath //ledare/layout/stick/expansion:stick_expand)",
     "--pdk-descriptors=$(rlocationpath //ledare/layout/stick/frontend:pdk_descriptors)",
 ] + [
-    "--diagram=%s:$(rlocationpath stick/%s.stk):$(rlocationpath :%s_parameters_descriptors):%s:%s" % (
+    "--diagram=%s:$(rlocationpath %s):$(rlocationpath :%s_parameters_descriptors):%s:%s" % (
         block,
-        block,
+        _STICK_FILES[block],
         block,
         message,
         ",".join(pdks),
     )
     for block, (message, pdks) in _STICK_DIAGRAMS.items()
+    if block in _STICK_PICTURE_BLOCKS
 ] + [
     "--variant=%s:%s:%s:%s" % (
         block,
@@ -2067,27 +2115,36 @@ _STICK_PICTURES_ARGS = [
         ":".join(["$(rlocationpath %s)" % f for f in files]),
     )
     for (block, variant, pdk), files in _STICK_LAYOUT_FILES.items()
+    if block in _STICK_PICTURE_BLOCKS
 ]
 
 _STICK_PICTURES_DATA = [
     "//ledare/layout/stick/expansion:stick_expand",
     "//ledare/layout/stick/frontend:pdk_descriptors",
 ] + [
-    "stick/%s.stk" % block
-    for block in _STICK_DIAGRAMS
+    _STICK_FILES[block]
+    for block in _STICK_PICTURE_BLOCKS
 ] + [
     ":%s_parameters_descriptors" % block
-    for block in _STICK_DIAGRAMS
-] + depset([f for files in _STICK_LAYOUT_FILES.values() for f in files]).to_list()
+    for block in _STICK_PICTURE_BLOCKS
+] + depset([
+    f
+    for (block, _, _), files in _STICK_LAYOUT_FILES.items()
+    if block in _STICK_PICTURE_BLOCKS
+    for f in files
+]).to_list()
 
-# That each of the seven diagrams says what its block's picture says, in
-# each declared variant of its block that it passes in, but for the
-# differences that stick_pictures.py pins with their reasons and the
-# golden file holds line for line: their statements, abutting edges, pins'
-# places and their routing's connectivity, of the lowering's first request
-# of each, stopped there before any solve. Small: its 20 variants, 16 of
-# them drawn from both their diagram and their picture, took 7 s in all
-# (2026-11-19). `bazel run` with `-- --update` writes the golden file.
+# That each diagram whose block still draws a picture says what the
+# picture says, in each declared variant of its block that it passes in,
+# but for the differences that stick_pictures.py pins with their reasons
+# and the golden file holds line for line: their statements, abutting
+# edges, pins' places and their routing's connectivity, of the lowering's
+# first request of each, stopped there before any solve. A block that
+# draws from its own diagram has no picture to hold it to, and leaves the
+# test (proposals/stick_blocks.md, "A port, steps 4 and 5"). Small: its 18
+# variants, 14 of them drawn from both their diagram and their picture,
+# took 3 s in all (2026-11-19). `bazel run` with `-- --update` writes the
+# golden file.
 py_test(
     name = "stick_pictures_test",
     size = "small",
@@ -2159,9 +2216,9 @@ py_test(
         "--stick-expand=$(rlocationpath //ledare/layout/stick:stick_expand)",
         "--pdk-descriptors=$(rlocationpath //ledare/layout/stick/frontend:pdk_descriptors)",
     ] + [
-        "--diagram=%s:$(rlocationpath stick/%s.stk):$(rlocationpath :%s_code_descriptors):%s" % (
+        "--diagram=%s:$(rlocationpath %s):$(rlocationpath :%s_code_descriptors):%s" % (
             block,
-            block,
+            _STICK_FILES[block],
             block,
             ",".join(pdks),
         )
@@ -2185,7 +2242,7 @@ py_test(
         "//ledare/layout/stick:stick_expand",
         "//ledare/layout/stick/frontend:pdk_descriptors",
     ] + [
-        "stick/%s.stk" % block
+        _STICK_FILES[block]
         for block in _STICK_DIAGRAMS
     ] + [
         ":%s_code_descriptors" % block
@@ -2207,8 +2264,9 @@ py_test(
 )
 
 # The comparison of each variant's layout drawn from its diagram with its
-# block's picture layout: the cell's area, and per net the graph's vias and
-# segments by layer (stick_layouts_compare.py). No test: run it with
+# block's picture layout, of the blocks that still draw one
+# (`_STICK_PICTURE_BLOCKS`): the cell's area, and per net the graph's vias
+# and segments by layer (stick_layouts_compare.py). No test: run it with
 # `bazel run`, and give its table in the MR's description.
 py_binary(
     name = "stick_layouts_compare",
@@ -2218,14 +2276,15 @@ py_binary(
         "--stick_expand=$(rlocationpath //ledare/layout/stick/expansion:stick_expand)",
         "--pdk-descriptors=$(rlocationpath //ledare/layout/stick/frontend:pdk_descriptors)",
     ] + [
-        "--diagram=%s:$(rlocationpath stick/%s.stk):$(rlocationpath :%s_parameters_descriptors):%s:%s" % (
+        "--diagram=%s:$(rlocationpath %s):$(rlocationpath :%s_parameters_descriptors):%s:%s" % (
             block,
-            block,
+            _STICK_FILES[block],
             block,
             message,
             ",".join(pdks),
         )
         for block, (message, pdks) in _STICK_DIAGRAMS.items()
+        if block in _STICK_PICTURE_BLOCKS
     ] + [
         "--variant=%s:%s:%s:%s" % (
             block,
@@ -2234,17 +2293,23 @@ py_binary(
             ":".join(["$(rlocationpath %s)" % f for f in files]),
         )
         for (block, variant, pdk), files in _STICK_LAYOUT_FILES.items()
+        if block in _STICK_PICTURE_BLOCKS
     ],
     data = [
         "//ledare/layout/stick/expansion:stick_expand",
         "//ledare/layout/stick/frontend:pdk_descriptors",
     ] + [
-        "stick/%s.stk" % block
-        for block in _STICK_DIAGRAMS
+        _STICK_FILES[block]
+        for block in _STICK_PICTURE_BLOCKS
     ] + [
         ":%s_parameters_descriptors" % block
-        for block in _STICK_DIAGRAMS
-    ] + depset([f for files in _STICK_LAYOUT_FILES.values() for f in files]).to_list(),
+        for block in _STICK_PICTURE_BLOCKS
+    ] + depset([
+        f
+        for (block, _, _), files in _STICK_LAYOUT_FILES.items()
+        if block in _STICK_PICTURE_BLOCKS
+        for f in files
+    ]).to_list(),
     deps = [
         ":stick_layouts",
         "//ledare/layout:cells",

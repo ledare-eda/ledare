@@ -408,7 +408,8 @@ tap0   [──────────────────── vss ──�
 Python supplies `half_turn(outa="outb")` and `mirror_x(outa="outb")` for the
 crossing, and `mirror_y()` for the middle pair's collectors.
 
-**Implemented:** `mirror_bank_picture.py` (now in `mirror_bank_layout.py`)
+**Implemented:** `mirror_bank_picture.py` (later in `mirror_bank_layout.py`,
+which the bank's stick diagram replaced, proposals/stick_blocks.md, step 4)
 declares four symmetries, each limited to the lines from `r3` to `r2`, including
 the local half turn of finding 1.
 
@@ -786,13 +787,14 @@ trunk, an m3 branch and an m4 branch. Their goldens were unchanged, apart from
 error wording and two OTA sizes that now draw (DRC and LVS clean). That needed
 overlays to carry ports and to name rows. The OTA now draws the trunk alone, in
 its one picture, as the layout of `ota` and `ota_fast`. The mirror bank's
-picture is its layout too, in `mirror_bank_layout.py`, after its spec passed
-after layout on both PDKs; its authored routing and its rows-engine layout are
-gone. The double tail's picture is its layout too, in `double_tail_layout.py`,
-with its crossing balanced against the clock (above); its rows-engine layout and
-the direct crossing are gone, and its authored construction stays beside the
-picture as the authored API's example of routes that depend on the parameters
-(gap 17).
+picture became its layout too, in `mirror_bank_layout.py`, after its spec passed
+after layout on both PDKs, until its stick diagram replaced it
+(proposals/stick_blocks.md, step 4); its authored routing and its rows-engine
+layout are gone. The double tail's picture is its layout too, in
+`double_tail_layout.py`, with its crossing balanced against the clock (above);
+its rows-engine layout and the direct crossing are gone, and its authored
+construction stays beside the picture as the authored API's example of routes
+that depend on the parameters (gap 17).
 
 ### How orders are generated
 

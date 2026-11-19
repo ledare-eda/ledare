@@ -8,7 +8,11 @@ stated as chosen (decisions/authored_routing.md, "A gap between native
 rows is pinned, or at least a value, ...", "The lowering makes room for a
 second cut at every via ..."). This test holds the blocks' layouts whose
 rows' gaps derive to it (`LAYOUTS`): it draws each from its parameters
-library's parameters, as the layout action does, then again with the gaps
+library's parameters, as the layout action does, a block that draws from
+its stick diagram from the diagram that its arguments give, in the test's
+process as a tool draws it (ledare/layout/stick/diagram.py,
+`DiagramLayout`), whose rows the framework places by the same
+`place_rows` or `place_frames`, then again with the gaps
 that the first draw derived pinned in its `place_rows` or `place_frames`
 (derived_gaps.py in ledare/layout/routing/pictures), where its
 lowerings reported that they stood the rows, and again with the rooms of
@@ -28,16 +32,24 @@ order that `draw` kept from nearer rows moved a frames fixture's cells
 where no block's cells moved, though it added orders to the low-offset
 OTA's on sky130A, which this test compares; and one kept differently moved
 the current DAC's cells on sky130A where no fixture's moved.
+
+    derived_gaps_test [--diagram=<package>:<rlocation>:<rlocation> ...]
+        --stick-declarations=<rlocation> --stick-expand=<rlocation>
+        --pdk-descriptors=<rlocation>
 """
 
 from __future__ import annotations
 
+import argparse
 import importlib
+import sys
 import unittest
 from dataclasses import dataclass, replace
+from pathlib import Path
 from unittest import mock
 
 from google.protobuf.message import Message
+from python.runfiles import runfiles
 
 from ledare.layout.layout import LayoutGenerator, TwoCuts
 from ledare.layout.routing.pictures.derived_gaps import (
@@ -48,6 +60,7 @@ from ledare.layout.routing.pictures.derived_gaps import (
     stated,
     ways_taken,
 )
+from ledare.layout.stick import diagram
 from ledare.layout.techniques import SingleCuts
 from ledare.pdk import pdk as pdk_lib
 from tools.python import sharded_unittest
@@ -56,12 +69,16 @@ from tools.python import sharded_unittest
 @dataclass(frozen=True)
 class Target:
     """A block's or a variant's layout on a PDK: its name, its layout
-    generator (module:attribute) and its parameters library (module)."""
+    generator (module:attribute) and its parameters library (module); or,
+    where it draws from its stick diagram, its block's schematic generator
+    (module:function) and the package whose diagram the test's arguments
+    give (`diagram`)."""
 
     name: str
     pdk: str
     generator: str
     parameters: str
+    diagram: str = ""
 
 
 def _layouts(
@@ -80,6 +97,15 @@ def _layouts(
     ]
 
 
+def _diagrams(package: str, *names: str, pdks: tuple[str, ...] = ()) -> list[Target]:
+    """`_layouts`'s, of a block that draws from its stick diagram, whose
+    schematic generator is blocks.<package>.<package>'s <package>."""
+    return [
+        replace(t, diagram=package)
+        for t in _layouts(package, f"{package}.{package}:{package}", *names, pdks=pdks)
+    ]
+
+
 _INVERTER = "inverter.inverter_layout:inverter_layout"
 _MIRROR = "current_mirror.current_mirror_layout:current_mirror_layout"
 _STRONGARM = "strongarm.strongarm_layout:strongarm_layout"
@@ -88,7 +114,10 @@ _DOUBLE_TAIL = "double_tail.double_tail_layout:double_tail_layout"
 # Every block's and variant's layout whose rows' gaps derive, but the folded
 # cascode's, whose open draw against its pinned one is a shard of its own
 # (`DerivedGapsFoldedCascode`): drawn four times, as these are, it would take
-# a group's time twice over. The buffer's and the
+# a group's time twice over. A block that draws from its stick diagram, the
+# mirror bank, is here too (`_diagrams`): its rows are placed by
+# `place_rows`, as a Python layout's are, which `stated` pins the gaps in, and
+# its arguments in BUILD.bazel give its diagram. The buffer's and the
 # DAC comparator's own cells place their children's cells and no rows of
 # their own, which inverter_x3's and the StrongARM's entries cover. A new
 # block's layout of such rows goes here, in a group: each group is a class,
@@ -141,12 +170,7 @@ LAYOUTS: dict[str, list[Target]] = {
             "miller_ota",
             pdks=("gf180mcuD",),
         ),
-        *_layouts(
-            "mirror_bank",
-            "mirror_bank.mirror_bank_layout:mirror_bank_layout",
-            "mirror_bank",
-            pdks=("sky130A",),
-        ),
+        *_diagrams("mirror_bank", "mirror_bank", pdks=("sky130A",)),
         *_layouts("ota", "ota.ota_layout:ota_layout", "ota", "ota_fast"),
     ],
     "D": [
@@ -156,12 +180,7 @@ LAYOUTS: dict[str, list[Target]] = {
             "resistor_preamp",
             pdks=("sky130A",),
         ),
-        *_layouts(
-            "mirror_bank",
-            "mirror_bank.mirror_bank_layout:mirror_bank_layout",
-            "mirror_bank",
-            pdks=("gf180mcuD",),
-        ),
+        *_diagrams("mirror_bank", "mirror_bank", pdks=("gf180mcuD",)),
         *_layouts("strongarm", _STRONGARM, "strongarm", "strongarm_four_tracks"),
         *_layouts("double_tail", _DOUBLE_TAIL, "double_tail_authored"),
         *_layouts(
@@ -183,6 +202,46 @@ LAYOUTS: dict[str, list[Target]] = {
 UNLIKE: dict[tuple[str, str], tuple[str, str]] = {}
 
 
+def _runfile(rlocation: str) -> Path:
+    files = runfiles.Create()
+    located = files.Rlocation(rlocation) if files is not None else None
+    if located is None or not Path(located).exists():
+        raise FileNotFoundError(f"{rlocation} is not in the runfiles")
+    return Path(located)
+
+
+class _Diagrams:
+    """From the test's arguments: each block's stick diagram and the
+    descriptor set of its code's protos, by package, and Stick's
+    programs."""
+
+    files: dict[str, tuple[Path, Path]] = {}
+    programs: diagram.Programs
+
+
+def _drawer(target: Target) -> LayoutGenerator[Message] | diagram.DiagramLayout:
+    """What draws ``target``: its layout generator, or its diagram, drawn in
+    the test's process as a tool draws it."""
+    if target.diagram:
+        file, descriptors = _Diagrams.files[target.diagram]
+        processes = importlib.import_module(target.parameters).PROCESSES
+        return diagram.DiagramLayout(
+            diagram.schematic_generator(target.generator),
+            diagram.Diagram(
+                file,
+                descriptors,
+                tuple(processes),
+                f"//blocks/{target.diagram}:{target.name}",
+            ),
+            _Diagrams.programs,
+        )
+    module, _, attribute = target.generator.partition(":")
+    found = getattr(importlib.import_module(module), attribute)
+    assert isinstance(found, LayoutGenerator)
+    generator: LayoutGenerator[Message] = found
+    return generator
+
+
 class DerivedGapsTest(unittest.TestCase):
     """A group of layouts, each drawn at its derived gaps and at them
     stated."""
@@ -195,10 +254,7 @@ class DerivedGapsTest(unittest.TestCase):
                 self._check(target)
 
     def _check(self, target: Target) -> None:
-        module, _, attribute = target.generator.partition(":")
-        found = getattr(importlib.import_module(module), attribute)
-        assert isinstance(found, LayoutGenerator)
-        generator: LayoutGenerator[Message] = found
+        generator = _drawer(target)
         pdk = pdk_lib.load(target.pdk)
         params = importlib.import_module(target.parameters).parameters(target.pdk)
         derived = generator.draw(params, pdk)
@@ -301,5 +357,29 @@ for _group in LAYOUTS:
     )
 del DerivedGapsTest
 
+
+def main(argv: list[str]) -> None:
+    p = argparse.ArgumentParser()
+    p.add_argument(
+        "--diagram",
+        action="append",
+        default=[],
+        help="<package>:<diagram rlocation>:<code descriptors rlocation>",
+    )
+    p.add_argument("--stick-declarations", required=True)
+    p.add_argument("--stick-expand", required=True)
+    p.add_argument("--pdk-descriptors", required=True)
+    args, rest = p.parse_known_args(argv[1:])
+    for given in args.diagram:
+        package, file, descriptors = given.split(":")
+        _Diagrams.files[package] = (_runfile(file), _runfile(descriptors))
+    _Diagrams.programs = diagram.Programs(
+        _runfile(args.stick_declarations),
+        _runfile(args.stick_expand),
+        _runfile(args.pdk_descriptors),
+    )
+    sharded_unittest.main(argv=[argv[0], *rest])
+
+
 if __name__ == "__main__":
-    sharded_unittest.main()
+    main(sys.argv)
