@@ -60,7 +60,6 @@ from typing import (
     Generic,
     Never,
     Protocol,
-    TypeGuard,
     TypeVar,
     cast,
     get_args,
@@ -1255,33 +1254,30 @@ class Estimate:
         )
 
 
-def _refusal(value: object, named: str) -> str | None:
-    """Why `expect` can't hold `value`, which `named` names, to a limit,
-    naming what to write instead; None where it can: a quantity, or a
-    statistic of quantities, which it holds to a quantity, converting it
-    into its unit. A number has no unit that anything states, so it is
-    made a quantity where it's computed; a statistic divided by a
-    quantity, a number, states its unit (`Estimate.stated`)."""
+def _refusal(value: object) -> str | None:
+    """Why `expect` can't hold `value`, which isn't a condition, to a
+    limit, naming what to write instead, in words that follow the value's
+    name; None where it can: a quantity, or a statistic of quantities,
+    which it holds to a quantity, converting it into its unit. A number has
+    no unit that anything states, so it is made a quantity where it's
+    computed; a statistic divided by a quantity, a number, states its unit
+    (`Estimate.stated`)."""
     if isinstance(value, Quantity):
         return None
     if isinstance(value, Estimate):
         if value.unit:
             return None
         return (
-            f"{named}: an estimate of a number, as a statistic divided by a "
-            "quantity is, has no unit: state it where the spec computes it, "
-            '.stated("1")'
+            "an estimate of a number, as a statistic divided by a quantity is, "
+            'has no unit: state it where the spec computes it, .stated("1")'
         )
-    if isinstance(value, (bool, np.bool_)):
-        return f"{named}: a condition is checked by expect_true, not held to a limit"
     if isinstance(value, (int, float, np.number)):
         return (
-            f"{named}: the value is a quantity, not a number: make one in the "
-            'unit that it is in, as Quantity(value=..., unit="V"), a '
-            'fraction\'s in "1"'
+            "the value is a quantity, not a number: make one in the unit that "
+            'it is in, as Quantity(value=..., unit="V"), a fraction\'s in "1"'
         )
     return (
-        f"{named}: the value is a quantity (ledare.Quantity), not "
+        "the value is a quantity (ledare.Quantity), not "
         f'{_what(value)}: make one, as Quantity(value=..., unit="V")'
     )
 
@@ -1452,40 +1448,48 @@ RESISTOR_SIZE = holds_pb2.RESISTOR_SIZE
 SUPPLY_WIRING = holds_pb2.SUPPLY_WIRING
 
 
-def _keyed(
-    values: Mapping[Any, V] | Iterable[V], start: int, name: str
-) -> list[tuple[Any, V]]:
-    """`values` by their keys: a mapping's own, other values' positions,
-    counted from `start` as `enumerate` counts; for `every` and `each`,
-    `name`, which raise for none."""
+def _read(
+    values: Mapping[Any, V] | Iterable[V],
+) -> tuple[list[str] | None, list[V]]:
+    """`values` as `every` and `each` read them: a mapping's values and
+    their keys, each named by `str`, or other values in their order, with
+    no names, as the expectation core names them by their positions."""
     if isinstance(values, Mapping):
-        if start:
-            raise TypeError(
-                f"{name}: a mapping's keys name its values, and `start` numbers "
-                "the positions of other values"
-            )
         items = list(values.items())
-    else:
-        items = [(start + n, value) for n, value in enumerate(values)]
-    if not items:
-        raise ValueError(
-            f"{name}: no values, and a check of none would pass measuring nothing"
-        )
-    return items
+        return [str(key) for key, _ in items], [value for _, value in items]
+    return None, list(values)
 
 
-@dataclass(frozen=True)
+def _offered(value: object) -> tuple[str, object]:
+    """`value` as it crosses to the expectation core: a condition, numpy's
+    bools among them, as `("condition", bool)`; a quantity or a statistic
+    of them as `_given` gives it; and anything else as `("refused",
+    words)`, why `expect` can't hold it to a limit, naming its Python type
+    (`_refusal`), which the core raises where its statement refuses it."""
+    if isinstance(value, (bool, np.bool_)):
+        return ("condition", bool(value))
+    refusal = _refusal(value)
+    if refusal is not None:
+        return ("refused", refusal)
+    return _given(cast(Quantity | Estimate, value))
+
+
+def _held(value: object) -> _expectations.Every | tuple[str, object]:
+    """What a statement holds, one value or several (`every`), as it
+    crosses to the expectation core: several as the core's own value, and
+    one as `_offered` gives it."""
+    return value._every if isinstance(value, Every) else _offered(value)
+
+
 class Every:
     """Several values, every one of which an expectation holds to its
     limit, each by its key (`every`): quantities or statistics of them,
-    or conditions, which `expect_true` takes."""
+    or conditions, which `expect_true` takes. The expectation core holds
+    them, as they were when `every` was called (ledare/spec/several.rs,
+    `Every`)."""
 
-    values: tuple[tuple[str, Estimate | Quantity | bool], ...]
-
-
-def _is_condition(value: object) -> TypeGuard[bool]:
-    """Whether `value` is a condition, which `expect_true` checks."""
-    return isinstance(value, (bool, np.bool_))
+    def __init__(self, every: _expectations.Every) -> None:
+        self._every = every
 
 
 def every(
@@ -1510,41 +1514,30 @@ def every(
     largest, under `at_least` the smallest, under a range the nearest one
     of its ends, the first of those that tie, and a value that isn't a
     number before any, so that it fails the check. A mapping's keys name
-    its values; other values are named by their positions, counted from
-    `start` as `enumerate` counts, so that the cycles after the first are
-    named from 1. The values are quantities, each converted into the
-    limit's unit, or statistics of Monte Carlo samples of quantities
-    (`sigma`, `mean`), each checked by its bound towards the limit, but
-    not both; or conditions, which `expect_true` takes. A number raises,
-    as nothing would state its unit. Samples that don't spread are
-    refused only in the statistic that the expectation records, as the
-    CDAC's spread at its end codes is 0 by the line through them;
-    `expect`'s `holds` is checked on every value."""
-    items = [(str(key), value) for key, value in _keyed(values, start, "every")]
-    conditions = [_is_condition(value) for _, value in items]
-    if any(conditions):
-        if not all(conditions):
-            raise TypeError("every: the values are all conditions, or none is")
-        return Every(tuple((key, bool(value)) for key, value in items))
-    for key, value in items:
-        refusal = _refusal(value, f"every [{key}]")
-        if refusal is not None:
-            raise TypeError(refusal)
-    sampled = [isinstance(value, Estimate) for _, value in items]
-    if any(sampled) and not all(sampled):
-        raise TypeError(
-            "every: the values are all statistics of Monte Carlo samples "
-            "(`sigma`, `mean`), or none is"
-        )
-    return Every(tuple(items))
+    its values, each by `str`; other values are named by their positions,
+    counted from `start` as `enumerate` counts, so that the cycles after
+    the first are named from 1. The values are quantities, each converted
+    into the limit's unit, or statistics of Monte Carlo samples of
+    quantities (`sigma`, `mean`), each checked by its bound towards the
+    limit, but not both; or conditions, which `expect_true` takes. A
+    number raises, as nothing would state its unit. Samples that don't
+    spread are refused only in the statistic that the expectation records,
+    as the CDAC's spread at its end codes is 0 by the line through them;
+    `expect`'s `holds` is checked on every value. The expectation core
+    names and checks them (ledare/spec/several.rs, `Every`)."""
+    names, read = _read(values)
+    offered = [_offered(value) for value in read]
+    return Every(_expectations.every(names, start, offered))
 
 
-@dataclass(frozen=True)
 class Each:
     """Values that expectations hold to their limits one by one, each a
-    measurement of its own, by its key (`each`)."""
+    measurement of its own, by its key (`each`). The expectation core
+    holds them, as they were when `each` was called
+    (ledare/spec/several.rs, `Each`)."""
 
-    values: tuple[tuple[Any, Estimate | Quantity | Every], ...]
+    def __init__(self, each: _expectations.Each) -> None:
+        self._each = each
 
 
 def each(
@@ -1565,10 +1558,10 @@ def each(
         expect(each(currents), "current_code{}").at_most(limit)
 
     A mapping's keys name its values, and other values' positions do,
-    counted from `start` as `enumerate` counts; a limit's mapping has the
-    same keys, a mapping's own or the positions, as numbers. A value may be
-    several (`every`), which its measurement holds to the limit every one
-    of:
+    counted from `start` as `enumerate` counts; a key is named by `str`,
+    and a limit's mapping has the same keys, by their names, a mapping's
+    own or the positions, as numbers. A value may be several (`every`),
+    which its measurement holds to the limit every one of:
 
         expect(each({"dnl": every(dnl_spreads), "inl": every(inl_spreads)}),
                "{}_3sigma").at_most(limit)
@@ -1576,20 +1569,11 @@ def each(
     One measurement holds values that one requirement covers alike
     (`every`); `each` gives values that the report should name apart a
     measurement each. A value that isn't a quantity, a statistic of them or
-    `every` of them raises here, as `expect` would."""
-    keyed = _keyed(values, start, "each")
-    for key, value in keyed:
-        if isinstance(value, Every):
-            continue
-        if isinstance(value, (bool, np.bool_)):
-            raise TypeError(
-                f"each [{key}]: a functional check holds conditions every one, "
-                "expect_true(every(...)), not each"
-            )
-        refusal = _refusal(value, f"each [{key}]")
-        if refusal is not None:
-            raise TypeError(refusal)
-    return Each(tuple(keyed))
+    `every` of them raises here, as `expect` would. The expectation core
+    names and checks them (ledare/spec/several.rs, `Each`)."""
+    names, read = _read(values)
+    held = [_held(value) for value in read]
+    return Each(_expectations.each(names, start, held))
 
 
 def _a(name: str) -> str:
@@ -1617,6 +1601,24 @@ def _given(value: Quantity | Estimate) -> tuple[str, bytes]:
     return ("statistic", statistic.SerializeToString())
 
 
+def _holds(holds: holds_pb2.Holds | None) -> int:
+    """`holds` as it crosses to the expectation core, a `ledare.Holds`
+    number."""
+    return holds_pb2.HOLDS_UNSPECIFIED if holds is None else holds
+
+
+def _limit_refusal(limit: object) -> str | None:
+    """Why `limit`, a bound of a quantity's limit, isn't one, in words that
+    follow its expectation's label; None of a quantity. A number, 0 too, or
+    another message is refused, as 0 degC isn't no temperature."""
+    if isinstance(limit, Quantity):
+        return None
+    return (
+        f"a limit is a quantity, not {_what(limit)}: make one, as "
+        "Quantity(value=..., unit=...), in the unit that the spec states it in"
+    )
+
+
 class Expectation:
     """A measured value, or several (`every`), waiting for its limit. The
     expectation core holds them (ledare/spec/recording.rs, `Expectation`):
@@ -1624,7 +1626,8 @@ class Expectation:
     that it holds, makes its limit of quantities, converts the values into
     the limit's unit and records the measurement of the one nearest failing,
     raising `QuantityError` for a quantity that isn't whole or doesn't
-    convert. This refuses what isn't a quantity, naming its Python type."""
+    convert, and a TypeError for a condition, which `expect_true` takes,
+    and for what isn't a quantity, naming its Python type (`_offered`)."""
 
     def __init__(
         self,
@@ -1633,78 +1636,44 @@ class Expectation:
         holds: holds_pb2.Holds | None = None,
     ) -> None:
         self._label = label
-        self._every = isinstance(value, Every)
-        # One value is named by nothing, as its label names it.
-        values: tuple[tuple[str, object], ...] = (
-            value.values if isinstance(value, Every) else (("", value),)
+        self._expectation = _expectations.expectation(
+            label, _held(value), _holds(holds), QuantityError
         )
-        for key, one in values:
-            refusal = _refusal(one, self._named(label, key))
-            if refusal is not None:
-                raise TypeError(refusal)
-        given = cast(tuple[tuple[str, Quantity | Estimate], ...], values)
-        self._expectation = _expectations.Expectation(
-            label,
-            self._every,
-            [(key, _given(one)) for key, one in given],
-            holds_pb2.HOLDS_UNSPECIFIED if holds is None else holds,
-            QuantityError,
-        )
-
-    def _named(self, label: str, key: str) -> str:
-        """`label`, and of several values, the key of the one meant:
-        "dnl_3sigma[0]"."""
-        return f"{label}[{key}]" if self._every else label
-
-    def _record(self, made: _expectations.Made) -> bool:
-        return _recorded(made)
 
     def _stated(self, limit: object) -> bytes:
         """`limit`, a bound of a quantity's limit, which is a quantity, as
-        `ledare.Quantity`'s bytes: a number, 0 too, or another message
-        raises, as 0 degC isn't no temperature."""
-        if not isinstance(limit, Quantity):
-            raise TypeError(
-                f"{self._label}: a limit is a quantity, not {_what(limit)}: make "
-                "one, as Quantity(value=..., unit=...), in the unit that the "
-                "spec states it in"
-            )
-        return limit.SerializeToString()
-
-    def _at_least(self, limit: Quantity) -> _expectations.Made:
-        return self._expectation.at_least(self._stated(limit))
-
-    def _at_most(self, limit: Quantity) -> _expectations.Made:
-        return self._expectation.at_most(self._stated(limit))
-
-    def _between(self, low: Quantity, high: Quantity) -> _expectations.Made:
-        return self._expectation.between(self._stated(low), self._stated(high))
-
-    def _within(self, target: Quantity, tolerance: Quantity) -> _expectations.Made:
-        return self._expectation.within(self._stated(target), self._stated(tolerance))
-
-    def _within_relative(self, target: Quantity, fraction: float) -> _expectations.Made:
-        return self._expectation.within_relative(self._stated(target), fraction)
+        `ledare.Quantity`'s bytes; anything else raises
+        (`_limit_refusal`)."""
+        refusal = _limit_refusal(limit)
+        if refusal is not None:
+            raise TypeError(f"{self._label}: {refusal}")
+        return cast(Quantity, limit).SerializeToString()
 
     def at_least(self, limit: Quantity) -> bool:
-        return self._record(self._at_least(limit))
+        return _recorded(self._expectation.at_least(self._stated(limit)))
 
     def at_most(self, limit: Quantity) -> bool:
-        return self._record(self._at_most(limit))
+        return _recorded(self._expectation.at_most(self._stated(limit)))
 
     def between(self, low: Quantity, high: Quantity) -> bool:
-        return self._record(self._between(low, high))
+        return _recorded(
+            self._expectation.between(self._stated(low), self._stated(high))
+        )
 
     def within(self, target: Quantity, tolerance: Quantity) -> bool:
         """Within `tolerance` of `target`, in absolute terms: a tolerance
         in the unit of the target's differences, dB about a level, K about
         degC, the target's own else."""
-        return self._record(self._within(target, tolerance))
+        return _recorded(
+            self._expectation.within(self._stated(target), self._stated(tolerance))
+        )
 
     def within_relative(self, target: Quantity, fraction: float) -> bool:
         """Within `fraction` of `target`, e.g. 0.05 for ±5 %; refused about
         a quantity whose 0 is no quantity, a level or degC."""
-        return self._record(self._within_relative(target, fraction))
+        return _recorded(
+            self._expectation.within_relative(self._stated(target), fraction)
+        )
 
 
 def _recorded(made: _expectations.Made) -> bool:
@@ -1728,76 +1697,84 @@ def _recorded(made: _expectations.Made) -> bool:
 _PerKey = Quantity | Mapping[Any, Quantity]
 
 
+def _by_key(limit: object, bound: Callable[[object], object]) -> tuple[str, object]:
+    """A limit of `each`'s values as it crosses to the expectation core: a
+    mapping of one to each key as `("own", [(name, bound), ...])`, each key
+    named by `str`, or else one for every key, `("same", bound)`, each
+    bound as `bound` gives it."""
+    if isinstance(limit, Mapping):
+        return ("own", [(str(key), bound(one)) for key, one in limit.items()])
+    return ("same", bound(limit))
+
+
+def _bound(limit: object) -> tuple[str, object]:
+    """A bound of a limit as it crosses to the expectation core: a quantity
+    as `("quantity", bytes)`, `ledare.Quantity`'s, and anything else as
+    `("refused", words)`, why it isn't one (`_limit_refusal`), which the
+    core raises where its key's limit is made."""
+    refusal = _limit_refusal(limit)
+    if refusal is not None:
+        return ("refused", refusal)
+    return ("quantity", cast(Quantity, limit).SerializeToString())
+
+
+def _fraction(fraction: object) -> object:
+    """A fraction of a target as it crosses to the expectation core: as it
+    is, which the extension reads as a float, refusing one that isn't a
+    number where its key's limit is made."""
+    return fraction
+
+
+def _all_recorded(made: list[_expectations.Made]) -> bool:
+    """Records every key's measurement that `made` gives, in order, and
+    whether they all passed."""
+    passed = [_recorded(one) for one in made]
+    return all(passed)
+
+
 class Expectations:
     """Values' expectations, one a key, waiting for their limits (`each`),
     each recorded as a measurement of its own, by its label with its key
-    in `{}`."""
+    in `{}`. The expectation core holds them (ledare/spec/several.rs,
+    `Expectations`): it refuses a label without its `{}`, or two keys that
+    name one measurement, and makes every key's limit, a quantity or a
+    mapping's own by its keys' names, and converts its values into the
+    limit's unit before any is recorded, so that one that can't be, as an
+    empty range or one of another unit, refuses the statement whole."""
 
     def __init__(self, values: Each, label: str, holds: holds_pb2.Holds | None) -> None:
-        if label.count("{}") != 1:
-            raise ValueError(
-                f"{label}: a label of several values' expectations (`each`) "
-                "names each by its key in `{}`, once"
-            )
-        labels = [label.replace("{}", str(key)) for key, _ in values.values]
-        if len(set(labels)) != len(labels):
-            raise ValueError(f"{label}: two keys name one measurement, of {labels}")
-        self._label = label
-        self._expectations = [
-            (key, Expectation(value, named, holds))
-            for (key, value), named in zip(values.values, labels)
-        ]
-
-    def _limit(self, limit: _PerKey | Mapping[Any, float] | float, key: Any) -> Any:
-        """`limit` at `key`: its own, of a mapping, or the one for all."""
-        if not isinstance(limit, Mapping):
-            return limit
-        if set(limit) != {key for key, _ in self._expectations}:
-            raise ValueError(
-                f"{self._label}: a limit's keys "
-                f"{sorted(map(str, limit))} aren't the values' "
-                f"{sorted(str(key) for key, _ in self._expectations)}"
-            )
-        return limit[key]
-
-    def _check(
-        self,
-        limit: Callable[..., _expectations.Made],
-        *bounds: _PerKey | Mapping[Any, float] | float,
-    ) -> bool:
-        """Checks every key's expectation against its limit, made by
-        `limit`, an `Expectation`'s, of its `bounds`, and whether they all
-        passed. Every key's limit is made, and its value converted into its
-        unit, before any is recorded, so that one that can't be, as an
-        empty range or one of another unit, refuses the statement whole."""
-        limits = [
-            (
-                expectation,
-                limit(expectation, *(self._limit(bound, key) for bound in bounds)),
-            )
-            for key, expectation in self._expectations
-        ]
-        passed = [expectation._record(made) for expectation, made in limits]
-        return all(passed)
+        self._expectations = _expectations.Expectations(
+            values._each, label, _holds(holds), QuantityError
+        )
 
     def at_least(self, limit: _PerKey) -> bool:
-        return self._check(Expectation._at_least, limit)
+        return _all_recorded(self._expectations.at_least(_by_key(limit, _bound)))
 
     def at_most(self, limit: _PerKey) -> bool:
-        return self._check(Expectation._at_most, limit)
+        return _all_recorded(self._expectations.at_most(_by_key(limit, _bound)))
 
     def between(self, low: _PerKey, high: _PerKey) -> bool:
-        return self._check(Expectation._between, low, high)
+        return _all_recorded(
+            self._expectations.between(_by_key(low, _bound), _by_key(high, _bound))
+        )
 
     def within(self, target: _PerKey, tolerance: _PerKey) -> bool:
         """Within `tolerance` of `target`, in absolute terms."""
-        return self._check(Expectation._within, target, tolerance)
+        return _all_recorded(
+            self._expectations.within(
+                _by_key(target, _bound), _by_key(tolerance, _bound)
+            )
+        )
 
     def within_relative(
         self, target: _PerKey, fraction: float | Mapping[Any, float]
     ) -> bool:
         """Within `fraction` of `target`, e.g. 0.05 for ±5 %."""
-        return self._check(Expectation._within_relative, target, fraction)
+        return _all_recorded(
+            self._expectations.within_relative(
+                _by_key(target, _bound), _by_key(fraction, _fraction)
+            )
+        )
 
 
 def _no_unit(label: str, unit: tuple[object, ...]) -> None:
@@ -2099,23 +2076,18 @@ def expect_true(condition: bool | Every, label: str) -> bool:
                   for c in cycles),
             "correct_decisions",
         )
-    """
-    if isinstance(condition, Each):
-        raise TypeError(
-            f"{label}: a functional check holds conditions every one (`every`), "
-            "not each a measurement (`each`)"
-        )
-    if isinstance(condition, Every):
-        if not all(_is_condition(value) for _, value in condition.values):
-            raise TypeError(
-                f"{label}: a functional check takes conditions, not quantities "
-                "or statistics of Monte Carlo samples, which `expect` holds to "
-                "a limit"
-            )
-        values = tuple((key, 1.0 if value else 0.0) for key, value in condition.values)
-    else:
-        values = (("", 1.0 if condition else 0.0),)
+
+    The expectation core checks them (ledare/spec/several.rs,
+    `functional`), refusing `every` of what isn't a condition and `each`;
+    one condition is any value, true or false as Python's `bool` reads
+    it, numpy's bools too."""
+    checked = (
+        condition._every
+        if isinstance(condition, Every)
+        else condition._each
+        if isinstance(condition, Each)
+        else bool(condition)
+    )
     # A functional check records a number, 1 or 0, of no unit, held to at
     # least 1: the one expectation that isn't of quantities.
-    made = _expectations.functional(label, isinstance(condition, Every), list(values))
-    return _recorded(made)
+    return _recorded(_expectations.functional(label, checked))

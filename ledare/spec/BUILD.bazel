@@ -599,7 +599,8 @@ buffa_rust_library(
 # reaches through :expectations_extension. Its first slice: limits, margins
 # and the order of measurements; its third: recording a measurement, on the
 # crate `quantity`'s units, with Python's "g" of a float from the layout's
-# `python_format`.
+# `python_format`; its fourth: several values in one statement, `every` and
+# `each`, with Python's repr of a str from `python_format`.
 rust_library(
     name = "expectations_rust",
     srcs = [
@@ -612,6 +613,8 @@ rust_library(
         "python_float_tests.rs",
         "recording.rs",
         "recording_tests.rs",
+        "several.rs",
+        "several_tests.rs",
         "values.rs",
         "values_tests.rs",
     ],

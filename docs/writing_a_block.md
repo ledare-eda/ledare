@@ -519,8 +519,8 @@ class InverterSpec(
   `for` loop: `expect(each(ratios), "ratio_{}").within_relative(weights, tol)`
   records a measurement a key, `ratio_outa` to `ratio_outd`, its label naming it
   by its key in `{}`. A limit is a quantity, the same for every key, or a
-  mapping of one to each key (the values' own keys, or their positions), and a
-  key's value may be several:
+  mapping of one to each key (the values' own keys, or their positions, matched
+  by their names, `str`), and a key's value may be several:
   `each({"dnl": every(dnl_spreads), "inl": every(inl_spreads)})`
   ([decisions/specs.md](decisions/specs.md#expectations)).
 

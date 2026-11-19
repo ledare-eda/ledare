@@ -596,56 +596,71 @@ ways; quantity.proto's, an expectation's value and its limit's bounds as
 `ledare.Quantity`'s; spec_report.proto's, a report as `ledare.SpecReport`'s both
 ways; and where no message holds what crosses, the crate's own
 (expectations.proto), which spec.py writes and only the crate and its extension
-read, a statistic of Monte Carlo samples as a `ledare.Statistic`; and a place
-among several as an index. A report that Python changed in place takes the
-crate's in place, `ParseFromString`, so that a part of it that a caller read
-before is no longer its own. An error is a `ValueError`, or of a quantity
-quantity.py's `QuantityError`, which spec.py gives the extension when it makes
-an expectation, as tech.py gives `TechError`. The crate computes as spec.py did,
-to the bit: IEEE's operations in its order; Python's `min`, which keeps the
-first of those that tie and of a NaN and a number the first, where `f64::min`
-gives the number; and in its errors' words a float as Python's `repr` writes it,
-the nearest of the shortest decimals, a tie to the even digit, where Rust's
-shortest form rounds a tie up, and as its format "g" does, the layout's crate
-`python_format`'s. Its first slice holds a limit made from its bounds, a value's
-margins at it, the bound of a statistic that it checks, the value nearest
-failing of several, and a label's worst measurement (`worst`, `least`); its
-second a report's summaries and the one check of a label's units (`summarize`,
-`unit_problems`, in `reports`) and the merge of a check's shards (`merge`, in
-`reading`), in Python's orders of dicts and of tuples of strs, but for a
-report's unknown fields, which only a report of another schema holds: the crate
-keeps them in their order and compares two in it, where Python compares them as
-sets, and writes a varint among them canonically; its third, recording a
-measurement: a statement's values, each quantity checked whole, and what its
-limit holds; its limit made of quantities, into whose unit its values convert;
-and the measurement that it records, but its test and condition, which spec.py's
-recording gives. spec.py refuses what isn't a quantity, naming its Python type,
-before the crate checks the statement's quantities, as the runner of data's type
-checker will, so that of a statement with two faults, one of them a value or a
-bound that isn't a quantity, that one is refused; and a statement holds its
-values as they were when it was made, so that a quantity that a spec changes
-after `expect` records as it was. A slice's MR compares every report and table
-with its base's. *Rejected:* a second implementation in Rust for the runner,
-held to Python's by tests (each change made twice, and a sample of inputs
-compared: proposals/done/rows_in_rust.md, "Not chosen"); the core moved in one
-MR (too large to review, and a report that moved couldn't be traced to its
-cause); a program on messages run as a subprocess (`expect` is called at every
-expectation of a test's process, as layout_library.md rejects a subprocess for a
-fine-grained API); a measurement crossing as its fields, plain values (the
+read, a statistic of Monte Carlo samples as a `ledare.Statistic`; a place among
+several as an index; and several values (`every`, `each`) as the crate's own
+values, which spec.py's `Every` and `Each` hold, each key as its name. A report
+that Python changed in place takes the crate's in place, `ParseFromString`, so
+that a part of it that a caller read before is no longer its own. An error is a
+`ValueError` or a `TypeError`, or of a quantity quantity.py's `QuantityError`,
+which spec.py gives the extension when it makes an expectation, as tech.py gives
+`TechError`; Python's own error of what the extension reads as a number, as a
+fraction of `each`'s target, is raised as it is, where the Python raised it. The
+crate computes as spec.py did, to the bit: IEEE's operations in its order;
+Python's `min`, which keeps the first of those that tie and of a NaN and a
+number the first, where `f64::min` gives the number; and in its errors' words a
+float as Python's `repr` writes it, the nearest of the shortest decimals, a tie
+to the even digit, where Rust's shortest form rounds a tie up, and as its format
+"g" does, the layout's crate `python_format`'s. Its first slice holds a limit
+made from its bounds, a value's margins at it, the bound of a statistic that it
+checks, the value nearest failing of several, and a label's worst measurement
+(`worst`, `least`); its second a report's summaries and the one check of a
+label's units (`summarize`, `unit_problems`, in `reports`) and the merge of a
+check's shards (`merge`, in `reading`), in Python's orders of dicts and of
+tuples of strs, but for a report's unknown fields, which only a report of
+another schema holds: the crate keeps them in their order and compares two in
+it, where Python compares them as sets, and writes a varint among them
+canonically; its third, recording a measurement: a statement's values, each
+quantity checked whole, and what its limit holds; its limit made of quantities,
+into whose unit its values convert; and the measurement that it records, but its
+test and condition, which spec.py's recording gives; its fourth, several values
+in one statement (`every`, `each`): their keys, a mapping's as spec.py names
+them, by `str`, and positions counted from `start`, a label's `{}` and two keys
+that name one measurement, a limit by key, every key's limit made before any is
+recorded, and a functional check's conditions. spec.py refuses what isn't a
+quantity, naming its Python type, before the crate checks the statement's
+quantities, as the runner of data's type checker will, so that of a statement
+with two faults, one of them a value or a bound that isn't a quantity, that one
+is refused; but of `every`'s values, and of `each`'s values and limits by key,
+which spec.py checked key by key, its words cross with them,
+`("refused", words)`, and the crate raises them where spec.py did, among the
+statement's other refusals, so that one with two faults names the one that
+spec.py named. A statement holds its values as they were when it was made,
+`every`'s and `each`'s when they were called, so that a quantity that a spec
+changes after `expect` records as it was. A slice's MR compares every report and
+table with its base's. *Rejected:* a second implementation in Rust for the
+runner, held to Python's by tests (each change made twice, and a sample of
+inputs compared: proposals/done/rows_in_rust.md, "Not chosen"); the core moved
+in one MR (too large to review, and a report that moved couldn't be traced to
+its cause); a program on messages run as a subprocess (`expect` is called at
+every expectation of a test's process, as layout_library.md rejects a subprocess
+for a fine-grained API); a measurement crossing as its fields, plain values (the
 runner of data holds `Measurement`s, and the order is theirs); spec.py's
 refusals of what isn't a quantity interleaved with the crate's checks of the
 quantities, value by value, as spec.py checked them (a crossing for each, to
-keep which of two faults of one statement is named); a report's part in
-`expectations` and `_expectations` (every check of a layout that carries spec.py
-would rerun at a field of the report); the merge in `reports` and `_reports`
-(every spec check's planning and report actions would rerun at a change to it);
-a summary crossing as the report's new summaries and errors alone, which the
-Python put in place (the Python would hold what a summary changes of a report);
-the core in the crate `quantity` (expectations aren't units, and the quantities'
-package depends on no other of Ledare's); a float's `repr` added to the layout's
-crate `python_format` (every layout action's program links it, so that the edit
-might rerun them; the reports' text, the last slice, brings Python's formats to
-one crate that both read).
+keep which of two faults of one statement is named); of `every` and `each`,
+spec.py's refusals before the crate's checks, as of one value (a statement with
+two faults would name another, as `every([True, 2.0])` names its mix of
+conditions, and spec.py would count the positions that it names, which the crate
+counts); a report's part in `expectations` and `_expectations` (every check of a
+layout that carries spec.py would rerun at a field of the report); the merge in
+`reports` and `_reports` (every spec check's planning and report actions would
+rerun at a change to it); a summary crossing as the report's new summaries and
+errors alone, which the Python put in place (the Python would hold what a
+summary changes of a report); the core in the crate `quantity` (expectations
+aren't units, and the quantities' package depends on no other of Ledare's); a
+float's `repr` added to the layout's crate `python_format` (every layout
+action's program links it, so that the edit might rerun them; the reports' text,
+the last slice, brings Python's formats to one crate that both read).
 
 **A test holds several values to one limit by stating it of every one of them
 (`every`), and the limit picks the one that the report records.** A requirement
@@ -680,18 +695,24 @@ tables, `ratio_outa` to `ratio_outd`, which reports, sweeps and optimizers track
 by label. So a test gives `expect` `each(values)`, named by a mapping's keys or
 by positions as `every`'s are, with a label that names each by its key in `{}`
 (`"ratio_{}"`), and a limit that is a quantity, the same for every key, or a
-mapping of one to each key, the values' own keys or positions, as each output's
-weight is (`within_relative(weights, tolerance)`). Every key's limit is made,
-and its value converted into the limit's unit, before any is recorded, so that
-one that can't be, as an empty range, refuses the statement whole. A key's value
-may be several (`every`), as the CDAC's DNL and INL are at every code. One
-statement then states one requirement, as a document's row would, and a test's
+mapping of one to each key, the values' own keys or positions, matched to them
+by their names, `str`, as the label names them, as each output's weight is
+(`within_relative(weights, tolerance)`). Every key's limit is made, and its
+value converted into the limit's unit, before any is recorded, so that one that
+can't be, as an empty range, refuses the statement whole. A key's value may be
+several (`every`), as the CDAC's DNL and INL are at every code. One statement
+then states one requirement, as a document's row would, and a test's
 measurements come out grouped by label rather than by key, an order that no
 reader depends on. *Rejected:* a `for` loop of expectations (its statements are
 code that a document can't state, and the loop hides that they are one
 requirement); a label made by a function of the key (a document can't hold a
 function, where a template reads as the label that it makes); one measurement of
-all the values, `every` (the report would lose each value's margin).
+all the values, `every` (the report would lose each value's margin); a limit's
+keys matched to the values' by Python's `==`, as spec.py matched them until the
+expectation core took them (proposals/measurements.md, step 3, slice 4: the
+runner of data names a key by a string, so a limit keyed by 1.0 of the position
+1 would be one runner's and not the other's, and keys of two types named alike,
+`"1"` and 1, were refused in words that named both `['1']`).
 
 **A measurement's figures reach `expect` as quantities (`ledare.Quantity`), each
 held to a limit that is a quantity in the unit that the spec states, into which

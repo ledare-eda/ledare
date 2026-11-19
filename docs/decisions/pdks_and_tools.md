@@ -1935,7 +1935,7 @@ imports, an extension of its own, as a spec's expectations are neither the
 layout's nor units', so that specs don't import the layout's `_core`, and which
 links its own copy of the crate `quantity`, whose units an expectation's values
 convert in, as `_core` does, and of the layout's crates `python_format` alone,
-Python's formats of a float; `ledare.spec._reports`
+Python's formats of a float and its repr of a str; `ledare.spec._reports`
 (//ledare/spec:reports_extension), the expectation core's part of a report, its
 summaries, which reports.py imports, an extension of its own so that block code,
 which carries spec.py, carries none of spec_report.proto's messages, which it
