@@ -5869,9 +5869,11 @@ program whose steps are diagram.py's functions:
 4. `draw` places the rows again in a `Layout` of the variant's circuit, fails
    where they differ from step 2's, states the expansion's statements, edges and
    pins, lowers the graph once, through routing/lowered.py, which runs the
-   lowering's program, finishes the layout, and writes what a Python layout's
-   action writes (generate.py, `write`): the cells, the Drawing, LVS's netlist,
-   the circuit and the drawn GDS, which the fill action fills.
+   lowering's program, marks the cell as its own image top to bottom where the
+   expansion says so (`Expanded.top_to_bottom`), as a picture's `draw` marks it,
+   finishes the layout, and writes what a Python layout's action writes
+   (generate.py, `write`): the cells, the Drawing, LVS's netlist, the circuit
+   and the drawn GDS, which the fill action fills.
 
 Each step's outputs are build outputs, which `name_<pdk>_stick` shows, so a
 step's result is inspected by building a target; the block's checks, golden,

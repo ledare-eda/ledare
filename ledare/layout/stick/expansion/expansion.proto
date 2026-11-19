@@ -52,6 +52,14 @@ message Expanded {
   // (`expand_freeing`), its own mode, which no build takes; unset where
   // none was, as a build's expansion.
   Freed freed = 7;
+  // Whether the drawing is its own image top to bottom as a whole, which
+  // the caller sets on the drawn cell (`Cell.top_to_bottom`) once the graph
+  // is lowered, so that the block's fill is mirrored across its middle row
+  // too (ledare/layout/fill/fill.py): where the layout is one frame, one of
+  // whose symmetry statements is a `mirror_y` without `within`, as a
+  // picture's `draw` sets it for a `mirror_y` without `within` or `frame`
+  // (decisions/layout_library.md, "A block carries its own fill, ...").
+  bool top_to_bottom = 8;
 }
 
 // What a search freed.

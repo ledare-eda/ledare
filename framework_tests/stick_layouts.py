@@ -19,8 +19,10 @@ diagram (step 3):
   `Layout.pins_at`; its statements, read through statements_messages.py,
   stated on the layout as `draw` states a picture's; and the graph lowered
   once through routing/lowered.py's `apply_lowering`, with the rows' pins
-  and objects (`objects_of`), as a picture's `draw` lowers, at the stage
-  `lowering`, stopped where it takes more than `LOWERING_CPU` of CPU time;
+  and objects (`objects_of`), as a picture's `draw` lowers, and what the
+  expansion says of the drawn cell set on it as the build's actions set it
+  (ledare/layout/stick/diagram.py, `mark`), at the stage `lowering`,
+  stopped where it takes more than `LOWERING_CPU` of CPU time;
 - the cell finished, at the stage `finish`;
 - the cell's DRC and LVS (`check`), as `current_mirror_check_test` checks a
   cell that no block draws, at the stages `drc` and `lvs`.
@@ -62,6 +64,7 @@ from ledare.layout.routing.lowering.results import Limits
 from ledare.layout.rows.declarations_pb2 import Declarations
 from ledare.layout.statements_messages import statement_of_message
 from ledare.layout.statements_pb2 import Statements
+from ledare.layout.stick import diagram as diagram_lib
 from ledare.layout.stick.expansion import expansion_pb2
 from ledare.layout.tech import Tech
 from ledare.pdk import pdk as pdk_lib
@@ -415,6 +418,7 @@ def draw(
                 outcome.lowered = tool_limits.apply_lowering(
                     layout, graph, native.pins, objects_of(native), limits=limits
                 )
+            diagram_lib.mark(layout, expanded)
     except LoweringOverrun as error:
         return outcome.failed("lowering", f"over {LOWERING_CPU} s of CPU time", error)
     except ValueError as error:

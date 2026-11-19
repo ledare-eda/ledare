@@ -277,6 +277,7 @@ pub fn expand_freeing(
         abut: written.abut,
         pins_at: written.pins_at,
         frames,
+        top_to_bottom: symmetry::top_to_bottom(variant),
         freed: match free {
             Free::Nothing => MessageField::none(),
             Free::Tracks(labels) => MessageField::some(Freed {

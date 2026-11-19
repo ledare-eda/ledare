@@ -5,10 +5,16 @@ pictures (`stick_pictures.picture`), changed in memory:
 
 - it reads a single cut at one via fewer, an access moved to another
   layer with its vias, and one of two like exports taken away, as a
-  review's probes changed them, which its first form read alike; and the
-  kinds of difference that `EXPECTED` pins explain a line only in the
-  variants that they name, so that a single cut pinned for gf180mcuD is
-  unexplained on sky130A;
+  review's probes changed them, which its first form read alike; a cell
+  that isn't its own image top to bottom where the picture's is, as the
+  mirror bank's diagram drew it once, a layer left open, edges abutted
+  at and pins' places other than the request's, and a statement, an
+  order among them, stated after the request: what a draw sets outside
+  the request, each set after the lowering, as a block's Python could
+  set it after its picture's `draw`, and read by the draw's capture
+  (`stick_pictures.picture`); and the kinds of difference that
+  `EXPECTED` pins explain a line only in the variants that they name,
+  so that a single cut pinned for gf180mcuD is unexplained on sky130A;
 - it reads alike a segment split in two, an exported one among them, the
   graph's names all renamed, and a stack of vias drawn as two vias, one
   on the other, as a picture's via from m1 to m3 and a diagram's two.
@@ -24,11 +30,13 @@ import functools
 import sys
 import unittest
 from collections.abc import Callable
+from unittest import mock
 
 from python.runfiles import runfiles
 
 from framework_tests import stick_layouts
 from framework_tests.stick_pictures import EXPECTED, Asked, picture, said, sort_out
+from ledare.layout.layout import Layout, Routed, order
 from ledare.layout.routing.graph import (
     Boundary,
     Graph,
@@ -41,7 +49,9 @@ from ledare.layout.routing.graph import (
 from ledare.layout.routing.lowering.request import Request
 from ledare.layout.statements import Sided, SingleCuts, Stated, TwoCuts
 from ledare.layout.tech import Tech
+from ledare.parameters_pb2 import EdgePin
 from ledare.pdk import pdk as pdk_lib
+from ledare.units import nm
 
 _VARIANTS: dict[str, stick_layouts.Variant] = {}
 
@@ -56,6 +66,21 @@ def _said(label: str, asked: Asked) -> frozenset[str]:
     """What `asked` says in the normal form, on the PDK of the variant
     `label`."""
     return said(asked, Tech(pdk_lib.load(_VARIANTS[label].pdk)).conductors)
+
+
+def _drawn_after(label: str, after: Callable[[Layout], None]) -> Asked:
+    """What the picture of the variant `label` asks, drawn as the layout
+    action draws it, but with `after` called on its layout once the
+    lowering's drawing is applied to it, as a block's Python could change
+    the layout after its picture's `draw` lowers."""
+    apply = Layout.apply
+
+    def applied(layout: Layout, routed: Routed) -> None:
+        apply(layout, routed)
+        after(layout)
+
+    with mock.patch.object(Layout, "apply", applied):
+        return picture(_VARIANTS[label])
 
 
 def _changed(asked: Asked, change: Callable[[Request], Request]) -> Asked:
@@ -264,6 +289,97 @@ class NormalFormTest(unittest.TestCase):
                 self.assertNotEqual(
                     _said(label, _changed(asked, without)), _said(label, asked)
                 )
+
+    def test_a_cell_that_differs_top_to_bottom_differs(self) -> None:
+        # The mirror bank's picture is its own image top to bottom as a
+        # whole (`mirror_y` without `within`), which its draw sets on the
+        # cell after its lowering, outside the request, for its fill: a
+        # diagram's draw that didn't set it differs, on a line that no kind
+        # explains, as the mirror bank's once did.
+        label = "mirror_bank on gf180mcuD"
+        asked = _picture(label)
+        self.assertTrue(asked.outside.top_to_bottom)
+        unset = dataclasses.replace(
+            asked, outside=dataclasses.replace(asked.outside, top_to_bottom=False)
+        )
+        missing = _said(label, asked) - _said(label, unset)
+        self.assertEqual(missing, {"cell is its own image top to bottom"})
+        self.assertEqual(
+            sort_out(label, missing, (), EXPECTED).unexplained,
+            ("picture: cell is its own image top to bottom",),
+        )
+
+    def test_a_cell_marked_after_the_lowering_is_captured(self) -> None:
+        # The StrongArm's picture is no image of itself top to bottom; its
+        # cell marked so after the lowering is read at `finish`.
+        label = "strongarm on gf180mcuD"
+        asked = _picture(label)
+        self.assertFalse(asked.outside.top_to_bottom)
+
+        def marked(layout: Layout) -> None:
+            layout.cell.top_to_bottom = True
+
+        self.assertEqual(
+            _said(label, _drawn_after(label, marked)) - _said(label, asked),
+            {"cell is its own image top to bottom"},
+        )
+
+    def test_a_layer_left_open_after_the_lowering_is_captured(self) -> None:
+        # A layer that the draw leaves open, which the fill reads.
+        label = "strongarm on gf180mcuD"
+        asked = _picture(label)
+        self.assertEqual(asked.outside.open_layers, ())
+        opened = _drawn_after(
+            label, lambda layout: layout.leave_open("m4", why="a probe")
+        )
+        self.assertEqual(_said(label, opened) - _said(label, asked), {"leaves open m4"})
+
+    def test_an_order_stated_after_the_lowering_is_captured(self) -> None:
+        # An order stated after the request, which `finish` checks against
+        # the drawn cell, a line by the things that it names, though the
+        # request's orders are none of the normal form's.
+        label = "strongarm on gf180mcuD"
+        asked = _picture(label)
+        self.assertEqual(asked.outside.stated_after, ())
+        first, second = (s.name for s in asked.request.graph.segments[:2])
+
+        def ordered(layout: Layout) -> None:
+            layout.state(order(first, second, "left of"))
+
+        (after,) = _said(label, _drawn_after(label, ordered)) - _said(label, asked)
+        self.assertTrue(after.startswith("after the request states order("), after)
+        self.assertNotIn(first, after)
+
+    def test_edges_abutted_after_the_lowering_are_captured(self) -> None:
+        # The StrongArm abuts at all four edges in its request; abutting at
+        # its left alone after the lowering changes what `finish` checks.
+        label = "strongarm on gf180mcuD"
+        asked = _picture(label)
+        self.assertEqual(asked.outside.abutting, None)
+        self.assertNotEqual(asked.request.placed.abutting, {"left"})
+        abutted = _drawn_after(label, lambda layout: layout.abut("left"))
+        self.assertEqual(
+            _said(label, abutted) - _said(label, asked),
+            {"after the request abuts at left"},
+        )
+
+    def test_pins_placed_after_the_lowering_are_captured(self) -> None:
+        # The current DAC's ports have their edges, but its parameters state
+        # no pins' places, so its request carries none; a place stated
+        # after the lowering is one that `finish` checks. (A block whose
+        # parameters state them gives them to `pins_at` as stated, which
+        # its generator holds after it draws.)
+        label = "current_dac on gf180mcuD"
+        asked = _picture(label)
+        self.assertEqual(asked.outside.pin_positions, ())
+        self.assertEqual(dict(asked.request.placed.pin_positions), {})
+        placed = _drawn_after(
+            label, lambda layout: layout.pins_at([EdgePin(port="outp", at=nm(0))])
+        )
+        self.assertEqual(
+            _said(label, placed) - _said(label, asked),
+            {"after the request pin outp at 0"},
+        )
 
     def test_a_difference_pinned_for_one_pdk_is_unexplained_on_another(
         self,

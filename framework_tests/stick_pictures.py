@@ -5,14 +5,25 @@ replaces a block's picture with its diagram (proposals/stick_blocks.md,
 steps 4 and 5) changes nothing that the picture states unless a pinned
 difference says so.
 
-What each says is what it asks of the lowering: its layout's first
-request (`lowered.first`), captured and stopped there, before any solve,
-as lowering_requests.py captures a picture's. The diagram's is the
-harness's, its rows placed from its declarations and its `Expanded`
-stated on the layout, `abut` and `pins_at` among it (stick_layouts.py,
-`draw`); the picture's is its block's layout as the layout action draws
-it. Only the first request is read: every layout of the seven blocks asks
-one, and a layout that asked more would have the later ones unread.
+What each says is what it asks of the lowering, its layout's first
+request, and what its draw sets on the layout outside that request, once
+the lowering returns: the drawn cell's flags, the layers that it leaves
+open, its edges abutted at and its pins' places where they change, and
+any statement stated after the request. Each layout is drawn
+with its lowering stubbed, which takes the request as `lower_with` builds
+it (`lowered.request_of`) and returns a drawing of nothing, before any
+solve, and stopped at `finish`, before anything checks the empty cell
+(`_captured`). The diagram's is the harness's, its rows placed from its
+declarations, its `Expanded` stated on the layout, `abut` and `pins_at`
+among it, and its cell marked as the build's actions mark it
+(stick_layouts.py, `draw`); the picture's is its block's layout as the
+layout action draws it. Only the first request is read: every layout of
+the seven blocks asks one, and a layout that asked more would have the
+later ones unread. A port that drew from the diagram, where its picture's
+`draw` set a flag on the cell after the lowering that the diagram's draw
+doesn't, would otherwise go unnoticed here, as the mirror bank's
+`Cell.top_to_bottom` did once: its fill differed above and below its
+output crossing.
 
 Each is written in a normal form, a set of lines (`said`). The graph's
 names are a picture's or a diagram's own, so a line names the rows'
@@ -40,6 +51,15 @@ written once with its count, " ×k". The lines are:
   "A stick diagram states cuts in the forms of today's statements, ...");
 - the edges that the cell abuts at (`Placed.abutting`), and its pins'
   places on them (`Placed.pin_positions`);
+- what the draw sets on the layout outside the request: the
+  cell's flags, a drawing that is its own image top to bottom as a whole
+  (`Cell.top_to_bottom`), which its fill reads; the layers that it leaves
+  open (`Layout.leave_open`), which its fill reads too; the edges that it
+  abuts at and its pins' places, where they stand otherwise at `finish`
+  than in the request, which `finish` checks and parents read; and each
+  statement that the layout holds at `finish` and the request didn't
+  carry, as the request's statements are written, an order among them,
+  by the things that it names, after "after the request" (`Outside`);
 - per net, the graph's connectivity, read from its parts as the
   comparison's counts read them (graph_parts.py): which of the rows'
   terminals each part joins, a `Pin` node standing for the terminal that
@@ -55,7 +75,7 @@ written once with its count, " ×k". The lines are:
   whole run or the piece between two joins.
 
 Left out as a category: the orders, the graph's (`Graph.orders`) and the
-layout's (`Ordered`), and the columns held within their bands' ends
+layout's (`Ordered`) in the request, and the columns held within their bands' ends
 (`Graph.withins`). A picture's drawing places every two things that it
 draws, and its expansion states an order of each pair that it places,
 where a diagram writes only the orders that the design needs, and the
@@ -89,9 +109,11 @@ from unittest import mock
 from framework_tests import stick_layouts
 from framework_tests.graph_parts import Parts, joined
 from ledare.layout.cell import Shape
+from ledare.layout.layout import Layout, Routed, Snapshot
 from ledare.layout.routing import lowered
 from ledare.layout.routing.graph import Boundary, Graph, Pin, Segment, Via
 from ledare.layout.routing.lowering.request import Request
+from ledare.layout.routing.lowering.rows import Object
 from ledare.layout.routing.pictures.expansion import Expansion
 from ledare.layout.statements import (
     AllowUnrelatedConductors,
@@ -106,34 +128,102 @@ from ledare.pdk import pdk as pdk_lib
 
 
 class _Stop(Exception):
-    """Stops a layout where it first asks the lowering's first request."""
+    """Stops a layout where it finishes, its lowering stubbed."""
+
+
+@dataclass(frozen=True)
+class Outside:
+    """What a layout's draw set on it outside the lowering's first
+    request, as it stood at `finish`: whether the cell is its own image top
+    to bottom as a whole (`Cell.top_to_bottom`), the layers that each of its
+    statements leaves open, sorted (`Cell.open_layers`), the edges that it
+    abuts at where they aren't the request's (`Layout.abutting`), None
+    where they are, the places of its pins that aren't the request's, by
+    port, sorted, a place None where the request's port has none at
+    `finish` (`Layout.pin_positions`), and the statements that it holds
+    that the request didn't carry, in the order stated."""
+
+    top_to_bottom: bool = False
+    open_layers: tuple[tuple[str, ...], ...] = ()
+    abutting: frozenset[str] | None = None
+    pin_positions: tuple[tuple[str, int | None], ...] = ()
+    stated_after: tuple[Stated, ...] = ()
 
 
 @dataclass(frozen=True)
 class Asked:
-    """What a layout asked of the lowering, its first request, and, of a
-    block's layout, its picture's expansion; None where no picture draws
-    it, as none draws the voltage divider's authored construction."""
+    """What a layout asked of the lowering, its first request, what its
+    draw set on it outside that request, and, of a block's layout, its
+    picture's expansion; None where no picture draws it, as none draws the
+    voltage divider's authored construction."""
 
     request: Request
+    outside: Outside = Outside()
     expansion: Expansion | None = None
 
 
-def _captured(draw: Callable[[], object]) -> Request | None:
-    """The first request of the lowering that `draw` asks, stopped there;
-    None where it asks none."""
-    requests: list[Request] = []
+def _nothing(
+    snapshot: Snapshot,
+    graph: Graph,
+    pins: Mapping[str, Shape],
+    objects: Mapping[str, Object] | None = None,
+    *,
+    run: Any,
+    widen: bool = True,
+    requests: list[Request],
+) -> lowered.DrawnGraph:
+    """`lowered.lower_with` stubbed: its first request, as it builds it,
+    appended to `requests`, and a drawing of nothing on `snapshot`
+    returned, so that the draw goes on as after a lowering, but solves
+    nothing."""
+    requests.append(lowered.request_of(snapshot, graph, pins, objects, widen=widen))
+    return lowered.DrawnGraph(
+        (), (), 0, native=snapshot.native_rows, routed=Routed(snapshot, ())
+    )
 
-    def first(request: Request, run: Any = None) -> Any:
-        requests.append(request)
+
+def _captured(draw: Callable[[], object]) -> tuple[Request, Outside] | None:
+    """The first request of the lowering that `draw` asks, its lowerings
+    stubbed (`_nothing`), and what it set on its layout outside that
+    request, read where it finishes and stopped there; None where it asks
+    none."""
+    requests: list[Request] = []
+    finished: list[Layout] = []
+
+    def finish(layout: Layout) -> Any:
+        finished.append(layout)
         raise _Stop
 
-    with mock.patch.object(lowered, "first", first):
+    def lower_with(*args: Any, **kwargs: Any) -> lowered.DrawnGraph:
+        return _nothing(*args, **kwargs, requests=requests)
+
+    with (
+        mock.patch.object(lowered, "lower_with", lower_with),
+        mock.patch.object(Layout, "finish", finish),
+    ):
         try:
             draw()
         except _Stop:
             pass
-    return requests[0] if requests else None
+    if not requests:
+        return None
+    request = requests[0]
+    assert finished, "a layout that lowers and doesn't finish"
+    (layout,) = finished
+    cell = layout.cell
+    placed = request.placed
+    positions = layout.pin_positions
+    return request, Outside(
+        cell.top_to_bottom,
+        tuple(tuple(sorted(opened.layers)) for opened in cell.open_layers),
+        None if layout.abutting == placed.abutting else frozenset(layout.abutting),
+        tuple(
+            (port, positions.get(port))
+            for port in sorted({*positions, *placed.pin_positions})
+            if positions.get(port) != placed.pin_positions.get(port)
+        ),
+        tuple(s for s in layout._stated if s not in request.stated),
+    )
 
 
 def picture(variant: stick_layouts.Variant) -> Asked:
@@ -152,14 +242,14 @@ def picture(variant: stick_layouts.Variant) -> Asked:
         return found
 
     with mock.patch.object(module, "expand", recorded):
-        request = _captured(
+        captured = _captured(
             lambda: stick_layouts.generator(variant.block).draw(
                 stick_layouts.parameters(variant), pdk_lib.load(variant.pdk)
             )
         )
-    assert request is not None, f"{variant.label}: its layout asks no lowering"
+    assert captured is not None, f"{variant.label}: its layout asks no lowering"
     assert len(expansions) <= 1, f"{variant.label}: more than one picture"
-    return Asked(request, expansions[0] if expansions else None)
+    return Asked(*captured, expansions[0] if expansions else None)
 
 
 def diagram(
@@ -174,10 +264,10 @@ def diagram(
     def draw() -> None:
         outcome.append(stick_layouts.draw(variant, drawn, programs))
 
-    request = _captured(draw)
+    captured = _captured(draw)
     assert not outcome, f"{variant.label}: {outcome[0].stage}: {outcome[0].failure}"
-    assert request is not None, f"{variant.label}: its diagram asks no lowering"
-    return Asked(request)
+    assert captured is not None, f"{variant.label}: its diagram asks no lowering"
+    return Asked(*captured)
 
 
 # Stands before a terminal's name where it joins a part, so that no graph
@@ -430,13 +520,25 @@ def _routing(
     )
 
 
-def _statement(statement: Stated, routing: _Routing) -> Iterator[str]:
+def _statement(
+    statement: Stated, routing: _Routing, *, orders: bool = False
+) -> Iterator[str]:
     """`statement`'s lines, by what it binds, without its reason, its
-    graph's names written as what they name; none for an order. A single
-    cut's or two cuts' `at` gives a line for each stack of its vias (`at`),
-    as statements that say the same of a via read alike however they group
-    it; a single cut of a whole net, one for the net."""
+    graph's names written as what they name; none for an order, unless
+    `orders`, as an order stated after the request, which the request's
+    orders don't explain, is read: one line, by the things that it names.
+    A single cut's or two cuts' `at` gives a line for each stack of its
+    vias (`at`), as statements that say the same of a via read alike
+    however they group it; a single cut of a whole net, one for the net."""
     if isinstance(statement, Ordered):
+        if orders:
+            yield "states " + str(
+                dataclasses.replace(
+                    statement,
+                    first=routing.thing(statement.first),
+                    second=routing.thing(statement.second),
+                )
+            )
         return
     if isinstance(statement, TwoCuts):
         for via in routing.at(statement.at):
@@ -493,6 +595,26 @@ def said(asked: Asked, conductors: Sequence[str]) -> frozenset[str]:
         lines.add(f"abuts at {' '.join(sorted(request.placed.abutting))}")
     for port, at in request.placed.pin_positions.items():
         lines.add(f"pin {port} at {at}")
+    outside = asked.outside
+    if outside.top_to_bottom:
+        lines.add("cell is its own image top to bottom")
+    for layers in outside.open_layers:
+        lines.add(f"leaves open {' '.join(layers)}")
+    if outside.abutting is not None:
+        lines.add(
+            "after the request abuts at "
+            + (" ".join(sorted(outside.abutting)) or "no edge")
+        )
+    for port, at in outside.pin_positions:
+        lines.add(f"after the request pin {port} at {'no place' if at is None else at}")
+    lines.update(
+        f"after the request {line}"
+        for line in _counted(
+            line
+            for s in outside.stated_after
+            for line in _statement(s, routing, orders=True)
+        )
+    )
     lines.update(_connectivity(graph, routing))
     return frozenset(lines)
 

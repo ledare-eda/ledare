@@ -1824,6 +1824,7 @@ py_library(
         "//ledare/layout/routing",
         "//ledare/layout/routing:tool_limits",
         "//ledare/layout/rows:placement_py_pb2",
+        "//ledare/layout/stick:diagram",
         "//ledare/layout/stick/expansion:expansion_py_pb2",
         "//ledare/pdk",
         "//ledare/signoff/drc:drc_check",
@@ -2120,6 +2121,9 @@ py_test(
     deps = [
         ":stick_layouts",
         ":stick_pictures",
+        "//ledare:parameters_py_pb2",
+        "//ledare:units",
+        "//ledare/layout",
         "//ledare/layout:statements",
         "//ledare/layout/routing",
         "//ledare/layout/routing/lowering",

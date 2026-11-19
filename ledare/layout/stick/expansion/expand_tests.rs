@@ -489,3 +489,75 @@ fn freeing_leaves_out_the_orders_between_freed_tracks_alone() {
         ["`t9`, which the search frees, labels no track of this variant"]
     );
 }
+
+/// A frame of the tail's row twice, mirrored top to bottom, between two
+/// rails, each row's tail wire on its own track and joined by a column, as
+/// fixtures/mirror_y.stk, its symmetry statements `symmetry`, the lines of
+/// its frame's `symmetry` list.
+fn mirrored_frame(symmetry: &str) -> String {
+    format!(
+        "        frame(
+            columns = [
+                left_end(top, upper, lower, bottom),
+                tail_col := column(\"tail\"),
+                right_end(top, upper, lower, bottom),
+            ],
+            rows = [
+                top := rail(\"vss\"),
+                t_upper := track(wire(\"tail\", [contacts(upper, \"tail\"), tail_col])),
+                upper := row(\"M0\", sd = \"up\"),
+                lower := row(\"M0\", sd = \"down\"),
+                t_lower := track(wire(\"tail\", [contacts(lower, \"tail\"), tail_col])),
+                bottom := rail(\"vss\"),
+            ],
+            symmetry = [
+{symmetry}            ],
+        ),
+"
+    )
+}
+
+/// A layout of the frames `frames`, written whole, their bottom rows
+/// level.
+fn frames(frames: &str) -> String {
+    format!("layout(\n    frames = [\n{frames}    ],\n    align = \"bottom\",\n)\n")
+}
+
+#[test]
+fn a_whole_frames_mirror_y_marks_the_drawing_its_own_image_top_to_bottom() {
+    // A `mirror_y` of the whole frame: the cell's fill is mirrored across
+    // its middle row too, as a picture's `mirror_y` without `within` sets.
+    let whole = expanded(&frames(&mirrored_frame("                mirror_y(),\n"))).unwrap();
+    closed(&whole);
+    assert!(whole.top_to_bottom);
+    // A `mirror_y` within some of the frame's lines speaks of them alone,
+    // and a frame with no symmetry statement, or a `mirror_x` alone, says
+    // nothing of it.
+    for symmetry in [
+        "                mirror_y(within = [upper, lower]),\n",
+        "",
+        "                mirror_x(),\n",
+    ] {
+        let found = expanded(&frames(&mirrored_frame(symmetry))).unwrap();
+        assert!(!found.top_to_bottom, "{symmetry:?}");
+    }
+    // Nor a `mirror_y` of one of two frames, of which no statement speaks
+    // as a whole, as a picture's declaration names its frame there.
+    let second = "        frame(
+            columns = [
+                left_end(pair, ground),
+                right_end(pair, ground),
+            ],
+            rows = [
+                pair := row(\"M1 M2\", sd = \"up\"),
+                ground := rail(\"vss\"),
+            ],
+        ),
+";
+    let two = expanded(&frames(&format!(
+        "{}{second}",
+        mirrored_frame("                mirror_y(),\n")
+    )))
+    .unwrap();
+    assert!(!two.top_to_bottom);
+}

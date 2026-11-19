@@ -1157,6 +1157,14 @@ What follows from the statements:
   too.
 - In a frame with no symmetry statement nothing else is compared and nothing is
   listed.
+- A `mirror_y` without `within` in a layout of one frame says that the drawing
+  is its own image top to bottom as a whole: the drawn cell is marked so
+  (`Cell.top_to_bottom`), and a block whose schematic declares mirror images
+  gets its fill mirrored across the cell's middle row as well as across its
+  axis, as a picture's `mirror_y` without `within` gives it
+  ([decisions/layout_library.md](decisions/layout_library.md#composition), "A
+  block carries its own fill, ..."). One with `within`, or one of a frame among
+  several, says nothing of the whole.
 
 ### Other statements
 
