@@ -95,6 +95,7 @@ no_dependency_test(
     forbidden_targets = ["//ledare/spec"],
     programs = [
         ":amplifier_offset_program",
+        ":loop_gain_program",
         ":measurements",
         ":open_loop_response_program",
         ":operating_point_program",
@@ -163,6 +164,34 @@ ledare_measurement(
     ],
 )
 
+# The figures of a gain read from an AC analysis, OpenLoopResponse's and
+# LoopGain's one result, and what the two share: their analysis, their
+# response and the figures of its gain, which each makes otherwise.
+proto_library(
+    name = "gain_proto",
+    srcs = ["gain.proto"],
+    deps = ["//ledare/quantity:quantity_proto"],
+)
+
+py_proto_library(
+    name = "gain_py_pb2",
+    deps = [":gain_proto"],
+)
+
+py_library(
+    name = "gain",
+    srcs = ["gain.py"],
+    deps = [
+        ":gain_py_pb2",
+        ":measurements",
+        ":roles_py_pb2",
+        "//ledare:analysis",
+        "//ledare/quantity",
+        "//ledare/sim:simulator",
+        "@pypi//numpy",
+    ],
+)
+
 proto_library(
     name = "open_loop_response_proto",
     srcs = ["open_loop_response.proto"],
@@ -176,13 +205,30 @@ ledare_measurement(
     name = "open_loop_response",
     src = "open_loop_response.py",
     parameters = ":open_loop_response_proto",
-    result = ":open_loop_response_proto",
+    result = ":gain_proto",
     deps = [
-        "//ledare:analysis",
-        "//ledare/quantity",
-        "//ledare/sim:simulator",
+        ":gain",
         "//ledare/spec:conditions",
-        "@pypi//numpy",
+    ],
+)
+
+proto_library(
+    name = "loop_gain_proto",
+    srcs = ["loop_gain.proto"],
+    deps = [
+        ":roles_proto",
+        "//ledare/quantity:quantity_proto",
+    ],
+)
+
+ledare_measurement(
+    name = "loop_gain",
+    src = "loop_gain.py",
+    parameters = ":loop_gain_proto",
+    result = ":gain_proto",
+    deps = [
+        ":gain",
+        "//ledare/spec:conditions",
     ],
 )
 
@@ -192,6 +238,7 @@ py_test(
     srcs = ["measurement_type_test.py"],
     deps = [
         ":amplifier_offset_py_pb2",
+        ":loop_gain_py_pb2",
         ":measurements",
         ":open_loop_response_py_pb2",
         ":operating_point_py_pb2",
@@ -263,12 +310,15 @@ py_test(
     srcs = ["library_test.py"],
     data = [
         ":amplifier_offset_program",
+        ":loop_gain_program",
         ":open_loop_response_program",
         ":operating_point_program",
     ],
     deps = [
         ":amplifier_offset_py_pb2",
+        ":gain_py_pb2",
         ":harness_library",
+        ":loop_gain_py_pb2",
         ":measurements",
         ":open_loop_response_py_pb2",
         ":operating_point_py_pb2",

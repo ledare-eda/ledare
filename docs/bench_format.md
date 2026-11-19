@@ -140,7 +140,11 @@ parameters by keyword, each a field of its parameters message:
   checker refuses.
 
 Each variant is an instance of its own: the OTA's bench has `transfer_curve` and
-`fine_transfer_curve`, one for each spec.
+`fine_transfer_curve`, one for each spec. A type measures one kind of fixture,
+so a fixture configured otherwise is measured by another type, not by a flag:
+the OTA's `dc_gain` is an `open_loop_response` of `follower`, whose loop is open
+at the frequencies that it analyses, and its `loop` a `loop_gain` of `in_use`,
+the follower in unity feedback.
 
 ## A spec
 

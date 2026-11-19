@@ -70,8 +70,17 @@ if __name__ == "__main__":
 ```
 
 The class gives `MeasurementType`'s members (`measurement_type.py`) and derives
-from nothing; what types share is a function that they call, as
-OpenLoopResponse's `unity_gain`.
+from nothing; what types share is a function that they call, as OpenLoopResponse
+and LoopGain call `gain.py`'s, and may share a result message, as theirs is
+`GainFigures`.
+
+A type measures one thing of one kind of fixture, and its docstring and its
+parameters' comment say which fixture it expects. A configuration of the fixture
+that changes what the type computes makes another type, not a flag: an
+OpenLoopResponse reads a fixture whose loop is open at the analysed frequencies,
+and a LoopGain one in unity feedback, whose response T it makes the loop gain T
+/ (1 - T) (see "A measurement type measures one thing of one kind of fixture;
+..." in [decisions/specs.md](decisions/specs.md#measurement-types)).
 
 - **Roles** are fields of the parameters whose type is `ledare.Net`, a net of
   the fixture's testbench's own module, or `ledare.Source`, an independent
@@ -187,10 +196,10 @@ It makes:
 - `amplifier_swing_purity`, the test that its modules, `src` and any of its own
   in `srcs`, and every application's Python source that they carry in their
   runfiles, through `deps` and `data`, have no side effects, as a block's code
-  has none: they import the type's interface and schemas, and call
-  `program.serve` only in their `if __name__ == "__main__":`. It trusts external
-  repositories and Ledare's framework, and detects mistakes rather than
-  sandboxing a type.
+  has none: they import the type's interface and schemas, and what Ledare's
+  types share, as `ledare.spec.measurements.gain`, and call `program.serve` only
+  in their `if __name__ == "__main__":`. It trusts external repositories and
+  Ledare's framework, and detects mistakes rather than sandboxing a type.
 
 A type depends on `//ledare/spec:conditions`, not on the spec library.
 

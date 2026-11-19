@@ -52,7 +52,8 @@ message TestRequirements {
 }
 
 // The outputs over which an amplifier's gain is at least half its peak,
-// `source` swept `span` either way in steps of `step`, both required.
+// `source` swept `span` either way in steps of `step`, both required, and
+// downwards where `falling`, a bool, which a value holds to True or False.
 message SwingParameters {
   ledare.Source source = 1;
   ledare.Net output = 2;
@@ -64,6 +65,7 @@ message SwingParameters {
     features.field_presence = LEGACY_REQUIRED,
     (ledare.dimension) = "V"
   ];
+  bool falling = 5;
 }
 
 message SwingResult {

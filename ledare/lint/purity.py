@@ -61,7 +61,10 @@ ALLOWED_MODULES = (
     "ledare.sim.simulator",
     "ledare.spec.bench",
     "ledare.spec.conditions",
-    # A measurement type's interface, and its roles' messages.
+    # A measurement type's interface, and its roles' messages; and what the
+    # types that read a gain from an AC analysis share, which a block's
+    # type may call too.
+    "ledare.spec.measurements.gain",
     "ledare.spec.measurements.measurement_type",
     "ledare.spec.measurements.roles_pb2",
     "ledare.spec.spec",

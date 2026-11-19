@@ -6,8 +6,8 @@
 //! checks the OTA's blocks against them (ledare/spec/runner).
 //!
 //! The types are read from their descriptions, as `ledare_measurement`
-//! writes them: the library's AmplifierOffset, OperatingPoint and
-//! OpenLoopResponse, and this package's AmplifierSwing.
+//! writes them: the library's AmplifierOffset, OperatingPoint,
+//! OpenLoopResponse and LoopGain, and this package's AmplifierSwing.
 
 use std::path::PathBuf;
 
@@ -51,12 +51,13 @@ fn descriptors() -> FileDescriptorSet {
     FileDescriptorSet::decode_from_slice(&bytes).expect("a descriptor set")
 }
 
-/// The four types that the bench instantiates, by their descriptions.
+/// The five types that the bench instantiates, by their descriptions.
 fn types() -> Vec<MeasurementType> {
     [
         ("amplifier_offset", "AMPLIFIER_OFFSET"),
         ("operating_point", "OPERATING_POINT"),
         ("open_loop_response", "OPEN_LOOP_RESPONSE"),
+        ("loop_gain", "LOOP_GAIN"),
         ("amplifier_swing", "AMPLIFIER_SWING"),
     ]
     .into_iter()
@@ -304,7 +305,7 @@ fn wrong_variants_are_refused_at_their_places() {
             "per_decade = 20,",
             "points = 20,",
             &[
-                "ota.bench:100:13: open_loop_response has no parameter points: its parameters are output, source, start, stop, per_decade and closed",
+                "ota.bench:100:13: open_loop_response has no parameter points: its parameters are output, source, start, stop and per_decade",
             ],
         ),
         (
@@ -342,7 +343,7 @@ fn wrong_variants_are_refused_at_their_places() {
             "testbench(open_loop, common_mode = condition().vdd / 2)",
             "open_loop",
             &[
-                "ota.bench:114:13: fixture open_loop takes common_mode, of dimension V: write testbench(open_loop, common_mode = ...)",
+                "ota.bench:113:13: fixture open_loop takes common_mode, of dimension V: write testbench(open_loop, common_mode = ...)",
             ],
         ),
         (
@@ -350,7 +351,7 @@ fn wrong_variants_are_refused_at_their_places() {
             "testbench(open_loop, common_mode = condition().vdd / 2)",
             "testbench(open_loop, common_mode = p().bias_current)",
             &[
-                "ota.bench:114:48: open_loop's parameter common_mode is of dimension V, and this is in A",
+                "ota.bench:113:48: open_loop's parameter common_mode is of dimension V, and this is in A",
             ],
         ),
         (
@@ -366,7 +367,7 @@ fn wrong_variants_are_refused_at_their_places() {
             "operating_point(\n",
             "dc_operating_point(\n",
             &[
-                "ota.bench:89:27: no measurement type is named dc_operating_point: the bench's types are amplifier_offset, amplifier_swing, open_loop_response and operating_point",
+                "ota.bench:89:27: no measurement type is named dc_operating_point: the bench's types are amplifier_offset, amplifier_swing, loop_gain, open_loop_response and operating_point",
             ],
         ),
         (
@@ -387,11 +388,16 @@ fn wrong_variants_are_refused_at_their_places() {
             "per_decade = 20.5,",
             &["ota.bench:100:26: per_decade is an int32, a whole number, not 20.5"],
         ),
+        // The loop as it was written before LoopGain, an OpenLoopResponse
+        // with a flag that made it the loop gain (decisions/specs.md, "A
+        // measurement type measures one thing of one kind of fixture; ...").
         (
             Bench,
-            "closed = True,",
-            "closed = \"yes\",",
-            &["ota.bench:107:22: closed is True or False"],
+            "\"loop\": loop_gain(\n            in_use,\n            output = \"out\",\n            source = \"VIN\",\n",
+            "\"loop\": open_loop_response(\n            in_use,\n            output = \"out\",\n            source = \"VIN\",\n            closed = True,\n",
+            &[
+                "ota.bench:107:13: open_loop_response has no parameter closed: its parameters are output, source, start, stop and per_decade",
+            ],
         ),
         (
             Spec,

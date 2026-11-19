@@ -293,6 +293,7 @@ _FAR_SOURCES = {
 _TYPES = [
     ":amplifier_swing",
     "//ledare/spec/measurements:amplifier_offset",
+    "//ledare/spec/measurements:loop_gain",
     "//ledare/spec/measurements:open_loop_response",
     "//ledare/spec/measurements:operating_point",
 ]
@@ -611,6 +612,7 @@ rust_test(
         ":ota_low_offset_sky130A_schematic_circuit.binpb",
         ":ota_sky130A_schematic_circuit.binpb",
         "//ledare/spec/measurements:amplifier_offset_description",
+        "//ledare/spec/measurements:loop_gain_description",
         "//ledare/spec/measurements:open_loop_response_description",
         "//ledare/spec/measurements:operating_point_description",
     ],
@@ -619,6 +621,7 @@ rust_test(
         "AMPLIFIER_SWING": "$(rlocationpath :amplifier_swing_description)",
         "BENCH": "$(rlocationpath ota.bench)",
         "DESCRIPTORS": "$(rlocationpath :ota_format_descriptors)",
+        "LOOP_GAIN": "$(rlocationpath //ledare/spec/measurements:loop_gain_description)",
         "LOW_OFFSET_CIRCUIT": "$(rlocationpath :ota_low_offset_sky130A_schematic_circuit.binpb)",
         "LOW_OFFSET_SPEC": "$(rlocationpath ota_low_offset.spec)",
         "OPEN_LOOP_RESPONSE": "$(rlocationpath //ledare/spec/measurements:open_loop_response_description)",
