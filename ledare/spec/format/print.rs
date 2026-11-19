@@ -17,8 +17,13 @@
 //! that its order of evaluation, and so the doubles that it gives, are
 //! kept; and where it doesn't fit, it is broken before the operators of its
 //! outermost operation, or after a call's opening bracket.
+//!
+//! A string is written as JSON writes it, on one line however long; but a
+//! prose string, a doc or a reason, that doesn't fit on its line or holds a
+//! paragraph break is a `"""` block wrapped at its words, where reading the
+//! block back gives the string exactly (prose.rs).
 
-use ruff_python_ast::{Expr as Py, Number, Operator, UnaryOp};
+use ruff_python_ast::{Expr as Py, Number, Operator, StringFlags, UnaryOp};
 use ruff_python_parser::Mode;
 use ruff_text_size::{Ranged, TextRange, TextSize};
 
@@ -29,15 +34,18 @@ use crate::model::{
     FixtureUse, Formula, Instance, Measure, Place, Reason, Spec, Test, argument, axis, element,
     expectation, formula, measure,
 };
+use crate::prose;
 use crate::read::{self, read_bench, read_spec};
 use crate::walk;
 
 /// The lines' width, in characters, that a call, list, dict or expression
-/// is broken to fit. A string is never broken, and a line may be longer for
-/// it.
+/// is broken to fit, and a prose string's block is wrapped to. Any other
+/// string is never broken, nor a prose string that no block writes exactly,
+/// and a line may be longer for it.
 pub const WIDTH: usize = 100;
 
-const INDENT: &str = "    ";
+/// One level of indentation.
+pub(crate) const INDENT: &str = "    ";
 
 /// The canonical text of `bench`: its formulas, one to a line, and a blank
 /// line after them, as Stick's printer writes a diagram's; its fixtures, each
@@ -269,7 +277,7 @@ fn charges(p: &P, charged: usize, found: &mut Vec<(Place, String)>) {
                 ));
             }
         }
-        P::Text(_) => {}
+        P::Text(_) | P::Prose(_) => {}
     }
 }
 
@@ -503,6 +511,10 @@ enum P {
     Expression(X, Place),
     /// A name or a literal, which is never broken; a drawing's lines too.
     Text(String),
+    /// A prose string's value, a doc's or a reason's: `"..."`, or a `"""`
+    /// block where it is wrap-safe and doesn't fit on its line or holds a
+    /// paragraph break (prose.rs).
+    Prose(String),
 }
 
 /// An expression as the printer lays it out.
@@ -527,8 +539,11 @@ fn fits(line: &str) -> bool {
     !line.contains('\n') && line.chars().count() <= WIDTH
 }
 
-/// Whether `p` must be broken: a call or a dict that is, and isn't empty,
-/// or one that holds one.
+/// Whether `p` must be broken: a call or a dict that is, and isn't empty, a
+/// prose string's block of paragraphs, or one that holds one. A call that
+/// holds a prose string that doesn't fit on its own line doesn't fit on
+/// one line either, as the call's words and its other arguments stand
+/// before it there.
 fn forced(p: &P) -> bool {
     match p {
         P::Call {
@@ -545,12 +560,26 @@ fn forced(p: &P) -> bool {
         P::Dict { entries, force } => {
             (*force && !entries.is_empty()) || entries.iter().any(|(_, value)| forced(value))
         }
+        P::Prose(value) => {
+            #[cfg(test)]
+            if AS_WRITTEN.get() {
+                return prose::wrap_safe(value);
+            }
+            prose::wrap_safe(value) && value.contains("\n\n")
+        }
         P::Expression(..) | P::Text(_) => false,
     }
 }
 
 /// `p`'s lines at `indent`, after `prefix` and before `suffix`.
 fn fmt(p: &P, indent: &str, prefix: &str, suffix: &str) -> Vec<String> {
+    #[cfg(test)]
+    if AS_WRITTEN.get()
+        && let P::Prose(value) = p
+        && prose::wrap_safe(value)
+    {
+        return prose::untidy(value, indent, prefix, suffix);
+    }
     let one = || format!("{indent}{prefix}{}{suffix}", flat(p));
     if !forced(p) && fits(&one()) {
         return vec![one()];
@@ -590,6 +619,9 @@ fn fmt(p: &P, indent: &str, prefix: &str, suffix: &str) -> Vec<String> {
             lines
         }
         P::Expression(x, _) => lay_out(x, indent, prefix, suffix),
+        // A prose string that doesn't fit on its line or holds a paragraph
+        // break, where its block reads back as it.
+        P::Prose(value) if prose::wrap_safe(value) => prose::block(value, indent, prefix, suffix),
         _ => vec![one()],
     }
 }
@@ -625,6 +657,7 @@ fn flat(p: &P) -> String {
         ),
         P::Expression(x, _) => flat_x(x),
         P::Text(text) => text.clone(),
+        P::Prose(value) => quote(value),
     }
 }
 
@@ -793,6 +826,16 @@ fn x(expr: &Py) -> Result<X, Refusal> {
             Number::Float(value) => float(*value),
             Number::Complex { .. } => return refused(expr),
         })),
+        // A string of an expression, a quantity's, a unit's or a map's key,
+        // is no prose, which alone is written as a block.
+        Py::StringLiteral(literal)
+            if literal
+                .value
+                .iter()
+                .any(|part| part.flags.is_triple_quoted()) =>
+        {
+            Err((literal.range, prose::not_prose("a string of an expression")))
+        }
         Py::StringLiteral(literal) if !literal.value.is_implicit_concatenated() => {
             Ok(X::Atom(quote(literal.value.to_str())))
         }
@@ -989,10 +1032,14 @@ impl Keywords {
         }
     }
 
-    /// The keywords, and the entry's `doc` last where it has one.
+    /// The keywords, and the entry's `doc` last where it has one, which is
+    /// prose.
     fn doc(self, doc: &str) -> Vec<(String, P)> {
-        self.some(crate::names::DOC, (!doc.is_empty()).then(|| string(doc)))
-            .0
+        self.some(
+            crate::names::DOC,
+            (!doc.is_empty()).then(|| P::Prose(doc.to_string())),
+        )
+        .0
     }
 
     fn done(self) -> Vec<(String, P)> {
@@ -1000,8 +1047,9 @@ impl Keywords {
     }
 }
 
+/// A reason for a hook that a spec lacks, which is prose.
 fn reason(reason: Option<&Reason>) -> Option<P> {
-    reason.map(|reason| string(&reason.why))
+    reason.map(|reason| P::Prose(reason.why.clone()))
 }
 
 /// A fixture by its name, as `file` names it, `follower` or

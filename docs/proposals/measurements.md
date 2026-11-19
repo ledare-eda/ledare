@@ -1398,9 +1398,9 @@ requests and rerun simulations (the user's decision of 2026-11-18).
        trailing comma; `fixture`, `bench`, `spec` and `test` always break, and
        the dicts of elements, measurements, DC states, activities and tests;
        keywords in their signature's order, `doc` last; parentheses only where
-       precedence needs them; strings never broken, and written as JSON writes
-       them; a bench's fixtures first, each followed by a blank line, then
-       `bench(...)`.
+       precedence needs them; strings written as JSON writes them, on one line,
+       but long prose (below); a bench's fixtures first, each followed by a
+       blank line, then `bench(...)`.
      - Where it differs from Stick: an expression, held as text, prints from its
        parsed tree, so that its evaluation order, and so its doubles, are kept,
        and breaks before its outermost operators without parentheses; a dict
@@ -1432,9 +1432,20 @@ requests and rerun simulations (the user's decision of 2026-11-18).
        the limits and names that no file can write, and every text that it
        makes, its expressions as written, formats as a text that reads and
        formats as itself, or doesn't read.
-     - A long `doc` is one line, never broken, as Stick's long `why` is, for
-       now: a formatter that splits them at word boundaries is to be decided for
-       `doc` and Stick's `why` together, later.
+     - Long prose (decided, and built for benches and specs, by the user's
+       decision of 2026-11-19): a `doc`, wherever it stands, and a reason,
+       `no_dc_state`, `no_activity` and `no_steering`, that doesn't fit on its
+       line or holds a paragraph break, is a `"""` block wrapped at its words to
+       100 columns, where reading the block back gives the string exactly, and
+       else stays one `"..."` string however long; the formatter never changes a
+       string's value, nor refuses one
+       ([bench_format.md, Prose](../bench_format.md#prose);
+       [decisions/specs.md](../decisions/specs.md#the-format-of-benches-and-specs),
+       "A long prose string is printed as a `"""` block, ..."). The 35 prose
+       strings of the OTA's files and Ledare's fixtures are all wrap-safe, 23 of
+       them blocks now, and every report, plan, request and table is the same
+       bytes. Stick's `why` adopts the same rule in a follow-up, so that the
+       formats agree.
    - **(e) The switch** (built). The data files are the OTA's: `ledare_block`
      takes them as the block's spec, `spec_of_data(...)`, the bench, the spec,
      the types, the descriptors, the parameters' and requirements' messages by

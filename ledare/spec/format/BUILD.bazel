@@ -38,6 +38,8 @@ rust_library(
         "names.rs",
         "print.rs",
         "print_tests.rs",
+        "prose.rs",
+        "prose_tests.rs",
         "read.rs",
         "roles.rs",
         "schema.rs",

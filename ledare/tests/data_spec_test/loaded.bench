@@ -18,7 +18,10 @@ midway = fixture(
         "VDD": vsource(condition().vdd),
         "VA": vsource(half),
     },
-    doc = "Its input at half the supply, the formula half, each element in the order in which `_midway` adds it.",
+    doc = """
+        Its input at half the supply, the formula half, each element in the order in which `_midway`
+        adds it.
+    """,
 )
 
 held = fixture(

@@ -322,6 +322,8 @@ fn spec_expecting(expectation: &str) -> String {
 
 #[test]
 fn print_breaks_what_does_not_fit() {
+    // A long prose string is a block, a word longer than a line alone on
+    // its line (prose_tests.rs).
     let long = "x".repeat(110);
     let spec = format!(
         "spec(no_activity = \"{long}\", tests = {{\"t\": test(expect = [
@@ -331,7 +333,9 @@ fn print_breaks_what_does_not_fit() {
     );
     let expected = format!(
         r#"spec(
-    no_activity = "{long}",
+    no_activity = """
+        {long}
+    """,
     tests = {{
         "t": test(
             expect = [
@@ -345,7 +349,9 @@ fn print_breaks_what_does_not_fit() {
                     / process().threshold_gradient
                     - q("1 V"),
                     label = "l",
-                    doc = "{long}",
+                    doc = """
+                        {long}
+                    """,
                 ),
                 at_most(
                     -(
@@ -366,7 +372,7 @@ fn print_breaks_what_does_not_fit() {
     assert_eq!(print_spec(&model), expected);
     round_trips_spec(&model);
     // A list and a dict that fit stay on one line, in a test, which is
-    // always broken; and a long string isn't broken.
+    // always broken.
     let short = "at_least(q(\"1 V\"), q(\"1 V\"), label = \"a\")";
     let printed = print_spec(&read_spec(&spec_expecting(short)).expect("reads"));
     assert_eq!(
@@ -655,10 +661,63 @@ const QUANTITIES: &[&str] = &[
     "0 A",
 ];
 
+/// Words of prose: plain, unicode, quotes and brackets, and names that no
+/// file can write bare, which a string holds as any word.
+const PROSE: &[&str] = &[
+    "The",
+    "offset",
+    "of",
+    "a",
+    "pair,",
+    "is",
+    "held",
+    "to",
+    "its",
+    "limit.",
+    "é",
+    "😀",
+    "✓",
+    "Ω",
+    "μV",
+    "\"quoted\"",
+    "''",
+    "x\"\"y",
+    "(see",
+    "below)",
+    "#",
+    "{}",
+    "[1]",
+    "50%",
+    "it's",
+    "—",
+    "ﬁx",
+    "ｉｆ",
+    "doc",
+    "=",
+];
+
+/// The kinds of prose string that [`Maker::prose`] makes: wrap-safe, which
+/// a block writes exactly, then those that stay a `"..."` string, each for
+/// what it holds, and the strings of any characters that a label is.
+const PROSE_KINDS: &[&str] = &[
+    "wrap-safe",
+    "leading or trailing whitespace",
+    "two spaces",
+    "whitespace but a space",
+    "one line break",
+    "line breaks but two",
+    "a backslash",
+    "three quotes",
+    "a control character",
+    "any characters",
+];
+
 /// Makes models at random, every field of each message set or unset.
 struct Maker {
     random: Random,
     count: usize,
+    /// How many prose strings of each of `PROSE_KINDS` it made.
+    kinds: Vec<usize>,
 }
 
 impl Maker {
@@ -736,10 +795,107 @@ impl Maker {
 
     fn doc(&mut self) -> String {
         if self.chance(50) {
-            self.words()
+            self.prose()
         } else {
             String::new()
         }
+    }
+
+    /// A prose string, a doc's or a reason's, never blank: wrap-safe, of a
+    /// paragraph or several, short or long, now and then a word longer than
+    /// a line among it; or of each kind that keeps it a `"..."` string,
+    /// short or long; or of any characters (`PROSE_KINDS`).
+    fn prose(&mut self) -> String {
+        let count = if self.chance(50) {
+            1 + self.below(6)
+        } else {
+            20 + self.below(60)
+        };
+        let mut words: Vec<String> = (0..count)
+            .map(|_| self.random.pick(PROSE).to_string())
+            .collect();
+        if self.chance(5) {
+            let at = self.below(words.len() + 1);
+            words.insert(at, "w".repeat(100 + self.below(40)));
+        }
+        // What stands between the words: a space, or, of a string of
+        // paragraphs, now and then a paragraph's break.
+        let paragraphs = self.chance(30);
+        let mut gaps: Vec<String> = (1..words.len())
+            .map(|_| {
+                if paragraphs && self.chance(10) {
+                    "\n\n"
+                } else {
+                    " "
+                }
+                .to_string()
+            })
+            .collect();
+        let kind = if self.chance(50) {
+            0
+        } else {
+            1 + self.below(PROSE_KINDS.len() - 1)
+        };
+        self.kinds[kind] += 1;
+        let (mut before, mut after) = (String::new(), String::new());
+        if kind != 0 && gaps.is_empty() {
+            words.push("x".to_string());
+            gaps.push(" ".to_string());
+        }
+        let gap = self.below(gaps.len().max(1));
+        let word = self.below(words.len());
+        match PROSE_KINDS[kind] {
+            "wrap-safe" => {}
+            "leading or trailing whitespace" => {
+                let blank = self
+                    .random
+                    .pick(&[" ", "\n", "\t", "\n\n", "  ", "\u{3000}"])
+                    .to_string();
+                if self.chance(50) {
+                    before = blank;
+                } else {
+                    after = blank;
+                }
+            }
+            "two spaces" => gaps[gap] = "  ".to_string(),
+            "whitespace but a space" => {
+                let blank = *self.random.pick(&[
+                    "\t", "\u{a0}", "\u{3000}", "\u{2028}", "\u{c}", "\r", "\u{85}", "\u{b}",
+                ]);
+                if self.chance(50) {
+                    gaps[gap] = blank.to_string();
+                } else {
+                    words[word].push_str(blank);
+                    words[word].push('x');
+                }
+            }
+            "one line break" => gaps[gap] = "\n".to_string(),
+            "line breaks but two" => {
+                gaps[gap] = self
+                    .random
+                    .pick(&["\n\n\n", "\n\n\n\n", "\n \n", "\r\n\r\n"])
+                    .to_string();
+            }
+            "a backslash" => {
+                let escape = *self.random.pick(&["\\", "\\n", "\\\""]);
+                words[word].push_str(escape);
+            }
+            "three quotes" => words[word].push_str("\"\"\""),
+            "a control character" => {
+                let control = *self.random.pick(&["\u{1}", "\u{7f}", "\u{1b}", "\u{0}"]);
+                words[word].push_str(control);
+            }
+            _ => return self.words(),
+        }
+        let mut text = before;
+        for (index, word) in words.iter().enumerate() {
+            if index > 0 {
+                text.push_str(&gaps[index - 1]);
+            }
+            text.push_str(word);
+        }
+        text.push_str(&after);
+        text
     }
 
     fn reference(&mut self, name: String) -> Reference {
@@ -1262,7 +1418,7 @@ impl Maker {
     fn reason(&mut self) -> MessageField<Reason, Inline<Reason>> {
         if self.chance(50) {
             Reason {
-                why: self.words(),
+                why: self.prose(),
                 place: self.place(),
                 ..Default::default()
             }
@@ -1446,7 +1602,13 @@ fn models_made_at_random_print_and_read_back() {
     let mut maker = Maker {
         random: Random(20_261_119),
         count: 0,
+        kinds: vec![0; PROSE_KINDS.len()],
     };
+    // Of the models taken, their prose strings: those printed as blocks,
+    // and of those on one line, the wrap-safe and the rest, which are long,
+    // past a line, or not; and the texts as written with a block, which
+    // formatted.
+    let mut prose = Prose::default();
     let mut seen = BTreeSet::new();
     let (mut taken, mut formatted) = (0, 0);
     // Of the models taken, those with formulas, of conditions, and those
@@ -1458,6 +1620,12 @@ fn models_made_at_random_print_and_read_back() {
         let spec = maker.spec();
         let (bench_taken, spec_taken) = (holds_bench(&bench), holds_spec(&spec));
         taken += usize::from(bench_taken) + usize::from(spec_taken);
+        if bench_taken {
+            prose.count(&bench_prose(&bench), &print_bench(&bench));
+        }
+        if spec_taken {
+            prose.count(&spec_prose(&spec), &print_spec(&spec));
+        }
         for (held, formulas, printed) in [
             (bench_taken, &bench.formulas, print_bench(&bench)),
             (spec_taken, &spec.formulas, print_spec(&spec)),
@@ -1493,7 +1661,13 @@ fn models_made_at_random_print_and_read_back() {
             (print_spec(&spec), File::Spec),
             (as_written(|| print_spec(&spec)), File::Spec),
         ] {
-            formatted += usize::from(formats(&text, file));
+            let took = formats(&text, file);
+            formatted += usize::from(took);
+            prose.untidy += usize::from(
+                took && ["= \"\"\"", "= '''", "= u\"\"\"", "= u'''"]
+                    .iter()
+                    .any(|opener| text.contains(opener)),
+            );
         }
         for (name, bytes) in [
             ("ledare.format.Bench", bench.encode_to_vec()),
@@ -1521,16 +1695,38 @@ fn models_made_at_random_print_and_read_back() {
         .filter(|field| !seen.contains(field))
         .collect();
     assert_eq!(missed, Vec::<String>::new(), "fields that no model set");
+    // Prose of every kind, which the models taken print in both forms: at
+    // this seed, of 1200 strings, 622 wrap-safe and 49 to 87 of each other
+    // kind; of the models taken, 201 blocks, 73 of paragraphs, and 204
+    // wrap-safe strings that fit on their line, and of those that aren't
+    // wrap-safe, each on one line, 177 past it and 225 within it; and 342
+    // texts as written, of untidy blocks, formatted.
+    let kinds: Vec<(&str, usize)> = PROSE_KINDS
+        .iter()
+        .copied()
+        .zip(maker.kinds.iter().copied())
+        .collect();
+    assert!(
+        kinds.iter().all(|(_, made)| *made > 20)
+            && prose.blocks > 100
+            && prose.paragraphs > 20
+            && prose.blocks - prose.paragraphs > 20
+            && prose.safe_one_line > 50
+            && prose.long_one_line > 50
+            && prose.short_one_line > 50
+            && prose.untidy > 100,
+        "made of each kind {kinds:?}; of the models taken {prose:?}"
+    );
     // Formulas are taken, of values and of conditions, broken in their
     // parentheses, and refused at the guard's charge that the parentheses
-    // raise: 184 models, 26, 18 and 15 texts at this seed.
+    // raise: 180 models, 41, 23 and 11 texts at this seed.
     assert!(
         with_formulas > MODELS / 2 && with_conditions > 10 && parenthesized > 5 && charged > 5,
         "{with_formulas} models taken with formulas, {with_conditions} of conditions, {parenthesized} parenthesized; {charged} texts refused at a formula's charge"
     );
     // Most models are a checker's to take, and most texts read, and some
     // are refused, past the limits, of names that no file can write or
-    // bound twice: 254 of 400 and 536 of 800 at this seed.
+    // bound twice: 268 of 400 and 562 of 800 at this seed.
     assert!(
         (MODELS..2 * MODELS).contains(&taken),
         "{taken} of {} models taken",
@@ -1541,6 +1737,98 @@ fn models_made_at_random_print_and_read_back() {
         "{formatted} of {} texts formatted",
         4 * MODELS
     );
+}
+
+/// The prose strings of the models taken, by how the printer writes them.
+#[derive(Debug, Default)]
+struct Prose {
+    /// As a block, and of those, the blocks of paragraphs.
+    blocks: usize,
+    paragraphs: usize,
+    /// On one line: wrap-safe, which fits.
+    safe_one_line: usize,
+    /// On one line, not wrap-safe: past a line wherever it stands, and
+    /// within it.
+    long_one_line: usize,
+    short_one_line: usize,
+    /// The texts as written, of untidy blocks, that formatted.
+    untidy: usize,
+}
+
+impl Prose {
+    /// Counts `strings`, the prose of a model taken, which `printed`, its
+    /// canonical text, writes: each block opened ` = """`, which prose
+    /// alone is; each that isn't wrap-safe as its `"..."` string; and none
+    /// of paragraphs, or past a line, on one line.
+    fn count(&mut self, strings: &[String], printed: &str) {
+        let opened = printed.matches(" = \"\"\"\n").count();
+        let mut blocks = 0;
+        for value in strings {
+            let quoted = quote(value);
+            // Past a line wherever it stands, at 4 columns at least, after
+            // `doc = ` and before `,`.
+            let long = quoted.chars().count() + 11 > crate::WIDTH;
+            if !crate::prose::wrap_safe(value) {
+                assert!(
+                    printed.contains(&quoted),
+                    "{quoted} is on one line:\n{printed}"
+                );
+                if long {
+                    self.long_one_line += 1;
+                } else {
+                    self.short_one_line += 1;
+                }
+            } else if long || value.contains("\n\n") {
+                assert!(
+                    !printed.contains(&quoted),
+                    "{quoted} is a block:\n{printed}"
+                );
+                blocks += 1;
+                self.paragraphs += usize::from(value.contains("\n\n"));
+            } else if printed.contains(&quoted) {
+                self.safe_one_line += 1;
+            } else {
+                blocks += 1;
+            }
+        }
+        assert_eq!(opened, blocks, "{printed}");
+        self.blocks += blocks;
+        crate::prose_tests::greedy(printed);
+    }
+}
+
+/// A bench's prose strings: its entries' docs.
+fn bench_prose(bench: &Bench) -> Vec<String> {
+    let mut docs: Vec<&str> = Vec::new();
+    for fixture in &bench.fixtures {
+        docs.push(&fixture.doc);
+        docs.extend(fixture.elements.iter().map(|e| e.doc.as_str()));
+    }
+    docs.extend(bench.measurements.iter().map(|m| m.doc.as_str()));
+    docs.into_iter()
+        .filter(|doc| !doc.is_empty())
+        .map(str::to_string)
+        .collect()
+}
+
+/// A spec's prose strings: its entries' docs and its reasons.
+fn spec_prose(spec: &Spec) -> Vec<String> {
+    let mut docs: Vec<&str> = Vec::new();
+    docs.extend(spec.dc_states.iter().map(|s| s.doc.as_str()));
+    docs.extend(spec.activities.iter().map(|a| a.doc.as_str()));
+    for test in &spec.tests {
+        docs.push(&test.doc);
+        docs.extend(test.expectations.iter().map(|e| e.doc.as_str()));
+    }
+    for reason in [&spec.no_dc_state, &spec.no_activity, &spec.no_steering] {
+        if let Some(reason) = reason.as_option() {
+            docs.push(&reason.why);
+        }
+    }
+    docs.into_iter()
+        .filter(|doc| !doc.is_empty())
+        .map(str::to_string)
+        .collect()
 }
 
 /// What `print` writes with every expression as its text is, untidy.

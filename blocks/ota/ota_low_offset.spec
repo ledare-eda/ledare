@@ -7,11 +7,18 @@ spec(
         "follower": dc_state(
             bench().follower,
             typical = True,
-            doc = "The follower of the reference that operating_point measures: where the symmetry test compares the drops in the wiring of the pair and the load.",
+            doc = """
+                The follower of the reference that operating_point measures: where the symmetry test
+                compares the drops in the wiring of the pair and the load.
+            """,
         ),
     },
-    no_activity = "biased at DC: an amplifier whose supply current is its bias, which its DC state carries",
-    no_steering = "the buffer of a DC reference: its inputs stay balanced, but for the array's brief kicks",
+    no_activity = """
+        biased at DC: an amplifier whose supply current is its bias, which its DC state carries
+    """,
+    no_steering = """
+        the buffer of a DC reference: its inputs stay balanced, but for the array's brief kicks
+    """,
     tests = {
         "frequency_response": test(
             conditions = pvt,
@@ -25,7 +32,10 @@ spec(
                 ),
                 at_least(loop.phase_margin, r().min_phase_margin, label = "phase_margin"),
             ],
-            doc = "Open-loop gain, and the unity-gain frequency and phase margin of the loop, driving the load, as a follower of the reference, as the base OTA's spec measures them.",
+            doc = """
+                Open-loop gain, and the unity-gain frequency and phase margin of the loop, driving
+                the load, as a follower of the reference, as the base OTA's spec measures them.
+            """,
         ),
         "operating_point": test(
             conditions = pvt * supplies(0.9, 1.0, 1.1),
@@ -59,7 +69,11 @@ spec(
                     label = "systematic_drift",
                 ),
             ],
-            doc = "The supply current, and the offset without mismatch: its value, and how far it is from the part that the divider absorbs, its value at the nominal condition scaled with the supply.",
+            doc = """
+                The supply current, and the offset without mismatch: its value, and how far it is
+                from the part that the divider absorbs, its value at the nominal condition scaled
+                with the supply.
+            """,
         ),
         "output_swing": test(
             conditions = pvt,
@@ -76,7 +90,10 @@ spec(
                     label = "output_low",
                 ),
             ],
-            doc = "The output range over which the open-loop gain is at least half its peak, around the reference.",
+            doc = """
+                The output range over which the open-loop gain is at least half its peak, around the
+                reference.
+            """,
         ),
         "area": test(
             expect = [at_most(layout().area, r().max_area, label = "area")],
@@ -96,7 +113,10 @@ spec(
                     label = "offset_mean",
                 ),
             ],
-            doc = "Input-referred offset from device mismatch, over Monte Carlo samples at the nominal condition: enough to know the 3-sigma offset to about 7 %.",
+            doc = """
+                Input-referred offset from device mismatch, over Monte Carlo samples at the nominal
+                condition: enough to know the 3-sigma offset to about 7 %.
+            """,
         ),
         "gradient": test(
             measures = {"offsets": gradients(bench().offset)},
@@ -105,7 +125,10 @@ spec(
                     threshold_sensitivity(offsets.offset),
                     to(gradient_budget / process().threshold_gradient, "m"),
                     label = "offset_per_threshold_gradient",
-                    doc = "The quotient is in V/(V/m), which the limit states in m, by a factor of exactly 1.",
+                    doc = """
+                        The quotient is in V/(V/m), which the limit states in m, by a factor of
+                        exactly 1.
+                    """,
                 ),
                 at_most(
                     current_factor_sensitivity(offsets.offset),
@@ -114,7 +137,14 @@ spec(
                     doc = "The current factor's quotient is in V/(%/mm) as written.",
                 ),
             ],
-            doc = "Offset per unit of a linear gradient across the die, of threshold and of current factor, worst over its direction, NMOS and PMOS each with its own: what the pair's and the load's quads cancel, which Monte Carlo mismatch doesn't model. Each limit is gradient_budget, a tenth of the offset budget for mismatch, the share that every spec gives a gradient, over the gradient that the specs assume (blocks/process.py): 32.2 um and 322 uV per %/mm on gf180mcuD, 17.6 um and 176 uV per %/mm on sky130A.",
+            doc = """
+                Offset per unit of a linear gradient across the die, of threshold and of current
+                factor, worst over its direction, NMOS and PMOS each with its own: what the pair's
+                and the load's quads cancel, which Monte Carlo mismatch doesn't model. Each limit is
+                gradient_budget, a tenth of the offset budget for mismatch, the share that every
+                spec gives a gradient, over the gradient that the specs assume (blocks/process.py):
+                32.2 um and 322 uV per %/mm on gf180mcuD, 17.6 um and 176 uV per %/mm on sky130A.
+            """,
         ),
     },
 )

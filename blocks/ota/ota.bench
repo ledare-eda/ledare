@@ -22,7 +22,11 @@ follower = fixture(
         "LF": inductor(q("1e9 H")),
         "CF": capacitor(q("1 F")),
     },
-    doc = "The OTA as a follower of half the supply, closed at DC by LF and open at the frequencies that dc_gain analyses, CF holding inn at its DC level there. An inductor rather than a resistor, which would have to be large not to load the output.",
+    doc = """
+        The OTA as a follower of half the supply, closed at DC by LF and open at the frequencies
+        that dc_gain analyses, CF holding inn at its DC level there. An inductor rather than a
+        resistor, which would have to be large not to load the output.
+    """,
 )
 
 in_use = fixture(
@@ -46,7 +50,10 @@ in_use = fixture(
         "CL": capacitor(r().load),
         "VFB": vsource(q("0 V")),
     },
-    doc = "The OTA as the follower that it is in use, inn joined to out by a source of 0 V, driving the load, from half the supply.",
+    doc = """
+        The OTA as the follower that it is in use, inn joined to out by a source of 0 V, driving the
+        load, from half the supply.
+    """,
 )
 
 open_loop = fixture(
@@ -70,7 +77,10 @@ open_loop = fixture(
         "VIN": vsource(common_mode),
         "VCM": vsource(common_mode),
     },
-    doc = "The OTA open loop and unloaded, each input at a source of the common mode, inp's the one that a DC sweep moves.",
+    doc = """
+        The OTA open loop and unloaded, each input at a source of the common mode, inp's the one
+        that a DC sweep moves.
+    """,
 )
 
 bench(
@@ -79,14 +89,21 @@ bench(
             follower,
             inp = "inp",
             held = "out",
-            doc = "The follower's input-referred offset, v(inp) - v(out), from its operating point alone, which a test of Monte Carlo samples or gradients reads (decisions/specs.md, \"A test of Monte Carlo samples or gradients reads ...\").",
+            doc = """
+                The follower's input-referred offset, v(inp) - v(out), from its operating point
+                alone, which a test of Monte Carlo samples or gradients reads (decisions/specs.md,
+                "A test of Monte Carlo samples or gradients reads ...").
+            """,
         ),
         "nominal_offset": amplifier_offset(
             follower,
             inp = "inp",
             held = "out",
             at = pvt(corner = "tt", temperature = 27, supply = 1.0),
-            doc = "The same at the nominal condition, from which the low-offset OTA's drift is the offset's departure, scaled with the supply.",
+            doc = """
+                The same at the nominal condition, from which the low-offset OTA's drift is the
+                offset's departure, scaled with the supply.
+            """,
         ),
         "supply_current": operating_point(
             follower,
@@ -109,7 +126,10 @@ bench(
             start = q("1 Hz"),
             stop = q("10 GHz"),
             per_decade = 20,
-            doc = "The loop gain of the follower in use, T / (1 - T) of its response T: its unity-gain frequency and phase margin, inn's capacitance in the output's load.",
+            doc = """
+                The loop gain of the follower in use, T / (1 - T) of its response T: its unity-gain
+                frequency and phase margin, inn's capacitance in the output's load.
+            """,
         ),
         "transfer_curve": amplifier_swing(
             testbench(open_loop, common_mode = half_supply),
@@ -117,7 +137,12 @@ bench(
             output = "out",
             span = q("0.2 V"),
             step = q("0.0001 V"),
-            doc = "The output range over which the open-loop gain is at least half its peak, inp swept 200 mV either way of half the supply, so that the output reaches where the gain falls to half at the lowest gains that the OTA is sized for, ota_fast's about 30 dB, in steps of 0.1 mV, 3 to 36 mV of output at 30 to 51 dB.",
+            doc = """
+                The output range over which the open-loop gain is at least half its peak, inp swept
+                200 mV either way of half the supply, so that the output reaches where the gain
+                falls to half at the lowest gains that the OTA is sized for, ota_fast's about 30 dB,
+                in steps of 0.1 mV, 3 to 36 mV of output at 30 to 51 dB.
+            """,
         ),
         "fine_transfer_curve": amplifier_swing(
             testbench(open_loop, common_mode = half_supply),
@@ -125,7 +150,11 @@ bench(
             output = "out",
             span = q("0.01 V"),
             step = q("5e-05 V"),
-            doc = "The same, 10 mV either way in steps of 50 uV, the low-offset OTA's: 11 mV of output at a gain of 47 dB, and on sky130A's extracted netlist 50 s a curve rather than 100 s with steps of 20 uV.",
+            doc = """
+                The same, 10 mV either way in steps of 50 uV, the low-offset OTA's: 11 mV of output
+                at a gain of 47 dB, and on sky130A's extracted netlist 50 s a curve rather than 100
+                s with steps of 20 uV.
+            """,
         ),
     },
 )
