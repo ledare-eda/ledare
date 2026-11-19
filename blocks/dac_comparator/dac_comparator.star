@@ -1,0 +1,62 @@
+"""The capacitor DAC of a SAR ADC and the comparator that stands on it.
+
+The DAC is fully differential: two capacitor arrays (blocks/cdac), XP and
+XN, whose top plates, `topp` and `topn`, are the StrongARM comparator's
+inputs (blocks/strongarm), XC. A SAR's switches drive the arrays' bottom
+plates, `b0p` ... `bdp` and `b0n` ... `bdn`, from below, and its logic
+takes the comparator's outputs and drives its clocks, clk and its
+complement clkb, from above (blocks/cdac/requirements/sar_adc.bzl). The
+two halves are mirror images, the comparator on their axis, so the
+schematic declares the arrays a symmetric pair, and the comparator maps its
+own inputs and outputs by its own symmetry. The arrays' bottom plates are
+the array's ports, so its ports follow from them.
+
+The layout, which composes the blocks, is dac_comparator_layout.py."""
+
+array = child("dac")
+
+# The bottom plates: the array's ports but `top` and `vss`, in their order
+# (blocks/cdac/cdac.star).
+plates = [port.name for port in array.ports if port.name not in ("top", "vss")]
+
+ports(
+    [inp("topp", edge = "bottom"), inp("topn", edge = "bottom")] +
+    [inp(b + "p", edge = "bottom") for b in plates] +
+    [inp(b + "n", edge = "bottom") for b in plates] +
+    [
+        clock("clk", edge = "top", complement = "clkb"),
+        clock("clkb", edge = "top", complement = "clk"),
+        out("outp", edge = "top"),
+        out("outn", edge = "top"),
+        supply("vdd"),
+        ground("vss"),
+    ],
+)
+
+for name, side in [("XP", "p"), ("XN", "n")]:
+    instance(
+        name,
+        array,
+        top = "top" + side,
+        vss = "vss",
+        **{b: b + side for b in plates}
+    )
+instance(
+    "XC",
+    child("comparator"),
+    inp = "topp",
+    inn = "topn",
+    clk = "clk",
+    clkb = "clkb",
+    outp = "outp",
+    outn = "outn",
+    vdd = "vdd",
+    vss = "vss",
+)
+
+# The arrays are mirror images, the comparator on the axis; their
+# parasitics are to match, but for the outputs' to the supplies, which the
+# comparator's own schematic lets differ (its README, "Electrical contract
+# and crossing choice").
+intent.symmetric("XP", "XN")
+intent.parasitic_symmetry(exclude_capacitances = [("outp", "vdd"), ("outp", "vss")])

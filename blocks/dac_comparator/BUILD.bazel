@@ -349,16 +349,11 @@ py_proto_library(
 # `:dac_comparator_<pdk>_children` tests that the schematic places them so.
 ledare_block(
     name = "dac_comparator",
-    # Small: its matching test draws the StrongARM's cell in its process,
-    # to compare it with the one placed, which derives its gaps in 9 and
-    # 18 lowerings, 1.2 and 1.5 s on a quiet machine (gap 21 of
-    # docs/proposals/routing_pictures.md).
-    srcs = ["dac_comparator.py"],
+    srcs = [],
     children = {
         "comparator": "//blocks/strongarm",
         "dac": "//blocks/cdac",
     },
-    generator = "dac_comparator:dac_comparator",
     guideline_declines = {
         "gf180mcuD": {"redundant_cuts": _REDUNDANT_CUT_DECLINES["gf180mcuD"]},
         "sky130A": {"redundant_cuts": _REDUNDANT_CUT_DECLINES["sky130A"]},
@@ -367,6 +362,8 @@ ledare_block(
     layout_py_srcs = ["dac_comparator_layout.py"],
     # No values of its own: its children's are all its parameters.
     parameters = {pdk: {} for pdk in _PDKS},
+    parameters_type = "blocks.dac_comparator.DacComparatorParameters",
+    schematic = "dac_comparator.star",
     # Nothing declares its DC states or its activity, nor its use's
     # supplies, until it has a spec.
     unchecked = {
@@ -377,11 +374,7 @@ ledare_block(
         "poly_currents": "no spec yet, so nothing declares its DC states, at which its poly's currents would be read",
         "voltages": "no spec yet, so nothing declares its DC states or its activity, nor states its use's supplies",
     },
-    deps = [
-        ":dac_comparator_py_pb2",
-        "//blocks/cdac:cdac_py_pb2",
-        "//blocks/strongarm:strongarm_py_pb2",
-    ],
+    deps = [":dac_comparator_py_pb2"],
 )
 
 # What the layout's own rules ask of the placement, which the block's checks
