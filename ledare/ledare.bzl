@@ -1,5 +1,6 @@
 """Bazel macros for Ledare blocks."""
 
+load("@protobuf//bazel/common:proto_info.bzl", "ProtoInfo")
 load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_cc_link_params_info.bzl", "PyCcLinkParamsInfo")
 load("@rules_python//python:py_info.bzl", "PyInfo")
@@ -136,6 +137,7 @@ def _children_of(targets, cells = []):
             block = info.block,
             cells = drawn.get(info.block, {}),
             children = info.children,
+            diagram = info.diagram,
             generator = info.generator,
             known_violations = info.known_violations,
             layout = info.layout,
@@ -446,6 +448,59 @@ _schematic_circuit = rule(
     },
 )
 
+_ProtoSetsInfo = provider(
+    doc = "The descriptor sets of the proto_libraries that a library depends on, at any depth.",
+    fields = {"sets": "A depset of the Files of their descriptor sets."},
+)
+
+def _proto_sets_impl(target, ctx):
+    direct = [target[ProtoInfo].transitive_descriptor_sets] if ProtoInfo in target else []
+    deps = getattr(ctx.rule.attr, "deps", [])
+    found = [dep[_ProtoSetsInfo].sets for dep in deps if _ProtoSetsInfo in dep] if type(deps) == "list" else []
+    return [_ProtoSetsInfo(sets = depset(transitive = direct + found))]
+
+# Gathers the descriptor sets of the proto_libraries that a library depends
+# on, through each py_proto_library to its proto_library.
+_proto_sets = aspect(
+    implementation = _proto_sets_impl,
+    attr_aspects = ["deps"],
+)
+
+def _parameters_descriptors_impl(ctx):
+    sets = depset(transitive = [dep[_ProtoSetsInfo].sets for dep in ctx.attr.deps])
+    out = ctx.actions.declare_file(ctx.label.name + ".binpb")
+    args = ctx.actions.args()
+    args.add(out)
+    args.add_all(sets)
+
+    # A FileDescriptorSet's files are a repeated field, so the sets' bytes
+    # written one after another are the set of all their files, each once,
+    # as each proto_library's own set holds its own files.
+    ctx.actions.run_shell(
+        command = 'out="$1"; shift; cat "$@" > "$out"',
+        arguments = [args],
+        inputs = sets,
+        outputs = [out],
+        mnemonic = "LedareParametersDescriptors",
+        progress_message = "Writing the descriptor set of the protos of %{label}",
+    )
+    return [DefaultInfo(files = depset([out]), data_runfiles = ctx.runfiles(files = [out]))]
+
+# The descriptor set of every proto that a block's code depends on,
+# `name_parameters_descriptors.binpb`, its parameters message's among them,
+# as the build compiled them: what a stick diagram's formulas are typed by
+# (stick_format.md, "Typing from the parameters' descriptor"), and the
+# framework's actions decode the parameters by, so that no block code runs
+# to read them. The message's full name is in the head of the block's
+# built parameters (ledare/merged_parameters.py).
+_parameters_descriptors = rule(
+    implementation = _parameters_descriptors_impl,
+    attrs = {
+        # The block's code, `name_code`.
+        "deps": attr.label_list(mandatory = True, aspects = [_proto_sets]),
+    },
+)
+
 def _forwarded(library):
     """The providers of a py_library, forwarded unchanged.
 
@@ -485,17 +540,45 @@ def _block_impl(ctx):
     # are private to its package.
     providers = _forwarded(code)
 
+    # A block's layout is a stick diagram or Python, never both, and a
+    # diagram draws a leaf block alone (decisions/blocks.md, "A block's
+    # layout is its stick diagram or Python, ...").
+    if ctx.file.diagram and ctx.attr.layout:
+        fail("%s: its layout is both a stick diagram, `layout = \"%s\"`, and Python, `layout_py = \"%s\"`, but a block's layout is one or the other: keep `layout` and remove `layout_py` and `layout_py_srcs`, or keep the Python while the diagram can't say what it draws" % (
+            ctx.attr.block,
+            ctx.file.diagram.basename,
+            ctx.attr.layout,
+        ))
+    if ctx.file.diagram and ctx.attr.children:
+        fail("%s: it places other blocks (`children`), but its layout is a stick diagram, `layout = \"%s\"`, which draws a leaf block alone: draw it in Python with `layout_py` and `layout_py_srcs`, placing its children with `Layout.instance`, until Stick can place them" % (
+            ctx.attr.block,
+            ctx.file.diagram.basename,
+        ))
+    if ctx.file.diagram and not ctx.file.diagram_descriptors:
+        fail("%s: a block with a stick diagram needs the descriptor set of its code's protos, `diagram_descriptors`" % ctx.label)
+
     if base:
         shared = base
     else:
         for attribute in ("circuit_writer", "generator", "parameters_encoder", "parameters_merger", "stages"):
             if not getattr(ctx.attr, attribute):
                 fail("%s: a block's `name` states its %s, which only a variant's takes from its block" % (ctx.label, attribute))
+
+        diagram = struct(
+            file = ctx.file.diagram,
+            descriptors = ctx.file.diagram_descriptors,
+            pdks = tuple(ctx.attr.processes),
+            block = ctx.attr.block,
+            declarations = ctx.executable._stick_declarations,
+            expand = ctx.executable._stick_expand,
+            pdk_descriptors = ctx.file._pdk_descriptors,
+        ) if ctx.file.diagram else None
         shared = struct(
             children = _children_of(ctx.attr.children, ctx.attr.children_cells),
             circuit_writer = _files_to_run(ctx.attr.circuit_writer),
+            diagram = diagram,
             generator = ctx.attr.generator,
-            layout = ctx.attr.layout or None,
+            layout = diagram.file.short_path if diagram else ctx.attr.layout or None,
             layout_generator = _files_to_run(ctx.attr.layout_generator),
             parameters_encoder = _files_to_run(ctx.attr.parameters_encoder),
             parameters_merger = _files_to_run(ctx.attr.parameters_merger),
@@ -517,6 +600,7 @@ def _block_impl(ctx):
         block = ctx.attr.block,
         children = shared.children,
         circuit_writer = shared.circuit_writer,
+        diagram = shared.diagram,
         owner = base.owner if base else ctx.attr.block,
         generator = shared.generator,
         layout = shared.layout,
@@ -570,6 +654,13 @@ _block = rule(
         # list of one, under the name that the aspects which follow a
         # library's dependencies (ty's, and _depended_on) follow.
         "deps": attr.label_list(mandatory = True, providers = [PyInfo]),
+        # The block's stick diagram, `layout` of `ledare_block` where it
+        # names a `.stk` file, from which the framework's actions draw its
+        # layout, and the descriptor set of the protos of its code, which
+        # types the diagram's formulas (`name_parameters_descriptors`); a
+        # variant takes both from its block.
+        "diagram": attr.label(allow_single_file = [".stk"]),
+        "diagram_descriptors": attr.label(allow_single_file = [".binpb"]),
         # Dict from process to `estimate_overrides` there, as json.encode
         # gives it, as `known_violations` (a block's or a variant's own,
         # never its block's).
@@ -607,6 +698,13 @@ _block = rule(
         # why (`unsimulated`; a block's or a variant's own, never its
         # block's).
         "unsimulated": attr.string_dict(),
+        # Stick's programs and pdk.proto's descriptor set, which a tool that
+        # draws a diagram block in its process runs and reads
+        # (LedareBlockInfo's `diagram`), in the configuration of the tools
+        # whose runfiles carry them.
+        "_pdk_descriptors": attr.label(default = "//ledare/layout/stick/frontend:pdk_descriptors", allow_single_file = True),
+        "_stick_declarations": attr.label(default = "//ledare/layout/stick:stick_declarations", executable = True, cfg = "target"),
+        "_stick_expand": attr.label(default = "//ledare/layout/stick:stick_expand", executable = True, cfg = "target"),
     },
 )
 
@@ -872,7 +970,6 @@ def _parameters_library(name, block, source, visibility):
 _DependedOnInfo = provider(
     doc = "The blocks that a target depends on, by their LedareBlockInfo.",
     fields = {
-        "blocks": "Depset of (layout, PDK, parameter File) tuples.",
         "codes": "Depset of (label, owner, generator, modules) tuples.",
     },
 )
@@ -886,38 +983,28 @@ def _modules(target):
     ])
 
 def _depended_on_impl(target, ctx):
-    # What a block's own tests check its layout at: for the matching tests
-    # of the blocks that place it, which leave to its own test what the cell
-    # that that test checks falls short of by itself (see
-    # ledare/signoff/matching/matching.py). And whose code a block is, its declared
-    # generator and the modules of its sources: for the children tests of
-    # the blocks that depend on it, which fail for another block's module at
-    # parameters that no child has (ledare/children.py), and their
-    # matching tests, which fail for a cell of another block's code that no
-    # block's own test checks.
-    direct = []
+    # Whose code a block is, its declared generator and the modules of its
+    # sources: for the children tests of the blocks that depend on it,
+    # which fail for another block's module at parameters that no child has
+    # (ledare/children.py), and their matching tests, which fail for a cell
+    # of another block's code that no block's own test checks.
     codes = []
     if LedareBlockInfo in target:
         info = target[LedareBlockInfo]
-        if info.layout:
-            direct = [(info.layout, pdk, file) for pdk, file in info.parameters_files.items()]
 
         # A block's code without its layout's (`_schematic`) names the
         # block's modules as its `name` does, so that a block that depends on
         # both counts the other once.
         code = ctx.rule.attr.block if ctx.rule.kind == "_schematic" else target
         codes = [(info.block, info.owner, info.generator, _modules(code))]
-    transitive = []
     transitive_codes = []
     for attribute in ("deps", "data"):
         value = getattr(ctx.rule.attr, attribute, [])
         if type(value) == "list":
-            transitive += [dep[_DependedOnInfo].blocks for dep in value if _DependedOnInfo in dep]
             transitive_codes += [dep[_DependedOnInfo].codes for dep in value if _DependedOnInfo in dep]
 
     # A block's own after those of the blocks that its code depends on.
     return [_DependedOnInfo(
-        blocks = depset(transitive = transitive + [depset(direct)]),
         codes = depset(transitive = transitive_codes + [depset(codes)]),
     )]
 
@@ -943,13 +1030,51 @@ def _other_arguments(target):
         if block_owner != owner
     ]
 
-def _child_layout_arguments(children):
+def _drawer_reference(layout, diagram, generator, path):
+    """The reference to a block's layout for a tool that draws it in its process.
+
+    A layout generator of Python's is "module:attribute", `layout`. A
+    block's stick diagram is `stick:` and then `field=value` pairs joined
+    by `;`: its schematic generator, its label, its diagram's and its
+    descriptor set's paths, its PDKs and Stick's programs' and pdk.proto's
+    descriptor set's paths, as `path` gives each, which the tool finds
+    (ledare/layout/references.py; ledare/layout/stick/diagram.py,
+    `DiagramLayout.of`).
+
+    Args:
+      layout: LedareBlockInfo's `layout`.
+      diagram: LedareBlockInfo's `diagram`, or None.
+      generator: LedareBlockInfo's `generator`.
+      path: The function that gives a File's path as the tool finds it.
+
+    Returns:
+      A struct of `reference` and `files`, which the tool's inputs or
+      runfiles carry.
+    """
+    if not diagram:
+        return struct(reference = layout, files = [])
+    return struct(
+        reference = "stick:" + ";".join([
+            "generator=" + generator,
+            "block=" + diagram.block,
+            "diagram=" + path(diagram.file),
+            "descriptors=" + path(diagram.descriptors),
+            "pdks=" + ",".join(diagram.pdks),
+            "declarations=" + path(diagram.declarations),
+            "expand=" + path(diagram.expand),
+            "pdk_descriptors=" + path(diagram.pdk_descriptors),
+        ]),
+        files = [diagram.file, diagram.descriptors, diagram.declarations, diagram.expand, diagram.pdk_descriptors],
+    )
+
+def _child_layout_arguments(children, path):
     """The `--child-layout` arguments of a parent's `children`, at any depth.
 
-    Each `--child-layout=<path>|<module:attribute>`: the path of fields from
+    Each `--child-layout=<path>|<reference>`: the path of fields from
     the parent's parameters to a child's, "first", or "first.stage" for the
-    child in the field `stage` of the child in `first`, and the layout
-    generator of the child's target. A tool that draws the parent in its
+    child in the field `stage` of the child in `first`, and the reference
+    to the layout of the child's target, a layout generator or a stick
+    diagram (`_drawer_reference`). A tool that draws the parent in its
     process draws with them the blocks that it places, each by the layout of
     the child whose target lays it out, as the parent's target declares its
     children, and theirs in turn (ledare/layout/child_cells.py,
@@ -959,11 +1084,14 @@ def _child_layout_arguments(children):
 
     Args:
       children: Dict from a field to its child, as `_children_of` gives it.
+      path: The function that gives a File's path as the tool finds it.
 
     Returns:
-      The arguments, a parent's before its children's.
+      A struct of `args`, a parent's before its children's, and `files`,
+      those that the diagrams' references name.
     """
     args = []
+    files = []
     level = [("", children)]
 
     # Starlark has no recursion: a level of the hierarchy a pass, as deep
@@ -975,12 +1103,14 @@ def _child_layout_arguments(children):
         for prefix, found in level:
             for field, child in found.items():
                 if child.layout:
-                    args.append("--child-layout=%s%s|%s" % (prefix, field, child.layout))
+                    reference = _drawer_reference(child.layout, child.diagram, child.generator, path)
+                    args.append("--child-layout=%s%s|%s" % (prefix, field, reference.reference))
+                    files += reference.files
                     below.append((prefix + field + ".", child.children))
         level = below
     if level:
         fail("a block's children are nested more than 100 deep")
-    return args
+    return struct(args = args, files = files)
 
 def _rlocationpath(ctx, file):
     """`file`'s path in the runfiles, as `$(rlocationpath)` gives it."""
@@ -1384,6 +1514,7 @@ def ledare_block(
         requirements_files = {},
         parameters = {},
         requirements = {},
+        layout = None,
         layout_py = None,
         known_violations = {},
         guideline_declines = {},
@@ -1506,6 +1637,17 @@ def ledare_block(
       (`name_<pdk>_children_arguments`) from the LedareBlockInfo of `name`,
       which names the children, and of the blocks that it depends on.
     * `name_purity`: a test that the block's code has no side effects.
+    * With a stick diagram (`layout = "<block>.stk"`):
+      `name_parameters_descriptors`, the descriptor set of the protos of
+      the block's code, which types the diagram; `name_<pdk>_stick`, for
+      each PDK, what the actions that draw the layout from the diagram wrote
+      before they drew it, the rows' declarations and the statements that
+      they draw by, the rows placed and the expansion, as text too
+      (ledare/layout/stick/diagram.py); and `name_stick_edit`, a binary
+      that makes a track edit on the diagram in the source tree
+      (stick_format.md, "Editing tracks"), checked against the block's own
+      parameters on each of its PDKs: `bazel run :name_stick_edit --
+      [--in-place] move TRACK --above=OTHER` (ledare/layout/stick/edit.py).
     * `name_signoff_imports_test`: a test, judged when the build is
       analysed, that its layout generator and the programs of its checks
       that don't load a PDK's sign-off file, its spec checks' planners and
@@ -1837,6 +1979,21 @@ def ledare_block(
         the spec checks, before or after layout, requirements or a sweep;
         and `name` fails to build, saying so, so that nothing uses a block
         that nothing can judge, as for an unfinished block.
+      layout: The block's stick diagram, `<block>.stk` in this package, from
+        which the framework's build actions draw its layout, no Python of
+        the block's, or None (docs/layout.md, "Drawing a block from its
+        stick diagram"). A leaf block's alone, and never with `layout_py`:
+        the block's `name` fails to build, saying why, beside either
+        `layout_py` or `children`. Its layout's targets are a Python
+        layout's, and on each process `name_<pdk>_stick` holds what each
+        action wrote, the rows' declarations, the rows placed and the
+        expansion, as text too. The block states its single cuts in the
+        diagram, not in its parameters, which its layout refuses, and their
+        reasons in its `guideline_declines`' `redundant_cuts`, which its
+        sign-off table gives. It makes `name_parameters_descriptors`, the
+        descriptor set of the protos of the block's code, which types the
+        diagram's formulas, and `name_stick_edit`, a track edit on the
+        diagram (below).
       layout_py: The layout generator, as "module:function", or None. Its file
         is in this package, in `layout_py_srcs` or `srcs`, or in another
         block's library in `deps`.
@@ -2096,7 +2253,7 @@ def ledare_block(
       visibility: Visibility of `name`, the block.
       layout_golden: Golden file's path within the package (default
         name_layout_golden.txtpb); may include a subdirectory. Only
-        with a `layout_py`.
+        with a `layout` or a `layout_py`.
     """
     processes = _processes(name, {
         "parameters": parameters,
@@ -2114,12 +2271,19 @@ def ledare_block(
     layout_module, _, layout_function = (layout_py or "").partition(":")
     layout_reference = _module(package, layout_module) + ":" + layout_function
 
-    _check_known(name, processes, bool(layout_py), known_violations, unchecked, spec = bool(spec))
-    check_guideline_listings(name, processes, bool(layout_py), known_violations, guideline_declines, spec = bool(spec))
+    # Its layout, a stick diagram (`layout`) or Python (`layout_py`); the
+    # block's `name` fails to build where it names both
+    # (`_block`), as where a diagram's block names children.
+    if layout and (type(layout) != "string" or not layout.endswith(".stk") or ":" in layout or "/" in layout):
+        fail("layout: %s's layout is its stick diagram, a `.stk` file in its package, as `layout = \"%s.stk\"`, not %r; a layout generator of Python's is `layout_py`" % (name, name, layout))
+    has_layout = bool(layout_py or layout)
+
+    _check_known(name, processes, has_layout, known_violations, unchecked, spec = bool(spec))
+    check_guideline_listings(name, processes, has_layout, known_violations, guideline_declines, spec = bool(spec))
     check_unsimulated(name, unsimulated, spec = bool(spec))
-    check_estimates(name, processes, declined_estimates, estimate_overrides, spec = bool(spec), layout = bool(layout_py))
-    check_transient_figures(name, processes, transient_figures, layout = bool(layout_py))
-    if layout_golden != None and not layout_py:
+    check_estimates(name, processes, declined_estimates, estimate_overrides, spec = bool(spec), layout = has_layout)
+    check_transient_figures(name, processes, transient_figures, layout = has_layout)
+    if layout_golden != None and not has_layout:
         fail("layout_golden: %s has no layout, whose golden this would be" % name)
 
     required = sorted({pdk: None for pdk in list(requirements_files) + list(requirements)})
@@ -2133,7 +2297,7 @@ def ledare_block(
     # Each PDK's parameters, which every target of the block uses, and its
     # tests and binaries read through `name_parameters`.
     code = ":" + name + "_code"
-    parameters_files = _merged_parameters(name, package, generator, processes, parameters_files, parameters, code, children, bool(layout_py))
+    parameters_files = _merged_parameters(name, package, generator, processes, parameters_files, parameters, code, children, has_layout)
 
     # What it lists that a foundry or its use rejects, which marks it
     # unfinished, by process.
@@ -2167,7 +2331,17 @@ def ledare_block(
     )
 
     # Other packages use the block's code through `name`, not its files.
-    native.exports_files(srcs + layout_py_srcs, visibility = ["//visibility:private"])
+    native.exports_files(srcs + layout_py_srcs + ([layout] if layout else []), visibility = ["//visibility:private"])
+
+    # The descriptor set of the protos of the block's code, its parameters
+    # message's among them, which types its stick diagram's formulas, as
+    # the build compiled them, so that no block code runs to read them.
+    if layout:
+        _parameters_descriptors(
+            name = name + "_parameters_descriptors",
+            deps = [code],
+            visibility = ["//visibility:private"],
+        )
 
     requirement_targets = _requirements(name, package, spec, processes, requirements_files, requirements) if spec else {}
     schedule = simulations or simulation_schedule()
@@ -2215,10 +2389,12 @@ def ledare_block(
         deps = [code],
         block = "//%s:%s" % (package, name),
         children = children,
-        children_cells = _children_cells(children) if layout_py else [],
+        children_cells = _children_cells(children) if has_layout else [],
         generator = _module(package, generator_module) + ":" + generator_function,
         spec = _module(package, spec_module) + ":" + spec_class if spec else "",
         layout = layout_reference if layout_py else "",
+        diagram = layout,
+        diagram_descriptors = ":" + name + "_parameters_descriptors" if layout else None,
         processes = processes,
         parameters_files = parameters_files,
         requirements_files = requirement_targets,
@@ -2252,9 +2428,9 @@ def ledare_block(
         block = ":" + library,
         schematic = ":" + library + "_schematic",
         processes = processes,
-        layout = bool(layout_py),
+        layout = has_layout,
         layout_generator = ":" + name + "_layout_generator" if layout_py else None,
-        layout_files = ["%s/%s" % (package, src) for src in layout_py_srcs],
+        layout_files = ["%s/%s" % (package, src) for src in layout_py_srcs + ([layout] if layout else [])],
         spec = bool(spec),
         golden = layout_golden or name + "_layout_golden.txtpb",
         size = size,
@@ -2277,6 +2453,49 @@ def ledare_block(
         data = srcs + layout_py_srcs,
         deps = ["//ledare/lint:purity"],
     )
+
+    # A track edit on its stick diagram, checked against the block's own
+    # parameters on each of its processes; each variant's build checks its
+    # own, as it draws from the edited diagram.
+    if layout:
+        files = {
+            pdk: struct(
+                parameters = ":%s_%s_parameters.binpb" % (name, pdk),
+                circuit = ":%s_%s_schematic_circuit.binpb" % (name, pdk),
+                images = ":%s_%s_net_images.binpb" % (name, pdk),
+                descriptor = "//ledare/pdk:%s_descriptor_binpb" % pdk,
+            )
+            for pdk in processes
+        }
+        py_binary(
+            name = name + "_stick_edit",
+            main_module = "ledare.layout.stick.edit",
+            args = [
+                "--source=%s/%s" % (package, layout),
+                "--stick-edit=$(rlocationpath //ledare/layout/stick/frontend:stick_edit)",
+                "--descriptors=$(rlocationpath :%s_parameters_descriptors)" % name,
+                "--pdks=" + ",".join(processes),
+                "--pdk-descriptors=$(rlocationpath //ledare/layout/stick/frontend:pdk_descriptors)",
+                "--parameters-text=$(rlocationpath %s)" % parameters_files[processes[0]],
+            ] + [
+                "--variant=%s:%s:%s" % (name, pdk, ":".join([
+                    "$(rlocationpath %s)" % f
+                    for f in (found.parameters, found.circuit, found.images, found.descriptor)
+                ]))
+                for pdk, found in files.items()
+            ],
+            data = [
+                ":%s_parameters_descriptors" % name,
+                parameters_files[processes[0]],
+                "//ledare/layout/stick/frontend:pdk_descriptors",
+                "//ledare/layout/stick/frontend:stick_edit",
+            ] + [
+                f
+                for found in files.values()
+                for f in (found.parameters, found.circuit, found.images, found.descriptor)
+            ],
+            deps = ["//ledare/layout/stick:edit"],
+        )
 
 def ledare_variant(
         name,
@@ -2724,15 +2943,16 @@ def _profile_arguments_impl(ctx):
             "--child-cells=%s|%s" % (field, _rlocationpath(ctx, child.cells[pdk])),
         ]
         child_files += [child.parameters_files[pdk], child.cells[pdk]]
+    own = _drawer_reference(info.layout, info.diagram, info.generator, lambda file: _rlocationpath(ctx, file))
     out = _arguments_file(ctx, [
-        "--layout=" + info.layout,
+        "--layout=" + own.reference,
         "--parameters-file=" + _rlocationpath(ctx, parameters),
         "--pdk=" + pdk,
         "--block=" + str(info.block),
     ] + children)
     return [DefaultInfo(
         files = depset([out]),
-        runfiles = ctx.runfiles(files = [out, parameters] + child_files),
+        runfiles = ctx.runfiles(files = [out, parameters] + child_files + own.files),
     )]
 
 # A profiler draws the provider's layout at its built parameters, rather
@@ -2814,6 +3034,23 @@ def _layout_targets(name, block, pdk, unfinished = [], spec = True, unsimulated 
         drawing = name + "_drawing.binpb",
         spice = name + ".spice",
         circuit = name + "_circuit.binpb",
+        # What a block drawn from its stick diagram reads of the variant
+        # beside its parameters, as Stick's programs read it.
+        parameters_binary = ":" + name + "_parameters_binary",
+        schematic_circuit = ":" + name + "_schematic_circuit",
+        pdk_descriptor = "//ledare/pdk:%s_descriptor_binpb" % pdk,
+        visibility = private,
+    )
+
+    # What each of the actions that draw a block from its stick diagram
+    # wrote, which `bazel build` of this shows: the rows' declarations and
+    # the statements that they draw by, the rows placed, and the expansion,
+    # in binary and as text (ledare/layout/stick/diagram.py). None for a
+    # layout of Python's.
+    native.filegroup(
+        name = name + "_stick",
+        srcs = [layout],
+        output_group = "stick",
         visibility = private,
     )
 
@@ -3015,6 +3252,42 @@ _symmetry_arguments = rule(
     },
 )
 
+def _tested_cells(children, pdk):
+    """The cells on `pdk` of a block's `children`, at any depth.
+
+    Each child's cells as its own layout action drew them, at the parameters
+    of its target, which its own matching test checks, from its `name_cells`
+    (`_children_of`'s `cells`): those that the parent's layout action placed,
+    which the parent's matching action reads rather than drawing the child
+    again, its routing's solves included, once per ancestor.
+
+    Args:
+      children: Dict from a field to its child, as `_children_of` gives it.
+      pdk: The process.
+
+    Returns:
+      The Files, each once, a parent's children's before theirs.
+    """
+    found = []
+    level = [children]
+
+    # Starlark has no recursion: a level of the hierarchy a pass, as deep
+    # as any block's hierarchy goes.
+    for _ in range(100):
+        if not level:
+            break
+        below = []
+        for found_children in level:
+            for child in found_children.values():
+                cells = child.cells.get(pdk)
+                if cells and cells not in found:
+                    found.append(cells)
+                below.append(child.children)
+        level = below
+    if level:
+        fail("a block's children are nested more than 100 deep")
+    return found
+
 def _matching_report_impl(ctx):
     info = ctx.attr.block[LedareBlockInfo]
     pdk = ctx.attr.pdk
@@ -3028,26 +3301,27 @@ def _matching_report_impl(ctx):
     process = layout_process(ctx.label, info, drawn)
     if process != pdk:
         fail("%s: the layout is %s's on %s, not on %s" % (ctx.label, info.block, process, pdk))
-    tested = [
-        (layout, file)
-        for layout, process, file in ctx.attr.block[_DependedOnInfo].blocks.to_list()
-        if process == pdk
-    ]
+
+    # The cells of the blocks that it places, at any depth, as their own
+    # layout actions drew them, which their own tests check: the check
+    # reads them rather than drawing them again.
+    tested = _tested_cells(info.children, pdk)
+    own = _drawer_reference(info.layout, info.diagram, info.generator, _path)
     report = ctx.actions.declare_file(ctx.label.name + ".binpb")
     single_cpu_action(
         ctx,
         runner = ctx.attr.runner[DefaultInfo].files_to_run,
         args = [
             "report",
-            "--layout=" + info.layout,
+            "--layout=" + own.reference,
             "--parameters-file=" + parameters_file.path,
             "--pdk=" + pdk,
             "--cells=" + drawn.cells.path,
         ] + [
-            "--tested=%s|%s" % (layout, file.path)
-            for layout, file in tested
-        ] + _other_arguments(ctx.attr.block) + _child_layout_arguments(info.children) + ["--report=" + report.path],
-        inputs = [parameters_file, drawn.cells] + [file for _, file in tested],
+            "--tested=" + file.path
+            for file in tested
+        ] + _other_arguments(ctx.attr.block) + ["--report=" + report.path],
+        inputs = depset([parameters_file, drawn.cells] + own.files + tested).to_list(),
         outputs = [report],
         mnemonic = "LedareMatchingReport",
         progress_message = "Measuring the matched groups of %{label}",
@@ -3060,13 +3334,14 @@ def _matching_report_impl(ctx):
 # generator and parameters on the process, from its LedareBlockInfo; as
 # `--cells`, the cells that the block's layout action drew, from its
 # LedareLayoutInfo, which the check reads rather than drawing the layout; as
-# `--tested`, the layout and parameter file on the process of every block
-# that the block depends on, its own after theirs, which their own tests
-# check; and as `--other`, whose code each other block that it depends on
-# is, as the children test gets them, so that a cell that another block's
-# code made and that no test of its own checks fails it; as the
-# `_depended_on` aspect gathers them. Not what the block lists, which its
-# test reads.
+# `--tested`, the cells that the layout actions of the blocks that it places,
+# at any depth, drew at their targets' parameters, which their own tests
+# check, from its LedareBlockInfo's children (`_tested_cells`), which the
+# check reads rather than drawing them again; and as `--other`, whose code
+# each other block that it depends on is, as the children test gets them,
+# so that a cell that another block's code made and that no test of its own
+# checks fails it, as the `_depended_on` aspect gathers them. Not what the
+# block lists, which its test reads.
 _matching_report = rule(
     implementation = _matching_report_impl,
     attrs = {
@@ -3121,9 +3396,10 @@ def _matching_check(name, block, pdk, deps, drawn):
     """
     private = ["//visibility:private"]
 
-    # The check's program, which imports the block's code and its PDK's
-    # descriptor and sign-off file, whose `matching` it holds the groups to,
-    # and draws its children's cells in its process.
+    # The check's program, which imports the block's code, by whose layout
+    # it builds the schematic, and its PDK's descriptor and sign-off file,
+    # whose `matching` it holds the groups to. It draws nothing: it reads
+    # the cells that the block's and its children's layout actions drew.
     py_binary(
         name = name + "_tool",
         testonly = True,
@@ -3871,17 +4147,20 @@ def _golden_arguments_impl(ctx):
         ))
     files = {pdk: info.parameters_files[pdk] for pdk in ctx.attr.processes}
     check_layout(info)
+    rlocation = lambda file: _rlocationpath(ctx, file)
+    own = _drawer_reference(info.layout, info.diagram, info.generator, rlocation)
+    placed = _child_layout_arguments(info.children, rlocation)
     out = _arguments_file(ctx, [
-        "--layout=" + info.layout,
+        "--layout=" + own.reference,
         "--source=" + ctx.attr.source,
         "--target=" + ctx.attr.target,
     ] + [
         "--parameters-file=%s=%s" % (pdk, _rlocationpath(ctx, file))
         for pdk, file in files.items()
-    ] + ["--changes=" + change for change in ctx.attr.changes] + _child_layout_arguments(info.children) + golden_args)
+    ] + ["--changes=" + change for change in ctx.attr.changes] + placed.args + golden_args)
     return [DefaultInfo(
         files = depset([out]),
-        runfiles = ctx.runfiles(files = [out] + files.values() + golden),
+        runfiles = ctx.runfiles(files = [out] + files.values() + golden + own.files + placed.files),
     )]
 
 # A golden test's arguments, a file of them, one a line, which the test
@@ -4081,7 +4360,9 @@ def _sweep_arguments_impl(ctx):
     # the cells of the blocks that a variant places, in the sweep's process,
     # at the variant's parameters, which no target need declare.
     if info.layout:
-        args += _child_layout_arguments(info.children)
+        placed = _child_layout_arguments(info.children, lambda file: _rlocationpath(ctx, file))
+        args += placed.args
+        files += placed.files
     tools = [ctx.attr.magic, ctx.attr.netgen, ctx.attr.klayout]
     if any(tools):
         # The macro gives them to a block that it knows has a layout.
@@ -4093,7 +4374,9 @@ def _sweep_arguments_impl(ctx):
     tools = [tool[DefaultInfo] for tool in tools if tool]
     if info.layout:
         executables = [tool.files_to_run.executable for tool in tools]
-        args += ["--layout=" + info.layout] + [
+        own = _drawer_reference(info.layout, info.diagram, info.generator, lambda file: _rlocationpath(ctx, file))
+        files += own.files
+        args += ["--layout=" + own.reference] + [
             "--%s=%s" % (flag, _rlocationpath(ctx, executable))
             for flag, executable in zip(("magic", "netgen", "klayout"), executables)
         ]
@@ -4298,9 +4581,10 @@ def _block_checks(
       layout_generator: The block's layout generator, which
         `name_signoff_imports_test` holds with the checks' programs, or None
         for a variant, which draws with its block's.
-      layout_files: The short paths of the block's `layout_py_srcs`, which
-        `name_check_imports_test` holds the programs of its checks to
-        carry none of; none for a variant, which can't know its block's.
+      layout_files: The short paths of the block's `layout_py_srcs`, or of
+        its stick diagram (`layout`), which `name_check_imports_test` holds
+        the programs of its checks to carry none of, nor what draws; none
+        for a variant, which can't know its block's.
       spec: Whether the block has a spec, without which it has no spec
         checks and no sweep.
       unsimulated: What the block's spec checks leave out, and why, which
@@ -4488,6 +4772,8 @@ def _block_checks(
         "//ledare/layout/routing",
         "//ledare/layout/routing/lowering",
         "//ledare/layout/routing/lowering:lower",
+        # Nor what draws a stick diagram, the framework's actions' own.
+        "//ledare/layout/stick:diagram",
     ] if layout_files else []
     if checking:
         no_dependency_test(
@@ -4676,11 +4962,34 @@ def _package_check_suites():
                 tags = ["ledare_check_" + check],
             )
 
+def _draws_diagram(info):
+    """Whether a block, or one that it places at any depth, has a diagram.
+
+    A diagram's cells state single cuts without a reason, as the BUILD
+    gives it: the sign-off table then gives the BUILD's reason.
+
+    Args:
+      info: The block's LedareBlockInfo.
+
+    Returns:
+      Whether it or a child at any depth draws from its stick diagram.
+    """
+    level = [info]
+    for _ in range(100):
+        if not level:
+            return False
+        if [found for found in level if found.diagram]:
+            return True
+        level = [child for found in level for child in found.children.values()]
+    fail("a block's children are nested more than 100 deep")
+
 def _signoff_table_arguments_impl(ctx):
     info = ctx.attr.block[LedareBlockInfo]
     args = ["--block=" + info.block]
     if info.layout:
         args.append("--layout")
+    if _draws_diagram(info):
+        args.append("--diagram")
     if info.spec:
         args.append("--spec")
     args += ["--unfinishing=" + check for check, rules in sorted(CHECKS.items()) if rules.unfinished]
@@ -4827,6 +5136,7 @@ def _signoff_table(name, block, processes, reports):
 # private to its package. Blocks use the macros.
 rules_for_tests = struct(
     block = _block,
+    parameters_descriptors = _parameters_descriptors,
     spec_check_report = _spec_check_report,
     block_parameters = _block_parameters,
     variant_requirements = _variant_requirements,

@@ -58,12 +58,15 @@ What belongs here, for any block:
   checked by DRC and LVS (`stick_<block>_check_test_<pdk>`), each variant
   passing or failing as the list pins it (stick_layouts_failures.py) and each
   cell that it lowers held to the test's golden; their expansions pinned as
-  text, without lowering (`stick_expansions_golden`); and compared with the
-  block's picture layouts by `stick_layouts_compare`, which `bazel run` runs
-  (stick_blocks.md, step 2c, "The harness"). A change that is meant to change
-  what a variant draws follows the steps in stick_layouts_check_test.py's
-  docstring: run the block's check tests, edit the variant's entry in the list
-  by hand to what they print, and write the golden files with
+  text, without lowering (`stick_expansions_golden`); the same expansions, and
+  the same declarations, written by the build's actions that draw a block from
+  its diagram, run as the actions run them (`stick_chain_test`; stick_blocks.md,
+  step 3); and compared with the block's picture layouts by
+  `stick_layouts_compare`, which `bazel run` runs (stick_blocks.md, step 2c,
+  "The harness"). A change that is meant to change what a variant draws follows
+  the steps in stick_layouts_check_test.py's docstring: run the block's check
+  tests, edit the variant's entry in the list by hand to what they print, and
+  write the golden files with
   `bazel run //ledare/layout:golden_update -- //framework_tests/...`;
 - what a check's rule writes of a real block that no fixture of Ledare's is
   like: `buffer_children_arguments_test`, the children test's arguments of a

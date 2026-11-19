@@ -2108,7 +2108,9 @@ class MainTest(unittest.TestCase):
         action writes of `cells`, as the block's layout action wrote them,
         by default the holder's, which its layout generator draws, with
         `extra` arguments, in which <empty> is the path of an empty
-        parameter file, by what `known` lists."""
+        parameter file and <routed> that of the cells of the routed pair,
+        as its layout action would have drawn them, by what `known`
+        lists."""
         pdk = pdk_lib.load("gf180mcuD")
         drawn = (
             cells
@@ -2119,6 +2121,12 @@ class MainTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             empty = Path(directory) / "parameters.txtpb"
             empty.write_text("")
+            pair = Path(directory) / "routed_cells.binpb"
+            pair.write_bytes(
+                routed_layout(NoParameters(), pdk)
+                .library(pdk.name)
+                .SerializeToString(deterministic=True)
+            )
             library = Path(directory) / "cells.binpb"
             library.write_bytes(
                 drawn.library(pdk.name).SerializeToString(deterministic=True)
@@ -2131,7 +2139,12 @@ class MainTest(unittest.TestCase):
                     f"--parameters-file={empty}",
                     f"--pdk={pdk.name}",
                     f"--cells={library}",
-                    *(argument.replace("<empty>", str(empty)) for argument in extra),
+                    *(
+                        argument.replace("<empty>", str(empty)).replace(
+                            "<routed>", str(pair)
+                        )
+                        for argument in extra
+                    ),
                     f"--report={report}",
                 ]
             )
@@ -2150,7 +2163,7 @@ class MainTest(unittest.TestCase):
         """The test passes where the block lists exactly the rules that fall
         short, and fails on a listed one that the layout meets; an empty
         report, which no action writes whole, is refused."""
-        tested = f"--tested={__name__}:routed_layout|<empty>"
+        tested = "--tested=<routed>"
         code, printed = self._run(tested)
         self.assertEqual(code, 0, printed)
         code, printed = self._run(
@@ -2173,7 +2186,7 @@ class MainTest(unittest.TestCase):
         test draws, passes; placed as a cell that no test draws, it fails
         the test."""
         other = f"--other=//ledare/layout:routed|{__name__}:routed|"
-        tested = f"--tested={__name__}:routed_layout|<empty>"
+        tested = "--tested=<routed>"
         untested = "is placed as a cell that no test of its own checks"
         code, printed = self._run(other, tested)
         self.assertEqual(code, 0, printed)
@@ -2202,7 +2215,7 @@ class MainTest(unittest.TestCase):
         generator's schematic's are an error."""
         pdk = pdk_lib.load("gf180mcuD")
         other = f"--other=//ledare/layout:routed|{__name__}:routed|"
-        tested = f"--tested={__name__}:routed_layout|<empty>"
+        tested = "--tested=<routed>"
         # The test measures them, a cell that no test of its own checks.
         parent = Cell(holder(NoParameters(), pdk).name)
         parent.place("X1", _drawn(routed(NoParameters(), pdk), pdk, *QUAD))
@@ -2216,6 +2229,39 @@ class MainTest(unittest.TestCase):
             r"holder_layout lays out from these parameters, holder_\w+",
         ):
             self._run(cells=routed_layout(NoParameters(), pdk))
+
+    def test_the_tested_cells_are_read(self) -> None:
+        """The cells that a child's layout action drew are read, rather than
+        the child drawn again, where the cell measured places them; those of
+        a block that it doesn't place are left out, and cells drawn on
+        another PDK are an error."""
+        pdk = pdk_lib.load("gf180mcuD")
+        cell = child_cells.draw(
+            holder_layout, NoParameters(), pdk, [routed_layout]
+        ).cell
+        pair = routed_layout(NoParameters(), pdk)
+        with tempfile.TemporaryDirectory() as directory:
+            files = Path(directory)
+            (files / "pair.binpb").write_bytes(
+                pair.library(pdk.name).SerializeToString(deterministic=True)
+            )
+            (files / "holder.binpb").write_bytes(
+                cell.library(pdk.name).SerializeToString(deterministic=True)
+            )
+            other = pair.library(pdk.name)
+            other.pdk = "sky130A"
+            (files / "other.binpb").write_bytes(
+                other.SerializeToString(deterministic=True)
+            )
+            found = matching.tested_cells(
+                [str(files / "pair.binpb"), str(files / "holder.binpb")],
+                cell,
+                pdk,
+                Path,
+            )
+            self.assertEqual([c.fingerprint() for c in found], [pair.fingerprint()])
+            with self.assertRaisesRegex(ValueError, "on sky130A, not on gf180mcuD"):
+                matching.tested_cells([str(files / "other.binpb")], cell, pdk, Path)
 
 
 # --- The report and what the target lists ------------------------------------

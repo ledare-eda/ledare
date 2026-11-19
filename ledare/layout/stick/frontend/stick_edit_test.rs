@@ -1,7 +1,11 @@
 //! Runs `stick_edit` on an edit fixture: a move, which exits 0 and prints the
 //! edited text, and in place, which writes it into the file; a refused
 //! merge, which exits 1 and prints its diagnostic; and an edit that doesn't
-//! parse, which exits 2.
+//! parse, which exits 2. And with the fixtures' schema and variants, as a
+//! block's `<block>_stick_edit` gives them: a merge that the text alone
+//! passes, refused where the variants stand its wires passing each other,
+//! and a move that they pass; and a schema without its message, which exits
+//! 2.
 
 use std::process::{Command, Output};
 
@@ -64,4 +68,69 @@ fn main() {
     let err = String::from_utf8_lossy(&out.stderr);
     assert_eq!(out.status.code(), Some(2), "{err}");
     assert!(err.contains("merge takes --order="), "{err}");
+
+    // The block's schema and two variants of it, one on each PDK.
+    let parameters = file("--parameters");
+    let variant = |pdk: &str| {
+        format!(
+            "--variant={pdk}:{pdk}:{parameters}:{}:{}:{}",
+            file("--circuit"),
+            file("--images"),
+            file("--pdk"),
+        )
+    };
+    let schema = [
+        format!("--descriptors={}", file("--descriptors")),
+        "--message=ledare.stick_test.StickTestParameters".to_string(),
+        "--pdks=gf180mcuD,sky130A".to_string(),
+        format!("--pdk-descriptors={}", file("--pdk-descriptors")),
+        variant("gf180mcuD"),
+        variant("sky130A"),
+    ];
+    let with_schema = |words: &[&str]| -> Output {
+        let mut args: Vec<&str> = schema.iter().map(String::as_str).collect();
+        args.push(&fixture);
+        args.extend_from_slice(words);
+        run(&tool, &args)
+    };
+    let merge = [
+        "merge",
+        "t_cross_vss",
+        "t_cross_tail",
+        "--order=upper,lower",
+    ];
+    let mut words = vec![fixture.as_str()];
+    words.extend_from_slice(&merge);
+    let out = run(&tool, &words);
+    assert_eq!(
+        out.status.code(),
+        Some(0),
+        "the text alone passes it: {out:?}"
+    );
+    let out = with_schema(&merge);
+    let err = String::from_utf8_lossy(&out.stderr);
+    assert_eq!(out.status.code(), Some(1), "{err}");
+    assert!(
+        err.contains(
+            ":42:39: the wire on \"tail\" of `t_cross_tail` and the wire on \"vss\" of \
+             `t_cross_vss` pass each other on m2, as the written order stands them: two \
+             tracks merge only where their wires on a common layer can stand side by side \
+             (in gf180mcuD on gf180mcuD, sky130A on sky130A)"
+        ),
+        "{err}"
+    );
+    let out = with_schema(&["move", "t_outp", "--above=t_outn"]);
+    assert_eq!(out.status.code(), Some(0), "{out:?}");
+    assert_eq!(String::from_utf8_lossy(&out.stdout), moved);
+
+    let out = run(
+        &tool,
+        &[&schema[0], &fixture, "move", "t_outp", "--above=t_outn"],
+    );
+    let err = String::from_utf8_lossy(&out.stderr);
+    assert_eq!(out.status.code(), Some(2), "{err}");
+    assert!(
+        err.contains("--message is required with the block's schema"),
+        "{err}"
+    );
 }

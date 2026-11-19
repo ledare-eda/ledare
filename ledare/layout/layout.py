@@ -4675,15 +4675,7 @@ class LayoutGenerator(Generic[P]):
         their layers' own least enclosures in their one top-level repeated
         `ledare.NoMatchedEnclosures` field, if any, alike
         (`parameters_no_matched_enclosures`)."""
-        pins = _stated_field(
-            parameters,
-            EdgePin,
-            lambda count, fields: (
-                f"{self.name}: the parameters have {count} fields of stated "
-                f"pins ({fields}): a block states where its pins stand "
-                "in one top-level repeated ledare.EdgePin field"
-            ),
-        )
+        pins = parameters_pins_field(parameters, self.name)
         layout = Layout(self.schematic(parameters, pdk), pdk, children)
         layout.state(
             *parameters_single_cuts(parameters),
@@ -4741,6 +4733,25 @@ def parameters_single_cuts(params: Message) -> tuple[SingleCuts, ...]:
     return tuple(
         single_cuts(tuple(stated.nets), at=tuple(stated.at), why=stated.why)
         for stated in (getattr(params, name) if name is not None else ())
+    )
+
+
+def parameters_pins_field(params: Message, drawer: str) -> str | None:
+    """The name of the one top-level repeated `ledare.EdgePin` field of
+    `params`, a block's parameters, in which they state where the block's
+    pins stand, which a layout generator and a stick diagram's steps find
+    by its type alike: None where the message has none. A LayoutError,
+    naming `drawer`, what draws the block, for a message with two such
+    fields or more, rather than one of them read and the others
+    ignored."""
+    return _stated_field(
+        params,
+        EdgePin,
+        lambda count, fields: (
+            f"{drawer}: the parameters have {count} fields of stated "
+            f"pins ({fields}): a block states where its pins stand "
+            "in one top-level repeated ledare.EdgePin field"
+        ),
     )
 
 

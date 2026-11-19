@@ -25,7 +25,7 @@ import importlib
 from collections.abc import Callable, Iterable, Iterator, Sequence
 from dataclasses import dataclass
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Protocol
 
 from google.protobuf.message import Message
 
@@ -193,6 +193,32 @@ def _generator(reference: str) -> Generator[Message]:
     return found
 
 
+class Drawer(Protocol):
+    """What draws a block's layout in a tool's or a test's process: a
+    layout generator of Python's (`LayoutGenerator`), or a block's stick
+    diagram drawn by the framework's chain of programs
+    (ledare/layout/stick/diagram.py, `DiagramLayout`). `name` names it in
+    errors, and `schematic` is the schematic generator that it lays out."""
+
+    @property
+    def name(self) -> str: ...
+
+    @property
+    def schematic(self) -> Generator[Any]: ...
+
+    def __call__(
+        self, parameters: Any, pdk: Pdk, children: ChildCells | None = None
+    ) -> Cell:
+        """The cell drawn from `parameters` on `pdk`, once."""
+        ...
+
+    def draw(
+        self, parameters: Any, pdk: Pdk, children: ChildCells | None = None
+    ) -> Layout:
+        """The layout drawn afresh and finished."""
+        ...
+
+
 @dataclass(frozen=True)
 class ChildLayout:
     """The layout of a child that a parent's target declares (`children`,
@@ -202,24 +228,29 @@ class ChildLayout:
     in turn."""
 
     field: str
-    layout: LayoutGenerator[Any]
+    layout: Drawer
     children: tuple[ChildLayout, ...] = ()
 
 
-def child_layouts(arguments: Sequence[str]) -> tuple[ChildLayout, ...]:
+def child_layouts(
+    arguments: Sequence[str], resolve: Callable[[str], Drawer] | None = None
+) -> tuple[ChildLayout, ...]:
     """The layouts of a parent's children, at any depth, that `--child-layout`
     arguments name, as the build gives them to a tool that draws the parent
     in its process: each "<path>|<module:attribute>", the path of fields
     from the parent's parameters to the child's ("first", or "first.stage"
     for a child of the child in `first`) and its target's layout generator.
     A ValueError for a path given twice, or a child's child whose parent
-    isn't given."""
-    found: dict[str, LayoutGenerator[Any]] = {}
+    isn't given. Each reference is found by `resolve`, which a tool gives
+    so that a child drawn from its stick diagram is found too
+    (ledare/layout/references.py); by default a layout generator of
+    Python's alone."""
+    found: dict[str, Drawer] = {}
     for argument in arguments:
         path, _, reference = argument.partition("|")
         if path in found:
             raise ValueError(f"--child-layout gives {path}'s layout twice")
-        found[path] = _layout(reference)
+        found[path] = (resolve or _layout)(reference)
     for path in found:
         parent, dot, _ = path.rpartition(".")
         if dot and parent not in found:
@@ -250,29 +281,15 @@ def _layout(reference: str) -> LayoutGenerator[Any]:
     return found
 
 
-def of(
-    children: Sequence[ChildLayout], layout: LayoutGenerator[Any]
-) -> tuple[ChildLayout, ...] | None:
-    """The children of the first of `children`, at any depth, that `layout`
-    lays out, as its target declares them; None where none is."""
-    for child in children:
-        if child.layout is layout:
-            return child.children
-        found = of(child.children, layout)
-        if found is not None:
-            return found
-    return None
-
-
 # Which layout draws a block that a parent places, and with which the
 # blocks that it places in turn: given the parent's block and the child's.
-type _Choose = Callable[[Block, Block], tuple[LayoutGenerator[Any], _Choose] | None]
+type _Choose = Callable[[Block, Block], tuple[Drawer, _Choose] | None]
 
 
 def drawn(
     block: Block,
     pdk: Pdk,
-    layouts: Iterable[LayoutGenerator[Any]] | Sequence[ChildLayout],
+    layouts: Iterable[Drawer] | Sequence[ChildLayout],
 ) -> ChildCells:
     """The cells of the blocks that `block` places, each drawn in this
     process, on `pdk`, from the parameters that `block`'s schematic gave
@@ -301,7 +318,7 @@ def drawn(
         return _drawn(block, pdk, _declared(tuple(declared)))
     if declared:
         raise TypeError("layouts are either ChildLayouts or layout generators")
-    by_schematic: dict[int, LayoutGenerator[Any]] = {}
+    by_schematic: dict[int, Drawer] = {}
     for layout in found:
         assert not isinstance(layout, ChildLayout)
         known = by_schematic.setdefault(id(layout.schematic), layout)
@@ -313,13 +330,11 @@ def drawn(
     return _drawn(block, pdk, _any(by_schematic))
 
 
-def _any(layouts: dict[int, LayoutGenerator[Any]]) -> _Choose:
+def _any(layouts: dict[int, Drawer]) -> _Choose:
     """Any of `layouts`, by the schematic generator that it lays out, at
     any depth."""
 
-    def choose(
-        parent: Block, child: Block
-    ) -> tuple[LayoutGenerator[Any], _Choose] | None:
+    def choose(parent: Block, child: Block) -> tuple[Drawer, _Choose] | None:
         assert child.origin is not None
         layout = layouts.get(id(child.origin.generator))
         return None if layout is None else (layout, choose)
@@ -331,9 +346,7 @@ def _declared(children: tuple[ChildLayout, ...]) -> _Choose:
     """The layout of the one of `children`, declared by the parent's
     target, that draws a block that the parent places (`drawn`)."""
 
-    def choose(
-        parent: Block, child: Block
-    ) -> tuple[LayoutGenerator[Any], _Choose] | None:
+    def choose(parent: Block, child: Block) -> tuple[Drawer, _Choose] | None:
         origin = child.origin
         assert origin is not None
         found = [c for c in children if c.layout.schematic is origin.generator]
@@ -384,11 +397,11 @@ def _drawn(block: Block, pdk: Pdk, choose: _Choose) -> ChildCells:
     return ChildCells(found.values())
 
 
-def draw[P: Message](
-    layout: LayoutGenerator[P],
-    parameters: P,
+def draw(
+    layout: Drawer,
+    parameters: Message,
     pdk: Pdk,
-    layouts: Iterable[LayoutGenerator[Any]] | Sequence[ChildLayout],
+    layouts: Iterable[Drawer] | Sequence[ChildLayout],
 ) -> Layout:
     """`layout`'s layout drawn afresh from `parameters` on `pdk`
     (`LayoutGenerator.draw`), the blocks that it places drawn first in this

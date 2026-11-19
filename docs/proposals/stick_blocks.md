@@ -1,10 +1,13 @@
 # Proposal: blocks drawn from stick diagrams, and the pictures removed
 
-Status: proposed; steps 1, 1b, 2 and 8 are built, and step 6b's track edits, the
-rest isn't: step 2 is done, the harness's list empty since a frame's tracks keep
-their written order strictly (2f, below). Step 2 is detailed below into six MRs,
-2a to 2f ([Step 2 in detail](#step-2-in-detail)); steps 3 to 7 are to be
-detailed as they come. What step 2 needs has landed: Stick's front end
+Status: proposed; steps 1, 1b, 2, 3 and 8 are built, and step 6b's track edits,
+the rest isn't: step 2 is done, the harness's list empty since a frame's tracks
+keep their written order strictly (2f, below), and step 3 built the framework's
+build actions that draw a leaf block from its diagram, which only Ledare's
+fixture draws from yet. Step 2 is detailed below into six MRs, 2a to 2f
+([Step 2 in detail](#step-2-in-detail)), and step 3 in one
+([Step 3 in detail](#step-3-in-detail)); steps 4 to 7 are to be detailed as they
+come. What step 2 needs has landed: Stick's front end
 ([done/stick.md](done/stick.md)), the rows' placement in Rust
 ([done/rows_in_rust.md](done/rows_in_rust.md)), which reads `declarations.proto`
 and gives the placed rows (`placed.proto`), and the general IR and its messages
@@ -51,12 +54,12 @@ front end, which it depends on ([Decided](#decided)):
   such as wires, joins and straps, are named from the labels of what they stand
   in and what they join, never from a count in a list ([Naming](#naming)).
 
-**Blocks drawing from their diagrams.** A block's BUILD names its diagram, and
-the framework runs the front end and the expansion, as it runs the schematic
-parser (ledare/schematic/drawing.py), so that a block's layout generator stays
-free of side effects. The front end's diagnostics, the expansion's refusals and
-the lowering's conflicts are reported at the diagram's places, through the
-provenance.
+**Blocks drawing from their diagrams.** A leaf block's BUILD names its diagram
+as its layout, and the framework draws it in build actions, the front end, the
+rows' placement, the expansion and the lowering each a step, with no Python of
+the block's ([Decided](#decided), 5 to 7). The front end's diagnostics, the
+expansion's refusals and the lowering's conflicts are reported at the diagram's
+places, through the provenance.
 
 **The port** of the 14 blocks that draw pictures: buck_stage, current_dac,
 current_mirror, double_tail, folded_cascode, inverter, miller_ota, mirror_bank,
@@ -102,6 +105,33 @@ against their blocks.
    tracks keeping their written order strictly (decisions/authored_routing.md,
    "A diagram's orders narrow the lowering's choices and never keep a layout
    legal, ...").
+5. **The framework runs the front end and the expansion as build actions,** with
+   the rows' placement and the lowering, a step an action, each cached by what
+   it reads, whose outputs a target shows; a tool that draws at parameters that
+   no target declares runs the same steps in its process
+   (decisions/authored_routing.md, "A block's stick diagram is drawn by a chain
+   of build actions, ..." and "A tool that draws a diagram block at parameters
+   that no target declares runs the same steps in its process, ...";
+   [Step 3 in detail](#step-3-in-detail)). This proposal first leaned to the
+   front end's declarations as an action's output, which the layout's process
+   read, running `stick_expand` on the rows that it placed, as it runs `lower`.
+   *Rejected:* the steps in the process that draws the layout, which !685 built
+   because parents, sweeps and tests drew a child in their own process: parents
+   now place children as data (decisions/layout_library.md, "A placed block's
+   cell is the one that its own layout drew, ..."), and a lowering, a CP-SAT
+   solve, ran once per ancestor; the repo owner's direction was layouts as
+   actions that emit the layout as data, Python's to follow.
+6. **The expansion is a program, `stick_expand`,** protobuf in and out, as the
+   lowering is and as proposed, not a PyO3 extension (decisions/
+   authored_routing.md, "Stick's front end and expansion are programs, ...").
+7. **Nothing stays Python beside a diagram, for now: a block's layout is its
+   diagram or Python, never both, and Stick draws leaf blocks.** A block that
+   needs Python beside its diagram, child blocks, passives, direct drawing such
+   as `leave_open`, or routing lowered together with the diagram's, stays on
+   `layout_py` until Stick can say it; Stick grows hierarchy later
+   (decisions/blocks.md, "A block's layout is its stick diagram or Python,
+   ..."). Each port's open question becomes what the diagram must say for the
+   block to leave Python.
 
 ## Steps
 
@@ -153,10 +183,13 @@ against their blocks.
    the statements and the cuts ([Step 2 in detail](#step-2-in-detail)). Done as
    [Acceptance](#acceptance) says.
 
-3. **The framework's entry:** a block's layout draws from its diagram, as 2c's
-   harness draws the seven; the front end's diagnostics, the expansion's
-   refusals and the lowering's conflicts at the diagram's places; CLAUDE.md's
-   row for stick diagrams, and the guide's section on drawing a block from one.
+3. **The framework's entry:** a leaf block's BUILD names its diagram as its
+   layout (`layout = "<block>.stk"`), and the framework draws it in build
+   actions, with no Python of the block's, as 2c's harness draws the seven; the
+   front end's diagnostics, the expansion's refusals and the lowering's
+   conflicts at the diagram's places; the tools that draw at parameters that no
+   target declares running the same steps; AGENTS.md's row for stick diagrams,
+   and the guide's section on drawing a block from one.
 
    - Single cuts as decisions/authored_routing.md decides ("A stick diagram
      states cuts in the forms of today's statements, ..."): a block on Stick
@@ -167,10 +200,25 @@ against their blocks.
    - concepts.md's "Layout" and decisions.md's entry "Routing is authored on
      placed terminals, ..." name stick diagrams beside pictures and authored
      routing.
-   - `stick_edit` becomes a target of each block, which makes its edit with
-     `stick_frontend::edit` in every declared variant of the block, as the
-     block's files are then at hand; until then it is the command that makes the
-     checks of the text alone.
+   - `stick_edit` becomes a target of each block, which checks its edit against
+     the block's own parameters on each of its PDKs; each variant's build checks
+     the variant.
+   - Built ([Step 3 in detail](#step-3-in-detail)): `ledare_block`'s `layout` of
+     a diagram, which fails at analysis beside `layout_py` or `children`,
+     `name_parameters_descriptors` and `name_stick_edit`; LedareBlockInfo's
+     `diagram`; the four actions of `block_layout`, a step each, and
+     `name_<pdk>_stick`; `DiagramLayout` and the references by which the sweep,
+     a standalone golden test, the profiler and a parent's tool draw a diagram
+     block, a diagram child among them, where a parent's matching action reads
+     its children's cells, drawing none; the errors at the diagram's places; the
+     refusal of parameters that state single cuts and the sign-off table's
+     reasons from the BUILD; `stick_edit` with a block's schema; Ledare's own
+     block drawn from a diagram, `//ledare/stick_block_test:drawn`, with a
+     variant, a Python parent that places it and a sweep;
+     `//ledare/layout/stick:diagram_test`; and
+     `//framework_tests:stick_chain_test`, which holds the actions' steps on the
+     seven diagrams' 20 variants to the harness's declarations and expansions.
+     No real block draws from its diagram yet.
 
 4. **The first block, the mirror bank,** through DRC, LVS and post-layout
    simulation, with its sign-off tables before and after in the MR description,
@@ -1110,6 +1158,148 @@ after step 1b. 2d comes before 2f, as a shield and a `clear` hold through the
 written orders (stick_format.md, "Each statement's checks"); 2e may come before
 or after either.
 
+## Step 3 in detail
+
+Step 3 is one MR: the BUILD's side, the actions, the tools that draw at
+parameters that no target declares, the errors at the diagram's places, the
+single cuts' reasons, `stick_edit` of a block, and their docs, without a port.
+
+### The BUILD's side
+
+```starlark
+ledare_block(
+    name = "mirror_bank",
+    ...
+    layout = "mirror_bank.stk",
+)
+```
+
+`layout` names the diagram in the block's package; `layout_py` and
+`layout_py_srcs` name a layout of Python's, and a block names one or the other:
+its `name` fails at analysis where it names both, or a diagram and `children`,
+saying why and what to do ([Decided](#decided), 7). LedareBlockInfo's `layout`
+is then the diagram's short path, so every rule that asks whether a block has a
+layout treats it as one that has, and its `diagram` holds the file, the
+descriptor set of the protos of the block's code (`name_parameters_descriptors`,
+which an aspect gathers through the code's `py_proto_library`s), the block's
+PDKs, its label and Stick's programs. A `ledare_variant` draws with its block's
+diagram at its own parameters, in its own actions; there is no list of a block's
+variants.
+
+### The actions
+
+`block_layout` (ledare/layout/layout.bzl) makes four actions of a diagram's
+block on a process, each a step of `stick_layout`
+(ledare/layout/stick/stick_layout.py), whose functions are diagram.py's:
+
+| Step | Reads | Writes |
+| -- | -- | -- |
+| `declarations`: `stick_declarations` | the diagram, the descriptors, the variant's built files | the rows' declarations and the statements that they draw by |
+| `rows`: the rows' placement | the declarations and statements, the parameters, the circuit | the rows placed, as `stick_expand` reads them |
+| `expand`: `stick_expand` | the diagram, the descriptors, the variant's built files, the rows | the `Expanded`, in binary and as text |
+| `draw`: placement again, lowering, `finish` | all of these | the drawn GDS, the cells, the Drawing, LVS's netlist and the circuit |
+
+The variant's built files are its parameters in binary, its circuit from its
+schematic and its nets' images (`name_<pdk>_parameters_binary`,
+`name_<pdk>_schematic_circuit`) and the PDK's descriptor; the parameters
+message's full name is the head of its built parameters. The fill action fills
+the drawn GDS, as a Python layout's. `name_<pdk>_stick` shows the first three
+steps' outputs. The granularity is the programs' and the caching's: each of
+Stick's programs is a step, the rows' placement a step between them, which the
+diagram doesn't feed, so an edit that declares the same rows places none again;
+the lowering shares the drawing's action, as it needs the layout's snapshot and
+places the rows again between its requests (decisions/authored_routing.md, "A
+block's stick diagram is drawn by a chain of build actions, ...").
+
+### Tools at parameters that no target declares
+
+A tool gets a block's layout as a reference that the build writes
+(`_drawer_reference`, ledare/ledare.bzl): a layout generator's
+"module:attribute", or `stick:` and the diagram's fields, its files by their
+paths in the tool's runfiles or inputs. ledare/layout/references.py gives either
+as what draws (`child_cells.Drawer`), a diagram's as `DiagramLayout`, which
+writes the variant's files from the schematic and the parameters and runs the
+four steps in the process, Stick's programs as processes. The sweep
+(`--layout`), a standalone golden test, the profiler and the layouts of a
+parent's children (`--child-layout`) take it, so a sweep of a diagram block, and
+a diagram child of a Python parent, draw as a Python block does.
+
+### Errors at the diagram's places
+
+The front end's diagnostics and the expansion's refusals as the programs render
+them, raised as a `DiagramError` with its stage (`declarations`, `placement`,
+`expansion`), and a conflict of the lowering's, located: each name in its rows
+that the provenance holds followed by its place, and after the conflict each
+place's line, what it is in the diagram's words, and carets under it
+(decisions/authored_routing.md, "What fails in a diagram is reported at the
+diagram's places, ..."). The action that fails prints it with the block, its
+process and the step. The lowering's other failures keep its words, until step
+6's reports.
+
+### Single cuts
+
+A block on a diagram states its single cuts there, and its layout's actions
+refuse parameters that state any (`single_cuts`). The expansion states each with
+a fixed reason that says where the reason is, and the sign-off table of a block
+that draws from a diagram, or places one at any depth (`--diagram`), gives each
+stated item's reason from its `guideline_declines`' `redundant_cuts` entry,
+which the sign-off test already requires with the item's exact count. So the
+reason is written once, and reaches the table, never an action.
+
+### `stick_edit` of a block
+
+`name_stick_edit` runs `stick_edit` with the block's schema and its built files
+on each of its PDKs, which reads the diagram with the schema and makes the edit
+with `stick_frontend::edit`; given a file alone, `stick_edit` makes the checks
+of the text alone, as before. A variant's own build checks it.
+
+### The tests
+
+- **Ledare's own block drawn from a diagram,**
+  `//ledare/stick_block_test:drawn`, one transistor below its tap, on gf180mcuD,
+  its width a parameter: its actions draw it, and its checks pass, DRC, LVS,
+  sign-off, matching, symmetry, golden and spec among them, its sign-off giving
+  its single cuts' reasons from its BUILD; `drawn_variant`, a wider one, its
+  contacts two; `placing`, a Python parent that places it as the cells that its
+  actions drew, with a golden test that draws it in the test's process, the
+  child from its diagram (`--child-layout`), held to the parent's own golden, as
+  `drawn_drawn_golden` holds the block's; `drawn_sweep_test`, a sweep at two
+  widths that no target declares, through DRC, LVS and the spec after layout;
+  `drawn_stick_edit_test`; the block's LedareBlockInfo; and
+  `fails_to_build_test`s of a layout both a diagram and Python, and of a
+  diagram's block with children.
+- **`//ledare/layout/stick:diagram_test`:** a front end's diagnostic, an
+  expansion's refusal and a lowering's conflict, each of a fixture of its own
+  (`fixtures/`) on the block's schematic, with its exact message; parameters
+  that state single cuts refused; a schematic that places blocks refused; the
+  references; the parameters decoded by their protos' descriptors.
+- **`//ledare/layout/stick/frontend:stick_edit_test`,** of `stick_edit` with a
+  block's schema and variants: a merge that the text alone passes, refused where
+  the variants stand its wires passing each other.
+- **`//framework_tests:stick_chain_test`:** for the seven example diagrams' 20
+  variants, the actions' first three steps, run as the actions run them with no
+  block code, write the declarations and rows' statements that the harness's
+  genrules write, and the expansions that `golden/stick_expansions/` holds, byte
+  for byte. So the harness's lowered layouts, which pass `finish`, DRC and LVS,
+  stand for the actions' on the real diagrams without a port.
+- `table_test`, of the reasons from the BUILD.
+
+The harness keeps its own draw: its stages' times and outcomes, its limit on a
+lowering's CPU and the search's modes (`free`, `limits`), which no build gives,
+are its own; `stick_chain_test` holds the two ways of reading a variant to one
+result instead.
+
+### What step 4 does with it
+
+The mirror bank's BUILD names its diagram, `layout = "mirror_bank.stk"`, moved
+from `framework_tests/stick/`, and drops `layout_py`, `layout_py_srcs` and its
+layout module; its parameters' single cuts, if any, move into the diagram, and
+their reasons into its BUILD's `guideline_declines`; its golden, sign-off tables
+and post-layout results are compared before and after, as
+[Acceptance](#acceptance) says; and `framework_tests`' counterparts of its
+picture's tests are written for a block on Stick, the harness then drawing it
+from the block's own diagram.
+
 ## Acceptance
 
 ### The expansion, step 2
@@ -1272,11 +1462,6 @@ not everything that it draws.
 
 ## Open questions
 
-- **Blocks that draw a picture and authored routing in Python** (the double
-  tail, the voltage divider's authored construction, and others), or draw
-  directly besides (the inverter's `layout.leave_open`, the power switch's
-  substrate tap and its pin): whether those parts move into the diagram, or stay
-  Python beside it.
 - **Size variants.** `framework_tests` draws the picture layouts at sizes that
   no block declares. Their counterparts draw the diagrams there, where the
   written order binds less than a picture's drawing did.
@@ -1285,25 +1470,6 @@ not everything that it draws.
   choices and never keep a layout legal, ..."), so a port may move a block's
   layout. Its MR's tables say how much, and DRC, LVS and the post-layout specs
   decide.
-- **Where the framework runs the front end and the expansion:** in the layout's
-  process, as the schematic parser runs, or as build actions of their own whose
-  outputs the layout reads. Step 2's harness doesn't settle it, as it is a test,
-  which may read a variant's files and run a program; step 3 does. What the
-  harness shows: step 1's declarations are a build action's output already, the
-  front end's checks with them, but the expansion's graph needs the placed rows,
-  which only the layout's process has, unless an action places the rows itself,
-  through the rows' crate, with the inputs that rows/inputs.py computes in
-  Python from the schematic's intents. Proposed: step 1's action as it is, its
-  declarations an input of the layout's action, and the layout's process running
-  `stick_expand` on the rows that it placed, as it will run `lower`, which the
-  harness does.
-- **The expansion as a program or as an extension.** Proposed: a program,
-  `stick_expand`, protobuf in and out, as the lowering is
-  (done/lowering_in_rust.md, Decided, 8 and 13) and step 1's
-  `stick_declarations` is, so that it is a step that users can compose; a
-  process costs little beside a lowering. The other way, a PyO3 extension of its
-  own, called in the harness's process, would save the process and its files;
-  the rows' placement is called so (`_placement`).
 
 ## Not chosen
 
@@ -1321,6 +1487,10 @@ not everything that it draws.
   each later MR shows what it changes of the seven in the harness's list and the
   comparison's table, and a fault of the expansion's or the lowering's on a real
   diagram shows in the MR that makes it.
+- **The front end and the expansion run in the process that draws the layout**,
+  block code calling them (!685): a parent, a sweep and a test drew a child in
+  their own process then, which children placed as data made needless, and a
+  lowering ran once per ancestor ([Decided](#decided), 5).
 - **Every failure of the lowering's on a diagram either fixed in the lowering or
   worked around in the diagram:** some requests are beyond what any lowering can
   complete within reasonable work, and workarounds would become a diagram's

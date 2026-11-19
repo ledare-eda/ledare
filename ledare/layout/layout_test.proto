@@ -1,7 +1,8 @@
 // Parameters for layout_test's blocks whose parameters state single cuts,
 // as a block's do: an inverter's width and its statements, and a message
 // that holds statements in two fields, which the layout refuses; the same
-// of least enclosures and of pins; and statements that it doesn't find.
+// of least enclosures and of pins, with a message that states pins in one;
+// and statements that it doesn't find.
 
 edition = "2023";
 
@@ -31,8 +32,13 @@ message TwiceDeclined {
   repeated ledare.NoMatchedEnclosures second = 2;
 }
 
-// A block's parameters that state where its pins stand in two fields,
-// which the layout refuses.
+// A block's parameters that state where its pins stand, which a stick
+// diagram gives to `pins_at`; and a message that states them in two
+// fields, which the layout refuses.
+message Pinned {
+  repeated ledare.EdgePin pins = 1;
+}
+
 message TwicePinned {
   repeated ledare.EdgePin first = 1;
   repeated ledare.EdgePin second = 2;

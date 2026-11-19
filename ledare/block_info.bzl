@@ -75,6 +75,16 @@ and reports, its name alone (`estimate_arguments` in listing.bzl), whose
 samples then leave the estimate's units at their nominal values; the
 reasons reach the spec tests and the tables alone. Empty for none; a
 variant's is its own.""",
+        "diagram": """For a block whose layout is its stick diagram
+(`ledare_block`'s `layout`, a `.stk` file), a struct of what draws it:
+`file`, the diagram; `descriptors`, the descriptor set of the protos of the
+block's code, which types its formulas (`name_parameters_descriptors`);
+`pdks`, the block's processes, as a tuple; `block`, the block's label; and
+`declarations`, `expand` and `pdk_descriptors`, the Files of Stick's
+programs and pdk.proto's descriptor set, in the configuration of the tools
+that draw it in their process (ledare/ledare.bzl, `_drawer_reference`).
+`block_layout` draws it in its own actions. None for a block whose layout
+is Python's, or that has none; a variant's is its block's.""",
         "estimate_overrides": """Dict from process to the block's own
 figures there in place of Ledare's estimates, as `ledare_block`'s and
 `ledare_variant`'s `estimate_overrides` has them: a dict from an
@@ -102,13 +112,17 @@ own. Its checks' tests read their own (ledare/listing.bzl,
 matching test `matching`, the electromigration test
 `electromigration`, the DRC test `drc` and `antenna`, and the spec test
 after layout `postlayout`.""",
-        "layout": """The layout generator, "module:function" as
-`generator`, or None for a block without a layout.""",
+        "layout": """The block's layout: its layout generator,
+"module:function" as `generator`; for a block drawn from its stick
+diagram, the diagram's short path, "blocks/mirror_bank/mirror_bank.stk",
+with `diagram` set; or None for a block without a layout. A tool that
+draws it in its process gets the reference that `_drawer_reference`
+(ledare/ledare.bzl) makes of either.""",
         "layout_generator": """The FilesToRunProvider of the binary that
 draws the layout from a parameter file on a process
 (`name_layout_generator`; ledare/layout/generate.py), in the exec
 configuration, which `block_layout` runs (ledare/layout/layout.bzl), or
-None for a block without a layout.""",
+None for a block without a layout of Python's.""",
         "owner": """The label of the block whose code and parameters
 message these are, as `block` is written: a block's own `block`, and a
 variant's block's `owner`, also for a variant of a variant. Whether a
@@ -191,12 +205,12 @@ def check_process(info, pdk):
         fail("%s has no parameters on %s, only on %s" % (info.block, pdk, ", ".join(info.processes)))
 
 def check_layout(info):
-    """Fails unless the block of `info` has a layout generator.
+    """Fails unless the block of `info` has a layout.
 
-    A rule that reads the block's layout generator from its LedareBlockInfo
-    `info`, to draw or check its layout, calls it first. The macros make
-    such rules only for a block with a layout: a block's BUILD file states
-    whether it has one (`layout_py`), and a variant's states it of its block
+    A rule that reads the block's layout from its LedareBlockInfo `info`,
+    to draw or check it, calls it first. The macros make such rules only
+    for a block with a layout: a block's BUILD file states whether it has
+    one (`layout` or `layout_py`), and a variant's states it of its block
     (`has_layout`), which the variant's parameters and requirements check
     against the block's LedareBlockInfo. So this fails only for a rule made
     by hand, naming the block.

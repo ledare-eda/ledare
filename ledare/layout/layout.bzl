@@ -138,6 +138,122 @@ def extracted_netlist(label, layout, extraction):
         ))
     return extraction.extracted
 
+def _single(target, suffix):
+    """The one file of `target` whose name ends with `suffix`."""
+    found = [f for f in target[DefaultInfo].files.to_list() if f.basename.endswith(suffix)]
+    if len(found) != 1:
+        fail("%s has no single file ending %s" % (target.label, suffix))
+    return found[0]
+
+def _stick_actions(ctx, info, pdk, drawn):
+    """The actions that draw a block's layout from its stick diagram.
+
+    A step an action (ledare/layout/stick/diagram.py), each a program's run
+    on build outputs, so that each is cached by what it reads and an edit
+    reruns only the steps whose inputs it changes: the front end's
+    declarations, the rows placed, the expansion on them, and the drawing,
+    whose lowering is the costly CP-SAT solve, which the layout's outputs
+    then hold (decisions/authored_routing.md, "A block's stick diagram is
+    drawn by a chain of build actions, ...").
+
+    Args:
+      ctx: The rule's context.
+      info: The block's LedareBlockInfo, whose `diagram` is set.
+      pdk: The process.
+      drawn: The File of the drawn GDS, which the fill action fills.
+
+    Returns:
+      The Files of what the steps before the drawing wrote, which the
+      layout's `stick` output group gives.
+    """
+    diagram = info.diagram
+    prefix = ctx.label.name.removesuffix("_layout") + "_stick_"
+    declarations = ctx.actions.declare_file(prefix + "declarations.binpb")
+    statements = ctx.actions.declare_file(prefix + "rows_statements.binpb")
+    rows = ctx.actions.declare_file(prefix + "rows.binpb")
+    expanded = ctx.actions.declare_file(prefix + "expanded.binpb")
+    text = ctx.actions.declare_file(prefix + "expanded.txt")
+    parameters_text = info.parameters_files[pdk]
+    parameters = ctx.file.parameters_binary
+    circuit = _single(ctx.attr.schematic_circuit, "_schematic_circuit.binpb")
+    images = _single(ctx.attr.schematic_circuit, "_net_images.binpb")
+    descriptor = ctx.file.pdk_descriptor
+    common = [
+        "--block=" + info.block,
+        "--variant=" + info.block.rpartition(":")[2],
+        "--pdk=" + pdk,
+        "--diagram=" + diagram.file.path,
+        "--descriptors=" + diagram.descriptors.path,
+        "--pdks=" + ",".join(diagram.pdks),
+        "--pdk-descriptors=" + ctx.file._pdk_descriptors.path,
+        "--parameters-text=" + parameters_text.path,
+        "--parameters=" + parameters.path,
+        "--circuit-in=" + circuit.path,
+        "--images=" + images.path,
+        "--pdk-descriptor=" + descriptor.path,
+    ]
+    variant = [ctx.file._pdk_descriptors, diagram.descriptors, parameters_text, parameters, circuit, images, descriptor]
+    program = ctx.attr._stick_layout[DefaultInfo].files_to_run
+    declare = ctx.attr._stick_declarations[DefaultInfo].files_to_run
+    expand = ctx.attr._stick_expand[DefaultInfo].files_to_run
+    ctx.actions.run(
+        executable = program,
+        tools = [declare],
+        arguments = ["declarations"] + common + [
+            "--stick-declarations=" + declare.executable.path,
+            "--output=" + declarations.path,
+            "--statements=" + statements.path,
+        ],
+        inputs = [diagram.file] + variant,
+        outputs = [declarations, statements],
+        mnemonic = "LedareStickDeclarations",
+        progress_message = "Reading the stick diagram of %{label} in its variant",
+    )
+    placed = ["--declarations=" + declarations.path, "--statements=" + statements.path]
+    ctx.actions.run(
+        executable = program,
+        arguments = ["rows"] + common + placed + ["--output=" + rows.path],
+        # Not the diagram, which it doesn't read: an edit of the diagram
+        # that declares the same rows places none again.
+        inputs = [declarations, statements] + variant,
+        outputs = [rows],
+        mnemonic = "LedareStickRows",
+        progress_message = "Placing the rows of the stick diagram of %{label}",
+    )
+    ctx.actions.run(
+        executable = program,
+        tools = [expand],
+        arguments = ["expand"] + common + [
+            "--stick-expand=" + expand.executable.path,
+            "--rows=" + rows.path,
+            "--output=" + expanded.path,
+            "--text=" + text.path,
+        ],
+        inputs = [diagram.file, rows] + variant,
+        outputs = [expanded, text],
+        mnemonic = "LedareStickExpand",
+        progress_message = "Expanding the stick diagram of %{label} on its rows",
+    )
+    ctx.actions.run(
+        executable = program,
+        arguments = ["draw"] + common + placed + [
+            "--rows=" + rows.path,
+            "--expanded=" + expanded.path,
+            "--gds=" + drawn.path,
+            "--cells=" + ctx.outputs.cells.path,
+            "--drawing=" + ctx.outputs.drawing.path,
+            "--spice=" + ctx.outputs.spice.path,
+            "--circuit=" + ctx.outputs.circuit.path,
+        ],
+        inputs = [diagram.file, declarations, statements, rows, expanded] + variant,
+        outputs = [drawn, ctx.outputs.cells, ctx.outputs.drawing, ctx.outputs.spice, ctx.outputs.circuit],
+        # With the PATH that genrules have, as a Python layout's action.
+        use_default_shell_env = True,
+        mnemonic = "LedareLayout",
+        progress_message = "Drawing the layout of %{label} from its stick diagram",
+    )
+    return [declarations, statements, rows, expanded, text]
+
 def _block_layout_impl(ctx):
     info = ctx.attr.block[LedareBlockInfo]
     pdk = ctx.attr.pdk
@@ -148,11 +264,33 @@ def _block_layout_impl(ctx):
     # The layout as drawn, which the fill action fills.
     drawn = ctx.actions.declare_file(ctx.outputs.gds.basename.removesuffix(".gds") + "_drawn.gds")
     outputs = [ctx.outputs.gds, ctx.outputs.cells, ctx.outputs.drawing, ctx.outputs.spice, ctx.outputs.circuit]
+    stick = _stick_actions(ctx, info, pdk, drawn) if info.diagram else []
 
     # A parent's children, as the cells that their own layout actions drew,
     # which it places rather than drawing them (child_cells.py): each by its
     # field, its target, its schematic generator and its parameters, which
-    # find its cells.
+    # find its cells (`_python_action`). A diagram's block places none.
+    if not info.diagram:
+        _python_action(ctx, info, pdk, parameters_file, drawn, outputs)
+    _fill(ctx, pdk, drawn)
+    return [
+        # In the runfiles of what has it in its `data`, as a genrule's
+        # outputs are.
+        DefaultInfo(files = depset(outputs), data_runfiles = ctx.runfiles(files = outputs)),
+        OutputGroupInfo(stick = depset(stick)),
+        LedareLayoutInfo(
+            block = info.block,
+            cells = ctx.outputs.cells,
+            circuit = ctx.outputs.circuit,
+            drawing = ctx.outputs.drawing,
+            gds = ctx.outputs.gds,
+            pdk = pdk,
+            spice = ctx.outputs.spice,
+        ),
+    ]
+
+def _python_action(ctx, info, pdk, parameters_file, drawn, outputs):
+    """The action that draws a block's layout with its layout generator."""
     children = []
     child_files = []
     for field, child in info.children.items():
@@ -185,6 +323,9 @@ def _block_layout_impl(ctx):
         mnemonic = "LedareLayout",
         progress_message = "Drawing the layout of %{label}",
     )
+
+def _fill(ctx, pdk, drawn):
+    """The action that fills the drawn layout with the PDK's fill."""
     klayout = ctx.attr._klayout[DefaultInfo].files_to_run
     magic = ctx.attr._magic[DefaultInfo].files_to_run
     ctx.actions.run(
@@ -205,20 +346,6 @@ def _block_layout_impl(ctx):
         mnemonic = "LedareFill",
         progress_message = "Filling the layout of %{label} with its PDK's fill",
     )
-    return [
-        # In the runfiles of what has it in its `data`, as a genrule's
-        # outputs are.
-        DefaultInfo(files = depset(outputs), data_runfiles = ctx.runfiles(files = outputs)),
-        LedareLayoutInfo(
-            block = info.block,
-            cells = ctx.outputs.cells,
-            circuit = ctx.outputs.circuit,
-            drawing = ctx.outputs.drawing,
-            gds = ctx.outputs.gds,
-            pdk = pdk,
-            spice = ctx.outputs.spice,
-        ),
-    ]
 
 # The layout of `block` on `pdk`, `name_<pdk>_layout`, drawn by the block's
 # layout generator from its parameters there (ledare/layout/generate.py),
@@ -244,11 +371,23 @@ block_layout = rule(
         "circuit": attr.output(mandatory = True),
         "drawing": attr.output(mandatory = True),
         "gds": attr.output(mandatory = True),
+        # The block's parameters on the process in binary, its circuit from
+        # its schematic alone with its nets' images, and the PDK's
+        # descriptor in binary: what the actions that draw a block from its
+        # stick diagram read of the variant, as Stick's programs read it.
+        "parameters_binary": attr.label(allow_single_file = [".binpb"]),
         "pdk": attr.string(mandatory = True),
+        "pdk_descriptor": attr.label(allow_single_file = [".binpb"]),
+        "schematic_circuit": attr.label(),
         "spice": attr.output(mandatory = True),
         "_fill": attr.label(default = "//ledare/layout/fill:fill_layout", executable = True, cfg = "exec"),
         "_klayout": attr.label(default = "//tools/klayout:strmrun", executable = True, cfg = "exec"),
         "_magic": attr.label(default = "//tools/magic", executable = True, cfg = "exec"),
+        # Stick's programs and the actions' own (_stick_actions).
+        "_pdk_descriptors": attr.label(default = "//ledare/layout/stick/frontend:pdk_descriptors", allow_single_file = True),
+        "_stick_declarations": attr.label(default = "//ledare/layout/stick:stick_declarations", executable = True, cfg = "exec"),
+        "_stick_expand": attr.label(default = "//ledare/layout/stick:stick_expand", executable = True, cfg = "exec"),
+        "_stick_layout": attr.label(default = "//ledare/layout/stick:stick_layout", executable = True, cfg = "exec"),
     },
 )
 

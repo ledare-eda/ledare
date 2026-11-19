@@ -35,13 +35,14 @@ import argparse
 import importlib
 import sys
 from collections.abc import Sequence
+from dataclasses import dataclass
 from pathlib import Path
 
 from google.protobuf.message import Message
 
 from ledare import parameters
 from ledare.layout import child_cells, dummies, gds, golden
-from ledare.layout.layout import LayoutGenerator
+from ledare.layout.layout import Layout, LayoutGenerator
 from ledare.layout.tech import Tech
 from ledare.pdk import pdk as pdk_lib
 
@@ -95,20 +96,45 @@ def main(argv: Sequence[str]) -> int:
             flush=True,
         )
         raise
+    write(layout, Outputs(args.gds, args.cells, args.drawing, args.spice, args.circuit))
+    return 0
+
+
+@dataclass(frozen=True)
+class Outputs:
+    """The paths of what a layout action writes of a finished layout: the
+    drawn GDS, which the fill action fills, the cells, a binary Library,
+    the golden test's Drawing, LVS's netlist and the circuit, a binary
+    Package."""
+
+    gds: str
+    cells: str
+    drawing: str
+    spice: str
+    circuit: str
+
+
+def write(layout: Layout, outputs: Outputs) -> None:
+    """Writes the finished `layout` to `outputs`, as every layout action
+    writes it, a Python layout's here and a stick diagram's
+    (ledare/layout/stick/stick_layout.py), so that the checks read the
+    same files of either."""
+    pdk = layout.pdk
     cell = layout.cell
     block = layout.schematic
-    gds.write(cell, Tech(pdk), args.gds)
+    gds.write(cell, Tech(pdk), outputs.gds)
     library = cell.library(pdk.name)
-    Path(args.cells).write_bytes(library.SerializeToString(deterministic=True))
+    Path(outputs.cells).write_bytes(library.SerializeToString(deterministic=True))
     drawing = golden.cell_drawing(
         cell, layout.drawn, layout.describe(), layout.completed
     )
-    Path(args.drawing).write_bytes(drawing.SerializeToString(deterministic=True))
-    Path(args.spice).write_text(
+    Path(outputs.drawing).write_bytes(drawing.SerializeToString(deterministic=True))
+    Path(outputs.spice).write_text(
         dummies.netlist(block.package, dummies.by_module(cell), pdk.descriptor)
     )
-    Path(args.circuit).write_bytes(block.package.SerializeToString(deterministic=True))
-    return 0
+    Path(outputs.circuit).write_bytes(
+        block.package.SerializeToString(deterministic=True)
+    )
 
 
 if __name__ == "__main__":

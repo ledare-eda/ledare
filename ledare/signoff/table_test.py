@@ -1259,6 +1259,57 @@ class LinesTest(unittest.TestCase):
         )
         self.assertEqual(cuts.status, table.NOT_OK)
 
+    def test_a_diagrams_single_cuts_take_their_reasons_from_the_build(
+        self,
+    ) -> None:
+        """A block on a stick diagram states its single cuts there without
+        a reason, which its BUILD's entry for each item gives
+        (decisions/authored_routing.md, "A stick diagram states cuts in the
+        forms of today's statements, ..."): the line gives the entries'
+        reasons, a sentence each, never the statement's, which only says
+        where the reason is. A block on a picture keeps its statement's."""
+        answer = signoff_lib.load(pdk_lib.load("gf180mcuD")).redundant_cuts
+        given = (
+            "the block's stick diagram states it; the block's BUILD gives the reason"
+        )
+        found = report_pb2.SignoffReport(
+            cell="toy",
+            pdk="gf180mcuD",
+            checked=["redundant_cuts"],
+            stated=[
+                report_pb2.StatedSingleCuts(item="d: via1", cuts=1, why=given),
+                report_pb2.StatedSingleCuts(item="s: via1", cuts=2, why=given),
+                report_pb2.StatedSingleCuts(item="d: contact", cuts=1, why=given),
+            ],
+        )
+        known = (
+            "redundant_cuts|d: contact|1|narrow",
+            "redundant_cuts|d: via1|1|narrow",
+            "redundant_cuts|s: via1|2|the rail's landing",
+        )
+        for diagram, result in (
+            (
+                True,
+                "Every other connection holds two cuts. Accepts `d: contact` (1) "
+                "and `d: via1` (1): narrow. Accepts `s: via1` (2): the rail's "
+                "landing",
+            ),
+            (
+                False,
+                "Every other connection holds two cuts. Accepts `d: contact` "
+                f"(1), `d: via1` (1) and `s: via1` (2): {given}",
+            ),
+        ):
+            with self.subTest(diagram=diagram):
+                cuts = table.signoff_line(
+                    "redundant_cuts",
+                    answer,
+                    found,
+                    table.Listed(known, (), _UNFINISHING, diagram=diagram),
+                )
+                self.assertEqual(cuts.result, result)
+                self.assertEqual(cuts.status, table.NOT_OK)
+
     def test_single_cuts_stated_at_vias_name_each_via(self) -> None:
         """Single cuts that a statement accepts at the vias that it names
         (`at`): each item with how many and its vias, a sentence a
@@ -2885,6 +2936,7 @@ class ParseTest(unittest.TestCase):
                 "--output=tables/toy_signoff.md",
                 f"--block={_BLOCK}",
                 "--layout",
+                "--diagram",
                 "--unfinishing=drc",
                 "--unchecked=drops|clocked",
                 "--transient-figure=sky130A|core|1.1|0.05|why, with | in it",
@@ -2899,7 +2951,10 @@ class ParseTest(unittest.TestCase):
         self.assertEqual(
             (options.target, options.output), (_TARGET, "tables/toy_signoff.md")
         )
-        self.assertEqual((block.label, block.layout, block.spec), (_BLOCK, True, False))
+        self.assertEqual(
+            (block.label, block.layout, block.spec, block.diagram),
+            (_BLOCK, True, False, True),
+        )
         self.assertEqual(block.unfinishing, {"drc"})
         self.assertEqual(block.unchecked, ["drops|clocked"])
         # The block's own figures for its transients, of every process, as

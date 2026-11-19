@@ -312,17 +312,17 @@ that the `_depended_on` aspect still finds whose code a block that depends on it
 uses; a variant's forwards its block's. The programs that read the cells that
 the layout's action drew, and draw nothing, depend on it: a spec check's planner
 and its reports' program, the symmetry check's planner and the programs of the
-pool's checks. The layout generator, the matching check, which draws the
-children that it tests, the sweep and the tests depend on `name`. So the
-layout's code, the routing, and CP-SAT, with which the routing's lowering, the
-program `lower`, solves (routing/lowering/cpsat.h), are in none of those
-programs' sandboxes, and an edit of a block's layout code that draws the same
-cells reruns none of them. Measured where the lowering was Python that solved
-with SciPy, the split kept about 1,300 actions of a sign-off rebuild out of
-them, SciPy's 1,538 files alone in each. The build holds the split: ty checks
-`name_schematic_code` with its own dependencies, so a module of `srcs` that
-imports one of `layout_py_srcs`, or a library of `layout_deps` alone, fails to
-build; and each block's `name_check_imports_test`, judged at analysis, holds
+pool's checks. The layout generator, the matching check, which finds the block's
+schematic generator through its layout's reference, the sweep and the tests
+depend on `name`. So the layout's code, the routing, and CP-SAT, with which the
+routing's lowering, the program `lower`, solves (routing/lowering/cpsat.h), are
+in none of those programs' sandboxes, and an edit of a block's layout code that
+draws the same cells reruns none of them. Measured where the lowering was Python
+that solved with SciPy, the split kept about 1,300 actions of a sign-off rebuild
+out of them, SciPy's 1,538 files alone in each. The build holds the split: ty
+checks `name_schematic_code` with its own dependencies, so a module of `srcs`
+that imports one of `layout_py_srcs`, or a library of `layout_deps` alone, fails
+to build; and each block's `name_check_imports_test`, judged at analysis, holds
 that the programs of its checks carry none of its layout's code, nor the routing
 or CP-SAT, nor any PDK's files or Ledare's copies of the models, and
 `name_planner_imports_test` that its spec checks' planners and reports' programs
@@ -330,19 +330,78 @@ carry no scipy (netlists_and_simulation.md, "A spec check's simulations and
 reports are rules that read the block's ..."). An unfinished block's
 `name_schematic` fails to build, as its `name` does, and its checks depend on
 `name_library_schematic`. A block that uses another's code other than as a child
-depends on its `name_schematic` in `deps` and on its `name` in `layout_deps`, as
-the block's matching check draws the cells of each block whose code its own
-uses: the low-offset OTA's generator is the OTA's, and the resistor preamp's
-bench extends the preamp's. The `_depended_on` aspect counts the two as one, as
-`name_schematic` names the block's modules as its `name` does. A block whose
-layout is in its generator's module, as Ledare's fixtures', has no
-`layout_py_srcs`, and its `name_schematic` is all its code. *Rejected:* the
-layout's files found from `layout_py` (a module that only the layout imports, as
-the CDAC's placement, would be in neither); `name` without the layout, with
-`name_layout` beside it (every parent, test and binary that draws would name a
-second target, where the programs that draw nothing are a few of Ledare's); the
-planners on `name`, as they were (each carried the routing, scipy and HiGHS, and
-an edit of its block's layout code reran every planning action of the block).
+depends on its `name_schematic` in `deps`, and on its `name` in `layout_deps`
+only where its layout uses the other's layout code: the low-offset OTA's
+generator is the OTA's, and the resistor preamp's bench extends the preamp's. No
+check draws the other block's cells (layout_library.md, "A placed block's cell
+is the one that its own layout drew, ..."). The `_depended_on` aspect counts the
+two as one where a block depends on both, as `name_schematic` names the block's
+modules as its `name` does. A block whose layout is in its generator's module,
+as Ledare's fixtures', has no `layout_py_srcs`, and its `name_schematic` is all
+its code. A block drawn from its stick diagram has no layout code: its diagram
+is the framework's actions' input, in no program's sandbox, and
+`name_check_imports_test` holds the checks' programs to carry none of what draws
+a diagram either (`//ledare/layout/stick:diagram`; "A block's layout is its
+stick diagram or Python, ..."). *Rejected:* the layout's files found from
+`layout_py` (a module that only the layout imports, as the CDAC's placement,
+would be in neither); `name` without the layout, with `name_layout` beside it
+(every parent, test and binary that draws would name a second target, where the
+programs that draw nothing are a few of Ledare's); the planners on `name`, as
+they were (each carried the routing, scipy and HiGHS, and an edit of its block's
+layout code reran every planning action of the block).
+
+**A block's layout is its stick diagram or Python, never both:
+`layout = "<block>.stk"`, which the framework's build actions draw with no
+Python of the block's, or `layout_py` with `layout_py_srcs`; a diagram draws a
+leaf block alone, and nothing of the block's Python stays beside it (proposals/
+stick_blocks.md, step 3; the repo owner's direction on !685).** `ledare_block`'s
+`layout` names the diagram in the block's package; its `name` fails at analysis,
+saying why and what to do, where it names `layout_py` too, or `children`, which
+a diagram can't place (`_block`, ledare/ledare.bzl). A block that needs Python
+beside its diagram, children, passives, direct drawing such as `leave_open`, or
+routing lowered together with the diagram's, stays on `layout_py` until Stick
+can say it. LedareBlockInfo says the layout is a diagram: its `layout` is the
+diagram's short path, so every rule that asks whether a block has a layout (its
+tables, a variant's `has_layout`, `name_cells`, the checks) treats it as one
+that has, and its `diagram` holds the file, the descriptor set of the protos of
+the block's code, the block's PDKs, which type the diagram's formulas, its label
+and Stick's programs, from which `block_layout` makes its actions and a tool's
+reference to it is written (authored_routing.md, "A block's stick diagram is
+drawn by a chain of build actions, ..." and "A tool that draws a diagram block
+at parameters that no target declares runs the same steps in its process, ...").
+A `ledare_variant` of it draws with its block's diagram at its own parameters,
+in its own actions, as it draws a Python block with the block's generator. The
+descriptor set is `name_parameters_descriptors`, every proto that the block's
+code depends on, which an aspect gathers through its `py_proto_library`s, as the
+build compiled them; the parameters message's full name is in the head of the
+block's built parameters (ledare/merged_parameters.py), which the actions read,
+so the BUILD names the diagram alone. *Rejected:* a layout function that draws
+the diagram in its process, `diagram.draw(layout)`, with a file of the diagram's
+arguments found by the layout's generator in the runfiles and the parameters'
+descriptors written from Python's (!685: a Python parent, a sweep and a test
+drew the child again in their own process, which children placed as data,
+layout_library.md, "A placed block's cell is the one that its own layout drew,
+...", made needless; block code that ran programs needed the purity test's
+exceptions; and every ancestor solved the child's lowering again); a diagram
+beside a layout of Python's (two ways of one cell to keep in step, which no
+first-ported block needs); the block's proto target named in its BUILD (a second
+name of what its code's dependencies state); `diagram_variants`, which listed a
+block's variants for its edit tool (each variant's own build checks it, "A block
+on a stick diagram has `name_stick_edit`, ...").
+
+**A block on a stick diagram has `name_stick_edit`, which checks a track edit
+against the block's own declaration, its parameters on each of its PDKs; each
+variant's build checks the variant.**
+`bazel run :name_stick_edit -- [--in-place] EDIT...` runs `stick_edit`
+(stick_format.md, "Editing tracks") on the diagram in the source tree with the
+block's schema and its built files on each PDK, `name_<pdk>_parameters_binary`
+and `name_<pdk>_schematic_circuit` (ledare/layout/stick/edit.py): a merge's
+wires as the block stands them, and the result's checks. A variant's own actions
+read the edited diagram, and fail at its places where the edit breaks it there.
+*Rejected:* the edit made in every declared variant, which the block listed
+(`diagram_variants`, !685: a BUILD can't see the variants declared after it or
+in other packages, and each variant's files were made in the tool's process from
+its parameters library).
 
 **A block's parameters are written in binary too, and its circuit from its
 schematic alone, each by an action of its own that no check reads.** On each
@@ -371,12 +430,15 @@ message holds none and says why, as `Layout.state` then reads none. *Rejected:*
 the merger writing the binary beside the textproto (every parameters action
 would rerun once, and again at any edit of the encoding); the layout's circuit
 for these programs (they would wait for the layout, and a layout drawn from a
-stick diagram would read what its own action writes); the layout's action
+stick diagram would read what its own action writes); a Python layout's action
 reading the schematic's circuit (it builds the schematic that it draws anyway,
 and every layout action, and what reads a layout, would rerun on the changed
-inputs); the binaries on `name_code` (an edit of the layout's code would rerun
-them); the images in a field of circuit.proto (every action that reads a circuit
-would rerun); the images computed in Rust from the pairs (two definitions of one
+inputs; a block drawn from its stick diagram runs no block code, so its layout's
+actions do read it, as they read its parameters in binary: authored_routing.md,
+"A block's stick diagram is drawn by a chain of build actions, ..."); the
+binaries on `name_code` (an edit of the layout's code would rerun them); the
+images in a field of circuit.proto (every action that reads a circuit would
+rerun); the images computed in Rust from the pairs (two definitions of one
 function).
 
 **`ledare_block` states a block's loading-time facts, and makes its checks from
@@ -780,31 +842,34 @@ the user, 2026-11-01).** Each block's parameters message has one repeated field,
 reason and the vias that it names, if any, marked `(ledare.variant) = true`;
 `LayoutGenerator.draw` finds the field by its type and states each before the
 layout draws (`layout.parameters_single_cuts`), as
-`layout.state(single_cuts(...))` would (routing.md, "Single cuts"). A statement
-of vias, `at`, names them as the routing objects are named, which errors,
-explain and the lowering's report of the vias that it kept (`Layout._cuts_kept`)
-use: a picture's by pictures.md's "How elements are named" (`via.E.sink1+3`,
-`sink1.f1.sd.access.5.via`), authored routing's by its own. Every other
-connection of its nets then holds two cuts, where a statement of a net whole
-accepts every single cut of the net for the few vias that can't take two (!332
-gives the folded cascode's figures). Several statements of vias may name one
-net, each with its reason; a net stated whole and by its vias, a via named
-twice, and one whose mirror image isn't named too, as the lowering takes images
-alike, are refused, as is `at` on a layout that lowers no routing. A name
-decides which vias the lowering doesn't try, and an edit of a picture can move
-it: onto nothing, which `finish` refuses; onto a wire, a via of another net or
-one whose image isn't named, which the lowering refuses; or onto another via of
-the statement's nets, which then keeps one cut in the named one's place, under a
-reason that isn't its own, even where it could take two, and nothing reports it.
-The picture edit tool doesn't see a block's `at`. That is the cost of naming.
-The rows' contacts are no routing objects, so a net whose contacts keep one cut
-is stated whole. Which connections keep one cut is a fact of the layout that the
-sizes draw: inverter_x3 on sky130A keeps its gates' contacts single for its
-area, where the inverter at its own sizes keeps none, and a statement by PDK
-alone in the layout's code had the inverter draw those single too, for
-inverter_x3's needs (the review of !325). In the parameters, each variant states
-its own as it states its sizes: a block's parameter file per PDK, a
-`ledare_variant`'s values (`"single_cuts": [...]`, which replace the block's,
+`layout.state(single_cuts(...))` would (routing.md, "Single cuts"). A block on a
+stick diagram states them in its diagram instead, each item's reason in its
+BUILD, and its layout's actions refuse parameters of it that state any
+(authored_routing.md, "A stick diagram states cuts in the forms of today's
+statements, ..."). A statement of vias, `at`, names them as the routing objects
+are named, which errors, explain and the lowering's report of the vias that it
+kept (`Layout._cuts_kept`) use: a picture's by pictures.md's "How elements are
+named" (`via.E.sink1+3`, `sink1.f1.sd.access.5.via`), authored routing's by its
+own. Every other connection of its nets then holds two cuts, where a statement
+of a net whole accepts every single cut of the net for the few vias that can't
+take two (!332 gives the folded cascode's figures). Several statements of vias
+may name one net, each with its reason; a net stated whole and by its vias, a
+via named twice, and one whose mirror image isn't named too, as the lowering
+takes images alike, are refused, as is `at` on a layout that lowers no routing.
+A name decides which vias the lowering doesn't try, and an edit of a picture can
+move it: onto nothing, which `finish` refuses; onto a wire, a via of another net
+or one whose image isn't named, which the lowering refuses; or onto another via
+of the statement's nets, which then keeps one cut in the named one's place,
+under a reason that isn't its own, even where it could take two, and nothing
+reports it. The picture edit tool doesn't see a block's `at`. That is the cost
+of naming. The rows' contacts are no routing objects, so a net whose contacts
+keep one cut is stated whole. Which connections keep one cut is a fact of the
+layout that the sizes draw: inverter_x3 on sky130A keeps its gates' contacts
+single for its area, where the inverter at its own sizes keeps none, and a
+statement by PDK alone in the layout's code had the inverter draw those single
+too, for inverter_x3's needs (the review of !325). In the parameters, each
+variant states its own as it states its sizes: a block's parameter file per PDK,
+a `ledare_variant`'s values (`"single_cuts": [...]`, which replace the block's,
 `[]` none), a sweep's variant (sweeps.md, "Things to know"), and the redundant
 cuts' check holds each to its own. A sweep's size that leaves a new single cut
 so fails the check, naming the via, until the variant states it: the user's

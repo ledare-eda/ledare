@@ -53,6 +53,8 @@ def _layout_action_test_impl(ctx):
         prefix, bar, path = value.rpartition("|")
         asserts.true(env, path in inputs, "%s reads %s" % (target.label, path))
         asserts.equals(env, 1, len(_passes(action.argv, flag + "=" + prefix + bar, path, joined = True)), "%s passes %s" % (target.label, entry))
+    for path in ctx.attr.unread:
+        asserts.false(env, path in inputs, "%s doesn't read %s" % (target.label, path))
     for flag, path in ctx.attr.outputs.items():
         asserts.true(env, path in outputs, "%s writes %s" % (target.label, path))
         asserts.equals(env, 1, len(_passes(action.argv, flag, path)), "%s passes %s as %s" % (target.label, path, flag))
@@ -92,8 +94,9 @@ def _layout_action_test_impl(ctx):
 # reading `inputs` and writing `outputs`, each a dict from the flag that
 # passes a file to its short path, and reading `files`, each
 # "<flag>=<short path>" or "<flag>=<prefix>|<short path>", for a flag that
-# passes several or one with a prefix, passing `tools`, a dict from the flag
-# to the end of the tool's path, in `environment`. Of a layout, it also tests its LedareLayoutInfo:
+# passes several or one with a prefix, and not reading `unread`, short
+# paths, passing `tools`, a dict from the flag to the end of the tool's
+# path, in `environment`. Of a layout, it also tests its LedareLayoutInfo:
 # `block`, `pdk` and the files that `outputs` names, the GDS as `gds` names
 # it where the fill action writes it; of an extraction,
 # its LedareExtractionInfo: the netlist and the layout's GDS, as `outputs`
@@ -118,6 +121,8 @@ layout_action_test = analysistest.make(
         "outputs": attr.string_dict(mandatory = True),
         "pdk": attr.string(),
         "tools": attr.string_dict(),
+        # Short paths of files that it doesn't read.
+        "unread": attr.string_list(),
     },
 )
 
@@ -131,7 +136,7 @@ def _named_file(value):
     """The path in the runfiles that an argument's value names, or "".
 
     It is the value, or its end after `<pdk>=` (`--parameters-file` of a
-    golden test or a sweep) or the last `|` (`--tested`, `--child`), which
+    golden test or a sweep) or the last `|` (`--child`), which
     `--child-use` leaves empty for a child that states no lifetime.
     """
     return value.rpartition("|")[2].rpartition("=")[2]

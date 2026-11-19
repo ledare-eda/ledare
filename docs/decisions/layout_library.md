@@ -1034,29 +1034,34 @@ cells that no target draws: a sweep of the parent varies a child's fields, and a
 test draws a block at other sizes (`buffer_layout_test`). They are no block
 code, so they draw the children first, in their process, with the children's own
 layout generators, and give the parent their cells as data, as the build does
-(`child_cells.drawn`): a sweep, a golden test that draws a layout in its process
-(`layout_golden_test`) and the matching test are given the layouts of the
-children that the block's target declares, by their fields, and theirs in turn
-(`--child-layout`), and draw each block that a layout places with its child's
-target's layout, at the parameters that the schematic gave it. Which layout
-draws a child is its target's, so they don't take any layout of a block that the
-parent depends on: two such layouts lay out one schematic generator where a
-block has a variant with another layout, as the low-offset OTA is the OTA's;
-where two children's targets do, the child whose field holds the block's
-parameters draws it. A parent's matching test still draws the cells that blocks'
-own tests check, as it knows them from the LedareBlockInfo of every block that
-the parent depends on, which names their layout generators and parameter files
-(verification.md, "A cell placed that another block's code made ..."), a block
-that places others with its children drawn first so. On 2026-11-18, it cut the
-DAC comparator's layout action from 3.9 s to 0.6 s on gf180mcuD, and 1.4 s to
-0.3 s on sky130A, as the action no longer drew the StrongARM's cell, its
+(`child_cells.drawn`): a sweep and a golden test that draws a layout in its
+process (`layout_golden_test`) are given the layouts of the children that the
+block's target declares, by their fields, and theirs in turn (`--child-layout`),
+and draw each block that a layout places with its child's target's layout, at
+the parameters that the schematic gave it: a child drawn from its stick diagram
+by the framework's steps, run in the tool's process, as its own actions run them
+(authored_routing.md, "A tool that draws a diagram block at parameters that no
+target declares runs the same steps in its process, ..."). Which layout draws a
+child is its target's, so they don't take any layout of a block that the parent
+depends on: two such layouts lay out one schematic generator where a block has a
+variant with another layout, as the low-offset OTA is the OTA's; where two
+children's targets do, the child whose field holds the block's parameters draws
+it. A parent's matching action reads the cells that blocks' own tests check as
+data too: those that its children's layout actions drew, at any depth, which its
+layout action placed, from the children in its LedareBlockInfo (`_tested_cells`;
+verification.md, "A cell placed that another block's code made ..."), never
+drawing a child again. So a child's lowering solves once, in its own action,
+however many ancestors place it; drawn in each ancestor's matching action, as it
+was at first, a diagram child's solve ran once more for each. On 2026-11-18, it
+cut the DAC comparator's layout action from 3.9 s to 0.6 s on gf180mcuD, and 1.4
+s to 0.3 s on sky130A, as the action no longer drew the StrongARM's cell, its
 lowering's solves included, nor the arrays'; and its cells, GDS, Drawing and
 netlists stayed byte for byte the same. *Rejected:* the parent's process drawing
 each child with the child's layout generator, as it did (every layout action of
 a parent drew its children again, their routing's solves included, and a
 grandparent its children's children too, once per ancestor; and a child drawn by
-a chain of build actions, as a stick diagram is to be, or a parent whose layout
-runs sandboxed with nothing but Ledare, has no generator to call); reading the
+a chain of build actions, as a stick diagram is, or a parent whose layout runs
+sandboxed with nothing but Ledare, has no generator to call); reading the
 child's GDS (its shapes have no nets, which every shape of Ledare's cells has);
 depending on the children's `name_<pdk>_layout` targets (private to their
 packages, and a block that no other may use would give its layout all the same);
@@ -1777,21 +1782,19 @@ which is the layout action's, without a timeout (the folded cascode's picture
 derives its gaps in 19 lowerings, about 10 s on a quiet machine, and its checks
 took about a second after it, where they took half a minute each drawing it
 again). So the block's `size` (`ledare_block`; a variant states its own) is
-small, unless a parent's matching test, which draws its children's cells in its
-process to compare them with those placed, takes longer than small's minute
-allows (netlists_and_simulation.md, "A test's size is the least whose timeout
-holds four times its time at a low load, ..."). The tests that draw in their
-process: a test of many size variants, which sets its own size, by that rule,
-and shards (`layout_golden_test`'s `size` and `shard_count`), which Bazel
-spreads its entries over before they are drawn. The metric solver keeps its
-budget, 20 of CP-SAT's deterministic units ("Budget the metric solve's work in
-CP-SAT's deterministic time and its conflicts, ..." in authored_routing.md).
-*Rejected:* increasing every block's timeout or weakening the solver's bound to
-accommodate a larger regression suite; a setting of their own for the golden and
-the matching tests (each block's checks that read its layout take as long);
-stating the gaps that the lowering derives, to draw in fewer lowerings (`auto`
-is the normal form; decisions.md, "Routing is authored on placed terminals,
-...").
+small, unless a check that reads it takes longer than small's minute allows
+(netlists_and_simulation.md, "A test's size is the least whose timeout holds
+four times its time at a low load, ..."). The tests that draw in their process:
+a test of many size variants, which sets its own size, by that rule, and shards
+(`layout_golden_test`'s `size` and `shard_count`), which Bazel spreads its
+entries over before they are drawn. The metric solver keeps its budget, 20 of
+CP-SAT's deterministic units ("Budget the metric solve's work in CP-SAT's
+deterministic time and its conflicts, ..." in authored_routing.md). *Rejected:*
+increasing every block's timeout or weakening the solver's bound to accommodate
+a larger regression suite; a setting of their own for the golden and the
+matching tests (each block's checks that read its layout take as long); stating
+the gaps that the lowering derives, to draw in fewer lowerings (`auto` is the
+normal form; decisions.md, "Routing is authored on placed terminals, ...").
 
 ## Deferred
 

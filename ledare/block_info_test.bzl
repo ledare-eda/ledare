@@ -38,7 +38,11 @@ def _block_info_test_impl(ctx):
     asserts.equals(env, json.decode(ctx.attr.estimate_overrides), info.estimate_overrides)
     asserts.equals(env, json.decode(ctx.attr.simulations), json.decode(json.encode(info.simulations)))
     asserts.equals(env, json.decode(ctx.attr.symmetry_simulations), json.decode(json.encode(info.symmetry_simulations)))
-    asserts.equals(env, bool(ctx.attr.layout), info.layout_generator != None, "a block has a layout generator if it has a layout")
+    asserts.equals(env, ctx.attr.diagram or None, info.diagram.file.short_path if info.diagram else None)
+    if info.diagram:
+        asserts.equals(env, info.diagram.file.short_path, info.layout, "a diagram's block's layout is its diagram")
+        asserts.equals(env, tuple(info.processes), info.diagram.pdks, "a diagram is typed by its block's processes")
+    asserts.equals(env, bool(ctx.attr.layout) and not ctx.attr.diagram, info.layout_generator != None, "a block has a layout generator if it has a layout of Python's")
     asserts.true(env, info.parameters_merger != None, "every block has its parameters merger")
     asserts.true(env, info.parameters_encoder != None, "every block has its parameters encoder")
     asserts.true(env, info.circuit_writer != None, "every block has its circuit writer")
@@ -88,6 +92,9 @@ block_info_test = analysistest.make(
         "children_cells": attr.string_list_dict(),
         # Dict from an estimate of Ledare's that the block declines to why.
         "declined_estimates": attr.string_dict(),
+        # The short path of the block's stick diagram, or none; a variant's
+        # is its block's, and its `layout` too.
+        "diagram": attr.string(),
         # A dict from process to estimate to its override, as json.encode
         # gives it.
         "estimate_overrides": attr.string(default = "{}"),

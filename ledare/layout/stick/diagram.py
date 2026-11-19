@@ -1,0 +1,657 @@
+"""A block's layout drawn from its stick diagram, by the framework's chain
+of build actions (proposals/stick_blocks.md, step 3;
+decisions/authored_routing.md, "A block's stick diagram is drawn by a chain
+of build actions, ...").
+
+A leaf block's BUILD names its diagram (`ledare_block(layout =
+"<block>.stk")`), and no Python of the block's draws it: the build draws
+each declared variant on each of its PDKs in four actions, each a step
+here, whose outputs are build outputs that a target shows
+(`<name>_<pdk>_stick`):
+
+1. `declarations`: Stick's front end, `stick_declarations`, which reads
+   the diagram, evaluates it in the variant and writes the rows'
+   declarations and the statements that the rows draw by;
+2. `rows` (`place`): the rows placed from those declarations, through the rows'
+   crate, with the inputs that rows/inputs.py computes from the
+   schematic's intents and the statements (`Layout.place_declarations`),
+   whose placed rows (rows/placed.proto's `Rows`) are written;
+3. `expand`: Stick's expansion, `stick_expand`, on those rows: the graph,
+   its statements, the cell's abutting edges, its pins' places and each
+   name's provenance;
+4. `draw`: the rows placed again in a `Layout` of the variant's circuit,
+   which must place them as step 2 did, the expansion's statements, edges
+   and pins stated, the graph lowered once, through routing/lowered.py,
+   which runs the lowering's program, and the layout finished; the action
+   then writes what a Python layout's action writes
+   (ledare/layout/generate.py, `write`).
+
+A step fails at the diagram's places: the front end's diagnostics and the
+expansion's refusals as those programs render them, the rows' errors,
+which name the diagram's line, and a conflict of the lowering's with each
+thing of the diagram's in it named by its place, through the expansion's
+provenance (`located`). No block code runs in any of them: the
+parameters are decoded by the descriptors of the block's protos, which
+the build gives, and the schematic is the circuit that the block's
+`name_<pdk>_schematic_circuit` wrote.
+
+A tool or a test that draws the block at parameters that no target
+declares, as a sweep does, or a child of a Python parent there, runs the
+same steps in its process, Stick's programs as processes of their own,
+through `DiagramLayout`, which the build names to it by a reference
+(`DiagramLayout.of`, ledare/layout/references.py).
+"""
+
+from __future__ import annotations
+
+import importlib
+import subprocess
+import tempfile
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+from google.protobuf import descriptor_pb2, message_factory
+from google.protobuf.message import Message
+
+from ledare import units
+from ledare.layout import abutment
+from ledare.layout.cell import Cell, Edge
+from ledare.layout.child_cells import ChildCells
+from ledare.layout.errors import LayoutError
+from ledare.layout.layout import (
+    Layout,
+    NativeRows,
+    parameters_no_matched_enclosures,
+    parameters_pins_field,
+    parameters_single_cuts,
+)
+from ledare.layout.routing.graph_messages import graph_of_message
+from ledare.layout.routing.lowered import apply_lowering, objects_of
+from ledare.layout.routing.lowering.metric import ConstraintError
+from ledare.layout.rows.declarations_pb2 import Declarations
+from ledare.layout.statements_messages import statement_of_message
+from ledare.layout.statements_pb2 import Statements
+from ledare.layout.stick.expansion import expansion_pb2
+from ledare.pdk.pdk import Pdk
+from ledare.schematic.schematic import Block, Generator
+from ledare.schematic_circuit import images
+
+# The stages at which a diagram fails with a DiagramError, in order: the
+# lowering after them fails with its own errors, a conflict located at the
+# diagram's places (`located`).
+STAGES = ("declarations", "placement", "expansion")
+
+
+class DiagramError(LayoutError):
+    """A layout that its stick diagram can't draw: at `stage`, one of
+    `STAGES`, with what fails there at the diagram's places, as the front
+    end and the expansion render their diagnostics (`diagnostics`), or the
+    rows' error, which names the diagram's line (placement)."""
+
+    def __init__(self, stage: str, block: str, diagnostics: str) -> None:
+        self.stage = stage
+        self.diagnostics = diagnostics
+        said = {
+            "declarations": "its stick diagram fails in the variant",
+            "placement": "the rows that its stick diagram declares can't be placed",
+            "expansion": "Stick's expansion refuses its diagram on the rows placed",
+        }[stage]
+        super().__init__(f"{block}: {said}:\n{diagnostics.rstrip()}")
+
+
+@dataclass(frozen=True)
+class Programs:
+    """Stick's programs and what they read beside a diagram, by their
+    paths, as the build gives them: the front end's `stick_declarations`,
+    the expansion's `stick_expand`, and pdk.proto's descriptor set, by
+    which the front end reads a PDK's layers."""
+
+    declarations: Path
+    expand: Path
+    pdk_descriptors: Path
+
+
+@dataclass(frozen=True)
+class Diagram:
+    """A block's stick diagram and its schema, as its BUILD states them:
+    the file, the descriptor set of the protos of the block's code, which
+    holds its parameters message, the block's PDKs, which type the
+    diagram's formulas (stick_format.md, "Typing from the parameters'
+    descriptor"), and the block's label, which errors name."""
+
+    path: Path
+    descriptors: Path
+    pdks: tuple[str, ...]
+    block: str
+
+    @property
+    def name(self) -> str:
+        """Its file's name, which its diagnostics name."""
+        return self.path.name
+
+
+@dataclass(frozen=True)
+class Variant:
+    """A variant's files, as `stick_check`, `stick_declarations` and
+    `stick_expand` read them, by their paths: its parameters in binary, of
+    the message `message`, by its full name, its schematic's circuit, its
+    nets' images and its PDK's descriptor; and its name and PDK, which its
+    diagnostics name."""
+
+    name: str
+    pdk: str
+    message: str
+    parameters: Path
+    circuit: Path
+    images: Path
+    descriptor: Path
+
+    @property
+    def flag(self) -> str:
+        """Its `--variant`."""
+        files = (self.parameters, self.circuit, self.images, self.descriptor)
+        return "--variant=" + ":".join([self.name, self.pdk, *map(str, files)])
+
+
+def message_of(text: str, source: str) -> str:
+    """The full name of the message of a block's built parameters, `text`,
+    the file `source`, from its header's `# proto-message:` line, which
+    the build writes at the head of every block's parameters
+    (ledare/merged_parameters.py, `write`): a ValueError where it has
+    none."""
+    for line in text.splitlines():
+        if not line.startswith("#"):
+            break
+        _, colon, name = line.partition("# proto-message:")
+        if colon:
+            return name.strip()
+    raise ValueError(f"{source} has no `# proto-message:` header")
+
+
+# A descriptor set, a protoc's FileDescriptorSet. (descriptor_pb2 has no
+# stubs, so the class comes from its descriptor, and what it holds is Any.)
+_FILE_SET: Any = message_factory.GetMessageClass(
+    descriptor_pb2.DESCRIPTOR.message_types_by_name["FileDescriptorSet"]
+)
+
+
+def parameters_of(descriptors: Path, message: str, data: bytes) -> Message:
+    """The parameters in binary, `data`, decoded as `message` by the
+    descriptor set `descriptors`, the protos of the block's code as the
+    build compiled them, so that no block code is imported: a message of
+    its own pool, whose fields the framework finds by their types' full
+    names (`parameters_single_cuts`)."""
+    files = _FILE_SET.FromString(descriptors.read_bytes())
+    # Each file once, in a pool of their own.
+    unique = {file.name: file for file in files.file}
+    classes = message_factory.GetMessages(list(unique.values()))
+    if message not in classes:
+        raise ValueError(f"{descriptors} has no message {message}")
+    found = classes[message]()
+    found.ParseFromString(data)
+    return found
+
+
+def _run(
+    program: Path, diagram: Diagram, programs: Programs, variant: Variant, *flags: str
+) -> subprocess.CompletedProcess[str]:
+    """`program`, one of Stick's, on `diagram` in `variant`, with `flags`
+    after its own; a RuntimeError where its inputs don't read (exit 2)."""
+    ran = subprocess.run(
+        [
+            str(program),
+            f"--diagram={diagram.path}",
+            f"--descriptors={diagram.descriptors}",
+            f"--message={variant.message}",
+            f"--pdks={','.join(diagram.pdks)}",
+            f"--pdk-descriptors={programs.pdk_descriptors}",
+            variant.flag,
+            *flags,
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if ran.returncode not in (0, 1):
+        raise RuntimeError(f"{program.name} on {diagram.path}: {ran.stderr}")
+    return ran
+
+
+def declarations(
+    programs: Programs,
+    diagram: Diagram,
+    variant: Variant,
+    output: Path,
+    statements: Path,
+) -> None:
+    """Step 1: the rows' declarations of `diagram` in `variant`, a binary
+    `ledare.rows.Declarations`, written to `output`, and the statements
+    that the rows draw by, a binary `ledare.Statements`, to `statements`,
+    as `stick_declarations` writes them: a DiagramError at the stage
+    `declarations` with the front end's diagnostics, each at its place,
+    where the diagram fails in the variant."""
+    ran = _run(
+        programs.declarations,
+        diagram,
+        programs,
+        variant,
+        f"--output={output}",
+        f"--statements={statements}",
+    )
+    if ran.returncode:
+        raise DiagramError("declarations", diagram.block, ran.stdout)
+
+
+def place(
+    layout: Layout,
+    parameters: Message,
+    declared: Declarations,
+    statements: Statements,
+    block: str,
+) -> NativeRows:
+    """Steps 2 and 4: the rows that `declared` declares placed on `layout`,
+    as `Layout.place_declarations` places them, after the statements that
+    the rows draw by, `statements`, and the parameters' matched devices
+    that keep their layers' least enclosures are stated. A block on a
+    diagram states its single cuts there, and its BUILD gives their reasons
+    (decisions/authored_routing.md, "A stick diagram states cuts in the
+    forms of today's statements, ..."), so parameters that state any
+    (`single_cuts`) are a LayoutError, as are parameters that state their
+    pins' places in two fields (`stated_pins`), before anything is placed.
+    The rows' errors are a DiagramError at the stage `placement`, each
+    naming the diagram's line that declares the row
+    (`Declaration.source`)."""
+    stated_pins(parameters, block)
+    if parameters_single_cuts(parameters):
+        raise LayoutError(
+            f"{block}: its parameters state single cuts (`single_cuts`), but it "
+            "draws from its stick diagram, which states them itself, their "
+            "reasons given in its BUILD (`guideline_declines`' "
+            "`redundant_cuts`): remove them from its parameters"
+        )
+    layout.state(*parameters_no_matched_enclosures(parameters))
+    try:
+        layout.state(*(statement_of_message(m) for m in statements.statements))
+        return layout.place_declarations(declared)
+    except ValueError as error:
+        raise DiagramError("placement", block, str(error)) from error
+
+
+def rows_of(native: NativeRows) -> bytes:
+    """The placed rows that `stick_expand` reads (`--rows`), in binary."""
+    assert native.placed is not None
+    return native.placed.rows.SerializeToString(deterministic=True)
+
+
+def expand(
+    programs: Programs,
+    diagram: Diagram,
+    variant: Variant,
+    rows: Path,
+    output: Path,
+    text: Path | None = None,
+) -> None:
+    """Step 3: `stick_expand` on `diagram` in `variant`, on the rows placed,
+    `rows`: its `Expanded`, in binary, written to `output`, and as text to
+    `text`, where given. A DiagramError at the stage `expansion` with the
+    diagnostics, each at its place, where it refuses the diagram on the
+    rows."""
+    ran = _run(
+        programs.expand,
+        diagram,
+        programs,
+        variant,
+        f"--rows={rows}",
+        f"--output={output}",
+        *([f"--text={text}"] if text is not None else []),
+    )
+    if ran.returncode:
+        raise DiagramError("expansion", diagram.block, ran.stdout)
+
+
+def _edges(words: Sequence[str]) -> tuple[Edge, ...]:
+    """The edges that `words` name, as `Layout.abut` takes them."""
+    found: list[Edge] = []
+    for word in words:
+        edge = next((e for e in abutment.SIDES if e == word), None)
+        if edge is None:
+            raise LayoutError(f"{word!r} is no edge of a cell")
+        found.append(edge)
+    return tuple(found)
+
+
+# A pin's place as `stated_pins` gives it: its port and where it stands
+# along its edge, in nm, None where it states no place.
+type _Pin = tuple[str, int | None]
+
+
+def _pin(pin: Any) -> _Pin:
+    """`pin`, a `ledare.EdgePin` of any pool, as `stated_pins` gives it."""
+    return pin.port, units.length_nm(pin.at) if pin.HasField("at") else None
+
+
+def stated_pins(parameters: Message, block: str) -> list[_Pin]:
+    """The pins' places that `parameters`, a message of the parameters'
+    own pool, state, in their one top-level repeated `ledare.EdgePin`
+    field, found as a layout generator finds it (`parameters_pins_field`):
+    a LayoutError naming `block` for a message with two such fields, rather
+    than one read and the other ignored. Each is its port and its place in nm,
+    as the expansion writes the diagram's `pins_at`, so that `at { um: 1 }`
+    and `at { nm: 1000 }` are one place."""
+    name = parameters_pins_field(parameters, block)
+    return [_pin(pin) for pin in getattr(parameters, name)] if name else []
+
+
+def draw(
+    layout: Layout,
+    parameters: Message,
+    native: NativeRows,
+    expanded: expansion_pb2.Expanded,
+    diagram: Diagram,
+) -> None:
+    """Step 4: `expanded`'s graph lowered once on `layout`, whose rows
+    `native` it was expanded on, and the layout finished: the cell's
+    abutting edges and its pins' places stated as `Layout.abut` and
+    `Layout.pins_at`, which must be those that the parameters state, if
+    they state any, as `LayoutGenerator.draw` holds a Python layout's: the
+    same ports in the same order, at the same places in nm (`stated_pins`);
+    and its statements as `Layout.state`. A conflict of the lowering's is
+    raised with each thing of the diagram's in it named by its place, and
+    each place's line shown after it (`located`)."""
+    stated = stated_pins(parameters, diagram.block)
+    if stated and [_pin(p) for p in expanded.pins_at] != stated:
+        raise LayoutError(
+            f"{diagram.block}: the parameters state where its pins stand, but its "
+            f"stick diagram, {diagram.name}, doesn't place them there "
+            "(`pins_at`): give the parameters' pins to the diagram's `pins_at`"
+        )
+    if expanded.abut:
+        layout.abut(*_edges(expanded.abut))
+    if expanded.pins_at:
+        layout.pins_at(expanded.pins_at)
+    layout.state(*(statement_of_message(m) for m in expanded.statements))
+    graph = graph_of_message(expanded.graph)
+    try:
+        apply_lowering(layout, graph, native.pins, objects_of(native))
+    except ConstraintError as error:
+        raise located(error, diagram, expanded) from None
+    layout.finish()
+
+
+@dataclass(frozen=True)
+class Place:
+    """Where a name of the expansion's graph comes from in the diagram: its
+    entry's text range, in bytes of the file, and what it is in the
+    diagram's words (expansion.proto's `Origin`)."""
+
+    start: int
+    end: int
+    what: str
+
+
+def places(expanded: expansion_pb2.Expanded) -> dict[str, Place]:
+    """Each name of `expanded`'s graph by its place in the diagram."""
+    return {o.name: Place(o.start, o.end, o.what) for o in expanded.provenance}
+
+
+def _position(text: bytes, offset: int) -> tuple[int, int, int, int]:
+    """Of the byte `offset` in `text`: its line and column, from 1, the
+    column in characters, and its line's start and end, in bytes."""
+    start = text.rfind(b"\n", 0, offset) + 1
+    end = text.find(b"\n", offset)
+    if end < 0:
+        end = len(text)
+    line = text[:offset].count(b"\n") + 1
+    return line, len(text[start:offset].decode()) + 1, start, end
+
+
+def render(path: str, text: bytes, place: Place, message: str) -> str:
+    """`message` at `place` in `text`, the file `path`, as the front end
+    renders a diagnostic (stick_frontend's `Diagnostic::render`):
+    `path:line:column: message`, the line, and carets under the place's
+    part of it."""
+    start = min(place.start, len(text))
+    end = max(start, min(place.end, len(text)))
+    line, column, line_start, line_end = _position(text, start)
+    width = max(len(text[start : min(end, line_end)].decode()), 1)
+    return (
+        f"{path}:{line}:{column}: {message}\n"
+        f"{text[line_start:line_end].decode()}\n"
+        f"{' ' * (column - 1)}{'^' * width}\n"
+    )
+
+
+def _at(path: str, text: bytes, place: Place) -> str:
+    """`path:line:column` of `place` in `text`."""
+    line, column, _, _ = _position(text, min(place.start, len(text)))
+    return f"{path}:{line}:{column}"
+
+
+def located(
+    error: ConstraintError, diagram: Diagram, expanded: expansion_pb2.Expanded
+) -> ConstraintError:
+    """`error`, a conflict of the lowering's on the graph of `expanded`,
+    with each name of the diagram's in its rows named by its place,
+    `name (mirror_bank.stk:12:9)`, as a picture's conflict names its
+    elements by their cells, and after it each of those places, in the order
+    first named, with its line and what it is in the diagram's words, as the
+    front end renders a diagnostic, after its notes. A name of the rows'
+    own, a contact or a tap's rail, has no place and stays as it is."""
+    conflict = error.conflict
+    if conflict is None:
+        return error
+    found = places(expanded)
+    text = diagram.path.read_bytes()
+    named: list[str] = []
+    for row in conflict.rows:
+        for name in (*row.names, row.source):
+            if name in found and name not in named:
+                named.append(name)
+    if not named:
+        return error
+
+    def locate(name: str) -> str:
+        place = found.get(name)
+        if place is None:
+            return name
+        return f"{name} ({_at(diagram.name, text, place)})"
+
+    shown = "".join(
+        render(diagram.name, text, found[name], f"{name}: {found[name].what}")
+        for name in named
+    )
+    # Located, its notes, which `located` drops, kept before the places.
+    said = error.located(locate)
+    for note in error.notes:
+        said = said.noted(note)
+    return said.noted(f"Where the diagram writes them:\n{shown.rstrip()}")
+
+
+def variant_files(
+    schematic: Block,
+    pdk: Pdk,
+    parameters: Message,
+    work: Path,
+    name: str,
+) -> Variant:
+    """The files of the variant of `schematic` on `pdk` at `parameters`,
+    written into `work`, as a block's targets write a variant's, for a tool
+    that draws at parameters that no target declares: its parameters in
+    binary, as `name_<pdk>_parameters_binary` writes them; its circuit and
+    its nets' images under the schematic's pairs, as
+    `name_<pdk>_schematic_circuit` writes them; and its PDK's descriptor.
+    Named `name`, which its diagnostics name."""
+    package = schematic.package
+    written = {
+        "parameters": parameters.SerializeToString(deterministic=True),
+        "circuit": package.SerializeToString(deterministic=True),
+        "images": images(package, schematic.module.name).SerializeToString(
+            deterministic=True
+        ),
+        "descriptor": pdk.descriptor.SerializeToString(deterministic=True),
+    }
+    for kind, data in written.items():
+        (work / f"{kind}.binpb").write_bytes(data)
+    descriptor = parameters.DESCRIPTOR
+    assert descriptor is not None
+    return Variant(
+        name=name,
+        pdk=pdk.name,
+        message=descriptor.full_name,
+        parameters=work / "parameters.binpb",
+        circuit=work / "circuit.binpb",
+        images=work / "images.binpb",
+        descriptor=work / "descriptor.binpb",
+    )
+
+
+def drawn(
+    programs: Programs,
+    diagram: Diagram,
+    variant: Variant,
+    layout: Layout,
+    parameters: Message,
+    work: Path,
+) -> Layout:
+    """`layout` drawn from `diagram` in `variant`, the four steps run one
+    after another in `work`, as a tool draws at parameters that no target
+    declares: the same steps as the build's actions, the rows placed once
+    for the expansion and the lowering both."""
+    declared, statements = work / "declarations.binpb", work / "statements.binpb"
+    declarations(programs, diagram, variant, declared, statements)
+    native = place(
+        layout,
+        parameters,
+        Declarations.FromString(declared.read_bytes()),
+        Statements.FromString(statements.read_bytes()),
+        diagram.block,
+    )
+    rows = work / "rows.binpb"
+    rows.write_bytes(rows_of(native))
+    output = work / "expanded.binpb"
+    expand(programs, diagram, variant, rows, output)
+    expanded = expansion_pb2.Expanded.FromString(output.read_bytes())
+    draw(layout, parameters, native, expanded, diagram)
+    return layout
+
+
+def schematic_generator(reference: str) -> Generator[Any]:
+    """The schematic generator that `reference`, "module:function",
+    names."""
+    module, _, attribute = reference.partition(":")
+    imported = getattr(importlib.import_module(module), attribute)
+    if not isinstance(imported, Generator):
+        raise TypeError(f"{reference} is not a schematic generator")
+    found: Generator[Any] = imported
+    return found
+
+
+# The reference's prefix, by which ledare/layout/references.py tells a
+# diagram's layout from a layout generator's "module:attribute".
+PREFIX = "stick:"
+
+# The reference's fields, in its order.
+_FIELDS = (
+    "generator",
+    "block",
+    "diagram",
+    "descriptors",
+    "pdks",
+    "declarations",
+    "expand",
+    "pdk_descriptors",
+)
+
+
+@dataclass
+class DiagramLayout:
+    """A block's layout drawn from its stick diagram in a tool's or a
+    test's process, as a layout generator of Python's draws one
+    (`child_cells.Drawer`): `schematic`, the block's schematic generator,
+    `diagram` and `programs`. It draws the variant's files from the
+    schematic and the parameters, runs the build's four steps on them
+    (`drawn`), and finishes. A block on a diagram is a leaf, which places
+    no other block. Cells are cached by the parameters and the Pdk's
+    identity, as a layout generator's are."""
+
+    schematic: Generator[Any]
+    diagram: Diagram
+    programs: Programs
+    _cache: dict[tuple[bytes, int], tuple[Pdk, Cell]] = field(
+        default_factory=dict, repr=False, compare=False
+    )
+
+    @property
+    def name(self) -> str:
+        """The diagram's name, which errors name, as a layout generator's
+        function's name names it."""
+        return f"{self.diagram.block}'s {self.diagram.name}"
+
+    @staticmethod
+    def of(reference: str, locate: Callable[[str], Path] = Path) -> DiagramLayout:
+        """The layout that `reference` names, as the build writes it
+        (ledare/ledare.bzl, `_drawer_reference`): `stick:` and then
+        `field=value` pairs joined by `;`, the block's schematic generator,
+        "module:function", its label, its diagram's and its descriptor
+        set's paths, its PDKs, joined by commas, and Stick's programs' and
+        pdk.proto's descriptor set's paths, each path found by `locate`, as
+        a test's runfiles find their rlocation paths. A ValueError where it
+        isn't one."""
+        if not reference.startswith(PREFIX):
+            raise ValueError(f"{reference} is no stick diagram's layout")
+        given: dict[str, str] = {}
+        for pair in reference.removeprefix(PREFIX).split(";"):
+            key, equals, value = pair.partition("=")
+            if not equals or key not in _FIELDS or key in given:
+                raise ValueError(f"{reference}: {pair!r} is no field of it")
+            given[key] = value
+        if set(given) != set(_FIELDS):
+            missing = ", ".join(f for f in _FIELDS if f not in given)
+            raise ValueError(f"{reference} lacks {missing}")
+        return DiagramLayout(
+            schematic_generator(given["generator"]),
+            Diagram(
+                locate(given["diagram"]),
+                locate(given["descriptors"]),
+                tuple(given["pdks"].split(",")),
+                given["block"],
+            ),
+            Programs(
+                locate(given["declarations"]),
+                locate(given["expand"]),
+                locate(given["pdk_descriptors"]),
+            ),
+        )
+
+    def __call__(
+        self, parameters: Message, pdk: Pdk, children: ChildCells | None = None
+    ) -> Cell:
+        """The cell drawn from `parameters` on `pdk`, as `draw` draws it,
+        once."""
+        key = (parameters.SerializeToString(deterministic=True), id(pdk))
+        entry = self._cache.get(key)
+        if entry is None:
+            entry = (pdk, self.draw(parameters, pdk, children).cell)
+            self._cache[key] = entry
+        return entry[1]
+
+    def draw(
+        self, parameters: Message, pdk: Pdk, children: ChildCells | None = None
+    ) -> Layout:
+        """The layout drawn afresh from the diagram at `parameters` on
+        `pdk`, and finished: a LayoutError for children given, or a
+        schematic that places blocks, which a diagram doesn't draw."""
+        block = self.schematic(parameters, pdk)
+        if block.blocks or (children is not None and len(children)):
+            raise LayoutError(
+                f"{self.diagram.block}: a stick diagram draws a leaf block, which "
+                f"places no other block, but {block.name} places "
+                f"{', '.join(sorted(block.blocks)) or 'the blocks given'}"
+            )
+        layout = Layout(block, pdk)
+        with tempfile.TemporaryDirectory() as directory:
+            work = Path(directory)
+            variant = variant_files(block, pdk, parameters, work, self.schematic.name)
+            return drawn(self.programs, self.diagram, variant, layout, parameters, work)

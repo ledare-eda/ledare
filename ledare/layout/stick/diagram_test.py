@@ -1,0 +1,344 @@
+"""The steps that draw a block's layout from its stick diagram (diagram.py),
+run in the test's process as a tool runs them (`DiagramLayout`), on the
+schematic of Ledare's own block drawn from its diagram,
+//ledare/stick_block_test:drawn, one transistor below the tap of its
+source, which copies no block, and its diagram's copy
+(fixtures/transistor.stk) and variants:
+
+- a diagram that fails is reported at its places, a front end's
+  diagnostic (fixtures/diagnostic.stk), a refusal of the expansion's
+  (fixtures/refusal.stk) and a conflict of the lowering's
+  (fixtures/conflict.stk), each with its exact message;
+- parameters that state single cuts are refused, as a diagram states its
+  own, and the same diagram draws without them;
+- the pins' places that the parameters state are held to the diagram's
+  `pins_at` in nm, whichever unit states them (fixtures/pinned.stk), and
+  parameters that state them in two fields are refused;
+- a schematic that places blocks is refused, as a diagram draws a leaf;
+- a reference reads as the build writes it, and fails naming what it
+  lacks;
+- the parameters decode by the descriptor set of their protos, as the
+  actions decode them, and a parameters file's header names its message.
+
+    diagram_test --stick-declarations=<rlocation> --stick-expand=<rlocation>
+        --pdk-descriptors=<rlocation> --parameters-descriptors=<rlocation>
+        --stated-descriptors=<rlocation> --fixture=<rlocation> ...
+"""
+
+from __future__ import annotations
+
+import argparse
+import sys
+import unittest
+from pathlib import Path
+from typing import Any
+
+from python.runfiles import runfiles
+
+from ledare.layout.errors import LayoutError
+from ledare.layout.layout_test_pb2 import Pinned, Stated, TwicePinned
+from ledare.layout.routing.lowering.metric import ConstraintError
+from ledare.layout.stick import diagram
+from ledare.parameters_pb2 import EdgePin, NoParameters, SingleCuts
+from ledare.pdk import pdk as pdk_lib
+from ledare.pdk.pdk import Pdk
+from ledare.schematic.schematic import (
+    Generator,
+    Netlist,
+    generator,
+    ground,
+    inout,
+    inp,
+)
+from ledare.stick_block_test.drawn import drawn
+from ledare.stick_block_test.drawn_pb2 import DrawnParameters
+from ledare.units import nm, um
+
+_BLOCK = "//ledare/stick_block_test:drawn"
+
+# The block's parameters on gf180mcuD.
+_DRAWN = DrawnParameters(w=nm(560))
+
+# Where the parameters state the drain's pin, along the top edge.
+_PIN_NM = 560
+
+
+def _runfile(rlocation: str) -> Path:
+    files = runfiles.Create()
+    located = files.Rlocation(rlocation) if files is not None else None
+    if located is None or not Path(located).exists():
+        raise FileNotFoundError(f"{rlocation} is not in the runfiles")
+    return Path(located)
+
+
+class _Files:
+    """The test's files, from its arguments."""
+
+    programs: diagram.Programs
+    parameters: Path
+    stated: Path
+    fixtures: dict[str, Path]
+
+
+def _transistor(pdk: Pdk, netlist: Netlist) -> None:
+    """The block's transistor, its source and body on s."""
+    core = pdk.device_class("core")
+    nmos = core.nmos(w=2 * core.min_length_nm, l=core.min_length_nm)
+    netlist.add("M1", nmos, d="d", g="g", s="s", b="s")
+
+
+@generator(parameters=Stated, ports=[inout("d"), inp("g"), ground("s")])
+def stated(p: Stated, pdk: Pdk, netlist: Netlist) -> None:
+    """The block's transistor, at parameters that may state single cuts."""
+    _transistor(pdk, netlist)
+
+
+# The block's ports, its drain's and gate's pins at the edges that the
+# diagram takes them to, whose places along them parameters may state.
+_EDGE_PORTS = [inout("d", edge="top"), inp("g", edge="bottom"), ground("s")]
+
+
+@generator(parameters=Pinned, ports=_EDGE_PORTS)
+def pinned(p: Pinned, pdk: Pdk, netlist: Netlist) -> None:
+    """The block's transistor, at parameters that may state its pins'
+    places."""
+    _transistor(pdk, netlist)
+
+
+@generator(parameters=TwicePinned, ports=_EDGE_PORTS)
+def twice_pinned(p: TwicePinned, pdk: Pdk, netlist: Netlist) -> None:
+    """The block's transistor, at parameters that state its pins' places in
+    two fields."""
+    _transistor(pdk, netlist)
+
+
+@generator(parameters=NoParameters, ports=[inout("d"), inp("g"), ground("s")])
+def placing(p: NoParameters, pdk: Pdk, netlist: Netlist) -> None:
+    """A block that places the block drawn from its diagram."""
+    netlist.add("X1", drawn(_DRAWN, pdk), d="d", g="g", s="s")
+
+
+def _layout(name: str, schematic: Generator[Any] = drawn) -> diagram.DiagramLayout:
+    """The fixture `name`.stk as the block's diagram, laying out
+    `schematic`, typed by its parameters' protos."""
+    path = _Files.fixtures[name]
+    descriptors = (
+        _Files.stated
+        if schematic in (stated, pinned, twice_pinned)
+        else _Files.parameters
+    )
+    return diagram.DiagramLayout(
+        schematic,
+        diagram.Diagram(path, descriptors, ("gf180mcuD",), _BLOCK),
+        _Files.programs,
+    )
+
+
+def _gf180() -> Pdk:
+    return pdk_lib.load("gf180mcuD")
+
+
+class DrawTest(unittest.TestCase):
+    def test_the_block_draws_from_its_diagram(self) -> None:
+        layout = _layout("transistor").draw(_DRAWN, _gf180())
+        # Its pins, which the diagram makes, one for each port.
+        self.assertEqual(sorted(p.net for p in layout.cell.pins), ["d", "g", "s"])
+
+    def test_a_front_end_diagnostic_is_reported_at_its_place(self) -> None:
+        with self.assertRaises(diagram.DiagramError) as raised:
+            _layout("diagnostic").draw(_DRAWN, _gf180())
+        self.assertEqual(raised.exception.stage, "declarations")
+        self.assertEqual(
+            str(raised.exception),
+            "//ledare/stick_block_test:drawn: its stick diagram fails in the "
+            "variant:\n"
+            'diagnostic.stk:15:55: `d_col` is on "d", where a wire on "g" lists '
+            "only columns of its own net (in drawn on gf180mcuD)\n"
+            '                t_g := track(wire("g", gate(m1, "g"), d_col, g_col)),\n'
+            "                                                      ^^^^^",
+        )
+
+    def test_an_expansion_refusal_is_reported_at_its_place(self) -> None:
+        with self.assertRaises(diagram.DiagramError) as raised:
+            _layout("refusal").draw(_DRAWN, _gf180())
+        self.assertEqual(raised.exception.stage, "expansion")
+        self.assertEqual(
+            str(raised.exception),
+            "//ledare/stick_block_test:drawn: Stick's expansion refuses its "
+            "diagram on the rows placed:\n"
+            'refusal.stk:13:40: `m1`\'s contacts of "d" escape on m1 to a via up '
+            "to the wire's layer, which m1 isn't above (in drawn on gf180mcuD)\n"
+            '                t_d := track(wire("d", contacts(m1, "d"), d_col, '
+            'layer = "m1")),\n'
+            "                                       ^^^^^^^^^^^^^^^^^",
+        )
+
+    def test_a_lowering_conflict_names_the_diagrams_places(self) -> None:
+        """The gap between the tap and the row pinned at 0, too narrow for
+        the drains' track: each thing of the diagram's in the conflict is
+        named with its place, and each place's line shown after it, a
+        row's bound by its band's definition."""
+        with self.assertRaises(ConstraintError) as raised:
+            _layout("conflict").draw(_DRAWN, _gf180())
+        said = str(raised.exception)
+        for named in (
+            "row.m1 (conflict.stk:14:17)",
+            "t_d.d/m1.d.sd.1-d_col (conflict.stk:13:30)",
+            "t_d.d/m1.d.sd.1.via (conflict.stk:13:40)",
+        ):
+            self.assertIn(named, said)
+        self.assertIn(
+            "Where the diagram writes them:\n"
+            "conflict.stk:14:17: row.m1: the bound of `m1`, as the rows place it\n"
+            '                m1 := row("M1", sd = "up"),\n'
+            "                ^^^^^^^^^^^^^^^^^^^^^^^^^^\n"
+            "conflict.stk:13:30: t_d.d/m1.d.sd.1-d_col: a piece of the wire of "
+            '"d" on `t_d`\n'
+            '                t_d := track(wire("d", contacts(m1, "d"), d_col)),\n'
+            "                             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n"
+            "conflict.stk:13:40: t_d.d/m1.d.sd.1.via: the via of the wire of "
+            '"d" on `t_d` over one of `m1`\'s contacts of "d"\n'
+            '                t_d := track(wire("d", contacts(m1, "d"), d_col)),\n'
+            "                                       ^^^^^^^^^^^^^^^^^\n",
+            said,
+        )
+        # A name of the rows' own, the tap's rail, has no place.
+        self.assertIn("below native.ground.rail on m1", said)
+
+    def test_parameters_that_state_single_cuts_are_refused(self) -> None:
+        """A diagram states its single cuts, and the BUILD their reasons,
+        so parameters that state them too are refused, before the rows are
+        placed; parameters that state none draw."""
+        given = Stated(single_cuts=[SingleCuts(nets=["d"], why="narrow")])
+        with self.assertRaisesRegex(
+            LayoutError,
+            r"//ledare/stick_block_test:drawn: its parameters state single cuts "
+            r"\(`single_cuts`\), but it draws from its stick diagram, which "
+            r"states them itself",
+        ):
+            _layout("transistor", stated).draw(given, _gf180())
+        _layout("transistor", stated).draw(Stated(), _gf180())
+
+    def test_the_stated_pins_are_held_in_nm(self) -> None:
+        """The parameters' pins' places, which the diagram gives to
+        `pins_at`, are held to the expansion's by their places in nm, as it
+        writes them: 1 um is the place of 1000 nm, and the layouts are the
+        same. A diagram that places no pins where the parameters state
+        some is refused."""
+        pdk = _gf180()
+        cells = [
+            _layout("pinned", pinned).draw(Pinned(pins=[EdgePin(port="d", at=at)]), pdk)
+            for at in (nm(_PIN_NM), um(_PIN_NM / 1000))
+        ]
+        self.assertEqual(cells[0].cell.fingerprint(), cells[1].cell.fingerprint())
+        with self.assertRaisesRegex(
+            LayoutError,
+            r"//ledare/stick_block_test:drawn: the parameters state where its "
+            r"pins stand, but its stick diagram, transistor.stk, doesn't place "
+            r"them there",
+        ):
+            _layout("transistor", pinned).draw(
+                Pinned(pins=[EdgePin(port="d", at=um(_PIN_NM / 1000))]), pdk
+            )
+
+    def test_parameters_that_state_pins_in_two_fields_are_refused(self) -> None:
+        """Parameters that state their pins' places in two fields are
+        refused before the rows are placed, as a layout generator refuses
+        them, rather than one field read and the other ignored: here the
+        first is empty, and the diagram places no pins."""
+        given = TwicePinned(second=[EdgePin(port="d", at=nm(_PIN_NM))])
+        with self.assertRaisesRegex(
+            LayoutError,
+            r"//ledare/stick_block_test:drawn: the parameters have 2 fields of "
+            r"stated pins \(first, second\)",
+        ):
+            _layout("transistor", twice_pinned).draw(given, _gf180())
+
+    def test_a_diagram_draws_a_leaf(self) -> None:
+        with self.assertRaisesRegex(
+            LayoutError, "a stick diagram draws a leaf block, which places no other"
+        ):
+            _layout("transistor", placing).draw(NoParameters(), _gf180())
+
+    def test_the_cell_is_drawn_once(self) -> None:
+        layout = _layout("transistor")
+        pdk = _gf180()
+        self.assertIs(layout(_DRAWN, pdk), layout(_DRAWN, pdk))
+
+
+class ReferenceTest(unittest.TestCase):
+    def test_a_reference_reads_as_the_build_writes_it(self) -> None:
+        reference = (
+            "stick:generator=ledare.stick_block_test.drawn:drawn;"
+            "block=//ledare/stick_block_test:drawn;diagram=d.stk;"
+            "descriptors=p.binpb;pdks=gf180mcuD,sky130A;declarations=decl;"
+            "expand=exp;pdk_descriptors=pdk.binpb"
+        )
+        found = diagram.DiagramLayout.of(reference, lambda p: Path("/r") / p)
+        self.assertIs(found.schematic, drawn)
+        self.assertEqual(
+            found.diagram,
+            diagram.Diagram(
+                Path("/r/d.stk"),
+                Path("/r/p.binpb"),
+                ("gf180mcuD", "sky130A"),
+                "//ledare/stick_block_test:drawn",
+            ),
+        )
+        self.assertEqual(
+            found.programs,
+            diagram.Programs(Path("/r/decl"), Path("/r/exp"), Path("/r/pdk.binpb")),
+        )
+        self.assertEqual(found.name, "//ledare/stick_block_test:drawn's d.stk")
+
+    def test_a_reference_that_lacks_a_field_fails(self) -> None:
+        with self.assertRaisesRegex(ValueError, "lacks descriptors, pdks"):
+            diagram.DiagramLayout.of(
+                "stick:generator=ledare.stick_block_test.drawn:drawn;block=b;"
+                "diagram=d;declarations=a;expand=b;pdk_descriptors=c"
+            )
+        with self.assertRaisesRegex(ValueError, "'colour=red' is no field of it"):
+            diagram.DiagramLayout.of("stick:colour=red")
+
+
+class ParametersTest(unittest.TestCase):
+    def test_parameters_decode_by_their_protos_descriptors(self) -> None:
+        given = Stated(single_cuts=[SingleCuts(nets=["d"], why="narrow")])
+        found = diagram.parameters_of(
+            _Files.stated, "ledare.layout_test.Stated", given.SerializeToString()
+        )
+        self.assertEqual(found.SerializeToString(), given.SerializeToString())
+        self.assertEqual(list(getattr(found, "single_cuts")[0].nets), ["d"])
+
+    def test_a_parameters_files_header_names_its_message(self) -> None:
+        text = "# proto-file: ledare/parameters.proto\n# proto-message: ledare.NoParameters\n"
+        self.assertEqual(diagram.message_of(text, "p.txtpb"), "ledare.NoParameters")
+        with self.assertRaisesRegex(ValueError, "p.txtpb has no `# proto-message:`"):
+            diagram.message_of("w { nm: 1 }\n", "p.txtpb")
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser()
+    for flag in (
+        "--stick-declarations",
+        "--stick-expand",
+        "--pdk-descriptors",
+        "--parameters-descriptors",
+        "--stated-descriptors",
+    ):
+        parser.add_argument(flag, required=True)
+    parser.add_argument("--fixture", action="append", default=[])
+    args, rest = parser.parse_known_args()
+    _Files.programs = diagram.Programs(
+        _runfile(args.stick_declarations),
+        _runfile(args.stick_expand),
+        _runfile(args.pdk_descriptors),
+    )
+    _Files.parameters = _runfile(args.parameters_descriptors)
+    _Files.stated = _runfile(args.stated_descriptors)
+    _Files.fixtures = {Path(f).stem: _runfile(f) for f in args.fixture}
+    unittest.main(argv=[sys.argv[0], *rest])
+
+
+if __name__ == "__main__":
+    main()

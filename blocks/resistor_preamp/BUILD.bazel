@@ -87,12 +87,7 @@ ledare_block(
         "R1/R2: dummies": {"why": "the loads' row has no dummy strips at its ends, which would be resistors of the schematic (layout_coverage.md, \"Dummy resistors\")"},
         "R1/R2: interdigitation": {"why": "each load is three strips of one device, which a row of resistors keeps together, so R1's and R2's centroids are three strips apart, 0.60 of the row's extent; interleaving them would need a statement that the rows don't have (layout_coverage.md, \"Interdigitation and common centroid\")"},
     }}},
-    # The preamp's whole code too, as the resistor preamp's matching check
-    # draws the cells of each block whose code its own uses.
-    layout_deps = [
-        "//blocks/preamp",
-        "//ledare/layout/routing/pictures",
-    ],
+    layout_deps = ["//ledare/layout/routing/pictures"],
     layout_py = "resistor_preamp_layout:resistor_preamp_layout",
     layout_py_srcs = ["resistor_preamp_layout.py"],
     parameters_files = _PARAMETERS_FILES,

@@ -1,0 +1,5 @@
+# proto-file: ledare/stick_block_test/drawn.proto
+# proto-message: ledare.stick_block_test.DrawnParameters
+
+# Twice gf180mcuD's least channel length, 0.28 um.
+w { nm: 560 }

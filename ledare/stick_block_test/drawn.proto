@@ -1,0 +1,14 @@
+// The parameters of the block drawn from its stick diagram, whose diagram
+// reads none of them: its transistor's width, which a variant and a sweep
+// vary, so that the diagram draws at sizes that its block doesn't declare.
+
+edition = "2023";
+
+package ledare.stick_block_test;
+
+import "ledare/units.proto";
+
+message DrawnParameters {
+  // The transistor's width.
+  ledare.Length w = 1 [features.field_presence = LEGACY_REQUIRED];
+}
