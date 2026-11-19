@@ -14,7 +14,14 @@ while the clock is low. `outp` ends high when `inp` is above `inn`.
   by stepping the input difference, or, for what a gradient across the die
   changes it by, from where the latch's regeneration starts. Timing, reset
   level, energy and offset figures are quantities in s, V and J; threshold
-  brackets expose their endpoints, midpoint and half-width in V.
+  brackets expose their endpoints, midpoint and half-width in V. Its fixture,
+  the comparator clocked without pause (`clocked_testbench`), its preparations
+  and its readers stand apart, as `docs/decisions/specs.md` ("A bench holds its
+  fixtures, its preparations and its readers apart, ...") asks: every reading of
+  cycles, a reader's or a search's `advance`'s, is a function of its data, the
+  clock's period and the supply, and a search's of its state too; the bench's
+  call builders, `cycles`, `offset`, `decision_threshold` and
+  `regeneration_offset`, bind the period and the supply from its configuration.
 - `strongarm_layout.py`: the layout, `strongarm_layout`, the plain pair routed
   from a routing picture ([pictures.md](../../docs/pictures.md)), drawn to abut
   its neighbours, its inputs' pins where a SAR ADC's DAC meets them; see

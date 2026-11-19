@@ -14,8 +14,8 @@ margins and the order of measurements, recording a measurement, and `every` and
 `expectations`, ..."). Step 4 is under way: its pattern is decided
 ([decisions/specs.md](../decisions/specs.md), "A bench holds its fixtures, its
 preparations and its readers apart, ..."), and the OTA's, the voltage divider's,
-the inverter's and the double tail's benches follow it; the other 13 are listed
-in step 4.
+the inverter's, the double tail's and the StrongARM's benches follow it; the
+other 12 are listed in step 4.
 
 ## Why
 
@@ -875,12 +875,12 @@ requests and rerun simulations (the user's decision of 2026-11-18).
 
    Converted, every request and report the same bytes: the OTA's (with the
    low-offset OTA's, which uses it), the voltage divider's, the inverter's (with
-   the buffer's `inverter_x3`) and the double tail's (with its authored
-   variant's), the first with an `advance`, whose search reads its stages
-   through functions of its data, its state and its parameters, the clock's
-   period and the supply, which its builder binds. Left, each with its spec's
-   calls, by size; "takes the supply" means a parameter that a call builder
-   binds:
+   the buffer's `inverter_x3`), the double tail's (with its authored variant's)
+   and the StrongARM's (with its four tracks'), the last two with `advance`s,
+   whose searches read their stages through functions of their data, their state
+   and their parameters, the clock's period and the supply, which their builders
+   bind, and plan through their fixtures. Left, each with its spec's calls, by
+   size; "takes the supply" means a parameter that a call builder binds:
 
    - The current mirror, the RC low-pass: their readers read nothing of their
      benches, so `self: object` alone.
@@ -905,10 +905,6 @@ requests and rerun simulations (the user's decision of 2026-11-18).
    - The current DAC: `transfer` and `transition` take the reference and the
      supply; `_prepare_transition`'s testbench a fixture; its bench test and
      characterize.py.
-   - The StrongARM, the largest: every reading of cycles takes the clock's
-     period and the supply; `_simulated`, `_cycles`, `_read_cycles`,
-     `_regeneration` and `_refined`, methods that `advance` and the readers
-     call, functions of data and parameters; its bench test and characterize.py.
 
 5. **A pilot: the OTA as data.** One fixture file and the first library types,
    AmplifierOffset, OperatingPoint and OpenLoopResponse, and the OTA's custom

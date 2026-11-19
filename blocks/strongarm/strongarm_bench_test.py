@@ -20,12 +20,13 @@ from blocks.strongarm import strongarm_parameters, strongarm_spec
 from blocks.strongarm.strongarm import strongarm
 from blocks.strongarm.strongarm_bench import (
     StrongArmBench,
+    _cycles_of,
     _decision_bracket,
     _refined_bracket,
     offset_bracket,
 )
 from blocks.strongarm.strongarm_layout import strongarm_layout
-from blocks.strongarm.strongarm_pb2 import Cycle
+from blocks.strongarm.strongarm_pb2 import Cycle, OffsetBracket
 from blocks.strongarm.strongarm_spec import StrongArmSpec
 from ledare.circuit import circuit_pb2
 from ledare.parallel import map_conditions
@@ -123,18 +124,20 @@ def _around(bench: StrongArmBench) -> tuple[float, list[tuple[float, int]]]:
     cycles at inputs about it, in one transient: (each input less the
     offset, its decision), from the lowest up."""
     common_mode = _common_mode(bench.condition)
-    found = prepare(
-        use(bench, StrongArmBench.regeneration_offset.call(common_mode))
-    ).regeneration_offset(common_mode)
-    found = value_in(found, "V")
+    regeneration = bench.regeneration_offset(common_mode)
+    found = value_in(regeneration.read(prepare(use(bench, regeneration))), "V")
     inputs = [found + d for d in _AROUND]
-    measured = prepare(
-        use(bench, StrongArmBench.cycles.call([inputs[0], *inputs], common_mode))
-    ).cycles([inputs[0], *inputs], common_mode)
-    cycles = measured.cycles[1:]
+    call = bench.cycles([inputs[0], *inputs], common_mode)
+    cycles = call.read(prepare(use(bench, call))).cycles[1:]
     return found, [
         (value_in(c.input_difference, "V") - found, c.decision) for c in cycles
     ]
+
+
+def _threshold(bench: StrongArmBench, common_mode: float) -> OffsetBracket:
+    """The bench's decision threshold about `common_mode`."""
+    call = bench.decision_threshold(common_mode)
+    return call.read(prepare(use(bench, call)))
 
 
 def _gradients(
@@ -198,7 +201,7 @@ class ClkbTest(unittest.TestCase):
     def test_clkb_s_edges_are_as_late_as_the_bench_says(self) -> None:
         for delay in (0.0, 10e-12):
             with self.subTest(delay=delay):
-                module = self._bench(delay).testbench([5e-3, -5e-3], 0.9).module
+                module = self._bench(delay).clocked_testbench([5e-3, -5e-3], 0.9).module
                 pulses = {
                     d.name: d.voltage_source.value.pulse
                     for d in module.netlist.devices
@@ -231,7 +234,7 @@ class ClkbTest(unittest.TestCase):
         plot = rawfile.Plot("transient", vectors, list(vectors))
         result = Result(bench.transient(2), plot)
         rising = [period / 2, 3 * period / 2]
-        cycles = bench._cycles(result, rising, [5e-3, 5e-3])
+        cycles = _cycles_of(result, rising, [5e-3, 5e-3], period, vdd)
         for cycle in cycles:
             self.assertAlmostEqual(
                 value_in(cycle.energy, "J"), vdd * 1e-6 * period, delta=1e-20
@@ -242,12 +245,9 @@ class OffsetTest(_Case):
     def test_the_symmetric_schematic_has_none(self) -> None:
         for pdk in _PDKS:
             spec, condition = _spec(pdk)
-            offset = prepare(
-                use(
-                    spec._bench(condition),
-                    StrongArmBench.regeneration_offset.call(_common_mode(condition)),
-                )
-            ).regeneration_offset(_common_mode(condition))
+            bench = spec._bench(condition)
+            call = bench.regeneration_offset(_common_mode(condition))
+            offset = call.read(prepare(use(bench, call)))
             with self.subTest(pdk=pdk, offset=offset):
                 self.assertLess(abs(value_in(offset, "V")), 0.1e-6)
 
@@ -404,13 +404,7 @@ class DecisionThresholdTest(unittest.TestCase):
             spec, condition = _spec(pdk)
             bench = spec._bench(condition)
             results = map_conditions(
-                lambda common: prepare(
-                    use(
-                        bench,
-                        StrongArmBench.decision_threshold.call(common * condition.vdd),
-                    )
-                ).decision_threshold(common * condition.vdd),
-                (0.5, 0.8),
+                lambda common: _threshold(bench, common * condition.vdd), (0.5, 0.8)
             )
             for common, bracket in zip((0.5, 0.8), results, strict=True):
                 with self.subTest(pdk=pdk, common_mode=common):
@@ -435,13 +429,7 @@ class DecisionThresholdTest(unittest.TestCase):
                 for volts in sources
             ]
             found = map_conditions(
-                lambda bench: prepare(
-                    use(
-                        bench,
-                        StrongArmBench.decision_threshold.call(_common_mode(condition)),
-                    )
-                ).decision_threshold(_common_mode(condition)),
-                benches,
+                lambda bench: _threshold(bench, _common_mode(condition)), benches
             )
             for volts, bracket in zip(sources, found, strict=True):
                 with self.subTest(pdk=pdk, source=volts):
