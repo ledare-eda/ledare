@@ -5,11 +5,11 @@ user's decisions, at the end). Step 1, the quantity crate's expression evaluator
 and type checker, is built. Step 2 is done: every measurement, the blocks', the
 sign-off's and Ledare's fixtures', declares its result's type, `result=`, a
 message or a quantity of a dimension, which every reading checks. Of step 3, the
-expectation core in Rust, five of its seven slices are built: limits, margins
-and the order of measurements, recording a measurement, `every` and `each`, and
-statistics and their confidence bounds, in the crate `expectations` and its
-extension, `ledare.spec._expectations`; and summaries and merges of shards, in
-the crates `reports` and `reading` and their extensions
+expectation core in Rust, six of its seven slices are built: limits, margins and
+the order of measurements, recording a measurement, `every` and `each`,
+statistics and their confidence bounds, and gradient sensitivities, in the crate
+`expectations` and its extension, `ledare.spec._expectations`; and summaries and
+merges of shards, in the crates `reports` and `reading` and their extensions
 ([decisions/specs.md](../decisions/specs.md), "The expectation core is the crate
 `expectations`, ..."). Step 4 is done: every bench holds its fixtures, its
 preparations and its readers apart ([decisions/specs.md](../decisions/specs.md),
@@ -858,10 +858,45 @@ requests and rerun simulations (the user's decision of 2026-11-18).
       Python computes it, and sampling_error.py, for tests. A field that a spec
       gives an estimate as an int is the crate's double after an operation on
       it, where the dataclass's arithmetic kept an int; no spec gives one.
-   6. **Gradient sensitivities:** `gradient_sensitivities`' odd parts and their
-      units (`quotient`), and `Sensitivity`'s worsts, with `math.hypot` as
-      CPython computes it, its own algorithm, not libm's; the cases' order stays
-      gradient_cases.bzl's.
+   6. **Gradient sensitivities** (built). Moved, to the crate's `gradients`:
+      `gradient_sensitivities`' odd parts, each the difference of a key's values
+      at a gradient's two signs over twice its size, and their units, the
+      `quotient` of the values' `difference_unit` by the gradient's (spec.py's
+      `odd` and `sensitivity`); `Sensitivity`'s worsts, each polarity's length
+      of (x, y) and their sum (`_combined` and the properties); and `math.hypot`
+      as CPython 3.12 computes it (Modules/mathmodule.c, `math_hypot` and
+      `vector_norm`: each magnitude scaled by a power of two, squared exactly
+      with a fused multiply-add, summed from 1 with each rounding error kept
+      apart, and the square root corrected to the first order), ported, not
+      libm's `hypot`, which Rust's `f64::hypot` calls and which gives other bits
+      for 312,895 of 2,000,000 random pairs in [-1, 1] on macOS.
+      gradients_python_test holds the port to the interpreter's `math.hypot` on
+      random coordinates, so that an interpreter whose `math.hypot` computes
+      otherwise fails it. The cases' order stays gradient_cases.bzl's, which
+      writes the cases as a Rust expression too, which the crate compiles in
+      (`CASES`), as it writes spec.py's table, and a test holds the two alike. A
+      key's sixteen values, which `_samples` gives in their one unit, cross as
+      floats in the cases' order with that unit; each parameter's sensitivity
+      comes back as its unit and its four figures, of which spec.py makes
+      `Sensitivity`'s quantities; and a worst takes the crate's value of its
+      sensitivity's figures' values, floats, which spec.py makes for each worst,
+      as `Estimate` makes its own: `Sensitivity` stays the frozen dataclass of
+      quantities that it was, a worst in the unit of its first figure, as
+      `_combined` gave it. A unit refused is the caller's `QuantityError`, in
+      the crate `quantity`'s words. Stays Python: the checks of the values'
+      count and of their keys, reading the mappings, and each key's samples
+      before any key's sensitivities, so that each error is raised where it was;
+      and the conditions (`Gradients`, `gradient_conditions`). What the plan
+      didn't say: the gradients' sizes and units, by which the crate divides and
+      which it names, move with it (`THRESHOLD_GRADIENT`,
+      `CURRENT_FACTOR_GRADIENT`, `PERCENT_PER_MM` and `GRADIENT_UNITS`' units,
+      spec.py's names kept), and spec.py's conditions read them from the
+      extension, as `CONFIDENCE`, so that planning and reduction share them.
+      400,000 random calls of `gradient_sensitivities`, of 1 to 4 keys, of every
+      magnitude and many units, with refusals, 600,000 random sensitivities'
+      worsts and 2,000,000 random `hypot`s, compared with the base's, give the
+      same bits, units and errors; a worst takes 0.35 us, where the base's took
+      0.88, and a reduction of sixteen values 19 us, as it did.
    7. **The reports' text and words:** a report written as protobuf's
       text_format writes it, its fields in their numbers' order, a double as
       Python's `repr`, a string escaped as it escapes one, held to it by a test

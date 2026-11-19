@@ -6,13 +6,16 @@
 //! `ledare.Quantity`'s bytes, a statistic of Monte Carlo samples as
 //! `ledare.Statistic`'s (expectations.proto), and the measurement that an
 //! expectation records as `ledare.Measurement`'s; several values (`every`,
-//! `each`) stay the crate's values, which spec.py holds; and a statistic's
+//! `each`) stay the crate's values, which spec.py holds; a statistic's
 //! estimate crosses as the crate's value, `Estimate`, which spec.py makes of
-//! its `Estimate`'s fields for each operation. An error is a `ValueError` or
-//! a `TypeError` with the crate's words, as spec.py raised it, of an
-//! estimate's arithmetic also a `ZeroDivisionError`, or of a quantity the
-//! caller's `QuantityError`, which an expectation or an estimate takes when
-//! it is made.
+//! its `Estimate`'s fields for each operation; and of gradients, a
+//! measurement's values at the cases and a sensitivity's figures cross as
+//! floats, of which spec.py makes the crate's `Sensitivity` for each worst
+//! that it reads. An error is a `ValueError` or a `TypeError` with the
+//! crate's words, as spec.py raised it, of an estimate's arithmetic also a
+//! `ZeroDivisionError`, or of a quantity the caller's `QuantityError`, which
+//! an expectation or an estimate takes when it is made, as a gradient
+//! sensitivity does.
 
 #[pyo3::pymodule]
 mod _expectations {
@@ -683,5 +686,114 @@ mod _expectations {
     #[pyfunction]
     fn quantiles(degrees: usize) -> Option<(f64, f64, f64)> {
         table::of(degrees).map(|q| (q.chi_square_high, q.chi_square_low, q.student_t))
+    }
+
+    // Gradient sensitivities (`gradients`): a measurement's values at the
+    // cases cross as floats, in their one unit, in the cases' order, which
+    // spec.py's table and the crate's share, from gradient_cases.bzl; a
+    // sensitivity to one parameter as its unit and its figures, floats, of
+    // which spec.py makes its `Sensitivity`'s quantities; and a
+    // sensitivity's figures as floats, of which spec.py makes the crate's
+    // value for each worst that it reads. A unit refused is the caller's
+    // `QuantityError`.
+
+    use expectations::gradients;
+
+    /// The gradient of threshold at which `Gradients` measures, in V/m.
+    #[pymodule_export]
+    const THRESHOLD_GRADIENT: f64 = gradients::THRESHOLD_GRADIENT;
+
+    /// The gradient of current factor at which `Gradients` measures, as a
+    /// fraction per metre.
+    #[pymodule_export]
+    const CURRENT_FACTOR_GRADIENT: f64 = gradients::CURRENT_FACTOR_GRADIENT;
+
+    /// 1 %/mm, as a fraction per metre.
+    #[pymodule_export]
+    const PERCENT_PER_MM: f64 = gradients::PERCENT_PER_MM;
+
+    /// The unit of the gradients of threshold that a sensitivity is per.
+    #[pymodule_export]
+    const THRESHOLD_UNIT: &str = gradients::THRESHOLD_UNIT;
+
+    /// The unit of the gradients of current factor that a sensitivity is
+    /// per.
+    #[pymodule_export]
+    const CURRENT_FACTOR_UNIT: &str = gradients::CURRENT_FACTOR_UNIT;
+
+    /// The cases, in the order in which a measurement's values cross, which
+    /// the crate compiles in from gradient_cases.bzl, as spec.py imports
+    /// its own table of them.
+    #[pyfunction]
+    fn gradient_cases() -> Vec<gradients::Case> {
+        gradients::CASES.to_vec()
+    }
+
+    /// A sensitivity's figures, whose worsts it gives
+    /// (`gradients::Sensitivity`).
+    #[pyclass(frozen)]
+    struct Sensitivity(gradients::Sensitivity);
+
+    #[pymethods]
+    impl Sensitivity {
+        #[new]
+        fn new(nmos_x: f64, nmos_y: f64, pmos_x: f64, pmos_y: f64) -> Self {
+            Sensitivity(gradients::Sensitivity {
+                nmos_x,
+                nmos_y,
+                pmos_x,
+                pmos_y,
+            })
+        }
+
+        /// The NMOS fingers' worst, over the direction.
+        #[getter]
+        fn nmos(&self) -> f64 {
+            self.0.nmos()
+        }
+
+        /// The PMOS fingers' worst, over the direction.
+        #[getter]
+        fn pmos(&self) -> f64 {
+            self.0.pmos()
+        }
+
+        /// The sum of the two polarities' worsts.
+        #[getter]
+        fn worst(&self) -> f64 {
+            self.0.worst()
+        }
+    }
+
+    /// A sensitivity to one parameter, its unit and its figures, NMOS's
+    /// along x and y, then PMOS's.
+    type Per = (String, (f64, f64, f64, f64));
+
+    fn per(per: gradients::Per) -> Per {
+        let s = per.sensitivity;
+        (per.unit, (s.nmos_x, s.nmos_y, s.pmos_x, s.pmos_y))
+    }
+
+    /// The sensitivities to threshold and to current factor of a
+    /// measurement whose values at the cases, in their order, are
+    /// `numbers`, in their one unit, `stated` (`gradients::sensitivity`),
+    /// raising `error`, the caller's `QuantityError`, of a unit refused.
+    #[pyfunction]
+    fn gradient_sensitivity(
+        numbers: [f64; gradients::COUNT],
+        stated: &str,
+        error: &Bound<'_, PyType>,
+    ) -> PyResult<(Per, Per)> {
+        let found = gradients::sensitivity(&numbers, stated)
+            .map_err(|refusal| undefined(error, refusal))?;
+        Ok((per(found.threshold), per(found.current_factor)))
+    }
+
+    /// The length of the vector of `coordinates`, as CPython's
+    /// `math.hypot` computes it (`gradients::hypot`), which hypot_test
+    /// holds to the interpreter's.
+    #[pyfunction]
+    fn hypot(coordinates: Vec<f64>) -> f64 {
+        gradients::hypot(&coordinates)
     }
 }

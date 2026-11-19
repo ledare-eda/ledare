@@ -13,18 +13,22 @@
 //! quantities, and the measurement that it records (`recording`), on the
 //! crate `quantity`'s units; several values in one statement, every one
 //! held to one limit or each a measurement of its own, by their keys, and a
-//! functional check's conditions (`several`); and statistics of Monte Carlo
+//! functional check's conditions (`several`); statistics of Monte Carlo
 //! samples (`statistics`), with their bounds from scipy's quantiles, which
 //! the crate compiles in (`quantiles`), and their arithmetic by kind
-//! (`estimates`).
+//! (`estimates`); and a measurement's sensitivities to gradients across the
+//! block, the parts of its values odd in each, in their units, and their
+//! worsts over the direction, with CPython's `math.hypot` (`gradients`).
 //!
 //! Its arithmetic is Python's, to the bit: IEEE's operations, which round
 //! alike in both languages, in the order in which spec.py wrote them, and
 //! Python's `min`, which keeps the first of those that tie, with its
 //! comparisons of tuples, where `f64::min` and `f64::total_cmp` would order
-//! signed zeros and NaN otherwise; and numpy's, in its order of summation.
+//! signed zeros and NaN otherwise; numpy's, in its order of summation; and
+//! CPython's own algorithms, where Python's are its own, as `math.hypot` is.
 
 pub mod estimates;
+pub mod gradients;
 pub mod limits;
 pub mod order;
 mod python_float;

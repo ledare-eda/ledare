@@ -1232,12 +1232,16 @@ none, and a start's is what one can wait for).
 
 **Gradient case order is shared by planning and reduction.**
 `gradient_cases.bzl` defines the cases and writes them, in their stable order,
-as the Python constant from which `Gradients` plans a population and
-`gradient_sensitivities` reduces it (no Starlark reads them since BUILD files
-stopped batching gradient cases). Declared gradient populations and their
-reducers use the complete set; scheduling cannot change a population, seed or
-statistical reduction. *Rejected:* a case count or order of planning's or
-reduction's own (can drift from the other).
+as the Python constant from which `Gradients` plans a population, and as the
+Rust one, which the expectation core compiles in, in whose order
+`gradient_sensitivities` gives it each measurement's values to reduce
+(ledare/spec/gradients.rs), and gradients_python_test holds the two alike (no
+Starlark reads them since BUILD files stopped batching gradient cases). Declared
+gradient populations and their reducers use the complete set; scheduling cannot
+change a population, seed or statistical reduction. *Rejected:* a case count or
+order of planning's or reduction's own (can drift from the other); the Python's
+order passed to the crate with each reduction (the runner of specs as data,
+which reduces through the crate, would give it again).
 
 ## Deferred
 
