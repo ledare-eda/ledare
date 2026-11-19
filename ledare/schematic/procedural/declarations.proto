@@ -1,6 +1,6 @@
 // The declarations of a schematic script, `<block>.star`, as its host
-// writes them in one variant of its block: what each call of the script
-// stated, in the order of the calls, each with its place
+// writes them in one variant of its block: what the script's calls
+// stated, each with its place
 // (proposals/procedural_schematics.md, "The host"). They hold what the
 // script stated, not what a PDK makes of it: a device's class by its name
 // and its size as given, a preset unexpanded, and a pin left open as its
@@ -25,7 +25,7 @@ message Declarations {
   Place ports_place = 4;
   // The devices and instances, in the order of their calls.
   repeated Part parts = 5;
-  // The intents, in the order of their calls.
+  // The intents, in the order of the list that `intents` took.
   repeated DeclaredIntent intents = 6;
 }
 

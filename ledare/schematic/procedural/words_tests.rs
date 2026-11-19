@@ -233,57 +233,57 @@ fn no_connect_with_none_names_no_net() {
 fn an_intent_refuses_its_arguments_in_its_words() {
     for (call, message) in [
         (
-            "intent.precise_match([\"R1\", 2])",
+            "precise_match([\"R1\", 2])",
             "`members` holds an int: a list of parts' names",
         ),
         (
-            "intent.moderate_match([\"R1\"], electrical = \"wiring_drop_match\")",
+            "moderate_match([\"R1\"], electrical = \"wiring_drop_match\")",
             "`electrical` is a str: None, for the preset's own, or a list of electrical \
              intents' names",
         ),
         (
-            "intent.minimal_match([\"R1\"], without = [1])",
+            "minimal_match([\"R1\"], without = [1])",
             "`without` holds an int: a list of geometric intents' names",
         ),
         (
-            "intent.precise_match([\"R1\"], electric = [])",
-            "`intent.precise_match` takes no `electric`: its keywords are `electrical` and \
+            "precise_match([\"R1\"], electric = [])",
+            "`precise_match` takes no `electric`: its keywords are `electrical` and \
              `without`",
         ),
         (
-            "intent.symmetric(\"R1\", 2)",
+            "symmetric(\"R1\", 2)",
             "`b` is an int: a part's name, a str",
         ),
         (
-            "intent.parasitic_symmetry(net = [\"a\"])",
-            "`intent.parasitic_symmetry` takes no `net`: its keywords are `nets`, \
+            "parasitic_symmetry(net = [\"a\"])",
+            "`parasitic_symmetry` takes no `net`: its keywords are `nets`, \
              `capacitance`, `resistance` and `exclude_capacitances`",
         ),
         (
-            "intent.parasitic_symmetry(nets = \"a\")",
+            "parasitic_symmetry(nets = \"a\")",
             "`nets` is a str: a list of nets",
         ),
         (
-            "intent.parasitic_symmetry(capacitance = None)",
+            "parasitic_symmetry(capacitance = None)",
             "`capacitance` is None: True or False",
         ),
         (
-            "intent.parasitic_symmetry(exclude_capacitances = (\"a\", \"b\"))",
+            "parasitic_symmetry(exclude_capacitances = (\"a\", \"b\"))",
             "`exclude_capacitances` is a tuple: a list of pairs of nets, each a tuple or a \
              list of two",
         ),
         (
-            "intent.parasitic_symmetry(exclude_capacitances = [(\"a\", \"b\", \"vss\")])",
+            "parasitic_symmetry(exclude_capacitances = [(\"a\", \"b\", \"vss\")])",
             "`exclude_capacitances` holds (\"a\", \"b\", \"vss\"): a list of pairs of nets, \
              each a tuple or a list of two",
         ),
         (
-            "intent.parasitic_symmetry(exclude_capacitances = [\"ab\"])",
+            "parasitic_symmetry(exclude_capacitances = [\"ab\"])",
             "`exclude_capacitances` holds a str: a list of pairs of nets, each a tuple or a \
              list of two",
         ),
         (
-            "intent.aging_critical(None)",
+            "aging_critical(None)",
             "`device` is None: a MOSFET's name, a str",
         ),
     ] {
@@ -293,19 +293,91 @@ fn an_intent_refuses_its_arguments_in_its_words() {
 
 #[test]
 fn a_word_copies_what_it_records_at_its_call() {
-    // A list that the script changes after it gave it changes no
-    // declaration.
+    // A list that the script changes after it gave it to a word changes no
+    // declaration, though `intents` takes the word's value after.
     let script = after_ports(
         "resistor(\"R1\", \"poly_high\", a = \"a\", b = \"b\", body = \"vss\", l = 2000)\n\
          resistor(\"R2\", \"poly_high\", a = \"a\", b = \"b\", body = \"vss\", l = 2000)\n\
          members = [\"R1\", \"R2\"]\n\
-         intent.precise_match(members)\n\
-         members.append(\"R3\")",
+         matched = precise_match(members)\n\
+         members.append(\"R3\")\n\
+         intents([matched])",
     );
     assert!(
-        outcome(&script).contains("intent precise_match members=[R1, R2] at 5:1"),
+        outcome(&script).contains("intent precise_match members=[R1, R2] at 5:11"),
         "{}",
         outcome(&script)
+    );
+}
+
+#[test]
+fn intents_refuses_what_is_no_list_of_intents() {
+    for (call, message) in [
+        (
+            "intents((symmetric(\"a\", \"b\"),))",
+            "`intents` is a tuple: a list of intents, as `symmetric(\"a\", \"b\")` gives one",
+        ),
+        (
+            "intents([\"a\"])",
+            "`intents` holds a str at index 0: a list of intents, as `symmetric(\"a\", \"b\")` \
+             gives one",
+        ),
+        (
+            "intents([symmetric(\"a\", \"b\"), inp(\"c\")])",
+            "`intents` holds a port at index 1: a list of intents, as `symmetric(\"a\", \"b\")` \
+             gives one",
+        ),
+        (
+            "intents([], order = 1)",
+            "`intents` takes no `order`: it takes no keywords",
+        ),
+    ] {
+        assert_eq!(refusal(call), message, "{call}");
+    }
+    assert!(
+        error("ports([symmetric(\"a\", \"b\")])")
+            .ends_with("`ports` holds an intent: a list of ports, as `inp(\"a\")` gives one"),
+        "{}",
+        error("ports([symmetric(\"a\", \"b\")])")
+    );
+}
+
+#[test]
+fn intents_states_its_list_in_its_order_and_none_without_it() {
+    let script = after_ports(
+        "resistor(\"R1\", \"poly_high\", a = \"a\", b = \"b\", body = \"vss\", l = 2000)\n\
+         resistor(\"R2\", \"poly_high\", a = \"a\", b = \"b\", body = \"vss\", l = 2000)\n\
+         later = symmetric(\"R1\", \"R2\")\n\
+         intents([minimal_match([\"R1\", \"R2\"]), later])",
+    );
+    let described = outcome(&script);
+    let intents: Vec<&str> = described
+        .lines()
+        .filter(|line| line.starts_with("intent "))
+        .collect();
+    assert_eq!(
+        intents,
+        [
+            "intent minimal_match members=[R1, R2] at 5:10",
+            "intent symmetric a=R1 b=R2 at 4:9",
+        ],
+        "{described}"
+    );
+    // An empty list states none, as no call does.
+    let none = after_ports(
+        "resistor(\"R1\", \"poly_high\", a = \"a\", b = \"b\", body = \"vss\", l = 2000)",
+    );
+    assert!(!outcome(&none).contains("intent "), "{}", outcome(&none));
+    let empty = format!("{none}intents([])\n");
+    assert_eq!(outcome(&empty), outcome(&none));
+}
+
+#[test]
+fn the_intents_namespace_is_gone() {
+    assert!(
+        error("intent.symmetric(\"a\", \"b\")").contains("Variable `intent` not found"),
+        "{}",
+        error("intent.symmetric(\"a\", \"b\")")
     );
 }
 

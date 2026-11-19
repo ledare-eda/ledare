@@ -229,8 +229,8 @@ what checked it and what came of it, is in its sign-off table, which
 `bazel run //blocks/power_switch:power_switch_signoff_table` prints
 ([Rendering the tables](../../docs/writing_a_block.md#rendering-the-tables)).
 
-MP is stated aging-critical (`intent.aging_critical`, in power_switch.star), as
-it conducts the domain's current in its linear region and its drop is the spec's
+MP is stated aging-critical (`aging_critical`, in power_switch.star), as it
+conducts the domain's current in its linear region and its drop is the spec's
 limit. The hot carrier check holds it at the least length on gf180mcuD, to
 GF180MCU's 14.1.4.1 a and b: it conducts at most at 0.021 V, 0.012 of the
 figure, as the switch is on across its drop alone and off without a current. On

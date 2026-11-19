@@ -63,7 +63,9 @@ for bit, letter in enumerate(controls):
         )
 nmos("MD", "core", d = "outn", g = "vdd", s = "xd", b = "vss", size = p().steering)
 
-# Ratios between source currents set the DAC's linearity; switch mismatch
-# affects only the small drop above their sources.
-intent.precise_match([name for name, _, _ in sources])
-intent.minimal_match(["MAp", "MAn", "MBp", "MBn", "MCp", "MCn", "MD"])
+intents([
+    # Ratios between source currents set the DAC's linearity.
+    precise_match([name for name, _, _ in sources]),
+    # Switch mismatch affects only the small drop above their sources.
+    minimal_match(["MAp", "MAn", "MBp", "MBn", "MCp", "MCn", "MD"]),
+])

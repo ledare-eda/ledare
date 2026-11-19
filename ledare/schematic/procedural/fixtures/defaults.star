@@ -9,5 +9,4 @@ resistor("R2", "poly_high", a = "c", b = "b", body = "vss", l = 4000, w = None)
 capacitor("C1", "mim", a = "clk", b = "vss", w = 5000, l = 5000)
 diode("D1", "ndiode", a = "vss", c = "a", w = 500, l = 500)
 
-intent.precise_match(["R1", "R2"])
-intent.parasitic_symmetry()
+intents([precise_match(["R1", "R2"]), parasitic_symmetry()])

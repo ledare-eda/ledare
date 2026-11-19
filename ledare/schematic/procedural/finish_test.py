@@ -31,7 +31,7 @@ def bit(k):
     capacitor("C%d" % k, "mim", a = "a", b = "b", w = 5000, l = 5000, multiplier = k)
 bit(2)
 instance("XL", child("leaf"), a = "a", b = no_connect(), vss = "vss")
-intent.minimal_match(["C1", "C2"])
+intents([minimal_match(["C1", "C2"])])
 """
 
 _LINES = _TEXT.split("\n")
@@ -144,7 +144,11 @@ def _match(
         # intents, where an unset one states the preset's own.
         preset.electrical.SetInParent()
         preset.electrical.names.extend(electrical)
-    intent = declarations_pb2.DeclaredIntent(place=_at(8))
+    # The call of `minimal_match` within line 8's `intents([...])`.
+    place = declarations_pb2.Place(
+        call=declarations_pb2.Span(line=8, column=10, end_line=8, end_column=37)
+    )
+    intent = declarations_pb2.DeclaredIntent(place=place)
     getattr(intent, word).CopyFrom(preset)
     return intent
 
@@ -234,12 +238,15 @@ class FinishTest(unittest.TestCase):
         )
         self.assertTrue(
             message.startswith(
-                f"{_PATH}:8:1: minimal_match: without= names EndDummies, which "
+                f"{_PATH}:8:10: minimal_match: without= names EndDummies, which "
                 "isn't one of its geometric intents"
             ),
             message,
         )
-        self.assertIn("\nintent.minimal_match([", message)
+        self.assertIn(
+            '\nintents([minimal_match(["C1", "C2"])])\n' + " " * 9 + "^" * 27,
+            message,
+        )
 
     def test_names_of_no_intent(self) -> None:
         message = self.error(
@@ -249,7 +256,7 @@ class FinishTest(unittest.TestCase):
         )
         self.assertTrue(
             message.startswith(
-                f"{_PATH}:8:1: precise_match: `without` names `dummies`, which is "
+                f"{_PATH}:8:10: precise_match: `without` names `dummies`, which is "
                 "no geometric intent: they are unit_devices, gate_direction, "
             ),
             message,
@@ -261,7 +268,7 @@ class FinishTest(unittest.TestCase):
         )
         self.assertTrue(
             message.startswith(
-                f"{_PATH}:8:1: moderate_match: `electrical` names `drop`, which is "
+                f"{_PATH}:8:10: moderate_match: `electrical` names `drop`, which is "
                 "no electrical intent: they are wiring_drop_match and "
                 "equal_coupling_per_unit\n"
             ),

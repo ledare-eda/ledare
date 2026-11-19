@@ -1,6 +1,7 @@
 //! The values that the host gives a script, of its own types: the
-//! parameters' messages, a quantity, a child, a port and a pin left open
-//! (proposals/procedural_schematics.md, "The interpreter", "Frozen values").
+//! parameters' messages, a quantity, a child, a port, an intent and a pin
+//! left open (proposals/procedural_schematics.md, "The interpreter", "Frozen
+//! values").
 //! Each holds Rust data, which a word reads back by downcasting the value
 //! that it is given, and lives on the module's heap.
 
@@ -9,6 +10,7 @@ use std::sync::Arc;
 
 use allocative::Allocative;
 use circuit_rust_proto::ledare::{Port, port};
+use declarations_rust_proto::ledare::procedural as proto;
 use starlark::starlark_simple_value;
 use starlark::values::list::AllocList;
 use starlark::values::structs::AllocStruct;
@@ -173,7 +175,7 @@ impl<'v> StarlarkValue<'v> for ChildValue {
     }
 }
 
-/// A port, as its word gives it: it records nothing until `ports` takes it.
+/// A port, as its word gives it: it states nothing until `ports` takes it.
 #[derive(Debug, ProvidesStaticType, NoSerialize, StarlarkPagablePanic, Allocative)]
 #[allocative(skip)]
 pub(crate) struct PortValue {
@@ -183,6 +185,8 @@ pub(crate) struct PortValue {
     pub no_connect: bool,
     /// The call of its word.
     pub place: Place,
+    /// Its index in the values that the words gave (`Recorder::given`).
+    pub given: usize,
 }
 
 starlark_simple_value!(PortValue);
@@ -195,6 +199,32 @@ impl fmt::Display for PortValue {
 
 #[starlark_value(type = "port")]
 impl<'v> StarlarkValue<'v> for PortValue {}
+
+/// An intent, as its word gives it: it states nothing until `intents`
+/// takes it.
+#[derive(Debug, ProvidesStaticType, NoSerialize, StarlarkPagablePanic, Allocative)]
+#[allocative(skip)]
+pub(crate) struct IntentValue {
+    /// Its word, `symmetric`.
+    pub word: &'static str,
+    /// The intent as the declarations hold it.
+    pub intent: proto::declared_intent::Intent,
+    /// The call of its word.
+    pub place: Place,
+    /// Its index in the values that the words gave (`Recorder::given`).
+    pub given: usize,
+}
+
+starlark_simple_value!(IntentValue);
+
+impl fmt::Display for IntentValue {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "<intent {}>", self.word)
+    }
+}
+
+#[starlark_value(type = "intent")]
+impl<'v> StarlarkValue<'v> for IntentValue {}
 
 /// A pin left open, `no_connect()` or `no_connect("spare")`.
 #[derive(Debug, ProvidesStaticType, NoSerialize, StarlarkPagablePanic, Allocative)]

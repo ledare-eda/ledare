@@ -28,12 +28,12 @@ the effective contract and every contributing helper/declaration. Provenance
 stays outside the circuit hash, so equivalent handwritten and helper
 declarations have the same identity.
 
-A script states them with its `intent.` words, as declarations ("A schematic in
-code is a script, ...", below). Python that builds a module with a `Netlist`, as
-Ledare's fixtures and a bench's testbench do, calls `Netlist.add_intents`; the
-verb makes its mutation explicit. The decorator's `intents=` remains a
-declarative argument. *Rejected:* `Netlist.intents`, which reads like an
-accessor.
+A script states them as one list, `intents([precise_match(members), ...])`, as a
+drawing's `intents=` ("A schematic in code is a script, ...", below). Python
+that builds a module with a `Netlist`, as Ledare's fixtures and a bench's
+testbench do, calls `Netlist.add_intents`; the verb makes its mutation explicit.
+The decorator's `intents=` remains a declarative argument. *Rejected:*
+`Netlist.intents`, which reads like an accessor.
 
 The expanded declarations are called intents too. A declaration's `expand()`
 gives the circuit's `Intent` messages (`circuit_pb2.Netlist.intents`), always
@@ -1050,14 +1050,25 @@ declarations at its top level, as a BUILD file declares its package's targets:
 `ports([...])` once, each `inp`, `out`, `inout`, `supply`, `ground`, `bias` or
 `clock`; each device by its kind's word, `nmos("M1", "core", d = ..., ...)`,
 with the PDK's class by the name that its descriptor gives it as its second
-argument, always written; `instance(name, child("dac"), **pins)`; and the
-intents under `intent.`, in snake case. Ports are one list, devices and
-instances bare calls and intents prefixed, so that a reader tells the three
-apart. *Rejected:* CPython in a WASM sandbox with an allowlist (Python's whole
-language and Ledare's Python closure in the sandbox, and a WASI build of CPython
-and protobuf, for generators that use a small part of it); a script that exports
-a function returning the module (the file isn't the module, and a duplicate name
-in a dict is lost without an error); a suffix of the format's own, `.psci` or
+argument, always written; `instance(name, child("dac"), **pins)`; and
+`intents([...])` once at most, each `precise_match`, `symmetric` or another
+intent's word in snake case, in the order that the module holds them. Ports and
+intents are each one list of the values that their words give, and devices and
+instances bare calls: a reader finds a module's intents in one place, in the
+shape of a drawing's `intents=`, which each drawn block states as one list or as
+a function of the parameters that returns one. No intent needs to be a statement
+of its own: the five scripts state their seven intents at the top level, after
+the parts, none in a `for` or an `if`, and the five generators that they
+replaced each called `add_intents` once or twice, at the end. *Rejected:*
+intents as statements under `intent.`, `intent.symmetric("XP", "XN")` (it bought
+an intent in a `for` or an `if`, which no script, generator or drawing uses, and
+gave scripts a second shape beside drawings'; a comprehension or a function of
+the script's builds the list where intents follow from the parameters); CPython
+in a WASM sandbox with an allowlist (Python's whole language and Ledare's Python
+closure in the sandbox, and a WASI build of CPython and protobuf, for generators
+that use a small part of it); a script that exports a function returning the
+module (the file isn't the module, and a duplicate name in a dict is lost
+without an error); a suffix of the format's own, `.psci` or
 `cdac.schematic.star` (`.star` is what editors, GitLab and Buildifier know, and
 a word that loads a script can say what it loads); `load`, for a function that
 two scripts share (no script needs one, and it wants a loader and its files
@@ -1122,7 +1133,12 @@ diagnostics are: the path, line and column of the call that made it, the
 message, the line with carets under the call, and each call of the script's own
 functions that made it, as `called here`. A word whose call fails stops the run;
 after a run, the module's checks report every failure in the order of the text.
-The finish's errors of a part's class or size, and of a preset, stand at the
+A port or an intent that its word gave and no `ports` or `intents` took is such
+a failure, at its word's call, so that a list that a script forgets to give
+fails rather than vanishes; and `intents` refuses, at its call, a list that
+holds one intent twice, the same value, which would state it twice (two calls of
+a word that state the same intent are two intents, as two statements were). The
+finish's errors of a part's class or size, and of a preset, stand at the
 declaration's place; validation's, which reads the module whole, at no place.
 The crate's own errors keep its words. A failing action names its target, so its
 block and process, and prints the errors. So an author fixes a script where its
@@ -1133,7 +1149,9 @@ words (they would word a pin left out as any call's missing parameter, where the
 host's say that `no_connect()` leaves one open); the finish's errors at no
 place, as validation's (a part's class or size would be found by its name
 alone); the first error alone after a run (an author would fix the nets' rule's
-failures one build at a time).
+failures one build at a time); a port or an intent that nothing took dropped
+without an error (a forgotten `intents` call would drop the module's intents
+unseen).
 
 **The host bounds a script's calls' depth and its steps, and not its memory.**
 The crate allows recursion, which Starlark doesn't, and the host gives no

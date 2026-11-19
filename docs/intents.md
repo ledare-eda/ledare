@@ -462,5 +462,5 @@ without running the authoring helpers. Provenance does not change the module's
 identity.
 
 For parameter-dependent declarations, pass a function returning intents to
-`@schematic(intents=...)`; see the OTA. A script states them with its `intent.`
-words, `intent.precise_match(members)`; see the CDAC and current DAC.
+`@schematic(intents=...)`; see the OTA. A script states them as one list,
+`intents([precise_match(members), ...])`; see the CDAC and current DAC.
