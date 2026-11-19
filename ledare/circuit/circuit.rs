@@ -17,6 +17,8 @@
 //! - [`electrical`]: a mirror parasitics declaration's capacitance
 //!   exclusions, checked and resolved by the module's symmetry
 //!   (electrical.py).
+//! - [`floating`]: the gates whose net no port of their module reaches
+//!   through MOSFET channels and resistors (floating.py).
 //! - [`images`]: the images of a module's nets under its schematic's
 //!   pairs, which Stick's checks read (schematic_circuit.py's `images`).
 //! - [`intents`]: what validation reads of a module's intents, its
@@ -29,6 +31,8 @@
 //! - [`symmetry`]: the mirror image of a symmetric circuit's nets, and of
 //!   those that have one in a circuit with mirrored pairs, and the searches
 //!   that find them (symmetry.py).
+//! - [`validate`]: every rule of circuit.proto that the schema can't
+//!   express that a package breaks, in validation's words (validate.py).
 //!
 //! An input on which the Python raises an error of its own fails with
 //! that error, in its words; one on which it raises a `KeyError` of a
@@ -44,11 +48,13 @@ use std::fmt;
 pub mod canonical;
 pub mod devices;
 pub mod electrical;
+pub mod floating;
 pub mod images;
 pub mod intents;
 pub mod modules;
 pub mod names;
 pub mod symmetry;
+pub mod validate;
 
 #[cfg(test)]
 mod in_child;

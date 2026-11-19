@@ -1,0 +1,378 @@
+# proto-file: ledare/circuit/circuit.proto
+# proto-message: ledare.Package
+#
+# Validation's rules of matched groups: a member named twice, fewer than
+# two members, no intents, properties that name none, members of a kind
+# that no group takes, each with its article, members of several kinds,
+# instances of one module and of several, members of more than one unit by
+# each of a MOSFET's and a passive's properties, in the order of their first
+# members, a member that the module lacks or of no kind, and two groups of
+# the same members. Not valid.
+
+top: "groups"
+modules {
+  name: "unit"
+  kind: MANUFACTURABLE
+  ports { name: "p" direction: INPUT role: SIGNAL }
+  netlist {
+    nets: "p"
+    nets: "vss"
+    devices {
+      name: "R"
+      pdk_resistor {
+        a: "p"
+        b: "p"
+        body: "vss"
+        cell: "ppolyf_u"
+        device_class: "poly"
+        width_nm: 1000
+        length_nm: 5000
+        multiplier: 1
+      }
+    }
+  }
+}
+modules {
+  name: "other"
+  kind: MANUFACTURABLE
+  ports { name: "p" direction: INPUT role: SIGNAL }
+  netlist {
+    nets: "p"
+    nets: "vss"
+    devices {
+      name: "R"
+      pdk_resistor {
+        a: "p"
+        b: "p"
+        body: "vss"
+        cell: "ppolyf_u"
+        device_class: "poly"
+        width_nm: 1000
+        length_nm: 5000
+        multiplier: 1
+      }
+    }
+  }
+}
+modules {
+  name: "groups"
+  kind: MANUFACTURABLE
+  ports { name: "a" direction: INPUT role: SIGNAL }
+  ports { name: "b" direction: INPUT role: SIGNAL }
+  ports { name: "vdd" direction: INOUT role: SUPPLY }
+  ports { name: "vss" direction: INOUT role: GROUND }
+  netlist {
+    nets: "a"
+    nets: "b"
+    nets: "vdd"
+    nets: "vss"
+    devices {
+      name: "M1"
+      mosfet {
+        d: "a"
+        g: "b"
+        s: "vss"
+        b: "vss"
+        cell: "nfet_03v3"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 1
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "M2"
+      mosfet {
+        d: "b"
+        g: "a"
+        s: "vss"
+        b: "vss"
+        cell: "nfet_03v3"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 1
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "M3"
+      mosfet {
+        d: "a"
+        g: "b"
+        s: "vdd"
+        b: "vdd"
+        cell: "pfet_03v3"
+        device_class: "core"
+        polarity: PMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 1
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "M4"
+      mosfet {
+        d: "a"
+        g: "b"
+        s: "vss"
+        b: "vss"
+        cell: "nfet_03v3"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 600
+        fingers: 1
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "M5"
+      mosfet {
+        d: "a"
+        g: "b"
+        s: "vss"
+        b: "vss"
+        cell: "nfet_06v0"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 2000
+        length_nm: 500
+        fingers: 1
+        multiplier: 1
+      }
+    }
+    # Of the same unit as M1, in more of them.
+    devices {
+      name: "M6"
+      mosfet {
+        d: "a"
+        g: "b"
+        s: "vss"
+        b: "vss"
+        cell: "nfet_03v3"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 4
+        multiplier: 2
+      }
+    }
+    devices {
+      name: "R1"
+      pdk_resistor {
+        a: "a"
+        b: "b"
+        body: "vss"
+        cell: "ppolyf_u"
+        device_class: "poly"
+        width_nm: 1000
+        length_nm: 5000
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "R2"
+      pdk_resistor {
+        a: "a"
+        b: "b"
+        body: "vss"
+        cell: "ppolyf_u"
+        device_class: "poly"
+        width_nm: 1000
+        length_nm: 5000
+        multiplier: 3
+      }
+    }
+    devices {
+      name: "R3"
+      pdk_resistor {
+        a: "a"
+        b: "b"
+        body: "vss"
+        cell: "ppolyf_u"
+        device_class: "poly"
+        width_nm: 2000
+        length_nm: 6000
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "C1"
+      pdk_capacitor {
+        a: "a"
+        b: "vss"
+        cell: "cap_mim_2f0fF"
+        device_class: "mim"
+        width_nm: 5000
+        length_nm: 5000
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "C2"
+      pdk_capacitor {
+        a: "a"
+        b: "vss"
+        cell: "cap_mim_1f0fF"
+        device_class: "mim"
+        width_nm: 5000
+        length_nm: 5000
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "D1"
+      pdk_diode {
+        a: "vss"
+        c: "a"
+        cell: "diode_nd2ps_03v3"
+        device_class: "np"
+        width_nm: 1000
+        length_nm: 1000
+      }
+    }
+    devices { name: "Mnone" }
+    instances {
+      name: "I1"
+      module: "unit"
+      connections { port: "p" net: "a" }
+    }
+    instances {
+      name: "I2"
+      module: "unit"
+      connections { port: "p" net: "b" }
+    }
+    instances {
+      name: "I3"
+      module: "other"
+      connections { port: "p" net: "a" }
+    }
+    # A member named twice; one alone, twice; no intents.
+    intents {
+      match {
+        members: "M1"
+        members: "M2"
+        members: "M1"
+        members: "M2"
+        members: "M1"
+        geometry: UNIT_DEVICES
+      }
+    }
+    intents { match { members: "M1" geometry: UNIT_DEVICES } }
+    intents { match { members: "M2" members: "M2" geometry: PROXIMITY } }
+    intents { match { members: "M1" members: "M6" } }
+    # Properties that name none, and two groups of the same members, which
+    # validation takes only merged.
+    intents {
+      match {
+        members: "M6"
+        members: "M1"
+        geometry: GEOMETRY_UNSPECIFIED
+        geometry: COMMON_CENTROID
+        electrical: ELECTRICAL_UNSPECIFIED
+        electrical: WIRING_DROP_MATCH
+      }
+    }
+    # A diode, a device of no kind and one that the module lacks.
+    intents {
+      match {
+        members: "M1"
+        members: "D1"
+        members: "Mnone"
+        members: "M9"
+        geometry: UNIT_DEVICES
+      }
+    }
+    # Members of five kinds, each named by its first.
+    intents {
+      match {
+        members: "R1"
+        members: "M1"
+        members: "C1"
+        members: "I1"
+        members: "I3"
+        members: "R2"
+        members: "M2"
+        geometry: PROXIMITY
+      }
+    }
+    # Instances of one module.
+    intents { match { members: "I1" members: "I2" geometry: PROXIMITY } }
+    # MOSFETs of more than one unit: by polarity, cell, finger width and length,
+    # each value by its first member.
+    intents {
+      match {
+        members: "M1"
+        members: "M3"
+        members: "M4"
+        members: "M5"
+        members: "M2"
+        members: "M6"
+        geometry: UNIT_DEVICES
+      }
+    }
+    # Passives of more than one unit: a resistor's width and length, and a
+    # capacitor's cell.
+    intents {
+      match { members: "R1" members: "R3" members: "R2" geometry: UNIT_DEVICES }
+    }
+    intents { match { members: "C2" members: "C1" geometry: UNIT_DEVICES } }
+  }
+}
+# A group of each kind that no group takes, each with its article.
+modules {
+  name: "ideal_groups"
+  kind: TESTBENCH
+  ports { name: "a" direction: INPUT role: SIGNAL }
+  ports { name: "vss" direction: INOUT role: GROUND }
+  netlist {
+    nets: "a"
+    nets: "vss"
+    devices {
+      name: "Rid"
+      ideal_resistor { a: "a" b: "vss" ohms: 1 }
+    }
+    devices {
+      name: "Cid"
+      ideal_capacitor { a: "a" b: "vss" farads: 1e-12 }
+    }
+    devices {
+      name: "Lid"
+      ideal_inductor { a: "a" b: "vss" henries: 1e-9 }
+    }
+    devices {
+      name: "V1"
+      voltage_source { p: "a" n: "vss" }
+    }
+    devices {
+      name: "I1"
+      current_source { p: "a" n: "vss" }
+    }
+    devices {
+      name: "E1"
+      vcvs { p: "a" n: "vss" cp: "a" cn: "vss" }
+    }
+    devices {
+      name: "G1"
+      vccs { p: "a" n: "vss" cp: "a" cn: "vss" }
+    }
+    intents {
+      match {
+        members: "Rid"
+        members: "Cid"
+        members: "Lid"
+        members: "V1"
+        members: "I1"
+        members: "E1"
+        members: "G1"
+        geometry: PROXIMITY
+      }
+    }
+  }
+}

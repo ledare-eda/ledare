@@ -3,8 +3,9 @@
 //! framework's alike: a float as the formats "g", ".{precision}g", "f" and
 //! "%" write it, with or without "+", and as `repr` writes it
 //! (`float_repr`), a str as `repr` writes it, a str's lines as
-//! `str.splitlines` splits them, and an int divided by an int as Python's
-//! `/` divides them, correctly rounded.
+//! `str.splitlines` splits them, a character that `str.isspace` counts a
+//! space, and an int divided by an int as Python's `/` divides them,
+//! correctly rounded.
 
 #[path = "python_float.rs"]
 mod float;
@@ -132,6 +133,15 @@ pub fn splitlines(text: &str) -> Vec<&str> {
         lines.push(&text[start..]);
     }
     lines
+}
+
+/// Whether Python's `str.isspace` counts `c` a space, as `str.strip` and
+/// `str.split` read it: Unicode's White_Space, which `char::is_whitespace`
+/// reads, and the file, group, record and unit separators, U+001C to
+/// U+001F, which Python counts too, as their bidirectional class is B or S.
+/// A zero width space, U+200B, is none to either.
+pub fn is_space(c: char) -> bool {
+    c.is_whitespace() || matches!(c, '\u{1c}'..='\u{1f}')
 }
 
 /// `text` as Python's repr of a str writes it, for the names in errors: in
@@ -440,6 +450,28 @@ mod tests {
         );
         // A tab, a unit separator and a next line's look-alike end none.
         assert_eq!(splitlines("a\tb\u{1f}c\u{2027}d"), ["a\tb\u{1f}c\u{2027}d"]);
+    }
+
+    #[test]
+    fn spaces_are_pythons_isspace() {
+        // Every character that Python's `str.isspace` counts: the ASCII
+        // spaces, the four separators, the next line, the no-break space
+        // and Unicode's other spaces and separators.
+        let python = "\t\n\u{b}\u{c}\r\u{1c}\u{1d}\u{1e}\u{1f} \u{85}\u{a0}\u{1680}\
+                      \u{2000}\u{2001}\u{2002}\u{2003}\u{2004}\u{2005}\u{2006}\u{2007}\
+                      \u{2008}\u{2009}\u{200a}\u{2028}\u{2029}\u{202f}\u{205f}\u{3000}";
+        let spaces: Vec<char> = (0..=0x10ffff)
+            .filter_map(char::from_u32)
+            .filter(|c| is_space(*c))
+            .collect();
+        assert_eq!(spaces, python.chars().collect::<Vec<_>>());
+        // Look-alikes that neither counts: a zero width space and joiners,
+        // the Mongolian vowel separator, a byte order mark, a word joiner.
+        for c in [
+            '\u{200b}', '\u{200c}', '\u{200d}', '\u{180e}', '\u{feff}', '\u{2060}',
+        ] {
+            assert!(!is_space(c), "{c:?}");
+        }
     }
 
     #[test]

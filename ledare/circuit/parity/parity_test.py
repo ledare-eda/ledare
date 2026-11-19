@@ -1,7 +1,8 @@
 """The circuit parity test's own pieces: how an operation's exception ends
 it, how a declared intent's expansion ends, a module's symmetry, the
-package's canonical form and its modules' hashes, the scrambled package and
-its answers held to the package's, and where two answers first differ."""
+package's canonical form and its modules' hashes, validation's problems,
+the scrambled package and its answers held to the package's, and where two
+answers first differ."""
 
 from __future__ import annotations
 
@@ -9,7 +10,14 @@ import unittest
 
 from google.protobuf import text_format
 
-from ledare.circuit import canonical, circuit_pb2, electrical, net_images_pb2, symmetry
+from ledare.circuit import (
+    canonical,
+    circuit_pb2,
+    electrical,
+    net_images_pb2,
+    symmetry,
+    validate,
+)
 from ledare.circuit.parity import parity, parity_pb2
 from ledare.pdk.pdk import PdkError
 from ledare.schematic.procedural import declarations_pb2
@@ -322,6 +330,36 @@ class CanonicalTest(unittest.TestCase):
         )
 
 
+class ProblemsTest(unittest.TestCase):
+    def test_the_problems_are_validations_in_its_order(self) -> None:
+        package = _package(_SYMMETRIC)
+        found = list(validate.problems(package))
+        self.assertGreater(len(found), 1)
+        self.assertEqual(
+            parity._problems(package),
+            parity_pb2.Problems(ending=parity_pb2.VALUE, problems=found),
+        )
+        # A valid package has none.
+        valid = circuit_pb2.Package(top="")
+        self.assertEqual(
+            parity._problems(valid), parity_pb2.Problems(ending=parity_pb2.VALUE)
+        )
+
+    def test_a_polarity_of_no_name_in_a_matched_group_is_unsupported(self) -> None:
+        package = _package(_SYMMETRIC)
+        cell = package.modules[0].netlist
+        text_format.Merge("polarity: 7", cell.devices[1].mosfet)
+        cell.intents.add().match.CopyFrom(
+            circuit_pb2.MatchGroup(
+                members=["M1", "M2"], geometry=[circuit_pb2.MatchGroup.UNIT_DEVICES]
+            )
+        )
+        self.assertEqual(
+            parity._problems(package),
+            parity_pb2.Problems(ending=parity_pb2.UNSUPPORTED),
+        )
+
+
 class ScrambledTest(unittest.TestCase):
     def test_the_orders_that_the_canonical_form_discards_are_reversed(self) -> None:
         self.assertEqual(parity.scrambled(_package(_PACKAGE)), _package(_SCRAMBLED))
@@ -431,6 +469,42 @@ class DifferencesTest(unittest.TestCase):
         self.assertIn(
             "Package.top (field 2, at index 0 on the wire): python 120178 rust 120179",
             found,
+        )
+
+    def test_problems_differ_in_their_endings_or_at_the_first_words(self) -> None:
+        python = parity_pb2.Answers(
+            problems=parity_pb2.Problems(
+                ending=parity_pb2.VALUE, problems=["cell: a", "cell: b\x1c"]
+            )
+        )
+        rust = parity_pb2.Answers(
+            problems=parity_pb2.Problems(ending=parity_pb2.UNSUPPORTED)
+        )
+        self.assertEqual(
+            parity.differences(python, rust),
+            ["problems: python ends VALUE, rust UNSUPPORTED"],
+        )
+        rust.problems.CopyFrom(
+            parity_pb2.Problems(
+                ending=parity_pb2.VALUE, problems=["cell: a", "cell: b", "cell: c"]
+            )
+        )
+        self.assertEqual(
+            parity.differences(python, rust),
+            [
+                "problems: 2 (python) and 3 (rust), first differing at [1]:\n"
+                "  python: 'cell: b\\x1c'\n"
+                "  rust:   'cell: b'"
+            ],
+        )
+        rust.problems.problems[1] = "cell: b\x1c"
+        self.assertEqual(
+            parity.differences(python, rust),
+            [
+                "problems: 2 (python) and 3 (rust), first differing at [2]:\n"
+                "  python: (none)\n"
+                "  rust:   'cell: c'"
+            ],
         )
 
     def test_an_answer_differs_with_both_sides(self) -> None:

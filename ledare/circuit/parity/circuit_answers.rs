@@ -6,8 +6,8 @@
 //! a binary `ledare.parity.Answers`, which parity.py holds to the
 //! Python's: the package encoded again, the kinds of device, its devices
 //! made again, what validation reads of its modules' intents, each netlist
-//! module's symmetry, exclusions and nets' images, the package canonical
-//! and each module's hash. Each operation
+//! module's symmetry, exclusions and nets' images, the package canonical,
+//! each module's hash and validation's problems. Each operation
 //! ends on its own: an error of one is its answer, and the others are
 //! answered. It writes the answers and exits 0; where its inputs don't
 //! read, it says so on stderr and exits 2.
@@ -26,12 +26,12 @@ use buffa::Message;
 use circuit::devices::{self, Kind};
 use circuit::intents::{self, Classification};
 use circuit::modules::Modules;
-use circuit::{canonical, electrical, images, symmetry};
+use circuit::{canonical, electrical, images, symmetry, validate};
 use circuit_rust_proto::ledare::{Device, NetPair, Package, Polarity, device, intent, module};
 use declarations_rust_proto::ledare::procedural::{Declarations, part};
 use parity_rust_proto::ledare::parity::{
     Answers, Canonical, Carried, Encoded, Ending, Excluded, Exclusions, Expanded, Images,
-    KindFacts, Made, ModuleHash, ModuleIntents, ModuleSymmetry, Sourced,
+    KindFacts, Made, ModuleHash, ModuleIntents, ModuleSymmetry, Problems, Sourced,
 };
 use pdk_classes::{MosfetSize, Pdk, PdkError};
 use procedural_finish::intents as declared;
@@ -120,6 +120,7 @@ fn run() -> Result<(), String> {
         symmetry: module_symmetry(&package),
         canonical: buffa::MessageField::some(canonical_form(&package)),
         hashes: hashes(&package),
+        problems: buffa::MessageField::some(problems(&package)),
         ..Default::default()
     };
     std::fs::write(&args.output, answers.encode_to_vec())
@@ -523,4 +524,20 @@ fn hashes(package: &Package) -> Vec<ModuleHash> {
             }
         })
         .collect()
+}
+
+/// Every rule that the package breaks, in validation's words and order,
+/// or that it is unsupported.
+fn problems(package: &Package) -> Problems {
+    match validate::problems(package) {
+        Ok(found) => Problems {
+            ending: Ending::VALUE.into(),
+            problems: found,
+            ..Default::default()
+        },
+        Err(_) => Problems {
+            ending: Ending::UNSUPPORTED.into(),
+            ..Default::default()
+        },
+    }
 }
