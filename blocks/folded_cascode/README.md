@@ -20,10 +20,11 @@ region and sets how far the sinks' drains (or the mirror's) sit from their
 supply (`nb`, `pb`). The ports are `vdd`, `vss`, `inp`, `inn`, `out` and
 `ibias`.
 
-- `folded_cascode.py`: the schematic. The mirror's diode is on one side, so the
-  circuit isn't symmetric, but the input pair, the sinks, the cascodes and the
-  mirror are mirrored pairs, which the layout mirrors; and its matched groups
-  say how well each must match (see [Matching](#matching)).
+- `folded_cascode.schi`: the schematic
+  ([schematic_format.md](../../docs/schematic_format.md)). The mirror's diode is
+  on one side, so the circuit isn't symmetric, but the input pair, the sinks,
+  the cascodes and the mirror are mirrored pairs, which the layout mirrors; and
+  its matched groups say how well each must match (see [Matching](#matching)).
 - `folded_cascode_bench.py`: two testbenches. A follower whose feedback has a
   level shift, closed at DC through a large inductor and open for AC through a
   large capacitor, holds the output at a chosen level with the inputs at their
@@ -677,8 +678,8 @@ statements, which the redundant cuts' check would fail.
 
 ## Matching
 
-The schematic's matched groups (`intents=` in `folded_cascode.py`; see "Matching
-helpers and overrides" in
+The schematic's matched groups (`intents` in `folded_cascode.schi`; see
+"Matching helpers and overrides" in
 [intents.md](../../docs/intents.md#matching-helpers-and-overrides) and "Blocks
 declare their groups at the levels their targets ask for" in
 [decisions/blocks.md](../../docs/decisions/blocks.md)):
