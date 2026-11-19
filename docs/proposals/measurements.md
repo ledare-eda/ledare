@@ -10,7 +10,10 @@ margins and the order of measurements, and recording a measurement, in the crate
 `expectations` and its extension, `ledare.spec._expectations`; and summaries and
 merges of shards, in the crates `reports` and `reading` and their extensions
 ([decisions/specs.md](../decisions/specs.md), "The expectation core is the crate
-`expectations`, ...").
+`expectations`, ..."). Step 4 is under way: its pattern is decided
+([decisions/specs.md](../decisions/specs.md), "A bench holds its fixtures, its
+preparations and its readers apart, ..."), and the OTA's, the voltage divider's
+and the inverter's benches follow it; the other 14 are listed in step 4.
 
 ## Why
 
@@ -811,6 +814,62 @@ requests and rerun simulations (the user's decision of 2026-11-18).
    preparation a fixture and its analyses; each reader a function of its
    parameters and its data, reading no other state of its bench. Done when every
    bench is written so, and the reports keep their figures.
+
+   The pattern ([decisions/specs.md](../decisions/specs.md), "A bench holds its
+   fixtures, its preparations and its readers apart, ..."): a bench's class
+   holds its configuration, the DUT, the condition and its constructor's values;
+   a fixture is a method, `<name>_testbench(...)`, that builds a testbench from
+   them and its own arguments; a preparation names fixtures and their analyses;
+   a reader is `def name(self: object, data, *parameters)`, which ty holds to
+   reading nothing of its bench; what several readers share, and what an
+   `advance` reads, are functions of data and parameters. What a reader needs
+   beside its results is a parameter of its measurement: the spec passes those
+   that it chooses, as a span or a load, and the bench binds those that its
+   configuration fixes, as the supply: the measurement is private, `_<name>`,
+   and the bench's method `<name>(...)`, a call builder, returns its call with
+   them bound, `_measure.call(supply=self.condition.vdd)`, which the spec
+   declares, `use(bench, bench.measure())`, as a spec in data names the bench's
+   instance that binds `supply = condition.vdd` (the user's decision of
+   2026-11-19, on review: the spec's copy of such a value, which an earlier
+   draft had it pass, could disagree with the fixture unchecked). bench.py is
+   unchanged. A parameter that only a reader reads reaches no request, so a
+   bench's conversion reruns its checks' planning and reports, not its
+   simulations.
+
+   Converted, every request and report the same bytes: the OTA's (with the
+   low-offset OTA's, which uses it), the voltage divider's and the inverter's
+   (with the buffer's `inverter_x3`). Left, each with its spec's calls, by size;
+   "takes the supply" means a parameter that a call builder binds:
+
+   - The current mirror, the RC low-pass: their readers read nothing of their
+     benches, so `self: object` alone.
+   - The folded cascode and the Miller OTA: `self: object`, and the
+     switched-capacitor step's testbench, which `_prepare_settling` and
+     `_prepare_step` build inline from `_netlist`, a fixture.
+   - The power switch: `drop` and `gate_energy` take the supply; the off state's
+     and the gate's cycle's testbenches, built inline, fixtures.
+   - The CDAC: its testbench, built inline in `_prepare_weights`, a fixture;
+     `weights` takes `bits`, which the bench's configuration fixes.
+   - The buffer: as the inverter, `transfer_curve`, `energy_per_cycle` and
+     `delays` take the supply, and the cycle's testbench is a fixture.
+   - The preamplifier, with the resistor preamplifier's subclass: `_offset`, a
+     method that reads the common mode, a function of the DC sweep and the
+     common mode, a parameter of `measure` and `offset` that their builders bind
+     and their preparations give the sweep.
+   - The mirror bank: `operating_point` and `output_curve` take the reference
+     and the supply; `_prepare_output_step`'s testbench a fixture; its bench
+     test.
+   - The buck stage: `drop` and `switching` take the supply, and `switching` the
+     converter's figures (`Converter`, from the requirements).
+   - The current DAC: `transfer` and `transition` take the reference and the
+     supply; `_prepare_transition`'s testbench a fixture; its bench test and
+     characterize.py.
+   - The double tail and the StrongARM, the largest: every reading of cycles
+     takes the clock's period and the supply; `_simulated`, `_cycles`,
+     `_read_cycles`, `_regeneration` and `_refined`, methods that `advance` and
+     the readers call, functions of data and parameters; the double tail's
+     `offset`, which calls `cycles`' reader, a shared function; their bench
+     tests and the StrongARM's characterize.py.
 
 5. **A pilot: the OTA as data.** One fixture file and the first library types,
    AmplifierOffset, OperatingPoint and OpenLoopResponse, and the OTA's custom

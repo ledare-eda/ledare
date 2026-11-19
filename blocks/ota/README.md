@@ -22,7 +22,10 @@ mirrors the bias current fed into `ibias` through the diode-connected M6,
   unit that the bench computes it in, the gain a magnitude in V/V, which the
   specs hold to the requirements' limits, in dB for the gain, as their reports
   record it. `systematic_drift` measures the offset less its nominal value
-  scaled with the supply, in V, for the low-offset spec.
+  scaled with the supply, in V, for the low-offset spec. Its fixtures, the
+  follower, the loop and the open loop, its preparations and its readers stand
+  apart, as `docs/decisions/specs.md` ("A bench holds its fixtures, its
+  preparations and its readers apart, ...") asks.
 - `ota_layout.py`: the layout, which `ota_fast` draws too: the rows, and their
   routing as a [routing picture](../../docs/pictures.md) (see
   [Layout](#layout)). `ota_layout_test.py` checks that the picture is kept

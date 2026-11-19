@@ -8,7 +8,10 @@ as code: the chains follow from the parameters.
   the moderate level, as resistors that set a ratio are (see "Matching helpers
   and overrides" in `docs/intents.md` and "Blocks declare their groups at the
   levels their targets ask for" in `docs/decisions/blocks.md`).
-- `voltage_divider_bench.py`: measures the ratio and the total resistance.
+- `voltage_divider_bench.py`: measures the ratio and the total resistance. Its
+  fixture, its preparation and its reader stand apart, as
+  `docs/decisions/specs.md` ("A bench holds its fixtures, its preparations and
+  its readers apart, ...") asks.
 - `voltage_divider_layout.py`: the layout. The matched unit resistors stand in
   one row of resistors, in the order of the chain, every other one turned over
   so that each meets the next at the end they share, and the last upright, its

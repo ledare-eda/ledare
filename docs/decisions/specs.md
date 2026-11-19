@@ -1,12 +1,13 @@
 # Ledare design decisions: specs
 
-Whether a block has a spec, which of its simulations a target leaves out, that
-it derives from `Spec` directly and how its tests receive their measurements,
-where a spec's conditions and limits live (a use's requirements), what a spec
-bounds (area, power, delay, offsets under gradients across the die), how it and
-a test check a statistic of Monte Carlo samples, the hooks that checks read (its
-DC states and activities), sweeps, and quantities and their units. How
-measurements run is in [netlists_and_simulation.md](netlists_and_simulation.md).
+Whether a block has a spec, which of its simulations a target leaves out, how
+its bench holds its fixtures, preparations and readers apart, that it derives
+from `Spec` directly and how its tests receive their measurements, where a
+spec's conditions and limits live (a use's requirements), what a spec bounds
+(area, power, delay, offsets under gradients across the die), how it and a test
+check a statistic of Monte Carlo samples, the hooks that checks read (its DC
+states and activities), sweeps, and quantities and their units. How measurements
+run is in [netlists_and_simulation.md](netlists_and_simulation.md).
 
 Its sections are by topic: a change reads the one for it, and any entry
 elsewhere whose title governs it (AGENTS.md, "Before changing Ledare"). Entries
@@ -1011,6 +1012,126 @@ bench's own devices, and which samples deal a unit, only the netlists know);
 estimates.proto's enums in the report (every spec check's program imports
 spec_report.proto, so that an edit of estimates.proto would rerun every planning
 action; the report holds the words that its readers print).
+
+## Benches
+
+**A bench holds its fixtures, its preparations and its readers apart: a fixture
+is a method that builds a testbench from the bench's configuration and its own
+arguments, a preparation names fixtures and their analyses, a reader, whose
+`self` is annotated `object`, reads only its measurement's parameters and its
+data, and the bench binds every parameter that its configuration fixes, which a
+spec never states.** Step 5 of proposals/measurements.md ports each bench into a
+fixture file and measurement types, programs that receive only their parameters
+and their data, so each layer of a bench is written as it will be ported (step 4
+there):
+
+- *The bench's class* holds its configuration alone: the DUT, the condition and
+  the values that its constructor takes, which its spec's factory computes from
+  the block's parameters and requirements and the condition, as the OTA's bias
+  current, common mode and load. It holds no other state, no result and no value
+  derived for a reader, and only its fixtures, its preparations and its call
+  builders read it.
+- *A fixture* is a method, `<name>_testbench(...)` or a name that the spec's
+  hooks already call (the inverter's `cycling`), that builds a testbench from
+  the configuration and its own arguments, values that step 5's fixture file
+  gives as expressions (the inverter's load, the OTA's open loop's common mode),
+  and reads nothing else. Fixtures may share a private helper of the same kind
+  (the OTA's `_biased`, the inverter's `_testbench`); a fixture at another
+  configuration is the fixture of a bench made at it, as the OTA's drift makes
+  the follower at the nominal condition. Only fixtures build testbenches;
+  preparations and the spec's hooks (`@operating_point`, `@activity`) call them.
+- *A preparation*, `_prepare_<name>(self, *parameters)`, returns its
+  simulations, each a fixture's testbench, its condition and the analyses that
+  it states from the measurement's parameters and the condition. It takes every
+  parameter of its measurement and ignores those that only its reader reads,
+  reads no result, and computes nothing for its reader.
+- *A reader*, `def name(self: object, data: MeasurementData, *parameters)`, is a
+  function of its parameters and its data. The framework still passes the bench,
+  but ty refuses any attribute of an `object`, so a reader can't read the
+  bench's configuration or call its methods. What it needs beside its results is
+  a parameter of its measurement: a value that the spec chooses, as a span, a
+  step or a load, which the spec's call passes; or one that the bench's
+  configuration fixes, which the bench binds (below): the supply at which the
+  inverter's delays are timed and its energy drawn, the voltage that the divider
+  divides, the common mode about which the OTA's curve sweeps, the supply scale
+  by which its drift scales the nominal offset. Where a fixture takes the value
+  too, the preparation gives it the measurement's parameter, so that one value
+  serves the testbench, the analyses and the reading, as the OTA's
+  `_transfer_curve` gives its common mode to the open loop. What the simulation
+  holds, a sweep's or a transient's x values, a source's current, the reader
+  reads of its data. A reading that several readers share is a function of their
+  data and their parameters (the inverter's `_cycle`), never a method, and no
+  reader calls another measurement's.
+- *A call builder:* a measurement whose reader takes a parameter that the
+  configuration fixes is private, `_<name>`, and the bench's method
+  `<name>(self, *the spec's own parameters) -> MeasurementCall[...]` returns its
+  call with each such parameter bound from the configuration, as
+  `VoltageDividerBench.measure()` returns
+  `VoltageDividerBench._measure.call(supply=self.condition.vdd)` and
+  `OtaBench.transfer_curve(span, step)` binds `common_mode=self.common_mode`. A
+  spec declares it in a factory, `use(bench, bench.measure())`, and never states
+  a bound value nor names the private measurement. A builder reads the
+  configuration as fixtures and preparations do, and nothing else. A measurement
+  whose parameters are all the spec's own stays public, and the spec calls it as
+  before, `OtaBench.offset.call()` (the user's decision of 2026-11-19, on
+  review).
+- *A search of several stages:* its preparation gives the first `Step`, as a
+  preparation gives simulations; `advance(self, data, *parameters)` reads its
+  results as a reader does, through functions of its data, its state and its
+  parameters, and plans the next `Step` as a preparation does, from fixtures;
+  its state message holds what the search has found and what it tries next,
+  never the bench's configuration, the condition or the measurement's
+  parameters, which each stage reads where a preparation or a reader reads them,
+  a builder binding those that the configuration fixes; and its reader reads the
+  final state, the last stage's sessions and its parameters.
+
+So a bench ports mechanically: a fixture becomes a drawing whose values are its
+arguments' and its configuration's expressions, a preparation a type's plan, a
+reader its extraction, and a call builder the bench's instance of the type,
+which binds `supply = condition.vdd` in data, evaluated at each condition, and
+which a spec names (the proposal's decisions 3 and 7), as a spec names the
+builder; a reader that read its bench would have nothing to read in its type.
+Step 2 made a result's methods' arguments parameters that `prepare` takes and
+ignores. A parameter that only the reader reads doesn't reach a request, so
+adding one reruns a check's planning and reports, not its simulations: the
+OTA's, the low-offset OTA's, the voltage divider's and the inverter's requests
+and reports were the same bytes after it. bench.py is unchanged: `measurement`'s
+overloads tie a reader's parameters and return type to its declaration whatever
+its `self` is. `self: object` is a typing technique for the interim, not an
+isolation boundary: a cast or reflection (`getattr`) gets past it, so that, as
+the purity test's checks do, it catches mistakes until step 5's types receive
+nothing else. *Rejected:* the spec passing a value that the configuration fixes,
+`supply=condition.vdd`, to a measurement whose preparation ignores it (the value
+is stated twice, and nothing holds the copy to the fixture: a divider configured
+at 1.62 V and declared with `supply=1.8` read a ratio of 0.45 for 0.5 and 22.2
+kOhm for 20 kOhm, through every check); a check in each preparation that such a
+parameter equals its configuration, beside the spec's copy or the builder (a
+test for each parameter in every measurement, which step 5 has no place for, as
+an instance binds each value once; the builder prevents the mistake rather than
+isolating the bench, since a call built by one bench and declared on another,
+`use(low_supply_bench, nominal_bench.measure())`, or a declaration of the
+private measurement past its builder, still disagrees, and a spec declares each
+call on the bench that built it); the builder under another name, its
+measurement public (a spec could declare the measurement with a value of its
+own, as plainly as through the builder); a builder for every measurement (a
+method that restates a call whose parameters are all the spec's); readers as
+`@staticmethod`s that the framework calls without the bench (the pinned ty
+accepts a staticmethod that returns another type than `result` declares, or
+takes other parameters than `prepare`, which it refuses of a method: a
+limitation of that ty, not of static methods, so that a ty that checks them may
+make them the better form); readers as functions outside the class, passed by
+`read=` (each measurement in two places, and `measurement`'s overloads doubled);
+the rule by convention alone (nothing would refuse a reader that reads its bench
+before its port); the value read back from the simulation, as the supply's node
+voltage (ngspice's solution, not the source's value, so a figure could move in
+its last digits); the condition or the prepared testbench given to the reader in
+its data (its bench's state by another door, which step 5's types don't
+receive); the value in a state that a one-stage preparation gives with its
+simulations (a message for a number, a second channel beside the parameters);
+fixtures as module-level functions of every value that they take (explicit, but
+each spec's hook would restate the values that its bench factory gives the
+bench, or the bench would forward each by a method, a second name for one
+testbench).
 
 ## A spec's class
 

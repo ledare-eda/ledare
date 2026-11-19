@@ -16,6 +16,7 @@ from blocks.voltage_divider.voltage_divider_pb2 import (
 from ledare import units
 from ledare.quantity.quantity import Quantity, value_in
 from ledare.schematic.schematic import Block
+from ledare.spec.bench import BenchUse, use
 from ledare.spec.conditions import Condition, corners, temperatures
 from ledare.spec.spec import (
     RESISTOR_SIZE,
@@ -44,6 +45,11 @@ class VoltageDividerSpec(
     def _bench(self, condition: Condition) -> VoltageDividerBench:
         return VoltageDividerBench(self.dut, condition)
 
+    def _measured(self, condition: Condition) -> BenchUse[VoltageDividerBench]:
+        """The divider's figures across the supply, which the bench binds."""
+        bench = self._bench(condition)
+        return use(bench, bench.measure())
+
     @operating_point(typical=True)
     def across_supply(self, condition: Condition) -> Block:
         """The divider across the supply, as test_ratio and test_current
@@ -52,7 +58,7 @@ class VoltageDividerSpec(
 
     @spec(
         corners() * temperatures(-40, 27, 125),
-        measured=(_bench, VoltageDividerBench.measure.call()),
+        measured=_measured,
     )
     def test_ratio(self, condition: Condition, measured: DividerMeasurement) -> None:
         p = self.parameters
@@ -62,7 +68,7 @@ class VoltageDividerSpec(
             value_in(self.requirements.max_ratio_error, "1"),
         )
 
-    @spec(measured=MonteCarlo((_bench, VoltageDividerBench.measure.call()), _SAMPLES))
+    @spec(measured=MonteCarlo(_measured, _SAMPLES))
     def test_ratio_spread(
         self, condition: Condition, measured: Samples[DividerMeasurement]
     ) -> None:
@@ -80,7 +86,7 @@ class VoltageDividerSpec(
 
     @spec(
         corners() * temperatures(-40, 27, 125),
-        measured=(_bench, VoltageDividerBench.measure.call()),
+        measured=_measured,
     )
     def test_current(self, condition: Condition, measured: DividerMeasurement) -> None:
         """The current that the divider draws from its input, the supply."""
@@ -88,7 +94,7 @@ class VoltageDividerSpec(
             self.requirements.max_current
         )
 
-    @spec(measured=(_bench, VoltageDividerBench.measure.call()))
+    @spec(measured=_measured)
     def test_resistance(
         self, condition: Condition, measured: DividerMeasurement
     ) -> None:

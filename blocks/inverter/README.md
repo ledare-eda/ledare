@@ -7,6 +7,9 @@ that Ledare works on every PDK.
   cell's top edge (`edge=`).
 - `inverter_bench.py`: measures the DC transfer curve and the propagation delay,
   and builds the input cycling without pause (`cycling`), the spec's activity.
+  Its fixtures, its preparations and its readers stand apart, as
+  `docs/decisions/specs.md` ("A bench holds its fixtures, its preparations and
+  its readers apart, ...") asks.
 - `inverter_layout.py`: the layout, the PMOS above the NMOS, placed with
   `Layout.place_rows` and routed from its
   [routing picture](../../docs/pictures.md), `ROUTING`, or, where the parameters
