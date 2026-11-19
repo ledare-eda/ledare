@@ -41,7 +41,9 @@ its [layout findings](#layout-findings) record why that composition was needed.
   And the switched-capacitor stage itself, in its amplifying phase, stepped
   across the output's range and back: each step's slew rate, the output's
   fastest slope over a tenth of the step between 10 and 90 % of it, and the time
-  it takes to settle.
+  it takes to settle. Its fixtures, the follower and the step, its preparations
+  and its readers stand apart, as `docs/decisions/specs.md` ("A bench holds its
+  fixtures, its preparations and its readers apart, ...") asks.
 - `miller_ota_layout.py`: the layout, the PDK's picture of frames of rows side
   by side (see [Layout](#layout)).
 - `miller_ota_spec.py`: the requirements below, over corners, temperatures (-40,

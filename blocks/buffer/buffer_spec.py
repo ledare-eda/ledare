@@ -51,22 +51,23 @@ class BufferSpec(
 
     def _delays_bench(self, condition: Condition) -> BenchUse[BufferBench]:
         """The bench driving the requirements' load: its delays."""
-        return use(
-            self._bench(condition),
-            BufferBench.delays.call(value_in(self.requirements.load, "F")),
-        )
+        bench = self._bench(condition)
+        return use(bench, bench.delays(value_in(self.requirements.load, "F")))
 
     def _energy_bench(self, condition: Condition) -> BenchUse[BufferBench]:
         """The bench driving the requirements' load: the energy that a cycle
         of the input takes."""
-        return use(
-            self._bench(condition),
-            BufferBench.energy_per_cycle.call(value_in(self.requirements.load, "F")),
-        )
+        bench = self._bench(condition)
+        return use(bench, bench.energy_per_cycle(value_in(self.requirements.load, "F")))
+
+    def _curve_bench(self, condition: Condition) -> BenchUse[BufferBench]:
+        """The bench's transfer curve across the supply, which it binds."""
+        bench = self._bench(condition)
+        return use(bench, bench.transfer_curve())
 
     @spec(
         corners() * temperatures(-40, 125) * supplies(0.9, 1.1),
-        curve=(_bench, BufferBench.transfer_curve.call()),
+        curve=_curve_bench,
     )
     def test_static_levels(self, condition: Condition, curve: TransferCurve) -> None:
         vdd = condition.vdd

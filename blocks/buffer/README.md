@@ -47,7 +47,10 @@ of the inverter declared here, with the buffer's load (see
   other layers, and the buffer's own fill fills m3 and m4 over them around its
   wires.
 - `buffer_bench.py`: measures the DC transfer curve and the rising and falling
-  delays driving a capacitive load.
+  delays driving a capacitive load, and builds the input cycling without pause
+  (`cycling`), the spec's activity. Its fixtures, its preparations and its
+  readers stand apart, as `docs/decisions/specs.md` ("A bench holds its
+  fixtures, its preparations and its readers apart, ...") asks.
 - `buffer_spec.py`: output levels, switching threshold and gain over corners,
   temperatures and supply; delays driving 100 fF over corners, and the energy
   that a cycle of the input takes from the supply; and the cell's area.

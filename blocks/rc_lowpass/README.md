@@ -4,7 +4,9 @@ A first-order low-pass filter from a high-resistance poly resistor and a MIM
 capacitor.
 
 - `rc_lowpass.py`: the schematic.
-- `rc_lowpass_bench.py`: measures the frequency response.
+- `rc_lowpass_bench.py`: measures the frequency response. Its fixture, its
+  preparations and its readers stand apart, as `docs/decisions/specs.md` ("A
+  bench holds its fixtures, its preparations and its readers apart, ...") asks.
 - `rc_lowpass_layout.py`: the layout: the resistor upright above its substrate
   tap, the columns of the input and the output, the capacitor, and the ground's
   column beside the capacitor's bottom plate. The pins are the columns, over the

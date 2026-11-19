@@ -17,6 +17,19 @@ switched-capacitor stage's virtual ground sets. Two testbenches:
   stage's, about one half. A level shift and a large resistor from `out`
   to `inn` set the DC levels, as in the follower; they carry no current
   that matters during a step.
+
+The bench holds its fixtures, its preparations and its readers apart
+(decisions/specs.md, "A bench holds its fixtures, its preparations and its
+readers apart, ..."): each testbench is a fixture, a method that builds it
+from the bench's configuration, the DUT, the condition, the bias current,
+the inputs' level and the load, and from its own arguments, the output's
+level or the step's; each preparation names a fixture and its analyses;
+and each reader reads its measurement's parameters and its data alone, its
+`self` an `object`, so that ty refuses any reading of the bench. When the
+step's plate moves, which the step's fixture, its transient and its reader
+share, is a function of the settling time, `_phases`. Every parameter is
+the spec's own, so the measurements are public, and the spec declares
+their calls.
 """
 
 from __future__ import annotations
@@ -72,6 +85,15 @@ _PHASE = 2.0
 _STEP_FRACTION = 1 / 1000
 
 
+def _phases(settling_s: float) -> tuple[float, float]:
+    """The times at which the step's plate steps down, half a settling
+    time of `settling_s` in, and up again, a phase later: when the stage's
+    output rises and falls, which the step's fixture, its transient and its
+    reader share."""
+    rise = settling_s / 2
+    return rise, rise + _PHASE * settling_s
+
+
 class FoldedCascodeBench(Bench):
     def __init__(
         self,
@@ -95,7 +117,7 @@ class FoldedCascodeBench(Bench):
         )
 
     @measurement(prepare=_prepare_open_loop, result=OpenLoop)
-    def open_loop(self, data: MeasurementData, output_level: float) -> OpenLoop:
+    def open_loop(self: object, data: MeasurementData, output_level: float) -> OpenLoop:
         """The operating point and open-loop frequency response with the
         output held at `output_level`, in one simulation (`OpenLoop`,
         folded_cascode.proto)."""
@@ -128,7 +150,7 @@ class FoldedCascodeBench(Bench):
         )
 
     @measurement(prepare=_prepare_offset, result=dimension("V"))
-    def offset(self, data: MeasurementData, output_level: float) -> Quantity:
+    def offset(self: object, data: MeasurementData, output_level: float) -> Quantity:
         """The input-referred offset with the output held at
         `output_level`, from the operating point alone: for Monte Carlo
         samples, which need nothing else."""
@@ -144,34 +166,22 @@ class FoldedCascodeBench(Bench):
         settling_s: float,
         tolerance: float,
     ) -> Simulation:
-        swing = (high - low) * feedback_farads / sampling_farads
-        edge = settling_s * _EDGE_FRACTION
-        rise = settling_s / 2
-        fall = rise + _PHASE * settling_s
+        """The step's transient, over its two phases after half a settling
+        time; `tolerance` is the reader's alone."""
+        _, fall = _phases(settling_s)
         stop = fall + _PHASE * settling_s
-        steps = [
-            (0.0, swing),
-            (rise, swing),
-            (rise + edge, 0.0),
-            (fall, 0.0),
-            (fall + edge, swing),
-        ]
-        netlist = self._netlist(low)
-        netlist.add("RF", parts.resistor(_DC_FEEDBACK_OHMS), a="fb", b="inn")
-        netlist.add("VSTEP", parts.vsource(swing, transient=steps), p="step", n=GROUND)
-        netlist.add("CS", parts.capacitor(sampling_farads), a="step", b="inn")
-        netlist.add("CF", parts.capacitor(feedback_farads), a="inn", b="out")
-        bench = netlist.build("testbench", [ground(GROUND)])
         step = settling_s * _STEP_FRACTION
         return Simulation(
-            bench=bench,
+            bench=self.step_testbench(
+                low, high, sampling_farads, feedback_farads, settling_s
+            ),
             condition=self.condition,
             analyses=(Tran(step, stop, max_step_s=step),),
         )
 
     @measurement(prepare=_prepare_settling, result=Settling)
     def settling(
-        self,
+        self: object,
         data: MeasurementData,
         low: float,
         high: float,
@@ -184,8 +194,7 @@ class FoldedCascodeBench(Bench):
         the sampling capacitor's plate steps down and up by as much times
         the feedback capacitor over it; how long each step takes to settle
         within `tolerance` of where it ends, a phase later."""
-        rise = settling_s / 2
-        fall = rise + _PHASE * settling_s
+        rise, fall = _phases(settling_s)
         result = data.sessions[0][0]
         time = result.x
         output = np.real(result.v("out"))
@@ -215,10 +224,8 @@ class FoldedCascodeBench(Bench):
         """The stage stepping without pause (`switched_capacitor.stepping`),
         its output from `low` to about `high` in one phase, of `phase_s`,
         and back in the next, as the settling test's step, every phase."""
-        netlist = self._netlist(low)
-        netlist.add("RF", parts.resistor(_DC_FEEDBACK_OHMS), a="fb", b="inn")
         return switched_capacitor.stepping(
-            netlist,
+            self._stage(low),
             low,
             high,
             sampling_farads,
@@ -261,4 +268,43 @@ class FoldedCascodeBench(Bench):
         netlist = self._netlist(output_level)
         netlist.add("LF", parts.inductor(_FEEDBACK_HENRIES), a="fb", b="inn")
         netlist.add("CF", parts.capacitor(_HOLD_FARADS), a="inn", b=GROUND)
+        return netlist.build("testbench", [ground(GROUND)])
+
+    def _stage(self, low: float) -> Netlist:
+        """The stage's DC levels, its output at `low`: `_netlist`, and the
+        large resistor from the level shift to `inn` that holds them, what
+        the step's and the stepping's fixtures share."""
+        netlist = self._netlist(low)
+        netlist.add("RF", parts.resistor(_DC_FEEDBACK_OHMS), a="fb", b="inn")
+        return netlist
+
+    def step_testbench(
+        self,
+        low: float,
+        high: float,
+        sampling_farads: float,
+        feedback_farads: float,
+        settling_s: float,
+    ) -> Block:
+        """The switched-capacitor stage in its amplifying phase, its output
+        at `low`: the sampling capacitor of `sampling_farads` from a source
+        into `inn`, which steps down by `high` less `low` times
+        `feedback_farads` over it, so that the output steps to about `high`,
+        and up again a phase later (`_phases`), each edge a hundredth of
+        `settling_s`; the feedback capacitor of `feedback_farads` from
+        `inn` to `out`."""
+        swing = (high - low) * feedback_farads / sampling_farads
+        edge = settling_s * _EDGE_FRACTION
+        rise, fall = _phases(settling_s)
+        steps = [
+            (0.0, swing),
+            (rise, swing),
+            (rise + edge, 0.0),
+            (fall, 0.0),
+            (fall + edge, swing),
+        ]
+        netlist = self._stage(low)
+        netlist.add("VSTEP", parts.vsource(swing, transient=steps), p="step", n=GROUND)
+        netlist.add("CS", parts.capacitor(sampling_farads), a="step", b="inn")
+        netlist.add("CF", parts.capacitor(feedback_farads), a="inn", b="out")
         return netlist.build("testbench", [ground(GROUND)])
