@@ -5,6 +5,7 @@ net carries over a period."""
 from __future__ import annotations
 
 import unittest
+from fractions import Fraction
 from unittest import mock
 
 import numpy as np
@@ -173,7 +174,11 @@ class FiguresTest(unittest.TestCase):
         """Regrouping coefficients can turn unequal peaks into a tie, but
         the two directions' averages can differ enough to hide a failure.
         Keep the original peak comparison, for either sign and either
-        direction having the larger peak."""
+        direction having the larger peak. The peaks are within rounding of
+        each other, so the reference, which compares the product's rounded
+        peaks, can choose either direction on a machine's BLAS: it is held
+        to the figures that don't depend on the direction, and the
+        bidirectional figure to exact arithmetic's direction."""
         x = np.array([0.0, 0.1, 0.0, 0.0, 0.0, 0.0]) / 128
         y = np.array([0.0, 0.0, 0.0, -1.0, -1.0, 0.0]) / 128
         w = np.stack([x, y, x])
@@ -187,15 +192,78 @@ class FiguresTest(unittest.TestCase):
                 with self.subTest(middle=middle, sign=sign):
                     response = np.array([[0.1, middle, 0.7]]) * (4096 * sign)
                     found = over_periods(response, [(w, times), (w.copy(), times)])
+                    undirected = [0, 2, 3]
                     for figures in found:
                         np.testing.assert_allclose(
-                            figures, _integrated(response @ w, times), rtol=1e-12
+                            figures[:, undirected],
+                            _integrated(response @ w, times)[:, undirected],
+                            rtol=1e-12,
                         )
                         self.assertAlmostEqual(figures[0, 1], bidirectional)
                         ratio = max(
                             figures[0, 0] / limits[0], figures[0, 1] / limits[1]
                         )
                         self.assertEqual(ratio > 1, middle == 0.08)
+
+    def test_nearly_equal_peaks_compare_as_exact_arithmetic_does(self) -> None:
+        """Which way a current peaks higher is exact arithmetic's answer,
+        whatever the BLAS rounds the product to within its error bound, so
+        that a machine's BLAS can't choose the direction held to the
+        bidirectional limit: the product is perturbed here by up to the
+        bound at each time, every way, as another BLAS might round it."""
+        x = np.array([0.0, 0.1, 0.0, 0.0, 0.0, 0.0]) / 128
+        y = np.array([0.0, 0.0, 0.0, -1.0, -1.0, 0.0]) / 128
+        w = np.stack([x, y, x])
+        rng = np.random.default_rng(7)
+        for middle in (0.08, 0.08 - 4 * np.spacing(0.08), 0.08 + np.spacing(0.08)):
+            for sign in (1, -1):
+                part = np.array([[0.1, middle, 0.7]]) * (4096 * sign)
+                exact = [
+                    sum(
+                        (Fraction(a) * Fraction(b) for a, b in zip(part[0], w[:, t])),
+                        Fraction(0),
+                    )
+                    for t in range(w.shape[1])
+                ]
+                expected = max(exact) >= -min(exact)
+                bound = figures_lib._ROUNDING * 4 * (np.abs(part) @ np.abs(w))
+                rounded = part @ w
+                for _ in range(200):
+                    current = rounded + rng.uniform(-bound, bound) / 2
+                    with self.subTest(middle=middle, sign=sign):
+                        self.assertEqual(
+                            bool(figures_lib._higher(part, w, current)[0]), expected
+                        )
+
+    def test_peaks_apart_compare_without_exact_arithmetic(self) -> None:
+        """Peaks further apart than the product's rounding compare as the
+        product gives them, with no exact arithmetic."""
+        part = np.array([[1.0, 1.0], [1.0, -3.0]])
+        w = np.array([[0.0, 2.0, 0.0], [0.0, 0.0, -1.0]])
+        with mock.patch.object(figures_lib, "_exactly_higher") as exactly:
+            higher = figures_lib._higher(part, w, part @ w)
+        exactly.assert_not_called()
+        np.testing.assert_array_equal(higher, [True, True])
+
+    def test_small_and_still_currents_compare_without_exact_arithmetic(
+        self,
+    ) -> None:
+        """A row whose current is small beside a period's largest, or 0
+        throughout, is held to its own terms' rounding at each time, so
+        that it compares as computed: a net of a large current and many
+        cross-sections that carry little or none of it takes no exact
+        arithmetic, which would take each of them a sum per time."""
+        times = 400
+        big = np.zeros(times)
+        big[100] = 1.0
+        small = np.zeros(times)
+        small[200], small[300] = 1e-9, -2e-9
+        w = np.stack([big, small, np.zeros(times)])
+        part = np.array([[0.0, 1.0, 0.0], [0.0, 0.0, 1.0], [0.0, 0.0, 0.0]] * 300)
+        with mock.patch.object(figures_lib, "_exactly_higher") as exactly:
+            higher = figures_lib._higher(part, w, part @ w)
+        exactly.assert_not_called()
+        np.testing.assert_array_equal(higher, [False, True, True] * 300)
 
     def test_periods_must_match_both_currents_and_time_samples(self) -> None:
         a = np.array([[0.0, 2.0, 1.0]])
