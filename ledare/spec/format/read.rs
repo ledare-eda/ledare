@@ -1672,8 +1672,15 @@ impl<'t> Reader<'t> {
         } else {
             3
         };
-        let bound = self.bind(call, &entry(count, count, &[("label", true)]))?;
+        let bound = self.bind(
+            call,
+            &entry(count, count, &[("label", true), ("holds", false)]),
+        )?;
         let (label, label_range) = self.string(bound.keyword("label")?, "a label")?;
+        let holds = match bound.keyword("holds") {
+            Some(holds) => Some(self.reference(holds, "what a limit holds, a guideline's name")?),
+            None => None,
+        };
         if label.trim().is_empty() {
             return self.fail(
                 label_range,
@@ -1715,6 +1722,7 @@ impl<'t> Reader<'t> {
             value: value.into(),
             limit: Some(limit),
             doc: bound.doc,
+            holds: holds.into(),
             ..Default::default()
         })
     }

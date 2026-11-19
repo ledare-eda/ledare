@@ -482,6 +482,51 @@ pub fn field<'m>(
     })
 }
 
+/// An exact length, `ledare.Length` (ledare/units.proto), a whole number of
+/// nanometres stated in nm or um, which an expression reads as a quantity
+/// of length in nm, as `units.length_nm` reads it.
+pub const LENGTH: &str = "ledare.Length";
+
+/// The suffix of the name of an integer field of the PDK's descriptor that
+/// is a length in whole nanometres, as it states its lengths, `min_width_nm`:
+/// read as a quantity of length in nm, as an exact length is (`LENGTH`), by
+/// the user's decision of 2026-11-19. Every field of pdk.proto so named is a
+/// length; `min_area_nm2`, an area, isn't so named, and reads as a number.
+pub const NANOMETRES: &str = "_nm";
+
+/// Whether the field `name` of a message that `root` reads, an integer's, is
+/// a length in nm: of the PDK's descriptor, `pdk()`, and named `*_nm`.
+pub fn is_nanometres(root: &str, name: &str) -> bool {
+    root == crate::expression::PDK && name.ends_with(NANOMETRES)
+}
+
+/// The field by which a repeated message's elements are read, as the PDK's
+/// descriptor's classes are, `resistor_classes["poly_high"]`: their name,
+/// as pdk.py's `resistor_class(name)` finds one.
+pub const ELEMENT_NAME: &str = "name";
+
+/// The message of the elements of `field` of `pool`, where it is a repeated
+/// message, not a role's, whose elements are named, by a string field
+/// `name` (`ELEMENT_NAME`), which an expression reads one of by its name.
+pub fn named_elements<'p>(
+    pool: &'p DescriptorPool,
+    field: &FieldDescriptor,
+) -> Option<&'p MessageDescriptor> {
+    let FieldKind::List(SingularKind::Message(index)) = field.kind() else {
+        return None;
+    };
+    let element = pool.message(index);
+    if role(element.full_name()).is_some() {
+        return None;
+    }
+    let name = element.field_by_name(ELEMENT_NAME)?;
+    matches!(
+        name.kind(),
+        FieldKind::Singular(SingularKind::Scalar(ScalarType::String))
+    )
+    .then_some(element)
+}
+
 /// What a path of fields reads: a quantity's unit, its dimension's; the
 /// map field and key that the path's last part read, where it read one; and
 /// whether it is a number's field, not a quantity's, as a Python spec reads
@@ -494,8 +539,11 @@ pub struct Reading {
 }
 
 /// The unit of the figure that `path` reads of `message`, which `of` names,
-/// a quantity in its field's dimension and a number in `1`; or why it reads
-/// none, and what it may read instead.
+/// a quantity in its field's dimension, an exact length (`LENGTH`) in `m`'s,
+/// as an integer of the PDK's descriptor named `*_nm` (`is_nanometres`), and
+/// a number in `1`; through its messages' fields, its maps' figures by
+/// their keys and its repeated named messages' elements by their names
+/// (`named_elements`); or why it reads none, and what it may read instead.
 pub fn read_path(
     pool: &DescriptorPool,
     message: &str,
@@ -522,6 +570,18 @@ pub fn read_path(
         }
         let found = field(descriptor, first, &named)?;
         named = format!("{named}.{first}");
+        if let Some(element) = named_elements(pool, found) {
+            let key = after.first().and_then(|part| key_of(part));
+            let Some(key) = key else {
+                return Err(format!(
+                    "{named} is a list of messages, of which an expression reads one by its {ELEMENT_NAME}, as {named}[\"...\"]"
+                ));
+            };
+            named = format!("{named}[{key:?}]");
+            descriptor = element;
+            rest = &after[1..];
+            continue;
+        }
         let quantity = |dimension: Option<String>, named: &str| match dimension.as_deref() {
             None => Err(format!(
                 "{named} states no dimension, (ledare.dimension), which a check reads"
@@ -544,6 +604,12 @@ pub fn read_path(
                     return Err(format!("{named} is a quantity, which has no fields"));
                 }
                 return figure(quantity(dimension, &named), None);
+            }
+            FieldType::Integer(_) if is_nanometres(of, first) => {
+                if !after.is_empty() {
+                    return Err(format!("{named} is a length, which has no fields"));
+                }
+                return figure(Ok("m".to_string()), None);
             }
             FieldType::Real | FieldType::Integer(_) => {
                 if !after.is_empty() {
@@ -571,6 +637,14 @@ pub fn read_path(
                 };
                 let unit = quantity(dimension, &named);
                 return figure(unit, Some((first.clone(), key.to_string())));
+            }
+            FieldType::Message(name) if name == LENGTH => {
+                if !after.is_empty() {
+                    return Err(format!(
+                        "{named} is a length, which an expression reads whole, as a quantity of length"
+                    ));
+                }
+                return figure(Ok("m".to_string()), None);
             }
             FieldType::Message(name) => {
                 descriptor = pool

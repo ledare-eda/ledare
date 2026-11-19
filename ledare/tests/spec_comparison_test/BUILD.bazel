@@ -1,0 +1,86 @@
+load("@protobuf//bazel:proto_library.bzl", "proto_library")
+load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
+load("//ledare:ledare.bzl", "ledare_block", "ledare_variant", "spec_of_data")
+load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
+load("//ledare/spec:comparison.bzl", "spec_comparison")
+
+# The spec comparison's fixture (ledare/spec/comparison.bzl): a block of
+# Ledare's own, one resistor that a source at its input holds, whose spec is
+# Python (held_spec.py) and also data (held.bench, held.spec), the same
+# tests, which the comparison checks side by side on gf180mcuD, and whose
+# reports //ledare/spec:comparison_test reads, and holds the comparison to,
+# changed. It has no layout.
+package(
+    default_testonly = True,
+    default_visibility = ["//ledare/spec:__pkg__"],
+)
+
+proto_library(
+    name = "held_proto",
+    srcs = ["held.proto"],
+    deps = [
+        "//ledare:units_proto",
+        "//ledare/quantity:quantity_proto",
+    ],
+)
+
+py_proto_library(
+    name = "held_py_pb2",
+    deps = [":held_proto"],
+)
+
+ledare_block(
+    name = "held",
+    srcs = ["held_spec.py"],
+    parameters = {"gf180mcuD": {"length": {"um": 10}}},
+    parameters_type = "ledare.tests.spec_comparison_test.HeldParameters",
+    requirements = {"gf180mcuD": {"max_current": {
+        "unit": "A",
+        "value": 1e-3,
+    }}},
+    schematic = "held.star",
+    spec = "held_spec:HeldSpec",
+    deps = [
+        ":held_py_pb2",
+        "//ledare/quantity",
+    ],
+)
+
+# The block checked in two shards, among which its check deals its cases
+# round-robin, so that its merged report's measurements stand in another
+# order than one report's: the comparison runs the spec of data in as many.
+ledare_variant(
+    name = "held_sharded",
+    block = ":held",
+    has_layout = False,
+    # The block's own parameters on its process.
+    parameters = {"gf180mcuD": {}},
+    shard_count = 2,
+)
+
+descriptor_set(
+    name = "held_descriptors",
+    deps = [
+        ":held_proto",
+        "//ledare/spec:measurement_proto",
+    ],
+)
+
+# Its spec of data beside its Python spec's checks: `held_comparison_held_gf180mcuD`,
+# and `held_comparison_held_sharded_gf180mcuD`, in two shards.
+spec_comparison(
+    name = "held_comparison",
+    layout = False,
+    spec = spec_of_data(
+        bench = "held.bench",
+        descriptors = ":held_descriptors",
+        parameters_type = "ledare.tests.spec_comparison_test.HeldParameters",
+        requirements_type = "ledare.tests.spec_comparison_test.HeldRequirements",
+        spec = "held.spec",
+        types = ["//ledare/spec/measurements:operating_point"],
+    ),
+    targets = {
+        "held": ["gf180mcuD"],
+        "held_sharded": ["gf180mcuD"],
+    },
+)

@@ -166,6 +166,7 @@ impl Walk<'_> {
             }
             for expected in &mut test.expectations {
                 unplace(&mut expected.place);
+                self.reference(&mut expected.holds);
                 self.field(&mut expected.value);
                 match &mut expected.limit {
                     Some(expectation::Limit::AtLeast(limit))

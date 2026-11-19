@@ -38,12 +38,14 @@ ALLOWED_MODULES = (
     # whose variants read its parameters' message, the resistor of Ledare's
     # estimates, which a parent places, the transistor of a block's own
     # figure for its transients, the block drawn from its stick diagram,
-    # which a parent places, and the blocks whose schematics are scripts,
-    # whose specs read their parameters' messages.
+    # which a parent places, the blocks whose schematics are scripts,
+    # whose specs read their parameters' messages, and the spec
+    # comparison's, whose Python spec its spec of data is compared with.
     "ledare.tests.estimates_test",
     "ledare.tests.known_failure_test",
     "ledare.tests.requirements_files_test",
     "ledare.tests.script_block_test",
+    "ledare.tests.spec_comparison_test",
     "ledare.tests.stick_block_test",
     "ledare.tests.transient_figures_test",
     "ledare.tests.variant_test",

@@ -11,6 +11,7 @@ package ledare.format_test;
 
 import "ledare/quantity/quantity.proto";
 import "ledare/spec/measurements/roles.proto";
+import "ledare/units.proto";
 
 message TestParameters {
   ledare.Quantity bias_current = 1 [
@@ -21,6 +22,8 @@ message TestParameters {
   string flavour = 3;
   repeated ledare.Quantity steps = 4 [(ledare.dimension) = "V"];
   Sizes sizes = 5;
+  // An exact length, which an expression reads as a quantity of length.
+  ledare.Length unit_length = 6;
 }
 
 message Sizes {

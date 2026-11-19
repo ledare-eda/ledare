@@ -61,16 +61,19 @@ mod tests;
 /// The model: the messages of format.proto, package `ledare.format`.
 pub use format_rust_proto::ledare::format as model;
 
-pub use check::{FRAMEWORK, MOST_CELLS, check, check_bench};
+pub use check::{FRAMEWORK, MOST_CELLS, PDK_MESSAGE, check, check_bench};
 pub use diagnostic::{At, Diagnostic, File};
 pub use expression::{
-    CONDITION, Converted, LAYOUT, PARAMETERS, PROCESS, Population, REQUIREMENTS, Read, STATISTICS,
-    Statistic, WORDS, names, tree,
+    CONDITION, Converted, LAYOUT, PARAMETERS, PDK, PROCESS, Population, REQUIREMENTS, Read,
+    STATISTICS, Statistic, WORDS, key_of, names, tree,
 };
 pub use formulas::{Formulas, MOST_AXES, Values, placed};
 pub use print::{WIDTH, format, print_bench, print_spec};
 pub use read::{MOST_LENGTH, MOST_NESTING, MOST_OPERATORS, read_bench, read_spec};
 pub use roles::{Binds, ElementKind, ROLES, Role, role};
-pub use schema::{FieldType, Integer, MeasurementType, Schema, TypeRole, field_type};
+pub use schema::{
+    ELEMENT_NAME, FieldType, Integer, LENGTH, MeasurementType, NANOMETRES, Schema, TypeRole,
+    field_type, is_nanometres, named_elements,
+};
 
 pub use buffa_descriptor::generated::descriptor::FileDescriptorSet;

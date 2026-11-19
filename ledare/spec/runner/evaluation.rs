@@ -8,9 +8,11 @@
 //! statistics, Monte Carlo samples' standard deviation and mean with their
 //! confidence bounds, and the gradients' cases' sensitivities, from its
 //! figures, as spec.py's `sigma`, `mean` and `gradient_sensitivity` compute
-//! them; and each expectation recorded as the measurement of its value
-//! nearest failing its limit, with its test and its condition, as
-//! `_recorded` records it.
+//! them, each of what its argument reads of each sample or case, a figure
+//! or an expression of figures, as a Python spec's comprehension reads its
+//! samples; and each expectation recorded as the measurement of its value
+//! nearest failing its limit, with its test, its condition and what its
+//! limit holds, as `_recorded` records it.
 //!
 //! A test at a condition records its measurements in its expectations'
 //! order. A call of it that has no extraction fails it before any, as a
@@ -21,12 +23,13 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use buffa::MessageField;
+use buffa::{EnumValue, Enumeration, MessageField};
 use expectations::estimates::{Estimate, Refusal};
 use expectations::gradients::{COUNT, sensitivity};
 use expectations::recording::Expectation as Stated;
 use expectations::statistics::{mean, samples, sigma};
 use expectations::values::Given;
+use holds_rust_proto::ledare::Holds;
 use measurement_rust_proto::ledare::Measurement;
 use quantity::evaluator::{Expr, Node, Value, check, evaluate};
 use quantity_from_python::Location;
@@ -197,13 +200,21 @@ impl Reading<'_> {
             other => Given::Quantity(other.quantity().expect("a number or a quantity")),
         };
         let at = |why: String| self.at(stated, &why);
-        let expectation = Stated::new(
-            &stated.label,
-            false,
-            vec![(String::new(), given)],
-            Default::default(),
-        )
-        .map_err(|refusal| at(refusal.to_string()))?;
+        // What the limit holds, by its name in `ledare.Holds`, which the
+        // checker held it to.
+        let holds = match stated.holds.as_option() {
+            None => EnumValue::from(Holds::HOLDS_UNSPECIFIED),
+            Some(holds) => {
+                EnumValue::from(Holds::from_proto_name(&holds.name).ok_or_else(|| {
+                    at(format!(
+                        "{:?} is no guideline that a limit holds",
+                        holds.name
+                    ))
+                })?)
+            }
+        };
+        let expectation = Stated::new(&stated.label, false, vec![(String::new(), given)], holds)
+            .map_err(|refusal| at(refusal.to_string()))?;
         let made = match &stated.limit {
             Some(expectation::Limit::AtLeast(limit)) => expectation.at_least(&self.limit(limit)?),
             Some(expectation::Limit::AtMost(limit)) => expectation.at_most(&self.limit(limit)?),
@@ -260,8 +271,12 @@ impl Reading<'_> {
                 .collect::<Vec<_>>()
                 .join("\n")
         })?;
-        // A literal formula reads as its literal, as the checker typed it.
+        // A literal formula reads as its literal, as the checker typed it,
+        // in the statistics' arguments too, which are evaluated apart.
         self.scope.formulas.in_place(&mut converted.tree);
+        for read in &mut converted.statistics {
+            self.scope.formulas.in_place(&mut read.argument);
+        }
         let mut arithmetic = Arithmetic {
             file,
             values: BTreeMap::new(),
@@ -311,43 +326,97 @@ impl Reading<'_> {
         }
     }
 
-    /// The statistic that `read` computes of its population's figures, in
-    /// the order of their samples or cases, which are quantities, as
-    /// spec.py's statistics take them: a Monte Carlo statistic, an
-    /// estimate; a sensitivity to a gradient, the worst over its direction,
-    /// a quantity in the unit of the figures' differences over the
-    /// gradient's, as spec.py's `Sensitivity.worst` gives it.
+    /// The statistic that `read` computes of what its argument reads of each
+    /// sample or case of its population, in their order: a figure, as it is,
+    /// or an expression of the sample's figures and of the names that the
+    /// test reads, typed in their units and evaluated by the quantity crate,
+    /// a quantity, as spec.py's statistics take quantities, as a Python
+    /// spec's comprehension computes each sample's: a Monte Carlo statistic,
+    /// an estimate; a sensitivity to a gradient, the worst over its
+    /// direction, a quantity in the unit of the figures' differences over
+    /// the gradient's, as spec.py's `Sensitivity.worst` gives it.
     fn statistic(&self, read: &Read) -> Result<Figure, String> {
         let file = self.file();
         let fail = |why: String| match &read.at {
             Some(at) => format!("{file}:{}:{}: {why}", at.line, at.column),
             None => format!("{file}: {why}"),
         };
-        let [measure, rest @ ..] = read.path.as_slice() else {
-            return Err(fail(format!("{} reads no measure", read.marker)));
-        };
-        let Some(found) = self
-            .test
-            .measures
-            .iter()
-            .find(|found| &found.name == measure)
-        else {
+        let names = spec_format::names(&read.argument);
+        // The population that it reads, the measure of the test whose
+        // figures its names read, which the checker held to one.
+        let Some(found) = names.iter().find_map(|(path, _)| {
+            self.test
+                .measures
+                .iter()
+                .find(|found| found.name == path[0] && found.population.is_some())
+        }) else {
             return Err(fail(format!(
-                "{} reads no measure of its test",
+                "{} reads no population of its test",
                 read.marker
             )));
         };
+        let measure = &found.name;
+        // What it reads beside the population, the same of every sample.
+        let mut values = BTreeMap::new();
+        let mut numbers = BTreeSet::new();
+        for (path, location) in &names {
+            if &path[0] != measure {
+                let (value, number) = self
+                    .name(path)
+                    .map_err(|why| placed(file, location, &why))?;
+                if number {
+                    numbers.insert(path.join("."));
+                }
+                values.insert(path.join("."), value);
+            }
+        }
         let Statistic { name, .. } = read.statistic;
         let mut figures = Vec::new();
         for id in ids(self.test, self.index, self.condition, found) {
-            let (value, number) = self
-                .evaluation
-                .extracted
-                .figure(&id, measure, rest)
-                .map_err(&fail)?;
+            let mut values = values.clone();
+            let mut numbers = numbers.clone();
+            for (path, _) in &names {
+                if &path[0] == measure {
+                    let (value, number) = self
+                        .evaluation
+                        .extracted
+                        .figure(&id, measure, &path[1..])
+                        .map_err(&fail)?;
+                    if number {
+                        numbers.insert(path.join("."));
+                    }
+                    values.insert(path.join("."), value);
+                }
+            }
+            let units: BTreeMap<String, String> = values
+                .iter()
+                .map(|(name, value)| (name.clone(), value.unit.clone()))
+                .collect();
+            let placed_all = |errors: Vec<(Location, String)>| {
+                errors
+                    .iter()
+                    .map(|(location, why)| placed(file, location, why))
+                    .collect::<Vec<_>>()
+                    .join("\n")
+            };
+            let checked = check(&read.argument, &units).map_err(|errors| {
+                placed_all(
+                    errors
+                        .into_iter()
+                        .map(|error| (error.at, error.message))
+                        .collect(),
+                )
+            })?;
+            let value = evaluate(&checked, &values)
+                .map_err(|error| placed(file, &error.at, &error.message))?;
+            let number = analysis(&read.argument, &BTreeSet::new(), &numbers)
+                .map_err(|(location, why)| placed(file, &location, &why))?
+                .operand
+                == Operand::Number;
             if number {
                 return Err(fail(format!(
-                    "{name} reads quantities, and {id}'s figure is a number: a statistic's samples are quantities, each in the unit that it is in"
+                    "{name} reads quantities, and what {} reads of {id} is a number: a statistic's samples are quantities, each in the unit that it is in",
+                    read.marker
                 )));
             }
             figures.push(quantity(&value));

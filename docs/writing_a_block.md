@@ -580,15 +580,21 @@ class InverterSpec(
 
 - Where the spread that a statistic bounds is the one that the block's
   resistors' mismatch gives what its use requires, as the voltage divider's
-  ratio, say so with the limit, `holds=RESISTOR_SIZE` (of `ledare.spec.spec`):
-  it holds a guideline of the PDK's on resistors' size, as a resistor's spread
-  falls as its area grows, which the sign-off table rates by it
-  (decisions/verification.md, "A guideline of the PDK's that only a limit of the
-  block's spec can hold ..."). Keep the label that names the measurement:
+  ratio, say so with the limit, `holds=RESISTOR_SIZE` (of `ledare.spec.spec`),
+  or in a spec of data `holds = "RESISTOR_SIZE"`
+  ([bench_format.md](bench_format.md#a-spec)): it holds a guideline of the PDK's
+  on resistors' size, as a resistor's spread falls as its area grows, which the
+  sign-off table rates by it (decisions/verification.md, "A guideline of the
+  PDK's that only a limit of the block's spec can hold ..."). Keep the label
+  that names the measurement, as the voltage divider's spec of data does:
 
   ```python
-  expect((3 * sigma(ratios) / target).stated("1"), "ratio_3sigma",
-         holds=RESISTOR_SIZE).at_most(self.requirements.max_ratio_3sigma)
+  at_most(
+      3 * sigma(dividers.voltages["out"] / condition().vdd) / target,
+      r().max_ratio_3sigma,
+      label = "ratio_3sigma",
+      holds = "RESISTOR_SIZE",
+  )
   ```
 
   State it only where the resistors set the statistic, not on an offset that a

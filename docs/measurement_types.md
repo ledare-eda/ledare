@@ -245,4 +245,6 @@ exist: its requests, made from the bench's own fixtures, are the bench's
 preparation's to the byte, and its figures, from the bench's own results, its
 readers' to the bit, as the OTA's four were held to its Python bench until its
 port (proposals/measurements.md, step 5), or the port's MR says which moved and
-why.
+why. A port holds every check of its spec of data to its Python spec's, record
+by record, with `spec_comparison` until its switch
+([bench_format.md, A port, until its switch](bench_format.md#a-port-until-its-switch)).

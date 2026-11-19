@@ -10,13 +10,16 @@ chains follow from the parameters
   group at the moderate level, as resistors that set a ratio are (see "Matching
   helpers and overrides" in `docs/intents.md` and "Blocks declare their groups
   at the levels their targets ask for" in `docs/decisions/blocks.md`). The
-  layout, the bench and the tests import its generator from the module that the
-  build writes, `blocks.voltage_divider.voltage_divider`, and read the chain's
-  nets from its circuit.
-- `voltage_divider_bench.py`: measures the ratio and the total resistance. Its
-  fixture, its preparation and its reader stand apart, as
-  `docs/decisions/specs.md` ("A bench holds its fixtures, its preparations and
-  its readers apart, ...") asks.
+  layout and the tests import its generator from the module that the build
+  writes, `blocks.voltage_divider.voltage_divider`, and read the chain's nets
+  from its circuit.
+- `voltage_divider.bench`: the bench, as data
+  ([bench_format.md](../../docs/bench_format.md)), which the runner checks the
+  block against: its fixture, the divider across the supply, its output
+  unloaded, and an OperatingPoint of it, its output's voltage and the supply's
+  current, of which the spec computes the ratio,
+  `divider.voltages["out"] / condition().vdd`, and the total resistance, the
+  supply over the current.
 - `voltage_divider_layout.py`: the layout. The matched unit resistors stand in
   one row of resistors, in the order of the chain, every other one turned over
   so that each meets the next at the end they share, and the last upright, its
@@ -48,25 +51,33 @@ chains follow from the parameters
   are its M2, which `connect` joins, and the input's the first unit's head, 0.46
   µm tall since the metal around the matched contacts of step 8c
   (`decisions/blocks.md`, "Voltage divider").
-- `voltage_divider_spec.py`: the ratio is within 0.1 % over corners and
-  temperatures, and its 3-sigma spread from the units' mismatch, of 64 Monte
-  Carlo samples at the nominal condition, within its requirements' limit
-  ([Matching](#matching)); the total resistance is within 10 % of the estimate
-  from the PDK's sheet and end resistance. The divider draws its input's voltage
-  over its resistance from what drives `vin`, the supply in the bench. No use
-  gives it a budget, so over corners and temperatures it may draw at most a
-  quarter more than it drew when the limit was set: 99.6 µA on SKY130 (at -40
-  °C, where its 18.1 kΩ is lowest, with 5 µm units) and 224 µA on GF180MCU (at
-  125 °C, 14.7 kΩ, with 5 µm units), before layout and within 0.4 µA after; with
-  6 µm units, GF180MCU's draw 187 µA, and with 19 µm units SKY130's 28.5 µA. Its
-  area may be at most a quarter more than the cell's when the limit was set on
-  GF180MCU, with M3 port columns beside the row, 6.84 × 7.84 µm, and 93 µm² on
-  SKY130, today's cell rounded up, with units long enough to hold SKY130's
-  preferred current ([Resistor current](#resistor-current)); the cell is now
-  5.53 × 8.84 µm and 3.84 × 24.135 µm, with M3 pins beside the row. As the
-  divider of a reference, such as the one that `ota_low_offset` buffers, it
-  would draw several times the buffer's 30 µA on GF180MCU, and about as much on
-  SKY130: such a divider needs longer units.
+- `voltage_divider.spec`: the spec, as data: the ratio is within 0.1 % over
+  corners and temperatures, and its 3-sigma spread from the units' mismatch, of
+  64 Monte Carlo samples at the nominal condition, within its requirements'
+  limit ([Matching](#matching)); the total resistance is within 10 % of the
+  estimate from the PDK's sheet and end resistance, which it reads of the PDK's
+  descriptor, `pdk()`: the sheet resistance in ohm/sq times the units' squares,
+  `p().unit_length` over the class's width, plus their ends. The ratio, a ratio
+  of voltages, is in V/V, and so is its spread's limit, `max_ratio_3sigma`; both
+  were in 1 while the bench and spec were Python, and their units moved to V/V
+  at the port, every value the same
+  ([decisions/specs.md](../../docs/decisions/specs.md), "A ratio of two
+  quantities of one dimension is stated in that ratio's unit, ..."). The divider
+  draws its input's voltage over its resistance from what drives `vin`, the
+  supply in the bench. No use gives it a budget, so over corners and
+  temperatures it may draw at most a quarter more than it drew when the limit
+  was set: 99.6 µA on SKY130 (at -40 °C, where its 18.1 kΩ is lowest, with 5 µm
+  units) and 224 µA on GF180MCU (at 125 °C, 14.7 kΩ, with 5 µm units), before
+  layout and within 0.4 µA after; with 6 µm units, GF180MCU's draw 187 µA, and
+  with 19 µm units SKY130's 28.5 µA. Its area may be at most a quarter more than
+  the cell's when the limit was set on GF180MCU, with M3 port columns beside the
+  row, 6.84 × 7.84 µm, and 93 µm² on SKY130, today's cell rounded up, with units
+  long enough to hold SKY130's preferred current
+  ([Resistor current](#resistor-current)); the cell is now 5.53 × 8.84 µm and
+  3.84 × 24.135 µm, with M3 pins beside the row. As the divider of a reference,
+  such as the one that `ota_low_offset` buffers, it would draw several times the
+  buffer's 30 µA on GF180MCU, and about as much on SKY130: such a divider needs
+  longer units.
 - `requirements/`: what a use requires on each PDK, which the spec reads: the
   limits on the ratio's error and its spread, the current and the area
   (`VoltageDividerRequirements`), with where each comes from. The total

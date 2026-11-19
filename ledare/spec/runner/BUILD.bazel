@@ -125,6 +125,7 @@ rust_library(
         "//ledare/quantity:quantity_rust_proto",
         "//ledare/schematic/parser",
         "//ledare/spec:expectations_rust",
+        "//ledare/spec:holds_rust_proto",
         "//ledare/spec:measurement_rust_proto",
         "//ledare/spec:reports_rust",
         "//ledare/spec:spec_report_rust_proto",
@@ -194,17 +195,20 @@ proto_library(
     srcs = ["runner_test.proto"],
     visibility = ["//visibility:private"],
     deps = [
+        "//ledare:units_proto",
         "//ledare/quantity:quantity_proto",
         "//ledare/spec/measurements:roles_proto",
     ],
 )
 
+# With the PDK's descriptor's message, which a spec reads through pdk().
 descriptor_set(
     name = "runner_test_descriptors",
     testonly = True,
     visibility = ["//visibility:private"],
     deps = [
         ":runner_test_proto",
+        "//ledare/pdk:pdk_proto",
         "//ledare/spec:measurement_proto",
     ],
 )

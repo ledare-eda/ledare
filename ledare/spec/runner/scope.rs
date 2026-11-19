@@ -4,7 +4,8 @@
 //! number, read from the binary messages that the block's Python writes
 //! (ledare/spec/dut); the condition's figures, `condition().vdd`; of a
 //! spec's expectations, the framework's figures that its Python wrote of the
-//! block, `layout().area` and `process().threshold_gradient`; a fixture's
+//! block, `layout().area` and `process().threshold_gradient`, and the PDK's
+//! descriptor, `pdk().resistor_classes["poly_high"].sheet_resistance`; a fixture's
 //! own parameters; and the file's formulas, each evaluated once a condition,
 //! when first read, of these names but a fixture's (spec_format's
 //! `Values`), so that every expression that the runner evaluates, the
@@ -16,8 +17,9 @@
 //! computes from the same figures.
 
 use std::collections::BTreeMap;
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
+use buffa::Message;
 use buffa_descriptor::generated::descriptor::field_descriptor_proto::Type;
 use buffa_descriptor::generated::descriptor::{DescriptorProto, FieldDescriptorProto};
 use buffa_descriptor::reflect::{DynamicMessage, ReflectMessage, Value as Field};
@@ -25,7 +27,10 @@ use buffa_descriptor::{DescriptorPool, FieldDescriptor, FieldKind, ScalarType, S
 use quantity::evaluator::{Value, check, evaluate};
 use quantity_rust_proto::ledare::Quantity;
 use spec_format::model::Expression;
-use spec_format::{CONDITION, LAYOUT, PARAMETERS, PROCESS, REQUIREMENTS, Values};
+use spec_format::{
+    CONDITION, ELEMENT_NAME, LAYOUT, LENGTH, PARAMETERS, PDK, PDK_MESSAGE, PROCESS, REQUIREMENTS,
+    Values, is_nanometres, named_elements,
+};
 
 use crate::BlockUnderTest;
 use crate::conditions::Condition;
@@ -33,11 +38,13 @@ use crate::conditions::Condition;
 const QUANTITY: &str = "ledare.Quantity";
 
 /// The block's parameters and its use's requirements, decoded by their
-/// descriptors.
+/// descriptors, and the PDK's descriptor, decoded so when an expression
+/// first reads it (`pdk`).
 pub struct Messages {
     pool: Arc<DescriptorPool>,
     parameters: DynamicMessage,
     requirements: DynamicMessage,
+    pdk: OnceLock<Result<DynamicMessage, String>>,
 }
 
 impl Messages {
@@ -62,7 +69,33 @@ impl Messages {
             parameters: decoded(parameters_type, parameters)?,
             requirements: decoded(requirements_type, requirements)?,
             pool,
+            pdk: OnceLock::new(),
         })
+    }
+
+    /// The descriptor of the PDK of `block`, the block whose messages these
+    /// are, by the descriptors, which hold `ledare.Pdk` where a spec reads
+    /// `pdk()`, as the checker holds them to; decoded once.
+    fn pdk(&self, block: &BlockUnderTest) -> Result<&DynamicMessage, String> {
+        self.pdk
+            .get_or_init(|| {
+                let mut message = DynamicMessage::new_by_name(self.pool.clone(), PDK_MESSAGE)
+                    .ok_or_else(|| {
+                        format!(
+                            "{PDK} reads the PDK's descriptor, {PDK_MESSAGE}, which the block's descriptors lack"
+                        )
+                    })?;
+                let pdk = block
+                    .pdk
+                    .as_option()
+                    .ok_or_else(|| "the block under test has no PDK's descriptor".to_string())?;
+                message
+                    .merge(&pdk.encode_to_vec())
+                    .map_err(|error| format!("the PDK's descriptor doesn't decode: {error}"))?;
+                Ok(message)
+            })
+            .as_ref()
+            .map_err(Clone::clone)
     }
 
     /// The figure that `path` reads of `root`, `p()` or `r()`, and whether
@@ -77,13 +110,19 @@ impl Messages {
 }
 
 /// The figure that `path` reads of `message`, which `root` names: a
-/// quantity, its value in its unit; a number, in `1`, an unset one at its
-/// declared default, as Python's protobuf reads it; through its messages'
-/// fields and its maps' values by their keys, each a part `[key]` of the
-/// path (`currents["VDD"]`). A message or a key that isn't set has no
-/// figure, as a Python reader of it raises. With it, whether it is a
-/// number's field, not a quantity's, as a Python spec reads a float
-/// (spec_format's `estimates`).
+/// quantity, its value in its unit; an exact length (`ledare.Length`), its
+/// whole nanometres in `nm`, as `units.length_nm` reads it (`length_of`),
+/// as an integer of the PDK's descriptor named `*_nm` is, in `nm`
+/// (`is_nanometres`); a number, in `1`, an unset one at its declared
+/// default, as Python's
+/// protobuf reads it; through its messages' fields, its maps' values by
+/// their keys, each a part `[key]` of the path (`currents["VDD"]`), and its
+/// repeated named messages' elements by their names, the first of the name
+/// (`resistor_classes["poly_high"]`, as pdk.py's `resistor_class` finds
+/// one). A message, a key or a name that isn't set has no figure, as a
+/// Python reader of it raises. With it, whether it is a number's field, not
+/// a quantity's, as a Python spec reads a float (spec_format's
+/// `estimates`).
 pub fn read(
     pool: &DescriptorPool,
     message: &DynamicMessage,
@@ -101,6 +140,34 @@ pub fn read(
         };
         named = format!("{named}.{part}");
         let set = current.field_by_number(field.number());
+        if let Some(element) = named_elements(pool, field) {
+            let Some(key) = parts.next().and_then(|part| key_of(part)) else {
+                return Err(format!(
+                    "{named} is a list of messages, of which an expression reads one by its {ELEMENT_NAME}, as {named}[\"...\"]"
+                ));
+            };
+            named = format!("{named}[{key:?}]");
+            let by = element
+                .field_by_name(ELEMENT_NAME)
+                .expect("a named element has a name")
+                .number();
+            let found = match set {
+                Some(Field::List(elements)) => elements.iter().find_map(|found| match found {
+                    Field::Message(found)
+                        if matches!(found.field_by_number(by), Some(Field::String(name)) if name == key) =>
+                    {
+                        Some(found)
+                    }
+                    _ => None,
+                }),
+                _ => None,
+            };
+            let Some(found) = found else {
+                return Err(format!("{named} isn't set, which an expression reads"));
+            };
+            current = found;
+            continue;
+        }
         let (kind, found) = match field.kind() {
             FieldKind::Singular(kind) => (kind, set),
             FieldKind::Map {
@@ -131,21 +198,41 @@ pub fn read(
         let last = parts.peek().is_none();
         match kind {
             SingularKind::Message(inner) => {
-                let is_quantity = pool.message(inner).full_name() == QUANTITY;
+                let full_name = pool.message(inner).full_name();
                 let Some(Field::Message(found)) = found else {
                     return Err(format!("{named} isn't set, which an expression reads"));
                 };
-                if is_quantity {
+                if full_name == QUANTITY || full_name == LENGTH {
                     if !last {
                         return Err(format!("{named} is a quantity, which has no fields"));
                     }
-                    return quantity_of(found, &named).map(|value| (value, false));
+                    let value = if full_name == QUANTITY {
+                        quantity_of(found, &named)
+                    } else {
+                        length_of(found, &named)
+                    };
+                    return value.map(|value| (value, false));
                 }
                 current = found;
             }
             SingularKind::Scalar(scalar) if last => {
+                let length = is_nanometres(root, part)
+                    && matches!(
+                        scalar,
+                        ScalarType::Int32
+                            | ScalarType::Int64
+                            | ScalarType::Uint32
+                            | ScalarType::Uint64
+                            | ScalarType::Sint32
+                            | ScalarType::Sint64
+                            | ScalarType::Fixed32
+                            | ScalarType::Fixed64
+                            | ScalarType::Sfixed32
+                            | ScalarType::Sfixed64
+                    );
+                let unit = if length { "nm" } else { "1" };
                 return number(found, scalar, || default_of(pool, &owner, field))
-                    .map(|value| (Value::new(value, "1"), true))
+                    .map(|value| (Value::new(value, unit), !length))
                     .ok_or_else(|| format!("{named} is no number, which an expression reads"));
             }
             _ => {
@@ -180,6 +267,35 @@ fn quantity_of(found: &DynamicMessage, named: &str) -> Result<Value, String> {
         _ => Err(format!(
             "{named} is a quantity without its value or its unit"
         )),
+    }
+}
+
+/// The value of `found`, a `ledare.Length`, in `nm`: its whole nanometres,
+/// as `units.length_nm` reads them, of `nm` as it is, and of `um` times
+/// 1000 rounded to the nearest whole number, ties to even, as Python's
+/// `round` rounds, refused where that is more than 1e-6 nm away; refused
+/// where neither is set.
+fn length_of(found: &DynamicMessage, named: &str) -> Result<Value, String> {
+    let field = |name: &str| {
+        found
+            .message_descriptor()
+            .field_by_name(name)
+            .and_then(|field| found.field_by_number(field.number()))
+    };
+    match (field("nm"), field("um")) {
+        // A length is within 2^53 nm, where a double holds it exactly.
+        (Some(Field::I64(nm)), _) => Ok(Value::new(*nm as f64, "nm")),
+        (_, Some(Field::F64(um))) => {
+            let scaled = um * 1000.0;
+            let rounded = scaled.round_ties_even();
+            if (scaled - rounded).abs() > 1e-6 {
+                return Err(format!(
+                    "{named} is {um} um, which is no whole number of nanometres"
+                ));
+            }
+            Ok(Value::new(rounded, "nm"))
+        }
+        _ => Err(format!("{named} is a length that isn't set")),
     }
 }
 
@@ -277,8 +393,8 @@ pub struct Scope<'a> {
     /// parameters, the spec's for its hooks' and its expectations'.
     pub formulas: &'a Values<'a>,
     /// Of a spec's expectations, the block that the framework's figures are
-    /// of, `layout().area` and `process()`'s gradients; none elsewhere,
-    /// where the checker refuses them.
+    /// of, `layout().area`, `process()`'s gradients and `pdk()`'s
+    /// descriptor; none elsewhere, where the checker refuses them.
     pub block: Option<&'a BlockUnderTest>,
 }
 
@@ -333,7 +449,8 @@ impl Scope<'_> {
 
     /// The value of the name `path` of the framework's, a word's field, and
     /// whether it is a number: the block's messages, the condition, and of a
-    /// spec's expectations the figures that its Python wrote of the block.
+    /// spec's expectations the figures that its Python wrote of the block
+    /// and its PDK's descriptor.
     fn framework(&self, path: &[String]) -> Result<(Value, bool), String> {
         let [root, rest @ ..] = path else {
             return Err("a name is empty".to_string());
@@ -359,6 +476,14 @@ impl Scope<'_> {
                         rest.join(".")
                     )),
                 }
+            }
+            PDK => {
+                let Some(block) = self.block else {
+                    return Err(format!(
+                        "a spec's expectations alone read {root}: a bench measures what is simulated"
+                    ));
+                };
+                read(&self.messages.pool, self.messages.pdk(block)?, root, rest)
             }
             LAYOUT | PROCESS => {
                 let Some(block) = self.block else {

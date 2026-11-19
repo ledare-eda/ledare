@@ -283,6 +283,48 @@ py_library(
     ],
 )
 
+# A port's comparison of a block's spec of data with its Python spec, check
+# by check, its reports held to the Python check's (comparison.bzl), whose
+# tests' program it is.
+py_library(
+    name = "comparison",
+    srcs = ["comparison.py"],
+    deps = [
+        ":measurement_py_pb2",
+        ":reading",
+        ":spec_report_py_pb2",
+        "//tools/python:protobuf",
+    ],
+)
+
+# The comparison on the reports of Ledare's own fixture's Python check and
+# its spec of data's, as they are and changed, of one shard and of two (its
+# variant `held_sharded`).
+py_test(
+    name = "comparison_test",
+    size = "small",
+    srcs = ["comparison_test.py"],
+    args = [
+        "$(rlocationpath //ledare/tests/spec_comparison_test:held_gf180mcuD_report)",
+        "$(rlocationpath //ledare/tests/spec_comparison_test:held_comparison_held_gf180mcuD_report)",
+        "$(rlocationpaths //ledare/tests/spec_comparison_test:held_sharded_gf180mcuD_report)",
+        "$(rlocationpaths //ledare/tests/spec_comparison_test:held_comparison_held_sharded_gf180mcuD_report)",
+    ],
+    data = [
+        "//ledare/tests/spec_comparison_test:held_comparison_held_gf180mcuD_report",
+        "//ledare/tests/spec_comparison_test:held_comparison_held_sharded_gf180mcuD_report",
+        "//ledare/tests/spec_comparison_test:held_gf180mcuD_report",
+        "//ledare/tests/spec_comparison_test:held_sharded_gf180mcuD_report",
+    ],
+    deps = [
+        ":comparison",
+        ":measurement_py_pb2",
+        ":reading",
+        ":spec_report_py_pb2",
+        "//tools/python:protobuf",
+    ],
+)
+
 # The spec checks' tests' program, as `_spec_check` in ledare/ledare.bzl
 # makes it, which //ledare/signoff:reading_measuring_imports_test holds.
 py_binary(

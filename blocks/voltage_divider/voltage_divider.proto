@@ -65,11 +65,13 @@ message VoltageDividerRequirements {
     (ledare.dimension) = "1"
   ];
   // The most that the ratio's 3-sigma spread from its units' mismatch may
-  // be, as a fraction of bottom / (top + bottom): of Monte Carlo samples
+  // be, over bottom / (top + bottom), a number, so a ratio of voltages, in
+  // V/V, as the ratio is (decisions/specs.md, "A ratio of two quantities of
+  // one dimension is stated in its own unit, ..."): of Monte Carlo samples
   // at the nominal condition, held by its 95 % upper bound.
   ledare.Quantity max_ratio_3sigma = 5 [
     features.field_presence = LEGACY_REQUIRED,
-    (ledare.dimension) = "1"
+    (ledare.dimension) = "V/V"
   ];
   // The most current that it draws from what drives `vin`, the supply in
   // the bench: what the divider costs.
@@ -87,15 +89,4 @@ message VoltageDividerRequirements {
   // and cuts to (ledare/signoff/electromigration): stated on each
   // process whose descriptor gives electromigration limits.
   ledare.Lifetime lifetime = 4;
-}
-
-// What the bench's `measure` gives: the divider across the supply, its
-// output unloaded.
-message DividerMeasurement {
-  // The output's voltage over the input's.
-  ledare.Quantity ratio = 1 [(ledare.dimension) = "1"];
-  // The resistance between the input and ground.
-  ledare.Quantity total_resistance = 2 [(ledare.dimension) = "ohm"];
-  // The current that the divider draws from its input.
-  ledare.Quantity current = 3 [(ledare.dimension) = "A"];
 }

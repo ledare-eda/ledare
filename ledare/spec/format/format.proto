@@ -351,6 +351,10 @@ message Expectation {
     Tolerance within_relative = 8;
   }
   string doc = 9;
+  // What the limit holds beside its use's requirement, a guideline of the
+  // PDK's, by its name in ledare.Holds (ledare/spec/holds.proto),
+  // `holds = "RESISTOR_SIZE"`; unset where it holds none.
+  Reference holds = 10;
 }
 
 message Range {

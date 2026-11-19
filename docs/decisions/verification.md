@@ -5022,11 +5022,17 @@ them. The table tells which blocks a guideline is of from the circuit that the
 layout drew, `name_<pdk>_circuit.binpb`, which its arguments give it as
 `circuit`: a block without a layout has no line of them, as its Layout line says
 that the checks of a layout don't apply. The spec says which of its limits holds
-a guideline with the limit, from Ledare's kinds, as the voltage divider's:
+a guideline with the limit, from Ledare's kinds, as the voltage divider's spec
+of data does, `holds = "RESISTOR_SIZE"`, where a Python spec's
+`expect(..., holds=RESISTOR_SIZE)` does:
 
 ```python
-expect(3 * sigma(ratios) / target, "ratio_3sigma",
-       holds=RESISTOR_SIZE).at_most(self.requirements.max_ratio_3sigma)
+at_most(
+    3 * sigma(dividers.voltages["out"] / condition().vdd) / target,
+    r().max_ratio_3sigma,
+    label = "ratio_3sigma",
+    holds = "RESISTOR_SIZE",
+)
 ```
 
 as only the spec knows what its quantities depend on. Its measurements record it

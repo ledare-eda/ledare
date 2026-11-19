@@ -267,7 +267,7 @@ fn a_formula_reads_the_words_and_the_formulas_above_it() {
             "at_least(response.dc_gain, x, label = \"gain\")"
         ),
         [
-            "spec:1:5: nothing is named response here: an expression reads the fields of p(), r(), condition() and process(), as p().bias_current"
+            "spec:1:5: nothing is named response here: an expression reads the fields of p(), r(), condition(), process() and pdk(), as p().bias_current"
         ]
     );
     assert_eq!(

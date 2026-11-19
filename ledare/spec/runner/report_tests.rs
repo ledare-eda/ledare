@@ -70,7 +70,7 @@ const TESTS: &str = r#"
 
 /// The gains of `TESTS`' calls, by their ids: each condition's and
 /// sample's own.
-fn gains() -> BTreeMap<String, f64> {
+pub(crate) fn gains() -> BTreeMap<String, f64> {
     let mut found = BTreeMap::new();
     for index in 0..4 {
         found.insert(format!("response/{index}/gain/0"), 3.0 + f64::from(index));
@@ -110,7 +110,10 @@ fn result(pool: &Arc<DescriptorPool>, id: &str, gain: Option<f64>) -> protocol::
 }
 
 /// Every call's extraction of `gains`.
-fn extracted(pool: &Arc<DescriptorPool>, gains: &BTreeMap<String, f64>) -> protocol::Responses {
+pub(crate) fn extracted(
+    pool: &Arc<DescriptorPool>,
+    gains: &BTreeMap<String, f64>,
+) -> protocol::Responses {
     protocol::Responses {
         responses: gains
             .iter()
@@ -1219,4 +1222,237 @@ fn a_sharded_check_deals_each_case_to_one_shard() {
         Shard { index: 2, count: 2 },
     );
     assert_eq!(past.expect_err("refused"), "no shard 2 of 2");
+}
+
+// ---------------------------------------------------------------------------
+// What the voltage divider's port added (proposals/measurements.md, step
+// 6): what a limit holds, the PDK's descriptor, exact lengths, and a
+// statistic of an expression of each sample's figures.
+// ---------------------------------------------------------------------------
+
+/// The one test of a spec whose measures are `measures` and whose
+/// expectations are `expect`, of the tests' type's extractions of
+/// `gains()`, as the test `mismatch`, at the nominal condition, on `block`, whose parameters' length
+/// is `length`, a field of `ledare.Length` and its value.
+fn evaluated(
+    measures: &str,
+    expect: &str,
+    block: &BlockUnderTest,
+    length: (&str, buffa_descriptor::reflect::Value),
+) -> crate::evaluation::Recorded {
+    let pool = pool();
+    let parameters = crate::tests::message(
+        &pool,
+        crate::tests::PARAMETERS,
+        vec![
+            ("bias_current", quantity(&pool, 20.0, "uA")),
+            (
+                "length",
+                buffa_descriptor::reflect::Value::Message(crate::tests::message(
+                    &pool,
+                    "ledare.Length",
+                    vec![length],
+                )),
+            ),
+        ],
+    );
+    let requirements = crate::tests::message(
+        &pool,
+        crate::tests::REQUIREMENTS,
+        vec![("load", quantity(&pool, 1e-12, "F"))],
+    );
+    let messages = crate::scope::Messages::decode(
+        pool.clone(),
+        crate::tests::PARAMETERS,
+        &parameters.encode_to_vec(),
+        crate::tests::REQUIREMENTS,
+        &requirements.encode_to_vec(),
+    )
+    .expect("the messages");
+    let responses = extracted(&pool, &gains());
+    let extracted = Extracted::new(pool, &responses).expect("extractions");
+    let spec = spec(&format!(
+        r#""mismatch": test(
+            measures = {{{measures}}},
+            expect = [{expect}],
+        ),"#
+    ));
+    let formulas = crate::tests::no_formulas();
+    let evaluation = Evaluation {
+        spec_file: "test.spec",
+        formulas: &formulas,
+        messages: &messages,
+        block,
+        extracted: &extracted,
+    };
+    evaluation.test(&spec.tests[0], 0, &Condition::default(), 1.8)
+}
+
+/// The tests' block, its PDK's descriptor holding a resistor class of a
+/// fixed width, as sky130A's poly_high, and one of none, as gf180mcuD's.
+fn resistive() -> BlockUnderTest {
+    let class = |name: &str, sheet: f64, end: f64, least: i64, fixed: i64| ResistorClass {
+        name: name.to_string(),
+        sheet_resistance: MessageField::some(q(sheet, "ohm/sq")),
+        end_resistance: MessageField::some(q(end, "ohm")),
+        min_width_nm: least,
+        min_length_nm: least,
+        fixed_width_nm: fixed,
+        ..Default::default()
+    };
+    BlockUnderTest {
+        pdk: MessageField::some(Pdk {
+            grid_nm: 5,
+            resistor_classes: vec![
+                class("fixed", 387.0, 610.0, 350, 350),
+                class("wide", 1029.0, 170.0, 1000, 0),
+            ],
+            ..pdk()
+        }),
+        ..reported()
+    }
+}
+
+#[test]
+fn a_limit_records_the_guideline_that_it_holds() {
+    let block = reported();
+    let length = ("um", buffa_descriptor::reflect::Value::F64(6.0));
+    let found = evaluated(
+        r#""gains": monte_carlo(bench().gain, samples = 3)"#,
+        r#"at_most(3 * sigma(gains.gain), q("10 V/V"), label = "spread", holds = "RESISTOR_SIZE")"#,
+        &block,
+        length.clone(),
+    );
+    assert_eq!(found.error, None);
+    assert_eq!(
+        found.measurements[0].holds,
+        EnumValue::from(holds_rust_proto::ledare::Holds::RESISTOR_SIZE)
+    );
+    // As the expectation core holds it: resistors' size by a spread alone.
+    let found = evaluated(
+        r#""gains": monte_carlo(bench().gain, samples = 3)"#,
+        r#"at_most(abs(mean(gains.gain)), q("10 V/V"), label = "level", holds = "RESISTOR_SIZE")"#,
+        &block,
+        length,
+    );
+    let error = found.error.expect("an error");
+    assert!(
+        error.starts_with("test.spec:") && error.contains("only a spread of Monte Carlo samples"),
+        "{error}"
+    );
+}
+
+#[test]
+fn a_spec_reads_the_pdks_descriptor_and_its_exact_lengths() {
+    let block = resistive();
+    // A unit's resistance, as the voltage divider's Python spec estimates
+    // it: the sheet resistance times the squares, the length over the
+    // width, fixed where the class fixes it, else the least, plus its ends.
+    let estimate = |class: &str| {
+        format!(
+            r#"at_most(to(to(pdk().resistor_classes["{class}"].sheet_resistance, "ohm/sq") * (p().length / max(pdk().resistor_classes["{class}"].fixed_width_nm, pdk().resistor_classes["{class}"].min_width_nm)) + to(pdk().resistor_classes["{class}"].end_resistance, "ohm"), "ohm"), q("1000000 ohm"), label = "{class}")"#
+        )
+    };
+    let expect = format!(
+        r#"{}, {}, at_least(p().length, q("1 um"), label = "length"), at_least(pdk().grid_nm, q("1 nm"), label = "grid")"#,
+        estimate("fixed"),
+        estimate("wide")
+    );
+    for (field, value, nm) in [
+        ("um", buffa_descriptor::reflect::Value::F64(6.0), 6000.0),
+        ("nm", buffa_descriptor::reflect::Value::I64(19000), 19000.0),
+        // A length in um, whole in nm only as it rounds, as units.length_nm
+        // reads it.
+        ("um", buffa_descriptor::reflect::Value::F64(0.46), 460.0),
+    ] {
+        let found = evaluated("", &expect, &block, (field, value));
+        assert_eq!(found.error, None, "{field}");
+        let values: Vec<f64> = found.measurements.iter().map(|m| m.value).collect();
+        assert_eq!(
+            values,
+            [
+                387.0 * (nm / 350.0) + 610.0,
+                1029.0 * (nm / 1000.0) + 170.0,
+                quantity::convert(nm, "nm", "um").expect("converts"),
+                5.0,
+            ],
+            "{field}"
+        );
+        let units: Vec<&str> = found.measurements.iter().map(|m| m.unit.as_str()).collect();
+        assert_eq!(units, ["ohm", "ohm", "um", "nm"]);
+    }
+    // A class that the descriptor lacks, and a length that isn't whole in
+    // nm, are refused.
+    let found = evaluated(
+        "",
+        &estimate("other"),
+        &block,
+        ("um", buffa_descriptor::reflect::Value::F64(6.0)),
+    );
+    let error = found.error.expect("an error");
+    assert!(
+        error.contains(r#"pdk().resistor_classes["other"] isn't set"#),
+        "{error}"
+    );
+    let found = evaluated(
+        "",
+        r#"at_least(p().length, q("1 um"), label = "length")"#,
+        &block,
+        ("um", buffa_descriptor::reflect::Value::F64(0.0004)),
+    );
+    let error = found.error.expect("an error");
+    assert!(
+        error.contains("p().length is 0.0004 um, which is no whole number of nanometres"),
+        "{error}"
+    );
+}
+
+#[test]
+fn a_statistic_reads_an_expression_of_each_samples_figures() {
+    // Each sample's value computed as the expression gives it, then the
+    // statistic of those, as a Python spec's comprehension does.
+    let gains = gains();
+    let gain = sampled(&gains, "mismatch/0/gains", 3);
+    let of_each = |f: &dyn Fn(f64) -> f64, unit: &str| -> Vec<Quantity> {
+        gain.iter()
+            .map(|g| q(f(g.value.expect("a value")), unit))
+            .collect()
+    };
+    let block = reported();
+    for (argument, samples) in [
+        (
+            r#"gains.gain * 2 - q("1 V/V")"#,
+            of_each(&|g| g * 2.0 - 1.0, "V/V"),
+        ),
+        // Two of each sample's figures, the gain times its tenth.
+        (
+            "gains.gain * gains.fraction",
+            of_each(&|g| g * (g / 10.0), "V/V"),
+        ),
+        (
+            "gains.gain / condition().vdd",
+            of_each(&|g| g / 1.8, "(V/V)/V"),
+        ),
+    ] {
+        let unit = samples[0].unit.clone().expect("a unit");
+        let found = evaluated(
+            r#""gains": monte_carlo(bench().gain, samples = 3)"#,
+            &format!(r#"at_most(3 * sigma({argument}), q("100 {unit}"), label = "spread")"#),
+            &block,
+            ("um", buffa_descriptor::reflect::Value::F64(6.0)),
+        );
+        assert_eq!(found.error, None, "{argument}");
+        let mut spread = found.measurements[0].clone();
+        spread.test.clear();
+        spread.condition = MessageField::none();
+        let estimate = sigma(&samples, None)
+            .expect("a sigma")
+            .scaled(3.0)
+            .expect("scaled");
+        assert_eq!(
+            spread,
+            recorded_at_most("spread", Given::Statistic(estimate.0), q(100.0, &unit)),
+            "{argument}"
+        );
+    }
 }
