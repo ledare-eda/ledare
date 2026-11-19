@@ -11,11 +11,12 @@ from __future__ import annotations
 
 import math
 from collections.abc import Sequence
-from dataclasses import dataclass, replace
+from dataclasses import replace
 
 import numpy as np
 
 from blocks.strongarm.measurements_pb2 import RegenerationState, ThresholdState
+from blocks.strongarm.strongarm_pb2 import Cycle, Cycles, OffsetBracket
 from ledare import analysis
 from ledare.circuit import circuit_pb2
 from ledare.quantity.quantity import Quantity, value_in
@@ -23,7 +24,6 @@ from ledare.schematic import parts
 from ledare.schematic.schematic import GROUND, Block, Netlist, ground
 from ledare.sim.simulator import IntegrationMethod, Result, Tran
 from ledare.spec.bench import (
-    UNDECLARED,
     Bench,
     Done,
     MeasurementData,
@@ -67,52 +67,22 @@ _CENTRINGS = 3
 _REGENERATION_FRACTION = 0.05
 
 
-@dataclass(frozen=True)
-class Cycle:
-    # The input difference (inp - inn) during the cycle, in volts.
-    input_difference: float
-    # +1 if outp ended high and outn low, -1 for the opposite, 0 if the
-    # outputs had not separated by half the supply.
-    decision: int
-    # From the clock's rising edge until the outputs differ by half the
-    # supply, in seconds; infinite if they never do.
-    decision_time: Quantity
-    # The lower of the two outputs at the end of the reset phase, in volts.
-    reset_level: Quantity
-    # The energy that the cycle takes, in joules: the supply's charge over
-    # the cycle, which resets the nodes that the decision before discharged
-    # and makes this one, and the charge that the clocks' sources drive into
-    # `clk` and `clkb` (where they drive it in: a driver takes that from its
-    # supply, and returns it to ground), at the supply's voltage. The first
-    # cycle starts from the reset operating point, so it has no reset's.
-    energy: Quantity
+def offset_bracket(lower: float, upper: float, undecided: int = 0) -> OffsetBracket:
+    """The bracket of the threshold between a negative decision at `lower`
+    and a positive one at `upper`, in volts, with `undecided` cycles
+    between them: its midpoint and half-width too."""
+    return OffsetBracket(
+        lower=Quantity(value=lower, unit="V"),
+        upper=Quantity(value=upper, unit="V"),
+        midpoint=Quantity(value=(lower + upper) / 2, unit="V"),
+        half_width=Quantity(value=(upper - lower) / 2, unit="V"),
+        undecided=undecided,
+    )
 
 
-@dataclass(frozen=True)
-class OffsetBracket:
-    """Resolved negative and positive decisions bounding the threshold,
-    in volts. Undecided cycles inside the bracket widen it; the midpoint
-    alone is not a measurement of greater precision than half_width."""
-
-    _lower: float
-    _upper: float
-    undecided: int = 0
-
-    @property
-    def midpoint(self) -> Quantity:
-        return Quantity(value=(self._lower + self._upper) / 2, unit="V")
-
-    @property
-    def half_width(self) -> Quantity:
-        return Quantity(value=(self._upper - self._lower) / 2, unit="V")
-
-    @property
-    def lower(self) -> Quantity:
-        return Quantity(value=self._lower, unit="V")
-
-    @property
-    def upper(self) -> Quantity:
-        return Quantity(value=self._upper, unit="V")
+def _input(cycle: Cycle) -> float:
+    """`cycle`'s input difference, in volts."""
+    return value_in(cycle.input_difference, "V")
 
 
 def _edge_scans(bracket: OffsetBracket) -> tuple[list[float], list[float]]:
@@ -158,31 +128,29 @@ def _refined_bracket(
     the fine scan stands between an end and its refinement, so the
     undecided cycles inside are the fine scan's."""
     valid_lower = _ordered(lower) and not any(
-        c.decision == 1 and c.input_difference <= value_in(fine.lower, "V")
-        for c in lower
+        c.decision == 1 and _input(c) <= value_in(fine.lower, "V") for c in lower
     )
     valid_upper = _ordered(upper) and not any(
-        c.decision == -1 and c.input_difference >= value_in(fine.upper, "V")
-        for c in upper
+        c.decision == -1 and _input(c) >= value_in(fine.upper, "V") for c in upper
     )
     scans = [s for s, valid in ((lower, valid_lower), (upper, valid_upper)) if valid]
     negatives = [value_in(fine.lower, "V")] + [
-        c.input_difference for s in scans for c in s if c.decision == -1
+        _input(c) for s in scans for c in s if c.decision == -1
     ]
     positives = [value_in(fine.upper, "V")] + [
-        c.input_difference for s in scans for c in s if c.decision == 1
+        _input(c) for s in scans for c in s if c.decision == 1
     ]
     if max(negatives) >= min(positives):
         return fine
     low = max(
         [value_in(fine.lower, "V")]
-        + [c.input_difference for c in lower if valid_lower and c.decision == -1]
+        + [_input(c) for c in lower if valid_lower and c.decision == -1]
     )
     high = min(
         [value_in(fine.upper, "V")]
-        + [c.input_difference for c in upper if valid_upper and c.decision == 1]
+        + [_input(c) for c in upper if valid_upper and c.decision == 1]
     )
-    return OffsetBracket(low, high, fine.undecided)
+    return offset_bracket(low, high, fine.undecided)
 
 
 def _decision_bracket(cycles: Sequence[Cycle]) -> OffsetBracket:
@@ -193,7 +161,7 @@ def _decision_bracket(cycles: Sequence[Cycle]) -> OffsetBracket:
     upper: float | None = None
     previous = float("-inf")
     for cycle in cycles:
-        difference = cycle.input_difference
+        difference = _input(cycle)
         if not math.isfinite(difference) or difference <= previous:
             raise ValueError(
                 "threshold scan inputs must be finite and strictly increasing"
@@ -215,10 +183,9 @@ def _decision_bracket(cycles: Sequence[Cycle]) -> OffsetBracket:
             "threshold scan has no resolved negative-to-positive transition"
         )
     undecided = sum(
-        cycle.decision == 0 and lower < cycle.input_difference < upper
-        for cycle in cycles
+        cycle.decision == 0 and lower < _input(cycle) < upper for cycle in cycles
     )
-    return OffsetBracket(lower, upper, undecided)
+    return offset_bracket(lower, upper, undecided)
 
 
 class StrongArmBench(Bench):
@@ -325,19 +292,28 @@ class StrongArmBench(Bench):
         netlist.add("CLN", parts.capacitor(self.load), a="outn", b=GROUND)
         return netlist.build("testbench", [ground(GROUND)])
 
-    @measurement(prepare=_prepare_cycles, result=UNDECLARED)
-    def _simulate(
-        self, data: MeasurementData, differences: Sequence[float], common_mode: float
+    def simulated(
+        self, data: MeasurementData, differences: Sequence[float]
     ) -> tuple[Result, list[float]]:
+        """The transient of `_prepare_cycles` at `differences`, which `data`
+        holds, and the times of the clock's rising edges in it, one per
+        cycle."""
         rising = [self.period / 2 + k * self.period for k in range(len(differences))]
         return data.sessions[0][0], rising
 
-    @measurement(prepare=_prepare_cycles, result=UNDECLARED)
+    @measurement(prepare=_prepare_cycles, result=Cycles)
     def cycles(
         self, data: MeasurementData, differences: Sequence[float], common_mode: float
-    ) -> list[Cycle]:
+    ) -> Cycles:
         """Decisions for a sequence of input differences, one per cycle."""
-        result, rising = type(self)._simulate.read(self, data, differences, common_mode)
+        return Cycles(cycles=self._read_cycles(data, differences))
+
+    def _read_cycles(
+        self, data: MeasurementData, differences: Sequence[float]
+    ) -> list[Cycle]:
+        """The cycles at `differences` that `data` holds, as `cycles`
+        reads them."""
+        result, rising = self.simulated(data, differences)
         return self._cycles(result, rising, differences)
 
     def _cycles(
@@ -381,11 +357,11 @@ class StrongArmBench(Bench):
             )
             cycles.append(
                 Cycle(
-                    difference,
-                    decision,
-                    Quantity(value=decision_time, unit="s"),
-                    Quantity(value=reset_level, unit="V"),
-                    Quantity(value=energy, unit="J"),
+                    input_difference=Quantity(value=difference, unit="V"),
+                    decision=decision,
+                    decision_time=Quantity(value=decision_time, unit="s"),
+                    reset_level=Quantity(value=reset_level, unit="V"),
+                    energy=Quantity(value=energy, unit="J"),
                 )
             )
         return cycles
@@ -404,10 +380,7 @@ class StrongArmBench(Bench):
         decisions change from -1 to +1, found by stepping the difference from
         -span to +span over `steps` cycles. Accurate to span / steps."""
         differences = [float(d) for d in np.linspace(-span, span, steps)]
-        decisions = [
-            c.decision
-            for c in type(self).cycles.read(self, data, differences, common_mode)
-        ]
+        decisions = [c.decision for c in self._read_cycles(data, differences)]
         # Undecided (metastable) cycles near the threshold are skipped: the
         # offset lies between the last -1 and the first +1 after it.
         last_negative: int | None = None
@@ -436,9 +409,7 @@ class StrongArmBench(Bench):
         if state.edges:
             return Done(state=self._refined(data, state, common_mode))
         differences = list(state.differences)
-        cycles = type(self).cycles.read(
-            self, data, [differences[-1], *differences], common_mode
-        )[1:]
+        cycles = self._read_cycles(data, [differences[-1], *differences])[1:]
         found = _decision_bracket(cycles)
         if state.fine:
             lower, upper = _edge_scans(found)
@@ -475,11 +446,9 @@ class StrongArmBench(Bench):
     ) -> ThresholdState:
         """The fine scan's bracket in `state`, refined by the scans about
         its ends (`_refined_bracket`)."""
-        fine = OffsetBracket(state.lower, state.upper, state.undecided)
+        fine = offset_bracket(state.lower, state.upper, state.undecided)
         lower, upper = (
-            type(self).cycles.read(
-                self, replace(data, sessions=(session,)), [s[-1], *s], common_mode
-            )[1:]
+            self._read_cycles(replace(data, sessions=(session,)), [s[-1], *s])[1:]
             for session, s in zip(data.sessions, _edge_scans(fine), strict=True)
         )
         found = _refined_bracket(fine, lower, upper)
@@ -493,7 +462,7 @@ class StrongArmBench(Bench):
         prepare=_start_threshold,
         advance=_advance_threshold,
         max_stages=3,
-        result=UNDECLARED,
+        result=OffsetBracket,
     )
     def decision_threshold(
         self, data: MeasurementData, common_mode: float
@@ -511,7 +480,7 @@ class StrongArmBench(Bench):
         `cycles`.
         """
         state = data.state_as(ThresholdState)
-        return OffsetBracket(state.lower, state.upper, state.undecided)
+        return offset_bracket(state.lower, state.upper, state.undecided)
 
     def _regeneration_step(
         self, common_mode: float, middle: float, step: float, refinements: int
@@ -578,7 +547,7 @@ class StrongArmBench(Bench):
         `analysis.regeneration_offset`). Raises ValueError if the offset is
         further than `step` from `middle`."""
         differences = [middle + step, middle - step, middle, middle + step]
-        result, rising = type(self)._simulate.read(self, data, differences, common_mode)
+        result, rising = self.simulated(data, differences)
         outputs = np.real(result.v("outp")) - np.real(result.v("outn"))
         return analysis.regeneration_offset(
             result.x,

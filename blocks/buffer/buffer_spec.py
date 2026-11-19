@@ -8,8 +8,13 @@ comments say where each comes from.
 
 from __future__ import annotations
 
-from blocks.buffer.buffer_bench import BufferBench, Delays, TransferCurve
-from blocks.buffer.buffer_pb2 import BufferParameters, BufferRequirements
+from blocks.buffer.buffer_bench import BufferBench
+from blocks.buffer.buffer_pb2 import (
+    BufferParameters,
+    BufferRequirements,
+    Delays,
+    TransferCurve,
+)
 from ledare.quantity.quantity import Quantity, value_in
 from ledare.spec.bench import BenchUse, use
 from ledare.spec.conditions import Condition, corners, supplies, temperatures

@@ -110,7 +110,7 @@ def _share(bench: DoubleTailBench) -> float:
     """How much of the sources' difference reaches the inputs' difference
     at clk's rising edge, as the inputs' own capacitance shares the DAC's
     steps: from two cycles at 1 mV and two at -1 mV."""
-    cycles = prepare(
+    measured = prepare(
         use(
             bench,
             DoubleTailBench.cycles.call(
@@ -118,7 +118,8 @@ def _share(bench: DoubleTailBench) -> float:
             ),
         )
     ).cycles([0.001, 0.001, -0.001, -0.001], _common_mode(bench.condition))
-    return (cycles[1].input_at_edge - cycles[3].input_at_edge) / 2e-3
+    at_edges = [value_in(c.input_at_edge, "V") for c in measured.cycles]
+    return (at_edges[1] - at_edges[3]) / 2e-3
 
 
 def _around(
@@ -137,10 +138,11 @@ def _around(
     # in the DAC's share.
     first = found + _AROUND[0]
     sources = [first + (d - _AROUND[0]) / share for d in _AROUND]
-    cycles = prepare(
+    measured = prepare(
         use(bench, DoubleTailBench.cycles.call([first, *sources], common_mode))
-    ).cycles([first, *sources], common_mode)[1:]
-    return found, [(c.input_at_edge - found, c.decision) for c in cycles]
+    ).cycles([first, *sources], common_mode)
+    cycles = measured.cycles[1:]
+    return found, [(value_in(c.input_at_edge, "V") - found, c.decision) for c in cycles]
 
 
 def _gradients(

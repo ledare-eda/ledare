@@ -12,8 +12,11 @@ each comes from.
 from __future__ import annotations
 
 from blocks import process
-from blocks.strongarm.strongarm_bench import Cycle, OffsetBracket, StrongArmBench
+from blocks.strongarm.strongarm_bench import StrongArmBench
 from blocks.strongarm.strongarm_pb2 import (
+    Cycle,
+    Cycles,
+    OffsetBracket,
     StrongArmParameters,
     StrongArmRequirements,
 )
@@ -93,6 +96,11 @@ _LARGE_INPUT = round(2 * (1 - _INPUT_RANGE[1]), 6)
 _ACTIVITY_PERIODS = 2
 
 
+def _decided(cycle: Cycle) -> bool:
+    """Whether `cycle` decided its input's sign."""
+    return cycle.decision == (1 if value_in(cycle.input_difference, "V") > 0 else -1)
+
+
 class StrongArmSpec(
     Spec[StrongArmParameters, StrongArmRequirements],
     no_operating_point=(
@@ -129,22 +137,19 @@ class StrongArmSpec(
         corners() * temperatures(-40, 125) * sweep("common_mode", *_COMMON_MODES),
         cycles=_decisions_bench,
     )
-    def test_decisions(self, condition: Condition, cycles: list[Cycle]) -> None:
+    def test_decisions(self, condition: Condition, cycles: Cycles) -> None:
         """Small inputs of either sign are resolved within the time limit, and
         the outputs reset to the supply in between; and the energy that a
         decision takes."""
         required = self.requirements
-        expect_true(
-            every(c.decision == (1 if c.input_difference > 0 else -1) for c in cycles),
-            "correct_decisions",
-        )
+        expect_true(every(map(_decided, cycles.cycles)), "correct_decisions")
         expect(
-            every(c.decision_time for c in cycles),
+            every(c.decision_time for c in cycles.cycles),
             "decision_time",
         ).at_most(required.max_decision_time)
         # The first cycle starts from the initial operating point.
         expect(
-            every([c.reset_level for c in cycles[1:]], start=1),
+            every([c.reset_level for c in cycles.cycles[1:]], start=1),
             "reset_level",
         ).at_least(Quantity(value=0.95 * condition.vdd, unit="V"))
         # Each cycle after the first recharges the output that the decision
@@ -153,7 +158,7 @@ class StrongArmSpec(
         # load's C V^2, a floor that checks the measurement's sign (a
         # window that misses a phase can still clear it: the load's is less
         # than a tenth of a decision's energy).
-        energies = every([c.energy for c in cycles[1:]], start=1)
+        energies = every([c.energy for c in cycles.cycles[1:]], start=1)
         load_cv2 = value_in(required.load, "F") * condition.vdd**2
         expect(energies, "energy").at_least(Quantity(value=load_cv2, unit="J"))
         expect(energies, "energy_budget").at_most(required.max_energy)
@@ -239,14 +244,11 @@ class StrongArmSpec(
         corners() * temperatures(-40, 125) * sweep("common_mode", *_COMMON_MODES),
         cycles=_late_clkb_bench,
     )
-    def test_late_clkb(self, condition: Condition, cycles: list[Cycle]) -> None:
+    def test_late_clkb(self, condition: Condition, cycles: Cycles) -> None:
         """With clkb as late as the clock generator may make it, at both of
         its edges, small inputs of either sign in turn are still decided
         correctly. (The time limit is for the clocks' nominal timing.)"""
-        expect_true(
-            every(c.decision == (1 if c.input_difference > 0 else -1) for c in cycles),
-            "correct_decisions_late_clkb",
-        )
+        expect_true(every(map(_decided, cycles.cycles)), "correct_decisions_late_clkb")
 
     @spec()
     def test_area(self, condition: Condition) -> None:

@@ -151,15 +151,18 @@ def characterize(
         result.undecided = bracket.undecided
         if case.trace_inputs_v:
             differences = [case.trace_inputs_v[-1], *case.trace_inputs_v]
-            raw, rising = prepare(
-                use(bench, StrongArmBench._simulate.call(differences, common))
-            )._simulate(differences, common)
-            cycles = bench._cycles(raw, rising, differences)[1:]
+            # The cycles' decisions, and their raw transient, from the data
+            # that the executor leaves on the bench as the cycles'.
+            call = StrongArmBench.cycles.call(differences, common)
+            prepared = prepare(use(bench, call))
+            raw, rising = prepared.simulated(call.data(prepared), differences)
+            cycles = call.read(prepared).cycles[1:]
             for cycle, start in zip(cycles, rising[1:], strict=True):
                 window = (raw.x >= start) & (raw.x <= start + bench.period * 0.48)
                 times = raw.x[window]
                 trace = result.traces.add(
-                    input_v=cycle.input_difference, decision=cycle.decision
+                    input_v=value_in(cycle.input_difference, "V"),
+                    decision=cycle.decision,
                 )
                 trace.time_s.extend(map(float, times - start))
                 trace.outp_v.extend(map(float, np.real(raw.v("outp"))[window]))

@@ -249,19 +249,25 @@ class MeasurementCall(Generic[B, T]):
             ),
         )
 
+    def data(self, bench: B) -> MeasurementData:
+        """The data that this call's preparation left on `bench`, its
+        simulations' results as the reader gets them, for a script or test
+        that looks at the raw waveforms; raises if `bench` holds none for
+        it."""
+        data = getattr(bench, "_prepared", {}).get(self.key(bench))
+        if data is None:
+            raise RuntimeError(
+                f"{type(bench).__name__}.{self.method().__name__} was not declared "
+                "with these arguments; add its .call(...) to the bench's use(...)"
+            )
+        return data
+
     def read(self, bench: B) -> T:
         """This call's result on `bench`, from the data that its
         preparation left there, checked against the result that its
         measurement declares; raises if `bench` holds none for it, and
         ResultError if the result isn't what it declares."""
-        method = self.method()
-        data = getattr(bench, "_prepared", {}).get(self.key(bench))
-        if data is None:
-            raise RuntimeError(
-                f"{type(bench).__name__}.{method.__name__} was not declared "
-                "with these arguments; add its .call(...) to the bench's use(...)"
-            )
-        return method.read(bench, data, *self.args, **self.kwargs)
+        return self.method().read(bench, self.data(bench), *self.args, **self.kwargs)
 
 
 class Measurement(Generic[B, P, T]):

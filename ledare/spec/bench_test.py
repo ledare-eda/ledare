@@ -136,6 +136,22 @@ class DeclaredResultTest(unittest.TestCase):
             bench.volts()
 
 
+class CallDataTest(unittest.TestCase):
+    def test_a_call_gives_the_data_that_its_preparation_left(self) -> None:
+        bench = _Bench(Quantity(value=1, unit="V"))
+        data = MeasurementData()
+        bench._prepared = {_Bench.volts.call().key(bench): data}
+        self.assertIs(_Bench.volts.call().data(bench), data)
+
+    def test_an_undeclared_call_has_no_data(self) -> None:
+        bench = _Bench(Quantity(value=1, unit="V"))
+        bench._prepared = {}
+        with self.assertRaisesRegex(
+            RuntimeError, r"^_Bench\.volts was not declared with these arguments"
+        ):
+            _Bench.volts.call().data(bench)
+
+
 class DeclarationTest(unittest.TestCase):
     """What a measurement may declare, refused as its bench is defined."""
 
