@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import math
 from collections.abc import Sequence
+from fractions import Fraction
 
 import numpy as np
 import numpy.typing as npt
@@ -211,7 +212,7 @@ def _integrated(
             here = slice(first, first + len(part))
             current = part @ w
             size[here] = np.abs(current) @ weights + _crossings(current, steps)
-            higher[here] = current.max(axis=1) >= -current.min(axis=1)
+            higher[here] = _higher(part, w, current)
             rms_part = rms_response[here]
             squares[here] = ((rms_part @ gram) * rms_part).sum(axis=1)
         size /= durations[k]
@@ -230,6 +231,89 @@ def _integrated(
             )
         )
     return found
+
+
+def _higher(
+    part: npt.NDArray[np.float64],
+    w: npt.NDArray[np.float64],
+    current: npt.NDArray[np.float64],
+) -> npt.NDArray[np.bool_]:
+    """Whether each row's current, `part @ w`, computed as `current`, peaks
+    at least as high one way as the other, as exact arithmetic decides it.
+    A BLAS rounds the product as it will, in its own order, and with fused
+    multiply-adds or not, so that two peaks within its rounding compare
+    otherwise on another machine (macOS's Accelerate and OpenBLAS differ).
+    Each value of the product is within a dot product's error bound of the
+    exact one, `_ROUNDING` times the sum of its terms' sizes. A row's peaks
+    apart by more than their bounds compare as computed. A cheap bound, of
+    every term at the period's largest entering current, clears most rows
+    at once; each row that it doesn't is held to its terms' own bound at
+    each time, which is 0 where no term is, and compared exactly only where
+    that leaves the answer open (`_exactly_higher`)."""
+    top = current.max(axis=1)
+    bottom = current.min(axis=1)
+    higher = top >= -bottom
+    rounding = _ROUNDING * (w.shape[0] + 1)
+    loose = rounding * np.abs(part).sum(axis=1) * (np.abs(w).max() if w.size else 0.0)
+    near = np.isfinite(top) & np.isfinite(bottom) & np.isfinite(loose)
+    near &= np.abs(top + bottom) <= 2 * loose
+    rows = np.flatnonzero(near)
+    if not rows.size:
+        return higher
+    values = current[rows]
+    error = rounding * (np.abs(part[rows]) @ np.abs(w))
+    least_most = (values - error).max(axis=1)
+    most_least = (values + error).min(axis=1)
+    lowest = least_most + (values - error).min(axis=1)
+    highest = (values + error).max(axis=1) + most_least
+    for i, row in enumerate(rows):
+        if lowest[i] > 0 or highest[i] < 0:
+            higher[row] = lowest[i] > 0
+        elif error[i].any():
+            higher[row] = _exactly_higher(
+                part[row], w, values[i], error[i], least_most[i], most_least[i]
+            )
+    return higher
+
+
+# Twice a dot product's relative error bound per term, the unit roundoff:
+# the bound of `_higher`, times the number of terms and one, with room for
+# the rounding of the bound's own sum and of its subtraction from a value.
+_ROUNDING = 2 * float(np.finfo(np.float64).eps)
+
+
+def _exactly_higher(
+    coefficients: npt.NDArray[np.float64],
+    w: npt.NDArray[np.float64],
+    current: npt.NDArray[np.float64],
+    error: npt.NDArray[np.float64],
+    least_most: float,
+    most_least: float,
+) -> bool:
+    """Whether the exact current `coefficients @ w` peaks at least as high
+    one way as the other, from its values at the times where it can peak:
+    where its computed `current`, within `error` of the exact value at each
+    time, can be above `least_most`, the least its most can be, or below
+    `most_least`, the most its least can be. A value of no error is exact,
+    as each of its terms is 0, and those are compared as they are; any
+    other is summed exactly."""
+
+    def exact(times: npt.NDArray[np.intp], largest: bool) -> Fraction:
+        known = current[times[error[times] == 0]]
+        values = [
+            sum(
+                (Fraction(a) * Fraction(b) for a, b in zip(coefficients, w[:, t])),
+                Fraction(0),
+            )
+            for t in times[error[times] != 0]
+        ]
+        if known.size:
+            values.append(Fraction(float(known.max() if largest else known.min())))
+        return max(values) if largest else min(values)
+
+    most = exact(np.flatnonzero(current + error >= least_most), largest=True)
+    least = exact(np.flatnonzero(current - error <= most_least), largest=False)
+    return most >= -least
 
 
 def _gram(

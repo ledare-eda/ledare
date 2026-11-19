@@ -3174,15 +3174,23 @@ response coefficients of regions with a common waveform add in the RMS integral
 (`figures.over_periods`); this removes redundant dense arithmetic without
 changing the mesh, the conditions or the exits. Sampled currents retain the
 original columns: regrouping can swap nearly equal peaks, choosing a direction
-whose average is much smaller and hiding an over-limit wire. Results return in
-the original order, so equal figures still name the earliest condition. The
-original regions determine what the net carries and whether its currents
-balance; grouping is confined to integration. *Rejected:* grouping by a
-tolerance (nearby currents may put a wire on opposite sides of its limit);
-grouping the feeds before counting what a net carries (that count needs each
-region's contribution, even where its waveform repeats another's); grouping
-before comparing peaks (rounding can change the direction whose average is held
-to the bidirectional limit).
+whose average is much smaller and hiding an over-limit wire. Which way a current
+peaks higher is exact arithmetic's answer (`figures._higher`), so that a
+machine's BLAS can't choose the direction (macOS's Accelerate and OpenBLAS round
+the product differently, and swapped a test's nearly equal peaks): peaks apart
+by more than the product's rounding bound compare as the BLAS gives them, the
+bound of each time its terms' own, which is 0 where none is, and nearer ones are
+summed exactly where either could peak. A bound of every term at the period's
+largest current alone, which a cross-section carrying little or nothing beside a
+large current never clears, had the buck stage's planning sum exactly at nearly
+every row and time, for an hour. Results return in the original order, so equal
+figures still name the earliest condition. The original regions determine what
+the net carries and whether its currents balance; grouping is confined to
+integration. *Rejected:* grouping by a tolerance (nearby currents may put a wire
+on opposite sides of its limit); grouping the feeds before counting what a net
+carries (that count needs each region's contribution, even where its waveform
+repeats another's); grouping before comparing peaks (rounding can change the
+direction whose average is held to the bidirectional limit).
 
 **A current that reverses is held as the PDK's source holds it, by the figures
 that the descriptor gives; on SKY130, which gives no bidirectional figure, each

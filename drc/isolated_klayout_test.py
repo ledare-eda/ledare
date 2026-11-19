@@ -52,7 +52,7 @@ class IsolatedKlayoutTest(unittest.TestCase):
         poison = self.job(
             "poison",
             r"""
-raise 'wrong HOME' unless ENV['HOME'] == Dir.pwd
+raise 'wrong HOME' unless File.realpath(ENV['HOME']) == Dir.pwd
 raise 'wrong literal' unless $literal == 'a\'b\\c#{not_interpolated}'
 $isolated_test_poison = true
 ENV['ISOLATED_TEST_POISON'] = 'yes'
@@ -77,7 +77,7 @@ raise 'Ruby class leaked' if DRC::DRCEngine.method_defined?(:isolated_test_poiso
 raise 'source leaked' if @def_source || !@layout_sources.empty?
 raise 'deep leaked' if @deep || @dss
 raise 'connections leaked' if @netter || @netter_data
-raise 'wrong HOME' unless ENV['HOME'] == Dir.pwd
+raise 'wrong HOME' unless File.realpath(ENV['HOME']) == Dir.pwd
 source($input, $topcell)
 report('all', $report)
 input(1, 0).output('all', 'both original named children')
