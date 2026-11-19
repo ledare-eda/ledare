@@ -199,7 +199,7 @@ class BenchTest(unittest.TestCase):
         controls' sources."""
         bench = _bench("gf180mcuD")
         level = bench.condition.vdd / 2
-        simulations = bench._prepare_transfer()
+        simulations = bench._prepare_transfer(reference=bench.reference)
         self.assertEqual(len(simulations), 8)
         for code, simulation in enumerate(simulations):
             with self.subTest(code=code):
@@ -213,6 +213,28 @@ class BenchTest(unittest.TestCase):
         self.assertGreater(shared, 0)
         for request, length in others:
             self.assertEqual(request.deck[:length], first.deck[:shared])
+
+    def test_transition_simulates_its_fixture_and_the_final_code(self) -> None:
+        """A transition's transient is its fixture's testbench, the outputs
+        at half the supply by default, and its final operating point the
+        after code's testbench into the same receiver; the call binds the
+        bench's reference and supply."""
+        bench = _bench("gf180mcuD")
+        level = bench.condition.vdd / 2
+        call = bench.transition(3, 4, skew_s=1e-10)
+        self.assertEqual(call.kwargs["reference"], bench.reference)
+        self.assertEqual(call.kwargs["supply"], bench.condition.vdd)
+        transient, final = bench._prepare_transition(
+            3, 4, skew_s=1e-10, reference=bench.reference, supply=bench.condition.vdd
+        )
+        self.assertEqual(
+            transient.bench.package,
+            bench.transition_testbench(3, 4, 1e-09, level, skew_s=1e-10).package,
+        )
+        self.assertEqual(
+            final.bench.package,
+            bench.testbench(4, level, receiver_resistance_ohms=100.0).package,
+        )
 
     def test_clamps_and_controls(self) -> None:
         """The outputs at their clamps' voltages and every control at its
@@ -250,7 +272,7 @@ class BenchTest(unittest.TestCase):
             bench = _bench(name)
             reference = bench.reference
             with self.subTest(pdk=name):
-                curve = prepare(use(bench, CurrentDacBench.transfer.call())).transfer()
+                curve = _measure(bench, bench.transfer())
                 outp, outn = np.array(curve.outp), np.array(curve.outn)
                 self.assertTrue(np.all(np.diff(outp) > 0))
                 self.assertTrue(np.all(np.diff(outn) < 0))
@@ -271,12 +293,8 @@ class BenchTest(unittest.TestCase):
                 first_sample, second_sample = [
                     replace(condition, sample=k, mismatch=True) for k in (1, 2)
                 ]
-                sampled = prepare(
-                    use(
-                        CurrentDacBench(bench.dut, first_sample, reference),
-                        CurrentDacBench.transfer.call(),
-                    )
-                ).transfer()
+                first = CurrentDacBench(bench.dut, first_sample, reference)
+                sampled = _measure(first, first.transfer())
                 another = prepare(
                     use(
                         CurrentDacBench(bench.dut, second_sample, reference),
@@ -302,19 +320,17 @@ class TransitionTest(unittest.TestCase):
                 # the settling into 0.05 LSB.
                 coarse = _measure(
                     bench,
-                    CurrentDacBench.transition.call(
-                        3, 4, sample_s=(5e-07, 6e-07), band_lsb=0.05
-                    ),
+                    bench.transition(3, 4, sample_s=(5e-07, 6e-07), band_lsb=0.05),
                 )
                 fine = _measure(
                     bench,
-                    CurrentDacBench.transition.call(
+                    bench.transition(
                         3, 4, max_step_s=5e-11, sample_s=(5e-07, 6e-07), band_lsb=0.05
                     ),
                 )
                 falling = _measure(
                     bench,
-                    CurrentDacBench.transition.call(4, 3, sample_s=(5e-07, 6e-07)),
+                    bench.transition(4, 3, sample_s=(5e-07, 6e-07)),
                 )
                 loaded_points = {
                     code: _measure(
@@ -373,13 +389,13 @@ class EdgeTest(unittest.TestCase):
                 # window.
                 peak_coarse = _measure(
                     bench,
-                    CurrentDacBench.transition.call(
+                    bench.transition(
                         3, 4, observe_s=5e-08, max_step_s=2e-11, band_lsb=0.05
                     ),
                 )
                 peak_fine = _measure(
                     bench,
-                    CurrentDacBench.transition.call(
+                    bench.transition(
                         3, 4, observe_s=5e-08, max_step_s=1e-11, band_lsb=0.05
                     ),
                 )
@@ -402,7 +418,7 @@ class EdgeTest(unittest.TestCase):
                 # damping a real edge response. Compare at a refined step.
                 trapezoidal = _measure(
                     bench,
-                    CurrentDacBench.transition.call(
+                    bench.transition(
                         3,
                         4,
                         observe_s=50e-9,
@@ -434,13 +450,11 @@ class FiniteReceiverTest(unittest.TestCase):
         bench = _bench("gf180mcuD", supply_scale=1.1)
         coarse = _measure(
             bench,
-            CurrentDacBench.transition.call(0, 7, sample_s=(5e-07,), band_lsb=0.05),
+            bench.transition(0, 7, sample_s=(5e-07,), band_lsb=0.05),
         )
         fine = _measure(
             bench,
-            CurrentDacBench.transition.call(
-                0, 7, max_step_s=5e-11, sample_s=(5e-07,), band_lsb=0.05
-            ),
+            bench.transition(0, 7, max_step_s=5e-11, sample_s=(5e-07,), band_lsb=0.05),
         )
         for response in (coarse, fine):
             late = np.array(response.time) >= 500e-9

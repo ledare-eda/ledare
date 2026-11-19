@@ -1,4 +1,20 @@
-"""Measurements of a buck converter's power stage."""
+"""Measurements of a buck converter's power stage.
+
+The bench holds its fixtures, its preparations and its readers apart
+(decisions/specs.md, "A bench holds its fixtures, its preparations and its
+readers apart, ..."): `conducting_testbench` and `converter_testbench`
+build the testbenches from the bench's configuration, the DUT, the
+condition and the converter around the stage, and from their own
+arguments; each preparation names a fixture and its analyses; and each
+reader reads its measurement's parameters and its data alone, its `self`
+an `object`, so that ty refuses any reading of the bench. The supply, from
+which the high side drops and against which the converter's period is
+read, and the converter, whose period and gates' timing the switching's
+reader reads, are parameters of the measurements that read them, which the
+bench's configuration fixes, so each is private, `_drop` and `_switching`,
+and the bench's method of its name, the call that a spec declares, binds
+them.
+"""
 
 from __future__ import annotations
 
@@ -6,7 +22,11 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from blocks.buck_stage.buck_stage_pb2 import BuckStageRequirements, Switching
+from blocks.buck_stage.buck_stage_pb2 import (
+    BuckStageRequirements,
+    Converter,
+    Switching,
+)
 from ledare import analysis
 from ledare.circuit import circuit_pb2
 from ledare.quantity.quantity import Quantity, value_in
@@ -15,6 +35,7 @@ from ledare.schematic.schematic import GROUND, Block, Netlist, ground
 from ledare.sim.simulator import Op, Tran
 from ledare.spec.bench import (
     Bench,
+    MeasurementCall,
     MeasurementData,
     Simulation,
     dimension,
@@ -38,37 +59,27 @@ PERIODS = 12
 _STEPS_PER_EDGE = 1
 
 
-@dataclass(frozen=True)
-class Converter:
-    """The converter around the stage, as its use states it: the load's
-    current, the controller's timing and the output filter."""
+def converter_of(required: BuckStageRequirements) -> Converter:
+    """The converter around the stage that the use's requirements state:
+    the load's current, the controller's timing and the output filter."""
+    return Converter(
+        load_current_a=value_in(required.load_current, "A"),
+        frequency_hz=value_in(required.switching_frequency, "Hz"),
+        duty_cycle=required.duty_cycle,
+        dead_time_s=value_in(required.dead_time, "s"),
+        inductor_h=value_in(required.inductor, "H"),
+        capacitor_f=value_in(required.output_capacitor, "F"),
+    )
 
-    load_current_a: float
-    frequency_hz: float
-    duty_cycle: float
-    dead_time_s: float
-    inductor_h: float
-    capacitor_f: float
 
-    @staticmethod
-    def of(required: BuckStageRequirements) -> Converter:
-        """The converter that the use's requirements state."""
-        return Converter(
-            load_current_a=value_in(required.load_current, "A"),
-            frequency_hz=value_in(required.switching_frequency, "Hz"),
-            duty_cycle=required.duty_cycle,
-            dead_time_s=value_in(required.dead_time, "s"),
-            inductor_h=value_in(required.inductor, "H"),
-            capacitor_f=value_in(required.output_capacitor, "F"),
-        )
+def period_s(converter: Converter) -> float:
+    """The converter's period, in seconds."""
+    return 1 / converter.frequency_hz
 
-    @property
-    def period_s(self) -> float:
-        return 1 / self.frequency_hz
 
-    @property
-    def edge_s(self) -> float:
-        return _EDGE_PER_PERIOD * self.period_s
+def edge_s(converter: Converter) -> float:
+    """Each gate's edge, in seconds: `_EDGE_PER_PERIOD` of a period."""
+    return _EDGE_PER_PERIOD * period_s(converter)
 
 
 @dataclass(frozen=True)
@@ -78,7 +89,7 @@ class Timing:
 
     # pg starts to fall, turning MP on, a dead time after the period's
     # start, where the previous period's ng has finished falling; each
-    # edge takes `Converter.edge_s`.
+    # edge takes `edge_s`.
     pg_falls_s: float
     pg_rises_s: float
     ng_rises_s: float
@@ -92,7 +103,7 @@ def timing(converter: Converter) -> Timing:
     it, from pg's falling edge to its rising one at their middles; then
     both off for the dead time, from the end of one edge to the start of
     the next; MN on; and both off again until the next period's MP."""
-    period, edge, dead = converter.period_s, converter.edge_s, converter.dead_time_s
+    period, edge, dead = period_s(converter), edge_s(converter), converter.dead_time_s
     high = converter.duty_cycle * period
     low = period - high - 2 * edge - 2 * dead
     if low <= edge:
@@ -108,16 +119,10 @@ def timing(converter: Converter) -> Timing:
 
 
 class BuckStageBench(Bench):
-    def __init__(
-        self, dut: Block, condition: Condition, required: BuckStageRequirements
-    ) -> None:
+    def __init__(self, dut: Block, condition: Condition, converter: Converter) -> None:
         self.dut = dut
         self.condition = condition
-        self.required = required
-
-    @property
-    def converter(self) -> Converter:
-        return Converter.of(self.required)
+        self.converter = converter
 
     def _netlist(self, pg: parts.IdealPart, ng: parts.IdealPart) -> Netlist:
         """The stage from the supply, its gates driven by `pg` and `ng`."""
@@ -128,7 +133,7 @@ class BuckStageBench(Bench):
         netlist.add("DUT", self.dut, pg="pg", ng="ng", lx="lx", vdd="vdd", vss=GROUND)
         return netlist
 
-    def conducting(self, high_side: bool) -> Block:
+    def conducting_testbench(self, high_side: bool) -> Block:
         """One switch held on, the other off, the load's current drawn out
         of lx, as the inductor draws it: through MP from vdd, or through MN
         from vss, which then holds lx below it."""
@@ -140,20 +145,30 @@ class BuckStageBench(Bench):
         )
         return netlist.build("testbench", [ground(GROUND)])
 
-    def _prepare_drop(self, high_side: bool) -> Simulation:
+    def _prepare_drop(self, high_side: bool, supply: float) -> Simulation:
+        """The operating point with the high side or the low side on;
+        `supply` is the reader's alone."""
         return Simulation(
-            bench=self.conducting(high_side),
+            bench=self.conducting_testbench(high_side),
             condition=self.condition,
             analyses=(Op(),),
         )
 
     @measurement(prepare=_prepare_drop, result=dimension("V"))
-    def drop(self, data: MeasurementData, high_side: bool) -> Quantity:
+    def _drop(
+        self: object, data: MeasurementData, high_side: bool, supply: float
+    ) -> Quantity:
         """How far the switch that is on drops the load's current, in volts,
-        from its supply's pin to lx: from vdd down to lx through MP, or from
-        vss down to lx through MN."""
+        from its supply's pin to lx: from vdd, at `supply` volts, down to lx
+        through MP, or from vss down to lx through MN."""
         lx = data.sessions[0][0].scalar_v("lx")
-        return Quantity(value=self.condition.vdd - lx if high_side else -lx, unit="V")
+        return Quantity(value=supply - lx if high_side else -lx, unit="V")
+
+    def drop(self, high_side: bool) -> MeasurementCall[BuckStageBench, Quantity]:
+        """`_drop` of the high side or the low side, which the spec chooses,
+        from the condition's supply, which it binds: the call that a spec
+        declares."""
+        return BuckStageBench._drop.call(high_side=high_side, supply=self.condition.vdd)
 
     def converter_testbench(self) -> Block:
         """The converter around the stage: its gates driven apart, with the
@@ -164,7 +179,7 @@ class BuckStageBench(Bench):
         current."""
         vdd = self.condition.vdd
         converter = self.converter
-        period, edge = converter.period_s, converter.edge_s
+        period, edge = period_s(converter), edge_s(converter)
         at = timing(converter)
         # pg: high, MP off; low from its fall to its rise, MP on.
         pg = parts.pulse(
@@ -204,14 +219,16 @@ class BuckStageBench(Bench):
     def converter_transient(self) -> Tran:
         """The converter's transient: `PERIODS` periods from the initial
         operating point, the last of which is periodic."""
-        edge = self.converter.edge_s
+        edge = edge_s(self.converter)
         return Tran(
             edge / _STEPS_PER_EDGE,
-            PERIODS * self.converter.period_s,
+            PERIODS * period_s(self.converter),
             max_step_s=edge / _STEPS_PER_EDGE,
         )
 
-    def _prepare_switching(self) -> Simulation:
+    def _prepare_switching(self, supply: float, converter: Converter) -> Simulation:
+        """The converter's transient, of the bench's converter; `supply` and
+        `converter` are the reader's alone."""
         return Simulation(
             bench=self.converter_testbench(),
             condition=self.condition,
@@ -219,15 +236,16 @@ class BuckStageBench(Bench):
         )
 
     @measurement(prepare=_prepare_switching, result=Switching)
-    def switching(self, data: MeasurementData) -> Switching:
-        """The converter's last period: how far lx falls below vss and
-        rises above vdd, the energy that the stage and its gates' drivers
-        lose, and the inductor's average and least currents, and how far
-        its average moved from the period before."""
+    def _switching(
+        self: object, data: MeasurementData, supply: float, converter: Converter
+    ) -> Switching:
+        """The last period of `converter`, from vdd at `supply` volts: how
+        far lx falls below vss and rises above vdd, the energy that the
+        stage and its gates' drivers lose, and the inductor's average and
+        least currents, and how far its average moved from the period
+        before."""
         result = data.sessions[0][0]
-        vdd = self.condition.vdd
-        converter = self.converter
-        period = converter.period_s
+        period = period_s(converter)
         start = (PERIODS - 1) * period
         stop = PERIODS * period
         x = np.asarray(result.x)
@@ -239,7 +257,7 @@ class BuckStageBench(Bench):
         # inductor.
         supplied = -np.real(result.i("VDD"))
         inductor = np.real(result.i("VL"))
-        given = vdd * analysis.integral(x, supplied, start, stop)
+        given = supply * analysis.integral(x, supplied, start, stop)
         passed_on = analysis.integral(x, lx * inductor, start, stop)
         at = timing(converter)
         # A driver takes from its supply the charge that it drives into its
@@ -250,7 +268,7 @@ class BuckStageBench(Bench):
         # window that wraps around the period's start.
         pg = -np.real(result.i("VPG"))
         ng = -np.real(result.i("VNG"))
-        drivers = vdd * (
+        drivers = supply * (
             analysis.integral(x, pg, start, start + at.pg_falls_s)
             + analysis.integral(x, pg, start + at.pg_rises_s, stop)
             + analysis.integral(x, ng, start + at.ng_rises_s, start + at.ng_falls_s)
@@ -259,11 +277,21 @@ class BuckStageBench(Bench):
         before = analysis.integral(x, inductor, start - period, start) / period
         return Switching(
             undershoot=Quantity(value=-float(np.min(lx[last])), unit="V"),
-            rise_above_supply=Quantity(value=float(np.max(lx[last])) - vdd, unit="V"),
+            rise_above_supply=Quantity(
+                value=float(np.max(lx[last])) - supply, unit="V"
+            ),
             energy=Quantity(value=given + drivers - passed_on, unit="J"),
             inductor_current=Quantity(value=average, unit="A"),
             inductor_minimum=Quantity(value=float(np.min(inductor[last])), unit="A"),
             inductor_drift=Quantity(
                 value=abs(average - before) / abs(average), unit="1"
             ),
+        )
+
+    def switching(self) -> MeasurementCall[BuckStageBench, Switching]:
+        """`_switching` from the condition's supply, of the bench's
+        converter, both of which it binds: the call that a spec
+        declares."""
+        return BuckStageBench._switching.call(
+            supply=self.condition.vdd, converter=self.converter
         )

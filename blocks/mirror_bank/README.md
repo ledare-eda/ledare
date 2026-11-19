@@ -18,7 +18,10 @@ doesn't have (see [Dummies and turning](#dummies-and-turning)).
   `output_step` ramps any output either way with the others held at one voltage,
   half the supply by default (the spec gives their nominal voltage), retaining
   the waveforms and measuring the bias kick, current errors and recovery (see
-  [Output steps](#output-steps)).
+  [Output steps](#output-steps)). Its fixtures, the testbench and the output
+  step's, its preparations and its readers stand apart, as
+  `docs/decisions/specs.md` ("A bench holds its fixtures, its preparations and
+  its readers apart, ...") asks.
 - `mirror_bank_layout.py`: the layout: the units in a common-centroid array of
   six rows between four tap rows, placed as native rows and routed from a
   [routing picture](../../docs/pictures.md) in the same file, `ROUTING`, which

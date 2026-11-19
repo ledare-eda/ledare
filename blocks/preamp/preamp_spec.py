@@ -74,6 +74,12 @@ class PreampSpec(
             value_in(self.requirements.load, "F"),
         )
 
+    def _measured(self, condition: Condition) -> BenchUse[PreampBench]:
+        """The operating point, the frequency response and the offset, about
+        the bench's common mode, which it binds."""
+        bench = self._bench(condition)
+        return use(bench, bench.measure())
+
     def _max_offset_3sigma(self) -> float:
         """The most 3-sigma offset from mismatch: a share of the
         comparator's, so that with the comparator's offset divided by the
@@ -110,7 +116,7 @@ class PreampSpec(
         """inn above inp: the whole tail through outp's load, M4."""
         return self._steered(condition, -1)
 
-    @spec(pvt, measured=(_bench, PreampBench.measure.call()))
+    @spec(pvt, measured=_measured)
     def test_frequency_response(
         self, condition: Condition, measured: Measurements
     ) -> None:
@@ -126,7 +132,7 @@ class PreampSpec(
             Quantity(value=4.6 / (np.pi * period), unit="Hz")
         )
 
-    @spec(pvt, measured=(_bench, PreampBench.measure.call()))
+    @spec(pvt, measured=_measured)
     def test_operating_point(
         self, condition: Condition, measured: Measurements
     ) -> None:
@@ -186,7 +192,10 @@ class PreampSpec(
         )
 
     def _offset_bench(self, condition: Condition) -> BenchUse[PreampBench]:
-        return use(self._bench(condition), PreampBench.offset.call())
+        """The offset alone, about the bench's common mode, which it
+        binds."""
+        bench = self._bench(condition)
+        return use(bench, bench.offset())
 
     @spec(
         corners() * temperatures(-40, 27, 125),
@@ -202,7 +211,7 @@ class PreampSpec(
             self.requirements.max_mean_offset
         )
 
-    @spec(offsets=Gradients((_bench, PreampBench.offset.call())))
+    @spec(offsets=Gradients(_offset_bench))
     def test_gradient(self, condition: Condition, offsets: Samples[Quantity]) -> None:
         """Offset per unit of a linear gradient across the die, of threshold
         and of current factor, worst over its direction, NMOS and PMOS each

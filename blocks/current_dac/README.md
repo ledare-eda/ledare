@@ -102,6 +102,9 @@ The same spec runs before and after layout, on each supported PDK:
   of the independent final-code DC value and stays in that band for the
   remainder of the 600 ns observation window, a fifth longer than the settling
   time. The bench can characterize skew and refine its internal time step too.
+  Its fixtures, a code's testbench and a transition's, its preparations and its
+  readers stand apart, as `docs/decisions/specs.md` ("A bench holds its
+  fixtures, its preparations and its readers apart, ...") asks.
 - **Current and headroom:** each code draws nine reference currents within 10 %,
   with a fixed ceiling of 49.5 µA, the 45 µA design current plus 10 %. `ibias`
   stays at least 0.4 V below the supply. The current budget includes the

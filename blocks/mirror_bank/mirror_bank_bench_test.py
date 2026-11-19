@@ -108,6 +108,32 @@ class OutputStepTest(unittest.TestCase):
 
 
 class BenchTest(unittest.TestCase):
+    def test_output_step_simulates_its_fixture(self) -> None:
+        """An output step's transient is its fixture's testbench, the other
+        outputs held at half the supply by default, and the operating point
+        and the output curve bind the bench's reference current, and the
+        curve its supply."""
+        name = "gf180mcuD"
+        params = mirror_bank_parameters.parameters(name)
+        pdk = pdk_lib.load(name)
+        (condition,) = nominal.resolve(pdk)
+        reference = value_in(params.reference_current, "A")
+        bench = MirrorBankBench(mirror_bank(params, pdk), condition, reference)
+        level = condition.vdd / 2
+        simulation = bench._prepare_output_step(
+            "outd", level - 0.5, level + 0.5, 1e-9, 400e-9
+        )
+        self.assertEqual(
+            simulation.bench.package,
+            bench.output_step_testbench(
+                "outd", level - 0.5, level + 0.5, 1e-9, level
+            ).package,
+        )
+        self.assertEqual(bench.operating_point(level).kwargs["reference"], reference)
+        curve = bench.output_curve(2.0, fraction=0.01)
+        self.assertEqual(curve.kwargs["reference"], reference)
+        self.assertEqual(curve.kwargs["supply"], condition.vdd)
+
     def test_output_selection_directions_and_time_step(self) -> None:
         """On both PDKs: the ramp reaches its stated endpoints, another
         output can be stepped down, and halving the maximum internal time

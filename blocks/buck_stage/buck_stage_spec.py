@@ -9,13 +9,14 @@ comments say where each comes from.
 
 from __future__ import annotations
 
-from blocks.buck_stage.buck_stage_bench import BuckStageBench
+from blocks.buck_stage.buck_stage_bench import BuckStageBench, converter_of, period_s
 from blocks.buck_stage.buck_stage_pb2 import (
     BuckStageParameters,
     BuckStageRequirements,
     Switching,
 )
 from ledare.quantity.quantity import Quantity, value_in
+from ledare.spec.bench import BenchUse, use
 from ledare.spec.conditions import Condition, corners, pvt, supplies, temperatures
 from ledare.spec.spec import (
     SUPPLY_WIRING,
@@ -43,7 +44,8 @@ class BuckStageSpec(
     ),
 ):
     def _bench(self, condition: Condition) -> BuckStageBench:
-        return BuckStageBench(self.dut, condition, self.requirements)
+        """The stage in the converter that its use's requirements state."""
+        return BuckStageBench(self.dut, condition, converter_of(self.requirements))
 
     @activity
     def switching(self, condition: Condition) -> Activity:
@@ -55,7 +57,7 @@ class BuckStageSpec(
         return Activity(
             bench.converter_testbench(),
             bench.converter_transient(),
-            bench.converter.period_s,
+            period_s(bench.converter),
         )
 
     def _drop_budget(self, condition: Condition) -> Quantity:
@@ -64,7 +66,23 @@ class BuckStageSpec(
         fraction = value_in(self.requirements.max_drop_per_supply, "1")
         return Quantity(value=fraction * condition.vdd, unit="V")
 
-    @spec(pvt, drop=(_bench, BuckStageBench.drop.call(high_side=True)))
+    def _high_side_drop(self, condition: Condition) -> BenchUse[BuckStageBench]:
+        """MP's drop, from the condition's supply, which the bench binds."""
+        bench = self._bench(condition)
+        return use(bench, bench.drop(high_side=True))
+
+    def _low_side_drop(self, condition: Condition) -> BenchUse[BuckStageBench]:
+        """MN's drop, from vss to lx."""
+        bench = self._bench(condition)
+        return use(bench, bench.drop(high_side=False))
+
+    def _switching(self, condition: Condition) -> BenchUse[BuckStageBench]:
+        """The converter's last period, from the condition's supply and of
+        the bench's converter, which the bench binds."""
+        bench = self._bench(condition)
+        return use(bench, bench.switching())
+
+    @spec(pvt, drop=_high_side_drop)
     def test_high_side_drop(self, condition: Condition, drop: Quantity) -> None:
         """How far MP drops the load's current, from vdd's pin to lx's: the
         switch's resistance and its wiring's together."""
@@ -78,7 +96,7 @@ class BuckStageSpec(
             self._drop_budget(condition)
         )
 
-    @spec(pvt, drop=(_bench, BuckStageBench.drop.call(high_side=False)))
+    @spec(pvt, drop=_low_side_drop)
     def test_low_side_drop(self, condition: Condition, drop: Quantity) -> None:
         """How far MN drops the load's current, from vss's pin to lx's."""
         expect(drop, "drop").at_least(Quantity(value=0, unit="V"))
@@ -91,7 +109,7 @@ class BuckStageSpec(
 
     @spec(
         corners() * temperatures(-40, 125) * supplies(0.9, 1.1),
-        switching=(_bench, BuckStageBench.switching.call()),
+        switching=_switching,
     )
     def test_switching(self, condition: Condition, switching: Switching) -> None:
         """The converter's last period: lx's undershoot in the dead times,

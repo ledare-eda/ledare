@@ -16,7 +16,10 @@ and rings it.
 - `buck_stage_bench.py`: each switch's drop at the load's current, the switch on
   (an operating point); and the converter around the stage, its inductor, output
   capacitor and load, switching (a transient): how far `lx` falls below `vss`,
-  and the energy that a period loses.
+  and the energy that a period loses. Its fixtures, the switch on and the
+  converter, its preparations and its readers stand apart, as
+  `docs/decisions/specs.md` ("A bench holds its fixtures, its preparations and
+  its readers apart, ...") asks.
 - `buck_stage_spec.py`: the drops over corners, temperatures and supplies, the
   converter's last period over corners, the extreme temperatures and supplies,
   and the cell's area.

@@ -115,10 +115,10 @@ class MirrorBankSpec(
         return self._bench(condition).testbench(self._nominal_output(condition))
 
     def _ratios_bench(self, condition: Condition) -> BenchUse[MirrorBankBench]:
-        return use(
-            self._bench(condition),
-            MirrorBankBench.operating_point.call(self._nominal_output(condition)),
-        )
+        """The outputs at their nominal voltage, against the bench's
+        reference current, which it binds."""
+        bench = self._bench(condition)
+        return use(bench, bench.operating_point(self._nominal_output(condition)))
 
     @spec(pvt, point=_ratios_bench)
     def test_ratios(self, condition: Condition, point: OperatingPoint) -> None:
@@ -195,10 +195,8 @@ class MirrorBankSpec(
     def _output_range_bench(self, condition: Condition) -> BenchUse[MirrorBankBench]:
         highest_supply = max(c.vdd for c in pvt.resolve(self.pdk))
         band = value_in(self.requirements.max_output_error, "1")
-        return use(
-            self._bench(condition),
-            MirrorBankBench.output_curve.call(highest_supply, fraction=band),
-        )
+        bench = self._bench(condition)
+        return use(bench, bench.output_curve(highest_supply, fraction=band))
 
     @spec(pvt, curve=_output_range_bench)
     def test_output_range(self, condition: Condition, curve: OutputCurve) -> None:

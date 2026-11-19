@@ -5,6 +5,20 @@ voltage source holds every output at one voltage, through a 0 V source of
 its own that measures its current. In an output-step measurement one of
 those sources ramps its output, while the others stay at one voltage, half
 the supply by default (the spec gives the outputs' nominal voltage).
+
+The bench holds its fixtures, its preparations and its readers apart
+(decisions/specs.md, "A bench holds its fixtures, its preparations and its
+readers apart, ..."): `testbench` and `output_step_testbench` build the
+testbenches from the bench's configuration, the DUT, the condition and the
+reference current, and from their own arguments; each preparation names a
+fixture and its analyses; and each reader reads its measurement's
+parameters and its data alone, its `self` an `object`, so that ty refuses
+any reading of the bench. The reference current, against which the readers
+take the outputs' ratios and spans, and the supply, to which the output
+curve is kept, are parameters of the measurements that read them, which the
+bench's configuration fixes, so each is private, `_operating_point` and
+`_output_curve`, and the bench's method of its name, the call that a spec
+declares, binds them.
 """
 
 from __future__ import annotations
@@ -30,6 +44,7 @@ from ledare.schematic.schematic import GROUND, Block, Netlist, ground
 from ledare.sim.simulator import Dc, Op, Tran
 from ledare.spec.bench import (
     Bench,
+    MeasurementCall,
     MeasurementData,
     Simulation,
     measurement,
@@ -42,6 +57,13 @@ _AMMETERS = {"outa": "AA", "outb": "AB", "outc": "AC", "outd": "AD"}
 # The step of the output voltage in a sweep, in volts: the compliance is
 # interpolated between steps, to well within a millivolt.
 _SWEEP_STEP = 10e-3
+
+
+def _ramp_end(rise_s: float) -> float:
+    """When an output step's ramp ends, in seconds: the initial operating
+    point is held for twenty ramp times, then the ramp takes `rise_s`."""
+    start = 20 * rise_s
+    return start + rise_s
 
 
 def _span(
@@ -159,7 +181,11 @@ class MirrorBankBench(Bench):
         netlist.add("VOUT", parts.vsource(output_voltage), p="vo", n=GROUND)
         return netlist
 
-    def _prepare_operating_point(self, output_voltage: float) -> Simulation:
+    def _prepare_operating_point(
+        self, output_voltage: float, reference: float
+    ) -> Simulation:
+        """The operating point with every output at `output_voltage`;
+        `reference` is the reader's alone."""
         return Simulation(
             bench=self.testbench(output_voltage),
             condition=self.condition,
@@ -167,12 +193,12 @@ class MirrorBankBench(Bench):
         )
 
     @measurement(prepare=_prepare_operating_point, result=OperatingPoint)
-    def operating_point(
-        self, data: MeasurementData, output_voltage: float
+    def _operating_point(
+        self: object, data: MeasurementData, output_voltage: float, reference: float
     ) -> OperatingPoint:
-        """The outputs' currents with every output at `output_voltage`."""
+        """The outputs' currents with every output at `output_voltage`, and
+        their ratios to `reference`, the reference current, in amperes."""
         (result,) = data.sessions[0]
-        reference = self.reference
         currents = {net: result.scalar_i(source) for net, source in _AMMETERS.items()}
         return OperatingPoint(
             currents={net: Quantity(value=i, unit="A") for net, i in currents.items()},
@@ -188,46 +214,104 @@ class MirrorBankBench(Bench):
             total_current=Quantity(value=reference + sum(currents.values()), unit="A"),
         )
 
+    def operating_point(
+        self, output_voltage: float
+    ) -> MeasurementCall[MirrorBankBench, OperatingPoint]:
+        """`_operating_point` with every output at `output_voltage`, which
+        the spec gives, against the bench's reference current, which it
+        binds: the call that a spec declares."""
+        return MirrorBankBench._operating_point.call(
+            output_voltage, reference=self.reference
+        )
+
     def _prepare_output_curve(
-        self, stop: float | None = None, *, fraction: float | None = None
+        self,
+        stop: float | None = None,
+        *,
+        fraction: float | None = None,
+        reference: float,
+        supply: float,
     ) -> Simulation:
-        vdd = self.condition.vdd
+        """The outputs swept from 0 to `supply`, or to `stop` if that is
+        higher; `fraction` and `reference` are the reader's alone."""
         return Simulation(
             bench=self.testbench(0.0),
             condition=self.condition,
-            analyses=[Dc("VOUT", 0.0, max(vdd, stop or vdd), _SWEEP_STEP)],
+            analyses=[Dc("VOUT", 0.0, max(supply, stop or supply), _SWEEP_STEP)],
         )
 
     @measurement(prepare=_prepare_output_curve, result=OutputCurve)
-    def output_curve(
-        self,
+    def _output_curve(
+        self: object,
         data: MeasurementData,
         stop: float | None = None,
         *,
         fraction: float | None = None,
+        reference: float,
+        supply: float,
     ) -> OutputCurve:
-        """The outputs' currents with every output swept from 0 to the
-        supply, and with a `fraction`, the voltages between which each
-        sinks within it of its nominal current, its weight times the
-        reference current. The simulation sweeps them to `stop` volts if
-        that is higher: the bench has no supply, so conditions that differ
-        only in the supply then simulate the same deck, which the simulator
-        runs once."""
-        vdd = self.condition.vdd
+        """The outputs' currents with every output swept from 0 to
+        `supply`, in volts, and with a `fraction`, the voltages between
+        which each sinks within it of its nominal current, its weight times
+        `reference`, the reference current, in amperes. The simulation
+        sweeps them to `stop` volts if that is higher: the bench has no
+        supply, so conditions that differ only in the supply then simulate
+        the same deck, which the simulator runs once."""
         (result,) = data.sessions[0]
         # The points up to the supply, which are a whole number of steps.
-        kept = result.x <= vdd + _SWEEP_STEP / 2
+        kept = result.x <= supply + _SWEEP_STEP / 2
         voltage = result.x[kept]
         curve = OutputCurve(voltage=voltage)
         for net, weight in OUTPUTS.values():
             current = np.real(result.i(_AMMETERS[net])).astype(np.float64)[kept]
             span = OutputSpan(current=current)
             if fraction is not None:
-                low, high = _span(voltage, current, weight * self.reference, fraction)
+                low, high = _span(voltage, current, weight * reference, fraction)
                 span.low.CopyFrom(Quantity(value=low, unit="V"))
                 span.high.CopyFrom(Quantity(value=high, unit="V"))
             curve.outputs[net].CopyFrom(span)
         return curve
+
+    def output_curve(
+        self, stop: float | None = None, *, fraction: float | None = None
+    ) -> MeasurementCall[MirrorBankBench, OutputCurve]:
+        """`_output_curve` to `stop` and with `fraction`, which the spec
+        gives, from the bench's reference current to its supply, the
+        condition's, which it binds: the call that a spec declares."""
+        return MirrorBankBench._output_curve.call(
+            stop,
+            fraction=fraction,
+            reference=self.reference,
+            supply=self.condition.vdd,
+        )
+
+    def output_step_testbench(
+        self,
+        output: str,
+        before_v: float,
+        after_v: float,
+        rise_s: float,
+        held_v: float,
+    ) -> Block:
+        """The bank fed the reference current, `output` held at `before_v`
+        for twenty ramp times and then ramped to `after_v` in `rise_s`, the
+        other outputs held at `held_v`."""
+        start = 20 * rise_s
+        end = _ramp_end(rise_s)
+        probe = parts.vsource(
+            held_v - before_v,
+            transient=[
+                (0.0, held_v - before_v),
+                (start, held_v - before_v),
+                (end, held_v - after_v),
+            ],
+        )
+        netlist = self._netlist(held_v)
+        for net, source in _AMMETERS.items():
+            netlist.add(
+                source, probe if net == output else parts.vsource(0.0), p="vo", n=net
+            )
+        return netlist.build("testbench", [ground(GROUND)])
 
     def _prepare_output_step(
         self,
@@ -255,27 +339,12 @@ class MirrorBankBench(Bench):
             not math.isfinite(max_step_s) or max_step_s <= 0
         ):
             raise ValueError("max_step_s must be finite and positive")
-        start = 20 * rise_s
-        end = start + rise_s
-        probe = parts.vsource(
-            level - before_v,
-            transient=[
-                (0.0, level - before_v),
-                (start, level - before_v),
-                (end, level - after_v),
-            ],
-        )
-        netlist = self._netlist(level)
-        for net, source in _AMMETERS.items():
-            netlist.add(
-                source, probe if net == output else parts.vsource(0.0), p="vo", n=net
-            )
-        bench = netlist.build("testbench", [ground(GROUND)])
+        end = _ramp_end(rise_s)
         maximum = min(rise_s / 10, observe_s / 1000)
         if max_step_s is not None:
             maximum = min(maximum, max_step_s)
         return Simulation(
-            bench=bench,
+            bench=self.output_step_testbench(output, before_v, after_v, rise_s, level),
             condition=self.condition,
             analyses=(
                 Tran(min(rise_s / 50, maximum), end + observe_s, max_step_s=maximum),
@@ -284,7 +353,7 @@ class MirrorBankBench(Bench):
 
     @measurement(prepare=_prepare_output_step, result=OutputStep)
     def output_step(
-        self,
+        self: object,
         data: MeasurementData,
         output: str,
         before_v: float,
@@ -312,12 +381,10 @@ class MirrorBankBench(Bench):
         the ramp, and its settling within each of `fractions` of its
         initial current (`step_response`).
         """
-        start = 20 * rise_s
-        end = start + rise_s
         result = data.sessions[0][0]
         return step_response(
             output,
-            result.x - end,
+            result.x - _ramp_end(rise_s),
             np.real(result.v(output)),
             np.real(result.v("ibias")),
             {net: np.real(result.i(source)) for net, source in _AMMETERS.items()},
