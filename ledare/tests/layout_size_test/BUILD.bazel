@@ -1,0 +1,70 @@
+load("//ledare:ledare.bzl", "ledare_block")
+
+package(default_testonly = True)
+
+# The test block's M1, its source on its body at its row's end, which no
+# tap butts: a fixture whose subject isn't the butted taps (gf180mcuD's
+# LU.8, ledare/signoff/butted_taps/butted_taps.py).
+_UNBUTTED = {"M1": {"why": "a fixture whose subject isn't the butted taps"}}
+
+# A block whose spec measures its layout, for testing that `ledare_block`
+# gives the cells that its layout action drew to its spec tests before and
+# after layout: without them, `Spec.layout_size` raises, and both tests
+# fail.
+_SINGLE_CUT_DECLINES = {
+    "measured": {
+        "gf180mcuD": {
+            "butted_taps": _UNBUTTED,
+            "redundant_cuts": {
+                "d: contact": {
+                    "at_most": 1,
+                    "why": "the narrow transistor's source and drain hold one contact each",
+                },
+                "d: via1": {
+                    "at_most": 1,
+                    "why": "the narrow transistor's source and drain hold one contact each",
+                },
+                "d: via2": {
+                    "at_most": 1,
+                    "why": "the narrow transistor's source and drain hold one contact each",
+                },
+                "s: contact": {
+                    "at_most": 1,
+                    "why": "the narrow transistor's source and drain hold one contact each",
+                },
+                "s: via1": {
+                    "at_most": 1,
+                    "why": "the narrow transistor's source and drain hold one contact each",
+                },
+                "s: via2": {
+                    "at_most": 1,
+                    "why": "the narrow transistor's source and drain hold one contact each",
+                },
+            },
+        },
+    },
+}
+
+ledare_block(
+    name = "measured",
+    srcs = [
+        "measured.py",
+        "measured_spec.py",
+    ],
+    generator = "measured:measured",
+    guideline_declines = _SINGLE_CUT_DECLINES["measured"],
+    layout_py = "measured:measured_layout",
+    parameters_files = {"gf180mcuD": "parameters/gf180mcuD.txtpb"},
+    spec = "measured_spec:MeasuredSpec",
+    unchecked = {
+        "electromigration": "a fixture of the layout's size, which simulates nothing: its spec declares no DC state and no activity",
+        "hot_carriers": "a fixture of the layout's size, which simulates nothing: its spec declares no DC state and no activity",
+        "narrow_poly": "a fixture of the layout's size, which simulates nothing: its spec declares no DC state and no activity",
+        "poly_currents": "a fixture of the layout's size, which simulates nothing: its spec declares no DC state and no activity",
+        "voltages": "a fixture of the layout's size, which simulates nothing: its spec declares no DC state and no activity",
+    },
+    deps = [
+        "//ledare/layout/routing/pictures",
+        "//ledare/quantity",
+    ],
+)

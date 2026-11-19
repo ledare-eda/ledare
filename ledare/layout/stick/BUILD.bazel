@@ -96,7 +96,7 @@ py_library(
 descriptor_set(
     name = "drawn_descriptors",
     testonly = True,
-    deps = ["//ledare/stick_block_test:drawn_proto"],
+    deps = ["//ledare/tests/stick_block_test:drawn_proto"],
 )
 
 descriptor_set(
@@ -141,8 +141,8 @@ py_test(
         "//ledare/pdk",
         "//ledare/pdk:gf180mcuD_descriptor",
         "//ledare/schematic",
-        "//ledare/stick_block_test:drawn",
-        "//ledare/stick_block_test:drawn_py_pb2",
+        "//ledare/tests/stick_block_test:drawn",
+        "//ledare/tests/stick_block_test:drawn_py_pb2",
         "@rules_python//python/runfiles",
     ],
 )

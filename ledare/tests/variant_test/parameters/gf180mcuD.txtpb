@@ -1,0 +1,5 @@
+# proto-file: ledare/tests/variant_test/sized.proto
+# proto-message: ledare.tests.variant_test.SizedParameters
+
+w { um: 1 }
+l { um: 0.5 }

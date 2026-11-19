@@ -575,29 +575,29 @@ where it falls short. Changing a block that has parents so that it lists one
 means fixing or removing the parents first; `bazel test //...` fails until then.
 A listed shortfall of another check (`matching`, `symmetry`, `drops`,
 `electromigration`, `voltages`, `well_bias`) is a trade-off that a finished
-block accepts, with why. The unfinished block of `ledare/known_failure_test`,
-which lists four of them on gf180mcuD, all but `device_sizes` (the tap distance
-by an n-well that it draws between its transistor and its tap), and nothing on
-sky130A, checks that a parent can't be built, and that its GDS fails on
-gf180mcuD and builds on sky130A; listing.bzl's test holds that a listed
-`device_sizes` entry marks a block unfinished. A target that leaves its spec's
-Monte Carlo or gradients unsimulated is unfinished too, on every PDK, as nothing
-has judged its statistics (specs.md, "A target may leave its spec's tests of
-Monte Carlo samples ..."). *Rejected:* relying on the parent's own post-layout
-spec (it can list a shortfall too, silencing the child's); private visibility
-(the error wouldn't say why, and invites widening the visibility); the library
-visible to scratch code alone, as it was (framework_tests, which test Ledare on
-real blocks and take no block's results, couldn't take an unfinished target as a
-specimen); a visibility of their own for the targets that leave their statistics
-unsimulated alone (two rules for one state, where every unfinished target serves
-those tests alike); blocking only the PDKs where the block falls short (a
-provider passing the entries to parents, and parents accepting them in their
-BUILD files, which hides them again); every listing marking a block unfinished
-(a block that accepts a matching trade-off, with why, is finished, and blocking
-its parents would push an author to lower the intent instead, which blocks.md's
-"Blocks declare their groups at the levels their targets ask for" refuses); no
-listing marking it (a listed DRC violation or post-layout shortfall would reach
-a parent and a chip).
+block accepts, with why. The unfinished block of
+`ledare/tests/known_failure_test`, which lists four of them on gf180mcuD, all
+but `device_sizes` (the tap distance by an n-well that it draws between its
+transistor and its tap), and nothing on sky130A, checks that a parent can't be
+built, and that its GDS fails on gf180mcuD and builds on sky130A; listing.bzl's
+test holds that a listed `device_sizes` entry marks a block unfinished. A target
+that leaves its spec's Monte Carlo or gradients unsimulated is unfinished too,
+on every PDK, as nothing has judged its statistics (specs.md, "A target may
+leave its spec's tests of Monte Carlo samples ..."). *Rejected:* relying on the
+parent's own post-layout spec (it can list a shortfall too, silencing the
+child's); private visibility (the error wouldn't say why, and invites widening
+the visibility); the library visible to scratch code alone, as it was
+(framework_tests, which test Ledare on real blocks and take no block's results,
+couldn't take an unfinished target as a specimen); a visibility of their own for
+the targets that leave their statistics unsimulated alone (two rules for one
+state, where every unfinished target serves those tests alike); blocking only
+the PDKs where the block falls short (a provider passing the entries to parents,
+and parents accepting them in their BUILD files, which hides them again); every
+listing marking a block unfinished (a block that accepts a matching trade-off,
+with why, is finished, and blocking its parents would push an author to lower
+the intent instead, which blocks.md's "Blocks declare their groups at the levels
+their targets ask for" refuses); no listing marking it (a listed DRC violation
+or post-layout shortfall would reach a parent and a chip).
 
 ## DRC and LVS
 
@@ -694,21 +694,22 @@ accepts it; the report that it writes to its outputs isn't marked, as no field
 of `DrcRule` holds it: one in signoff/drc/drc_report.proto would rerun every
 layout's DRC action ("A report is in a file that only its readers load") for a
 mark that only the test's outputs carry. The unfinished block of
-ledare/known_failure_test lists gf180mcuD's `M1.1` and `ANT.16_i_ANT.2` (its
-reports_test), and check_test holds sky130A's antenna to the same. *Rejected:* -
-the split in the action, its report giving each rule's key (the action would
-judge: which key accepts a rule is the listing's matter, "A check's action
-measures, and its test judges by what the block lists"; and an edit of how rules
-are split, `catalogue.claims`, would rerun every layout's DRC, where an edit of
-an answer reruns them either way, as DRC's program holds the descriptors); - one
-key, `drc`, for every rule of DRC's decks (the sign-off table's antenna line
-couldn't say what the block accepts of it, and an antenna, which is often the
-block's wiring's, would read as a gap in Ledare's rules); - the hazards' rules
-in listing.bzl, where a BUILD file loads (Starlark can't read the descriptor, so
-they would be a second list of each PDK's rules, to keep in step with its
-answers); - the descriptor's file named in the test's arguments (a flag of its
-own for what `pdk.load` finds in the runfiles, as Ledare's other tests and tools
-load a descriptor, which check_test's call of the test would have to pass too).
+ledare/tests/known_failure_test lists gf180mcuD's `M1.1` and `ANT.16_i_ANT.2`
+(its reports_test), and check_test holds sky130A's antenna to the same.
+*Rejected:* - the split in the action, its report giving each rule's key (the
+action would judge: which key accepts a rule is the listing's matter, "A check's
+action measures, and its test judges by what the block lists"; and an edit of
+how rules are split, `catalogue.claims`, would rerun every layout's DRC, where
+an edit of an answer reruns them either way, as DRC's program holds the
+descriptors); - one key, `drc`, for every rule of DRC's decks (the sign-off
+table's antenna line couldn't say what the block accepts of it, and an antenna,
+which is often the block's wiring's, would read as a gap in Ledare's rules); -
+the hazards' rules in listing.bzl, where a BUILD file loads (Starlark can't read
+the descriptor, so they would be a second list of each PDK's rules, to keep in
+step with its answers); - the descriptor's file named in the test's arguments (a
+flag of its own for what `pdk.load` finds in the runfiles, as Ledare's other
+tests and tools load a descriptor, which check_test's call of the test would
+have to pass too).
 
 **LVS is Magic extraction and netgen.** netgen exits successfully when the
 netlists differ, so the report's final result decides, and a property error
@@ -927,13 +928,13 @@ aren't judged. The test before layout takes no entries. So the block's other
 requirements stay checked, and its qualification table, rendered, shows the
 shortfall as it fails. A listed shortfall marks the block unfinished ("A block
 that lists what a foundry or its use rejects is unfinished, ...").
-ledare/known_failure_test's unfinished block, whose spec asks on gf180mcuD for
-what only the schematic meets, lists it there, and
-ledare/variant_test/elsewhere's `sized_unfinished`, a variant whose use asks for
-it, lists it as its own. *Rejected:* `known_postlayout_failures`, a reason by
-PDK that tagged the post-layout test manual, and the table's check with it
-(every other requirement on the PDK went unchecked until the failure was fixed,
-and the entry couldn't go stale, as it named no expectation;
+ledare/tests/known_failure_test's unfinished block, whose spec asks on gf180mcuD
+for what only the schematic meets, lists it there, and
+ledare/tests/variant_test/elsewhere's `sized_unfinished`, a variant whose use
+asks for it, lists it as its own. *Rejected:* `known_postlayout_failures`, a
+reason by PDK that tagged the post-layout test manual, and the table's check
+with it (every other requirement on the PDK went unchecked until the failure was
+fixed, and the entry couldn't go stale, as it named no expectation;
 proposals/done/signoff.md, decision 1); an entry by condition (a spec's
 conditions are its to change, and the table names an expectation's row over all
 of them).
@@ -2148,31 +2149,31 @@ item in neither of its check's forms; on a placed block's group under `symmetry`
 or `drops`, which compare the block's own groups; and on the same drops under
 `symmetry` or `matching`, or the same coupling under `matching`, naming the
 check that takes it (listing.bzl's `_symmetry_item`, `_matching_item` and
-`_drops_item`). `ledare/known_failure_test`'s `mismatched` block, a precise pair
-whose halves, side by side, couple their drains unalike to the source that they
-share, lists the same coupling under `symmetry` and its four geometric
-shortfalls under `matching`, and names the drops in `unchecked`, as its spec
-declares no DC state: its symmetry test passes by them, and `reports_test`
-checks that it fails without the opt-out, with the group's drops listed in its
-place, or with a misspelt parasitic. `check_test` runs the action and the test
-on a spec that declares a DC state, which refuses the opt-out, and on one that
-refuses DC states, which requires it. *Rejected:* `known_asymmetries`' form, by
-PDK only, with the test tagged manual (a block that accepts a shortfall would
-leave its other parasitics unchecked for as long as it keeps it); the drops
-listed by group and PDK, as `known_mismatches` listed `same drops` (one fact of
-the spec repeated for each group and PDK, which the test couldn't tell from
-members that are off; decided by the user, proposals/done/signoff.md,
-"Exceptions and opt-outs"); a test of the drops' own, `name_<pdk>_drops` (the
-symmetry check's report holds them, with the networks that compute them, and one
-test reads several checks); the opt-out judged by the rules' `not_checked`
-reasons (the test would parse the action's words to tell a refusal from members
-that are off); the opt-out required wherever the spec declares no DC state (the
-inverter, the buffer and the RC filter, whose groups ask for no drops, would
-name a check that reads nothing); the opt-out accepted where no group asks for
-the drops (it would go stale when a block's groups are lowered to minimal); a
-group's rules under one key for both tests, as `known_mismatches` had them (a
-key names a check, as a line of the sign-off table does, and each test can then
-tell a misspelt rule from the other's).
+`_drops_item`). `ledare/tests/known_failure_test`'s `mismatched` block, a
+precise pair whose halves, side by side, couple their drains unalike to the
+source that they share, lists the same coupling under `symmetry` and its four
+geometric shortfalls under `matching`, and names the drops in `unchecked`, as
+its spec declares no DC state: its symmetry test passes by them, and
+`reports_test` checks that it fails without the opt-out, with the group's drops
+listed in its place, or with a misspelt parasitic. `check_test` runs the action
+and the test on a spec that declares a DC state, which refuses the opt-out, and
+on one that refuses DC states, which requires it. *Rejected:*
+`known_asymmetries`' form, by PDK only, with the test tagged manual (a block
+that accepts a shortfall would leave its other parasitics unchecked for as long
+as it keeps it); the drops listed by group and PDK, as `known_mismatches` listed
+`same drops` (one fact of the spec repeated for each group and PDK, which the
+test couldn't tell from members that are off; decided by the user,
+proposals/done/signoff.md, "Exceptions and opt-outs"); a test of the drops' own,
+`name_<pdk>_drops` (the symmetry check's report holds them, with the networks
+that compute them, and one test reads several checks); the opt-out judged by the
+rules' `not_checked` reasons (the test would parse the action's words to tell a
+refusal from members that are off); the opt-out required wherever the spec
+declares no DC state (the inverter, the buffer and the RC filter, whose groups
+ask for no drops, would name a check that reads nothing); the opt-out accepted
+where no group asks for the drops (it would go stale when a block's groups are
+lowered to minimal); a group's rules under one key for both tests, as
+`known_mismatches` had them (a key names a check, as a line of the sign-off
+table does, and each test can then tell a misspelt rule from the other's).
 
 ## The matching test
 
@@ -2337,7 +2338,7 @@ group falls short of the same metal and of no unrelated conductors in the
 parent, and both fall short of four rules by themselves, which are their
 block's; a wire over a member that a column of the block's own already crosses
 makes both metal rules the parent's; and placed as another cell, of the parent's
-own code, every shortfall is the parent's. `ledare/known_failure_test`'s
+own code, every shortfall is the parent's. `ledare/tests/known_failure_test`'s
 `mismatched_parent` places the `mismatched` block under a wire of `b` across its
 gates, and lists only what the wire adds (the purity lint lets the framework's
 test blocks import each other, as it lets `blocks`). *Rejected:* only the rules
@@ -2426,9 +2427,9 @@ fails, on common centroid. The entries reach the test, never the check's action,
 as lines of its file of arguments, `--known=matching|<group>: <rule>||<why>`,
 which listing.bzl writes from the target's LedareBlockInfo, as for every check;
 a block's other layout is a variant's, which lists its own.
-`ledare/known_failure_test`'s `mismatched` block, a precise pair drawn side by
-side, lists its four shortfalls, one with `$`, `|` and `'` in its reason, and
-passes; its matching test's file has the reasons as written
+`ledare/tests/known_failure_test`'s `mismatched` block, a precise pair drawn
+side by side, lists its four shortfalls, one with `$`, `|` and `'` in its
+reason, and passes; its matching test's file has the reasons as written
 (`mismatched_matching_arguments_test`). *Rejected:* `known_asymmetries`' form,
 or a list by group only (proposals/done/matching.md's "Rejected");
 `known_mismatches`' form, a dict from a group to its rules, by PDK (a form of

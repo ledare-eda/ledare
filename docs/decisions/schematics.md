@@ -656,20 +656,21 @@ files (file I/O). The next entry says how.
 test checks the instances.** A block's parameters contain those of the blocks
 inside it (above), and `ledare_block`'s `children` maps each such field, a
 message of a block's parameters type, to the target of the block placed with it,
-its `name`, as `{"mismatched": ":mismatched"}` in ledare/known_failure_test. The
-block's LedareBlockInfo names its children, each with its label, generator,
-processes and built parameter files, so that a check, and a variant's
-parameters, are built from the block's target alone. `name_<pdk>_parameters` is
-then `_block_parameters`, a rule of ledare.bzl that reads each child's built
-parameters on the process from its LedareBlockInfo and has the parent's
-`name_merged_parameters` parse the parent's file and values without the check of
-required fields, set each child's field from the child's file, and then check
-the whole. It fails if the parent's file or values set a child's field, which
-would state the child's sizes twice, if the field isn't a message of the type
-that the child's generator takes, or if the child has no parameters on the
-process. The children are among the dependencies of the parent's code,
-`name_code`, so that the merger imports their generators and an unfinished child
-fails the parent's `name`, printing its entries, as it fails the rule.
+its `name`, as `{"mismatched": ":mismatched"}` in
+ledare/tests/known_failure_test. The block's LedareBlockInfo names its children,
+each with its label, generator, processes and built parameter files, so that a
+check, and a variant's parameters, are built from the block's target alone.
+`name_<pdk>_parameters` is then `_block_parameters`, a rule of ledare.bzl that
+reads each child's built parameters on the process from its LedareBlockInfo and
+has the parent's `name_merged_parameters` parse the parent's file and values
+without the check of required fields, set each child's field from the child's
+file, and then check the whole. It fails if the parent's file or values set a
+child's field, which would state the child's sizes twice, if the field isn't a
+message of the type that the child's generator takes, or if the child has no
+parameters on the process. The children are among the dependencies of the
+parent's code, `name_code`, so that the merger imports their generators and an
+unfinished child fails the parent's `name`, printing its entries, as it fails
+the rule.
 
 Every block's `name_<pdk>_children` builds the block's schematic from the
 complete parameters, and its spec's benches, as the first stage of each

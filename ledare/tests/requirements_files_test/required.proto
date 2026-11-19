@@ -1,0 +1,19 @@
+// The requirements of the requirements_files_test block: a level that a
+// measurement's declaration takes, and a limit, quantities of volts.
+
+edition = "2023";
+
+package ledare.tests.requirements_files_test;
+
+import "ledare/quantity/quantity.proto";
+
+message Required {
+  ledare.Quantity level = 1 [
+    features.field_presence = LEGACY_REQUIRED,
+    (ledare.dimension) = "V"
+  ];
+  ledare.Quantity max_level = 2 [
+    features.field_presence = LEGACY_REQUIRED,
+    (ledare.dimension) = "V"
+  ];
+}

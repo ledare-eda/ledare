@@ -98,7 +98,7 @@ expansion's refusals are the programs', each at its line with carets under its
 place:
 
 ```text
-//ledare/stick_block_test:drawn: its stick diagram fails in the variant:
+//ledare/tests/stick_block_test:drawn: its stick diagram fails in the variant:
 diagnostic.stk:15:55: `d_col` is on "d", where a wire on "g" lists only columns of its own net (in drawn on gf180mcuD)
                 t_g := track(wire("g", gate(m1, "g"), d_col, g_col)),
                                                       ^^^^^
@@ -128,7 +128,7 @@ bazel run //blocks/mirror_bank:mirror_bank_stick_edit -- move t_a --above=t_b
 bazel run //blocks/mirror_bank:mirror_bank_stick_edit -- --in-place merge t_a t_b --order=upper,lower
 ```
 
-`//ledare/stick_block_test:drawn` is a block of Ledare's own drawn so, one
+`//ledare/tests/stick_block_test:drawn` is a block of Ledare's own drawn so, one
 transistor below its tap, with a variant, a Python parent that places it, and a
 sweep.
 
@@ -1467,8 +1467,8 @@ it. Any group's compactness counts another device's strip or plate in its array
 as it counts a finger. Groups of instances are listed as not checked; their
 rules are to come. The test prints each rule that a group falls short of, with
 what it measured and the limit, for example
-`//ledare/known_failure_test:mismatched_gf180mcuD_matching`, a pair drawn side
-by side that is to match precisely:
+`//ledare/tests/known_failure_test:mismatched_gf180mcuD_matching`, a pair drawn
+side by side that is to match precisely:
 
 ```text
 Matching of mismatched_78dcbfe8c50d on gf180mcuD: 1 of 1 groups fall short of their level

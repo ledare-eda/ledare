@@ -1,7 +1,7 @@
 """The steps that draw a block's layout from its stick diagram (diagram.py),
 run in the test's process as a tool runs them (`DiagramLayout`), on the
 schematic of Ledare's own block drawn from its diagram,
-//ledare/stick_block_test:drawn, one transistor below the tap of its
+//ledare/tests/stick_block_test:drawn, one transistor below the tap of its
 source, which copies no block, and its diagram's copy
 (fixtures/transistor.stk) and variants:
 
@@ -50,11 +50,11 @@ from ledare.schematic.schematic import (
     inout,
     inp,
 )
-from ledare.stick_block_test.drawn import drawn
-from ledare.stick_block_test.drawn_pb2 import DrawnParameters
+from ledare.tests.stick_block_test.drawn import drawn
+from ledare.tests.stick_block_test.drawn_pb2 import DrawnParameters
 from ledare.units import nm, um
 
-_BLOCK = "//ledare/stick_block_test:drawn"
+_BLOCK = "//ledare/tests/stick_block_test:drawn"
 
 # The block's parameters on gf180mcuD.
 _DRAWN = DrawnParameters(w=nm(560))
@@ -150,7 +150,7 @@ class DrawTest(unittest.TestCase):
         self.assertEqual(raised.exception.stage, "declarations")
         self.assertEqual(
             str(raised.exception),
-            "//ledare/stick_block_test:drawn: its stick diagram fails in the "
+            "//ledare/tests/stick_block_test:drawn: its stick diagram fails in the "
             "variant:\n"
             'diagnostic.stk:15:55: `d_col` is on "d", where a wire on "g" lists '
             "only columns of its own net (in drawn on gf180mcuD)\n"
@@ -164,7 +164,7 @@ class DrawTest(unittest.TestCase):
         self.assertEqual(raised.exception.stage, "expansion")
         self.assertEqual(
             str(raised.exception),
-            "//ledare/stick_block_test:drawn: Stick's expansion refuses its "
+            "//ledare/tests/stick_block_test:drawn: Stick's expansion refuses its "
             "diagram on the rows placed:\n"
             'refusal.stk:13:40: `m1`\'s contacts of "d" escape on m1 to a via up '
             "to the wire's layer, which m1 isn't above (in drawn on gf180mcuD)\n"
@@ -212,7 +212,7 @@ class DrawTest(unittest.TestCase):
         given = Stated(single_cuts=[SingleCuts(nets=["d"], why="narrow")])
         with self.assertRaisesRegex(
             LayoutError,
-            r"//ledare/stick_block_test:drawn: its parameters state single cuts "
+            r"//ledare/tests/stick_block_test:drawn: its parameters state single cuts "
             r"\(`single_cuts`\), but it draws from its stick diagram, which "
             r"states them itself",
         ):
@@ -233,7 +233,7 @@ class DrawTest(unittest.TestCase):
         self.assertEqual(cells[0].cell.fingerprint(), cells[1].cell.fingerprint())
         with self.assertRaisesRegex(
             LayoutError,
-            r"//ledare/stick_block_test:drawn: the parameters state where its "
+            r"//ledare/tests/stick_block_test:drawn: the parameters state where its "
             r"pins stand, but its stick diagram, transistor.stk, doesn't place "
             r"them there",
         ):
@@ -249,7 +249,7 @@ class DrawTest(unittest.TestCase):
         given = TwicePinned(second=[EdgePin(port="d", at=nm(_PIN_NM))])
         with self.assertRaisesRegex(
             LayoutError,
-            r"//ledare/stick_block_test:drawn: the parameters have 2 fields of "
+            r"//ledare/tests/stick_block_test:drawn: the parameters have 2 fields of "
             r"stated pins \(first, second\)",
         ):
             _layout("transistor", twice_pinned).draw(given, _gf180())
@@ -269,8 +269,8 @@ class DrawTest(unittest.TestCase):
 class ReferenceTest(unittest.TestCase):
     def test_a_reference_reads_as_the_build_writes_it(self) -> None:
         reference = (
-            "stick:generator=ledare.stick_block_test.drawn:drawn;"
-            "block=//ledare/stick_block_test:drawn;diagram=d.stk;"
+            "stick:generator=ledare.tests.stick_block_test.drawn:drawn;"
+            "block=//ledare/tests/stick_block_test:drawn;diagram=d.stk;"
             "descriptors=p.binpb;pdks=gf180mcuD,sky130A;declarations=decl;"
             "expand=exp;pdk_descriptors=pdk.binpb"
         )
@@ -282,19 +282,19 @@ class ReferenceTest(unittest.TestCase):
                 Path("/r/d.stk"),
                 Path("/r/p.binpb"),
                 ("gf180mcuD", "sky130A"),
-                "//ledare/stick_block_test:drawn",
+                "//ledare/tests/stick_block_test:drawn",
             ),
         )
         self.assertEqual(
             found.programs,
             diagram.Programs(Path("/r/decl"), Path("/r/exp"), Path("/r/pdk.binpb")),
         )
-        self.assertEqual(found.name, "//ledare/stick_block_test:drawn's d.stk")
+        self.assertEqual(found.name, "//ledare/tests/stick_block_test:drawn's d.stk")
 
     def test_a_reference_that_lacks_a_field_fails(self) -> None:
         with self.assertRaisesRegex(ValueError, "lacks descriptors, pdks"):
             diagram.DiagramLayout.of(
-                "stick:generator=ledare.stick_block_test.drawn:drawn;block=b;"
+                "stick:generator=ledare.tests.stick_block_test.drawn:drawn;block=b;"
                 "diagram=d;declarations=a;expand=b;pdk_descriptors=c"
             )
         with self.assertRaisesRegex(ValueError, "'colour=red' is no field of it"):
