@@ -41,6 +41,27 @@ pub struct Coefficients {
     pub reference: f64,
 }
 
+/// The coefficients of `block`'s estimates of a finger's stress, by cell,
+/// which what ngspice read back of its sessions is held to.
+pub fn coefficients(block: &crate::BlockUnderTest) -> BTreeMap<String, Coefficients> {
+    block
+        .cells
+        .iter()
+        .map(|found| {
+            (
+                found.cell.clone(),
+                Coefficients {
+                    kvth0: found.kvth0,
+                    ku0: found.ku0,
+                    wkvth0: found.wkvth0,
+                    wku0: found.wku0,
+                    reference: found.reference,
+                },
+            )
+        })
+        .collect()
+}
+
 /// The rise of the Vth0 of a finger and the factor of its mobility, with
 /// the coefficients times `scale`, as ledare/sim/stress.py's `shift`
 /// computes them, operation for operation.

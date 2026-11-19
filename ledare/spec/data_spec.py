@@ -30,10 +30,12 @@ by its path in the runfiles: this module gives the class of each such
 changes to read a spec of data. As a program,
 
     data_spec --bench=<path> --spec=<path> --descriptors=<path>
-        --type=<name>=<path>... --parameters-type=<full name>
-        --requirements-type=<full name> --out=<path>
+        --type=<name>=<path>... [--module=<name>=<module>]...
+        --parameters-type=<full name> --requirements-type=<full name>
+        --out=<path>
 
-writes that file.
+writes that file, with each type's module, where `--module` names it,
+through which a sweep answers its calls in process (ledare/spec/data_run.py).
 """
 
 from __future__ import annotations
@@ -44,7 +46,7 @@ import sys
 import types
 import weakref
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, cast
 
@@ -74,9 +76,10 @@ class Files:
     """A spec of data and what reads it: the bench file and the spec file,
     by the paths that an error names; the descriptors of the block's
     messages and the condition's, a `FileDescriptorSet`; each measurement
-    type's description, by the type's name; and the full names of the
-    block's parameters' and its use's requirements' messages, which the
-    block's code has imported."""
+    type's description, by the type's name; the full names of the block's
+    parameters' and its use's requirements' messages, which the block's
+    code has imported; and the module that defines each type, by its name,
+    where it is given, which a sweep imports."""
 
     bench: Path
     spec: Path
@@ -84,11 +87,16 @@ class Files:
     types: Mapping[str, Path]
     parameters_type: str
     requirements_type: str
+    modules: Mapping[str, str] = field(default_factory=dict)
 
 
 def bundled(files: Files) -> data_spec_pb2.DataSpec:
     """`files` in one message, read: each file's path and text, the
-    descriptors' and the descriptions' bytes, the types by their names."""
+    descriptors' and the descriptions' bytes, the types by their names, each
+    with its module. Raises ValueError for a module of no type."""
+    unknown = sorted(set(files.modules) - set(files.types))
+    if unknown:
+        raise ValueError(f"a module is given of no type: {', '.join(unknown)}")
     found = data_spec_pb2.DataSpec(
         bench_path=str(files.bench),
         bench=files.bench.read_text(),
@@ -99,7 +107,11 @@ def bundled(files: Files) -> data_spec_pb2.DataSpec:
         requirements_type=files.requirements_type,
     )
     for name, path in sorted(files.types.items()):
-        found.types.add(name=name, description=path.read_bytes())
+        found.types.add(
+            name=name,
+            description=path.read_bytes(),
+            module=files.modules.get(name, ""),
+        )
     return found
 
 
@@ -247,9 +259,9 @@ def spec_class(files: Files) -> type[Spec[Any, Any]]:
 
 
 @functools.cache
-def _referenced(path: str) -> type[Spec[Any, Any]]:
-    """The class of the spec of data in the file `path`, by its path in the
-    runfiles, or absolute, made once a process."""
+def found_of(path: str) -> data_spec_pb2.DataSpec:
+    """The spec of data in the file `path`, by its path in the runfiles, or
+    absolute, read once a process."""
     found = Path(path)
     if not found.is_absolute():
         files = runfiles.Create()
@@ -257,7 +269,22 @@ def _referenced(path: str) -> type[Spec[Any, Any]]:
         if located is None or not Path(located).exists():
             raise FileNotFoundError(f"{path} is no spec of data in the runfiles")
         found = Path(located)
-    return made(data_spec_pb2.DataSpec.FromString(found.read_bytes()))
+    return data_spec_pb2.DataSpec.FromString(found.read_bytes())
+
+
+def file_of(reference: str) -> str | None:
+    """The file of a spec of data that `reference`, a spec's `module:Class`,
+    names, `ledare.spec.data_spec:<path>`; None where it names a Python
+    spec's class."""
+    module, _, path = reference.partition(":")
+    return path if module == MODULE and path.endswith(_SUFFIX) else None
+
+
+@functools.cache
+def _referenced(path: str) -> type[Spec[Any, Any]]:
+    """The class of the spec of data in the file `path`, by its path in the
+    runfiles, or absolute, made once a process."""
+    return made(found_of(path))
 
 
 def __getattr__(name: str) -> type[Spec[Any, Any]]:
@@ -275,6 +302,7 @@ def main(argv: Sequence[str]) -> int:
     parser.add_argument("--spec", required=True)
     parser.add_argument("--descriptors", required=True)
     parser.add_argument("--type", action="append", default=[])
+    parser.add_argument("--module", action="append", default=[])
     parser.add_argument("--parameters-type", required=True)
     parser.add_argument("--requirements-type", required=True)
     parser.add_argument("--out", required=True)
@@ -285,6 +313,12 @@ def main(argv: Sequence[str]) -> int:
         if not separator or name in described:
             parser.error(f"--type={given} isn't <name>=<path>, once")
         described[name] = Path(path)
+    modules: dict[str, str] = {}
+    for given in args.module:
+        name, separator, module = given.partition("=")
+        if not separator or name in modules:
+            parser.error(f"--module={given} isn't <name>=<module>, once")
+        modules[name] = module
     found = bundled(
         Files(
             bench=Path(args.bench),
@@ -293,6 +327,7 @@ def main(argv: Sequence[str]) -> int:
             types=described,
             parameters_type=args.parameters_type,
             requirements_type=args.requirements_type,
+            modules=modules,
         )
     )
     Path(args.out).write_bytes(found.SerializeToString(deterministic=True))

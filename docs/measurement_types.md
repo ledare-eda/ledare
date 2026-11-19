@@ -21,7 +21,13 @@ message, whose quantities state their dimensions and whose fields of the roles'
 messages are its interface, and its result message. No field of its parameters
 is named `at` or `doc`, which an instance's call takes as the format's own, its
 condition and its doc ([bench_format.md](bench_format.md#measurements)); the
-checker refuses a type that has one.
+checker refuses a type that has one. A type holds no state between calls: a
+call's outcome is its request's alone, and nothing of the instance, its class or
+its module carries what a call changes, as its program answers a file of calls
+with one instance and a sweep answers each round's with a fresh one, in a
+process that checks variant after variant; a search's state crosses in its
+request (see "A measurement type holds no state between calls, ..." in
+[decisions/specs.md](decisions/specs.md#measurement-types)).
 
 ```proto
 message AmplifierOffsetParameters {

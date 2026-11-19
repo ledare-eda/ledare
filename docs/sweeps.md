@@ -362,6 +362,27 @@ bazel run //<package>:<block>_sweep -- <sweep file> [--tests T,...] [--out DIR] 
   the report is the same (see "A sweep's variants share their sessions' results
   within a run, ..." in [decisions/specs.md](decisions/specs.md#sweeps)).
 
+### A spec of data
+
+A block whose spec is data ([bench_format.md](bench_format.md)) is swept as one
+whose spec is Python's: its sweep's spec is `ledare.spec.data_spec:<file>`, its
+spec of data's file, and `--process` names the module of the gradients that
+every spec assumes, which its expressions read (`process().threshold_gradient`).
+Until the OTA's spec is its data's, its targets do so:
+
+```sh
+bazel run //blocks/ota:ota_data_sweep -- scratch/<sweep>.txtpb
+```
+
+Each variant's spec runs as its check runs it: the runner's steps, through its
+crate, in the variant's process, each type's calls answered by its own code, and
+each session through the run's shared sessions, a Python spec's too; its
+`--tests` and its file's `tests` name the spec's tests as its reports do,
+`test_<name>`. A variant's record is the one that a sweep of the same spec in
+Python makes (`//blocks/ota:ota_sweep_data_test`; see "A sweep runs a spec of
+data's tests through the runner's crate in process, ..." in
+[decisions/specs.md](decisions/specs.md#the-runner)).
+
 ## Results
 
 In the output directory:

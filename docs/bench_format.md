@@ -6,7 +6,9 @@ simulates ([proposals/measurements.md](proposals/measurements.md), step 5). The
 runner (`ledare/spec/runner`) plans a check from them, simulates it, extracts
 each call's figures and writes its report, as a Python check does; the checks
 that read a spec's DC states and activities read a spec of data's through a
-spec's class that `ledare/spec/data_spec.py` makes of it; and the Python bench
+spec's class that `ledare/spec/data_spec.py` makes of it; a sweep runs its tests
+for each variant as its check does
+([sweeps.md, A spec of data](sweeps.md#a-spec-of-data)); and the Python bench
 and spec ([simulations.md](simulations.md)) stay until the switch. The OTA's are
 the example: [ota.bench](../blocks/ota/ota.bench),
 [ota.spec](../blocks/ota/ota.spec) and

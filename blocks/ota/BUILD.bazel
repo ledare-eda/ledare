@@ -1,5 +1,6 @@
 load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
+load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("@rules_rust//rust:defs.bzl", "rust_test")
 load("//blocks:butted_taps.bzl", "unbutted")
@@ -1019,4 +1020,79 @@ py_test(
         "//tools/python:protobuf",
         "@rules_python//python/runfiles",
     ] + check_libraries("gf180mcuD") + check_libraries("sky130A"),
+)
+
+# A sweep of each block's spec of data, the block's own sweep given the
+# spec's reference and the gradients' module that a check of data is given:
+# `bazel run //blocks/ota:ota_data_sweep -- scratch/<sweep>.txtpb`, until
+# the OTA's spec is its data's (proposals/measurements.md, step 5, MR (e)).
+[
+    py_binary(
+        name = block + "_data_sweep",
+        testonly = True,
+        args = [
+            "@$(rlocationpath :%s_sweep_arguments)" % block,
+            "--spec=ledare.spec.data_spec:$(rlocationpath :%s_data_spec)" % spec.removesuffix(".spec"),
+            "--process=blocks.process",
+        ],
+        data = [
+            ":%s_data_spec" % spec.removesuffix(".spec"),
+            ":%s_sweep_arguments" % block,
+        ],
+        main_module = "ledare.sweep.main",
+        deps = [
+            ":" + block + "_sweep",
+            ":amplifier_swing_library",
+            "//blocks:process",
+            "//ledare/spec/measurements:amplifier_offset_library",
+            "//ledare/spec/measurements:open_loop_response_library",
+            "//ledare/spec/measurements:operating_point_library",
+        ],
+    )
+    for block, spec in [
+        ("ota", "ota.spec"),
+        ("ota_low_offset", "ota_low_offset.spec"),
+    ]
+]
+
+# That a sweep of the OTA's spec of data checks each variant as the sweep
+# of its Python spec does: of ota on both PDKs, one variant with a wider
+# tail, and ota_low_offset on sky130A, each variant's record, its spec's
+# reports before and after layout and its layout's checks, the same bytes;
+# and that a spec of data of another limit records another report
+# (decisions/specs.md, "A sweep runs a spec of data's tests through the
+# runner's crate in process, ..."). Each variant is checked in process, the
+# Python spec's first and the spec of data's after, sharing their sessions'
+# results. Enormous: through layout, DRC, LVS and extraction, twice, 5
+# variants, with 4 simulations at once.
+py_test(
+    name = "ota_sweep_data_test",
+    size = "enormous",
+    srcs = ["ota_sweep_data_test.py"],
+    data = [
+        ":ota_data_spec",
+        ":ota_low_offset_data_spec",
+        ":ota_low_offset_sweep_arguments",
+        ":ota_sweep_arguments",
+    ],
+    env = {"LEDARE_WORKERS": "4"},
+    tags = ["cpu:4"],
+    deps = [
+        ":amplifier_swing_library",
+        ":ota_low_offset_sweep",
+        ":ota_sweep",
+        "//blocks:process",
+        "//ledare:arguments",
+        "//ledare/sim:session_cache",
+        "//ledare/spec:data_run",
+        "//ledare/spec:data_spec",
+        "//ledare/spec:data_spec_py_pb2",
+        "//ledare/spec:spec_report_py_pb2",
+        "//ledare/spec/measurements:amplifier_offset_library",
+        "//ledare/spec/measurements:open_loop_response_library",
+        "//ledare/spec/measurements:operating_point_library",
+        "//ledare/sweep",
+        "//ledare/sweep:sweep_py_pb2",
+        "//tools/python:protobuf",
+    ],
 )

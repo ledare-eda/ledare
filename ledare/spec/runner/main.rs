@@ -73,7 +73,7 @@ use spec_format::MeasurementType;
 use spec_runner::figures::Extracted;
 use spec_runner::load::{Block, Loaded, Text, loaded};
 use spec_runner::plan::{Check, plan};
-use spec_runner::readback::Coefficients;
+use spec_runner::readback::coefficients as cells;
 use spec_runner::report::report;
 use spec_runner::results::Results;
 use spec_runner::rounds::{First, advances, collected, extractions, gathered};
@@ -269,26 +269,6 @@ fn results(flags: &Flags, plan: &Preparation) -> Results {
         paths("--mismatch-results"),
         &plan.combined,
     )
-}
-
-/// The coefficients of the block's estimates of a finger's stress, by cell.
-fn cells(block: &BlockUnderTest) -> BTreeMap<String, Coefficients> {
-    block
-        .cells
-        .iter()
-        .map(|found| {
-            (
-                found.cell.clone(),
-                Coefficients {
-                    kvth0: found.kvth0,
-                    ku0: found.ku0,
-                    wkvth0: found.wkvth0,
-                    wku0: found.wku0,
-                    reference: found.reference,
-                },
-            )
-        })
-        .collect()
 }
 
 /// Each type's calls of `calls`, written to its path of `requested`, or an

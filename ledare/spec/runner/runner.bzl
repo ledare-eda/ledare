@@ -670,6 +670,9 @@ def _spec_data_impl(ctx):
             "--spec=" + ctx.file.spec.path,
             "--descriptors=" + ctx.file.descriptors.path,
         ] + ["--type=%s=%s" % (found.name, found.description.path) for found in types] + [
+            "--module=%s=%s" % (found.name, found.module)
+            for found in types
+        ] + [
             "--parameters-type=" + ctx.attr.parameters_type,
             "--requirements-type=" + ctx.attr.requirements_type,
             "--out=" + out.path,

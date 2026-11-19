@@ -20,7 +20,8 @@ message DataSpec {
   // The descriptors of the block's messages and the condition's, a
   // `google.protobuf.FileDescriptorSet`'s bytes.
   bytes descriptors = 5;
-  // Each measurement type's description, by the type's name, sorted.
+  // Each measurement type's description and module, by the type's name,
+  // sorted.
   repeated Type types = 6;
   // The full names of the block's parameters' and its use's requirements'
   // messages.
@@ -30,5 +31,9 @@ message DataSpec {
   message Type {
     string name = 1;
     bytes description = 2;
+    // The module that defines it, whose attribute of its description's
+    // `type` is its class, which a sweep answers its calls through in
+    // process (ledare/spec/data_run.py).
+    string module = 3;
   }
 }

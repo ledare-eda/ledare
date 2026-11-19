@@ -64,7 +64,7 @@ from ledare.circuit import circuit_pb2
 from ledare.layout import child_cells, dummies, extracted, references, verified
 from ledare.layout import gds as gds_lib
 from ledare.layout.cell import Cell
-from ledare.layout.child_cells import Drawer
+from ledare.layout.child_cells import ChildLayout, Drawer
 from ledare.layout.fill import fill
 from ledare.layout.tech import Tech
 from ledare.pdk import (
@@ -80,6 +80,7 @@ from ledare.pdk.electromigration_estimates_listing import (
     ESTIMATES as ELECTROMIGRATION_ESTIMATES,
 )
 from ledare.pdk.pool_estimates_listing import ESTIMATES as PLANNED
+from ledare.schematic.schematic import Block as Circuit
 from ledare.schematic.schematic import Generator
 from ledare.signoff import (
     answers_reading,
@@ -101,13 +102,23 @@ from ledare.signoff.electromigration.simulation import (
     prepared,
     simulated,
 )
+from ledare.signoff.lvs import lvs_report_pb2
 from ledare.signoff.matching import matching, matching_reading
 from ledare.signoff.pool import Given, Simulations
 from ledare.signoff.symmetry import check, mirror, operating_point
 from ledare.sim import session_cache
-from ledare.spec import prefixes, preparation, runner, spec_report_pb2
+from ledare.spec import (
+    data_run,
+    data_spec,
+    data_spec_pb2,
+    prefixes,
+    preparation,
+    runner,
+    spec_report_pb2,
+)
 from ledare.spec import spec as spec_lib
 from ledare.spec.conditions import Condition
+from ledare.spec.dut import dut as dut_lib
 from ledare.spec.reading import (
     describe_chosen,
     describe_stressed,
@@ -305,6 +316,12 @@ class Block:
     # what it takes of Ledare's estimates of a check's figures it gets
     # none of, so that the column counts against those estimates.
     transient_figures: Mapping[str, Figures] = field(default_factory=dict)
+    # Of a spec of data (`spec` is `ledare.spec.data_spec:<file>`), the
+    # module that states the gradients across the die that every spec
+    # assumes, as blocks/process.py does, which its expressions read
+    # (`process().threshold_gradient`), as its checks are given it
+    # (`spec_runner_plan`'s `process`).
+    process: str | None = None
 
 
 def taken(
@@ -399,6 +416,121 @@ def _spec_class(block: Block) -> type[spec_lib.Spec]:
     if not (isinstance(imported, type) and issubclass(imported, spec_lib.Spec)):
         raise TypeError(f"{block.spec} is not a Spec")
     return imported
+
+
+def _data_spec(block: Block) -> data_spec_pb2.DataSpec | None:
+    """The spec of data that `block`'s spec is, whose class declares its
+    hooks alone and whose tests the runner's steps run (`data_run`); None
+    for a Python spec."""
+    path = data_spec.file_of(block.spec)
+    return None if path is None else data_spec.found_of(path)
+
+
+def test_names(block: Block) -> list[str]:
+    """The tests of `block`'s spec, as a report names them, `test_<name>`:
+    a Python spec's methods, or a spec of data's tests."""
+    found = _data_spec(block)
+    if found is None:
+        return runner.SpecRun.test_names(_spec_class(block))
+    return data_run.test_names(found)
+
+
+@dataclass(frozen=True)
+class Variant:
+    """What a variant's spec runs on, beside its block under test: the
+    block's spec's class, the variant's parameters and its use's
+    requirements on the PDK, the block's generator and its layout
+    generator, with the blocks that it places, and what the variant takes
+    of Ledare's estimates."""
+
+    spec_class: type[spec_lib.Spec]
+    pdk: pdk_lib.Pdk
+    parameters: Message
+    requirements: Message
+    generator: Generator[Message]
+    schematic: Circuit
+    layout: Drawer | None
+    placed: Sequence[ChildLayout]
+    estimated: Sequence[estimate_part_pb2.EstimatePart]
+    stressed: Sequence[estimate_part_pb2.EstimatePart]
+    declined: Collection[str]
+    overrides: Mapping[str, float]
+
+
+def spec_report(
+    block: Block,
+    variant: Variant,
+    dut: Circuit,
+    lvs: lvs_report_pb2.LvsReport | None,
+    report: spec_report_pb2.SpecReport,
+    tests: Sequence[str],
+) -> None:
+    """Runs the spec's tests that `tests` names, or all, on `dut`, the
+    variant's schematic or its extracted block, whose LVS report is `lvs`,
+    into `report`: a Python spec's through runner.py's `run_spec`, as its
+    check runs them; a spec of data's through the runner's steps in
+    process (`data_run`), on the block under test that a check's `dut`
+    program writes, but its cases of the block's code, which `run_spec`
+    doesn't run (`dut.block_under_test`), and of its layout, which it draws
+    in process, only what the tests read (`data_run.layout_reads`), as
+    `run_spec` draws it only where a test asks: so that a schematic_only
+    sweep of tests that read none needs no layout that draws."""
+    found = _data_spec(block)
+    if found is None:
+        runner.run_spec(
+            variant.spec_class,
+            dut,
+            variant.pdk,
+            variant.parameters,
+            report,
+            tests,
+            variant.layout,
+            variant.requirements,
+            children=variant.placed,
+            estimated=variant.estimated,
+            stressed=variant.stressed,
+            declined=variant.declined,
+            overrides=variant.overrides,
+        )
+        return
+    cell = (
+        runner.drawn_cell(
+            variant.layout, variant.parameters, variant.pdk, variant.placed
+        )
+        if variant.layout is not None
+        else None
+    )
+    reads = data_run.layout_reads(found, tests)
+    under_test = dut_lib.block_under_test(
+        label=block.label,
+        reference=block.generator,
+        generator=variant.generator,
+        parameters=variant.parameters,
+        requirements=variant.requirements,
+        pdk=variant.pdk,
+        schematic=variant.schematic,
+        dut=dut,
+        lvs=lvs,
+        places=cell if reads.places(extracted=lvs is not None) else None,
+        area=cell if reads.area else None,
+        estimated=variant.estimated,
+        stressed=variant.stressed,
+        declined=variant.declined,
+        overrides=variant.overrides,
+        process=block.process,
+        cases=False,
+    )
+    with tempfile.TemporaryDirectory(prefix="ledare-runner-") as rounds:
+        report.CopyFrom(
+            data_run.run(
+                found,
+                data_run.measurement_types(found),
+                under_test,
+                variant.pdk,
+                tests,
+                Path(rounds),
+            )
+        )
 
 
 def undeclared(
@@ -576,25 +708,27 @@ def _check_variant(
     placed = child_cells.child_layouts(
         block.child_layouts, references.resolver(_runfile)
     )
-    runner.run_spec(
-        spec_class,
-        schematic,
-        pdk,
-        params,
-        report.schematic,
-        sweep.tests,
-        layout,
-        requirements,
-        children=placed,
+    checked = Variant(
+        spec_class=spec_class,
+        pdk=pdk,
+        parameters=params,
+        requirements=requirements,
+        generator=generator,
+        schematic=schematic,
+        layout=layout,
+        placed=placed,
         estimated=estimated,
         stressed=stressed,
         declined=declined,
         overrides=overrides,
     )
+    # Named before its records, as a check's report is, which say what its
+    # netlist rests on by which it is (`record_resting`).
     report.schematic.block = block.label
     report.schematic.pdk = pdk.name
     report.schematic.module = schematic.name
     report.schematic.netlist = spec_report_pb2.SpecReport.SCHEMATIC
+    spec_report(block, checked, schematic, None, report.schematic, sweep.tests)
     if layout is None:
         return
     if sweep.schematic_only:
@@ -680,29 +814,15 @@ def _check_variant(
     shutil.copyfile(post_layout.netlist, directory / "extracted.spice")
     dut = post_layout.block
     report.extracted.lvs.CopyFrom(post_layout.lvs)
-    # Alone, without the variants' shared sessions: a variant's sessions
-    # after layout are its extraction's, which another variant repeats only
-    # where it draws the same cell, and the largest.
-    with session_cache.alone():
-        runner.run_spec(
-            spec_class,
-            dut,
-            pdk,
-            params,
-            report.extracted,
-            sweep.tests,
-            layout,
-            requirements,
-            children=placed,
-            estimated=estimated,
-            stressed=stressed,
-            declined=declined,
-            overrides=overrides,
-        )
     report.extracted.block = block.label
     report.extracted.pdk = pdk.name
     report.extracted.module = dut.name
     report.extracted.netlist = spec_report_pb2.SpecReport.EXTRACTED
+    # Alone, without the variants' shared sessions: a variant's sessions
+    # after layout are its extraction's, which another variant repeats only
+    # where it draws the same cell, and the largest.
+    with session_cache.alone():
+        spec_report(block, checked, dut, post_layout.lvs, report.extracted, sweep.tests)
     operating = (
         operating_point.measure(
             spec_class(schematic, pdk, params, requirements=requirements)
@@ -984,7 +1104,7 @@ def run(
             f"{block.label} has no parameters for {sweep.pdk!r}; it has "
             f"{', '.join(sorted(block.parameters_files))}"
         )
-    known = runner.SpecRun.test_names(_spec_class(block))
+    known = test_names(block)
     unknown = sorted(set(sweep.tests) - set(known))
     if unknown:
         raise SweepError(f"no test {', '.join(unknown)}; there are {', '.join(known)}")
@@ -1547,7 +1667,9 @@ def _user_path(path: str) -> Path:
     return Path(base, path)
 
 
-def main(argv: Sequence[str]) -> int:
+def parser() -> argparse.ArgumentParser:
+    """The sweep's command line: a sweep's file, how it runs, and what
+    ledare_block's file of arguments says of the block (`block_of`)."""
     parser = argparse.ArgumentParser(
         description="Checks variants of a block's parameters against its spec.",
     )
@@ -1633,6 +1755,9 @@ def main(argv: Sequence[str]) -> int:
     parser.add_argument(
         "--estimate-override", action="append", default=[], help="pdk|estimate|value"
     )
+    # Of a spec of data, the module of the gradients that every spec
+    # assumes.
+    parser.add_argument("--process")
     # The block's own figures for its devices' transients.
     parser.add_argument(
         "--transient-figure",
@@ -1640,7 +1765,12 @@ def main(argv: Sequence[str]) -> int:
         default=[],
         help="pdk|class|peak|duty|why",
     )
-    args = arguments.parse(parser, argv)
+    return parser
+
+
+def block_of(args: argparse.Namespace) -> Block:
+    """The block that `args`, of `parser`, describe, each file by its path
+    in the runfiles."""
     children: dict[str, list[str]] = {}
     for entry in args.children:
         pdk, _, child = entry.partition("=")
@@ -1654,7 +1784,7 @@ def main(argv: Sequence[str]) -> int:
         pdk, estimate, value = entry.split("|")
         overrides.setdefault(pdk, {})[estimate] = float(value)
 
-    block = Block(
+    return Block(
         label=args.block,
         generator=args.generator,
         spec=args.spec,
@@ -1681,7 +1811,13 @@ def main(argv: Sequence[str]) -> int:
         declined_estimates=declined,
         estimate_overrides=overrides,
         transient_figures=listing.transient_figures(args.transient_figure),
+        process=args.process,
     )
+
+
+def main(argv: Sequence[str]) -> int:
+    args = arguments.parse(parser(), argv)
+    block = block_of(args)
     sweep_path = _user_path(args.sweep)
     sweep = with_tests(
         text_format.Parse(sweep_path.read_text(), sweep_pb2.Sweep()), args.tests
