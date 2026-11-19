@@ -1,0 +1,42 @@
+# proto-file: ledare/schematic/procedural/procedural_test.proto
+# proto-message: ledare.procedural_test.ProceduralTestParameters
+# The parameters that every fixture reads, but one that reads its own
+# beside it: each field that reads, set or left unset as its comment in
+# procedural_test.proto says.
+count: 4
+big: 5000000000
+unsigned: 7
+flag: true
+label: "poly_high"
+style: INTERDIGITATED
+scale: 0.25
+unit_width { nm: 5000 }
+unit_length { um: 2.5 }
+pitch { nm: 340 }
+reference_current { value: 10 unit: "uA" }
+header {
+  w { nm: 2000 }
+  l { nm: 500 }
+  fingers: 2
+}
+inner {
+  units: 2
+  width { nm: 800 }
+}
+always {}
+bias_current { value: 2 unit: "uA" }
+counts: [ 1, 2, 3 ]
+widths { nm: 100 }
+widths { um: 0.2 }
+styles: [ COMMON_CENTROID, PLAIN ]
+inners { name: "first" }
+inners { units: 9 }
+currents { value: 1 unit: "mA" }
+names: [ "a", "b" ]
+ratio { numerator: 1 denominator: 2 }
+named { key: "x" value: 1 }
+single: 0.5
+signed: -3
+raw: "\x01"
+left { bits: 2 }
+right { bits: 3 }

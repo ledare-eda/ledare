@@ -1,0 +1,13 @@
+"""Every word with its keywords left to their defaults."""
+
+ports([inp("a"), out("b"), inout("c"), supply("vdd"), ground("vss"), bias("nb"), clock("clk")])
+
+nmos("M1", "core", d = "b", g = "a", s = "vss", b = "vss", w = 1000, l = 180)
+pmos("M2", "core", d = "b", g = "nb", s = "vdd", b = "vdd", w = 2000, l = 180)
+resistor("R1", "poly_high", a = "c", b = "b", body = "vss", l = 4000)
+resistor("R2", "poly_high", a = "c", b = "b", body = "vss", l = 4000, w = None)
+capacitor("C1", "mim", a = "clk", b = "vss", w = 5000, l = 5000)
+diode("D1", "ndiode", a = "vss", c = "a", w = 500, l = 500)
+
+intent.precise_match(["R1", "R2"])
+intent.parasitic_symmetry()

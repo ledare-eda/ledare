@@ -25,6 +25,11 @@ docs/proposals/done/pdk_rules.md rules-lint-ignored
 # ledare/layout/stick/frontend:fixtures_test reads them.
 ledare/layout/stick/frontend/fixtures/*.stk rules-lint-ignored
 
+# The schematic host's fixtures are scripts that don't parse or break
+# Buildifier's lint on purpose, as ledare/schematic/procedural:fixtures_test
+# reads them.
+ledare/schematic/procedural/fixtures/*.star rules-lint-ignored
+
 # Binary protos are binary, whatever their bytes: one without a NUL byte
 # would otherwise be diffed and merged as text.
 *.binpb binary

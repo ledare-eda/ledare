@@ -1,5 +1,6 @@
 # The lockfiles of @starlark_crates, the crate repository of the starlark
-# interpreter alone (MODULE.bazel), which
+# interpreter and of allocative, the trait of its values, which the
+# schematic host implements (MODULE.bazel), which
 # `CARGO_BAZEL_REPIN=1 CARGO_BAZEL_REPIN_ONLY=starlark_crates bazel query @starlark_crates//:all`
 # writes.
 exports_files([

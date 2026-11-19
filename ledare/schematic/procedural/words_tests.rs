@@ -1,0 +1,320 @@
+//! Each refusal of a word's argument that no fixture shows, and what the
+//! words record of their keywords; the fixtures hold one of each check of
+//! "The checks and their errors".
+
+use super::*;
+use crate::testing::{error, outcome};
+
+/// A script of one call, `call`, after ports that hold its nets.
+fn after_ports(call: &str) -> String {
+    format!("ports([inp(\"a\"), out(\"b\"), ground(\"vss\")])\n{call}\n")
+}
+
+/// The error of `call` after the ports, without its place.
+fn refusal(call: &str) -> String {
+    let line = error(&after_ports(call));
+    line.split_once(": ")
+        .map_or(line.clone(), |(_, message)| message.to_string())
+}
+
+#[test]
+fn lists_read_as_a_reader_reads_them() {
+    assert_eq!(listed::<&str>(&[]), "");
+    assert_eq!(listed(&["a"]), "`a`");
+    assert_eq!(listed(&["a", "b"]), "`a` and `b`");
+    assert_eq!(listed(&["a", "b", "c"]), "`a`, `b` and `c`");
+}
+
+#[test]
+fn names_and_nets_have_their_forms() {
+    for name in ["a", "_a", "A1_b"] {
+        assert!(is_name(name), "{name}");
+    }
+    for name in ["", "3a", "a.b", "a-b", "é"] {
+        assert!(!is_name(name), "{name}");
+    }
+    for net in ["a", "_a", "XC.outn", "bus[3]"] {
+        assert!(is_net(net), "{net}");
+    }
+    for net in ["", "3a", ".a", "a-b", "a b"] {
+        assert!(!is_net(net), "{net}");
+    }
+}
+
+#[test]
+fn a_port_word_refuses_its_arguments_in_its_words() {
+    for (call, message) in [
+        ("inp(3)", "`name` is an int: a port's name, a str"),
+        (
+            "inp(\"3a\")",
+            "`3a` is no port's name: a letter or `_`, then letters, digits and `_`",
+        ),
+        (
+            "inp(\"a\", complement = \"b\")",
+            "`inp` takes no `complement`: its keywords are `edge` and `no_connect`",
+        ),
+        (
+            "clock(\"a\", edg = \"top\")",
+            "`clock` takes no `edg`: its keywords are `edge`, `complement` and `no_connect`",
+        ),
+        (
+            "inp(\"a\", edge = \"middle\")",
+            "`edge` is \"middle\": an edge is None, \"top\", \"bottom\", \"left\" or \"right\"",
+        ),
+        (
+            "inp(\"a\", edge = 1)",
+            "`edge` is an int: an edge is None, \"top\", \"bottom\", \"left\" or \"right\"",
+        ),
+        (
+            "clock(\"a\", complement = 1)",
+            "`complement` is an int: None or a port's name",
+        ),
+        (
+            "clock(\"a\", complement = \"a b\")",
+            "`a b` is no port's name: a letter or `_`, then letters, digits and `_`",
+        ),
+        (
+            "inp(\"a\", no_connect = 1)",
+            "`no_connect` is an int: True or False",
+        ),
+    ] {
+        assert_eq!(refusal(call), message, "{call}");
+    }
+}
+
+#[test]
+fn ports_refuses_what_is_no_list_of_ports() {
+    for (script, message) in [
+        (
+            "ports((inp(\"a\"),))",
+            "`ports` is a tuple: a list of ports, as `inp(\"a\")` gives one",
+        ),
+        (
+            "ports([inp(\"a\"), \"b\"])",
+            "`ports` holds a str: a list of ports, as `inp(\"a\")` gives one",
+        ),
+    ] {
+        assert!(
+            error(script).ends_with(message),
+            "{script}: {}",
+            error(script)
+        );
+    }
+}
+
+#[test]
+fn a_device_word_refuses_its_arguments_in_its_words() {
+    let mos = "d = \"b\", g = \"a\", s = \"vss\", b = \"vss\"";
+    for (call, message) in [
+        (
+            format!("nmos(3, \"core\", {mos}, w = 1, l = 1)"),
+            "`name` is an int: a part's name, a str",
+        ),
+        (
+            format!("nmos(\"M1\", 3, {mos}, w = 1, l = 1)"),
+            "`class` is an int: a device's class, a str, by the name that the PDK's \
+             descriptor gives it",
+        ),
+        (
+            format!("nmos(\"M1\", \"core\", {mos}, w = 1, l = 1, x = 2)"),
+            "`nmos` takes no `x`: its pins are `d`, `g`, `s` and `b`, and its size `w`, `l`, \
+             `fingers` and `multiplier`, or `size`",
+        ),
+        (
+            "resistor(\"R1\", \"poly_high\", a = \"a\", b = \"b\", body = \"vss\", c = 1)"
+                .to_string(),
+            "`resistor` takes no `c`: its pins are `a`, `b` and `body`, and its size `l`, `w` \
+             and `multiplier`",
+        ),
+        (
+            "diode(\"D1\", \"ndiode\", a = \"a\", c = \"b\", w = 1, l = 1, multiplier = 2)"
+                .to_string(),
+            "`diode` takes no `multiplier`: its pins are `a` and `c`, and its size `w` and `l`",
+        ),
+        (
+            format!("nmos(\"M1\", \"core\", {mos}, l = 1)"),
+            "`nmos` takes `w = `, which is left out",
+        ),
+        (
+            "resistor(\"R1\", \"poly_high\", a = \"a\", b = \"b\", body = \"vss\")".to_string(),
+            "`resistor` takes `l = `, which is left out",
+        ),
+        (
+            "capacitor(\"C1\", \"mim\", a = \"a\", b = \"b\", w = None, l = 1)".to_string(),
+            "`w` is None: a size is an int of nm, as `p()` reads a length",
+        ),
+        (
+            format!("nmos(\"M1\", \"core\", {mos}, w = 1, l = 1, fingers = 2.0)"),
+            "`fingers` is a float: a count is an int",
+        ),
+        (
+            format!("nmos(\"M1\", \"core\", {mos}, w = 1, l = 1, fingers = 2147483647 + 1)"),
+            "`fingers` is 2147483648, beyond the 32 bits that a circuit holds",
+        ),
+        (
+            format!("nmos(\"M1\", \"core\", {mos}, w = 1 << 63, l = 1)"),
+            "`w` is 9223372036854775808, beyond the 64 bits that a circuit holds",
+        ),
+        (
+            format!("nmos(\"M1\", \"core\", {mos}, size = 3)"),
+            "`size` is an int: a `ledare.MosfetSize` of `p()`",
+        ),
+        (
+            format!("nmos(\"M1\", \"core\", {mos}, size = p().inner)"),
+            "`size` is a `ledare.procedural_test.Inner`: a `ledare.MosfetSize` of `p()`",
+        ),
+        (
+            format!("nmos(\"M1\", \"core\", {mos}, size = p().header, multiplier = 2)"),
+            "`size` is in place of `w`, `l`, `fingers` and `multiplier`, and the call gives \
+             `multiplier` too",
+        ),
+        (
+            "capacitor(\"C1\", \"mim\", a = 1, b = \"b\", w = 1, l = 1)".to_string(),
+            "`a` is an int: a pin is a net's name, or `no_connect()` for one left open",
+        ),
+    ] {
+        assert_eq!(refusal(&call), message, "{call}");
+    }
+}
+
+#[test]
+fn a_resistor_takes_its_width_or_none() {
+    let script = after_ports(
+        "resistor(\"R1\", \"poly_high\", a = \"a\", b = \"b\", body = \"vss\", l = 2000, \
+         w = None, multiplier = 2)\n\
+         resistor(\"R2\", \"poly_high\", a = \"a\", b = \"b\", body = \"vss\", l = 2000)",
+    );
+    let described = outcome(&script);
+    assert!(
+        described.contains(
+            "part R1 resistor poly_high a=a b=b body=vss length_nm=2000 multiplier=2 at 2:1"
+        ),
+        "{described}"
+    );
+}
+
+#[test]
+fn an_instance_and_no_connect_refuse_their_arguments_in_their_words() {
+    for (call, message) in [
+        (
+            "instance(\"XL\", child(\"left\"), a = \"a\", b = None, vss = \"vss\")",
+            "`b` is None: a pin is a net's name, or `no_connect()` for one left open",
+        ),
+        (
+            "instance(\"XL\", child(\"left\"), a = \"a\", b = no_connect(3), vss = \"vss\")",
+            "`name` is an int: a net's name, a str",
+        ),
+        (
+            "instance(\"XL\", child(\"left\"), a = \"a\", b = no_connect(\"1x\"), vss = \"vss\")",
+            "`1x` is no net's name: a letter or `_`, then letters, digits, `_`, `.`, `[` and `]`",
+        ),
+        ("child(3)", "`field` is an int: a field's name, a str"),
+        (
+            "value_in(p().reference_current, 1)",
+            "`unit` is an int: a unit, a str",
+        ),
+    ] {
+        assert_eq!(refusal(call), message, "{call}");
+    }
+}
+
+#[test]
+fn no_connect_with_none_names_no_net() {
+    let script = "ports([inp(\"a\"), out(\"b\")])\n\
+                  instance(\"XL\", child(\"left\"), a = \"a\", b = \"b\", vss = no_connect(None))\n";
+    assert!(
+        outcome(script).contains("vss=XL.vss (open)"),
+        "{}",
+        outcome(script)
+    );
+}
+
+#[test]
+fn an_intent_refuses_its_arguments_in_its_words() {
+    for (call, message) in [
+        (
+            "intent.precise_match([\"R1\", 2])",
+            "`members` holds an int: a list of parts' names",
+        ),
+        (
+            "intent.moderate_match([\"R1\"], electrical = \"wiring_drop_match\")",
+            "`electrical` is a str: None, for the preset's own, or a list of electrical \
+             intents' names",
+        ),
+        (
+            "intent.minimal_match([\"R1\"], without = [1])",
+            "`without` holds an int: a list of geometric intents' names",
+        ),
+        (
+            "intent.precise_match([\"R1\"], electric = [])",
+            "`intent.precise_match` takes no `electric`: its keywords are `electrical` and \
+             `without`",
+        ),
+        (
+            "intent.symmetric(\"R1\", 2)",
+            "`b` is an int: a part's name, a str",
+        ),
+        (
+            "intent.parasitic_symmetry(net = [\"a\"])",
+            "`intent.parasitic_symmetry` takes no `net`: its keywords are `nets`, \
+             `capacitance`, `resistance` and `exclude_capacitances`",
+        ),
+        (
+            "intent.parasitic_symmetry(nets = \"a\")",
+            "`nets` is a str: a list of nets",
+        ),
+        (
+            "intent.parasitic_symmetry(capacitance = None)",
+            "`capacitance` is None: True or False",
+        ),
+        (
+            "intent.parasitic_symmetry(exclude_capacitances = (\"a\", \"b\"))",
+            "`exclude_capacitances` is a tuple: a list of pairs of nets, each a tuple or a \
+             list of two",
+        ),
+        (
+            "intent.parasitic_symmetry(exclude_capacitances = [(\"a\", \"b\", \"vss\")])",
+            "`exclude_capacitances` holds (\"a\", \"b\", \"vss\"): a list of pairs of nets, \
+             each a tuple or a list of two",
+        ),
+        (
+            "intent.parasitic_symmetry(exclude_capacitances = [\"ab\"])",
+            "`exclude_capacitances` holds a str: a list of pairs of nets, each a tuple or a \
+             list of two",
+        ),
+        (
+            "intent.aging_critical(None)",
+            "`device` is None: a MOSFET's name, a str",
+        ),
+    ] {
+        assert_eq!(refusal(call), message, "{call}");
+    }
+}
+
+#[test]
+fn a_word_copies_what_it_records_at_its_call() {
+    // A list that the script changes after it gave it changes no
+    // declaration.
+    let script = after_ports(
+        "resistor(\"R1\", \"poly_high\", a = \"a\", b = \"b\", body = \"vss\", l = 2000)\n\
+         resistor(\"R2\", \"poly_high\", a = \"a\", b = \"b\", body = \"vss\", l = 2000)\n\
+         members = [\"R1\", \"R2\"]\n\
+         intent.precise_match(members)\n\
+         members.append(\"R3\")",
+    );
+    assert!(
+        outcome(&script).contains("intent precise_match members=[R1, R2] at 5:1"),
+        "{}",
+        outcome(&script)
+    );
+}
+
+#[test]
+fn a_child_reads_its_ports() {
+    let script = "fail(repr(child(\"right\").ports[2]) + \" \" + repr(dir(child(\"left\"))))\n";
+    assert_eq!(
+        error(script),
+        "test.star:1:1: fail: struct(name=\"clk\", direction=\"input\", role=\"clock\", \
+         edge=None, complement=\"clkb\") [\"ports\"]"
+    );
+}

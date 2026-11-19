@@ -1,0 +1,4 @@
+"""A number beyond the 32 bits of its field."""
+
+ports([inp("a"), out("b")])
+capacitor("C1", "mim", a = "a", b = "b", w = 5000, l = 5000, multiplier = 1 << 32)

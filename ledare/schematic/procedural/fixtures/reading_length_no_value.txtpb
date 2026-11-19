@@ -1,0 +1,13 @@
+# proto-file: ledare/schematic/procedural/procedural_test.proto
+# proto-message: ledare.procedural_test.ProceduralTestParameters
+# A repeated length whose second element holds no value.
+unsigned: 7
+pitch { nm: 340 }
+header {
+  w { nm: 2000 }
+  l { nm: 500 }
+}
+always {}
+bias_current { value: 2 unit: "uA" }
+widths { nm: 100 }
+widths {}

@@ -1,6 +1,6 @@
 # Proposal: procedural schematics in Starlark
 
-Status: proposed; step 1b is built. Steps 2 to 4 are detailed below
+Status: proposed; steps 1, 1b and 2 are built. Steps 2 to 4 are detailed below
 ([Step 2 in detail](#step-2-in-detail), [Step 3 in detail](#step-3-in-detail),
 [Step 4 in detail](#step-4-in-detail)); steps 1, 5 and 6 are outlined, the last
 two to be detailed as they come, and step 7, the finish in Rust, is a list of
@@ -419,8 +419,9 @@ today's `Pdk`, `Netlist` and intents, so that nothing is written twice
    kind of field, and the bounds of a script's work. Two MRs: 2a moves the
    reading of a block's parameters and the rendering of an error, which Stick's
    front end and the host share, into a crate of their own, and 2b is the host
-   ([Step 2 in detail](#step-2-in-detail)). 2a built: the crate `frontend`, in
-   `ledare/frontend/`.
+   ([Step 2 in detail](#step-2-in-detail)). Built: 2a, the crate `frontend`, in
+   `ledare/frontend/`; 2b, the host, the crate `procedural_schematic` and its
+   program `script_declarations`, in `ledare/schematic/procedural/`.
 
 3. **The finish in Python and the `Generator` of a script,** with a fixture in
    `ledare/tests` that states one block as a script and as a `@generator`, and
@@ -513,13 +514,16 @@ alike).
 - `declarations.proto` ([The declarations](#the-declarations)), with
   `declarations_proto`, `declarations_py_pb2` and `declarations_rust_proto`,
   whose `deps` hold the circuit's crate, as it imports circuit.proto;
-- the crate `procedural_schematic`, a `rust_library` on `@crates//:starlark`,
-  `frontend`, `quantity_rust`, `circuit_rust_proto` and
-  `declarations_rust_proto`, whose functions are
-  `declare(&Inputs) -> Result<Declarations, Vec<Diagnostic>>`, the inputs being
-  the script's name and text, the descriptor pool, the decoded parameters and
-  the children's packages by field, each `Diagnostic` a range, a message and its
-  callers' ranges, which `frontend::render` renders; and
+- the crate `procedural_schematic`, a `rust_library` on
+  `@starlark_crates//:starlark`, `frontend`, `quantity_rust`,
+  `circuit_rust_proto` and `declarations_rust_proto`, and on
+  `@starlark_crates//:allocative`, whose trait `Allocative` every value of the
+  host's own types implements, which starlark names and doesn't re-export; whose
+  functions are `declare(&Inputs) -> Result<Declarations, Vec<Diagnostic>>`, the
+  inputs being the script's name and text, the decoded parameters, which carry
+  their descriptor pool, and the children's packages by field, each `Diagnostic`
+  a range, none for the step bound's ([The bounds](#the-bounds)), a message and
+  its callers' ranges, which `frontend::render` renders; and
   `describe(&Declarations) -> String`, a line for each port, part and intent,
   its fields in the proto's order and its place as `line:column`, its callers'
   after `via`, which the fixtures' golden file holds;
@@ -834,18 +838,21 @@ doesn't give fails at the call.
 | `capacitor` | the part's name, its class | `a`, `b`; `w`, `l`, `multiplier = 1` | None |
 | `diode` | the part's name, its class | `a`, `c`; `w`, `l` | None |
 | `instance` | the part's name, a child | each of the child's ports | None |
-| `no_connect` | a net's name, optional |  | a pin left open |
+| `no_connect` | a net's name, optional, None for none |  | a pin left open |
 | `intent.precise_match`, `intent.moderate_match`, `intent.minimal_match` | a list of parts' names | `electrical = None`, `without = []` | None |
 | `intent.symmetric` | two parts' names |  | None |
 | `intent.parasitic_symmetry` |  | `nets = []`, `capacitance = True`, `resistance = True`, `exclude_capacitances = []` | None |
 | `intent.aging_critical` | a MOSFET's name |  | None |
 
 - What a word takes by position it takes by position alone
-  (`#[starlark(require = pos)]`), and what it takes by keyword by keyword alone
-  (`require = named`), so that a pin without its keyword is an error, as today.
-  A device's and an instance's pins are its `**kwargs` (`#[starlark(kwargs)]`),
-  which the host checks against the kind's pins or the child's ports, so that it
-  words a pin unknown or left out itself.
+  (`#[starlark(require = pos)]`), and what it takes by keyword by keyword alone,
+  as its `**kwargs` (`#[starlark(kwargs)]`), so that a pin without its keyword
+  is an error, as today. Every word takes `**kwargs`, one that takes no keyword
+  too, and the host checks them against those that the word takes, a device's
+  pins and sizes, a child's ports, a port's `edge`, an intent's, or none, so
+  that it words a keyword unknown or left out itself:
+  `` `p` takes no `x`: it takes no keywords ``. A positional argument given by
+  keyword is one that the call lacks, which the crate words.
 - The host takes each argument as a `Value` and checks its type itself, so that
   every refusal of an argument is in its words; the crate words a call's arity
   alone, a positional argument too many or left out.
@@ -884,12 +891,12 @@ doesn't give fails at the call.
 A net is a str, and exists by being named, as [Nets](#nets) says. A net left
 open is `no_connect()` in a pin's place, which the pin's `Pin` records with
 `open`, on a net of its own: `<part>.<pin>`, `XC.outn`, as a drawing names an
-unlabelled net, or the name that `no_connect("spare")` gives it. A port that
-nothing in the module connects is `no_connect = True` on its word. A net's name
-is a letter or `_`, then letters, digits, `_`, `.`, `[` and `]`, as validation
-holds it (`_NET` in ledare/circuit/validate.py), and a part's or a port's a
-letter or `_`, then letters, digits and `_` (`_NAME` in
-ledare/schematic/schematic.py).
+unlabelled net, or the name that `no_connect("spare")` gives it;
+`no_connect(None)` is `no_connect()`. A port that nothing in the module connects
+is `no_connect = True` on its word. A net's name is a letter or `_`, then
+letters, digits, `_`, `.`, `[` and `]`, as validation holds it (`_NET` in
+ledare/circuit/validate.py), and a part's or a port's a letter or `_`, then
+letters, digits and `_` (`_NAME` in ledare/schematic/schematic.py).
 
 The nets' rule is the host's, after the run, on the declarations: every net that
 is no port is on two pins at least, every port's net on one at least but one
@@ -940,7 +947,7 @@ After the run, at the place of what fails:
 | What fails | Where | Its words |
 | -- | -- | -- |
 | No `ports` | the end of the text | `` the script states no ports: `ports([...])` is called once `` |
-| A net that is no port, on one pin | the part | as above; the nearest net is the module's net fewest single-character edits from it, the first by name of those, given where it is two edits or fewer |
+| A net that is no port, on one pin | the part | as above; the nearest net is the module's net fewest single-character edits from it, the first by name of those, given where it is two edits or fewer, of the nets that no pin left open is on, as a pin can't join one |
 | A port on no pin | the port's word | `` the port `vss` is on no pin: a port that nothing in the module connects is `no_connect = True` `` |
 | A port `no_connect = True` that a pin is on | the port's word | `` the port `vss` is `no_connect = True`, but `b` of `M1` is on it `` |
 | A net left open that another pin or a port is on | the part | `` `no_connect("spare")` leaves `c` of `D1` open on `spare`, which `b` of `R1` is on too: a net left open is a net of its own `` |
@@ -971,7 +978,7 @@ intents of the preset is the finish's, which knows the presets.
   (`src/eval.rs`, `eval_module`; `src/eval/runtime/evaluator.rs`). So the host
   renders it at no place, as the finish renders validation's
   ([Errors at the script's places](#errors-at-the-scripts-places)):
-  `cdac.star: the script takes more than 1000000 steps, the host's bound: a step is a call or a turn of a loop`.
+  `blocks/cdac/cdac.star: the script takes more than 1000000 steps, the host's bound: a step is a call or a turn of a loop`.
   What a function of Starlark's does in Rust, as `sorted`, is its call's one
   step. The host tells it from the crate's other errors by the evaluator's count
   (`get_total_tick_count`), as the crate's error for it is of a type private to

@@ -1,0 +1,4 @@
+"""`instance` of what isn't a child."""
+
+ports([inp("a"), out("b"), ground("vss")])
+instance("XL", "left", a = "a", b = "b", vss = "vss")

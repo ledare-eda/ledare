@@ -1,6 +1,67 @@
-load("@rules_rust//rust:defs.bzl", "rust_test")
+load("@protobuf//bazel:proto_library.bzl", "proto_library")
+load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
+load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
+load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
+load("//tools/buffa:defs.bzl", "buffa_rust_library")
 
 package(default_visibility = ["//ledare:users"])
+
+# The declarations of a schematic script in one variant of its block, which
+# its host writes and the finish reads (proposals/procedural_schematics.md,
+# "The declarations").
+proto_library(
+    name = "declarations_proto",
+    srcs = ["declarations.proto"],
+    deps = ["//ledare/circuit:circuit_proto"],
+)
+
+py_proto_library(
+    name = "declarations_py_pb2",
+    deps = [":declarations_proto"],
+)
+
+buffa_rust_library(
+    name = "declarations_rust_proto",
+    proto = ":declarations_proto",
+    deps = ["//ledare/circuit:circuit_rust_proto"],
+)
+
+# The crate `procedural_schematic`, the host: evaluates a script in one
+# variant of its block and gives its declarations, or its errors at their
+# places (proposals/procedural_schematics.md, "The crate and its program
+# (2b)").
+rust_library(
+    name = "procedural_schematic",
+    srcs = [
+        "checks.rs",
+        "checks_tests.rs",
+        "describe.rs",
+        "diagnostic.rs",
+        "host.rs",
+        "host_tests.rs",
+        "lib.rs",
+        "place.rs",
+        "place_tests.rs",
+        "reading.rs",
+        "reading_tests.rs",
+        "recorder.rs",
+        "testing.rs",
+        "values.rs",
+        "words.rs",
+        "words_tests.rs",
+    ],
+    deps = [
+        ":declarations_rust_proto",
+        "//ledare/circuit:circuit_rust_proto",
+        "//ledare/frontend",
+        "//ledare/quantity:quantity_rust",
+        "//ledare/quantity:quantity_rust_proto",
+        "@crates//:buffa",
+        "@crates//:buffa-descriptor",
+        "@starlark_crates//:allocative",
+        "@starlark_crates//:starlark",
+    ],
+)
 
 # The interpreter that procedural schematics' scripts run in, evaluating a
 # script as the host will: statements at the top level, no `load`, no types,
@@ -14,4 +75,190 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     deps = ["@starlark_crates//:starlark"],
+)
+
+# The host: evaluates a script in one variant of its block and writes its
+# declarations, a binary ledare.procedural.Declarations, or prints its
+# errors at their places and exits 1; exits 2 where its inputs don't read
+# (script_declarations.rs).
+rust_binary(
+    name = "script_declarations",
+    srcs = ["script_declarations.rs"],
+    deps = [
+        ":procedural_schematic",
+        "//ledare/circuit:circuit_rust_proto",
+        "@crates//:buffa",
+        "@crates//:buffa-descriptor",
+    ],
+)
+
+# The parameters that the fixtures read.
+proto_library(
+    name = "procedural_test_proto",
+    testonly = True,
+    srcs = ["procedural_test.proto"],
+    visibility = ["//visibility:private"],
+    deps = [
+        "//ledare:parameters_proto",
+        "//ledare:units_proto",
+        "//ledare/quantity:quantity_proto",
+    ],
+)
+
+descriptor_set(
+    name = "procedural_test_descriptors",
+    testonly = True,
+    visibility = ["//visibility:private"],
+    deps = [":procedural_test_proto"],
+)
+
+# The fixtures' parameters in binary, as the build writes a block's
+# (name_<pdk>_parameters.binpb), encoded by protoc from each textproto:
+# fixtures/parameters.txtpb, which every fixture reads, and a fixture's own
+# beside it.
+_PARAMETERS = [path.removesuffix(".txtpb") for path in glob(["fixtures/*.txtpb"])]
+
+[
+    genrule(
+        name = path.removeprefix("fixtures/") + "_parameters",
+        testonly = True,
+        srcs = [
+            path + ".txtpb",
+            ":procedural_test_descriptors",
+        ],
+        outs = [path + ".binpb"],
+        cmd = "$(execpath @protobuf//:protoc) --descriptor_set_in=$(execpath :procedural_test_descriptors) " +
+              "--encode=ledare.procedural_test.ProceduralTestParameters " +
+              "ledare/schematic/procedural/procedural_test.proto < $(execpath %s.txtpb) > $@" % path,
+        tools = ["@protobuf//:protoc"],
+        visibility = ["//visibility:private"],
+    )
+    for path in _PARAMETERS
+]
+
+# The descriptors of the children's circuits.
+descriptor_set(
+    name = "circuit_descriptors",
+    testonly = True,
+    visibility = ["//visibility:private"],
+    deps = ["//ledare/circuit:circuit_proto"],
+)
+
+# The children that every fixture is given, `left` and `right`, in binary,
+# as the build writes a child's circuit (name_<pdk>_schematic_circuit.binpb).
+[
+    genrule(
+        name = "child_" + child,
+        testonly = True,
+        srcs = [
+            "fixtures/children/%s.txtpb" % child,
+            ":circuit_descriptors",
+        ],
+        outs = ["fixtures/children/%s.binpb" % child],
+        cmd = "$(execpath @protobuf//:protoc) --descriptor_set_in=$(execpath :circuit_descriptors) " +
+              "--encode=ledare.Package ledare/circuit/circuit.proto " +
+              "< $(execpath fixtures/children/%s.txtpb) > $@" % child,
+        tools = ["@protobuf//:protoc"],
+        visibility = ["//visibility:private"],
+    )
+    for child in [
+        "left",
+        "right",
+    ]
+]
+
+rust_test(
+    name = "procedural_schematic_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":procedural_schematic",
+    data = [
+        "fixtures/children/left.binpb",
+        "fixtures/children/right.binpb",
+        "fixtures/parameters.binpb",
+        "fixtures/steps_at_end.star",
+        "fixtures/steps_in_loop.star",
+        ":procedural_test_descriptors",
+    ],
+    env = {
+        "LEFT": "$(rlocationpath fixtures/children/left.binpb)",
+        "PARAMETERS": "$(rlocationpath fixtures/parameters.binpb)",
+        "PROCEDURAL_TEST_DESCRIPTORS": "$(rlocationpath :procedural_test_descriptors)",
+        "RIGHT": "$(rlocationpath fixtures/children/right.binpb)",
+        "STEPS_AT_END": "$(rlocationpath fixtures/steps_at_end.star)",
+        "STEPS_IN_LOOP": "$(rlocationpath fixtures/steps_in_loop.star)",
+    },
+    deps = ["@rules_rust//rust/runfiles"],
+)
+
+# The fixtures, each evaluated with fixtures/parameters.txtpb, or its own
+# parameters beside it, and the children `left` and `right`: its
+# declarations, or each error at its place, as fixtures_golden.txt holds
+# them. After a change that is meant to change them, update the golden file
+# with `bazel run //ledare/schematic/procedural:fixtures_test -- --update`.
+rust_test(
+    name = "fixtures_test",
+    size = "small",
+    srcs = ["fixtures_test.rs"],
+    args = [
+        "--descriptors=$(rlocationpath :procedural_test_descriptors)",
+        "--parameters=$(rlocationpath fixtures/parameters.binpb)",
+        "--left=$(rlocationpath fixtures/children/left.binpb)",
+        "--right=$(rlocationpath fixtures/children/right.binpb)",
+        "--golden=$(rlocationpath fixtures_golden.txt)",
+    ] + [
+        "$(rlocationpath %s):$(rlocationpath %s)" % (
+            fixture,
+            fixture.removesuffix(".star") + ".binpb",
+        ) if fixture.removesuffix(".star") in _PARAMETERS else "$(rlocationpath %s)" % fixture
+        for fixture in glob(["fixtures/*.star"])
+    ],
+    data = [
+        "fixtures/children/left.binpb",
+        "fixtures/children/right.binpb",
+        "fixtures_golden.txt",
+        ":procedural_test_descriptors",
+    ] + glob(["fixtures/*.star"]) + [path + ".binpb" for path in _PARAMETERS],
+    use_libtest_harness = False,
+    deps = [
+        ":procedural_schematic",
+        "//ledare/circuit:circuit_rust_proto",
+        "@crates//:buffa",
+        "@crates//:buffa-descriptor",
+        "@rules_rust//rust/runfiles",
+    ],
+)
+
+# script_declarations on a fixture that reads and on one that fails, and
+# with inputs that don't read: its outputs and its exit codes, 0, 1 and 2.
+rust_test(
+    name = "script_declarations_test",
+    size = "small",
+    srcs = ["script_declarations_test.rs"],
+    args = [
+        "--script_declarations=$(rlocationpath :script_declarations)",
+        "--descriptors=$(rlocationpath :procedural_test_descriptors)",
+        "--parameters=$(rlocationpath fixtures/parameters.binpb)",
+        "--left=$(rlocationpath fixtures/children/left.binpb)",
+        "--right=$(rlocationpath fixtures/children/right.binpb)",
+        "--reads=$(rlocationpath fixtures/every_word.star)",
+        "--fails=$(rlocationpath fixtures/net_on_one_pin.star)",
+    ],
+    data = [
+        "fixtures/children/left.binpb",
+        "fixtures/children/right.binpb",
+        "fixtures/every_word.star",
+        "fixtures/net_on_one_pin.star",
+        "fixtures/parameters.binpb",
+        ":procedural_test_descriptors",
+        ":script_declarations",
+    ],
+    use_libtest_harness = False,
+    deps = [
+        ":declarations_rust_proto",
+        "@crates//:buffa",
+        "@rules_rust//rust/runfiles",
+    ],
 )

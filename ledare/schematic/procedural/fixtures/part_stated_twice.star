@@ -1,0 +1,10 @@
+"""A part's name stated twice, the second time by a function's call."""
+
+ports([inp("a"), out("b"), ground("vss")])
+
+def unit(name):
+    capacitor(name, "mim", a = "a", b = "b", w = 5000, l = 5000)
+
+capacitor("C3", "mim", a = "a", b = "vss", w = 5000, l = 5000)
+unit("C2")
+unit("C3")
