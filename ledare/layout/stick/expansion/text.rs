@@ -1,6 +1,7 @@
 //! An [`Expanded`] as text, one line for each node, segment, access, order,
 //! correspondence and its pairs, spacing, width, same metal, within, statement,
-//! pin's place and name's provenance, and the abutting edges, which the
+//! pin's place and name's provenance, the abutting edges, and whether the
+//! drawing is its own image top to bottom as a whole, which the
 //! fixtures' golden file holds
 //! (proposals/stick_blocks.md, "Where the tests go"). Each field is
 //! written out, a pin's native area, an access's envelope and an order's
@@ -238,6 +239,9 @@ pub fn describe(expanded: &Expanded, file: &str, text: &str) -> String {
             };
             let _ = writeln!(out, "  {} at {at}", pin.port);
         }
+    }
+    if expanded.top_to_bottom {
+        out.push_str("top to bottom: the drawing is its own image top to bottom as a whole\n");
     }
     out.push_str("provenance:\n");
     for o in &expanded.provenance {

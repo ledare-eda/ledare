@@ -14,6 +14,10 @@ source, which copies no block, and its diagram's copy
 - the pins' places that the parameters state are held to the diagram's
   `pins_at` in nm, whichever unit states them (fixtures/pinned.stk), and
   parameters that state them in two fields are refused;
+- a diagram whose one frame is its own image top to bottom as a whole
+  (fixtures/mirrored.stk) marks its cell so, for its fill, and the same
+  one whose `mirror_y` has `within` (fixtures/mirrored_within.stk), or
+  one with no `mirror_y`, doesn't;
 - a schematic that places blocks is refused, as a diagram draws a leaf;
 - a reference reads as the build writes it, and fails naming what it
   lacks;
@@ -35,6 +39,8 @@ from typing import Any
 
 from python.runfiles import runfiles
 
+from ledare.layout import cell_pb2
+from ledare.layout.cell import from_library
 from ledare.layout.errors import LayoutError
 from ledare.layout.layout_test_pb2 import Pinned, Stated, TwicePinned
 from ledare.layout.routing.lowering.metric import ConstraintError
@@ -93,6 +99,16 @@ def stated(p: Stated, pdk: Pdk, netlist: Netlist) -> None:
     _transistor(pdk, netlist)
 
 
+@generator(parameters=Stated, ports=[inout("d"), inp("g"), ground("s")])
+def mirrored(p: Stated, pdk: Pdk, netlist: Netlist) -> None:
+    """Two of the block's transistors in parallel, M1 and M2, which a
+    diagram draws as each other's images top to bottom."""
+    core = pdk.device_class("core")
+    nmos = core.nmos(w=2 * core.min_length_nm, l=core.min_length_nm)
+    for name in ("M1", "M2"):
+        netlist.add(name, nmos, d="d", g="g", s="s", b="s")
+
+
 # The block's ports, its drain's and gate's pins at the edges that the
 # diagram takes them to, whose places along them parameters may state.
 _EDGE_PORTS = [inout("d", edge="top"), inp("g", edge="bottom"), ground("s")]
@@ -124,7 +140,7 @@ def _layout(name: str, schematic: Generator[Any] = drawn) -> diagram.DiagramLayo
     path = _Files.fixtures[name]
     descriptors = (
         _Files.stated
-        if schematic in (stated, pinned, twice_pinned)
+        if schematic in (stated, mirrored, pinned, twice_pinned)
         else _Files.parameters
     )
     return diagram.DiagramLayout(
@@ -253,6 +269,32 @@ class DrawTest(unittest.TestCase):
             r"stated pins \(first, second\)",
         ):
             _layout("transistor", twice_pinned).draw(given, _gf180())
+
+    def test_a_whole_frames_mirror_y_marks_the_cell_top_to_bottom(self) -> None:
+        """A diagram whose one frame is its own image top to bottom as a
+        whole, by a `mirror_y` without `within` (fixtures/mirrored.stk),
+        marks its cell so, for its fill, as a picture's `draw` marks it;
+        the same diagram whose `mirror_y` is within its rows alone
+        (fixtures/mirrored_within.stk), and one without a `mirror_y`, don't.
+        The mark is in the `Library` that the layout action writes, as the
+        fill reads it from there: written and read again, each cell's
+        mark is as drawn."""
+        pdk = _gf180()
+        whole = _layout("mirrored", mirrored).draw(Stated(), pdk)
+        within = _layout("mirrored_within", mirrored).draw(Stated(), pdk)
+        bare = _layout("transistor").draw(_DRAWN, pdk)
+        for layout, marked in ((whole, True), (within, False), (bare, False)):
+            with self.subTest(layout.cell.name):
+                self.assertEqual(layout.cell.top_to_bottom, marked)
+                written = layout.cell.library(pdk.name).SerializeToString(
+                    deterministic=True
+                )
+                library = cell_pb2.Library.FromString(written)
+                (geometry,) = [
+                    c.geometry for c in library.cells if c.name == layout.cell.name
+                ]
+                self.assertEqual(geometry.top_to_bottom, marked)
+                self.assertEqual(from_library(library).top_to_bottom, marked)
 
     def test_a_diagram_draws_a_leaf(self) -> None:
         with self.assertRaisesRegex(

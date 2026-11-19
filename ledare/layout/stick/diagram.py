@@ -357,9 +357,10 @@ def draw(
     `Layout.pins_at`, which must be those that the parameters state, if
     they state any, as `LayoutGenerator.draw` holds a Python layout's: the
     same ports in the same order, at the same places in nm (`stated_pins`);
-    and its statements as `Layout.state`. A conflict of the lowering's is
-    raised with each thing of the diagram's in it named by its place, and
-    each place's line shown after it (`located`)."""
+    its statements as `Layout.state`; and, once the graph is lowered, what
+    the expansion says of the drawn cell (`mark`). A conflict of the
+    lowering's is raised with each thing of the diagram's in it named by
+    its place, and each place's line shown after it (`located`)."""
     stated = stated_pins(parameters, diagram.block)
     if stated and [_pin(p) for p in expanded.pins_at] != stated:
         raise LayoutError(
@@ -377,7 +378,23 @@ def draw(
         apply_lowering(layout, graph, native.pins, objects_of(native))
     except ConstraintError as error:
         raise located(error, diagram, expanded) from None
+    mark(layout, expanded)
     layout.finish()
+
+
+def mark(layout: Layout, expanded: expansion_pb2.Expanded) -> None:
+    """What `expanded` says of the drawn cell beside its graph, its
+    statements, its edges and its pins, set on `layout` once its graph is
+    lowered, as a picture's `draw` sets it after its lowering: a drawing
+    that is its own image top to bottom as a whole
+    (`Expanded.top_to_bottom`, a `mirror_y` of the layout's one frame
+    without `within`) marks the cell so (`Cell.top_to_bottom`), so that its
+    fill is mirrored across its middle row too (ledare/layout/fill/fill.py;
+    decisions/layout_library.md, "A block carries its own fill, ..."). The
+    harness of framework_tests marks what it draws by it too, so that the
+    two draw alike."""
+    if expanded.top_to_bottom:
+        layout.cell.top_to_bottom = True
 
 
 @dataclass(frozen=True)

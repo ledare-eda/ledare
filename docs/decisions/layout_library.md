@@ -1431,17 +1431,21 @@ leaves open too, so that no fill below hides under a parent's wiring. A parent's
 shape over a block on a layer that it fills, beyond the ring and the block's own
 shapes and pins, and two blocks whose boxes overlap, are errors of the parent's
 `finish` naming both. Where a block declares mirror images, its fill is its own
-image across the axis, and across the middle row too where its picture is its
-own image top to bottom as a whole (`Fill.mirrored`, `Cell.top_to_bottom`). The
-generator fills the part that is mirrored with the images of the rest standing
-beside it, which may add exclusion but never hide a boundary that a rule
-measures from either side (`FillLayer.boundaries`: on GF180MCU the Nwell,
-DNWELL, LVPWELL and Dualgate boundaries, DCF.6a to DCF.6d and DPF.6a to DPF.6d;
-on SKY130 the style's guard bands around an n-well and a thick-oxide region):
-where an image's union with the shapes, or with another image, takes such a
-boundary inside it, around which the generator keeps nothing, the fill blocks
-the part of that boundary's ring that the generator misses, so a drawing that is
-its own image there fills as before (ledare/layout/fill/fill_test.py,
+image across the axis, and across the middle row too where its layout is its own
+image top to bottom as a whole (`Fill.mirrored`, `Cell.top_to_bottom`): a
+picture with a `mirror_y` without `within` or `frame`, or a stick diagram of one
+frame with a `mirror_y` without `within`, which its expansion says
+(`Expanded.top_to_bottom`) and its draw sets on the cell as a picture's `draw`
+does, so that a block marks its cell alike whichever draws it. The generator
+fills the part that is mirrored with the images of the rest standing beside it,
+which may add exclusion but never hide a boundary that a rule measures from
+either side (`FillLayer.boundaries`: on GF180MCU the Nwell, DNWELL, LVPWELL and
+Dualgate boundaries, DCF.6a to DCF.6d and DPF.6a to DPF.6d; on SKY130 the
+style's guard bands around an n-well and a thick-oxide region): where an image's
+union with the shapes, or with another image, takes such a boundary inside it,
+around which the generator keeps nothing, the fill blocks the part of that
+boundary's ring that the generator misses, so a drawing that is its own image
+there fills as before (ledare/layout/fill/fill_test.py,
 layout/fill/fill_pattern_test.py). The sky130A fill is the style's coarser
 passes, each metal's kept from the metals beside it (`MagicFill`): with every
 pass its squares filled gaps between wires and moved the StrongARM's outputs by
@@ -1471,7 +1475,12 @@ a side where a resistor's RES_MK keeps dummy poly2 19.7 µm off); every block
 blocked on every layer (a parent couldn't route over its blocks); fill mirrored
 across the middle row for every mirrored block (it cost the DAC comparator all
 its own fill on gf180mcuD, and the sky130A blocks 20 % to 100 % of their metal
-fill by layer).
+fill by layer); a diagram's cell left unmarked (the mirror bank drawn from its
+diagram filled m4 unlike under and over its output crossing, and failed
+sky130A's symmetry check, C(outa,vss)/C(outb,vss) 1.047/1.132 fF against a limit
+of 0.021 on the difference, where marked it reads 1.038/1.038 at no cost in
+area); the mark derived in Python from the diagram's text (the expansion reads
+the symmetry statements, and the rule would be in two languages).
 
 ## GDS and rendering
 

@@ -72,9 +72,10 @@ variant's at the variant's own parameters, in four build actions
 3. **expand**: Stick's expansion, `stick_expand`, on the rows: the routing IR's
    graph, its statements, the cell's abutting edges and its pins' places;
 4. **draw**: the rows placed again in the layout, the expansion's statements
-   stated, the graph lowered once, the layout finished, and the files written
-   that a Python layout's action writes, which the block's checks, golden,
-   tables and parents read.
+   stated, the graph lowered once, the cell marked as its own image top to
+   bottom where the expansion says so, for its fill, the layout finished, and
+   the files written that a Python layout's action writes, which the block's
+   checks, golden, tables and parents read.
 
 `bazel build :<block>_<pdk>_stick` shows what the first three wrote, the
 expansion as text too (`<block>_<pdk>_stick_expanded.txt`), and
@@ -866,8 +867,9 @@ fill and a chip's off it (SkyWater's waffle drops; GF180MCU's `Metal1_BLK` to
 `MetalT_BLK`, `PR_bndry` and two blockages of its diffusion and poly fill,
 `COMP_BLK` and `Poly2_BLK`). A block whose schematic declares mirror images gets
 fill that is its own image across its axis, and across its middle row too where
-its picture is its own image top to bottom as a whole (`mirror_y` without
-`within`). The render (`<block>_<pdk>_render`) hides the marks. See
+its picture or its stick diagram is its own image top to bottom as a whole
+(`mirror_y` without `within`, of a diagram's one frame). The render
+(`<block>_<pdk>_render`) hides the marks. See
 [decisions/layout_library.md](decisions/layout_library.md), "A block carries its
 own fill, ...".
 

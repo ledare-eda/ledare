@@ -347,6 +347,7 @@ withins:
 statements:
   alike top-upper, lower-bottom: the diagram's symmetry statements keep the gaps each other's images
   alike upper-middle, middle-lower: the diagram's symmetry statements keep the gaps each other's images
+top to bottom: the drawing is its own image top to bottom as a whole
 provenance:
   upper.outp.sd.1: centroids_held.stk:11:48: one of `upper`'s contacts of "outp"
   t_upper.outp/upper.outp.sd.1.via: centroids_held.stk:11:48: the via of the wire of "outp" on `t_upper` over one of `upper`'s contacts of "outp"
@@ -2171,6 +2172,7 @@ withins:
   left_end(lower), tail_col, right_end(lower)/tail_col/t_lower-t_upper: tail_col/t_lower-t_upper within row.lower, by its points, labelled left_end(lower), tail_col, right_end(lower)
 statements:
   alike top-upper, lower-bottom: the diagram's symmetry statements keep the gaps each other's images
+top to bottom: the drawing is its own image top to bottom as a whole
 provenance:
   upper.tail.sd.1: mirror_y.stk:11:48: one of `upper`'s contacts of "tail"
   t_upper.tail/upper.tail.sd.1.via: mirror_y.stk:11:48: the via of the wire of "tail" on `t_upper` over one of `upper`'s contacts of "tail"
@@ -2234,6 +2236,7 @@ correspondences:
     tail_col@t_middle ~ tail_col@t_middle
 statements:
   alike top-upper, lower-bottom: the diagram's symmetry statements keep the gaps each other's images
+top to bottom: the drawing is its own image top to bottom as a whole
 provenance:
   upper.tail.sd.1: mirror_y_about.stk:12:48: one of `upper`'s contacts of "tail"
   t_upper.tail/upper.tail.sd.1.via: mirror_y_about.stk:12:48: the via of the wire of "tail" on `t_upper` over one of `upper`'s contacts of "tail"
@@ -3692,6 +3695,7 @@ correspondences:
     t_upper.tail/upper.tail.sd.1.via ~ t_lower.tail/lower.tail.sd.1.via
 statements:
   alike top-upper, lower-bottom: the diagram's symmetry statements keep the gaps each other's images
+top to bottom: the drawing is its own image top to bottom as a whole
 provenance:
   upper.tail.sd.1: pinned_images.stk:13:61: one of `upper`'s contacts of "tail"
   t_upper.tail/upper.tail.sd.1.via: pinned_images.stk:13:61: the via of the wire of "tail" on `t_upper` over one of `upper`'s contacts of "tail"
@@ -4583,6 +4587,7 @@ withins:
   left_end(lower), outn_col, right_end(lower)/outn_col/t_lower_outn-t_upper_outn: outn_col/t_lower_outn-t_upper_outn within row.lower, by its points, labelled left_end(lower), outn_col, right_end(lower)
 statements:
   alike top-upper, lower-bottom: the diagram's symmetry statements keep the gaps each other's images
+top to bottom: the drawing is its own image top to bottom as a whole
 provenance:
   upper.tail.sd.4: swapped_rows.stk:12:53: one of `upper`'s contacts of "tail"
   t_upper_tail.tail/upper.tail.sd.4.via: swapped_rows.stk:12:53: the via of the wire of "tail" on `t_upper_tail` over one of `upper`'s contacts of "tail"
@@ -4695,6 +4700,7 @@ withins:
   left_end(lower), tail_col, right_end(lower)/tail_col/t_lower-t_upper: tail_col/t_lower-t_upper within row.lower, by its points, labelled left_end(lower), tail_col, right_end(lower)
 statements:
   alike top-upper, lower-bottom: the diagram's symmetry statements keep the gaps each other's images
+top to bottom: the drawing is its own image top to bottom as a whole
 provenance:
   upper.tail.sd.1: unequal_sets.stk:11:48: one of `upper`'s contacts of "tail"
   t_upper.tail/upper.tail.sd.1.via: unequal_sets.stk:11:48: the via of the wire of "tail" on `t_upper` over one of `upper`'s contacts of "tail"

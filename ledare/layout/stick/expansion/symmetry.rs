@@ -53,7 +53,7 @@ use statements_rust_proto::ledare::{Alike, AlikeGap, Statement, statement};
 use stick_frontend::Facts;
 use stick_frontend::Span;
 use stick_frontend::variant::{
-    Def, Id, Line, Place, Point, Set, StatementKind, Symmetry, SymmetryKind,
+    Def, Id, Line, Place, Point, Set, StatementKind, Symmetry, SymmetryKind, Variant,
 };
 
 use super::{Expander, origin};
@@ -76,6 +76,25 @@ fn mirrored(a: &Rect, b: &Rect, centre: Option<i64>) -> bool {
     match centre {
         None => a.x0 == b.x0 && a.x1 == b.x1,
         Some(four) => 2 * (a.x0 + b.x1) == four && 2 * (a.x1 + b.x0) == four,
+    }
+}
+
+/// Whether the variant's drawing is its own image top to bottom as a
+/// whole, which its fill is then too, across the cell's middle row
+/// (expansion.proto's `Expanded.top_to_bottom`): a layout of one frame,
+/// one of whose symmetry statements is a `mirror_y` without `within`. A
+/// picture's `draw` sets the cell so for a `mirror_y` without `within` or
+/// `frame`, and a picture of frames side by side names a frame in every
+/// declaration, so a layout of several frames is never so, as no
+/// statement speaks of all of them.
+pub(super) fn top_to_bottom(variant: &Variant) -> bool {
+    match variant.frames.as_slice() {
+        [frame] => variant
+            .frame(*frame)
+            .symmetry
+            .iter()
+            .any(|s| s.kind == SymmetryKind::MirrorY && s.within.is_none()),
+        _ => false,
     }
 }
 

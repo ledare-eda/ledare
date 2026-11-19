@@ -1,0 +1,29 @@
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(top, upper, lower, bottom),
+                d_col := column("d", to = "top", pin = "top"),
+                right_end(top, upper, lower, bottom),
+                g_col := column("g", to = "bottom", pin = "bottom"),
+                s_col := column("s", to = ["top", "bottom"], pin = True),
+            ],
+            rows = [
+                top := rail("s", contacts(upper, "s"), s_col),
+                t_upper := track(wire("d", contacts(upper, "d"), d_col)),
+                upper := row("M1", sd = "up"),
+                t_upper_g := track(wire("g", gate(upper, "g"), g_col)),
+                t_lower_g := track(wire("g", gate(lower, "g"), g_col)),
+                lower := row("M2", sd = "down"),
+                t_lower := track(wire("d", contacts(lower, "d"), d_col)),
+                bottom := rail("s", contacts(lower, "s"), s_col),
+            ],
+            symmetry = [
+                mirror_y(),
+            ],
+        ),
+    ],
+    statements = [
+        single_cuts(["d", "s"]),
+    ],
+)
