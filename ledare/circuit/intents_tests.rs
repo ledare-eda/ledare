@@ -1,8 +1,8 @@
 use super::*;
 use circuit_rust_proto::ledare::{
-    Aggressor, CurrentSource, ExternalSpice, IdealCapacitor, IdealInductor, IdealResistor, Mosfet,
-    Netlist, PdkCapacitor, PdkDiode, PdkResistor, Port, Sensitive, SpeedCritical, Vccs, Vcvs,
-    VoltageSource, device,
+    Aggressor, CurrentSource, ExternalSpice, IdealCapacitor, IdealInductor, IdealResistor, Intent,
+    Mosfet, Netlist, PdkCapacitor, PdkDiode, PdkResistor, Port, Sensitive, SpeedCritical, Vccs,
+    Vcvs, VoltageSource, device,
 };
 
 fn port(name: &str, role: port::Role, complement: &str) -> Port {

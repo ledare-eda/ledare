@@ -62,8 +62,10 @@ py_library(
     data = [":circuit_answers"],
     deps = [
         ":parity_py_pb2",
+        "//ledare:schematic_circuit",
         "//ledare/circuit",
         "//ledare/circuit:circuit_py_pb2",
+        "//ledare/circuit:net_images_py_pb2",
         "//ledare/pdk",
         "//ledare/pdk:pdk_py_pb2",
         "//ledare/schematic:parts",
@@ -83,7 +85,9 @@ py_test(
     deps = [
         ":parity",
         ":parity_py_pb2",
+        "//ledare/circuit",
         "//ledare/circuit:circuit_py_pb2",
+        "//ledare/circuit:net_images_py_pb2",
         "//ledare/pdk",
         "//ledare/schematic/procedural:declarations_py_pb2",
         "//tools/python:protobuf",
@@ -195,12 +199,44 @@ genrule(
     visibility = ["//visibility:private"],
 )
 
-# The cases, the wire cases and the requests, each answered on every PDK
-# and on the test's own descriptor, with testdata/inverter.txtpb of
-# ledare/circuit, a testbench.
+# The deep cases: packages too deep to write by hand, blocks each on the
+# axis of the next, which a program writes (testdata/deep_cases.py),
+# testdata/deep/<case>.binpb.
+_DEEP_CASES = [
+    "hierarchy",
+    "hierarchy_broken",
+]
+
+py_binary(
+    name = "deep_cases_writer",
+    testonly = True,
+    srcs = ["testdata/deep_cases.py"],
+    main = "testdata/deep_cases.py",
+    visibility = ["//visibility:private"],
+    deps = [
+        "//ledare/circuit:circuit_py_pb2",
+        "//tools/python:protobuf",
+    ],
+)
+
+genrule(
+    name = "deep_cases",
+    testonly = True,
+    outs = ["testdata/deep/%s.binpb" % case for case in _DEEP_CASES],
+    cmd = "$(execpath :deep_cases_writer) $(OUTS)",
+    tools = [":deep_cases_writer"],
+    visibility = ["//visibility:private"],
+)
+
+# The cases, the wire cases, the deep cases and the requests, each answered
+# on every PDK and on the test's own descriptor, with
+# testdata/inverter.txtpb of ledare/circuit, a testbench.
 _PACKAGES = [path + ".binpb" for path in _CASES] + [
     "testdata/wire/%s.binpb" % case
     for case in _WIRE_CASES
+] + [
+    "testdata/deep/%s.binpb" % case
+    for case in _DEEP_CASES
 ] + ["//ledare/circuit:inverter_binpb"]
 
 _PDKS = ["//ledare/pdk:%s_descriptor_binpb" % pdk for pdk in PDKS] + [

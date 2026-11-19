@@ -3,11 +3,13 @@
 //! library in Rust, the crates `circuit`, `pdk_classes` and
 //! `procedural_finish`, answers of a package, on the PDKs given, and of
 //! the declarations given, their devices made and their intents expanded,
-//! a binary `ledare.parity.Answers`, which
-//! parity.py holds to the Python's. Each operation ends on its own: an
-//! error of one is its answer, and the others are answered. It writes the
-//! answers and exits 0; where its inputs don't read, it says so on stderr
-//! and exits 2.
+//! a binary `ledare.parity.Answers`, which parity.py holds to the
+//! Python's: the package encoded again, the kinds of device, its devices
+//! made again, what validation reads of its modules' intents, and each
+//! netlist module's symmetry, exclusions and nets' images. Each operation
+//! ends on its own: an error of one is its answer, and the others are
+//! answered. It writes the answers and exits 0; where its inputs don't
+//! read, it says so on stderr and exits 2.
 //!
 //! Usage:
 //!
@@ -22,10 +24,13 @@ use std::process::ExitCode;
 use buffa::Message;
 use circuit::devices::{self, Kind};
 use circuit::intents::{self, Classification};
+use circuit::modules::Modules;
+use circuit::{electrical, images, symmetry};
 use circuit_rust_proto::ledare::{Device, NetPair, Package, Polarity, device, intent, module};
 use declarations_rust_proto::ledare::procedural::{Declarations, part};
 use parity_rust_proto::ledare::parity::{
-    Answers, Carried, Ending, Expanded, KindFacts, Made, ModuleIntents, Sourced,
+    Answers, Carried, Encoded, Ending, Excluded, Exclusions, Expanded, Images, KindFacts, Made,
+    ModuleIntents, ModuleSymmetry, Sourced,
 };
 use pdk_classes::{MosfetSize, Pdk, PdkError};
 use procedural_finish::intents as declared;
@@ -111,6 +116,7 @@ fn run() -> Result<(), String> {
             .unwrap_or_default(),
         intents: module_intents(&package),
         expanded: declarations.as_ref().map(expanded).unwrap_or_default(),
+        symmetry: module_symmetry(&package),
         ..Default::default()
     };
     std::fs::write(&args.output, answers.encode_to_vec())
@@ -348,4 +354,134 @@ fn expanded(declarations: &Declarations) -> Vec<Expanded> {
             },
         })
         .collect()
+}
+
+/// The pairs of `map`, sorted.
+fn net_pairs(map: symmetry::Map) -> Vec<NetPair> {
+    map.into_iter()
+        .map(|(a, b)| NetPair {
+            a,
+            b,
+            ..Default::default()
+        })
+        .collect()
+}
+
+/// A map of the symmetry's, or how it failed: its `SymmetryError` with its
+/// words, MISSING or UNSUPPORTED.
+fn mapped(found: Result<symmetry::Map, symmetry::Failure>) -> Images {
+    match found {
+        Ok(map) => Images {
+            ending: Ending::VALUE.into(),
+            map: net_pairs(map),
+            ..Default::default()
+        },
+        Err(symmetry::Failure::Symmetry(words)) => Images {
+            ending: Ending::ERROR.into(),
+            error: format!("SymmetryError: {words}"),
+            ..Default::default()
+        },
+        Err(symmetry::Failure::Missing(_)) => Images {
+            ending: Ending::MISSING.into(),
+            ..Default::default()
+        },
+        Err(symmetry::Failure::Unsupported(_)) => Images {
+            ending: Ending::UNSUPPORTED.into(),
+            ..Default::default()
+        },
+    }
+}
+
+/// A declaration's exclusions, sorted by their pairs, or how they failed.
+fn excluded(
+    found: Result<BTreeMap<electrical::NetPair, BTreeSet<String>>, electrical::Failure>,
+) -> Exclusions {
+    let (ending, error) = match found {
+        Ok(found) => {
+            return Exclusions {
+                ending: Ending::VALUE.into(),
+                excluded: found
+                    .into_iter()
+                    .map(|((a, b), nets)| Excluded {
+                        pair: buffa::MessageField::some(NetPair {
+                            a,
+                            b,
+                            ..Default::default()
+                        }),
+                        nets: nets.into_iter().collect(),
+                        ..Default::default()
+                    })
+                    .collect(),
+                ..Default::default()
+            };
+        }
+        Err(electrical::Failure::Exclusion(words)) => {
+            (Ending::ERROR, format!("ExclusionError: {words}"))
+        }
+        Err(electrical::Failure::Symmetry(words)) => {
+            (Ending::ERROR, format!("SymmetryError: {words}"))
+        }
+        Err(electrical::Failure::Missing(_)) => (Ending::MISSING, String::new()),
+        Err(electrical::Failure::Unsupported(_)) => (Ending::UNSUPPORTED, String::new()),
+    };
+    Exclusions {
+        ending: ending.into(),
+        error,
+        ..Default::default()
+    }
+}
+
+/// The images of the module `name` of `package`, encoded, or how they
+/// failed.
+fn encoded_images(package: &Package, name: &str) -> Encoded {
+    match images::images(package, name) {
+        Ok(found) => Encoded {
+            ending: Ending::VALUE.into(),
+            bytes: found.encode_to_vec(),
+            ..Default::default()
+        },
+        Err(images::Failure::Missing(_)) => Encoded {
+            ending: Ending::MISSING.into(),
+            ..Default::default()
+        },
+        Err(images::Failure::Unsupported(_)) => Encoded {
+            ending: Ending::UNSUPPORTED.into(),
+            ..Default::default()
+        },
+    }
+}
+
+/// Each netlist module's symmetry: its symmetric and mirrored pairs, of
+/// the module itself; the mirror images of its nets, `mirror` and
+/// `partial`, of the package's module of its name; each mirror parasitics
+/// declaration's exclusions, in the intents' order; and its nets' images.
+fn module_symmetry(package: &Package) -> Vec<ModuleSymmetry> {
+    let modules = Modules::of(package);
+    let mut answers = Vec::new();
+    for module in &package.modules {
+        let Some(module::Body::Netlist(netlist)) = &module.body else {
+            continue;
+        };
+        let name = module.name.as_str();
+        answers.push(ModuleSymmetry {
+            module: module.name.clone(),
+            pairs: buffa::MessageField::some(mapped(symmetry::pairs(module))),
+            mirrored: buffa::MessageField::some(mapped(symmetry::mirrored(module))),
+            mirror: buffa::MessageField::some(mapped(symmetry::mirror(&modules, name))),
+            partial: buffa::MessageField::some(mapped(symmetry::partial(&modules, name))),
+            exclusions: netlist
+                .intents
+                .iter()
+                .filter_map(|intent| match &intent.kind {
+                    Some(intent::Kind::MirrorParasitics(value)) => {
+                        Some(excluded(electrical::exclusions(value, &modules, name)))
+                    }
+                    _ => None,
+                })
+                .collect(),
+            images: buffa::MessageField::some(encoded_images(package, name)),
+            ..Default::default()
+        });
+    }
+    answers
 }

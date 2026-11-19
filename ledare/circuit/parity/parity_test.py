@@ -1,6 +1,6 @@
 """The circuit parity test's own pieces: how an operation's exception ends
-it, how a declared intent's expansion ends, the scrambled package, and
-where two answers first differ."""
+it, how a declared intent's expansion ends, a module's symmetry, the
+scrambled package, and where two answers first differ."""
 
 from __future__ import annotations
 
@@ -8,7 +8,7 @@ import unittest
 
 from google.protobuf import text_format
 
-from ledare.circuit import circuit_pb2
+from ledare.circuit import circuit_pb2, electrical, net_images_pb2, symmetry
 from ledare.circuit.parity import parity, parity_pb2
 from ledare.pdk.pdk import PdkError
 from ledare.schematic.procedural import declarations_pb2
@@ -127,6 +127,12 @@ class EndedTest(unittest.TestCase):
         self.assertEqual(
             (pdk.ending, pdk.error), (parity_pb2.ERROR, "PdkError: too small")
         )
+        for error, words in (
+            (symmetry.SymmetryError("cell: M1"), "SymmetryError: cell: M1"),
+            (electrical.ExclusionError("refers"), "ExclusionError: refers"),
+        ):
+            ended = raising(error)
+            self.assertEqual((ended.ending, ended.error), (parity_pb2.ERROR, words))
         self.assertEqual(raising(KeyError("d")).ending, parity_pb2.MISSING)
         self.assertEqual(raising(ValueError("no kind")).ending, parity_pb2.UNSUPPORTED)
         with self.assertRaisesRegex(
@@ -176,6 +182,96 @@ class ExpandedTest(unittest.TestCase):
         for text in ("dummy_switch { numerator: 1 }", ""):
             with self.subTest(text):
                 self.assertEqual(_expanded(text).ending, parity_pb2.UNSUPPORTED)
+
+
+_SYMMETRIC = """
+top: "cell"
+modules {
+  name: "cell"
+  ports { name: "i1" }
+  ports { name: "i2" }
+  netlist {
+    nets: "i1"
+    nets: "i2"
+    nets: "vss"
+    devices {
+      name: "M1"
+      mosfet { d: "vss" g: "i1" s: "vss" b: "vss" polarity: NMOS }
+    }
+    devices {
+      name: "M2"
+      mosfet { d: "vss" g: "i2" s: "vss" b: "vss" polarity: NMOS }
+    }
+    intents { symmetry { a: "M1" b: "M2" } }
+    intents { mirror_parasitics { capacitance: true } }
+    intents {
+      mirror_parasitics {
+        exclude_capacitances { a: "i1" b: "vss" }
+      }
+    }
+  }
+}
+modules {
+  name: "spice"
+  external_spice { subckt: "spice" }
+}
+"""
+
+
+class SymmetryTest(unittest.TestCase):
+    def test_each_netlist_module_has_its_symmetry(self) -> None:
+        (cell,) = parity._symmetry(_package(_SYMMETRIC))
+        mapped = [(p.a, p.b) for p in cell.mirror.map]
+        self.assertEqual(mapped, [("i1", "i2"), ("i2", "i1"), ("vss", "vss")])
+        self.assertEqual(cell.partial, cell.mirror)
+        self.assertEqual(
+            [(p.a, p.b) for p in cell.pairs.map], [("M1", "M2"), ("M2", "M1")]
+        )
+        self.assertEqual(cell.mirrored.ending, parity_pb2.VALUE)
+        self.assertEqual(list(cell.mirrored.map), [])
+        # Each mirror parasitics declaration's, in the intents' order.
+        self.assertEqual(
+            [(e.ending, e.error) for e in cell.exclusions],
+            [
+                (parity_pb2.VALUE, ""),
+                (
+                    parity_pb2.ERROR,
+                    "ExclusionError: capacitance exclusions need capacitance enabled",
+                ),
+            ],
+        )
+        self.assertEqual(cell.images.ending, parity_pb2.VALUE)
+        self.assertEqual(
+            net_images_pb2.NetImages.FromString(cell.images.bytes),
+            net_images_pb2.NetImages(
+                images=[
+                    net_images_pb2.NetImage(net="i1", image="i2"),
+                    net_images_pb2.NetImage(net="i2", image="i1"),
+                ]
+            ),
+        )
+
+    def test_a_failure_ends_its_operation_alone(self) -> None:
+        package = _package(_SYMMETRIC)
+        package.modules[0].netlist.intents.add().mirrored.a = "M1"
+        package.modules[0].netlist.intents[-1].mirrored.b = "M9"
+        (cell,) = parity._symmetry(package)
+        self.assertEqual(cell.pairs.ending, parity_pb2.VALUE)
+        self.assertEqual(
+            (cell.mirrored.ending, cell.mirrored.error),
+            (
+                parity_pb2.ERROR,
+                "SymmetryError: cell: M1 is in a symmetric pair and a mirrored pair",
+            ),
+        )
+        self.assertEqual(cell.mirror.ending, parity_pb2.VALUE)
+        self.assertEqual(cell.partial.ending, parity_pb2.ERROR)
+        # The images say why, as their own value.
+        self.assertEqual(cell.images.ending, parity_pb2.VALUE)
+        self.assertEqual(
+            net_images_pb2.NetImages.FromString(cell.images.bytes).no_symmetry,
+            "cell: M1 is in a symmetric pair and a mirrored pair",
+        )
 
 
 class ScrambledTest(unittest.TestCase):
@@ -244,6 +340,36 @@ class DifferencesTest(unittest.TestCase):
             "  python: ending: VALUE intents { source: 'Sensitive' intent: "
             '{ sensitive { net: "a" } } (2a030a0161) }\n'
             "  rust:   ending: ERROR",
+        )
+
+    def test_a_modules_symmetry_differs_with_its_images_decoded(self) -> None:
+        images = net_images_pb2.NetImages(
+            images=[net_images_pb2.NetImage(net="a", image="b")]
+        )
+        python = parity_pb2.Answers(
+            symmetry=[
+                parity_pb2.ModuleSymmetry(
+                    module="cell",
+                    images=parity_pb2.Encoded(
+                        ending=parity_pb2.VALUE, bytes=images.SerializeToString()
+                    ),
+                )
+            ]
+        )
+        rust = parity_pb2.Answers(
+            symmetry=[
+                parity_pb2.ModuleSymmetry(
+                    module="cell", images=parity_pb2.Encoded(ending=parity_pb2.MISSING)
+                )
+            ]
+        )
+        (found,) = parity.differences(python, rust)
+        self.assertEqual(
+            found,
+            "symmetry[0]:\n"
+            '  python: module: "cell" images: VALUE '
+            '{ images { net: "a" image: "b" } }\n'
+            '  rust:   module: "cell" images: MISSING {  }',
         )
 
 

@@ -12,12 +12,13 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use circuit_rust_proto::ledare::{
-    Device, DummySwitch, Intent, Module, intent,
+    Device, DummySwitch, Module, intent,
     match_group::{Electrical, Geometry},
-    module, port,
+    port,
 };
 
 use crate::devices::{self, Kind};
+use crate::modules::intents;
 
 /// `GEOMETRY`'s properties, in its order.
 const GEOMETRY: [Geometry; 18] = [
@@ -68,15 +69,6 @@ pub enum Classification {
     Sensitive,
     /// `"aggressor"`: the nets stated `Aggressor`, and the clock ports.
     Aggressor,
-}
-
-/// The intents of `module`'s netlist, or none where its body is another,
-/// as Python reads `module.netlist` of one, its default.
-fn intents(module: &Module) -> &[Intent] {
-    match &module.body {
-        Some(module::Body::Netlist(netlist)) => &netlist.intents,
-        Some(module::Body::ExternalSpice(_)) | None => &[],
-    }
 }
 
 /// The nets of `module` of `classification`: those that its intents state

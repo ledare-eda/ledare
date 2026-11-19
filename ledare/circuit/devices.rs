@@ -171,7 +171,7 @@ fn nets(kind: &device::Kind) -> Vec<&String> {
 }
 
 /// The oneof's value's terminals' nets, to set, in its facts' order.
-fn nets_mut(kind: &mut device::Kind) -> Vec<&mut String> {
+pub(crate) fn nets_mut(kind: &mut device::Kind) -> Vec<&mut String> {
     match kind {
         device::Kind::Mosfet(m) => vec![&mut m.d, &mut m.g, &mut m.s, &mut m.b],
         device::Kind::PdkResistor(r) => vec![&mut r.a, &mut r.b, &mut r.body],

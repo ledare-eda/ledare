@@ -10,11 +10,13 @@ intents are expanded; a request is answered with a package of no module.
 The answers are `ledare.parity.Answers`: the package decoded and encoded
 again, the kinds of device, each PDK device of the package made again by
 its class, each device of the declarations made by its class as the finish
-makes it, what validation reads of each netlist module's intents, and each
-intent of the declarations expanded as the finish expands it. Each
-operation ends on its own, with its value or its error, and the others are
-answered all the same; an exception of a class that no ending stands for
-fails the test, naming the input and the operation.
+makes it, what validation reads of each netlist module's intents, each
+intent of the declarations expanded as the finish expands it, and each
+netlist module's symmetry: its pairs, the mirror images of its nets, its
+mirror parasitics' exclusions and its nets' images. Each operation ends on
+its own, with its value or its error, and the others are answered all the
+same; an exception of a class that no ending stands for fails the test,
+naming the input and the operation.
 
 A package that the Python's validation finds no problem in is answered
 again scrambled: the repeated fields whose order the canonical form
@@ -49,7 +51,15 @@ from google.protobuf import descriptor as descriptor_lib
 from google.protobuf import message, text_format
 from python.runfiles import runfiles
 
-from ledare.circuit import circuit_pb2, devices, validate
+from ledare import schematic_circuit
+from ledare.circuit import (
+    circuit_pb2,
+    devices,
+    electrical,
+    net_images_pb2,
+    symmetry,
+    validate,
+)
 from ledare.circuit import intents as circuit_intents
 from ledare.circuit.parity import parity_pb2
 from ledare.pdk import pdk_pb2
@@ -81,12 +91,17 @@ class _Ended[T]:
 
 def _ended[T](operation: str, call: Callable[[], T]) -> _Ended[T]:
     """`call`'s value, or the ending of the error that it raises: the
-    library's own (`PdkError`) with its words, `KeyError` as MISSING, and
-    another `ValueError` as UNSUPPORTED. Raises `_Raised` for any other."""
+    library's own (`PdkError`, `SymmetryError`, `ExclusionError`) with its
+    class's name and its words, `KeyError` as MISSING, and another
+    `ValueError` as UNSUPPORTED. Raises `_Raised` for any other."""
     try:
         return _Ended(parity_pb2.VALUE, "", call())
     except PdkError as error:
         return _Ended(parity_pb2.ERROR, f"PdkError: {error}", None)
+    except symmetry.SymmetryError as error:
+        return _Ended(parity_pb2.ERROR, f"SymmetryError: {error}", None)
+    except electrical.ExclusionError as error:
+        return _Ended(parity_pb2.ERROR, f"ExclusionError: {error}", None)
     except KeyError:
         return _Ended(parity_pb2.MISSING, "", None)
     except ValueError:
@@ -329,6 +344,104 @@ def _expanded(
         raise _Raised(operation, error) from error
 
 
+def _images(ended: _Ended[dict[str, str]]) -> parity_pb2.Images:
+    """A map of the symmetry's, sorted, or how it ended."""
+    return parity_pb2.Images(
+        ending=ended.ending,
+        error=ended.error,
+        map=[
+            circuit_pb2.NetPair(a=a, b=b)
+            for a, b in sorted((ended.value or {}).items())
+        ],
+    )
+
+
+def _exclusions(
+    ended: _Ended[dict[electrical.NetPair, frozenset[str]]],
+) -> parity_pb2.Exclusions:
+    """A declaration's exclusions, sorted by their pairs, or how they
+    ended."""
+    return parity_pb2.Exclusions(
+        ending=ended.ending,
+        error=ended.error,
+        excluded=[
+            parity_pb2.Excluded(pair=circuit_pb2.NetPair(a=a, b=b), nets=sorted(nets))
+            for (a, b), nets in sorted((ended.value or {}).items())
+        ],
+    )
+
+
+def _encoded(ended: _Ended[net_images_pb2.NetImages]) -> parity_pb2.Encoded:
+    """The nets' images, encoded, or how they ended."""
+    return parity_pb2.Encoded(
+        ending=ended.ending,
+        bytes=(
+            ended.value.SerializeToString(deterministic=True)
+            if ended.value is not None
+            else b""
+        ),
+    )
+
+
+def _module_symmetry(
+    package: circuit_pb2.Package,
+    modules: dict[str, circuit_pb2.Module],
+    module: circuit_pb2.Module,
+) -> parity_pb2.ModuleSymmetry:
+    """`module`'s symmetry: its symmetric and mirrored pairs, of the module
+    itself; the mirror images of its nets, `mirror` and `partial`, of the
+    package's module of its name; each mirror parasitics declaration's
+    exclusions, in the intents' order; and its nets' images."""
+    name = module.name
+    return parity_pb2.ModuleSymmetry(
+        module=name,
+        pairs=_images(
+            _ended(f"pairs of {name}", functools.partial(symmetry.pairs, module))
+        ),
+        mirrored=_images(
+            _ended(f"mirrored of {name}", functools.partial(symmetry.mirrored, module))
+        ),
+        mirror=_images(
+            _ended(
+                f"mirror of {name}", functools.partial(symmetry.mirror, modules, name)
+            )
+        ),
+        partial=_images(
+            _ended(
+                f"partial of {name}", functools.partial(symmetry.partial, modules, name)
+            )
+        ),
+        exclusions=[
+            _exclusions(
+                _ended(
+                    f"exclusions of {name}'s intent {index}",
+                    functools.partial(
+                        electrical.exclusions, intent.mirror_parasitics, modules, name
+                    ),
+                )
+            )
+            for index, intent in enumerate(module.netlist.intents)
+            if intent.HasField("mirror_parasitics")
+        ],
+        images=_encoded(
+            _ended(
+                f"images of {name}",
+                functools.partial(schematic_circuit.images, package, name),
+            )
+        ),
+    )
+
+
+def _symmetry(package: circuit_pb2.Package) -> list[parity_pb2.ModuleSymmetry]:
+    """Each netlist module's symmetry."""
+    modules = {m.name: m for m in package.modules}
+    return [
+        _module_symmetry(package, modules, module)
+        for module in package.modules
+        if module.WhichOneof("body") == "netlist"
+    ]
+
+
 def python_answers(
     package: bytes,
     pdks: Sequence[Pdk],
@@ -342,6 +455,7 @@ def python_answers(
         kinds=_kinds(),
         remade=_remade(decoded, pdks),
         intents=_intents(decoded),
+        symmetry=_symmetry(decoded),
     )
     if declarations is not None:
         answers.made.extend(_made_of(declarations, pdks))
@@ -526,7 +640,16 @@ def _encoded_difference(python: bytes, rust: bytes) -> str:
 
 def _text(value: message.Message) -> str:
     """`value` on one line; of an expanded intent, each intent decoded,
-    with its bytes."""
+    with its bytes; of a module's symmetry, its images decoded."""
+    if isinstance(value, parity_pb2.ModuleSymmetry):
+        shown = parity_pb2.ModuleSymmetry()
+        shown.CopyFrom(value)
+        shown.ClearField("images")
+        return (
+            f"{text_format.MessageToString(shown, as_one_line=True)} images: "
+            f"{parity_pb2.Ending.Name(value.images.ending)} "
+            f"{{ {_decoded_images(value.images.bytes)} }}"
+        )
     if not isinstance(value, parity_pb2.Expanded):
         return text_format.MessageToString(value, as_one_line=True)
     intents = "".join(
@@ -535,6 +658,14 @@ def _text(value: message.Message) -> str:
         for sourced in value.intents
     )
     return f"ending: {parity_pb2.Ending.Name(value.ending)}{intents}"
+
+
+def _decoded_images(images: bytes) -> str:
+    """Encoded images on one line, or that they don't decode."""
+    try:
+        return _text(net_images_pb2.NetImages.FromString(images))
+    except message.DecodeError:
+        return "(not images)"
 
 
 def _decoded(intent: bytes) -> str:
@@ -551,7 +682,7 @@ def differences(python: parity_pb2.Answers, rust: parity_pb2.Answers) -> list[st
     found = []
     if python.encoded != rust.encoded:
         found.append(f"encoded: {_encoded_difference(python.encoded, rust.encoded)}")
-    for field in ("kinds", "remade", "made", "intents", "expanded"):
+    for field in ("kinds", "remade", "made", "intents", "expanded", "symmetry"):
         python_items = getattr(python, field)
         rust_items = getattr(rust, field)
         for index in range(max(len(python_items), len(rust_items))):

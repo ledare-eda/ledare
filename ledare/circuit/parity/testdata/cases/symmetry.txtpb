@@ -1,0 +1,1720 @@
+# proto-file: ledare/circuit/circuit.proto
+# proto-message: ledare.Package
+#
+# Symmetric and mirrored pairs that are what they say, after
+# schematic_test.py's: a differential pair, ends either way round, parts
+# across the axis, a block on its parent's axis, switches across it whatever
+# their names, an OTA's mirrored pairs that leave nets without a mirror
+# image, symmetric and mirrored pairs together, and cascodes that leave a
+# pair mirrored. Valid, so that it is answered scrambled too.
+
+top: "pair"
+# A differential pair, M1 and M2 symmetric, and its tail M0 on the
+# axis.
+modules {
+  name: "pair"
+  kind: MANUFACTURABLE
+  ports { name: "i1" direction: INPUT role: SIGNAL }
+  ports { name: "i2" direction: INPUT role: SIGNAL }
+  ports { name: "o1" direction: OUTPUT role: SIGNAL }
+  ports { name: "o2" direction: OUTPUT role: SIGNAL }
+  ports { name: "bias" direction: INPUT role: BIAS }
+  ports { name: "vss" direction: INOUT role: GROUND }
+  netlist {
+    nets: "i1"
+    nets: "i2"
+    nets: "o1"
+    nets: "o2"
+    nets: "bias"
+    nets: "vss"
+    nets: "t"
+    devices {
+      name: "M0"
+      mosfet {
+        d: "t"
+        g: "bias"
+        s: "vss"
+        b: "vss"
+        cell: "nfet_03v3"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 1
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "M1"
+      mosfet {
+        d: "o1"
+        g: "i1"
+        s: "t"
+        b: "vss"
+        cell: "nfet_03v3"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 1
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "M2"
+      mosfet {
+        d: "o2"
+        g: "i2"
+        s: "t"
+        b: "vss"
+        cell: "nfet_03v3"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 1
+        multiplier: 1
+      }
+    }
+    intents { symmetry { a: "M1" b: "M2" } }
+  }
+}
+# M2's source and drain the other way round from M1's.
+modules {
+  name: "ends"
+  kind: MANUFACTURABLE
+  ports { name: "i1" direction: INPUT role: SIGNAL }
+  ports { name: "i2" direction: INPUT role: SIGNAL }
+  ports { name: "o1" direction: OUTPUT role: SIGNAL }
+  ports { name: "o2" direction: OUTPUT role: SIGNAL }
+  ports { name: "vss" direction: INOUT role: GROUND }
+  netlist {
+    nets: "i1"
+    nets: "i2"
+    nets: "o1"
+    nets: "o2"
+    nets: "vss"
+    devices {
+      name: "M1"
+      mosfet {
+        d: "o1"
+        g: "i1"
+        s: "vss"
+        b: "vss"
+        cell: "nfet_03v3"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 1
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "M2"
+      mosfet {
+        d: "vss"
+        g: "i2"
+        s: "o2"
+        b: "vss"
+        cell: "nfet_03v3"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 1
+        multiplier: 1
+      }
+    }
+    intents { symmetry { a: "M1" b: "M2" } }
+  }
+}
+# A switch and a capacitor between the sides, each its own mirror
+# image with its ends swapped.
+modules {
+  name: "across"
+  kind: MANUFACTURABLE
+  ports { name: "i1" direction: INPUT role: SIGNAL }
+  ports { name: "i2" direction: INPUT role: SIGNAL }
+  ports { name: "o1" direction: OUTPUT role: SIGNAL }
+  ports { name: "o2" direction: OUTPUT role: SIGNAL }
+  ports { name: "bias" direction: INPUT role: BIAS }
+  ports { name: "vss" direction: INOUT role: GROUND }
+  netlist {
+    nets: "i1"
+    nets: "i2"
+    nets: "o1"
+    nets: "o2"
+    nets: "bias"
+    nets: "vss"
+    nets: "t"
+    devices {
+      name: "M0"
+      mosfet {
+        d: "t"
+        g: "bias"
+        s: "vss"
+        b: "vss"
+        cell: "nfet_03v3"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 1
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "M1"
+      mosfet {
+        d: "o1"
+        g: "i1"
+        s: "t"
+        b: "vss"
+        cell: "nfet_03v3"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 1
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "M2"
+      mosfet {
+        d: "o2"
+        g: "i2"
+        s: "t"
+        b: "vss"
+        cell: "nfet_03v3"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 1
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "M3"
+      mosfet {
+        d: "o1"
+        g: "bias"
+        s: "o2"
+        b: "vss"
+        cell: "nfet_03v3"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 1
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "C1"
+      pdk_capacitor {
+        a: "o2"
+        b: "o1"
+        cell: "cap_mim_2f0fF"
+        device_class: "mim"
+        width_nm: 5000
+        length_nm: 5000
+        multiplier: 1
+      }
+    }
+    intents { symmetry { a: "M1" b: "M2" } }
+  }
+}
+# A block on its parent's axis, X1, its own mirror image, which maps
+# its ports by its own pairs.
+modules {
+  name: "outer"
+  kind: MANUFACTURABLE
+  ports { name: "a" direction: INPUT role: SIGNAL }
+  ports { name: "b" direction: INPUT role: SIGNAL }
+  ports { name: "ya" direction: OUTPUT role: SIGNAL }
+  ports { name: "yb" direction: OUTPUT role: SIGNAL }
+  ports { name: "bias" direction: INPUT role: BIAS }
+  ports { name: "vss" direction: INOUT role: GROUND }
+  netlist {
+    nets: "a"
+    nets: "b"
+    nets: "ya"
+    nets: "yb"
+    nets: "bias"
+    nets: "vss"
+    instances {
+      name: "X1"
+      module: "pair"
+      connections { port: "i1" net: "a" }
+      connections { port: "i2" net: "b" }
+      connections { port: "o1" net: "ya" }
+      connections { port: "o2" net: "yb" }
+      connections { port: "bias" net: "bias" }
+      connections { port: "vss" net: "vss" }
+    }
+    devices {
+      name: "M3"
+      mosfet {
+        d: "ya"
+        g: "bias"
+        s: "vss"
+        b: "vss"
+        cell: "nfet_03v3"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 1
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "M4"
+      mosfet {
+        d: "yb"
+        g: "bias"
+        s: "vss"
+        b: "vss"
+        cell: "nfet_03v3"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 1
+        multiplier: 1
+      }
+    }
+    intents { symmetry { a: "M3" b: "M4" } }
+  }
+}
+# The same without pairs, which claims no symmetry.
+modules {
+  name: "loose"
+  kind: MANUFACTURABLE
+  ports { name: "a" direction: INPUT role: SIGNAL }
+  ports { name: "b" direction: INPUT role: SIGNAL }
+  ports { name: "ya" direction: OUTPUT role: SIGNAL }
+  ports { name: "yb" direction: OUTPUT role: SIGNAL }
+  ports { name: "bias" direction: INPUT role: BIAS }
+  ports { name: "vss" direction: INOUT role: GROUND }
+  netlist {
+    nets: "a"
+    nets: "b"
+    nets: "ya"
+    nets: "yb"
+    nets: "bias"
+    nets: "vss"
+    instances {
+      name: "X1"
+      module: "pair"
+      connections { port: "i1" net: "a" }
+      connections { port: "i2" net: "b" }
+      connections { port: "o1" net: "ya" }
+      connections { port: "o2" net: "yb" }
+      connections { port: "bias" net: "bias" }
+      connections { port: "vss" net: "vss" }
+    }
+    devices {
+      name: "M3"
+      mosfet {
+        d: "ya"
+        g: "bias"
+        s: "vss"
+        b: "vss"
+        cell: "nfet_03v3"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 1
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "M4"
+      mosfet {
+        d: "yb"
+        g: "bias"
+        s: "vss"
+        b: "vss"
+        cell: "nfet_03v3"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 1
+        multiplier: 1
+      }
+    }
+  }
+}
+# Sampling switches M1 and M2, the second written the other way
+# round, with loads and an equaliser M0 across the axis, whose name
+# must not decide the symmetry.
+modules {
+  name: "sampled_M0"
+  kind: MANUFACTURABLE
+  ports { name: "i1" direction: INPUT role: SIGNAL }
+  ports { name: "i2" direction: INPUT role: SIGNAL }
+  ports { name: "o1" direction: OUTPUT role: SIGNAL }
+  ports { name: "o2" direction: OUTPUT role: SIGNAL }
+  ports { name: "bias" direction: INPUT role: BIAS }
+  ports { name: "vss" direction: INOUT role: GROUND }
+  netlist {
+    nets: "i1"
+    nets: "i2"
+    nets: "o1"
+    nets: "o2"
+    nets: "bias"
+    nets: "vss"
+    devices {
+      name: "M1"
+      mosfet {
+        d: "o1"
+        g: "bias"
+        s: "i1"
+        b: "vss"
+        cell: "nfet_03v3"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 1
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "M2"
+      mosfet {
+        d: "i2"
+        g: "bias"
+        s: "o2"
+        b: "vss"
+        cell: "nfet_03v3"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 1
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "R1"
+      pdk_resistor {
+        a: "o1"
+        b: "vss"
+        body: "vss"
+        cell: "ppolyf_u_1k"
+        device_class: "poly_high"
+        width_nm: 1000
+        length_nm: 5000
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "R2"
+      pdk_resistor {
+        a: "o2"
+        b: "vss"
+        body: "vss"
+        cell: "ppolyf_u_1k"
+        device_class: "poly_high"
+        width_nm: 1000
+        length_nm: 5000
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "M0"
+      mosfet {
+        d: "o1"
+        g: "bias"
+        s: "o2"
+        b: "vss"
+        cell: "nfet_03v3"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 1
+        multiplier: 1
+      }
+    }
+    intents { symmetry { a: "M1" b: "M2" } }
+    intents { symmetry { a: "R1" b: "R2" } }
+  }
+}
+# Sampling switches M1 and M2, the second written the other way
+# round, with loads and an equaliser M9 across the axis, whose name
+# must not decide the symmetry.
+modules {
+  name: "sampled_M9"
+  kind: MANUFACTURABLE
+  ports { name: "i1" direction: INPUT role: SIGNAL }
+  ports { name: "i2" direction: INPUT role: SIGNAL }
+  ports { name: "o1" direction: OUTPUT role: SIGNAL }
+  ports { name: "o2" direction: OUTPUT role: SIGNAL }
+  ports { name: "bias" direction: INPUT role: BIAS }
+  ports { name: "vss" direction: INOUT role: GROUND }
+  netlist {
+    nets: "i1"
+    nets: "i2"
+    nets: "o1"
+    nets: "o2"
+    nets: "bias"
+    nets: "vss"
+    devices {
+      name: "M1"
+      mosfet {
+        d: "o1"
+        g: "bias"
+        s: "i1"
+        b: "vss"
+        cell: "nfet_03v3"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 1
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "M2"
+      mosfet {
+        d: "i2"
+        g: "bias"
+        s: "o2"
+        b: "vss"
+        cell: "nfet_03v3"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 1
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "R1"
+      pdk_resistor {
+        a: "o1"
+        b: "vss"
+        body: "vss"
+        cell: "ppolyf_u_1k"
+        device_class: "poly_high"
+        width_nm: 1000
+        length_nm: 5000
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "R2"
+      pdk_resistor {
+        a: "o2"
+        b: "vss"
+        body: "vss"
+        cell: "ppolyf_u_1k"
+        device_class: "poly_high"
+        width_nm: 1000
+        length_nm: 5000
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "M9"
+      mosfet {
+        d: "o1"
+        g: "bias"
+        s: "o2"
+        b: "vss"
+        cell: "nfet_03v3"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 1
+        multiplier: 1
+      }
+    }
+    intents { symmetry { a: "M1" b: "M2" } }
+    intents { symmetry { a: "R1" b: "R2" } }
+  }
+}
+# A five-transistor OTA, its input pair and load mirrored: x and out
+# have no mirror image.
+modules {
+  name: "ota"
+  kind: MANUFACTURABLE
+  ports { name: "inp" direction: INPUT role: SIGNAL }
+  ports { name: "inn" direction: INPUT role: SIGNAL }
+  ports { name: "out" direction: OUTPUT role: SIGNAL }
+  ports { name: "ibias" direction: INPUT role: BIAS }
+  ports { name: "vdd" direction: INOUT role: SUPPLY }
+  ports { name: "vss" direction: INOUT role: GROUND }
+  netlist {
+    nets: "inp"
+    nets: "inn"
+    nets: "out"
+    nets: "ibias"
+    nets: "vdd"
+    nets: "vss"
+    nets: "x"
+    nets: "tail"
+    devices {
+      name: "M1"
+      mosfet {
+        d: "x"
+        g: "inp"
+        s: "tail"
+        b: "vss"
+        cell: "nfet_03v3"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 1
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "M2"
+      mosfet {
+        d: "out"
+        g: "inn"
+        s: "tail"
+        b: "vss"
+        cell: "nfet_03v3"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 1
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "M3"
+      mosfet {
+        d: "x"
+        g: "x"
+        s: "vdd"
+        b: "vdd"
+        cell: "pfet_03v3"
+        device_class: "core"
+        polarity: PMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 1
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "M4"
+      mosfet {
+        d: "out"
+        g: "x"
+        s: "vdd"
+        b: "vdd"
+        cell: "pfet_03v3"
+        device_class: "core"
+        polarity: PMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 1
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "M5"
+      mosfet {
+        d: "tail"
+        g: "ibias"
+        s: "vss"
+        b: "vss"
+        cell: "nfet_03v3"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 1
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "M6"
+      mosfet {
+        d: "ibias"
+        g: "ibias"
+        s: "vss"
+        b: "vss"
+        cell: "nfet_03v3"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 1
+        multiplier: 1
+      }
+    }
+    intents { mirrored { a: "M1" b: "M2" } }
+    intents { mirrored { a: "M3" b: "M4" } }
+  }
+}
+# The OTA with M2's and M4's sources and drains the other way round.
+modules {
+  name: "ota_swapped"
+  kind: MANUFACTURABLE
+  ports { name: "inp" direction: INPUT role: SIGNAL }
+  ports { name: "inn" direction: INPUT role: SIGNAL }
+  ports { name: "out" direction: OUTPUT role: SIGNAL }
+  ports { name: "ibias" direction: INPUT role: BIAS }
+  ports { name: "vdd" direction: INOUT role: SUPPLY }
+  ports { name: "vss" direction: INOUT role: GROUND }
+  netlist {
+    nets: "inp"
+    nets: "inn"
+    nets: "out"
+    nets: "ibias"
+    nets: "vdd"
+    nets: "vss"
+    nets: "x"
+    nets: "tail"
+    devices {
+      name: "M1"
+      mosfet {
+        d: "x"
+        g: "inp"
+        s: "tail"
+        b: "vss"
+        cell: "nfet_03v3"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 1
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "M2"
+      mosfet {
+        d: "tail"
+        g: "inn"
+        s: "out"
+        b: "vss"
+        cell: "nfet_03v3"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 1
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "M3"
+      mosfet {
+        d: "x"
+        g: "x"
+        s: "vdd"
+        b: "vdd"
+        cell: "pfet_03v3"
+        device_class: "core"
+        polarity: PMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 1
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "M4"
+      mosfet {
+        d: "vdd"
+        g: "x"
+        s: "out"
+        b: "vdd"
+        cell: "pfet_03v3"
+        device_class: "core"
+        polarity: PMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 1
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "M5"
+      mosfet {
+        d: "tail"
+        g: "ibias"
+        s: "vss"
+        b: "vss"
+        cell: "nfet_03v3"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 1
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "M6"
+      mosfet {
+        d: "ibias"
+        g: "ibias"
+        s: "vss"
+        b: "vss"
+        cell: "nfet_03v3"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 1
+        multiplier: 1
+      }
+    }
+    intents { mirrored { a: "M1" b: "M2" } }
+    intents { mirrored { a: "M3" b: "M4" } }
+  }
+}
+# Nets that pairs would map to nets without a mirror image have none
+# (z), but a pair whose gates are on x and out still maps its drains
+# to each other (y1 and y2).
+modules {
+  name: "ota_more"
+  kind: MANUFACTURABLE
+  ports { name: "inp" direction: INPUT role: SIGNAL }
+  ports { name: "inn" direction: INPUT role: SIGNAL }
+  ports { name: "out" direction: OUTPUT role: SIGNAL }
+  ports { name: "ibias" direction: INPUT role: BIAS }
+  ports { name: "vdd" direction: INOUT role: SUPPLY }
+  ports { name: "vss" direction: INOUT role: GROUND }
+  ports { name: "c" direction: INPUT role: SIGNAL }
+  ports { name: "y1" direction: OUTPUT role: SIGNAL }
+  ports { name: "y2" direction: OUTPUT role: SIGNAL }
+  ports { name: "z" direction: OUTPUT role: SIGNAL }
+  netlist {
+    nets: "inp"
+    nets: "inn"
+    nets: "out"
+    nets: "ibias"
+    nets: "vdd"
+    nets: "vss"
+    nets: "c"
+    nets: "y1"
+    nets: "y2"
+    nets: "z"
+    nets: "x"
+    nets: "tail"
+    devices {
+      name: "M1"
+      mosfet {
+        d: "x"
+        g: "inp"
+        s: "tail"
+        b: "vss"
+        cell: "nfet_03v3"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 1
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "M2"
+      mosfet {
+        d: "out"
+        g: "inn"
+        s: "tail"
+        b: "vss"
+        cell: "nfet_03v3"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 1
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "M3"
+      mosfet {
+        d: "x"
+        g: "x"
+        s: "vdd"
+        b: "vdd"
+        cell: "pfet_03v3"
+        device_class: "core"
+        polarity: PMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 1
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "M4"
+      mosfet {
+        d: "out"
+        g: "x"
+        s: "vdd"
+        b: "vdd"
+        cell: "pfet_03v3"
+        device_class: "core"
+        polarity: PMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 1
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "M5"
+      mosfet {
+        d: "tail"
+        g: "ibias"
+        s: "vss"
+        b: "vss"
+        cell: "nfet_03v3"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 1
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "M6"
+      mosfet {
+        d: "ibias"
+        g: "ibias"
+        s: "vss"
+        b: "vss"
+        cell: "nfet_03v3"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 1
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "M7"
+      mosfet {
+        d: "y1"
+        g: "x"
+        s: "vss"
+        b: "vss"
+        cell: "nfet_03v3"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 1
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "M8"
+      mosfet {
+        d: "y2"
+        g: "out"
+        s: "vss"
+        b: "vss"
+        cell: "nfet_03v3"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 1
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "M9"
+      mosfet {
+        d: "z"
+        g: "c"
+        s: "vss"
+        b: "vss"
+        cell: "nfet_03v3"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 1
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "M10"
+      mosfet {
+        d: "out"
+        g: "c"
+        s: "vss"
+        b: "vss"
+        cell: "nfet_03v3"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 1
+        multiplier: 1
+      }
+    }
+    intents { mirrored { a: "M1" b: "M2" } }
+    intents { mirrored { a: "M3" b: "M4" } }
+    intents { mirrored { a: "M7" b: "M8" } }
+    intents { mirrored { a: "M9" b: "M10" } }
+  }
+}
+# A symmetric pair beside a current mirror whose diode is on one
+# side: the mirror's nets have no image.
+modules {
+  name: "pair_mirror"
+  kind: MANUFACTURABLE
+  ports { name: "i1" direction: INPUT role: SIGNAL }
+  ports { name: "i2" direction: INPUT role: SIGNAL }
+  ports { name: "o1" direction: OUTPUT role: SIGNAL }
+  ports { name: "o2" direction: OUTPUT role: SIGNAL }
+  ports { name: "bias" direction: INPUT role: BIAS }
+  ports { name: "vss" direction: INOUT role: GROUND }
+  ports { name: "ref" direction: INPUT role: SIGNAL }
+  ports { name: "sink" direction: OUTPUT role: SIGNAL }
+  netlist {
+    nets: "i1"
+    nets: "i2"
+    nets: "o1"
+    nets: "o2"
+    nets: "bias"
+    nets: "vss"
+    nets: "ref"
+    nets: "sink"
+    nets: "t"
+    devices {
+      name: "M0"
+      mosfet {
+        d: "t"
+        g: "bias"
+        s: "vss"
+        b: "vss"
+        cell: "nfet_03v3"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 1
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "M1"
+      mosfet {
+        d: "o1"
+        g: "i1"
+        s: "t"
+        b: "vss"
+        cell: "nfet_03v3"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 1
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "M2"
+      mosfet {
+        d: "o2"
+        g: "i2"
+        s: "t"
+        b: "vss"
+        cell: "nfet_03v3"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 1
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "M3"
+      mosfet {
+        d: "ref"
+        g: "ref"
+        s: "vss"
+        b: "vss"
+        cell: "nfet_03v3"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 1
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "M4"
+      mosfet {
+        d: "sink"
+        g: "ref"
+        s: "vss"
+        b: "vss"
+        cell: "nfet_03v3"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 1
+        multiplier: 1
+      }
+    }
+    intents { symmetry { a: "M1" b: "M2" } }
+    intents { mirrored { a: "M3" b: "M4" } }
+  }
+}
+# Symmetric resistors with an equaliser R0, RB's ends written
+# inn first, beside a mirrored current mirror: neither the name
+# nor the order may cost p and n their images.
+modules {
+  name: "resistive_R0_inn"
+  kind: MANUFACTURABLE
+  ports { name: "inp" direction: INPUT role: SIGNAL }
+  ports { name: "inn" direction: INPUT role: SIGNAL }
+  ports { name: "outp" direction: OUTPUT role: SIGNAL }
+  ports { name: "outn" direction: OUTPUT role: SIGNAL }
+  ports { name: "ref" direction: INPUT role: SIGNAL }
+  ports { name: "sink" direction: OUTPUT role: SIGNAL }
+  ports { name: "vss" direction: INOUT role: GROUND }
+  netlist {
+    nets: "inp"
+    nets: "inn"
+    nets: "outp"
+    nets: "outn"
+    nets: "ref"
+    nets: "sink"
+    nets: "vss"
+    nets: "p"
+    nets: "n"
+    devices {
+      name: "RA"
+      pdk_resistor {
+        a: "inp"
+        b: "p"
+        body: "vss"
+        cell: "ppolyf_u_1k"
+        device_class: "poly_high"
+        width_nm: 1000
+        length_nm: 5000
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "RB"
+      pdk_resistor {
+        a: "inn"
+        b: "n"
+        body: "vss"
+        cell: "ppolyf_u_1k"
+        device_class: "poly_high"
+        width_nm: 1000
+        length_nm: 5000
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "RC"
+      pdk_resistor {
+        a: "p"
+        b: "outp"
+        body: "vss"
+        cell: "ppolyf_u_1k"
+        device_class: "poly_high"
+        width_nm: 1000
+        length_nm: 5000
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "RD"
+      pdk_resistor {
+        a: "n"
+        b: "outn"
+        body: "vss"
+        cell: "ppolyf_u_1k"
+        device_class: "poly_high"
+        width_nm: 1000
+        length_nm: 5000
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "R0"
+      pdk_resistor {
+        a: "p"
+        b: "n"
+        body: "vss"
+        cell: "ppolyf_u_1k"
+        device_class: "poly_high"
+        width_nm: 1000
+        length_nm: 5000
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "M5"
+      mosfet {
+        d: "ref"
+        g: "ref"
+        s: "vss"
+        b: "vss"
+        cell: "nfet_03v3"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 1
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "M6"
+      mosfet {
+        d: "sink"
+        g: "ref"
+        s: "vss"
+        b: "vss"
+        cell: "nfet_03v3"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 1
+        multiplier: 1
+      }
+    }
+    intents { symmetry { a: "RA" b: "RB" } }
+    intents { symmetry { a: "RC" b: "RD" } }
+    intents { mirrored { a: "M5" b: "M6" } }
+  }
+}
+# Symmetric resistors with an equaliser R0, RB's ends written
+# n first, beside a mirrored current mirror: neither the name
+# nor the order may cost p and n their images.
+modules {
+  name: "resistive_R0_n"
+  kind: MANUFACTURABLE
+  ports { name: "inp" direction: INPUT role: SIGNAL }
+  ports { name: "inn" direction: INPUT role: SIGNAL }
+  ports { name: "outp" direction: OUTPUT role: SIGNAL }
+  ports { name: "outn" direction: OUTPUT role: SIGNAL }
+  ports { name: "ref" direction: INPUT role: SIGNAL }
+  ports { name: "sink" direction: OUTPUT role: SIGNAL }
+  ports { name: "vss" direction: INOUT role: GROUND }
+  netlist {
+    nets: "inp"
+    nets: "inn"
+    nets: "outp"
+    nets: "outn"
+    nets: "ref"
+    nets: "sink"
+    nets: "vss"
+    nets: "p"
+    nets: "n"
+    devices {
+      name: "RA"
+      pdk_resistor {
+        a: "inp"
+        b: "p"
+        body: "vss"
+        cell: "ppolyf_u_1k"
+        device_class: "poly_high"
+        width_nm: 1000
+        length_nm: 5000
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "RB"
+      pdk_resistor {
+        a: "n"
+        b: "inn"
+        body: "vss"
+        cell: "ppolyf_u_1k"
+        device_class: "poly_high"
+        width_nm: 1000
+        length_nm: 5000
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "RC"
+      pdk_resistor {
+        a: "p"
+        b: "outp"
+        body: "vss"
+        cell: "ppolyf_u_1k"
+        device_class: "poly_high"
+        width_nm: 1000
+        length_nm: 5000
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "RD"
+      pdk_resistor {
+        a: "n"
+        b: "outn"
+        body: "vss"
+        cell: "ppolyf_u_1k"
+        device_class: "poly_high"
+        width_nm: 1000
+        length_nm: 5000
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "R0"
+      pdk_resistor {
+        a: "p"
+        b: "n"
+        body: "vss"
+        cell: "ppolyf_u_1k"
+        device_class: "poly_high"
+        width_nm: 1000
+        length_nm: 5000
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "M5"
+      mosfet {
+        d: "ref"
+        g: "ref"
+        s: "vss"
+        b: "vss"
+        cell: "nfet_03v3"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 1
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "M6"
+      mosfet {
+        d: "sink"
+        g: "ref"
+        s: "vss"
+        b: "vss"
+        cell: "nfet_03v3"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 1
+        multiplier: 1
+      }
+    }
+    intents { symmetry { a: "RA" b: "RB" } }
+    intents { symmetry { a: "RC" b: "RD" } }
+    intents { mirrored { a: "M5" b: "M6" } }
+  }
+}
+# Symmetric resistors with an equaliser RZ, RB's ends written
+# inn first, beside a mirrored current mirror: neither the name
+# nor the order may cost p and n their images.
+modules {
+  name: "resistive_RZ_inn"
+  kind: MANUFACTURABLE
+  ports { name: "inp" direction: INPUT role: SIGNAL }
+  ports { name: "inn" direction: INPUT role: SIGNAL }
+  ports { name: "outp" direction: OUTPUT role: SIGNAL }
+  ports { name: "outn" direction: OUTPUT role: SIGNAL }
+  ports { name: "ref" direction: INPUT role: SIGNAL }
+  ports { name: "sink" direction: OUTPUT role: SIGNAL }
+  ports { name: "vss" direction: INOUT role: GROUND }
+  netlist {
+    nets: "inp"
+    nets: "inn"
+    nets: "outp"
+    nets: "outn"
+    nets: "ref"
+    nets: "sink"
+    nets: "vss"
+    nets: "p"
+    nets: "n"
+    devices {
+      name: "RA"
+      pdk_resistor {
+        a: "inp"
+        b: "p"
+        body: "vss"
+        cell: "ppolyf_u_1k"
+        device_class: "poly_high"
+        width_nm: 1000
+        length_nm: 5000
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "RB"
+      pdk_resistor {
+        a: "inn"
+        b: "n"
+        body: "vss"
+        cell: "ppolyf_u_1k"
+        device_class: "poly_high"
+        width_nm: 1000
+        length_nm: 5000
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "RC"
+      pdk_resistor {
+        a: "p"
+        b: "outp"
+        body: "vss"
+        cell: "ppolyf_u_1k"
+        device_class: "poly_high"
+        width_nm: 1000
+        length_nm: 5000
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "RD"
+      pdk_resistor {
+        a: "n"
+        b: "outn"
+        body: "vss"
+        cell: "ppolyf_u_1k"
+        device_class: "poly_high"
+        width_nm: 1000
+        length_nm: 5000
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "RZ"
+      pdk_resistor {
+        a: "p"
+        b: "n"
+        body: "vss"
+        cell: "ppolyf_u_1k"
+        device_class: "poly_high"
+        width_nm: 1000
+        length_nm: 5000
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "M5"
+      mosfet {
+        d: "ref"
+        g: "ref"
+        s: "vss"
+        b: "vss"
+        cell: "nfet_03v3"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 1
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "M6"
+      mosfet {
+        d: "sink"
+        g: "ref"
+        s: "vss"
+        b: "vss"
+        cell: "nfet_03v3"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 1
+        multiplier: 1
+      }
+    }
+    intents { symmetry { a: "RA" b: "RB" } }
+    intents { symmetry { a: "RC" b: "RD" } }
+    intents { mirrored { a: "M5" b: "M6" } }
+  }
+}
+# Symmetric resistors with an equaliser RZ, RB's ends written
+# n first, beside a mirrored current mirror: neither the name
+# nor the order may cost p and n their images.
+modules {
+  name: "resistive_RZ_n"
+  kind: MANUFACTURABLE
+  ports { name: "inp" direction: INPUT role: SIGNAL }
+  ports { name: "inn" direction: INPUT role: SIGNAL }
+  ports { name: "outp" direction: OUTPUT role: SIGNAL }
+  ports { name: "outn" direction: OUTPUT role: SIGNAL }
+  ports { name: "ref" direction: INPUT role: SIGNAL }
+  ports { name: "sink" direction: OUTPUT role: SIGNAL }
+  ports { name: "vss" direction: INOUT role: GROUND }
+  netlist {
+    nets: "inp"
+    nets: "inn"
+    nets: "outp"
+    nets: "outn"
+    nets: "ref"
+    nets: "sink"
+    nets: "vss"
+    nets: "p"
+    nets: "n"
+    devices {
+      name: "RA"
+      pdk_resistor {
+        a: "inp"
+        b: "p"
+        body: "vss"
+        cell: "ppolyf_u_1k"
+        device_class: "poly_high"
+        width_nm: 1000
+        length_nm: 5000
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "RB"
+      pdk_resistor {
+        a: "n"
+        b: "inn"
+        body: "vss"
+        cell: "ppolyf_u_1k"
+        device_class: "poly_high"
+        width_nm: 1000
+        length_nm: 5000
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "RC"
+      pdk_resistor {
+        a: "p"
+        b: "outp"
+        body: "vss"
+        cell: "ppolyf_u_1k"
+        device_class: "poly_high"
+        width_nm: 1000
+        length_nm: 5000
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "RD"
+      pdk_resistor {
+        a: "n"
+        b: "outn"
+        body: "vss"
+        cell: "ppolyf_u_1k"
+        device_class: "poly_high"
+        width_nm: 1000
+        length_nm: 5000
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "RZ"
+      pdk_resistor {
+        a: "p"
+        b: "n"
+        body: "vss"
+        cell: "ppolyf_u_1k"
+        device_class: "poly_high"
+        width_nm: 1000
+        length_nm: 5000
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "M5"
+      mosfet {
+        d: "ref"
+        g: "ref"
+        s: "vss"
+        b: "vss"
+        cell: "nfet_03v3"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 1
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "M6"
+      mosfet {
+        d: "sink"
+        g: "ref"
+        s: "vss"
+        b: "vss"
+        cell: "nfet_03v3"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 1
+        multiplier: 1
+      }
+    }
+    intents { symmetry { a: "RA" b: "RB" } }
+    intents { symmetry { a: "RC" b: "RD" } }
+    intents { mirrored { a: "M5" b: "M6" } }
+  }
+}
+# A mirrored pair whose cascodes are their own mirror images, which
+# leaves it a mirrored pair.
+modules {
+  name: "cascoded"
+  kind: MANUFACTURABLE
+  ports { name: "i1" direction: INPUT role: SIGNAL }
+  ports { name: "i2" direction: INPUT role: SIGNAL }
+  ports { name: "o1" direction: OUTPUT role: SIGNAL }
+  ports { name: "o2" direction: OUTPUT role: SIGNAL }
+  ports { name: "bias" direction: INPUT role: BIAS }
+  ports { name: "vss" direction: INOUT role: GROUND }
+  ports { name: "vdd" direction: INOUT role: SUPPLY }
+  netlist {
+    nets: "i1"
+    nets: "i2"
+    nets: "o1"
+    nets: "o2"
+    nets: "bias"
+    nets: "vss"
+    nets: "vdd"
+    nets: "t"
+    nets: "a"
+    nets: "b"
+    devices {
+      name: "M0"
+      mosfet {
+        d: "t"
+        g: "bias"
+        s: "vss"
+        b: "vss"
+        cell: "nfet_03v3"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 1
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "M1"
+      mosfet {
+        d: "a"
+        g: "i1"
+        s: "t"
+        b: "vss"
+        cell: "nfet_03v3"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 1
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "M2"
+      mosfet {
+        d: "b"
+        g: "i2"
+        s: "t"
+        b: "vss"
+        cell: "nfet_03v3"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 1
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "M3"
+      mosfet {
+        d: "o1"
+        g: "bias"
+        s: "a"
+        b: "vss"
+        cell: "nfet_03v3"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 1
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "M4"
+      mosfet {
+        d: "o2"
+        g: "bias"
+        s: "b"
+        b: "vss"
+        cell: "nfet_03v3"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 1
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "RA"
+      pdk_resistor {
+        a: "vdd"
+        b: "o1"
+        body: "vss"
+        cell: "ppolyf_u_1k"
+        device_class: "poly_high"
+        width_nm: 1000
+        length_nm: 5000
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "RB"
+      pdk_resistor {
+        a: "vdd"
+        b: "o2"
+        body: "vss"
+        cell: "ppolyf_u_1k"
+        device_class: "poly_high"
+        width_nm: 1000
+        length_nm: 5000
+        multiplier: 1
+      }
+    }
+    intents { mirrored { a: "M1" b: "M2" } }
+  }
+}
