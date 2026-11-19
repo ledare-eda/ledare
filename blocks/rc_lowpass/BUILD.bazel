@@ -1,6 +1,10 @@
 load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
-load("//ledare:ledare.bzl", "ledare_block")
+load("@rules_python//python:py_test.bzl", "py_test")
+load("@rules_rust//rust:defs.bzl", "rust_test")
+load("//ledare:ledare.bzl", "ledare_block", "spec_of_data")
+load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
+load("//ledare/spec/measurements:measurement.bzl", "ledare_measurement")
 
 package(default_visibility = ["//blocks:users"])
 
@@ -18,13 +22,76 @@ py_proto_library(
     deps = [":rc_lowpass_proto"],
 )
 
+# The filter's own measurement type, the capacitance that its input
+# presents (input_capacitance.py).
+proto_library(
+    name = "input_capacitance_proto",
+    srcs = ["input_capacitance.proto"],
+    deps = [
+        "//ledare/quantity:quantity_proto",
+        "//ledare/spec/measurements:roles_proto",
+    ],
+)
+
+ledare_measurement(
+    name = "input_capacitance",
+    src = "input_capacitance.py",
+    parameters = ":input_capacitance_proto",
+    result = ":input_capacitance_proto",
+    deps = [
+        "//ledare/quantity",
+        "//ledare/sim:simulator",
+        "//ledare/spec:conditions",
+        "@pypi//numpy",
+    ],
+)
+
+# InputCapacitance run as its program, planning and extracting, on an ideal
+# RC simulated with gf180mcuD's models, whose sections each deck includes:
+# one instance, two program runs and a simulation, and a plan refused.
+py_test(
+    name = "input_capacitance_test",
+    size = "small",
+    srcs = ["input_capacitance_test.py"],
+    data = [":input_capacitance_program"],
+    deps = [
+        ":input_capacitance_library",
+        ":input_capacitance_py_pb2",
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/pdk",
+        "//ledare/pdk:gf180mcuD",
+        "//ledare/quantity",
+        "//ledare/schematic",
+        "//ledare/schematic:parts",
+        "//ledare/sim:kernel_lib",
+        "//ledare/sim:simulator",
+        "//ledare/spec:conditions",
+        "//ledare/spec/measurements",
+        "//ledare/spec/measurements:harness_library",
+        "//ledare/spec/measurements:protocol_py_pb2",
+        "//ledare/spec/measurements:roles_py_pb2",
+    ],
+)
+
+# The filter's bench and spec as data (docs/bench_format.md), which the
+# runner checks it against (ledare/spec/runner): a LowPassResponse of the
+# unloaded filter, its gain at a hundredth of the target cutoff and its
+# bandwidth, and its own InputCapacitance there.
+_SPEC_OF_DATA = spec_of_data(
+    bench = "rc_lowpass.bench",
+    descriptors = ":rc_lowpass_format_descriptors",
+    parameters_type = "blocks.rc_lowpass.RcLowpassParameters",
+    requirements_type = "blocks.rc_lowpass.RcLowpassRequirements",
+    spec = "rc_lowpass.spec",
+    types = [
+        ":input_capacitance",
+        "//ledare/spec/measurements:low_pass_response",
+    ],
+)
+
 ledare_block(
     name = "rc_lowpass",
-    srcs = [
-        "rc_lowpass.py",
-        "rc_lowpass_bench.py",
-        "rc_lowpass_spec.py",
-    ],
+    srcs = ["rc_lowpass.py"],
     generator = "rc_lowpass:rc_lowpass",
     layout_py = "rc_lowpass_layout:rc_lowpass_layout",
     layout_py_srcs = ["rc_lowpass_layout.py"],
@@ -36,7 +103,7 @@ ledare_block(
         "gf180mcuD": "requirements/gf180mcuD.txtpb",
         "sky130A": "requirements/sky130A.txtpb",
     },
-    spec = "rc_lowpass_spec:RcLowpassSpec",
+    spec = _SPEC_OF_DATA,
     # Its spec declares no DC state and no activity: a resistor into an
     # unloaded capacitor, whose current is its driver's signal, so its use
     # states no lifetime.
@@ -51,5 +118,51 @@ ledare_block(
     deps = [
         ":rc_lowpass_py_pb2",
         "//ledare/quantity",
+    ],
+)
+
+# The descriptors of the filter's messages, the condition's and the PDK's
+# descriptor's, whose capacitors' density the spec reads.
+descriptor_set(
+    name = "rc_lowpass_format_descriptors",
+    visibility = ["//visibility:private"],
+    deps = [
+        ":rc_lowpass_proto",
+        "//ledare/pdk:pdk_proto",
+        "//ledare/spec:measurement_proto",
+    ],
+)
+
+# Its bench and spec read and checked against those descriptors, its
+# types' descriptions and the ports of its schematic, each its canonical
+# text, and what the port holds refused where it would fail.
+rust_test(
+    name = "rc_lowpass_format_test",
+    size = "small",
+    srcs = ["rc_lowpass_format_test.rs"],
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    data = [
+        "rc_lowpass.bench",
+        "rc_lowpass.spec",
+        ":input_capacitance_description",
+        ":rc_lowpass_format_descriptors",
+        ":rc_lowpass_gf180mcuD_schematic_circuit.binpb",
+        "//ledare/spec/measurements:low_pass_response_description",
+    ],
+    env = {
+        "BENCH": "$(rlocationpath rc_lowpass.bench)",
+        "CIRCUIT": "$(rlocationpath :rc_lowpass_gf180mcuD_schematic_circuit.binpb)",
+        "DESCRIPTORS": "$(rlocationpath :rc_lowpass_format_descriptors)",
+        "INPUT_CAPACITANCE": "$(rlocationpath :input_capacitance_description)",
+        "LOW_PASS_RESPONSE": "$(rlocationpath //ledare/spec/measurements:low_pass_response_description)",
+        "SPEC": "$(rlocationpath rc_lowpass.spec)",
+    },
+    deps = [
+        "//ledare/circuit:circuit_rust_proto",
+        "//ledare/spec/format",
+        "@crates//:buffa",
+        "@rules_rust//rust/runfiles",
     ],
 )

@@ -1,6 +1,7 @@
 """Ledare's library of types, each run as its program on a fixture of
 Ledare's own: an ideal amplifier of one pole, a transconductance `_GM`
-into `_R` and `_C`, whose figures its circuit gives.
+into `_R` and `_C`, whose figures its circuit gives; and an ideal RC
+low-pass, `_R_FILTER` into `_C`, unloaded.
 
 The amplifier's gain is A = gm R / (1 + s R C): 1000 at DC, falling to 1 at
 sqrt((gm R)^2 - 1) / (2 pi R C), about 159 MHz, where its phase is
@@ -8,6 +9,11 @@ sqrt((gm R)^2 - 1) / (2 pi R C), about 159 MHz, where its phase is
 degrees. As a follower, its input at 0.5 V, its output is A / (1 + A) of
 it, and its offset 0.5 V / (1 + A); its response T = A / (1 + A), whose
 T / (1 - T), its loop gain, is A again.
+
+The low-pass's response is H = 1 / (1 + j f / fc), fc = 1 / (2 pi R C),
+about 159 MHz, whose magnitude in decibels is -10 log10(1 + (f / fc)^2):
+3 dB below its value at a frequency f0 where 1 + (f / fc)^2 is
+10^0.3 (1 + (f0 / fc)^2).
 """
 
 from __future__ import annotations
@@ -34,6 +40,10 @@ from ledare.spec.measurements.amplifier_offset_pb2 import (
 from ledare.spec.measurements.gain_pb2 import GainFigures
 from ledare.spec.measurements.harness import program, run
 from ledare.spec.measurements.loop_gain_pb2 import LoopGainParameters
+from ledare.spec.measurements.low_pass_response_pb2 import (
+    LowPassResponseParameters,
+    LowPassResponseResult,
+)
 from ledare.spec.measurements.open_loop_response_pb2 import (
     OpenLoopResponseParameters,
 )
@@ -60,6 +70,12 @@ _A = _GM * _R
 _UNITY_GAIN_HZ = math.sqrt(_A**2 - 1) / (2 * math.pi * _R * _C)
 _PHASE_MARGIN_DEG = 180 - math.degrees(math.atan(math.sqrt(_A**2 - 1)))
 
+# The low-pass's resistor, its cutoff with `_C`, and the AC magnitude of
+# its source, per volt of which its response is read.
+_R_FILTER = 1e3
+_CUTOFF_HZ = 1 / (2 * math.pi * _R_FILTER * _C)
+_FILTER_AC = 2.0
+
 
 def _amplifier(closed: bool) -> Block:
     """The amplifier, its input at `_LEVEL` and AC 1 V: as a follower, inn
@@ -77,6 +93,16 @@ def _amplifier(closed: bool) -> Block:
     netlist.add("VB", parts.vsource(1.0), p="b", n="gnd")
     netlist.add("RB", parts.resistor(1e3), a="b", b="gnd")
     return netlist.build("amplifier", [ground("gnd")])
+
+
+def _low_pass() -> Block:
+    """The RC low-pass, its input driven by VIN at 0 V and `_FILTER_AC` of
+    AC, its output unloaded."""
+    netlist = Netlist(kind=circuit_pb2.Module.TESTBENCH)
+    netlist.add("VIN", parts.vsource(0.0, ac=_FILTER_AC), p="in", n="gnd")
+    netlist.add("R1", parts.resistor(_R_FILTER), a="in", b="out")
+    netlist.add("C1", parts.capacitor(_C), a="out", b="gnd")
+    return netlist.build("low_pass", [ground("gnd")])
 
 
 def _measured(kind: str, parameters: Message, testbench: Block) -> protocol_pb2.Packed:
@@ -150,6 +176,16 @@ def _loop_gain() -> LoopGainParameters:
         start=Quantity(value=1.0, unit="Hz"),
         stop=Quantity(value=10e9, unit="Hz"),
         per_decade=20,
+    )
+
+
+def _low_pass_response(*, start_hz: float, stop_hz: float) -> LowPassResponseParameters:
+    return LowPassResponseParameters(
+        output=Net(name="out"),
+        source=Source(name="VIN"),
+        start=Quantity(value=start_hz, unit="Hz"),
+        stop=Quantity(value=stop_hz, unit="Hz"),
+        per_decade=50,
     )
 
 
@@ -237,6 +273,44 @@ class LibraryTest(unittest.TestCase):
         self.assertTrue(found.HasField("dc_gain"))
         self.assertFalse(found.HasField("unity_gain_frequency"))
         self.assertFalse(found.HasField("phase_margin"))
+
+    def test_low_pass_response(self) -> None:
+        """Of the RC low-pass from 1 MHz, where its gain is within 0.0002 dB
+        of 1, to 10 GHz: its gain at 1 MHz per volt of its source, and
+        where it has fallen 3 dB from there, which the analysis's 50 points
+        a decade find within 0.03 %."""
+        start_hz = 1e6
+        found = unpack(
+            _measured(
+                "low_pass_response",
+                _low_pass_response(start_hz=start_hz, stop_hz=10e9),
+                _low_pass(),
+            ),
+            LowPassResponseResult,
+        )
+        self.assertEqual((found.gain.unit, found.bandwidth.unit), ("V/V", "Hz"))
+        start = (start_hz / _CUTOFF_HZ) ** 2
+        self.assertAlmostEqual(
+            value_in(found.gain, "V/V"), 1 / math.sqrt(1 + start), places=9
+        )
+        bandwidth_hz = _CUTOFF_HZ * math.sqrt(10**0.3 * (1 + start) - 1)
+        self.assertAlmostEqual(
+            value_in(found.bandwidth, "Hz") / bandwidth_hz, 1.0, delta=3e-4
+        )
+
+    def test_a_response_that_never_falls_3_db(self) -> None:
+        """Up to 10 MHz the low-pass stays within 0.02 dB of its gain: its
+        bandwidth is unset, and its gain found."""
+        found = unpack(
+            _measured(
+                "low_pass_response",
+                _low_pass_response(start_hz=1e6, stop_hz=10e6),
+                _low_pass(),
+            ),
+            LowPassResponseResult,
+        )
+        self.assertTrue(found.HasField("gain"))
+        self.assertFalse(found.HasField("bandwidth"))
 
 
 if __name__ == "__main__":

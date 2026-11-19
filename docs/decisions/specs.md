@@ -1354,6 +1354,24 @@ of what is measured, and a switch in the type that each kind of feedback grows);
 a result message of each type's own (the same three figures of a gain, which one
 function fills, as two messages that nothing holds alike).
 
+**A library type gives each figure in one unit, whichever unit its users'
+benches computed it in, and a ratio in its linear unit, never its level: a spec
+that holds the figure in another unit of its dimension states its limit in that
+unit, into which `expect` converts the value and records it there.** So
+LowPassResponse gives its gain as the response's magnitude in V/V, as the
+preamplifiers' Python benches computed it, where the RC low-pass's computed it
+in dB, 20 log10 of it; the RC low-pass's spec holds it within 0.05 dB of 0 dB,
+`within(response.gain, q("0 dB"), q("0.05 dB"), ...)`, whose report records it
+in dB, as the OTA's DC gain in V/V is held to its requirement in dB. The
+conversion is the quantity crate's, 20 times the platform's log10 of the
+magnitude, as numpy's was, so that each of the RC low-pass's records stayed the
+Python's to the bit (proposals/measurements.md, step 6). *Rejected:* the gain in
+dB from the type (a level isn't a linear value, which arithmetic and statistics
+take otherwise, "Arithmetic on quantities follows its operands' kinds, ...", and
+the preamplifiers' figures would be the converted ones); the unit as a parameter
+(a flag that changes what a figure is, as the entry above rejects); a type for
+each unit (one computation twice).
+
 **A type's roles are the fields of its parameters message whose types are
 `ledare.Net`, a net of its fixture's testbench's own module, and
 `ledare.Source`, an independent voltage source there, each by its name
@@ -2081,36 +2099,51 @@ fixture's parameter of its dimension; every role bound to a net or an element of
 its kind that the drawing has, and every required parameter given; every name
 that a spec reads one that its bench or the framework has, a population read
 through a statistic of its kind; every expectation's value and limit of one
-dimension, a tolerance of its value's differences and a relative one a number;
-and every hook answered either way, one DC state typical.** A name resolves to a
-requirement's or a parameter's field's dimension, a number's `1`, a fixture's
-parameter's dimension, a measure's result's field's, and a statistic's figure's,
-a sensitivity's over its gradient's, and `pi()` is the constant, a number; each
-error says what exists instead, and a name of an earlier version of the format,
-`parameters.x`, what to write now. An integer argument is a number, and a
-constant one, which the checker evaluates, is whole and within its field's width
-and signedness (`Integer`), and within 2^53 - 1 either way, beyond which a
-double may be another integer than the one written; the runner holds every value
-that it binds to the same (`Integer::refusal`). A repeated role left out binds
-nothing, as `[]` does, so that a spec's key of its map is refused. Before any of
-it, the checker holds the model to the reader's rules of structure
-(structure.rs, in the reader's words, names.rs): each name of its kind and once
-among its siblings, a bench's fixtures and measurements of one namespace, a
-file's formulas bound once, beside a bench's fixtures, and none named as a
-fixture's parameter or a test's measure, each doc none or not blank, each
-keyword once, of a type's parameters and of every use of a fixture, an
-instance's, a DC state's and an activity's, through one path, each oneof set,
-each count and reason one that a file could write, and each temperature and
-supply of a condition, an axis's or an override's, finite; a GUI edits the proto
-without a file, so the checker trusts no reader, and of a name given twice it
-reads the first. It doesn't check yet what needs the runner or the types'
-programs: that a type's analyses suit its fixture, a statistic's arithmetic by
-kind (step 3's fifth slice), a whole number's value where it isn't constant, a
-map's key where no role keys it, a label given twice, or whether the block has a
-differential pair, which its schematic says. *Rejected:* the checks in the
-runner alone (an error would show after planning, one at a time); the types'
-schemas compiled into the checker (the types are programs of any package, which
-a bench's `deps` name).
+dimension, a tolerance of its value's differences and a relative one a number,
+and, where it knows a limit's units as the run gives them, a range's bounds in
+one unit, a tolerance in its target's differences' unit itself and a relative
+one about no level or degC, as the expectation core holds them; and every hook
+answered either way, one DC state typical.** A name resolves to a requirement's
+or a parameter's field's dimension, a number's `1`, a fixture's parameter's
+dimension, a measure's result's field's, and a statistic's figure's, a
+sensitivity's over its gradient's, and `pi()` is the constant, a number; so a
+limit's unit is the run's where it reads no name but constants, numbers and the
+condition's own figures, which the runner gives in their fields' dimensions, vdd
+in V, or where `to(..., "<unit>")` states it, and
+`within(gain, q("0 V/V"), q("0.05 dB"))` and
+`within(v, condition().vdd / 2, q("10 mV"))` are refused in the run's words,
+where a limit that reads a file's field or a measure's figure, whose unit its
+file or its type states, is held to its dimension, and `within_relative` about a
+field of degC is refused, as every unit of that dimension is an absolute
+temperature (ledare/spec/recording.rs); each error says what exists instead, and
+a name of an earlier version of the format, `parameters.x`, what to write now.
+An integer argument is a number, and a constant one, which the checker
+evaluates, is whole and within its field's width and signedness (`Integer`), and
+within 2^53 - 1 either way, beyond which a double may be another integer than
+the one written; the runner holds every value that it binds to the same
+(`Integer::refusal`). A repeated role left out binds nothing, as `[]` does, so
+that a spec's key of its map is refused. Before any of it, the checker holds the
+model to the reader's rules of structure (structure.rs, in the reader's words,
+names.rs): each name of its kind and once among its siblings, a bench's fixtures
+and measurements of one namespace, a file's formulas bound once, beside a
+bench's fixtures, and none named as a fixture's parameter or a test's measure,
+each doc none or not blank, each keyword once, of a type's parameters and of
+every use of a fixture, an instance's, a DC state's and an activity's, through
+one path, each oneof set, each count and reason one that a file could write, and
+each temperature and supply of a condition, an axis's or an override's, finite;
+a GUI edits the proto without a file, so the checker trusts no reader, and of a
+name given twice it reads the first. It doesn't check yet what needs the runner
+or the types' programs: that a type's analyses suit its fixture, a statistic's
+arithmetic by kind (step 3's fifth slice), a whole number's value where it isn't
+constant, a map's key where no role keys it, a label given twice, or whether the
+block has a differential pair, which its schematic says. *Rejected:* the checks
+in the runner alone (an error would show after planning, one at a time); the
+types' schemas compiled into the checker (the types are programs of any package,
+which a bench's `deps` name); a limit's exact unit of the dimension that a name
+is typed in (a tolerance of `q("10 mV")` about a requirement that its file
+states in mV would be refused, which the run takes); a limit's dimension alone,
+as the checker held it before (`within(gain, q("0 V/V"), q("0.05 dB"))` passed
+it and failed the run).
 
 **An expectation states the guideline of the PDK's that its limit holds as
 `holds = "<name>"`, after its `label`, the name of a value of `ledare.Holds`
@@ -2459,7 +2492,14 @@ one that moves nowhere, a record of one report, another order, an error of one,
 a record of a repeated name, an error more at a test and condition, a summary
 that a merge would rebuild, the rest of a later shard's report and shards of
 another count, fail as they should, each through the test's main where a merge
-would hide it (`//ledare/spec:comparison_test`). *Rejected:* records by their
+would hide it (`//ledare/spec:comparison_test`). Where the spec of data plans
+other requests than its Python spec, the data files' MR changes the Python's
+preparations first to plan the data's, the comparison holding their figures, so
+that the switch, whose pool takes the block's name and so its solver actions'
+keys, finds every request simulated and reruns no solver action: the RC
+low-pass's Python bench read its passband gain of an analysis of its own, which
+its LowPassResponse reads of the cutoff's, and reads it there now, every record
+the same bytes (proposals/measurements.md, step 6). *Rejected:* records by their
 names alone (a report's second of a name would hide its first), or a refusal of
 names repeated (a report repeats them where a cap makes two conditions one); the
 merged reports alone (a merge rebuilds what a shard says of its summaries); the
@@ -2471,7 +2511,9 @@ which changes apart, and every block's targets for what a port needs for a few
 MRs); the comparison's pool under the Python pool's name (one pool per check
 name, and a port's requests may differ); reports compared to the byte (a moved
 figure, and an error's words, would fail it, with nothing to list); a tolerance
-of every figure of the check (a figure that moves unnamed).
+of every figure of the check (a figure that moves unnamed); the requests that a
+port changes simulated again at its switch (its execution log could no longer
+show that the switch moved nothing).
 
 **The runner plans a spec check as calls on its types' programs: one action,
 `spec_runner plan`, reads the bench and the spec, checks them, and writes each

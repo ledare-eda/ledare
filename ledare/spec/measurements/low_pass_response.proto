@@ -1,0 +1,38 @@
+// The schemas of the measurement type LowPassResponse
+// (low_pass_response.py).
+
+syntax = "proto3";
+
+package ledare.measurements;
+
+import "ledare/quantity/quantity.proto";
+import "ledare/spec/measurements/roles.proto";
+
+// Of a fixture that drives a low-pass circuit from one AC source, whose
+// output's response is flat at the analysis's lowest frequency and falls
+// above its bandwidth, as a filter's or an amplifier's of one dominant
+// pole, unloaded or driving its load.
+message LowPassResponseParameters {
+  // The net whose voltage is the response.
+  ledare.Net output = 1;
+  // The voltage source that drives the AC analysis, of phase 0, per volt
+  // of whose AC magnitude the response is read.
+  ledare.Source source = 2;
+  // The AC analysis: from `start`, in the passband, where the gain is
+  // read, to `stop`, past where it has fallen 3 dB, `per_decade` points a
+  // decade.
+  ledare.Quantity start = 3 [(ledare.dimension) = "Hz"];
+  ledare.Quantity stop = 4 [(ledare.dimension) = "Hz"];
+  int32 per_decade = 5;
+}
+
+message LowPassResponseResult {
+  // The response's magnitude at the analysis's lowest frequency, `start`:
+  // the passband's gain.
+  ledare.Quantity gain = 1 [(ledare.dimension) = "V/V"];
+  // The lowest frequency where the response's magnitude has fallen 3 dB
+  // below `gain`, interpolated in decibels against the frequency's
+  // logarithm between the analysis's points either side; unset where it
+  // doesn't fall so far within the analysis.
+  ledare.Quantity bandwidth = 2 [(ledare.dimension) = "Hz"];
+}

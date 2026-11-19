@@ -96,6 +96,7 @@ no_dependency_test(
     programs = [
         ":amplifier_offset_program",
         ":loop_gain_program",
+        ":low_pass_response_program",
         ":measurements",
         ":open_loop_response_program",
         ":operating_point_program",
@@ -166,7 +167,9 @@ ledare_measurement(
 
 # The figures of a gain read from an AC analysis, OpenLoopResponse's and
 # LoopGain's one result, and what the two share: their analysis, their
-# response and the figures of its gain, which each makes otherwise.
+# response and the figures of its gain, which each makes otherwise; and
+# LowPassResponse's analysis and response, of which it reports other
+# figures.
 proto_library(
     name = "gain_proto",
     srcs = ["gain.proto"],
@@ -232,6 +235,29 @@ ledare_measurement(
     ],
 )
 
+proto_library(
+    name = "low_pass_response_proto",
+    srcs = ["low_pass_response.proto"],
+    deps = [
+        ":roles_proto",
+        "//ledare/quantity:quantity_proto",
+    ],
+)
+
+ledare_measurement(
+    name = "low_pass_response",
+    src = "low_pass_response.py",
+    parameters = ":low_pass_response_proto",
+    result = ":low_pass_response_proto",
+    deps = [
+        ":gain",
+        "//ledare:analysis",
+        "//ledare/quantity",
+        "//ledare/spec:conditions",
+        "@pypi//numpy",
+    ],
+)
+
 py_test(
     name = "measurement_type_test",
     size = "small",
@@ -239,6 +265,7 @@ py_test(
     deps = [
         ":amplifier_offset_py_pb2",
         ":loop_gain_py_pb2",
+        ":low_pass_response_py_pb2",
         ":measurements",
         ":open_loop_response_py_pb2",
         ":operating_point_py_pb2",
@@ -302,8 +329,9 @@ py_test(
 )
 
 # Each library type's program, planning and extracting, on an ideal
-# amplifier simulated with gf180mcuD's models, whose sections each deck
-# includes: five instances, two program runs and a simulation each.
+# amplifier or RC low-pass simulated with gf180mcuD's models, whose
+# sections each deck includes: seven instances, two program runs and a
+# simulation each.
 py_test(
     name = "library_test",
     size = "small",
@@ -311,6 +339,7 @@ py_test(
     data = [
         ":amplifier_offset_program",
         ":loop_gain_program",
+        ":low_pass_response_program",
         ":open_loop_response_program",
         ":operating_point_program",
     ],
@@ -319,6 +348,7 @@ py_test(
         ":gain_py_pb2",
         ":harness_library",
         ":loop_gain_py_pb2",
+        ":low_pass_response_py_pb2",
         ":measurements",
         ":open_loop_response_py_pb2",
         ":operating_point_py_pb2",

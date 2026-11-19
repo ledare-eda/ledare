@@ -1216,6 +1216,99 @@ fn an_expectations_value_and_limit_share_a_dimension() {
 }
 
 #[test]
+fn a_limits_units_are_held_as_the_run_holds_them_where_they_are_known() {
+    // A tolerance is in its target's differences' unit itself, as the
+    // expectation core holds it (ledare/spec/recording.rs): of a gain in
+    // V/V, held about 0 V/V, V/V, not dB, and about 1 V, V, not mV.
+    let level = "within(levels.voltages[\"out\"], condition().vdd / 2, r().max_offset";
+    assert_eq!(
+        spec_with(
+            level,
+            "within(response.dc_gain, q(\"0 V/V\"), q(\"0.05 dB\")"
+        ),
+        [
+            "spec:23:54: level: a tolerance about a target in V/V is in V/V, the unit of its differences, not in dB"
+        ]
+    );
+    assert_eq!(
+        spec_with(
+            level,
+            "within(levels.voltages[\"out\"], q(\"1 V\"), q(\"10 mV\")"
+        ),
+        [
+            "spec:23:58: level: a tolerance about a target in V is in V, the unit of its differences, not in mV"
+        ]
+    );
+    // A gain in V/V held about a target in dB, by a tolerance in dB, a
+    // difference of levels.
+    assert_eq!(
+        spec_with(
+            level,
+            "within(response.dc_gain, q(\"0 dB\"), q(\"0.05 dB\")"
+        ),
+        Vec::<String>::new()
+    );
+    // A unit that `to` states is the run's too.
+    assert_eq!(
+        spec_with(
+            level,
+            "within(levels.voltages[\"out\"], to(condition().vdd / 2, \"mV\"), q(\"10 mV\")"
+        ),
+        Vec::<String>::new()
+    );
+    assert_eq!(
+        spec_with(
+            level,
+            "within(levels.voltages[\"out\"], to(condition().vdd / 2, \"V\"), q(\"10 mV\")"
+        ),
+        [
+            "spec:23:78: level: a tolerance about a target in V is in V, the unit of its differences, not in mV"
+        ]
+    );
+    // The condition's own figures are in their units at the run too, vdd
+    // in V.
+    assert_eq!(
+        spec_with(
+            "condition().vdd / 2, r().max_offset",
+            "condition().vdd / 2, q(\"10 mV\")"
+        ),
+        [
+            "spec:23:69: level: a tolerance about a target in V is in V, the unit of its differences, not in mV"
+        ]
+    );
+    // A requirement is typed in its field's dimension, whose unit its file
+    // states, which the run holds: one stated in mV takes a tolerance in mV.
+    assert_eq!(
+        spec_with(
+            "condition().vdd / 2, r().max_offset",
+            "r().max_offset, q(\"10 mV\")"
+        ),
+        Vec::<String>::new()
+    );
+    // A range's bounds are in one unit.
+    assert_eq!(
+        spec_with(
+            "r().min_phase_margin,\n                    q(\"180 deg\")",
+            "q(\"0.5 rad\"),\n                    q(\"180 deg\")"
+        ),
+        ["spec:14:21: phase_margin: a range's bounds are in one unit, not in rad and deg"]
+    );
+    // A relative tolerance about a level, or about a temperature, whose 0
+    // is no zero of the quantity.
+    let current =
+        "levels.currents[\"VDD\"],\n                    p().bias_current * (1 + p().tail_ratio),";
+    assert_eq!(
+        spec_with(
+            current,
+            "response.dc_gain,\n                    q(\"40 dB\"),"
+        ),
+        [
+            "spec:19:21: current: a tolerance relative to a target in dB means nothing, as 0 dB is no zero of the quantity: state it in dB, within(target, tolerance)"
+        ]
+    );
+}
+
+#[test]
 fn a_spec_answers_its_hooks_either_way() {
     assert_eq!(
         spec_with("    no_activity = \"biased at DC\",\n", ""),
