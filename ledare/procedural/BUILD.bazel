@@ -1,0 +1,105 @@
+load("@protobuf//bazel:proto_library.bzl", "proto_library")
+load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
+load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
+
+package(default_visibility = ["//ledare:users"])
+
+# The crate `procedural_host`: what the hosts of procedural scripts share,
+# the schematic's (ledare/schematic/procedural/) and the layout's: the
+# dialect, the bounds and the run, with the host's state as the evaluator's
+# `extra`, the places, the diagnostics, and `p()`'s and `value_in`'s reading
+# and values (proposals/procedural_layouts.md, "The host", step 1). It knows
+# no circuit, schematic or layout: it depends on none of their crates.
+rust_library(
+    name = "procedural_host",
+    srcs = [
+        "diagnostic.rs",
+        "diagnostic_tests.rs",
+        "lib.rs",
+        "place.rs",
+        "place_tests.rs",
+        "reading.rs",
+        "reading_tests.rs",
+        "run.rs",
+        "run_tests.rs",
+        "testing.rs",
+        "values.rs",
+        "words.rs",
+        "words_tests.rs",
+    ],
+    deps = [
+        "//ledare/file_format",
+        "//ledare/quantity:quantity_rust",
+        "//ledare/quantity:quantity_rust_proto",
+        "@crates//:buffa-descriptor",
+        "@starlark_crates//:allocative",
+        "@starlark_crates//:starlark",
+    ],
+)
+
+# The parameters that the crate's tests read.
+proto_library(
+    name = "procedural_host_test_proto",
+    testonly = True,
+    srcs = ["procedural_host_test.proto"],
+    visibility = ["//visibility:private"],
+    deps = [
+        "//ledare:units_proto",
+        "//ledare/quantity:quantity_proto",
+    ],
+)
+
+descriptor_set(
+    name = "procedural_host_test_descriptors",
+    testonly = True,
+    visibility = ["//visibility:private"],
+    deps = [":procedural_host_test_proto"],
+)
+
+# The tests' parameters in binary, as the build writes a block's
+# (name_<pdk>_parameters.binpb), each encoded by protoc from its textproto:
+# fixtures/parameters.txtpb, which every test reads, and
+# fixtures/unreadable.txtpb, which doesn't read.
+[
+    genrule(
+        name = case + "_parameters",
+        testonly = True,
+        srcs = [
+            "fixtures/%s.txtpb" % case,
+            ":procedural_host_test_descriptors",
+        ],
+        outs = ["fixtures/%s.binpb" % case],
+        cmd = "$(execpath @protobuf//:protoc) --descriptor_set_in=$(execpath :procedural_host_test_descriptors) " +
+              "--encode=ledare.procedural_host_test.HostTestParameters " +
+              "ledare/procedural/procedural_host_test.proto < $(execpath fixtures/%s.txtpb) > $@" % case,
+        tools = ["@protobuf//:protoc"],
+        visibility = ["//visibility:private"],
+    )
+    for case in [
+        "parameters",
+        "unreadable",
+    ]
+]
+
+rust_test(
+    name = "procedural_host_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":procedural_host",
+    data = [
+        "fixtures/parameters.binpb",
+        "fixtures/unreadable.binpb",
+        ":procedural_host_test_descriptors",
+    ],
+    env = {
+        "PARAMETERS": "$(rlocationpath fixtures/parameters.binpb)",
+        "PROCEDURAL_HOST_TEST_DESCRIPTORS": "$(rlocationpath :procedural_host_test_descriptors)",
+        "UNREADABLE": "$(rlocationpath fixtures/unreadable.binpb)",
+    },
+    deps = [
+        "@crates//:buffa",
+        "@rules_rust//rust/runfiles",
+    ],
+)
