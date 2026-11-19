@@ -11,6 +11,9 @@
 //!
 //! - [`devices`]: the kinds of device and their facts, a device's
 //!   terminals, and a device placed on its nets (devices.py).
+//! - [`intents`]: what validation reads of a module's intents, its
+//!   classified nets, the devices that carry a net's current, its clocks'
+//!   complements and a dummy switch's ratio (intents.py).
 //! - [`modules`]: a package's modules by name, as Python's dict of them
 //!   holds them.
 //! - [`names`]: the names that validation takes (validate.py's `_NAME`,
@@ -28,6 +31,7 @@
 use std::fmt;
 
 pub mod devices;
+pub mod intents;
 pub mod modules;
 pub mod names;
 

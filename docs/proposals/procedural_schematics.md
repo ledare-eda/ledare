@@ -1669,10 +1669,12 @@ so that `"M1\n"` is a name.
 
 **The intents (7b).** `circuit::intents`, what validation reads of
 circuit/intents.py: `classified_nets(module, Classification)`, of `Sensitive` or
-`Aggressor`, a `BTreeSet`; `carrying(device, nets)`; `complements(module)`, a
-`BTreeMap`; `ratio(&DummySwitch)`; and `is_geometry(i32)` and
-`is_electrical(i32)`, whether a number names one of `GEOMETRY`'s or
-`ELECTRICAL`'s properties, whose display names the Rust doesn't need. Not moved:
+`Aggressor`, a `BTreeSet`; `carrying(device, nets: &[&str])`;
+`complements(module)`, a `BTreeMap`; `ratio(&DummySwitch)`; and
+`is_geometry(i32)` and `is_electrical(i32)`, whether a number names one of
+`GEOMETRY`'s or `ELECTRICAL`'s properties, whose display names the Rust doesn't
+need. The parity's answers have no place for the last two, which `circuit`'s own
+test holds to the enums' values and 7e's `problems` to the Python. Not moved:
 what the layout and sign-off read (`speed_critical`, `resistance_critical`,
 `enclosed_as_matched`, `forward_biased`, `aging_critical`, `matched_members`,
 `asking`), `PRESETS`, `geometric_grade` and the display names.
@@ -1683,14 +1685,17 @@ what the layout and sign-off read (`speed_critical`, `resistance_critical`,
 - `GROUPS`, the twenty properties of a matched group by their words,
   schematic/intents.py's `GEOMETRIC` in its order and then its two electrical
   ones, each `MatchGroup.Geometry`'s or `MatchGroup.Electrical`'s value named in
-  lower case, `end_dummies`, which is its class's name in snake case: the one
-  table that a preset's `without` and `electrical` and a group's `kind` read.
+  lower case, `end_dummies`, which is its class's name in snake case, with the
+  class's name, `EndDummies`, the source of a group that its word states: the
+  one table that a preset's `without` and `electrical` and a group's `kind`
+  read.
 - `expand(&DeclaredIntent) -> Result<Vec<Sourced>, Refused>`, each intent with
-  its source, the preset's word or its class's name, `CommonCentroid`, as
-  Python's carries it:
+  its source, a `&'static str`, the preset's word or its class's name,
+  `CommonCentroid`, as Python's carries it:
   - a preset: its first 5, 13 or 18 of `GEOMETRIC` but `without`'s, then
     `electrical`'s, or the preset's own where it is unset, each in a group of
-    its own, as `_match` gives them;
+    its own, as `_match` gives them, which is `r#match`, as `match` is Rust's
+    keyword;
   - `group`: its kind's property, on its members;
   - `symmetric` and `mirrored`: the pair; `sensitive`, `aggressor`,
     `speed_critical` and `resistance_critical`: the net; `forward_biased`, the
@@ -1702,11 +1707,16 @@ what the layout and sign-off read (`speed_critical`, `resistance_critical`,
     `XD's ratio is -1/2, not positive`, the ratio as `Fraction`'s `str` writes
     it, `n` or `n/d`; and where a reduced term passes 64 bits, which Python's
     protobuf refuses, in the finish's.
-- `Refused` is the finish's refusal at the intent's place
+- `Refused` is `Script`, the finish's refusal at the intent's place
   ([Errors in Rust](#errors-in-rust)), a group of a kind that `GROUPS` lacks
   among them, as finish.py refuses one; or `Caller`, for a ratio over 0, on
   which the Python fails with a `ZeroDivisionError`, and an intent of no arm,
-  neither of which the host writes.
+  neither of which the host writes. finish.py renders an intent of no arm at its
+  place, as it renders any `ValueError`, here its `case _`'s, so the parity
+  reads that `ValueError` as `UNSUPPORTED`, by the intent's empty arm, and every
+  other `ValueError` of `expanded` as `ERROR`. The parity compares a refusal's
+  ending alone, not its words nor which check refused it first:
+  `procedural_finish`'s own tests hold those, until 7f's fixtures do.
 
 These are the only constructor checks and normalizations that the arms reach:
 the other intents' classes take their values as given. `describe`,
@@ -2013,9 +2023,11 @@ message Problems {
   operation alone: the others are answered and compared, so that validation's
   problems are compared on a package whose symmetry fails with `MISSING`. The
   test compares each operation's ending and its value, and an `ERROR`'s words
-  but `expanded`'s, which are the finish's own. A Python exception of another
-  class fails the test, naming the case and the operation, as a case that the
-  corpus shouldn't hold or a fault of the Python's to fix first.
+  but `expanded`'s, which are the finish's own. Of `expanded`, a ratio over 0's
+  `ZeroDivisionError` is `UNSUPPORTED`, as the Rust's `Caller` is. A Python
+  exception of another class fails the test, naming the case and the operation,
+  as a case that the corpus shouldn't hold or a fault of the Python's to fix
+  first.
 - **A valid package is also scrambled:** where the Python's validation finds no
   problem in it, the test answers it again scrambled, and holds the scrambled
   package's canonical form and hashes to the package's, in each language.
@@ -2077,7 +2089,8 @@ Each MR adds its part's:
   unset, empty, of one and of both, and `without` of each of the 18 and of a
   name of none; each of the twenty group kinds, and a kind of none; a dummy
   switch's ratio unreduced, negative over negative, of numerator 0, negative,
-  and past 64 bits once reduced; and a package of every kind of intent;
+  and past 64 bits once reduced; a ratio over 0 and an intent of no arm, which
+  end `UNSUPPORTED`; and a package of every kind of intent;
 - 7c: each of symmetry's and the exclusions' errors, a block on its parent's
   axis, a search that `_MAX_TRIES` stops, mirrored pairs that are a symmetry,
   mirrored pairs that leave a net without an image, and a pair that names a part
@@ -2156,10 +2169,13 @@ Python's inventory reads); the generated module expanding the declarations again
   finished on both PDKs;
 - `finish_fixtures/<case>.txtpb`, a `Declarations` written by hand, where the
   host refuses what the finish is to meet: the nets' rule, a part placed twice,
-  a child not given, a part of no kind, a group of no kind, a ratio over 0;
+  a child not given, a part of no kind, a group of no kind, a ratio over 0, an
+  intent of no arm;
 - `finish_golden.txt`: for each case and PDK, the top module's name, which ends
   in its hash, its images' lines and its sources, or each error rendered at its
-  place; `finish_fixtures_test.rs` writes it with `--update`.
+  place, or a `Caller`'s words, so that it pins what the finish does with an
+  intent of no arm, which finish.py rendered at its place and the Rust refuses
+  as its caller's; `finish_fixtures_test.rs` writes it with `--update`.
 
 The cases are finish_test.py's, with each class's refusal, a size refused in a
 function of the script's, at its callers, each of the finish's refusals of an

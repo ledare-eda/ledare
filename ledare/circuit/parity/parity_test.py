@@ -1,5 +1,6 @@
 """The circuit parity test's own pieces: how an operation's exception ends
-it, the scrambled package, and where two encodings first differ."""
+it, how a declared intent's expansion ends, the scrambled package, and
+where two answers first differ."""
 
 from __future__ import annotations
 
@@ -10,6 +11,7 @@ from google.protobuf import text_format
 from ledare.circuit import circuit_pb2
 from ledare.circuit.parity import parity, parity_pb2
 from ledare.pdk.pdk import PdkError
+from ledare.schematic.procedural import declarations_pb2
 
 _PACKAGE = """
 top: "cell"
@@ -133,6 +135,49 @@ class EndedTest(unittest.TestCase):
             raising(ZeroDivisionError("by 0"))
 
 
+def _expanded(text: str) -> parity_pb2.Expanded:
+    return parity._expanded(
+        "operation", text_format.Parse(text, declarations_pb2.DeclaredIntent())
+    )
+
+
+class ExpandedTest(unittest.TestCase):
+    def test_an_intent_is_expanded_with_its_source(self) -> None:
+        preset = _expanded('minimal_match { members: "M1" members: "M2" }')
+        self.assertEqual(preset.ending, parity_pb2.VALUE)
+        self.assertEqual(
+            [sourced.source for sourced in preset.intents], ["minimal_match"] * 5
+        )
+        group = _expanded('group { kind: "common_centroid" members: "M1" }')
+        (sourced,) = group.intents
+        self.assertEqual(sourced.source, "CommonCentroid")
+        self.assertEqual(
+            circuit_pb2.Intent.FromString(sourced.intent),
+            circuit_pb2.Intent(
+                match=circuit_pb2.MatchGroup(
+                    members=["M1"], geometry=[circuit_pb2.MatchGroup.COMMON_CENTROID]
+                )
+            ),
+        )
+
+    def test_the_scripts_error_is_an_error_and_the_callers_unsupported(self) -> None:
+        for text in (
+            'minimal_match { without: "common_centroid" }',
+            'precise_match { electrical { names: "same_well" } }',
+            'group { kind: "CommonCentroid" }',
+            "dummy_switch { numerator: -1 denominator: 2 }",
+            # Python's protobuf refuses a term past 64 bits.
+            "dummy_switch { numerator: -9223372036854775808 denominator: -1 }",
+        ):
+            with self.subTest(text):
+                self.assertEqual(_expanded(text).ending, parity_pb2.ERROR)
+        # A ratio over 0, a ZeroDivisionError, and an intent of no word, a
+        # ValueError of the finish's.
+        for text in ("dummy_switch { numerator: 1 }", ""):
+            with self.subTest(text):
+                self.assertEqual(_expanded(text).ending, parity_pb2.UNSUPPORTED)
+
+
 class ScrambledTest(unittest.TestCase):
     def test_the_orders_that_the_canonical_form_discards_are_reversed(self) -> None:
         self.assertEqual(parity.scrambled(_package(_PACKAGE)), _package(_SCRAMBLED))
@@ -173,6 +218,32 @@ class DifferencesTest(unittest.TestCase):
         self.assertEqual(
             found,
             'made[0]:\n  python: name: "M1" ending: VALUE\n  rust:   (none)',
+        )
+
+    def test_an_expanded_intent_differs_decoded_with_its_bytes(self) -> None:
+        intent = circuit_pb2.Intent(sensitive=circuit_pb2.Sensitive(net="a"))
+        python = parity_pb2.Answers(
+            expanded=[
+                parity_pb2.Expanded(
+                    ending=parity_pb2.VALUE,
+                    intents=[
+                        parity_pb2.Sourced(
+                            source="Sensitive", intent=intent.SerializeToString()
+                        )
+                    ],
+                )
+            ]
+        )
+        rust = parity_pb2.Answers(
+            expanded=[parity_pb2.Expanded(ending=parity_pb2.ERROR)]
+        )
+        (found,) = parity.differences(python, rust)
+        self.assertEqual(
+            found,
+            "expanded[0]:\n"
+            "  python: ending: VALUE intents { source: 'Sensitive' intent: "
+            '{ sensitive { net: "a" } } (2a030a0161) }\n'
+            "  rust:   ending: ERROR",
         )
 
 

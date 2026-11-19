@@ -1,0 +1,292 @@
+# proto-file: ledare/circuit/circuit.proto
+# proto-message: ledare.Package
+#
+# Every kind of intent, and what validation reads of them: the nets that
+# a module classifies, by its intents and by its ports' roles; its clock
+# ports' complements, of a port named twice too; the devices of each kind
+# that carry a net's current, or don't; and dummy switches' ratios, whole,
+# fractions, unreduced, negative, over 0 and at the ends of 64 bits. Not
+# valid: validation's refusals are 7e's cases.
+
+top: "cell"
+modules {
+  name: "cell"
+  kind: MANUFACTURABLE
+  ports { name: "inp" direction: INPUT role: SIGNAL }
+  # Sensitive by its role, and stated so too.
+  ports { name: "vb" direction: INPUT role: BIAS }
+  ports { name: "vb2" direction: INPUT role: BIAS }
+  # Aggressors by their role, each naming the other its complement.
+  ports { name: "clk" direction: INPUT role: CLOCK complement: "clkb" }
+  ports { name: "clkb" direction: INPUT role: CLOCK complement: "clk" }
+  # A complement that a port of another role states, and a role that the
+  # enum doesn't name, which is neither classification.
+  ports { name: "x" direction: OUTPUT role: SIGNAL complement: "inp" }
+  ports { name: "odd" direction: INPUT role: 9 }
+  ports { name: "vdd" direction: INOUT role: SUPPLY }
+  ports { name: "vss" direction: INOUT role: GROUND }
+  # A clock port named twice: the last's complement holds.
+  ports { name: "clk" direction: INPUT role: CLOCK complement: "clk2" }
+  netlist {
+    nets: "inp"
+    nets: "vb"
+    nets: "vb2"
+    nets: "clk"
+    nets: "clkb"
+    nets: "x"
+    nets: "odd"
+    nets: "vdd"
+    nets: "vss"
+    nets: "n1"
+    nets: "n2"
+    nets: "body"
+    nets: "top"
+    nets: "k"
+    # A net that no device is on.
+    nets: "lone"
+    devices {
+      name: "M1"
+      mosfet {
+        d: "n1"
+        g: "inp"
+        s: "vss"
+        b: "vss"
+        cell: "nfet"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 2
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "M2"
+      mosfet {
+        d: "n2"
+        g: "clk"
+        s: "n1"
+        b: "vss"
+        cell: "nfet"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 2
+        multiplier: 1
+      }
+    }
+    # A dummy switch, its drain and source both on n1.
+    devices {
+      name: "MD"
+      mosfet {
+        d: "n1"
+        g: "clkb"
+        s: "n1"
+        b: "vss"
+        cell: "nfet"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 1
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "R1"
+      pdk_resistor {
+        a: "n2"
+        b: "x"
+        body: "body"
+        cell: "rpoly"
+        device_class: "poly"
+        width_nm: 1000
+        length_nm: 10000
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "C1"
+      pdk_capacitor {
+        a: "x"
+        b: "top"
+        cell: "cmim"
+        device_class: "mim"
+        width_nm: 5000
+        length_nm: 5000
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "D1"
+      pdk_diode {
+        a: "vss"
+        c: "x"
+        cell: "diode"
+        device_class: "nwell"
+        width_nm: 1000
+        length_nm: 1000
+      }
+    }
+    # A device of no kind, which carries nothing.
+    devices { name: "Q1" }
+    intents { sensitive { net: "x" } }
+    intents { sensitive { net: "vb" } }
+    # A net that the module lacks, and the empty net.
+    intents { sensitive { net: "ghost" } }
+    intents { sensitive { net: "" } }
+    intents { aggressor { net: "n2" } }
+    intents { aggressor { net: "clk" } }
+    intents { speed_critical { net: "clk" } }
+    intents { resistance_critical { net: "n2" } }
+    intents {
+      forward_biased { device: "M2" terminal: "d" why: "a pad's node" }
+    }
+    intents { aging_critical { device: "M1" } }
+    intents { symmetry { a: "M1" b: "M2" } }
+    intents { mirrored { a: "R1" b: "C1" } }
+    intents {
+      match {
+        members: "M1"
+        members: "M2"
+        geometry: UNIT_DEVICES
+        geometry: COMMON_CENTROID
+        electrical: WIRING_DROP_MATCH
+      }
+    }
+    intents {
+      mirror_parasitics {
+        capacitance: true
+        resistance: true
+        nets: "n1"
+        exclude_capacitances { a: "n1" b: "vdd" }
+      }
+    }
+    # Ratios: a fraction, a whole one, one unreduced, negative, over 0,
+    # negative over negative, and at the ends of 64 bits.
+    intents {
+      dummy_switch {
+        dummy: "MD"
+        switch: "M2"
+        node: "n1"
+        numerator: 1
+        denominator: 2
+      }
+    }
+    intents {
+      dummy_switch {
+        dummy: "MD"
+        switch: "M2"
+        node: "n1"
+        numerator: 2
+        denominator: 1
+      }
+    }
+    intents {
+      dummy_switch {
+        dummy: "MD"
+        switch: "M2"
+        node: "n1"
+        numerator: 2
+        denominator: 4
+      }
+    }
+    intents {
+      dummy_switch {
+        dummy: "MD"
+        switch: "M2"
+        node: "n1"
+        numerator: -1
+        denominator: 2
+      }
+    }
+    intents {
+      dummy_switch { dummy: "MD" switch: "M2" node: "n1" numerator: 3 }
+    }
+    intents {
+      dummy_switch {
+        dummy: "MD"
+        switch: "M2"
+        node: "n1"
+        numerator: -2
+        denominator: -1
+      }
+    }
+    intents {
+      dummy_switch {
+        dummy: "MD"
+        switch: "M2"
+        node: "n1"
+        numerator: -9223372036854775808
+        denominator: 9223372036854775807
+      }
+    }
+    # An intent of no kind.
+    intents {}
+  }
+}
+# A testbench, whose ideal elements and sources carry nothing either.
+modules {
+  name: "tb"
+  kind: TESTBENCH
+  ports { name: "vb" direction: INPUT role: BIAS }
+  netlist {
+    nets: "a"
+    nets: "b"
+    nets: "c"
+    nets: "d"
+    devices {
+      name: "R"
+      ideal_resistor { a: "a" b: "b" ohms: 1000 }
+    }
+    devices {
+      name: "C"
+      ideal_capacitor { a: "a" b: "b" farads: 1e-12 }
+    }
+    devices {
+      name: "L"
+      ideal_inductor { a: "a" b: "b" henries: 1e-9 }
+    }
+    devices {
+      name: "V"
+      voltage_source {
+        p: "a"
+        n: "b"
+        value { dc: 1.8 }
+      }
+    }
+    devices {
+      name: "I"
+      current_source {
+        p: "a"
+        n: "b"
+        value { dc: 1e-6 }
+      }
+    }
+    devices {
+      name: "E"
+      vcvs { p: "a" n: "b" cp: "c" cn: "d" gain: 2 }
+    }
+    devices {
+      name: "G"
+      vccs { p: "a" n: "b" cp: "c" cn: "d" siemens: 1e-3 }
+    }
+    instances {
+      name: "X"
+      module: "cell"
+      connections { port: "inp" net: "a" }
+    }
+    intents { aggressor { net: "a" } }
+  }
+}
+# A module of external SPICE, which has no netlist to read, and a module of
+# no body.
+modules {
+  name: "spice"
+  kind: MANUFACTURABLE
+  ports { name: "vb" direction: INPUT role: BIAS }
+  ports { name: "clk" direction: INPUT role: CLOCK complement: "clkb" }
+  external_spice { subckt: "spice" }
+}
+modules { name: "empty" kind: MANUFACTURABLE }

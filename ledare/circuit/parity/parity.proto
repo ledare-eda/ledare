@@ -15,7 +15,7 @@ enum Ending {
   ENDING_UNSPECIFIED = 0;
   // It gave its answer.
   VALUE = 1;
-  // The library's own error, whose words are compared.
+  // The library's own error, whose words are compared but `expanded`'s.
   ERROR = 2;
   // Python's KeyError, the Rust's Missing.
   MISSING = 3;
@@ -34,6 +34,10 @@ message Answers {
   // 7a: each device of the declarations given, made by its class on each
   // PDK given.
   repeated Made made = 4;
+  // 7b: each netlist module's intents as validation reads them.
+  repeated ModuleIntents intents = 5;
+  // 7b: each intent of the declarations given, expanded.
+  repeated Expanded expanded = 6;
 }
 
 message KindFacts {
@@ -52,4 +56,41 @@ message Made {
   // "PdkError: " and its words.
   string error = 5;
   ledare.Device device = 6;
+}
+
+// What validation reads of a netlist module's intents (circuit/intents.py).
+message ModuleIntents {
+  string module = 1;
+  // `classified_nets` of each classification, sorted.
+  repeated string sensitive = 2;
+  repeated string aggressor = 3;
+  // Each clock port, `a`, and its complement, `b`, sorted by the port.
+  repeated ledare.NetPair complements = 4;
+  // Each net of the netlist, in its order, and the devices, in theirs,
+  // that carry its current, `carrying(device, (net,))`.
+  repeated Carried carrying = 5;
+  // Each dummy switch's ratio, in the intents' order.
+  repeated string ratios = 6;
+}
+
+message Carried {
+  string net = 1;
+  repeated string devices = 2;
+}
+
+// A declared intent expanded, as the finish expands it: ERROR for the
+// script's error at its place, whose words are the finish's own, and
+// UNSUPPORTED for declarations that the host never writes.
+message Expanded {
+  Ending ending = 1;
+  // The intents in the order expanded.
+  repeated Sourced intents = 2;
+}
+
+message Sourced {
+  // The preset's word, `precise_match`, or the declaration's class's name,
+  // `CommonCentroid`.
+  string source = 1;
+  // The intent, encoded.
+  bytes intent = 2;
 }

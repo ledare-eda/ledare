@@ -1,0 +1,54 @@
+# proto-file: ledare/schematic/procedural/declarations.proto
+# proto-message: ledare.procedural.Declarations
+#
+# Every word but the presets', the groups' and the dummy switch's, each
+# its intent as stated, sourced by its class's name: names as stated,
+# empty and not ASCII among them, which validation, not the expansion,
+# holds; a parasitic symmetry of each of its fields, unset and set; and
+# intents of no word, which the host never writes.
+
+module: "intents"
+script: "ledare/circuit/parity/intents.star"
+
+intents {
+  place { call { line: 3 column: 1 end_line: 3 end_column: 20 } }
+  symmetric { a: "XP" b: "XN" }
+}
+intents { symmetric { a: "M1" b: "M1" } }
+intents { symmetric {} }
+intents { mirrored { a: "MA" b: "MB" } }
+intents { mirrored { a: "Mé" } }
+intents { sensitive { net: "inp" } }
+intents { sensitive {} }
+intents { aggressor { net: "clk" } }
+intents { speed_critical { net: "clk" } }
+intents { resistance_critical { net: "tail" } }
+intents { resistance_critical { net: "x\n" } }
+intents { forward_biased { device: "M1" terminal: "d" why: "a pad's node" } }
+intents { forward_biased { device: "M2" terminal: "g" why: " " } }
+intents { forward_biased {} }
+intents { aging_critical { device: "M1" } }
+intents { aging_critical {} }
+# A parasitic symmetry: as the word's defaults give it, of neither
+# property, and of nets and exclusions in their order, which reads
+# otherwise reversed, a net named twice, reversed pairs and a net excluded
+# with itself among them.
+intents { parasitic_symmetry { capacitance: true resistance: true } }
+intents { parasitic_symmetry {} }
+intents {
+  parasitic_symmetry {
+    nets: "outp"
+    nets: "inn"
+    nets: "outp"
+    nets: "tail"
+    capacitance: true
+    exclude_capacitances { a: "outp" b: "vdd" }
+    exclude_capacitances { a: "vdd" b: "outp" }
+    exclude_capacitances { a: "x" b: "x" }
+    exclude_capacitances {}
+  }
+}
+intents { parasitic_symmetry { resistance: true nets: "tail" } }
+# Of no word: an intent of its place alone, and one of nothing.
+intents { place { call { line: 9 column: 1 end_line: 9 end_column: 4 } } }
+intents {}

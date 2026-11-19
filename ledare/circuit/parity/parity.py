@@ -5,11 +5,13 @@ parity"). It fails on a difference, printing both sides.
 
 Each input is a package, a binary `ledare.Package`, answered on the PDKs
 given, and the declarations of a script, a binary
-`ledare.procedural.Declarations`, whose devices are made on them; a
-request is answered with a package of no module. The answers are
-`ledare.parity.Answers`: the package decoded and encoded again, the kinds
-of device, each PDK device of the package made again by its class, and each
-device of the declarations made by its class as the finish makes it. Each
+`ledare.procedural.Declarations`, whose devices are made on them and whose
+intents are expanded; a request is answered with a package of no module.
+The answers are `ledare.parity.Answers`: the package decoded and encoded
+again, the kinds of device, each PDK device of the package made again by
+its class, each device of the declarations made by its class as the finish
+makes it, what validation reads of each netlist module's intents, and each
+intent of the declarations expanded as the finish expands it. Each
 operation ends on its own, with its value or its error, and the others are
 answered all the same; an exception of a class that no ending stands for
 fails the test, naming the input and the operation.
@@ -48,6 +50,7 @@ from google.protobuf import message, text_format
 from python.runfiles import runfiles
 
 from ledare.circuit import circuit_pb2, devices, validate
+from ledare.circuit import intents as circuit_intents
 from ledare.circuit.parity import parity_pb2
 from ledare.pdk import pdk_pb2
 from ledare.pdk.pdk import Pdk, PdkError
@@ -240,6 +243,92 @@ def _made_of(
     return answers
 
 
+def _module_intents(module: circuit_pb2.Module) -> parity_pb2.ModuleIntents:
+    """What validation reads of `module`'s intents (circuit/intents.py): its
+    sensitive and aggressor nets, sorted; its clock ports' complements,
+    sorted by the port; each of its nets, in their order, with the devices
+    that carry its current; and each dummy switch's ratio, in the intents'
+    order."""
+    netlist = module.netlist
+    return parity_pb2.ModuleIntents(
+        module=module.name,
+        sensitive=sorted(circuit_intents.classified_nets(module, "sensitive")),
+        aggressor=sorted(circuit_intents.classified_nets(module, "aggressor")),
+        complements=[
+            circuit_pb2.NetPair(a=port, b=complement)
+            for port, complement in sorted(circuit_intents.complements(module).items())
+        ],
+        carrying=[
+            parity_pb2.Carried(
+                net=net,
+                devices=[
+                    d.name
+                    for d in netlist.devices
+                    if circuit_intents.carrying(d, (net,))
+                ],
+            )
+            for net in netlist.nets
+        ],
+        ratios=[
+            circuit_intents.ratio(intent.dummy_switch)
+            for intent in netlist.intents
+            if intent.HasField("dummy_switch")
+        ],
+    )
+
+
+def _intents(package: circuit_pb2.Package) -> list[parity_pb2.ModuleIntents]:
+    """What validation reads of each netlist module's intents. Raises
+    `_Raised` for any exception, as the answer has no ending."""
+    answers = []
+    for module in package.modules:
+        if module.WhichOneof("body") != "netlist":
+            continue
+        try:
+            answers.append(_module_intents(module))
+        except Exception as error:
+            raise _Raised(f"intents of {module.name}", error) from error
+    return answers
+
+
+def _sourced(intent: declarations_pb2.DeclaredIntent) -> list[parity_pb2.Sourced]:
+    """The intents that `intent` states, expanded as the finish expands
+    them, through its `_intents` and each declaration's `expand`, each with
+    the source that `Netlist.add_intents` gives it: the declaration's own,
+    a preset's word, or else its class's name."""
+    return [
+        parity_pb2.Sourced(
+            source=value.source or type(value).__name__,
+            intent=expanded.SerializeToString(deterministic=True),
+        )
+        for value in finish._intents(intent)
+        for expanded in value.expand()
+    ]
+
+
+def _expanded(
+    operation: str, intent: declarations_pb2.DeclaredIntent
+) -> parity_pb2.Expanded:
+    """`intent` expanded, or how it was refused. A `ValueError`, which the
+    finish renders at the intent's place, is ERROR, in words of the
+    finish's own, which aren't compared. A ratio over 0, on which
+    `Fraction` raises a `ZeroDivisionError`, and an intent of no word, on
+    which `_intents` raises a `ValueError`, are UNSUPPORTED: declarations
+    that the host never writes, which the Rust's finish refuses as its
+    caller's (proposals/procedural_schematics.md, "What moves"). Raises
+    `_Raised` for any other exception."""
+    try:
+        return parity_pb2.Expanded(ending=parity_pb2.VALUE, intents=_sourced(intent))
+    except ZeroDivisionError:
+        return parity_pb2.Expanded(ending=parity_pb2.UNSUPPORTED)
+    except ValueError:
+        if intent.WhichOneof("intent") is None:
+            return parity_pb2.Expanded(ending=parity_pb2.UNSUPPORTED)
+        return parity_pb2.Expanded(ending=parity_pb2.ERROR)
+    except Exception as error:
+        raise _Raised(operation, error) from error
+
+
 def python_answers(
     package: bytes,
     pdks: Sequence[Pdk],
@@ -252,9 +341,14 @@ def python_answers(
         encoded=decoded.SerializeToString(deterministic=True),
         kinds=_kinds(),
         remade=_remade(decoded, pdks),
+        intents=_intents(decoded),
     )
     if declarations is not None:
         answers.made.extend(_made_of(declarations, pdks))
+        answers.expanded.extend(
+            _expanded(f"expanded of intent {index}", intent)
+            for index, intent in enumerate(declarations.intents)
+        )
     return answers
 
 
@@ -431,7 +525,24 @@ def _encoded_difference(python: bytes, rust: bytes) -> str:
 
 
 def _text(value: message.Message) -> str:
-    return text_format.MessageToString(value, as_one_line=True)
+    """`value` on one line; of an expanded intent, each intent decoded,
+    with its bytes."""
+    if not isinstance(value, parity_pb2.Expanded):
+        return text_format.MessageToString(value, as_one_line=True)
+    intents = "".join(
+        f" intents {{ source: {sourced.source!r} intent: "
+        f"{{ {_decoded(sourced.intent)} }} ({sourced.intent.hex()}) }}"
+        for sourced in value.intents
+    )
+    return f"ending: {parity_pb2.Ending.Name(value.ending)}{intents}"
+
+
+def _decoded(intent: bytes) -> str:
+    """An encoded intent on one line, or that it doesn't decode."""
+    try:
+        return _text(circuit_pb2.Intent.FromString(intent))
+    except message.DecodeError:
+        return "(not an intent)"
 
 
 def differences(python: parity_pb2.Answers, rust: parity_pb2.Answers) -> list[str]:
@@ -440,7 +551,7 @@ def differences(python: parity_pb2.Answers, rust: parity_pb2.Answers) -> list[st
     found = []
     if python.encoded != rust.encoded:
         found.append(f"encoded: {_encoded_difference(python.encoded, rust.encoded)}")
-    for field in ("kinds", "remade", "made"):
+    for field in ("kinds", "remade", "made", "intents", "expanded"):
         python_items = getattr(python, field)
         rust_items = getattr(rust, field)
         for index in range(max(len(python_items), len(rust_items))):

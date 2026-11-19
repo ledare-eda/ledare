@@ -1,0 +1,413 @@
+# proto-file: ledare/schematic/procedural/declarations.proto
+# proto-message: ledare.procedural.Declarations
+#
+# The matching presets, each expanded into its geometric intents but those
+# of `without`, then its electrical ones: `electrical` unset, for the
+# preset's own, empty, of one and of both; `without` of each of the
+# eighteen geometric intents, which the presets that lack it refuse, of a
+# name of none, of all of a preset's, and with an error of `electrical`
+# beside it; and members as stated, none, one or one twice, which the
+# expansion doesn't read.
+
+module: "presets"
+script: "ledare/circuit/parity/presets.star"
+
+# minimal_match: `electrical` unset, empty, of each one and of both.
+intents { minimal_match { members: "M1" members: "M2" } }
+intents {
+  minimal_match {
+    members: "M1"
+    members: "M2"
+    electrical {}
+  }
+}
+intents {
+  minimal_match {
+    members: "M1"
+    members: "M2"
+    electrical { names: "wiring_drop_match" }
+  }
+}
+intents {
+  minimal_match {
+    members: "M1"
+    members: "M2"
+    electrical { names: "equal_coupling_per_unit" }
+  }
+}
+intents {
+  minimal_match {
+    members: "M1"
+    members: "M2"
+    electrical { names: "equal_coupling_per_unit" names: "wiring_drop_match" }
+  }
+}
+# moderate_match: `electrical` unset, empty, of each one and of both.
+intents { moderate_match { members: "M1" members: "M2" } }
+intents {
+  moderate_match {
+    members: "M1"
+    members: "M2"
+    electrical {}
+  }
+}
+intents {
+  moderate_match {
+    members: "M1"
+    members: "M2"
+    electrical { names: "wiring_drop_match" }
+  }
+}
+intents {
+  moderate_match {
+    members: "M1"
+    members: "M2"
+    electrical { names: "equal_coupling_per_unit" }
+  }
+}
+intents {
+  moderate_match {
+    members: "M1"
+    members: "M2"
+    electrical { names: "equal_coupling_per_unit" names: "wiring_drop_match" }
+  }
+}
+# precise_match: `electrical` unset, empty, of each one and of both.
+intents { precise_match { members: "M1" members: "M2" } }
+intents {
+  precise_match {
+    members: "M1"
+    members: "M2"
+    electrical {}
+  }
+}
+intents {
+  precise_match {
+    members: "M1"
+    members: "M2"
+    electrical { names: "wiring_drop_match" }
+  }
+}
+intents {
+  precise_match {
+    members: "M1"
+    members: "M2"
+    electrical { names: "equal_coupling_per_unit" }
+  }
+}
+intents {
+  precise_match {
+    members: "M1"
+    members: "M2"
+    electrical { names: "equal_coupling_per_unit" names: "wiring_drop_match" }
+  }
+}
+# minimal_match without each geometric intent: its first 5 are its own.
+intents {
+  minimal_match { members: "M1" members: "M2" without: "unit_devices" }
+}
+intents {
+  minimal_match { members: "M1" members: "M2" without: "gate_direction" }
+}
+intents { minimal_match { members: "M1" members: "M2" without: "proximity" } }
+intents { minimal_match { members: "M1" members: "M2" without: "same_well" } }
+intents {
+  minimal_match {
+    members: "M1"
+    members: "M2"
+    without: "same_contact_positions"
+  }
+}
+intents {
+  minimal_match { members: "M1" members: "M2" without: "current_direction" }
+}
+intents {
+  minimal_match { members: "M1" members: "M2" without: "interdigitation" }
+}
+intents { minimal_match { members: "M1" members: "M2" without: "end_dummies" } }
+intents {
+  minimal_match {
+    members: "M1"
+    members: "M2"
+    without: "equal_diffusion_lengths"
+  }
+}
+intents {
+  minimal_match { members: "M1" members: "M2" without: "equal_metal_coverage" }
+}
+intents {
+  minimal_match { members: "M1" members: "M2" without: "no_mim_above" }
+}
+intents {
+  minimal_match { members: "M1" members: "M2" without: "non_minimum_size" }
+}
+intents {
+  minimal_match { members: "M1" members: "M2" without: "equal_wiring" }
+}
+intents {
+  minimal_match { members: "M1" members: "M2" without: "common_centroid" }
+}
+intents {
+  minimal_match { members: "M1" members: "M2" without: "equal_second_moments" }
+}
+intents {
+  minimal_match { members: "M1" members: "M2" without: "compact_placement" }
+}
+intents {
+  minimal_match { members: "M1" members: "M2" without: "equal_well_edges" }
+}
+intents {
+  minimal_match {
+    members: "M1"
+    members: "M2"
+    without: "no_unrelated_conductors"
+  }
+}
+# moderate_match without each geometric intent: its first 13 are its own.
+intents {
+  moderate_match { members: "M1" members: "M2" without: "unit_devices" }
+}
+intents {
+  moderate_match { members: "M1" members: "M2" without: "gate_direction" }
+}
+intents { moderate_match { members: "M1" members: "M2" without: "proximity" } }
+intents { moderate_match { members: "M1" members: "M2" without: "same_well" } }
+intents {
+  moderate_match {
+    members: "M1"
+    members: "M2"
+    without: "same_contact_positions"
+  }
+}
+intents {
+  moderate_match { members: "M1" members: "M2" without: "current_direction" }
+}
+intents {
+  moderate_match { members: "M1" members: "M2" without: "interdigitation" }
+}
+intents {
+  moderate_match { members: "M1" members: "M2" without: "end_dummies" }
+}
+intents {
+  moderate_match {
+    members: "M1"
+    members: "M2"
+    without: "equal_diffusion_lengths"
+  }
+}
+intents {
+  moderate_match { members: "M1" members: "M2" without: "equal_metal_coverage" }
+}
+intents {
+  moderate_match { members: "M1" members: "M2" without: "no_mim_above" }
+}
+intents {
+  moderate_match { members: "M1" members: "M2" without: "non_minimum_size" }
+}
+intents {
+  moderate_match { members: "M1" members: "M2" without: "equal_wiring" }
+}
+intents {
+  moderate_match { members: "M1" members: "M2" without: "common_centroid" }
+}
+intents {
+  moderate_match { members: "M1" members: "M2" without: "equal_second_moments" }
+}
+intents {
+  moderate_match { members: "M1" members: "M2" without: "compact_placement" }
+}
+intents {
+  moderate_match { members: "M1" members: "M2" without: "equal_well_edges" }
+}
+intents {
+  moderate_match {
+    members: "M1"
+    members: "M2"
+    without: "no_unrelated_conductors"
+  }
+}
+# precise_match without each geometric intent: its first 18 are its own.
+intents {
+  precise_match { members: "M1" members: "M2" without: "unit_devices" }
+}
+intents {
+  precise_match { members: "M1" members: "M2" without: "gate_direction" }
+}
+intents { precise_match { members: "M1" members: "M2" without: "proximity" } }
+intents { precise_match { members: "M1" members: "M2" without: "same_well" } }
+intents {
+  precise_match {
+    members: "M1"
+    members: "M2"
+    without: "same_contact_positions"
+  }
+}
+intents {
+  precise_match { members: "M1" members: "M2" without: "current_direction" }
+}
+intents {
+  precise_match { members: "M1" members: "M2" without: "interdigitation" }
+}
+intents { precise_match { members: "M1" members: "M2" without: "end_dummies" } }
+intents {
+  precise_match {
+    members: "M1"
+    members: "M2"
+    without: "equal_diffusion_lengths"
+  }
+}
+intents {
+  precise_match { members: "M1" members: "M2" without: "equal_metal_coverage" }
+}
+intents {
+  precise_match { members: "M1" members: "M2" without: "no_mim_above" }
+}
+intents {
+  precise_match { members: "M1" members: "M2" without: "non_minimum_size" }
+}
+intents {
+  precise_match { members: "M1" members: "M2" without: "equal_wiring" }
+}
+intents {
+  precise_match { members: "M1" members: "M2" without: "common_centroid" }
+}
+intents {
+  precise_match { members: "M1" members: "M2" without: "equal_second_moments" }
+}
+intents {
+  precise_match { members: "M1" members: "M2" without: "compact_placement" }
+}
+intents {
+  precise_match { members: "M1" members: "M2" without: "equal_well_edges" }
+}
+intents {
+  precise_match {
+    members: "M1"
+    members: "M2"
+    without: "no_unrelated_conductors"
+  }
+}
+# Names of none: a class's name, an electrical intent's word and the
+# empty name.
+intents { minimal_match { members: "M1" members: "M2" without: "EndDummies" } }
+intents { moderate_match { members: "M1" members: "M2" without: "EndDummies" } }
+intents { precise_match { members: "M1" members: "M2" without: "EndDummies" } }
+intents {
+  minimal_match { members: "M1" members: "M2" without: "wiring_drop_match" }
+}
+intents { precise_match { members: "M1" members: "M2" without: "" } }
+# All of a preset's, which leaves it no geometric intent.
+intents {
+  minimal_match {
+    members: "M1"
+    members: "M2"
+    without: "unit_devices"
+    without: "gate_direction"
+    without: "proximity"
+    without: "same_well"
+    without: "same_contact_positions"
+    electrical { names: "wiring_drop_match" }
+  }
+}
+intents {
+  moderate_match {
+    members: "M1"
+    members: "M2"
+    without: "unit_devices"
+    without: "gate_direction"
+    without: "proximity"
+    without: "same_well"
+    without: "same_contact_positions"
+    without: "current_direction"
+    without: "interdigitation"
+    without: "end_dummies"
+    without: "equal_diffusion_lengths"
+    without: "equal_metal_coverage"
+    without: "no_mim_above"
+    without: "non_minimum_size"
+    without: "equal_wiring"
+    electrical { names: "wiring_drop_match" }
+  }
+}
+intents {
+  precise_match {
+    members: "M1"
+    members: "M2"
+    without: "unit_devices"
+    without: "gate_direction"
+    without: "proximity"
+    without: "same_well"
+    without: "same_contact_positions"
+    without: "current_direction"
+    without: "interdigitation"
+    without: "end_dummies"
+    without: "equal_diffusion_lengths"
+    without: "equal_metal_coverage"
+    without: "no_mim_above"
+    without: "non_minimum_size"
+    without: "equal_wiring"
+    without: "common_centroid"
+    without: "equal_second_moments"
+    without: "compact_placement"
+    without: "equal_well_edges"
+    without: "no_unrelated_conductors"
+    electrical { names: "wiring_drop_match" }
+  }
+}
+# All of minimal's but one, and one named twice.
+intents {
+  minimal_match {
+    members: "M1"
+    members: "M2"
+    without: "gate_direction"
+    without: "proximity"
+    without: "same_well"
+    without: "same_contact_positions"
+    without: "same_well"
+  }
+}
+# `electrical` of names of none: a geometric intent's word, a class's
+# name, and one of two.
+intents {
+  precise_match {
+    members: "M1"
+    members: "M2"
+    electrical { names: "common_centroid" }
+  }
+}
+intents {
+  moderate_match {
+    members: "M1"
+    members: "M2"
+    electrical { names: "WiringDropMatch" }
+  }
+}
+intents {
+  minimal_match {
+    members: "M1"
+    members: "M2"
+    electrical { names: "wiring_drop_match" names: "same_well" }
+  }
+}
+# Errors together: `without` of no geometric intent and `electrical` of
+# none; `without` of another preset's and `electrical` of none.
+intents {
+  minimal_match {
+    members: "M1"
+    members: "M2"
+    without: "nothing"
+    electrical { names: "nothing" }
+  }
+}
+intents {
+  minimal_match {
+    members: "M1"
+    members: "M2"
+    without: "common_centroid"
+    electrical { names: "nothing" }
+  }
+}
+# Members as stated: none, one, and one twice.
+intents { moderate_match {} }
+intents { precise_match { members: "M1" without: "common_centroid" } }
+intents { minimal_match { members: "M2" members: "M1" members: "M2" } }
