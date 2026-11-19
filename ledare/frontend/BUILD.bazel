@@ -1,0 +1,58 @@
+load("@protobuf//bazel:proto_library.bzl", "proto_library")
+load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
+load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
+
+package(default_visibility = ["//ledare:users"])
+
+# The crate `frontend`: what the front ends of Ledare's formats share, a
+# message's fields as its descriptor declares them, a `ledare.Length` in nm,
+# and a message rendered at its place in a text
+# (proposals/procedural_schematics.md, "What the front ends share (2a)").
+# Stick's front end and a procedural schematic's host depend on it; it
+# depends on neither, nor on their parsers.
+rust_library(
+    name = "frontend",
+    srcs = [
+        "fields.rs",
+        "fields_tests.rs",
+        "length.rs",
+        "length_tests.rs",
+        "lib.rs",
+        "render.rs",
+        "render_tests.rs",
+    ],
+    deps = ["@crates//:buffa-descriptor"],
+)
+
+# The messages that the crate's tests read.
+proto_library(
+    name = "frontend_test_proto",
+    testonly = True,
+    srcs = [
+        "frontend_test.proto",
+        "frontend_test_inherited.proto",
+        "frontend_test_proto2.proto",
+        "frontend_test_unpackaged.proto",
+    ],
+    visibility = ["//visibility:private"],
+    deps = ["//ledare:units_proto"],
+)
+
+descriptor_set(
+    name = "frontend_test_descriptors",
+    testonly = True,
+    visibility = ["//visibility:private"],
+    deps = [":frontend_test_proto"],
+)
+
+rust_test(
+    name = "frontend_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":frontend",
+    data = [":frontend_test_descriptors"],
+    env = {"FRONTEND_TEST_DESCRIPTORS": "$(rlocationpath :frontend_test_descriptors)"},
+    deps = ["@rules_rust//rust/runfiles"],
+)

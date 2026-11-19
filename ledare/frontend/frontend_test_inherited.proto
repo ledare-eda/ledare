@@ -1,0 +1,18 @@
+// Fields that inherit their presence from their file and their messages,
+// which protoc refuses to write, so the test sets the features. A file of its
+// own, which imports none, for the test to make a pool of it alone.
+
+edition = "2023";
+
+package ledare.frontend_test;
+
+message Inherited {
+  int32 from_file = 1;
+  int32 own = 2;
+
+  message Nested {
+    int32 from_message = 1;
+    int32 own = 2;
+  }
+  Nested nested = 3;
+}
