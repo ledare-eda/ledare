@@ -2937,3 +2937,88 @@ fn every_unit_of_an_axis_is_of_one_dimension_and_one_kind_with_every_other() {
         ]
     );
 }
+
+/// The diagnostics of a spec with `formulas` at its top and a test `x` of
+/// `conditions` that expects `value` at most `limit`.
+fn one_axis(formulas: &str, conditions: &str, value: &str, limit: &str) -> Vec<String> {
+    let test = format!(
+        "        \"x\": test(\n            conditions = {conditions},\n            expect = [at_most({value}, {limit}, label = \"x\")],\n        ),\n"
+    );
+    diagnostics(BENCH, &format!("{formulas}{}", spec_testing(&test)))
+}
+
+#[test]
+fn every_read_of_an_axis_types_at_each_of_its_units() {
+    // Linear units of one dimension, each valid, and their powers past a
+    // unit expression's bounds at the second, where the runner reads it:
+    // (yV/V)^20 is a power of ten of -480.
+    let swept = "sweep(\"x\", q(\"1 V/V\"), q(\"1 yV/V\"))";
+    assert_eq!(
+        one_axis("", swept, "condition()[\"x\"] ** 20", "q(\"2 (V/V)^20\")"),
+        [
+            "spec:8:31: where condition()[\"x\"] is in yV/V, as a sweep of it states: can't raise yV/V (at 8:31) to the power 20 (at 8:51): unit \"(yV/V)^20\": an exponent or a power of ten past range; an exponent of a dimensioned value is a fraction of whole numbers up to 99, as (1/3)"
+        ]
+    );
+    // Through a formula, at the formula, which no read of it repeats.
+    assert_eq!(
+        one_axis(
+            "twenty = condition()[\"x\"] ** 20\n\n",
+            swept,
+            "twenty",
+            "q(\"2 (V/V)^20\")"
+        ),
+        [
+            "spec:1:10: where condition()[\"x\"] is in yV/V, as a sweep of it states: can't raise yV/V (at 1:10) to the power 20 (at 1:30): unit \"(yV/V)^20\": an exponent or a power of ten past range; an exponent of a dimensioned value is a fraction of whole numbers up to 99, as (1/3)"
+        ]
+    );
+    // Each unit's power within them: fine.
+    assert_eq!(
+        one_axis(
+            "",
+            "sweep(\"x\", q(\"1 V/V\"), q(\"500 mV/V\"))",
+            "condition()[\"x\"] ** 2",
+            "q(\"2 (V/V)^2\")"
+        ),
+        Vec::<String>::new()
+    );
+}
+
+#[test]
+fn a_unit_whose_normative_spelling_passes_the_grammars_bounds_is_read() {
+    // g^34 is linear and a dimension's, whose normative spelling alone the
+    // grammar's bounds refuse: no level of a ratio, so its axis reads as
+    // the literal does.
+    assert_eq!(
+        one_axis(
+            "",
+            "sweep(\"x\", q(\"1 g^34\"), q(\"2 g^34\"))",
+            "condition()[\"x\"]",
+            "q(\"3 g^34\")"
+        ),
+        Vec::<String>::new()
+    );
+    assert_eq!(
+        one_axis("", "corners(\"tt\")", "q(\"1 g^34\")", "q(\"3 g^34\")"),
+        Vec::<String>::new()
+    );
+}
+
+#[test]
+fn the_axes_units_make_at_most_their_bound_of_combinations() {
+    // Five axes of two units each make 32 combinations, at each of which
+    // the checker would type every read: refused at the fifth's sweep.
+    let swept: Vec<String> = ["a", "b", "c", "d", "e"]
+        .iter()
+        .map(|name| format!("sweep(\"{name}\", q(\"1 V\"), q(\"1 mV\"))"))
+        .collect();
+    assert_eq!(
+        one_axis("", &swept.join(" * "), "layout().area", "r().max_area"),
+        [
+            "spec:7:168: the axes of the block's own are swept in more than 16 combinations of their units, at each of which the checker types every read of them: state e's values in fewer units, as in V"
+        ]
+    );
+    assert_eq!(
+        one_axis("", &swept[..4].join(" * "), "layout().area", "r().max_area"),
+        Vec::<String>::new()
+    );
+}

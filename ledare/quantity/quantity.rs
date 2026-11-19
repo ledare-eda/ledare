@@ -213,6 +213,16 @@ pub fn normative(unit: &str) -> Result<String, Error> {
     Ok(text)
 }
 
+/// Whether `unit` is a level of a ratio that doesn't say which, `dB`: of
+/// `V/V`'s dimension and of `W/W`'s, so that it has no normative unit
+/// (`normative`), where a level of a reference, `dBm`, has its linear
+/// unit's, and a unit whose normative spelling passes the grammar's bounds,
+/// as `g^34`, is still a dimension's. An error where `unit` isn't one.
+pub fn unspecified_ratio_level(unit: &str) -> Result<bool, Error> {
+    let parsed = parse(unit)?;
+    Ok(matches!(parsed.kind, Kind::Level(_)) && parsed.kind.level_dimension().is_none())
+}
+
 /// The product of the units `a` and `b`, as an expression: `a*b`, each in
 /// parentheses where it is a quotient; of a level over a unit, a slope or a
 /// density, and a linear unit, the level over its denominator over the

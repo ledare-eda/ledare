@@ -788,6 +788,21 @@ fn a_normative_unit_past_the_grammars_bounds_is_refused() {
 }
 
 #[test]
+fn a_ratio_level_alone_is_told_apart_from_normatives_other_errors() {
+    // A level of a ratio that doesn't say which has no normative unit, as
+    // a unit past the grammar's bounds hasn't either, which is a
+    // dimension's all the same.
+    assert!(unspecified_ratio_level("dB").unwrap());
+    for unit in [
+        "g^34", "dBm", "dBV", "dBm/Hz", "dB/K", "V/V", "W/W", "1", "degC",
+    ] {
+        assert!(!unspecified_ratio_level(unit).unwrap(), "{unit}");
+    }
+    assert!(normative("dB").is_err() && normative("g^34").is_err());
+    assert!(unspecified_ratio_level("no unit").is_err());
+}
+
+#[test]
 fn powers_are_expressions() {
     let r = |n, d| Rational::new(n, d).unwrap();
     assert_eq!(power("V", r(2, 1)).unwrap(), "V^2");
