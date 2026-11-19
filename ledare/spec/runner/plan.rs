@@ -30,8 +30,11 @@ use crate::testbench::built;
 /// (`unsimulated`), by its key, as ledare/spec/runner.py's `UNSIMULATED`:
 /// a test that measures a population of the kind is left out.
 pub const UNSIMULATED: &[(&str, &str)] = &[
-    ("gradients", "gradients(bench.<instance>)"),
-    ("monte_carlo", "monte_carlo(bench.<instance>, samples = n)"),
+    ("gradients", "gradients(bench().<instance>)"),
+    (
+        "monte_carlo",
+        "monte_carlo(bench().<instance>, samples = n)",
+    ),
 ];
 
 /// What a spec check plans from: its block's bench and spec, the

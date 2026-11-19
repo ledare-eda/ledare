@@ -13,13 +13,16 @@
 //!   crate's grammar reads: `q("0.95 V")`, `q("-40 degC")`,
 //!   `q("10 mV/(%/mm)")`, so that a reader tells a quantity from the plain
 //!   strings, names of nets and fixtures, beside expressions in a call;
-//! - names and attribute paths, `vdd`, `requirements.load`, but `q`, which is
-//!   reserved, as `pi` is;
+//! - names and attribute paths, `vdd`, `requirements.load`;
 //! - unary `+` and `-`, binary `+ - * / **`, and parentheses;
 //! - calls of the evaluator's functions, by position;
 //! - `to` of an expression and a string of a unit, `to(x, "m")`, which
-//!   states the expression's value in that unit, so that `to` is reserved
-//!   too.
+//!   states the expression's value in that unit;
+//! - `pi()`, the constant, a number.
+//!
+//! A word, `q`, `to`, `pi` or a function, stands before `(` alone, as
+//! Stick's words do (docs/stick_format.md, "Words, keywords and names"), so
+//! that any other name is the file's, a word's too: `2 * pi` reads a name.
 //!
 //! Anything else is refused, at its place, saying what an expression holds.
 //! So is a text longer than `MOST_LENGTH` or nesting brackets deeper than
@@ -52,12 +55,14 @@ impl fmt::Display for Location {
 const HOLDS: &str = "an expression holds numbers, quantities as q(\"0.95 V\"), names, \
                      `+ - * / **`, parentheses and calls of the functions";
 
-/// The call that writes a quantity, `q("0.95 V")`, and so a reserved name.
+/// The call that writes a quantity, `q("0.95 V")`.
 pub const QUANTITY: &str = "q";
 
-/// The call that states a value in a unit, `to(x, "m")`, and so a reserved
-/// name.
+/// The call that states a value in a unit, `to(x, "m")`.
 pub const CONVERT: &str = "to";
+
+/// The call that is the constant π, `pi()`.
+pub const PI: &str = "pi";
 
 /// The longest expression that `parse` reads, in bytes: a limit's is tens.
 pub const MOST_LENGTH: usize = 1000;
@@ -251,9 +256,6 @@ impl Converter<'_> {
                     ),
                 );
             }
-            Py::Name(name) if [QUANTITY, CONVERT].contains(&name.id.as_str()) => {
-                return self.reserved(range, name.id.as_str());
-            }
             Py::Name(name) => Node::Name(vec![name.id.to_string()]),
             Py::Attribute(_) => {
                 let mut path = Vec::new();
@@ -266,13 +268,10 @@ impl Converter<'_> {
                     return self.fail(
                         range,
                         "an attribute of anything but a name: a path is a name's, as \
-                         requirements.load"
+                         loop.phase_margin"
                             .to_string(),
                     );
                 };
-                if [QUANTITY, CONVERT].contains(&name.id.as_str()) {
-                    return self.reserved(name.range, name.id.as_str());
-                }
                 path.push(name.id.to_string());
                 path.reverse();
                 Node::Name(path)
@@ -318,6 +317,9 @@ impl Converter<'_> {
                 }
                 if function == CONVERT {
                     return self.to(range, call);
+                }
+                if function == PI {
+                    return self.pi(range, call);
                 }
                 let mut args = Vec::new();
                 let mut failed = false;
@@ -374,13 +376,15 @@ impl Converter<'_> {
         Some(Expr { at, node })
     }
 
-    fn reserved<T>(&mut self, range: TextRange, name: &str) -> Option<T> {
-        let message = if name == CONVERT {
-            format!("{CONVERT} is reserved: it states a value in a unit, as to(x, \"m\")")
-        } else {
-            format!("{QUANTITY} is reserved: it writes a quantity, as q(\"0.95 V\")")
-        };
-        self.fail(range, message)
+    /// `pi()` at `range`, the constant, which takes no argument.
+    fn pi(&mut self, range: TextRange, call: &ExprCall) -> Option<Expr<Location>> {
+        if !call.arguments.args.is_empty() || !call.arguments.keywords.is_empty() {
+            return self.fail(
+                range,
+                "pi() is the constant: it takes no argument".to_string(),
+            );
+        }
+        Some(Expr::number(self.lines.at(range), std::f64::consts::PI))
     }
 
     /// `to(x, "m")` at `range`: its expression stated in its string's unit.

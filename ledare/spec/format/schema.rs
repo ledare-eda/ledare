@@ -217,6 +217,7 @@ impl Schema {
         }
         for (name, roles) in &described {
             roles_agree(&pool, name, &by_name[name].parameters, roles)?;
+            keywords_apart(&pool, name, &by_name[name].parameters)?;
         }
         if ports.is_empty() {
             return Err("the block under test has no ports".to_string());
@@ -236,6 +237,23 @@ impl Schema {
             .message_by_name(full_name)
             .expect("the schema's messages are the pool's")
     }
+}
+
+/// That `name`'s parameters, `parameters`, have no field that an instance's
+/// call names as the format's keyword (`names::INSTANCE`), which no instance
+/// could set and which nothing would refuse.
+fn keywords_apart(pool: &DescriptorPool, name: &str, parameters: &str) -> Result<(), String> {
+    let message = pool
+        .message_by_name(parameters)
+        .expect("a type's parameters are the pool's");
+    for (keyword, gives) in crate::names::INSTANCE {
+        if message.field_by_name(keyword).is_some() {
+            return Err(format!(
+                "{name}'s parameters, {parameters}, have a field {keyword}, which no instance can set: an instance's {keyword} = ... is the format's keyword, which gives {gives}; name the field otherwise"
+            ));
+        }
+    }
+    Ok(())
 }
 
 /// That the roles of `name`'s description are the fields of its parameters,

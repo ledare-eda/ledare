@@ -77,8 +77,7 @@ pub enum Node<L> {
         unit: String,
     },
     /// A name, or an attribute path, `requirements.load` being
-    /// `["requirements", "load"]`, which the scope resolves; `pi` is the
-    /// constant, which no scope's name replaces.
+    /// `["requirements", "load"]`, which the scope resolves.
     Name(Vec<String>),
     Unary(Unary, Box<Expr<L>>),
     Binary(Binary, Box<Expr<L>>, Box<Expr<L>>),
@@ -649,9 +648,6 @@ impl<U: Units, L: Clone + fmt::Display> Checker<'_, U, L> {
             unit,
             step,
         };
-        if path == ["pi"] {
-            return Some(made("1".to_string(), Step::Constant(std::f64::consts::PI)));
-        }
         match self.units.unit(path) {
             None => self.fail(at, format!("nothing is named {dotted} here")),
             Some(unit) => match crate::check_unit(&unit) {

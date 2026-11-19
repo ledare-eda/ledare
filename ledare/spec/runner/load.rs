@@ -16,7 +16,7 @@ use crate::BlockUnderTest;
 use crate::scope::Messages;
 
 /// The condition's message, which a bench's and a spec's expressions read
-/// (`condition.vdd`).
+/// (`condition().vdd`).
 const CONDITION: &str = "ledare.Condition";
 
 /// A file's path, as an error names it, and its text.

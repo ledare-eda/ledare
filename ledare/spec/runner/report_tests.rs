@@ -47,14 +47,14 @@ const RESULT: &str = "ledare.runner_test.ProbeResult";
 const TESTS: &str = r#"
         "response": test(
             conditions = corners("tt", "ss") * supplies(1.0, 1.1, 1.2),
-            measures = {"gain": bench.gain},
+            measures = {"gain": bench().gain},
             expect = [
-                at_most(layout.area, q("1 um^2"), label = "area"),
+                at_most(layout().area, q("1 um^2"), label = "area"),
                 at_least(gain.gain, q("2 V/V"), label = "gain"),
             ],
         ),
         "mismatch": test(
-            measures = {"gains": monte_carlo(bench.gain, samples = 3)},
+            measures = {"gains": monte_carlo(bench().gain, samples = 3)},
             expect = [
                 at_most(3 * sigma(gains.gain), q("1 V/V"), label = "spread"),
                 at_most(abs(mean(gains.gain) - q("5 V/V")), q("1 V/V"), label = "mean"),
@@ -62,7 +62,7 @@ const TESTS: &str = r#"
             ],
         ),
         "slopes": test(
-            measures = {"gains": gradients(bench.gain)},
+            measures = {"gains": gradients(bench().gain)},
             expect = [
                 at_most(threshold_sensitivity(gains.gain), q("1 (V/V)/(V/m)"), label = "slope"),
             ],
@@ -423,7 +423,7 @@ fn a_test_that_states_no_expectation_records_so() {
         ..reported()
     };
     let found = written_report(
-        r#""area": test(expect = [at_most(layout.area, q("1 m^2"), label = "area")]),"#,
+        r#""area": test(expect = [at_most(layout().area, q("1 m^2"), label = "area")]),"#,
         &protocol::Responses::default(),
         &unlaid,
         &Preparation::default(),
@@ -850,7 +850,7 @@ fn sampled_test(expect: &str) -> crate::evaluation::Recorded {
     let extracted = Extracted::new(pool, &responses).expect("extractions");
     let spec = spec(&format!(
         r#""mismatch": test(
-            measures = {{"gains": monte_carlo(bench.gain, samples = 3)}},
+            measures = {{"gains": monte_carlo(bench().gain, samples = 3)}},
             expect = [{expect}],
         ),"#
     ));
@@ -888,18 +888,15 @@ fn an_estimates_arithmetic_is_python_s_of_numbers_and_quantities() {
     let cases: Vec<(&str, Result<Estimate, String>)> = vec![
         ("2 * sigma(gains.gain)", ok(s.scaled(2.0))),
         ("sigma(gains.gain) * 2", ok(s.scaled(2.0))),
-        ("sigma(gains.gain) * parameters.ratio", ok(s.scaled(3.0))),
+        ("sigma(gains.gain) * p().ratio", ok(s.scaled(3.0))),
+        ("sigma(gains.gain) * p().fraction", ok(s.scaled(0.25))),
         (
-            "sigma(gains.gain) * parameters.fraction",
-            ok(s.scaled(0.25)),
-        ),
-        (
-            "sigma(gains.gain) * condition.supply_scale",
+            "sigma(gains.gain) * condition().supply_scale",
             ok(s.scaled(1.0)),
         ),
         (r#"q("2 1") * sigma(gains.gain)"#, Err(by_hand.clone())),
         (r#"sigma(gains.gain) * q("2 V")"#, Err(by_hand.clone())),
-        ("sigma(gains.gain) * requirements.load", Err(by_hand)),
+        ("sigma(gains.gain) * r().load", Err(by_hand)),
         ("sigma(gains.gain) / 2", ok(s.scaled(1.0 / 2.0))),
         (
             r#"to(sigma(gains.gain) / q("2 1"), "V/V")"#,
@@ -991,7 +988,7 @@ fn an_estimate_over_a_number_of_zero_raises_as_python_does() {
     // fails the test there, where an infinite estimate would pass.
     let found = sampled_test(
         r#"at_most(sigma(gains.gain), q("100 V/V"), label = "before"),
-           at_least(sigma(gains.gain) / (condition.supply_scale - 1), q("0 V/V"), label = "x"),
+           at_least(sigma(gains.gain) / (condition().supply_scale - 1), q("0 V/V"), label = "x"),
            at_least(q("1 V"), q("0 V"), label = "after")"#,
     );
     let labels: Vec<&str> = found

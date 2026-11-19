@@ -66,6 +66,28 @@ for a low offset from mismatch. [Layout findings](#layout-findings) has what the
 low-offset OTA's quads showed of the checks, and what its inputs' crossing
 costs.
 
+## The bench and specs as data
+
+`ota.bench` is the OTA's bench in the format of benches and specs
+([docs/bench_format.md](../../docs/bench_format.md)): its testbenches, and the
+measurements that its specs, `ota.spec` and `ota_low_offset.spec`, read, each
+entry described by its `doc`. Every fixture holds the OTA, the supply and the
+bias current into `ibias` from it, as `ota_bench.py`'s `_biased` does, each
+element in the order in which that bench adds it, and its values in the units in
+which it computes them, so that a testbench's netlist is the one that it builds.
+
+`ota.spec` holds `ota_spec.py`'s tests, and `ota_low_offset.spec`
+`ota_low_offset_spec.py`'s. What a use requires, the load and the limits, are
+the requirements (`requirements/<pdk>.txtpb`). The low-offset OTA is a
+unity-gain buffer for the reference of a ratiometric 8-bit ADC, half the supply,
+`condition().vdd / 2`, which every limit that is a fraction of the reference
+multiplies, in parentheses, as the Python multiplies the reference that it
+computes first (see [ota_low_offset](#ota_low_offset)).
+
+The Python bench and specs stay until the runner reads these files and its
+reports hold the Python's figures
+([proposals/measurements.md](../../docs/proposals/measurements.md), step 5).
+
 ## Layout
 
 `ota_layout.py` places the rows with `Layout.place_rows`:

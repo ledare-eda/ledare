@@ -1,8 +1,12 @@
 load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
 
 # The signoff tests' loaded inverter's bench and spec as data
-# (ledare/signoff/testing.py), and the descriptors of its messages and the
-# condition's, which ledare/spec/data_spec_test.py makes a spec's class of.
+# (ledare/signoff/testing.py), in the format of benches and specs
+# (docs/bench_format.md), and the descriptors of its messages and the
+# condition's, which ledare/spec/data_spec_test.py makes a spec's class of:
+# the inverter held at a level of its input, half the supply as `_midway`
+# holds it, or another; its typical DC state, `midway`, as LoadedSpec's, a
+# steered one, and an activity, steered too.
 package(default_testonly = True)
 
 exports_files([

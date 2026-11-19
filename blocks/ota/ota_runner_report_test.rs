@@ -292,8 +292,7 @@ fn a_changed_limit_is_found() {
 
 #[test]
 fn a_dropped_measurement_is_found() {
-    let line =
-        "at_least(loop.phase_margin, requirements.min_phase_margin, label = \"phase_margin\"),";
+    let line = "at_least(loop.phase_margin, r().min_phase_margin, label = \"phase_margin\"),";
     differs(edited(inputs(), line, ""), &["phase_margin"]);
 }
 
@@ -390,7 +389,7 @@ fn a_statistic_over_a_quantity_records_in_the_unit_that_to_states() {
     assert_eq!(
         first,
         [
-            "ota_low_offset.spec:112:25: a statistic divided by a quantity is an estimate of a number, whose unit the spec states: write the value as to(..., \"V/V\")"
+            "ota_low_offset.spec:94:25: a statistic divided by a quantity is an estimate of a number, whose unit the spec states: write the value as to(..., \"V/V\")"
         ]
     );
 }

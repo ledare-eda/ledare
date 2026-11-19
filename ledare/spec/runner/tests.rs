@@ -187,10 +187,8 @@ pub(crate) fn messages(pool: &Arc<DescriptorPool>) -> Messages {
 }
 
 pub(crate) const BENCH: &str = r#"
-bench(
-    fixtures = {
-        "follower": fixture(
-            drawing = """
+follower = fixture(
+    drawing = """
    [vdd]     [inp]    [out]
      |         |        |
      p         p        a
@@ -201,17 +199,18 @@ bench(
 
       DUT([inp] [out] [vdd] [vss])
 """,
-            ground = "vss",
-            elements = {
-                "DUT": dut(),
-                "VDD": vsource(condition.vdd),
-                "VIN": vsource(condition.vdd / 2, ac = q("1 V")),
-                "CL": capacitor(requirements.load),
-            },
-        ),
-        "open": fixture(
-            parameters = {"level": "V"},
-            drawing = """
+    ground = "vss",
+    elements = {
+        "DUT": dut(),
+        "VDD": vsource(condition().vdd),
+        "VIN": vsource(condition().vdd / 2, ac = q("1 V")),
+        "CL": capacitor(r().load),
+    },
+)
+
+open = fixture(
+    parameters = {"level": "V"},
+    drawing = """
    [vdd]     [inp]
      |         |
      p         p
@@ -222,32 +221,33 @@ bench(
 
       DUT([inp] [out] [vdd] [vss])
 """,
-            ground = "vss",
-            elements = {
-                "DUT": dut(),
-                "VDD": vsource(condition.vdd),
-                "VIN": isource(level / q("2 ohm")),
-            },
-        ),
+    ground = "vss",
+    elements = {
+        "DUT": dut(),
+        "VDD": vsource(condition().vdd),
+        "VIN": isource(level / q("2 ohm")),
     },
+)
+
+bench(
     measurements = {
         "gain": probe(
-            "follower",
+            follower,
             output = "out",
             sources = ["VDD", "VIN"],
             start = q("1 kHz"),
-            per_decade = 2 * parameters.ratio,
+            per_decade = 2 * p().ratio,
             closed = True,
             scale = 0.1,
             label = "x",
         ),
         "nominal_gain": probe(
-            "follower",
+            follower,
             output = "out",
-            at = condition(corner = "ss", temperature = 27, supply = 1.0),
+            at = pvt(corner = "ss", temperature = 27, supply = 1.0),
         ),
-        "open_gain": probe(open(level = condition.vdd / 4), output = "out"),
-        "grounded": probe("follower", output = "vss"),
+        "open_gain": probe(testbench(open, level = condition().vdd / 4), output = "out"),
+        "grounded": probe(follower, output = "vss"),
     },
 )
 "#;
@@ -268,22 +268,22 @@ spec(
 const TESTS: &str = r#"
         "response": test(
             conditions = corners("tt", "ss") * supplies(1.0, 1.1, 1.2),
-            measures = {"gain": bench.gain, "nominal": bench.nominal_gain},
+            measures = {"gain": bench().gain, "nominal": bench().nominal_gain},
             expect = [at_least(gain.gain, q("1 V/V"), label = "gain")],
         ),
         "open": test(
-            measures = {"open": bench.open_gain},
+            measures = {"open": bench().open_gain},
             expect = [at_least(open.gain, q("1 V/V"), label = "gain")],
         ),
         "mismatch": test(
-            measures = {"gains": monte_carlo(bench.gain, samples = 3)},
+            measures = {"gains": monte_carlo(bench().gain, samples = 3)},
             expect = [at_most(sigma(gains.gain), q("1 V/V"), label = "sigma")],
         ),
         "slopes": test(
-            measures = {"gains": gradients(bench.gain)},
+            measures = {"gains": gradients(bench().gain)},
             expect = [at_most(threshold_sensitivity(gains.gain), q("1 m"), label = "slope")],
         ),
-        "area": test(expect = [at_most(layout.area, q("1 m^2"), label = "area")]),
+        "area": test(expect = [at_most(layout().area, q("1 m^2"), label = "area")]),
 "#;
 
 pub(crate) fn bench() -> Bench {
@@ -394,7 +394,7 @@ fn a_test_without_axes_is_at_the_nominal_condition_and_an_axis_without_names_at_
         vec![Condition::default()]
     );
     let spec = spec(
-        r#""all": test(conditions = corners() * passive_corners(), expect = [at_most(layout.area, q("1 m^2"), label = "area")]),"#,
+        r#""all": test(conditions = corners() * passive_corners(), expect = [at_most(layout().area, q("1 m^2"), label = "area")]),"#,
     );
     let found = resolve(&spec.tests[0].conditions, &pdk()).expect("conditions");
     assert_eq!(found.len(), 25);
@@ -485,14 +485,14 @@ fn a_condition_crosses_with_every_field() {
 
 /// The follower's testbench at `at`.
 fn follower(at: &Condition) -> protocol::Fixture {
-    follower_with_load("capacitor(requirements.load)", at).expect("the testbench")
+    follower_with_load("capacitor(r().load)", at).expect("the testbench")
 }
 
 /// The follower's testbench at `at`, its load CL the element `load`.
 fn follower_with_load(load: &str, at: &Condition) -> Result<protocol::Fixture, String> {
     let pool = pool();
     let messages = messages(&pool);
-    let given = r#""CL": capacitor(requirements.load)"#;
+    let given = r#""CL": capacitor(r().load)"#;
     assert!(BENCH.contains(given));
     let bench =
         read_bench(&BENCH.replace(given, &format!(r#""CL": {load}"#))).expect("the bench reads");
@@ -557,7 +557,7 @@ fn a_testbench_is_built_as_netlist_build_builds_one() {
         panic!("VIN is no voltage source");
     };
     let value = vin.value.as_option().expect("its value");
-    // condition.vdd / 2 at 0.9 of 1.8 V, computed as Python computes it.
+    // condition().vdd / 2 at 0.9 of 1.8 V, computed as Python computes it.
     assert_eq!(value.dc, 1.8 * 0.9 / 2.0);
     assert_eq!(value.ac_magnitude, 1.0);
     assert_eq!((vin.p.as_str(), vin.n.as_str()), ("inp", "gnd"));
@@ -625,33 +625,27 @@ fn a_name_reads_the_blocks_messages_and_an_unset_number_its_default() {
     };
     let path = |dotted: &str| -> Vec<String> { dotted.split('.').map(String::from).collect() };
     assert_eq!(
-        scope.value(&path("parameters.bias_current")),
+        scope.value(&path("p().bias_current")),
         Ok(Value::new(20.0, "uA"))
     );
+    assert_eq!(scope.value(&path("p().ratio")), Ok(Value::new(3.0, "1")));
     assert_eq!(
-        scope.value(&path("parameters.ratio")),
-        Ok(Value::new(3.0, "1"))
-    );
-    assert_eq!(
-        scope.value(&path("parameters.fraction")),
+        scope.value(&path("p().fraction")),
         Ok(Value::new(0.25, "1"))
     );
+    assert_eq!(scope.value(&path("r().load")), Ok(Value::new(1e-12, "F")));
     assert_eq!(
-        scope.value(&path("requirements.load")),
-        Ok(Value::new(1e-12, "F"))
-    );
-    assert_eq!(
-        scope.value(&path("condition.vdd")),
+        scope.value(&path("condition().vdd")),
         Ok(Value::new(1.8, "V"))
     );
     assert_eq!(
-        scope.value(&path("condition.temperature")),
+        scope.value(&path("condition().temperature")),
         Ok(Value::new(27.0, "degC"))
     );
-    assert!(scope.value(&path("parameters.nothing")).is_err());
-    assert!(scope.value(&path("condition.corner")).is_err());
+    assert!(scope.value(&path("p().nothing")).is_err());
+    assert!(scope.value(&path("condition().corner")).is_err());
     let expression = spec_format::model::Expression {
-        text: "parameters.bias_current * (1 + parameters.ratio)".to_string(),
+        text: "p().bias_current * (1 + p().ratio)".to_string(),
         ..Default::default()
     };
     // In the unit of the file's value, as the Python reads it.
@@ -771,7 +765,7 @@ fn a_calls_parameters_are_its_instances_evaluated() {
 fn a_role_bound_to_the_ground_is_refused() {
     let types = [probe(false)];
     let unsimulated: [String; 0] = [];
-    let tests = r#""grounded": test(measures = {"g": bench.grounded}, expect = [at_least(g.gain, q("1 V/V"), label = "gain")]),"#;
+    let tests = r#""grounded": test(measures = {"g": bench().grounded}, expect = [at_least(g.gain, q("1 V/V"), label = "gain")]),"#;
     let errors = planned(tests, &types, 1, &unsimulated).expect_err("a refusal");
     assert_eq!(
         errors,
@@ -785,7 +779,7 @@ fn a_role_bound_to_the_ground_is_refused() {
 fn a_search_needs_its_stages_of_the_schedule() {
     let types = [probe(true)];
     let unsimulated: [String; 0] = [];
-    let tests = r#""open": test(measures = {"open": bench.open_gain}, expect = [at_least(open.gain, q("1 V/V"), label = "gain")]),"#;
+    let tests = r#""open": test(measures = {"open": bench().open_gain}, expect = [at_least(open.gain, q("1 V/V"), label = "gain")]),"#;
     let errors = planned(tests, &types, 2, &unsimulated).expect_err("a refusal");
     assert_eq!(
         errors,
@@ -816,13 +810,13 @@ fn unsimulated_kinds_leave_their_tests_out() {
         Err("unsimulated: sweeps is no simulation that a spec check leaves out; those are gradients, monte_carlo".to_string())
     );
     let only = spec_format::read_spec(&spec_text(
-        r#""mismatch": test(measures = {"gains": monte_carlo(bench.gain, samples = 3)}, expect = [at_most(sigma(gains.gain), q("1 V/V"), label = "sigma")]),"#,
+        r#""mismatch": test(measures = {"gains": monte_carlo(bench().gain, samples = 3)}, expect = [at_most(sigma(gains.gain), q("1 V/V"), label = "sigma")]),"#,
     ))
     .expect("a spec");
     let given = ["gradients".to_string()];
     assert_eq!(
         simulated(&only, &given).map(|kept| kept.len()),
-        Err("unsimulated names gradients, but the spec has no test that measures gradients(bench.<instance>): remove it".to_string())
+        Err("unsimulated names gradients, but the spec has no test that measures gradients(bench().<instance>): remove it".to_string())
     );
     let given = ["monte_carlo".to_string()];
     assert_eq!(
@@ -843,17 +837,17 @@ fn a_testbench_of_a_value_that_netlist_build_refuses_is_refused() {
             "CL: capacitance must not be negative",
         ),
         (
-            "capacitor(requirements.load - 2 * requirements.load)",
+            "capacitor(r().load - 2 * r().load)",
             "CL: capacitance must not be negative",
         ),
         (r#"resistor(q("0 ohm"))"#, "CL: resistance must be positive"),
         (
-            r#"resistor(parameters.fraction * q("-4 ohm"))"#,
+            r#"resistor(p().fraction * q("-4 ohm"))"#,
             "CL: resistance must be positive",
         ),
         (r#"inductor(q("0 H"))"#, "CL: inductance must be positive"),
         (
-            r#"inductor(-1 * parameters.ratio * q("1 nH"))"#,
+            r#"inductor(-1 * p().ratio * q("1 nH"))"#,
             "CL: inductance must be positive",
         ),
     ] {

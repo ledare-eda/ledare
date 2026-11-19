@@ -531,12 +531,12 @@ Of 2026-11-19.
     programs like these, so a bridge to them may be a hack, as Python modules
     that the script's target generates.
 10. **Parameters and quantities read as in Stick and the declarative specs.**
-    The two differ, `p()` and `parameters`, which the user doesn't want: the
-    lean is to change the bench and spec files to Stick's form, where a word of
-    the format is written with its brackets and a bare name is the file's. This
-    proposal writes `p()`; the bench format's change is its own work's. That
-    Starlark has one namespace, so that a script's match with Stick is one of
-    spelling, is acceptable. A script reads a quantity with `value_in`, as
+    They are one form: the bench and spec files follow Stick's, where a word of
+    the format is written with its brackets and a bare name is the file's
+    (`p()`, `r()`, `condition()`; decisions/specs.md, "The format of benches and
+    specs", the user's decision of 2026-11-19), and this proposal writes `p()`.
+    That Starlark has one namespace, so that a script's match with Stick is one
+    of spelling, is acceptable. A script reads a quantity with `value_in`, as
     Python does, a number, where a spec's `to(x, "A")` is still a quantity:
     scripts have no quantities as values yet (The format, "What a script
     reads").

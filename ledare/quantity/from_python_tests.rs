@@ -104,7 +104,7 @@ fn the_limits_that_specs_compute() {
         "dB",
     );
     let frequency = eval(
-        "ln(1 / accuracy) / (2 * pi * beta * requirements.max_settling_time)",
+        "ln(1 / accuracy) / (2 * pi() * beta * requirements.max_settling_time)",
         &[
             names[0],
             names[1],
@@ -221,10 +221,21 @@ fn a_quantity_written_otherwise_is_refused_at_its_place() {
     assert_eq!(refused("q()"), [format!("1:1: {takes}")]);
     assert_eq!(refused("q(\"1 V\", unit=1)"), [format!("1:1: {takes}")]);
     assert_eq!(refused("q(vdd)"), [format!("1:3: {takes}")]);
-    // q is reserved, as pi is.
-    let reserved = "q is reserved: it writes a quantity, as q(\"0.95 V\")";
-    assert_eq!(refused("2 * q"), [format!("1:5: {reserved}")]);
-    assert_eq!(refused("q.load"), [format!("1:1: {reserved}")]);
+    // A word stands before `(` alone: any other name is the file's, a
+    // word's too, and pi() is the constant, of no argument.
+    is(eval("2 * q", &[("q", 1.5, "V")]), 3.0, "V");
+    is(
+        eval(
+            "q.load + to + pi",
+            &[("q.load", 1.0, "V"), ("to", 2.0, "V"), ("pi", 3.0, "V")],
+        ),
+        6.0,
+        "V",
+    );
+    is(eval("2 * pi()", &[]), 2.0 * std::f64::consts::PI, "1");
+    let constant = "pi() is the constant: it takes no argument";
+    assert_eq!(refused("pi(2)"), [format!("1:1: {constant}")]);
+    assert_eq!(refused("pi(x = 1)"), [format!("1:1: {constant}")]);
     let errors = refused("f\"{x} V\"");
     assert!(
         errors[0].starts_with("1:1: an f-string is outside"),
@@ -402,10 +413,8 @@ fn to_states_a_value_in_a_unit() {
         refused("to(x, m)"),
         ["1:7: to takes an expression and a string of a unit, as to(x, \"m\")"]
     );
-    assert_eq!(
-        refused("2 * to"),
-        ["1:5: to is reserved: it states a value in a unit, as to(x, \"m\")"]
-    );
+    // A bare `to` is a name, as any word is where no `(` follows it.
+    is(eval("2 * to", &[("to", 1.5, "V")]), 3.0, "V");
     assert_eq!(
         mistyped("to(x, \"A\")", &[("x", 1.0, "V")]),
         [

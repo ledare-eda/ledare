@@ -1,12 +1,13 @@
 //! The values of the names that a bench's expressions read, at a condition:
-//! the block's parameters and its use's requirements, each a quantity in
-//! the unit that its file states or a number, read from the binary messages
-//! that the block's Python writes (ledare/spec/dut); the condition's figures;
-//! and a fixture's own parameters. An expression is typed again in the units
-//! of its names' values, as the checker typed it in their dimensions'
-//! (decisions/specs.md, "A computed value is in the unit that its operators
-//! give, ..."), and evaluated by the quantity crate, so that a value is the
-//! double that the Python bench computes from the same figures.
+//! the block's parameters and its use's requirements, `p().x` and `r().x`,
+//! each a quantity in the unit that its file states or a number, read from
+//! the binary messages that the block's Python writes (ledare/spec/dut); the
+//! condition's figures, `condition().vdd`; and a fixture's own parameters.
+//! An expression is typed again in the units of its names' values, as the
+//! checker typed it in their dimensions' (decisions/specs.md, "A computed
+//! value is in the unit that its operators give, ..."), and evaluated by the
+//! quantity crate, so that a value is the double that the Python bench
+//! computes from the same figures.
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -18,6 +19,7 @@ use buffa_descriptor::{DescriptorPool, FieldDescriptor, FieldKind, ScalarType, S
 use quantity::evaluator::{Value, check, evaluate};
 use quantity_from_python::Location;
 use spec_format::model::Expression;
+use spec_format::{CONDITION, PARAMETERS, REQUIREMENTS};
 
 use crate::conditions::Condition;
 
@@ -56,11 +58,11 @@ impl Messages {
         })
     }
 
-    /// The figure that `path` reads of `root`, "parameters" or
-    /// "requirements", and whether it is a number (`read`).
+    /// The figure that `path` reads of `root`, `p()` or `r()`, and whether
+    /// it is a number (`read`).
     fn read(&self, root: &str, path: &[String]) -> Result<(Value, bool), String> {
         let message = match root {
-            "parameters" => &self.parameters,
+            PARAMETERS => &self.parameters,
             _ => &self.requirements,
         };
         read(&self.pool, message, root, path)
@@ -277,8 +279,8 @@ impl Scope<'_> {
             return Err("a name is empty".to_string());
         };
         match root.as_str() {
-            "parameters" | "requirements" => self.messages.read(root, rest),
-            "condition" => {
+            PARAMETERS | REQUIREMENTS => self.messages.read(root, rest),
+            CONDITION => {
                 let condition = self.condition;
                 match rest {
                     [name] if name == "vdd" => Ok((Value::new(self.vdd, "V"), false)),
@@ -292,7 +294,7 @@ impl Scope<'_> {
                         Ok((Value::new(f64::from(condition.sample), "1"), true))
                     }
                     _ => Err(format!(
-                        "the runner gives no condition.{}: of the condition an expression reads vdd, temperature, supply_scale and sample",
+                        "the runner gives no condition().{}: of the condition an expression reads vdd, temperature, supply_scale and sample",
                         rest.join(".")
                     )),
                 }

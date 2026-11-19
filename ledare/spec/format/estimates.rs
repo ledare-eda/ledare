@@ -179,7 +179,7 @@ pub fn analysis(
             let dotted = path.join(".");
             if estimates.contains(&dotted) {
                 plain(Operand::Estimate)
-            } else if numbers.contains(&dotted) || dotted == "pi" {
+            } else if numbers.contains(&dotted) {
                 plain(Operand::Number)
             } else {
                 plain(Operand::Quantity)

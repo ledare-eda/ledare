@@ -1,9 +1,9 @@
 //! A model's structure, which the checker holds every model to before it
 //! checks its meaning: a GUI edits the proto without a file, so the checker
 //! trusts no reader. Each name is of its kind and once among its siblings,
-//! each oneof is set, and each count and reason is one that a file could
-//! write, in the reader's words (names.rs), so that a model and a file are
-//! refused alike.
+//! a bench's fixtures and measurements of one namespace, each oneof is set,
+//! and each count, reason and doc is one that a file could write, in the
+//! reader's words (names.rs), so that a model and a file are refused alike.
 
 use crate::diagnostic::{At, Diagnostic, File};
 use crate::model::{Bench, FixtureUse, Place, Reason, Spec, axis, measure};
@@ -66,6 +66,15 @@ impl Structure {
         }
     }
 
+    /// That `doc`, an entry's at `place`, is none or isn't blank.
+    fn doc(&mut self, place: &Place, doc: &str) {
+        if !doc.is_empty()
+            && let Some(why) = names::doc_refusal(doc)
+        {
+            self.error(place, why);
+        }
+    }
+
     fn reason(&mut self, reason: Option<&Reason>, what: &str) {
         if let Some(reason) = reason
             && reason.why.trim().is_empty()
@@ -87,9 +96,10 @@ pub fn bench(bench: &Bench) -> Vec<Diagnostic> {
         bench.fixtures.iter().map(|f| (f.name.as_str(), &*f.place)),
     );
     for fixture in &bench.fixtures {
+        structure.doc(&fixture.place, &fixture.doc);
         structure.keys(
             "a fixture's parameters",
-            Some(Key::Scoped),
+            Some(Key::Name),
             fixture
                 .parameters
                 .iter()
@@ -109,6 +119,7 @@ pub fn bench(bench: &Bench) -> Vec<Diagnostic> {
                 .map(|e| (e.name.as_str(), &*e.place)),
         );
         for element in &fixture.elements {
+            structure.doc(&element.place, &element.doc);
             if element.kind.is_none() {
                 structure.error(
                     &element.place,
@@ -125,7 +136,25 @@ pub fn bench(bench: &Bench) -> Vec<Diagnostic> {
             .iter()
             .map(|m| (m.name.as_str(), &*m.place)),
     );
+    // A bench's fixtures and measurements are one namespace, as a spec reads
+    // both by name, `bench().follower` and `bench().offset`.
     for instance in &bench.measurements {
+        if bench
+            .fixtures
+            .iter()
+            .any(|fixture| fixture.name == instance.name)
+        {
+            structure.error(
+                &instance.place,
+                format!(
+                    "{} is a fixture and a measurement: name them apart, as a spec reads both as bench().{}",
+                    instance.name, instance.name
+                ),
+            );
+        }
+    }
+    for instance in &bench.measurements {
+        structure.doc(&instance.place, &instance.doc);
         structure.keywords(
             instance
                 .arguments
@@ -140,10 +169,7 @@ pub fn bench(bench: &Bench) -> Vec<Diagnostic> {
         structure.fixture_use(&instance.fixture);
         if let Some(over) = instance.at.as_option() {
             if over.corner.is_unset() && over.temperature.is_none() && over.supply.is_none() {
-                structure.error(
-                    &over.place,
-                    "condition(...) changes the corner, the temperature or the supply: give one",
-                );
+                structure.error(&over.place, names::PVT_EMPTY);
             }
             if let Some(temperature) = over.temperature {
                 structure.number(&over.place, temperature, names::TEMPERATURE);
@@ -190,9 +216,11 @@ pub fn spec(spec: &Spec) -> Vec<Diagnostic> {
         }
     }
     for state in &spec.dc_states {
+        structure.doc(&state.place, &state.doc);
         structure.fixture_use(&state.fixture);
     }
     for activity in &spec.activities {
+        structure.doc(&activity.place, &activity.doc);
         structure.fixture_use(&activity.fixture);
     }
     structure.reason(spec.no_dc_state.as_option(), "no_dc_state");
@@ -204,6 +232,7 @@ pub fn spec(spec: &Spec) -> Vec<Diagnostic> {
         spec.tests.iter().map(|t| (t.name.as_str(), &*t.place)),
     );
     for test in &spec.tests {
+        structure.doc(&test.place, &test.doc);
         if let Some(why) = names::test_refusal(&test.name) {
             structure.error(&test.place, why);
         }
@@ -233,7 +262,7 @@ pub fn spec(spec: &Spec) -> Vec<Diagnostic> {
         }
         structure.keys(
             "measures",
-            Some(Key::Scoped),
+            Some(Key::Name),
             test.measures.iter().map(|m| (m.name.as_str(), &*m.place)),
         );
         for measure in &test.measures {
@@ -252,6 +281,7 @@ pub fn spec(spec: &Spec) -> Vec<Diagnostic> {
             structure.error(&test.place, "a test expects something: expect is empty");
         }
         for expectation in &test.expectations {
+            structure.doc(&expectation.place, &expectation.doc);
             if expectation.label.trim().is_empty() {
                 structure.error(
                     &expectation.place,

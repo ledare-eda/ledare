@@ -3,10 +3,19 @@
 //! words and the shape of each, and that every expression converts; it
 //! knows no block, fixture or type, which the checker reads (check.rs).
 //! Ruff's syntax tree stays in this module and expression.rs.
+//!
+//! A word of the format stands before `(` alone, with its brackets, a
+//! keyword before `=` inside a call, and any other bare name is one that
+//! the file binds, as in Stick (docs/stick_format.md, "Words, keywords and
+//! names"): a bench binds its fixtures at its top, `follower =
+//! fixture(...)`, and its measurements read them by name. A file holds no
+//! comment: a note is an entry's `doc`, which its model keeps.
 
 use ruff_python_ast::token::TokenKind;
-use ruff_python_ast::{Expr as Py, ExprCall, Number, PySourceType, Stmt, StringFlags, UnaryOp};
-use ruff_python_parser::{Mode, parse_unchecked_source};
+use ruff_python_ast::{
+    Expr as Py, ExprCall, ModModule, Number, PySourceType, Stmt, StmtAssign, StringFlags, UnaryOp,
+};
+use ruff_python_parser::{Mode, Parsed, parse_unchecked_source};
 use ruff_text_size::{Ranged, TextRange};
 
 use crate::diagnostic::{At, Diagnostic, File, Lines, listed, to_u32};
@@ -49,7 +58,7 @@ pub const MOST_OPERATORS: usize = 256;
 /// in the order of the text.
 pub fn read_bench(text: &str) -> Result<Bench, Vec<Diagnostic>> {
     let mut reader = Reader::new(text, File::Bench);
-    let bench = reader.file("bench", Reader::bench);
+    let bench = reader.bench_file();
     reader.done(bench)
 }
 
@@ -61,10 +70,12 @@ pub fn read_spec(text: &str) -> Result<Spec, Vec<Diagnostic>> {
     reader.done(spec)
 }
 
-/// A call's arguments bound to a word's signature.
+/// A call's arguments bound to a word's signature, and its doc, empty where
+/// it has none.
 struct Bound<'e> {
     positional: Vec<&'e Py>,
     keywords: Vec<(&'e str, TextRange, &'e Py)>,
+    doc: String,
 }
 
 impl<'e> Bound<'e> {
@@ -78,12 +89,17 @@ impl<'e> Bound<'e> {
 
 /// A word's signature: its positional parameters (at least `least`), and
 /// its keywords, each whether it must be written; `others` where it takes
-/// keywords of any name, a type's parameters.
+/// keywords of any name, a type's parameters or a fixture's; and `doc` where
+/// it is an entry, which takes a doc as its last keyword. Where it takes
+/// both, as an instance does, `doc` is the format's, and a type's parameters
+/// have no field of that name (`names::INSTANCE`); where it takes others
+/// and no doc, as `testbench(...)` does, `doc` is a keyword as any other.
 struct Signature {
     least: usize,
     most: usize,
     keywords: &'static [(&'static str, bool)],
     others: bool,
+    doc: bool,
 }
 
 const fn signature(
@@ -96,6 +112,15 @@ const fn signature(
         most,
         keywords,
         others: false,
+        doc: false,
+    }
+}
+
+/// An entry's signature, which takes a doc besides.
+const fn entry(least: usize, most: usize, keywords: &'static [(&'static str, bool)]) -> Signature {
+    Signature {
+        doc: true,
+        ..signature(least, most, keywords)
     }
 }
 
@@ -222,12 +247,18 @@ impl<'t> Reader<'t> {
         }
     }
 
-    /// The file's one call of `word`, read by `read`.
-    fn file<T>(&mut self, word: &str, read: fn(&mut Self, &ExprCall) -> Option<T>) -> Option<T> {
+    /// The file parsed, where it is within the guard's bounds and of
+    /// Python's syntax; each comment refused, at its place.
+    fn parsed(&mut self) -> Option<Parsed<ModModule>> {
         if !self.guard() {
             return None;
         }
         let parsed = parse_unchecked_source(self.text, PySourceType::Python);
+        for token in parsed.tokens().iter() {
+            if token.kind() == TokenKind::Comment {
+                self.error(token.range(), COMMENT);
+            }
+        }
         let mut syntax = false;
         for error in parsed.errors() {
             self.error(
@@ -240,12 +271,13 @@ impl<'t> Reader<'t> {
             self.error(error.range, format!("Python syntax error: {error}"));
             syntax = true;
         }
-        if syntax {
-            return None;
-        }
-        let shape = format!(
-            "a {word} file is one call, {word}(...), and comments: it has no other statement"
-        );
+        (!syntax).then_some(parsed)
+    }
+
+    /// The file's one call of `word`, read by `read`.
+    fn file<T>(&mut self, word: &str, read: fn(&mut Self, &ExprCall) -> Option<T>) -> Option<T> {
+        let parsed = self.parsed()?;
+        let shape = format!("a {word} file is one call, {word}(...): it has no other statement");
         let mut found = None;
         for statement in &parsed.syntax().body {
             match statement {
@@ -269,6 +301,93 @@ impl<'t> Reader<'t> {
             );
         };
         read(self, call)
+    }
+
+    /// A bench file: its fixtures, each bound to its name at the top, and
+    /// then its one call of `bench`.
+    fn bench_file(&mut self) -> Option<Bench> {
+        let parsed = self.parsed()?;
+        let shape = "a bench file binds its fixtures, each as follower = fixture(...), and then calls bench(...): it has no other statement";
+        let mut fixtures = Vec::new();
+        let mut bound: Vec<String> = Vec::new();
+        let mut found = None;
+        let mut ok = true;
+        for statement in &parsed.syntax().body {
+            match statement {
+                Stmt::Assign(assign) if found.is_some() => {
+                    self.error(
+                        assign.range,
+                        "a fixture is bound at the top of the file, above bench(...)",
+                    );
+                    ok = false;
+                }
+                Stmt::Assign(assign) => match self.binding(assign, &mut bound) {
+                    Some(fixture) => fixtures.push(fixture),
+                    None => ok = false,
+                },
+                Stmt::Expr(statement) => match &*statement.value {
+                    Py::Call(call) if word_of(call) == Some("bench") && found.is_none() => {
+                        found = Some(call);
+                    }
+                    Py::Call(call) if word_of(call) == Some("bench") => {
+                        self.error(call.range(), "a bench file has one bench(...)");
+                    }
+                    other => self.error(other.range(), shape),
+                },
+                other => self.error(other.range(), shape),
+            }
+        }
+        let Some(call) = found else {
+            let end = TextRange::empty(to_u32(self.text.len()).into());
+            return self.fail(
+                end,
+                "a bench file binds its fixtures and then calls bench(...), which it lacks",
+            );
+        };
+        let measurements = self.bench(call);
+        if !ok {
+            return None;
+        }
+        Some(Bench {
+            fixtures,
+            measurements: measurements?,
+            ..Default::default()
+        })
+    }
+
+    /// A fixture bound at the top of a bench, `follower = fixture(...)`, of
+    /// a name that `bound`, the names bound above it, doesn't hold, which
+    /// it is added to.
+    fn binding(&mut self, assign: &StmtAssign, bound: &mut Vec<String>) -> Option<Fixture> {
+        let form = "a fixture is bound to one name, as follower = fixture(...)";
+        let [target] = &assign.targets[..] else {
+            return self.fail(assign.range, form);
+        };
+        let Py::Name(name) = target else {
+            return self.fail(target.range(), form);
+        };
+        let id = name.id.to_string();
+        if let Some(why) = names::refusal(&id, "a fixture", Key::Name) {
+            return self.fail(name.range, why);
+        }
+        if bound.contains(&id) {
+            return self.fail(
+                name.range,
+                format!("{id} is bound twice: a name is bound once"),
+            );
+        }
+        bound.push(id.clone());
+        match &*assign.value {
+            Py::Call(call) if word_of(call) == Some("fixture") => {
+                self.fixture(id, name.range, call)
+            }
+            other => self.fail(
+                other.range(),
+                format!(
+                    "{id} is bound to what isn't a fixture: the top of a bench binds fixtures, as {id} = fixture(...)"
+                ),
+            ),
+        }
     }
 
     /// `call`'s arguments, bound to `signature`: or none, each fault an
@@ -309,6 +428,8 @@ impl<'t> Reader<'t> {
             ok = false;
         }
         let mut keywords: Vec<(&'e str, TextRange, &'e Py)> = Vec::new();
+        let mut doc: Option<&'e Py> = None;
+        let mut documented = false;
         let names: Vec<&str> = signature.keywords.iter().map(|(name, _)| *name).collect();
         for keyword in &call.arguments.keywords {
             let Some(arg) = &keyword.arg else {
@@ -320,9 +441,44 @@ impl<'t> Reader<'t> {
                 continue;
             };
             let name = arg.id.as_str();
-            if keywords.iter().any(|(seen, _, _)| *seen == name) {
+            if keywords.iter().any(|(seen, _, _)| *seen == name)
+                || (name == names::DOC && documented)
+            {
                 self.error(arg.range, names::given_twice(name));
                 ok = false;
+                continue;
+            }
+            // An entry's doc. A call of keywords of any name that is no
+            // entry, `testbench(...)`, takes `doc` as any other: a fixture's
+            // parameter may be named so.
+            if name == names::DOC && (signature.doc || !signature.others) {
+                documented = true;
+                let entries = match self.file {
+                    File::Bench => "fixture(...), an element and a measurement",
+                    File::Spec => "test(...), an expectation, dc_state(...) and activity(...)",
+                };
+                if !signature.doc {
+                    self.error(
+                        arg.range,
+                        format!("{word}(...) takes no doc: a doc stands on an entry, {entries}"),
+                    );
+                    ok = false;
+                } else if call
+                    .arguments
+                    .keywords
+                    .last()
+                    .is_some_and(|last| last.range != keyword.range)
+                {
+                    self.error(
+                        arg.range,
+                        format!(
+                            "doc is the last keyword of {word}(...): write it after the others"
+                        ),
+                    );
+                    ok = false;
+                } else {
+                    doc = Some(&keyword.value);
+                }
                 continue;
             }
             if !signature.others && !names.contains(&name) {
@@ -343,9 +499,27 @@ impl<'t> Reader<'t> {
                 ok = false;
             }
         }
+        let doc = match doc {
+            Some(doc) => match self.string(doc, "a doc") {
+                Some((text, range)) => match names::doc_refusal(&text) {
+                    Some(why) => {
+                        self.error(range, why);
+                        ok = false;
+                        String::new()
+                    }
+                    None => text,
+                },
+                None => {
+                    ok = false;
+                    String::new()
+                }
+            },
+            None => String::new(),
+        };
         ok.then_some(Bound {
             positional,
             keywords,
+            doc,
         })
     }
 
@@ -501,33 +675,26 @@ impl<'t> Reader<'t> {
     // A bench.
     // -----------------------------------------------------------------------
 
-    fn bench(&mut self, call: &ExprCall) -> Option<Bench> {
-        const BENCH: Signature = signature(0, 0, &[("fixtures", true), ("measurements", true)]);
-        let bound = self.bind(call, &BENCH)?;
-        let fixtures = self.fixtures(bound.keyword("fixtures")?);
-        let measurements = self.measurements(bound.keyword("measurements")?);
-        Some(Bench {
-            fixtures: fixtures?,
-            measurements: measurements?,
-            ..Default::default()
-        })
-    }
-
-    fn fixtures(&mut self, expr: &Py) -> Option<Vec<Fixture>> {
-        let entries = self.dict(expr, "fixtures", Key::Name)?;
-        let mut fixtures = Vec::new();
-        let mut ok = true;
-        for (name, range, value) in entries {
-            match self.fixture(name, range, value) {
-                Some(fixture) => fixtures.push(fixture),
-                None => ok = false,
-            }
+    /// The bench's measurements, of its call `bench(measurements = {...})`.
+    fn bench(&mut self, call: &ExprCall) -> Option<Vec<Instance>> {
+        const BENCH: Signature = signature(0, 0, &[("measurements", true)]);
+        if let Some(fixtures) = call.arguments.keywords.iter().find(|keyword| {
+            keyword
+                .arg
+                .as_ref()
+                .is_some_and(|arg| arg.id.as_str() == "fixtures")
+        }) {
+            return self.fail(
+                fixtures.range,
+                "fixtures are bound at the top of the file, each as follower = fixture(...), above bench(...)",
+            );
         }
-        ok.then_some(fixtures)
+        let bound = self.bind(call, &BENCH)?;
+        self.measurements(bound.keyword("measurements")?)
     }
 
-    fn fixture(&mut self, name: String, range: TextRange, expr: &Py) -> Option<Fixture> {
-        const FIXTURE: Signature = signature(
+    fn fixture(&mut self, name: String, range: TextRange, call: &ExprCall) -> Option<Fixture> {
+        const FIXTURE: Signature = entry(
             0,
             0,
             &[
@@ -537,7 +704,6 @@ impl<'t> Reader<'t> {
                 ("parameters", false),
             ],
         );
-        let (call, _) = self.call_of(expr, &["fixture"], &format!("fixture {name}"))?;
         let bound = self.bind(call, &FIXTURE)?;
         let drawing = self.drawing(bound.keyword("drawing")?);
         let ground = self.reference(bound.keyword("ground")?, "ground, a net of the drawing,");
@@ -553,6 +719,7 @@ impl<'t> Reader<'t> {
             drawing: drawing?.into(),
             ground: ground?.into(),
             elements: elements?,
+            doc: bound.doc,
             ..Default::default()
         })
     }
@@ -595,7 +762,7 @@ impl<'t> Reader<'t> {
     }
 
     fn fixture_parameters(&mut self, expr: &Py) -> Option<Vec<FixtureParameter>> {
-        let entries = self.dict(expr, "a fixture's parameters", Key::Scoped)?;
+        let entries = self.dict(expr, "a fixture's parameters", Key::Name)?;
         let mut parameters = Vec::new();
         let mut ok = true;
         for (name, range, value) in entries {
@@ -630,12 +797,22 @@ impl<'t> Reader<'t> {
                 continue;
             };
             let kind = ElementKind::of_word(word).expect("a word of a kind");
+            const DUT: Signature = entry(0, 0, &[]);
+            const SOURCE: Signature = entry(1, 1, &[("ac", false)]);
+            const PASSIVE: Signature = entry(1, 1, &[]);
+            let signature = match kind {
+                ElementKind::Dut => &DUT,
+                ElementKind::VoltageSource | ElementKind::CurrentSource => &SOURCE,
+                ElementKind::Resistor | ElementKind::Capacitor | ElementKind::Inductor => &PASSIVE,
+            };
+            let Some(bound) = self.bind(call, signature) else {
+                ok = false;
+                continue;
+            };
             let read = match kind {
-                ElementKind::Dut => self
-                    .bind(call, &signature(0, 0, &[]))
-                    .map(|_| element::Kind::Dut(Box::default())),
+                ElementKind::Dut => Some(element::Kind::Dut(Box::default())),
                 ElementKind::VoltageSource | ElementKind::CurrentSource => {
-                    self.source(call).map(|source| match kind {
+                    self.source(&bound).map(|source| match kind {
                         ElementKind::VoltageSource => {
                             element::Kind::VoltageSource(Box::new(source))
                         }
@@ -643,7 +820,7 @@ impl<'t> Reader<'t> {
                     })
                 }
                 ElementKind::Resistor | ElementKind::Capacitor | ElementKind::Inductor => {
-                    self.passive(call).map(|passive| match kind {
+                    self.passive(&bound).map(|passive| match kind {
                         ElementKind::Resistor => element::Kind::Resistor(Box::new(passive)),
                         ElementKind::Capacitor => element::Kind::Capacitor(Box::new(passive)),
                         _ => element::Kind::Inductor(Box::new(passive)),
@@ -655,6 +832,7 @@ impl<'t> Reader<'t> {
                     name,
                     place: self.place(range).into(),
                     kind: Some(kind),
+                    doc: bound.doc,
                     ..Default::default()
                 }),
                 None => ok = false,
@@ -663,8 +841,7 @@ impl<'t> Reader<'t> {
         ok.then_some(elements)
     }
 
-    fn source(&mut self, call: &ExprCall) -> Option<Source> {
-        let bound = self.bind(call, &signature(1, 1, &[("ac", false)]))?;
+    fn source(&mut self, bound: &Bound) -> Option<Source> {
         let dc = self.expression(bound.positional[0], false);
         let ac = match bound.keyword("ac") {
             Some(ac) => Some(self.expression(ac, false)?),
@@ -677,8 +854,7 @@ impl<'t> Reader<'t> {
         })
     }
 
-    fn passive(&mut self, call: &ExprCall) -> Option<Passive> {
-        let bound = self.bind(call, &signature(1, 1, &[]))?;
+    fn passive(&mut self, bound: &Bound) -> Option<Passive> {
         Some(Passive {
             value: self.expression(bound.positional[0], false)?.into(),
             ..Default::default()
@@ -700,7 +876,7 @@ impl<'t> Reader<'t> {
 
     fn instance(&mut self, name: String, range: TextRange, expr: &Py) -> Option<Instance> {
         let form = format!(
-            "measurement {name} is an instance of a type, as amplifier_offset(\"follower\", inp = \"inp\", ...)"
+            "measurement {name} is an instance of a type, as amplifier_offset(follower, inp = \"inp\", ...)"
         );
         let Py::Call(call) = expr else {
             return self.fail(expr.range(), form);
@@ -713,7 +889,7 @@ impl<'t> Reader<'t> {
         }
         let any = Signature {
             others: true,
-            ..signature(1, 1, &[])
+            ..entry(1, 1, &[])
         };
         let bound = self.bind(call, &any)?;
         let fixture = self.fixture_use(bound.positional[0]);
@@ -721,7 +897,7 @@ impl<'t> Reader<'t> {
         let mut at = None;
         let mut ok = true;
         for (keyword, keyword_range, value) in &bound.keywords {
-            if *keyword == "at" {
+            if *keyword == names::AT {
                 match self.condition_override(value) {
                     Some(read) => at = Some(read),
                     None => ok = false,
@@ -748,61 +924,111 @@ impl<'t> Reader<'t> {
             fixture: fixture?.into(),
             arguments,
             at: at.into(),
+            doc: bound.doc,
             ..Default::default()
         })
     }
 
-    /// A fixture, by its name, or with its parameters as a call of its
-    /// name: `"follower"`, `open_loop(common_mode = condition.vdd / 2)`.
+    /// A fixture, by its name, or given its parameters, `testbench(...)`
+    /// of it: of a bench, by the name that binds it, `follower`,
+    /// `testbench(open_loop, common_mode = condition().vdd / 2)`; of a spec,
+    /// as the bench names it, `bench().follower`.
     fn fixture_use(&mut self, expr: &Py) -> Option<FixtureUse> {
-        match expr {
-            Py::StringLiteral(_) => Some(FixtureUse {
-                fixture: self.reference(expr, "a fixture")?.into(),
+        if let Py::Call(call) = expr
+            && word_of(call) == Some("testbench")
+        {
+            let any = Signature {
+                others: true,
+                ..signature(1, 1, &[])
+            };
+            let bound = self.bind(call, &any)?;
+            let fixture = self.fixture_reference(bound.positional[0]);
+            if bound.keywords.is_empty() {
+                let shown = &self.text[bound.positional[0].range().start().to_usize()
+                    ..bound.positional[0].range().end().to_usize()];
+                return self.fail(
+                    call.range(),
+                    format!("testbench({shown}) gives no parameter: write {shown} alone"),
+                );
+            }
+            let mut parameters = Vec::new();
+            let mut ok = true;
+            for (keyword, range, value) in &bound.keywords {
+                match self.expression(value, false) {
+                    Some(value) => parameters.push(Binding {
+                        name: keyword.to_string(),
+                        place: self.place(*range).into(),
+                        value: value.into(),
+                        ..Default::default()
+                    }),
+                    None => ok = false,
+                }
+            }
+            let fixture = fixture?;
+            return ok.then(|| FixtureUse {
+                fixture: fixture.into(),
+                parameters,
+                ..Default::default()
+            });
+        }
+        Some(FixtureUse {
+            fixture: self.fixture_reference(expr)?.into(),
+            ..Default::default()
+        })
+    }
+
+    /// A fixture by its name: of a bench, the name that binds it; of a
+    /// spec, as the bench names it, `bench().follower`.
+    fn fixture_reference(&mut self, expr: &Py) -> Option<Reference> {
+        let (named, given) = match self.file {
+            File::Bench => (
+                "follower",
+                "testbench(open_loop, common_mode = condition().vdd / 2)",
+            ),
+            File::Spec => (
+                "bench().follower",
+                "testbench(bench().open_loop, common_mode = condition().vdd / 2)",
+            ),
+        };
+        match (self.file, expr) {
+            (File::Bench, Py::Name(name)) => Some(Reference {
+                name: name.id.to_string(),
+                place: self.place(name.range).into(),
                 ..Default::default()
             }),
-            Py::Call(call) => {
-                let Py::Name(name) = &*call.func else {
-                    return self.fail(call.func.range(), FIXTURE_USE);
+            (File::Spec, Py::Attribute(_)) => self.bench_reference(expr, "a fixture of the bench"),
+            (File::Spec, Py::Name(name)) => self.fail(
+                name.range,
+                format!("a spec reads a fixture of its bench as bench().{}", name.id),
+            ),
+            (_, Py::StringLiteral(literal)) => {
+                let name = literal.value.to_str();
+                let written = match self.file {
+                    File::Bench => name.to_string(),
+                    File::Spec => format!("bench().{name}"),
                 };
-                let any = Signature {
-                    others: true,
-                    ..signature(0, 0, &[])
-                };
-                let bound = self.bind(call, &any)?;
-                if bound.keywords.is_empty() {
-                    return self.fail(
-                        call.range(),
-                        format!(
-                            "{}() gives no parameter: name a fixture that takes none as a string, \"{}\"",
-                            name.id, name.id
-                        ),
-                    );
-                }
-                let mut parameters = Vec::new();
-                let mut ok = true;
-                for (keyword, range, value) in &bound.keywords {
-                    match self.expression(value, false) {
-                        Some(value) => parameters.push(Binding {
-                            name: keyword.to_string(),
-                            place: self.place(*range).into(),
-                            value: value.into(),
-                            ..Default::default()
-                        }),
-                        None => ok = false,
-                    }
-                }
-                ok.then(|| FixtureUse {
-                    fixture: Reference {
-                        name: name.id.to_string(),
-                        place: self.place(name.range).into(),
-                        ..Default::default()
-                    }
-                    .into(),
-                    parameters,
-                    ..Default::default()
-                })
+                self.fail(
+                    literal.range,
+                    format!("a fixture is named by its name, not a string: write {written}"),
+                )
             }
-            other => self.fail(other.range(), FIXTURE_USE),
+            (_, Py::Call(call)) if matches!(&*call.func, Py::Name(_)) => {
+                let name = word_of(call).expect("a call of a name");
+                let written = match self.file {
+                    File::Bench => name.to_string(),
+                    File::Spec => format!("bench().{name}"),
+                };
+                self.fail(
+                    call.func.range(),
+                    format!(
+                        "{name}(...) calls a name, which stands before no `(`: a fixture is given its parameters as testbench({written}, ...)"
+                    ),
+                )
+            }
+            (_, other) => self.fail(
+                other.range(),
+                format!("a fixture is named by its name, as {named}, or given its parameters, as {given}"),
+            ),
         }
     }
 
@@ -843,18 +1069,23 @@ impl<'t> Reader<'t> {
     }
 
     fn condition_override(&mut self, expr: &Py) -> Option<ConditionOverride> {
-        const CONDITION: Signature = signature(
+        const PVT: Signature = signature(
             0,
             0,
             &[("corner", false), ("temperature", false), ("supply", false)],
         );
-        let (call, _) = self.call_of(expr, &["condition"], "at")?;
-        let bound = self.bind(call, &CONDITION)?;
-        if bound.keywords.is_empty() {
+        if let Py::Call(call) = expr
+            && word_of(call) == Some("condition")
+        {
             return self.fail(
-                call.range(),
-                "condition(...) changes the corner, the temperature or the supply: give one",
+                call.func.range(),
+                "condition() is the condition that an expression reads: an instance's own is pvt(...), as at = pvt(corner = \"tt\", temperature = 27, supply = 1.0)",
             );
+        }
+        let (call, _) = self.call_of(expr, &["pvt"], "at")?;
+        let bound = self.bind(call, &PVT)?;
+        if bound.keywords.is_empty() {
+            return self.fail(call.range(), names::PVT_EMPTY);
         }
         let corner = match bound.keyword("corner") {
             Some(corner) => Some(self.reference(corner, "a corner")?),
@@ -932,7 +1163,7 @@ impl<'t> Reader<'t> {
     }
 
     fn dc_states(&mut self, expr: &Py) -> Option<Vec<DcState>> {
-        const DC_STATE: Signature = signature(1, 1, &[("typical", false), ("steered", false)]);
+        const DC_STATE: Signature = entry(1, 1, &[("typical", false), ("steered", false)]);
         let entries = self.dict(expr, "dc_states", Key::Name)?;
         let mut states = Vec::new();
         let mut ok = true;
@@ -955,6 +1186,7 @@ impl<'t> Reader<'t> {
                     fixture: fixture?.into(),
                     typical: typical?,
                     steered: steered.into(),
+                    doc: bound.doc,
                     ..Default::default()
                 })
             })();
@@ -967,7 +1199,7 @@ impl<'t> Reader<'t> {
     }
 
     fn activities(&mut self, expr: &Py) -> Option<Vec<Activity>> {
-        const ACTIVITY: Signature = signature(
+        const ACTIVITY: Signature = entry(
             1,
             1,
             &[
@@ -1009,6 +1241,7 @@ impl<'t> Reader<'t> {
                     step: step?.into(),
                     period: period?.into(),
                     steered,
+                    doc: bound.doc,
                     ..Default::default()
                 })
             })();
@@ -1021,7 +1254,7 @@ impl<'t> Reader<'t> {
     }
 
     fn tests(&mut self, expr: &Py) -> Option<Vec<Test>> {
-        const TEST: Signature = signature(
+        const TEST: Signature = entry(
             0,
             0,
             &[("conditions", false), ("measures", false), ("expect", true)],
@@ -1053,6 +1286,7 @@ impl<'t> Reader<'t> {
                     conditions: conditions?,
                     measures: measures?,
                     expectations: expectations?,
+                    doc: bound.doc,
                     ..Default::default()
                 })
             })();
@@ -1140,7 +1374,7 @@ impl<'t> Reader<'t> {
     }
 
     fn measures(&mut self, expr: &Py) -> Option<Vec<Measure>> {
-        let entries = self.dict(expr, "measures", Key::Scoped)?;
+        let entries = self.dict(expr, "measures", Key::Name)?;
         let mut measures = Vec::new();
         let mut ok = true;
         for (name, range, value) in entries {
@@ -1162,7 +1396,7 @@ impl<'t> Reader<'t> {
                 )?;
                 if word == "monte_carlo" {
                     let bound = self.bind(call, &signature(1, 1, &[("samples", true)]))?;
-                    let instance = self.instance_reference(bound.positional[0]);
+                    let instance = self.measurement_reference(bound.positional[0]);
                     let samples = bound.keyword("samples")?;
                     let count = match samples {
                         Py::NumberLiteral(number) => match &number.value {
@@ -1191,7 +1425,7 @@ impl<'t> Reader<'t> {
                 } else {
                     let bound = self.bind(call, &signature(1, 1, &[]))?;
                     (
-                        self.instance_reference(bound.positional[0])?,
+                        self.measurement_reference(bound.positional[0])?,
                         Some(measure::Population::Gradients(Box::new(Gradients {
                             place: self.place(call.range()).into(),
                             ..Default::default()
@@ -1199,7 +1433,7 @@ impl<'t> Reader<'t> {
                     )
                 }
             }
-            other => (self.instance_reference(other)?, None),
+            other => (self.measurement_reference(other)?, None),
         };
         Some(Measure {
             name,
@@ -1210,21 +1444,44 @@ impl<'t> Reader<'t> {
         })
     }
 
-    /// `bench.<name>`, an instance of the bench.
-    fn instance_reference(&mut self, expr: &Py) -> Option<Reference> {
-        match expr {
-            Py::Attribute(attribute) if matches!(&*attribute.value, Py::Name(base) if base.id.as_str() == "bench") => {
-                Some(Reference {
-                    name: attribute.attr.id.to_string(),
-                    place: self.place(attribute.attr.range).into(),
-                    ..Default::default()
-                })
+    /// `bench().<name>`, a measurement of the bench.
+    fn measurement_reference(&mut self, expr: &Py) -> Option<Reference> {
+        self.bench_reference(expr, "a measurement of the bench")
+    }
+
+    /// `bench().<name>`, what the bench names `<name>`, as `what` is.
+    fn bench_reference(&mut self, expr: &Py, what: &str) -> Option<Reference> {
+        if let Py::Attribute(attribute) = expr {
+            match &*attribute.value {
+                Py::Call(call) if word_of(call) == Some("bench") => {
+                    if !call.arguments.is_empty() {
+                        return self.fail(
+                            call.range(),
+                            "bench() takes no argument: a spec reads what its bench names, as bench().offset",
+                        );
+                    }
+                    return Some(Reference {
+                        name: attribute.attr.id.to_string(),
+                        place: self.place(attribute.attr.range).into(),
+                        ..Default::default()
+                    });
+                }
+                Py::Name(base) if base.id.as_str() == "bench" => {
+                    return self.fail(
+                        base.range,
+                        format!(
+                            "bench is a word, which stands before `(`: write bench().{}",
+                            attribute.attr.id
+                        ),
+                    );
+                }
+                _ => {}
             }
-            other => self.fail(
-                other.range(),
-                "a measure reads a measurement of the bench by its name, as bench.offset",
-            ),
         }
+        self.fail(
+            expr.range(),
+            format!("{what} is read by its name there, as bench().offset"),
+        )
     }
 
     fn expectations(&mut self, expr: &Py) -> Option<Vec<Expectation>> {
@@ -1259,7 +1516,7 @@ impl<'t> Reader<'t> {
         } else {
             3
         };
-        let bound = self.bind(call, &signature(count, count, &[("label", true)]))?;
+        let bound = self.bind(call, &entry(count, count, &[("label", true)]))?;
         let (label, label_range) = self.string(bound.keyword("label")?, "a label")?;
         if label.trim().is_empty() {
             return self.fail(
@@ -1301,12 +1558,14 @@ impl<'t> Reader<'t> {
             place: self.place(label_range).into(),
             value: value.into(),
             limit: Some(limit),
+            doc: bound.doc,
             ..Default::default()
         })
     }
 }
 
-const FIXTURE_USE: &str = "a fixture is named by a string, as \"follower\", or with its parameters, as open_loop(common_mode = condition.vdd / 2)";
+/// What a comment is refused with: a note is an entry's doc.
+const COMMENT: &str = "a comment: a bench or a spec has none, as a GUI that edits its model couldn't keep it; a note is a doc = \"...\" on the entry that it describes, or, of the file as a whole, in the block's README";
 
 /// The word that `call` calls, where it is a name.
 fn word_of(call: &ExprCall) -> Option<&str> {

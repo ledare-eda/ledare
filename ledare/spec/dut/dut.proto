@@ -57,12 +57,12 @@ message BlockUnderTest {
   // finds from the PDK's descriptor and its plan.
   repeated ledare.ChosenMismatch mismatches = 8;
   // The area of the cell that the block's layout action drew, which a
-  // spec's expressions read as `layout.area` (`layout_size`); unset for a
+  // spec's expressions read as `layout().area` (`layout_size`); unset for a
   // block without a layout.
   ledare.Quantity area = 9 [(ledare.dimension) = "m^2"];
   // The gradients across the die that every spec assumes on the PDK
   // (blocks/process.py), which a spec's expressions read as
-  // `process.threshold_gradient` and `process.current_factor_gradient`;
+  // `process().threshold_gradient` and `process().current_factor_gradient`;
   // unset where the check names no module of them.
   ledare.Quantity threshold_gradient = 10 [(ledare.dimension) = "V/m"];
   ledare.Quantity current_factor_gradient = 11 [(ledare.dimension) = "%/mm"];
