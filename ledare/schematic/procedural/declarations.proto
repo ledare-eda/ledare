@@ -179,6 +179,25 @@ message Group {
   repeated string members = 2;
 }
 
+// The intents of a script's module as the finish expanded them, in that
+// order, each with its source, which the finish writes where it is asked,
+// `--sources`: the generated module asks, so that its block describes its
+// intents as a drawing's does, `(from precise_match)`, and the build's
+// action doesn't, so that no circuit's bytes depend on them
+// (proposals/procedural_schematics.md, "The switch").
+message IntentSources {
+  repeated IntentSource intents = 1;
+}
+
+message IntentSource {
+  // The preset's word, `precise_match`, or else the declaration's class's
+  // name, `CommonCentroid`, as `Netlist.add_intents` gives it.
+  string source = 1;
+  // The intent as expanded, before the canonical form merges it with
+  // others.
+  ledare.Intent intent = 2;
+}
+
 // Where a declaration stands: the call that made it, and the calls of the
 // script's own functions that made that call, the innermost first; none
 // for a call at the top level, or in a `for` or an `if` there.

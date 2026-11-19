@@ -1,0 +1,19 @@
+# proto-file: ledare/schematic/procedural/declarations.proto
+# proto-message: ledare.procedural.Declarations
+#
+# Declarations of an instance of the child `unsupported`, whose matched
+# group holds a MOSFET of a polarity that names none, on which validation
+# fails: its caller's error.
+
+module: "child_unsupported"
+script: "child_unsupported.star"
+ports { port { name: "a" direction: INPUT role: SIGNAL } }
+ports { port { name: "vss" direction: INOUT role: GROUND } }
+parts {
+  name: "XU"
+  instance {
+    child: "unsupported"
+    pins { pin: "a" net: "a" }
+    pins { pin: "vss" net: "vss" }
+  }
+}

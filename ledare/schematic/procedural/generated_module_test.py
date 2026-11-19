@@ -25,6 +25,7 @@ from ledare.schematic.procedural.generated_module import (
 _DESCRIPTORS = "_main/ledare/schematic/procedural/procedural_test_descriptors.binpb"
 _SCRIPT_BZL = "_main/ledare/schematic/procedural/script.bzl"
 _HOST = "_main/ledare/schematic/procedural/script_declarations"
+_FINISH = "_main/ledare/schematic/procedural/script_circuit"
 
 # A script's text, with what its repr must escape: quotes, a backslash, a
 # line break and a character beyond ASCII.
@@ -50,6 +51,7 @@ def _module(**given: Any) -> str:
         "parameters": ("blocks.cdac.cdac_pb2", "CdacParameters"),
         "children": {},
         "host": _HOST,
+        "finish": _FINISH,
     }
     arguments.update(given)
     return module_text(**arguments)
@@ -113,6 +115,7 @@ class ModuleTextTest(unittest.TestCase):
             f"    text={_TEXT!r},\n"
             "    children={},\n"
             f'    host="{_HOST}",\n'
+            f'    finish="{_FINISH}",\n'
             ")\n",
             _module(),
         )
@@ -225,6 +228,7 @@ class MainTest(unittest.TestCase):
                     "--child=right=x.right:right",
                     "--child=left=x.left:left",
                     f"--host={_HOST}",
+                    f"--finish={_FINISH}",
                     f"--output={output}",
                 ]
             )
@@ -240,6 +244,7 @@ class MainTest(unittest.TestCase):
                     ),
                     children={"left": "x.left:left", "right": "x.right:right"},
                     host=_HOST,
+                    finish=_FINISH,
                 ),
                 output.read_text(encoding="utf-8"),
             )
@@ -260,6 +265,7 @@ class MainTest(unittest.TestCase):
                     "--message=ledare.procedural_test.Missing",
                     "--block=//ledare/schematic/procedural:procedural",
                     f"--host={_HOST}",
+                    f"--finish={_FINISH}",
                     f"--output={output}",
                 ]
             )

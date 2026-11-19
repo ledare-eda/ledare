@@ -1,5 +1,7 @@
-//! A script's intents expanded: finish.py's `_intents` and `_preset`, with
-//! what they replay of ledare/schematic/intents.py, each declaration's
+//! A script's intents expanded, as the Python finish expanded them, its
+//! `_intents` and `_preset`, which the circuit parity test keeps
+//! (ledare/circuit/parity/parity.py's `_declared_intents` and `_preset`),
+//! with what they replay of ledare/schematic/intents.py, each declaration's
 //! `expand`, the presets' `_match` and `DummySwitch`'s ratio, and the
 //! source that `Netlist.add_intents` gives each intent. These are the only
 //! checks and normalizations of the declarations' classes that a script's
@@ -213,7 +215,7 @@ impl fmt::Display for Refused {
 impl std::error::Error for Refused {}
 
 /// The intents that `intent` states, in the order that the module holds
-/// them, each with its source: finish.py's `_intents`, and each
+/// them, each with its source: the Python finish's `_intents`, and each
 /// declaration's `expand`. A preset expands into its geometric intents but
 /// those of `without`, then its electrical ones, `electrical`'s or its
 /// own where that is unset, each a group of its own; a group, its kind's
@@ -372,7 +374,7 @@ fn words(groups: &[Group], separator: &str) -> String {
 }
 
 /// The intents of the matching helper `helper` that `value` states:
-/// finish.py's `_preset`. Refuses a name of `without` that is no geometric
+/// the Python finish's `_preset`. Refuses a name of `without` that is no geometric
 /// intent and one of `electrical` that is no electrical intent, in that
 /// order, each at the first, and then as `_match` refuses.
 fn preset(helper: &Helper, value: &Preset) -> Result<Vec<Sourced>, Refused> {

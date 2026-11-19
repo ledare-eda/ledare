@@ -5,6 +5,7 @@ load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
+load("//ledare/pdk:pdks.bzl", "PDKS")
 load("//tools/buffa:defs.bzl", "buffa_rust_library")
 load(":script_bzl_test.bzl", "script_bzl_test_suite")
 
@@ -96,25 +97,31 @@ rust_binary(
     ],
 )
 
-# The finish in Rust, the crate `procedural_finish`, written part by part,
-# each held to finish.py by the circuit parity test (ledare/circuit/parity),
-# before it replaces finish.py (proposals/procedural_schematics.md, "Step 7
-# in detail"): so far `parts`, a declared device made by its class, and
-# `intents`, a declared intent expanded. Not the host's crate, whose program
-# would link it and rerun at each edit of it.
+# The finish, the crate `procedural_finish`: the circuit from a script's
+# declarations, its parts made by their classes, its intents expanded, its
+# module named by its content's hash, canonical and validated, with its
+# errors at the script's places (proposals/procedural_schematics.md, "Step 7
+# in detail"). Not the host's crate, whose program would link it and rerun
+# at each edit of it.
 rust_library(
     name = "procedural_finish",
     srcs = [
         "finish.rs",
+        "finish_tests.rs",
         "intents.rs",
         "intents_tests.rs",
+        "netlist.rs",
+        "netlist_tests.rs",
         "parts.rs",
         "parts_tests.rs",
     ],
     crate_root = "finish.rs",
     deps = [
         ":declarations_rust_proto",
+        "//ledare/circuit:circuit_rust",
         "//ledare/circuit:circuit_rust_proto",
+        "//ledare/frontend",
+        "//ledare/layout:python_format_rust",
         "//ledare/pdk:pdk_classes_rust",
     ],
 )
@@ -132,48 +139,40 @@ rust_test(
     ],
 )
 
-# The finish: the circuit from a script's declarations, replayed on the
-# PDK's parts, `Netlist` and the intents, with its errors at the script's
-# places (proposals/procedural_schematics.md, "The finish's replay").
-py_library(
-    name = "finish",
-    srcs = ["finish.py"],
+# The finish's program, which the build's action `LedareScriptCircuit` and
+# the generated module run on a script's declarations: the circuit and the
+# images of its nets, as the circuit writer writes a drawing's, and, where
+# asked, the intents' sources; or the script's errors at their places, and
+# exit 1 (script_circuit.rs).
+rust_binary(
+    name = "script_circuit",
+    srcs = ["script_circuit.rs"],
     deps = [
-        ":declarations_py_pb2",
-        "//ledare/circuit",
-        "//ledare/circuit:circuit_py_pb2",
-        "//ledare/pdk",
-        "//ledare/schematic",
-        "//ledare/schematic:parts",
+        ":declarations_rust_proto",
+        ":procedural_finish",
+        "//ledare/circuit:circuit_rust",
+        "//ledare/circuit:circuit_rust_proto",
+        "//ledare/pdk:pdk_classes_rust",
+        "//ledare/pdk:pdk_rust_proto",
+        "@crates//:buffa",
     ],
 )
 
-py_test(
-    name = "finish_test",
-    size = "small",
-    srcs = ["finish_test.py"],
-    deps = [
-        ":declarations_py_pb2",
-        ":finish",
-        "//ledare/circuit:circuit_py_pb2",
-        "//ledare/pdk",
-        "//ledare/pdk:gf180mcuD_descriptor",
-        "//ledare/schematic",
-    ],
-)
-
-# The generator of a script, which runs the host and the finish in its
-# process, for the Python that builds a block's schematic through a
-# `Generator` (proposals/procedural_schematics.md, "The generator of a
-# script").
+# The generator of a script, which runs the host's program and the
+# finish's from its process, for the Python that builds a block's
+# schematic through a `Generator` (proposals/procedural_schematics.md, "The
+# switch").
 py_library(
     name = "script",
     srcs = ["script.py"],
-    data = [":script_declarations"],
+    data = [
+        ":script_circuit",
+        ":script_declarations",
+    ],
     deps = [
         ":declarations_py_pb2",
-        ":finish",
         "//ledare:descriptor_set",
+        "//ledare/circuit:circuit_py_pb2",
         "//ledare/pdk",
         "//ledare/schematic",
         "@rules_python//python/runfiles",
@@ -186,7 +185,6 @@ py_test(
     srcs = ["script_test.py"],
     data = ["fixtures/parameters.txtpb"],
     deps = [
-        ":finish",
         ":procedural_test_py_pb2",
         ":script",
         "//ledare/pdk",
@@ -194,24 +192,6 @@ py_test(
         "//ledare/schematic",
         "//tools/python:protobuf",
         "@rules_python//python/runfiles",
-    ],
-)
-
-# The finish's program, which the build's action `LedareScriptCircuit`
-# runs on a script's declarations: the circuit and the images of its nets,
-# as the circuit writer writes a Python schematic's
-# (proposals/procedural_schematics.md, "The actions").
-py_binary(
-    name = "script_circuit",
-    srcs = ["script_circuit.py"],
-    deps = [
-        ":declarations_py_pb2",
-        ":finish",
-        "//ledare:schematic_circuit",
-        "//ledare/circuit:circuit_py_pb2",
-        "//ledare/pdk",
-        "//ledare/pdk:pdk_py_pb2",
-        "//ledare/schematic",
     ],
 )
 
@@ -442,6 +422,153 @@ rust_test(
     use_libtest_harness = False,
     deps = [
         ":declarations_rust_proto",
+        "@crates//:buffa",
+        "@rules_rust//rust/runfiles",
+    ],
+)
+
+# The descriptors of the finish's fixtures' messages, the declarations and
+# the circuit that they import, by which protoc encodes them.
+descriptor_set(
+    name = "finish_fixture_descriptors",
+    testonly = True,
+    visibility = ["//visibility:private"],
+    deps = [":declarations_proto"],
+)
+
+# The finish's fixtures of declarations written by hand,
+# finish_fixtures/<case>.txtpb, each a ledare.procedural.Declarations that
+# protoc encodes; and the children that the finish is given beside the
+# host's, finish_fixtures/children/<child>.txtpb, each a ledare.Package.
+_FINISH_DECLARED = [path.removesuffix(".txtpb") for path in glob(["finish_fixtures/*.txtpb"])]
+
+_FINISH_CHILDREN = [path.removesuffix(".txtpb") for path in glob(["finish_fixtures/children/*.txtpb"])]
+
+[
+    genrule(
+        name = path.replace("/", "_"),
+        testonly = True,
+        srcs = [
+            path + ".txtpb",
+            ":finish_fixture_descriptors",
+        ],
+        outs = [path + ".binpb"],
+        cmd = "$(execpath @protobuf//:protoc) --descriptor_set_in=$(execpath :finish_fixture_descriptors) " +
+              "--encode=%s < $(execpath %s.txtpb) > $@" % (
+                  "ledare.Package ledare/circuit/circuit.proto" if path in _FINISH_CHILDREN else "ledare.procedural.Declarations ledare/schematic/procedural/declarations.proto",
+                  path,
+              ),
+        tools = ["@protobuf//:protoc"],
+        visibility = ["//visibility:private"],
+    )
+    for path in _FINISH_DECLARED + _FINISH_CHILDREN
+]
+
+# The finish's scripts, which the host declares: each script of
+# finish_fixtures/ but those beside declarations written by hand, whose
+# places are in their text.
+_FINISH_SCRIPTS = [
+    path
+    for path in glob(["finish_fixtures/*.star"])
+    if path.removesuffix(".star") not in _FINISH_DECLARED
+]
+
+# The finish's fixtures, each finished on both PDKs: a script that the
+# host declares, with fixtures/parameters.txtpb and the children `left` and
+# `right`, or declarations written by hand, with the script whose places
+# they name where there is one; the finish is given the host's children
+# and finish_fixtures/children/. What it makes of each, or its errors, as
+# finish_golden.txt holds them (finish_fixtures_test.rs). After a change
+# that is meant to change them, update the golden file with
+# `bazel run //ledare/schematic/procedural:finish_fixtures_test -- --update`.
+rust_test(
+    name = "finish_fixtures_test",
+    size = "small",
+    srcs = ["finish_fixtures_test.rs"],
+    args = [
+        "--descriptors=$(rlocationpath :procedural_test_descriptors)",
+        "--parameters=$(rlocationpath fixtures/parameters.binpb)",
+        "--left=$(rlocationpath fixtures/children/left.binpb)",
+        "--right=$(rlocationpath fixtures/children/right.binpb)",
+        "--golden=$(rlocationpath finish_golden.txt)",
+    ] + [
+        "--pdk=$(rlocationpath //ledare/pdk:%s_descriptor_binpb)" % pdk
+        for pdk in PDKS
+    ] + [
+        "--child=%s=$(rlocationpath %s.binpb)" % (
+            path.removeprefix("finish_fixtures/children/"),
+            path,
+        )
+        for path in _FINISH_CHILDREN
+    ] + [
+        "$(rlocationpath %s)" % path
+        for path in _FINISH_SCRIPTS
+    ] + [
+        "$(rlocationpath %s.binpb):$(rlocationpath %s.star)" % (path, path) if path + ".star" in glob(["finish_fixtures/*.star"]) else "$(rlocationpath %s.binpb)" % path
+        for path in _FINISH_DECLARED
+    ],
+    data = [
+        "finish_golden.txt",
+        "fixtures/children/left.binpb",
+        "fixtures/children/right.binpb",
+        "fixtures/parameters.binpb",
+        ":procedural_test_descriptors",
+    ] + ["//ledare/pdk:%s_descriptor_binpb" % pdk for pdk in PDKS] + glob(["finish_fixtures/*.star"]) + [
+        path + ".binpb"
+        for path in _FINISH_DECLARED + _FINISH_CHILDREN
+    ],
+    use_libtest_harness = False,
+    deps = [
+        ":declarations_rust_proto",
+        ":procedural_finish",
+        ":procedural_schematic",
+        "//ledare/circuit:circuit_rust",
+        "//ledare/circuit:circuit_rust_proto",
+        "//ledare/pdk:pdk_classes_rust",
+        "//ledare/pdk:pdk_rust_proto",
+        "@crates//:buffa",
+        "@crates//:buffa-descriptor",
+        "@rules_rust//rust/runfiles",
+    ],
+)
+
+# script_circuit on the declarations that script_declarations writes of a
+# fixture that it finishes and of one that it refuses, and on declarations
+# and inputs that aren't the host's or don't read: its outputs, the sources
+# where asked, and its exit codes, 0, 1 and 2.
+rust_test(
+    name = "script_circuit_test",
+    size = "small",
+    srcs = ["script_circuit_test.rs"],
+    args = [
+        "--script_circuit=$(rlocationpath :script_circuit)",
+        "--script_declarations=$(rlocationpath :script_declarations)",
+        "--descriptors=$(rlocationpath :procedural_test_descriptors)",
+        "--parameters=$(rlocationpath fixtures/parameters.binpb)",
+        "--left=$(rlocationpath fixtures/children/left.binpb)",
+        "--right=$(rlocationpath fixtures/children/right.binpb)",
+        "--pdk=$(rlocationpath //ledare/pdk:sky130A_descriptor_binpb)",
+        "--reads=$(rlocationpath finish_fixtures/every_part.star)",
+        "--fails=$(rlocationpath finish_fixtures/no_capacitor_class.star)",
+        "--caller=$(rlocationpath finish_fixtures/child_not_given.binpb)",
+    ],
+    data = [
+        "finish_fixtures/child_not_given.binpb",
+        "finish_fixtures/every_part.star",
+        "finish_fixtures/no_capacitor_class.star",
+        "fixtures/children/left.binpb",
+        "fixtures/children/right.binpb",
+        "fixtures/parameters.binpb",
+        ":procedural_test_descriptors",
+        ":script_circuit",
+        ":script_declarations",
+        "//ledare/pdk:sky130A_descriptor_binpb",
+    ],
+    use_libtest_harness = False,
+    deps = [
+        ":declarations_rust_proto",
+        "//ledare/circuit:circuit_rust_proto",
+        "//ledare/circuit:net_images_rust_proto",
         "@crates//:buffa",
         "@rules_rust//rust/runfiles",
     ],

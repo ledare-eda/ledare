@@ -1,0 +1,5 @@
+"""A diode of a class that neither PDK has, its call after a character that isn't ASCII on its line."""
+
+ports([inout("a"), inout("c")])
+
+noted = {"1 µm²": diode("D1", "ndiod", a = "a", c = "c", w = 1000, l = 1000)}

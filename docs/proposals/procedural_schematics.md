@@ -1,12 +1,13 @@
 # Proposal: procedural schematics in Starlark
 
-Status: proposed; steps 1 to 6 are built: the host, the finish, the build, the
-five blocks ported, and `@generator` out of block code. Steps 2 to 4 are
-detailed below as they were before they were built
+Status: built, steps 1 to 7: the host, the finish, the build, the five blocks
+ported, `@generator` out of block code, and the finish in Rust, which the
+build's actions and the generated module run, the Python finish deleted (7a to
+7f). Steps 2 to 4 are detailed below as they were before they were built
 ([Step 2 in detail](#step-2-in-detail), [Step 3 in detail](#step-3-in-detail),
-[Step 4 in detail](#step-4-in-detail)), and step 7, the finish in Rust, before
-it is built ([Step 7 in detail](#step-7-in-detail)); steps 1, 5 and 6 are
-outlined, each with what it decided.
+[Step 4 in detail](#step-4-in-detail)), and step 7 as it was built, with the
+points that its code settled ([Step 7 in detail](#step-7-in-detail)); steps 1, 5
+and 6 are outlined, each with what it decided.
 
 ## Why
 
@@ -1574,8 +1575,9 @@ Three crates, each of the Python that it copies, none of them the host's:
   `python_format` (`//ledare/layout:python_format_rust`), `buffa`, whose encoder
   symmetry's bared devices and the hash's input read, and `sha2` (`@crates`);
   `pdk_classes` on `circuit_rust_proto`, `pdk_rust_proto` and `python_format`;
-  `procedural_finish` on both, `declarations_rust_proto` and `frontend`. None
-  depends on `@starlark_crates`.
+  `procedural_finish` on both, `declarations_rust_proto`, `frontend` and
+  `python_format`, whose `repr` `Netlist`'s words read. None depends on
+  `@starlark_crates`.
 - The finish's program, `script_circuit`, is a `rust_binary` on
   `procedural_finish`, in ledare/schematic/procedural/, beside the host's.
 - Each module's tests are in `<module>_tests.rs` beside it, as the host's are,
@@ -1829,22 +1831,29 @@ caller, as many as its `partial`, the deepest step of both, which 7c's
 
 - `netlist::Netlist`, what the finish replays of `Netlist`:
   `place_device(name, kind, pins)`,
-  `place_instance(name, child: &Package, pins)`, `add_intents(Vec<Sourced>)`,
-  and `build(base, &[DeclaredPort]) -> Result<Package, String>`, with `place`'s,
-  `build`'s and `_check_nets`' checks. `build` names the module as
-  `Netlist.build` does: of the package of the children's modules and the module,
-  named `""`, its top `""`, the first 12 of `module_hash(package, "")` after
-  `<base>_`; then it renames the module, makes it the top, canonicalizes the
-  package and validates it.
+  `place_instance(name, child: &Package, pins)`, each pin's `Connected`, a net
+  or `no_connect`, by its name, `add_intents(&[Sourced])`, and
+  `build(base, &[DeclaredPort]) -> Result<Package, netlist::Refused>`, with
+  `place`'s, `build`'s and `_check_nets`' checks. `Refused` is `Script`,
+  `Netlist`'s words or validation's, or `Caller`: a child whose package lacks
+  its top, on which `Block.pins` raises a `StopIteration`, and a package on
+  which the library fails with `Missing` or `Unsupported`, as no package of the
+  build's children does. A net comes only from a pin, as the finish has no
+  `net()`, so `_check_nets`' net on no pin and its port on no pin, which `build`
+  refuses before as connected to nothing, have no copy. `build` names the module
+  as `Netlist.build` does: of the package of the children's modules and the
+  module, named `""`, its top `""`, the first 12 of `module_hash(package, "")`
+  after `<base>_`; then it renames the module, makes it the top, canonicalizes
+  the package and validates it.
 - `finish(declarations, text, pdk, children: &BTreeMap<String, Package>) -> Result<Finished, Failed>`,
-  finish.py's `finish`: each part made by its class and placed, in the
-  declarations' order, each intent expanded, then the module built. `Finished`
-  is the package and each intent's source, in the order expanded. `Failed` is
-  `Script(String)`, the errors rendered at their places, or `Caller(String)`,
-  where the declarations aren't the host's: an instance of a child that
-  `children` lacks, a part or an intent of no kind, a ratio over 0, or an input
-  of the library's `Missing` or `Unsupported`, which a package of the finish's
-  making never is.
+  finish.py's `finish`, the crate's root: each part made by its class and
+  placed, in the declarations' order, each intent expanded, then the module
+  built. `Finished` is the package and each intent's source, in the order
+  expanded. `Failed` is `Script(String)`, the errors rendered at their places,
+  or `Caller(String)`, where the declarations aren't the host's: an instance of
+  a child that `children` lacks, a part or an intent of no kind, a ratio over 0,
+  or an input of the library's `Missing` or `Unsupported`, which a package of
+  the finish's making never is.
 - The finish reads a place only to render an error, through one function of the
   place and the text; nothing else of it reads a line, a column or the text. A
   data schematic's places would be of another kind
@@ -2099,8 +2108,9 @@ message Problems {
   of a module again by its class: a MOSFET by `nmos` or `pmos` of its polarity,
   its `w` its finger width times its fingers, and none of neither polarity; a
   resistor with its width. `made` and `expanded` replay the declarations'
-  devices and intents as finish.py does, through its `_device` and `_intents`
-  until 7f deletes them, then through `parity.py`'s own copy of their few lines.
+  devices and intents as finish.py did, through its `_device` and `_intents`
+  until 7f deleted them, and since through `parity.py`'s own copy of their few
+  lines, `_device`, `_preset` and `_declared_intents`.
 - **Each operation ends on its own.** An ending other than `VALUE` ends that
   operation alone: the others are answered and compared, so that validation's
   problems are compared on a package whose symmetry fails with `MISSING`. The
@@ -2303,12 +2313,26 @@ Python's inventory reads); the generated module expanding the declarations again
 - `finish_fixtures/<case>.txtpb`, a `Declarations` written by hand, where the
   host refuses what the finish is to meet: the nets' rule, a part placed twice,
   a child not given, a part of no kind, a group of no kind, a ratio over 0, an
-  intent of no arm;
+  intent of no arm; its places are in the text of `<case>.star` beside it, where
+  there is one, which the host doesn't declare;
+- `finish_fixtures/children/<child>.txtpb`, packages that the finish is given
+  beside the host's children, as the build never gives: a module named as
+  another child's of other content, a testbench, a package that lacks its top, a
+  module that places one that its package lacks, a matched group of a polarity
+  that names none, and, beside a valid top, a module that it doesn't place whose
+  exclusion reads a device of no kind, whose module's hash is found and whose
+  package's canonical form fails, so that each of `Netlist`'s refusals and the
+  caller's has a case but the program's failure of `images`, which validation
+  refuses each package of first;
 - `finish_golden.txt`: for each case and PDK, the top module's name, which ends
   in its hash, its images' lines and its sources, or each error rendered at its
   place, or a `Caller`'s words, so that it pins what the finish does with an
   intent of no arm, which finish.py rendered at its place and the Rust refuses
-  as its caller's; `finish_fixtures_test.rs` writes it with `--update`.
+  as its caller's; an outcome once, for the PDKs on which it is the same;
+  `finish_fixtures_test.rs` writes it with `--update`;
+- `script_circuit_test.rs`: the program on what the host's program writes, as
+  the build runs them, its outputs with the sources and without, and its exits,
+  0, 1 and 2.
 
 The cases are finish_test.py's, with each class's refusal, a size refused in a
 function of the script's, at its callers, each of the finish's refusals of an
@@ -2449,14 +2473,14 @@ parity and its finish change ([Step 7 in detail](#step-7-in-detail)).
   [decisions.md](../decisions.md), "Code that branches on a device's kind
   matches every kind, ...", and its entry: in Rust, a `match` with an arm for
   each kind and no `_`.
-- Step 7, 7f: [decisions/schematics.md](../decisions/schematics.md#scripts),
-  "The host writes the declarations as the script states them, and the finish
-  makes the circuit from them" (the finish is Rust, `procedural_finish` and its
-  program `script_circuit`, on `circuit` and `pdk_classes`, and not the host's
-  crate) and "Python imports a script's generator from a module that the build
-  writes" (the module runs the host's program and the finish's, whose intents'
-  sources its block carries); and the guide's "The Python that imports its
-  generator".
+- Step 7, 7f, done:
+  [decisions/schematics.md](../decisions/schematics.md#scripts), "The host
+  writes the declarations as the script states them, and the finish makes the
+  circuit from them" (the finish is Rust, `procedural_finish` and its program
+  `script_circuit`, on `circuit` and `pdk_classes`, and not the host's crate)
+  and "Python imports a script's generator from a module that the build writes"
+  (the module runs the host's program and the finish's, whose intents' sources
+  its block carries); and the guide's "The Python that imports its generator".
 
 ## Not chosen
 

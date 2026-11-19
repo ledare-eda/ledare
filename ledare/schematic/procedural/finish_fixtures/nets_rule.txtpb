@@ -1,0 +1,50 @@
+# proto-file: ledare/schematic/procedural/declarations.proto
+# proto-message: ledare.procedural.Declarations
+#
+# Declarations that break the nets' rule, which the host checks first:
+# a pin left open on a port, two pins on a net that one of them leaves open,
+# a port stated no_connect that a pin is on, and a net that is no port on
+# one pin. Each is a line of one error, at no place.
+
+module: "nets_rule"
+script: "nets_rule.star"
+ports { port { name: "a" direction: INOUT role: SIGNAL } }
+ports { port { name: "b" direction: INOUT role: SIGNAL } }
+ports { port { name: "vss" direction: INOUT role: GROUND } }
+ports {
+  port { name: "nc" direction: INOUT role: SIGNAL }
+  no_connect: true
+}
+parts {
+  name: "R1"
+  device {
+    kind: RESISTOR
+    device_class: "poly_high"
+    pins { pin: "a" net: "a" }
+    pins { pin: "b" net: "b" open: true }
+    pins { pin: "body" net: "vss" }
+    length_nm: 4000
+  }
+}
+parts {
+  name: "R2"
+  device {
+    kind: RESISTOR
+    device_class: "poly_high"
+    pins { pin: "a" net: "a" }
+    pins { pin: "b" net: "spare" open: true }
+    pins { pin: "body" net: "vss" }
+    length_nm: 4000
+  }
+}
+parts {
+  name: "R3"
+  device {
+    kind: RESISTOR
+    device_class: "poly_high"
+    pins { pin: "a" net: "spare" }
+    pins { pin: "b" net: "lone" }
+    pins { pin: "body" net: "nc" }
+    length_nm: 4000
+  }
+}

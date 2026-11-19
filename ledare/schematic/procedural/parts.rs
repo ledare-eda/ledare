@@ -1,6 +1,7 @@
-//! A declared device made by its class: finish.py's `_device`, which makes
-//! the part that a script's device states on the PDK, whose class checks
-//! its size and the grid.
+//! A declared device made by its class, as the Python finish's `_device`
+//! made it, which the circuit parity test keeps
+//! (ledare/circuit/parity/parity.py): the part that a script's device
+//! states, on the PDK, whose class checks its size and the grid.
 
 use std::fmt;
 
@@ -78,8 +79,8 @@ pub fn make(pdk: &Pdk, device: &Device) -> Result<circuit_device::Kind, Refused>
     }
 }
 
-/// That `device` is of no kind that the finish knows, in finish.py's
-/// words, its kind's number.
+/// That `device` is of no kind that the finish knows, in the Python
+/// finish's words, its kind's number.
 fn no_kind(device: &Device) -> Refused {
     Refused::Caller(format!(
         "a device of no kind that the finish knows ({}); the declarations aren't the host's",

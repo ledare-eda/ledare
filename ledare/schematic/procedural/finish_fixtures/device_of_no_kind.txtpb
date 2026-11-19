@@ -1,0 +1,19 @@
+# proto-file: ledare/schematic/procedural/declarations.proto
+# proto-message: ledare.procedural.Declarations
+#
+# Declarations of a device of a kind that names none: its caller's
+# error.
+
+module: "device_of_no_kind"
+script: "device_of_no_kind.star"
+ports { port { name: "a" direction: INOUT role: SIGNAL } }
+ports { port { name: "b" direction: INOUT role: SIGNAL } }
+parts {
+  name: "D1"
+  device {
+    kind: 9
+    device_class: "core"
+    pins { pin: "a" net: "a" }
+    pins { pin: "b" net: "b" }
+  }
+}

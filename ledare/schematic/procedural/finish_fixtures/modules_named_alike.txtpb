@@ -1,0 +1,31 @@
+# proto-file: ledare/schematic/procedural/declarations.proto
+# proto-message: ledare.procedural.Declarations
+#
+# The declarations that modules_named_alike.star states, of the children
+# `left` and `twin`, whose modules of one name differ.
+
+module: "modules_named_alike"
+script: "modules_named_alike.star"
+ports { port { name: "a" direction: INPUT role: SIGNAL } }
+ports { port { name: "b" direction: OUTPUT role: SIGNAL } }
+ports { port { name: "vss" direction: INOUT role: GROUND } }
+parts {
+  name: "XL"
+  place { call { line: 5 column: 1 end_line: 5 end_column: 61 } }
+  instance {
+    child: "left"
+    pins { pin: "a" net: "a" }
+    pins { pin: "b" net: "b" }
+    pins { pin: "vss" net: "vss" }
+  }
+}
+parts {
+  name: "XT"
+  place { call { line: 6 column: 1 end_line: 6 end_column: 61 } }
+  instance {
+    child: "twin"
+    pins { pin: "a" net: "a" }
+    pins { pin: "b" net: "b" }
+    pins { pin: "vss" net: "vss" }
+  }
+}

@@ -1,0 +1,29 @@
+# proto-file: ledare/circuit/circuit.proto
+# proto-message: ledare.Package
+# A child that the finish's fixtures are given beside `left` and `right`: a
+# module named as `left`'s, of other content, its resistor longer, as no
+# package of the build's holds, whose names end in their content's hashes.
+top: "left_0123456789ab"
+modules {
+  name: "left_0123456789ab"
+  kind: MANUFACTURABLE
+  ports { name: "a" direction: INPUT role: SIGNAL }
+  ports { name: "b" direction: OUTPUT role: SIGNAL edge: TOP }
+  ports { name: "vss" direction: INOUT role: GROUND }
+  netlist {
+    nets: [ "a", "b", "vss" ]
+    devices {
+      name: "R1"
+      pdk_resistor {
+        a: "a"
+        b: "b"
+        body: "vss"
+        cell: "res"
+        device_class: "poly_high"
+        width_nm: 1000
+        length_nm: 6000
+        multiplier: 1
+      }
+    }
+  }
+}

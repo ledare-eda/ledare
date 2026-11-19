@@ -486,7 +486,7 @@ def _schematic_circuit_impl(ctx):
     ]
 
     # A script's: the host's action and the finish's, from the parameters
-    # in binary, which run no Python of the block's.
+    # in binary, programs in Rust, which run no Python.
     if info.script:
         if not ctx.file.parameters_binary or not ctx.file.pdk_descriptor:
             fail("%s: a script's circuit takes the parameters in binary, `parameters_binary`, and the PDK's descriptor, `pdk_descriptor`" % ctx.label)
@@ -2750,8 +2750,9 @@ def ledare_block(
     # A script's generator, for the Python that imports one: a module of
     # the script's name that the build writes in the package, which the
     # block's code holds in place of a generator of its own, with the
-    # generator of a script and the host that it runs
-    # (proposals/procedural_schematics.md, "The generated module").
+    # generator of a script and the programs that it runs, the host's and
+    # the finish's (proposals/procedural_schematics.md, "The generated
+    # module", "The switch").
     script_srcs = []
     script_deps = []
     script_data = []
@@ -2767,7 +2768,10 @@ def ledare_block(
         )
         script_srcs = [":" + name + "_generated_module"]
         script_deps = ["//ledare/schematic/procedural:script"]
-        script_data = ["//ledare/schematic/procedural:script_declarations"]
+        script_data = [
+            "//ledare/schematic/procedural:script_circuit",
+            "//ledare/schematic/procedural:script_declarations",
+        ]
 
     # The block's code, which `name` forwards, and which the binaries that
     # `name` names import: `name` depends on them, so they can't depend on

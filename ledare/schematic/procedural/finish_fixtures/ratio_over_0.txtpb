@@ -1,0 +1,43 @@
+# proto-file: ledare/schematic/procedural/declarations.proto
+# proto-message: ledare.procedural.Declarations
+#
+# Declarations of a dummy switch whose ratio is over 0, which the host
+# refuses: its caller's error.
+
+module: "ratio_over_0"
+script: "ratio_over_0.star"
+ports { port { name: "a" direction: INOUT role: SIGNAL } }
+ports { port { name: "b" direction: INOUT role: SIGNAL } }
+parts {
+  name: "C1"
+  device {
+    kind: CAPACITOR
+    device_class: "mim"
+    pins { pin: "a" net: "a" }
+    pins { pin: "b" net: "b" }
+    width_nm: 6000
+    length_nm: 6000
+    multiplier: 1
+  }
+}
+parts {
+  name: "C2"
+  device {
+    kind: CAPACITOR
+    device_class: "mim"
+    pins { pin: "a" net: "a" }
+    pins { pin: "b" net: "b" }
+    width_nm: 6000
+    length_nm: 6000
+    multiplier: 1
+  }
+}
+intents {
+  dummy_switch {
+    dummy: "C1"
+    switch: "C2"
+    node: "a"
+    numerator: 1
+    denominator: 0
+  }
+}

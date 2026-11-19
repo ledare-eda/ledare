@@ -1,0 +1,18 @@
+# proto-file: ledare/schematic/procedural/declarations.proto
+# proto-message: ledare.procedural.Declarations
+#
+# Declarations of an instance of the child `uncanonical`, whose package
+# holds, beside its top, a module whose exclusion reads a device of no
+# kind: the module's hash is found, and the package's canonical form fails,
+# its caller's error.
+
+module: "child_uncanonical"
+script: "child_uncanonical.star"
+ports { port { name: "a" direction: INOUT role: SIGNAL } }
+parts {
+  name: "XK"
+  instance {
+    child: "uncanonical"
+    pins { pin: "a" net: "a" }
+  }
+}

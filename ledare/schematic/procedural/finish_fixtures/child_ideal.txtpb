@@ -1,0 +1,19 @@
+# proto-file: ledare/schematic/procedural/declarations.proto
+# proto-message: ledare.procedural.Declarations
+#
+# The declarations that child_ideal.star states, of the child
+# `testbench`, a testbench, which a manufacturable module can't place.
+
+module: "child_ideal"
+script: "child_ideal.star"
+ports { port { name: "a" direction: INOUT role: SIGNAL } }
+ports { port { name: "b" direction: INOUT role: SIGNAL } }
+parts {
+  name: "XB"
+  place { call { line: 5 column: 1 end_line: 5 end_column: 53 } }
+  instance {
+    child: "testbench"
+    pins { pin: "a" net: "a" }
+    pins { pin: "b" net: "b" }
+  }
+}

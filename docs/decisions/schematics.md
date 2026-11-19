@@ -953,7 +953,7 @@ proto (a generated table for what only Python reads).
 **The circuit's library is Python's and Rust's: the crates `circuit` and
 `pdk_classes` copy what a script's finish calls of it, and the circuit parity
 test holds the two equal, so that a change of one changes both.** The finish of
-a schematic script moves to Rust (proposals/procedural_schematics.md, "Step 7 in
+a schematic script is Rust's (proposals/procedural_schematics.md, "Step 7 in
 detail"), but the drawings, the benches' testbenches and the `@generator`s of
 Ledare's tests build circuits in Python in their process, and the layout and
 sign-off read a circuit's symmetry and intents there, so Python's library stays
@@ -969,16 +969,17 @@ crate, is on both, none of them the host's. ledare/circuit/parity holds them:
 `parity.py` answers in Python what `circuit_answers` answers in Rust, of every
 block's, variant's and fixture block's circuit, as it is and scrambled
 (`name_circuit_parity_test`, which `//blocks:circuit_parity_tests` gathers), and
-of a corpus of cases, wire cases and requests (`cases_test`), and fails on a
-difference, printing both sides. A change of the library changes both languages
-in one MR, or the parity fails. *Rejected:* Python's library calling the Rust
-through a PyO3 extension, so that nothing is written twice, as
+of a corpus of cases, wire cases and requests (`cases_test`), a request's
+devices and intents replayed by its own copy of the Python finish's few lines,
+and fails on a difference, printing both sides. A change of the library changes
+both languages in one MR, or the parity fails. *Rejected:* Python's library
+calling the Rust through a PyO3 extension, so that nothing is written twice, as
 layout_library.md's pieces moved (proposals/procedural_schematics.md, the user's
 decision 16): it would join Python to Rust for the drawings, the one caller that
 matters, which a schematic format of data is to replace; a Rust test of the
-Python's outputs alone (it holds no error, and once the finish is Rust a
-script's circuit is the Rust's); one crate for all of it (a reader of circuits
-would carry the PDK's parts, which Python keeps in another library).
+Python's outputs alone (it holds no error, and a script's circuit is the
+Rust's); one crate for all of it (a reader of circuits would carry the PDK's
+parts, which Python keeps in another library).
 
 **Scalar nets only (for now).** SPICE and LVS are scalar. Buses can be added as
 authoring syntax that expands to scalar names.
@@ -1115,20 +1116,20 @@ until then, once scripts are the only schematics in code); one word for every
 group property, `group(members, "common_centroid")` (a name in a string where
 each has a word, and a drawing writes `CommonCentroid(...)`); a ratio as a float
 (`1/3` isn't one) or a string, `"1/2"` (a syntax of its own to parse);
-`dummy_switch_size` as a word (its arithmetic in Rust beside Python's, until the
-finish moves to the host's crate in step 7); CPython in a WASM sandbox with an
-allowlist (Python's whole language and Ledare's Python closure in the sandbox,
-and a WASI build of CPython and protobuf, for generators that use a small part
-of it); a script that exports a function returning the module (the file isn't
-the module, and a duplicate name in a dict is lost without an error); a suffix
-of the format's own, `.psci` or `cdac.schematic.star` (`.star` is what editors,
-GitLab and Buildifier know, and a word that loads a script can say what it
-loads); `load`, for a function that two scripts share (no script needs one, and
-it wants a loader and its files among each action's inputs); the crate's type
-checking before a script runs (every declared variant evaluates its whole script
-in the build, and the host checks each call's arguments); f-strings (a bare name
-alone, and a second way to format beside `%`); `print` (an action's stderr,
-which Bazel shows for every action); a function for each class,
+`dummy_switch_size` as a word (its arithmetic in the host's Rust beside
+Python's, which the layouts and sign-off call); CPython in a WASM sandbox with
+an allowlist (Python's whole language and Ledare's Python closure in the
+sandbox, and a WASI build of CPython and protobuf, for generators that use a
+small part of it); a script that exports a function returning the module (the
+file isn't the module, and a duplicate name in a dict is lost without an error);
+a suffix of the format's own, `.psci` or `cdac.schematic.star` (`.star` is what
+editors, GitLab and Buildifier know, and a word that loads a script can say what
+it loads); `load`, for a function that two scripts share (no script needs one,
+and it wants a loader and its files among each action's inputs); the crate's
+type checking before a script runs (every declared variant evaluates its whole
+script in the build, and the host checks each call's arguments); f-strings (a
+bare name alone, and a second way to format beside `%`); `print` (an action's
+stderr, which Bazel shows for every action); a function for each class,
 `mim_capacitor(...)` (the classes are each PDK's data, and a new class would be
 a new builtin); a default class (`"core"` chooses an oxide and a voltage
 rating); the class by a keyword (Ledare's `kind` is a MOSFET or a resistor, and
@@ -1142,18 +1143,33 @@ its pins' nets, the intents with a preset unexpanded, and the nets left open,
 each with its place. The finish makes each device from the PDK's class, with the
 class's checks of its size and the grid, expands each preset, names the module
 by its content's hash, and writes the package canonical and validated, with the
-nets' images; it is Ledare's Python, which replays the declarations on `Pdk`,
-`Netlist` and the intents, so that nothing is written twice, until it moves to
-the host's crate (proposals/procedural_schematics.md, step 7). So a block's
-`name_<pdk>_schematic_circuit` is two actions, the host's,
+nets' images. It is Rust, the crate `procedural_finish` and its program
+`script_circuit` (ledare/schematic/procedural/), on the circuit's library and
+the PDK's classes, the crates `circuit` and `pdk_classes`, which copy Python's
+and which the circuit parity test holds to it ("The circuit's library is
+Python's and Rust's, ...", above), so its circuit is the bytes that Python's
+replay of the declarations on `Pdk`, `Netlist` and the intents made, and a
+module's name didn't move (proposals/procedural_schematics.md, "Step 7 in
+detail"). Its words for `Netlist`'s checks are `Netlist`'s, but for the nearest
+net and a drawing's label, which a script meets only in declarations that the
+host didn't write. It writes each intent as expanded with its source,
+`IntentSources`, only where asked (`--sources`), which the generated module asks
+and the build's action doesn't, so no output that a check reads depends on them.
+So a block's `name_<pdk>_schematic_circuit` is two actions, the host's,
 `name_<pdk>_declarations.binpb` from the script, the parameters in binary and
 the children's circuits, and the finish's, the circuit and the images from the
-declarations and the PDK's descriptor (blocks.md, "A block's schematic is a
+declarations, the script, whose text its errors' places are in, the PDK's
+descriptor and the children's circuits (blocks.md, "A block's schematic is a
 script or Python's, never both, ..."). Each is data in, data out, and what reads
-their outputs relies on it. *Rejected:* a PDK object in the script (a script's
-circuit is built for one PDK, which a parameter tells a script that must
-differ); the host making the circuit (the PDK's parts, the presets, the
-canonical form and validation would be written twice until step 7); a request on
+their outputs relies on it; neither runs Python. *Rejected:* a PDK object in the
+script (a script's circuit is built for one PDK, which a parameter tells a
+script that must differ); the host making the circuit, or the finish in the
+host's crate (the host's program would link the finish and rerun at each edit of
+it, the finish's would carry the interpreter, and the circuit's library is no
+script's: a data schematic's finish, a sign-off program in Rust and Stick's
+front end can share it); the finish in Python, replaying the declarations on
+`Pdk`, `Netlist` and the intents (a script's actions would run Python, and an
+edit of Ledare's circuit code would rerun every script's finish); a request on
 stdin, as the lowering's program takes one (the inputs are files that the build
 writes already, as Stick's programs take theirs).
 
@@ -1192,18 +1208,21 @@ holds one intent twice, the same value, which would state it twice (two calls of
 a word that state the same intent are two intents, as two statements were). The
 finish's errors of a part's class or size, and of a preset, stand at the
 declaration's place; validation's, which reads the module whole, at no place.
-The crate's own errors keep its words. A failing action names its target, so its
-block and process, and prints the errors. So an author fixes a script where its
-error is, as a stick diagram's, in one form of diagnostic for both, which
-`frontend::render` writes; a Python generator's error is a traceback through
-Ledare's code. *Rejected:* the crate's checks of a word's keywords, with its
-words (they would word a pin left out as any call's missing parameter, where the
-host's say that `no_connect()` leaves one open); the finish's errors at no
-place, as validation's (a part's class or size would be found by its name
-alone); the first error alone after a run (an author would fix the nets' rule's
-failures one build at a time); a port or an intent that nothing took dropped
-without an error (a forgotten `intents` call would drop the module's intents
-unseen).
+Declarations that the host never writes, as an intent of no word, a part of no
+kind or an instance of a child that the finish isn't given, are no script's
+error: the finish refuses them as its caller's, on stderr with exit 2, as a
+program's inputs that don't read. The crate's own errors keep its words. A
+failing action names its target, so its block and process, and prints the
+errors. So an author fixes a script where its error is, as a stick diagram's, in
+one form of diagnostic for both, which `frontend::render` writes; a Python
+generator's error is a traceback through Ledare's code. *Rejected:* the crate's
+checks of a word's keywords, with its words (they would word a pin left out as
+any call's missing parameter, where the host's say that `no_connect()` leaves
+one open); the finish's errors at no place, as validation's (a part's class or
+size would be found by its name alone); the first error alone after a run (an
+author would fix the nets' rule's failures one build at a time); a port or an
+intent that nothing took dropped without an error (a forgotten `intents` call
+would drop the module's intents unseen).
 
 **The host bounds a script's calls' depth and its steps, and not its memory.**
 The crate allows recursion, which Starlark doesn't, and the host gives no
@@ -1234,20 +1253,28 @@ the circuit, which would change the hashes of the modules that hold one).
 layouts, benches and tests that import a block's generator are Python, which are
 going. So the block's target writes `<stem>.py` in the block's package, a
 `ScriptGenerator` named as the script, of its text, its parameters' class, which
-the descriptor set names the module of, its children's generators and the host's
-path in the runfiles, which builds a block by running the host and the finish in
-its process (ledare/schematic/procedural/script.py). LedareBlockInfo's
-`generator` is that module's, `blocks.cdac.cdac:cdac`, so the programs that take
-a generator change nothing, and the block's `name_generated_module_test` holds
-the circuit that the module builds to the one that the actions wrote, byte for
-byte, on each process. A name that a layout or a bench needs of the schematic,
-as a capacitor array's bottom plates, is read from the circuit. *Rejected:* a
-reference of a script's own through every tool, as a diagram's `stick:` (eleven
-programs would learn it, for Python that is going); the module written by the
-rule alone (at analysis it can read neither the script nor the descriptor set,
-which names the parameters' Python module); a Python module beside the script
-that states its names again, `bottom_plates` (the rule written twice, where the
-circuit holds its result).
+the descriptor set names the module of, its children's generators and the paths
+in the runfiles of the host's program and the finish's, which builds a block by
+running both from its process, as the build's actions run them
+(ledare/schematic/procedural/script.py). It asks the finish for the intents'
+sources, which the build's action doesn't, so that its block carries them and
+describes its intents as a drawing's does, `(from precise_match)`, and each
+instance's child is the block that the child's generator built.
+LedareBlockInfo's `generator` is that module's, `blocks.cdac.cdac:cdac`, so the
+programs that take a generator change nothing, and the block's
+`name_generated_module_test` holds the circuit that the module builds to the one
+that the actions wrote, byte for byte, on each process. A name that a layout or
+a bench needs of the schematic, as a capacitor array's bottom plates, is read
+from the circuit. *Rejected:* a reference of a script's own through every tool,
+as a diagram's `stick:` (eleven programs would learn it, for Python that is
+going); the module written by the rule alone (at analysis it can read neither
+the script nor the descriptor set, which names the parameters' Python module); a
+Python module beside the script that states its names again, `bottom_plates`
+(the rule written twice, where the circuit holds its result); a block without
+its intents' sources (its intents would read otherwise than a drawing's, for an
+output that the finish writes at no cost); the sources in the nets' images (a
+file that Stick's checks read, for what only Python's inventory reads); the
+module expanding the declarations again (the presets in Python a second time).
 
 **A block's code makes no generator in code: its schematic is a drawing,
 `@schematic`, or a script, and no check enforces it.** With every block that

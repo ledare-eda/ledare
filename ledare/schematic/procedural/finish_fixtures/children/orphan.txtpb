@@ -1,0 +1,21 @@
+# proto-file: ledare/circuit/circuit.proto
+# proto-message: ledare.Package
+# A child that the finish's fixtures are given: a module that places a
+# module that its package lacks, so that the hash of a module that places
+# it can't be found.
+top: "orphan_0123456789ab"
+modules {
+  name: "orphan_0123456789ab"
+  kind: MANUFACTURABLE
+  ports { name: "a" direction: INOUT role: SIGNAL }
+  ports { name: "b" direction: INOUT role: SIGNAL }
+  netlist {
+    nets: [ "a", "b" ]
+    instances {
+      name: "X1"
+      module: "lost_0123456789ab"
+      connections { port: "a" net: "a" }
+      connections { port: "b" net: "b" }
+    }
+  }
+}

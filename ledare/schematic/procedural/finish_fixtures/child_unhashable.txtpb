@@ -1,0 +1,19 @@
+# proto-file: ledare/schematic/procedural/declarations.proto
+# proto-message: ledare.procedural.Declarations
+#
+# Declarations of an instance of the child `orphan`, which places a
+# module that its package lacks, so that the module's hash can't be found:
+# its caller's error.
+
+module: "child_unhashable"
+script: "child_unhashable.star"
+ports { port { name: "a" direction: INOUT role: SIGNAL } }
+ports { port { name: "b" direction: INOUT role: SIGNAL } }
+parts {
+  name: "XO"
+  instance {
+    child: "orphan"
+    pins { pin: "a" net: "a" }
+    pins { pin: "b" net: "b" }
+  }
+}

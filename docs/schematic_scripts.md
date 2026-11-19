@@ -298,12 +298,13 @@ generator. The build writes a Python module of the script's name in its package,
 `cdac`, of the script's text, its parameters' class and its children's
 generators; so `from blocks.cdac.cdac import cdac` imports it, as a drawn
 block's generator is imported, and the block's generator is
-`blocks.cdac.cdac:cdac` to every tool. Building a block with it runs the host
-and the finish in the process, as the build's actions run them
-(ledare/schematic/procedural/script.py). Don't edit the module: edit the script.
-The block's `name_generated_module_test` holds the circuit that the module
-builds from the block's parameters to the one that its actions wrote, byte for
-byte, on each PDK.
+`blocks.cdac.cdac:cdac` to every tool. Building a block with it runs the host's
+program and the finish's, from the runfiles, as the build's actions run them
+(ledare/schematic/procedural/script.py), and its block describes its intents as
+a drawing's does, each with its source, `(from precise_match)`. Don't edit the
+module: edit the script. The block's `name_generated_module_test` holds the
+circuit that the module builds from the block's parameters to the one that its
+actions wrote, byte for byte, on each PDK.
 
 A name that a layout or a bench needs from the schematic, as a capacitor array's
 bottom plates, is read from the circuit, its ports or devices, not stated again

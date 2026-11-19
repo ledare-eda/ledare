@@ -42,11 +42,13 @@ from __future__ import annotations
 
 import argparse
 import functools
+import re
 import subprocess
 import sys
 import tempfile
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
+from fractions import Fraction
 from pathlib import Path
 from typing import assert_never
 
@@ -68,8 +70,9 @@ from ledare.circuit import intents as circuit_intents
 from ledare.circuit.parity import parity_pb2
 from ledare.pdk import pdk_pb2
 from ledare.pdk.pdk import Pdk, PdkError
-from ledare.schematic.parts import DevicePart
-from ledare.schematic.procedural import declarations_pb2, finish
+from ledare.schematic import intents as declared
+from ledare.schematic.parts import DevicePart, Part
+from ledare.schematic.procedural import declarations_pb2
 
 # The bytes on either side of a difference in an encoding that a failure
 # prints.
@@ -234,10 +237,179 @@ def _remade(package: circuit_pb2.Package, pdks: Sequence[Pdk]) -> list[parity_pb
     return answers
 
 
+# The replay of the declarations' devices and intents that finish.py, the
+# Python finish, made, which the Rust's `parts::make` and `intents::expand`
+# copy: this test's own copy of its few lines, since the finish is Rust's
+# alone (proposals/procedural_schematics.md, "The parity"). It builds the
+# devices and the intents through Python's library, the PDK's classes and
+# intents.py's declarations, which the parity holds the Rust to.
+
+
+def _device(pdk: Pdk, device: declarations_pb2.Device) -> Part:
+    """The part that `device` states, made by its class on `pdk`, which
+    checks its size and the grid: `fingers` and `multiplier` 1 where they
+    are unset, and a resistor's width its class's where `width_nm` is.
+    Raises ValueError for a device of no kind."""
+    multiplier = device.multiplier if device.HasField("multiplier") else 1
+    match device.kind:
+        case declarations_pb2.Device.NMOS | declarations_pb2.Device.PMOS:
+            mosfets = pdk.device_class(device.device_class)
+            make = (
+                mosfets.nmos
+                if device.kind == declarations_pb2.Device.NMOS
+                else mosfets.pmos
+            )
+            return make(
+                w=device.width_nm,
+                l=device.length_nm,
+                fingers=device.fingers if device.HasField("fingers") else 1,
+                multiplier=multiplier,
+            )
+        case declarations_pb2.Device.RESISTOR:
+            return pdk.resistor_class(device.device_class).resistor(
+                l=device.length_nm,
+                w=device.width_nm if device.HasField("width_nm") else None,
+                multiplier=multiplier,
+            )
+        case declarations_pb2.Device.CAPACITOR:
+            return pdk.capacitor_class(device.device_class).capacitor(
+                w=device.width_nm, l=device.length_nm, multiplier=multiplier
+            )
+        case declarations_pb2.Device.DIODE:
+            return pdk.diode_class(device.device_class).diode(
+                w=device.width_nm, l=device.length_nm
+            )
+        case _:
+            raise ValueError(f"a device of no kind ({device.kind})")
+
+
+def _snake_case(name: str) -> str:
+    """A class's name in snake case: "EndDummies" is "end_dummies"."""
+    return re.sub(r"(?<!^)(?=[A-Z])", "_", name).lower()
+
+
+# The geometric intents that a preset's `without` names, by their words.
+_GEOMETRIC: Mapping[str, type[declared.GroupIntent]] = {
+    _snake_case(kind.__name__): kind for kind in declared.GEOMETRIC
+}
+
+# The electrical intents that a preset's `electrical` names, by their words.
+_ELECTRICAL: Mapping[str, declared.WiringDropMatch | declared.EqualCouplingPerUnit] = {
+    "wiring_drop_match": declared.WiringDropMatch(),
+    "equal_coupling_per_unit": declared.EqualCouplingPerUnit(),
+}
+
+# Every group property by its word, which a group's `kind` names.
+_GROUPS: Mapping[str, type[declared.GroupIntent]] = {
+    **_GEOMETRIC,
+    "wiring_drop_match": declared.WiringDropMatch,
+    "equal_coupling_per_unit": declared.EqualCouplingPerUnit,
+}
+
+_PRESETS: Mapping[str, Callable[..., tuple[declared.Intent, ...]]] = {
+    "precise_match": declared.precise_match,
+    "moderate_match": declared.moderate_match,
+    "minimal_match": declared.minimal_match,
+}
+
+# The net classifications by their words.
+_NETS: Mapping[
+    str,
+    type[
+        declared.Sensitive
+        | declared.Aggressor
+        | declared.SpeedCritical
+        | declared.ResistanceCritical
+    ],
+] = {
+    "sensitive": declared.Sensitive,
+    "aggressor": declared.Aggressor,
+    "speed_critical": declared.SpeedCritical,
+    "resistance_critical": declared.ResistanceCritical,
+}
+
+
+def _preset(word: str, preset: declarations_pb2.Preset) -> tuple[declared.Intent, ...]:
+    """The intents of the matching preset `word` that `preset` states, by
+    intents.py's helper of its name. Raises ValueError, in the helper's
+    words or for a name of `without` or `electrical` that is no geometric
+    or electrical intent."""
+    without: list[type[declared.GroupIntent]] = []
+    for name in preset.without:
+        kind = _GEOMETRIC.get(name)
+        if kind is None:
+            raise ValueError(f"{word}: `without` names `{name}`")
+        without.append(kind)
+    if not preset.HasField("electrical"):
+        return _PRESETS[word](tuple(preset.members), without=tuple(without))
+    electrical: list[declared.WiringDropMatch | declared.EqualCouplingPerUnit] = []
+    for name in preset.electrical.names:
+        item = _ELECTRICAL.get(name)
+        if item is None:
+            raise ValueError(f"{word}: `electrical` names `{name}`")
+        electrical.append(item)
+    return _PRESETS[word](
+        tuple(preset.members), electrical=tuple(electrical), without=tuple(without)
+    )
+
+
+def _declared_intents(
+    intent: declarations_pb2.DeclaredIntent,
+) -> tuple[declared.Intent, ...]:
+    """The intents that `intent` states, as intents.py declares them.
+    Raises ValueError as `_preset` does, as a declaration refuses its
+    values, for a group of no property, and for an intent of no word; and
+    ZeroDivisionError for a dummy switch's ratio over 0."""
+    word = intent.WhichOneof("intent")
+    match word:
+        case "precise_match" | "moderate_match" | "minimal_match":
+            return _preset(word, getattr(intent, word))
+        case "symmetric":
+            return (declared.Symmetric((intent.symmetric.a, intent.symmetric.b)),)
+        case "mirrored":
+            return (declared.Mirrored((intent.mirrored.a, intent.mirrored.b)),)
+        case "sensitive" | "aggressor" | "speed_critical" | "resistance_critical":
+            return (_NETS[word](getattr(intent, word).net),)
+        case "forward_biased":
+            biased = intent.forward_biased
+            return (declared.ForwardBiased(biased.device, biased.terminal, biased.why),)
+        case "dummy_switch":
+            dummy = intent.dummy_switch
+            return (
+                declared.DummySwitch(
+                    dummy.dummy,
+                    switch=dummy.switch,
+                    node=dummy.node,
+                    ratio=Fraction(dummy.numerator, dummy.denominator),
+                ),
+            )
+        case "group":
+            kind = _GROUPS.get(intent.group.kind)
+            if kind is None:
+                raise ValueError(f"a group of no property ({intent.group.kind})")
+            return (kind(tuple(intent.group.members)),)
+        case "parasitic_symmetry":
+            value = intent.parasitic_symmetry
+            return (
+                declared.ParasiticSymmetry(
+                    nets=tuple(value.nets),
+                    capacitance=value.capacitance,
+                    resistance=value.resistance,
+                    exclude_capacitances=tuple(
+                        (pair.a, pair.b) for pair in value.exclude_capacitances
+                    ),
+                ),
+            )
+        case "aging_critical":
+            return (declared.AgingCritical(intent.aging_critical.device),)
+        case _:
+            raise ValueError(f"an intent of no word ({word})")
+
+
 def _declared(pdk: Pdk, part: declarations_pb2.Part) -> circuit_pb2.Device:
-    """The device of `part`, made on `pdk` as the finish makes it, through
-    its `_device`, with its pins on their nets."""
-    made = finish._device(pdk, part.device)
+    """The device of `part`, made on `pdk` as the finish makes it, with its
+    pins on their nets."""
+    made = _device(pdk, part.device)
     assert isinstance(made, DevicePart)
     return made.device(part.name, {pin.pin: pin.net for pin in part.device.pins})
 
@@ -312,15 +484,15 @@ def _intents(package: circuit_pb2.Package) -> list[parity_pb2.ModuleIntents]:
 
 def _sourced(intent: declarations_pb2.DeclaredIntent) -> list[parity_pb2.Sourced]:
     """The intents that `intent` states, expanded as the finish expands
-    them, through its `_intents` and each declaration's `expand`, each with
-    the source that `Netlist.add_intents` gives it: the declaration's own,
-    a preset's word, or else its class's name."""
+    them, through `_declared_intents` and each declaration's `expand`, each
+    with the source that `Netlist.add_intents` gives it: the declaration's
+    own, a preset's word, or else its class's name."""
     return [
         parity_pb2.Sourced(
             source=value.source or type(value).__name__,
             intent=expanded.SerializeToString(deterministic=True),
         )
-        for value in finish._intents(intent)
+        for value in _declared_intents(intent)
         for expanded in value.expand()
     ]
 
@@ -332,7 +504,7 @@ def _expanded(
     finish renders at the intent's place, is ERROR, in words of the
     finish's own, which aren't compared. A ratio over 0, on which
     `Fraction` raises a `ZeroDivisionError`, and an intent of no word, on
-    which `_intents` raises a `ValueError`, are UNSUPPORTED: declarations
+    which `_declared_intents` raises a `ValueError`, are UNSUPPORTED: declarations
     that the host never writes, which the Rust's finish refuses as its
     caller's (proposals/procedural_schematics.md, "What moves"). Raises
     `_Raised` for any other exception."""
