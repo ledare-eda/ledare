@@ -1,11 +1,14 @@
 """Checks that block code has no side effects.
 
-Block code (schematic and layout generators, benches, specs) may compute anything, but may
-not read or write files, run programs, read the environment or use unseeded
-randomness. The framework relies on this to cache and parallelize generators
-and simulations. This check runs as a test of every `ledare_block`; it looks at
-imports, names and attributes, so it catches mistakes, not determined
-circumvention. Unseeded numpy randomness is caught by Ruff (NPY002), which
+Block code (schematic and layout generators, benches, specs, and
+measurement types' modules) may compute anything, but may not read or write
+files, run programs, read the environment or use unseeded randomness; a
+measurement type's module may only call the framework's entry point of its
+program, `program.serve`, in its `if __name__ == "__main__":`. The
+framework relies on this to cache and parallelize generators and
+simulations. This check runs as a test of every `ledare_block` and every
+`ledare_measurement`; it looks at imports, names and attributes, so it
+catches mistakes, not determined circumvention. Unseeded numpy randomness is caught by Ruff (NPY002), which
 also runs on block code. Module-level mutable state is not detected.
 
 Usage: purity <file.py>...
@@ -54,6 +57,9 @@ ALLOWED_MODULES = (
     "ledare.sim.simulator",
     "ledare.spec.bench",
     "ledare.spec.conditions",
+    # A measurement type's interface, and its roles' messages.
+    "ledare.spec.measurements.measurement_type",
+    "ledare.spec.measurements.roles_pb2",
     "ledare.spec.spec",
     "ledare.units",
     "ledare.units_pb2",
@@ -133,11 +139,97 @@ FORBIDDEN_ATTRIBUTES = {
 # Public packages whose internals stay private: a block imports the package.
 PUBLIC_PACKAGES = ("ledare.layout.routing", "ledare.layout.routing.pictures")
 
+# The package of Ledare's measurement types, whose schemas' modules
+# (`<type>_pb2`) a type's module imports.
+MEASUREMENTS = "ledare.spec.measurements"
+
+# The framework's entry point of a measurement type's program, which reads
+# its requests' file and writes its responses': a type's module calls it
+# last, `if __name__ == "__main__": program.serve(TheType())`, and uses it
+# nowhere else (ledare/spec/measurements/measurement.bzl).
+ENTRY_MODULE = MEASUREMENTS + ".program"
+ENTRY_POINT = "serve"
+
 
 def _allowed(module: str) -> bool:
+    if module.startswith(MEASUREMENTS + ".") and module.endswith("_pb2"):
+        return True
     return module in PUBLIC_PACKAGES or any(
         module == name or module.startswith(name + ".") for name in ALLOWED_MODULES
     )
+
+
+def _main_guarded(tree: ast.AST) -> set[ast.AST]:
+    """The nodes inside a module's `if __name__ == "__main__":`."""
+    found: set[ast.AST] = set()
+    for node in getattr(tree, "body", []):
+        if (
+            isinstance(node, ast.If)
+            and isinstance(node.test, ast.Compare)
+            and isinstance(node.test.left, ast.Name)
+            and node.test.left.id == "__name__"
+            and len(node.test.ops) == 1
+            and isinstance(node.test.ops[0], ast.Eq)
+            and len(node.test.comparators) == 1
+            and isinstance(node.test.comparators[0], ast.Constant)
+            and node.test.comparators[0].value == "__main__"
+        ):
+            for statement in node.body:
+                found.update(ast.walk(statement))
+    return found
+
+
+def _entry_names(tree: ast.AST) -> dict[str, bool]:
+    """The local names that a module binds to the entry point's module or
+    to the entry point itself, each whether it is the module."""
+    found: dict[str, bool] = {}
+    for node in ast.walk(tree):
+        if isinstance(node, ast.ImportFrom) and not node.level:
+            for alias in node.names:
+                if f"{node.module}.{alias.name}" == ENTRY_MODULE:
+                    found[alias.asname or alias.name] = True
+                elif node.module == ENTRY_MODULE and alias.name == ENTRY_POINT:
+                    found[alias.asname or alias.name] = False
+    return found
+
+
+def _entry_problems(tree: ast.AST, filename: str) -> list[str]:
+    """Where a module uses the entry point otherwise than by calling it in
+    its `if __name__ == "__main__":`, or uses its module for anything
+    else."""
+    names = _entry_names(tree)
+    if not names:
+        return []
+    guarded = _main_guarded(tree)
+    parents = {
+        child: parent
+        for parent in ast.walk(tree)
+        for child in ast.iter_child_nodes(parent)
+    }
+    problems: list[str] = []
+    for node in ast.walk(tree):
+        if not (isinstance(node, ast.Name) and node.id in names):
+            continue
+        called = node
+        if names[node.id]:
+            attribute = parents.get(node)
+            if not (
+                isinstance(attribute, ast.Attribute) and attribute.attr == ENTRY_POINT
+            ):
+                problems.append(
+                    f"{filename}:{node.lineno}: block code may use {ENTRY_MODULE} "
+                    f"only to call {ENTRY_POINT}"
+                )
+                continue
+            called = attribute
+        call = parents.get(called)
+        if not (isinstance(call, ast.Call) and call.func is called and node in guarded):
+            problems.append(
+                f"{filename}:{node.lineno}: block code may call {ENTRY_POINT} only in "
+                'its `if __name__ == "__main__":`, which a measurement type\'s program '
+                "runs"
+            )
+    return problems
 
 
 # Why block code may not import a block's parameters library,
@@ -190,7 +282,12 @@ def check_source(source: str, filename: str) -> list[str]:
         where = f"{filename}:{getattr(node, 'lineno', 0)}"
         if isinstance(node, ast.Import):
             for alias in node.names:
-                if not _allowed(alias.name):
+                if alias.name == ENTRY_MODULE:
+                    problems.append(
+                        f"{where}: import {ENTRY_MODULE}'s {ENTRY_POINT} by name, "
+                        f"`from {MEASUREMENTS} import program`"
+                    )
+                elif not _allowed(alias.name):
                     problems.append(f"{where}: block code may not import {alias.name}")
                 elif _parameters_library(alias.name):
                     problems.append(
@@ -205,6 +302,10 @@ def check_source(source: str, filename: str) -> list[str]:
                 # `from ledare import analysis` imports the module
                 # ledare.analysis; `from math import pi` imports from math.
                 for alias in node.names:
+                    if f"{module}.{alias.name}" == ENTRY_MODULE or (
+                        module == ENTRY_MODULE and alias.name == ENTRY_POINT
+                    ):
+                        continue
                     if not (_allowed(module) or _allowed(f"{module}.{alias.name}")):
                         problems.append(
                             f"{where}: block code may not import {module}.{alias.name}"
@@ -248,7 +349,7 @@ def check_source(source: str, filename: str) -> list[str]:
             )
         elif isinstance(node, ast.Global):
             problems.append(f"{where}: block code may not modify global state")
-    return problems
+    return problems + _entry_problems(tree, filename)
 
 
 def main(paths: Sequence[str]) -> int:

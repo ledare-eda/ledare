@@ -1,0 +1,20 @@
+// The parameters of the OTA's measurement type AmplifierSwing
+// (amplifier_swing.py), whose result is ota.proto's TransferCurve.
+
+syntax = "proto3";
+
+package blocks.ota;
+
+import "ledare/quantity/quantity.proto";
+import "ledare/spec/measurements/roles.proto";
+
+message AmplifierSwingParameters {
+  // The source at one input, which a DC sweep moves from `span` below its
+  // DC value to `span` above, in steps of `step`; the fixture holds the
+  // other input at that value, the common mode.
+  ledare.Source source = 1;
+  // The amplifier's output.
+  ledare.Net output = 2;
+  ledare.Quantity span = 3 [(ledare.dimension) = "V"];
+  ledare.Quantity step = 4 [(ledare.dimension) = "V"];
+}

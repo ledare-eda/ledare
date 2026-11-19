@@ -1,0 +1,83 @@
+"""A type's roles are its parameters' fields of the roles' messages, and a
+fixture gives what a role binds only of the role's kind."""
+
+from __future__ import annotations
+
+import unittest
+
+from ledare.circuit import circuit_pb2
+from ledare.schematic import parts
+from ledare.schematic.schematic import Block, Netlist, ground
+from ledare.spec.measurements.amplifier_offset_pb2 import AmplifierOffsetParameters
+from ledare.spec.measurements.measurement_type import (
+    Fixture,
+    Role,
+    RoleError,
+    bound_roles,
+    roles,
+)
+from ledare.spec.measurements.open_loop_response_pb2 import (
+    OpenLoopResponseParameters,
+)
+from ledare.spec.measurements.operating_point_pb2 import OperatingPointParameters
+from ledare.spec.measurements.roles_pb2 import Net, Source
+
+
+def _fixture() -> Fixture:
+    netlist = Netlist(kind=circuit_pb2.Module.TESTBENCH)
+    netlist.add("VIN", parts.vsource(1.0, ac=1.0), p="inp", n="gnd")
+    netlist.add("IB", parts.isource(1e-6), p="inp", n="out")
+    netlist.add("R1", parts.resistor(1e3), a="out", b="gnd")
+    testbench: Block = netlist.build("fixture", [ground("gnd")])
+    return Fixture(testbench)
+
+
+class RolesTest(unittest.TestCase):
+    def test_the_roles_are_the_fields_of_the_roles_messages(self) -> None:
+        self.assertEqual(Role.NET.value, "ledare.Net")
+        self.assertEqual(Role.SOURCE.value, "ledare.Source")
+        self.assertEqual(
+            roles(OpenLoopResponseParameters),
+            {"output": (Role.NET, False), "source": (Role.SOURCE, False)},
+        )
+        self.assertEqual(
+            roles(OperatingPointParameters),
+            {"voltages": (Role.NET, True), "currents": (Role.SOURCE, True)},
+        )
+
+    def test_a_role_binds_what_the_fixture_has_of_its_kind(self) -> None:
+        fixture = _fixture()
+        self.assertEqual(fixture.net(Net(name="out")), "out")
+        self.assertEqual(fixture.source(Source(name="VIN")).name, "VIN")
+        with self.assertRaisesRegex(RoleError, "has no net 'mid'"):
+            fixture.net(Net(name="mid"))
+        with self.assertRaisesRegex(RoleError, "has no element 'VDD'"):
+            fixture.source(Source(name="VDD"))
+        with self.assertRaisesRegex(RoleError, "IB is a current_source, not a voltage"):
+            fixture.source(Source(name="IB"))
+
+    def test_every_role_is_bound(self) -> None:
+        fixture = _fixture()
+        self.assertEqual(
+            bound_roles(
+                OperatingPointParameters(
+                    voltages=[Net(name="inp"), Net(name="out")],
+                    currents=[Source(name="VIN")],
+                ),
+                fixture,
+            ),
+            {"voltages": ("inp", "out"), "currents": ("VIN",)},
+        )
+        # A repeated role may bind nothing; a singular one must bind.
+        self.assertEqual(
+            bound_roles(OperatingPointParameters(), fixture),
+            {"voltages": (), "currents": ()},
+        )
+        with self.assertRaisesRegex(RoleError, "the role held is unbound"):
+            bound_roles(AmplifierOffsetParameters(inp=Net(name="inp")), fixture)
+        with self.assertRaisesRegex(RoleError, "the role currents: .* R1 is a"):
+            bound_roles(OperatingPointParameters(currents=[Source(name="R1")]), fixture)
+
+
+if __name__ == "__main__":
+    unittest.main()

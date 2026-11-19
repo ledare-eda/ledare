@@ -1,0 +1,222 @@
+"""The protocol's messages hold what a type's program needs to lower a
+simulation as today's planning does: a condition and a fixture, through
+their messages, are the ones given, to their last bit and their blocks'
+places, units and scales of the stress."""
+
+from __future__ import annotations
+
+import unittest
+from dataclasses import replace
+
+from ledare.circuit import circuit_pb2
+from ledare.pdk import pdk as pdk_lib
+from ledare.pdk.pdk import Pdk
+from ledare.quantity.quantity import Quantity
+from ledare.schematic import parts
+from ledare.schematic.schematic import Block, Netlist, ground, inp, out
+from ledare.sim import session_pb2
+from ledare.sim.gradient import Gradient, Place, Places
+from ledare.sim.mismatch import Estimated, Unit, Units
+from ledare.sim.simulator import Op, _places, _stress_scales, _units
+from ledare.spec.bench import Simulation as BenchSimulation
+from ledare.spec.conditions import (
+    Condition,
+    corners,
+    nominal,
+    passive_corners,
+    supplies,
+    sweep,
+    temperatures,
+)
+from ledare.spec.measurements import protocol_pb2
+from ledare.spec.measurements.measurement_type import Simulation
+from ledare.spec.measurements.protocol import (
+    ProtocolError,
+    condition_of,
+    condition_proto,
+    fixture_of,
+    fixture_proto,
+    pack,
+    planned,
+    simulation_result,
+    unpack,
+)
+from ledare.spec.preparation_pb2 import PreparedSession
+
+
+def _pdk() -> Pdk:
+    return pdk_lib.load("gf180mcuD")
+
+
+def _conditions(pdk: Pdk) -> list[Condition]:
+    """Conditions of every field: corners, temperatures and supplies whose
+    doubles have many bits, a passive corner, a swept dimension, Monte
+    Carlo samples, gradients of either parameter and Ledare's estimates."""
+    found = [
+        *(
+            corners("ss", "ff")
+            * temperatures(-40, 27, 0.1, 125.0000001)
+            * supplies(0.9, 1 / 3, 1.1)
+        ).resolve(pdk),
+        *(passive_corners("hl") * sweep("iin", Quantity(value=2e-5, unit="A"))).resolve(
+            pdk
+        ),
+    ]
+    (base,) = nominal.resolve(pdk)
+    estimated = (
+        Estimated("estimated_resistor_mismatch", "ppolyf_u_1k", "rsh", "par", 3.47e-08),
+        Estimated("estimated_capacitor_mismatch", "cap_mim", "c", "m", None),
+    )
+    return [
+        *found,
+        replace(base, sample=3, mismatch=True, estimated=estimated),
+        replace(base, sample=9, mismatch=True, process=True, supply_class="core"),
+        replace(base, gradient=Gradient("threshold", "nmos", 0.6, 0.8, 10.0)),
+        replace(base, gradient=Gradient("current_factor", "pmos", -1.0, 0.0, 10.0 / 3)),
+    ]
+
+
+def _stage(pdk: Pdk) -> Block:
+    """A stage of one NMOS, a module that a testbench places."""
+    core = pdk.device_class("core")
+    netlist = Netlist()
+    netlist.add(
+        "M1",
+        core.nmos(w=core.min_width_nm * 2, l=core.min_length_nm),
+        d="d",
+        g="g",
+        s="s",
+        b="s",
+    )
+    return netlist.build("stage", [inp("g"), out("d"), ground("s")])
+
+
+def _testbench(stage: Block, *more: Block) -> Block:
+    """A testbench that places `stage`, and each of `more`, between vdd and
+    ground."""
+    netlist = Netlist(kind=circuit_pb2.Module.TESTBENCH)
+    netlist.add("VDD", parts.vsource(1.0), p="vdd", n="gnd")
+    for index, block in enumerate((stage, *more), 1):
+        netlist.add(f"X{index}", block, g="vdd", d="vdd", s="gnd")
+    return netlist.build("testbench", [ground("gnd")])
+
+
+def _placed(stage: Block, x: float) -> Block:
+    found = (Place("M1", "nmos", x, -x / 3),)
+    return replace(stage, places=Places(lambda: found))
+
+
+class ConditionTest(unittest.TestCase):
+    def test_a_condition_is_the_one_given(self) -> None:
+        pdk = _pdk()
+        conditions = _conditions(pdk)
+        self.assertEqual(len(conditions), 2 * 4 * 3 + 1 + 4)
+        for condition in conditions:
+            with self.subTest(condition=condition.describe()):
+                message = condition_proto(condition)
+                again = protocol_pb2.Condition.FromString(
+                    message.SerializeToString(deterministic=True)
+                )
+                found = condition_of(again, pdk)
+                self.assertEqual(found, condition)
+                self.assertEqual(repr(found), repr(condition))
+                self.assertEqual(found._simulator, condition._simulator)
+
+    def test_a_gradient_states_its_size(self) -> None:
+        (base,) = nominal.resolve(_pdk())
+        message = condition_proto(
+            replace(base, gradient=Gradient("threshold", "nmos", 1.0, 0.0, 10.0))
+        )
+        message.gradient.ClearField("threshold")
+        with self.assertRaisesRegex(ProtocolError, "without its size"):
+            condition_of(message, _pdk())
+        message.gradient.polarity = "cmos"
+        with self.assertRaisesRegex(ProtocolError, "neither nmos nor pmos"):
+            condition_of(message, _pdk())
+
+
+class FixtureTest(unittest.TestCase):
+    def test_a_fixture_is_the_testbench_given(self) -> None:
+        """Its package, and the places, units and scales of the stress that
+        its blocks carry, each by its module, as the netlister finds them."""
+        pdk = _pdk()
+        stage = _stage(pdk)
+        units = (Unit("X4", "M1", 0, "nfet_03v3"), Unit("X5", "M1", 1, "nfet_03v3"))
+        annotated = replace(
+            _placed(stage, 1500.5),
+            units=Units(lambda: units),
+            stress_scale=0.75,
+        )
+        testbench = _testbench(annotated, annotated)
+        found = fixture_of(fixture_proto(testbench)).testbench
+        self.assertEqual(found.package, testbench.package)
+        self.assertEqual(_places(found), _places(testbench))
+        self.assertEqual(_units(found), _units(testbench))
+        self.assertEqual(_stress_scales(found), _stress_scales(testbench))
+        self.assertEqual(set(found.blocks), {"X1", "X2"})
+
+    def test_a_fixture_lowers_as_the_testbench(self) -> None:
+        """Under a gradient, which reads its blocks' places, a simulation of
+        the fixture is the testbench's, to the byte."""
+        pdk = _pdk()
+        testbench = _testbench(_placed(_stage(pdk), 2e4))
+        (base,) = nominal.resolve(pdk)
+        condition = replace(
+            base, gradient=Gradient("threshold", "nmos", 1.0, 0.0, 10.0)
+        )
+        fixture = fixture_of(fixture_proto(testbench))
+        found = planned(fixture, condition, Simulation(analyses=(Op(),)))
+        today = BenchSimulation(testbench, condition, (Op(),)).lowered()
+        self.assertEqual(found.request, today.request)
+        self.assertIn("gradient", found.request.deck)
+        self.assertEqual(found.session.commands, [Op().command()])
+        self.assertEqual(found.session.plot_prefixes, [Op.plot_prefix])
+
+    def test_blocks_of_a_module_carry_the_same(self) -> None:
+        stage = _stage(_pdk())
+        with self.assertRaisesRegex(ProtocolError, "carry different places"):
+            fixture_proto(_testbench(_placed(stage, 1.0), _placed(stage, 2.0)))
+        with self.assertRaisesRegex(ProtocolError, "carry different places"):
+            fixture_proto(_testbench(_placed(stage, 1.0), stage))
+
+    def test_a_fixture_has_its_testbench(self) -> None:
+        with self.assertRaisesRegex(ProtocolError, "without its testbench"):
+            fixture_of(protocol_pb2.Fixture())
+
+
+class PackedTest(unittest.TestCase):
+    def test_a_message_of_another_type_is_refused(self) -> None:
+        packed = pack(Quantity(value=1.0, unit="V"))
+        self.assertEqual(unpack(packed, Quantity), Quantity(value=1.0, unit="V"))
+        with self.assertRaisesRegex(
+            ProtocolError, "a ledare.Quantity, where a ledare.spec.PreparedSession"
+        ):
+            unpack(packed, PreparedSession)
+
+
+class SimulationResultTest(unittest.TestCase):
+    def test_it_is_the_seeds_analyses(self) -> None:
+        session = PreparedSession(
+            digest="abc", seed=3, commands=["op", "ac"], plot_prefixes=["o", "a"]
+        )
+        result = session_pb2.SessionResult(
+            request_digest="abc",
+            waveforms=[
+                session_pb2.Waveform(name=name, raw=name.encode())
+                for name in ("3_1.raw", "4_0.raw", "3_0.raw", "readback_3")
+            ],
+        )
+        found = simulation_result(session, result)
+        self.assertEqual(
+            [(a.command, a.plot_prefix, a.raw) for a in found.analyses],
+            [("op", "o", b"3_0.raw"), ("ac", "a", b"3_1.raw")],
+        )
+        with self.assertRaisesRegex(ProtocolError, "where abc's is expected"):
+            simulation_result(session, session_pb2.SessionResult(request_digest="x"))
+        del result.waveforms[0]
+        with self.assertRaisesRegex(ProtocolError, "has no output 3_1.raw"):
+            simulation_result(session, result)
+
+
+if __name__ == "__main__":
+    unittest.main()

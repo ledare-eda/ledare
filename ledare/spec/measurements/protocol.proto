@@ -1,0 +1,282 @@
+// What a measurement type's program reads and writes (decisions/specs.md,
+// "A measurement type is a program of its own, ..."): a file of requests,
+// each a call on an instance of its type, plan, advance or extract, and a
+// file of their responses, in their order. `ledare_measurement`
+// (measurement.bzl) builds the program; program.py serves the calls.
+
+syntax = "proto3";
+
+package ledare.measurements;
+
+import "google/protobuf/descriptor.proto";
+import "ledare/circuit/circuit.proto";
+import "ledare/pdk/pdk.proto";
+import "ledare/quantity/quantity.proto";
+import "ledare/sim/session.proto";
+import "ledare/spec/measurement.proto";
+import "ledare/spec/preparation.proto";
+
+// The calls that one run of a type's program serves, every instance's of
+// its type in an action, on one PDK.
+message Requests {
+  // The descriptor of the PDK that every condition is of, which a plan
+  // lowers its simulations by; unset where no request plans or advances.
+  ledare.Pdk pdk = 1;
+  repeated Request requests = 2;
+  // The fixtures on which the requests' instances measure, by the names
+  // that the requests give them, each once, as the samples of a Monte Carlo
+  // population or the cases of the gradients measure on one.
+  map<string, Fixture> fixtures = 3;
+}
+
+message Request {
+  // Names the call, which its response repeats.
+  string id = 1;
+  // The instance's parameters, a message of its type's parameters type,
+  // its roles bound to the fixture's nets and elements and its
+  // expressions evaluated at the condition.
+  Packed parameters = 2;
+  // The fixture on which the instance measures: the name of one of the
+  // requests' `fixtures`.
+  string fixture = 3;
+  oneof call {
+    Plan plan = 4;
+    Advance advance = 5;
+    Extract extract = 6;
+  }
+}
+
+// The instance's simulations at a condition: of a search, its first
+// stage's.
+message Plan {
+  Condition condition = 1;
+}
+
+// A search's next stage, or its end, from the results of its last stage,
+// at the condition at which it was planned.
+message Advance {
+  Condition condition = 1;
+  // The state that its last stage's plan or advance gave.
+  ledare.spec.WorkflowState state = 2;
+  // Its last stage's simulations' results, in their order.
+  repeated SimulationResult results = 3;
+  // Which stage its last was, from 1, the plan's: an advance from the
+  // type's `max_stages` may end the search, and plan no stage after it.
+  uint32 stage = 4;
+}
+
+// The instance's result, from its last stage's results.
+message Extract {
+  // Of a search, the state that its last advance gave, its end's; unset
+  // for a type of one stage.
+  ledare.spec.WorkflowState state = 1;
+  repeated SimulationResult results = 2;
+}
+
+// The responses, one a request, in the requests' order.
+message Responses {
+  repeated Response responses = 1;
+}
+
+message Response {
+  string id = 1;
+  oneof outcome {
+    // A plan's simulations, or an advance's next stage's.
+    Planned planned = 2;
+    // A search's end, which an advance gives: its last state, which its
+    // extraction reads.
+    ledare.spec.WorkflowState done = 3;
+    // An extraction's result, a message of the type's result type.
+    Packed result = 4;
+    // Why the call failed: the error that the type raised, with its
+    // traceback, or why the program refused the request, as a role that
+    // the fixture doesn't have.
+    string error = 5;
+  }
+}
+
+message Planned {
+  repeated PlannedSimulation simulations = 1;
+  // Of a search's stage, its state, which its next advance or its
+  // extraction is given; unset for a type of one stage.
+  ledare.spec.WorkflowState state = 2;
+}
+
+// A simulation as today's planning makes it (`plan_stage` in
+// ledare/spec/preparation.py): its request, and what the plan records of
+// it, so that a runner can simulate and merge it as a pool does today.
+message PlannedSimulation {
+  // The solver's instructions, whose digest is `session.digest`.
+  ledare.sim.SessionRequest request = 1;
+  // As a plan's invocation records the session: its digest, its seed, its
+  // analyses' commands and plots' prefixes, its models, and what its
+  // lowering found (`ledare.sim.simulator.Lowered`).
+  ledare.spec.PreparedSession session = 2;
+  // What its netlist's modules of SPICE text have of Ledare's estimate of
+  // each finger's stress, as an invocation keeps it of every stage; unset
+  // where they have no instances of the PDK's MOSFET classes' cells.
+  ledare.spec.StressedSession stressed = 3;
+}
+
+// A simulation's results, in the order of its plan's simulations.
+message SimulationResult {
+  // Its analyses', in their order.
+  repeated AnalysisResult analyses = 1;
+}
+
+message AnalysisResult {
+  // As the planned session names the analysis (`PreparedSession.commands`
+  // and `plot_prefixes`).
+  string command = 1;
+  string plot_prefix = 2;
+  // Its raw plot, as the solver wrote it: the output of the session's
+  // request named `<seed>_<index>.raw`, for the session's seed and the
+  // analysis's index.
+  bytes raw = 3;
+}
+
+// A message, by its type's full name and its bytes.
+message Packed {
+  string type_name = 1;
+  bytes payload = 2;
+}
+
+// A fixture as built: the testbench that a fixture's drawing and values
+// make, the DUT placed in it, and what the netlister reads of the blocks
+// in it beside their circuits. The runner builds it however it builds it;
+// a type sees the testbench.
+message Fixture {
+  // The testbench's circuit, its top module a TESTBENCH whose elements are
+  // the fixture's and whose instances place the DUT, with every module
+  // that they place.
+  ledare.Package testbench = 1;
+  // What the blocks of each module in it carry beside their circuit
+  // (`ledare.schematic.schematic.Block`), by module, of the modules whose
+  // blocks carry any; every block of a module carries the same, as a
+  // netlist has one subcircuit of a module.
+  repeated Annotated annotated = 2;
+}
+
+message Annotated {
+  string module = 1;
+  // The places of its MOSFETs' fingers (`Block.places`), which a
+  // simulation under a gradient shifts them by; unset where it has none.
+  Places places = 2;
+  // Of an extracted block, which unit of which schematic device each of
+  // its devices of a cell that varies is (`Block.units`), which a Monte
+  // Carlo sample deals mismatch by; unset where it has none.
+  Units units = 3;
+  // Of an extracted block, the scale of Ledare's estimate of each finger's
+  // stress (`Block.stress_scale`); unset where it has none.
+  optional double stress_scale = 4;
+}
+
+message Places {
+  repeated Place places = 1;
+}
+
+// As `ledare.sim.gradient.Place`.
+message Place {
+  string device = 1;
+  // "nmos" or "pmos".
+  string polarity = 2;
+  // The centre of its channel, from the centre of its block's cell.
+  ledare.Quantity x = 3 [(ledare.dimension) = "m"];
+  ledare.Quantity y = 4 [(ledare.dimension) = "m"];
+  string instance = 5;
+}
+
+message Units {
+  repeated Unit units = 1;
+}
+
+// As `ledare.sim.mismatch.Unit`.
+message Unit {
+  string instance = 1;
+  string device = 2;
+  int32 index = 3;
+  string cell = 4;
+}
+
+// A condition, as `ledare.spec.conditions.Condition` holds it, on the PDK
+// of its requests, so that a type's program lowers its simulations as
+// today's planning does: every field of it.
+message Condition {
+  // The MOSFETs' corner, and the resistors' and capacitors'.
+  string corner = 1;
+  string passive_corner = 2;
+  ledare.Quantity temperature = 3 [(ledare.dimension) = "degC"];
+  // The supply, as a fraction of the nominal supply of the device class
+  // `supply_class`.
+  ledare.Quantity supply_scale = 4 [(ledare.dimension) = "1"];
+  string supply_class = 5;
+  // For a Monte Carlo sample, its number, from 1, and what varies.
+  uint32 sample = 6;
+  bool mismatch = 7;
+  bool process = 8;
+  // The block's own dimensions, each in the unit that its sweep states,
+  // sorted by name.
+  repeated ledare.NamedQuantity swept = 9;
+  // A gradient across the block under test; unset where there is none.
+  Gradient gradient = 10;
+  // Ledare's estimates of a mismatch that the PDK's models don't draw,
+  // which a sample that deals mismatch deals too (`Condition.estimated`).
+  repeated Estimate estimated = 11;
+}
+
+// As `ledare.sim.gradient.Gradient`: the parameter is the size's field.
+message Gradient {
+  // "nmos" or "pmos".
+  string polarity = 1;
+  // Its direction, a unit vector's components.
+  double dx = 2;
+  double dy = 3;
+  oneof size {
+    // Of the threshold: |Vth| raised by this, per metre along the
+    // direction.
+    ledare.Quantity threshold = 4 [(ledare.dimension) = "V/m"];
+    // Of the current factor: lowered by this fraction, per metre.
+    ledare.Quantity current_factor = 5 [(ledare.dimension) = "1/m"];
+  }
+}
+
+// As `ledare.sim.mismatch.Estimated`.
+message Estimate {
+  string name = 1;
+  string cell = 2;
+  string parameter = 3;
+  string parallel = 4;
+  // The coefficient that the samples deal, the netlist's own number, in
+  // its unit of length, which the PDK's descriptor sets, as the netlister
+  // writes it; unset where the block declines the estimate.
+  optional double scale = 5;
+}
+
+// What a type's program says of its type (`--describe`), which
+// `ledare_measurement` writes at build time, as `<name>_description`: what
+// the format's type checker and the runner read of a type before anything
+// simulates.
+message Description {
+  // The type's class's name: "OpenLoopResponse".
+  string type = 1;
+  // The full names of its parameters' message and its result's.
+  string parameters = 2;
+  string result = 3;
+  // The files of those messages and every file that they import, each
+  // after what it imports.
+  google.protobuf.FileDescriptorSet files = 4;
+  // Whether it searches over several stages, and how many it plans at
+  // most, its plan's the first: 1 of a type of one stage.
+  bool search = 5;
+  uint32 max_stages = 6;
+  // Its roles, in its parameters' fields' order.
+  repeated RoleField roles = 7;
+}
+
+// A field of a type's parameters that is a role (roles.proto).
+message RoleField {
+  string field = 1;
+  // The full name of its message: "ledare.Net" or "ledare.Source".
+  string type = 2;
+  bool repeated = 3;
+}

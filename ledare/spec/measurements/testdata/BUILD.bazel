@@ -1,0 +1,68 @@
+load("@rules_python//python:py_library.bzl", "py_library")
+load("//ledare/spec/measurements:measurement.bzl", "ledare_measurement")
+
+package(default_visibility = ["//ledare:users"])
+
+# A helper that reads the environment, a test's fixture, which stands for an
+# application's library.
+py_library(
+    name = "environment",
+    testonly = True,
+    srcs = ["environment.py"],
+)
+
+# A type whose helper reads the environment: its purity test fails, which
+# //ledare/spec/measurements:purity_sources_test holds, so it is manual.
+ledare_measurement(
+    name = "impure",
+    testonly = True,
+    src = "impure.py",
+    parameters = "//ledare/spec/measurements:amplifier_offset_proto",
+    result = "//ledare/spec/measurements:amplifier_offset_proto",
+    tags = ["manual"],
+    deps = [
+        ":environment",
+        "//ledare/sim:simulator",
+        "//ledare/spec:conditions",
+    ],
+)
+
+# A helper that reads the environment, in a filegroup that a library
+# carries in its data.
+filegroup(
+    name = "environment_files",
+    testonly = True,
+    srcs = ["data_environment.py"],
+)
+
+# A library that carries one helper in its data, through a filegroup, and
+# another in its dependency's, directly.
+py_library(
+    name = "carrier",
+    testonly = True,
+    srcs = ["carrier.py"],
+    data = [":environment_files"],
+    deps = [":deep"],
+)
+
+py_library(
+    name = "deep",
+    testonly = True,
+    data = ["deep_environment.py"],
+)
+
+# A type whose helpers reach its runfiles through data alone: its purity
+# test fails too.
+ledare_measurement(
+    name = "impure_data",
+    testonly = True,
+    src = "impure_data.py",
+    parameters = "//ledare/spec/measurements:amplifier_offset_proto",
+    result = "//ledare/spec/measurements:amplifier_offset_proto",
+    tags = ["manual"],
+    deps = [
+        ":carrier",
+        "//ledare/sim:simulator",
+        "//ledare/spec:conditions",
+    ],
+)

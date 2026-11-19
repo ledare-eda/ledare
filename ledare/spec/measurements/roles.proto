@@ -1,0 +1,29 @@
+// The roles of a measurement type: what an instance binds of its fixture.
+//
+// A type declares its fixture interface as fields of its parameters
+// message whose types are these messages (decisions/specs.md, "A
+// measurement type's roles are fields of its parameters message, ..."):
+// `ledare.Net inp = 1;` is a role that an instance binds to a net of its
+// fixture. The format's type checker recognizes a role field by its
+// message's full name, `ledare.Net` or `ledare.Source`, without importing
+// this file, so a name here and its meaning stay as they are; a new kind of
+// role is a new message.
+
+syntax = "proto3";
+
+package ledare;
+
+// A net of the fixture's testbench, by its name there: a net of the
+// testbench's own module, never one inside an instance, as the DUT's.
+message Net {
+  string name = 1;
+}
+
+// An independent voltage source of the fixture's testbench, by its name
+// there (`VIN`): an element of the testbench's own module whose kind is
+// `voltage_source`, which a type sweeps, drives an AC analysis from, or
+// reads the current of, as the simulator saves the currents of voltage
+// sources alone.
+message Source {
+  string name = 1;
+}

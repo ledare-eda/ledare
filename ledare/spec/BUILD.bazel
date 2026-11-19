@@ -35,11 +35,11 @@ py_library(
     name = "spec",
     srcs = [
         "bench.py",
-        "conditions.py",
         "spec.py",
         ":_gradient_cases",
     ],
     deps = [
+        ":conditions",
         ":expectations_extension",
         "//ledare:parallel",
         "//ledare:parameters",
@@ -62,6 +62,25 @@ py_library(
         "//ledare/spec:prefixes",
         "//tools/python:protobuf",
         "@pypi//numpy",
+    ],
+)
+
+# Conditions, a library of their own, which the spec library carries, so
+# that a measurement type's program, which reads conditions and nothing
+# else of it, doesn't carry spec.py and its extension
+# (ledare/spec/measurements).
+py_library(
+    name = "conditions",
+    srcs = ["conditions.py"],
+    deps = [
+        ":measurement_py_pb2",
+        ":prefixes",
+        "//ledare/pdk",
+        "//ledare/pdk:pdk_py_pb2",
+        "//ledare/quantity",
+        "//ledare/sim:gradient",
+        "//ledare/sim:mismatch",
+        "//ledare/sim:simulator",
     ],
 )
 

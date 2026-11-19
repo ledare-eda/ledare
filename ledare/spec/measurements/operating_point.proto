@@ -1,0 +1,24 @@
+// The schemas of the measurement type OperatingPoint (operating_point.py).
+
+syntax = "proto3";
+
+package ledare.measurements;
+
+import "ledare/quantity/quantity.proto";
+import "ledare/spec/measurements/roles.proto";
+
+message OperatingPointParameters {
+  // The nets whose voltages it reads.
+  repeated ledare.Net voltages = 1;
+  // The voltage sources whose currents it reads.
+  repeated ledare.Source currents = 2;
+}
+
+message OperatingPointResult {
+  // Each net's voltage, by its name.
+  map<string, ledare.Quantity> voltages = 1 [(ledare.dimension) = "V"];
+  // Each source's current into the circuit, out of its p terminal, by its
+  // name: the current that a supply gives, which ngspice's own sign, from
+  // p through the source to n, negates.
+  map<string, ledare.Quantity> currents = 2 [(ledare.dimension) = "A"];
+}
