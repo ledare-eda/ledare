@@ -1,0 +1,50 @@
+passband = p().target_cutoff / 100
+
+unloaded = fixture(
+    drawing = r"""
+   [in]
+     |
+     p
+    VIN
+     n
+     |
+   [vss]
+
+      DUT([in] [out] [vss])
+""",
+    ground = "vss",
+    elements = {
+        "DUT": dut(),
+        "VIN": vsource(q("0 V"), ac = q("1 V")),
+    },
+    doc = "The filter's input driven by a source of 0 V and 1 V of AC, its output unloaded.",
+)
+
+bench(
+    measurements = {
+        "response": low_pass_response(
+            unloaded,
+            output = "out",
+            source = "VIN",
+            start = passband,
+            stop = p().target_cutoff * 100,
+            per_decade = 50,
+            doc = """
+                The response from in to out, from a hundredth of the target cutoff to a hundred
+                times it, 50 points a decade: its gain at a hundredth of the cutoff, the passband's,
+                and where it has fallen 3 dB from there, the cutoff.
+            """,
+        ),
+        "input_capacitance": input_capacitance(
+            unloaded,
+            source = "VIN",
+            frequency = passband,
+            doc = """
+                The capacitance that the filter's input presents to what drives it, from the current
+                into it at a hundredth of the target cutoff, where it is the capacitor's, with the
+                wiring's, through the resistor: what a driver charges every time that it moves the
+                input.
+            """,
+        ),
+    },
+)

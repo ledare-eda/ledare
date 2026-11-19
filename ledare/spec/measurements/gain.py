@@ -1,12 +1,15 @@
-"""What the types that read a gain from an AC analysis share,
-OpenLoopResponse and LoopGain: the analysis that they plan, the response
-that they read of it, and the figures that they report of the gain that
-each makes of that response, `GainFigures` (gain.proto).
+"""What the types that read a gain from an AC analysis share: the analysis
+that they plan and the response that they read of it, OpenLoopResponse's,
+LoopGain's and LowPassResponse's; and the figures that the first two
+report of the gain that each makes of that response, `GainFigures`
+(gain.proto).
 
-The two differ in what fixture they measure, and so in how they make the
-gain of the response, which each type's `extract` states; everything else
-is here, once (decisions/specs.md, "A measurement type measures one thing
-of one kind of fixture; ...").
+OpenLoopResponse and LoopGain differ in what fixture they measure, and so
+in how they make the gain of the response, which each type's `extract`
+states; everything else is here, once (decisions/specs.md, "A measurement
+type measures one thing of one kind of fixture; ..."). LowPassResponse
+reads its response as OpenLoopResponse does, and reports other figures of
+it (low_pass_response.py).
 """
 
 from __future__ import annotations

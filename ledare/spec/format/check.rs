@@ -444,8 +444,10 @@ const NUMBERS: &[&str] = &["condition().supply_scale"];
 /// reads, itself or through a formula, the gradients that every spec
 /// assumes, `process()`, or the PDK's descriptor, `pdk()`, if any, of a
 /// formula of a constant, its value, which the checker evaluates as it
-/// would the constant written in place, and the axes of the block's own
-/// that it reads, itself or through a formula, and the formula, if any.
+/// would the constant written in place, the axes of the block's own that
+/// it reads, itself or through a formula, the formula, if any, and whether
+/// the runner gives its value in `unit` itself, as the condition's own
+/// figures (`fixed`).
 struct Named {
     unit: String,
     number: bool,
@@ -453,6 +455,7 @@ struct Named {
     constant: Option<Value>,
     axes: Vec<String>,
     via: Option<String>,
+    fixed: bool,
 }
 
 impl Named {
@@ -466,6 +469,7 @@ impl Named {
             constant: None,
             axes: Vec::new(),
             via: None,
+            fixed: false,
         }
     }
 }
@@ -475,17 +479,32 @@ impl Named {
 /// numbers, the statistics of Monte Carlo samples that it reads, by their
 /// markers, each an estimate, whether one of them is a standard deviation,
 /// `sigma`, the word that a spec's expectations alone read that it reads,
-/// `process()` or `pdk()`, itself or through a formula, and the values of
-/// the formulas of constants that it reads.
+/// `process()` or `pdk()`, itself or through a formula, the values of the
+/// formulas of constants that it reads, and whether its unit is the one that
+/// the run gives it: where it reads no name but constants, numbers and the
+/// condition's own figures, as the runner gives a name of a file's field in
+/// its file's unit and a measure's figure in its type's, where it is typed
+/// here in its field's dimension (`fixed`).
 struct TypedExpression {
     checked: Checked<Location>,
     constant: bool,
+    fixed: bool,
     tree: quantity::evaluator::Expr<Location>,
     numbers: BTreeSet<String>,
     estimates: BTreeMap<String, Option<At>>,
     sigma: bool,
     process: Option<&'static str>,
     constants: BTreeMap<String, Value>,
+}
+
+/// A bound of an expectation's limit, checked: its unit, and whether the
+/// run gives it in that unit (`exact`), as the expectation core holds a
+/// limit's units, each a unit and not a dimension (ledare/spec/recording.rs):
+/// a range's bounds in one, a tolerance in its target's differences' and a
+/// relative one about a target whose 0 is a quantity's.
+struct Bound {
+    unit: String,
+    exact: bool,
 }
 
 struct Checker<'s> {
@@ -575,6 +594,7 @@ impl Checker<'_> {
         let names = expression::names(&converted.tree);
         // A constant reads no name but formulas of constants.
         let mut constant = converted.statistics.is_empty();
+        let mut fixed = constant;
         for (path, location) in names {
             if self.formula_index(file, &path[0], scope).is_some() {
                 formulas.insert(path[0].clone());
@@ -582,6 +602,7 @@ impl Checker<'_> {
             match self.resolve(file, path, scope) {
                 Ok(named) => {
                     self.read_axes(file, expression::at(expression, location), &named);
+                    fixed &= named.fixed || named.number || named.constant.is_some();
                     if named.number {
                         numbers.insert(path.join("."));
                     }
@@ -645,6 +666,7 @@ impl Checker<'_> {
             Ok(checked) if resolved => Some(TypedExpression {
                 checked,
                 constant,
+                fixed,
                 tree: converted.tree,
                 numbers,
                 estimates,
@@ -700,11 +722,10 @@ impl Checker<'_> {
         }
     }
 
-    /// The unit of a bound of an expectation's limit, `expression`, in
-    /// `scope`, where it checks: a quantity, of no statistic of Monte Carlo
-    /// samples, as Python's `expect` takes one; else none, each error a
-    /// diagnostic.
-    fn limit(&mut self, file: File, expression: &Expression, scope: &Scope) -> Option<String> {
+    /// A bound of an expectation's limit, `expression`, in `scope`, where it
+    /// checks: a quantity, of no statistic of Monte Carlo samples, as
+    /// Python's `expect` takes one; else none, each error a diagnostic.
+    fn limit(&mut self, file: File, expression: &Expression, scope: &Scope) -> Option<Bound> {
         let typed = self.checked(file, expression, scope)?;
         if let Some(at) = typed.estimates.values().next() {
             self.error(
@@ -714,7 +735,10 @@ impl Checker<'_> {
             );
             return None;
         }
-        Some(typed.checked.unit().to_string())
+        Some(Bound {
+            unit: typed.checked.unit().to_string(),
+            exact: typed.fixed || matches!(typed.tree.node, Node::Convert(..)),
+        })
     }
 
     /// `expression` checked in `scope`, of `dimension`, as `what` is.
@@ -798,6 +822,7 @@ impl Checker<'_> {
                 constant: constant.clone(),
                 axes: axes.clone(),
                 via: Some(root.to_string()),
+                fixed: false,
             }),
         })
     }
@@ -898,7 +923,13 @@ impl Checker<'_> {
                 if let Some(name) = axis_of(path) {
                     return self.swept(name, &rest[1..]);
                 }
-                return read(&self.schema.condition);
+                // The runner gives the condition's own figures in their
+                // fields' dimensions, vdd in V and temperature in degC
+                // (ledare/spec/runner/scope.rs).
+                return read(&self.schema.condition).map(|named| Named {
+                    fixed: true,
+                    ..named
+                });
             }
             PARAMETERS => return read(&self.schema.parameters),
             REQUIREMENTS => return read(&self.schema.requirements),
@@ -2317,11 +2348,14 @@ impl Checker<'_> {
                 self.holds(label, holds, valued.as_ref());
             }
             let value = valued.map(|(unit, _)| unit);
+            // A bound, of its value's dimension, which it gives where it
+            // checks so, and none where it doesn't.
             let same = |checker: &mut Self, limit: &Expression, what: &str| {
-                let unit = checker.limit(file, limit, &scope)?;
+                let bound = checker.limit(file, limit, &scope)?;
                 if let Some(value) = &value
-                    && !quantity::same_dimension(value, &unit).unwrap_or(false)
+                    && !quantity::same_dimension(value, &bound.unit).unwrap_or(false)
                 {
+                    let unit = &bound.unit;
                     checker.error(
                         file,
                         at(&limit.place),
@@ -2329,8 +2363,9 @@ impl Checker<'_> {
                             "{label}'s value is in {value} and its {what} in {unit}, two dimensions: hold a figure to a limit of its own dimension"
                         ),
                     );
+                    return None;
                 }
-                Some(unit)
+                Some(bound)
             };
             match &expectation.limit {
                 Some(expectation::Limit::AtLeast(limit))
@@ -2338,16 +2373,31 @@ impl Checker<'_> {
                     same(self, limit, "limit");
                 }
                 Some(expectation::Limit::Between(range)) => {
-                    same(self, &range.low, "lower bound");
-                    same(self, &range.high, "upper bound");
+                    let low = same(self, &range.low, "lower bound");
+                    let high = same(self, &range.high, "upper bound");
+                    if let (Some(low), Some(high)) = (low, high)
+                        && low.exact
+                        && high.exact
+                        && low.unit != high.unit
+                    {
+                        self.error(
+                            file,
+                            at(&range.high.place),
+                            format!(
+                                "{label}: a range's bounds are in one unit, not in {} and {}",
+                                low.unit, high.unit
+                            ),
+                        );
+                    }
                 }
                 Some(expectation::Limit::Within(tolerance)) => {
-                    same(self, &tolerance.target, "target");
-                    let unit = self.limit(file, &tolerance.tolerance, &scope);
-                    if let (Some(value), Some(unit)) = (&value, unit) {
+                    let target = same(self, &tolerance.target, "target");
+                    let mut by = self.limit(file, &tolerance.tolerance, &scope);
+                    if let (Some(value), Some(tolerance_bound)) = (&value, &by) {
                         let differences =
                             quantity::difference_unit(value).unwrap_or_else(|_| value.clone());
-                        if !quantity::same_dimension(&differences, &unit).unwrap_or(false) {
+                        let unit = &tolerance_bound.unit;
+                        if !quantity::same_dimension(&differences, unit).unwrap_or(false) {
                             self.error(
                                 file,
                                 at(&tolerance.tolerance.place),
@@ -2355,19 +2405,57 @@ impl Checker<'_> {
                                     "{label}'s tolerance is a difference of its value's, in {differences}, and this is in {unit}"
                                 ),
                             );
+                            by = None;
                         }
                     }
-                }
-                Some(expectation::Limit::WithinRelative(tolerance)) => {
-                    same(self, &tolerance.target, "target");
-                    let unit = self.limit(file, &tolerance.tolerance, &scope);
-                    if let Some(unit) = unit
-                        && quantity::of_dimension(&unit, "1").is_err()
+                    // The run holds the tolerance to its target's differences'
+                    // unit itself, `mV` about `V` refused too.
+                    if let (Some(target), Some(by)) = (target, by)
+                        && target.exact
+                        && by.exact
+                        && let Ok(differences) = quantity::difference_unit(&target.unit)
+                        && by.unit != differences
                     {
                         self.error(
                             file,
                             at(&tolerance.tolerance.place),
+                            format!(
+                                "{label}: a tolerance about a target in {} is in {differences}, the unit of its differences, not in {}",
+                                target.unit, by.unit
+                            ),
+                        );
+                    }
+                }
+                Some(expectation::Limit::WithinRelative(tolerance)) => {
+                    let target = same(self, &tolerance.target, "target");
+                    if let Some(by) = self.limit(file, &tolerance.tolerance, &scope)
+                        && quantity::of_dimension(&by.unit, "1").is_err()
+                    {
+                        let unit = &by.unit;
+                        self.error(
+                            file,
+                            at(&tolerance.tolerance.place),
                             format!("{label}'s tolerance is a fraction of its target, a number, and this is in {unit}"),
+                        );
+                    }
+                    // About a level or degC, whose 0 is no zero of the
+                    // quantity, the run refuses it. A target that reads a name
+                    // is typed in its dimension's unit, never a level, and
+                    // every unit of degC's dimension is an absolute
+                    // temperature, so the refusal holds whatever its file's
+                    // unit.
+                    if let Some(target) = target
+                        && matches!(quantity::has_true_zero(&target.unit), Ok(false))
+                    {
+                        let unit = &target.unit;
+                        let differences =
+                            quantity::difference_unit(unit).unwrap_or_else(|_| unit.clone());
+                        self.error(
+                            file,
+                            at(&tolerance.target.place),
+                            format!(
+                                "{label}: a tolerance relative to a target in {unit} means nothing, as 0 {unit} is no zero of the quantity: state it in {differences}, within(target, tolerance)"
+                            ),
                         );
                     }
                 }

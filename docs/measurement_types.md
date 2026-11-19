@@ -7,7 +7,8 @@ bindings of the type's roles to the fixture's nets and elements, and the type's
 parameters ([proposals/measurements.md](proposals/measurements.md)). Ledare's
 library of types is in `ledare/spec/measurements`; a block declares a type of
 its own in its package, as the OTA declares AmplifierSwing
-(`blocks/ota/amplifier_swing.py`). The decisions that a type follows are
+(`blocks/ota/amplifier_swing.py`) and the RC low-pass InputCapacitance
+(`blocks/rc_lowpass/input_capacitance.py`). A type follows the decisions of
 [decisions/specs.md, Measurement types](decisions/specs.md#measurement-types).
 
 Until the runner of benches in data is built, today's Python benches
@@ -70,9 +71,9 @@ if __name__ == "__main__":
 ```
 
 The class gives `MeasurementType`'s members (`measurement_type.py`) and derives
-from nothing; what types share is a function that they call, as OpenLoopResponse
-and LoopGain call `gain.py`'s, and may share a result message, as theirs is
-`GainFigures`.
+from nothing; what types share is a function that they call, as
+OpenLoopResponse, LoopGain and LowPassResponse call `gain.py`'s, and may share a
+result message, as the first two share `GainFigures`.
 
 A type measures one thing of one kind of fixture, and its docstring and its
 parameters' comment say which fixture it expects. A configuration of the fixture

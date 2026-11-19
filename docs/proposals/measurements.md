@@ -56,9 +56,9 @@ the OTA's files bind, every request, report and table the same bytes (the user's
 decision of 2026-11-19, 10;
 [decisions/specs.md](../decisions/specs.md#the-format-of-benches-and-specs), "A
 bench or a spec binds formulas at its top, ..."). Step 6 is under way: the
-voltage divider's and the current mirror's benches and specs are data, each
-port's checks compared with its Python's check by check (`spec_comparison`)
-before its switch.
+voltage divider's, the current mirror's and the RC low-pass's benches and specs
+are data, each port's checks compared with its Python's check by check
+(`spec_comparison`) before its switch.
 
 ## Why
 
@@ -586,7 +586,7 @@ unless the table says doubles or arrays; units are the bench's.
 | 36 | power_switch | `drop(load_current)` | vdd − vvdd, the switch on | Op | 1 | `Quantity` V | OperatingPoint; the drop an expression |
 | 37 | power_switch | `off_current` | Leakage into a domain held at ground | Op | 1 | `Quantity` A | OperatingPoint |
 | 38 | power_switch | `gate_energy(load_current)` | The gate's driver's energy over a cycle of sleep | Tran | 1 | `Quantity` J | EnergyPerCycle, of the gate's source |
-| 39 | preamp | `measure` | Differential gain and bandwidth, output common mode, supply current, offset | Op, Ac, Dc | 1 | dataclass `Measurements`: gain V/V, bandwidth Hz, output_common_mode V, supply_current A, offset V | OperatingPoint, LowPassResponse and SweptOffset, on one fixture |
+| 39 | preamp | `measure` | Differential gain and bandwidth, output common mode, supply current, offset | Op, Ac, Dc | 1 | dataclass `Measurements`: gain V/V, bandwidth Hz, output_common_mode V, supply_current A, offset V | OperatingPoint, DifferentialLowPassResponse and SweptOffset, on one fixture |
 | 40 | preamp | `offset` | The input difference at which the outputs are equal | Dc | 1 | `Quantity` V | SweptOffset |
 | 41 | preamp | `recovery(period, large, small)` | The outputs' difference half a period after a small input follows a large one | Tran | 1 | `Quantity` V | InputRecovery |
 | 42 | rc_lowpass | `frequency_response(start, stop)` | The response's arrays, which 43 and 45 read | Ac | 1 | tuple of arrays | None: a helper that no spec reads |
@@ -646,7 +646,7 @@ subclass. Its roles are what an instance binds of its fixture.
 | AmplifierOffset | — | in+; the input that the fixture's feedback holds (the OTA's `out`, the others' `inn`) | `offset` V | ota (2), folded_cascode, miller_ota |
 | OpenLoopResponse | start, stop, points a decade; of a fixture whose loop is open at the analysed frequencies | output; the AC source | `GainFigures`: `dc_gain` V/V, `unity_gain_frequency` Hz, `phase_margin` rad | ota, folded_cascode, miller_ota |
 | LoopGain | start, stop, points a decade; of a fixture in unity feedback, whose response T makes the gain T / (1 − T) | output; the AC source | `GainFigures`, as OpenLoopResponse's | ota: one user, split from OpenLoopResponse, of which it was a flag (the user's decision of 2026-11-19) |
-| LowPassResponse | start, stop, points a decade | output, or a differential pair | `gain` V/V at the start, `bandwidth` Hz at −3 dB | rc_lowpass (2), preamp, resistor_preamp |
+| LowPassResponse | start, stop, points a decade | output; the AC source. A differential pair is DifferentialLowPassResponse's, a type beside it that shares its result and figures (step 6) | `gain` V/V at the start, `bandwidth` Hz at −3 dB | rc_lowpass (2); preamp and resistor_preamp through DifferentialLowPassResponse |
 | SweptOffset | span, step | the swept source; the differential output | `offset` V | preamp, resistor_preamp |
 | LogicTransfer | points; inverting; the threshold, where the output equals the input or crosses half the supply | in, out; the swept source | `high`, `low`, `threshold` V, `gain` V/V | inverter, buffer |
 | EnergyPerCycle | the window; the source | the source whose charge it integrates | `energy` J | inverter, buffer, power_switch |
@@ -1604,6 +1604,52 @@ requests and rerun simulations (the user's decision of 2026-11-18).
    whole number, where `condition()["output_case"]` is a quantity; and an axis
    in `1` read as a number, should a statistic be scaled by one, as the
    estimate's arithmetic scales by numbers alone, which no spec does.
+
+   Ported: the RC low-pass, its bench and spec as data, compared check by check
+   with its Python's before the switch, all 4 checks, on both PDKs before layout
+   and after it, every record the Python's, none moved; a LowPassResponse of the
+   unloaded filter from a hundredth of its target cutoff to a hundred times it,
+   whose gain at the start, in V/V, its spec holds within 0.05 dB of 0 dB, which
+   `expect` records in dB, as its Python bench computed it, to the bit, and
+   whose bandwidth is its cutoff; and InputCapacitance, its own type. Its Python
+   bench read the passband gain of an AC analysis of its own, a decade from the
+   same start, which the pool merged into each condition's session; the port's
+   first MR read it of the cutoff's analysis in the Python first, every report
+   the same bytes, so that both planned the same requests, and at the switch its
+   reports and tables were the same bytes, and no solver action reran. The
+   format lacked nothing for it.
+
+   LowPassResponse, built at the RC low-pass's port: of a fixture that drives a
+   low-pass circuit from one AC source, its roles `output` and `source` and its
+   analysis, `start`, `stop` and `per_decade`, as OpenLoopResponse's are, whose
+   analysis and response it shares (gain.py); its result `gain`, the response's
+   magnitude at `start`, in V/V, and `bandwidth`, where the magnitude has fallen
+   3 dB from there, interpolated in dB against the frequency's logarithm, unset
+   where it doesn't fall so far within the analysis. A spec that holds the gain
+   in dB states its limit in dB, which `expect` converts the gain into
+   ([decisions/specs.md](../decisions/specs.md#measurement-types), "A library
+   type gives a figure in one unit, ..."). What it leaves to the preamplifiers'
+   port is their differential response, v(outp) − v(outn), per volt of the
+   inputs' difference, which two sources drive, 0.5 V each and 180° apart, so 1
+   V between them. That port adds a type of its own for a fixture driven and
+   read differentially, DifferentialLowPassResponse: its roles a pair of outputs
+   and a pair of sources, each required, its response the outputs' difference
+   per volt of the full differential excitation, the difference of the two
+   sources' AC phasors, and its result LowPassResponseResult, whose figures one
+   function that both types call extracts from a response, moved out of
+   LowPassResponse's `extract`, as LoopGain shares OpenLoopResponse's result and
+   figures through gain.py
+   ([decisions/specs.md](../decisions/specs.md#measurement-types), "A
+   measurement type measures one thing of one kind of fixture; ..."). So the RC
+   low-pass's files stay as they are, and every role stays bound. *Not chosen:*
+   a second output and a second source on LowPassResponse, roles that a
+   single-ended instance leaves unbound (a format addition, as every singular
+   role is bound today, "A type's roles are ...", for one type that would
+   compute two responses by which of its roles are bound, a flag by another
+   name, which "A measurement type measures one thing ..." rejects). Its AC
+   analysis, 20 points a decade from 1 kHz to 100 GHz, which its one session
+   today shares with an operating point and the offset's sweep, is an instance
+   beside an OperatingPoint and a SweptOffset on one fixture.
 
    A port is two MRs, the data files and then the switch, each keeping every
    report's figures or naming each that it moves:

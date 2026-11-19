@@ -10,6 +10,7 @@ from ledare.schematic import parts
 from ledare.schematic.schematic import Block, Netlist, ground
 from ledare.spec.measurements.amplifier_offset_pb2 import AmplifierOffsetParameters
 from ledare.spec.measurements.loop_gain_pb2 import LoopGainParameters
+from ledare.spec.measurements.low_pass_response_pb2 import LowPassResponseParameters
 from ledare.spec.measurements.measurement_type import (
     Fixture,
     Role,
@@ -37,7 +38,11 @@ class RolesTest(unittest.TestCase):
     def test_the_roles_are_the_fields_of_the_roles_messages(self) -> None:
         self.assertEqual(Role.NET.value, "ledare.Net")
         self.assertEqual(Role.SOURCE.value, "ledare.Source")
-        for parameters in (OpenLoopResponseParameters, LoopGainParameters):
+        for parameters in (
+            OpenLoopResponseParameters,
+            LoopGainParameters,
+            LowPassResponseParameters,
+        ):
             self.assertEqual(
                 roles(parameters),
                 {"output": (Role.NET, False), "source": (Role.SOURCE, False)},

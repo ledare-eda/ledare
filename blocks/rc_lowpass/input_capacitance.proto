@@ -1,0 +1,27 @@
+// The schemas of the RC low-pass's measurement type InputCapacitance
+// (input_capacitance.py).
+
+syntax = "proto3";
+
+package blocks.rc_lowpass;
+
+import "ledare/quantity/quantity.proto";
+import "ledare/spec/measurements/roles.proto";
+
+// Of a fixture whose source drives the circuit's input alone, so that its
+// current is the input's.
+message InputCapacitanceParameters {
+  // The voltage source that drives the input, of phase 0, whose current
+  // into the circuit, per volt of its AC magnitude, is the input's
+  // admittance.
+  ledare.Source source = 1;
+  // The frequency of the one-point AC analysis: far below the circuit's
+  // poles, where the admittance is the capacitance's alone, j 2 pi f C.
+  ledare.Quantity frequency = 2 [(ledare.dimension) = "Hz"];
+}
+
+message InputCapacitanceResult {
+  // The imaginary part of the admittance over 2 pi `frequency`: the
+  // capacitance that what drives the input charges.
+  ledare.Quantity capacitance = 1 [(ledare.dimension) = "F"];
+}

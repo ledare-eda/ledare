@@ -10,17 +10,21 @@ spec's class that `ledare/spec/data_spec.py` makes of it; a sweep runs its tests
 for each variant as its check does
 ([sweeps.md, A spec of data](sweeps.md#a-spec-of-data)). A block names its files
 in `ledare_block`'s `spec`, `spec_of_data(...)` (below). The OTA's, the voltage
-divider's and the current mirror's are data, and every other block's bench and
-spec are Python ([simulations.md](simulations.md)) until its port, which checks
-its spec of data beside its Python spec until its switch
+divider's, the current mirror's and the RC low-pass's are data, and every other
+block's bench and spec are Python ([simulations.md](simulations.md)) until its
+port, which checks its spec of data beside its Python spec until its switch
 ([A port, until its switch](#a-port-until-its-switch)). The OTA's are the
 example, with the divider's
 ([voltage_divider.bench](../blocks/voltage_divider/voltage_divider.bench),
 [voltage_divider.spec](../blocks/voltage_divider/voltage_divider.spec)), which
-reads the PDK's descriptor and holds a guideline, and the current mirror's
+reads the PDK's descriptor and holds a guideline, the current mirror's
 ([current_mirror.bench](../blocks/current_mirror/current_mirror.bench),
 [current_mirror.spec](../blocks/current_mirror/current_mirror.spec)), which
-sweeps an axis of its own ([Axes of the block's own](#axes-of-the-blocks-own)):
+sweeps an axis of its own ([Axes of the block's own](#axes-of-the-blocks-own)),
+and the RC low-pass's
+([rc_lowpass.bench](../blocks/rc_lowpass/rc_lowpass.bench),
+[rc_lowpass.spec](../blocks/rc_lowpass/rc_lowpass.spec)), which measures with a
+type of its own and holds a gain in V/V to limits in dB:
 [ota.bench](../blocks/ota/ota.bench), [ota.spec](../blocks/ota/ota.spec) and
 [ota_low_offset.spec](../blocks/ota/ota_low_offset.spec). The decisions are
 [decisions/specs.md, The format of benches and specs](decisions/specs.md#the-format-of-benches-and-specs).
