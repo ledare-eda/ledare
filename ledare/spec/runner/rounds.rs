@@ -1,0 +1,506 @@
+//! A runner pool's rounds (decisions/specs.md, "The runner's pool is the
+//! Python pool's rounds, ..."): each round's calls on its types' programs,
+//! the first round's plans (plan.rs) and each later round's advances of a
+//! search's last stage; the round's plan, gathered from their responses
+//! into the `Preparation` and the requests that ledare/spec/preparation.py's
+//! `plan_stage` writes, which the pool's merge, round copy and solver
+//! actions take as they take the Python's; and after the last, each call's
+//! extraction from its last stage's results. Every result reaches an
+//! advance or an extraction after what ngspice read back of each finger's
+//! stress is held to the estimate (readback.rs), as `data_of` holds it.
+//!
+//! A call is named by its id, `<test>/<index>/<measure>/<sample>`, its
+//! plan's invocation's; the first round's calls, each type's `Requests`,
+//! hold each call's parameters, fixture and condition, which its advances
+//! and its extraction take again.
+
+use std::collections::BTreeMap;
+
+use buffa::{Message, MessageField};
+use preparation_rust_proto::ledare::spec::{Preparation, PreparedInvocation};
+use sha2::{Digest, Sha256};
+use spec_format::MeasurementType;
+
+use crate::protocol::{self, request::Call, response::Outcome};
+use crate::readback::{self, Coefficients};
+use crate::results::{Results, Unread, outputs, simulation_result};
+
+/// The error that the last round gives where a measurement isn't done or a
+/// stage is planned, as runner.py's planning gives it.
+pub const EXCEEDED: &str = "a measurement exceeded the allocated simulation stages";
+
+/// The first round's calls of each type, by the type's name, and each
+/// call's type, by its id.
+pub struct First {
+    pub calls: BTreeMap<String, protocol::Requests>,
+    types: BTreeMap<String, String>,
+}
+
+impl First {
+    /// The first round's calls, `calls` by their types' names; or why they
+    /// aren't a round's, a call of two types.
+    pub fn new(calls: BTreeMap<String, protocol::Requests>) -> Result<First, String> {
+        let mut types = BTreeMap::new();
+        for (name, requests) in &calls {
+            for request in &requests.requests {
+                if types.insert(request.id.clone(), name.clone()).is_some() {
+                    return Err(format!("{} is called twice", request.id));
+                }
+            }
+        }
+        Ok(First { calls, types })
+    }
+
+    /// The pool's identity, which each round's plan holds, as a Python
+    /// plan holds its catalog's: the hash of the first round's calls, each
+    /// type's name and its requests' bytes, in the types' order.
+    pub fn identity(&self) -> String {
+        let mut hash = Sha256::new();
+        for (name, requests) in &self.calls {
+            let bytes = requests.encode_to_vec();
+            hash.update(name.as_bytes());
+            hash.update([0]);
+            hash.update((bytes.len() as u64).to_le_bytes());
+            hash.update(&bytes);
+        }
+        hash.finalize()
+            .iter()
+            .map(|byte| format!("{byte:02x}"))
+            .collect()
+    }
+
+    /// Call `id`'s type's name and its first round's request.
+    fn call(&self, id: &str) -> Result<(&str, &protocol::Request), String> {
+        let name = self
+            .types
+            .get(id)
+            .ok_or_else(|| format!("{id} is no call of the pool's first round"))?;
+        let request = self.calls[name]
+            .requests
+            .iter()
+            .find(|request| request.id == id)
+            .expect("a call's type holds it");
+        Ok((name, request))
+    }
+
+    /// A call of `id` on its type, of `call`, with its first round's
+    /// parameters and fixture, added to `into`'s calls of its type, with
+    /// its fixture, and with the PDK where `pdk` says.
+    fn add(
+        &self,
+        into: &mut BTreeMap<String, protocol::Requests>,
+        id: &str,
+        call: Call,
+        pdk: bool,
+    ) -> Result<(), String> {
+        let (name, first) = self.call(id)?;
+        let given = &self.calls[name];
+        let requests = into.entry(name.to_string()).or_default();
+        if pdk {
+            requests.pdk = given.pdk.clone();
+        }
+        let fixture = given
+            .fixtures
+            .get(&first.fixture)
+            .ok_or_else(|| format!("{id}'s fixture {} isn't among its calls'", first.fixture))?;
+        requests
+            .fixtures
+            .insert(first.fixture.clone(), fixture.clone());
+        requests.requests.push(protocol::Request {
+            id: id.to_string(),
+            parameters: first.parameters.clone(),
+            fixture: first.fixture.clone(),
+            call: Some(call),
+            ..Default::default()
+        });
+        Ok(())
+    }
+
+    /// The condition of call `id`'s plan.
+    fn condition(&self, id: &str) -> Result<Option<protocol::Condition>, String> {
+        match &self.call(id)?.1.call {
+            Some(Call::Plan(plan)) => Ok(plan.condition.as_option().cloned()),
+            _ => Err(format!("{id}'s first call is no plan")),
+        }
+    }
+}
+
+/// The results of `invocation`'s last stage's sessions, each held first to
+/// what it read back of each finger's stress, by `cells`, as `data_of`
+/// holds them; or why they can't be given, in `data_of`'s words: the
+/// data's, or the machine's, which no call's refusal may hold.
+pub fn stage_results(
+    invocation: &PreparedInvocation,
+    results: &mut Results,
+    cells: &BTreeMap<String, Coefficients>,
+) -> Result<Vec<protocol::SimulationResult>, Unread> {
+    let mut found = Vec::new();
+    for session in &invocation.sessions {
+        let result = results.result(&session.digest, session.mismatch_models)?;
+        if !session.read_back.is_empty() {
+            let scales: Vec<f64> = invocation
+                .stressed
+                .iter()
+                .filter(|stressed| {
+                    stressed.digest == session.digest
+                        && stressed.mismatch_models == session.mismatch_models
+                })
+                .flat_map(|stressed| &stressed.modules)
+                .flat_map(|module| module.scales.iter().copied())
+                .collect();
+            let checked = readback::checked(
+                &outputs(&result),
+                &session.read_back,
+                &[session.seed],
+                session.mismatch_models,
+                &scales,
+                cells,
+                Some(session.mosfets),
+                Some(session.fingers),
+            )
+            .map_err(Unread::Data)?;
+            let label = format!("{}: session {}", invocation.id, session.digest);
+            if let Some(why) = readback::problems(&checked, &label) {
+                return Err(Unread::Data(why));
+            }
+        }
+        found.push(simulation_result(session, &result).map_err(Unread::Data)?);
+    }
+    Ok(found)
+}
+
+/// The round after `previous`'s calls: of each of its invocations that
+/// isn't complete, a search's, an advance of its last stage, at its
+/// condition, from its state and its last stage's results, by each type's
+/// name, each with the PDK; none of a type that has none. Fails where a
+/// result can't be read, or doesn't read back what its netlist states, as
+/// a Python pool's planning fails.
+pub fn advances(
+    previous: &Preparation,
+    first: &First,
+    results: &mut Results,
+    cells: &BTreeMap<String, Coefficients>,
+) -> Result<BTreeMap<String, protocol::Requests>, String> {
+    let mut calls = BTreeMap::new();
+    for invocation in previous.invocations.iter().filter(|i| !i.complete) {
+        let advance = protocol::Advance {
+            condition: MessageField::from(first.condition(&invocation.id)?),
+            state: invocation.state.clone(),
+            results: stage_results(invocation, results, cells).map_err(|why| why.to_string())?,
+            stage: invocation.stages,
+            ..Default::default()
+        };
+        first.add(
+            &mut calls,
+            &invocation.id,
+            Call::Advance(Box::new(advance)),
+            true,
+        )?;
+    }
+    Ok(calls)
+}
+
+/// A round's plan and the requests that it writes, by their digests, each
+/// its deterministic bytes.
+#[derive(Debug)]
+pub struct Round {
+    pub plan: Preparation,
+    pub requests: BTreeMap<String, Vec<u8>>,
+}
+
+/// The round's plan after `previous`, the merged plan of the round before,
+/// or None for the first, from its calls' responses, `responses` by their
+/// ids, of `types`, as `plan_stage` writes it: each call's invocation, the
+/// first round's each plan's, a search's not complete, its stage 1; a
+/// later round's each complete invocation as it was, and each other's
+/// advance, done with its state, or its next stage, held to its type's
+/// `max_stages`; each new simulation's session and stress, and its request
+/// where no earlier round simulated it; the invocations by their ids, the
+/// identity of `first`, and the earlier rounds' requests and sessions of
+/// several, carried on. With `last`, the pool's last round, it refuses a
+/// measurement that isn't done and a request planned. Fails with every
+/// call's error, as a Python pool's planning fails.
+pub fn gathered(
+    previous: Option<&Preparation>,
+    first: &First,
+    types: &[MeasurementType],
+    responses: &BTreeMap<String, protocol::Response>,
+    last: bool,
+) -> Result<Round, Vec<String>> {
+    let mut errors = Vec::new();
+    let mut plan = Preparation {
+        identity: first.identity(),
+        ..Default::default()
+    };
+    let mut seen: [Vec<String>; 2] = Default::default();
+    if let Some(previous) = previous {
+        if previous.identity != plan.identity {
+            return Err(vec![
+                "the previous plan is another pool's, of other calls".to_string(),
+            ]);
+        }
+        let sorted = |digests: &[String]| {
+            let mut found = digests.to_vec();
+            found.sort();
+            found.dedup();
+            found
+        };
+        seen = [
+            sorted(&previous.seen_requests),
+            sorted(&previous.seen_mismatch_requests),
+        ];
+        plan.combined = previous.combined.clone();
+    }
+    plan.seen_requests = seen[0].clone();
+    plan.seen_mismatch_requests = seen[1].clone();
+    let max_stages = |id: &str| -> Result<(bool, u32), String> {
+        let (name, _) = first.call(id)?;
+        let found = types
+            .iter()
+            .find(|found| found.name == name)
+            .ok_or_else(|| format!("{id} is of {name}, which the pool's types don't hold"))?;
+        Ok((found.search, found.max_stages))
+    };
+    // Each invocation, and its stage's simulations where the round plans
+    // one.
+    let mut invocations: Vec<(PreparedInvocation, Option<Vec<protocol::PlannedSimulation>>)> =
+        Vec::new();
+    let answered = |id: &str| -> Result<&protocol::Response, String> {
+        responses
+            .get(id)
+            .ok_or_else(|| format!("{id} has no response"))
+    };
+    match previous {
+        None => {
+            for id in first.types.keys() {
+                let outcome = match answered(id).and_then(|r| planned(id, r)) {
+                    Ok(found) => found,
+                    Err(why) => {
+                        errors.push(why);
+                        continue;
+                    }
+                };
+                let (search, _) = match max_stages(id) {
+                    Ok(found) => found,
+                    Err(why) => {
+                        errors.push(why);
+                        continue;
+                    }
+                };
+                let state = outcome
+                    .state
+                    .as_option()
+                    .filter(|s| !s.type_name.is_empty());
+                if search != state.is_some() {
+                    errors.push(format!(
+                        "{id}: {} planned {}",
+                        first.call(id).map(|(name, _)| name).unwrap_or("its type"),
+                        if search {
+                            "no state, which a search's first stage gives"
+                        } else {
+                            "a state, which only a search's stage gives"
+                        }
+                    ));
+                    continue;
+                }
+                let invocation = PreparedInvocation {
+                    id: id.clone(),
+                    state: MessageField::from(state.cloned()),
+                    complete: !search,
+                    stages: 1,
+                    ..Default::default()
+                };
+                invocations.push((invocation, Some(outcome.simulations.clone())));
+            }
+        }
+        Some(previous) => {
+            for invocation in &previous.invocations {
+                let mut invocation = invocation.clone();
+                if invocation.complete {
+                    invocations.push((invocation, None));
+                    continue;
+                }
+                let id = invocation.id.clone();
+                let response = match answered(&id) {
+                    Ok(found) => found,
+                    Err(why) => {
+                        errors.push(why);
+                        continue;
+                    }
+                };
+                match &response.outcome {
+                    Some(Outcome::Done(state)) => {
+                        invocation.state = MessageField::some((**state).clone());
+                        invocation.complete = true;
+                        invocations.push((invocation, None));
+                    }
+                    Some(Outcome::Planned(next)) => {
+                        let most = match max_stages(&id) {
+                            Ok((_, most)) => most,
+                            Err(why) => {
+                                errors.push(why);
+                                continue;
+                            }
+                        };
+                        // The runner's own hold, apart from the program's
+                        // and the pool's capacity: a search plans at most
+                        // its type's stages.
+                        if invocation.stages >= most {
+                            errors.push(format!("{id} exceeded its {most} stage budget"));
+                            continue;
+                        }
+                        invocation.stages += 1;
+                        invocation.state = next.state.clone();
+                        invocation.sessions.clear();
+                        invocations.push((invocation, Some(next.simulations.clone())));
+                    }
+                    Some(Outcome::Error(why)) => errors.push(format!("{id}: {why}")),
+                    _ => errors.push(format!("{id}'s advance gave no next stage or end")),
+                }
+            }
+        }
+    }
+    let mut requests = BTreeMap::new();
+    for (invocation, simulations) in &mut invocations {
+        let Some(simulations) = simulations else {
+            continue;
+        };
+        if simulations.is_empty() {
+            errors.push(format!(
+                "{}: a measurement step must request simulations",
+                invocation.id
+            ));
+            continue;
+        }
+        for simulation in simulations.iter() {
+            let (Some(request), Some(session)) = (
+                simulation.request.as_option(),
+                simulation.session.as_option(),
+            ) else {
+                errors.push(format!(
+                    "{}: a simulation without its request or its session",
+                    invocation.id
+                ));
+                continue;
+            };
+            let bytes = request.encode_to_vec();
+            let digest: String = Sha256::digest(&bytes)
+                .iter()
+                .map(|byte| format!("{byte:02x}"))
+                .collect();
+            if digest != session.digest {
+                errors.push(format!(
+                    "{}: its request's digest is {digest}, and its session names {}",
+                    invocation.id, session.digest
+                ));
+                continue;
+            }
+            if !seen[usize::from(session.mismatch_models)].contains(&digest) {
+                requests.insert(digest, bytes);
+            }
+            invocation.sessions.push(session.clone());
+            if let Some(stressed) = simulation.stressed.as_option() {
+                invocation.stressed.push(stressed.clone());
+            }
+        }
+    }
+    plan.invocations = invocations.into_iter().map(|(found, _)| found).collect();
+    plan.invocations.sort_by(|a, b| a.id.cmp(&b.id));
+    if last && (plan.invocations.iter().any(|i| !i.complete) || !requests.is_empty()) {
+        errors.push(EXCEEDED.to_string());
+    }
+    if errors.is_empty() {
+        Ok(Round { plan, requests })
+    } else {
+        Err(errors)
+    }
+}
+
+/// What a first round's call `id` planned, `response`'s.
+fn planned<'r>(
+    id: &str,
+    response: &'r protocol::Response,
+) -> Result<&'r protocol::Planned, String> {
+    match &response.outcome {
+        Some(Outcome::Planned(found)) => Ok(found),
+        Some(Outcome::Error(why)) => Err(format!("{id}: {why}")),
+        _ => Err(format!("{id}'s plan planned nothing")),
+    }
+}
+
+/// Each call's extraction from `plan`, the pool's last merged plan, every
+/// invocation complete: its calls, by each type's name, an extraction of
+/// its last stage's results, a search's with its end's state; and the
+/// calls refused, each with why, as `Responses`, of a result that the data
+/// doesn't give or that doesn't read back what its netlist states, as a
+/// Python check's test records an error where it reads one. Fails where the
+/// filesystem fails to give a result, as a Python check's action fails
+/// (`Unread::Io`), so that Bazel caches no refusal of the machine's.
+pub fn extractions(
+    plan: &Preparation,
+    first: &First,
+    results: &mut Results,
+    cells: &BTreeMap<String, Coefficients>,
+) -> Result<(BTreeMap<String, protocol::Requests>, protocol::Responses), String> {
+    let mut calls = BTreeMap::new();
+    let mut refused = protocol::Responses::default();
+    for invocation in &plan.invocations {
+        if !invocation.complete {
+            return Err(format!("{}: {EXCEEDED}", invocation.id));
+        }
+        match stage_results(invocation, results, cells) {
+            Ok(found) => {
+                let state = MessageField::from(
+                    invocation
+                        .state
+                        .as_option()
+                        .filter(|state| !state.type_name.is_empty())
+                        .cloned(),
+                );
+                let extract = protocol::Extract {
+                    state,
+                    results: found,
+                    ..Default::default()
+                };
+                first.add(
+                    &mut calls,
+                    &invocation.id,
+                    Call::Extract(Box::new(extract)),
+                    false,
+                )?;
+            }
+            Err(Unread::Data(why)) => refused.responses.push(protocol::Response {
+                id: invocation.id.clone(),
+                outcome: Some(Outcome::Error(why)),
+                ..Default::default()
+            }),
+            Err(Unread::Io(why)) => return Err(format!("{}: {why}", invocation.id)),
+        }
+    }
+    Ok((calls, refused))
+}
+
+/// Every call's extraction, from its type's responses and the calls
+/// refused, `answered`, by its id; or why they aren't one a call, a call
+/// answered twice or a response of no result or error.
+pub fn collected(answered: Vec<protocol::Responses>) -> Result<protocol::Responses, String> {
+    let mut found: BTreeMap<String, protocol::Response> = BTreeMap::new();
+    for responses in answered {
+        for response in responses.responses {
+            if !matches!(
+                response.outcome,
+                Some(Outcome::Result(_)) | Some(Outcome::Error(_))
+            ) {
+                return Err(format!("{}'s extraction gave no result", response.id));
+            }
+            let id = response.id.clone();
+            if found.insert(id.clone(), response).is_some() {
+                return Err(format!("{id} is extracted twice"));
+            }
+        }
+    }
+    Ok(protocol::Responses {
+        responses: found.into_values().collect(),
+        ..Default::default()
+    })
+}

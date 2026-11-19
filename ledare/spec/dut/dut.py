@@ -7,8 +7,10 @@ from the cells that its layout action drew, and of an extracted block its
 units and the scale of Ledare's estimate of each finger's stress, as
 ledare/spec/runner.py's check builds it (`with_places`, `with_stress`);
 its parameters and its use's requirements in binary; the PDK's
-descriptor; and Ledare's estimates of a mismatch that a Monte Carlo
-sample deals, of the block's choices (`estimates.dealt`).
+descriptor; Ledare's estimates of a mismatch that a Monte Carlo sample
+deals, of the block's choices (`estimates.dealt`); and the coefficients of
+its estimates of a finger's stress, by cell, which what ngspice read back is
+held to (`stress_estimates.coefficients`).
 
 A spec check's Python program builds the same block in its own process;
 this one writes it for the runner, which builds the testbenches that place
@@ -161,6 +163,18 @@ def main(argv: Sequence[str]) -> int:
         if dealt.scale is not None:
             estimate.scale = dealt.scale
         found.estimated.append(estimate)
+    # As a check's reading holds what its sessions read back (`SpecRun`).
+    for cell, coefficients in sorted(
+        stress_estimates.coefficients(pdk, stressed or None).items()
+    ):
+        found.cells.add(
+            cell=cell,
+            kvth0=coefficients.kvth0,
+            ku0=coefficients.ku0,
+            wkvth0=coefficients.wkvth0,
+            wku0=coefficients.wku0,
+            reference=coefficients.reference,
+        )
     Path(args.out).write_bytes(found.SerializeToString(deterministic=True))
     return 0
 

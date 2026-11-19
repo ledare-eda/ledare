@@ -8,7 +8,7 @@ load("//ledare:ledare.bzl", "ledare_block", "ledare_variant", "picture_explain")
 load("//ledare:parallel.bzl", "parallel_py_test")
 load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
 load("//ledare/spec/measurements:measurement.bzl", "ledare_measurement")
-load("//ledare/spec/runner:runner.bzl", "spec_runner_plan")
+load("//ledare/spec/runner:runner.bzl", "spec_runner_plan", "spec_runner_simulations")
 
 _SINGLE_CUT_DECLINES = {
     "ota": {
@@ -692,6 +692,22 @@ _RUNNER_CHECKS = [
     for check, block, pdk, after in _RUNNER_CHECKS
 ]
 
+# Each runner plan's pool: its simulations and each call's extraction. It
+# takes the Python check's pool's results of the sessions that both
+# simulate, and simulates only the others, the loop's, as a solver action's
+# key holds its pool's paths (decisions/specs.md, "The runner's pool is the
+# Python pool's rounds, ...").
+[
+    spec_runner_simulations(
+        name = check + "_runner_simulations",
+        pdk = pdk,
+        plan = ":" + check + "_runner_plan",
+        reused = ":" + check + "_simulations",
+        tags = ["manual"],
+    )
+    for check, _, pdk, _ in _RUNNER_CHECKS
+]
+
 # Each runner plan's calls, and the first round of the Python check's
 # pool, its plan and its requests, before any simulation.
 [
@@ -737,6 +753,67 @@ py_test(
     deps = [
         "//ledare/sim:session_py_pb2",
         "//ledare/spec:preparation_py_pb2",
+        "//ledare/spec/measurements:protocol_py_pb2",
+        "//tools/python:protobuf",
+        "@rules_python//python/runfiles",
+    ],
+)
+
+# Each runner pool's results and extractions, and what the Python check's
+# block step wrote, which the results' test reads.
+[
+    filegroup(
+        name = check + suffix,
+        testonly = True,
+        srcs = [":" + check + target],
+        output_group = group,
+        tags = ["manual"],
+    )
+    for check, _, _, _ in _RUNNER_CHECKS
+    for suffix, target, group in (
+        ("_runner_pool", "_runner_simulations", "pool"),
+        ("_runner_block", "_runner_plan", "block_under_test"),
+    )
+]
+
+# That the runner's pool of each of the OTA's checks is the Python check's:
+# what every session of each call gives its type, its seed's plots and its
+# read-back, the Python's of the same id, to the byte, the loop's without
+# its operating point's plot, and the sessions
+# that the runner's pool simulated itself the loop's alone; and every
+# extracted figure the Python reader's of the same id, to the bit, read
+# through the Python check's catalog. And that the comparisons fail where a
+# figure differs, a result is missing or two samples are swapped. Medium:
+# it reads every figure of the twelve checks through the Python readers,
+# which take 15 s on an idle machine.
+py_test(
+    name = "ota_runner_results_test",
+    size = "medium",
+    srcs = ["ota_runner_results_test.py"],
+    args = ["--check=" + check for check, _, _, _ in _RUNNER_CHECKS],
+    data = [
+        ":" + check + suffix
+        for check, _, _, _ in _RUNNER_CHECKS
+        for suffix in ("_runner_simulations", "_runner_pool", "_runner_block", "_simulations")
+    ],
+    deps = [
+        ":ota",
+        ":ota_low_offset",
+        ":ota_py_pb2",
+        "//ledare/pdk",
+        "//ledare/quantity",
+        "//ledare/sim:mismatch",
+        "//ledare/sim:readback",
+        "//ledare/sim:session_py_pb2",
+        "//ledare/sim:stress",
+        "//ledare/spec",
+        "//ledare/spec:preparation",
+        "//ledare/spec:preparation_py_pb2",
+        "//ledare/spec/dut:dut_py_pb2",
+        "//ledare/spec/measurements",
+        "//ledare/spec/measurements:amplifier_offset_py_pb2",
+        "//ledare/spec/measurements:open_loop_response_py_pb2",
+        "//ledare/spec/measurements:operating_point_py_pb2",
         "//ledare/spec/measurements:protocol_py_pb2",
         "//tools/python:protobuf",
         "@rules_python//python/runfiles",
