@@ -324,15 +324,16 @@ sweeps, even though the blocks’ declared targets still work:
   [Current StrongARM parameters][strongarm-parameters] and
   [double-tail parameters][double-tail-parameters] show the interface.
 - **Counts named by a picture or a diagram:** the mirror bank's stick diagram
-  requires four reference fingers, one per place (`require`); the folded cascode
+  requires four reference fingers, one per place, and the current DAC's four
+  reference fingers and two of each LSB switch (`require`); the folded cascode
   and resistor-load preamplifier reject unsupported finger counts in `drawable`.
   The resistor-load preamplifier also fixes its tail ratio and requires at least
   two strips per load. These are restrictions of the blocks' pictures and
-  diagram, not a native-placement limit. [Mirror bank][mirror-bank],
-  [folded cascode][folded-cascode] and [resistor preamp][resistor-preamp]
-  contain the guards. A collector of one side of a bundle
-  ([routing pictures, gap 20][picture-gaps]) and structural picture editing
-  ([framework feedback][feedback], deferred) remain gaps.
+  diagrams, not a native-placement limit. [Mirror bank][mirror-bank],
+  [current DAC][current-dac], [folded cascode][folded-cascode] and
+  [resistor preamp][resistor-preamp] contain the guards. A collector of one side
+  of a bundle ([routing pictures, gap 20][picture-gaps]) and structural picture
+  editing ([framework feedback][feedback], deferred) remain gaps.
 - **Divider lengths:** the default picture draws only the two declared chains, 2
   \+ 1 and 2 + 2. The authored Python example still draws any chain length, but
   ordinary targets/variants do not select it; a sweep can name it as an
@@ -423,7 +424,7 @@ implemented.
 [composition-contract]: decisions/layout_library.md#composition
 [composition-proposal]: proposals/done/composition.md
 [crossing-cases]: ../ledare/layout/routing/pictures/crossing_cases.py
-[current-dac]: ../blocks/current_dac/current_dac_layout.py
+[current-dac]: ../blocks/current_dac/current_dac.stk
 [current-mirror]: ../blocks/current_mirror/current_mirror_layout.py
 [current-mirror-readme]: ../blocks/current_mirror/README.md
 [dac-comparator]: ../blocks/dac_comparator/dac_comparator_layout.py

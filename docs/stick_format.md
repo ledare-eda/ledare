@@ -22,8 +22,8 @@ read, typed, evaluated and printed by the crate `formulas`, in
 BUILD names its diagram as its layout, `layout = "<block>.stk"`, and the
 framework's build actions draw it
 ([layout.md, Drawing a block from its stick diagram](layout.md#drawing-a-block-from-its-stick-diagram)),
-as they draw Ledare's fixture and the mirror bank, the first block ported from
-its picture. The decisions behind it are in
+as they draw Ledare's fixture, the mirror bank, the first block ported from its
+picture, and the current DAC. The decisions behind it are in
 [decisions/authored_routing.md, Stick diagrams](decisions/authored_routing.md#stick-diagrams),
 and how the front end was built in
 [proposals/done/stick.md](proposals/done/stick.md).
@@ -1810,9 +1810,9 @@ write for each (its parameters, its circuit and its nets' images in binary, and
 the PDK's descriptor), and prints each diagnostic at its place with the variants
 that it holds in, then the points that the symmetry statements give no image.
 `//framework_tests:stick_diagrams_test` checks the seven example diagrams so,
-those in `framework_tests/stick/` and the mirror bank's and the buck stage's in
-their packages, which they draw from, and pins their unpaired points in
-`framework_tests/stick/`, in `<block>_unpaired.txt` each.
+those in `framework_tests/stick/` and the mirror bank's, the buck stage's and
+the current DAC's in their packages, which they draw from, and pins their
+unpaired points in `framework_tests/stick/`, in `<block>_unpaired.txt` each.
 
 ## Formatting
 

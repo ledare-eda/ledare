@@ -1,39 +1,64 @@
-"""The DAC's layout on both PDKs: the source array measured from its drawn
-channels, a pin of each port, the picture kept formatted, no m3 over the
-sources but ibias's, and other finger counts refused; and the DC states
-that its spec declares.
+"""The DAC's layout, drawn from its stick diagram (current_dac.stk), on
+both PDKs: the source array measured from the channels of the cells that
+its layout actions drew, a pin of each port, no m3 over the sources but
+ibias's, and other finger counts refused by the diagram before anything
+is placed; and the DC states that its spec declares.
 
 What the layout draws is pinned by the block's layout golden. The tests of
-Ledare that use the DAC's picture are in framework_tests.
+Ledare that use the DAC's diagram are in framework_tests.
+
+    current_dac_test --cells=<pdk>=<rlocation>
+        --circuit=<pdk>=<rlocation> ... --diagram=<rlocation>
+        --descriptors=<rlocation> --stick-declarations=<rlocation>
+        --stick-expand=<rlocation> --pdk-descriptors=<rlocation>
 """
 
 from __future__ import annotations
 
-import textwrap
+import argparse
+import re
+import sys
 import unittest
 from collections import Counter
 from functools import cache
+from pathlib import Path
+
+from python.runfiles import runfiles
 
 from blocks.current_dac import current_dac_parameters
 from blocks.current_dac.current_dac import current_dac
-from blocks.current_dac.current_dac_layout import (
-    COLUMNS,
-    ROUTING,
-    current_dac_layout,
-    place_current_dac,
-)
 from blocks.current_dac.current_dac_pb2 import CurrentDacParameters
 from blocks.current_dac.current_dac_spec import CurrentDacSpec
+from ledare.circuit import circuit_pb2
+from ledare.layout import cell_pb2
+from ledare.layout.cell import Cell, from_library
 from ledare.layout.fingers import Finger, fingers
 from ledare.layout.geometry import Rect
-from ledare.layout.layout import Layout, LayoutError
-from ledare.layout.routing.pictures import parse
+from ledare.layout.stick import diagram
 from ledare.pdk import pdk as pdk_lib
 from ledare.spec.conditions import nominal
 from ledare.spec.spec import dc_states, typical_state
 
 _PDKS = current_dac_parameters.PROCESSES
-_SOURCE_ROWS = ("r5", "r4", "r3", "r2", "r1", "r0")
+_BLOCK = "//blocks/current_dac:current_dac"
+
+
+def _runfile(rlocation: str) -> Path:
+    files = runfiles.Create()
+    located = files.Rlocation(rlocation) if files is not None else None
+    if located is None or not Path(located).exists():
+        raise FileNotFoundError(f"{rlocation} is not in the runfiles")
+    return Path(located)
+
+
+class _Files:
+    """The test's files, from its arguments: each PDK's cells and circuit
+    as the layout action wrote them, and what draws the diagram in the
+    test's process."""
+
+    cells: dict[str, Path] = {}
+    circuits: dict[str, Path] = {}
+    layout: diagram.DiagramLayout
 
 
 def _params(name: str) -> CurrentDacParameters:
@@ -41,9 +66,12 @@ def _params(name: str) -> CurrentDacParameters:
 
 
 @cache
-def _default_layout(name: str) -> Layout:
-    """One finished default drawing per PDK, shared only by readers."""
-    return current_dac_layout.draw(_params(name), pdk_lib.load(name))
+def _drawn(name: str) -> tuple[Cell, circuit_pb2.Package]:
+    """The cell that the layout action drew on `name`, and the circuit
+    that it drew it of."""
+    library = cell_pb2.Library.FromString(_Files.cells[name].read_bytes())
+    package = circuit_pb2.Package.FromString(_Files.circuits[name].read_bytes())
+    return from_library(library), package
 
 
 def _centroid(found: list[Finger]) -> tuple[float, float]:
@@ -59,7 +87,7 @@ class SourceArrayTest(unittest.TestCase):
     def test_source_centroids_fingers_and_end_dummies(self) -> None:
         """A centroid is a property of the shapes, not just the name grid.
 
-        The picture keeps the circuit's finger counts, a common centroid in
+        The diagram keeps the circuit's finger counts, a common centroid in
         both directions, and a dummy at both ends of every source row.
         """
         for name in _PDKS:
@@ -67,8 +95,8 @@ class SourceArrayTest(unittest.TestCase):
                 pdk = pdk_lib.load(name)
                 params = _params(name)
                 block = current_dac(params, pdk)
-                drawn = _default_layout(name)
-                found = fingers(drawn.cell, block.package)
+                cell, package = _drawn(name)
+                found = fingers(cell, package)
                 devices = {
                     device.name: device.mosfet
                     for device in block.module.netlist.devices
@@ -121,13 +149,10 @@ class SourceArrayTest(unittest.TestCase):
                 dummy_fingers = [f for f in found if f.dummy]
                 self.assertEqual(len(dummy_fingers), 12)
                 self.assertEqual(
-                    sum(
-                        d.mosfet.fingers * d.mosfet.multiplier
-                        for d in drawn.cell.dummies
-                    ),
+                    sum(d.mosfet.fingers * d.mosfet.multiplier for d in cell.dummies),
                     12,
                 )
-                for dummy in drawn.cell.dummies:
+                for dummy in cell.dummies:
                     mos = dummy.mosfet
                     self.assertEqual((mos.d, mos.g, mos.s, mos.b), ("vss",) * 4)
                     self.assertEqual(
@@ -147,20 +172,15 @@ class SourceArrayTest(unittest.TestCase):
 
 
 class LayoutTest(unittest.TestCase):
-    def test_pictures_are_kept_formatted(self) -> None:
-        for text in (ROUTING, COLUMNS):
-            source = textwrap.dedent(text).strip("\n") + "\n"
-            self.assertEqual(parse(text).formatted(), source)
-
     def test_a_pin_of_each_port(self) -> None:
         # The controls', vdd's and ibias's pins are their columns down to
         # the bottom edge, the outputs' theirs up to the top edge, and vss's
         # its right column's length beside the middle of the source rows.
         for name in _PDKS:
             with self.subTest(pdk=name):
-                drawn = _default_layout(name)
+                cell, _ = _drawn(name)
                 self.assertEqual(
-                    {(pin.net, pin.layer) for pin in drawn.cell.pins},
+                    {(pin.net, pin.layer) for pin in cell.pins},
                     {
                         *(
                             (net, "m3")
@@ -175,33 +195,41 @@ class LayoutTest(unittest.TestCase):
 
     def test_only_ibias_has_m3_over_the_sources(self) -> None:
         # vss's columns and the bits' (xa to xd) stand beside the source
-        # rows, but nothing orders those right of them against the rows,
-        # as explain's "Free left to right" shows (decisions/authored_routing.md,
-        # "Explain lists each column or point whose x no contact fixes, ..."):
-        # a lowering that moved them over the rows' ends would pass finish's
-        # clear, as their nets are the rows' own.
+        # rows, which the diagram writes outside the rows' ends (`left_end`,
+        # `right_end`), and `clear` keeps every other net's metal off the
+        # rows; but a lowering that moved a column of the rows' own nets
+        # over their gates would pass finish's clear. The rows' gates span
+        # their sources' and dummies' channels, from the cell. vss's
+        # columns stand flush beside the rows' diffusion, so their landings'
+        # pads overhang the end dummies' outer sources and drains, which are
+        # vss's, by up to 0.145 um on gf180mcuD.
         for name in _PDKS:
             with self.subTest(pdk=name):
-                drawn = _default_layout(name)
-                native = drawn.native_rows
-                assert native is not None
+                cell, package = _drawn(name)
+                block = current_dac(_params(name), pdk_lib.load(name))
+                sources = {
+                    device.name
+                    for device in block.module.netlist.devices
+                    if device.mosfet.g == "ibias"
+                }
                 span = Rect.bounding(
-                    row.active
-                    for row in native.rows
-                    if row.declaration.name in _SOURCE_ROWS
+                    f.channel
+                    for f in fingers(cell, package)
+                    if f.dummy or f.device in sources
                 )
                 self.assertEqual(
                     {
                         s.net
-                        for s in drawn.cell.shapes
+                        for s in cell.shapes
                         if s.layer == "m3" and s.rect.overlaps(span)
                     },
                     {"ibias"},
                 )
 
     def test_refuses_other_finger_counts(self) -> None:
-        # The picture names one contact of each net a place, which the rows
-        # give with one finger a place.
+        # The diagram names one contact of each net a place, which the rows
+        # give with one finger a place: its `require`s, which its front end
+        # checks in the variant before it declares any row.
         for name in _PDKS:
             pdk = pdk_lib.load(name)
             for size, field, value, refusal in (
@@ -212,10 +240,10 @@ class LayoutTest(unittest.TestCase):
                 with self.subTest(pdk=name, size=size, field=field):
                     p = _params(name)
                     setattr(getattr(p, size), field, value)
-                    layout = Layout(current_dac(p, pdk), pdk)
-                    with self.assertRaisesRegex(LayoutError, refusal):
-                        place_current_dac(p, layout)
-                    self.assertIsNone(layout.native_rows)
+                    with self.assertRaises(diagram.DiagramError) as raised:
+                        _Files.layout.draw(p, pdk)
+                    self.assertEqual(raised.exception.stage, "declarations")
+                    self.assertRegex(str(raised.exception), re.escape(refusal))
 
 
 class DcStatesTest(unittest.TestCase):
@@ -261,5 +289,36 @@ class DcStatesTest(unittest.TestCase):
             self.assertEqual(len(outputs), 1)
 
 
+def main(argv: list[str]) -> None:
+    p = argparse.ArgumentParser()
+    p.add_argument("--cells", action="append", default=[], help="pdk=rlocation")
+    p.add_argument("--circuit", action="append", default=[], help="pdk=rlocation")
+    p.add_argument("--diagram", required=True)
+    p.add_argument("--descriptors", required=True)
+    p.add_argument("--stick-declarations", required=True)
+    p.add_argument("--stick-expand", required=True)
+    p.add_argument("--pdk-descriptors", required=True)
+    args, rest = p.parse_known_args(argv[1:])
+    for given, into in ((args.cells, _Files.cells), (args.circuit, _Files.circuits)):
+        for item in given:
+            pdk, _, rlocation = item.partition("=")
+            into[pdk] = _runfile(rlocation)
+    _Files.layout = diagram.DiagramLayout(
+        current_dac,
+        diagram.Diagram(
+            _runfile(args.diagram),
+            _runfile(args.descriptors),
+            tuple(_PDKS),
+            _BLOCK,
+        ),
+        diagram.Programs(
+            _runfile(args.stick_declarations),
+            _runfile(args.stick_expand),
+            _runfile(args.pdk_descriptors),
+        ),
+    )
+    unittest.main(argv=[argv[0], *rest])
+
+
 if __name__ == "__main__":
-    unittest.main()
+    main(sys.argv)

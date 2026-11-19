@@ -39,13 +39,7 @@ layout(
                 t_b_swb := track(wire("b", b, gate(swb, "b"))),
                 t_bn_swb := track(wire("bn", bn, gate(swb, "bn"))),
                 tapb := rail("vss"),
-                t_outn_swa := track(
-                    wire(
-                        "outn",
-                        contacts(swa, "outn"),
-                        via(outn, cuts = {"gf180mcuD": None, "sky130A": "one"}[pdk()]),
-                    ),
-                ),
+                t_outn_swa := track(wire("outn", contacts(swa, "outn"), outn)),
                 t_outp_swa := track(wire("outp", outp, contacts(swa, "outp"))),
                 t_xa_swa := track(wire("xa", contacts(swa, "xa"), xa)),
                 t_xd_swa := track(wire("xd", contacts(swa, "xd"), xd)),
@@ -158,12 +152,12 @@ layout(
         width(["vss"], p().vss_width),
         require(
             p().unit.fingers * p().unit.multiplier * p().reference_units == 4,
-            why = "the current DAC's picture is drawn for four reference fingers, one a place",
+            why = "the current DAC's diagram is written for four reference fingers, one a place",
         ),
         require(
             p().steering.fingers * p().steering.multiplier == 2,
             why = """
-                the current DAC's picture is drawn for two fingers of each LSB switch, one a place
+                the current DAC's diagram is written for two fingers of each LSB switch, one a place
             """,
         ),
     ],

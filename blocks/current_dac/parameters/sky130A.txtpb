@@ -21,15 +21,3 @@ steering {
 # 48.7 uV apart, against the symmetry test's 65.4 uV, and at 0.5 um
 # 32.5 uV, for 0.4 % more area (README.md, "Layout findings", 8).
 vss_width { um: 0.5 }
-
-# The vias that keep one cut, each with why a second cut doesn't fit on
-# this layout, measured (routing.md, "Single cuts"; decisions/blocks.md,
-# "A block's parameters state the nets whose connections keep single
-# cuts, ..."). Every other connection of outn holds two cuts.
-single_cuts {
-  nets: [ "outn" ]
-  at: [ "via.Q.tapb+1" ]
-  why: "two cuts' pads on its via2 from swa's drains to outn's column, "
-       "beside tapb's row, can't be proven apart from the shapes beside "
-       "them"
-}

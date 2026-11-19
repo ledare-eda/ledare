@@ -101,7 +101,6 @@ class Variant:
 # declarations to, and leaves this test (proposals/stick_blocks.md, "A
 # port, steps 4 and 5").
 _GENERATORS = {
-    "current_dac": "current_dac.current_dac_layout:current_dac_layout",
     "folded_cascode": "folded_cascode.folded_cascode_layout:folded_cascode_layout",
     "miller_ota": "miller_ota.miller_ota_layout:miller_ota_layout",
     "strongarm": "strongarm.strongarm_layout:strongarm_layout",

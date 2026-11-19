@@ -85,9 +85,10 @@ What belongs here, for any block:
 - a block that draws from its own stick diagram as a specimen of what a
   picture's test held on it, as `mirror_bank_stick_test` holds the mirror bank's
   shield, the refusal of a symmetry over part of its array, its derived gaps'
-  symmetry and that names don't move what it draws, and `buck_stage_stick_test`
-  the buck stage's rings, which its parameters choose, and that names don't move
-  what it draws;
+  symmetry and that names don't move what it draws, `buck_stage_stick_test` the
+  buck stage's rings, which its parameters choose, and that names don't move
+  what it draws, and `current_dac_stick_test` the current DAC's rows kept clear,
+  its vss widths and its derived gaps' symmetry;
 - what a check's rule writes of a real block that no fixture of Ledare's is
   like: `buffer_children_arguments_test`, the children test's arguments of a
   parent whose children state lifetimes, which its `cooler` reads.
