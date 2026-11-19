@@ -1,7 +1,7 @@
 """The circuit of alike.schi as a `@schematic`, `alike`: so that alike_test.py
-holds the package that the file builds through its generator byte for byte
-to this one's, whose module has the same name, `alike`, its content's hash
-after it."""
+holds the package that the file builds through the generator of the module
+that the build writes of it, alike.py, byte for byte to this one's, whose
+module has the same name, `alike`, its content's hash after it."""
 
 from __future__ import annotations
 

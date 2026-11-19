@@ -9,9 +9,11 @@ front end's crate, `schematic_format` (ledare/schematic/format/), which reads a
 file, types its formulas and paths and formats it, `schi_fmt` (3a), writes a
 variant's declarations, `schi_declarations`, which a fixture in ledare/tests
 holds to a `@schematic`'s circuit, the same bytes (3b), and reads `copies` and
-`dummy_switch_size` (3c) ([Step 3 in detail](#step-3-in-detail)). The other
-steps are outlined, each with what it is done by; a step's MR may detail it
-first, as the other proposals' steps were.
+`dummy_switch_size` (3c) ([Step 3 in detail](#step-3-in-detail)). Step 4 is
+built: the build of a `.schi` file, its formatter's hookup, a fixture package,
+the guide, [schematic_format.md](../schematic_format.md), and the decisions; no
+block is ported yet. The other steps are outlined, each with what it is done by;
+a step's MR may detail it first, as the other proposals' steps were.
 
 ## Why
 
@@ -781,6 +783,20 @@ touches Ledare, and the lint and format checks.
    decisions
    ([What it changes of the decisions](#what-it-changes-of-the-decisions)), so
    that no block is a `.schi` file before they say so.
+
+   Built: `SCHEMATIC_KINDS` in script.bzl tells the two kinds of file by their
+   extension, each with its front end, which `name_<pdk>_schematic_circuit` runs
+   before the finish (mnemonic `LedareSchiDeclarations` for a `.schi` file). The
+   generated module's target is the file's for either kind,
+   `<stem>_schematic_module`, which renames a script's `name_generated_module`
+   and changes its docstring, and nothing of its circuit; a later block that
+   names the file shares it, its `parameters_type` and `children` held to the
+   first's by `shared_module_problems`. The fixture package is
+   `ledare/tests/schi_block_test`: `stage`, its variant `stage_long`,
+   `second_stage`, which shares `stage.schi`, and `chain`, which places two
+   stages. Step 3's fixture builds `alike.schi` through the rule that writes a
+   block's module, its `@schematic` renamed `alike_python.py`, as the module is
+   `alike.py`.
 
 5. **The ports that need no condition,** an MR each, in rising order of what
    they need, so the OTA isn't first though its bench and spec are data already:

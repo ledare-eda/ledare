@@ -1,7 +1,7 @@
 # Ledare design decisions: schematics and circuits
 
 The circuit format, schematics and their intents: symmetry, matching and
-coupling declarations; and schematic scripts.
+coupling declarations; schematic scripts; and drawn schematics' files.
 
 Its sections are by topic: a change reads the one for it, and any entry
 elsewhere whose title governs it (AGENTS.md, "Before changing Ledare"). Entries
@@ -595,16 +595,19 @@ produce the same circuit representation. Drawings are readable for humans in a
 way connection lists are not; generated structure (arrays, binary weighting) is
 clearer as code, which is a script, `<block>.star` ("A schematic in code is a
 script, ...", below), and a block's schematic is one of the two ("A block's code
-makes no generator in code, ...", below). *Rejected:* code only (hard for humans
+makes no generator in code, ...", below). A drawing is a drawn schematic's file,
+`<block>.schi` ("A drawn schematic is a file, `<block>.schi`, ...", below), or,
+until its block's port, a `@schematic`'s. *Rejected:* code only (hard for humans
 to follow even for small cells).
 
 **Rust for the ASCII schematic parser.** It is a self-contained, compiler-like
-component that will grow, which is where strong typing pays off most. Python
-calls it as a subprocess with protos in and out; the parse result depends only
-on the drawing, so it is cached per drawing. *Rejected:* a Python port (weaker
-typing for the most algorithmic code); keeping retone's C++ (depends on retone's
-`common/` and Abseil); a PyO3 extension (more build complexity, and ty would
-need hand-written stubs).
+component that will grow, which is where strong typing pays off most. A drawn
+schematic's front end, in Rust, links it as a crate; Python calls it as a
+subprocess with protos in and out, for a bench's testbench and a `@schematic`;
+the parse result depends only on the drawing, so it is cached per drawing.
+*Rejected:* a Python port (weaker typing for the most algorithmic code); keeping
+retone's C++ (depends on retone's `common/` and Abseil); a PyO3 extension (more
+build complexity, and ty would need hand-written stubs).
 
 **A diode's pins are `a`, its anode, and `c`, its cathode, which a drawing
 labels.** A drawing's unlabelled connections fill an element's pins in the order
@@ -1086,21 +1089,23 @@ declarations at its top level, as a BUILD file declares its package's targets:
 `clock`; each device by its kind's word, `nmos("M1", "core", d = ..., ...)`,
 with the PDK's class by the name that its descriptor gives it as its second
 argument, always written; `instance(name, child("dac"), **pins)`; and
-`intents([...])` once at most, in the order that the module holds them, of the
-words of every declaration of ledare/schematic/intents.py, each its class's name
-in snake case taking what the class takes, `symmetric("XP", "XN")`, a group
-property alone over its members, `common_centroid(["C0", "C1"])`, and the three
-presets by their helpers' names; so a script states whatever a drawing's
-`intents=` can, and the finish makes each class from its word's declaration. A
-group property's word is the name that a preset's `without` and `electrical`
-give it, and the finish reads both from one table. A dummy switch's `ratio` is
-an int or a pair of ints, `(1, 2)`, its numerator and its denominator, which the
-declarations hold as given and the finish's `Fraction` reduces: Starlark has no
-fraction, and Python's `DummySwitch` takes an exact `Fraction` or an int and
-refuses a float. Its size is a word, `dummy_switch_size(size, ratio)` at its
-`size`, from its switch's `ledare.MosfetSize` and a ratio written alike, of the
-shared vocabulary (below, "The words of a schematic are one crate's, ..."),
-which a test holds to Python's `dummy_switch_size`, results and refusals' words
+`intents([...])` once at most, in the order of the declarations, which the
+module holds canonical ("Schematic intents compose through `intents=`", above),
+of the words of every declaration of ledare/schematic/intents.py, each its
+class's name in snake case taking what the class takes, `symmetric("XP", "XN")`,
+a group property alone over its members, `common_centroid(["C0", "C1"])`, and
+the three presets by their helpers' names; so a script states whatever a
+drawing's `intents=` can, and the finish makes each class from its word's
+declaration. A group property's word is the name that a preset's `without` and
+`electrical` give it, and the finish reads both from one table. A dummy switch's
+`ratio` is an int or a pair of ints, `(1, 2)`, its numerator and its
+denominator, which the declarations hold as given and the finish's `Fraction`
+reduces: Starlark has no fraction, and Python's `DummySwitch` takes an exact
+`Fraction` or an int and refuses a float. Its size is a word,
+`dummy_switch_size(size, ratio)` at its `size`, from its switch's
+`ledare.MosfetSize` and a ratio written alike, of the shared vocabulary (below,
+"The words of a schematic are one crate's, ..."), which a test holds to Python's
+`dummy_switch_size`, results and refusals' words
 (ledare/schematic/words/dummy_switch_size_parity_test.py), as Python keeps its
 own for the routing pictures' cases and intents.md: its rule, more fingers where
 that is a whole number and narrower ones otherwise, is a conditional over an
@@ -1170,7 +1175,7 @@ So a block's `name_<pdk>_schematic_circuit` is two actions, the host's,
 the children's circuits, and the finish's, the circuit and the images from the
 declarations, the script, whose text its errors' places are in, the PDK's
 descriptor and the children's circuits (blocks.md, "A block's schematic is a
-script or Python's, never both, ..."). Each is data in, data out, and what reads
+file or Python's, never both, ..."). Each is data in, data out, and what reads
 their outputs relies on it; neither runs Python. *Rejected:* a PDK object in the
 script (a script's circuit is built for one PDK, which a parameter tells a
 script that must differ); the host making the circuit, or the finish in the
@@ -1184,21 +1189,21 @@ stdin, as the lowering's program takes one (the inputs are files that the build
 writes already, as Stick's programs take theirs).
 
 **The words of a schematic are one crate's, `schematic_words`, which the
-scripts' host and the finish read and a drawn schematic's front end is to read,
-and a `match` and tests hold each to it.** ledare/schematic/words/ holds the
-vocabulary, on the declarations' and the circuit's protos alone: the port words,
-each with its direction, its role and whether it takes a complement; the device
-words, each with its kind, its pins and its sizes; the intent words, each with
-what it takes by position and by keyword; each keyword with its default; and the
-twenty group properties' words, stated once, each with its class's name and its
-property. Its constructors make the declarations' messages from plain values, a
-keyword left out its default, with the checks that no file's syntax words: a
-name's and a net's form, the host's rule moved as it was; a ratio whose
-denominator is 0 as written, or isn't positive as read from the parameters, as
-`units.fraction` refuses one; a `ledare.MosfetSize` as the four sizes, and its
-`copies`; and a dummy switch's size from its switch's, `dummy_switch_size`.
-Reading a word's arguments, and where its errors stand, stay each front end's,
-so the host still words each refusal in its order
+scripts' host, the finish and a drawn schematic's front end read, and a `match`
+and tests hold each to it.** ledare/schematic/words/ holds the vocabulary, on
+the declarations' and the circuit's protos alone: the port words, each with its
+direction, its role and whether it takes a complement; the device words, each
+with its kind, its pins and its sizes; the intent words, each with what it takes
+by position and by keyword; each keyword with its default; and the twenty group
+properties' words, stated once, each with its class's name and its property. Its
+constructors make the declarations' messages from plain values, a keyword left
+out its default, with the checks that no file's syntax words: a name's and a
+net's form, the host's rule moved as it was; a ratio whose denominator is 0 as
+written, or isn't positive as read from the parameters, as `units.fraction`
+refuses one; a `ledare.MosfetSize` as the four sizes, and its `copies`; and a
+dummy switch's size from its switch's, `dummy_switch_size`. Reading a word's
+arguments, and where its errors stand, stay each front end's, so the host still
+words each refusal in its order
 ([../proposals/schematic_format.md](../proposals/schematic_format.md), "The
 words, shared"). `word_of` and `DeviceWord::of` match every case of the
 declarations' intents and every device's kind, with no `_`, so that a case or a
@@ -1299,49 +1304,177 @@ pins name nets by strings all the same); None for a pin left open (what a missed
 `dict.get` gives); the rule in validation (a pin left open would need a mark in
 the circuit, which would change the hashes of the modules that hold one).
 
-**Python imports a script's generator from a module that the build writes.** The
-layouts, benches and tests that import a block's generator are Python, which are
-going. So the block's target writes `<stem>.py` in the block's package, a
-`ScriptGenerator` named as the script, of its text, its parameters' class, which
-the descriptor set names the module of, its children's generators and the paths
-in the runfiles of the host's program and the finish's, which builds a block by
-running both from its process, as the build's actions run them
-(ledare/schematic/procedural/script.py). It asks the finish for the intents'
-sources, which the build's action doesn't, so that its block carries them and
-describes its intents as a drawing's does, `(from precise_match)`, and each
-instance's child is the block that the child's generator built.
-LedareBlockInfo's `generator` is that module's, `blocks.cdac.cdac:cdac`, so the
-programs that take a generator change nothing, and the block's
-`name_generated_module_test` holds the circuit that the module builds to the one
-that the actions wrote, byte for byte, on each process. A name that a layout or
-a bench needs of the schematic, as a capacitor array's bottom plates, is read
-from the circuit. *Rejected:* a reference of a script's own through every tool,
-as a diagram's `stick:` (eleven programs would learn it, for Python that is
-going); the module written by the rule alone (at analysis it can read neither
-the script nor the descriptor set, which names the parameters' Python module); a
-Python module beside the script that states its names again, `bottom_plates`
-(the rule written twice, where the circuit holds its result); a block without
-its intents' sources (its intents would read otherwise than a drawing's, for an
-output that the finish writes at no cost); the sources in the nets' images (a
-file that Stick's checks read, for what only Python's inventory reads); the
-module expanding the declarations again (the presets in Python a second time).
+**Python imports the generator of a schematic file from a module that the build
+writes, the file's.** The layouts, benches and tests that import a block's
+generator are Python, which are going. So the build writes `<stem>.py` in the
+package of a script or a drawn schematic's file, a `ScriptGenerator` named as
+the file, of its text, its parameters' class, which the descriptor set names the
+module of, its children's generators and the paths in the runfiles of its front
+end's program, the scripts' host or `schi_declarations`, which take one form of
+flags, and the finish's, which builds a block by running both from its process,
+as the build's actions run them (ledare/schematic/procedural/script.py). The
+module is the file's, not a block's: its target is `<stem>_schematic_module`,
+its docstring names the file, and two blocks of a package that name one file, as
+the OTA's `ota` and `ota_low_offset`, share it, the first making it and the
+later depending on it, with the first's parameters' class and children
+(blocks.md, "A block's schematic is a file or Python's, never both, ..."). It
+asks the finish for the intents' sources, which the build's action doesn't, so
+that its block carries them and describes its intents as a drawing's does,
+`(from precise_match)`, and each instance's child is the block that the child's
+generator built. LedareBlockInfo's `generator` is that module's,
+`blocks.cdac.cdac:cdac`, so the programs that take a generator change nothing,
+and the block's `name_generated_module_test` holds the circuit that the module
+builds to the one that the actions wrote, byte for byte, on each process. A name
+that a layout or a bench needs of the schematic, as a capacitor array's bottom
+plates, is read from the circuit. *Rejected:* a reference of a script's own
+through every tool, as a diagram's `stick:` (eleven programs would learn it, for
+Python that is going); the module written by the rule alone (at analysis it can
+read neither the script nor the descriptor set, which names the parameters'
+Python module); a Python module beside the script that states its names again,
+`bottom_plates` (the rule written twice, where the circuit holds its result); a
+block without its intents' sources (its intents would read otherwise than a
+drawing's, for an output that the finish writes at no cost); the sources in the
+nets' images (a file that Stick's checks read, for what only Python's inventory
+reads); the module expanding the declarations again (the presets in Python a
+second time).
 
-**A block's code makes no generator in code: its schematic is a drawing,
-`@schematic`, or a script, and no check enforces it.** With every block that
-wrote `@generator` ported (proposals/done/procedural_schematics.md, step 6), a
-third way would bring back what scripts removed, a block's Python in the path
-from its parameters to its circuit, pure by a lint's word. The guides teach the
-two ways alone, and `@generator`, with the `Generator` that it builds, stays in
-Ledare as it is, for its tests and fixtures: Ledare's fixture blocks, its tests
-of the finish, which compare a script with a `@generator`, and a test of a block
-that makes a parent of its own to place the block in, as the voltage divider's
-and the resistor preamplifier's layout tests do. Nothing refuses it in a block's
-code: Python that a block's author may write is being narrowed as a whole, so a
-check of one spelling of it isn't worth keeping. *Rejected:* a scanner of block
-code's sources, an aspect that refused the decorator and the class by their
-imports and as the module's attributes (!776's review evaded it with a helper
-module whose generator the block imported, an alias bound again in a function's
-scope, and the class re-exported by `ledare.layout.layout`; closing those is
-writing a resolver of Python's names); `@generator` moved into a `testonly`
-library, which Bazel would refuse a block's code to depend on (the imports of 55
-files changed, to enforce a rule that the guides already teach).
+**A block's code makes no generator in code: its schematic is a drawing, a
+`.schi` file or, until its block's port, `@schematic`, or a script, and no check
+enforces it.** With every block that wrote `@generator` ported
+(proposals/done/procedural_schematics.md, step 6), a third way would bring back
+what scripts removed, a block's Python in the path from its parameters to its
+circuit, pure by a lint's word. The guides teach the two ways alone, and
+`@generator`, with the `Generator` that it builds, stays in Ledare as it is, for
+its tests and fixtures: Ledare's fixture blocks, its tests of the finish, which
+compare a script with a `@generator`, and a test of a block that makes a parent
+of its own to place the block in, as the voltage divider's and the resistor
+preamplifier's layout tests do. Nothing refuses it in a block's code: Python
+that a block's author may write is being narrowed as a whole, so a check of one
+spelling of it isn't worth keeping. *Rejected:* a scanner of block code's
+sources, an aspect that refused the decorator and the class by their imports and
+as the module's attributes (!776's review evaded it with a helper module whose
+generator the block imported, an alias bound again in a function's scope, and
+the class re-exported by `ledare.layout.layout`; closing those is writing a
+resolver of Python's names); `@generator` moved into a `testonly` library, which
+Bazel would refuse a block's code to depend on (the imports of 55 files changed,
+to enforce a rule that the guides already teach).
+
+## Drawn schematics' files
+
+A drawn schematic as data, `<block>.schi`, its format, its front end and its
+build ([../schematic_format.md](../schematic_format.md);
+[../proposals/schematic_format.md](../proposals/schematic_format.md)). A change
+to a `.schi` file or to its front end, ledare/schematic/format/, reads this
+section, and the entries of "Scripts" that it cites: the front end writes a
+script's declarations, and the finish, the generated module and the build are
+the scripts'.
+
+**A drawn schematic is a file, `<block>.schi`, that a Rust front end reads in a
+build action; it writes the declarations that a script's host writes, and the
+same finish makes the circuit.** The thirteen drawn blocks stated their
+schematics in Python, `@schematic`, whose files did little beyond a drawing,
+ports, intents and a function that returned the parts: six scaled a size by a
+ratio, three raised `ValueError` on parameters that the circuit can't be built
+for; and the framework imported that Python, pure by a lint's word, where a
+block's other parts are data or becoming so. A file states the same as data, the
+user's decision 01 of 2026-11-19 (proposals/schematic_format.md, "The user's
+decisions"): the formulas that it binds, then
+`schematic(ports = [...], drawing = r"""...""", parts = {...}, intents = [...], requires = [...], doc = ...)`.
+The crate `schematic_format` reads it with Ruff's parser, types its formulas and
+paths against the block's parameters' descriptor, and in each variant evaluates
+them, parses the drawing with the parser's crate, given each part's pins and an
+instance's child's ports, checks the module, at the drawing's places, and writes
+`Declarations`, its parts sorted by name as `draw` places them. Its program,
+`schi_declarations`, takes the scripts' host's flags and exits as it does, so
+that the build's action and the generated module run it in the host's place
+("Python imports the generator of a schematic file from a module that the build
+writes, ...", above), and the finish, which holds the nets' rule and validates
+the module again, is unchanged. So a ported block's circuit is the bytes that
+its `@schematic` built, which ledare/tests/schi_test holds of one file at two
+sizes on both PDKs. *Rejected:* waiting for the format with geometry, for a GUI
+editor (thirteen blocks would keep their Python until then, and all of a file
+but its drawing is what that format states too); a script for each drawn
+schematic (a connection list is what a drawing is for, "ASCII drawings for
+hand-designed cells, ...", above); a textproto (people read and write the file,
+with formulas and a drawing, as a stick diagram, a bench and a spec are in
+Python's syntax); the drawing in a file of its own, beside the parts (each is
+checked against the other, and one file keeps them together, as a bench's
+fixture does); a bench's `fixture` for both (its elements are ideal, with
+quantities; a schematic's are the PDK's devices, with exact sizes); the front
+end on Stick's crate for the formulas (a layout's checks in a schematic's
+program: the formulas are a crate of their own, `formulas`, which both link);
+the module's checks shared with the scripts' host (the host's stand at a
+script's calls, a drawn schematic's at the drawing's elements, and the finish
+holds both to one rule); `.sch`, xschem's and KiCad's, and `.sci`, Scilab's.
+
+**A `.schi` file is written in Python's syntax with none of Python's meaning:
+its words are the scripts', its formulas Stick's, its drawing a bench fixture's
+and its prose the bench format's.** A word stands before `(`, always with its
+brackets, a keyword before `=` in a call, and any other bare name is a formula
+that the file binds at its top, as in a stick diagram (authored_routing.md, "A
+stick diagram is written in Python's expression syntax with none of Python's
+meaning, ..."). A port's, a device's and an intent's word is the vocabulary's,
+with a script's arguments in their order ("The words of a schematic are one
+crate's, `schematic_words`, ...", above), so that one vocabulary reads in both,
+and a test holds the words that the reader reads to the tables'. A drawing and
+data make two things other: a part is an entry of a dict, its key its name, with
+no pins' nets, which the drawing connects, and no `no_connect()`, as a drawing
+leaves no pin open; and the format has words of its own, `schematic`,
+`instance(child("field"))`, `p()`, `preset_match` and `require`. A formula is
+the crate `formulas`' (authored_routing.md, "A diagram's formulas are typed
+once, ..."), without `pdk()`: a schematic that must differ between PDKs reads a
+parameter, as a script does. A position that takes a message, a part's `size` a
+`ledare.MosfetSize` and a dummy switch's `ratio` a `ledare.Ratio`, takes a path
+to it, `p().input`, as no formula yields a message. The drawing is one raw
+string, held as a bench's fixture holds its own (the crate `file_drawing`), in
+the syntax of schematic_syntax.md. `require(test, why = ...)` states what
+parameters the schematic is for, where Python raised `ValueError`: a variant
+that fails one is refused with its `why` and the values that its test read,
+every one that fails reported. A file has no comments, as a GUI is to edit it
+and print it back: a note is a `doc`, optional, the last keyword, of
+`schematic`, a port, a part or an intent, and prose, a `doc` and a `why`, is the
+bench format's (specs.md, "A long prose string is printed as a `"""` block,
+..."). It has one canonical text, which `schi_fmt` writes from its shape alone,
+as `stick_fmt` does, and `//:format.check` holds every file to it. *Rejected:*
+the front ends sharing the reading of a word's arguments (one reads Starlark's
+values as a script runs, the other a typed tree with formulas, and their errors
+stand at other places); comments (the formatter couldn't keep them in place); a
+test of each block that holds its file to its canonical text, as a bench's
+(`//:format.check` holds it, as it holds a stick diagram).
+
+**A `.schi` file reads the fields of its parameters that it names, and no
+other.** Each formula and path reads its own field of the variant's parameters,
+as a stick diagram's do, where a script's `p()` reads the whole message when it
+is called ("A script reads its parameters as a stick diagram does, ...", above),
+so an enum's number that names no value, in a field that the file never reads,
+fails nothing, and a block's tests that set one to see its layout refuse it keep
+passing. Its formulas and paths are typed once, before any variant is evaluated,
+so a file that types is typed for every variant; a path reads the fields of
+messages marked `LEGACY_REQUIRED` alone, as every drawn block's sizes and ratios
+are required. *Rejected:* the parameters read whole, as a script's (a field that
+the file never reads would fail it).
+
+**A `.schi` file has no loops, functions or comprehensions: a block that needs
+one is a script.** The user's decision 03 of 2026-11-19. A value that depends on
+a parameter is a formula, and parts or ports that follow from a parameter, as an
+array's bits, are a script's ("ASCII drawings for hand-designed cells, ...",
+above). Without them the file is typed before any variant is evaluated, and a
+GUI can edit it and print it back. *Rejected:* loops, functions or
+comprehensions (they cost the format its typing before a variant and its editing
+by a GUI, to save a few repeated lines in the mirror bank and the cascodes).
+
+**The preset that a parameter chooses is `preset_match(members, level = ...)`,
+whose level is typed against `ledare.MatchGroup.Level`'s names, and the
+declarations hold the preset that it chose.** A block whose variants ask for
+different levels of one group, as the OTA's `input_matching`, states it once:
+`level` is a formula of a string type whose values are each a name of the enum
+in lower case, `"minimal"`, `"moderate"`, `"precise"` or `"level_unspecified"`,
+so a field of that enum fits, and a literal or a table of them; `"precis"`, a
+`string` field or another enum's fails when the file is typed, and a variant
+whose level is `"level_unspecified"` is refused, as Python refuses it. It takes
+`without` and `electrical`, as the three presets do, and the finish learns no
+new word. *Rejected:* three entries of the three presets, each with a condition
+(three entries and three switches for each group); the level as any string,
+checked in each variant (a misspelt level would surface late, which "A family's
+preset choices are typed parameters that expand into intents", above, rejects of
+string choices).

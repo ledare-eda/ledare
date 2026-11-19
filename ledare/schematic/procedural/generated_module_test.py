@@ -1,6 +1,7 @@
-"""The writer of a script's generated module: the module of a fixture's
-descriptor set with children, and what it refuses
-(proposals/done/procedural_schematics.md, "The tests and the fixture block")."""
+"""The writer of a schematic file's generated module, a script's or a drawn
+schematic's: the module of a fixture's descriptor set with children, and
+what it refuses (proposals/done/procedural_schematics.md, "The tests and the
+fixture block"; proposals/schematic_format.md, "The build")."""
 
 from __future__ import annotations
 
@@ -25,6 +26,7 @@ from ledare.schematic.procedural.generated_module import (
 _DESCRIPTORS = "_main/ledare/schematic/procedural/procedural_test_descriptors.binpb"
 _SCRIPT_BZL = "_main/ledare/schematic/procedural/script.bzl"
 _HOST = "_main/ledare/schematic/procedural/script_declarations"
+_SCHI_DECLARATIONS = "_main/ledare/schematic/format/schi_declarations"
 _FINISH = "_main/ledare/schematic/procedural/script_circuit"
 
 # A script's text, with what its repr must escape: quotes, a backslash, a
@@ -47,7 +49,6 @@ def _module(**given: Any) -> str:
     arguments: dict[str, Any] = {
         "script": "blocks/cdac/cdac.star",
         "text": _TEXT,
-        "block": "//blocks/cdac:cdac",
         "parameters": ("blocks.cdac.cdac_pb2", "CdacParameters"),
         "children": {},
         "host": _HOST,
@@ -99,9 +100,9 @@ class PythonClassTest(unittest.TestCase):
 class ModuleTextTest(unittest.TestCase):
     def test_a_leafs_module(self) -> None:
         self.assertEqual(
-            '"""The schematic of //blocks/cdac:cdac, its script cdac.star, as a\n'
-            "generator, for the Python that imports one: the block's layout, bench and\n"
-            "tests. ledare/schematic/procedural/generated_module.py writes it in the\n"
+            '"""The schematic blocks/cdac/cdac.star, a script, as a generator, for the\n'
+            "Python that imports one: the layout, bench and tests of each block that\n"
+            "names it. ledare/schematic/procedural/generated_module.py writes it in the\n"
             'build: edit the script."""\n'
             "\n"
             "from blocks.cdac.cdac_pb2 import CdacParameters\n"
@@ -120,6 +121,33 @@ class ModuleTextTest(unittest.TestCase):
             _module(),
         )
 
+    def test_a_drawn_schematics_module(self) -> None:
+        """A `.schi` file's is a script's, with its front end's program."""
+        text = _module(
+            script="blocks/ota/ota.schi",
+            parameters=("blocks.ota.ota_pb2", "OtaParameters"),
+            host=_SCHI_DECLARATIONS,
+        )
+        self.assertTrue(
+            text.startswith(
+                '"""The schematic blocks/ota/ota.schi, a drawn schematic, as a generator,\n'
+                "for the Python that imports one: the layout, bench and tests of each block\n"
+                "that names it. ledare/schematic/procedural/generated_module.py writes it\n"
+                'in the build: edit the file."""\n'
+            ),
+            text,
+        )
+        self.assertIn(
+            "ota: ScriptGenerator[OtaParameters] = ScriptGenerator(\n"
+            '    "ota",\n'
+            "    OtaParameters,\n"
+            '    module="blocks.ota.ota",\n'
+            '    script="blocks/ota/ota.schi",\n',
+            text,
+        )
+        self.assertIn(f'    host="{_SCHI_DECLARATIONS}",\n', text)
+        compile(text, "ota.py", "exec")
+
     def test_the_text_is_the_scripts_whole(self) -> None:
         tree = ast.parse(_module())
         assigned = tree.body[-1]
@@ -133,7 +161,6 @@ class ModuleTextTest(unittest.TestCase):
     def test_a_parents_module_imports_its_childrens_generators(self) -> None:
         text = _module(
             script="blocks/dac_comparator/dac_comparator.star",
-            block="//blocks/dac_comparator:dac_comparator",
             parameters=(
                 "blocks.dac_comparator.dac_comparator_pb2",
                 "DacComparatorParameters",
@@ -162,11 +189,17 @@ class ModuleTextTest(unittest.TestCase):
         compile(text, "dac_comparator.py", "exec")
 
     def test_a_script_whose_name_is_no_modules_is_refused(self) -> None:
-        for script in ("blocks/x/3a.star", "blocks/x/c-dac.star", "blocks/x/x.py"):
+        for script in (
+            "blocks/x/3a.star",
+            "blocks/x/c-dac.star",
+            "blocks/x/3a.schi",
+            "blocks/x/x.py",
+            "blocks/x/x.stk",
+        ):
             with (
                 self.subTest(script=script),
                 self.assertRaisesRegex(
-                    ModuleError, "is no script whose name names a module"
+                    ModuleError, "is no schematic file whose name names a module"
                 ),
             ):
                 _module(script=script)
@@ -224,7 +257,6 @@ class MainTest(unittest.TestCase):
                     "--name=ledare/schematic/procedural/procedural.star",
                     f"--descriptors={descriptors}",
                     "--message=ledare.procedural_test.ProceduralTestParameters",
-                    "--block=//ledare/schematic/procedural:procedural",
                     "--child=right=x.right:right",
                     "--child=left=x.left:left",
                     f"--host={_HOST}",
@@ -237,7 +269,6 @@ class MainTest(unittest.TestCase):
                 module_text(
                     script="ledare/schematic/procedural/procedural.star",
                     text=_TEXT,
-                    block="//ledare/schematic/procedural:procedural",
                     parameters=(
                         "ledare.schematic.procedural.procedural_test_pb2",
                         "ProceduralTestParameters",
@@ -263,7 +294,6 @@ class MainTest(unittest.TestCase):
                     "--name=ledare/schematic/procedural/procedural.star",
                     f"--descriptors={descriptors}",
                     "--message=ledare.procedural_test.Missing",
-                    "--block=//ledare/schematic/procedural:procedural",
                     f"--host={_HOST}",
                     f"--finish={_FINISH}",
                     f"--output={output}",

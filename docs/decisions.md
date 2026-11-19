@@ -7,7 +7,7 @@ and "Recording decisions" there what goes where.
 
 | File | Covers |
 | -- | -- |
-| [schematics.md](decisions/schematics.md) | Circuit format, schematics and their parser, hierarchy and variants, schematic intents, and schematic scripts |
+| [schematics.md](decisions/schematics.md) | Circuit format, schematics and their parser, hierarchy and variants, schematic intents, schematic scripts, and drawn schematics' files |
 | [netlists_and_simulation.md](decisions/netlists_and_simulation.md) | Netlisting, the simulator and mismatch, declared simulation work, and CPU budgets of actions |
 | [specs.md](decisions/specs.md) | Requirements, quantities and their units, expectations, benches' fixtures, preparations and readers, measurement types and their programs, the format of benches and specs, costs, statistics, gradients, the simulations that a target leaves out, sweeps and qualification tables |
 | [pdks_and_tools.md](decisions/pdks_and_tools.md) | PDK descriptors, corners, conformance, each PDK's answers to what sign-off checks, and hermetic tools |
@@ -26,23 +26,27 @@ library must work with blocks in other projects. The DRC package lives in
 any of its users, Ledare included. Ledare's visibility is its users' package
 group, which enforces that direction. [Details](decisions/blocks.md#all-blocks).
 
-**Python for block code, but a schematic in code is a Starlark script, and
-benches and specs are data.** Layouts, drawn schematics' generators and
-measurement types share one language; tools that work only on protos may use
-another. A schematic in code is a script, `<block>.star`, which a Rust host
-evaluates in a build action, and Python that imports its generator imports a
-module that the build writes; a block's code makes no generator in Python but a
-drawing's, which the guides teach and no check enforces. A block's bench and
-spec are files in the format of benches and specs (`<block>.bench`,
-`<spec>.spec`), which the runner, in Rust, reads and checks, and checks the
-block against, each type's program answering its calls: the OTA's since step 5
-of proposals/measurements.md, every other block's at its port, its Python bench
-and spec until then. A block's stick diagram is no Python either: a `.stk` file,
-which people and agents read and write and Stick's front end, in Rust, types and
-checks. A diagram, a bench and a spec are written in Python's syntax, with none
-of Python's meaning. [Details](decisions/blocks.md#all-blocks);
+**Python for block code, but a schematic in code is a Starlark script, and a
+drawn schematic, a bench and a spec are data.** Layouts and measurement types
+share one language, and drawn schematics' generators until their blocks' ports;
+tools that work only on protos may use another. A schematic in code is a script,
+`<block>.star`, which a Rust host evaluates in a build action, and a drawn
+schematic a file, `<block>.schi`, which a Rust front end reads in one, or
+Python's, `@schematic`, until its block's port; Python that imports either
+file's generator imports a module that the build writes; a block's code makes no
+generator in Python but a drawing's, which the guides teach and no check
+enforces. A block's bench and spec are files in the format of benches and specs
+(`<block>.bench`, `<spec>.spec`), which the runner, in Rust, reads and checks,
+and checks the block against, each type's program answering its calls: the OTA's
+since step 5 of proposals/measurements.md, every other block's at its port, its
+Python bench and spec until then. A block's stick diagram is no Python either: a
+`.stk` file, which people and agents read and write and Stick's front end, in
+Rust, types and checks. A drawn schematic's file, a diagram, a bench and a spec
+are written in Python's syntax, with none of Python's meaning.
+[Details](decisions/blocks.md#all-blocks);
 [scripts](decisions/schematics.md#scripts), "A schematic in code is a script,
 ..." and "A block's code makes no generator in code, ...";
+[drawn schematics' files](decisions/schematics.md#drawn-schematics-files);
 [benches and specs](decisions/specs.md#the-format-of-benches-and-specs),
 [the runner](decisions/specs.md#the-runner);
 [stick diagrams](decisions/authored_routing.md#stick-diagrams).
@@ -53,9 +57,9 @@ searches live outside block code. A purity test (an import allowlist, which
 admits the public routing packages and no other layout module beside
 `layout.layout`, and banned calls), a determinism test and ty enforce it. A
 schematic script's purity is its host's, which gives it no file, clock or
-environment, so it has no purity test.
-[Details](decisions/blocks.md#all-blocks), "Strict scope, ..." and "Optimizers
-live outside generators".
+environment, so it has no purity test, nor has a drawn schematic's file, data
+that calls nothing. [Details](decisions/blocks.md#all-blocks), "Strict scope,
+..." and "Optimizers live outside generators".
 
 **Protobuf for Ledare's own data formats.** Text, named `.txtpb`, where people
 read or write the file, and binary, named `.binpb`, where only programs do.
@@ -66,7 +70,8 @@ binary, private to their package, and a block's parameters and requirements
 merged, so that an edit that changes no value, as a comment's, reruns that
 action alone. A block's stick diagram, `<block>.stk`, isn't protobuf: people and
 agents read and write it, as a text in Python's expression syntax; nor is a
-schematic script, `<block>.star`, Starlark that its host evaluates.
+schematic script, `<block>.star`, Starlark that its host evaluates, nor a drawn
+schematic's file, `<block>.schi`, in Python's syntax, which its front end reads.
 [Details](decisions/blocks.md#all-blocks), "Ledare's own data formats are
 protobuf, ..." and "Block parameters and requirements use protobuf editions,
 ..."; [compiled](decisions/pdks_and_tools.md#pdks);

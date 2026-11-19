@@ -1,9 +1,10 @@
-"""The circuit of alike.schi, built through a `ScriptGenerator` that runs
-the drawn schematic's front end, `schi_declarations`, and the finish, is
-the one that alike.py's `@schematic` builds, byte for byte, at two sizes on
-both PDKs, and so are the images of its nets that the finish writes beside
-it, as the build's action does, to those that the Python writes of the
-`@schematic`'s (proposals/schematic_format.md, step 3)."""
+"""The circuit of alike.schi, built through the generator of the module that
+the build writes of it, alike.py, which runs the drawn schematic's front
+end, `schi_declarations`, and the finish, is the one that alike_python.py's
+`@schematic` builds, byte for byte, at two sizes on both PDKs, and so are
+the images of its nets that the finish writes beside it, as the build's
+action does, to those that the Python writes of the `@schematic`'s
+(proposals/schematic_format.md, steps 3 and 4)."""
 
 from __future__ import annotations
 
@@ -19,13 +20,9 @@ from ledare.circuit import circuit_pb2, net_images_pb2
 from ledare.descriptor_set import descriptor_set
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk.pdk import Pdk
-from ledare.schematic.procedural.script import ScriptGenerator
-from ledare.tests.schi_test import alike
+from ledare.tests.schi_test import alike_python
+from ledare.tests.schi_test.alike import alike
 from ledare.tests.schi_test.alike_pb2 import AlikeParameters
-
-_FILE = "ledare/tests/schi_test/alike.schi"
-_FRONT_END = "_main/ledare/schematic/format/schi_declarations"
-_FINISH = "_main/ledare/schematic/procedural/script_circuit"
 
 # The width of the loads, which differs between the PDKs, as each PDK has
 # its own parameters: gf180mcuD's poly_high is 1 µm wide at least, and
@@ -40,20 +37,17 @@ def _located(path: str) -> str:
     return located
 
 
-def _text() -> str:
-    return Path(_located(f"_main/{_FILE}")).read_text(encoding="utf-8")
-
-
 def _finished(parameters: AlikeParameters, pdk: Pdk) -> tuple[bytes, bytes]:
     """The circuit and the images of its nets that the finish writes of
     alike.schi's declarations at `parameters` on `pdk`, as the build's two
-    actions write them: the front end's program, then the finish's."""
+    actions write them: the front end's program, then the finish's, those
+    that the generated module names, on the file's text that it holds."""
     message = AlikeParameters.DESCRIPTOR
     assert message is not None
     with tempfile.TemporaryDirectory() as temporary:
         directory = Path(temporary)
         script = directory / "alike.schi"
-        script.write_text(_text(), encoding="utf-8")
+        script.write_text(alike.text, encoding="utf-8")
         descriptors = directory / "descriptors.binpb"
         descriptors.write_bytes(descriptor_set(message))
         values = directory / "parameters.binpb"
@@ -61,9 +55,9 @@ def _finished(parameters: AlikeParameters, pdk: Pdk) -> tuple[bytes, bytes]:
         declared = directory / "declarations.binpb"
         subprocess.run(
             [
-                _located(_FRONT_END),
+                _located(alike.host),
                 f"--script={script}",
-                f"--name={_FILE}",
+                f"--name={alike.script}",
                 f"--descriptors={descriptors}",
                 f"--message={message.full_name}",
                 f"--parameters={values}",
@@ -77,7 +71,7 @@ def _finished(parameters: AlikeParameters, pdk: Pdk) -> tuple[bytes, bytes]:
         images = directory / "images.binpb"
         subprocess.run(
             [
-                _located(_FINISH),
+                _located(alike.finish),
                 f"--declarations={declared}",
                 f"--script={script}",
                 f"--pdk-descriptor={descriptor}",
@@ -130,24 +124,17 @@ def _large(pdk: str) -> AlikeParameters:
 
 class AlikeTest(unittest.TestCase):
     def test_the_file_builds_the_schematics_package(self) -> None:
-        drawn = ScriptGenerator(
-            "alike",
-            AlikeParameters,
-            module="ledare.tests.schi_test.alike",
-            script=_FILE,
-            text=_text(),
-            children={},
-            host=_FRONT_END,
-            finish=_FINISH,
-        )
+        # The module is the file's, and runs its front end.
+        self.assertEqual("ledare/tests/schi_test/alike.schi", alike.script)
+        self.assertEqual("_main/ledare/schematic/format/schi_declarations", alike.host)
         names: set[str] = set()
         for pdk_name in sorted(_LOAD_WIDTH_NM):
             pdk = pdk_lib.load(pdk_name)
             for size in (_small, _large):
                 with self.subTest(pdk=pdk_name, size=size.__name__):
                     parameters = size(pdk_name)
-                    built = drawn(parameters, pdk)
-                    expected = alike.alike(parameters, pdk)
+                    built = alike(parameters, pdk)
+                    expected = alike_python.alike(parameters, pdk)
                     self.assertEqual(
                         built.package.SerializeToString(deterministic=True),
                         expected.package.SerializeToString(deterministic=True),

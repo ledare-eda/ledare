@@ -173,13 +173,13 @@ configuration, or None for a block without a spec.""",
 block's requirements there, checked against the spec's requirements
 message (`name_<pdk>_requirements`). Keyed in the order of `processes`;
 empty for a block without a spec, which has no requirements.""",
-        "script": """For a block whose schematic is a script
-(`ledare_block`'s `schematic`, a `.star` file), a struct of `file`, the
-script; `descriptors`, the descriptor set of the protos of the block's
-`deps` and children, by which its parameters are read
-(`name_parameters_descriptors`); and `parameters_type`, the full name of
-its parameters message; from which `name_<pdk>_schematic_circuit` makes
-the host's and the finish's actions
+        "script": """For a block whose schematic is a file
+(`ledare_block`'s `schematic`, a script, `.star`, or a drawn schematic,
+`.schi`), a struct of `file`, the file; `descriptors`, the descriptor set
+of the protos of the block's `deps` and children, by which its parameters
+are read (`name_parameters_descriptors`); and `parameters_type`, the full
+name of its parameters message; from which `name_<pdk>_schematic_circuit`
+makes the actions of its front end, its extension's, and of the finish
 (ledare/schematic/procedural/script.bzl). None for a block whose schematic
 is Python's; a variant's is its block's.""",
         "simulations": """The spec checks' schedule, a

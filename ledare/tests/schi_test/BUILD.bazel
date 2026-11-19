@@ -2,15 +2,18 @@ load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
+load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
+load("//ledare/schematic/procedural:script.bzl", "generated_module")
 
 package(default_testonly = True)
 
 # A fixture of Ledare's own: one circuit as a drawn schematic's file,
-# alike.schi, and as a `@schematic`, alike.py, whose packages alike_test
-# holds byte for byte the same (proposals/schematic_format.md, step 3).
-# The test builds the file through a `ScriptGenerator` that runs the front
-# end's program in the host's place, as the generator of a script runs the
-# host; the build's rule for a `.schi` file is step 4's.
+# alike.schi, and as a `@schematic`, alike_python.py, whose packages
+# alike_test holds byte for byte the same (proposals/schematic_format.md,
+# step 3). The build writes the file's generator as alike.py, by the rule
+# that writes a block's (`generated_module`, script.bzl), whose
+# `ScriptGenerator` runs the front end's program, `schi_declarations`, and
+# the finish, as the build's actions do.
 proto_library(
     name = "alike_proto",
     srcs = ["alike.proto"],
@@ -26,9 +29,35 @@ py_proto_library(
     deps = [":alike_proto"],
 )
 
+descriptor_set(
+    name = "alike_descriptors",
+    deps = [":alike_proto"],
+)
+
+generated_module(
+    name = "alike_schematic_module",
+    descriptors = ":alike_descriptors",
+    host = "//ledare/schematic/format:schi_declarations",
+    parameters_type = "ledare.tests.schi_test.AlikeParameters",
+    script = "alike.schi",
+)
+
 py_library(
     name = "alike",
-    srcs = ["alike.py"],
+    srcs = [":alike_schematic_module"],
+    data = [
+        "//ledare/schematic/format:schi_declarations",
+        "//ledare/schematic/procedural:script_circuit",
+    ],
+    deps = [
+        ":alike_py_pb2",
+        "//ledare/schematic/procedural:script",
+    ],
+)
+
+py_library(
+    name = "alike_python",
+    srcs = ["alike_python.py"],
     deps = [
         ":alike_py_pb2",
         "//ledare/circuit:circuit_py_pb2",
@@ -41,14 +70,13 @@ py_test(
     name = "alike_test",
     size = "small",
     srcs = ["alike_test.py"],
-    data = [
-        "alike.schi",
-        "//ledare/schematic/format:schi_declarations",
-        "//ledare/schematic/procedural:script_circuit",
-    ],
+    # The front end's program and the finish's, which it runs as the build's
+    # actions do, are in the runfiles of :alike, the generated module, which
+    # names them.
     deps = [
         ":alike",
         ":alike_py_pb2",
+        ":alike_python",
         "//ledare:descriptor_set",
         "//ledare:parameters_py_pb2",
         "//ledare:schematic_circuit",
@@ -58,7 +86,6 @@ py_test(
         "//ledare/pdk",
         "//ledare/pdk:gf180mcuD_descriptor",
         "//ledare/pdk:sky130A_descriptor",
-        "//ledare/schematic/procedural:script",
         "@rules_python//python/runfiles",
     ],
 )

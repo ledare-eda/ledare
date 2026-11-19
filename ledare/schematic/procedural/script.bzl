@@ -1,18 +1,75 @@
-"""The build of a block whose schematic is a script, `<block>.star`.
+"""The build of a block whose schematic is a file: a script, `<block>.star`,
+or a drawn schematic, `<block>.schi`.
 
-`ledare_block(schematic = "<block>.star", parameters_type = ...)` states it
-(ledare/ledare.bzl). This file holds what is the script's own: the checks
-of the attributes that its BUILD file fails to load with
-(`schematic_problems`), the two actions that write its circuit on a process,
-the host's and the finish's (`script_circuit_actions`), and the rule that
-writes the Python module of its generator (`generated_module`)
-(proposals/done/procedural_schematics.md, "Step 4 in detail").
+`ledare_block(schematic = "<block>.star", parameters_type = ...)`, or
+`"<block>.schi"`, states it (ledare/ledare.bzl), the file's kind told by its
+extension (`SCHEMATIC_KINDS`). This file holds what is the file's own: the
+checks of the attributes that its BUILD file fails to load with
+(`schematic_problems`), and of a block that names a file which another
+block of its package names (`shared_module_problems`); the two actions that
+write its circuit on a process, its front end's and the finish's
+(`script_circuit_actions`); and the rule that writes the Python module of
+its generator (`generated_module`) (proposals/done/procedural_schematics.md,
+"Step 4 in detail"; proposals/schematic_format.md, "The build").
 """
 
 load("//ledare:block_info.bzl", "LedareBlockInfo", "check_process")
 load("//ledare:users.bzl", "USERS")
 
 visibility(USERS)
+
+# The kinds of a schematic of a file, by its extension: what the BUILD
+# file's errors call it (`noun`, and `what` with its article); its front end,
+# the program that writes a variant's declarations of it, which takes the
+# scripts' host's flags and exits as it does, so that the build's action and
+# the generated module run either the same way; and that action's mnemonic
+# and progress message. The finish is one for both
+# (proposals/schematic_format.md, "The front end").
+SCHEMATIC_KINDS = {
+    ".schi": struct(
+        noun = "drawn schematic",
+        what = "a drawn schematic",
+        front_end = "//ledare/schematic/format:schi_declarations",
+        mnemonic = "LedareSchiDeclarations",
+        progress_message = "Reading the drawn schematic of %{label}",
+    ),
+    ".star": struct(
+        noun = "script",
+        what = "a script",
+        front_end = "//ledare/schematic/procedural:script_declarations",
+        mnemonic = "LedareScriptDeclarations",
+        progress_message = "Evaluating the schematic script of %{label}",
+    ),
+}
+
+# The finish, which makes the circuit of either kind's declarations.
+FINISH = "//ledare/schematic/procedural:script_circuit"
+
+def schematic_kind(schematic):
+    """The kind of a schematic file, by its extension.
+
+    Args:
+      schematic: The file's name.
+
+    Returns:
+      Its extension that `SCHEMATIC_KINDS` knows, `.star` or `.schi`, or
+      None.
+    """
+    for extension in SCHEMATIC_KINDS:
+        if schematic.endswith(extension):
+            return extension
+    return None
+
+def schematic_stem(schematic):
+    """The name of the module that the build writes of a schematic file.
+
+    Args:
+      schematic: The file's name, of an extension of `SCHEMATIC_KINDS`.
+
+    Returns:
+      The name without its extension.
+    """
+    return schematic.removesuffix(schematic_kind(schematic))
 
 _LETTERS = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"
 _DIGITS = "0123456789"
@@ -71,10 +128,11 @@ def _is_module_name(name):
 def schematic_problems(name, generator, schematic, parameters_type, srcs, layout_py_srcs):
     """What is wrong with how a block's BUILD states its schematic.
 
-    A block's schematic is a script, `schematic = "<name>.star"` in its
-    package, with its parameters message's full name, `parameters_type`;
+    A block's schematic is a file in its package with its parameters
+    message's full name, `parameters_type`: a drawn schematic,
+    `schematic = "<name>.schi"`, or a script, `schematic = "<name>.star"`;
     or Python's, `generator = "<module>:<function>"`, whose decorator names
-    its class; never both. The build writes the Python module of a script's
+    its class; never both. The build writes the Python module of a file's
     generator, `<name>.py`, in the package, which holds the generator as
     `<name>`, so the name is no keyword of Python's, nor a name that the
     module imports, `ScriptGenerator` or the parameters' class, which the
@@ -93,46 +151,123 @@ def schematic_problems(name, generator, schematic, parameters_type, srcs, layout
       attributes are well formed.
     """
     if bool(generator) == bool(schematic):
-        return ["generator and schematic: %s names %s; its schematic is a script, `schematic = \"%s.star\"`, or Python's, `generator = \"%s:%s\"`" % (
+        return ["generator and schematic: %s names %s; its schematic is a file, a drawn schematic, `schematic = \"%s.schi\"`, or a script, `schematic = \"%s.star\"`; or Python's, `generator = \"%s:%s\"`" % (
             name,
             "both" if generator else "neither",
+            name,
             name,
             name,
             name,
         )]
     if generator:
         if parameters_type:
-            return ["parameters_type: %s's schematic is Python's, `generator = %r`, whose decorator names its parameters' class; parameters_type is a script's alone" % (name, generator)]
+            return ["parameters_type: %s's schematic is Python's, `generator = %r`, whose decorator names its parameters' class; parameters_type is a schematic file's alone" % (name, generator)]
         return []
-    if type(schematic) != "string" or not schematic.endswith(".star") or ":" in schematic or "/" in schematic:
-        return ["schematic: %s's schematic is %r, but a schematic in code is a script in the block's package, `<name>.star`, as `schematic = \"%s.star\"`" % (name, schematic, name)]
+    if type(schematic) != "string" or not schematic_kind(schematic) or ":" in schematic or "/" in schematic:
+        return ["schematic: %s's schematic is %r, but a schematic of a file is a drawn schematic, `<name>.schi`, or a script, `<name>.star`, in the block's package, as `schematic = \"%s.schi\"`" % (name, schematic, name)]
     problems = []
-    stem = schematic.removesuffix(".star")
+    extension = schematic_kind(schematic)
+    kind = SCHEMATIC_KINDS[extension]
+    stem = schematic_stem(schematic)
     if not _is_module_name(stem):
-        problems.append("schematic: %s's script is %r, whose name without `.star`, %r, is no module's name: a letter, then letters, digits and `_`" % (name, schematic, stem))
+        problems.append("schematic: %s's %s is %r, whose name without `%s`, %r, is no module's name: a letter, then letters, digits and `_`" % (name, kind.noun, schematic, extension, stem))
     elif stem in _PYTHON_KEYWORDS:
-        problems.append("schematic: %s's script is %r, whose name without `.star`, %r, is a keyword of Python's, which can't name the module that the build writes of it, nor the generator in it" % (name, schematic, stem))
+        problems.append("schematic: %s's %s is %r, whose name without `%s`, %r, is a keyword of Python's, which can't name the module that the build writes of it, nor the generator in it" % (name, kind.noun, schematic, extension, stem))
     elif stem == "ScriptGenerator" or (type(parameters_type) == "string" and stem == parameters_type.rpartition(".")[2]):
-        problems.append("schematic: %s's script is %r, whose name without `.star`, %r, is a name that the module that the build writes of it imports, which the generator in it would hide: rename the script" % (name, schematic, stem))
+        problems.append("schematic: %s's %s is %r, whose name without `%s`, %r, is a name that the module that the build writes of it imports, which the generator in it would hide: rename the %s" % (name, kind.noun, schematic, extension, stem, kind.noun))
     if not parameters_type:
-        problems.append("parameters_type: %s's schematic is a script, %r, which names no class of its parameters: state their message's full name, as `parameters_type = \"<proto package>.<message>\"`" % (name, schematic))
+        problems.append("parameters_type: %s's schematic is %s, %r, which names no class of its parameters: state their message's full name, as `parameters_type = \"<proto package>.<message>\"`" % (name, kind.what, schematic))
     elif type(parameters_type) != "string":
         problems.append("parameters_type: %s's parameters_type is a %s, not its parameters message's full name" % (name, type(parameters_type)))
     module = stem + ".py"
     for attribute, files in (("srcs", srcs), ("layout_py_srcs", layout_py_srcs)):
         if module in files:
-            problems.append("%s: %s names %s, but the build writes the module of the script %s's generator under that name: rename the file" % (attribute, name, module, schematic))
+            problems.append("%s: %s names %s, but the build writes the module of the %s %s's generator under that name: rename the file" % (attribute, name, module, kind.noun, schematic))
     return problems
 
-def script_circuit_actions(ctx, info, pdk, parameters, pdk_descriptor, host, finish, circuit, images):
-    """The two actions that write a script's circuit on `pdk`.
+def shared_module_problems(name, schematic, parameters_type, children, found):
+    """What is wrong with a block that shares a schematic file's module.
 
-    The host's, `LedareScriptDeclarations`, evaluates the script on the
+    A block shares the module where another block of its package that
+    names the file made it. The module of a file's generator is the file's, `<stem>.py`, which its
+    target `<stem>_schematic_module` writes: the first block of a package
+    that names the file makes the target, and a later one finds it and
+    depends on it, as two would both declare `<stem>.py`, which Bazel
+    refuses. The module imports one class of parameters and one generator
+    for each child, so the later block's `parameters_type` and `children`
+    are the first's (proposals/schematic_format.md, "The build").
+
+    Args:
+      name: The later block's name.
+      schematic: Its `schematic`, a file of `SCHEMATIC_KINDS`.
+      parameters_type: Its `parameters_type`.
+      children: Its `children`, each target as its label's text in the
+        package, `//<package>:<name>`.
+      found: Of the target that the package has of the file's module's
+        name, `<stem>_schematic_module`, which `native.existing_rule`
+        gives, a struct of its `name`; its `kind`; `first`, the block whose
+        macro made it; `script`, its file's name in the package; its
+        `parameters_type`; and its `children`, written as `children` is;
+        or None where the package has no such target yet.
+
+    Returns:
+      Each problem, a sentence that names the attribute; none where the
+      block may share the module, or where there is none to share.
+    """
+    if not found:
+        return []
+    if found.kind != "generated_module":
+        return ["schematic: %s's %s, %r, makes its generator's module as `%s`, but the package has a target of that name already, a %s: rename it" % (
+            name,
+            SCHEMATIC_KINDS[schematic_kind(schematic)].noun,
+            schematic,
+            found.name,
+            found.kind,
+        )]
+    if found.script != schematic:
+        return ["schematic: %s names %r, and %s names %r, whose generators' modules would both be `%s.py`: rename one" % (
+            name,
+            schematic,
+            found.first,
+            found.script,
+            schematic_stem(schematic),
+        )]
+    problems = []
+    if found.parameters_type != parameters_type:
+        problems.append("parameters_type: %s's is %r, but it shares %r with %s, whose is %r: the module of a file's generator imports one class of parameters, so blocks that share a file share their parameters_type" % (
+            name,
+            parameters_type,
+            schematic,
+            found.first,
+            found.parameters_type,
+        ))
+    if found.children != children:
+        problems.append("children: %s's are %s, but it shares %r with %s, whose are %s: the module of a file's generator imports one generator for each child, so blocks that share a file share their children" % (
+            name,
+            _children_text(children),
+            schematic,
+            found.first,
+            _children_text(found.children),
+        ))
+    return problems
+
+def _children_text(children):
+    """`children`, a dict from a field to a label, as the errors write it."""
+    if not children:
+        return "none"
+    return ", ".join(["`%s`: %s" % (field, label) for field, label in sorted(children.items())])
+
+def script_circuit_actions(ctx, info, pdk, parameters, pdk_descriptor, front_ends, finish, circuit, images):
+    """The two actions that write the circuit of a schematic file on `pdk`.
+
+    Its front end's, the scripts' host for a script and `schi_declarations`
+    for a drawn schematic (`SCHEMATIC_KINDS`), reads the file on the
     block's or variant's parameters in binary and its children's circuits,
     and writes its declarations, `name_<pdk>_declarations.binpb`; the
     finish's, `LedareScriptCircuit`, writes the circuit and the images of
-    its nets from them, the script, the PDK's descriptor and the children's
-    circuits (proposals/done/procedural_schematics.md, "The actions").
+    its nets from them, the file, the PDK's descriptor and the children's
+    circuits (proposals/done/procedural_schematics.md, "The actions";
+    proposals/schematic_format.md, "The build").
 
     Args:
       ctx: The context of `name_<pdk>_schematic_circuit`, whose name, without
@@ -142,7 +277,8 @@ def script_circuit_actions(ctx, info, pdk, parameters, pdk_descriptor, host, fin
       parameters: The File of the parameters in binary on `pdk`
         (`name_<pdk>_parameters.binpb`).
       pdk_descriptor: The File of the PDK's descriptor in binary.
-      host: The host's FilesToRunProvider, `script_declarations`.
+      front_ends: Dict from each extension of `SCHEMATIC_KINDS` to its
+        front end's FilesToRunProvider.
       finish: The finish's FilesToRunProvider, `script_circuit`.
       circuit: The File of the circuit, a binary Package.
       images: The File of the images of its nets, a binary NetImages.
@@ -151,17 +287,19 @@ def script_circuit_actions(ctx, info, pdk, parameters, pdk_descriptor, host, fin
       The File of the declarations.
     """
     script = info.script
+    extension = "." + script.file.extension
+    kind = SCHEMATIC_KINDS[extension]
     declarations = ctx.actions.declare_file(ctx.label.name.removesuffix("_schematic_circuit") + "_declarations.binpb")
     children = []
     for field, child in sorted(info.children.items()):
         check_process(child, pdk)
         if pdk not in child.circuits:
-            fail("%s: its child in `%s`, %s, gives no circuit on %s, which its script reads" % (ctx.label, field, child.block, pdk))
+            fail("%s: its child in `%s`, %s, gives no circuit on %s, which its %s reads" % (ctx.label, field, child.block, pdk, kind.noun))
         children.append((field, child.circuits[pdk]))
     child_args = ["--child=%s=%s" % (field, file.path) for field, file in children]
     child_files = [file for _, file in children]
     ctx.actions.run(
-        executable = host,
+        executable = front_ends[extension],
         arguments = [
             "--script=" + script.file.path,
             "--name=" + script.file.short_path,
@@ -171,8 +309,8 @@ def script_circuit_actions(ctx, info, pdk, parameters, pdk_descriptor, host, fin
         ] + child_args + ["--output=" + declarations.path],
         inputs = [script.file, script.descriptors, parameters] + child_files,
         outputs = [declarations],
-        mnemonic = "LedareScriptDeclarations",
-        progress_message = "Evaluating the schematic script of %{label}",
+        mnemonic = kind.mnemonic,
+        progress_message = kind.progress_message,
     )
 
     ctx.actions.run(
@@ -200,13 +338,12 @@ def _rlocationpath(ctx, file):
 
 def _generated_module_impl(ctx):
     script = ctx.file.script
-    out = ctx.actions.declare_file(script.basename.removesuffix(".star") + ".py")
+    out = ctx.actions.declare_file(script.basename.removesuffix("." + script.extension) + ".py")
     args = ctx.actions.args()
     args.add("--script=" + script.path)
     args.add("--name=" + script.short_path)
     args.add("--descriptors=" + ctx.file.descriptors.path)
     args.add("--message=" + ctx.attr.parameters_type)
-    args.add("--block=" + ctx.attr.block)
     for field, target in sorted(ctx.attr.children.items()):
         args.add("--child=%s=%s" % (field, target[LedareBlockInfo].generator))
     args.add("--host=" + _rlocationpath(ctx, ctx.executable.host))
@@ -218,24 +355,25 @@ def _generated_module_impl(ctx):
         inputs = [script, ctx.file.descriptors],
         outputs = [out],
         mnemonic = "LedareGeneratedModule",
-        progress_message = "Writing the generator of the schematic script of %{label}",
+        progress_message = "Writing the generator of the schematic file of %{label}",
     )
     return [DefaultInfo(files = depset([out]))]
 
-# The Python module of a script's generator, `<stem>.py` in the block's
-# package, for the Python that imports one: the block's layout, bench and
-# tests (ledare/schematic/procedural/generated_module.py). It holds a
-# `ScriptGenerator` of the script's text, its parameters' class, which the
-# descriptor set names the Python module of, its children's generators, from
-# their LedareBlockInfo, and the paths in the runfiles of the host's program
-# and the finish's.
+# The Python module of a schematic file's generator, `<stem>.py` in the
+# file's package, for the Python that imports one: the layout, bench and
+# tests of each block that names the file
+# (ledare/schematic/procedural/generated_module.py). The file's target,
+# `<stem>_schematic_module`, which the first block of a package that names
+# the file makes, and a later one depends on (`shared_module_problems`). It
+# holds a `ScriptGenerator` of the file's text, its parameters' class, which
+# the descriptor set names the Python module of, its children's generators,
+# from their LedareBlockInfo, and the paths in the runfiles of its front
+# end's program and the finish's.
 generated_module = rule(
     implementation = _generated_module_impl,
     attrs = {
-        # The block's label, which the module's docstring names.
-        "block": attr.string(mandatory = True),
-        # Dict from a field of the block's parameters to its child's target,
-        # a block's `name`, whose generator the module imports.
+        # Dict from a field of the parameters to its child's target, a
+        # block's `name`, whose generator the module imports.
         "children": attr.string_keyed_label_dict(providers = [LedareBlockInfo]),
         # The descriptor set of the block's protos,
         # `name_parameters_descriptors`.
@@ -243,20 +381,22 @@ generated_module = rule(
         # The finish's program, whose path in the runfiles the module holds;
         # the module's library carries it in its runfiles.
         "finish": attr.label(
-            default = "//ledare/schematic/procedural:script_circuit",
+            default = FINISH,
             executable = True,
             cfg = "target",
         ),
-        # The host, whose path in the runfiles the module holds; the module's
-        # library carries it in its runfiles.
+        # The file's front end, its kind's in `SCHEMATIC_KINDS`, whose path in
+        # the runfiles the module holds; the module's library carries it in
+        # its runfiles.
         "host": attr.label(
-            default = "//ledare/schematic/procedural:script_declarations",
+            mandatory = True,
             executable = True,
             cfg = "target",
         ),
         # The full name of the parameters message.
         "parameters_type": attr.string(mandatory = True),
-        "script": attr.label(mandatory = True, allow_single_file = [".star"]),
+        # The schematic file, a script or a drawn schematic.
+        "script": attr.label(mandatory = True, allow_single_file = list(SCHEMATIC_KINDS)),
         "_writer": attr.label(
             default = "//ledare/schematic/procedural:generated_module",
             executable = True,

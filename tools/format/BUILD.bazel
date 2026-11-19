@@ -86,6 +86,28 @@ py_binary(
 )
 
 genrule(
+    name = "schi_fmt_runfile",
+    srcs = ["//ledare/schematic/format:schi_fmt"],
+    outs = ["schi_fmt_runfile.py"],
+    cmd = "echo 'SCHI_FMT_RUNFILE = \"$(rlocationpath //ledare/schematic/format:schi_fmt)\"' > $@",
+)
+
+# Drawn schematics, .schi files, by the format's own formatter
+# (docs/schematic_format.md, "Formatting").
+py_binary(
+    name = "schi_format",
+    srcs = [
+        "schi_format.py",
+        ":schi_fmt_runfile",
+    ],
+    data = ["//ledare/schematic/format:schi_fmt"],
+    deps = [
+        ":sources",
+        "@rules_python//python/runfiles",
+    ],
+)
+
+genrule(
     name = "spec_fmt_runfile",
     srcs = ["//ledare/spec/format:spec_fmt"],
     outs = ["spec_fmt_runfile.py"],
@@ -106,6 +128,14 @@ py_binary(
         ":sources",
         "@rules_python//python/runfiles",
     ],
+)
+
+py_test(
+    name = "schi_format_test",
+    size = "small",
+    srcs = ["schi_format_test.py"],
+    data = [":schi_format"],
+    deps = ["@rules_python//python/runfiles"],
 )
 
 py_test(
@@ -138,8 +168,8 @@ py_test(
     ],
 )
 
-# rules_lint's language dispatch does not include .txtpb, .stk or .bench files, and
-# gives .spec files to Python's, which ruff_format leaves to spec_format. C and C++
+# rules_lint's language dispatch does not include .txtpb, .stk, .schi or .bench files,
+# and gives .spec files to Python's, which ruff_format leaves to spec_format. C and C++
 # are formatted by the pinned clang-format, in Google's style (//:.clang-format).
 format_multirun(
     name = "code_format",
@@ -199,6 +229,7 @@ py_test(
         command = ":%s_format" % name,
     )
     for name in [
+        "schi",
         "spec",
         "stick",
         "textproto",
@@ -214,6 +245,7 @@ py_test(
         name = "format" + suffix,
         commands = [
             "code_format" + suffix,
+            "schi" + suffix,
             "spec" + suffix,
             "stick" + suffix,
             "textproto" + suffix,

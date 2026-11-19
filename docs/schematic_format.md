@@ -1,0 +1,448 @@
+# Drawn schematics, `.schi` files
+
+A block whose schematic a person designs states it as a file, `<block>.schi`:
+its ports, an ASCII drawing of its topology, the part that each drawn element
+is, and its intents, with sizes that are formulas of the block's parameters. A
+front end in Rust reads it in a build action, the block's parameters and its
+children's circuits in, its declarations out, and the scripts' finish makes the
+circuit from them, with no Python of the block's. This guide says how to write
+one. Why the format is as it is is in
+[decisions/schematics.md, Drawn schematics' files](decisions/schematics.md#drawn-schematics-files),
+and how it was built in
+[proposals/schematic_format.md](proposals/schematic_format.md).
+
+Ledare's fixture blocks in
+[ledare/tests/schi_block_test](../ledare/tests/schi_block_test) are written so;
+each drawn block's `@schematic` is ported to a file in turn.
+
+## When a schematic is a `.schi` file
+
+A schematic whose drawing helps a reader follow its topology is drawn, in a
+`.schi` file. A schematic whose parts or ports follow from a parameter, as an
+array's bits, or whose wiring only connects pins to named nets, is a script
+([schematic_scripts.md](schematic_scripts.md);
+[decisions/schematics.md](decisions/schematics.md#circuits-and-drawings), "ASCII
+drawings for hand-designed cells, code for generated structure"). A `.schi` file
+has no loops, functions or comprehensions: a block that needs one is a script.
+
+## The file
+
+A file is written in Python's syntax, with none of Python's meaning, as a stick
+diagram, a bench and a spec are. It binds its formulas at its top, one a line,
+and then calls `schematic(...)` once:
+
+```text
+file := formula_binding* schematic(...)
+```
+
+The inverter's, which writing_a_block.md shows as a `@schematic`:
+
+```python
+schematic(
+    ports = [
+        inp("a", edge = "top"),
+        out("y", edge = "top"),
+        supply("vdd"),
+        ground("vss"),
+    ],
+    drawing = r"""
+               [vdd]
+                |
+                s
+          *---gMPb---[vdd]
+          |     d
+   [a]----*     *----[y]
+          |     d
+          *---gMNb---[vss]
+                s
+                |
+               [vss]
+""",
+    parts = {
+        "MP": pmos("core", w = p().wp, l = p().l),
+        "MN": nmos("core", w = p().wn, l = p().l),
+    },
+    doc = "A CMOS inverter: MP pulls y up while a is low, and MN pulls it down while a is high.",
+)
+```
+
+`schematic` takes its keywords in this order: `ports`, `drawing` and `parts`,
+always written; `intents` and `requires`, left out where they would be empty;
+and `doc`. There are no loops, no `if` blocks, no functions and no
+comprehensions: a value that depends on a parameter is a
+[formula](#what-a-file-reads).
+
+### Words, keywords and names
+
+As in a stick diagram
+([stick_format.md, Words, keywords and names](stick_format.md#words-keywords-and-names)):
+
+- a word of the format stands only before `(`, always with its brackets:
+  `nmos(...)`, `p()`;
+- a keyword stands before `=` inside a call: `size = `, `doc = `;
+- any other bare name is a formula that the file binds: `tail` in
+  `multiplier = tail`.
+
+A quoted string is a fixed value or a name from outside the file's formulas: a
+port, a net, a part, a device's class, an edge. The words are the scripts', with
+the same arguments in the same order
+([schematic_scripts.md, The words](schematic_scripts.md#the-words)), but for
+what a drawing and data make other: a part takes no name and no pins' nets
+([Parts](#parts)), and `schematic`, `instance`, `child`, `p`, `preset_match` and
+`require` are the format's own.
+
+### The BUILD
+
+The block's BUILD names the file in place of a `generator`, with the full name
+of the block's parameters message, as a script's does
+([schematic_scripts.md, The file and its BUILD](schematic_scripts.md#the-file-and-its-build)):
+
+```starlark
+ledare_block(
+    name = "inverter",
+    srcs = [
+        "inverter_bench.py",
+        "inverter_spec.py",
+    ],
+    parameters_type = "blocks.inverter.InverterParameters",
+    schematic = "inverter.schi",
+    ...
+    deps = [":inverter_py_pb2"],
+)
+```
+
+The extension tells the build that the file is a drawn schematic's. Its
+`children` are what the file's `child("field")` reads. The parameters message is
+in a proto of the block's own, whose `py_proto_library` stays in `deps`,
+declared above the block in the BUILD file, where the module that the build
+writes looks for it, beside the `deps` of other packages. Its BUILD file fails
+to load, saying why, where it names both a `schematic` and a `generator`, or
+neither, a file whose name without `.schi` isn't a module's name (a letter, then
+letters, digits and `_`, and no keyword of Python's, nor `ScriptGenerator` or
+the parameters' class, which the module imports), `parameters_type` without a
+file or a file without it, or a file of `srcs` or `layout_py_srcs` named as the
+module that the build writes, `inverter.py`
+([The Python that imports its generator](#the-python-that-imports-its-generator)).
+
+Two blocks of one package may name one file, as the OTA's `ota` and
+`ota_low_offset` are to: the second states the first's `parameters_type` and
+`children`, or its BUILD file fails to load, saying so, as the module that the
+build writes of the file imports one class of parameters and one generator a
+child. Each block builds the file at its own parameters.
+
+## Ports
+
+`ports` is a list, the module's interface in the order of its SPICE pins, of the
+scripts' port words:
+
+| Word | By position | By keyword |
+| -- | -- | -- |
+| `inp`, `out`, `inout`, `supply`, `ground`, `bias` | the port's name | `edge = None`, `no_connect = False` |
+| `clock` | the port's name | `edge = None`, `complement = None`, `no_connect = False` |
+
+`inp` is an input signal, `out` an output signal, `inout` an inout signal,
+`supply` and `ground` inout supplies, `bias` an input bias and `clock` an input
+clock, as a script's and `ledare.schematic.schematic`'s. A port is the drawing's
+net of its name, `[a]`, so its name is letters and digits, as a label's is.
+`edge` is the edge of the cell where a parent joins the port, `"top"`,
+`"bottom"`, `"left"` or `"right"`
+([writing_a_block.md, Schematic](writing_a_block.md#schematic)); `complement`
+names a clock's complement, another port. Every argument is a literal: no drawn
+block's ports follow from its parameters.
+
+A port that no pin is on, as a substrate that only the layout taps, says so with
+`no_connect = True`.
+
+## The drawing
+
+`drawing` is one string in the syntax of
+[schematic_syntax.md](schematic_syntax.md): elements, wires, net labels and
+pins. It is written raw, `r"""..."""`, so that a `\` of a diagonal wire is a
+character of the drawing; one that holds no `\` reads unraw too, and the
+formatter writes it raw. It is held as a bench's fixture holds its own
+([bench_format.md, Fixtures](bench_format.md#fixtures)).
+
+- Each part is drawn once, and each drawn element is a part.
+- Every pin is connected: a drawing leaves no pin open, and a schematic that
+  must is a script, with `no_connect()`.
+- A net that is no port is on two pins at least, and a port on one, unless it is
+  `no_connect = True`. A mistyped label is a second net, so the error names the
+  module's nearest net.
+- A net without a label is named by its alphabetically first pin, `M1.s`, which
+  an intent can name.
+
+## Parts
+
+`parts` is a dict from each drawn element's name to its part, a call of its
+kind's word, with the device's class first, the PDK's by the name that its
+descriptor gives it (`"core"`, `"thick_oxide"`, `"poly_high"`, `"mim"`), always
+written, as it chooses an oxide and a voltage rating:
+
+| Word | By position | By keyword |
+| -- | -- | -- |
+| `nmos`, `pmos` | its class | `w`, `l`, `fingers = 1`, `multiplier = 1`; or `size`, `copies = 1` |
+| `resistor` | its class | `l`, `w = None`, `multiplier = 1` |
+| `capacitor` | its class | `w`, `l`, `multiplier = 1` |
+| `diode` | its class | `w`, `l` |
+| `instance` | `child("field")` |  |
+
+A part takes no name, as its key is its name, and no pins' nets, as the drawing
+connects them. A name is a key once: a second is refused, where Python's dict
+would drop it. The dict's order is the author's and means nothing, so a pair's
+two parts can stand together; the module holds its parts sorted by name.
+
+- **`w` and `l`** are formulas of nm, and `fingers` and `multiplier` formulas of
+  counts. A MOSFET's `w` is its total width, which the PDK splits into its
+  fingers. A resistor's `w = None`, or a formula that is `None` in a variant, is
+  its class's own width: `w = p().rz_width` of an optional length.
+- **`size = p().input`** gives a `ledare.MosfetSize` in place of the four, as
+  `nmos_of` takes one. It is a path to a field of that type, always set, not a
+  formula ([What a file reads](#what-a-file-reads)).
+- **`copies = n`,** beside `size` alone, is that many of the size in parallel:
+  the part's multiplier is the size's times `n`, and the rest is the size's. So
+  a mirror's output, `tail_ratio` times its reference, is
+  `size = p().bias, copies = p().tail_ratio`. `n` is a formula of a count, which
+  a variant refuses where it isn't positive, or where the part's multiplier
+  would pass the 32 bits that a circuit holds. Where a part takes its four sizes
+  by keyword, `multiplier` says it.
+- **`size = dummy_switch_size(size, ratio)`** is a dummy switch's size, from its
+  switch's, a path to its `ledare.MosfetSize`, and the ratio that its
+  `dummy_switch` intent states, written alike ([Intents](#intents)): what
+  Python's `dummy_switch_size` computes, at the switch's length and multiplier,
+  `ratio` times its fingers, each as wide as the switch's, where that is a whole
+  number, so that the two share their diffusion at one width, and else as many
+  fingers, each `ratio` as wide. A variant refuses, in the Python's words, a
+  ratio that isn't positive, a ratio by its path whose denominator isn't, and
+  fingers that would be no whole number of nm wide; a written ratio whose
+  denominator is 0 is refused when the file is read. It stands at `size` alone,
+  with no `copies` beside it.
+- **`instance(child("first"))`** places the built circuit of the child that the
+  block's BUILD names for that field. Its pins are the child's ports, which the
+  drawing connects, usually in a pin list, `X1([a] y [vdd] [vss])`.
+
+The OTA's tail, `tail_ratio` copies of its bias's size, and an equalizer's dummy
+switch, half as wide as the switch M4:
+
+```python
+"M5": nmos("core", size = p().bias, copies = p().tail_ratio),
+"M4": nmos("core", size = p().switch),
+"MD": nmos("core", size = dummy_switch_size(p().switch, (1, 2))),
+```
+
+with, in `intents`,
+`dummy_switch("MD", switch = "M4", node = "outp", ratio = (1, 2))`. Validation
+holds the dummy's width to its intent's ratio, which counts the multiplier on
+both.
+
+## Intents
+
+`intents` is a list of the scripts' intent words with the scripts' arguments
+([schematic_scripts.md, The words](schematic_scripts.md#the-words);
+[intents.md](intents.md)): `symmetric` and `mirrored` of two parts,
+`parasitic_symmetry`, the presets `precise_match`, `moderate_match` and
+`minimal_match`, each group property alone, as `common_centroid([...])`,
+`sensitive`, `aggressor`, `speed_critical` and `resistance_critical` of a net,
+`aging_critical` of a MOSFET, `forward_biased` and `dummy_switch`. The list is
+the author's order of the declarations, which the declarations keep, and in
+which errors are reported; its order means nothing to the circuit. The finished
+circuit holds the intents canonical: each preset expanded into its properties,
+the properties on the same members merged, a repeated one once, and all of them
+sorted ([decisions/schematics.md, Intents](decisions/schematics.md#intents),
+"Schematic intents compose through `intents=`"), so `module.netlist.intents` is
+not in the file's order; `block.describe_intents()` gives each with its source.
+The OTA's:
+
+```python
+intents = [
+    mirrored("M1", "M2"),
+    mirrored("M3", "M4"),
+    parasitic_symmetry(),
+    preset_match(["M1", "M2"], level = p().input_matching),
+    preset_match(["M3", "M4"], level = p().load_matching),
+    minimal_match(["M6", "M5"]),
+],
+```
+
+Their arguments are literals, but two:
+
+- **`preset_match(members, level = formula)`** is the preset that a parameter
+  chooses, for a block whose variants ask for different levels. `level` is a
+  formula of the names of `ledare.MatchGroup.Level` in lower case, `"minimal"`,
+  `"moderate"`, `"precise"` or `"level_unspecified"`: a field of that enum, a
+  literal, or a table of them. `"precis"`, a `string` field or another enum's is
+  refused when the file is read, and a variant whose level is
+  `"level_unspecified"` is refused there. It takes `without` and `electrical`,
+  as the three presets do.
+- **A dummy switch's `ratio`** is exact: an int, `ratio = 1`, a pair of ints,
+  its numerator and its denominator, `ratio = (1, 2)`, or a path to a
+  `ledare.Ratio` of the parameters, `ratio = p().output_dummy_switches`, whose
+  denominator a variant refuses where it isn't positive.
+
+A pair of nets that `parasitic_symmetry` excludes is a tuple,
+`exclude_capacitances = [("outp", "vdd")]`, and a preset's `without` and
+`electrical` name the group properties by their words, `["end_dummies"]`. An
+intent names parts and nets as the drawing names them, an unlabelled net by its
+first pin, `"M1.d"`. A keyword whose value is its word's default is left out, as
+the formatter leaves it.
+
+## `require`
+
+`requires` is a list of what the parameters must hold for the schematic to be
+built, where a `@schematic` raised `ValueError`:
+
+```python
+requires = [
+    require(
+        p().load.w % p().load.fingers == 0,
+        why = "the load's width splits into whole fingers",
+    ),
+],
+```
+
+The test is a formula of type `Bool`, and `why` says why. A variant whose
+parameters make a test false is refused, with its `why` and the values of the
+parameters that the test read, and every one that fails is reported:
+
+```text
+blocks/x/x.schi:47:13: this `require` fails, where p().load.w = 4000 and p().load.fingers = 3: the load's width splits into whole fingers
+            p().load.w % p().load.fingers == 0,
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+```
+
+What a word refuses by itself needs no `require`: a `copies` or a dummy switch's
+ratio that isn't positive, a level that names no preset.
+
+## `doc`, not comments
+
+A file has no comments, as the formatter couldn't keep them in place, and a GUI
+is to edit the file and print it back. A note is a `doc`, the last keyword, one
+string, which means nothing to the circuit: `schematic`, each port, each part
+and each intent take one. What a block's Python module said in its docstring is
+the `doc` of `schematic`, in paragraphs. A `doc` is neither empty nor blank;
+leave it out where it would say nothing.
+
+Prose is written as the bench format writes it
+([bench_format.md, Prose](bench_format.md#prose)): a `"""` block, wrapped at its
+words, where it doesn't fit on its line or holds a paragraph break, and a
+`"..."` string otherwise. A file's prose is every `doc`, a `require`'s `why` and
+`forward_biased`'s `why`, which the circuit carries; the formatter never changes
+a string's value.
+
+## What a file reads
+
+**`p()`,** the block's parameters, in formulas, which are a stick diagram's
+([stick_format.md, Formulas](stick_format.md#formulas)): numbers, strings,
+booleans and `None`, a parameter by its path, a formula bound above,
+`x if c else y`, a table over an enum's values, comparisons, `and`, `or`, `not`,
+and `+ - * // %` on integers. A field reads as Stick types it
+([Typing from the parameters' descriptor](stick_format.md#typing-from-the-parameters-descriptor)):
+an int, a bool and a string as themselves, an enum as its value's name in lower
+case, a `ledare.Length` as an int of nm, and a message by a further `.field`
+where it is marked `LEGACY_REQUIRED`. A formula is bound once, above where it is
+used, and used somewhere:
+
+```python
+half = p().load.w // 2
+level = {"four_tracks": "precise", "three_levels": "minimal"}[p().output_crossing]
+```
+
+**A path to a message,** where a position takes one: `size` and
+`dummy_switch_size`'s first argument a `ledare.MosfetSize`, and a dummy switch's
+ratio, at its intent or at `dummy_switch_size`, a `ledare.Ratio`. Each field of
+the path is a message's that is always set, `LEGACY_REQUIRED`, as
+`p().leg.size`.
+
+**`child("field")`,** in `instance`.
+
+Nothing else: no `pdk()`, no quantity, no file. A schematic that must differ
+between PDKs reads a parameter, as each PDK has its own parameters.
+
+The file is typed once, against the parameters' descriptor, before any variant
+is evaluated, so a formula of the wrong type, a table that leaves out a value of
+its key or a path to a field that may be unset fails for every variant at once.
+Each variant then evaluates the formulas: one that fails there, as `//` by zero
+or a length that holds no whole number of nm, is refused in that variant. A file
+reads the fields that it names and no other, so a field that it never reads
+fails nothing, where a script's `p()` reads the whole message.
+
+## Errors
+
+An error stands at its place in the file, rendered with the file's path, line
+and column, the line and carets under what it names, as a stick diagram's and a
+script's are:
+
+```text
+blocks/x/x.schi:20:10: the net `vs` is on one pin, `b` of `M2`, and a net that is no port is on two pins at least; the nearest of the module's nets is `vss`
+  [a]---gM2b---[vs]
+         ^^
+```
+
+Reading the file reports every error of its shape and types, without a variant:
+a word or a keyword that the format doesn't know, an argument too many or left
+out, a word that can't stand where it is, a name stated twice, a formula that
+doesn't type, a comment. A variant's build reports its own, together and in the
+order of the text: a formula, a `require` or a path that fails at its
+parameters, a drawing that doesn't parse, a part not drawn or an element of no
+part, a pin not connected, the nets' rule, a child that the BUILD doesn't name,
+and a part or net that an intent names and the module lacks. The finish then
+makes each part from the PDK's class, with its checks of the size and the grid,
+and expands each preset; its errors stand at the part's or the intent's entry.
+Validation reads the module whole, so its errors, as a floating gate, stand at
+no place.
+
+Every declared variant on each PDK builds the file, and the action fails, naming
+the block's `name_<pdk>_schematic_circuit` target, with the errors on its
+output.
+
+## Formatting
+
+`bazel run //:format` writes each `.schi` file's canonical text with the
+format's own formatter, `schi_fmt`, and `bazel run //:format.check` holds every
+file to it: lines up to 100 characters; `schematic(...)` and its lists and dict
+broken one entry a line, with a trailing comma, and any other call, list or dict
+on one line where it fits; the formulas first, then a blank line, then
+`schematic`; each word's keywords in its order, then `doc`; a keyword whose
+literal is its default left out; the drawing as it is, raw; prose as the bench
+format writes it. It reads a file's shape alone, without its block's parameters,
+so it formats a file that doesn't type, and leaves one that doesn't read as it
+is, with its errors. `bazel run //tools/format:schi -- <files>` formats only
+those.
+
+## The Python that imports its generator
+
+The layout, the bench and the tests are Python, which imports a block's
+generator. The build writes a Python module of the file's name in its package,
+`blocks/inverter/inverter.py`, which holds a `ScriptGenerator` named as the
+file, `inverter`, of the file's text, its parameters' class and its children's
+generators, as of a script
+([schematic_scripts.md, The Python that imports its generator](schematic_scripts.md#the-python-that-imports-its-generator)):
+`from blocks.inverter.inverter import inverter` imports it, and building a block
+with it runs `schi_declarations` and the finish from the runfiles, as the
+build's actions do. Don't edit the module: edit the file. The module is the
+file's, `<stem>_schematic_module`, which two blocks that share the file share;
+each block's `name_generated_module_test` holds the circuit that the module
+builds from its parameters to the one that its actions wrote, byte for byte, on
+each PDK. A name that a layout or a bench needs of the schematic is read from
+the circuit, not stated again beside the file.
+
+A block ported from a `@schematic` keeps its circuit's bytes: compare them as
+[schematic_scripts.md, Changing a script without changing its circuit](schematic_scripts.md#changing-a-script-without-changing-its-circuit)
+says.
+
+## Trying a piece of a file
+
+To try a file outside its block's build, run its front end as the block's
+declarations action does:
+`bazel aquery 'mnemonic(LedareSchiDeclarations, //blocks/<block>:<block>_<pdk>_schematic_circuit)'`
+prints the action's command line, which takes a file in `scratch/` in place of
+the block's. `schi_declarations` exits 0 with the declarations written, 1 with
+the file's errors on its output, and 2 where its inputs don't read.
+
+## What comes later
+
+[proposals/schematic_format.md](proposals/schematic_format.md) plans what this
+guide doesn't teach yet, with its step 6: `when = cond` on a part or an intent,
+for one that only some variants have, a drawing in sheets,
+`sheet(r"""...""", when = cond)`, for parts that only some variants draw, and a
+path through an optional message that a `when` says is set. Until then `when`
+and `sheet` are refused as any unknown keyword and word.

@@ -1,0 +1,30 @@
+// The parameters of the fixture blocks whose schematics are drawn
+// schematics' files: stage.schi's common-source stage, which :stage and
+// :second_stage share, chain.schi's two stages in series, and bias.schi's
+// diode-connected transistor, which :second_bias and :bias share.
+
+edition = "2023";
+
+package ledare.tests.schi_block_test;
+
+import "ledare/parameters.proto";
+import "ledare/units.proto";
+
+message StageParameters {
+  // The input transistor M1.
+  ledare.MosfetSize input = 1 [features.field_presence = LEGACY_REQUIRED];
+  // The load R1's length; its width is its class's own.
+  ledare.Length load_length = 2 [features.field_presence = LEGACY_REQUIRED];
+}
+
+message ChainParameters {
+  // The stage that it places twice, which the build fills in from :stage.
+  StageParameters stage = 1 [features.field_presence = LEGACY_REQUIRED];
+}
+
+message BiasParameters {
+  // The diode-connected transistor M1.
+  ledare.MosfetSize diode = 1 [features.field_presence = LEGACY_REQUIRED];
+  // The resistor R1 that feeds it from vdd; its width is its class's own.
+  ledare.Length feed_length = 2 [features.field_presence = LEGACY_REQUIRED];
+}
