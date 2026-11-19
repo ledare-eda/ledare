@@ -7,10 +7,15 @@ top plates are all on `top`, the comparator's input; the bottom plates are the
 ports `b0`, `b1`, ... and `bd`, which a SAR's switches drive. `vss` is the
 substrate, which the top plate's parasitic capacitance is to.
 
-- `cdac.py`: the schematic, a capacitor of multiplier 2^k per bit. The number of
-  bits sets the ports, so the generator is code. The capacitors are a matched
-  group at the precise level, as a DAC's are: their ratios set its linearity
-  (see "Matching helpers and overrides" in `docs/intents.md` and "Blocks declare
+- `cdac.star`: the schematic, a script
+  ([schematic_scripts.md](../../docs/schematic_scripts.md)), a capacitor of
+  multiplier 2^k per bit. The number of bits sets the ports, so the schematic is
+  code. The build writes its generator, `blocks.cdac.cdac`, which the layout and
+  the DAC comparator import; they, and the bench, read the bottom plates from
+  the circuit, the ports but `top` and `vss`, in their order, and each plate's
+  capacitor as the one whose `b` is on it. The capacitors are a matched group at
+  the precise level, as a DAC's are: their ratios set its linearity (see
+  "Matching helpers and overrides" in `docs/intents.md` and "Blocks declare
   their groups at the levels their targets ask for" in
   `docs/decisions/blocks.md`).
 - `cdac_bench.py`: each bit's weight, the fraction of a step on its bottom plate
@@ -157,8 +162,8 @@ capacitance at 1 MHz.
 
 ## Matching
 
-The capacitors are a matched group at the precise level (`cdac.py`), as a DAC's
-are. The matching test (`:cdac_<pdk>_matching`) measures the group by its
+The capacitors are a matched group at the precise level (`cdac.star`), as a
+DAC's are. The matching test (`:cdac_<pdk>_matching`) measures the group by its
 plates, as it measures a group of transistors by its fingers (see "Checks" in
 [layout.md](../../docs/layout.md#checks)), and the symmetry test by its bottom
 plates' wiring to the top plate, per unit, which adds to each bit's weight;

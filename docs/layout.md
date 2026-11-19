@@ -903,7 +903,7 @@ why:
 
 ```python
 layout.exclude_fill(
-    *devices(p.bits),
+    *nets,  # the array's capacitors, which `nets` maps to their bottom plates
     why="the array has no diffusion across gaps of 20 um and more, ...",
 )
 ```

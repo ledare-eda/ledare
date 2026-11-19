@@ -262,10 +262,9 @@ def inverter(p: InverterParameters, pdk: Pdk) -> dict[str, Part]:
 - For structure that follows from parameters (arrays, chains), or wiring that
   only connects pins to named nets, write the schematic as a script,
   `<block>.star` ([schematic_scripts.md](schematic_scripts.md)), as
-  [blocks/voltage_divider](../blocks/voltage_divider) does. Blocks not yet
-  ported write it in Python with `@generator` and a `Netlist`; where the ports
-  follow from the parameters too, `ports` is a function of them, as
-  [blocks/cdac](../blocks/cdac) has for its bits.
+  [blocks/voltage_divider](../blocks/voltage_divider) does, and
+  [blocks/cdac](../blocks/cdac), whose ports follow from its bits. Blocks not
+  yet ported write it in Python with `@generator` and a `Netlist`.
 - A net that is no port is on two pins at least, and a port on one: the build
   refuses a net on one pin, naming the module's nearest net, as a mistyped name
   is a second net. Leave a pin open on purpose with `no_connect()` in its net's

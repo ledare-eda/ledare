@@ -262,7 +262,16 @@ beside the script. A layout has its block's circuit as `layout.schematic`, whose
 name (`module.netlist.devices`) and the nets sorted (`module.netlist.nets`); a
 test builds it with the generator, `voltage_divider(p, pdk).module`. A function
 that a test calls without a layout takes the names that it needs as an argument,
-as the divider's `techniques(p, pdk, chain)` takes its chain's nets.
+as the divider's `techniques(p, pdk, chain)` takes its chain's nets. A parent's
+layout reads a child's from the child's block,
+`layout.schematic.instance("XP")`; a bench from the block under test,
+`self.dut.pins`, which it gives a measurement as an argument, a tuple, as the
+reader's `self` reads nothing of the bench; and a parent's Python generator from
+the child's block that it builds, `cdac(p.dac, pdk).pins`. A parent whose ports
+follow from such names builds the child before it states them, which
+`@generator`'s `ports`, a function of the parameters alone, can't: until it is a
+script, which reads them from `child("dac").ports`, it is a `Generator` of a
+function of the parameters and the PDK, as blocks/dac_comparator's.
 
 ## Porting a Python generator
 
@@ -271,8 +280,9 @@ circuit:
 
 1. Before changing anything, build every target's
    `name_<pdk>_schematic_circuit`, the block's and its variants'
-   (`bazel query 'filter("_schematic_circuit$", //blocks/<block>:*)'`), and keep
-   a copy of each `bazel-bin/blocks/<block>/*_schematic_circuit.binpb`.
+   (`bazel query 'filter("_schematic_circuit$", //blocks/<block>:*)'`), and
+   those of each parent that places it, whose module holds the block's, and keep
+   a copy of each `*_schematic_circuit.binpb` in `bazel-bin`.
 2. Write `<block>.star` from the generator, in its order: the ports, then the
    parts, then the intents. A module's devices are sorted by name, so the order
    of the parts' calls doesn't change the circuit, but each part's name, class,
@@ -285,4 +295,8 @@ circuit:
 4. Build the same targets again and compare each file with its copy, byte for
    byte (`cmp`): the module's name ends in its content's hash, so equal bytes
    are the same circuit, and the layouts, goldens and simulations that follow
-   from it are unchanged.
+   from it are unchanged. Where a bench changes, as to read a name from its
+   block under test, its simulations' requests stay the same bytes too: compare
+   the request and result files of the block's `*_simulations` targets, built
+   before and after with `--remote_download_all`, which only then are all on
+   disk.

@@ -1,0 +1,30 @@
+"""The binary-weighted capacitor array of a SAR ADC's charge-redistribution
+DAC: bit k is 2^k unit MIM capacitors, one capacitor of multiplier 2^k, and
+a dummy LSB of one unit ends the array, so that it is 2^bits units and bit
+k's weight is 2^k / 2^bits. The top plates (`a`) are all on `top`, the
+comparator's side; the bottom plates (`b`) are the ports b0, b1, ... and
+bd, which a SAR's switches drive. The number of bits sets the ports, so the
+schematic is a script."""
+
+bits = ["%d" % k for k in range(p().bits)]
+unit = dict(w = p().unit_width, l = p().unit_length)
+
+# The bottom plates' ports, LSB first, then the dummy's: the array's layout
+# and bench, and the DAC comparator, read them in this order, as the ports
+# but `top` and `vss`. No pin is on vss, the substrate under the array,
+# which the plates' and wires' parasitic capacitance is to: MIM capacitors
+# have no substrate terminal, and the layout ties the substrate to vss with
+# a tap.
+ports(
+    [out("top")] +
+    [inp("b" + bit) for bit in bits] +
+    [inp("bd"), ground("vss", no_connect = True)],
+)
+
+for k, bit in enumerate(bits):
+    capacitor("C" + bit, "mim", a = "top", b = "b" + bit, multiplier = 1 << k, **unit)
+capacitor("CD", "mim", a = "top", b = "bd", **unit)
+
+# Precise: the units' ratios set the DAC's linearity, and the layout places
+# them as a common centroid.
+intent.precise_match(["C" + bit for bit in bits] + ["CD"])

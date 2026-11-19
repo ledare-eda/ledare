@@ -33,10 +33,10 @@ class CdacSpec(
     no_activity="its plates switch when its parent drives them",
 ):
     def _bench(self, condition: Condition) -> CdacBench:
-        return CdacBench(self.dut, condition, self.parameters.bits)
+        return CdacBench(self.dut, condition)
 
     def _weighed(self, condition: Condition) -> BenchUse[CdacBench]:
-        """The bits' weights, of the parameters' bits, which the bench
+        """The bits' weights, of the DUT's bottom plates, which the bench
         binds."""
         bench = self._bench(condition)
         return use(bench, bench.weights())

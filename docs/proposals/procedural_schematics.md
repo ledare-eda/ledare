@@ -1,11 +1,11 @@
 # Proposal: procedural schematics in Starlark
 
 Status: proposed; steps 1, 1b, 2, 3 and 4 are built, and of step 5 the voltage
-divider is ported. Steps 2 to 4 are detailed below
-([Step 2 in detail](#step-2-in-detail), [Step 3 in detail](#step-3-in-detail),
-[Step 4 in detail](#step-4-in-detail)); steps 1, 5 and 6 are outlined, the last
-two to be detailed as they come, and step 7, the finish in Rust, is a list of
-its parts.
+divider, the power switch and the capacitor array are ported. Steps 2 to 4 are
+detailed below ([Step 2 in detail](#step-2-in-detail),
+[Step 3 in detail](#step-3-in-detail), [Step 4 in detail](#step-4-in-detail));
+steps 1, 5 and 6 are outlined, the last two to be detailed as they come, and
+step 7, the finish in Rust, is a list of its parts.
 
 ## Why
 
@@ -376,21 +376,22 @@ today's `Pdk`, `Netlist` and intents, so that nothing is written twice
   import. A test holds the circuit that the module builds to the one that the
   actions wrote. [Step 4 in detail](#step-4-in-detail) gives the rules, the
   actions and the module's contents.
-- **Names that a schematic module shares today are read from the circuit.** Five
-  files import more than the generator: `bottom_plates` and `devices` (the
-  array's layout and bench, the DAC comparator's layout), `chain_nets` (the
-  divider's layout) and `SOURCES` (a test of the current DAC).
-  `layout.schematic` gives a layout its block: the bottom plates are the array's
-  ports but `top` and `vss`, in their stated order, each capacitor the device
-  whose `b` is on one, and the chain's nets the module's. The order is the
-  ports', as a module's devices are sorted by name, `C10` before `C2`. The test
-  writes its five names. Two readers hold no block, which their ports' MRs
-  settle: the divider's `techniques(p, pdk)`, which the layout and six tests'
-  calls give the parameters and the PDK's name, takes the chain's nets beside
-  them; and the array's bench reads its measurement's data with its parameter
-  and nothing of the bench (`_weights`, whose `self` is an `object`), so that
-  parameter becomes the plates' names, which the bench gives from the pins of
-  the block under test, in place of the number of bits.
+- **Names that a schematic module shares today are read from the circuit.**
+  These files import more than the generator: `bottom_plates` and `devices` (the
+  array's layout and bench, and the DAC comparator's layout and its generator,
+  whose ports follow from the plates), `chain_nets` (the divider's layout) and
+  `SOURCES` (a test of the current DAC). `layout.schematic` gives a layout its
+  block: the bottom plates are the array's ports but `top` and `vss`, in their
+  stated order, each capacitor the device whose `b` is on one, and the chain's
+  nets the module's. The order is the ports', as a module's devices are sorted
+  by name, `C10` before `C2`. The test writes its five names. Two readers hold
+  no block, which their ports' MRs settle: the divider's `techniques(p, pdk)`,
+  which the layout and six tests' calls give the parameters and the PDK's name,
+  takes the chain's nets beside them; and the array's bench reads its
+  measurement's data with its parameter and nothing of the bench (`_weights`,
+  whose `self` is an `object`), so that parameter becomes the plates' names,
+  which the bench gives from the pins of the block under test, in place of the
+  number of bits.
 
 ## Steps
 
@@ -462,7 +463,16 @@ today's `Pdk`, `Netlist` and intents, so that nothing is written twice
    no value, which an open enum holds, fails the schematic though the script
    never reads the field, where the layout refused the divider's unknown
    `routing` before. Ported too: the power switch,
-   `blocks/power_switch/power_switch.star`.
+   `blocks/power_switch/power_switch.star`; and the capacitor array,
+   `blocks/cdac/cdac.star`, whose circuits, and the DAC comparator's that place
+   it, are the same bytes on both PDKs. Its layout reads the bottom plates and
+   their capacitors from `layout.schematic`, the DAC comparator's layout its
+   array's ports from the instance's block, and the bench's `_weights` takes the
+   plates, which `weights` binds from the DUT's pins. A sixth file read a shared
+   name, the DAC comparator's generator, whose ports follow from the plates: it
+   reads them from the array's block, which it builds before it states its
+   ports, so it is a `Generator` of a function of the parameters and the PDK, as
+   `@generator` states ports from the parameters alone, until its own port.
 
 6. **`@generator` out of block code:** the guide of a block's generator in code
    goes, a check refuses the decorator in a block's sources, and the rest of

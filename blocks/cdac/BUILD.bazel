@@ -163,11 +163,9 @@ py_proto_library(
 ledare_block(
     name = "cdac",
     srcs = [
-        "cdac.py",
         "cdac_bench.py",
         "cdac_spec.py",
     ],
-    generator = "cdac:cdac",
     guideline_declines = {
         pdk: {
             "matching": {_GROUP + ": non-minimum size": {"why": _SIZES[pdk]}},
@@ -188,6 +186,7 @@ ledare_block(
         "cdac_placement.py",
     ],
     parameters_files = _PARAMETERS_FILES,
+    parameters_type = "blocks.cdac.CdacParameters",
     # The budget that the SAR ADC gives the array (requirements/sar_adc.bzl):
     # the column that it gives the blocks on its top edge, and the stage's
     # load.
@@ -202,6 +201,7 @@ ledare_block(
         "gf180mcuD": "requirements/gf180mcuD.txtpb",
         "sky130A": "requirements/sky130A.txtpb",
     },
+    schematic = "cdac.star",
     spec = "cdac_spec:CdacSpec",
     # Its spec declares no DC state, and no activity of its own: its plates
     # switch when its parent drives them, so its use states no lifetime.
