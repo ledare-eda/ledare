@@ -10,9 +10,9 @@ junction forward-biased (see [Forward bias](#forward-bias)), as GF180MCU's 14.3
 asks of a diffusion that the circuit forward-biases, so that the layout marks it
 and rings it.
 
-- `buck_stage.py`: the schematic, `MP` from `vdd` to `lx`, its gate `pg`, its
+- `buck_stage.schi`: the schematic, `MP` from `vdd` to `lx`, its gate `pg`, its
   bulk `vdd`, and `MN` from `lx` to `vss`, its gate `ng`, its bulk `vss`, with
-  the statement of MN's drain (`ForwardBiased`).
+  the statement of MN's drain (`forward_biased`).
 - `buck_stage_bench.py`: each switch's drop at the load's current, the switch on
   (an operating point); and the converter around the stage, its inductor, output
   capacitor and load, switching (a transient): how far `lx` falls below `vss`,
@@ -185,7 +185,7 @@ through it, and at the least length conducts at 4.26 V across it on gf180mcuD,
 the least length. Longer, it isn't held: 0.30 µm on gf180mcuD and 0.18 µm on
 sky130A. MN turns on and off across its own diode's drop, and conducts at most
 at 0.68 V, 0.38 of the figure, and 0.70 V, 0.72 of it. MN is stated
-aging-critical (`AgingCritical`, in buck_stage.py), as it conducts the load's
+aging-critical (`aging_critical`, in buck_stage.schi), as it conducts the load's
 current in its linear region and its drop is the spec's limit, so the check
 holds it to GF180MCU's 14.1.4.1 b too, by a's measure, which these figures are:
 within it on both PDKs.
