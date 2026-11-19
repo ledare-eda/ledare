@@ -37,11 +37,9 @@ _UNBUTTED = {
 ledare_block(
     name = "power_switch",
     srcs = [
-        "power_switch.py",
         "power_switch_bench.py",
         "power_switch_spec.py",
     ],
-    generator = "power_switch:power_switch",
     guideline_declines = unbutted(
         {},
         _UNBUTTED,
@@ -50,6 +48,7 @@ ledare_block(
     layout_py = "power_switch_layout:power_switch_layout",
     layout_py_srcs = ["power_switch_layout.py"],
     parameters_files = _PARAMETERS_FILES,
+    parameters_type = "blocks.power_switch.PowerSwitchParameters",
     # The SAR ADC's analog domain, which the switch powers, draws what its
     # blocks may: the stage's amplifier and the preamplifier
     # (blocks/cdac/requirements/sar_adc.bzl). Provisional on sky130A,
@@ -78,6 +77,7 @@ ledare_block(
         "gf180mcuD": "requirements/gf180mcuD.txtpb",
         "sky130A": "requirements/sky130A.txtpb",
     },
+    schematic = "power_switch.star",
     spec = "power_switch_spec:PowerSwitchSpec",
     deps = [
         ":power_switch_py_pb2",
