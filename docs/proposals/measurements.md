@@ -11,12 +11,10 @@ margins and the order of measurements, recording a measurement, and `every` and
 `ledare.spec._expectations`; and summaries and merges of shards, in the crates
 `reports` and `reading` and their extensions
 ([decisions/specs.md](../decisions/specs.md), "The expectation core is the crate
-`expectations`, ..."). Step 4 is under way: its pattern is decided
-([decisions/specs.md](../decisions/specs.md), "A bench holds its fixtures, its
-preparations and its readers apart, ..."), and the OTA's, the voltage divider's,
-the inverter's, the double tail's, the StrongARM's, the current mirror's, the RC
-low-pass's, the folded cascode's, the Miller OTA's, the power switch's, the
-CDAC's and the buffer's benches follow it; the other 5 are listed in step 4.
+`expectations`, ..."). Step 4 is done: every bench holds its fixtures, its
+preparations and its readers apart ([decisions/specs.md](../decisions/specs.md),
+"A bench holds its fixtures, its preparations and its readers apart, ..."),
+every request and report the same bytes.
 
 ## Why
 
@@ -621,11 +619,11 @@ Each leaves main green, and every report keeps its figures, labels, units and
 conditions, or the step's MR names each that moved and why. A step may change
 requests and rerun simulations (the user's decision of 2026-11-18).
 
-1. **The quantity crate's expression evaluator and type checker** (in progress):
-   a Rust tree of an expression, typed before it is evaluated, and the crate
-   that turns Ruff's tree of an expression into it. Done when the crate checks
-   and evaluates the expressions of the OTA's bench and specs (step 5) from
-   trees built in its tests, and gives Python's doubles for their arithmetic.
+1. **The quantity crate's expression evaluator and type checker** (done): a Rust
+   tree of an expression, typed before it is evaluated, and the crate that turns
+   Ruff's tree of an expression into it. Done when the crate checks and
+   evaluates the expressions of the OTA's bench and specs (step 5) from trees
+   built in its tests, and gives Python's doubles for their arithmetic.
 
 2. **Declared schemas on today's measurements, moving nothing else** (done).
    Every `@measurement` declares a message or a dimension, the blocks' dataclass
@@ -847,9 +845,9 @@ requests and rerun simulations (the user's decision of 2026-11-18).
    after 5, and 7 last. A slice may split into several MRs, each keeping the
    reports' bytes.
 
-4. **Fixture, plan and extraction apart, inside today's Python benches.** Each
-   testbench is a function of the fixture's parameters and the condition; each
-   preparation a fixture and its analyses; each reader a function of its
+4. **Fixture, plan and extraction apart, inside today's Python benches** (done).
+   Each testbench is a function of the fixture's parameters and the condition;
+   each preparation a fixture and its analyses; each reader a function of its
    parameters and its data, reading no other state of its bench. Done when every
    bench is written so, and the reports keep their figures.
 
@@ -882,21 +880,10 @@ requests and rerun simulations (the user's decision of 2026-11-18).
    and their parameters, the clock's period and the supply, which their builders
    bind, and plan through their fixtures; then the current mirror's, the RC
    low-pass's, the folded cascode's, the Miller OTA's, the power switch's, the
-   CDAC's and the buffer's. Left, each with its spec's calls, by size; "takes
-   the supply" means a parameter that a call builder binds:
-
-   - The preamplifier, with the resistor preamplifier's subclass: `_offset`, a
-     method that reads the common mode, a function of the DC sweep and the
-     common mode, a parameter of `measure` and `offset` that their builders bind
-     and their preparations give the sweep.
-   - The mirror bank: `operating_point` and `output_curve` take the reference
-     and the supply; `_prepare_output_step`'s testbench a fixture; its bench
-     test.
-   - The buck stage: `drop` and `switching` take the supply, and `switching` the
-     converter's figures (`Converter`, from the requirements).
-   - The current DAC: `transfer` and `transition` take the reference and the
-     supply; `_prepare_transition`'s testbench a fixture; its bench test and
-     characterize.py.
+   CDAC's and the buffer's; and last the preamplifier's (with the resistor
+   preamplifier's subclass), the mirror bank's, the buck stage's, whose
+   converter's figures became a message of buck_stage.proto, as a measurement's
+   arguments are values, and the current DAC's. Every bench is written so.
 
 5. **A pilot: the OTA as data.** One fixture file and the first library types,
    AmplifierOffset, OperatingPoint and OpenLoopResponse, and the OTA's custom

@@ -74,6 +74,12 @@ class ResistorPreampSpec(
             value_in(self.requirements.load, "F"),
         )
 
+    def _measured(self, condition: Condition) -> BenchUse[PreampBench]:
+        """The operating point, the frequency response and the offset, about
+        the bench's common mode, which it binds."""
+        bench = self._bench(condition)
+        return use(bench, bench.measure())
+
     def _max_offset_3sigma(self) -> float:
         """The most 3-sigma offset from mismatch: a share of the
         comparator's, as for the preamplifier (blocks/preamp)."""
@@ -104,7 +110,7 @@ class ResistorPreampSpec(
         """inn above inp: the whole tail through outp's load, R2."""
         return self._steered(condition, -1)
 
-    @spec(pvt, measured=(_bench, PreampBench.measure.call()))
+    @spec(pvt, measured=_measured)
     def test_frequency_response(
         self, condition: Condition, measured: Measurements
     ) -> None:
@@ -118,7 +124,7 @@ class ResistorPreampSpec(
             Quantity(value=4.6 / (np.pi * period), unit="Hz")
         )
 
-    @spec(pvt, measured=(_bench, PreampBench.measure.call()))
+    @spec(pvt, measured=_measured)
     def test_operating_point(
         self, condition: Condition, measured: Measurements
     ) -> None:
@@ -177,7 +183,10 @@ class ResistorPreampSpec(
         )
 
     def _offset(self, condition: Condition) -> BenchUse[PreampBench]:
-        return use(self._bench(condition), PreampBench.offset.call())
+        """The offset alone, about the bench's common mode, which it
+        binds."""
+        bench = self._bench(condition)
+        return use(bench, bench.offset())
 
     @spec(
         corners() * temperatures(-40, 27, 125),
@@ -191,7 +200,7 @@ class ResistorPreampSpec(
             self.requirements.max_mean_offset
         )
 
-    @spec(offsets=Gradients((_bench, PreampBench.offset.call())))
+    @spec(offsets=Gradients(_offset))
     def test_gradient(self, condition: Condition, offsets: Samples[Quantity]) -> None:
         # The offsets are in V, so the sensitivities are in V/(V/m), a
         # length, which its limit states in m, and in V/(%/mm).

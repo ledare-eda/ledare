@@ -8,6 +8,19 @@ ideal-clamp current's numerical trapezoidal ringing. Currents are positive into 
 include the DAC's switching and bias recovery, but do not establish a TIA's
 bandwidth or closed-loop response. Complementary digital controls are driven
 externally; their drive energy is outside the static current budget.
+
+The bench holds its fixtures, its preparations and its readers apart
+(decisions/specs.md, "A bench holds its fixtures, its preparations and its
+readers apart, ..."): `testbench` and `transition_testbench` build the
+testbenches from the bench's configuration, the DUT, the condition and the
+reference current, and from their own arguments; each preparation names
+fixtures and their analyses; and each reader reads its measurement's
+parameters and its data alone, its `self` an `object`, so that ty refuses
+any reading of the bench. The reference current, in whose LSB the readers
+measure, and the supply, at which the drivers' energy is drawn, are
+parameters of the measurements that read them, which the bench's
+configuration fixes, so each is private, `_transfer` and `_transition`, and
+the bench's method of its name, the call that a spec declares, binds them.
 """
 
 from __future__ import annotations
@@ -30,6 +43,7 @@ from ledare.schematic.schematic import GROUND, Block, Netlist, ground
 from ledare.sim.simulator import IntegrationMethod, Op, Result, Tran
 from ledare.spec.bench import (
     Bench,
+    MeasurementCall,
     MeasurementData,
     Simulation,
     measurement,
@@ -52,6 +66,15 @@ MAX_STEP_S = 600e-12
 def _check_code(code: int) -> None:
     if not isinstance(code, int) or not 0 <= code < _CODES:
         raise ValueError("code must be an integer from 0 to 7")
+
+
+def _edges(rise_s: float, skew_s: float) -> tuple[float, float]:
+    """When a transition's true controls start their edges, after a hold
+    of twenty edge times and the skew, and when the later edges end, in
+    seconds."""
+    start = 20 * rise_s + abs(skew_s)
+    end = start + max(0.0, skew_s) + rise_s
+    return start, end
 
 
 def _operating_point(result: Result) -> OperatingPoint:
@@ -328,7 +351,7 @@ class CurrentDacBench(Bench):
 
     @measurement(prepare=_prepare_operating_point, result=OperatingPoint)
     def operating_point(
-        self,
+        self: object,
         data: MeasurementData,
         code: int,
         output_voltage: float,
@@ -345,7 +368,10 @@ class CurrentDacBench(Bench):
         *,
         output_negative_voltage: float | None = None,
         receiver_resistance_ohms: float = 0.0,
+        reference: float,
     ) -> tuple[Simulation, ...]:
+        """Each code's operating point, the outputs at `output_voltage`,
+        half the supply if None; `reference` is the reader's alone."""
         level = self.condition.vdd / 2 if output_voltage is None else output_voltage
         return tuple(
             Simulation(
@@ -362,16 +388,18 @@ class CurrentDacBench(Bench):
         )
 
     @measurement(prepare=_prepare_transfer, result=TransferCurve)
-    def transfer(
-        self,
+    def _transfer(
+        self: object,
         data: MeasurementData,
         output_voltage: float | None = None,
         *,
         output_negative_voltage: float | None = None,
         receiver_resistance_ohms: float = 0.0,
+        reference: float,
     ) -> TransferCurve:
         """The eight codes' operating points, each its own testbench's, with
-        one physical array.
+        one physical array, in LSB of twice `reference`, the reference
+        current, in amperes.
 
         A Monte Carlo sample's codes see one realization: each device's
         values in a sample depend on its seed and identity alone. The
@@ -386,43 +414,46 @@ class CurrentDacBench(Bench):
             outn_a=np.array([point.scalar_i("AN") for point in points]),
             input_voltage_v=np.array([point.scalar_v("ibias") for point in points]),
             supply_current_a=np.array([-point.scalar_i("VDD") for point in points]),
-            reference_a=self.reference,
+            reference_a=reference,
         )
 
-    def _prepare_transition(
+    def transfer(
+        self,
+        output_voltage: float | None = None,
+        *,
+        output_negative_voltage: float | None = None,
+        receiver_resistance_ohms: float = 0.0,
+    ) -> MeasurementCall[CurrentDacBench, TransferCurve]:
+        """`_transfer` into the receiver that the spec gives, against the
+        bench's reference current, which it binds: the call that a spec
+        declares."""
+        return CurrentDacBench._transfer.call(
+            output_voltage,
+            output_negative_voltage=output_negative_voltage,
+            receiver_resistance_ohms=receiver_resistance_ohms,
+            reference=self.reference,
+        )
+
+    def transition_testbench(
         self,
         before_code: int,
         after_code: int,
-        rise_s: float = 1e-09,
-        observe_s: float = 6e-07,
+        rise_s: float,
+        output_voltage: float,
         *,
         skew_s: float = 0.0,
-        output_voltage: float | None = None,
         output_negative_voltage: float | None = None,
         receiver_resistance_ohms: float = 100.0,
-        max_step_s: float | None = None,
-        method: IntegrationMethod = "gear",
-        sample_s: tuple[float, ...] = (),
-        band_lsb: float | None = None,
-    ) -> tuple[Simulation, Simulation]:
-        _check_code(before_code)
-        _check_code(after_code)
-        if before_code == after_code:
-            raise ValueError("a transition needs different codes")
-        if not all(math.isfinite(t) and t > 0 for t in (rise_s, observe_s)):
-            raise ValueError("rise_s and observe_s must be finite and positive")
-        if not math.isfinite(skew_s):
-            raise ValueError("skew_s must be finite")
-        if max_step_s is not None and (
-            not math.isfinite(max_step_s) or max_step_s <= 0
-        ):
-            raise ValueError("max_step_s must be finite and positive")
-        level = self.condition.vdd / 2 if output_voltage is None else output_voltage
+    ) -> Block:
+        """The controls stepping from `before_code` to `after_code`, each
+        source ramping in `rise_s` through its driver after a hold of twenty
+        ramps, the complements `skew_s` later, the outputs into the receiver
+        at `output_voltage` (`output_negative_voltage` for outn, if given)
+        through `receiver_resistance_ohms`."""
         netlist = self._netlist(
-            level, output_negative_voltage, receiver_resistance_ohms
+            output_voltage, output_negative_voltage, receiver_resistance_ohms
         )
-        start = 20 * rise_s + abs(skew_s)
-        end = start + max(0.0, skew_s) + rise_s
+        start, _ = _edges(rise_s, skew_s)
         for bit, controls in enumerate(_CONTROLS):
             for complement, control in enumerate(controls):
                 before = bool(before_code & (1 << bit)) != bool(complement)
@@ -443,7 +474,53 @@ class CurrentDacBench(Bench):
                     p="drive_" + control,
                     n=GROUND,
                 )
-        bench = netlist.build("testbench", [ground(GROUND)])
+        return netlist.build("testbench", [ground(GROUND)])
+
+    def _prepare_transition(
+        self,
+        before_code: int,
+        after_code: int,
+        rise_s: float = 1e-09,
+        observe_s: float = 6e-07,
+        *,
+        skew_s: float = 0.0,
+        output_voltage: float | None = None,
+        output_negative_voltage: float | None = None,
+        receiver_resistance_ohms: float = 100.0,
+        max_step_s: float | None = None,
+        method: IntegrationMethod = "gear",
+        sample_s: tuple[float, ...] = (),
+        band_lsb: float | None = None,
+        reference: float,
+        supply: float,
+    ) -> tuple[Simulation, Simulation]:
+        """The transition's transient, and the final code's operating point
+        into the same receiver, the outputs at `output_voltage`, half the
+        supply if None; `sample_s`, `band_lsb`, `reference` and `supply` are
+        the reader's alone."""
+        _check_code(before_code)
+        _check_code(after_code)
+        if before_code == after_code:
+            raise ValueError("a transition needs different codes")
+        if not all(math.isfinite(t) and t > 0 for t in (rise_s, observe_s)):
+            raise ValueError("rise_s and observe_s must be finite and positive")
+        if not math.isfinite(skew_s):
+            raise ValueError("skew_s must be finite")
+        if max_step_s is not None and (
+            not math.isfinite(max_step_s) or max_step_s <= 0
+        ):
+            raise ValueError("max_step_s must be finite and positive")
+        level = self.condition.vdd / 2 if output_voltage is None else output_voltage
+        bench = self.transition_testbench(
+            before_code,
+            after_code,
+            rise_s,
+            level,
+            skew_s=skew_s,
+            output_negative_voltage=output_negative_voltage,
+            receiver_resistance_ohms=receiver_resistance_ohms,
+        )
+        _, end = _edges(rise_s, skew_s)
         maximum = min(observe_s / 1000, MAX_STEP_S)
         if max_step_s is not None:
             maximum = min(maximum, max_step_s)
@@ -469,8 +546,8 @@ class CurrentDacBench(Bench):
         )
 
     @measurement(prepare=_prepare_transition, result=CodeTransition)
-    def transition(
-        self,
+    def _transition(
+        self: object,
         data: MeasurementData,
         before_code: int,
         after_code: int,
@@ -485,6 +562,8 @@ class CurrentDacBench(Bench):
         method: IntegrationMethod = "gear",
         sample_s: tuple[float, ...] = (),
         band_lsb: float | None = None,
+        reference: float,
+        supply: float,
     ) -> CodeTransition:
         """Ramp a code's controls into the defined finite-impedance receiver.
 
@@ -504,10 +583,11 @@ class CurrentDacBench(Bench):
 
         The error and the residual charge are read at each of `sample_s`
         after the last edge, and the settling into a band of `band_lsb`
-        about the final code's current (`code_transition`).
+        about the final code's current (`code_transition`), in LSB of twice
+        `reference`, the reference current, in amperes; the drivers' energy
+        is drawn from `supply`, in volts.
         """
-        start = 20 * rise_s + abs(skew_s)
-        end = start + max(0.0, skew_s) + rise_s
+        _, end = _edges(rise_s, skew_s)
         (result,) = data.sessions[0]
         (final,) = data.sessions[1]
         target = _operating_point(final)
@@ -533,8 +613,44 @@ class CurrentDacBench(Bench):
             np.real(result.i("AN")).astype(np.float64),
             np.real(result.v("ibias")).astype(np.float64),
             value_in(target.differential, "A"),
-            self.reference,
-            self.condition.vdd * charge,
+            reference,
+            supply * charge,
             sample_s,
             band_lsb,
+        )
+
+    def transition(
+        self,
+        before_code: int,
+        after_code: int,
+        rise_s: float = 1e-09,
+        observe_s: float = 6e-07,
+        *,
+        skew_s: float = 0.0,
+        output_voltage: float | None = None,
+        output_negative_voltage: float | None = None,
+        receiver_resistance_ohms: float = 100.0,
+        max_step_s: float | None = None,
+        method: IntegrationMethod = "gear",
+        sample_s: tuple[float, ...] = (),
+        band_lsb: float | None = None,
+    ) -> MeasurementCall[CurrentDacBench, CodeTransition]:
+        """`_transition` with what the spec or a script gives, against the
+        bench's reference current and from its supply, the condition's,
+        which it binds: the call that a spec declares."""
+        return CurrentDacBench._transition.call(
+            before_code,
+            after_code,
+            rise_s,
+            observe_s,
+            skew_s=skew_s,
+            output_voltage=output_voltage,
+            output_negative_voltage=output_negative_voltage,
+            receiver_resistance_ohms=receiver_resistance_ohms,
+            max_step_s=max_step_s,
+            method=method,
+            sample_s=sample_s,
+            band_lsb=band_lsb,
+            reference=self.reference,
+            supply=self.condition.vdd,
         )

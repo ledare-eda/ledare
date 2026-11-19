@@ -25,6 +25,7 @@ from ledare.schematic.schematic import GROUND, Block, Netlist, ground
 from ledare.sim.simulator import Ac, Dc, Op, Result, Tran
 from ledare.spec.bench import (
     Bench,
+    MeasurementCall,
     MeasurementData,
     Simulation,
     dimension,
@@ -50,6 +51,48 @@ _OFFSET_STEP = 5e-3
 _EDGE_FRACTION = 0.02
 
 
+def _offset_sweep(common_mode: float) -> Dc:
+    """inp from below to above inn, which stays at `common_mode`: the
+    common mode moves by half the offset, which changes nothing that
+    matters."""
+    return Dc(
+        "VINP", common_mode - _OFFSET_SPAN, common_mode + _OFFSET_SPAN, _OFFSET_STEP
+    )
+
+
+def _input_offset(dc: Result, common_mode: float) -> float:
+    """The input difference at which the outputs are equal, from the
+    offset's sweep of inp about `common_mode`, in volts."""
+    difference = dc.x - common_mode
+    output_difference = np.real(dc.v("outp")) - np.real(dc.v("outn"))
+    return analysis.crossing(difference, output_difference, 0.0, "rising")
+
+
+def _recovery_differences(large: float, small: float) -> list[float]:
+    """The input difference in each clock period of the recovery: equal
+    inputs, then `large`, `-small` for two periods, `-large`, and
+    `small`."""
+    return [0.0, large, -small, -small, -large, small]
+
+
+def recovery_difference(
+    data: MeasurementData, period_s: float, large: float, small: float
+) -> Quantity:
+    """The recovery's reading of its transient (`PreampBench.recovery`),
+    which the resistor-load preamplifier's checked recovery shares."""
+    differences = _recovery_differences(large, small)
+    result = data.sessions[0][0]
+    output_difference = np.real(result.v("outp")) - np.real(result.v("outn"))
+    return Quantity(
+        value=min(
+            float(np.sign(differences[k]))
+            * analysis.value_at(result.x, output_difference, (k + 0.5) * period_s)
+            for k in (2, len(differences) - 1)
+        ),
+        unit="V",
+    )
+
+
 class PreampBench(Bench):
     def __init__(
         self,
@@ -65,17 +108,26 @@ class PreampBench(Bench):
         self.common_mode = common_mode
         self.load_farads = load_farads
 
-    def _prepare_measure(self) -> Simulation:
+    def _prepare_measure(self, common_mode: float) -> Simulation:
+        """The operating point, the AC response and the offset's sweep about
+        `common_mode`, in one simulation of the testbench."""
         return Simulation(
             bench=self.testbench(),
             condition=self.condition,
-            analyses=[Op(), Ac(_AC_START_HZ, _AC_STOP_HZ, 20), self._sweep()],
+            analyses=[
+                Op(),
+                Ac(_AC_START_HZ, _AC_STOP_HZ, 20),
+                _offset_sweep(common_mode),
+            ],
         )
 
     @measurement(prepare=_prepare_measure, result=Measurements)
-    def measure(self, data: MeasurementData) -> Measurements:
+    def _measure(
+        self: object, data: MeasurementData, common_mode: float
+    ) -> Measurements:
         """The operating point, the differential frequency response and the
-        offset, in one simulation (`Measurements`, preamp.proto)."""
+        offset, in one simulation (`Measurements`, preamp.proto), the
+        offset from the sweep about `common_mode`."""
         (op, ac, dc) = data.sessions[0]
         response = np.asarray(ac.v("outp")) - np.asarray(ac.v("outn"))
         return Measurements(
@@ -89,38 +141,46 @@ class PreampBench(Bench):
             # The source's current flows from p through it to n; the
             # preamplifier draws current out of p.
             supply_current=Quantity(value=-op.scalar_i("VDD"), unit="A"),
-            offset=Quantity(value=self._offset(dc), unit="V"),
+            offset=Quantity(value=_input_offset(dc, common_mode), unit="V"),
         )
 
-    def _prepare_offset(self) -> Simulation:
+    def measure(self) -> MeasurementCall[PreampBench, Measurements]:
+        """`_measure` about the bench's common mode, which it binds: the
+        call that a spec declares."""
+        return PreampBench._measure.call(common_mode=self.common_mode)
+
+    def _prepare_offset(self, common_mode: float) -> Simulation:
+        """The offset's sweep about `common_mode` alone."""
         return Simulation(
-            bench=self.testbench(), condition=self.condition, analyses=[self._sweep()]
+            bench=self.testbench(),
+            condition=self.condition,
+            analyses=[_offset_sweep(common_mode)],
         )
 
     @measurement(prepare=_prepare_offset, result=dimension("V"))
-    def offset(self, data: MeasurementData) -> Quantity:
-        """The input-referred offset, from the sweep alone: for Monte Carlo
-        samples, which need nothing else."""
+    def _offset(self: object, data: MeasurementData, common_mode: float) -> Quantity:
+        """The input-referred offset, from the sweep about `common_mode`
+        alone: for Monte Carlo samples, which need nothing else."""
         (dc,) = data.sessions[0]
-        return Quantity(value=self._offset(dc), unit="V")
+        return Quantity(value=_input_offset(dc, common_mode), unit="V")
+
+    def offset(self) -> MeasurementCall[PreampBench, Quantity]:
+        """`_offset` about the bench's common mode, which it binds: the call
+        that a spec declares."""
+        return PreampBench._offset.call(common_mode=self.common_mode)
 
     def _prepare_recovery(
         self, period_s: float, large: float, small: float
     ) -> Simulation:
-        differences = [0.0, large, -small, -small, -large, small]
-        edge = period_s * _EDGE_FRACTION
-        times = [0.0]
-        levels = [differences[0]]
-        for k in range(1, len(differences)):
-            times += [k * period_s, k * period_s + edge]
-            levels += [differences[k - 1], differences[k]]
+        """The recovery's transient, at steps of a 400th of `period_s`."""
+        periods = len(_recovery_differences(large, small))
         return Simulation(
-            bench=self.testbench(list(zip(times, levels))),
+            bench=self.recovery_testbench(period_s, large, small),
             condition=self.condition,
             analyses=(
                 Tran(
                     period_s / 400,
-                    len(differences) * period_s,
+                    periods * period_s,
                     max_step_s=period_s / 400,
                 ),
             ),
@@ -128,7 +188,7 @@ class PreampBench(Bench):
 
     @measurement(prepare=_prepare_recovery, result=dimension("V"))
     def recovery(
-        self, data: MeasurementData, period_s: float, large: float, small: float
+        self: object, data: MeasurementData, period_s: float, large: float, small: float
     ) -> Quantity:
         """How far the outputs differ in the direction of a small input half
         a clock period after it follows a large one of the other sign.
@@ -140,17 +200,7 @@ class PreampBench(Bench):
         half a period into the first small input and outp - outn half a
         period into the second, in volts.
         """
-        differences = [0.0, large, -small, -small, -large, small]
-        result = data.sessions[0][0]
-        output_difference = np.real(result.v("outp")) - np.real(result.v("outn"))
-        return Quantity(
-            value=min(
-                float(np.sign(differences[k]))
-                * analysis.value_at(result.x, output_difference, (k + 0.5) * period_s)
-                for k in (2, len(differences) - 1)
-            ),
-            unit="V",
-        )
+        return recovery_difference(data, period_s, large, small)
 
     def testbench(
         self, differences: Sequence[tuple[float, float]] = (), held: float = 0.0
@@ -202,14 +252,16 @@ class PreampBench(Bench):
         netlist.add("CLN", parts.capacitor(self.load_farads), a="outn", b=GROUND)
         return netlist.build("testbench", [ground(GROUND)])
 
-    def _sweep(self) -> Dc:
-        """inp from below to above inn, which stays at the common mode: the
-        common mode moves by half the offset, which changes nothing that
-        matters."""
-        cm = self.common_mode
-        return Dc("VINP", cm - _OFFSET_SPAN, cm + _OFFSET_SPAN, _OFFSET_STEP)
-
-    def _offset(self, dc: Result) -> float:
-        difference = dc.x - self.common_mode
-        output_difference = np.real(dc.v("outp")) - np.real(dc.v("outn"))
-        return analysis.crossing(difference, output_difference, 0.0, "rising")
+    def recovery_testbench(self, period_s: float, large: float, small: float) -> Block:
+        """The testbench, its inputs' difference stepping at the start of
+        each clock period of `period_s` through the recovery's differences
+        (`_recovery_differences`), each step taking `_EDGE_FRACTION` of a
+        period."""
+        differences = _recovery_differences(large, small)
+        edge = period_s * _EDGE_FRACTION
+        times = [0.0]
+        levels = [differences[0]]
+        for k in range(1, len(differences)):
+            times += [k * period_s, k * period_s + edge]
+            levels += [differences[k - 1], differences[k]]
+        return self.testbench(list(zip(times, levels)))

@@ -228,12 +228,9 @@ def _static(
     label: str, block: Block, condition: Condition, reference: float, need: Use
 ) -> None:
     level = need.middle * condition.vdd
-    curve = prepare(
-        use(
-            CurrentDacBench(block, condition, reference),
-            CurrentDacBench.transfer.call(level),
-        )
-    ).transfer(level)
+    bench = CurrentDacBench(block, condition, reference)
+    call = bench.transfer(level)
+    curve = call.read(prepare(use(bench, call)))
     print(
         "STATIC",
         label,
@@ -271,7 +268,7 @@ def _transition(
     # The error at 20 ns, at the window's end and, unrefined, at the
     # settling time; the residual charge at the window's end.
     sample_s = (2e-08, observe) if fine else (2e-08, observe, need.settling_s)
-    call = CurrentDacBench.transition.call(
+    call = bench.transition(
         before,
         after,
         skew_s=skew,

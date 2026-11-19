@@ -166,9 +166,10 @@ class CurrentDacSpec(
 
     def _transfer_bench(self, condition: Condition) -> BenchUse[CurrentDacBench]:
         positive, negative, resistance = self._output_case(condition)
+        bench = self._bench(condition)
         return use(
-            self._bench(condition),
-            CurrentDacBench.transfer.call(
+            bench,
+            bench.transfer(
                 positive,
                 output_negative_voltage=negative,
                 receiver_resistance_ohms=resistance,
@@ -212,10 +213,8 @@ class CurrentDacSpec(
     def _middle_transfer_bench(self, condition: Condition) -> BenchUse[CurrentDacBench]:
         """The transfer with both outputs clamped at the middle of the
         receiver's range."""
-        return use(
-            self._bench(condition),
-            CurrentDacBench.transfer.call(self._middle(condition)),
-        )
+        bench = self._bench(condition)
+        return use(bench, bench.transfer(self._middle(condition)))
 
     @spec(curves=MonteCarlo(_middle_transfer_bench, _SAMPLES))
     def test_matching(
@@ -269,9 +268,10 @@ class CurrentDacSpec(
         before, after = _TRANSITIONS[int(value_in(condition["transition"], "1"))]
         required = self.requirements
         settling = value_in(required.max_settling_time, "s")
+        bench = self._bench(condition)
         return use(
-            self._bench(condition),
-            CurrentDacBench.transition.call(
+            bench,
+            bench.transition(
                 before,
                 after,
                 rise_s=1e-09,

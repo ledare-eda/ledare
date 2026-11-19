@@ -86,7 +86,11 @@ area is in `requirements/sky130A.txtpb`. The bandwidth and the offset's limit
 are derived. How the tests measure stays in the spec: the conditions, the inputs
 at half the supply, the settling in half a clock period, the supply current
 within 12.5 % of the bias's, the bias nodes between ground and the supply, the
-50 samples, and the gradients' tenth of the offset budget.
+50 samples, and the gradients' tenth of the offset budget. The bench,
+`resistor_preamp_bench.py`, is the preamplifier's with the bias nodes probed;
+its fixtures, its preparations and its readers stand apart, as
+`docs/decisions/specs.md` ("A bench holds its fixtures, its preparations and its
+readers apart, ...") asks.
 
 ## Verification
 

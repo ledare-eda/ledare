@@ -18,7 +18,9 @@ kickback off the capacitor DAC, which the spec doesn't measure (see below).
   of equal outputs is the input-referred offset. Monte Carlo samples run only
   the sweep. In a transient simulation, the input difference changes once per
   clock period, as a SAR's DAC steps it, and the outputs are read half a period
-  after each change.
+  after each change. Its fixtures, the testbench and the recovery's, its
+  preparations and its readers stand apart, as `docs/decisions/specs.md` ("A
+  bench holds its fixtures, its preparations and its readers apart, ...") asks.
 - `preamp_layout.py`: the layout (see below).
 - `preamp_spec.py`: with the bias current of the parameters, the inputs at half
   the supply (the common mode of a capacitor DAC's top plates) and the

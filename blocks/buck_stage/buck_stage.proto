@@ -109,6 +109,27 @@ message BuckStageRequirements {
   ledare.Lifetime lifetime = 11 [features.field_presence = LEGACY_REQUIRED];
 }
 
+// The converter around the stage, as its use states it, in SI units: the
+// load's current, the controller's timing and the output filter, which
+// buck_stage_bench.py's `converter_of` reads from the requirements. It is
+// the bench's configuration, from which its fixtures build the converter,
+// and a parameter of its `switching`, which a measurement's arguments
+// must be a value to be: a message, where a dataclass is none.
+message Converter {
+  // The load's current, in amperes.
+  double load_current_a = 1;
+  // The rate at which the controller switches the stage, in hertz.
+  double frequency_hz = 2;
+  // The high-side switch's share of each period.
+  double duty_cycle = 3;
+  // The dead time at each of the period's two transitions, in seconds.
+  double dead_time_s = 4;
+  // The inductor, in henries.
+  double inductor_h = 5;
+  // The output capacitor, in farads.
+  double capacitor_f = 6;
+}
+
 // What the bench's `switching` gives: a period of the converter, its last,
 // and what it does to the stage.
 message Switching {
