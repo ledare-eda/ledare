@@ -5,8 +5,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
 use crate::diagnostic::Diagnostic;
-use crate::document::{CompareOp, Expr, LogicOp, Node, Spanned};
 use crate::schema::{Reading, Schema};
+use crate::tree::{CompareOp, Expr, LogicOp, Node, Span, Spanned};
+use crate::types::{self, FormulaType};
 
 /// What a position of a string type takes: any string, or fixed values.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -69,13 +70,13 @@ impl StrSet {
 /// A formula's type: the kinds of values that it may compute. A union of
 /// several, as `x if c else y` has, sets several.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub(crate) struct Type {
-    pub bool: bool,
-    pub int: bool,
-    pub none: bool,
-    pub pins: bool,
-    pub str: Option<StrSet>,
-    pub list: Option<StrSet>,
+pub struct Type {
+    pub(crate) bool: bool,
+    pub(crate) int: bool,
+    pub(crate) none: bool,
+    pub(crate) pins: bool,
+    pub(crate) str: Option<StrSet>,
+    pub(crate) list: Option<StrSet>,
 }
 
 impl Type {
@@ -147,6 +148,7 @@ impl Type {
         .count()
     }
 
+    /// Whether it is `Bool` and nothing else.
     pub fn is_exactly_bool(&self) -> bool {
         *self == Type::bool()
     }
@@ -272,17 +274,20 @@ fn not_none(node: &Node, truth: bool) -> Vec<Key> {
     }
 }
 
-/// Types formulas against a schema and the formulas bound above.
-pub(crate) struct Typer<'a> {
+/// Types formulas against a schema and the formulas bound above: a front end
+/// gives it each binding at the top of its file, in order, then each formula
+/// at a position, and takes the diagnostics of those that don't type.
+pub struct Typer<'a> {
     schema: &'a Schema,
     /// The types of the formulas bound so far; `None` for one that failed.
-    pub formulas: BTreeMap<String, Option<Type>>,
+    formulas: BTreeMap<String, Option<Type>>,
     /// The values known not to be `None` where the formula being typed is.
     narrowed: Vec<Key>,
-    pub diagnostics: Vec<Diagnostic>,
+    diagnostics: Vec<Diagnostic>,
 }
 
 impl<'a> Typer<'a> {
+    /// A typer of formulas that read `schema`, with no formula bound yet.
     pub fn new(schema: &'a Schema) -> Typer<'a> {
         Typer {
             schema,
@@ -290,6 +295,41 @@ impl<'a> Typer<'a> {
             narrowed: Vec::new(),
             diagnostics: Vec::new(),
         }
+    }
+
+    /// Types `node`, the formula that `name` is bound to, which the formulas
+    /// typed after it may name.
+    pub fn bind(&mut self, name: &str, node: &Node) {
+        let ty = self.type_of(node);
+        self.formulas.insert(name.to_string(), ty);
+    }
+
+    /// The type of the formula bound to `name`: `None` where none is, or it
+    /// has none.
+    pub fn formula(&self, name: &str) -> Option<&Type> {
+        self.formulas.get(name)?.as_ref()
+    }
+
+    /// Types `node`, the formula at a position of type `T` that a diagnostic
+    /// calls `what`: a diagnostic of why it has no type, or of the type that
+    /// doesn't fit `T`.
+    pub fn position<T: FormulaType>(&mut self, node: &Node, what: &str) {
+        if let Some(ty) = self.type_of(node)
+            && !ty.fits(&types::expect::<T>())
+        {
+            self.diagnostics.push(Diagnostic::new(
+                node.range,
+                format!(
+                    "{what} is of type `{}`, and this formula is of type `{ty}`",
+                    types::name::<T>()
+                ),
+            ));
+        }
+    }
+
+    /// The diagnostics of the formulas typed since they were last taken.
+    pub fn take_diagnostics(&mut self) -> Vec<Diagnostic> {
+        std::mem::take(&mut self.diagnostics)
     }
 
     fn error(&mut self, node: &Node, message: String) -> Option<Type> {
@@ -585,7 +625,7 @@ impl<'a> Typer<'a> {
                         }
                 }
             };
-            let range = crate::document::Span::new(left.range.start, right.range.end);
+            let range = Span::new(left.range.start, right.range.end);
             if left_type == Type::none() && right_type == Type::none() {
                 self.diagnostics.push(Diagnostic::new(
                     range,

@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 use buffa_descriptor::{DescriptorPool, FieldKind, ScalarType, SingularKind};
 
 use crate::diagnostic::Diagnostic;
-use crate::document::Span;
+use crate::tree::Span;
 
 /// A PDK, by the name that a block's parameters files are keyed by.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -24,9 +24,9 @@ impl Pdk {
     }
 }
 
-/// The parameters' field types and the block's PDKs, which type a stick
-/// diagram's formulas at reading (stick_format.md, "Typing from the
-/// parameters' descriptor").
+/// The parameters' field types and the block's PDKs, which type a file's
+/// formulas at reading (stick_format.md, "Typing from the parameters'
+/// descriptor").
 #[derive(Clone, Debug, PartialEq)]
 pub struct Schema {
     /// The messages that `p()` reaches, the parameters message first.
@@ -37,7 +37,7 @@ pub struct Schema {
 
 /// A message's fields, by name.
 #[derive(Clone, Debug, PartialEq)]
-pub(crate) struct MessageSchema {
+pub struct MessageSchema {
     /// Its full name, `ledare.MosfetSize`.
     pub full_name: String,
     fields: BTreeMap<String, Reading>,
@@ -52,28 +52,50 @@ impl MessageSchema {
 
 /// How a formula reads a field.
 #[derive(Clone, Debug, PartialEq)]
-pub(crate) enum Reading {
+pub enum Reading {
     /// `int32`, `int64` or `uint32`: an `Int`, `default` where unset.
-    Int { default: i64 },
+    Int {
+        /// Its value where unset.
+        default: i64,
+    },
     /// `bool`: a `Bool`.
-    Bool { default: bool },
+    Bool {
+        /// Its value where unset.
+        default: bool,
+    },
     /// `string`: a `Str`.
-    Str { default: String },
+    Str {
+        /// Its value where unset.
+        default: String,
+    },
     /// An enum: the string type of its values' names in lower case, in the
     /// order that the descriptor lists them.
     Enum {
+        /// Its values' names in lower case.
         values: Vec<String>,
+        /// Its value where unset.
         default: String,
     },
     /// `ledare.Length`: an `Int`, in nm, or an `Int?` where it may be unset.
-    Length { required: bool },
+    Length {
+        /// Whether it is marked `LEGACY_REQUIRED`, so always set.
+        required: bool,
+    },
     /// `repeated ledare.EdgePin`: `Pins`.
     Pins,
     /// Another message, whose fields a further `.field` reads, of
     /// [`Schema`]'s messages at `index`.
-    Message { index: usize, required: bool },
+    Message {
+        /// Its index among the schema's messages.
+        index: usize,
+        /// Whether it is marked `LEGACY_REQUIRED`, so always set.
+        required: bool,
+    },
     /// A field that a formula can't read: `what` it is.
-    Unreadable { what: String },
+    Unreadable {
+        /// What it is, as a diagnostic says: "a `double`".
+        what: String,
+    },
 }
 
 const LENGTH: &str = "ledare.Length";
@@ -132,18 +154,18 @@ impl Schema {
     }
 
     /// The parameters message's index.
-    pub(crate) fn root(&self) -> usize {
+    pub fn root(&self) -> usize {
         0
     }
 
     /// The message at `index`.
-    pub(crate) fn message(&self, index: usize) -> &MessageSchema {
+    pub fn message(&self, index: usize) -> &MessageSchema {
         &self.messages[index]
     }
 
-    /// A schema of no fields and no PDKs, which types nothing: what the
+    /// A schema of no fields and no PDKs, which types nothing: what a
     /// formatter reads with, as it types no formula.
-    pub(crate) fn empty() -> Schema {
+    pub fn empty() -> Schema {
         Schema {
             messages: vec![MessageSchema {
                 full_name: String::new(),

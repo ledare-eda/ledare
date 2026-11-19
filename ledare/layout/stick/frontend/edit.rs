@@ -21,8 +21,9 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
+use formulas::Diagnostic;
+
 use crate::checks::Index;
-use crate::diagnostic::Diagnostic;
 use crate::document::kinds::Kind;
 use crate::document::*;
 use crate::evaluate::{evaluate, switches};

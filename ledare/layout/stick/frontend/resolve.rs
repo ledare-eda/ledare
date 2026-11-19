@@ -14,15 +14,15 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use formulas::{Diagnostic, Values};
 use rows::declarations;
 use rows::text::Value;
 
 use crate::checks;
-use crate::diagnostic::Diagnostic;
 use crate::document::kinds::{Kind, RefKind};
 use crate::document::types::{self, BoolOrValue, FormulaType};
 use crate::document::{self as doc, Document, Labelled, Ref, Span, Spanned};
-use crate::evaluate::{Switches, Values};
+use crate::evaluate::Switches;
 use crate::facts::{DeviceKind, Facts};
 use crate::symmetry;
 use crate::variant::*;

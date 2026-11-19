@@ -5161,7 +5161,8 @@ already says that something moved).
 A stick diagram, `<block>.stk`, states a block's rows and routing in the Stick
 format ([stick_format.md](../stick_format.md)), which Stick's front end, the
 Rust crate `stick_frontend` (`ledare/layout/stick/frontend/`), reads, evaluates
-and checks in each variant of its block, and Stick's expansion
+and checks in each variant of its block, its formulas through the crate
+`formulas` (`ledare/file_format/formulas/`), and Stick's expansion
 (`ledare/layout/stick/expansion/`) compiles into the rows' declarations and the
 statements that the rows draw by, and, on the placed rows, into the routing IR
 and the layout's statements: its geometry, its wires, columns, rails, straps and
@@ -5206,17 +5207,18 @@ it; Python never runs it.** Ruff's crates (`ruff_python_parser`,
 `ruff_python_ast`, `ruff_text_size`) parse Python's expressions exactly, with
 exact ranges, so each diagnostic stands at its place; they are pre-1.0 and
 versioned with Ruff, so the version is pinned exactly and an upgrade is an MR of
-its own. Ruff's syntax tree stays inside `read`: the front end's own types are
-what every other function takes. The front end is Rust so that the view, and
-later an editor in a browser, use the same code. A diagram writes rows as text,
-which rows.md's "Blocks write their rows in Python" rejected for a notation of
-its own; a diagram's syntax is Python's, which every engineer and agent reads,
-its parser Ruff's, and its front end the type checker that knows it. *Rejected:*
-a parser of the project's own (one more to keep, where Ruff's parses Python's
-expressions exactly, with exact ranges); Python code that builds the diagram (it
-would be a program, which a view or an editor can't write back; authored routing
-in Python stays the general client); a syntax of its own (a language to learn,
-rows.md).
+its own. Ruff's syntax tree stays inside `read`, and the crate `formulas`'
+reading of each formula that `read` gives it: the front end's own types, and the
+crate's formulas, are what every other function takes. The front end is Rust so
+that the view, and later an editor in a browser, use the same code. A diagram
+writes rows as text, which rows.md's "Blocks write their rows in Python"
+rejected for a notation of its own; a diagram's syntax is Python's, which every
+engineer and agent reads, its parser Ruff's, and its front end the type checker
+that knows it. *Rejected:* a parser of the project's own (one more to keep,
+where Ruff's parses Python's expressions exactly, with exact ranges); Python
+code that builds the diagram (it would be a program, which a view or an editor
+can't write back; authored routing in Python stays the general client); a syntax
+of its own (a language to learn, rows.md).
 
 **Each thing is defined in one place and labelled there: `n := word(...)` labels
 it, `=` binds formulas only, no position takes a thing as a value, and no

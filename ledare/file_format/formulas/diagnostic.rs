@@ -1,8 +1,9 @@
-//! Diagnostics: what fails, and where in the text.
+//! Diagnostics: what fails, and where in the text: in reading, typing or
+//! evaluating a formula, and in whatever else a front end checks of its file.
 
 use std::fmt::Write;
 
-use crate::document::Span;
+use crate::tree::Span;
 
 /// A failure at a place in the text.
 #[derive(Clone, Debug, PartialEq, Eq)]

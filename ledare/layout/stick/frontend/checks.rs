@@ -15,7 +15,8 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::diagnostic::Diagnostic;
+use formulas::Diagnostic;
+
 use crate::document::Span;
 use crate::facts::{DeviceKind, Facts};
 use crate::variant::*;

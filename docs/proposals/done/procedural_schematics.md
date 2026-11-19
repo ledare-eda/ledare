@@ -343,7 +343,7 @@ Stick's front end and expansion are
 
 A parameters message is read through buffa's reflection, as Stick's front end
 reads one to type a diagram's formulas
-(`ledare/layout/stick/frontend/schema.rs`), by code that the two share
+(`ledare/file_format/formulas/schema.rs`), by code that the two share
 (`ledare/file_format/`). The host gives a script no clock, randomness, file or
 environment, so a script is a function of its inputs. It has no `while`; the
 crate allows recursion, which Starlark doesn't, so the host bounds the depth of

@@ -6,12 +6,13 @@ package(default_visibility = ["//ledare:users"])
 
 # Stick's front end: reads a stick diagram and prints one, evaluates its
 # formulas in a variant, and checks it there (proposals/done/stick.md, "The
-# front end").
+# front end"). Its formulas are the crate `formulas`'
+# (//ledare/file_format/formulas), which a drawn schematic's front end is to
+# share.
 rust_library(
     name = "stick_frontend",
     srcs = [
         "checks.rs",
-        "diagnostic.rs",
         "document.rs",
         "edit.rs",
         "evaluate.rs",
@@ -21,17 +22,15 @@ rust_library(
         "read.rs",
         "report.rs",
         "resolve.rs",
-        "schema.rs",
         "shield.rs",
         "symmetry.rs",
         "tests.rs",
-        "typing.rs",
         "variant.rs",
     ],
     deps = [
         "//ledare/circuit:circuit_rust_proto",
         "//ledare/circuit:net_images_rust_proto",
-        "//ledare/file_format",
+        "//ledare/file_format/formulas",
         "//ledare/file_format/prose",
         "//ledare/layout/rows:rows_rust",
         "@crates//:buffa",

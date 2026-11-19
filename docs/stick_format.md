@@ -15,9 +15,12 @@ where it stands. What is symmetric is declared in a statement and checked.
 This page defines the language. Its front end, the Rust crate `stick_frontend`
 in `ledare/layout/stick/frontend/`, reads it, evaluates it and checks it in each
 variant (see [Reading and checking](#reading-and-checking)), and edits its
-tracks (see [Editing tracks](#editing-tracks)). A leaf block's BUILD names its
-diagram as its layout, `layout = "<block>.stk"`, and the framework's build
-actions draw it
+tracks (see [Editing tracks](#editing-tracks)). Its [formulas](#formulas) are
+read, typed, evaluated and printed by the crate `formulas`, in
+`ledare/file_format/formulas/`, which a drawn schematic's front end is to share
+([proposals/schematic_format.md](proposals/schematic_format.md)). A leaf block's
+BUILD names its diagram as its layout, `layout = "<block>.stk"`, and the
+framework's build actions draw it
 ([layout.md, Drawing a block from its stick diagram](layout.md#drawing-a-block-from-its-stick-diagram)),
 as they draw Ledare's fixture and the mirror bank, the first block ported from
 its picture. The decisions behind it are in

@@ -11,9 +11,10 @@
 
 use std::fmt;
 
+use formulas::EdgePin;
+
 pub use crate::document::PartEnd;
 use crate::document::Span;
-use crate::evaluate::EdgePin;
 
 /// A thing of a variant: its index in [`Variant::things`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]

@@ -14,6 +14,12 @@
 //! written in Python's expression syntax, with none of Python's meaning: Ruff's
 //! parser reads it, and its syntax tree stays inside [`read`].
 //!
+//! Its formulas are the crate `formulas`' (ledare/file_format/formulas/):
+//! their tree, their reading from Ruff's, their typing, their evaluation in a
+//! variant and their printing, which a drawn schematic's front end is to
+//! share (proposals/schematic_format.md, step 2a). This crate re-exports
+//! what its own API names of them.
+//!
 //! - [`Schema::new`] takes what types a block's formulas: its parameters'
 //!   descriptors and its PDKs.
 //! - [`read`] refuses everything that stick_format.md, "Reading refuses",
@@ -48,7 +54,6 @@
 #![deny(missing_docs)]
 
 mod checks;
-mod diagnostic;
 mod document;
 mod edit;
 mod evaluate;
@@ -57,10 +62,8 @@ mod print;
 mod read;
 mod report;
 mod resolve;
-mod schema;
 mod shield;
 mod symmetry;
-mod typing;
 pub mod variant;
 
 #[cfg(test)]
@@ -68,16 +71,15 @@ mod tests;
 
 pub use buffa_descriptor::DescriptorPool;
 pub use buffa_descriptor::reflect::DynamicMessage;
-pub use diagnostic::Diagnostic;
 pub use document::*;
 pub use edit::{Edit, Place, Refusal, Which, apply, bound_names, edit, edit_text};
-pub use evaluate::{EdgePin, Evaluated, Source, Switches, Value, Values, evaluate, switches};
+pub use evaluate::{Switches, evaluate, switches};
 pub use facts::{Device, DeviceKind, Facts, MatchGroup, PdkLayers, Port, Role};
+pub use formulas::{Diagnostic, EdgePin, Evaluated, Pdk, Schema, Source, Value, Values};
 pub use print::{WIDTH, print};
 pub use read::read;
 pub use report::{Report, VariantFacts, check_variants};
 pub use resolve::resolve;
-pub use schema::{Pdk, Schema};
 pub use variant::{Id, Unpaired, Variant};
 
 /// The canonical text of `text`, read for its shape alone: its words,

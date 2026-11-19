@@ -12,8 +12,9 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use formulas::Diagnostic;
+
 use crate::checks::{Index, X, all_straps};
-use crate::diagnostic::Diagnostic;
 use crate::document::Span;
 use crate::facts::Facts;
 use crate::variant::*;
