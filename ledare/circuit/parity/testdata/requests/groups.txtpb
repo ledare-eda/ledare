@@ -1,0 +1,50 @@
+# proto-file: ledare/schematic/procedural/declarations.proto
+# proto-message: ledare.procedural.Declarations
+#
+# A group of each of the twenty properties by its word, each its class's
+# intent, sourced by its class's name; and groups of a kind of none,
+# which the finish refuses at the intent's place: a class's name, a
+# preset's word, a word in upper case, one with a space after it, and the
+# empty kind. Members are as stated: three, none, and one twice.
+
+module: "groups"
+script: "ledare/circuit/parity/groups.star"
+
+intents { group { kind: "unit_devices" members: "M1" members: "M2" } }
+intents { group { kind: "gate_direction" members: "M1" members: "M2" } }
+intents { group { kind: "proximity" members: "M1" members: "M2" } }
+intents { group { kind: "same_well" members: "M1" members: "M2" } }
+intents { group { kind: "same_contact_positions" members: "M1" members: "M2" } }
+intents { group { kind: "current_direction" members: "M1" members: "M2" } }
+intents { group { kind: "interdigitation" members: "M1" members: "M2" } }
+intents { group { kind: "end_dummies" members: "M1" members: "M2" } }
+intents {
+  group { kind: "equal_diffusion_lengths" members: "M1" members: "M2" }
+}
+intents { group { kind: "equal_metal_coverage" members: "M1" members: "M2" } }
+intents { group { kind: "no_mim_above" members: "M1" members: "M2" } }
+intents { group { kind: "non_minimum_size" members: "M1" members: "M2" } }
+intents { group { kind: "equal_wiring" members: "M1" members: "M2" } }
+intents { group { kind: "common_centroid" members: "M1" members: "M2" } }
+intents { group { kind: "equal_second_moments" members: "M1" members: "M2" } }
+intents { group { kind: "compact_placement" members: "M1" members: "M2" } }
+intents { group { kind: "equal_well_edges" members: "M1" members: "M2" } }
+intents {
+  group { kind: "no_unrelated_conductors" members: "M1" members: "M2" }
+}
+intents { group { kind: "wiring_drop_match" members: "M1" members: "M2" } }
+intents {
+  group { kind: "equal_coupling_per_unit" members: "M1" members: "M2" }
+}
+# Members as stated.
+intents {
+  group { kind: "common_centroid" members: "C2" members: "C0" members: "C1" }
+}
+intents { group { kind: "wiring_drop_match" } }
+intents { group { kind: "same_well" members: "M1" members: "M1" } }
+# Kinds of none.
+intents { group { kind: "CommonCentroid" members: "M1" members: "M2" } }
+intents { group { kind: "precise_match" members: "M1" members: "M2" } }
+intents { group { kind: "SAME_WELL" members: "M1" members: "M2" } }
+intents { group { kind: "same_well " members: "M1" members: "M2" } }
+intents { group { kind: "" members: "M1" members: "M2" } }

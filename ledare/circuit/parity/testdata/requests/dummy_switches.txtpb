@@ -1,0 +1,183 @@
+# proto-file: ledare/schematic/procedural/declarations.proto
+# proto-message: ledare.procedural.Declarations
+#
+# Dummy switches' ratios as stated, which the finish reduces as
+# `Fraction(numerator, denominator)` does, the sign on the numerator: in
+# lowest terms, whole, unreduced, negative over negative and at the ends
+# of 64 bits; refused, at the intent's place, where they aren't positive,
+# of numerator 0 or negative, and where a term passes 64 bits once
+# reduced; and over 0, which the host never writes.
+
+module: "dummy_switches"
+script: "ledare/circuit/parity/dummy_switches.star"
+
+# In lowest terms, and whole.
+intents {
+  dummy_switch {
+    dummy: "MD"
+    switch: "MS"
+    node: "n"
+    numerator: 1
+    denominator: 2
+  }
+}
+intents {
+  dummy_switch {
+    dummy: "MD"
+    switch: "MS"
+    node: "n"
+    numerator: 2
+    denominator: 1
+  }
+}
+# Unreduced.
+intents {
+  dummy_switch {
+    dummy: "MD"
+    switch: "MS"
+    node: "n"
+    numerator: 2
+    denominator: 4
+  }
+}
+intents {
+  dummy_switch {
+    dummy: "MD"
+    switch: "MS"
+    node: "n"
+    numerator: 6
+    denominator: 3
+  }
+}
+# Negative over negative.
+intents {
+  dummy_switch {
+    dummy: "MD"
+    switch: "MS"
+    node: "n"
+    numerator: -6
+    denominator: -4
+  }
+}
+# At the ends of 64 bits, and reduced back within them.
+intents {
+  dummy_switch {
+    dummy: "MD"
+    switch: "MS"
+    node: "n"
+    numerator: 9223372036854775807
+    denominator: 1
+  }
+}
+intents {
+  dummy_switch {
+    dummy: "MD"
+    switch: "MS"
+    node: "n"
+    numerator: 1
+    denominator: 9223372036854775807
+  }
+}
+intents {
+  dummy_switch {
+    dummy: "MD"
+    switch: "MS"
+    node: "n"
+    numerator: -9223372036854775808
+    denominator: -2
+  }
+}
+intents {
+  dummy_switch {
+    dummy: "MD"
+    switch: "MS"
+    node: "n"
+    numerator: -9223372036854775808
+    denominator: -9223372036854775808
+  }
+}
+# Of numerator 0, over a positive and over a negative denominator.
+intents { dummy_switch { dummy: "MD" switch: "MS" node: "n" denominator: 5 } }
+intents { dummy_switch { dummy: "MD" switch: "MS" node: "n" denominator: -5 } }
+# Negative, either term, whole, and the least of 64 bits.
+intents {
+  dummy_switch {
+    dummy: "MD"
+    switch: "MS"
+    node: "n"
+    numerator: -1
+    denominator: 2
+  }
+}
+intents {
+  dummy_switch {
+    dummy: "MD"
+    switch: "MS"
+    node: "n"
+    numerator: 2
+    denominator: -4
+  }
+}
+intents {
+  dummy_switch {
+    dummy: "MD"
+    switch: "MS"
+    node: "n"
+    numerator: -3
+    denominator: 1
+  }
+}
+intents {
+  dummy_switch {
+    dummy: "MD"
+    switch: "MS"
+    node: "n"
+    numerator: -9223372036854775808
+    denominator: 1
+  }
+}
+# A term past 64 bits once reduced: the numerator, the denominator, and
+# the numerator of a fraction.
+intents {
+  dummy_switch {
+    dummy: "MD"
+    switch: "MS"
+    node: "n"
+    numerator: -9223372036854775808
+    denominator: -1
+  }
+}
+intents {
+  dummy_switch {
+    dummy: "MD"
+    switch: "MS"
+    node: "n"
+    numerator: -1
+    denominator: -9223372036854775808
+  }
+}
+intents {
+  dummy_switch {
+    dummy: "MD"
+    switch: "MS"
+    node: "n"
+    numerator: -9223372036854775808
+    denominator: -3
+  }
+}
+# Over 0, which the host never writes, of each sign and of 0.
+intents { dummy_switch { dummy: "MD" switch: "MS" node: "n" numerator: 1 } }
+intents { dummy_switch { dummy: "MD" switch: "MS" node: "n" numerator: -1 } }
+intents { dummy_switch { dummy: "MD" switch: "MS" node: "n" } }
+# Names as stated: the dummy its own switch, and none, which validation
+# refuses.
+intents {
+  dummy_switch {
+    dummy: "MS"
+    switch: "MS"
+    node: "n"
+    numerator: 1
+    denominator: 2
+  }
+}
+intents { dummy_switch { numerator: 1 denominator: 2 } }

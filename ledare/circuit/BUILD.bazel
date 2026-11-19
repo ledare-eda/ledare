@@ -111,6 +111,8 @@ rust_library(
         "circuit.rs",
         "devices.rs",
         "devices_tests.rs",
+        "intents.rs",
+        "intents_tests.rs",
         "modules.rs",
         "modules_tests.rs",
         "names.rs",
@@ -130,6 +132,7 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate = ":circuit_rust",
+    deps = ["@crates//:buffa"],
 )
 
 py_binary(

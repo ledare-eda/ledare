@@ -6,7 +6,10 @@
 //! (ledare/circuit/parity), before the finish itself replaces finish.py.
 //!
 //! - [`parts`]: a declared device made by its class, finish.py's `_device`.
+//! - [`intents`]: a declared intent expanded, with its source, finish.py's
+//!   `_intents`.
 
 #![deny(missing_docs)]
 
+pub mod intents;
 pub mod parts;

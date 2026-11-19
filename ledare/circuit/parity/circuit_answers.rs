@@ -2,7 +2,8 @@
 //! (proposals/procedural_schematics.md, "The parity"): what the circuit's
 //! library in Rust, the crates `circuit`, `pdk_classes` and
 //! `procedural_finish`, answers of a package, on the PDKs given, and of
-//! the declarations given, a binary `ledare.parity.Answers`, which
+//! the declarations given, their devices made and their intents expanded,
+//! a binary `ledare.parity.Answers`, which
 //! parity.py holds to the Python's. Each operation ends on its own: an
 //! error of one is its answer, and the others are answered. It writes the
 //! answers and exits 0; where its inputs don't read, it says so on stderr
@@ -15,15 +16,19 @@
 //!     [--declarations=<declarations.binpb>] --output=<answers.binpb>
 //! ```
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::process::ExitCode;
 
 use buffa::Message;
 use circuit::devices::{self, Kind};
-use circuit_rust_proto::ledare::{Device, Package, Polarity, device, module};
+use circuit::intents::{self, Classification};
+use circuit_rust_proto::ledare::{Device, NetPair, Package, Polarity, device, intent, module};
 use declarations_rust_proto::ledare::procedural::{Declarations, part};
-use parity_rust_proto::ledare::parity::{Answers, Ending, KindFacts, Made};
+use parity_rust_proto::ledare::parity::{
+    Answers, Carried, Ending, Expanded, KindFacts, Made, ModuleIntents, Sourced,
+};
 use pdk_classes::{MosfetSize, Pdk, PdkError};
+use procedural_finish::intents as declared;
 use procedural_finish::parts::{self, Refused};
 
 struct Args {
@@ -101,8 +106,11 @@ fn run() -> Result<(), String> {
         kinds: kinds(),
         remade: remade(&package, &pdks),
         made: declarations
-            .map(|declarations| made(&declarations, &pdks))
+            .as_ref()
+            .map(|declarations| made(declarations, &pdks))
             .unwrap_or_default(),
+        intents: module_intents(&package),
+        expanded: declarations.as_ref().map(expanded).unwrap_or_default(),
         ..Default::default()
     };
     std::fs::write(&args.output, answers.encode_to_vec())
@@ -255,4 +263,89 @@ fn made(declarations: &Declarations, pdks: &[Pdk]) -> Vec<Made> {
         }
     }
     answers
+}
+
+/// What validation reads of each netlist module's intents: its sensitive
+/// and aggressor nets, sorted; its clock ports' complements, sorted by the
+/// port; each of its nets, in their order, with the devices that carry its
+/// current; and each dummy switch's ratio, in the intents' order.
+fn module_intents(package: &Package) -> Vec<ModuleIntents> {
+    let mut answers = Vec::new();
+    for module in &package.modules {
+        let Some(module::Body::Netlist(netlist)) = &module.body else {
+            continue;
+        };
+        let named = |nets: BTreeSet<&str>| -> Vec<String> {
+            nets.into_iter().map(str::to_string).collect()
+        };
+        answers.push(ModuleIntents {
+            module: module.name.clone(),
+            sensitive: named(intents::classified_nets(module, Classification::Sensitive)),
+            aggressor: named(intents::classified_nets(module, Classification::Aggressor)),
+            complements: intents::complements(module)
+                .into_iter()
+                .map(|(a, b)| NetPair {
+                    a: a.to_string(),
+                    b: b.to_string(),
+                    ..Default::default()
+                })
+                .collect(),
+            carrying: netlist
+                .nets
+                .iter()
+                .map(|net| Carried {
+                    net: net.clone(),
+                    devices: netlist
+                        .devices
+                        .iter()
+                        .filter(|device| intents::carrying(device, &[net.as_str()]))
+                        .map(|device| device.name.clone())
+                        .collect(),
+                    ..Default::default()
+                })
+                .collect(),
+            ratios: netlist
+                .intents
+                .iter()
+                .filter_map(|intent| match &intent.kind {
+                    Some(intent::Kind::DummySwitch(value)) => Some(intents::ratio(value)),
+                    _ => None,
+                })
+                .collect(),
+            ..Default::default()
+        });
+    }
+    answers
+}
+
+/// Each intent of `declarations`, expanded as the finish expands it, each
+/// with its source, or how it was refused: the script's error is ERROR,
+/// whose words are the finish's own, and the caller's UNSUPPORTED.
+fn expanded(declarations: &Declarations) -> Vec<Expanded> {
+    declarations
+        .intents
+        .iter()
+        .map(|intent| match declared::expand(intent) {
+            Ok(sourced) => Expanded {
+                ending: Ending::VALUE.into(),
+                intents: sourced
+                    .into_iter()
+                    .map(|each| Sourced {
+                        source: each.source.to_string(),
+                        intent: each.intent.encode_to_vec(),
+                        ..Default::default()
+                    })
+                    .collect(),
+                ..Default::default()
+            },
+            Err(declared::Refused::Script(_)) => Expanded {
+                ending: Ending::ERROR.into(),
+                ..Default::default()
+            },
+            Err(declared::Refused::Caller(_)) => Expanded {
+                ending: Ending::UNSUPPORTED.into(),
+                ..Default::default()
+            },
+        })
+        .collect()
 }

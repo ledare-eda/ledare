@@ -74,7 +74,8 @@ py_library(
     ],
 )
 
-# The test's own pieces: endings, scrambling and its report of a difference.
+# The test's own pieces: endings, an intent's expansion's, scrambling and its
+# report of a difference.
 py_test(
     name = "parity_test",
     size = "small",
@@ -84,6 +85,7 @@ py_test(
         ":parity_py_pb2",
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/pdk",
+        "//ledare/schematic/procedural:declarations_py_pb2",
         "//tools/python:protobuf",
     ],
 )

@@ -99,12 +99,15 @@ rust_binary(
 # The finish in Rust, the crate `procedural_finish`, written part by part,
 # each held to finish.py by the circuit parity test (ledare/circuit/parity),
 # before it replaces finish.py (proposals/procedural_schematics.md, "Step 7
-# in detail"): so far `parts`, a declared device made by its class. Not the
-# host's crate, whose program would link it and rerun at each edit of it.
+# in detail"): so far `parts`, a declared device made by its class, and
+# `intents`, a declared intent expanded. Not the host's crate, whose program
+# would link it and rerun at each edit of it.
 rust_library(
     name = "procedural_finish",
     srcs = [
         "finish.rs",
+        "intents.rs",
+        "intents_tests.rs",
         "parts.rs",
         "parts_tests.rs",
     ],
