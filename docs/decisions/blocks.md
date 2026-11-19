@@ -21,47 +21,51 @@ target patterns. *Rejected:* framework algorithms in an example block package,
 or a reusable tool that assumes all blocks live under `blocks`.
 
 **A block is its schematic, bench and spec, and its layout once drawn.** Its
-code is `<block>.py`, `<block>_bench.py`, `<block>_spec.py` and
-`<block>_layout.py`, with their tests, beside the proto of its parameters and
-requirements and their files (`parameters/`, `requirements/`). Ledare accepts a
-block with only a schematic, a bench and a spec (`ledare_block` without
-`layout_py`, and its variants with `has_layout = False`), which is useful work,
-though not silicon-ready: it has the checks before layout, its sweep stops
-before layout, and its spec bounds its power, and its area once it has a layout
-(specs.md); the blocks in blocks have layouts, as examples. A block with a
-layout places its children's cells, as their own tests check them, so each of
-its children has a layout too: its parameters, which every target of it reads,
-fail to build, naming the child and both fixes (a layout for the child, or none
-for the parent), for one without. A layout's routing pictures are in its
-layout's file. A block that keeps another layout, its circuit drawn another way,
-keeps it as a technique that its layout's parameters choose, an enum (the
-StrongARM's `output_crossing`, the double tail's and the voltage divider's
-`routing`), which a sweep can vary, and checks it as a `ledare_variant` that
-chooses it, whose whole suite runs, as "A block at other sizes, or for another
-use, is a variant of it; ..." (schematics.md) takes a layout that the block's
-layout generator draws. Its layout generator is one, `<block>_layout.py`, which
-holds the pictures of each technique, as they belong to the layout that draws
-them; a construction in Python long enough to read better apart is in a file of
-its own, `<block>_<name>_layout.py` (the double tail's and the divider's
-authored constructions), which the layout imports and which imports nothing of
-the layout's, as the layout gives it what it places. A variant may leave its
-spec's Monte Carlo and gradients unsimulated, which marks it unfinished
-(specs.md, "A target may leave its spec's tests of Monte Carlo samples ..."),
-and state its own schedule (`simulations`). The tests are a file per layout
-file, the alternative's beside the default's where they are written against
-them, as the StrongARM's are. The tests of Ledare on a block's pictures are in
-`framework_tests` (below), where each layout file with pictures has its own
-`assert_edits_keep_routing` call, as the check asks that every picture of one
-module be used (pictures.md, "Reading and editing"). A variant of its parameters
-that the block qualifies is a `ledare_block` with `parameters` that runs the
-whole spec, as the current mirror's are, and a sweep explores the rest. Another
-module needs a reason that these files can't meet. A layout that a better one
-replaces goes, with its comparisons: git keeps them. The blocks are examples of
-the API as well as its tests, and a new block copies their shape. *Rejected:* a
-picture module beside the layout, which splits one layout over two files and
-belongs to no layout; layout cases and check tests of a block's own, which a
-variant with the spec replaces; another layout that a block keeps checked by
-tests of its own, `layout_golden_test` given its generator,
+schematic is `<block>.py`, a drawing, or `<block>.star`, a script, whose
+`<block>.py` the build writes ("A block's schematic is a script or Python's,
+never both, ..."); its bench and spec are `<block>.bench` and `<spec>.spec`,
+data (specs.md, "A bench file is `<block>.bench` and a spec file `<spec>.spec`,
+..."), or, until its port, `<block>_bench.py` and `<block>_spec.py`; and its
+layout is `<block>_layout.py` or `<block>.stk`, its stick diagram; with their
+tests, beside the proto of its parameters and requirements and their files
+(`parameters/`, `requirements/`). Ledare accepts a block with only a schematic,
+a bench and a spec (`ledare_block` without `layout_py`, and its variants with
+`has_layout = False`), which is useful work, though not silicon-ready: it has
+the checks before layout, its sweep stops before layout, and its spec bounds its
+power, and its area once it has a layout (specs.md); the blocks in blocks have
+layouts, as examples. A block with a layout places its children's cells, as
+their own tests check them, so each of its children has a layout too: its
+parameters, which every target of it reads, fail to build, naming the child and
+both fixes (a layout for the child, or none for the parent), for one without. A
+layout's routing pictures are in its layout's file. A block that keeps another
+layout, its circuit drawn another way, keeps it as a technique that its layout's
+parameters choose, an enum (the StrongARM's `output_crossing`, the double tail's
+and the voltage divider's `routing`), which a sweep can vary, and checks it as a
+`ledare_variant` that chooses it, whose whole suite runs, as "A block at other
+sizes, or for another use, is a variant of it; ..." (schematics.md) takes a
+layout that the block's layout generator draws. Its layout generator is one,
+`<block>_layout.py`, which holds the pictures of each technique, as they belong
+to the layout that draws them; a construction in Python long enough to read
+better apart is in a file of its own, `<block>_<name>_layout.py` (the double
+tail's and the divider's authored constructions), which the layout imports and
+which imports nothing of the layout's, as the layout gives it what it places. A
+variant may leave its spec's Monte Carlo and gradients unsimulated, which marks
+it unfinished (specs.md, "A target may leave its spec's tests of Monte Carlo
+samples ..."), and state its own schedule (`simulations`). The tests are a file
+per layout file, the alternative's beside the default's where they are written
+against them, as the StrongARM's are. The tests of Ledare on a block's pictures
+are in `framework_tests` (below), where each layout file with pictures has its
+own `assert_edits_keep_routing` call, as the check asks that every picture of
+one module be used (pictures.md, "Reading and editing"). A variant of its
+parameters that the block qualifies is a `ledare_block` with `parameters` that
+runs the whole spec, as the current mirror's are, and a sweep explores the rest.
+Another module needs a reason that these files can't meet. A layout that a
+better one replaces goes, with its comparisons: git keeps them. The blocks are
+examples of the API as well as its tests, and a new block copies their shape.
+*Rejected:* a picture module beside the layout, which splits one layout over two
+files and belongs to no layout; layout cases and check tests of a block's own,
+which a variant with the spec replaces; another layout that a block keeps
+checked by tests of its own, `layout_golden_test` given its generator,
 `layout_matching_test`, DRC and LVS tests in the block's package and, in !311,
 `layout_signoff_test`, as it was (each check was added one at a time, so the
 sign-off checks' was missing until !311, each drew the layout again, four times,
@@ -416,8 +420,10 @@ its parameters library).
 **A block's schematic is a script or Python's, never both:
 `schematic = "<block>.star"` with `parameters_type`, or `generator`; a script's
 circuit is written by two actions of its own, and its generator by a module that
-the build writes (proposals/procedural_schematics.md, step 4).** `ledare_block`
-fails when its BUILD file loads (`schematic_problems`,
+the build writes (proposals/procedural_schematics.md, step 4).** Python's is a
+drawing, `@schematic` (schematics.md, "A block's code makes no generator in
+code, ..."); Ledare's fixture blocks may state theirs with `@generator`.
+`ledare_block` fails when its BUILD file loads (`schematic_problems`,
 ledare/schematic/procedural/script.bzl) on both or neither, a `schematic` that
 is no `.star` file of its package (a later format of schematic is another
 extension of the same attribute), a script whose name without `.star` is no

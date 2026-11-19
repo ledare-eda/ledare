@@ -27,7 +27,7 @@ parts have separate responsibilities:
 
 | Part | Responsibility |
 | -- | -- |
-| Schematic generator | Build the circuit from its parameters and PDK |
+| Schematic | State the circuit, drawn or as a script, which the build makes from its parameters and PDK |
 | Parameters | State device sizes and implementation choices, per PDK |
 | Requirements | State a use's conditions and limits, per PDK |
 | Bench | Measure a configured circuit through declared simulations |
@@ -55,7 +55,7 @@ used by another block. See
 
 ### What block code may not do
 
-Generators, benches, specs and layouts have no side effects. Simulation work is
+Schematics, benches, specs and layouts have no side effects. Simulation work is
 declared to the framework; a check reads prepared measurements. This separation
 makes computation deterministic and cacheable. Sizing searches and other
 open-ended tools live outside block code and exchange protos with it. The build
@@ -63,11 +63,13 @@ enforces these boundaries.
 
 ## Schematics
 
-A schematic can be an ASCII drawing for topology that a person designs, or code
-for structure that follows from parameters. Both produce the same fully
-elaborated circuit: typed devices and modules with stable content hashes. Sizes
-come from parameters, outside the drawing. See
-[Schematic syntax](schematic_syntax.md).
+A schematic is an ASCII drawing for topology that a person designs, or a script
+for structure that follows from parameters, as an array's bits: Starlark that
+the build evaluates, which can call only what its host gives it, so it is pure
+by construction. Both produce the same fully elaborated circuit: typed devices
+and modules with stable content hashes. Sizes come from parameters, outside the
+drawing. See [Schematic syntax](schematic_syntax.md) and
+[Schematic scripts](schematic_scripts.md).
 
 ### Symmetry and matching
 

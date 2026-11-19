@@ -28,9 +28,12 @@ the effective contract and every contributing helper/declaration. Provenance
 stays outside the circuit hash, so equivalent handwritten and helper
 declarations have the same identity.
 
-Code generators call `Netlist.add_intents`; the verb makes its mutation
-explicit. The decorator's `intents=` remains a declarative argument. *Rejected:*
-`Netlist.intents`, which reads like an accessor.
+A script states them with its `intent.` words, as declarations ("A schematic in
+code is a script, ...", below). Python that builds a module with a `Netlist`, as
+Ledare's fixtures and a bench's testbench do, calls `Netlist.add_intents`; the
+verb makes its mutation explicit. The decorator's `intents=` remains a
+declarative argument. *Rejected:* `Netlist.intents`, which reads like an
+accessor.
 
 The expanded declarations are called intents too. A declaration's `expand()`
 gives the circuit's `Intent` messages (`circuit_pb2.Netlist.intents`), always
@@ -591,8 +594,9 @@ keep the structure and type the devices.
 produce the same circuit representation. Drawings are readable for humans in a
 way connection lists are not; generated structure (arrays, binary weighting) is
 clearer as code, which is a script, `<block>.star` ("A schematic in code is a
-script, ...", below). *Rejected:* code only (hard for humans to follow even for
-small cells).
+script, ...", below), and a block's schematic is one of the two ("A block's code
+makes no generator in code, ...", below). *Rejected:* code only (hard for humans
+to follow even for small cells).
 
 **Rust for the ASCII schematic parser.** It is a self-contained, compiler-like
 component that will grow, which is where strong typing pays off most. Python
@@ -1014,11 +1018,11 @@ went, and a drawing's elements must be the function's parts, each way. So
 to it, as `intents=` takes the declarations: the preamplifier's drew its core,
 and the replica or the diode below it. The drawing's text is no part of the
 circuit, so a variant drawn with a function names the module that the same parts
-drawn once would. *Rejected:* the schematic as code (`@generator`), whose
-connection lists are what drawings are for; two schematics (a parameter that
-only one of them reads, and the units drawn twice); MD always in the schematic,
-with the layout drawing it only for some variants (`finish` and LVS would find a
-device that the layout doesn't draw).
+drawn once would. *Rejected:* the schematic as a script, whose connection lists
+are what drawings are for; two schematics (a parameter that only one of them
+reads, and the units drawn twice); MD always in the schematic, with the layout
+drawing it only for some variants (`finish` and LVS would find a device that the
+layout doesn't draw).
 
 ## Scripts
 
@@ -1174,3 +1178,23 @@ rule alone (at analysis it can read neither the script nor the descriptor set,
 which names the parameters' Python module); a Python module beside the script
 that states its names again, `bottom_plates` (the rule written twice, where the
 circuit holds its result).
+
+**A block's code makes no generator in code: its schematic is a drawing,
+`@schematic`, or a script, and no check enforces it.** With every block that
+wrote `@generator` ported (proposals/procedural_schematics.md, step 6), a third
+way would bring back what scripts removed, a block's Python in the path from its
+parameters to its circuit, pure by a lint's word. The guides teach the two ways
+alone, and `@generator`, with the `Generator` that it builds, stays in Ledare as
+it is, for its tests and fixtures: Ledare's fixture blocks, its tests of the
+finish, which compare a script with a `@generator`, and a test of a block that
+makes a parent of its own to place the block in, as the voltage divider's and
+the resistor preamplifier's layout tests do. Nothing refuses it in a block's
+code: Python that a block's author may write is being narrowed as a whole, so a
+check of one spelling of it isn't worth keeping. *Rejected:* a scanner of block
+code's sources, an aspect that refused the decorator and the class by their
+imports and as the module's attributes (!776's review evaded it with a helper
+module whose generator the block imported, an alias bound again in a function's
+scope, and the class re-exported by `ledare.layout.layout`; closing those is
+writing a resolver of Python's names); `@generator` moved into a `testonly`
+library, which Bazel would refuse a block's code to depend on (the imports of 55
+files changed, to enforce a rule that the guides already teach).

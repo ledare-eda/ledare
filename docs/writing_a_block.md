@@ -214,9 +214,11 @@ max_area { value: 30.5e-12 unit: "m^2" }
   such as Ledare's fixtures', which need no requirement files (see
   [Spec](#spec)).
 
-## Schematic generator
+## Schematic
 
-A drawing for the topology, and a function that returns the parts placed in it:
+A block's schematic is drawn, or, where its parts follow from its parameters, a
+script ([schematic_scripts.md](schematic_scripts.md)). A drawn one is a drawing
+for the topology, and a function that returns the parts placed in it:
 
 ```python
 @schematic(
@@ -256,27 +258,29 @@ def inverter(p: InverterParameters, pdk: Pdk) -> dict[str, Part]:
   connect its ports by name (in a drawing, with a pin list such as
   `X1(a y vdd vss)`).
 - Use a drawing when its arrangement and wires help a reader follow the
-  topology. If every pin only connects to a named net, including bracketed pins,
-  write the connections in Python with `Netlist.add` or `Netlist.place`: an
-  aligned list of net labels adds no topology.
-- For structure that follows from parameters (arrays, chains), or wiring that
-  only connects pins to named nets, write the schematic as a script,
-  `<block>.star` ([schematic_scripts.md](schematic_scripts.md)), as
+  topology. For structure that follows from parameters (arrays, chains), or
+  wiring that only connects pins to named nets, including bracketed pins, where
+  an aligned list of net labels adds no topology, write the schematic as a
+  script, `<block>.star` ([schematic_scripts.md](schematic_scripts.md)), as
   [blocks/voltage_divider](../blocks/voltage_divider) does, and
-  [blocks/cdac](../blocks/cdac), whose ports follow from its bits. Blocks not
-  yet ported write it in Python with `@generator` and a `Netlist`.
+  [blocks/cdac](../blocks/cdac), whose ports follow from its bits. A block's
+  code builds no schematic in Python otherwise, with `@generator` or a
+  `Generator` of its own, which are Ledare's, for its tests and fixtures
+  ([schematics.md](decisions/schematics.md#scripts), "A block's code makes no
+  generator in code, ...").
 - A net that is no port is on two pins at least, and a port on one: the build
   refuses a net on one pin, naming the module's nearest net, as a mistyped name
-  is a second net. Leave a pin open on purpose with `no_connect()` in its net's
-  place, `netlist.add("X1", comparator, outn=no_connect(), ...)`, which puts it
-  on a net of its own, `X1.outn`, or `no_connect("spare")`'s. A port that no pin
-  is on says so, as the capacitor array's substrate:
-  `ground("vss", no_connect=True)`. Neither changes the circuit. A bench's
-  netlist isn't held to it. See
+  is a second net. A script leaves a pin open on purpose with `no_connect()` in
+  its net's place,
+  `instance("X1", child("comparator"), outn = no_connect(), ...)`, which puts it
+  on a net of its own, `X1.outn`, or `no_connect("spare")`'s; a drawing can't,
+  so a schematic that must is a script. A port that no pin is on says so, as the
+  capacitor array's substrate: `ground("vss", no_connect=True)`. Neither changes
+  the circuit. A bench's netlist isn't held to it. See
   [schematics.md](decisions/schematics.md#circuits-and-drawings), "A
   manufacturable module's net that is no port ...".
-- Generators are pure functions: the framework caches them and checks that they
-  are deterministic.
+- A schematic's generator is a pure function: the framework caches it and checks
+  that it is deterministic.
 - Declare schematic requirements with `intents=[...]`, using values from
   `ledare.schematic.intents`. `Symmetric(("M1", "M2"))` names two parts related
   by a symmetry of the circuit. `Mirrored(("M1", "M2"))` names alike parts the
@@ -301,10 +305,10 @@ def inverter(p: InverterParameters, pdk: Pdk) -> dict[str, Part]:
   deliberate refinements.
 - `intents=` can be a function of parameters, as in `blocks/ota/ota.py`. Its
   existing `MatchGroup.Level` parameter fields choose helper functions; the
-  circuit stores the expanded intents, not those grades. Code generators use
-  `netlist.add_intents(*precise_match(members))`, as the CDAC and current DAC
-  do. Inspect `block.intents` or print `block.describe_intents()` to see exactly
-  what the declarations require and where each intent came from. See
+  circuit stores the expanded intents, not those grades. A script states them
+  with its `intent.` words, `intent.precise_match(members)`, as the CDAC and
+  current DAC do. Inspect `block.intents` or print `block.describe_intents()` to
+  see exactly what the declarations require and where each intent came from. See
   [Schematic intents](intents.md).
 - Geometry checks measure the declared properties from the drawn layout.
   Electrical checks measure the declared parasitic properties after extraction;
@@ -1907,7 +1911,7 @@ layout too; the build fails, naming the child, for one without.
 
 Every block has a test on each PDK, `<name>_<pdk>_children`, which builds the
 schematic and the spec's benches and fails, naming the instance, if another
-block's module is at parameters that no child has, so a generator doesn't
+block's module is at parameters that no child has, so a schematic doesn't
 compute another block's parameters; a module of the block's own code, such as an
 array's unit cell, is its own. The benches are built as the first stage of each
 measurement builds them, so a later stage must not place a block that the first
