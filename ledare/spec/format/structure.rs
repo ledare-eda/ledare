@@ -1,0 +1,247 @@
+//! A model's structure, which the checker holds every model to before it
+//! checks its meaning: a GUI edits the proto without a file, so the checker
+//! trusts no reader. Each name is of its kind and once among its siblings,
+//! each oneof is set, and each count and reason is one that a file could
+//! write, in the reader's words (names.rs), so that a model and a file are
+//! refused alike.
+
+use crate::diagnostic::{At, Diagnostic, File};
+use crate::model::{Bench, FixtureUse, Place, Reason, Spec, axis, measure};
+use crate::names::{self, Key, LEAST_SAMPLES};
+
+struct Structure {
+    file: File,
+    diagnostics: Vec<Diagnostic>,
+}
+
+impl Structure {
+    fn error(&mut self, place: &Place, message: impl Into<String>) {
+        self.diagnostics
+            .push(Diagnostic::new(self.file, At::of(place), message));
+    }
+
+    /// That `items`, the keys of `what`, are each of `key`'s kind, where it
+    /// has one, and each once.
+    fn keys<'m>(
+        &mut self,
+        what: &str,
+        key: Option<Key>,
+        items: impl IntoIterator<Item = (&'m str, &'m Place)>,
+    ) {
+        let mut seen: Vec<&str> = Vec::new();
+        for (name, place) in items {
+            if let Some(key) = key
+                && let Some(why) = names::refusal(name, what, key)
+            {
+                self.error(place, why);
+            } else if seen.contains(&name) {
+                self.error(place, names::twice(what, name));
+            }
+            seen.push(name);
+        }
+    }
+
+    /// That `items`, a call's keywords, are each given once, in the
+    /// reader's words for a keyword given twice.
+    fn keywords<'m>(&mut self, items: impl IntoIterator<Item = (&'m str, &'m Place)>) {
+        let mut seen: Vec<&str> = Vec::new();
+        for (name, place) in items {
+            if seen.contains(&name) {
+                self.error(place, names::given_twice(name));
+            }
+            seen.push(name);
+        }
+    }
+
+    /// A fixture's use, wherever it is: an instance's, a DC state's or an
+    /// activity's, each of its parameters given once.
+    fn fixture_use(&mut self, used: &FixtureUse) {
+        self.keywords(used.parameters.iter().map(|b| (b.name.as_str(), &*b.place)));
+    }
+
+    /// That `value`, `what` of a condition, is finite.
+    fn number(&mut self, place: &Place, value: f64, what: &str) {
+        if let Some(why) = names::number_refusal(value, what) {
+            self.error(place, why);
+        }
+    }
+
+    fn reason(&mut self, reason: Option<&Reason>, what: &str) {
+        if let Some(reason) = reason
+            && reason.why.trim().is_empty()
+        {
+            self.error(&reason.place, format!("{what} says why: it is empty"));
+        }
+    }
+}
+
+/// Every fault of `bench`'s structure.
+pub fn bench(bench: &Bench) -> Vec<Diagnostic> {
+    let mut structure = Structure {
+        file: File::Bench,
+        diagnostics: Vec::new(),
+    };
+    structure.keys(
+        "fixtures",
+        Some(Key::Name),
+        bench.fixtures.iter().map(|f| (f.name.as_str(), &*f.place)),
+    );
+    for fixture in &bench.fixtures {
+        structure.keys(
+            "a fixture's parameters",
+            Some(Key::Scoped),
+            fixture
+                .parameters
+                .iter()
+                .map(|p| (p.name.as_str(), &*p.place)),
+        );
+        for parameter in &fixture.parameters {
+            if let Some(why) = names::dimension_refusal(&parameter.dimension) {
+                structure.error(&parameter.place, why);
+            }
+        }
+        structure.keys(
+            "elements",
+            Some(Key::Element),
+            fixture
+                .elements
+                .iter()
+                .map(|e| (e.name.as_str(), &*e.place)),
+        );
+        for element in &fixture.elements {
+            if element.kind.is_none() {
+                structure.error(
+                    &element.place,
+                    format!("element {} has no kind", element.name),
+                );
+            }
+        }
+    }
+    structure.keys(
+        "measurements",
+        Some(Key::Name),
+        bench
+            .measurements
+            .iter()
+            .map(|m| (m.name.as_str(), &*m.place)),
+    );
+    for instance in &bench.measurements {
+        structure.keywords(
+            instance
+                .arguments
+                .iter()
+                .map(|a| (a.name.as_str(), &*a.place)),
+        );
+        for argument in &instance.arguments {
+            if argument.value.is_none() {
+                structure.error(&argument.place, format!("{} has no value", argument.name));
+            }
+        }
+        structure.fixture_use(&instance.fixture);
+        if let Some(over) = instance.at.as_option() {
+            if over.corner.is_unset() && over.temperature.is_none() && over.supply.is_none() {
+                structure.error(
+                    &over.place,
+                    "condition(...) changes the corner, the temperature or the supply: give one",
+                );
+            }
+            if let Some(temperature) = over.temperature {
+                structure.number(&over.place, temperature, names::TEMPERATURE);
+            }
+            if let Some(supply) = over.supply {
+                structure.number(&over.place, supply, names::SUPPLY);
+            }
+        }
+    }
+    structure.diagnostics
+}
+
+/// Every fault of `spec`'s structure.
+pub fn spec(spec: &Spec) -> Vec<Diagnostic> {
+    let mut structure = Structure {
+        file: File::Spec,
+        diagnostics: Vec::new(),
+    };
+    structure.keys(
+        "dc_states",
+        Some(Key::Name),
+        spec.dc_states.iter().map(|s| (s.name.as_str(), &*s.place)),
+    );
+    structure.keys(
+        "activities",
+        Some(Key::Name),
+        spec.activities.iter().map(|a| (a.name.as_str(), &*a.place)),
+    );
+    for state in &spec.dc_states {
+        structure.fixture_use(&state.fixture);
+    }
+    for activity in &spec.activities {
+        structure.fixture_use(&activity.fixture);
+    }
+    structure.reason(spec.no_dc_state.as_option(), "no_dc_state");
+    structure.reason(spec.no_activity.as_option(), "no_activity");
+    structure.reason(spec.no_steering.as_option(), "no_steering");
+    structure.keys(
+        "tests",
+        Some(Key::Name),
+        spec.tests.iter().map(|t| (t.name.as_str(), &*t.place)),
+    );
+    for test in &spec.tests {
+        if let Some(why) = names::test_refusal(&test.name) {
+            structure.error(&test.place, why);
+        }
+        for condition in &test.conditions {
+            match &condition.kind {
+                None => structure.error(&condition.place, "an axis of conditions has no kind"),
+                Some(axis::Kind::Temperatures(numbers)) | Some(axis::Kind::Supplies(numbers))
+                    if numbers.values.is_empty() =>
+                {
+                    structure.error(
+                        &condition.place,
+                        "an axis of numbers takes one value or more",
+                    );
+                }
+                Some(axis::Kind::Temperatures(numbers)) => {
+                    for value in &numbers.values {
+                        structure.number(&condition.place, *value, names::TEMPERATURE);
+                    }
+                }
+                Some(axis::Kind::Supplies(numbers)) => {
+                    for value in &numbers.values {
+                        structure.number(&condition.place, *value, names::SUPPLY);
+                    }
+                }
+                Some(_) => {}
+            }
+        }
+        structure.keys(
+            "measures",
+            Some(Key::Scoped),
+            test.measures.iter().map(|m| (m.name.as_str(), &*m.place)),
+        );
+        for measure in &test.measures {
+            if let Some(measure::Population::MonteCarlo(samples)) = &measure.population
+                && samples.samples < LEAST_SAMPLES
+            {
+                structure.error(
+                    &samples.place,
+                    format!(
+                        "samples is a whole number of samples, at least {LEAST_SAMPLES}, as 50"
+                    ),
+                );
+            }
+        }
+        if test.expectations.is_empty() {
+            structure.error(&test.place, "a test expects something: expect is empty");
+        }
+        for expectation in &test.expectations {
+            if expectation.label.trim().is_empty() {
+                structure.error(
+                    &expectation.place,
+                    "a label names the expectation in its report: it is empty",
+                );
+            }
+        }
+    }
+    structure.diagnostics
+}

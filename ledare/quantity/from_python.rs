@@ -16,7 +16,10 @@
 //! - names and attribute paths, `vdd`, `requirements.load`, but `q`, which is
 //!   reserved, as `pi` is;
 //! - unary `+` and `-`, binary `+ - * / **`, and parentheses;
-//! - calls of the evaluator's functions, by position.
+//! - calls of the evaluator's functions, by position;
+//! - `to` of an expression and a string of a unit, `to(x, "m")`, which
+//!   states the expression's value in that unit, so that `to` is reserved
+//!   too.
 //!
 //! Anything else is refused, at its place, saying what an expression holds.
 //! So is a text longer than `MOST_LENGTH` or nesting brackets deeper than
@@ -51,6 +54,10 @@ const HOLDS: &str = "an expression holds numbers, quantities as q(\"0.95 V\"), n
 
 /// The call that writes a quantity, `q("0.95 V")`, and so a reserved name.
 pub const QUANTITY: &str = "q";
+
+/// The call that states a value in a unit, `to(x, "m")`, and so a reserved
+/// name.
+pub const CONVERT: &str = "to";
 
 /// The longest expression that `parse` reads, in bytes: a limit's is tens.
 pub const MOST_LENGTH: usize = 1000;
@@ -244,7 +251,9 @@ impl Converter<'_> {
                     ),
                 );
             }
-            Py::Name(name) if name.id.as_str() == QUANTITY => return self.reserved(range),
+            Py::Name(name) if [QUANTITY, CONVERT].contains(&name.id.as_str()) => {
+                return self.reserved(range, name.id.as_str());
+            }
             Py::Name(name) => Node::Name(vec![name.id.to_string()]),
             Py::Attribute(_) => {
                 let mut path = Vec::new();
@@ -261,8 +270,8 @@ impl Converter<'_> {
                             .to_string(),
                     );
                 };
-                if name.id.as_str() == QUANTITY {
-                    return self.reserved(name.range);
+                if [QUANTITY, CONVERT].contains(&name.id.as_str()) {
+                    return self.reserved(name.range, name.id.as_str());
                 }
                 path.push(name.id.to_string());
                 path.reverse();
@@ -306,6 +315,9 @@ impl Converter<'_> {
                 let function = name.id.as_str();
                 if function == QUANTITY {
                     return self.literal(range, call);
+                }
+                if function == CONVERT {
+                    return self.to(range, call);
                 }
                 let mut args = Vec::new();
                 let mut failed = false;
@@ -362,11 +374,34 @@ impl Converter<'_> {
         Some(Expr { at, node })
     }
 
-    fn reserved<T>(&mut self, range: TextRange) -> Option<T> {
-        self.fail(
-            range,
-            format!("{QUANTITY} is reserved: it writes a quantity, as q(\"0.95 V\")"),
-        )
+    fn reserved<T>(&mut self, range: TextRange, name: &str) -> Option<T> {
+        let message = if name == CONVERT {
+            format!("{CONVERT} is reserved: it states a value in a unit, as to(x, \"m\")")
+        } else {
+            format!("{QUANTITY} is reserved: it writes a quantity, as q(\"0.95 V\")")
+        };
+        self.fail(range, message)
+    }
+
+    /// `to(x, "m")` at `range`: its expression stated in its string's unit.
+    fn to(&mut self, range: TextRange, call: &ExprCall) -> Option<Expr<Location>> {
+        let takes = "to takes an expression and a string of a unit, as to(x, \"m\")";
+        let ([value, unit], []) = (&call.arguments.args[..], &call.arguments.keywords[..]) else {
+            return self.fail(range, takes.to_string());
+        };
+        let converted = self.convert(value);
+        let unit = match unit {
+            Py::StringLiteral(literal) if !literal.value.is_implicit_concatenated() => {
+                let text = literal.value.to_str();
+                if let Err(error) = quantity::check_unit(text) {
+                    let at = self.within(literal.range, 0, text.len());
+                    return self.fail(at, format!("{error}: {takes}"));
+                }
+                text.to_string()
+            }
+            other => return self.fail(other.range(), takes.to_string()),
+        };
+        Some(Expr::to(self.lines.at(range), converted?, &unit))
     }
 
     /// The quantity that `q(...)` at `range` writes, of its one string.

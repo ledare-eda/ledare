@@ -1,0 +1,48 @@
+//! The file format that benches and specs share (proposals/measurements.md,
+//! "Expressions"; decisions/specs.md, "The format of benches and specs";
+//! docs/bench_format.md): its model, the protos of format.proto; its reader
+//! of a file into the model, through Ruff's parser; and its type checker.
+//!
+//! This crate is `spec_format`. It runs nothing: the runner, which plans a
+//! bench's simulations and evaluates a spec's expectations, reads its
+//! model and comes later in step 5.
+//!
+//! - [`read_bench`] and [`read_spec`] read a file of the format's surface, a
+//!   Starlark-like subset of Python's syntax, into its model, each refusal a
+//!   [`Diagnostic`] at its place: a word that the format lacks, an argument
+//!   of the wrong shape, a name given twice, an expression that doesn't
+//!   convert. They know no block.
+//! - [`Schema::new`] takes what the checker reads: the descriptors of the
+//!   block's parameters and requirements and of the condition, each
+//!   measurement type's description ([`MeasurementType`]), its name, its
+//!   messages' full names and descriptors and its roles, and the ports of
+//!   the block under test.
+//! - [`check`] checks a bench and a spec that reads it against a schema:
+//!   every expression's dimensions, every role bound to a net or an element
+//!   of its kind that the fixture's drawing has, every name that the spec
+//!   reads one that exists, and every expectation's value and limit of one
+//!   dimension (check.rs).
+
+mod check;
+mod diagnostic;
+mod expression;
+mod names;
+mod read;
+mod roles;
+mod schema;
+mod structure;
+
+#[cfg(test)]
+mod tests;
+
+/// The model: the messages of format.proto, package `ledare.format`.
+pub use format_rust_proto::ledare::format as model;
+
+pub use check::{FRAMEWORK, MOST_CELLS, check, check_bench};
+pub use diagnostic::{At, Diagnostic, File};
+pub use expression::{Population, STATISTICS, Statistic};
+pub use read::{MOST_LENGTH, MOST_NESTING, MOST_OPERATORS, read_bench, read_spec};
+pub use roles::{Binds, ElementKind, ROLES, Role, role};
+pub use schema::{Integer, MeasurementType, Schema, TypeRole};
+
+pub use buffa_descriptor::generated::descriptor::FileDescriptorSet;

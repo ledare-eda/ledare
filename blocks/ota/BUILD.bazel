@@ -1,10 +1,12 @@
 load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_test.bzl", "py_test")
+load("@rules_rust//rust:defs.bzl", "rust_test")
 load("//blocks:butted_taps.bzl", "unbutted")
 load("//blocks:source_taps.bzl", "far_sources")
 load("//ledare:ledare.bzl", "ledare_block", "ledare_variant", "picture_explain")
 load("//ledare:parallel.bzl", "parallel_py_test")
+load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
 load("//ledare/spec/measurements:measurement.bzl", "ledare_measurement")
 
 _SINGLE_CUT_DECLINES = {
@@ -573,4 +575,59 @@ picture_explain(
     name = "ota_low_offset_picture_explain",
     layout_py = "ota_low_offset_layout:ota_low_offset_layout",
     parameters = ":ota_low_offset_parameters",
+)
+
+# The OTA's bench and its two specs in the format of benches and specs
+# (docs/bench_format.md), which nothing runs yet: each read and checked
+# against ota.proto's messages, the condition's, the descriptions of the
+# four measurement types that the bench instantiates and the ports of each
+# block's schematic, and wrong variants of them refused, each error at its
+# place.
+descriptor_set(
+    name = "ota_format_descriptors",
+    testonly = True,
+    visibility = ["//visibility:private"],
+    deps = [
+        ":ota_proto",
+        "//ledare/spec:measurement_proto",
+    ],
+)
+
+rust_test(
+    name = "ota_format_test",
+    size = "small",
+    srcs = ["ota_format_test.rs"],
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    data = [
+        "ota.bench",
+        "ota.spec",
+        "ota_low_offset.spec",
+        ":amplifier_swing_description",
+        ":ota_format_descriptors",
+        ":ota_low_offset_sky130A_schematic_circuit.binpb",
+        ":ota_sky130A_schematic_circuit.binpb",
+        "//ledare/spec/measurements:amplifier_offset_description",
+        "//ledare/spec/measurements:open_loop_response_description",
+        "//ledare/spec/measurements:operating_point_description",
+    ],
+    env = {
+        "AMPLIFIER_OFFSET": "$(rlocationpath //ledare/spec/measurements:amplifier_offset_description)",
+        "AMPLIFIER_SWING": "$(rlocationpath :amplifier_swing_description)",
+        "BENCH": "$(rlocationpath ota.bench)",
+        "DESCRIPTORS": "$(rlocationpath :ota_format_descriptors)",
+        "LOW_OFFSET_CIRCUIT": "$(rlocationpath :ota_low_offset_sky130A_schematic_circuit.binpb)",
+        "LOW_OFFSET_SPEC": "$(rlocationpath ota_low_offset.spec)",
+        "OPEN_LOOP_RESPONSE": "$(rlocationpath //ledare/spec/measurements:open_loop_response_description)",
+        "OPERATING_POINT": "$(rlocationpath //ledare/spec/measurements:operating_point_description)",
+        "OTA_CIRCUIT": "$(rlocationpath :ota_sky130A_schematic_circuit.binpb)",
+        "SPEC": "$(rlocationpath ota.spec)",
+    },
+    deps = [
+        "//ledare/circuit:circuit_rust_proto",
+        "//ledare/spec/format",
+        "@crates//:buffa",
+        "@rules_rust//rust/runfiles",
+    ],
 )

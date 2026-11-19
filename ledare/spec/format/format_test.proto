@@ -1,0 +1,72 @@
+// The parameters and requirements of the block that the format's own
+// tests read benches and specs of (tests.rs), an amplifier of Ledare's
+// own, which copies no block, with a field of each kind that an
+// expression reads or refuses; and a measurement type of the tests' own,
+// whose parameters require some of their fields.
+
+edition = "2023";
+
+package ledare.format_test;
+
+import "ledare/quantity/quantity.proto";
+import "ledare/spec/measurements/roles.proto";
+
+message TestParameters {
+  ledare.Quantity bias_current = 1 [
+    features.field_presence = LEGACY_REQUIRED,
+    (ledare.dimension) = "A"
+  ];
+  int32 tail_ratio = 2 [default = 1];
+  string flavour = 3;
+  repeated ledare.Quantity steps = 4 [(ledare.dimension) = "V"];
+  Sizes sizes = 5;
+}
+
+message Sizes {
+  ledare.Quantity width = 1 [(ledare.dimension) = "m"];
+}
+
+message TestRequirements {
+  ledare.Quantity load = 1 [
+    features.field_presence = LEGACY_REQUIRED,
+    (ledare.dimension) = "F"
+  ];
+  ledare.Quantity min_gain = 2 [
+    features.field_presence = LEGACY_REQUIRED,
+    (ledare.dimension) = "V/V"
+  ];
+  ledare.Quantity min_phase_margin = 3 [
+    features.field_presence = LEGACY_REQUIRED,
+    (ledare.dimension) = "rad"
+  ];
+  ledare.Quantity max_offset = 4 [
+    features.field_presence = LEGACY_REQUIRED,
+    (ledare.dimension) = "V"
+  ];
+  ledare.Quantity max_area = 5 [
+    features.field_presence = LEGACY_REQUIRED,
+    (ledare.dimension) = "m^2"
+  ];
+  ledare.Quantity anything = 6 [(ledare.dimension) = "any"];
+}
+
+// The outputs over which an amplifier's gain is at least half its peak,
+// `source` swept `span` either way in steps of `step`, both required.
+message SwingParameters {
+  ledare.Source source = 1;
+  ledare.Net output = 2;
+  ledare.Quantity span = 3 [
+    features.field_presence = LEGACY_REQUIRED,
+    (ledare.dimension) = "V"
+  ];
+  ledare.Quantity step = 4 [
+    features.field_presence = LEGACY_REQUIRED,
+    (ledare.dimension) = "V"
+  ];
+}
+
+message SwingResult {
+  repeated double output = 1;
+  ledare.Quantity high = 2 [(ledare.dimension) = "V"];
+  ledare.Quantity low = 3 [(ledare.dimension) = "V"];
+}

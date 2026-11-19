@@ -1,0 +1,151 @@
+# The five-transistor OTA's bench in the format of benches and specs
+# (docs/bench_format.md): its testbenches, and the measurements that its
+# specs, ota.spec and ota_low_offset.spec, read. ota_bench.py, which the
+# Python specs read, stays until the runner reads this file and its
+# reports hold the Python's figures (proposals/measurements.md, step 5).
+#
+# Every fixture holds the OTA, the supply and the bias current into ibias
+# from it, as ota_bench.py's `_biased` does, each element in the order in
+# which that bench adds it, and its values in the units in which it
+# computes them, so that a testbench's netlist is the one that it builds.
+
+bench(
+    fixtures = {
+        # The OTA as a follower of half the supply, closed at DC by LF and
+        # open at the frequencies that dc_gain analyses, CF holding inn at
+        # its DC level there. An inductor rather than a resistor, which
+        # would have to be large not to load the output (ota_bench.py).
+        "follower": fixture(
+            drawing = """
+   [vdd]    [vdd]     [inp]    [out]    [out]    [inn]
+     |        |         |        |        |        |
+     p        p         p        a        a        a
+    VDD     IBIAS      VIN       CL       LF       CF
+     n        n         n        b        b        b
+     |        |         |        |        |        |
+   [vss]   [ibias]    [vss]    [vss]    [inn]    [vss]
+
+      DUT([inp] [inn] [out] [ibias] [vdd] [vss])
+""",
+            ground = "vss",
+            elements = {
+                "DUT": dut(),
+                "VDD": vsource(condition.vdd),
+                "IBIAS": isource(parameters.bias_current),
+                "VIN": vsource(condition.vdd / 2, ac = q("1 V")),
+                "CL": capacitor(requirements.load),
+                "LF": inductor(q("1e9 H")),
+                "CF": capacitor(q("1 F")),
+            },
+        ),
+        # The OTA as the follower that it is in use, inn joined to out by a
+        # source of 0 V, driving the load, from half the supply.
+        "loop": fixture(
+            drawing = """
+   [vdd]    [vdd]     [inp]    [out]    [out]
+     |        |         |        |        |
+     p        p         p        a        p
+    VDD     IBIAS      VIN       CL      VFB
+     n        n         n        b        n
+     |        |         |        |        |
+   [vss]   [ibias]    [vss]    [vss]    [inn]
+
+      DUT([inp] [inn] [out] [ibias] [vdd] [vss])
+""",
+            ground = "vss",
+            elements = {
+                "DUT": dut(),
+                "VDD": vsource(condition.vdd),
+                "IBIAS": isource(parameters.bias_current),
+                "VIN": vsource(condition.vdd / 2, ac = q("1 V")),
+                "CL": capacitor(requirements.load),
+                "VFB": vsource(q("0 V")),
+            },
+        ),
+        # The OTA open loop and unloaded, each input at a source of the
+        # common mode, inp's the one that a DC sweep moves.
+        "open_loop": fixture(
+            parameters = {"common_mode": "V"},
+            drawing = """
+   [vdd]    [vdd]     [inp]    [inn]
+     |        |         |        |
+     p        p         p        p
+    VDD     IBIAS      VIN      VCM
+     n        n         n        n
+     |        |         |        |
+   [vss]   [ibias]    [vss]    [vss]
+
+      DUT([inp] [inn] [out] [ibias] [vdd] [vss])
+""",
+            ground = "vss",
+            elements = {
+                "DUT": dut(),
+                "VDD": vsource(condition.vdd),
+                "IBIAS": isource(parameters.bias_current),
+                "VIN": vsource(common_mode),
+                "VCM": vsource(common_mode),
+            },
+        ),
+    },
+    measurements = {
+        # The follower's input-referred offset, v(inp) - v(out), from its
+        # operating point alone, which a test of Monte Carlo samples or
+        # gradients reads (decisions/specs.md, "A test of Monte Carlo
+        # samples or gradients reads ...").
+        "offset": amplifier_offset("follower", inp = "inp", held = "out"),
+        # The same at the nominal condition, from which the low-offset OTA's
+        # drift is the offset's departure, scaled with the supply.
+        "nominal_offset": amplifier_offset(
+            "follower",
+            inp = "inp",
+            held = "out",
+            at = condition(corner = "tt", temperature = 27, supply = 1.0),
+        ),
+        # The follower's current from the supply, the bias current's too.
+        "supply_current": operating_point("follower", currents = ["VDD"]),
+        # The open-loop gain at the lowest frequency, inn held by CF.
+        "dc_gain": open_loop_response(
+            "follower",
+            output = "out",
+            source = "VIN",
+            start = q("1 Hz"),
+            stop = q("10 GHz"),
+            per_decade = 20,
+        ),
+        # The loop gain of the follower in use, T / (1 - T) of its response
+        # T: its unity-gain frequency and phase margin, inn's capacitance in
+        # the output's load.
+        "loop": open_loop_response(
+            "loop",
+            output = "out",
+            source = "VIN",
+            closed = True,
+            start = q("1 Hz"),
+            stop = q("10 GHz"),
+            per_decade = 20,
+        ),
+        # The output range over which the open-loop gain is at least half
+        # its peak, inp swept 200 mV either way of half the supply, so that
+        # the output reaches where the gain falls to half at the lowest
+        # gains that the OTA is sized for, ota_fast's about 30 dB, in steps
+        # of 0.1 mV, 3 to 36 mV of output at 30 to 51 dB.
+        "transfer_curve": amplifier_swing(
+            open_loop(common_mode = condition.vdd / 2),
+            source = "VIN",
+            output = "out",
+            span = q("0.2 V"),
+            step = q("0.0001 V"),
+        ),
+        # The same, 10 mV either way in steps of 50 uV, the low-offset
+        # OTA's: 11 mV of output at a gain of 47 dB, and on sky130A's
+        # extracted netlist 50 s a curve rather than 100 s with steps of
+        # 20 uV.
+        "fine_transfer_curve": amplifier_swing(
+            open_loop(common_mode = condition.vdd / 2),
+            source = "VIN",
+            output = "out",
+            span = q("0.01 V"),
+            step = q("5e-05 V"),
+        ),
+    },
+)

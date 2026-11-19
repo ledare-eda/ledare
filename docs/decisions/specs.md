@@ -2,12 +2,13 @@
 
 Whether a block has a spec, which of its simulations a target leaves out, how
 its bench holds its fixtures, preparations and readers apart, what a measurement
-type is and how its program is called, that a spec derives from `Spec` directly
-and how its tests receive their measurements, where a spec's conditions and
-limits live (a use's requirements), what a spec bounds (area, power, delay,
-offsets under gradients across the die), how it and a test check a statistic of
-Monte Carlo samples, the hooks that checks read (its DC states and activities),
-sweeps, and quantities and their units. How measurements run is in
+type is and how its program is called, the format of benches and specs as data
+files, that a spec derives from `Spec` directly and how its tests receive their
+measurements, where a spec's conditions and limits live (a use's requirements),
+what a spec bounds (area, power, delay, offsets under gradients across the die),
+how it and a test check a statistic of Monte Carlo samples, the hooks that
+checks read (its DC states and activities), sweeps, and quantities and their
+units. How measurements run is in
 [netlists_and_simulation.md](netlists_and_simulation.md).
 
 Its sections are by topic: a change reads the one for it, and any entry
@@ -431,13 +432,15 @@ are expressions of quantities, which a spec computes in Python today, by hand
 (proposals/done/units.md, "Computed limits are made by hand").
 `ledare/quantity/evaluator.rs` holds the tree, `Expr<L>`: numbers, quantities of
 a value and a unit, names and attribute paths, unary `+` and `-`, binary
-`+ - * / **`, and calls of `log10`, `ln`, `exp`, `sqrt`, `abs`, `min` and `max`
-by their names, `pi` a constant name that no scope's replaces; each node at a
-location `L` that its parser chooses and that displays as a reader finds it,
-`3:9`. Names resolve through scopes that the caller gives, `Units` for a check,
-a name's unit as its file states it or a measurement's dimension, and `Values`
-for an evaluation. A check walks the whole tree and reports each error once, at
-its node: a node whose operand failed reports nothing of its own, and
+`+ - * / **`, calls of `log10`, `ln`, `exp`, `sqrt`, `abs`, `min` and `max` by
+their names, and an operand stated in a unit of its dimension, `to(x, "m")`
+(`Node::Convert`), converted as the crate's `convert` converts and refused for a
+unit of another dimension, `pi` a constant name that no scope's replaces; each
+node at a location `L` that its parser chooses and that displays as a reader
+finds it, `3:9`. Names resolve through scopes that the caller gives, `Units` for
+a check, a name's unit as its file states it or a measurement's dimension, and
+`Values` for an evaluation. A check walks the whole tree and reports each error
+once, at its node: a node whose operand failed reports nothing of its own, and
 independent operands are each checked, so that a checker or a GUI shows every
 error of a spec at once, before anything simulates. An error names each
 operand's unit and location and, where there is one, what to write instead:
@@ -461,21 +464,22 @@ of code reads expressions for every format: `parse(text)` or
 `convert(expr, text)` gives the tree, each node at a `Location`, its range in
 bytes and the line and column where it starts, or every error of converting it,
 at its place. It takes numbers, quantities, names and attribute paths, unary `+`
-and `-`, binary `+ - * / **`, parentheses and calls of the evaluator's functions
-by position, and refuses anything else, as a comparison, `and`, a subscript, a
-lambda, a comprehension, an f-string, a bytes literal, a keyword argument or an
-unknown function, saying what an expression holds. A text longer than 1000 bytes
-or nesting brackets deeper than 32 is refused before Ruff parses it, and a node
-deeper than the evaluator's `MOST_DEPTH` before it is converted, so that a valid
-but long expression, 100,000 additions, is an error, never a crash. A quantity
-is `q` of one string literal of a number, whitespace and a unit that the crate's
-grammar reads, `q("0.95 V")`, `q("-40 degC")`, `q("5 1/K")`,
-`q("10 mV/(%/mm)")`, its value the double that the decimal reads as, and `q` is
-reserved, as `pi` is. A string without a unit (`q("0.95")`, which is the number
-`0.95`), without a number, or side by side with another, `q` of anything else,
-and a bare string are refused, and an unknown unit at its place in the string,
-or at the string where an escape hides that. A bench's call mixes expressions
-with names of nets and fixtures, which are plain strings,
+and `-`, binary `+ - * / **`, parentheses, calls of the evaluator's functions by
+position and `to` of an expression and a string of a unit, and refuses anything
+else, as a comparison, `and`, a subscript, a lambda, a comprehension, an
+f-string, a bytes literal, a keyword argument or an unknown function, saying
+what an expression holds. A text longer than 1000 bytes or nesting brackets
+deeper than 32 is refused before Ruff parses it, and a node deeper than the
+evaluator's `MOST_DEPTH` before it is converted, so that a valid but long
+expression, 100,000 additions, is an error, never a crash. A quantity is `q` of
+one string literal of a number, whitespace and a unit that the crate's grammar
+reads, `q("0.95 V")`, `q("-40 degC")`, `q("5 1/K")`, `q("10 mV/(%/mm)")`, its
+value the double that the decimal reads as, and `q` is reserved, as `pi` is. A
+string without a unit (`q("0.95")`, which is the number `0.95`), without a
+number, or side by side with another, `q` of anything else, and a bare string
+are refused, and an unknown unit at its place in the string, or at the string
+where an escape hides that. A bench's call mixes expressions with names of nets
+and fixtures, which are plain strings,
 `amplifier_offset("follower", inp = "inp", span = q("0.2 V"))`, so `q` keeps the
 two apart where a reader sees them. *Rejected:* a parser of expressions in the
 crate (each format would have two parsers, its own and the crate's, for one
@@ -1212,31 +1216,31 @@ inherits nothing.** A type is a class of its own whose members are
 (ledare/spec/measurements/measurement_type.py), or a search's, `Search`, beside
 it (the user's decision of 2026-11-18, proposals/measurements.md, "Measurement
 types: the library"); what types share, as the crossing of a gain with 1, is a
-function that they call, OpenLoopResponse's `unity_gain`. `plan(parameters,
-fixture, condition)` gives the simulations of the instance's one fixture at the
-condition that it is given, each its analyses, its probes and the sources that
-it drives otherwise than the fixture (below), of a search its first `Step`;
-`advance(parameters, fixture, condition, results)` a search's next `Step` or
-`Done`; and `extract(parameters, fixture, results)` its result, leaving unset a
-figure that it can't find. A type plans what it reads and nothing else: the
-OTA's `loop` ran an operating point before its AC analysis that no reader read,
-which OpenLoopResponse doesn't plan, and whose figures from its own request are
-the bench's to the bit on both PDKs (blocks/ota/ota_measurement_types_test.py).
-A figure at another condition or of another fixture is another instance, which
-the bench's expression combines, as the OTA's drift is its offset at the
-condition less the supply's scale times its offset at the nominal one, so that
-every simulation of an instance is of the fixture and at the condition that the
-bench declares for it. Nothing that a type does to what it is given reaches a
-request: each call is given views of its own of its fixture and of its
-condition's PDK, made from the requests' message, and the program lowers its
-simulations from a fixture and at a PDK of its own, which no type sees, from
-what it takes of each simulation as the plan returns (protocol.py, `taken`):
-each analysis one of the framework's, `Op`, `Dc`, `Ac` or `Tran`, made again of
-its fields, each read once and made a plain float, int or str, or a dict of
-them, its probes plain strings and its drives' bytes; so that a view kept from
-one call to another, a change undone before the plan returns, or a field whose
-value changes as it is read, as a float subclass's, moves no request, and an
-array or a subclass of str in a field is refused
+function that they call, OpenLoopResponse's `unity_gain`.
+`plan(parameters, fixture, condition)` gives the simulations of the instance's
+one fixture at the condition that it is given, each its analyses, its probes and
+the sources that it drives otherwise than the fixture (below), of a search its
+first `Step`; `advance(parameters, fixture, condition, results)` a search's next
+`Step` or `Done`; and `extract(parameters, fixture, results)` its result,
+leaving unset a figure that it can't find. A type plans what it reads and
+nothing else: the OTA's `loop` ran an operating point before its AC analysis
+that no reader read, which OpenLoopResponse doesn't plan, and whose figures from
+its own request are the bench's to the bit on both PDKs
+(blocks/ota/ota_measurement_types_test.py). A figure at another condition or of
+another fixture is another instance, which the bench's expression combines, as
+the OTA's drift is its offset at the condition less the supply's scale times its
+offset at the nominal one, so that every simulation of an instance is of the
+fixture and at the condition that the bench declares for it. Nothing that a type
+does to what it is given reaches a request: each call is given views of its own
+of its fixture and of its condition's PDK, made from the requests' message, and
+the program lowers its simulations from a fixture and at a PDK of its own, which
+no type sees, from what it takes of each simulation as the plan returns
+(protocol.py, `taken`): each analysis one of the framework's, `Op`, `Dc`, `Ac`
+or `Tran`, made again of its fields, each read once and made a plain float, int
+or str, or a dict of them, its probes plain strings and its drives' bytes; so
+that a view kept from one call to another, a change undone before the plan
+returns, or a field whose value changes as it is read, as a float subclass's,
+moves no request, and an array or a subclass of str in a field is refused
 (ledare/spec/measurements/program_test.py). `extract` reads no condition, as a
 bench's reader reads none ("A bench holds its fixtures, ..."): what it needs
 beside its results is a parameter, or a role's value in its fixture. *Rejected:*
@@ -1256,10 +1260,10 @@ itself); the condition given to `extract` (the bench's state by another door).
 **A type's roles are the fields of its parameters message whose types are
 `ledare.Net`, a net of its fixture's testbench's own module, and
 `ledare.Source`, an independent voltage source there, each by its name
-(ledare/spec/measurements/roles.proto); these full names and their meanings
-stay as they are, and a new kind of role is a new message.** The roles are the
-type's fixture interface, stated explicitly, never by a convention on nets'
-names (the user's decision of 2026-11-18, proposals/measurements.md, "The user's
+(ledare/spec/measurements/roles.proto); these full names and their meanings stay
+as they are, and a new kind of role is a new message.** The roles are the type's
+fixture interface, stated explicitly, never by a convention on nets' names (the
+user's decision of 2026-11-18, proposals/measurements.md, "The user's
 decisions", 2). The format's type checker recognizes a role field by its
 message's full name, without importing roles.proto, and checks that it names a
 net of the fixture, or an element of the role's kind; a type's program checks
@@ -1267,66 +1271,66 @@ the same before it calls the type, so that a singular role unbound, or one that
 names what the fixture doesn't have of its kind, is the call's error, and a
 repeated role may bind none. A type reads a role through its fixture,
 `Fixture.net` and `Fixture.source`. `ledare.Source` is a voltage source alone:
-the simulator saves the currents of voltage sources alone, and a DC sweep
-sweeps one (`dc V<name>`). A role that binds a current source, any element, or
-a net inside the DUT's instances (a probe) is a message of its own when a type
-first needs it. *Rejected:* `ledare.VoltageSource` (circuit.proto's element of
-that name is in package `ledare`); a role of any source (a current source's
-current isn't saved, nor swept); the roles as fields of `ledare_measurement`
-(the user's decision, 2: build metadata, untyped, apart from the schema that
-holds the rest of an instance).
+the simulator saves the currents of voltage sources alone, and a DC sweep sweeps
+one (`dc V<name>`). A role that binds a current source, any element, or a net
+inside the DUT's instances (a probe) is a message of its own when a type first
+needs it. *Rejected:* `ledare.VoltageSource` (circuit.proto's element of that
+name is in package `ledare`); a role of any source (a current source's current
+isn't saved, nor swept); the roles as fields of `ledare_measurement` (the user's
+decision, 2: build metadata, untyped, apart from the schema that holds the rest
+of an instance).
 
-**A measurement type is a program of its own, which `ledare_measurement(name,
-src, parameters, result)` builds, and one run of it serves every instance of its
-type in an action: it reads a file of `Requests` and writes `Responses`
-(ledare/spec/measurements/protocol.proto), one a request in their order, each
-call, a plan, an advance or an extraction, answered on its own, and a call that
-fails with its error.** The Rust runner calls types as Bazel actions with protos
-in and out, as the runner's work is declared today (proposals/measurements.md,
-"The runner, in Rust from the start"). A plan's request holds the instance's
-parameters, packed by their type's name, its fixture's name and its condition,
-and the requests' file holds each fixture once, by its name, as a Monte Carlo
-population's samples measure on one, and the PDK's descriptor once; its response
-holds each simulation lowered into the `SessionRequest` that today's planning
-makes and its `PreparedSession` as a plan records it, with a netlist of SPICE
-text's `StressedSession`, so that solver actions and merging run as they do, and
-of a search its state. The program lowers what the type plans (protocol.py's
-`planned`, as `plan_stage` does), so that the netlister, Python today, stays in
-the type's program and out of the type until it is ported. An extraction's
-request holds the last stage's results, each analysis's raw plot with its
-command and its plot's prefix, which the runner takes from the session's result
-by the seed and the index that the planned session names (`simulation_result`),
-and the program checks the result as a bench's reading is checked: a message of
-the type's result type whose quantities are of their fields' dimensions. What
-ngspice read back of Ledare's estimate of each finger's stress
-(`PreparedSession.read_back`) the runner holds to the estimate before it gives
-an extraction its results, as `data_of` holds it today: a type's program reads
-no PDK's coefficients, and gives an extraction only its analyses' plots. An
-error names files by their paths in the runfiles, as a report's does, and an
-OSError or a MemoryError fails the program, so that a response is the same
-wherever it runs and Bazel caches no fault of a machine. A search's advance
-names the stage that its results are of, from 1, and the program refuses one
-from past the type's `max_stages`, or one that plans a stage past it, naming the
-type, the request and the stages; the runner holds a search to its `max_stages`
-too, apart from the pools' capacity, as `plan_stage` holds a measurement to its
-own and to the stages that a pool allocates. The macro makes `name_program`, the
-program, of the type's module, which ends with `program.serve(TheType())`;
-`name_library`, which tests import; `name_py_pb2`; and the description and the
-purity test (below). A type's program carries conditions,
-`//ledare/spec:conditions`, and not the spec library, which `programs_spec_test`
-holds, so that an edit of spec.py reruns no type's actions. A type is tested as
-its program, which harness.py runs without the runner, and a type that a bench's
-measurement is ported to is held to the bench's requests to the byte and its
-readers' figures to the bit, or the port's MR names what moved. *Rejected:*
-Python embedded in the runner through PyO3 (the proposal's); a run per instance
-(a Python's start and its imports each); the type's analyses as the response,
-which the runner lowers (a program of the netlister's own beside the types',
-until it is ported); the session's whole result given to an extraction (a Monte
-Carlo session's holds every seed's, of which the plan's session names the
-instance's, and a test that gives a type a bench's results gives the plots that
-it reads, as the AC analysis of the OTA's loop without its operating point);
-`google.protobuf.Any` for the parameters and the result (`Packed` holds the
-same, a type's name and its bytes, as a plan's `WorkflowState` does).
+**A measurement type is a program of its own, which
+`ledare_measurement(name, src, parameters, result)` builds, and one run of it
+serves every instance of its type in an action: it reads a file of `Requests`
+and writes `Responses` (ledare/spec/measurements/protocol.proto), one a request
+in their order, each call, a plan, an advance or an extraction, answered on its
+own, and a call that fails with its error.** The Rust runner calls types as
+Bazel actions with protos in and out, as the runner's work is declared today
+(proposals/measurements.md, "The runner, in Rust from the start"). A plan's
+request holds the instance's parameters, packed by their type's name, its
+fixture's name and its condition, and the requests' file holds each fixture
+once, by its name, as a Monte Carlo population's samples measure on one, and the
+PDK's descriptor once; its response holds each simulation lowered into the
+`SessionRequest` that today's planning makes and its `PreparedSession` as a plan
+records it, with a netlist of SPICE text's `StressedSession`, so that solver
+actions and merging run as they do, and of a search its state. The program
+lowers what the type plans (protocol.py's `planned`, as `plan_stage` does), so
+that the netlister, Python today, stays in the type's program and out of the
+type until it is ported. An extraction's request holds the last stage's results,
+each analysis's raw plot with its command and its plot's prefix, which the
+runner takes from the session's result by the seed and the index that the
+planned session names (`simulation_result`), and the program checks the result
+as a bench's reading is checked: a message of the type's result type whose
+quantities are of their fields' dimensions. What ngspice read back of Ledare's
+estimate of each finger's stress (`PreparedSession.read_back`) the runner holds
+to the estimate before it gives an extraction its results, as `data_of` holds it
+today: a type's program reads no PDK's coefficients, and gives an extraction
+only its analyses' plots. An error names files by their paths in the runfiles,
+as a report's does, and an OSError or a MemoryError fails the program, so that a
+response is the same wherever it runs and Bazel caches no fault of a machine. A
+search's advance names the stage that its results are of, from 1, and the
+program refuses one from past the type's `max_stages`, or one that plans a stage
+past it, naming the type, the request and the stages; the runner holds a search
+to its `max_stages` too, apart from the pools' capacity, as `plan_stage` holds a
+measurement to its own and to the stages that a pool allocates. The macro makes
+`name_program`, the program, of the type's module, which ends with
+`program.serve(TheType())`; `name_library`, which tests import; `name_py_pb2`;
+and the description and the purity test (below). A type's program carries
+conditions, `//ledare/spec:conditions`, and not the spec library, which
+`programs_spec_test` holds, so that an edit of spec.py reruns no type's actions.
+A type is tested as its program, which harness.py runs without the runner, and a
+type that a bench's measurement is ported to is held to the bench's requests to
+the byte and its readers' figures to the bit, or the port's MR names what moved.
+*Rejected:* Python embedded in the runner through PyO3 (the proposal's); a run
+per instance (a Python's start and its imports each); the type's analyses as the
+response, which the runner lowers (a program of the netlister's own beside the
+types', until it is ported); the session's whole result given to an extraction
+(a Monte Carlo session's holds every seed's, of which the plan's session names
+the instance's, and a test that gives a type a bench's results gives the plots
+that it reads, as the AC analysis of the OTA's loop without its operating
+point); `google.protobuf.Any` for the parameters and the result (`Packed` holds
+the same, a type's name and its bytes, as a plan's `WorkflowState` does).
 
 **A simulation drives its fixture's sources otherwise than the fixture only by
 its drives, each a source of the testbench's own module, by its element's name
@@ -1446,6 +1450,214 @@ not the scale that the simulator reads, and nothing of a sample's what varies
 nor of a gradient); a PDK by its name, loaded from the program's runfiles (every
 type's program would depend on every PDK, and a block's type on one added
 later).
+
+## The format of benches and specs
+
+Benches and specs as data files (proposals/measurements.md, step 5), which the
+crate `spec_format` in `ledare/spec/format` reads into its model and checks
+([bench_format.md](../bench_format.md)). Nothing runs them yet: the runner, in
+`ledare/spec/runner`, comes later in step 5. A change to the format, its reader
+or its checker reads this section.
+
+**The model of a bench file and a spec file is format.proto's messages, package
+`ledare.format`, proto3: a bench is its fixtures and its measurement instances,
+a spec its DC states, its activities, the reasons for the hooks that it lacks,
+and its tests; each kept in its file's order, as a repeated message with its
+name, and each part that an error can stand at with its place in the file.** A
+fixture is its drawing, its ground, its elements, each a kind of `element.Kind`
+and its value, and its own parameters, each a name and a dimension; an instance
+is a type by name, a fixture with a value of each of its parameters, the type's
+parameters as arguments, each an expression, a name, a list of names or a flag,
+and a condition that it measures at instead of its test's (`ConditionOverride`);
+a test is its axes of conditions, its measures, each an instance of the bench
+alone or a population around it (`MonteCarlo`, `Gradients`), and its
+expectations, each a value, a limit of one of five forms and a label. A model is
+a proto so that a GUI edits it as forms (the proposal's user's decision of
+2026-11-18); an element's order is its netlist's, so a map, which keeps none,
+would lose it, and a reader of the model sees the file's order. A place
+(`Place`: line, column, bytes) is unset where no file was read, as a GUI's
+model, whose diagnostics then have none. What the OTA and its low-offset spec
+need is modelled, with room for what the inventory adds: a fixture's parameters,
+a condition override, an activity's transient and its steered inputs, the
+passive corners. *Rejected:* maps by name (no order); the compiler's types, as
+Stick's model is (the proposal's "Rejected"); a field for everything of the
+inventory now (fixtures that a program generates, stimuli from files, `every`,
+`each`, `holds` and functional checks, a sweep's own dimensions), which each
+port adds when it needs it.
+
+**An expression is held as its text, as its file writes it, with the place of
+its first character, and parsed again when it is checked: Ruff's parser reads it
+as if in parentheses, so that an expression over several lines of its file reads
+alone as it does there, and `quantity_from_python` converts it, each node moved
+to its place in the file.** The reader converts each expression as it reads it,
+so that a model that a file was read into holds only expressions that convert,
+and the checker converts it again, so that a GUI's text is refused as a file's
+would be. *Rejected:* a tree of proto messages that mirrors the evaluator's
+`Expr` (a GUI would print and parse it to edit it as the text field that the
+user's decision makes it, and each node that the evaluator gains, as the port
+adds what the specs compute, would change the model); the text and a tree
+together (two that could disagree); the text without its place (an error
+couldn't stand where its file has it); Ruff's plain expression mode (an
+expression that its file breaks over lines, inside a call's parentheses, would
+read only where it parenthesizes itself).
+
+**A computed value is in the unit that its operators give, and an expression
+that must be in another unit of its dimension states it, `to(expr, "m")`, the
+quantity crate's node, which refuses a unit of another dimension; no unit is
+normalized implicitly; and the checker types each name in its field's dimension,
+which the runner types again in the unit that its file states.** The expectation
+core records a measurement in its limit's unit, so a limit's unit is its
+report's: the low-offset OTA's limit on its offset per threshold gradient,
+`0.1 * f * (condition.vdd / 2) / process.threshold_gradient`, is in `V/(V/m)`,
+which ota_low_offset_spec.py states in `m`, by a factor of exactly 1, so the
+spec writes `to(..., "m")`. A requirement read alone,
+`requirements.min_dc_gain`, is a limit in the unit that its file states, `dB`,
+which the runner's check of the expression keeps, as the checker reads no file's
+values. `to` is a node of the evaluator's tree rather than the format's, so that
+the runner evaluates it as the checker types it. *Rejected:* units normalized to
+each dimension's normative unit (a gain stated in dB would be recorded in V/V, a
+phase margin in deg in rad); a unit field of an expectation (only a whole value
+or limit could state one, in a syntax beside the expression's); the checker
+typing names in a file's units (a variant's or a sweep's file may state another
+unit of the dimension, which the schema allows).
+
+**A bench file is `<block>.bench` and a spec file `<spec>.spec`, beside the
+block's schematic in its package, each one call, `bench(...)` or `spec(...)`, in
+a Starlark-like subset of Python's syntax that Ruff's parser reads, and
+comments; names are strings: a fixture's, an element's, an instance's, a test's,
+a measure's, each the key of a dict, and a net's, an element's or a fixture's
+where an argument names one.** A drawing is a string literal whose text is its
+value, raw (`r"""..."""`) where it holds `\`, so that its parser's lines and
+columns are the file's; an element is `dut()`, `vsource(dc, ac = ...)`,
+`isource(...)`, `resistor(...)`, `capacitor(...)` or `inductor(...)`; an
+instance is a call of its type's name, its fixture first, as a string,
+`"follower"`, or as a call of its name with its parameters,
+`open_loop(common_mode = condition.vdd / 2)`, then its parameters by keyword,
+and `at = condition(corner = ..., temperature = ..., supply = ...)`; a spec's
+measure is `bench.<instance>`, `monte_carlo(bench.<instance>, samples = n)` or
+`gradients(bench.<instance>)`; an expectation is `at_least`, `at_most`,
+`between`, `within` or `within_relative` of its value and its limit's operands,
+and `label = "..."`; a test's conditions are a product of `corners`,
+`passive_corners`, `temperatures` and `supplies`, as conditions.py's, their
+values numbers in degC and fractions of the nominal supply. A test is named
+without `test_`, which its reports add (the proposal's "Specs: data"). A spec's
+expressions read a measure's result's field by its name, `loop.phase_margin`,
+and a map's figure by its key, `supply_current.currents["VDD"]`, which the
+format's converter makes a part of the name's path; and a population's
+statistics, `sigma`, `mean`, `threshold_sensitivity` and
+`current_factor_sensitivity` of a figure of its measure, which the format's
+converter makes a name of the evaluator's tree, as they aren't the evaluator's
+functions, of a value; and every expression reads the framework's figures that
+no bench measures, `layout.area`, `process.threshold_gradient`,
+`process.current_factor_gradient` and `condition.supply_scale` (`FRAMEWORK` in
+check.rs). A file is at most 256 KiB, nests at most 64 brackets, and charges at
+most 256 tokens to an expression and the brackets around it between their
+commas, across the lines that continue it, which its tokens show before Ruff's
+parser builds a tree that would recurse deeply: every token is charged but a
+leaf (a name, a number, a string, `True`, `False`, `None`), a comma, a closing
+bracket, a newline or a comment, a keyword argument's `=` and a dict entry's
+`:`, so that no construct escapes by not being named, as conditionals and chains
+of calls or subscripts did when operators alone were. The OTA's files charge at
+most 12 and nest at most 7; at the limits, the deepest that reading a spec
+reaches, of each construct and of all mixed, is 544 KiB of stack, of starred
+arguments' nested calls, measured on the tests' fastbuild, where a test's thread
+has 2 MiB. A drawing is at most 100,000 cells (`MOST_CELLS`), its widest line's
+width times its lines, refused before its parser allocates eight connection
+points a cell, and its lines end at `\n`, `\r\n` and a `\r` alone, as a file's
+do, its places mapped to the text as written. Comments are allowed and aren't in
+the model, as a GUI's round trip would lose them: a printer of the model, when
+one is written, decides whether they join it, and formats both kinds of file,
+which no formatter formats until then: Ruff's, which rules_lint gives every
+`*.spec` as Python by linguist's list, would format the specs and not the
+benches, and in PEP 8's `typical=True` rather than the format's
+`typical = True`, so .gitattributes keeps it off them. *Rejected:* one extension
+for both (a BUILD file and a reader see the kind by the name); `.py` (a file
+that isn't Python's would be linted, typed and imported as one); top-level
+bindings, `follower = fixture(...)`, as the proposal's sketch had (scoping
+rules, and two names, the binding's and the dict's, for one fixture); the
+fixture with its parameters as a tuple or a keyword of the instance's (a word of
+the format's beside the type's parameters); quantities in a test's axes,
+`temperatures(q("-40 degC"), ...)` (conditions.py's API takes numbers in these
+units, which reports record as quantities); a drawing with escapes (its
+locations would differ from the file's); comments refused, as Stick refuses them
+(a bench's comments say why each value is what it is, as the Python bench's do);
+a map's key as an attribute, `currents.VDD` (a key needn't be a name, and a
+reader couldn't tell a map from a message).
+
+**A role is a field of a type's parameters whose message the checker recognizes
+by its full name, `ledare.Net`, a labelled net of the fixture's drawing, and
+`ledare.Source`, a voltage source of the fixture, in `ROLES` (roles.rs), the one
+place that says what each binds to; the library of types defines the messages,
+in `ledare/spec/measurements`, and a type's parameters import them.** An
+instance binds a singular role by a string and a repeated one by a list of
+strings, and every singular role is required. A type's description, which
+`ledare_measurement` makes, names its roles too, each with its field, its
+reference and whether it is repeated, and the schema refuses a description whose
+roles aren't its parameters' role fields. The format's tests and the OTA's read
+the types' descriptions, `<name>_description`, which
+`MeasurementType::from_description` reads by the description's field numbers, as
+no crate of protocol.proto is built, which imports the simulator's protos. A
+result's map whose name is a repeated role's of the type's parameters is keyed
+by what the instance binds it to, which the checker holds a spec's key to,
+`supply_current.currents["VDD"]`. *Rejected:* the references defined in the
+format (the types own their schemas, which import them; the proposal's decision
+5); a role recognized by an option on the field (a second statement of what the
+message's type says); the roles taken from the description alone (the field's
+message says it too, and a description that disagreed would go unseen).
+
+**The checker checks a bench and a spec that reads it against the descriptors of
+the block's parameters and requirements and of `ledare.Condition`, against each
+type's description, as `ledare_measurement` makes it (`MeasurementType`: its
+name, its parameters' and result's full names, a FileDescriptorSet of them and
+their imports, its roles, and whether it is a search and of how many stages),
+whose sets join the block's in one pool, read from the description's bytes
+(`MeasurementType::from_description`), and against the ports of the block under
+test: every expression's dimensions, each name resolved first; every drawing
+parsed with its elements' pins and the block's ports, each element drawn once
+and given, every pin connected; every element's value, every argument and every
+fixture's parameter of its dimension; every role bound to a net or an element of
+its kind that the drawing has, and every required parameter given; every name
+that a spec reads one that its bench or the framework has, a population read
+through a statistic of its kind; every expectation's value and limit of one
+dimension, a tolerance of its value's differences and a relative one a number;
+and every hook answered either way, one DC state typical.** A name resolves to a
+requirement's or a parameter's field's dimension, a number's `1`, a fixture's
+parameter's dimension, a measure's result's field's, and a statistic's figure's,
+a sensitivity's over its gradient's, and `pi` is the evaluator's; each error
+says what exists instead. An integer argument is a number, and a constant one,
+which the checker evaluates, is whole and within its field's width and
+signedness (`Integer`), and within 2^53 - 1 either way, beyond which a double
+may be another integer than the one written; the runner holds every value that
+it binds to the same (`Integer::refusal`). A repeated role left out binds
+nothing, as `[]` does, so that a spec's key of its map is refused. Before any of
+it, the checker holds the model to the reader's rules of structure
+(structure.rs, in the reader's words, names.rs): each name of its kind and once
+among its siblings, each keyword once, of a type's parameters and of every use
+of a fixture, an instance's, a DC state's and an activity's, through one path,
+each oneof set, each count and reason one that a file could write, and each
+temperature and supply of a condition, an axis's or an override's, finite; a GUI
+edits the proto without a file, so the checker trusts no reader, and of a name
+given twice it reads the first. It doesn't check yet what needs the runner or
+the types' programs: that a type's analyses suit its fixture, a statistic's
+arithmetic by kind (step 3's fifth slice), a whole number's value where it isn't
+constant, a map's key where no role keys it, a label given twice, or whether the
+block has a differential pair, which its schematic says. *Rejected:* the checks
+in the runner alone (an error would show after planning, one at a time); the
+types' schemas compiled into the checker (the types are programs of any package,
+which a bench's `deps` name).
+
+**The format grows by additions, each a field or a word that a port adds when it
+needs it, and no port makes the two changes that would break it: reading a list
+of strings as values, and keeping every expression a scalar for good.** The
+inventory needs, beside what the OTA does: lists of expressions and repeated
+parameter fields, for the comparators' sequences of inputs; activities whose
+stimuli a type gives, as a source role that the type drives; and named sweep
+axes, with selection by the condition, for the current DAC's tables of cases. A
+list of strings is a list of references, a repeated role's, and stays one, so a
+list of values is a list of expressions, `[q("1 mV"), q("-1 mV")]`, never a list
+of strings that a type reads as numbers; an `Expression` is its text, which may
+come to write a list or a table as the evaluator gains them, so no field is
+shaped on the premise that each is one scalar.
 
 ## A spec's class
 
