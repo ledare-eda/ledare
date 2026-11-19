@@ -5,11 +5,11 @@ user's decisions, at the end). Step 1, the quantity crate's expression evaluator
 and type checker, is built. Step 2 is done: every measurement, the blocks', the
 sign-off's and Ledare's fixtures', declares its result's type, `result=`, a
 message or a quantity of a dimension, which every reading checks. Of step 3, the
-expectation core in Rust, the first four of its seven slices are built: limits,
-margins and the order of measurements, recording a measurement, and `every` and
-`each`, in the crate `expectations` and its extension,
-`ledare.spec._expectations`; and summaries and merges of shards, in the crates
-`reports` and `reading` and their extensions
+expectation core in Rust, five of its seven slices are built: limits, margins
+and the order of measurements, recording a measurement, `every` and `each`, and
+statistics and their confidence bounds, in the crate `expectations` and its
+extension, `ledare.spec._expectations`; and summaries and merges of shards, in
+the crates `reports` and `reading` and their extensions
 ([decisions/specs.md](../decisions/specs.md), "The expectation core is the crate
 `expectations`, ..."). Step 4 is done: every bench holds its fixtures, its
 preparations and its readers apart ([decisions/specs.md](../decisions/specs.md),
@@ -694,8 +694,12 @@ requests and rerun simulations (the user's decision of 2026-11-18).
      Python did, to the bit, IEEE's operations in the Python's order, Python's
      `min` and its comparisons of tuples, and its words;
    - reruns every spec check's planning and report actions, whose programs carry
-     spec.py, but none of their simulations, whose requests it doesn't change,
-     nor any layout action, whose programs don't carry the spec library.
+     spec.py, and every layout action, whose program, the block's layout
+     generator, carries it too, with the block's code (ledare.bzl's
+     `_FRAMEWORK_DEPS`), and draws the same cells, so that only the checks of a
+     layout whose programs carry the spec library rerun, as the electromigration
+     check's planning and report do; but none of their simulations, whose
+     requests it doesn't change.
 
    What crosses is measurement.proto's and spec_report.proto's messages where
    they hold what crosses, as their bytes; floats for values; and for what no
@@ -815,18 +819,45 @@ requests and rerun simulations (the user's decision of 2026-11-18).
       or an `each` no longer copies deeply or pickles; and an estimate whose
       count of samples is beyond a `Statistic`'s is refused as it crosses,
       before a statement's other refusals.
-   5. **Statistics and their confidence bounds:** `Estimate` and its arithmetic
-      by kind (`stated`, shifts, scales, divisions, `abs`), `sigma`, `mean`,
-      `_samples` and `_normative`, with numpy's order of summation (pairwise, as
-      `np.mean` and `np.std` add), and the quantiles of the chi-square and
-      Student's t distributions, either a table of scipy's for each number of
-      degrees that a spec may take, which a build action computes and the crate
-      compiles in, as the crate `quantity` compiles its registry, or scipy's
-      cephes and cdflib ported, whichever the MR shows to give scipy's doubles;
-      then quantiles.py goes, and no spec check's program carries scipy.
-      `Estimate` holds the crate's value, as `Tech` does (layout_library.md, "A
-      ported piece's Python holds its Rust value and keeps its API, ..."). Stays
-      Python: sampling_error.py, for tests.
+   5. **Statistics and their confidence bounds** (built). Moved, to the crate's
+      `estimates`, `statistics` and `quantiles`: `Estimate`'s arithmetic by kind
+      (`_kind`, `_absolute`, `_mapped`, a scale, a division by a quantity,
+      `stated`, `_shift` and `_of_differences`, a number's shift, `abs`),
+      `_normative`, `_samples` but its refusals of what isn't a quantity, and
+      `sigma` and `mean`, with numpy's order of summation, pairwise in blocks of
+      eight within numpy's default buffers of 8192 values, which the plan didn't
+      name and which order a sum of more, and `np.std`'s two passes; and the
+      quantiles, a table of scipy's of 1 to 9,999 degrees at the confidence,
+      which a build action computes (quantile_table.py) and the crate compiles
+      in, rather than cephes and cdflib ported, whose doubles would rest on libm
+      and on how their compiler fused a multiply and an add (specs.md, "The
+      quantiles that bound a statistic are scipy's, ..."). So a statistic takes
+      at most 10,000 samples, which the plan left open, and is refused of more.
+      statistics_scipy_test holds every quantile, and `sigma` and `mean` of
+      random samples of every number that a spec or a test takes, to scipy's and
+      numpy's bits, and 120,000 random statistics, samples and chains of
+      arithmetic, compared with the base's, give the same bits and errors, but
+      of more than 10,000 samples. quantiles.py and its tests are gone,
+      `CONFIDENCE` is the crate's, and no spec check's program carries scipy,
+      which each block's `name_planner_imports_test` holds of its planners and
+      reports' programs. `Estimate` stays the frozen dataclass of plain values
+      that it was, not a holder of the crate's value, as `Tech` is, which the
+      plan said: held, each read of a field was a new float, so that an estimate
+      of a NaN, as a mean of an infinite sample is, was unequal to itself and
+      lost its hash, and `dataclasses`' helpers failed on it. Each operation
+      makes the crate's value of its fields, `_expectations.Estimate`, and the
+      estimate of the result's, keeping each of its own fields that the
+      operation left as it was, as `dataclasses.replace` did, at 2 to 4 us an
+      operation, where the dataclass's arithmetic took 1.5 to 6. Samples cross
+      as `ledare.Quantity`'s bytes, and a quantity that an estimate shifts or
+      divides by as its bytes; the errors are TypeErrors, ValueErrors and
+      ZeroDivisionErrors in spec.py's words, or the `QuantityError` that the
+      crate's value takes when made, as an expectation does. Stays Python: a
+      scale's refusal of a message and a sample's of what isn't a quantity,
+      which name its Python type, a division by a number, by its reciprocal as
+      Python computes it, and sampling_error.py, for tests. A field that a spec
+      gives an estimate as an int is the crate's double after an operation on
+      it, where the dataclass's arithmetic kept an int; no spec gives one.
    6. **Gradient sensitivities:** `gradient_sensitivities`' odd parts and their
       units (`quotient`), and `Sensitivity`'s worsts, with `math.hypot` as
       CPython computes it, its own algorithm, not libm's; the cases' order stays

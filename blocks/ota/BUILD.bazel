@@ -430,7 +430,6 @@ parallel_py_test(
         "//ledare/pdk:sky130A",
         "//ledare/schematic",
         "//ledare/sim:gradient",
-        "//ledare/spec:quantiles",
         "//ledare/spec:runner",
         "//ledare/spec:spec_report_py_pb2",
     ],

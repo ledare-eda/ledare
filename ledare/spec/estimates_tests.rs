@@ -1,0 +1,307 @@
+//! An estimate's arithmetic by kind, in spec.py's words, its bounds kept in
+//! order as Python's `min` and `max` kept them.
+
+use super::*;
+
+fn estimate(estimate: f64, lower: f64, upper: f64, unit: &str) -> Estimate {
+    Estimate(Statistic {
+        estimate,
+        lower,
+        upper,
+        samples: 10,
+        confidence: 0.95,
+        unit: unit.to_string(),
+        ..Default::default()
+    })
+}
+
+fn spread(estimate: f64, lower: f64, upper: f64, unit: &str) -> Estimate {
+    let mut spread = self::estimate(estimate, lower, upper, unit);
+    spread.0.spread = true;
+    spread.0.difference = true;
+    spread
+}
+
+fn quantity(value: f64, unit: &str) -> Quantity {
+    Quantity {
+        value: Some(value),
+        unit: Some(unit.to_string()),
+        ..Default::default()
+    }
+}
+
+fn figures(estimate: &Estimate) -> (f64, f64, f64) {
+    (estimate.0.lower, estimate.0.estimate, estimate.0.upper)
+}
+
+fn refused(result: Result<Estimate, Refusal>) -> Refusal {
+    match result {
+        Ok(estimate) => panic!("refused, not {estimate:?}"),
+        Err(refusal) => refusal,
+    }
+}
+
+#[test]
+fn its_kind_is_its_units_or_a_difference_of_levels() {
+    assert_eq!(estimate(1.0, 0.8, 1.3, "V").kind(), Ok("linear"));
+    assert_eq!(estimate(1.0, 0.8, 1.3, "dB").kind(), Ok("level"));
+    assert_eq!(spread(1.0, 0.8, 1.3, "dB").kind(), Ok("difference"));
+    assert_eq!(estimate(1.0, 0.8, 1.3, "degC").kind(), Ok("absolute"));
+    assert_eq!(estimate(1.0, 0.8, 1.3, "").kind(), Ok(""));
+    assert!(matches!(
+        estimate(1.0, 0.8, 1.3, "furlong").kind(),
+        Err(Refusal::Quantity(_))
+    ));
+}
+
+#[test]
+fn a_scale_carries_its_bounds_in_order() {
+    let volts = estimate(1.0, 0.8, 1.3, "V");
+    assert_eq!(
+        figures(&volts.scaled(3.0).unwrap()),
+        (0.8 * 3.0, 3.0, 1.3 * 3.0)
+    );
+    assert_eq!(figures(&volts.scaled(-1.0).unwrap()), (-1.3, -1.0, -0.8));
+    assert_eq!(volts.scaled(3.0).unwrap().0.unit, "V");
+    // Python's min and max of a NaN keep the first.
+    let nan = volts.scaled(f64::NAN).unwrap();
+    assert!(nan.0.lower.is_nan() && nan.0.upper.is_nan());
+    // Of 0 and -0, the first of each.
+    let zero = estimate(0.0, 0.0, 0.0, "V").scaled(-0.0).unwrap();
+    assert_eq!(zero.0.lower.to_bits(), (-0.0f64).to_bits());
+    assert_eq!(zero.0.upper.to_bits(), (-0.0f64).to_bits());
+}
+
+#[test]
+fn a_spread_scaled_by_a_negative_number_is_negated() {
+    let spread = spread(1.0, 0.8, 1.3, "V");
+    let negated = spread.scaled(-2.0).unwrap();
+    assert!(negated.0.spread && negated.0.negated);
+    assert!(!negated.scaled(-0.5).unwrap().0.negated);
+    assert!(negated.scaled(2.0).unwrap().0.negated);
+    assert!(!negated.absolute().unwrap().0.negated);
+    // Of a mean, a scale says nothing.
+    assert!(!estimate(1.0, 0.8, 1.3, "V").scaled(-2.0).unwrap().0.negated);
+}
+
+#[test]
+fn a_level_or_an_absolute_temperature_takes_no_scale() {
+    assert_eq!(
+        refused(estimate(40.0, 38.0, 42.0, "dB").scaled(2.0)),
+        Refusal::Value(
+            "an estimate in dB, a level, takes no scale: take it of a difference, the estimate \
+             less a quantity in dB"
+                .to_string()
+        )
+    );
+    assert_eq!(
+        refused(estimate(25.0, 24.0, 26.0, "degC").absolute()),
+        Refusal::Value(
+            "an estimate in degC, an absolute temperature, takes no absolute value: take it of a \
+             difference, the estimate less a quantity in degC"
+                .to_string()
+        )
+    );
+    // A spread of levels is a difference, which scales.
+    assert!(spread(1.0, 0.8, 1.3, "dB").scaled(3.0).is_ok());
+}
+
+#[test]
+fn a_division_by_a_quantity_is_an_estimate_of_a_number() {
+    // Of one dimension, their ratio.
+    let ratio = spread(1.0, 0.8, 1.3, "mV")
+        .divided(&quantity(2.0, "V"))
+        .unwrap();
+    assert_eq!(ratio.0.unit, "");
+    assert!(ratio.0.spread && !ratio.0.difference);
+    assert_eq!(
+        figures(&ratio),
+        (0.8 * (1.0 / 2000.0), 1.0 / 2000.0, 1.3 * (1.0 / 2000.0))
+    );
+    // Of another, in the estimate's unit over the quantity's.
+    let per = estimate(1.0, 0.8, 1.3, "V")
+        .divided(&quantity(2e-3, "mA"))
+        .unwrap();
+    assert_eq!(per.0.estimate, 1.0 / 2e-3);
+    // A difference of levels by a difference in dB.
+    let levels = spread(1.0, 0.8, 1.3, "dB")
+        .divided(&quantity(2.0, "dB"))
+        .unwrap();
+    assert_eq!(levels.0.estimate, 0.5);
+    // A negative divisor negates a spread.
+    assert!(
+        spread(1.0, 0.8, 1.3, "V")
+            .divided(&quantity(-1.0, "V"))
+            .unwrap()
+            .0
+            .negated
+    );
+}
+
+#[test]
+fn a_division_that_means_nothing_is_refused() {
+    assert_eq!(
+        refused(estimate(1.0, 0.8, 1.3, "").divided(&quantity(2.0, "V"))),
+        Refusal::Type(
+            "an estimate of a number divides by a number: one whose unit isn't known can't be \
+             converted to a quantity's unit, so state its unit first, .stated(...), then divide \
+             by a quantity in V"
+                .to_string()
+        )
+    );
+    assert_eq!(
+        refused(spread(1.0, 0.8, 1.3, "dB").divided(&quantity(10.0, "dBm"))),
+        Refusal::Value(
+            "an estimate that is a difference, in dB, divides by a difference of its unit, not \
+             by a value in dBm"
+                .to_string()
+        )
+    );
+    for (unit, by) in [("dB", "V"), ("V", "dBm"), ("degC", "K"), ("dB/K", "V")] {
+        assert_eq!(
+            refused(estimate(1.0, 0.8, 1.3, unit).divided(&quantity(2.0, by))),
+            Refusal::Value(format!(
+                "an estimate in {unit} has no ratio to a quantity in {by}: only a linear value \
+                 divides by a linear one, and a difference by a difference of its unit"
+            ))
+        );
+    }
+    assert_eq!(
+        refused(estimate(1.0, 0.8, 1.3, "V").divided(&quantity(0.0, "mV"))),
+        Refusal::ZeroDivision
+    );
+    assert_eq!(Refusal::ZeroDivision.to_string(), "float division by zero");
+    // A divisor without its value, in the crate `quantity`'s words.
+    let unvalued = Quantity {
+        unit: Some("V".to_string()),
+        ..Default::default()
+    };
+    assert_eq!(
+        refused(estimate(1.0, 0.8, 1.3, "V").divided(&unvalued)),
+        Refusal::Quantity("a quantity without its value".to_string())
+    );
+}
+
+#[test]
+fn a_unit_is_stated_of_an_estimate_of_a_number() {
+    let number = estimate(1.0, 0.8, 1.3, "");
+    let stated = number.stated("1").unwrap();
+    assert_eq!((stated.0.unit.as_str(), stated.0.difference), ("1", false));
+    // A spread so stated is a difference, in the unit of its differences.
+    let spread = spread(1.0, 0.8, 1.3, "V")
+        .divided(&quantity(1.0, "V"))
+        .unwrap();
+    let decibels = spread.stated("dB").unwrap();
+    assert!(decibels.0.difference);
+    assert_eq!(
+        refused(spread.stated("degC")),
+        Refusal::Value("a spread is a difference, whose unit is K, not degC: state it in K".into())
+    );
+    assert_eq!(
+        refused(estimate(1.0, 0.8, 1.3, "V").stated("it's")),
+        Refusal::Value(
+            "an estimate in V has its unit, which \"it's\" would replace: a unit is stated of an \
+             estimate of a number"
+                .to_string()
+        )
+    );
+    assert!(matches!(
+        number.stated("furlong"),
+        Err(Refusal::Quantity(_))
+    ));
+}
+
+#[test]
+fn a_shift_is_by_a_difference_of_its_unit() {
+    let volts = estimate(1.0, 0.8, 1.3, "V");
+    let less = volts.minus(&quantity(1.0, "V")).unwrap();
+    assert_eq!(figures(&less), (0.8 + -1.0, 1.0 + -1.0, 1.3 + -1.0));
+    let more = volts.plus(&quantity(100.0, "mV")).unwrap();
+    let by = quantity::convert(100.0, "mV", "V").unwrap();
+    assert_eq!(figures(&more), (0.8 + by, 1.0 + by, 1.3 + by));
+    // A spread shifted is no longer one.
+    let shifted = spread(1.0, 0.8, 1.3, "V")
+        .plus(&quantity(0.1, "V"))
+        .unwrap();
+    assert!(!shifted.0.spread && shifted.0.difference);
+    // A temperature by K or mK, keeping degC.
+    let warmer = estimate(25.0, 24.0, 26.0, "degC")
+        .plus(&quantity(1.0, "K"))
+        .unwrap();
+    assert_eq!((warmer.0.unit.as_str(), warmer.0.estimate), ("degC", 26.0));
+}
+
+#[test]
+fn a_level_less_a_value_of_its_unit_is_a_difference() {
+    let level = estimate(40.0, 38.0, 42.0, "dB")
+        .minus(&quantity(30.0, "dB"))
+        .unwrap();
+    assert_eq!((level.0.unit.as_str(), level.0.difference), ("dB", true));
+    assert_eq!(level.0.estimate, 10.0);
+    let below = estimate(25.0, 24.0, 26.0, "degC")
+        .minus(&quantity(20.0, "degC"))
+        .unwrap();
+    assert_eq!((below.0.unit.as_str(), below.0.difference), ("K", true));
+}
+
+#[test]
+fn a_shift_that_means_nothing_is_refused() {
+    assert_eq!(
+        refused(spread(1.0, 0.8, 1.3, "dB").plus(&quantity(100.0, "V/V"))),
+        Refusal::Value(
+            "an estimate in dB, a difference, shifts by a difference of its unit, in dB, not by \
+             a value in V/V"
+                .to_string()
+        )
+    );
+    assert_eq!(
+        refused(estimate(25.0, 24.0, 26.0, "degC").plus(&quantity(20.0, "degC"))),
+        Refusal::Value(
+            "an estimate in degC shifts by a difference of its unit, in K, or less a value in \
+             degC, not by a value in degC"
+                .to_string()
+        )
+    );
+    assert_eq!(
+        refused(estimate(1.0, 0.8, 1.3, "V").minus(&quantity(1.0, "A"))),
+        Refusal::Value(
+            "an estimate in V shifts by a difference of its unit, in V, not less a value in A"
+                .to_string()
+        )
+    );
+    assert_eq!(
+        refused(estimate(1.0, 0.8, 1.3, "").plus(&quantity(1.0, "V"))),
+        Refusal::Type(
+            "an estimate of a number shifts by a number, not by a quantity: the spec states its \
+             unit first (`stated`)"
+                .to_string()
+        )
+    );
+}
+
+#[test]
+fn a_number_shifts_an_estimate_of_a_number_alone() {
+    let number = spread(1.0, 0.8, 1.3, "").plus_number(1.0).unwrap();
+    assert_eq!(figures(&number), (0.8 + 1.0, 1.0 + 1.0, 1.3 + 1.0));
+    assert!(!number.0.spread);
+    assert_eq!(
+        refused(estimate(1.0, 0.8, 1.3, "V").plus_number(1.0)),
+        Refusal::Type("an estimate in V shifts by a quantity, not by a number".to_string())
+    );
+}
+
+#[test]
+fn an_absolute_value_of_an_interval_about_zero_is_from_zero() {
+    let volts = estimate(1.0, 0.8, 1.3, "V");
+    assert_eq!(volts.absolute().unwrap(), volts);
+    assert_eq!(volts.scaled(-1.0).unwrap().absolute().unwrap(), volts);
+    let about = estimate(-0.1, -0.2, 0.3, "V").absolute().unwrap();
+    assert_eq!(figures(&about), (0.0, 0.1, 0.3));
+    let below = estimate(-0.1, -0.4, 0.3, "V").absolute().unwrap();
+    assert_eq!(below.0.upper, 0.4);
+    // A NaN bound, as a sample that isn't a number gives, stays one.
+    let nan = estimate(f64::NAN, f64::NAN, f64::NAN, "V")
+        .absolute()
+        .unwrap();
+    assert!(nan.0.upper.is_nan() && nan.0.lower == 0.0);
+}

@@ -598,27 +598,40 @@ ways; and where no message holds what crosses, the crate's own
 (expectations.proto), which spec.py writes and only the crate and its extension
 read, a statistic of Monte Carlo samples as a `ledare.Statistic`; a place among
 several as an index; and several values (`every`, `each`) as the crate's own
-values, which spec.py's `Every` and `Each` hold, each key as its name. A report
-that Python changed in place takes the crate's in place, `ParseFromString`, so
-that a part of it that a caller read before is no longer its own. An error is a
-`ValueError` or a `TypeError`, or of a quantity quantity.py's `QuantityError`,
-which spec.py gives the extension when it makes an expectation, as tech.py gives
-`TechError`; Python's own error of what the extension reads as a number, as a
+values, which spec.py's `Every` and `Each` hold, each key as its name. spec.py's
+`Estimate` stays a frozen dataclass of plain values, whose equality, hash and
+helpers are the dataclass's, a NaN among its fields too: its arithmetic is the
+crate's alone, on the crate's value of its fields, which each operation makes
+and whose result's fields it takes back, keeping each of its own that the
+operation left as it was, as `dataclasses.replace` did (layout_library.md, "A
+value type's data may be in both languages, ..."), at 2 to 4 us an operation, a
+NaN that it computes again to the same bits kept too, so that `{e, e * 1.0}` of
+an estimate with a NaN holds one where spec.py's held two; the crate's value
+held, as tech.py's `Tech` holds the layout's, made a NaN's estimate unequal to
+itself, as each read of a field was a new float. A report that Python changed in
+place takes the crate's in place, `ParseFromString`, so that a part of it that a
+caller read before is no longer its own. An error is a `ValueError` or a
+`TypeError`, or of a quantity quantity.py's `QuantityError`, which spec.py gives
+the extension when it makes an expectation or an estimate, as tech.py gives
+`TechError`, and of an estimate's arithmetic a `ZeroDivisionError`, as spec.py
+raised it; Python's own error of what the extension reads as a number, as a
 fraction of `each`'s target, is raised as it is, where the Python raised it. The
 crate computes as spec.py did, to the bit: IEEE's operations in its order;
 Python's `min`, which keeps the first of those that tie and of a NaN and a
-number the first, where `f64::min` gives the number; and in its errors' words a
-float as Python's `repr` writes it, the nearest of the shortest decimals, a tie
-to the even digit, where Rust's shortest form rounds a tie up, and as its format
-"g" does, the layout's crate `python_format`'s. Its first slice holds a limit
-made from its bounds, a value's margins at it, the bound of a statistic that it
-checks, the value nearest failing of several, and a label's worst measurement
-(`worst`, `least`); its second a report's summaries and the one check of a
-label's units (`summarize`, `unit_problems`, in `reports`) and the merge of a
-check's shards (`merge`, in `reading`), in Python's orders of dicts and of
-tuples of strs, but for a report's unknown fields, which only a report of
-another schema holds: the crate keeps them in their order and compares two in
-it, where Python compares them as sets, and writes a varint among them
+number the first, where `f64::min` gives the number; numpy's sum, pairwise in
+blocks of eight within numpy's default buffers of 8192 values, which no program
+of Ledare's changes (`np.setbufsize`), and `np.std`'s two passes; and in its
+errors' words a float as Python's `repr` writes it, the nearest of the shortest
+decimals, a tie to the even digit, where Rust's shortest form rounds a tie up,
+and as its format "g" does, the layout's crate `python_format`'s. Its first
+slice holds a limit made from its bounds, a value's margins at it, the bound of
+a statistic that it checks, the value nearest failing of several, and a label's
+worst measurement (`worst`, `least`); its second a report's summaries and the
+one check of a label's units (`summarize`, `unit_problems`, in `reports`) and
+the merge of a check's shards (`merge`, in `reading`), in Python's orders of
+dicts and of tuples of strs, but for a report's unknown fields, which only a
+report of another schema holds: the crate keeps them in their order and compares
+two in it, where Python compares them as sets, and writes a varint among them
 canonically; its third, recording a measurement: a statement's values, each
 quantity checked whole, and what its limit holds; its limit made of quantities,
 into whose unit its values convert; and the measurement that it records, but its
@@ -626,12 +639,15 @@ test and condition, which spec.py's recording gives; its fourth, several values
 in one statement (`every`, `each`): their keys, a mapping's as spec.py names
 them, by `str`, and positions counted from `start`, a label's `{}` and two keys
 that name one measurement, a limit by key, every key's limit made before any is
-recorded, and a functional check's conditions. spec.py refuses what isn't a
-quantity, naming its Python type, before the crate checks the statement's
-quantities, as the runner of data's type checker will, so that of a statement
-with two faults, one of them a value or a bound that isn't a quantity, that one
-is refused; but of `every`'s values, and of `each`'s values and limits by key,
-which spec.py checked key by key, its words cross with them,
+recorded, and a functional check's conditions; its fifth, statistics of Monte
+Carlo samples: the samples in one unit, `sigma` and `mean` with their bounds, of
+scipy's quantiles, which the crate compiles in ("The quantiles that bound a
+statistic are scipy's, ..."), and an estimate's arithmetic by kind. spec.py
+refuses what isn't a quantity, naming its Python type, before the crate checks
+the statement's quantities, as the runner of data's type checker will, so that
+of a statement with two faults, one of them a value or a bound that isn't a
+quantity, that one is refused; but of `every`'s values, and of `each`'s values
+and limits by key, which spec.py checked key by key, its words cross with them,
 `("refused", words)`, and the crate raises them where spec.py did, among the
 statement's other refusals, so that one with two faults names the one that
 spec.py named. A statement holds its values as they were when it was made,
@@ -2005,6 +2021,30 @@ sigma (it mixes the two limits that the requirements state apart); bootstrap
 bounds (they need many samples to be right in a tail, and the chi-square's are
 exact for normal samples); an allowance in the lenient direction, passing unless
 the samples show a failure (the problem: a thin margin passes by luck).
+
+**The quantiles that bound a statistic are scipy's, a table of each number of
+degrees of freedom up to 9,999, which a build action computes and the
+expectation core compiles in, so that a statistic takes at most 10,000
+samples.** The chi-square's and Student's t's quantiles have no closed form, and
+the reports hold scipy's doubles of them: `chdtri`, cephes' inverse of the
+incomplete gamma function, and `stdtrit`, cdflib's search over the incomplete
+beta. The core is Rust, which the runner of specs as data shares, so it calls no
+scipy; a table that scipy writes, `quantiles_binpb` of ledare/spec/BUILD.bazel
+(quantile_table.py), is scipy's doubles by construction, on whatever platform
+builds it, at the core's confidence, which the crate's test checks the table of;
+statistics_scipy_test holds each quantile, and `sigma` and `mean` of random
+samples of every number that a spec or a test takes, to scipy's and numpy's. The
+specs take 2 to 176 samples and the tests up to 4,000 (mismatch_test); the
+table, 240 kB in every program that links the core, bounds up to 10,000, and a
+statistic of more is refused, naming the bound. *Rejected:* cephes' and cdflib's
+routines ported (scipy's doubles would rest on their every call of libm and on
+whether their compiler fused a multiply and an add, as clang may on arm64, which
+no port repeats; and each platform's wheel gives its own, which a port would fix
+to one); scipy called by the reports' program, as it was (no program of the Rust
+runner could, and scipy was in every report action's sandbox); a table in the
+source tree (it would be rewritten by hand at each upgrade of scipy, where the
+action follows the lock file's); more degrees (each 10,000 add 240 kB to every
+program that links the core, for samples that no check takes).
 
 **A statistic is of quantities, of their values in one unit, their normative
 unit (`normative`) unless the spec names another, and is in that unit, a spread

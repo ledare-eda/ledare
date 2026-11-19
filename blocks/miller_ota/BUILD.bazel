@@ -334,7 +334,6 @@ py_binary(
         "//ledare/pdk:sky130A",
         "//ledare/schematic",
         "//ledare/spec",
-        "//ledare/spec:quantiles",
         "//ledare/spec:runner",
         "//ledare/sweep:sweep_py_pb2",
         "//tools/python:protobuf",

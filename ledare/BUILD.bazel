@@ -477,6 +477,7 @@ _PROTO_MODULES = {
     "ledare.sim.session_pb2": "//ledare/sim:session_py_pb2",
     "ledare.spec.measurement_pb2": "//ledare/spec:measurement_py_pb2",
     "ledare.spec.preparation_pb2": "//ledare/spec:preparation_py_pb2",
+    "ledare.spec.quantiles_pb2": "//ledare/spec:quantiles_py_pb2",
     "ledare.spec.spec_report_pb2": "//ledare/spec:spec_report_py_pb2",
     "ledare.sweep.sweep_pb2": "//ledare/sweep:sweep_py_pb2",
     "ledare.transient_figures_test.kicked_pb2": "//ledare/transient_figures_test:kicked_py_pb2",

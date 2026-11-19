@@ -93,7 +93,6 @@ py_library(
         "//ledare/sim:session_cache",
         "//ledare/spec",
         "//ledare/spec:prefixes",
-        "//ledare/spec:quantiles",
         "//ledare/spec:reading",
         "//ledare/spec:runner",
         "//ledare/spec:spec_report_py_pb2",

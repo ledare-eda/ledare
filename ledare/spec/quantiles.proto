@@ -1,0 +1,26 @@
+// The quantiles that bound a statistic of Monte Carlo samples
+// (decisions/specs.md, "A statistic of Monte Carlo samples is checked by its
+// one-sided 95 % confidence bound, ..."): scipy's, which a build action
+// computes (quantile_table.py) and the crate `expectations` compiles in
+// (quantiles.rs), so that no program that bounds a statistic carries scipy.
+
+syntax = "proto3";
+
+package ledare;
+
+// The quantiles at one confidence, of each number of degrees of freedom from
+// 1, the first of each list's, to as many as each list holds.
+message Quantiles {
+  // The one-sided confidence of a statistic's bounds: 0.95.
+  double confidence = 1;
+  // The chi-square value that the degrees exceed with probability
+  // 1 - confidence (scipy's `chdtri`), of which a standard deviation's lower
+  // bound is made.
+  repeated double chi_square_high = 2;
+  // The chi-square value that they exceed with probability `confidence`, of
+  // which its upper bound is made.
+  repeated double chi_square_low = 3;
+  // The value of Student's t below which `confidence` of it lies (scipy's
+  // `stdtrit`), of which a mean's bounds are made.
+  repeated double student_t = 4;
+}

@@ -21,15 +21,9 @@ exports_files([
 
 gradient_cases_python(name = "_gradient_cases")
 
-# Specs, benches and conditions. scipy's quantiles, which bound a Monte
-# Carlo statistic, are a library of their own (quantiles.py), which
-# spec.py's `sigma` and `mean` import by name when called, and which this
-# library doesn't depend on: the programs that run a spec's tests depend on
-# it, or on a block, which carries it, and a spec check's planner, which
-# runs none, doesn't
-# (decisions/netlists_and_simulation.md, "A spec check's simulations and
-# reports are rules ..."). Not a type-only dependency (`pyi_deps`), whose
-# sources rules_python's binaries carry all the same.
+# Specs, benches and conditions. The quantiles that bound a Monte Carlo
+# statistic are scipy's, which the expectation core compiles in
+# (quantiles.rs), so that no program of a spec's carries scipy.
 py_library(
     name = "spec",
     srcs = [
@@ -75,64 +69,102 @@ py_test(
     ],
 )
 
-# The quantiles that bound a Monte Carlo statistic (quantiles.py).
-py_library(
-    name = "quantiles",
-    srcs = ["quantiles.py"],
-    deps = ["@pypi//scipy"],
+# The quantiles that bound a Monte Carlo statistic, scipy's, of each number
+# of degrees of freedom that a statistic may take, from 1 to one less than
+# quantiles.rs's `MOST_SAMPLES`, at its `CONFIDENCE`, which
+# expectations_rust_test holds this to: a build action computes them
+# (quantile_table.py) and the crate compiles them in, as the crate `quantity`
+# compiles its registry, so that only this action carries scipy
+# (decisions/specs.md, "A statistic of Monte Carlo samples is checked by its
+# one-sided 95 % confidence bound, ...").
+proto_library(
+    name = "quantiles_proto",
+    srcs = ["quantiles.proto"],
+    visibility = ["//visibility:private"],
 )
 
-py_test(
-    name = "quantiles_test",
-    size = "small",
-    srcs = ["quantiles_test.py"],
+py_proto_library(
+    name = "quantiles_py_pb2",
+    visibility = ["//ledare:__pkg__"],
+    deps = [":quantiles_proto"],
+)
+
+buffa_rust_library(
+    name = "quantiles_rust_proto",
+    proto = ":quantiles_proto",
+    visibility = ["//visibility:private"],
+)
+
+py_binary(
+    name = "quantile_table",
+    srcs = ["quantile_table.py"],
+    visibility = ["//visibility:private"],
     deps = [
-        ":quantiles",
-        ":spec",
+        ":quantiles_py_pb2",
+        "@pypi//scipy",
     ],
 )
 
-# Without them, as a program that forgot them: bounding a statistic names
-# what to depend on.
-py_test(
-    name = "quantiles_missing_test",
-    size = "small",
-    srcs = ["quantiles_missing_test.py"],
-    deps = [
-        ":spec",
-        "//ledare/quantity",
-    ],
+genrule(
+    name = "quantiles_binpb",
+    outs = ["quantiles.binpb"],
+    cmd = "$(execpath :quantile_table) --confidence=0.95 --degrees=9999 $@",
+    tools = [":quantile_table"],
+    visibility = ["//visibility:private"],
 )
 
-# That the spec library and the runner carry neither scipy nor its
-# quantiles, which a spec's planner, of the runner and a block's code, would
-# otherwise load and hold in every planning action's sandbox; and that the
-# quantiles' library carries both, so that the test can tell
-# (decisions/netlists_and_simulation.md, "A spec check's simulations and
-# reports are rules ...").
+# That the spec library and the runner carry no scipy, which a spec's
+# planner and reports' program, of the runner and a block's code, would
+# otherwise load and hold in every planning and report action's sandbox;
+# and that the quantiles' build action's program carries it, so that the
+# test can tell (decisions/netlists_and_simulation.md, "A spec check's
+# simulations and reports are rules ...").
 no_dependency_test(
     name = "spec_scipy_imports_test",
     size = "small",
-    forbidden_targets = [
-        ":quantiles",
-        "@pypi//scipy",
-    ],
+    forbidden_targets = ["@pypi//scipy"],
     programs = [
         ":runner",
         ":spec",
     ],
-    why = "spec.py imports scipy's quantiles by name when `sigma` or `mean` is called, and doesn't depend on them, so that a spec check's planner carries no scipy; a program that runs a spec's tests depends on //ledare/spec:quantiles, or on a block, which carries them",
+    why = "The expectation core holds scipy's quantiles, which bound a Monte Carlo statistic, compiled in (ledare/spec/quantiles.rs), so that no program of a spec check's carries scipy; only the build action that computes them does (:quantile_table)",
 )
 
 no_dependency_test(
     name = "spec_scipy_imports_found_test",
     size = "small",
     expected = True,
-    forbidden_targets = [
-        ":quantiles",
+    forbidden_targets = ["@pypi//scipy"],
+    programs = [":quantile_table"],
+)
+
+# That `Estimate`, whose arithmetic is the expectation core's, is the frozen
+# dataclass that it was.
+py_test(
+    name = "estimate_test",
+    size = "small",
+    srcs = ["estimate_test.py"],
+    deps = [
+        ":spec",
+        "//ledare/quantity",
+    ],
+)
+
+# spec.sigma and spec.mean against numpy's and scipy's, as spec.py computed
+# them before the crate did, bit for bit, on random samples of every number
+# that a spec or a test takes; and the crate's quantiles, scipy's, at every
+# number of degrees that it holds.
+py_test(
+    name = "statistics_scipy_test",
+    size = "small",
+    srcs = ["statistics_scipy_test.py"],
+    deps = [
+        ":expectations_extension",
+        ":spec",
+        "//ledare/quantity",
+        "@pypi//numpy",
         "@pypi//scipy",
     ],
-    programs = [":quantiles"],
 )
 
 py_library(
@@ -239,7 +271,6 @@ py_test(
     size = "small",
     srcs = ["sampling_error_test.py"],
     deps = [
-        ":quantiles",
         ":sampling_error",
         ":spec",
         "//ledare/quantity",
@@ -253,7 +284,6 @@ py_test(
     size = "small",
     srcs = ["reports_test.py"],
     deps = [
-        ":quantiles",
         ":reading",
         ":reports",
         ":runner",
@@ -309,7 +339,6 @@ py_test(
         ":measurement_py_pb2",
         ":preparation",
         ":preparation_py_pb2",
-        ":quantiles",
         ":reading",
         ":reports",
         ":runner",
@@ -600,10 +629,14 @@ buffa_rust_library(
 # and the order of measurements; its third: recording a measurement, on the
 # crate `quantity`'s units, with Python's "g" of a float from the layout's
 # `python_format`; its fourth: several values in one statement, `every` and
-# `each`, with Python's repr of a str from `python_format`.
+# `each`, with Python's repr of a str from `python_format`; its fifth:
+# statistics of Monte Carlo samples and their arithmetic, bounded by scipy's
+# quantiles, which it compiles in.
 rust_library(
     name = "expectations_rust",
     srcs = [
+        "estimates.rs",
+        "estimates_tests.rs",
         "expectations.rs",
         "limits.rs",
         "limits_tests.rs",
@@ -611,19 +644,26 @@ rust_library(
         "order_tests.rs",
         "python_float.rs",
         "python_float_tests.rs",
+        "quantiles.rs",
+        "quantiles_tests.rs",
         "recording.rs",
         "recording_tests.rs",
         "several.rs",
         "several_tests.rs",
+        "statistics.rs",
+        "statistics_tests.rs",
         "values.rs",
         "values_tests.rs",
     ],
+    compile_data = [":quantiles_binpb"],
     crate_name = "expectations",
     crate_root = "expectations.rs",
+    rustc_env = {"QUANTILES": "$(execpath :quantiles_binpb)"},
     deps = [
         ":expectations_rust_proto",
         ":holds_rust_proto",
         ":measurement_rust_proto",
+        ":quantiles_rust_proto",
         "//ledare/layout:python_format_rust",
         "//ledare/quantity:quantity_rust",
         "//ledare/quantity:quantity_rust_proto",
@@ -651,7 +691,9 @@ pyo3_module(
     visibility = ["//visibility:private"],
     deps = [
         ":expectations_rust",
+        ":expectations_rust_proto",
         ":measurement_rust_proto",
+        "//ledare/quantity:quantity_rust_proto",
         "@crates//:buffa",
     ],
 )
@@ -956,7 +998,6 @@ py_test(
         ":measurement_py_pb2",
         ":preparation",
         ":preparation_py_pb2",
-        ":quantiles",
         ":reading",
         ":runner",
         ":spec",

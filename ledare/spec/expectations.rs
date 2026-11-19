@@ -11,21 +11,27 @@
 //! values, quantities or statistics of them, converted into its limit's
 //! unit (`values`), and the expectation stated, its limit made of
 //! quantities, and the measurement that it records (`recording`), on the
-//! crate `quantity`'s units; and several values in one statement, every
-//! one held to one limit or each a measurement of its own, by their keys,
-//! and a functional check's conditions (`several`).
+//! crate `quantity`'s units; several values in one statement, every one
+//! held to one limit or each a measurement of its own, by their keys, and a
+//! functional check's conditions (`several`); and statistics of Monte Carlo
+//! samples (`statistics`), with their bounds from scipy's quantiles, which
+//! the crate compiles in (`quantiles`), and their arithmetic by kind
+//! (`estimates`).
 //!
 //! Its arithmetic is Python's, to the bit: IEEE's operations, which round
 //! alike in both languages, in the order in which spec.py wrote them, and
 //! Python's `min`, which keeps the first of those that tie, with its
 //! comparisons of tuples, where `f64::min` and `f64::total_cmp` would order
-//! signed zeros and NaN otherwise.
+//! signed zeros and NaN otherwise; and numpy's, in its order of summation.
 
+pub mod estimates;
 pub mod limits;
 pub mod order;
 mod python_float;
+pub mod quantiles;
 pub mod recording;
 pub mod several;
+pub mod statistics;
 pub mod values;
 
 use std::fmt;

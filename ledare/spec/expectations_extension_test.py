@@ -265,5 +265,84 @@ class ExpectationsExtensionTest(unittest.TestCase):
             _expectation(("quantity", "1 V"))
 
 
+def _estimate(unit: str = "V", spread: bool = False) -> _expectations.Estimate:
+    return _expectations.Estimate(
+        1.0, 0.8, 1.3, 10, 0.95, spread, False, unit, spread, _QuantityError
+    )
+
+
+class StatisticsExtensionTest(unittest.TestCase):
+    """Statistics of Monte Carlo samples and their arithmetic: samples
+    cross as `ledare.Quantity`'s bytes, an estimate as the crate's value,
+    read field by field; and its errors are spec.py's classes, or of a
+    quantity the caller's, which the estimate passes on."""
+
+    def test_an_estimate_is_read_field_by_field(self) -> None:
+        estimate = _estimate(spread=True)
+        self.assertEqual(
+            (estimate.estimate, estimate.lower, estimate.upper, estimate.samples),
+            (1.0, 0.8, 1.3, 10),
+        )
+        self.assertEqual(
+            (estimate.confidence, estimate.unit, estimate.spread, estimate.negated),
+            (0.95, "V", True, False),
+        )
+        negated = estimate.scaled(-2.0)
+        self.assertEqual((negated.lower, negated.upper), (1.3 * -2.0, 0.8 * -2.0))
+        self.assertTrue(negated.negated)
+        self.assertFalse(negated.absolute().negated)
+
+    def test_a_quantity_crosses_as_its_bytes(self) -> None:
+        shifted = _estimate().minus(_q(100, "mV"))
+        self.assertEqual((shifted.unit, shifted.spread), ("V", False))
+        divided = _estimate().divided(_q(2, "V"))
+        self.assertEqual((divided.unit, divided.estimate), ("", 0.5))
+        self.assertEqual(divided.stated("1").unit, "1")
+        self.assertEqual(_estimate("").plus_number(1.0).estimate, 2.0)
+
+    def test_its_errors_are_spec_pys_and_the_callers(self) -> None:
+        with self.assertRaisesRegex(
+            TypeError, "^an estimate in V shifts by a quantity"
+        ):
+            _estimate().plus_number(1.0)
+        with self.assertRaisesRegex(
+            ValueError, "^an estimate in dB, a level, takes no"
+        ):
+            _estimate("dB").scaled(2.0)
+        with self.assertRaisesRegex(ZeroDivisionError, "^float division by zero$"):
+            _estimate().divided(_q(0, "V"))
+        # Of a unit, the caller's error, which an estimate's arithmetic
+        # passes on to the estimates that it makes.
+        with self.assertRaises(_QuantityError):
+            _estimate("").stated("furlong")
+        with self.assertRaises(_QuantityError):
+            _estimate("").scaled(2.0).stated("furlong")
+
+    def test_samples_cross_as_quantities_bytes(self) -> None:
+        samples = [_q(1, "mV"), _q(2, "mV"), _q(0.003, "V")]
+        values, unit = _expectations.samples(samples, None, "sigma", _QuantityError)
+        self.assertEqual(unit, "V")
+        self.assertEqual(len(values), 3)
+        spread = _expectations.sigma(samples, "mV", _QuantityError)
+        self.assertEqual((spread.unit, spread.samples), ("mV", 3))
+        self.assertTrue(spread.spread and spread.difference)
+        average = _expectations.mean(samples, "mV", _QuantityError)
+        self.assertAlmostEqual(average.estimate, 2.0)
+        with self.assertRaisesRegex(_QuantityError, "^sigma: samples in dB establish"):
+            _expectations.sigma([_q(1, "dB"), _q(2, "dB")], None, _QuantityError)
+        with self.assertRaisesRegex(
+            ValueError, r"needs at least two values, got \(1,\)"
+        ):
+            _expectations.mean(samples[:1], None, _QuantityError)
+
+    def test_the_quantiles_are_of_the_crates_confidence(self) -> None:
+        self.assertEqual(_expectations.CONFIDENCE, 0.95)
+        self.assertEqual(_expectations.MOST_SAMPLES, 10_000)
+        self.assertIsNone(_expectations.quantiles(0))
+        high, low, t = _expectations.quantiles(4) or (0.0, 0.0, 0.0)
+        self.assertTrue(low < 4 < high)
+        self.assertAlmostEqual(t, 2.131847, places=6)
+
+
 if __name__ == "__main__":
     unittest.main()

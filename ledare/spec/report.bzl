@@ -75,10 +75,9 @@ spec_report = rule(
         "lvs": attr.label(allow_single_file = True),
         "pdk": attr.string(mandatory = True),
         # The reports' program, ledare/spec/runner.py as a binary that
-        # carries the block's code without its layout's (`name_schematic`),
-        # its PDK's descriptor and scipy's quantiles (quantiles.py), which
-        # the planner of `simulations`, a binary of the same module, leaves
-        # out, as planning computes no statistic.
+        # carries the block's code without its layout's (`name_schematic`)
+        # and its PDK's descriptor, as the planner of `simulations`, a
+        # binary of the same module, does.
         "runner": attr.label(executable = True, cfg = "exec", mandatory = True),
         # The actions, among which the spec's methods at their conditions
         # are dealt (`ledare_block`'s `shard_count`).
