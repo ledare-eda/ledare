@@ -25,7 +25,7 @@ fn each_kind_is_its_words() {
 fn a_mosfet_alone_takes_its_size_as_one() {
     for word in &DEVICE_WORDS {
         let mosfet = matches!(word.kind, device::Kind::NMOS | device::Kind::PMOS);
-        assert_eq!(word.by_size == [SIZE], mosfet, "{}", word.word);
+        assert_eq!(word.by_size == [SIZE, COPIES], mosfet, "{}", word.word);
         assert_eq!(word.by_size.is_empty(), !mosfet, "{}", word.word);
     }
     let keywords: Vec<&str> = NMOS.sizes.iter().map(|s| s.size.keyword()).collect();
@@ -139,5 +139,46 @@ fn a_mosfet_size_is_its_four_sizes() {
     assert_eq!(
         unset.map_err(|unset| unset.to_string()),
         Err("`size.l` is unset".to_string())
+    );
+}
+
+#[test]
+fn copies_scale_the_multiplier_alone() {
+    let size = MosfetSize {
+        width_nm: 2000,
+        length_nm: 500,
+        fingers: 2,
+        multiplier: 3,
+    };
+    assert_eq!(
+        size.copies(4),
+        Ok(MosfetSize {
+            multiplier: 12,
+            ..size
+        })
+    );
+    assert_eq!(size.copies(1), Ok(size));
+    assert_eq!(COPIES.written(), "copies = 1");
+}
+
+#[test]
+fn copies_are_a_positive_count_of_32_bits() {
+    let size = MosfetSize {
+        width_nm: 2000,
+        length_nm: 500,
+        fingers: 2,
+        multiplier: 3,
+    };
+    let refused = |copies: i64| size.copies(copies).expect_err("refused").to_string();
+    assert_eq!(refused(0), "`copies` is 0: a count of copies is positive");
+    assert_eq!(refused(-2), "`copies` is -2: a count of copies is positive");
+    assert_eq!(
+        refused(1 << 31),
+        "`copies` is 2147483648, beyond the 32 bits that a circuit holds"
+    );
+    assert_eq!(
+        refused(1 << 30),
+        "`copies` is 1073741824 of a size whose `multiplier` is 3: the part's multiplier \
+         would be 3221225472, beyond the 32 bits that a circuit holds"
     );
 }

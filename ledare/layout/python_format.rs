@@ -210,6 +210,46 @@ pub fn true_divide(n: i64, d: i64) -> f64 {
     if negative { -magnitude } else { magnitude }
 }
 
+/// `n / d` as Python divides two ints, as [`true_divide`] does, for ints
+/// of 128 bits, as a fraction's reduced terms of two products of 64: the
+/// float nearest the exact quotient, ties to the even, for any `d` but 0.
+/// The quotient's bits come by long division, 55 or more of them, and
+/// whether any remainder is left past them, rounded to 53 by hand; where
+/// `n as f64 / d as f64` rounds each term, then the quotient.
+pub fn true_divide_wide(n: i128, d: i128) -> f64 {
+    assert!(d != 0, "division by zero");
+    let negative = (n < 0) != (d < 0);
+    // At most 2^127 each.
+    let (a, b) = (n.unsigned_abs(), d.unsigned_abs());
+    let magnitude = if a == 0 {
+        0.0
+    } else {
+        // The quotient is (q + r / b) * 2^exponent.
+        let (mut q, mut r, mut exponent) = (a / b, a % b, 0i32);
+        while 128 - q.leading_zeros() < 55 {
+            // r < b <= 2^127, so 2r fits.
+            r <<= 1;
+            let bit = r >= b;
+            if bit {
+                r -= b;
+            }
+            q = (q << 1) | u128::from(bit);
+            exponent -= 1;
+        }
+        let shift = (128 - q.leading_zeros()) - 53;
+        let kept = q >> shift;
+        let rest = q & ((1 << shift) - 1);
+        let half = 1 << (shift - 1);
+        let up = rest > half || (rest == half && (r != 0 || kept & 1 == 1));
+        // Exact: a whole number of 54 bits at most, times a power of 2,
+        // here between 2^-182 and 2^74, which a float's bits state.
+        let power = shift as i32 + exponent;
+        let two_to_power = f64::from_bits(((1023 + power) as u64) << 52);
+        (kept + u128::from(up)) as f64 * two_to_power
+    };
+    if negative { -magnitude } else { magnitude }
+}
+
 #[path = "python_printable.rs"]
 mod printable;
 
@@ -529,5 +569,51 @@ mod tests {
         assert_eq!(true_divide(1 << 53, i64::MAX), 0.0009765625);
         // 3/(-2) = -3/2 exactly; the sign is the operands' XOR.
         assert_eq!(true_divide(3, -2), -1.5);
+    }
+
+    #[test]
+    fn wide_quotients_round_once_as_pythons() {
+        // Each of true_divide's cases, the same float.
+        for (n, d) in [
+            (-1500, 1000),
+            (2345, 1000),
+            (i64::MAX, 1000),
+            (i64::MIN, 1000),
+            ((1 << 53) + 1, 1),
+            ((1 << 53) + 3, 1),
+            (9007199254740993001, 1000),
+            (9007199254740992999, 1000),
+            (i64::MAX, i64::MIN),
+            (1, i64::MIN),
+            (3, i64::MAX),
+            (1 << 53, i64::MAX),
+            (3, -2),
+        ] {
+            assert_eq!(
+                true_divide_wide(n.into(), d.into()).to_bits(),
+                true_divide(n, d).to_bits(),
+                "{n}/{d}"
+            );
+        }
+        assert_eq!(true_divide_wide(0, -7).to_bits(), (-0.0f64).to_bits());
+        // Python's floats of each fraction, `float(Fraction(n, d))`. A hair
+        // under 100000.5, which is its nearest float, where the terms'
+        // floats divided are a float above it, which "g" writes 100001.
+        let (n, d) = (21960519413607047899197, 219604096115589901);
+        assert_eq!(true_divide_wide(n, d), 100000.5);
+        assert_eq!(format_g(true_divide_wide(n, d)), "100000");
+        assert_eq!(format_g(n as f64 / d as f64), "100001");
+        assert_eq!(true_divide_wide(-n, d), -100000.5);
+        assert_eq!(true_divide_wide(i128::MAX, 3), 5.671372782015641e+37);
+        assert_eq!(true_divide_wide(1, i128::MAX), 5.877471754111438e-39);
+        assert_eq!(true_divide_wide(i128::MIN, i128::MAX), -1.0);
+        assert_eq!(
+            true_divide_wide((1 << 100) + 1, 1 << 47),
+            9007199254740992.0
+        );
+        assert_eq!(
+            true_divide_wide(85070591730234615828950163710522949635, 9223372036854775806),
+            9.223372036854776e+18
+        );
     }
 }

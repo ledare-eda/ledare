@@ -18,10 +18,10 @@
 
 use declarations_rust_proto::ledare::procedural as proto;
 use schematic_words::{
-    AGING_CRITICAL, BIAS, CAPACITOR, CLOCK, DIODE, DUMMY_SWITCH, DeviceWord, FORWARD_BIASED,
-    GROUND, GroupWord, INOUT, INP, Keyword, MosfetSize, NMOS, Name, Net, NetWord, OUT,
-    PARASITIC_SYMMETRY, PMOS, PairWord, PortWord, PresetWord, RESISTOR, Ratio, SIZE, SUPPLY, Size,
-    SizeDefault, SizeRefused, Sizes,
+    AGING_CRITICAL, BIAS, CAPACITOR, CLOCK, COPIES, DIODE, DUMMY_SWITCH, DUMMY_SWITCH_SIZE,
+    DeviceWord, FORWARD_BIASED, GROUND, GroupWord, INOUT, INP, Keyword, MosfetSize, NMOS, Name,
+    Net, NetWord, OUT, PARASITIC_SYMMETRY, PMOS, PairWord, PortWord, PresetWord, RESISTOR, Ratio,
+    SIZE, SUPPLY, Size, SizeDefault, SizeRefused, Sizes,
 };
 use starlark::environment::GlobalsBuilder;
 use starlark::eval::Evaluator;
@@ -37,7 +37,7 @@ use crate::place::{Place, line_and_column};
 use crate::reading::Reading;
 use crate::recorder::{Body, DeclaredPort, Gave, Intent, Part};
 use crate::values::{
-    ChildValue, IntentValue, MessageValue, NoConnectValue, PortValue, QuantityValue,
+    ChildValue, DummySizeValue, IntentValue, MessageValue, NoConnectValue, PortValue, QuantityValue,
 };
 
 /// A word's call: the host, and where the call stands.
@@ -342,6 +342,25 @@ fn wanted(size: Size) -> &'static str {
     }
 }
 
+/// `value`, the argument `size`, as a `ledare.MosfetSize` of `p()`, each
+/// of its four fields set; `wanted` says what it is where it isn't one.
+fn mosfet_size(call: &Call, value: Value, wanted: &str) -> starlark::Result<MosfetSize> {
+    let message = MessageValue::from_value(value)
+        .filter(|message| message.0.full_name == MosfetSize::FULL_NAME);
+    let Some(message) = message else {
+        let what = match MessageValue::from_value(value) {
+            Some(other) => format!("a `{}`", other.0.full_name),
+            None => described(value),
+        };
+        return Err(call.fail(format!("`size` is {what}: {wanted}")));
+    };
+    MosfetSize::read(|size| match message.0.fields.get(size.keyword()) {
+        Some(Reading::Int(value)) => Some(*value),
+        _ => None,
+    })
+    .map_err(|unset| call.fail(unset.to_string()))
+}
+
 /// Records the device that `word` states, named `name`, of the class
 /// `class`, with its pins and sizes by keyword.
 fn device_word<'v>(
@@ -394,6 +413,7 @@ fn device_word<'v>(
         pins.push(pin(&call, &name, pin_name, value)?);
     }
     let mut given = Sizes::default();
+    let copies = keywords.get(COPIES.name);
     if let Some(size) = keywords.get(SIZE.name) {
         if let Some(also) = sizes.iter().find(|size| keywords.get(size).is_some()) {
             return Err(call.fail(format!(
@@ -401,25 +421,37 @@ fn device_word<'v>(
                 listed(&sizes)
             )));
         }
-        let message = MessageValue::from_value(size)
-            .filter(|message| message.0.full_name == MosfetSize::FULL_NAME);
-        let Some(message) = message else {
-            let what = match MessageValue::from_value(size) {
-                Some(other) => format!("a `{}`", other.0.full_name),
-                None => described(size),
-            };
-            return Err(call.fail(format!(
-                "`size` is {what}: a `{}` of `p()`",
-                MosfetSize::FULL_NAME
-            )));
+        let read = match DummySizeValue::from_value(size) {
+            Some(_) if copies.is_some() => {
+                return Err(call.fail(format!(
+                    "`{}` takes no `copies` beside it: its ratio says how wide the dummy is, \
+                     and its multiplier is its switch's",
+                    DUMMY_SWITCH_SIZE.word
+                )));
+            }
+            Some(dummy) => dummy.0,
+            None => mosfet_size(
+                &call,
+                size,
+                "a `ledare.MosfetSize` of `p()`, or what `dummy_switch_size` gives",
+            )?,
         };
-        let read = MosfetSize::read(|size| match message.0.fields.get(size.keyword()) {
-            Some(Reading::Int(value)) => Some(*value),
-            _ => None,
-        })
-        .map_err(|unset| call.fail(unset.to_string()))?;
+        let read = match copies {
+            None => read,
+            Some(copies) => {
+                let copies = int_of(&call, COPIES.name, copies, 32, wanted(Size::Multiplier))?;
+                read.copies(copies)
+                    .map_err(|refused| call.fail(refused.to_string()))?
+            }
+        };
         given = read.sizes();
     } else {
+        if copies.is_some() {
+            return Err(call.fail(
+                "`copies` stands beside `size` alone: where a part takes its sizes by keyword, \
+                 `multiplier` says it",
+            ));
+        }
         for keyword in word.sizes {
             let size = keyword.size;
             let value = match keywords.get(size.keyword()) {
@@ -794,6 +826,24 @@ fn words(builder: &mut GlobalsBuilder) {
         device_word(&DIODE, name, class, kwargs, eval)
     }
 
+    /// The size of a dummy switch `ratio` as wide as a switch of the size
+    /// `size`, a `ledare.MosfetSize` of `p()`, which a MOSFET's `size`
+    /// takes: what Python's `dummy_switch_size` computes.
+    fn dummy_switch_size<'v>(
+        #[starlark(require = pos)] size: Value<'v>,
+        #[starlark(require = pos)] ratio: Value<'v>,
+        #[starlark(kwargs)] kwargs: DictRef<'v>,
+        eval: &mut Evaluator<'v, '_, '_>,
+    ) -> starlark::Result<Value<'v>> {
+        let call = Call::new(eval);
+        no_keywords(&call, DUMMY_SWITCH_SIZE.word, kwargs)?;
+        let switch = mosfet_size(&call, size, "a switch's, a `ledare.MosfetSize` of `p()`")?;
+        let ratio = ratio_of(&call, ratio)?;
+        let size = schematic_words::dummy_switch_size(switch, ratio)
+            .map_err(|refused| call.fail(refused.to_string()))?;
+        Ok(eval.heap().alloc(DummySizeValue(size)))
+    }
+
     /// An instance of `child`, each of its ports on a net.
     fn instance<'v>(
         #[starlark(require = pos)] name: Value<'v>,
@@ -906,7 +956,7 @@ fn pair_word<'v>(
 /// A dummy switch's ratio, `ratio`: an int `n`, `n / 1`, or a pair of ints,
 /// `(n, d)` or `[n, d]`, `n / d`, as given, whose denominator isn't 0; never
 /// a float, which can't hold a third.
-fn ratio(call: &Call, value: Value) -> starlark::Result<Ratio> {
+fn ratio_of(call: &Call, value: Value) -> starlark::Result<Ratio> {
     const WANTED: &str =
         "a ratio is an int, or a pair of ints, its numerator and its denominator, as `(1, 2)`";
     let (numerator, denominator) = if value.get_type() == "int" {
@@ -1143,7 +1193,7 @@ fn intent_words(builder: &mut GlobalsBuilder) {
         let Some(given) = keywords.get("ratio") else {
             return Err(call.fail(format!("`{word}` takes `ratio = `, which is left out")));
         };
-        let ratio = ratio(&call, given)?;
+        let ratio = ratio_of(&call, given)?;
         let intent = schematic_words::dummy_switch(dummy, switch, node, ratio);
         intent_value(call, word, intent, eval)
     }

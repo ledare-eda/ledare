@@ -5,6 +5,8 @@
 //! three presets by their helpers' names; each case of declarations.proto's
 //! `DeclaredIntent` is named as its word.
 
+use std::fmt;
+
 use declarations_rust_proto::ledare::procedural::{self as proto, declared_intent::Intent};
 
 use crate::keywords::{DefaultValue, Keyword};
@@ -350,17 +352,61 @@ pub fn forward_biased(device: String, terminal: String, why: String) -> Intent {
 
 /// A dummy switch's ratio as given, an int `n` as `n / 1` and a pair `(n,
 /// d)` as `n / d`, unreduced: the finish's `Fraction` reduces it, and
-/// refuses it where it isn't positive. Its denominator isn't 0.
+/// refuses it where it isn't positive, as [`dummy_switch_size`] does. Its
+/// denominator isn't 0.
+///
+/// [`dummy_switch_size`]: crate::dummy_switch_size
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Ratio {
     numerator: i64,
     denominator: i64,
 }
 
+/// A `ledare.Ratio` whose denominator isn't positive, which
+/// [`Ratio::read`] refuses in the words of `units.fraction`
+/// (ledare/units.py): "a ratio's denominator is positive, got 1/0".
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct DenominatorNotPositive {
+    /// Its numerator.
+    pub numerator: i64,
+    /// Its denominator, 0 or less.
+    pub denominator: i64,
+}
+
+impl fmt::Display for DenominatorNotPositive {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(
+            f,
+            "a ratio's denominator is positive, got {}/{}",
+            self.numerator, self.denominator
+        )
+    }
+}
+
+impl std::error::Error for DenominatorNotPositive {}
+
 impl Ratio {
-    /// `numerator / denominator`, or none where the denominator is 0.
+    /// `numerator / denominator` as written, an int or a pair, or none
+    /// where the denominator is 0.
     pub fn new(numerator: i64, denominator: i64) -> Option<Ratio> {
         (denominator != 0).then_some(Ratio {
+            numerator,
+            denominator,
+        })
+    }
+
+    /// A `ledare.Ratio` of the parameters, its `numerator` and its
+    /// `denominator`, as `units.fraction` reads one: refused where its
+    /// denominator isn't positive, as an unset one isn't, where a written
+    /// ratio's may be negative.
+    pub fn read(numerator: i64, denominator: i64) -> Result<Ratio, DenominatorNotPositive> {
+        if denominator <= 0 {
+            return Err(DenominatorNotPositive {
+                numerator,
+                denominator,
+            });
+        }
+        Ok(Ratio {
             numerator,
             denominator,
         })

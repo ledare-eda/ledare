@@ -3,7 +3,7 @@
 //! "The checks and their errors".
 
 use declarations_rust_proto::ledare::procedural::part;
-use schematic_words::{DEVICE_WORDS, GROUP_WORDS, INTENT_WORDS, PORT_WORDS, word_of};
+use schematic_words::{DEVICE_WORDS, GROUP_WORDS, INTENT_WORDS, PORT_WORDS, SIZE_WORDS, word_of};
 
 use super::*;
 use crate::declare;
@@ -106,7 +106,7 @@ fn a_device_word_refuses_its_arguments_in_its_words() {
         (
             format!("nmos(\"M1\", \"core\", {mos}, w = 1, l = 1, x = 2)"),
             "`nmos` takes no `x`: its pins are `d`, `g`, `s` and `b`, and its size `w`, `l`, \
-             `fingers` and `multiplier`, or `size`",
+             `fingers` and `multiplier`, or `size` and `copies`",
         ),
         (
             "resistor(\"R1\", \"poly_high\", a = \"a\", b = \"b\", body = \"vss\", c = 1)"
@@ -145,11 +145,13 @@ fn a_device_word_refuses_its_arguments_in_its_words() {
         ),
         (
             format!("nmos(\"M1\", \"core\", {mos}, size = 3)"),
-            "`size` is an int: a `ledare.MosfetSize` of `p()`",
+            "`size` is an int: a `ledare.MosfetSize` of `p()`, or what `dummy_switch_size` \
+             gives",
         ),
         (
             format!("nmos(\"M1\", \"core\", {mos}, size = p().inner)"),
-            "`size` is a `ledare.procedural_test.Inner`: a `ledare.MosfetSize` of `p()`",
+            "`size` is a `ledare.procedural_test.Inner`: a `ledare.MosfetSize` of `p()`, or \
+             what `dummy_switch_size` gives",
         ),
         (
             format!("nmos(\"M1\", \"core\", {mos}, size = p().header, multiplier = 2)"),
@@ -162,6 +164,137 @@ fn a_device_word_refuses_its_arguments_in_its_words() {
         ),
     ] {
         assert_eq!(refusal(&call), message, "{call}");
+    }
+}
+
+#[test]
+fn copies_scale_a_sizes_multiplier() {
+    let mos = "d = \"b\", g = \"a\", s = \"vss\", b = \"vss\"";
+    let script = after_ports(&format!(
+        "nmos(\"M1\", \"core\", {mos}, size = p().header, copies = 3)\n\
+         nmos(\"M2\", \"core\", {mos}, size = p().header, copies = 1)\n\
+         nmos(\"M3\", \"core\", {mos}, size = p().header)"
+    ));
+    let described = outcome(&script);
+    for (part, multiplier, line) in [("M1", 3, 2), ("M2", 1, 3), ("M3", 1, 4)] {
+        let stated = format!(
+            "part {part} nmos core d=b g=a s=vss b=vss width_nm=2000 length_nm=500 fingers=2 \
+             multiplier={multiplier} at {line}:1"
+        );
+        assert!(described.contains(&stated), "{described}");
+    }
+}
+
+#[test]
+fn copies_are_refused_in_the_hosts_words() {
+    let mos = "d = \"b\", g = \"a\", s = \"vss\", b = \"vss\"";
+    for (call, message) in [
+        (
+            format!("nmos(\"M1\", \"core\", {mos}, w = 1, l = 1, copies = 2)"),
+            "`copies` stands beside `size` alone: where a part takes its sizes by keyword, \
+             `multiplier` says it",
+        ),
+        (
+            format!("nmos(\"M1\", \"core\", {mos}, size = p().header, copies = 0)"),
+            "`copies` is 0: a count of copies is positive",
+        ),
+        (
+            format!("nmos(\"M1\", \"core\", {mos}, size = p().header, copies = -1)"),
+            "`copies` is -1: a count of copies is positive",
+        ),
+        (
+            format!("nmos(\"M1\", \"core\", {mos}, size = p().header, copies = 2.0)"),
+            "`copies` is a float: a count is an int",
+        ),
+        (
+            format!("nmos(\"M1\", \"core\", {mos}, size = p().header, copies = 2147483647 + 1)"),
+            "`copies` is 2147483648, beyond the 32 bits that a circuit holds",
+        ),
+        (
+            format!(
+                "nmos(\"M1\", \"core\", {mos}, \
+                 size = dummy_switch_size(p().header, 2), copies = 2)"
+            ),
+            "`dummy_switch_size` takes no `copies` beside it: its ratio says how wide the \
+             dummy is, and its multiplier is its switch's",
+        ),
+        (
+            "resistor(\"R1\", \"poly_high\", a = \"a\", b = \"b\", body = \"vss\", l = 1, \
+             copies = 2)"
+                .to_string(),
+            "`resistor` takes no `copies`: its pins are `a`, `b` and `body`, and its size `l`, \
+             `w` and `multiplier`",
+        ),
+    ] {
+        assert_eq!(refusal(&call), message, "{call}");
+    }
+}
+
+#[test]
+fn a_dummy_switch_size_is_its_switchs_at_its_ratio() {
+    let mos = "d = \"b\", g = \"a\", s = \"b\", b = \"vss\"";
+    // p().header is 2000 nm in two fingers, 500 nm long.
+    let script = after_ports(&format!(
+        "nmos(\"MD1\", \"core\", {mos}, size = dummy_switch_size(p().header, (1, 2)))\n\
+         nmos(\"MD2\", \"core\", {mos}, size = dummy_switch_size(p().header, [3, 4]))\n\
+         nmos(\"MD3\", \"core\", {mos}, size = dummy_switch_size(p().header, 2))"
+    ));
+    let described = outcome(&script);
+    for (part, width, fingers, line) in [
+        // Fewer fingers of the switch's width.
+        ("MD1", 1000, 1, 2),
+        // As many fingers, each narrower.
+        ("MD2", 1500, 2, 3),
+        ("MD3", 4000, 4, 4),
+    ] {
+        let stated = format!(
+            "part {part} nmos core d=b g=a s=b b=vss width_nm={width} length_nm=500 \
+             fingers={fingers} multiplier=1 at {line}:1"
+        );
+        assert!(described.contains(&stated), "{described}");
+    }
+}
+
+#[test]
+fn a_dummy_switch_size_is_refused_in_the_pythons_words() {
+    for (call, message) in [
+        (
+            "dummy_switch_size(p().header, (0, 1))",
+            "a dummy switch's ratio is positive, not 0",
+        ),
+        (
+            "dummy_switch_size(p().header, (1, -2))",
+            "a dummy switch's ratio is positive, not -1/2",
+        ),
+        (
+            "dummy_switch_size(p().header, (1, 3))",
+            "a dummy switch 1/3 as wide as 2 fingers 2000 nm wide in all would have fingers \
+             333.333 nm wide, no whole number of nanometres",
+        ),
+        (
+            "dummy_switch_size(p().header, (1, 0))",
+            "`ratio` is (1, 0), whose denominator is 0",
+        ),
+        (
+            "dummy_switch_size(p().header, 0.5)",
+            "`ratio` is a float: a ratio is an int, or a pair of ints, its numerator and its \
+             denominator, as `(1, 2)`",
+        ),
+        (
+            "dummy_switch_size(p().inner, 1)",
+            "`size` is a `ledare.procedural_test.Inner`: a switch's, a `ledare.MosfetSize` of \
+             `p()`",
+        ),
+        (
+            "dummy_switch_size(dummy_switch_size(p().header, 1), 1)",
+            "`size` is a dummy_switch_size: a switch's, a `ledare.MosfetSize` of `p()`",
+        ),
+        (
+            "dummy_switch_size(p().header, 1, copies = 2)",
+            "`dummy_switch_size` takes no `copies`: it takes no keywords",
+        ),
+    ] {
+        assert_eq!(refusal(call), message, "{call}");
     }
 }
 
@@ -559,6 +692,39 @@ fn each_device_word_declares_its_tables_kind_and_pins() {
         let stated: Vec<&str> = device.pins.iter().map(|pin| pin.pin.as_str()).collect();
         assert_eq!(stated, word.pins, "{}", word.word);
     }
+}
+
+#[test]
+fn each_mosfet_word_takes_its_tables_sizes_as_one() {
+    // `size` and `copies`, in the table's order, and the words that give a
+    // size at `size`, each with what it takes by position.
+    let mut mosfets = 0;
+    for word in DEVICE_WORDS.iter().filter(|word| !word.by_size.is_empty()) {
+        assert_eq!(names(word.by_size), ["size", "copies"], "{}", word.word);
+        let pins: String = word
+            .pins
+            .iter()
+            .map(|pin| format!(", {pin} = \"a\""))
+            .collect();
+        let mut calls = vec![format!(
+            "{}(\"X0\", \"core\"{pins}, size = p().header, copies = 2)",
+            word.word
+        )];
+        for (index, size) in SIZE_WORDS.iter().enumerate() {
+            assert_eq!(size.positional, ["size", "ratio"], "{}", size.word);
+            calls.push(format!(
+                "{}(\"X{}\", \"core\"{pins}, size = {}(p().header, 1))",
+                word.word,
+                index + 1,
+                size.word
+            ));
+        }
+        let script = format!("ports([inp(\"a\")])\n{}\n", calls.join("\n"));
+        let declarations = declare(&inputs(&script)).expect("the declarations");
+        assert_eq!(declarations.parts.len(), calls.len(), "{}", word.word);
+        mosfets += 1;
+    }
+    assert_eq!(mosfets, 2);
 }
 
 #[test]

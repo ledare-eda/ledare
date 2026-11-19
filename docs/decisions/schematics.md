@@ -1097,9 +1097,19 @@ give it, and the finish reads both from one table. A dummy switch's `ratio` is
 an int or a pair of ints, `(1, 2)`, its numerator and its denominator, which the
 declarations hold as given and the finish's `Fraction` reduces: Starlark has no
 fraction, and Python's `DummySwitch` takes an exact `Fraction` or an int and
-refuses a float. Its size is the script's arithmetic, not a word:
-`dummy_switch_size` is a helper of Python's, and a word would write it again in
-the host. Ports and intents are each one list of the values that their words
+refuses a float. Its size is a word, `dummy_switch_size(size, ratio)` at its
+`size`, from its switch's `ledare.MosfetSize` and a ratio written alike, of the
+shared vocabulary (below, "The words of a schematic are one crate's, ..."),
+which a test holds to Python's `dummy_switch_size`, results and refusals' words
+(ledare/schematic/words/dummy_switch_size_parity_test.py), as Python keeps its
+own for the routing pictures' cases and intents.md: its rule, more fingers where
+that is a whole number and narrower ones otherwise, is a conditional over an
+exact fraction, which each script and each drawn schematic would state again
+(the user's decisions 04 and 11 of proposals/schematic_format.md). A MOSFET's
+`size` takes `copies = n` beside it, that many of the size in parallel, its
+multiplier the size's times `n`, so that a size scaled by a ratio, a mirror's
+output, is said in one; a part that takes its four sizes by keyword says it with
+`multiplier`. Ports and intents are each one list of the values that their words
 give, and devices and instances bare calls: a reader finds a module's intents in
 one place, in the shape of a drawing's `intents=`, which each drawn block states
 as one list or as a function of the parameters that returns one. No intent needs
@@ -1115,20 +1125,20 @@ declarations as a block needs it (a block in code couldn't state the others
 until then, once scripts are the only schematics in code); one word for every
 group property, `group(members, "common_centroid")` (a name in a string where
 each has a word, and a drawing writes `CommonCentroid(...)`); a ratio as a float
-(`1/3` isn't one) or a string, `"1/2"` (a syntax of its own to parse);
-`dummy_switch_size` as a word (its arithmetic in the host's Rust beside
-Python's, which the layouts and sign-off call); CPython in a WASM sandbox with
-an allowlist (Python's whole language and Ledare's Python closure in the
-sandbox, and a WASI build of CPython and protobuf, for generators that use a
-small part of it); a script that exports a function returning the module (the
-file isn't the module, and a duplicate name in a dict is lost without an error);
-a suffix of the format's own, `.psci` or `cdac.schematic.star` (`.star` is what
-editors, GitLab and Buildifier know, and a word that loads a script can say what
-it loads); `load`, for a function that two scripts share (no script needs one,
-and it wants a loader and its files among each action's inputs); the crate's
-type checking before a script runs (every declared variant evaluates its whole
-script in the build, and the host checks each call's arguments); f-strings (a
-bare name alone, and a second way to format beside `%`); `print` (an action's
+(`1/3` isn't one) or a string, `"1/2"` (a syntax of its own to parse); a dummy's
+size as the script's arithmetic (the rule by hand in each script, as the current
+DAC wrote four sizes by keyword to scale a multiplier); CPython in a WASM
+sandbox with an allowlist (Python's whole language and Ledare's Python closure
+in the sandbox, and a WASI build of CPython and protobuf, for generators that
+use a small part of it); a script that exports a function returning the module
+(the file isn't the module, and a duplicate name in a dict is lost without an
+error); a suffix of the format's own, `.psci` or `cdac.schematic.star` (`.star`
+is what editors, GitLab and Buildifier know, and a word that loads a script can
+say what it loads); `load`, for a function that two scripts share (no script
+needs one, and it wants a loader and its files among each action's inputs); the
+crate's type checking before a script runs (every declared variant evaluates its
+whole script in the build, and the host checks each call's arguments); f-strings
+(a bare name alone, and a second way to format beside `%`); `print` (an action's
 stderr, which Bazel shows for every action); a function for each class,
 `mim_capacitor(...)` (the classes are each PDK's data, and a new class would be
 a new builtin); a default class (`"core"` chooses an oxide and a voltage
@@ -1184,9 +1194,11 @@ twenty group properties' words, stated once, each with its class's name and its
 property. Its constructors make the declarations' messages from plain values, a
 keyword left out its default, with the checks that no file's syntax words: a
 name's and a net's form, the host's rule moved as it was; a ratio whose
-denominator is 0; a `ledare.MosfetSize` as the four sizes. Reading a word's
-arguments, and where its errors stand, stay each front end's, so the host still
-words each refusal in its order
+denominator is 0 as written, or isn't positive as read from the parameters, as
+`units.fraction` refuses one; a `ledare.MosfetSize` as the four sizes, and its
+`copies`; and a dummy switch's size from its switch's, `dummy_switch_size`.
+Reading a word's arguments, and where its errors stand, stay each front end's,
+so the host still words each refusal in its order
 ([../proposals/schematic_format.md](../proposals/schematic_format.md), "The
 words, shared"). `word_of` and `DeviceWord::of` match every case of the
 declarations' intents and every device's kind, with no `_`, so that a case or a

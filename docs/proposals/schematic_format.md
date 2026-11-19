@@ -1,9 +1,10 @@
 # Proposal: drawn schematics as data, `<block>.schi`
 
-Status: proposed; steps 1, 2a, 2b and 2c are built: the rename, the formulas'
-crate, which Stick's front end uses, a drawing in a file, which the bench format
-uses, and the words of a schematic in a crate of their own, `schematic_words`
-(ledare/schematic/words/), which the scripts' host and the finish read. The
+Status: proposed; steps 1, 2a, 2b, 2c and 2d are built: the rename, the
+formulas' crate, which Stick's front end uses, a drawing in a file, which the
+bench format uses, the words of a schematic in a crate of their own,
+`schematic_words` (ledare/schematic/words/), which the scripts' host and the
+finish read, and `copies` and `dummy_switch_size` in it and in scripts. The
 other steps are outlined, each with what it is done by; a step's MR may detail
 it first, as the other proposals' steps were.
 
@@ -719,6 +720,29 @@ touches Ledare, and the lint and format checks.
    keyword twice to scale a multiplier, on `copies`. Done when the current DAC's
    circuits are the same bytes, and the decisions are edited
    ([What it changes of the decisions](#what-it-changes-of-the-decisions)).
+
+   Built: `MosfetSize::copies` and `COPIES`, beside `SIZE` in a MOSFET's
+   `by_size`; `dummy_switch_size(MosfetSize, Ratio)`, the one word of a new
+   table, `SIZE_WORDS`; and `Ratio::read`, a `ledare.Ratio` of the parameters,
+   refused as `units.fraction` refuses one, where `Ratio::new` is a written
+   ratio. Copies are refused where they aren't positive or pass 32 bits, alone
+   or times the size's multiplier; a dummy's size in the Python's words, and
+   where its fingers pass 32 bits or its width 64, which Python's protobuf
+   refuses in its own. Python's `dummy_switch_size` gained the refusal of a
+   switch whose fingers aren't positive, which divided by 0, so that the two
+   refuse alike. The parity test, `dummy_switch_size_parity_test` beside the
+   crate, holds 5,746 cases equal, results and words: twelve widths, seven
+   counts of fingers and two multipliers with their lengths, each with sixteen
+   ratios written and read and two read alone, whose denominator is 0; and
+   seventeen switches of one finger, each with a ratio written and read, whose
+   refusals write a finger's width at the boundaries of `:g`'s rounding and from
+   terms past 64 bits, which `python_format::true_divide_wide` divides correctly
+   rounded, as Python's `float(Fraction)` does. A written ratio over 0 is in no
+   case, as the Rust refuses it when it reads it and Python's `Fraction` raises
+   `ZeroDivisionError`. The host's `size` takes a `dummy_switch_size(...)`
+   value, and refuses `copies` beside it and beside the four keywords. The
+   current DAC's circuits and nets' images are the same bytes on both PDKs; it
+   has no variant and no parent.
 
 3. **The front end, without conditions:** the crate and its two programs, for
    every word of [The format](#the-format) but `when`, `sheet` and the optional

@@ -1726,8 +1726,10 @@ what the layout and sign-off read (`speed_critical`, `resistance_critical`,
   `procedural_finish`'s own tests hold those, until 7f's fixtures do.
 
 These are the only constructor checks and normalizations that the arms reach:
-the other intents' classes take their values as given. `describe`,
-`EffectiveIntent` and `dummy_switch_size` stay Python's.
+the other intents' classes take their values as given. `describe` and
+`EffectiveIntent` stay Python's; `dummy_switch_size` did too, until step 2d of
+[schematic_format.md](../schematic_format.md) made it a word of the shared
+vocabulary, `schematic_words`, whose Rust a test holds to the Python's.
 
 **Symmetry, exclusions and images (7c).**
 

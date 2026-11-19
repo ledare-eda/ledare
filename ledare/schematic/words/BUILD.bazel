@@ -1,4 +1,8 @@
-load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
+load("@protobuf//bazel:proto_library.bzl", "proto_library")
+load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
+load("@rules_python//python:py_test.bzl", "py_test")
+load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
+load("//tools/buffa:defs.bzl", "buffa_rust_library")
 
 package(default_visibility = ["//ledare:users"])
 
@@ -13,6 +17,8 @@ rust_library(
     srcs = [
         "devices.rs",
         "devices_tests.rs",
+        "dummy_switch_size.rs",
+        "dummy_switch_size_tests.rs",
         "groups.rs",
         "groups_tests.rs",
         "intents.rs",
@@ -28,6 +34,7 @@ rust_library(
     ],
     deps = [
         "//ledare/circuit:circuit_rust_proto",
+        "//ledare/layout:python_format_rust",
         "//ledare/schematic/procedural:declarations_rust_proto",
         "@crates//:buffa",
     ],
@@ -40,4 +47,56 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate = ":schematic_words",
+)
+
+# The parity of `dummy_switch_size`: the crate's, in Rust, held to Python's
+# (ledare/schematic/intents.py), results and refusals' words, over a
+# corpus of switches' sizes and ratios (dummy_switch_size_parity_test.py;
+# proposals/schematic_format.md, "The words, shared"), as the circuit
+# parity test holds the Rust finish to the Python.
+proto_library(
+    name = "dummy_switch_size_parity_proto",
+    testonly = True,
+    srcs = ["dummy_switch_size_parity.proto"],
+)
+
+py_proto_library(
+    name = "dummy_switch_size_parity_py_pb2",
+    testonly = True,
+    deps = [":dummy_switch_size_parity_proto"],
+)
+
+buffa_rust_library(
+    name = "dummy_switch_size_parity_rust_proto",
+    testonly = True,
+    proto = ":dummy_switch_size_parity_proto",
+)
+
+# The Rust's answers of the corpus's cases.
+rust_binary(
+    name = "dummy_switch_size_answers",
+    testonly = True,
+    srcs = ["dummy_switch_size_answers.rs"],
+    deps = [
+        ":dummy_switch_size_parity_rust_proto",
+        ":schematic_words",
+        "@crates//:buffa",
+    ],
+)
+
+py_test(
+    name = "dummy_switch_size_parity_test",
+    size = "small",
+    srcs = ["dummy_switch_size_parity_test.py"],
+    args = ["--answers=$(rlocationpath :dummy_switch_size_answers)"],
+    data = [":dummy_switch_size_answers"],
+    deps = [
+        ":dummy_switch_size_parity_py_pb2",
+        "//ledare:parameters_py_pb2",
+        "//ledare:units",
+        "//ledare:units_py_pb2",
+        "//ledare/schematic",
+        "//tools/python:protobuf",
+        "@rules_python//python/runfiles",
+    ],
 )

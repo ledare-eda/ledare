@@ -239,6 +239,8 @@ class SizeTest(unittest.TestCase):
     def test_fingers_of_whole_nanometres(self) -> None:
         with self.assertRaisesRegex(ValueError, "no whole number of nanometres"):
             dummy_switch_size(self.size(1001, 1), HALF)
+        with self.assertRaisesRegex(ValueError, "fingers are positive, not 0"):
+            dummy_switch_size(self.size(1000, 0), HALF)
         for ratio in (Fraction(0), Fraction(-1), 0.5):
             with self.subTest(ratio=ratio), self.assertRaises(ValueError):
                 dummy_switch_size(self.size(1000), cast(Any, ratio))
