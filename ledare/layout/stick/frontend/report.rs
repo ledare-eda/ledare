@@ -2,13 +2,13 @@
 //! `stick_check` prints and the framework's tests hold
 //! (proposals/done/stick.md, step 4).
 
-use crate::diagnostic::Diagnostic;
+use buffa_descriptor::reflect::DynamicMessage;
+use formulas::{Diagnostic, Pdk};
+
 use crate::document::Document;
 use crate::evaluate::{evaluate, switches};
 use crate::facts::Facts;
 use crate::resolve::resolve;
-use crate::schema::Pdk;
-use buffa_descriptor::reflect::DynamicMessage;
 
 /// A declared variant of a block on one of its PDKs.
 pub struct VariantFacts<'a> {

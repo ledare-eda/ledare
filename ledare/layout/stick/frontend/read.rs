@@ -1,23 +1,22 @@
 //! Reading: a stick diagram's text to its [`Document`], or its diagnostics
 //! (stick_format.md, "Reading refuses"). Ruff's syntax tree stays in this
-//! module.
+//! module, and in the crate `formulas`, which reads each formula of it
+//! (`formulas::read`): this module is its [`Host`], which binds the names
+//! that a formula uses and reads its strings.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
+use formulas::read::Host;
+use formulas::{Diagnostic, Schema, Typer};
 use ruff_python_ast::token::TokenKind;
-use ruff_python_ast::{
-    BoolOp, CmpOp, Expr as Py, ExprCall, Number, Operator, PySourceType, Stmt, StringFlags, UnaryOp,
-};
+use ruff_python_ast::{BoolOp, Expr as Py, ExprCall, PySourceType, Stmt, StringFlags, UnaryOp};
 use ruff_python_parser::parse_unchecked_source;
 use ruff_text_size::{Ranged, TextRange};
 
-use crate::diagnostic::Diagnostic;
 use crate::document::kinds::{self, Kind, RefKind};
 use crate::document::types::{self, FormulaType};
 use crate::document::*;
-use crate::schema::Schema;
-use crate::typing::Typer;
 
 /// Reads `text`, a stick diagram, against `schema`: a `Document` whose names
 /// all resolve to things of the kinds that their positions allow and whose
@@ -360,36 +359,14 @@ impl<'t> Reader<'t> {
         }
         let node = self.node(value)?;
         if self.checking {
-            let ty = self.typer.type_of(&node);
-            self.diagnostics.append(&mut self.typer.diagnostics);
-            self.typer.formulas.insert(name.value.clone(), ty);
+            self.typer.bind(&name.value, &node);
+            self.diagnostics.extend(self.typer.take_diagnostics());
         }
         Some(Binding {
             name,
             value: node,
             range,
         })
-    }
-
-    /// A formula's name in a formula or a `when`: bound above, or the
-    /// diagnostic of why not.
-    fn formula_name(&mut self, name: &str, range: Span) {
-        if !self.checking {
-            return;
-        }
-        match self.top.get(name) {
-            Some(index) if *index < self.current => {
-                self.used.insert(name.to_string());
-            }
-            Some(_) => {
-                self.used.insert(name.to_string());
-                self.error(
-                    range,
-                    format!("`{name}` is used above its binding: a formula names formulas bound above it"),
-                );
-            }
-            None => self.unbound.push((name.to_string(), range)),
-        }
     }
 
     fn label(&mut self, label: Option<Spanned<String>>, kind: Kind) -> Option<Spanned<String>> {
@@ -535,226 +512,16 @@ impl<'t> Reader<'t> {
     /// A formula at a position of type `T`, `what`.
     fn formula<T: FormulaType>(&mut self, expr: &Py, what: &str) -> Option<Formula<T>> {
         let node = self.node(expr)?;
-        if self.checking
-            && let Some(ty) = self.typer.type_of(&node)
-            && !ty.fits(&types::expect::<T>())
-        {
-            self.error(
-                node.range,
-                format!(
-                    "{what} is of type `{}`, and this formula is of type `{ty}`",
-                    types::name::<T>()
-                ),
-            );
+        if self.checking {
+            self.typer.position::<T>(&node, what);
         }
-        self.diagnostics.append(&mut self.typer.diagnostics);
+        self.diagnostics.extend(self.typer.take_diagnostics());
         Some(Formula::new(node))
     }
 
+    /// The formula that `expr` writes, as the crate `formulas` reads one.
     fn node(&mut self, expr: &Py) -> Option<Node> {
-        let range = span(expr.range());
-        let refuse = |what: &str| format!("{what} is outside the format's formulas");
-        let expr = match expr {
-            Py::BooleanLiteral(literal) => Expr::Bool(literal.value),
-            Py::NoneLiteral(_) => Expr::None,
-            Py::NumberLiteral(number) => match &number.value {
-                Number::Int(int) => match int.as_i64() {
-                    Some(value) => Expr::Int(value),
-                    None => return self.fail(range, "an integer too large for 64 bits"),
-                },
-                _ => {
-                    return self.fail(
-                        range,
-                        "a number that isn't an integer: lengths are integers, in nm",
-                    );
-                }
-            },
-            Py::StringLiteral(_) => Expr::Str(self.string(expr, "a string")?.value),
-            Py::List(list) => {
-                let mut values = Vec::new();
-                for element in &list.elts {
-                    match element {
-                        Py::StringLiteral(_) => values.push(self.string(element, "a string")?),
-                        other => {
-                            return self.fail(
-                                span(other.range()),
-                                "a list in a formula holds string literals: a list whose members \
-                                 differ by variant is `[...] if c else [...]`",
-                            );
-                        }
-                    }
-                }
-                Expr::List(values)
-            }
-            Py::Name(name) => {
-                self.formula_name(name.id.as_str(), range);
-                Expr::Name(name.id.to_string())
-            }
-            Py::Call(call) => match word(call) {
-                Some("pdk") if call.arguments.is_empty() => Expr::Pdk,
-                Some("p") if call.arguments.is_empty() => {
-                    return self.fail(
-                        range,
-                        "`p()` is the parameters message: a formula reads a field of it, \
-                         `p().field`",
-                    );
-                }
-                Some(name @ ("p" | "pdk")) => {
-                    return self.fail(range, format!("`{name}()` takes no arguments"));
-                }
-                Some(name) => {
-                    return self.fail(
-                        range,
-                        format!(
-                            "`{name}(...)` in a formula: a formula calls `p()` and `pdk()` only, \
-                             and a definition stands where its thing does"
-                        ),
-                    );
-                }
-                None => return self.fail(range, refuse("a call")),
-            },
-            Py::Attribute(_) => {
-                let mut path = Vec::new();
-                let mut at = expr;
-                while let Py::Attribute(attribute) = at {
-                    path.push(Spanned {
-                        value: attribute.attr.id.to_string(),
-                        range: span(attribute.attr.range),
-                    });
-                    at = &attribute.value;
-                }
-                path.reverse();
-                match at {
-                    Py::Call(call) if word(call) == Some("p") && call.arguments.is_empty() => {
-                        Expr::Parameter(path)
-                    }
-                    _ => {
-                        return self.fail(
-                            range,
-                            "an attribute that isn't a parameter's path, `p().field.field`",
-                        );
-                    }
-                }
-            }
-            Py::If(conditional) => Expr::If {
-                test: Box::new(self.node(&conditional.test)?),
-                body: Box::new(self.node(&conditional.body)?),
-                orelse: Box::new(self.node(&conditional.orelse)?),
-            },
-            Py::Subscript(subscript) => {
-                let Py::Dict(dict) = &*subscript.value else {
-                    return self.fail(
-                        range,
-                        "a subscript that isn't a table's, `{\"a\": x, \"b\": y}[key]`",
-                    );
-                };
-                let mut entries = Vec::new();
-                for item in &dict.items {
-                    let Some(key @ Py::StringLiteral(_)) = &item.key else {
-                        let at = item
-                            .key
-                            .as_ref()
-                            .map_or(span(item.value.range()), |k| span(k.range()));
-                        return self.fail(at, "a table's keys are string literals");
-                    };
-                    let key = self.string(key, "a table's key")?;
-                    entries.push((key, self.node(&item.value)?));
-                }
-                entries.sort_by(|(a, _), (b, _)| a.value.cmp(&b.value));
-                Expr::Table {
-                    entries,
-                    key: Box::new(self.node(&subscript.slice)?),
-                }
-            }
-            Py::Dict(_) => {
-                return self.fail(
-                    range,
-                    "a dict in a formula is a table, which its key subscripts: \
-                     `{\"a\": x, \"b\": y}[key]`",
-                );
-            }
-            Py::UnaryOp(unary) => {
-                let operand = Box::new(self.node(&unary.operand)?);
-                match unary.op {
-                    UnaryOp::Not => Expr::Not(operand),
-                    UnaryOp::USub => Expr::Neg(operand),
-                    UnaryOp::UAdd => return self.fail(range, refuse("unary `+`")),
-                    UnaryOp::Invert => return self.fail(range, refuse("`~`")),
-                }
-            }
-            Py::BinOp(binary) => {
-                let op = match binary.op {
-                    Operator::Add => ArithOp::Add,
-                    Operator::Sub => ArithOp::Sub,
-                    Operator::Mult => ArithOp::Mul,
-                    Operator::FloorDiv => ArithOp::FloorDiv,
-                    Operator::Mod => ArithOp::Mod,
-                    Operator::Div => {
-                        return self
-                            .fail(range, "`/`: lengths are integers, and `//` divides them");
-                    }
-                    other => return self.fail(range, refuse(&format!("`{}`", other.as_str()))),
-                };
-                Expr::Arith {
-                    op,
-                    left: Box::new(self.node(&binary.left)?),
-                    right: Box::new(self.node(&binary.right)?),
-                }
-            }
-            Py::Compare(compare) => {
-                if compare.ops.len() != 1 {
-                    return self.fail(
-                        range,
-                        "a chained comparison, `a < b < c`: write `a < b and b < c`",
-                    );
-                }
-                let op = match compare.ops[0] {
-                    CmpOp::Eq => CompareOp::Eq,
-                    CmpOp::NotEq => CompareOp::NotEq,
-                    CmpOp::Lt => CompareOp::Lt,
-                    CmpOp::LtE => CompareOp::LtE,
-                    CmpOp::Gt => CompareOp::Gt,
-                    CmpOp::GtE => CompareOp::GtE,
-                    other => return self.fail(range, refuse(&format!("`{}`", other.as_str()))),
-                };
-                Expr::Compare {
-                    op,
-                    left: Box::new(self.node(&compare.operands[0])?),
-                    right: Box::new(self.node(&compare.operands[1])?),
-                }
-            }
-            Py::BoolOp(logic) => {
-                let mut operands = Vec::new();
-                for value in &logic.values {
-                    operands.push(self.node(value)?);
-                }
-                Expr::Logic {
-                    op: match logic.op {
-                        BoolOp::And => LogicOp::And,
-                        BoolOp::Or => LogicOp::Or,
-                    },
-                    operands,
-                }
-            }
-            Py::Named(_) => {
-                return self.fail(
-                    range,
-                    "`:=` in a formula: it labels a thing at a definition position, and a \
-                     formula is bound with `=` at the top of the file",
-                );
-            }
-            Py::FString(_) | Py::TString(_) => return self.fail(range, refuse("an f-string")),
-            Py::BytesLiteral(_) => return self.fail(range, refuse("a bytes literal")),
-            Py::Lambda(_) => return self.fail(range, refuse("a lambda")),
-            Py::ListComp(_) | Py::SetComp(_) | Py::DictComp(_) | Py::Generator(_) => {
-                return self.fail(range, refuse("a comprehension"));
-            }
-            Py::Tuple(_) => return self.fail(range, refuse("a tuple")),
-            Py::Set(_) => return self.fail(range, refuse("a set")),
-            Py::Starred(_) => return self.fail(range, refuse("`*`")),
-            other => return self.fail(span(other.range()), refuse("this syntax")),
-        };
-        Some(Node { expr, range })
+        formulas::read::node(self, expr)
     }
 
     // Literals.
@@ -906,7 +673,7 @@ impl<'t> Reader<'t> {
             };
             self.formula_name(&switch.value, switch.range);
             if self.checking
-                && let Some(Some(ty)) = self.typer.formulas.get(&switch.value)
+                && let Some(ty) = self.typer.formula(&switch.value)
                 && !ty.is_exactly_bool()
             {
                 self.error(
@@ -2411,6 +2178,52 @@ impl<'t> Reader<'t> {
             entry,
             range: args.range,
         })
+    }
+}
+
+/// What of a formula's reading is Stick's: its names' binding, its strings,
+/// and the words of what a formula can't be.
+impl Host for Reader<'_> {
+    fn diagnostic(&mut self, diagnostic: Diagnostic) {
+        self.diagnostics.push(diagnostic);
+    }
+
+    /// A formula's name in a formula or a `when`: bound above, or the
+    /// diagnostic of why not.
+    fn formula_name(&mut self, name: &str, range: Span) {
+        if !self.checking {
+            return;
+        }
+        match self.top.get(name) {
+            Some(index) if *index < self.current => {
+                self.used.insert(name.to_string());
+            }
+            Some(_) => {
+                self.used.insert(name.to_string());
+                self.error(
+                    range,
+                    format!("`{name}` is used above its binding: a formula names formulas bound above it"),
+                );
+            }
+            None => self.unbound.push((name.to_string(), range)),
+        }
+    }
+
+    fn string_literal(&mut self, expr: &Py, what: &str) -> Option<Spanned<String>> {
+        self.string(expr, what)
+    }
+
+    fn call_refusal(&self, word: &str) -> String {
+        format!(
+            "`{word}(...)` in a formula: a formula calls `p()` and `pdk()` only, and a \
+             definition stands where its thing does"
+        )
+    }
+
+    fn label_refusal(&self) -> String {
+        "`:=` in a formula: it labels a thing at a definition position, and a formula is \
+         bound with `=` at the top of the file"
+            .to_string()
     }
 }
 

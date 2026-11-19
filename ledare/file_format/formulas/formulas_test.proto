@@ -1,0 +1,40 @@
+// The parameters that the crate's tests type and evaluate formulas by: a
+// field of each kind that a formula reads, or can't.
+
+edition = "2023";
+
+package ledare.formulas_test;
+
+import "ledare/parameters.proto";
+import "ledare/units.proto";
+
+message FormulasTestParameters {
+  // An Int, 2 where unset.
+  int32 count = 1 [default = 2];
+  // A Bool.
+  bool doubled = 2;
+  // A Str.
+  string label = 3;
+
+  enum Crossing {
+    THREE_LEVELS = 0;
+    FOUR_TRACKS = 1;
+  }
+  // "three_levels" | "four_tracks".
+  Crossing crossing = 4;
+
+  // An Int?, which may be unset.
+  ledare.Length width = 5;
+  // An Int.
+  ledare.Length gap = 6 [features.field_presence = LEGACY_REQUIRED];
+  // A message whose fields a formula reads.
+  ledare.MosfetSize unit = 7 [features.field_presence = LEGACY_REQUIRED];
+  // A message that may be unset, whose fields a formula can't read.
+  ledare.MosfetSize spare = 8;
+  // Pins.
+  repeated ledare.EdgePin pins = 9;
+  // Fields that a formula can't read.
+  double ratio = 10;
+  repeated ledare.SingleCuts single_cuts = 11;
+  ledare.Ratio share = 12;
+}

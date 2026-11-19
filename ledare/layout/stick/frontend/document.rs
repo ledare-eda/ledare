@@ -9,6 +9,10 @@
 //! - a formula position holds a [`Formula<T>`] that fits the type `T`
 //!   ([`types`]), and a keyword that may be left out an `Option` of one.
 //!
+//! The formulas' tree, a [`Formula<T>`]'s [`Node`] and a [`Binding`] among
+//! it, is the crate `formulas`' (ledare/file_format/formulas/), which a
+//! drawn schematic's front end is to share.
+//!
 //! So a thing has one place in the `Document`, and every other mention of it is
 //! a `Ref`. A `Document` that [`read`](crate::read) returns resolves every name
 //! to a binding of a kind that its position allows, and types every formula.
@@ -20,39 +24,8 @@ use std::fmt;
 use std::marker::PhantomData;
 use std::sync::Arc;
 
-use crate::schema::Schema;
-
-/// A range of the text, in bytes: `start..end`.
-#[derive(Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub struct Span {
-    /// The first byte.
-    pub start: u32,
-    /// The byte after the last.
-    pub end: u32,
-}
-
-impl Span {
-    /// The range `start..end`.
-    pub fn new(start: u32, end: u32) -> Span {
-        Span { start, end }
-    }
-}
-
-impl fmt::Debug for Span {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "@{}..{}", self.start, self.end)
-    }
-}
-
-/// A value and its range in the text: a literal string, such as a net, a
-/// `why` or a key, or a name.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Spanned<T> {
-    /// The value.
-    pub value: T,
-    /// Where the text writes it.
-    pub range: Span,
-}
+use formulas::Schema;
+pub use formulas::{ArithOp, Binding, CompareOp, Expr, Formula, LogicOp, Node, Span, Spanned};
 
 /// A stick diagram that reads: its named formulas, in order, and its layout.
 #[derive(Clone, Debug, PartialEq)]
@@ -63,17 +36,6 @@ pub struct Document {
     pub formulas: Vec<Binding>,
     /// `layout(...)`, the file's last statement.
     pub layout: Layout,
-}
-
-/// A named formula, `name = formula`.
-#[derive(Clone, Debug, PartialEq)]
-pub struct Binding {
-    /// The name that it binds.
-    pub name: Spanned<String>,
-    /// The formula, of whatever type it has.
-    pub value: Node,
-    /// The whole line, name to formula.
-    pub range: Span,
 }
 
 /// A thing at its definition, and its label: `name := word(...)`.
@@ -124,196 +86,6 @@ impl<K> PartialEq for Ref<K> {
 impl<K> fmt::Debug for Ref<K> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(f, "Ref({} {:?})", self.name, self.range)
-    }
-}
-
-/// A formula at a position of type `T`, which it fits.
-pub struct Formula<T> {
-    /// The formula's tree.
-    pub node: Node,
-    ty: PhantomData<fn() -> T>,
-}
-
-impl<T> Formula<T> {
-    /// The formula of `node`, at a position of type `T`.
-    pub fn new(node: Node) -> Formula<T> {
-        Formula {
-            node,
-            ty: PhantomData,
-        }
-    }
-}
-
-impl<T> Clone for Formula<T> {
-    fn clone(&self) -> Self {
-        Formula::new(self.node.clone())
-    }
-}
-
-impl<T> PartialEq for Formula<T> {
-    fn eq(&self, other: &Self) -> bool {
-        self.node == other.node
-    }
-}
-
-impl<T> fmt::Debug for Formula<T> {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "F({:?})", self.node)
-    }
-}
-
-/// A formula's node: an expression and its range.
-#[derive(Clone, Debug, PartialEq)]
-pub struct Node {
-    /// What it computes.
-    pub expr: Expr,
-    /// Where the text writes it, without the parentheses around it.
-    pub range: Span,
-}
-
-/// A formula's expression. Parentheses aren't kept: the printer writes those
-/// that the operators' precedence needs.
-#[derive(Clone, Debug, PartialEq)]
-pub enum Expr {
-    /// `True` or `False`.
-    Bool(bool),
-    /// An integer: a length in nm, or a count.
-    Int(i64),
-    /// A string.
-    Str(String),
-    /// `None`.
-    None,
-    /// A list of string literals, `["R1", "R2"]`.
-    List(Vec<Spanned<String>>),
-    /// The name of a formula bound above.
-    Name(String),
-    /// A parameter, `p().field.field`: the fields' names.
-    Parameter(Vec<Spanned<String>>),
-    /// `pdk()`.
-    Pdk,
-    /// `body if test else orelse`.
-    If {
-        /// The condition, a `Bool`.
-        test: Box<Node>,
-        /// The value where it holds.
-        body: Box<Node>,
-        /// The value where it doesn't.
-        orelse: Box<Node>,
-    },
-    /// A table, `{"a": x, "b": y}[key]`. Its entries are in the order of their
-    /// keys, alphabetical, which is how the printer writes them.
-    Table {
-        /// Each key and its value.
-        entries: Vec<(Spanned<String>, Node)>,
-        /// The formula that chooses the entry.
-        key: Box<Node>,
-    },
-    /// `not operand`.
-    Not(Box<Node>),
-    /// `-operand`.
-    Neg(Box<Node>),
-    /// `left op right`, on integers.
-    Arith {
-        /// The operator.
-        op: ArithOp,
-        /// The left operand.
-        left: Box<Node>,
-        /// The right operand.
-        right: Box<Node>,
-    },
-    /// `left op right`, a comparison, never chained.
-    Compare {
-        /// The operator.
-        op: CompareOp,
-        /// The left operand.
-        left: Box<Node>,
-        /// The right operand.
-        right: Box<Node>,
-    },
-    /// `a and b and ...`, or `a or b or ...`.
-    Logic {
-        /// `and` or `or`.
-        op: LogicOp,
-        /// Two or more operands.
-        operands: Vec<Node>,
-    },
-}
-
-/// An arithmetic operator.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum ArithOp {
-    /// `+`
-    Add,
-    /// `-`
-    Sub,
-    /// `*`
-    Mul,
-    /// `//`
-    FloorDiv,
-    /// `%`
-    Mod,
-}
-
-impl ArithOp {
-    /// The operator as written.
-    pub fn as_str(self) -> &'static str {
-        match self {
-            ArithOp::Add => "+",
-            ArithOp::Sub => "-",
-            ArithOp::Mul => "*",
-            ArithOp::FloorDiv => "//",
-            ArithOp::Mod => "%",
-        }
-    }
-}
-
-/// A comparison.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum CompareOp {
-    /// `==`
-    Eq,
-    /// `!=`
-    NotEq,
-    /// `<`
-    Lt,
-    /// `<=`
-    LtE,
-    /// `>`
-    Gt,
-    /// `>=`
-    GtE,
-}
-
-impl CompareOp {
-    /// The operator as written.
-    pub fn as_str(self) -> &'static str {
-        match self {
-            CompareOp::Eq => "==",
-            CompareOp::NotEq => "!=",
-            CompareOp::Lt => "<",
-            CompareOp::LtE => "<=",
-            CompareOp::Gt => ">",
-            CompareOp::GtE => ">=",
-        }
-    }
-}
-
-/// `and` or `or`.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum LogicOp {
-    /// `and`
-    And,
-    /// `or`
-    Or,
-}
-
-impl LogicOp {
-    /// The operator as written.
-    pub fn as_str(self) -> &'static str {
-        match self {
-            LogicOp::And => "and",
-            LogicOp::Or => "or",
-        }
     }
 }
 
@@ -1091,58 +863,16 @@ pub mod kinds {
         TrackOrRail, "Track | Rail", [Track, Rail]);
 }
 
-/// The types of formula positions, as the signatures write them.
+/// The types of formula positions, as the signatures write them: those of
+/// every format, `Bool`, `Int`, `Pins` and the compound `List<T>`,
+/// `BoolOr<T>` and `T?`, which are the crate `formulas`', and the string
+/// types of Stick's own signatures.
 pub mod types {
-    use std::marker::PhantomData;
+    use formulas::{Strings, Value, formula_type};
 
-    use crate::evaluate::{EdgePin, Value};
-    use crate::typing::{Expect, Strings};
-
-    /// A formula type: what a position of it takes, and what a formula of it
-    /// evaluates to.
-    pub trait FormulaType {
-        /// A value of the type in a variant: `i64` for an `Int`, `String`
-        /// for a string type, `Option<_>` for a `T?`.
-        type Value;
-        /// Adds what the type takes to `expect`.
-        fn expect(expect: &mut Expect);
-        /// The type's name, as the signatures write it.
-        fn name() -> String;
-        /// `value` as a value of the type, if it is one.
-        fn value(value: &Value) -> Option<Self::Value>;
-    }
-
-    /// What a position of type `T` takes.
-    pub(crate) fn expect<T: FormulaType>() -> Expect {
-        let mut expect = Expect::default();
-        T::expect(&mut expect);
-        expect
-    }
-
-    /// The name of `T`.
-    pub fn name<T: FormulaType>() -> String {
-        T::name()
-    }
-
-    macro_rules! scalar {
-        ($(#[$doc:meta])* $name:ident, $value:ty, |$v:ident| $read:expr, |$e:ident| $body:expr) => {
-            $(#[$doc])*
-            #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-            pub enum $name {}
-            impl FormulaType for $name {
-                type Value = $value;
-                fn expect($e: &mut Expect) {
-                    $body;
-                }
-                fn name() -> String {
-                    stringify!($name).to_string()
-                }
-                fn value($v: &Value) -> Option<$value> {
-                    $read
-                }
-            }
-        };
-    }
+    pub use formulas::types::{
+        Bool, BoolOr, BoolOrValue, FormulaType, Int, List, Pins, expect, name,
+    };
 
     fn string(value: &Value) -> Option<String> {
         match value {
@@ -1175,133 +905,49 @@ pub mod types {
     /// `Cuts`' values.
     pub const CUTS: &[&str] = &["one", "two_x", "two_y"];
 
-    scalar!(
-        /// `True` or `False`.
-        Bool, bool, |v| match v { Value::Bool(b) => Some(*b), _ => None }, |e| e.bool = true);
-    scalar!(
-        /// An integer: a length in nm, or a count.
-        Int, i64, |v| match v { Value::Int(i) => Some(*i), _ => None }, |e| e.int = true);
-    scalar!(
+    formula_type!(
         /// A net of the block's schematic, checked in each variant.
         Net, String, |v| string(v), |e| e.str = Some(Strings::Any));
-    scalar!(
+    formula_type!(
         /// A device of the schematic, checked in each variant.
         Device, String, |v| string(v), |e| e.str = Some(Strings::Any));
-    scalar!(
+    formula_type!(
         /// A row's pattern, checked in each variant.
         Pattern, String, |v| string(v), |e| e.str = Some(Strings::Any));
-    scalar!(
+    formula_type!(
         /// `"m1"` to `"m5"`.
         Layer, String, |v| string(v), |e| e.str = Some(Strings::Of(LAYERS)));
-    scalar!(
+    formula_type!(
         /// A layer of the PDK's descriptor, checked in each variant.
         PdkLayer, String, |v| string(v), |e| e.str = Some(Strings::Any));
-    scalar!(
+    formula_type!(
         /// `"top"` or `"bottom"`.
         VEdge, String, |v| string(v), |e| e.str = Some(Strings::Of(V_EDGES)));
-    scalar!(
+    formula_type!(
         /// `"left"` or `"right"`.
         HEdge, String, |v| string(v), |e| e.str = Some(Strings::Of(H_EDGES)));
-    scalar!(
+    formula_type!(
         /// A `VEdge` or an `HEdge`.
         Edge, String, |v| string(v), |e| e.str = Some(Strings::Of(EDGES)));
-    scalar!(
+    formula_type!(
         /// `"up"` or `"down"`.
         Side, String, |v| string(v), |e| e.str = Some(Strings::Of(SIDES)));
-    scalar!(
+    formula_type!(
         /// `"none"` or `"equal"`.
         Coverage, String, |v| string(v), |e| e.str = Some(Strings::Of(COVERAGES)));
-    scalar!(
+    formula_type!(
         /// `"one"`, `"two_x"` or `"two_y"`.
         Cuts, String, |v| string(v), |e| e.str = Some(Strings::Of(CUTS)));
-    scalar!(
-        /// The parameters' pin placements, a `repeated ledare.EdgePin` field.
-        Pins, Vec<EdgePin>, |v| match v { Value::Pins(pins) => Some(pins.clone()), _ => None }, |e| e.pins = true);
-    scalar!(
+    formula_type!(
     /// A `VEdge` or a list of them.
     VEdges, Vec<String>, |v| edges(v), |e| {
         e.str = Some(Strings::Of(V_EDGES));
         e.list = Some(Strings::Of(V_EDGES));
     });
-    scalar!(
+    formula_type!(
     /// An `HEdge` or a list of them.
     HEdges, Vec<String>, |v| edges(v), |e| {
         e.str = Some(Strings::Of(H_EDGES));
         e.list = Some(Strings::Of(H_EDGES));
     });
-
-    /// A list of a string type `T`.
-    #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-    pub struct List<T>(PhantomData<fn() -> T>);
-
-    impl<T: FormulaType> FormulaType for List<T> {
-        type Value = Vec<String>;
-        fn expect(e: &mut Expect) {
-            let mut item = Expect::default();
-            T::expect(&mut item);
-            e.list = item.str;
-        }
-        fn name() -> String {
-            format!("List[{}]", T::name())
-        }
-        fn value(value: &Value) -> Option<Vec<String>> {
-            match value {
-                Value::List(values) => Some(values.clone()),
-                _ => None,
-            }
-        }
-    }
-
-    /// `Bool` or `T`.
-    #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-    pub struct BoolOr<T>(PhantomData<fn() -> T>);
-
-    /// A value of a `Bool | T`.
-    #[derive(Clone, Debug, PartialEq, Eq)]
-    pub enum BoolOrValue<V> {
-        /// `True` or `False`.
-        Bool(bool),
-        /// A `T`.
-        Value(V),
-    }
-
-    impl<T: FormulaType> FormulaType for BoolOr<T> {
-        type Value = BoolOrValue<T::Value>;
-        fn expect(e: &mut Expect) {
-            e.bool = true;
-            T::expect(e);
-        }
-        fn name() -> String {
-            format!("Bool | {}", T::name())
-        }
-        fn value(value: &Value) -> Option<Self::Value> {
-            match value {
-                Value::Bool(b) => Some(BoolOrValue::Bool(*b)),
-                other => T::value(other).map(BoolOrValue::Value),
-            }
-        }
-    }
-
-    /// `T?`: `T` or `None`.
-    impl<T: FormulaType> FormulaType for Option<T> {
-        type Value = Option<T::Value>;
-        fn expect(e: &mut Expect) {
-            e.none = true;
-            T::expect(e);
-        }
-        fn name() -> String {
-            let name = T::name();
-            if name.contains(' ') {
-                format!("({name})?")
-            } else {
-                format!("{name}?")
-            }
-        }
-        fn value(value: &Value) -> Option<Self::Value> {
-            match value {
-                Value::None => Some(None),
-                other => T::value(other).map(Some),
-            }
-        }
-    }
 }

@@ -1,8 +1,8 @@
 # Proposal: drawn schematics as data, `<block>.schi`
 
-Status: proposed; step 1, the rename, is built. The steps are outlined, each
-with what it is done by; a step's MR may detail it first, as the other
-proposals' steps were.
+Status: proposed; steps 1 and 2a are built: the rename, and the formulas' crate,
+which Stick's front end uses. The steps are outlined, each with what it is done
+by; a step's MR may detail it first, as the other proposals' steps were.
 
 ## Why
 
@@ -552,7 +552,7 @@ Then the finish reads the vocabulary's.
 | The drawing's parser | `ledare/schematic/parser/`, unchanged, linked as a crate |
 | `declarations.proto`, the finish, the build's checks, actions and rule (`script.bzl`), the generated module's writer and the generator's class | `ledare/schematic/procedural/`, where they are |
 | How `p()` reads a message, a length in nm, and an error rendered at its place | `ledare/file_format/`, which is `ledare/frontend/` renamed |
-| The formulas: their tree, their reading from Ruff's, typing, evaluation and printing | `ledare/file_format/formulas/` (new), crate `formulas`, moved out of Stick's front end |
+| The formulas: their tree, their reading from Ruff's, typing, evaluation and printing | `ledare/file_format/formulas/`, crate `formulas`, moved out of Stick's front end (step 2a) |
 | A drawing in a file: its reading from Ruff's string and its printing, the bound of its size, its line endings, and the parser's line and column as a place in the file | `ledare/file_format/drawing/` (new), crate `file_drawing`, moved out of `spec_format` |
 | The prose rule: how a `"""` block reads, which strings are wrap-safe, and a block's lines | `ledare/file_format/prose/`, crate `prose_blocks`, which is `ledare/frontend/prose/` moved with its parent |
 | The formatter's hookup | `tools/format/`, beside `stick_format.py` and `spec_format.py` |
@@ -578,13 +578,13 @@ Then the finish reads the vocabulary's.
   ([decisions/schematics.md](../decisions/schematics.md#scripts), "A script
   reads its parameters as a stick diagram does, ...", rejected). A `.schi`
   file's program does link Ruff's parser, as the file is Python's syntax; it is
-  a layout's checks that it must not link. Today the formulas are `typing.rs`,
+  a layout's checks that it must not link. The formulas were `typing.rs`,
   `schema.rs`, the formulas' part of `evaluate.rs` and the expression's types of
   `document.rs` in `ledare/layout/stick/frontend/`, the first three 1,900 lines
   together, written against Stick's own modules, with their reading in `read.rs`
-  and their printing in `print.rs` there. The bench format's expressions are
-  another evaluator, of quantities as doubles, and don't serve: a size is an
-  exact integer of nm.
+  and their printing in `print.rs` there, which step 2a moved. The bench
+  format's expressions are another evaluator, of quantities as doubles, and
+  don't serve: a size is an exact integer of nm.
 - **The prose rule is a crate already,** `prose_blocks`
   (`ledare/file_format/prose/`), which `spec_format` and Stick's front end link
   since Stick's `why` took the rule
@@ -666,6 +666,22 @@ touches Ledare, and the lint and format checks.
    the pins' type, may stay with the formulas where pulling it out would change
    them. Done when Stick's golden texts of fixtures, checks and variants are
    unchanged.
+
+   Built: the crate `formulas`, with nothing that Stick does changed. It holds
+   the tree (`Node`, `Binding`, `Formula<T>`), the reading of a formula from
+   Ruff's tree (`read::node`), the `Schema` and the `Typer`, the `Evaluator` of
+   a variant and the printer, with the formula types of every format (`Bool`,
+   `Int`, `List<T>`, `T?`) and the `Diagnostic` and `Span` that Stick's front
+   end re-exports. What a format words itself, the crate asks of its front end:
+   reading asks a `read::Host` for the names that a formula uses, for its string
+   literals and for the words of a call or a `:=` that a formula can't be, and
+   the `Evaluator` refuses a variant of another block with a `Mismatch` that the
+   front end words. The pins (`Pins`, a `repeated ledare.EdgePin` field's
+   values) and `pdk()` stay in the formulas, as pulling them out would change
+   them: no position of a `.schi` file takes `Pins`, and its reading is to
+   refuse `pdk()`. Stick keeps its signatures' string types, its entries' `when`
+   and its switches, the walk that evaluates the formulas of the entries that
+   exist, and its strings' reading and its names' binding.
 
    2b. **A drawing in a file** into `ledare/file_format/drawing/`, a crate of
    its own: what `spec_format` does with a fixture's drawing that isn't a
@@ -858,11 +874,10 @@ that no file is what the decisions don't say.
   `Netlist` gets from `draw`, as the scripts' ports gave the same bytes as their
   `@generator`s. Nobody has run a drawn block through the finish. Step 3's
   fixture does, before any block depends on it.
-- **How cleanly the formulas leave Stick's crate isn't known.** Their typing and
-  evaluation are written against Stick's document and schema types. If step 2a
-  finds that the move would change Stick's behaviour, it says so and stops for a
-  decision between the move with those changes and the schematic's front end
-  depending on Stick's.
+- **How cleanly the formulas would leave Stick's crate wasn't known,** as their
+  typing and evaluation were written against Stick's document and schema types.
+  Step 2a moved them with nothing that Stick does changed, its golden texts the
+  same.
 - **Step 7 of procedural_schematics.md is being built beside this.** This
   proposal changes neither `declarations.proto` nor the finish: `preset_match`
   writes the preset that it chose, and `copies` and `dummy_switch_size` the

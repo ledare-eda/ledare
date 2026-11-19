@@ -1,10 +1,12 @@
-//! Tests of the schema, of reading, printing, evaluating and resolving, on
+//! Tests of reading, printing, evaluating and resolving, on
 //! stick_test.proto's parameters, of what `resolve` judges of the symmetry
 //! statements, and of the facts of the matched groups. Each rule of
-//! reading's diagnostic is fixtures_test's, in fixtures_golden.txt.
+//! reading's diagnostic is fixtures_test's, in fixtures_golden.txt. The
+//! schema and the diagnostics are the crate `formulas`' and its tests'.
+
+use formulas::print::quote;
 
 use super::*;
-use crate::schema::Reading;
 
 fn schema() -> Schema {
     let runfiles = runfiles::Runfiles::create().expect("the test's runfiles");
@@ -65,73 +67,6 @@ fn without_ranges(document: &Document) -> String {
         }
     }
     out
-}
-
-#[test]
-fn schema_reads_each_kind_of_field() {
-    let schema = schema();
-    assert_eq!(schema.parameters(), "ledare.stick_test.StickTestParameters");
-    assert_eq!(
-        schema.pdks(),
-        &[Pdk::new("gf180mcuD"), Pdk::new("sky130A")],
-        "sorted"
-    );
-    let root = schema.message(schema.root());
-    assert_eq!(root.field("count"), Some(&Reading::Int { default: 2 }));
-    assert_eq!(
-        root.field("doubled"),
-        Some(&Reading::Bool { default: false })
-    );
-    assert_eq!(
-        root.field("crossing"),
-        Some(&Reading::Enum {
-            values: vec!["three_levels".into(), "four_tracks".into()],
-            default: "three_levels".into(),
-        })
-    );
-    assert_eq!(
-        root.field("width"),
-        Some(&Reading::Length { required: false })
-    );
-    assert_eq!(root.field("gap"), Some(&Reading::Length { required: true }));
-    assert_eq!(root.field("pins"), Some(&Reading::Pins));
-    assert!(matches!(
-        root.field("unit"),
-        Some(Reading::Message { required: true, .. })
-    ));
-    assert!(matches!(
-        root.field("spare"),
-        Some(Reading::Message {
-            required: false,
-            ..
-        })
-    ));
-    assert!(matches!(
-        root.field("ratio"),
-        Some(Reading::Unreadable { .. })
-    ));
-    assert!(matches!(
-        root.field("single_cuts"),
-        Some(Reading::Unreadable { .. })
-    ));
-    let Some(Reading::Message { index, .. }) = root.field("unit") else {
-        unreachable!()
-    };
-    let unit = schema.message(*index);
-    assert_eq!(unit.full_name, "ledare.MosfetSize");
-    assert_eq!(unit.field("fingers"), Some(&Reading::Int { default: 1 }));
-    assert_eq!(unit.field("w"), Some(&Reading::Length { required: true }));
-}
-
-#[test]
-fn schema_refuses_an_unknown_message_and_no_pdks() {
-    let runfiles = runfiles::Runfiles::create().unwrap();
-    let path = runfiles
-        .rlocation(std::env::var("STICK_TEST_DESCRIPTORS").unwrap())
-        .unwrap();
-    let pool = DescriptorPool::decode(&std::fs::read(path).unwrap()).unwrap();
-    assert!(Schema::new(&pool, "ledare.stick_test.Missing", &[Pdk::new("sky130A")]).is_err());
-    assert!(Schema::new(&pool, "ledare.stick_test.StickTestParameters", &[]).is_err());
 }
 
 #[test]
@@ -237,14 +172,6 @@ fn print_breaks_what_does_not_fit() {
 }
 
 #[test]
-fn strings_print_as_json_writes_them() {
-    assert_eq!(
-        print::quote("a\"b\\c\nd\u{1}é"),
-        "\"a\\\"b\\\\c\\nd\\u0001é\""
-    );
-}
-
-#[test]
 fn string_escapes_decode_hex_octal_and_unicode_values() {
     let text = file(
         "",
@@ -259,16 +186,6 @@ fn string_escapes_decode_hex_octal_and_unicode_values() {
         .map(|statement| statement.entry.why.as_ref().unwrap().value.as_str())
         .collect();
     assert_eq!(why, ["\u{fffd} \u{e9} \\ud800", "\\ud800"]);
-}
-
-#[test]
-fn diagnostics_render_at_their_place() {
-    let text = "x = 1\ny = zz\n";
-    let diagnostic = Diagnostic::new(Span::new(10, 12), "here");
-    assert_eq!(
-        diagnostic.render("f.stk", text),
-        "f.stk:2:5: here\ny = zz\n    ^^\n"
-    );
 }
 
 fn pool() -> std::sync::Arc<DescriptorPool> {
@@ -358,30 +275,6 @@ fn when_holds_where_each_switch_does() {
         .collect();
     // False and unknown is false; true and unknown is unknown.
     assert_eq!(exists, [Some(false), None]);
-}
-
-#[test]
-fn diagnostics_of_variants_merge() {
-    let a = Diagnostic::new(Span::new(1, 2), "a");
-    let b = Diagnostic::new(Span::new(0, 1), "b");
-    let merged = Diagnostic::merge(vec![
-        a.clone().in_variant("one"),
-        b.clone().in_variant("two"),
-        a.clone().in_variant("two"),
-    ]);
-    assert_eq!(
-        merged,
-        [
-            Diagnostic {
-                variants: vec!["two".to_string()],
-                ..b
-            },
-            Diagnostic {
-                variants: vec!["one".to_string(), "two".to_string()],
-                ..a
-            },
-        ]
-    );
 }
 
 #[test]
@@ -1108,7 +1001,7 @@ fn a_long_why_that_no_block_writes_exactly_stays_on_one_line() {
         assert!(!prose_blocks::wrap_safe(&value), "{value:?}");
         let text = printed_why(&value);
         assert!(
-            text.contains(&format!("\n            why = {},\n", print::quote(&value))),
+            text.contains(&format!("\n            why = {},\n", quote(&value))),
             "{text}"
         );
         assert!(!text.contains("\"\"\"\n"), "{text}");
