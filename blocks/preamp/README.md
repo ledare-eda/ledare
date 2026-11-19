@@ -9,8 +9,10 @@ when `inp` rises above `inn`. In front of the comparator, it divides the
 comparator's offset and noise by its gain, and is meant to keep the comparator's
 kickback off the capacitor DAC, which the spec doesn't measure (see below).
 
-- `preamp.py`: the schematic, with (M1, M2) and (M3, M4) as symmetric pairs, and
-  its matched groups (see [Matching](#matching)).
+- `preamp.schi`: the schematic
+  ([schematic_format.md](../../docs/schematic_format.md)), with (M1, M2) and
+  (M3, M4) as symmetric pairs, and its matched groups (see
+  [Matching](#matching)).
 - `preamp_bench.py`: in one simulation, with the inputs at a common mode and a
   capacitor on each output: the operating point (the outputs' common mode and
   the supply current), the differential AC response (the gain at low frequency
@@ -315,8 +317,8 @@ Without mismatch, the offset after layout is under 1 µV.
 
 ## Matching
 
-The schematic's matched groups (`intents=` in `preamp.py`; see "Matching helpers
-and overrides" in
+The schematic's matched groups (`intents` in `preamp.schi`; see "Matching
+helpers and overrides" in
 [intents.md](../../docs/intents.md#matching-helpers-and-overrides) and "Blocks
 declare their groups at the levels their targets ask for" in
 [decisions/blocks.md](../../docs/decisions/blocks.md)):
