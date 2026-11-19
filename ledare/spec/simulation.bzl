@@ -154,6 +154,10 @@ def _pool(ctx, *, runner, args, parameters_file, requirements_file, files, sched
     results = []
     mismatch_results = []
 
+    # The first round's plan and requests, before any simulation, which a
+    # test of the runner of data compares its own with (`first_plan`).
+    first_plan = []
+
     # The last planning round consumes final results and requires Done; it
     # may not create a fifth simulation in a four-stage pool.
     for stage in range(schedule.stages + 1):
@@ -196,6 +200,8 @@ def _pool(ctx, *, runner, args, parameters_file, requirements_file, files, sched
             tools = [runner],
             mnemonic = "LedarePlan",
         )
+        if stage == 0:
+            first_plan = [manifest, request_dir]
         merged = ctx.actions.declare_file(ctx.label.name + "/stage_%d.binpb" % stage)
         unique = ctx.actions.declare_directory(ctx.label.name + "/requests_%d" % stage)
 
@@ -233,6 +239,7 @@ def _pool(ctx, *, runner, args, parameters_file, requirements_file, files, sched
                 into.append(result)
     return [
         DefaultInfo(files = depset([previous] + results + mismatch_results)),
+        OutputGroupInfo(first_plan = depset(first_plan)),
         SimulationsInfo(manifest = previous, results = results, mismatch_results = mismatch_results),
     ]
 

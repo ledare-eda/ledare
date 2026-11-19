@@ -8,6 +8,7 @@ load("//ledare:ledare.bzl", "ledare_block", "ledare_variant", "picture_explain")
 load("//ledare:parallel.bzl", "parallel_py_test")
 load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
 load("//ledare/spec/measurements:measurement.bzl", "ledare_measurement")
+load("//ledare/spec/runner:runner.bzl", "spec_runner_plan")
 
 _SINGLE_CUT_DECLINES = {
     "ota": {
@@ -578,11 +579,11 @@ picture_explain(
 )
 
 # The OTA's bench and its two specs in the format of benches and specs
-# (docs/bench_format.md), which nothing runs yet: each read and checked
-# against ota.proto's messages, the condition's, the descriptions of the
-# four measurement types that the bench instantiates and the ports of each
-# block's schematic, and wrong variants of them refused, each error at its
-# place.
+# (docs/bench_format.md), which the runner plans from (below): each read and
+# checked against ota.proto's messages, the condition's, the descriptions of
+# the four measurement types that the bench instantiates and the ports of
+# each block's schematic, and wrong variants of them refused, each error at
+# its place.
 descriptor_set(
     name = "ota_format_descriptors",
     testonly = True,
@@ -629,5 +630,115 @@ rust_test(
         "//ledare/spec/format",
         "@crates//:buffa",
         "@rules_rust//rust/runfiles",
+    ],
+)
+
+# The runner's plans of the OTA's spec checks from its bench and specs as
+# data (ledare/spec/runner), beside the Python's, which the OTA still runs
+# until the runner's reports hold its figures (proposals/measurements.md,
+# step 5): of each block, on each PDK, before layout and after it, each
+# type's calls, which its program answers.
+_RUNNER_TYPES = [
+    ":amplifier_swing",
+    "//ledare/spec/measurements:amplifier_offset",
+    "//ledare/spec/measurements:open_loop_response",
+    "//ledare/spec/measurements:operating_point",
+]
+
+# Of each block, its spec file and its requirements' message.
+_RUNNER_SPECS = {
+    "ota": ("ota.spec", "blocks.ota.OtaRequirements"),
+    "ota_fast": ("ota.spec", "blocks.ota.OtaRequirements"),
+    "ota_low_offset": ("ota_low_offset.spec", "blocks.ota.OtaLowOffsetRequirements"),
+}
+
+# Each check, as its Python test is named: "<block>_<pdk>" before layout,
+# "<block>_<pdk>_postlayout" after it, with its block and its PDK.
+_RUNNER_CHECKS = [
+    (
+        block + "_" + pdk + after,
+        block,
+        pdk,
+        bool(after),
+    )
+    for block in _RUNNER_SPECS
+    for pdk in [
+        "gf180mcuD",
+        "sky130A",
+    ]
+    for after in [
+        "",
+        "_postlayout",
+    ]
+]
+
+[
+    spec_runner_plan(
+        name = check + "_runner_plan",
+        bench = "ota.bench",
+        block = ":" + block,
+        descriptors = ":ota_format_descriptors",
+        extracted = ":%s_%s_extracted.spice" % (block, pdk) if after else None,
+        layout = ":%s_%s_layout" % (block, pdk),
+        lvs = ":%s_%s_lvs_report.binpb" % (block, pdk) if after else None,
+        parameters_type = "blocks.ota.OtaParameters",
+        pdk = pdk,
+        requirements_type = _RUNNER_SPECS[block][1],
+        schematic = ":" + block + "_schematic",
+        spec = _RUNNER_SPECS[block][0],
+        tags = ["manual"],
+        types = _RUNNER_TYPES,
+    )
+    for check, block, pdk, after in _RUNNER_CHECKS
+]
+
+# Each runner plan's calls, and the first round of the Python check's
+# pool, its plan and its requests, before any simulation.
+[
+    filegroup(
+        name = check + "_runner_requests",
+        testonly = True,
+        srcs = [":" + check + "_runner_plan"],
+        output_group = "requests",
+        tags = ["manual"],
+    )
+    for check, _, _, _ in _RUNNER_CHECKS
+]
+
+[
+    filegroup(
+        name = check + "_python_plan",
+        testonly = True,
+        srcs = [":" + check + "_simulations"],
+        output_group = "first_plan",
+        tags = ["manual"],
+    )
+    for check, _, _, _ in _RUNNER_CHECKS
+]
+
+# That the runner plans each of the OTA's checks as the Python check does:
+# each call the Python check's entry of its id, once, its simulations in
+# their order, their requests to the byte and their sessions and stress as
+# its plan records them; the low-offset OTA's drift its offset's and its
+# nominal offset's, and the loop's without the operating point that its
+# type doesn't plan. And that the comparison fails where a call is dropped,
+# repeated or swapped, or the loop differs otherwise. It reads the plans
+# alone, and simulates nothing.
+py_test(
+    name = "ota_runner_plan_test",
+    size = "small",
+    srcs = ["ota_runner_plan_test.py"],
+    args = ["--check=" + check for check, _, _, _ in _RUNNER_CHECKS],
+    data = [
+        ":" + check + suffix
+        for check, _, _, _ in _RUNNER_CHECKS
+        for suffix in ("_runner_plan", "_runner_requests", "_python_plan")
+    ],
+    deps = [
+        "//ledare/sim:session_py_pb2",
+        "//ledare/spec:preparation_py_pb2",
+        "//ledare/spec/measurements:protocol_py_pb2",
+        "//tools/python:protobuf",
+        "@rules_python//python/runfiles",
     ],
 )

@@ -2,11 +2,12 @@
 
 A block's bench and spec can be written as data files, which the crate
 `spec_format` (`ledare/spec/format`) reads and type-checks before anything
-simulates ([proposals/measurements.md](proposals/measurements.md), step 5).
-Nothing runs them yet: the Python bench and spec
-([simulations.md](simulations.md)) stay until the runner reads these files and
-its reports hold the Python's figures. The OTA's are the example:
-[ota.bench](../blocks/ota/ota.bench), [ota.spec](../blocks/ota/ota.spec) and
+simulates ([proposals/measurements.md](proposals/measurements.md), step 5). The
+runner (`ledare/spec/runner`) plans a check from them, each type's calls, but
+doesn't simulate them yet: the Python bench and spec
+([simulations.md](simulations.md)) stay until its reports hold the Python's
+figures. The OTA's are the example: [ota.bench](../blocks/ota/ota.bench),
+[ota.spec](../blocks/ota/ota.spec) and
 [ota_low_offset.spec](../blocks/ota/ota_low_offset.spec). The decisions are
 [decisions/specs.md, The format of benches and specs](decisions/specs.md#the-format-of-benches-and-specs).
 

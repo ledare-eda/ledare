@@ -1,0 +1,36 @@
+// What the runner of benches and specs as data (ledare/spec/runner) reads
+// of a spec check's block that only Python builds, which dut.py writes
+// (decisions/specs.md, "What only Python builds of a spec check's block,
+// ..."): the block under test as built, from its schematic or extracted
+// from its layout, with what its blocks carry beside their circuits; its
+// parameters and its use's requirements on the PDK, in binary; the PDK's
+// descriptor; and Ledare's estimates of a mismatch that the PDK's models
+// don't draw, as a Monte Carlo sample deals them.
+
+syntax = "proto3";
+
+package ledare.dut;
+
+import "ledare/pdk/pdk.proto";
+import "ledare/spec/measurements/protocol.proto";
+
+message BlockUnderTest {
+  // The descriptor of the PDK that the check is on, which the runner
+  // resolves conditions by and every type's requests hold.
+  ledare.Pdk pdk = 1;
+  // The block under test as a fixture of it alone: its package, of its
+  // schematic or of the netlist extracted from its layout, and what its
+  // blocks carry beside their circuits, by module (`fixture_proto` of
+  // ledare/spec/measurements/protocol.py), which every testbench that
+  // places it carries.
+  ledare.measurements.Fixture dut = 2;
+  // The block's parameters on the PDK and its use's requirements there,
+  // each a binary message of the block's own types, which the runner
+  // decodes by their descriptors.
+  bytes parameters = 3;
+  bytes requirements = 4;
+  // Ledare's estimates of a mismatch that the PDK's models don't draw, as a
+  // Monte Carlo sample's netlist deals them, of the block's choices, which
+  // every condition of the check carries (`Condition.estimated`).
+  repeated ledare.measurements.Estimate estimated = 5;
+}

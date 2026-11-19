@@ -25,6 +25,8 @@ def _buffa_rust_source_impl(ctx):
     args.add_all(info.transitive_descriptor_sets, format_each = "--imports=%s")
     for extern in externs:
         args.add("--extern=%s=%s" % (extern.crate_name, extern.descriptor_set.path))
+    if ctx.attr.ordered_maps:
+        args.add("--ordered_maps")
     ctx.actions.run(
         executable = ctx.executable._codegen,
         arguments = [args],
@@ -52,6 +54,8 @@ _buffa_rust_source = rule(
     attrs = {
         "crate_name": attr.string(mandatory = True),
         "deps": attr.label_list(providers = [_BuffaInfo]),
+        # Whether its maps are BTreeMaps, which encode in their keys' order.
+        "ordered_maps": attr.bool(),
         "proto": attr.label(mandatory = True, providers = [ProtoInfo]),
         "_codegen": attr.label(
             default = "//tools/buffa:codegen",
@@ -66,7 +70,7 @@ def _source(label):
     label = native.package_relative_label(label)
     return label.same_package_label(label.name + "_rs")
 
-def buffa_rust_library(name, proto, deps = [], crate_name = None, tags = [], visibility = None, **kwargs):
+def buffa_rust_library(name, proto, deps = [], crate_name = None, ordered_maps = False, tags = [], visibility = None, **kwargs):
     """A rust_library of buffa's code for a proto_library's own files.
 
     Each proto package is a module of the crate, nested by the package's parts:
@@ -86,6 +90,11 @@ def buffa_rust_library(name, proto, deps = [], crate_name = None, tags = [], vis
       deps: the buffa_rust_library targets of the proto_libraries whose files
         `proto`'s import.
       crate_name: the crate's name, `name` by default.
+      ordered_maps: whether its `map` fields are BTreeMaps, which encode
+        their entries in their keys' order, so that a message's bytes are
+        the same in every run, rather than buffa's default HashMaps, whose
+        order is random: of a crate whose messages a program writes as a
+        Bazel action's output.
       tags: the tags of both targets.
       visibility: the visibility of both targets, as the source's is what
         the crates of `deps` read.
@@ -97,6 +106,7 @@ def buffa_rust_library(name, proto, deps = [], crate_name = None, tags = [], vis
         proto = proto,
         crate_name = crate,
         deps = [_source(dep) for dep in deps],
+        ordered_maps = ordered_maps,
         tags = tags,
         visibility = visibility,
         **kwargs

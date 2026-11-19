@@ -1,0 +1,443 @@
+//! A spec check's plan: every call on its types' programs that plans its
+//! tests' simulations (decisions/specs.md, "The runner plans a spec check
+//! as calls on its types' programs, ..."). Each test that the check runs,
+//! at each of its conditions, reads each of its measures' instances, alone
+//! or as a population around it, the Monte Carlo samples or the gradients'
+//! cases of the condition, each at the instance's own condition where it
+//! states one (`at`): a plan's call, its id `<test>/<index>/<measure>/<sample>`
+//! as the Python spec check's entry's, with its instance's parameters
+//! evaluated there and its fixture built there, each fixture once among its
+//! type's requests, by its testbench's name, which its content names.
+
+use std::collections::BTreeMap;
+use std::sync::Arc;
+
+use buffa::MessageField;
+use buffa_descriptor::reflect::{DynamicMessage, ReflectMessageMut, Value as Field};
+use buffa_descriptor::{DescriptorPool, FieldDescriptor, FieldKind, ScalarType, SingularKind};
+use quantity::evaluator::Value;
+use spec_format::model::{Bench, Fixture, FixtureUse, Instance, Spec, Test, argument, measure};
+use spec_format::{Binds, FieldType, MeasurementType, field_type};
+
+use crate::BlockUnderTest;
+use crate::conditions::{Condition, gradients, monte_carlo, overridden, resolve};
+use crate::protocol;
+use crate::scope::{Messages, Scope, evaluated, value_in};
+use crate::testbench::built;
+
+/// The kinds of simulation that a target's checks may leave out
+/// (`unsimulated`), by its key, as ledare/spec/runner.py's `UNSIMULATED`:
+/// a test that measures a population of the kind is left out.
+pub const UNSIMULATED: &[(&str, &str)] = &[
+    ("gradients", "gradients(bench.<instance>)"),
+    ("monte_carlo", "monte_carlo(bench.<instance>, samples = n)"),
+];
+
+/// What a spec check plans from: its block's bench and spec, the
+/// descriptors of the block's messages and of its types, which `pool`
+/// holds, its types, what its block's Python wrote of it, and its schedule's
+/// stages and its target's unsimulated kinds.
+pub struct Check<'a> {
+    pub bench: &'a Bench,
+    pub spec: &'a Spec,
+    /// The bench's file, as an error names it.
+    pub bench_file: &'a str,
+    pub pool: Arc<DescriptorPool>,
+    pub types: &'a [MeasurementType],
+    pub block: &'a BlockUnderTest,
+    pub messages: &'a Messages,
+    /// The stages that the block's schedule allocates a search.
+    pub stages: u32,
+    pub unsimulated: &'a [String],
+}
+
+/// The population that a measure reads, by `UNSIMULATED`'s key.
+fn kind(measure: &spec_format::model::Measure) -> Option<&'static str> {
+    match measure.population {
+        Some(measure::Population::MonteCarlo(_)) => Some("monte_carlo"),
+        Some(measure::Population::Gradients(_)) => Some("gradients"),
+        None => None,
+    }
+}
+
+/// The tests of `spec` that a check runs when its target leaves out the
+/// simulations of `unsimulated`, as runner.py's `simulated`: every test but
+/// those that measure a population of one of those kinds; or why there are
+/// none, or a kind that names no simulation or that no test measures.
+pub fn simulated<'s>(spec: &'s Spec, unsimulated: &[String]) -> Result<Vec<&'s Test>, String> {
+    for name in unsimulated {
+        let Some((_, declared)) = UNSIMULATED.iter().find(|(key, _)| key == name) else {
+            let keys: Vec<&str> = UNSIMULATED.iter().map(|(key, _)| *key).collect();
+            return Err(format!(
+                "unsimulated: {name} is no simulation that a spec check leaves out; those are {}",
+                keys.join(", ")
+            ));
+        };
+        let measured = spec
+            .tests
+            .iter()
+            .flat_map(|test| &test.measures)
+            .any(|found| kind(found) == Some(name.as_str()));
+        if !measured {
+            return Err(format!(
+                "unsimulated names {name}, but the spec has no test that measures {declared}: remove it"
+            ));
+        }
+    }
+    let kept: Vec<&Test> = spec
+        .tests
+        .iter()
+        .filter(|test| {
+            !test
+                .measures
+                .iter()
+                .any(|found| kind(found).is_some_and(|k| unsimulated.iter().any(|u| u == k)))
+        })
+        .collect();
+    if kept.is_empty() {
+        return Err("unsimulated leaves none of the spec's tests to run".to_string());
+    }
+    Ok(kept)
+}
+
+/// Every type's calls that plan `check`'s tests, by the type's name, each
+/// type of `check.types` with its requests, none where no test reads it;
+/// or every reason that it can't plan them.
+pub fn plan(check: &Check) -> Result<BTreeMap<String, protocol::Requests>, Vec<String>> {
+    let mut planner = Planner {
+        check,
+        requests: check
+            .types
+            .iter()
+            .map(|found| {
+                let requests = protocol::Requests {
+                    pdk: check.block.pdk.clone(),
+                    ..Default::default()
+                };
+                (found.name.clone(), requests)
+            })
+            .collect(),
+        errors: Vec::new(),
+    };
+    let tests = simulated(check.spec, check.unsimulated).map_err(|why| vec![why])?;
+    let pdk = check
+        .block
+        .pdk
+        .as_option()
+        .ok_or_else(|| vec!["the block under test names no PDK".to_string()])?;
+    for test in tests {
+        let conditions = resolve(&test.conditions, pdk).map_err(|why| vec![why])?;
+        for (index, condition) in conditions.iter().enumerate() {
+            for found in &test.measures {
+                planner.measure(test, index, condition, found);
+            }
+        }
+    }
+    if planner.errors.is_empty() {
+        Ok(planner.requests)
+    } else {
+        planner.errors.dedup();
+        Err(planner.errors)
+    }
+}
+
+struct Planner<'c> {
+    check: &'c Check<'c>,
+    requests: BTreeMap<String, protocol::Requests>,
+    errors: Vec<String>,
+}
+
+impl Planner<'_> {
+    /// The calls of `found`, a measure of `test` at its condition `index`,
+    /// `condition`: one, or one a sample or case of its population.
+    fn measure(
+        &mut self,
+        test: &Test,
+        index: usize,
+        condition: &Condition,
+        found: &spec_format::model::Measure,
+    ) {
+        let check = self.check;
+        let named = &found.instance.name;
+        let Some(instance) = check.bench.measurements.iter().find(|i| &i.name == named) else {
+            self.errors.push(format!(
+                "{}: the bench has no measurement {named}",
+                check.bench_file
+            ));
+            return;
+        };
+        let type_name = &instance.r#type.name;
+        let Some(measurement) = check.types.iter().find(|t| &t.name == type_name) else {
+            self.errors.push(format!(
+                "{}: {named} is of {type_name}, which the bench's types don't hold",
+                check.bench_file
+            ));
+            return;
+        };
+        if measurement.search && measurement.max_stages > check.stages {
+            self.errors.push(format!(
+                "{}/{index}/{}: {type_name} requires {} stages; BUILD allocates {}",
+                test.name, found.name, measurement.max_stages, check.stages
+            ));
+            return;
+        }
+        let population = match &found.population {
+            Some(measure::Population::MonteCarlo(population)) => {
+                monte_carlo(condition, population.samples)
+            }
+            Some(measure::Population::Gradients(_)) => gradients(condition),
+            None => vec![condition.clone()],
+        };
+        for (sample, at) in population.iter().enumerate() {
+            let own = match instance.at.as_option() {
+                Some(over) => overridden(at, over),
+                None => at.clone(),
+            };
+            let id = format!("{}/{index}/{}/{sample}", test.name, found.name);
+            match self.call(instance, measurement, &own, &id) {
+                Ok(()) => {}
+                Err(why) => self.errors.push(format!("{id}: {why}")),
+            }
+        }
+    }
+
+    /// The plan's call `id` on `instance`, of `measurement`, at `condition`.
+    fn call(
+        &mut self,
+        instance: &Instance,
+        measurement: &MeasurementType,
+        condition: &Condition,
+        id: &str,
+    ) -> Result<(), String> {
+        let check = self.check;
+        let pdk = check.block.pdk.as_option().ok_or("no PDK")?;
+        let vdd = condition.vdd(pdk)?;
+        let none = BTreeMap::new();
+        let bench_scope = Scope {
+            messages: check.messages,
+            condition,
+            vdd,
+            local: &none,
+        };
+        let (fixture, local) = fixture_of(check, &instance.fixture, &bench_scope)?;
+        let scope = Scope {
+            local: &local,
+            ..bench_scope
+        };
+        let testbench = built(fixture, &scope, dut(check)?, check.bench_file)?;
+        let fixture_name = testbench
+            .testbench
+            .as_option()
+            .map(|package| package.top.clone())
+            .ok_or("a fixture without its testbench")?;
+        let parameters = parameters(check, instance, measurement, fixture, &bench_scope)?;
+        let requests = self
+            .requests
+            .get_mut(&measurement.name)
+            .ok_or("a type without its requests")?;
+        match requests.fixtures.get(&fixture_name) {
+            Some(held) if held != &testbench => {
+                return Err(format!(
+                    "two fixtures of different content are named {fixture_name}"
+                ));
+            }
+            Some(_) => {}
+            None => {
+                requests.fixtures.insert(fixture_name.clone(), testbench);
+            }
+        }
+        requests.requests.push(protocol::Request {
+            id: id.to_string(),
+            parameters: MessageField::some(parameters),
+            fixture: fixture_name,
+            call: Some(protocol::request::Call::Plan(Box::new(protocol::Plan {
+                condition: MessageField::some(condition.proto(&check.block.estimated)),
+                ..Default::default()
+            }))),
+            ..Default::default()
+        });
+        Ok(())
+    }
+}
+
+/// The fixture that `used` names, and its own parameters' values,
+/// evaluated in `scope`, the bench's at the instance's condition.
+fn fixture_of<'c>(
+    check: &'c Check,
+    used: &FixtureUse,
+    scope: &Scope,
+) -> Result<(&'c Fixture, BTreeMap<String, Value>), String> {
+    let name = &used.fixture.name;
+    let fixture = check
+        .bench
+        .fixtures
+        .iter()
+        .find(|found| &found.name == name)
+        .ok_or_else(|| format!("the bench has no fixture {name}"))?;
+    let mut local = BTreeMap::new();
+    for parameter in &fixture.parameters {
+        let given = used
+            .parameters
+            .iter()
+            .find(|binding| binding.name == parameter.name)
+            .ok_or_else(|| format!("{name} is used without its {}", parameter.name))?;
+        let value = evaluated(&given.value, scope, check.bench_file)?;
+        local.insert(parameter.name.clone(), value);
+    }
+    Ok((fixture, local))
+}
+
+/// `instance`'s parameters, a message of `measurement`'s parameters
+/// type, each argument evaluated in `scope` and each role bound to what
+/// its argument names of `fixture`.
+fn parameters(
+    check: &Check,
+    instance: &Instance,
+    measurement: &MeasurementType,
+    fixture: &Fixture,
+    scope: &Scope,
+) -> Result<protocol::Packed, String> {
+    let file = check.bench_file;
+    let pool = &check.pool;
+    let mut message = DynamicMessage::new_by_name(pool.clone(), &measurement.parameters)
+        .ok_or_else(|| format!("the descriptors have no {}", measurement.parameters))?;
+    let descriptor = pool.message(message.message_index());
+    for given in &instance.arguments {
+        let name = &given.name;
+        let field = descriptor
+            .field_by_name(name)
+            .ok_or_else(|| format!("{} has no parameter {name}", measurement.name))?;
+        let value = match (field_type(pool, field), &given.value) {
+            (FieldType::Role { role, repeated }, Some(argument::Value::Reference(one)))
+                if !repeated =>
+            {
+                bound(check, fixture, role.binds, role.message, name, &one.name)?
+            }
+            (FieldType::Role { role, repeated }, Some(argument::Value::References(many)))
+                if repeated =>
+            {
+                let mut roles = Vec::new();
+                for one in &many.names {
+                    roles.push(bound(
+                        check,
+                        fixture,
+                        role.binds,
+                        role.message,
+                        name,
+                        &one.name,
+                    )?);
+                }
+                Field::List(roles)
+            }
+            (FieldType::Quantity(_), Some(argument::Value::Expression(expression))) => {
+                let found = evaluated(expression, scope, file)?;
+                Field::Message(quantity(pool, &found)?)
+            }
+            (FieldType::Real, Some(argument::Value::Expression(expression))) => {
+                let found = evaluated(expression, scope, file)?;
+                let number = value_in(&found, "1", name)?;
+                match scalar(field) {
+                    // A float field holds the double's nearest float,
+                    // as Python's protobuf stores it.
+                    Some(ScalarType::Float) => Field::F32(number as f32),
+                    _ => Field::F64(number),
+                }
+            }
+            (FieldType::Integer(integer), Some(argument::Value::Expression(expression))) => {
+                let found = evaluated(expression, scope, file)?;
+                let number = value_in(&found, "1", name)?;
+                if let Some(why) = integer.refusal(number) {
+                    return Err(format!("{name} is {}, {why}", integer.name()));
+                }
+                // Whole and within its field's range, which `refusal`
+                // holds it to.
+                match (integer.signed, integer.bits) {
+                    (true, 32) => Field::I32(number as i32),
+                    (true, _) => Field::I64(number as i64),
+                    (false, 32) => Field::U32(number as u32),
+                    (false, _) => Field::U64(number as u64),
+                }
+            }
+            (FieldType::Bool, Some(argument::Value::Flag(flag))) => Field::Bool(flag.value),
+            (FieldType::String, Some(argument::Value::Reference(text))) => {
+                Field::String(text.name.clone())
+            }
+            _ => {
+                return Err(format!(
+                    "{name} of {} is given a value of another kind than its field",
+                    measurement.name
+                ));
+            }
+        };
+        message
+            .try_set(field, value)
+            .map_err(|error| format!("{name}: {error}"))?;
+    }
+    Ok(protocol::Packed {
+        type_name: measurement.parameters.clone(),
+        payload: message.encode_to_vec(),
+        ..Default::default()
+    })
+}
+
+/// A role's message, of the full name `message`, binding `name`, what
+/// `field` names of `fixture`: never its ground, which the testbench
+/// names `gnd`, SPICE's node 0, whose voltage is no measurement's.
+fn bound(
+    check: &Check,
+    fixture: &Fixture,
+    binds: Binds,
+    message: &str,
+    field: &str,
+    name: &str,
+) -> Result<Field, String> {
+    if binds == Binds::Net && name == fixture.ground.name {
+        return Err(format!(
+            "{field} binds {name}, {}'s ground, which the testbench names gnd, SPICE's node 0: a role binds another net",
+            fixture.name
+        ));
+    }
+    let mut role = DynamicMessage::new_by_name(check.pool.clone(), message)
+        .ok_or_else(|| format!("the descriptors have no {message}"))?;
+    set(&mut role, "name", Field::String(name.to_string()))?;
+    Ok(Field::Message(role))
+}
+
+/// The block under test, as a fixture of it alone.
+fn dut<'c>(check: &'c Check) -> Result<&'c protocol::Fixture, String> {
+    check
+        .block
+        .dut
+        .as_option()
+        .ok_or_else(|| "the block under test has no circuit".to_string())
+}
+
+/// `value` as a `ledare.Quantity` of `pool`, in its unit.
+fn quantity(pool: &Arc<DescriptorPool>, value: &Value) -> Result<DynamicMessage, String> {
+    let mut message = DynamicMessage::new_by_name(pool.clone(), "ledare.Quantity")
+        .ok_or("the descriptors have no ledare.Quantity")?;
+    set(&mut message, "value", Field::F64(value.value))?;
+    set(&mut message, "unit", Field::String(value.unit.clone()))?;
+    Ok(message)
+}
+
+/// `message`'s field `name` set to `value`, by the field of its own
+/// descriptor, which buffa's reflection tells by its address.
+pub(crate) fn set(message: &mut DynamicMessage, name: &str, value: Field) -> Result<(), String> {
+    let pool = message.pool().clone();
+    let descriptor = pool.message(message.message_index());
+    let field = descriptor
+        .field_by_name(name)
+        .ok_or_else(|| format!("{} has no field {name}", descriptor.full_name()))?;
+    message
+        .try_set(field, value)
+        .map_err(|error| format!("{name}: {error}"))
+}
+
+/// A singular scalar field's type.
+fn scalar(field: &FieldDescriptor) -> Option<ScalarType> {
+    match field.kind() {
+        FieldKind::Singular(SingularKind::Scalar(scalar)) => Some(scalar),
+        _ => None,
+    }
+}

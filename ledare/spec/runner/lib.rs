@@ -1,0 +1,39 @@
+//! The runner of benches and specs as data (proposals/measurements.md, "The
+//! runner, in Rust from the start"; decisions/specs.md, "The runner"): it
+//! reads a block's bench file and spec file through the format
+//! (`spec_format`), checks them against the block's messages and its
+//! measurement types' descriptions, and plans the spec's tests: at each
+//! condition that a test names, each measure's instance, alone or as a
+//! population of Monte Carlo samples or gradients' cases, its fixture built
+//! into a testbench and its parameters evaluated, as a call on its type's
+//! program (ledare/spec/measurements/protocol.proto). Each type's program
+//! answers its calls in an action of its own (runner.bzl).
+//!
+//! This crate is `spec_runner`:
+//!
+//! - [`conditions`] resolves a test's conditions as ledare/spec/conditions.py
+//!   does, and expands a population around an instance;
+//! - [`scope`] gives the names that a bench's expressions read their values:
+//!   the block's parameters and requirements, the condition, a fixture's own
+//!   parameters;
+//! - [`testbench`] builds a fixture's testbench from its drawing and its
+//!   elements' values, as `Netlist.build` builds one, named by its content;
+//! - [`plan`] makes every type's calls of a spec check.
+//!
+//! What it reads of the block that only Python builds, the block under test
+//! and its messages, a Python program of the framework's writes
+//! (ledare/spec/dut).
+
+pub mod conditions;
+pub mod plan;
+pub mod scope;
+pub mod testbench;
+
+#[cfg(test)]
+mod tests;
+
+/// The messages of the protocol that a type's program speaks.
+pub use protocol_rust_proto::ledare::measurements as protocol;
+
+/// What a Python program of the framework's writes of a spec check's block.
+pub use dut_rust_proto::ledare::dut::BlockUnderTest;

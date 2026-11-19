@@ -1,0 +1,36 @@
+// The runner's tests' own block and measurement type (tests.rs): a block's
+// parameters and requirements, of edition 2023 as every block's are, one
+// with a declared default, and a type's parameters of every kind of field
+// that an instance sets.
+
+edition = "2023";
+
+package ledare.runner_test;
+
+import "ledare/quantity/quantity.proto";
+import "ledare/spec/measurements/roles.proto";
+
+message TestParameters {
+  ledare.Quantity bias_current = 1 [(ledare.dimension) = "A"];
+  // Read at its default where the file leaves it out.
+  int32 ratio = 2 [default = 3];
+  double fraction = 3;
+}
+
+message TestRequirements {
+  ledare.Quantity load = 1 [(ledare.dimension) = "F"];
+}
+
+message ProbeParameters {
+  ledare.Net output = 1;
+  repeated ledare.Source sources = 2;
+  ledare.Quantity start = 3 [(ledare.dimension) = "Hz"];
+  int32 per_decade = 4;
+  bool closed = 5;
+  float scale = 6;
+  string label = 7;
+}
+
+message ProbeResult {
+  ledare.Quantity gain = 1 [(ledare.dimension) = "V/V"];
+}

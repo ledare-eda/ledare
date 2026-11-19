@@ -3,9 +3,11 @@
 //! docs/bench_format.md): its model, the protos of format.proto; its reader
 //! of a file into the model, through Ruff's parser; and its type checker.
 //!
-//! This crate is `spec_format`. It runs nothing: the runner, which plans a
-//! bench's simulations and evaluates a spec's expectations, reads its
-//! model and comes later in step 5.
+//! This crate is `spec_format`. It runs nothing: the runner
+//! (ledare/spec/runner), which plans a bench's simulations and evaluates a
+//! spec's expectations, reads its model, converts its expressions as the
+//! checker does (`tree`, `names`) and types a type's parameters' fields as
+//! it does (`field_type`).
 //!
 //! - [`read_bench`] and [`read_spec`] read a file of the format's surface, a
 //!   Starlark-like subset of Python's syntax, into its model, each refusal a
@@ -40,9 +42,9 @@ pub use format_rust_proto::ledare::format as model;
 
 pub use check::{FRAMEWORK, MOST_CELLS, check, check_bench};
 pub use diagnostic::{At, Diagnostic, File};
-pub use expression::{Population, STATISTICS, Statistic};
+pub use expression::{Converted, Population, Read, STATISTICS, Statistic, names, tree};
 pub use read::{MOST_LENGTH, MOST_NESTING, MOST_OPERATORS, read_bench, read_spec};
 pub use roles::{Binds, ElementKind, ROLES, Role, role};
-pub use schema::{Integer, MeasurementType, Schema, TypeRole};
+pub use schema::{FieldType, Integer, MeasurementType, Schema, TypeRole, field_type};
 
 pub use buffa_descriptor::generated::descriptor::FileDescriptorSet;

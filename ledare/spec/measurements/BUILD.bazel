@@ -33,13 +33,26 @@ proto_library(
         "//ledare/sim:session_proto",
         "//ledare/spec:measurement_proto",
         "//ledare/spec:preparation_proto",
-        "@protobuf//:descriptor_proto",
     ],
 )
 
 py_proto_library(
     name = "protocol_py_pb2",
     deps = [":protocol_proto"],
+)
+
+# What a type's program says of its type, apart from the calls, as its
+# files are descriptor.proto's messages, which no crate of buffa's code may
+# name (description.proto).
+proto_library(
+    name = "description_proto",
+    srcs = ["description.proto"],
+    deps = ["@protobuf//:descriptor_proto"],
+)
+
+py_proto_library(
+    name = "description_py_pb2",
+    deps = [":description_proto"],
 )
 
 # The interface of a measurement type, the protocol and the program that
@@ -52,6 +65,7 @@ py_library(
         "protocol.py",
     ],
     deps = [
+        ":description_py_pb2",
         ":protocol_py_pb2",
         ":roles_py_pb2",
         "//ledare/circuit:circuit_py_pb2",
@@ -219,6 +233,7 @@ py_test(
     ],
     deps = [
         ":amplifier_offset_library",
+        ":description_py_pb2",
         ":harness_library",
         ":measurements",
         ":operating_point_library",

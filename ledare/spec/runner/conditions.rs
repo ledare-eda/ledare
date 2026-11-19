@@ -1,0 +1,375 @@
+//! A spec's conditions, resolved as ledare/spec/conditions.py resolves them,
+//! so that each test plans at the conditions that its Python form did, in
+//! their order, and each condition crosses the protocol as the one that
+//! conditions.py gives (`condition_proto` of protocol.py): a test's axes,
+//! each value with each of every later axis's, its supplies above the PDK's
+//! cap at the cap, and two that the cap makes one, one; a population's
+//! samples and cases around a condition; and an instance's condition of its
+//! own (`at`).
+
+use expectations::gradients::{CASES, CURRENT_FACTOR_GRADIENT, THRESHOLD_GRADIENT};
+use pdk_rust_proto::ledare::Pdk;
+use pdk_rust_proto::ledare::voltage_figure::Figure;
+use pdk_rust_proto::ledare::voltages::Answer;
+use quantity_rust_proto::ledare::Quantity;
+use spec_format::model::{Axis, ConditionOverride, axis};
+
+use crate::protocol;
+
+/// The device class whose nominal supply a condition's supply is a scale of,
+/// and whose figures cap it (conditions.py's `SUPPLY_CLASS`).
+pub const SUPPLY_CLASS: &str = "core";
+
+/// The MOSFETs' corners and the resistors' and capacitors', by Ledare's
+/// standard names, in conditions.py's order, which an axis that names none
+/// takes.
+pub const ALL_CORNERS: [&str; 5] = ["tt", "ff", "ss", "fs", "sf"];
+pub const ALL_PASSIVE_CORNERS: [&str; 5] = ["tt", "ll", "hh", "hl", "lh"];
+
+/// The typical resistors and capacitors, at which a condition that names no
+/// passive corner simulates (the simulator's `TYPICAL_PASSIVE_CORNER`).
+pub const TYPICAL_PASSIVE_CORNER: &str = "tt";
+
+pub const NOMINAL_TEMPERATURE_C: f64 = 27.0;
+
+/// A gradient across the block under test (`ledare.sim.gradient.Gradient`):
+/// its parameter, "threshold" or "current_factor", its fingers' polarity,
+/// its direction and its size, in V/m of the threshold or 1/m of the
+/// current factor.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Gradient {
+    pub parameter: &'static str,
+    pub polarity: &'static str,
+    pub dx: f64,
+    pub dy: f64,
+    pub size: f64,
+}
+
+/// A condition, every field of conditions.py's `Condition` but its PDK, its
+/// block-specific dimensions, which no spec of data sweeps yet, and its
+/// estimates, which every condition of a check carries alike
+/// (`BlockUnderTest.estimated`).
+#[derive(Clone, Debug, PartialEq)]
+pub struct Condition {
+    pub corner: String,
+    pub passive_corner: String,
+    pub temperature_c: f64,
+    /// The supply as a fraction of the nominal supply of `SUPPLY_CLASS`.
+    pub supply_scale: f64,
+    /// For a Monte Carlo sample, its number, from 1, and what varies.
+    pub sample: u32,
+    pub mismatch: bool,
+    pub process: bool,
+    pub gradient: Option<Gradient>,
+}
+
+impl Default for Condition {
+    /// The nominal condition.
+    fn default() -> Condition {
+        Condition {
+            corner: "tt".to_string(),
+            passive_corner: TYPICAL_PASSIVE_CORNER.to_string(),
+            temperature_c: NOMINAL_TEMPERATURE_C,
+            supply_scale: 1.0,
+            sample: 0,
+            mismatch: false,
+            process: false,
+            gradient: None,
+        }
+    }
+}
+
+/// `quantity`'s value in `unit`, or why it has none, as `value_in` refuses
+/// a quantity without its value or its unit.
+pub fn value_in(quantity: &Quantity, unit: &str, what: &str) -> Result<f64, String> {
+    let (Some(value), Some(given)) = (quantity.value, quantity.unit.as_deref()) else {
+        return Err(format!(
+            "{what} is a quantity without its value or its unit"
+        ));
+    };
+    quantity::convert(value, given, unit).map_err(|error| format!("{what}: {error}"))
+}
+
+/// The nominal supply of `pdk`'s device class `class`, in V.
+pub fn nominal_supply(pdk: &Pdk, class: &str) -> Result<f64, String> {
+    let Some(found) = pdk.device_classes.iter().find(|found| found.name == class) else {
+        let names: Vec<&str> = pdk.device_classes.iter().map(|c| c.name.as_str()).collect();
+        return Err(format!(
+            "{} has no device class {class:?} (it has: {})",
+            pdk.name,
+            names.join(", ")
+        ));
+    };
+    let supply = found.nominal_supply.as_option().ok_or_else(|| {
+        format!(
+            "{}'s device class {class} states no nominal supply",
+            pdk.name
+        )
+    })?;
+    value_in(
+        supply,
+        "V",
+        &format!("{}'s nominal supply of {class}", pdk.name),
+    )
+}
+
+/// The cap on the supplies that a test states on a PDK (conditions.py's
+/// `SupplyCap`): the nominal supply of `SUPPLY_CLASS` and the highest that
+/// the PDK's voltage figures allow its devices, in V.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct SupplyCap {
+    pub nominal: f64,
+    pub highest: f64,
+}
+
+impl SupplyCap {
+    /// The cap as a scale of the nominal supply.
+    pub fn scale(self) -> f64 {
+        self.highest / self.nominal
+    }
+
+    /// Whether a stated `scale` is above the cap, by its supply.
+    pub fn lowers(self, scale: f64) -> bool {
+        self.nominal * scale > self.highest
+    }
+}
+
+/// The cap on the supplies that a test states on `pdk` (conditions.py's
+/// `supply_cap`): the least of the figures of `SUPPLY_CLASS`'s MOSFETs that
+/// a supply bounds, of either polarity; none where the descriptor gives none
+/// of them.
+pub fn supply_cap(pdk: &Pdk) -> Result<Option<SupplyCap>, String> {
+    let nominal = nominal_supply(pdk, SUPPLY_CLASS)?;
+    let Some(signoff) = pdk.signoff.as_option() else {
+        return Ok(None);
+    };
+    let Some(voltages) = signoff.voltages.as_option() else {
+        return Ok(None);
+    };
+    let Some(Answer::Limits(limits)) = &voltages.answer else {
+        return Ok(None);
+    };
+    let mut highest: Option<f64> = None;
+    for mosfets in limits
+        .mosfets
+        .iter()
+        .filter(|mosfets| mosfets.device_class == SUPPLY_CLASS)
+    {
+        for terminals in [mosfets.nmos.as_option(), mosfets.pmos.as_option()]
+            .into_iter()
+            .flatten()
+        {
+            // conditions.py's `SUPPLY_BOUNDED`.
+            for figure in [
+                &terminals.gate_source,
+                &terminals.gate_drain,
+                &terminals.gate_body,
+                &terminals.drain_source,
+                &terminals.reverse_bias,
+            ] {
+                let Some(Figure::AtMost(at_most)) =
+                    figure.as_option().and_then(|figure| figure.figure.as_ref())
+                else {
+                    continue;
+                };
+                let volts = value_in(at_most, "V", "a voltage figure")?;
+                // Python's `min`: the first of the least.
+                if highest.is_none_or(|least| volts < least) {
+                    highest = Some(volts);
+                }
+            }
+        }
+    }
+    Ok(highest.map(|highest| SupplyCap { nominal, highest }))
+}
+
+/// One axis's value, as conditions.py's assignments hold it.
+#[derive(Clone, Debug)]
+enum Assigned {
+    Corner(String),
+    PassiveCorner(String),
+    Temperature(f64),
+    Supply(f64),
+}
+
+/// The conditions of a test whose conditions are `axes`, a product of them,
+/// on `pdk`, in conditions.py's order: the first axis's values slowest; a
+/// supply above the PDK's cap at the cap, and two conditions that the cap
+/// makes one, once; no axis, the nominal condition alone.
+pub fn resolve(axes: &[Axis], pdk: &Pdk) -> Result<Vec<Condition>, String> {
+    let mut assignments: Vec<Vec<Assigned>> = vec![Vec::new()];
+    for found in axes {
+        let values: Vec<Assigned> = match &found.kind {
+            Some(axis::Kind::Corners(names)) => names_or(&names.names, &ALL_CORNERS)
+                .into_iter()
+                .map(Assigned::Corner)
+                .collect(),
+            Some(axis::Kind::PassiveCorners(names)) => names_or(&names.names, &ALL_PASSIVE_CORNERS)
+                .into_iter()
+                .map(Assigned::PassiveCorner)
+                .collect(),
+            Some(axis::Kind::Temperatures(numbers)) => numbers
+                .values
+                .iter()
+                .map(|&t| Assigned::Temperature(t))
+                .collect(),
+            Some(axis::Kind::Supplies(numbers)) => numbers
+                .values
+                .iter()
+                .map(|&s| Assigned::Supply(s))
+                .collect(),
+            None => return Err("an axis of conditions of no kind".to_string()),
+        };
+        assignments = assignments
+            .iter()
+            .flat_map(|before| {
+                values.iter().map(move |value| {
+                    let mut after = before.clone();
+                    after.push(value.clone());
+                    after
+                })
+            })
+            .collect();
+    }
+    let cap = supply_cap(pdk)?;
+    let mut at_cap: Vec<Condition> = Vec::new();
+    let mut resolved = Vec::new();
+    for assignment in assignments {
+        let mut condition = Condition::default();
+        for value in assignment {
+            match value {
+                Assigned::Corner(corner) => condition.corner = corner,
+                Assigned::PassiveCorner(corner) => condition.passive_corner = corner,
+                Assigned::Temperature(t) => condition.temperature_c = t,
+                Assigned::Supply(scale) => {
+                    condition.supply_scale = match cap {
+                        Some(cap) if cap.lowers(scale) => cap.scale(),
+                        _ => scale,
+                    };
+                }
+            }
+        }
+        if let Some(cap) = cap
+            && condition.supply_scale == cap.scale()
+        {
+            if at_cap.contains(&condition) {
+                continue;
+            }
+            at_cap.push(condition.clone());
+        }
+        resolved.push(condition);
+    }
+    Ok(resolved)
+}
+
+/// The names that `names` gives, or every one of `all` where it gives none.
+fn names_or(names: &[spec_format::model::Reference], all: &[&str]) -> Vec<String> {
+    if names.is_empty() {
+        all.iter().map(|name| name.to_string()).collect()
+    } else {
+        names.iter().map(|name| name.name.clone()).collect()
+    }
+}
+
+/// The Monte Carlo samples of `condition`, 1 to `samples`, each dealing
+/// mismatch and no process variation, as `spec.MonteCarlo` declares them.
+pub fn monte_carlo(condition: &Condition, samples: u32) -> Vec<Condition> {
+    (1..=samples)
+        .map(|sample| Condition {
+            sample,
+            mismatch: true,
+            process: false,
+            ..condition.clone()
+        })
+        .collect()
+}
+
+/// The gradients' sixteen cases of `condition`, in gradient_cases.bzl's
+/// order (`spec.gradient_conditions`): each a parameter's gradient of a
+/// polarity's fingers along an axis, at its size and its sign.
+pub fn gradients(condition: &Condition) -> Vec<Condition> {
+    CASES
+        .iter()
+        .map(|&(parameter, polarity, axis, sign)| {
+            let size = if parameter == "threshold" {
+                THRESHOLD_GRADIENT
+            } else {
+                CURRENT_FACTOR_GRADIENT
+            };
+            Condition {
+                gradient: Some(Gradient {
+                    parameter,
+                    polarity,
+                    dx: if axis == "x" { 1.0 } else { 0.0 },
+                    dy: if axis == "y" { 1.0 } else { 0.0 },
+                    size: sign * size,
+                }),
+                ..condition.clone()
+            }
+        })
+        .collect()
+}
+
+/// `condition` with what `at`, an instance's condition of its own, sets:
+/// its corner, its temperature and its supply, as stated, which no cap
+/// lowers, as the Python bench's `replace` sets them.
+pub fn overridden(condition: &Condition, at: &ConditionOverride) -> Condition {
+    let mut found = condition.clone();
+    if let Some(corner) = at.corner.as_option() {
+        found.corner = corner.name.clone();
+    }
+    if let Some(temperature) = at.temperature {
+        found.temperature_c = temperature;
+    }
+    if let Some(supply) = at.supply {
+        found.supply_scale = supply;
+    }
+    found
+}
+
+fn quantity(value: f64, unit: &str) -> Quantity {
+    Quantity {
+        value: Some(value),
+        unit: Some(unit.to_string()),
+        ..Default::default()
+    }
+}
+
+impl Condition {
+    /// The supply, in V, as conditions.py's `vdd` computes it.
+    pub fn vdd(&self, pdk: &Pdk) -> Result<f64, String> {
+        Ok(nominal_supply(pdk, SUPPLY_CLASS)? * self.supply_scale)
+    }
+
+    /// The condition as a type's call holds it (`condition_proto`), with
+    /// `estimated`.
+    pub fn proto(&self, estimated: &[protocol::Estimate]) -> protocol::Condition {
+        let mut found = protocol::Condition {
+            corner: self.corner.clone(),
+            passive_corner: self.passive_corner.clone(),
+            temperature: buffa::MessageField::some(quantity(self.temperature_c, "degC")),
+            supply_scale: buffa::MessageField::some(quantity(self.supply_scale, "1")),
+            supply_class: SUPPLY_CLASS.to_string(),
+            sample: self.sample,
+            mismatch: self.mismatch,
+            process: self.process,
+            estimated: estimated.to_vec(),
+            ..Default::default()
+        };
+        if let Some(gradient) = &self.gradient {
+            let size = if gradient.parameter == "threshold" {
+                protocol::gradient::Size::Threshold(Box::new(quantity(gradient.size, "V/m")))
+            } else {
+                protocol::gradient::Size::CurrentFactor(Box::new(quantity(gradient.size, "1/m")))
+            };
+            found.gradient = buffa::MessageField::some(protocol::Gradient {
+                polarity: gradient.polarity.to_string(),
+                dx: gradient.dx,
+                dy: gradient.dy,
+                size: Some(size),
+                ..Default::default()
+            });
+        }
+        found
+    }
+}

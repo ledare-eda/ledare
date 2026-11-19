@@ -1,0 +1,130 @@
+load("@protobuf//bazel:proto_library.bzl", "proto_library")
+load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
+load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
+load("//tools/buffa:defs.bzl", "buffa_rust_library")
+
+# The runner of benches and specs as data (proposals/measurements.md, "Where
+# the code lives"; decisions/specs.md, "The runner"): Rust, and no Python
+# while ledare/spec/runner.py lives, whose module would shadow this
+# directory's. runner.bzl declares a spec check's actions.
+package(default_visibility = ["//ledare:users"])
+
+# The runner's crates of the protos that it reads and writes, each with
+# BTreeMaps, which encode in their keys' order, so that what an action of
+# the runner writes is the same bytes in every run. The solver kernel's and
+# the merge tool's crates of the same files are prost's
+# (decisions/pdks_and_tools.md, "Ledare's Rust reads and writes protobuf
+# with buffa, ...").
+buffa_rust_library(
+    name = "session_rust_proto",
+    ordered_maps = True,
+    proto = "//ledare/sim:session_proto",
+)
+
+buffa_rust_library(
+    name = "preparation_rust_proto",
+    ordered_maps = True,
+    proto = "//ledare/spec:preparation_proto",
+)
+
+# The calls on a type's program and their responses.
+buffa_rust_library(
+    name = "protocol_rust_proto",
+    ordered_maps = True,
+    proto = "//ledare/spec/measurements:protocol_proto",
+    deps = [
+        ":preparation_rust_proto",
+        ":session_rust_proto",
+        "//ledare/circuit:circuit_rust_proto",
+        "//ledare/pdk:pdk_rust_proto",
+        "//ledare/quantity:quantity_rust_proto",
+        "//ledare/spec:measurement_rust_proto",
+    ],
+)
+
+# What a spec check's block's Python writes of it (ledare/spec/dut).
+buffa_rust_library(
+    name = "dut_rust_proto",
+    ordered_maps = True,
+    proto = "//ledare/spec/dut:dut_proto",
+    deps = [
+        ":protocol_rust_proto",
+        "//ledare/pdk:pdk_rust_proto",
+    ],
+)
+
+# The crate `spec_runner`: conditions, scopes, testbenches and plans.
+rust_library(
+    name = "runner",
+    srcs = [
+        "conditions.rs",
+        "lib.rs",
+        "plan.rs",
+        "scope.rs",
+        "testbench.rs",
+        "tests.rs",
+    ],
+    crate_name = "spec_runner",
+    deps = [
+        ":dut_rust_proto",
+        ":protocol_rust_proto",
+        "//ledare/circuit:circuit_rust_proto",
+        "//ledare/pdk:pdk_rust_proto",
+        "//ledare/quantity:from_python",
+        "//ledare/quantity:quantity_rust",
+        "//ledare/quantity:quantity_rust_proto",
+        "//ledare/schematic/parser",
+        "//ledare/spec:expectations_rust",
+        "//ledare/spec/format",
+        "@crates//:buffa",
+        "@crates//:buffa-descriptor",
+        "@crates//:sha2",
+    ],
+)
+
+# The runner as a spec check's actions run it.
+rust_binary(
+    name = "spec_runner",
+    srcs = ["main.rs"],
+    deps = [
+        ":runner",
+        "//ledare/spec/format",
+        "@crates//:buffa",
+        "@crates//:buffa-descriptor",
+    ],
+)
+
+# The tests' own block and measurement type, whose parameters have a default
+# that buffa's reflection doesn't give.
+proto_library(
+    name = "runner_test_proto",
+    testonly = True,
+    srcs = ["runner_test.proto"],
+    visibility = ["//visibility:private"],
+    deps = [
+        "//ledare/quantity:quantity_proto",
+        "//ledare/spec/measurements:roles_proto",
+    ],
+)
+
+descriptor_set(
+    name = "runner_test_descriptors",
+    testonly = True,
+    visibility = ["//visibility:private"],
+    deps = [
+        ":runner_test_proto",
+        "//ledare/spec:measurement_proto",
+    ],
+)
+
+rust_test(
+    name = "runner_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":runner",
+    data = [":runner_test_descriptors"],
+    env = {"RUNNER_TEST_DESCRIPTORS": "$(rlocationpath :runner_test_descriptors)"},
+    deps = ["@rules_rust//rust/runfiles"],
+)

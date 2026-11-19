@@ -3,11 +3,15 @@
 //!
 //! Usage: codegen --out=<file.rs> --descriptor_set=<descriptor set>
 //!            [--imports=<descriptor set>]... [--extern=<crate>=<descriptor set>]...
+//!            [--ordered_maps]
 //!
 //! `--descriptor_set` is the proto_library's own, of the files to generate;
 //! each `--imports` is a descriptor set of the files that they import,
 //! directly or not; each `--extern` is another buffa_rust_library's crate and
-//! its own descriptor set, of the files whose types it holds. Each package's
+//! its own descriptor set, of the files whose types it holds; with
+//! `--ordered_maps`, every `map` field is a BTreeMap, which encodes its
+//! entries in their keys' order, rather than buffa's HashMap, whose order is
+//! random. Each package's
 //! code is a module of the crate, nested by the package's parts: package
 //! `ledare` is the crate's `ledare`.
 
@@ -19,7 +23,7 @@ use buffa_codegen::context::CodeGenContext;
 use buffa_codegen::generated::descriptor::{
     DescriptorProto, FileDescriptorProto, FileDescriptorSet,
 };
-use buffa_codegen::{ALLOW_LINTS, CodeGenConfig, GeneratedFile};
+use buffa_codegen::{ALLOW_LINTS, CodeGenConfig, GeneratedFile, MapRepr};
 
 struct Args {
     out: String,
@@ -27,6 +31,7 @@ struct Args {
     imports: Vec<String>,
     /// Each crate's name and its descriptor set.
     externs: Vec<(String, String)>,
+    ordered_maps: bool,
 }
 
 fn parse_args() -> Result<Args, String> {
@@ -34,6 +39,7 @@ fn parse_args() -> Result<Args, String> {
     let mut descriptor_set = None;
     let mut imports = Vec::new();
     let mut externs = Vec::new();
+    let mut ordered_maps = false;
     for arg in std::env::args().skip(1) {
         if let Some(value) = arg.strip_prefix("--out=") {
             out = Some(value.to_string());
@@ -46,6 +52,8 @@ fn parse_args() -> Result<Args, String> {
                 .split_once('=')
                 .ok_or_else(|| format!("--extern={value} isn't <crate>=<descriptor set>"))?;
             externs.push((name.to_string(), set.to_string()));
+        } else if arg == "--ordered_maps" {
+            ordered_maps = true;
         } else {
             return Err(format!("unknown argument {arg:?}"));
         }
@@ -55,6 +63,7 @@ fn parse_args() -> Result<Args, String> {
         descriptor_set: descriptor_set.ok_or("--descriptor_set is required")?,
         imports,
         externs,
+        ordered_maps,
     })
 }
 
@@ -188,6 +197,10 @@ fn run() -> Result<(), String> {
     let mut held: BTreeSet<String> = to_generate.iter().cloned().collect();
     let mut config = CodeGenConfig::default();
     config.file_per_package = true;
+    if args.ordered_maps {
+        // "." is every field of every package.
+        config.map_fields.push((".".to_string(), MapRepr::BTreeMap));
+    }
     for (crate_name, set) in &args.externs {
         let files = read_set(set)?;
         held.extend(files.iter().map(|file| name(file).to_string()));

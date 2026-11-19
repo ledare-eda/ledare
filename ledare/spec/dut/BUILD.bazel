@@ -1,0 +1,49 @@
+load("@protobuf//bazel:proto_library.bzl", "proto_library")
+load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
+load("@rules_python//python:py_library.bzl", "py_library")
+
+# What the runner of benches and specs as data (ledare/spec/runner) reads of
+# a spec check's block that only Python builds: the block under test, its
+# parameters and requirements in binary, the PDK's descriptor and the
+# estimates that its samples deal (decisions/specs.md, "What only Python
+# builds of a spec check's block, ..."). The runner's macro makes each
+# check's program of it, which imports the block's code without its
+# layout's (ledare/spec/runner/runner.bzl).
+package(default_visibility = ["//ledare:users"])
+
+proto_library(
+    name = "dut_proto",
+    srcs = ["dut.proto"],
+    deps = [
+        "//ledare/pdk:pdk_proto",
+        "//ledare/spec/measurements:protocol_proto",
+    ],
+)
+
+py_proto_library(
+    name = "dut_py_pb2",
+    deps = [":dut_proto"],
+)
+
+# Through ledare/spec/runner.py's helpers, as a check's program builds the
+# block: when that program goes, its helpers move here.
+py_library(
+    name = "dut",
+    srcs = ["dut.py"],
+    deps = [
+        ":dut_py_pb2",
+        "//ledare:child",
+        "//ledare:parameters",
+        "//ledare/layout:cell_py_pb2",
+        "//ledare/layout:extracted",
+        "//ledare/pdk",
+        "//ledare/pdk:estimates",
+        "//ledare/pdk:mismatch_estimates",
+        "//ledare/pdk:stress_estimates",
+        "//ledare/signoff/lvs:lvs_report_py_pb2",
+        "//ledare/spec:runner",
+        "//ledare/spec/measurements",
+        "//ledare/spec/measurements:protocol_py_pb2",
+        "//tools/python:protobuf",
+    ],
+)
