@@ -1,0 +1,47 @@
+# proto-file: ledare/circuit/circuit.proto
+# proto-message: ledare.Package
+# The child `right` that every fixture is given: a module whose ports are of
+# every role, with a clock and its complement, and whose netlist is a
+# capacitor; its package holds a module of its own beside its top.
+top: "right_ba9876543210"
+modules {
+  name: "right_ba9876543210"
+  kind: MANUFACTURABLE
+  ports { name: "inp" direction: INPUT role: SIGNAL edge: BOTTOM }
+  ports { name: "out" direction: OUTPUT role: SIGNAL edge: TOP }
+  ports { name: "clk" direction: INPUT role: CLOCK complement: "clkb" }
+  ports { name: "clkb" direction: INPUT role: CLOCK complement: "clk" }
+  ports { name: "nbias" direction: INPUT role: BIAS edge: LEFT }
+  ports { name: "vdd" direction: INOUT role: SUPPLY edge: RIGHT }
+  ports { name: "vss" direction: INOUT role: GROUND }
+  netlist {
+    nets: [ "clk", "clkb", "inp", "nbias", "out", "vdd", "vss" ]
+    instances {
+      name: "X1"
+      module: "unit_00112233aabb"
+      connections { port: "a" net: "inp" }
+      connections { port: "b" net: "out" }
+    }
+  }
+}
+modules {
+  name: "unit_00112233aabb"
+  kind: MANUFACTURABLE
+  ports { name: "a" direction: INOUT role: SIGNAL }
+  ports { name: "b" direction: INOUT role: SIGNAL }
+  netlist {
+    nets: [ "a", "b" ]
+    devices {
+      name: "C1"
+      pdk_capacitor {
+        a: "a"
+        b: "b"
+        cell: "cap"
+        device_class: "mim"
+        width_nm: 5000
+        length_nm: 5000
+        multiplier: 1
+      }
+    }
+  }
+}

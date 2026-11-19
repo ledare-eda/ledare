@@ -1,0 +1,551 @@
+# What each fixture of fixtures/ declares, or its errors, as fixtures_test writes it.
+
+== annotation.star
+annotation.star:3:16: type annotations are not allowed in this dialect
+def unit(name: str):
+               ^^^
+
+== argument_of_wrong_type.star
+argument_of_wrong_type.star:6:1: `members` is a str: a list of parts' names
+intent.precise_match("R1, R2")
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== arity.star
+arity.star:3:8: Wrong number of positional arguments, expected 1, got 0
+ports([inp()])
+       ^^^^^
+
+== child_lacks_port.star
+child_lacks_port.star:4:1: the child `left` has no port `topp`: its ports are `a`, `b` and `vss`
+instance("XL", child("left"), a = "a", b = "b", vss = "vss", topp = "a")
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== child_not_named.star
+child_not_named.star:3:7: the block's BUILD names no child `dac`: its `children` are `left` and `right`
+dac = child("dac")
+      ^^^^^^^^^^^^
+
+== child_port_left_out.star
+child_port_left_out.star:4:1: the port `vss` of the child `left` is left out: each port of a child is on a net, or `no_connect()`
+instance("XL", child("left"), a = "a", b = "b")
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== defaults.star
+module defaults of defaults.star
+ports at 3:1
+port a input signal at 3:8
+port b output signal at 3:18
+port c inout signal at 3:28
+port vdd inout supply at 3:40
+port vss inout ground at 3:55
+port nb input bias at 3:70
+port clk input clock at 3:82
+part M1 nmos core d=b g=a s=vss b=vss width_nm=1000 length_nm=180 fingers=1 multiplier=1 at 5:1
+part M2 pmos core d=b g=nb s=vdd b=vdd width_nm=2000 length_nm=180 fingers=1 multiplier=1 at 6:1
+part R1 resistor poly_high a=c b=b body=vss length_nm=4000 multiplier=1 at 7:1
+part R2 resistor poly_high a=c b=b body=vss length_nm=4000 multiplier=1 at 8:1
+part C1 capacitor mim a=clk b=vss width_nm=5000 length_nm=5000 multiplier=1 at 9:1
+part D1 diode ndiode a=vss c=a width_nm=500 length_nm=500 at 10:1
+intent precise_match members=[R1, R2] at 12:1
+intent parasitic_symmetry nets=[] capacitance=true resistance=true exclude_capacitances=[] at 13:1
+
+== depth.star
+depth.star:6:12: the script's calls nest deeper than 49, the host's bound
+    return chain(k - 1) + 1
+           ^^^^^^^^^^^^
+depth.star:6:12: called here
+    return chain(k - 1) + 1
+           ^^^^^^^^^^^^
+depth.star:6:12: called here
+    return chain(k - 1) + 1
+           ^^^^^^^^^^^^
+depth.star:6:12: called here
+    return chain(k - 1) + 1
+           ^^^^^^^^^^^^
+depth.star:6:12: called here
+    return chain(k - 1) + 1
+           ^^^^^^^^^^^^
+depth.star:6:12: called here
+    return chain(k - 1) + 1
+           ^^^^^^^^^^^^
+depth.star:6:12: called here
+    return chain(k - 1) + 1
+           ^^^^^^^^^^^^
+depth.star:6:12: called here
+    return chain(k - 1) + 1
+           ^^^^^^^^^^^^
+depth.star:6:12: called here
+    return chain(k - 1) + 1
+           ^^^^^^^^^^^^
+depth.star:6:12: called here
+    return chain(k - 1) + 1
+           ^^^^^^^^^^^^
+depth.star:6:12: called here
+    return chain(k - 1) + 1
+           ^^^^^^^^^^^^
+depth.star:6:12: called here
+    return chain(k - 1) + 1
+           ^^^^^^^^^^^^
+depth.star:6:12: called here
+    return chain(k - 1) + 1
+           ^^^^^^^^^^^^
+depth.star:6:12: called here
+    return chain(k - 1) + 1
+           ^^^^^^^^^^^^
+depth.star:6:12: called here
+    return chain(k - 1) + 1
+           ^^^^^^^^^^^^
+depth.star:6:12: called here
+    return chain(k - 1) + 1
+           ^^^^^^^^^^^^
+depth.star:6:12: called here
+    return chain(k - 1) + 1
+           ^^^^^^^^^^^^
+depth.star:6:12: called here
+    return chain(k - 1) + 1
+           ^^^^^^^^^^^^
+depth.star:6:12: called here
+    return chain(k - 1) + 1
+           ^^^^^^^^^^^^
+depth.star:6:12: called here
+    return chain(k - 1) + 1
+           ^^^^^^^^^^^^
+depth.star:6:12: called here
+    return chain(k - 1) + 1
+           ^^^^^^^^^^^^
+depth.star:6:12: called here
+    return chain(k - 1) + 1
+           ^^^^^^^^^^^^
+depth.star:6:12: called here
+    return chain(k - 1) + 1
+           ^^^^^^^^^^^^
+depth.star:6:12: called here
+    return chain(k - 1) + 1
+           ^^^^^^^^^^^^
+depth.star:6:12: called here
+    return chain(k - 1) + 1
+           ^^^^^^^^^^^^
+depth.star:6:12: called here
+    return chain(k - 1) + 1
+           ^^^^^^^^^^^^
+depth.star:6:12: called here
+    return chain(k - 1) + 1
+           ^^^^^^^^^^^^
+depth.star:6:12: called here
+    return chain(k - 1) + 1
+           ^^^^^^^^^^^^
+depth.star:6:12: called here
+    return chain(k - 1) + 1
+           ^^^^^^^^^^^^
+depth.star:6:12: called here
+    return chain(k - 1) + 1
+           ^^^^^^^^^^^^
+depth.star:6:12: called here
+    return chain(k - 1) + 1
+           ^^^^^^^^^^^^
+depth.star:6:12: called here
+    return chain(k - 1) + 1
+           ^^^^^^^^^^^^
+depth.star:6:12: called here
+    return chain(k - 1) + 1
+           ^^^^^^^^^^^^
+depth.star:6:12: called here
+    return chain(k - 1) + 1
+           ^^^^^^^^^^^^
+depth.star:6:12: called here
+    return chain(k - 1) + 1
+           ^^^^^^^^^^^^
+depth.star:6:12: called here
+    return chain(k - 1) + 1
+           ^^^^^^^^^^^^
+depth.star:6:12: called here
+    return chain(k - 1) + 1
+           ^^^^^^^^^^^^
+depth.star:6:12: called here
+    return chain(k - 1) + 1
+           ^^^^^^^^^^^^
+depth.star:6:12: called here
+    return chain(k - 1) + 1
+           ^^^^^^^^^^^^
+depth.star:6:12: called here
+    return chain(k - 1) + 1
+           ^^^^^^^^^^^^
+depth.star:6:12: called here
+    return chain(k - 1) + 1
+           ^^^^^^^^^^^^
+depth.star:6:12: called here
+    return chain(k - 1) + 1
+           ^^^^^^^^^^^^
+depth.star:6:12: called here
+    return chain(k - 1) + 1
+           ^^^^^^^^^^^^
+depth.star:6:12: called here
+    return chain(k - 1) + 1
+           ^^^^^^^^^^^^
+depth.star:6:12: called here
+    return chain(k - 1) + 1
+           ^^^^^^^^^^^^
+depth.star:6:12: called here
+    return chain(k - 1) + 1
+           ^^^^^^^^^^^^
+depth.star:6:12: called here
+    return chain(k - 1) + 1
+           ^^^^^^^^^^^^
+depth.star:6:12: called here
+    return chain(k - 1) + 1
+           ^^^^^^^^^^^^
+depth.star:9:1: called here
+chain(100)
+^^^^^^^^^^
+
+== every_failure_in_order.star
+every_failure_in_order.star:3:1: `intent.symmetric` names `R9`, which is no part of the module
+intent.symmetric("R1", "R9")
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+every_failure_in_order.star:5:43: the port `vdd` is on no pin: a port that nothing in the module connects is `no_connect = True`
+ports([inp("a"), out("b"), ground("vss"), supply("vdd")])
+                                          ^^^^^^^^^^^^^
+every_failure_in_order.star:7:1: the net `bb` is on one pin, `b` of `R1`, and a net that is no port is on two pins at least; the nearest of the module's nets is `b`. A pin left open is `no_connect()`.
+resistor("R1", "poly_high", a = "a", b = "bb", body = "vss", l = 2000)
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+every_failure_in_order.star:8:1: the net `vs` is on one pin, `body` of `R2`, and a net that is no port is on two pins at least; the nearest of the module's nets is `vss`. A pin left open is `no_connect()`.
+resistor("R2", "poly_high", a = "a", b = "b", body = "vs", l = 2000)
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== every_word.star
+module every_word of every_word.star
+ports at 9:1
+port inp input signal edge=bottom at 10:5
+port out output signal edge=top at 11:5
+port io inout signal edge=left at 12:5
+port clk input clock edge=top complement=clkb at 13:5
+port clkb input clock edge=top complement=clk at 14:5
+port nbias input bias edge=right at 15:5
+port vdd inout supply at 16:5
+port vss inout ground at 17:5
+port sub inout ground no_connect at 18:5
+part M1 nmos core d=io g=inp s=vss b=vss width_nm=1000 length_nm=180 fingers=2 multiplier=3 at 21:1
+part M2 pmos thick_oxide d=io g=nbias s=vdd b=vdd width_nm=2000 length_nm=500 fingers=2 multiplier=1 at 22:1
+part R1 resistor poly_high a=inp b=mid body=vss width_nm=800 length_nm=4000 multiplier=2 at 23:1
+part R2 resistor poly_high a=mid b=out body=vss length_nm=2500 multiplier=1 at 24:1
+part C1 capacitor mim a=out b=vss width_nm=5000 length_nm=5000 multiplier=4 at 25:1
+part D1 diode ndiode a=vss c=inp width_nm=500 length_nm=500 at 26:1
+part XR instance right inp=inp out=out clk=clk clkb=clkb nbias=nbias vdd=vdd vss=vss at 27:1
+part XL instance left a=mid b=XL.b (open) vss=spare (open) at 28:1
+intent precise_match members=[R1, R2] electrical=[wiring_drop_match] without=[end_dummies] at 30:1
+intent moderate_match members=[M1, M2] electrical=[] at 31:1
+intent minimal_match members=[C1, D1] at 32:1
+intent symmetric a=R1 b=R2 at 33:1
+intent parasitic_symmetry nets=[inp, out] capacitance=false resistance=true exclude_capacitances=[(out, vdd), (inp, vss)] at 34:1
+intent aging_critical device=M1 at 35:1
+
+== f_string.star
+f_string.star:4:8: Your Starlark dialect must enable f-strings to use them
+name = f"C{k}"
+       ^^^^^^^
+
+== fail.star
+fail.star:6:9: fail: the reference current is -0.99999 A, and no current is
+        fail("the reference current is %r A, and no current is" % current)
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+fail.star:8:1: called here
+check(value_in(p().reference_current, "A") - 1)
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== functions.star
+module functions of functions.star
+ports at 14:1
+port top output signal at 14:8
+port bp input signal at 14:20
+port bn input signal at 14:31
+part CP capacitor mim a=top b=bp width_nm=5000 length_nm=5000 multiplier=1 at 5:5 via 8:5, 16:1
+part CN capacitor mim a=top b=bn width_nm=5000 length_nm=5000 multiplier=1 at 5:5 via 9:5, 16:1
+part DP capacitor mim a=top b=bp width_nm=5000 length_nm=5000 multiplier=1 at 5:5 via 8:5, 12:5, 17:1
+part DN capacitor mim a=top b=bn width_nm=5000 length_nm=5000 multiplier=1 at 5:5 via 9:5, 12:5, 17:1
+intent precise_match members=[CP, CN, DP, DN] at 18:25 via 19:1
+intent symmetric a=CP b=CN at 20:1
+
+== instance_of_str.star
+instance_of_str.star:4:1: `instance` places a child, `child("...")`, not a str
+instance("XL", "left", a = "a", b = "b", vss = "vss")
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== intent_names_no_net.star
+intent_names_no_net.star:5:1: `intent.parasitic_symmetry` names `c`, which is no net of the module
+intent.parasitic_symmetry(nets = ["a", "c"], exclude_capacitances = [("b", "vdd")])
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+intent_names_no_net.star:5:1: `intent.parasitic_symmetry` names `vdd`, which is no net of the module
+intent.parasitic_symmetry(nets = ["a", "c"], exclude_capacitances = [("b", "vdd")])
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== intent_names_no_part.star
+intent_names_no_part.star:6:1: `intent.symmetric` names `XQ`, which is no part of the module
+intent.symmetric("MP", "XQ")
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+intent_names_no_part.star:7:1: `intent.aging_critical` names `M3`, which is no part of the module
+intent.aging_critical("M3")
+^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== keyword_not_taken.star
+keyword_not_taken.star:4:1: `capacitor` takes no `c`: its pins are `a` and `b`, and its size `w`, `l` and `multiplier`
+capacitor("C1", "mim", a = "a", b = "b", c = "a", w = 5000, l = 5000)
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== keyword_of_aging_critical.star
+keyword_of_aging_critical.star:5:1: `intent.aging_critical` takes no `stress`: it takes no keywords
+intent.aging_critical("M1", stress = "hci")
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== keyword_of_child.star
+keyword_of_child.star:3:8: `child` takes no `copies`: it takes no keywords
+left = child("left", copies = 2)
+       ^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== keyword_of_no_connect.star
+keyword_of_no_connect.star:5:55: `no_connect` takes no `name`: it takes no keywords
+instance("XL", child("left"), a = "a", b = "b", vss = no_connect(name = "spare"))
+                                                      ^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== keyword_of_p.star
+keyword_of_p.star:3:9: `p` takes no `field`: it takes no keywords
+count = p(field = "count")
+        ^^^^^^^^^^^^^^^^^^
+
+== keyword_of_ports.star
+keyword_of_ports.star:3:1: `ports` takes no `order`: it takes no keywords
+ports([inp("a"), out("b")], order = "spice")
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== keyword_of_symmetric.star
+keyword_of_symmetric.star:6:1: `intent.symmetric` takes no `axis`: it takes no keywords
+intent.symmetric("MP", "MN", axis = "vertical")
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== keyword_of_value_in.star
+keyword_of_value_in.star:3:11: `value_in` takes no `rounded`: it takes no keywords
+amperes = value_in(p().reference_current, "A", rounded = True)
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== load.star
+load.star:3:1: `load` is not allowed in this dialect
+load("other.star", "unit")
+^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== loops.star
+module loops of loops.star
+ports at 6:1
+port top output signal at 6:8
+port b0 input signal at 6:23
+port b1 input signal at 6:23
+port b2 input signal at 6:23
+port b3 input signal at 6:23
+port bd input signal at 6:58
+port vss inout ground at 6:69
+part C0 capacitor mim a=top b=b0 width_nm=5000 length_nm=5000 multiplier=1 at 9:5
+part C1 capacitor mim a=top b=b1 width_nm=5000 length_nm=5000 multiplier=2 at 9:5
+part C2 capacitor mim a=top b=b2 width_nm=5000 length_nm=5000 multiplier=4 at 9:5
+part C3 capacitor mim a=top b=b3 width_nm=5000 length_nm=5000 multiplier=8 at 9:5
+part CD capacitor mim a=top b=bd width_nm=5000 length_nm=5000 multiplier=1 at 12:5
+part R0 resistor poly_high a=top b=bd body=vss length_nm=2000 multiplier=1 at 16:2
+part R1 resistor poly_high a=top b=bd body=vss length_nm=4000 multiplier=1 at 16:2
+intent precise_match members=[C0, C1, C2, C3, CD] at 18:1
+
+== name_of_wrong_form.star
+name_of_wrong_form.star:4:1: `3a` is no part's name: a letter or `_`, then letters, digits and `_`
+resistor("3a", "poly_high", a = "a", b = "b", body = "b", l = 2000)
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== net_of_wrong_form.star
+net_of_wrong_form.star:4:1: `b-1` is no net's name: a letter or `_`, then letters, digits, `_`, `.`, `[` and `]`
+resistor("R1", "poly_high", a = "a", b = "b", body = "b-1", l = 2000)
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== net_on_one_pin.star
+net_on_one_pin.star:7:5: the net `tpo` is on one pin, `a` of `C3`, and a net that is no port is on two pins at least; the nearest of the module's nets is `top`. A pin left open is `no_connect()`.
+    capacitor("C%d" % k, "mim", a = "top" if k != 3 else "tpo", b = "b%d" % k, w = 5000, l = 5000)
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+net_on_one_pin.star:12:1: called here
+bit(3)
+^^^^^^
+
+== net_on_one_pin_far.star
+net_on_one_pin_far.star:5:1: the net `substrate` is on one pin, `body` of `R1`, and a net that is no port is on two pins at least. A pin left open is `no_connect()`.
+resistor("R1", "poly_high", a = "a", b = "b", body = "substrate", l = 2000)
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== no_ports.star
+no_ports.star:5:1: the script states no ports: `ports([...])` is called once
+
+^
+
+== number_beyond_field.star
+number_beyond_field.star:4:1: `multiplier` is 4294967296, beyond the 32 bits that a circuit holds
+capacitor("C1", "mim", a = "a", b = "b", w = 5000, l = 5000, multiplier = 1 << 32)
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== open_net_shared.star
+open_net_shared.star:5:1: `no_connect("spare")` leaves `c` of `D1` open on `spare`, which `b` of `R1` is on too: a net left open is a net of its own
+diode("D1", "ndiode", a = "b", c = no_connect("spare"), w = 500, l = 500)
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+open_net_shared.star:6:1: `no_connect("vss")` leaves `c` of `D2` open on `vss`, which is a port too: a net left open is a net of its own
+diode("D2", "ndiode", a = "b", c = no_connect("vss"), w = 500, l = 500)
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== part_stated_twice.star
+part_stated_twice.star:6:5: the part `C3` is stated twice, first at line 8
+    capacitor(name, "mim", a = "a", b = "b", w = 5000, l = 5000)
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+part_stated_twice.star:10:1: called here
+unit("C3")
+^^^^^^^^^^
+
+== pin_left_out.star
+pin_left_out.star:4:1: `nmos` takes `b = `, which is left out
+nmos("M1", "core", d = "b", g = "a", s = "vss", w = 1000, l = 180)
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== pin_not_a_net.star
+pin_not_a_net.star:6:1: `b` is None: a pin is a net's name, or `no_connect()` for one left open
+nmos("M1", "core", d = nets.get("d"), g = nets.get("g"), s = "vss", b = nets.get("b"), w = 1000, l = 180)
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== port_no_connect_with_pin.star
+port_no_connect_with_pin.star:3:28: the port `vss` is `no_connect = True`, but `b` of `M1` and `b` of `M2` are on it
+ports([inp("a"), out("b"), ground("vss", no_connect = True)])
+                           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== port_on_no_pin.star
+port_on_no_pin.star:3:28: the port `vss` is on no pin: a port that nothing in the module connects is `no_connect = True`
+ports([inp("a"), out("b"), ground("vss")])
+                           ^^^^^^^^^^^^^
+
+== port_stated_twice.star
+port_stated_twice.star:6:5: the port `top` is stated twice, first at line 4
+    inp("top"),
+    ^^^^^^^^^^
+
+== ports_called_again.star
+ports_called_again.star:5:1: `ports` is called once, and was at line 3
+ports([inp("c")])
+^^^^^^^^^^^^^^^^^
+
+== positional_by_keyword.star
+positional_by_keyword.star:4:8: Wrong number of positional arguments, expected 1, got 0
+left = child(field = "left")
+       ^^^^^^^^^^^^^^^^^^^^^
+
+== print.star
+print.star:3:1: Variable `print` not found, did you mean `int`?
+print("hello")
+^^^^^
+
+== reading.star
+reading.star:8:1: fail: count 4, count_defaulted 3, count_unset 0
+big 5000000000, big_unset 0, unsigned 7, unsigned_unset 0
+flag True, flag_defaulted True, flag_unset False
+label "poly_high", label_defaulted "core", label_unset ""
+style "interdigitated", style_defaulted "common_centroid", style_unset "plain"
+scale 0.25, scale_defaulted 1.5, scale_unset 0.0
+unit_width 5000, unit_length 2500, pitch 340, gap None
+reference_current <quantity 10 uA>, supply None, bias_current <quantity 2 uA>
+header <message ledare.MosfetSize>: w 2000, l 500, fingers 2, multiplier 1
+inner <message ledare.procedural_test.Inner>: units 2, width 800, name ""
+absent None, always <message ledare.procedural_test.Inner>: units 4, width None
+counts [1, 2, 3], a new list at each reading: [1, 2, 3, 9]
+widths [100, 200], styles ["common_centroid", "plain"], names ["a", "b"]
+inners [<message ledare.procedural_test.Inner>, <message ledare.procedural_test.Inner>]: units [4, 9], names ["first", ""]
+currents [<quantity 1 mA>]
+left <message ledare.procedural_test.Child>: bits 2; right: bits 3
+types ["message", "quantity", "child", "port", "no_connect"]
+dir(p()) ["absent", "always", "bias_current", "big", "big_unset", "count", "count_defaulted", "count_unset", "counts", "currents", "flag", "flag_defaulted", "flag_unset", "gap", "header", "inner", "inners", "label", "label_defaulted", "label_unset", "left", "names", "pitch", "reference_current", "right", "scale", "scale_defaulted", "scale_unset", "style", "style_defaulted", "style_unset", "styles", "supply", "unit_length", "unit_width", "unsigned", "unsigned_unset", "widths"]
+dir(p().header) ["fingers", "l", "multiplier", "w"]
+the same reading at each call: True
+fail("\n".join([
+^^^^^^^^^^^^^^^^
+
+== reading_enum_unknown.star
+reading_enum_unknown.star:4:9: `p().style` is 7, which `ledare.procedural_test.ProceduralTestParameters.Style` names no value
+count = p().count
+        ^^^
+
+== reading_length_no_value.star
+reading_length_no_value.star:4:10: `p().widths[1]` is a length with no value
+widths = p().widths
+         ^^^
+
+== reading_length_not_whole.star
+reading_length_not_whole.star:7:12: `p().unit_width` is 0.0005 µm, which is no whole number of nm
+    return p().unit_width
+           ^^^
+reading_length_not_whole.star:9:5: called here
+w = width()
+    ^^^^^^^
+
+== reading_no_reading.star
+reading_no_reading.star:5:9: Object of type `message` has no attribute `ratio`
+ratio = p().ratio
+        ^^^^^^^^^
+
+== size_given_twice.star
+size_given_twice.star:4:1: `size` is in place of `w`, `l`, `fingers` and `multiplier`, and the call gives `w` too
+nmos("M1", "core", d = "b", g = "a", s = "vss", b = "vss", size = p().header, w = 1000)
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== size_of_wrong_type.star
+size_of_wrong_type.star:4:1: `w` is a float: a size is an int of nm, as `p()` reads a length
+capacitor("C1", "mim", a = "a", b = "b", w = 5000 * 1.5, l = 5000)
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== steps_at_end.star
+steps_at_end.star: the script takes more than 1000000 steps, the host's bound: a step is a call or a turn of a loop
+
+== steps_in_loop.star
+steps_in_loop.star: the script takes more than 1000000 steps, the host's bound: a step is a call or a turn of a loop
+
+== syntax_error.star
+syntax_error.star:4:1: Parse error: unexpected identifier 'resistor', expected symbol ')'
+resistor("R1", "poly_high", a = "a", b = "b", body = "b", l = 2000)
+^^^^^^^^
+
+== unbound_name.star
+unbound_name.star:4:1: Variable `capacitr` not found, did you mean `capacitor`?
+capacitr("C1", "mim", a = "a", b = "b", w = 5000, l = 5000)
+^^^^^^^^
+
+== value_in.star
+value_in.star:4:1: fail: 0.00001 A
+10.0 uA
+1.0 mA
+supply None
+fail("\n".join([
+^^^^^^^^^^^^^^^^
+
+== value_in_not_a_quantity.star
+value_in_not_a_quantity.star:3:9: `quantity` is a float: a quantity, as `p()` reads a `ledare.Quantity`
+scale = value_in(p().scale, "A")
+        ^^^^^^^^^^^^^^^^^^^^^^^^
+
+== value_in_other_dimension.star
+value_in_other_dimension.star:3:9: `value_in`: "uA" doesn't convert to "V": they are of different dimensions
+volts = value_in(p().reference_current, "V")
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== value_in_unknown_unit.star
+value_in_unknown_unit.star:3:11: `value_in`: unit "Q": "Q" is no unit of the registry's, nor one with a prefix
+amperes = value_in(p().reference_current, "Q")
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== value_in_without_unit.star
+value_in_without_unit.star:3:11: `value_in`: a quantity without its unit
+amperes = value_in(p().reference_current, "A")
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== value_in_without_value.star
+value_in_without_value.star:3:11: `value_in`: a quantity without its value
+amperes = value_in(p().reference_current, "A")
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== while.star
+while.star:4:1: Parse error: cannot use reserved keyword `while`
+while k < 3:
+^^^^^

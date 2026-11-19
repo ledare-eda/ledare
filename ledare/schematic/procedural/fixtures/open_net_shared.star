@@ -1,0 +1,6 @@
+"""A net left open that another pin is on, and one that is a port."""
+
+ports([inp("a"), out("b"), ground("vss")])
+resistor("R1", "poly_high", a = "a", b = "spare", body = "vss", l = 2000)
+diode("D1", "ndiode", a = "b", c = no_connect("spare"), w = 500, l = 500)
+diode("D2", "ndiode", a = "b", c = no_connect("vss"), w = 500, l = 500)

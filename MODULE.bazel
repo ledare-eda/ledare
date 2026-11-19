@@ -306,6 +306,14 @@ starlark_crate.spec(
     package = "starlark",
     version = "=0.14.2",
 )
+
+# The trait that every Starlark value implements, which starlark names and
+# doesn't re-export, for the values of the schematic host's own types
+# (ledare/schematic/procedural): at the version that starlark 0.14.2 uses.
+starlark_crate.spec(
+    package = "allocative",
+    version = "=0.3.6",
+)
 starlark_crate.from_specs(
     name = "starlark_crates",
     cargo_lockfile = "//third_party/rust/starlark:Cargo.lock",

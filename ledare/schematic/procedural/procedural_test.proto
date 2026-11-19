@@ -1,0 +1,104 @@
+// The parameters that the host's fixtures read (fixtures/*.star): a field of
+// each kind that `p()` reads, set and unset, required and not, with
+// defaults; fields that have no reading; and two children's fields, `left`
+// and `right`, whose circuits fixtures/children/ holds.
+
+edition = "2023";
+
+package ledare.procedural_test;
+
+import "ledare/parameters.proto";
+import "ledare/quantity/quantity.proto";
+import "ledare/units.proto";
+
+message ProceduralTestParameters {
+  // Ints: set, unset with a default, unset without one, and of each type.
+  int32 count = 1;
+  int32 count_defaulted = 2 [default = 3];
+  int32 count_unset = 3;
+  int64 big = 4;
+  uint32 unsigned = 5 [features.field_presence = LEGACY_REQUIRED];
+  int64 big_unset = 41;
+  uint32 unsigned_unset = 42;
+
+  // Bools and strs: set, unset with a default, and unset without one.
+  bool flag = 6;
+  bool flag_defaulted = 7 [default = true];
+  bool flag_unset = 43;
+  string label = 8;
+  string label_defaulted = 9 [default = "core"];
+  string label_unset = 10;
+
+  enum Style {
+    PLAIN = 0;
+    INTERDIGITATED = 1;
+    COMMON_CENTROID = 2;
+  }
+  // Enums, which read as their values' names in lower case: set, unset with
+  // a default, unset without one, which reads its first value's.
+  Style style = 11;
+  Style style_defaulted = 12 [default = COMMON_CENTROID];
+  Style style_unset = 13;
+
+  // Doubles: set, unset with a default, and unset without one.
+  double scale = 14;
+  double scale_defaulted = 15 [default = 1.5];
+  double scale_unset = 44;
+
+  // Lengths, in nm: one in nm, one in µm, one required, and one unset,
+  // which reads None.
+  ledare.Length unit_width = 16;
+  ledare.Length unit_length = 17;
+  ledare.Length pitch = 18 [features.field_presence = LEGACY_REQUIRED];
+  ledare.Length gap = 19;
+
+  // Quantities, which `value_in` reads: set, unset and not required, which
+  // reads None, and required, which reads as one with no field set where
+  // it is unset (reading_tests.rs).
+  ledare.Quantity reference_current = 20 [(ledare.dimension) = "A"];
+  ledare.Quantity supply = 21 [(ledare.dimension) = "V"];
+  ledare.Quantity bias_current = 40 [
+    (ledare.dimension) = "A",
+    features.field_presence = LEGACY_REQUIRED
+  ];
+
+  // Messages: a MOSFET's size for `size =`, one of the file's own set,
+  // one unset, which reads None, and one required, which the parameters
+  // set with no field set, as one that is unset reads (reading_tests.rs).
+  ledare.MosfetSize header = 22 [features.field_presence = LEGACY_REQUIRED];
+  Inner inner = 23;
+  Inner absent = 24;
+  Inner always = 25 [features.field_presence = LEGACY_REQUIRED];
+
+  // Repeated fields, each a list of its elements' readings.
+  repeated int32 counts = 26;
+  repeated ledare.Length widths = 27;
+  repeated Style styles = 28;
+  repeated Inner inners = 29;
+  repeated ledare.Quantity currents = 30 [(ledare.dimension) = "A"];
+  repeated string names = 31;
+
+  // Fields that have no reading.
+  ledare.Ratio ratio = 32;
+  map<string, int32> named = 33;
+  float single = 34;
+  sint64 signed = 35;
+  bytes raw = 36;
+  repeated ledare.Ratio ratios = 37;
+
+  // The children's fields, which the block's BUILD would name in
+  // `children`.
+  Child left = 38;
+  Child right = 39;
+}
+
+message Inner {
+  int32 units = 1 [default = 4];
+  ledare.Length width = 2;
+  string name = 3;
+}
+
+// A child block's parameters.
+message Child {
+  int32 bits = 1;
+}

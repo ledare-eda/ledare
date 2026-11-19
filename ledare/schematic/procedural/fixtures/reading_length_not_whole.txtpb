@@ -1,0 +1,12 @@
+# proto-file: ledare/schematic/procedural/procedural_test.proto
+# proto-message: ledare.procedural_test.ProceduralTestParameters
+# A length of half a nm.
+unsigned: 7
+pitch { nm: 340 }
+header {
+  w { nm: 2000 }
+  l { nm: 500 }
+}
+always {}
+bias_current { value: 2 unit: "uA" }
+unit_width { um: 0.0005 }

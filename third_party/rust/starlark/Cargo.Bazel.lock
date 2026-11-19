@@ -1,5 +1,5 @@
 {
-  "checksum": "70bf31f9a2eb328a4cd2952c41ec7e3a735ed2a331152810b9a8728b02f539ef",
+  "checksum": "66ed868b840625a65eafafeae546889a3e52de1936cc7105263f50d367a42acf",
   "crates": {
     "Inflector 0.11.4": {
       "name": "Inflector",
@@ -2650,6 +2650,10 @@
         ],
         "deps": {
           "common": [
+            {
+              "id": "allocative 0.3.6",
+              "target": "allocative"
+            },
             {
               "id": "starlark 0.14.2",
               "target": "starlark"
@@ -11312,6 +11316,7 @@
     "xtensa-esp32s2-none-elf": []
   },
   "direct_deps": [
+    "allocative 0.3.6",
     "starlark 0.14.2"
   ],
   "direct_dev_deps": [],
