@@ -1543,12 +1543,19 @@ impl Maker {
                         ..Default::default()
                     })),
                 };
+                let holds = if self.chance(30) {
+                    let guideline = self.string();
+                    self.reference(guideline).into()
+                } else {
+                    MessageField::none()
+                };
                 Expectation {
                     label: self.words(),
                     place: self.place(),
                     value: self.expression(true).into(),
                     limit: Some(kind),
                     doc: self.doc(),
+                    holds,
                     ..Default::default()
                 }
             })

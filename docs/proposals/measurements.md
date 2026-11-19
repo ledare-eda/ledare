@@ -55,7 +55,9 @@ product of conditions too, `pvt = corners() * temperatures(-40, 27, 125)`, which
 the OTA's files bind, every request, report and table the same bytes (the user's
 decision of 2026-11-19, 10;
 [decisions/specs.md](../decisions/specs.md#the-format-of-benches-and-specs), "A
-bench or a spec binds formulas at its top, ...").
+bench or a spec binds formulas at its top, ..."). Step 6 is under way: the
+voltage divider's bench and spec are data, its port's checks compared with its
+Python's check by check (`spec_comparison`) before its switch.
 
 ## Why
 
@@ -1553,6 +1555,43 @@ requests and rerun simulations (the user's decision of 2026-11-18).
    edit of the format's crate no layout or matching report
    ([decisions/specs.md](../decisions/specs.md#the-runner), "A spec of data
    reaches only the actions that read it, ...").
+
+   Ported: the voltage divider, its bench and spec as data, compared check by
+   check with its Python's before the switch, all 16 checks, its four targets on
+   both PDKs before layout and after it, every record the Python's, none moved;
+   what the format lacked for it built at the port, a limit's guideline
+   (`holds`), the PDK's descriptor (`pdk()`), exact lengths as quantities and a
+   statistic of an expression of its population's figures; and two of the user's
+   decisions of 2026-11-19 that its typing exposed, a ratio of voltages in
+   `V/V`, never `1`, which moved its ratio's and its spread's units, every value
+   the same, and a sheet resistance per square, `ohm/sq`, of a square, `sq`, the
+   ratio of two lengths
+   ([decisions/specs.md](../decisions/specs.md#quantities-and-units)).
+
+   A port is two MRs, the data files and then the switch, each keeping every
+   report's figures or naming each that it moves:
+
+   1. **The data files, beside the Python.** The block's bench and spec as data
+      (`<block>.bench`, `<spec>.spec`), its own types where the tables above say
+      so, and what the format lacks for them, each built small and recorded in
+      decisions/specs.md; a format test of the block's, as the OTA's, which
+      holds each file to its canonical text; and `spec_comparison`
+      (ledare/spec/comparison.bzl) over every target of the block, its variants
+      too, on each PDK, before layout and after it, whose tests hold each check
+      of the spec of data to its Python spec's, record by record, every test,
+      condition, expectation and figure, its allowlist of moved figures empty or
+      each entry with its tolerance and why
+      ([decisions/specs.md](../decisions/specs.md#the-runner), "A port holds
+      each check of its spec of data to its Python spec's, ...";
+      [bench_format.md](../bench_format.md#a-port-until-its-switch)). A choice
+      of the Python that the typed format refuses, as a ratio of voltages in
+      `1`, is changed in the Python first, where its figures move and are named,
+      so that the comparison holds the data to it.
+   2. **The switch.** The block names its spec of data,
+      `ledare_block(spec = spec_of_data(...))`; its Python bench and spec, and
+      the comparison's uses, go, with every reference to them; its reports and
+      tables are its base's, or the MR names each figure that moved; and the MR
+      says which solver actions reran.
 
 ## Rejected
 

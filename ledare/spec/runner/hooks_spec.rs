@@ -46,9 +46,7 @@ use std::process::ExitCode;
 use buffa::Message;
 use data_spec_rust_proto::ledare::spec::DataSpec;
 use spec_format::model::{Bench, Expression, FixtureUse, Formula, Spec, axis, element, formula};
-use spec_format::{
-    At, Diagnostic, File, names, print_bench, print_spec, read_bench, read_spec, tree,
-};
+use spec_format::{At, Diagnostic, File, print_bench, print_spec, read_bench, read_spec, tree};
 
 const USAGE: &str = "usage: hooks_spec --data=<DataSpec> --out=<DataSpec>";
 
@@ -59,7 +57,8 @@ fn read_in<'e>(expressions: impl IntoIterator<Item = &'e Expression>) -> BTreeSe
     for expression in expressions {
         if let Ok(converted) = tree(expression, true) {
             read.extend(
-                names(&converted.tree)
+                converted
+                    .names()
                     .into_iter()
                     .map(|(path, _)| path[0].clone()),
             );

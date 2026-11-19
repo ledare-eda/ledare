@@ -43,7 +43,7 @@ use schematic_parser::{Connectivity, PinNames};
 use crate::diagnostic::{At, Diagnostic, File, listed, to_u32};
 use crate::estimates::{Operand, analysis};
 use crate::expression::{
-    self, CONDITION, LAYOUT, PARAMETERS, PROCESS, Population, REQUIREMENTS, Read,
+    self, CONDITION, LAYOUT, PARAMETERS, PDK, PROCESS, Population, REQUIREMENTS, Read,
 };
 use crate::formulas::Formulas;
 use crate::model::{
@@ -78,6 +78,15 @@ pub const FRAMEWORK: &[(&str, &str, bool)] = &[
 /// points a cell: a fixture's drawing is a thousand cells or so, the OTA's
 /// 54 by 11.
 pub const MOST_CELLS: usize = 100_000;
+
+/// The message of a PDK's descriptor, which `pdk()` reads, where the block's
+/// descriptors hold it.
+pub const PDK_MESSAGE: &str = "ledare.Pdk";
+
+/// The enum of what a limit holds beside its use's requirement, a guideline
+/// of the PDK's, whose values' names an expectation's `holds` writes, which
+/// the condition's file imports (ledare/spec/holds.proto).
+const HOLDS: &str = "ledare.Holds";
 
 /// The MOSFETs' corners, and the resistors' and capacitors', by Ledare's
 /// standard names (ledare/spec/conditions.py).
@@ -186,13 +195,14 @@ enum Scope<'f> {
 /// What a formula is, to the uses that read it.
 #[derive(Clone, Debug)]
 enum Kind {
-    /// A value: its unit, whether it is a number, whether it reads the
-    /// gradients that a spec's expectations alone read, and, of a constant,
-    /// its value where it evaluates.
+    /// A value: its unit, whether it is a number, the word that a spec's
+    /// expectations alone read that it reads, the gradients, `process()`,
+    /// or the PDK's descriptor, `pdk()`, if any, and, of a constant, its
+    /// value where it evaluates.
     Value {
         unit: String,
         number: bool,
-        process: bool,
+        process: Option<&'static str>,
         constant: Option<Value>,
     },
     /// A product of conditions.
@@ -216,30 +226,33 @@ type Unresolved = Option<String>;
 const NUMBERS: &[&str] = &["condition().supply_scale"];
 
 /// What a name reads: its unit, whether it is a number, not a quantity
-/// (`estimates`), whether it reads the gradients that every spec assumes,
-/// `process()`, itself or through a formula, and, of a formula of a
-/// constant, its value, which the checker evaluates as it would the
-/// constant written in place.
+/// (`estimates`), the word that a spec's expectations alone read that it
+/// reads, itself or through a formula, the gradients that every spec
+/// assumes, `process()`, or the PDK's descriptor, `pdk()`, if any, and, of
+/// a formula of a constant, its value, which the checker evaluates as it
+/// would the constant written in place.
 struct Named {
     unit: String,
     number: bool,
-    process: bool,
+    process: Option<&'static str>,
     constant: Option<Value>,
 }
 
 /// An expression checked: its units, whether it is a constant, which reads
 /// no name but formulas of constants, its tree, the names that read
 /// numbers, the statistics of Monte Carlo samples that it reads, by their
-/// markers, each an estimate, whether it reads `process()`, itself or
-/// through a formula, and the values of the formulas of constants that it
-/// reads.
+/// markers, each an estimate, whether one of them is a standard deviation,
+/// `sigma`, the word that a spec's expectations alone read that it reads,
+/// `process()` or `pdk()`, itself or through a formula, and the values of
+/// the formulas of constants that it reads.
 struct TypedExpression {
     checked: Checked<Location>,
     constant: bool,
     tree: quantity::evaluator::Expr<Location>,
     numbers: BTreeSet<String>,
     estimates: BTreeMap<String, Option<At>>,
-    process: bool,
+    sigma: bool,
+    process: Option<&'static str>,
     constants: BTreeMap<String, Value>,
 }
 
@@ -298,20 +311,24 @@ impl Checker<'_> {
             }
         };
         // Each literal formula that the scope reads in its literal's place,
-        // as the runner reads it (`Formulas::in_place`).
+        // as the runner reads it (`Formulas::in_place`), in its statistics'
+        // arguments too.
         if let Some(facts) = self.formulas.get(&file) {
             let visible = |name: &str| {
                 self.formula_index(file, name, scope)
                     .is_some_and(|index| !matches!(scope, Scope::Formula(at) if index >= *at))
             };
             facts.formulas.in_place(&mut converted.tree, &visible);
+            for read in &mut converted.statistics {
+                facts.formulas.in_place(&mut read.argument, &visible);
+            }
         }
         let mut units = BTreeMap::new();
         let mut numbers = BTreeSet::new();
         let mut estimates = BTreeMap::new();
         let mut constants = BTreeMap::new();
         let mut resolved = true;
-        let mut process = false;
+        let mut process = None;
         let mut formulas = BTreeSet::new();
         let names = expression::names(&converted.tree);
         // A constant reads no name but formulas of constants.
@@ -325,7 +342,7 @@ impl Checker<'_> {
                     if named.number {
                         numbers.insert(path.join("."));
                     }
-                    process |= named.process;
+                    process = process.or(named.process);
                     match named.constant {
                         Some(value) => {
                             constants.insert(path.join("."), value);
@@ -342,20 +359,22 @@ impl Checker<'_> {
                 }
             }
         }
+        let mut sigma = false;
         for read in &converted.statistics {
-            match self.statistic(read, scope) {
-                Ok(unit) => {
+            for (path, _) in expression::names(&read.argument) {
+                if self.formula_index(file, &path[0], scope).is_some() {
+                    formulas.insert(path[0].clone());
+                }
+            }
+            match self.statistic(file, expression, read, scope) {
+                Some(unit) => {
                     if read.statistic.population == Population::MonteCarlo {
                         estimates.insert(read.marker.clone(), read.at);
                     }
+                    sigma |= read.statistic.name == "sigma";
                     units.insert(read.marker.clone(), unit);
                 }
-                Err(why) => {
-                    resolved = false;
-                    if let Some(why) = why {
-                        self.error(file, read.at, why);
-                    }
-                }
+                None => resolved = false,
             }
         }
         // A dimensioned value's exponent is read exactly, as the fraction
@@ -364,7 +383,9 @@ impl Checker<'_> {
         // words that don't say why. A dimensionless value's exponent is
         // evaluated, written or named alike.
         if resolved {
-            for (base, location) in exponent_reads(&converted.tree, &formulas) {
+            let trees = std::iter::once(&converted.tree)
+                .chain(converted.statistics.iter().map(|read| &read.argument));
+            for (base, location) in trees.flat_map(|tree| exponent_reads(tree, &formulas)) {
                 let dimensioned = check_units(base, &units)
                     .is_ok_and(|checked| quantity::convert(1.0, checked.unit(), "1").is_err());
                 if dimensioned {
@@ -384,6 +405,7 @@ impl Checker<'_> {
                 tree: converted.tree,
                 numbers,
                 estimates,
+                sigma,
                 process,
                 constants,
             }),
@@ -406,7 +428,12 @@ impl Checker<'_> {
     /// so that a statistic divided by a quantity, an estimate of a number, is
     /// stated in one, `to(..., "<unit>")`, as Python's `.stated(...)` states
     /// it; else none, each error a diagnostic.
-    fn value(&mut self, file: File, expression: &Expression, scope: &Scope) -> Option<String> {
+    fn value(
+        &mut self,
+        file: File,
+        expression: &Expression,
+        scope: &Scope,
+    ) -> Option<(String, bool)> {
         let typed = self.checked(file, expression, scope)?;
         let unit = typed.checked.unit().to_string();
         let estimates: BTreeSet<String> = typed.estimates.keys().cloned().collect();
@@ -426,7 +453,7 @@ impl Checker<'_> {
                 );
                 None
             }
-            Ok(_) => Some(unit),
+            Ok(_) => Some((unit, typed.sigma)),
         }
     }
 
@@ -509,13 +536,12 @@ impl Checker<'_> {
             Kind::Value { .. } if !rest.is_empty() => Err(Some(format!(
                 "{root} is a formula, which has no fields: read it whole, as {root}"
             ))),
-            Kind::Value { process: true, .. }
-                if !matches!(scope, Scope::Test(_) | Scope::Formula(_)) =>
-            {
-                Err(Some(format!(
-                    "{root} reads process(), which a spec's expectations alone read: a bench measures what is simulated"
-                )))
-            }
+            Kind::Value {
+                process: Some(word),
+                ..
+            } if !matches!(scope, Scope::Test(_) | Scope::Formula(_)) => Err(Some(format!(
+                "{root} reads {word}, which a spec's expectations alone read: a bench measures what is simulated"
+            ))),
             Kind::Value {
                 unit,
                 number,
@@ -545,7 +571,7 @@ impl Checker<'_> {
             return Ok(Named {
                 unit: unit.to_string(),
                 number: NUMBERS.contains(&dotted.as_str()),
-                process: name.starts_with(PROCESS),
+                process: name.starts_with(PROCESS).then_some(PROCESS),
                 constant: None,
             });
         }
@@ -558,7 +584,7 @@ impl Checker<'_> {
                 .map(|reading| Named {
                     unit: reading.unit,
                     number: reading.number,
-                    process: false,
+                    process: None,
                     constant: None,
                 })
                 .map_err(Some)
@@ -567,6 +593,22 @@ impl Checker<'_> {
             CONDITION => return read(&self.schema.condition),
             PARAMETERS => return read(&self.schema.parameters),
             REQUIREMENTS => return read(&self.schema.requirements),
+            PDK if test || spec_formula => {
+                if pool.message_by_name(PDK_MESSAGE).is_none() {
+                    return Err(Some(format!(
+                        "{PDK} reads the PDK's descriptor, {PDK_MESSAGE}, which the block's descriptors lack: add //ledare/pdk:pdk_proto to its descriptor set"
+                    )));
+                }
+                return read(PDK_MESSAGE).map(|named| Named {
+                    process: Some(PDK),
+                    ..named
+                });
+            }
+            PDK => {
+                return Err(Some(format!(
+                    "a spec's expectations alone read {PDK}: a bench measures what is simulated"
+                )));
+            }
             LAYOUT if formula => {
                 return Err(Some(format!(
                     "a formula reads no {LAYOUT}: an expectation reads it in place, so that what a test reads of the layout, which a sweep draws for it, stands in the test"
@@ -599,7 +641,7 @@ impl Checker<'_> {
                     return Ok(Named {
                         unit: dimension.clone(),
                         number: false,
-                        process: false,
+                        process: None,
                         constant: None,
                     });
                 }
@@ -652,12 +694,12 @@ impl Checker<'_> {
             }
             Scope::Bench => Vec::new(),
             Scope::Test(measures) => {
-                words.extend([LAYOUT, PROCESS]);
+                words.extend([LAYOUT, PROCESS, PDK]);
                 measures.keys().map(String::as_str).collect()
             }
             Scope::Formula(_) => {
                 if spec_formula {
-                    words.push(PROCESS);
+                    words.extend([PROCESS, PDK]);
                 }
                 Vec::new()
             }
@@ -750,54 +792,132 @@ impl Checker<'_> {
         Ok(Named {
             unit: reading.unit,
             number: reading.number,
-            process: false,
+            process: None,
             constant: None,
         })
     }
 
-    /// The unit of a statistic, of the figure of a population that it reads,
-    /// whose samples are quantities, as spec.py's statistics take them.
-    fn statistic(&self, read: &Read, scope: &Scope) -> Result<String, Unresolved> {
+    /// The unit of a statistic, of what it reads of each sample or case of a
+    /// population, its argument: a figure of the population, or an
+    /// expression of its figures, of one population of the statistic's
+    /// kind, and of the names that the test's expressions read but its
+    /// measures, a quantity, as spec.py's statistics take quantities; else
+    /// none, each error a diagnostic at its place in `expression`.
+    fn statistic(
+        &mut self,
+        file: File,
+        expression: &Expression,
+        read: &Read,
+        scope: &Scope,
+    ) -> Option<String> {
         let Scope::Test(measures) = scope else {
-            return Err(Some(
-                "only a spec's expectations read a statistic".to_string(),
-            ));
+            self.error(file, read.at, "only a spec's expectations read a statistic");
+            return None;
         };
         let statistic = read.statistic;
-        let [root, rest @ ..] = read.path.as_slice() else {
-            return Err(None);
-        };
-        let Some(measure) = measures.get(root) else {
-            return Err(Some(format!(
-                "nothing is named {root} here: {} reads a measure of the test, of {}",
-                statistic.name,
-                listed(&measures.keys().collect::<Vec<_>>())
-            )));
-        };
-        if measure.population != Some(statistic.population) {
-            let is = match measure.population {
-                Some(population) => format!("a population of {}", population.what()),
-                None => "a measurement of one".to_string(),
+        let mut units = BTreeMap::new();
+        let mut numbers = BTreeSet::new();
+        let mut population: Option<&str> = None;
+        let mut resolved = true;
+        for (path, location) in expression::names(&read.argument) {
+            let at = expression::at(expression, location);
+            let [root, rest @ ..] = path else {
+                return None;
             };
-            return Err(Some(format!(
-                "{} reads a population of {}, and {root} is {is}: measure {}",
-                statistic.name,
-                statistic.population.what(),
-                statistic.population.declared(measure.name)
-            )));
+            let named = match measures.get(root) {
+                Some(measure) if measure.population != Some(statistic.population) => {
+                    let is = match measure.population {
+                        Some(population) => format!("a population of {}", population.what()),
+                        None => "a measurement of one".to_string(),
+                    };
+                    Err(Some(format!(
+                        "{} reads a population of {}, and {root} is {is}: measure {}",
+                        statistic.name,
+                        statistic.population.what(),
+                        statistic.population.declared(measure.name)
+                    )))
+                }
+                Some(measure) => match population {
+                    Some(other) if other != root => Err(Some(format!(
+                        "{} reads the figures of one population, each sample's or case's, and {other} and {root} are two",
+                        statistic.name
+                    ))),
+                    _ => {
+                        population = Some(root.as_str());
+                        self.figure(root, rest, measure)
+                    }
+                },
+                None => self.resolve(file, path, scope),
+            };
+            match named {
+                Ok(named) => {
+                    if named.number {
+                        numbers.insert(path.join("."));
+                    }
+                    units.insert(path.join("."), named.unit);
+                }
+                Err(why) => {
+                    resolved = false;
+                    if let Some(why) = why {
+                        self.error(file, at, why);
+                    }
+                }
+            }
         }
-        let figure = self.figure(root, rest, measure)?;
-        if figure.number {
-            return Err(Some(format!(
-                "{} reads quantities, and {} is a number: a statistic's samples are quantities, each in the unit that it is in",
-                statistic.name,
-                expression::shown(&read.path)
-            )));
+        if !resolved {
+            return None;
         }
-        let unit = figure.unit;
+        if population.is_none() {
+            self.error(
+                file,
+                read.at,
+                format!(
+                    "{} reads a figure of a population of {}, of a measure of the test, of {}, as {}(offsets.offset)",
+                    statistic.name,
+                    statistic.population.what(),
+                    listed(&measures.keys().collect::<Vec<_>>()),
+                    statistic.name
+                ),
+            );
+            return None;
+        }
+        let checked = match check_units(&read.argument, &units) {
+            Ok(checked) => checked,
+            Err(errors) => {
+                for error in errors {
+                    self.error(file, expression::at(expression, &error.at), error.message);
+                }
+                return None;
+            }
+        };
+        match analysis(&read.argument, &BTreeSet::new(), &numbers) {
+            Err((location, why)) => {
+                self.error(file, expression::at(expression, &location), why);
+                return None;
+            }
+            Ok(found) if found.operand == Operand::Number => {
+                self.error(
+                    file,
+                    read.at,
+                    format!(
+                        "{} reads quantities, and what {} reads of each sample or case is a number: a statistic's samples are quantities, each in the unit that it is in",
+                        statistic.name, read.marker
+                    ),
+                );
+                return None;
+            }
+            Ok(_) => {}
+        }
+        let unit = checked.unit().to_string();
         match statistic.per {
-            None => Ok(unit),
-            Some(per) => quantity::quotient(&unit, per).map_err(|error| Some(error.to_string())),
+            None => Some(unit),
+            Some(per) => match quantity::quotient(&unit, per) {
+                Ok(unit) => Some(unit),
+                Err(error) => {
+                    self.error(file, read.at, error.to_string());
+                    None
+                }
+            },
         }
     }
 
@@ -1750,7 +1870,11 @@ impl Checker<'_> {
         let scope = Scope::Test(&measures);
         for expectation in &test.expectations {
             let label = &expectation.label;
-            let value = self.value(file, &expectation.value, &scope);
+            let valued = self.value(file, &expectation.value, &scope);
+            if let Some(holds) = expectation.holds.as_option() {
+                self.holds(label, holds, valued.as_ref());
+            }
+            let value = valued.map(|(unit, _)| unit);
             let same = |checker: &mut Self, limit: &Expression, what: &str| {
                 let unit = checker.limit(file, limit, &scope)?;
                 if let Some(value) = &value
@@ -1811,6 +1935,63 @@ impl Checker<'_> {
                     format!("{label} has no limit"),
                 ),
             }
+        }
+    }
+
+    /// What `label`'s limit holds, `holds`, a value's name of `ledare.Holds`
+    /// but its unset one, of its value `valued`, its unit and whether it
+    /// reads a standard deviation, where it checks: a guideline on
+    /// resistors' size held by a spread of Monte Carlo samples, which reads
+    /// `sigma`, and one on a supply's wiring by a value in V, as the
+    /// expectation core holds them when it records one, which refuses what
+    /// else it can't hold (decisions/verification.md, "A guideline of the
+    /// PDK's that only a limit of the block's spec can hold ...").
+    fn holds(&mut self, label: &str, holds: &Reference, valued: Option<&(String, bool)>) {
+        let file = File::Spec;
+        let names: Vec<&str> = self
+            .schema
+            .pool
+            .enum_by_name(HOLDS)
+            .map(|found| {
+                found
+                    .values()
+                    .iter()
+                    .filter(|value| value.number() != 0)
+                    .map(|value| value.name())
+                    .collect()
+            })
+            .unwrap_or_default();
+        if !names.contains(&holds.name.as_str()) {
+            self.error(
+                file,
+                at(&holds.place),
+                format!(
+                    "{:?} is no guideline that a limit holds: they are {}",
+                    holds.name,
+                    listed(&names)
+                ),
+            );
+            return;
+        }
+        let Some((unit, sigma)) = valued else {
+            return;
+        };
+        match holds.name.as_str() {
+            "RESISTOR_SIZE" if !sigma => self.error(
+                file,
+                at(&holds.place),
+                format!(
+                    "{label} holds resistors' size, which only a spread of Monte Carlo samples holds, a standard deviation's bound, sigma(...), scaled or its absolute value"
+                ),
+            ),
+            "SUPPLY_WIRING" if quantity::of_dimension(unit, "V").is_err() => self.error(
+                file,
+                at(&holds.place),
+                format!(
+                    "{label} holds a supply's wiring, which only a drop of a supply or ground holds, in V, and this is in {unit}"
+                ),
+            ),
+            _ => {}
         }
     }
 

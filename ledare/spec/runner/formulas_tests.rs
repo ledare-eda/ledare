@@ -232,6 +232,75 @@ fn a_literal_formula_reads_as_its_literal_where_the_evaluator_tells_them_apart()
     );
 }
 
+/// What the test of `spec`, named `mismatch`, of the Monte Carlo samples of
+/// the tests' type that report_tests.rs extracts, records at the nominal
+/// condition, as bytes; or every reason that the spec doesn't read or check.
+fn sampled_at_nominal(spec: &str) -> Result<Bytes, Vec<String>> {
+    let loaded = loading(BENCH, spec)?;
+    let pool = pool();
+    let responses = crate::report_tests::extracted(&pool, &crate::report_tests::gains());
+    let extracted = Extracted::new(pool, &responses).expect("extractions");
+    let evaluation = Evaluation {
+        spec_file: "test.spec",
+        formulas: &loaded.spec_formulas,
+        messages: &loaded.messages,
+        block: &loaded.block,
+        extracted: &extracted,
+    };
+    let at = Condition::default();
+    let vdd = at.vdd(&pdk()).expect("a supply");
+    Ok(bytes(&evaluation.test(&loaded.spec.tests[0], 0, &at, vdd)))
+}
+
+#[test]
+fn a_literal_formula_reads_as_its_literal_inside_a_statistic() {
+    // A statistic's argument is evaluated sample by sample, apart from the
+    // expression that holds it, and reads a literal formula as its literal
+    // there too, as the checker does: a dimensioned base's exponent among
+    // them, which the evaluator reads exactly where it is a literal.
+    let test = |value: &str, unit: &str| {
+        spec_text(&format!(
+            r#""mismatch": test(
+            measures = {{"gains": monte_carlo(bench().gain, samples = 3)}},
+            expect = [at_most({value}, q("1000 {unit}"), label = "x")],
+        ),"#
+        ))
+    };
+    for (formulas, outer, in_place, unit) in [
+        (
+            "two = 2",
+            "sigma(gains.gain ** two)",
+            "sigma(gains.gain ** 2)",
+            "(V/V)^2",
+        ),
+        (
+            "two = 2",
+            "mean(gains.gain ** two)",
+            "mean(gains.gain ** 2)",
+            "(V/V)^2",
+        ),
+        (
+            "k = q(\"3 1\")",
+            "3 * sigma(gains.gain * k)",
+            "3 * sigma(gains.gain * q(\"3 1\"))",
+            "V/V",
+        ),
+        (
+            "base = q(\"1 V/V\")\nref = base",
+            "abs(mean(gains.gain - ref))",
+            "abs(mean(gains.gain - q(\"1 V/V\")))",
+            "V/V",
+        ),
+    ] {
+        let with = format!("{formulas}\n{}", test(outer, unit));
+        let without = test(in_place, unit);
+        let (found, expected) = (sampled_at_nominal(&with), sampled_at_nominal(&without));
+        let expected = expected.unwrap_or_else(|why| panic!("{without}: {why:#?}"));
+        assert!(!expected.1, "{without} records an error");
+        assert_eq!(found, Ok(expected), "{with}\nrecords as\n{without}");
+    }
+}
+
 #[test]
 fn the_scope_reads_a_formula_as_an_expectation_does() {
     // The scope's evaluation, through which a bench's expressions and a

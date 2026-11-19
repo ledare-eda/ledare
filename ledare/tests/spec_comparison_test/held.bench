@@ -1,0 +1,29 @@
+held = fixture(
+    drawing = r"""
+   [a]
+    |
+    p
+    VA
+    n
+    |
+  [vss]
+
+      DUT([a] [vss])
+""",
+    ground = "vss",
+    elements = {
+        "DUT": dut(),
+        "VA": vsource(condition().vdd / 2),
+    },
+    doc = "The resistor held at half the supply.",
+)
+
+bench(
+    measurements = {
+        "current": operating_point(
+            held,
+            currents = ["VA"],
+            doc = "The current that the source drives into the resistor.",
+        ),
+    },
+)

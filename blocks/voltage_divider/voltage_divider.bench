@@ -1,0 +1,34 @@
+across_supply = fixture(
+    drawing = r"""
+   [vin]
+     |
+     p
+    VIN
+     n
+     |
+   [vss]
+
+      DUT([vin] [out] [vss])
+""",
+    ground = "vss",
+    elements = {
+        "DUT": dut(),
+        "VIN": vsource(condition().vdd),
+    },
+    doc = "The divider across the supply, its output unloaded.",
+)
+
+bench(
+    measurements = {
+        "divider": operating_point(
+            across_supply,
+            voltages = ["out"],
+            currents = ["VIN"],
+            doc = """
+                The divider across the supply: its output's voltage, whose ratio to the supply the
+                spec holds, and the current that it draws from the supply, by which the supply
+                divides into its resistance.
+            """,
+        ),
+    },
+)

@@ -497,7 +497,8 @@ fn read_in(texts: Vec<String>) -> BTreeSet<String> {
         };
         if let Ok(converted) = expression::tree(&expression, true) {
             read.extend(
-                names(&converted.tree)
+                converted
+                    .names()
                     .into_iter()
                     .map(|(path, _)| path[0].clone()),
             );

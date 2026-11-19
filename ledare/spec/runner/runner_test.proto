@@ -9,12 +9,15 @@ package ledare.runner_test;
 
 import "ledare/quantity/quantity.proto";
 import "ledare/spec/measurements/roles.proto";
+import "ledare/units.proto";
 
 message TestParameters {
   ledare.Quantity bias_current = 1 [(ledare.dimension) = "A"];
   // Read at its default where the file leaves it out.
   int32 ratio = 2 [default = 3];
   double fraction = 3;
+  // An exact length, which an expression reads as a quantity of length.
+  ledare.Length length = 4;
 }
 
 message TestRequirements {

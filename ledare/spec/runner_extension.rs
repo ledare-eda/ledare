@@ -22,7 +22,7 @@ mod _runner {
     use pyo3::prelude::*;
     use pyo3::types::PyBytes;
     use spec_format::model::{Expectation, Expression, Spec, expectation, measure};
-    use spec_format::{FileDescriptorSet, LAYOUT, MeasurementType, names, read_spec, tree};
+    use spec_format::{FileDescriptorSet, LAYOUT, MeasurementType, read_spec, tree};
     use spec_runner::figures::Extracted;
     use spec_runner::load::{Block, Loaded, Text, loaded};
     use spec_runner::plan::{Check, plan};
@@ -121,7 +121,8 @@ mod _runner {
             for expression in test.expectations.iter().flat_map(expressions) {
                 let converted = tree(expression, true)
                     .map_err(|errors| lines(errors.into_iter().map(|(_, why)| why).collect()))?;
-                area |= names(&converted.tree)
+                area |= converted
+                    .names()
                     .iter()
                     .any(|(found, _)| found.first().map(String::as_str) == Some(LAYOUT));
             }

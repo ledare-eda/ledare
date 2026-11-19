@@ -1,7 +1,9 @@
 load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_test.bzl", "py_test")
-load("//ledare:ledare.bzl", "ledare_block", "ledare_variant", "picture_explain")
+load("@rules_rust//rust:defs.bzl", "rust_test")
+load("//ledare:ledare.bzl", "ledare_block", "ledare_variant", "picture_explain", "spec_of_data")
+load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
 
 _SINGLE_CUT_DECLINES = {
     "voltage_divider": {
@@ -110,12 +112,23 @@ _PARAMETERS_FILES = {
     "sky130A": "parameters/sky130A.txtpb",
 }
 
+# The divider's bench and spec as data (docs/bench_format.md), which the
+# runner checks it against (ledare/spec/runner): an OperatingPoint of the
+# divider across the supply, whose ratio, a ratio of voltages, is in V/V, as
+# its spread's limit is, and whose resistance's estimate reads the PDK's
+# descriptor (`pdk()`).
+_SPEC_OF_DATA = spec_of_data(
+    bench = "voltage_divider.bench",
+    descriptors = ":voltage_divider_format_descriptors",
+    parameters_type = "blocks.voltage_divider.VoltageDividerParameters",
+    requirements_type = "blocks.voltage_divider.VoltageDividerRequirements",
+    spec = "voltage_divider.spec",
+    types = ["//ledare/spec/measurements:operating_point"],
+)
+
 ledare_block(
     name = "voltage_divider",
-    srcs = [
-        "voltage_divider_bench.py",
-        "voltage_divider_spec.py",
-    ],
+    srcs = [],
     guideline_declines = _DECLINES["voltage_divider"],
     known_violations = _MATCHING["voltage_divider"],
     layout_deps = [
@@ -134,10 +147,54 @@ ledare_block(
         "sky130A": "requirements/sky130A.txtpb",
     },
     schematic = "voltage_divider.star",
-    spec = "voltage_divider_spec:VoltageDividerSpec",
+    spec = _SPEC_OF_DATA,
     deps = [
         ":voltage_divider_py_pb2",
         "//ledare/quantity",
+    ],
+)
+
+# The descriptors of the divider's messages, the condition's and the PDK's
+# descriptor's, which its spec reads through pdk().
+descriptor_set(
+    name = "voltage_divider_format_descriptors",
+    visibility = ["//visibility:private"],
+    deps = [
+        ":voltage_divider_proto",
+        "//ledare/pdk:pdk_proto",
+        "//ledare/spec:measurement_proto",
+    ],
+)
+
+# Its bench and spec read and checked against those descriptors,
+# OperatingPoint's description and the ports of its schematic, each its
+# canonical text, and what the port holds refused where it would fail.
+rust_test(
+    name = "voltage_divider_format_test",
+    size = "small",
+    srcs = ["voltage_divider_format_test.rs"],
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    data = [
+        "voltage_divider.bench",
+        "voltage_divider.spec",
+        ":voltage_divider_format_descriptors",
+        ":voltage_divider_gf180mcuD_schematic_circuit.binpb",
+        "//ledare/spec/measurements:operating_point_description",
+    ],
+    env = {
+        "BENCH": "$(rlocationpath voltage_divider.bench)",
+        "CIRCUIT": "$(rlocationpath :voltage_divider_gf180mcuD_schematic_circuit.binpb)",
+        "DESCRIPTORS": "$(rlocationpath :voltage_divider_format_descriptors)",
+        "OPERATING_POINT": "$(rlocationpath //ledare/spec/measurements:operating_point_description)",
+        "SPEC": "$(rlocationpath voltage_divider.spec)",
+    },
+    deps = [
+        "//ledare/circuit:circuit_rust_proto",
+        "//ledare/spec/format",
+        "@crates//:buffa",
+        "@rules_rust//rust/runfiles",
     ],
 )
 

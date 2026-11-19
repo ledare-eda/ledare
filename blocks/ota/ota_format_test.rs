@@ -428,8 +428,8 @@ fn wrong_variants_are_refused_at_their_places() {
             "monte_carlo(bench().offset, samples = 50)",
             "bench().offset",
             &[
-                "spec:92:29: sigma reads a population of Monte Carlo samples, and offsets is a measurement of one: measure monte_carlo(bench().offset, samples = 50)",
-                "spec:94:25: mean reads a population of Monte Carlo samples, and offsets is a measurement of one: measure monte_carlo(bench().offset, samples = 50)",
+                "spec:92:35: sigma reads a population of Monte Carlo samples, and offsets is a measurement of one: measure monte_carlo(bench().offset, samples = 50)",
+                "spec:94:30: mean reads a population of Monte Carlo samples, and offsets is a measurement of one: measure monte_carlo(bench().offset, samples = 50)",
             ],
         ),
         (

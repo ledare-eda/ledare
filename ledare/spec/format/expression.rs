@@ -12,9 +12,12 @@
 //! A spec's expressions may also hold the statistics of a population, as
 //! `3 * sigma(offsets.offset)`, which aren't the evaluator's functions: of a
 //! population, not of a value. Each becomes a name of the tree that no file
-//! can write, its call's text, which the checker gives the unit of. And they
-//! read a map of a result by its key, `levels.currents["VDD"]`, a path whose
-//! part is the key in brackets (`key_part`). What holds none of these is
+//! can write, its call's text, which the checker gives the unit of, and
+//! keeps its argument apart, a figure of the population or an expression of
+//! its figures, `sigma(dividers.voltages["out"] / condition().vdd)`, which
+//! each sample or case gives a value of. And they read a map of a result by
+//! its key, `levels.currents["VDD"]`, a path whose part is the key in
+//! brackets (`key_part`). What holds none of these is
 //! `quantity_from_python`'s alone.
 
 use quantity::evaluator::{Binary, Expr, FUNCTIONS, MOST_DEPTH, Node, Unary};
@@ -31,6 +34,9 @@ use crate::{print, read};
 pub const PARAMETERS: &str = "p()";
 /// Its use's requirements: `r().load`.
 pub const REQUIREMENTS: &str = "r()";
+/// The descriptor of the PDK that the check is on, which a spec's
+/// expressions alone read: `pdk().resistor_classes["poly_high"].sheet_resistance`.
+pub const PDK: &str = "pdk()";
 /// The condition: `condition().vdd`.
 pub const CONDITION: &str = "condition()";
 /// The block's layout, which a spec's expressions alone read: `layout().area`.
@@ -41,7 +47,7 @@ pub const PROCESS: &str = "process()";
 
 /// The words that an expression reads by their fields, each the root of a
 /// path, with its brackets.
-pub const WORDS: &[&str] = &[PARAMETERS, REQUIREMENTS, CONDITION, LAYOUT, PROCESS];
+pub const WORDS: &[&str] = &[PARAMETERS, REQUIREMENTS, CONDITION, LAYOUT, PROCESS, PDK];
 
 /// The words of `WORDS`, as a message lists them.
 pub fn words() -> String {
@@ -112,13 +118,14 @@ pub const STATISTICS: &[Statistic] = &[
     },
 ];
 
-/// A statistic as an expression holds it: its function, the path of the
-/// population's figure that it reads, and where its call stands; its
-/// tree's name is `marker`, its call's text.
+/// A statistic as an expression holds it: its function, what it reads of
+/// each sample or case, its argument, a figure of the population or an
+/// expression of its figures, and where its call stands; its tree's name is
+/// `marker`, its call's text.
 #[derive(Clone, Debug)]
 pub struct Read {
     pub statistic: &'static Statistic,
-    pub path: Vec<String>,
+    pub argument: Expr<Location>,
     pub at: Option<At>,
     pub marker: String,
 }
@@ -129,6 +136,18 @@ pub struct Read {
 pub struct Converted {
     pub tree: Expr<Location>,
     pub statistics: Vec<Read>,
+}
+
+impl Converted {
+    /// Every name that it reads, its tree's (`names`) and then its
+    /// statistics' arguments', each a path at its node's location.
+    pub fn names(&self) -> Vec<(&[String], &Location)> {
+        let mut found = names(&self.tree);
+        for read in &self.statistics {
+            found.extend(names(&read.argument));
+        }
+        found
+    }
 }
 
 /// Where `location`, a node's of a converted tree, stands in the file; none
@@ -267,6 +286,7 @@ pub fn tree(
         expression,
         lines: Lines::new(text),
         statistics,
+        within: false,
         read: Vec::new(),
         errors: Vec::new(),
         depth: 0,
@@ -304,16 +324,19 @@ pub fn tree(
         ));
     }
     moved(&mut tree, expression);
-    Ok(Converted {
-        tree,
-        statistics: converter.read,
-    })
+    let mut statistics = converter.read;
+    for read in &mut statistics {
+        moved(&mut read.argument, expression);
+    }
+    Ok(Converted { tree, statistics })
 }
 
 struct Converter<'a> {
     expression: &'a Expression,
     lines: Lines<'a>,
     statistics: bool,
+    /// Whether it converts a statistic's argument, which holds none.
+    within: bool,
     read: Vec<Read>,
     errors: Vec<(Option<At>, String)>,
     depth: usize,
@@ -321,16 +344,20 @@ struct Converter<'a> {
 
 /// Whether `expr` holds what `quantity_from_python` doesn't read: a call of
 /// a word, as `p().bias_current` reads one, or an attribute of another
-/// call, which the format refuses in its words; and with `statistics`, what
-/// only a spec's expectations read, a call of a statistic, or a map's key,
-/// as `currents["VDD"]`; at most `MOST_DEPTH` deep.
+/// call, which the format refuses in its words; a key of a path of the
+/// PDK's descriptor, `pdk().resistor_classes["poly_high"]`; and with
+/// `statistics`, what only a spec's expectations read, a call of a
+/// statistic, or a map's key, as `currents["VDD"]`; at most `MOST_DEPTH`
+/// deep.
 fn holds_own(expr: &Py, statistics: bool, depth: usize) -> bool {
     if depth > MOST_DEPTH {
         return false;
     }
     let own = |expr: &Py| holds_own(expr, statistics, depth + 1);
     match expr {
-        Py::Subscript(_) => statistics,
+        // A key of a path of the PDK's descriptor, `pdk()`, which a spec's
+        // formulas read too, or of a spec's expectation's.
+        Py::Subscript(_) => statistics || rooted_at(expr) == Some(PDK),
         Py::Call(call) => {
             matches!(&*call.func, Py::Name(name) if word(name.id.as_str()).is_some()
                 || (statistics && statistic(name.id.as_str()).is_some()))
@@ -344,6 +371,25 @@ fn holds_own(expr: &Py, statistics: bool, depth: usize) -> bool {
             matches!(&*attribute.value, Py::Call(_)) || own(&attribute.value)
         }
         _ => false,
+    }
+}
+
+/// The word that the path `expr` is of, its root with its brackets, where
+/// it is one: `pdk()` of `pdk().resistor_classes["poly_high"]`.
+fn rooted_at(expr: &Py) -> Option<&'static str> {
+    let mut base = expr;
+    loop {
+        match base {
+            Py::Attribute(attribute) => base = &attribute.value,
+            Py::Subscript(subscript) => base = &subscript.value,
+            Py::Call(call) if call.arguments.is_empty() => {
+                return match &*call.func {
+                    Py::Name(name) => word(name.id.as_str()),
+                    _ => None,
+                };
+            }
+            _ => return None,
+        }
     }
 }
 
@@ -363,6 +409,7 @@ pub fn example(root: &str) -> String {
         REQUIREMENTS => "load",
         CONDITION => "vdd",
         LAYOUT => "area",
+        PDK => "resistor_classes[\"poly_high\"].sheet_resistance",
         _ => "threshold_gradient",
     };
     format!("{root}.{field}")
@@ -645,32 +692,42 @@ impl Converter<'_> {
         Some(Expr::to(self.location(call.range()), converted?, text))
     }
 
-    /// A statistic's call: of one path, a population's figure.
+    /// A statistic's call: of one argument, a population's figure or an
+    /// expression of its figures, which holds no statistic.
     fn statistic(
         &mut self,
         statistic: &'static Statistic,
         call: &ruff_python_ast::ExprCall,
     ) -> Option<Expr<Location>> {
         let name = statistic.name;
+        if self.within {
+            return self.fail(
+                call.range(),
+                format!(
+                    "a statistic of a statistic: {name} reads a population's figures, each sample's or case's, and a statistic is of the whole population"
+                ),
+            );
+        }
         let takes = || {
             format!(
-                "{name} takes one figure of a population of {}, as {name}(offsets.offset)",
+                "{name} takes one figure of a population of {}, or an expression of its figures, as {name}(offsets.offset)",
                 statistic.population.what()
             )
         };
         let ([argument], []) = (&call.arguments.args[..], &call.arguments.keywords[..]) else {
             return self.fail(call.range(), takes());
         };
-        let Ok(path) = path_of(argument) else {
-            return self.fail(argument.range(), takes());
-        };
+        self.within = true;
+        let argument = self.convert(argument);
+        self.within = false;
+        let argument = argument?;
         let range = call.range();
         let marker =
             self.expression.text[range.start().to_usize()..range.end().to_usize()].to_string();
         let location = self.location(range);
         self.read.push(Read {
             statistic,
-            path,
+            argument,
             at: placed(self.expression, &location),
             marker: marker.clone(),
         });

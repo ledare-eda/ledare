@@ -688,7 +688,7 @@ fn a_form_of_an_earlier_version_is_refused_with_what_to_write() {
     assert_eq!(
         bench_with("capacitor(r().load)", "capacitor(f().load)"),
         [
-            "bench:18:25: an attribute or a key of anything but a name or a word: a path is a name's, as loop.phase_margin or currents[\"VDD\"], or a word's, of p(), r(), condition(), layout() and process()"
+            "bench:18:25: an attribute or a key of anything but a name or a word: a path is a name's, as loop.phase_margin or currents[\"VDD\"], or a word's, of p(), r(), condition(), layout(), process() and pdk()"
         ]
     );
 }
@@ -725,10 +725,19 @@ fn an_expression_converts_where_it_is_read() {
             "bench:16:24: no function is named sigma: the functions are abs, exp, ln, log10, max, min, sqrt"
         ]
     );
+    // A statistic of an expression of its population's figures, each of
+    // its sample's, is typed as any expression.
     assert_eq!(
         spec_with("3 * sigma(offsets.offset)", "3 * sigma(offsets.offset + 1)"),
         [
-            "spec:32:35: sigma takes one figure of a population of Monte Carlo samples, as sigma(offsets.offset)"
+            "spec:32:35: can't add V (at 32:35) to 1 (at 32:52): an addition's operands are of one dimension"
+        ]
+    );
+    // It takes one argument.
+    assert_eq!(
+        spec_with("3 * sigma(offsets.offset)", "3 * sigma(offsets.offset, 1)"),
+        [
+            "spec:32:29: sigma takes one figure of a population of Monte Carlo samples, or an expression of its figures, as sigma(offsets.offset)"
         ]
     );
 }
@@ -1128,7 +1137,7 @@ fn every_name_that_a_spec_reads_exists_in_its_bench() {
     assert_eq!(
         spec_with("at_least(response.dc_gain", "at_least(swing.dc_gain"),
         [
-            "spec:10:26: nothing is named swing here: an expression reads the fields of p(), r(), condition(), layout() and process(), as p().bias_current, and the names of the test's measures, levels and response"
+            "spec:10:26: nothing is named swing here: an expression reads the fields of p(), r(), condition(), layout(), process() and pdk(), as p().bias_current, and the names of the test's measures, levels and response"
         ]
     );
 }
@@ -1138,7 +1147,7 @@ fn a_statistic_reads_a_population_of_its_kind() {
     assert_eq!(
         spec_with("3 * sigma(offsets.offset)", "3 * sigma(cases.offset)"),
         [
-            "spec:32:29: sigma reads a population of Monte Carlo samples, and cases is a population of gradients' cases: measure monte_carlo(bench().offset, samples = 50)"
+            "spec:32:35: sigma reads a population of Monte Carlo samples, and cases is a population of gradients' cases: measure monte_carlo(bench().offset, samples = 50)"
         ]
     );
     assert_eq!(
@@ -1147,7 +1156,7 @@ fn a_statistic_reads_a_population_of_its_kind() {
             "threshold_sensitivity(offsets.offset)"
         ),
         [
-            "spec:34:21: threshold_sensitivity reads a population of gradients' cases, and offsets is a population of Monte Carlo samples: measure gradients(bench().offset)"
+            "spec:34:43: threshold_sensitivity reads a population of gradients' cases, and offsets is a population of Monte Carlo samples: measure gradients(bench().offset)"
         ]
     );
     assert_eq!(
@@ -2082,7 +2091,7 @@ fn a_model_edited_as_a_proto_is_held_to_the_readers_rules() {
             format!("spec:6:9: {blank}"),
             "spec:6:9: a test is named without test_, which its reports add: \"response\"".to_string(),
             format!("spec:10:66: {blank}"),
-            "spec:32:29: nothing is named offsets here: sigma reads a measure of the test, of cases and sigma".to_string(),
+            "spec:32:35: nothing is named offsets here: an expression reads the fields of p(), r(), condition(), layout(), process() and pdk(), as p().bias_current, and the names of the test's measures, cases and sigma".to_string(),
             "spec:32:76: a label names the expectation in its report: it is empty".to_string(),
         ]
     );
@@ -2249,6 +2258,287 @@ fn a_conditions_values_are_finite_in_a_proto_too() {
             "bench:62:18: a supply, a fraction of the nominal one, is a number, as 27 or 0.9",
             "spec:7:48: a temperature, in degC, is a number, as 27 or 0.9",
             "spec:7:73: a supply, a fraction of the nominal one, is a number, as 27 or 0.9",
+        ]
+    );
+}
+
+// ---------------------------------------------------------------------------
+// What the voltage divider's port added (proposals/measurements.md, step
+// 6): what a limit holds, the PDK's descriptor, exact lengths, and a
+// statistic of an expression of its population's figures.
+// ---------------------------------------------------------------------------
+
+const SPREAD: &str =
+    r#"at_most(3 * sigma(offsets.offset), r().max_offset, label = "offset_3sigma")"#;
+
+fn spread_with(new: &str) -> Vec<String> {
+    spec_with(SPREAD, new)
+}
+
+#[test]
+fn a_limit_states_the_guideline_that_it_holds() {
+    let holding = replaced(
+        SPEC,
+        SPREAD,
+        r#"at_most(3 * sigma(offsets.offset), r().max_offset, label = "offset_3sigma", holds = "RESISTOR_SIZE")"#,
+    );
+    assert_eq!(diagnostics(BENCH, &holding), Vec::<String>::new());
+    let model = read_spec(&holding).expect("the spec reads");
+    let held = model.tests[1].expectations[0].holds.as_option();
+    assert_eq!(held.map(|holds| holds.name.as_str()), Some("RESISTOR_SIZE"));
+    // A name of ledare.Holds, but its unset one.
+    assert_eq!(
+        spread_with(
+            r#"at_most(3 * sigma(offsets.offset), r().max_offset, label = "offset_3sigma", holds = "HOLDS_UNSPECIFIED")"#
+        ),
+        [
+            "spec:32:101: \"HOLDS_UNSPECIFIED\" is no guideline that a limit holds: they are RESISTOR_SIZE and SUPPLY_WIRING"
+        ]
+    );
+    // A string, as a fixed value is.
+    assert_eq!(
+        spread_with(
+            r#"at_most(3 * sigma(offsets.offset), r().max_offset, label = "offset_3sigma", holds = RESISTOR_SIZE)"#
+        ),
+        ["spec:32:101: what a limit holds, a guideline's name is a string, as \"...\""]
+    );
+    // Resistors' size by a spread alone, which reads sigma.
+    assert_eq!(
+        spec_with(
+            r#"at_least(response.dc_gain, r().min_gain, label = "gain")"#,
+            r#"at_least(response.dc_gain, r().min_gain, label = "gain", holds = "RESISTOR_SIZE")"#,
+        ),
+        [
+            "spec:10:82: gain holds resistors' size, which only a spread of Monte Carlo samples holds, a standard deviation's bound, sigma(...), scaled or its absolute value"
+        ]
+    );
+    // A supply's wiring by a drop, in V.
+    assert_eq!(
+        spec_with(
+            r#"at_least(response.dc_gain, r().min_gain, label = "gain")"#,
+            r#"at_least(response.dc_gain, r().min_gain, label = "gain", holds = "SUPPLY_WIRING")"#,
+        ),
+        [
+            "spec:10:82: gain holds a supply's wiring, which only a drop of a supply or ground holds, in V, and this is in V/V"
+        ]
+    );
+    // A label, then what the limit holds, then the doc, as the printer
+    // writes them.
+    assert_eq!(
+        spread_with(
+            r#"at_most(3 * sigma(offsets.offset), r().max_offset, holds = "RESISTOR_SIZE", label = "offset_3sigma")"#
+        ),
+        Vec::<String>::new()
+    );
+    let printed = crate::print_spec(&read_spec(&holding).expect("the spec reads"));
+    let label = printed.find(r#"label = "offset_3sigma""#);
+    let holds = printed.find(r#"holds = "RESISTOR_SIZE""#);
+    assert!(
+        label.is_some() && holds.is_some() && label < holds,
+        "{printed}"
+    );
+}
+
+#[test]
+fn a_spec_reads_the_pdks_descriptor() {
+    // A class of its descriptor by its name, and its figures: a quantity in
+    // its dimension, an integer named `*_nm` a length, any other a number.
+    let reading = spread_with(
+        r#"at_most(3 * sigma(offsets.offset), r().max_offset, label = "offset_3sigma"),
+                at_least(pdk().resistor_classes["poly_high"].sheet_resistance, q("1 ohm/sq"), label = "sheet"),
+                at_least(pdk().resistor_classes["poly_high"].min_width_nm, pdk().grid_nm, label = "width"),
+                at_most(pdk().resistor_classes["poly_high"].sheet_resistance * (pdk().resistor_classes["poly_high"].min_length_nm / pdk().resistor_classes["poly_high"].min_width_nm), q("1 Mohm"), label = "least")"#,
+    );
+    assert_eq!(reading, Vec::<String>::new());
+    assert_eq!(
+        spread_with(
+            r#"at_most(3 * sigma(offsets.offset), r().max_offset, label = "offset_3sigma"),
+                at_least(pdk().resistor_classes["poly_high"].min_width_nm, q("1 V"), label = "width")"#,
+        ),
+        [
+            "spec:33:76: width's value is in m and its limit in V, two dimensions: hold a figure to a limit of its own dimension"
+        ]
+    );
+    // A formula of the spec reads it, which an expectation reads.
+    let formula = format!(
+        "sheet = pdk().resistor_classes[\"poly_high\"].sheet_resistance\n\n{}",
+        replaced(
+            SPEC,
+            SPREAD,
+            r#"at_most(3 * sigma(offsets.offset), r().max_offset, label = "offset_3sigma"),
+                at_least(sheet, q("1 ohm/sq"), label = "sheet")"#
+        )
+    );
+    assert_eq!(diagnostics(BENCH, &formula), Vec::<String>::new());
+    // A list of classes is read by a class's name.
+    assert_eq!(
+        spread_with(
+            r#"at_most(3 * sigma(offsets.offset), r().max_offset, label = "offset_3sigma"),
+                at_least(pdk().resistor_classes.min_width_nm, q("1 nm"), label = "width")"#
+        ),
+        [
+            "spec:33:26: pdk().resistor_classes is a list of messages, of which an expression reads one by its name, as pdk().resistor_classes[\"...\"]"
+        ]
+    );
+    assert_eq!(
+        spread_with(
+            r#"at_most(3 * sigma(offsets.offset), r().max_offset, label = "offset_3sigma"),
+                at_least(pdk().resistor_classes["poly_high"].width, q("1 nm"), label = "width")"#
+        ),
+        [
+            "spec:33:26: pdk().resistor_classes[\"poly_high\"] has no field width: its fields are name, description, cell, sheet_resistance, end_resistance, heads_in_model, min_width_nm, min_length_nm, fixed_width_nm and spice"
+        ]
+    );
+    // A bench measures what is simulated.
+    assert_eq!(
+        bench_with(
+            "vsource(condition().vdd),",
+            "vsource(condition().vdd + pdk().grid_nm * q(\"1 V/nm\")),"
+        ),
+        ["bench:16:42: a spec's expectations alone read pdk(): a bench measures what is simulated"]
+    );
+    // Its descriptor's message is the block's descriptors', as the runner
+    // decodes it by them.
+    let without = |set: &mut FileDescriptorSet| {
+        set.file
+            .retain(|file| file.name.as_deref() != Some("ledare/pdk/pdk.proto"));
+    };
+    let mut lacking = descriptors();
+    without(&mut lacking);
+    // The tests' own type's descriptors are the block's.
+    let mut described = types();
+    for found in &mut described {
+        without(&mut found.descriptors);
+    }
+    let schema = Schema::new(
+        lacking,
+        "ledare.format_test.TestParameters",
+        "ledare.format_test.TestRequirements",
+        "ledare.Condition",
+        described,
+        &ports(),
+    )
+    .expect("a schema without the PDK's descriptor");
+    let spec = replaced(
+        SPEC,
+        SPREAD,
+        r#"at_most(3 * sigma(offsets.offset), r().max_offset, label = "offset_3sigma"),
+                at_least(pdk().grid_nm, q("1 nm"), label = "grid")"#,
+    );
+    let (bench_model, spec_model) = (
+        read_bench(BENCH).expect("the bench reads"),
+        read_spec(&spec).expect("the spec reads"),
+    );
+    assert_eq!(
+        rendered(&check(&bench_model, &spec_model, &schema), BENCH, &spec),
+        [
+            "spec:33:26: pdk() reads the PDK's descriptor, ledare.Pdk, which the block's descriptors lack: add //ledare/pdk:pdk_proto to its descriptor set"
+        ]
+    );
+}
+
+#[test]
+fn an_exact_length_reads_as_a_quantity_of_length() {
+    // In a spec's expectations and a bench's values, a quantity of length,
+    // which a length of the PDK's descriptor divides into a ratio of
+    // lengths, as squares.
+    assert_eq!(
+        spread_with(
+            r#"at_most(3 * sigma(offsets.offset), r().max_offset, label = "offset_3sigma"),
+                at_least(p().unit_length, q("1 um"), label = "length"),
+                at_most(pdk().resistor_classes["poly_high"].sheet_resistance * (p().unit_length / pdk().resistor_classes["poly_high"].min_width_nm), q("1 Mohm"), label = "unit")"#
+        ),
+        Vec::<String>::new()
+    );
+    assert_eq!(
+        bench_with(
+            "capacitor(r().load)",
+            "capacitor(r().load / q(\"1 um\") * p().unit_length)"
+        ),
+        Vec::<String>::new()
+    );
+    // Of length, not of another dimension; and a ratio of lengths is no
+    // number, so a resistance's estimate is in ohm/sq of squares.
+    assert_eq!(
+        spread_with(
+            r#"at_most(3 * sigma(offsets.offset), r().max_offset, label = "offset_3sigma"),
+                at_least(p().unit_length, q("1 V"), label = "length")"#
+        ),
+        [
+            "spec:33:43: length's value is in m and its limit in V, two dimensions: hold a figure to a limit of its own dimension"
+        ]
+    );
+    // Whole, not by its fields.
+    assert_eq!(
+        spread_with(
+            r#"at_most(3 * sigma(offsets.offset), r().max_offset, label = "offset_3sigma"),
+                at_least(p().unit_length.um, q("1 um"), label = "length")"#
+        ),
+        [
+            "spec:33:26: p().unit_length is a length, which an expression reads whole, as a quantity of length"
+        ]
+    );
+}
+
+#[test]
+fn a_statistic_reads_an_expression_of_its_populations_figures() {
+    // Of each sample's figures, and the names that the test reads.
+    assert_eq!(
+        spread_with(
+            r#"at_most(3 * sigma(offsets.offset * 2 - r().max_offset), r().max_offset, label = "offset_3sigma")"#
+        ),
+        Vec::<String>::new()
+    );
+    // Of one population.
+    let two = replaced(
+        &replaced(
+            SPEC,
+            r#""offsets": monte_carlo(bench().offset, samples = 30),"#,
+            r#""offsets": monte_carlo(bench().offset, samples = 30),
+                "others": monte_carlo(bench().offset, samples = 30),"#,
+        ),
+        SPREAD,
+        r#"at_most(3 * sigma(offsets.offset - others.offset), r().max_offset, label = "offset_3sigma")"#,
+    );
+    assert_eq!(
+        diagnostics(BENCH, &two),
+        [
+            "spec:33:52: sigma reads the figures of one population, each sample's or case's, and offsets and others are two"
+        ]
+    );
+    // Of a population, not a measurement of one.
+    let one = replaced(
+        &replaced(
+            SPEC,
+            r#""offsets": monte_carlo(bench().offset, samples = 30),"#,
+            r#""offsets": monte_carlo(bench().offset, samples = 30),
+                "single": bench().offset,"#,
+        ),
+        SPREAD,
+        r#"at_most(3 * sigma(offsets.offset - single.offset), r().max_offset, label = "offset_3sigma")"#,
+    );
+    assert_eq!(
+        diagnostics(BENCH, &one),
+        [
+            "spec:33:52: sigma reads a population of Monte Carlo samples, and single is a measurement of one: measure monte_carlo(bench().offset, samples = 50)"
+        ]
+    );
+    // Of some figure of it.
+    assert_eq!(
+        spread_with(
+            r#"at_most(3 * sigma(r().max_offset), r().max_offset, label = "offset_3sigma")"#
+        ),
+        [
+            "spec:32:29: sigma reads a figure of a population of Monte Carlo samples, of a measure of the test, of cases and offsets, as sigma(offsets.offset)"
+        ]
+    );
+    // Of no statistic.
+    assert_eq!(
+        spread_with(
+            r#"at_most(3 * sigma(sigma(offsets.offset)), r().max_offset, label = "offset_3sigma")"#
+        ),
+        [
+            "spec:32:35: a statistic of a statistic: sigma reads a population's figures, each sample's or case's, and a statistic is of the whole population"
         ]
     );
 }

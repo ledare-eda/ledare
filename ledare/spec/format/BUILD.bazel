@@ -80,17 +80,20 @@ proto_library(
     srcs = ["format_test.proto"],
     visibility = ["//visibility:private"],
     deps = [
+        "//ledare:units_proto",
         "//ledare/quantity:quantity_proto",
         "//ledare/spec/measurements:roles_proto",
     ],
 )
 
+# With the PDK's descriptor's message, which a spec reads through pdk().
 descriptor_set(
     name = "format_test_descriptors",
     testonly = True,
     visibility = ["//visibility:private"],
     deps = [
         ":format_test_proto",
+        "//ledare/pdk:pdk_proto",
         "//ledare/spec:measurement_proto",
     ],
 )

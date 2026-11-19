@@ -214,6 +214,25 @@ nanometres (the user's choice was a quantity of length); a sheet resistance in
 `ohm` with squares as a number (a quotient of lengths is a ratio, not a number,
 by the entry above).
 
+**A ratio of two quantities of one dimension is stated in that ratio's unit,
+`V/V` or `A/A`, never in `1`, and so is a requirement on it, by the user's
+decision of 2026-11-19.** It follows from the entry above it but one: `V/V`,
+`A/A` and `1` are three dimensions, so a ratio that a spec of data computes, the
+voltage divider's output over its supply,
+`divider.voltages["out"] / condition().vdd`, is in `V/V`, where its Python bench
+wrote it in `1`, a shortcut that the typed format exposes; its spread's limit,
+`max_ratio_3sigma`, is a field of dimension `V/V`, and a target that is a ratio
+of counts, a number, is stated in `V/V` where a ratio is held to it,
+`q("1 V/V") * target`. Over a target in `V/V` the spread would cancel to `1`, so
+the target stays a number and `3 * sigma(ratio) / target` stays in `V/V`. A
+relative tolerance, `max_ratio_error`, stays a number. So the divider's `ratio`
+and `ratio_3sigma` moved from `1` to `V/V`, every value the same
+(proposals/measurements.md, step 6), and the current mirror's and the mirror
+bank's ratios of currents follow in `A/A` at their ports. *Rejected:* a function
+that states a ratio of one dimension in `1` (the collapse of `V/V` to `1` that
+the units decision rejects, by another door); a custom measurement type that
+gives the ratio in `1` (it hides the same choice in Python).
+
 **What the proposal leaves open of levels: a level over a unit of `Hz`'s
 dimension or its square root is a density, over any other unit a slope; a
 slope's numerator is a difference in `dB`, whichever its level's reference; `dB`
@@ -1183,10 +1202,11 @@ there):
   configuration fixes is private, `_<name>`, and the bench's method
   `<name>(self, *the spec's own parameters) -> MeasurementCall[...]` returns its
   call with each such parameter bound from the configuration, as
-  `VoltageDividerBench.measure()` returns
-  `VoltageDividerBench._measure.call(supply=self.condition.vdd)`, and as the
-  OTA's Python bench's `transfer_curve(span, step)` bound
-  `common_mode=self.common_mode` before its port. A spec declares it in a
+  `BufferBench.transfer_curve()` returns
+  `BufferBench._transfer_curve.call(supply=self.condition.vdd)`, and as the
+  OTA's and the voltage divider's Python benches' `transfer_curve(span, step)`
+  and `measure()` bound `common_mode=self.common_mode` and
+  `supply=self.condition.vdd` before their ports. A spec declares it in a
   factory, `use(bench, bench.measure())`, and never states a bound value nor
   names the private measurement. A builder reads the configuration as fixtures
   and preparations do, and nothing else. A measurement whose parameters are all
@@ -1580,12 +1600,13 @@ and a reader of the model sees the file's order. A place (`Place`: line, column,
 bytes) is unset where no file was read, as a GUI's model, whose diagnostics then
 have none. What the OTA and its low-offset spec need is modelled, with room for
 what the inventory adds: a fixture's parameters, a condition override, an
-activity's transient and its steered inputs, the passive corners. *Rejected:*
-maps by name (no order); the compiler's types, as Stick's model is (the
-proposal's "Rejected"); a field for everything of the inventory now (fixtures
-that a program generates, stimuli from files, `every`, `each`, `holds` and
-functional checks, a sweep's own dimensions), which each port adds when it needs
-it.
+activity's transient and its steered inputs, the passive corners; and what the
+voltage divider's port added, an expectation's guideline that its limit holds
+(`holds`, below). *Rejected:* maps by name (no order); the compiler's types, as
+Stick's model is (the proposal's "Rejected"); a field for everything of the
+inventory now (fixtures that a program generates, stimuli from files, `every`,
+`each` and functional checks, a sweep's own dimensions), which each port adds
+when it needs it.
 
 **An expression is held as its text, as its file writes it, with the place of
 its first character, and parsed again when it is checked: Ruff's parser reads it
@@ -1669,41 +1690,44 @@ spec reads what its bench names through `bench()`: a measure is
 `testbench(bench().<fixture>, ...)`; so a bench's fixtures and its measurements
 are one namespace, which the checker holds a model to. An expectation is
 `at_least`, `at_most`, `between`, `within` or `within_relative` of its value and
-its limit's operands, and `label = "..."`; a test's conditions are a product of
-`corners`, `passive_corners`, `temperatures` and `supplies`, as conditions.py's,
-their values numbers in degC and fractions of the nominal supply. A test is
-named without `test_`, which its reports add (the proposal's "Specs: data"). A
-spec's DC states and activities are one namespace, as a Python spec's methods
-are, of which ledare/spec/data_spec.py makes its class, so the checker refuses a
-state and an activity of one name, at the activity, as the class would keep one
-of them and leave the other out unsaid, and the class refuses them too. A spec's
-expressions read a measure's result's field by its name, `loop.phase_margin`,
-and a map's figure by its key, `supply_current.currents["VDD"]`, which the
-format's converter makes a part of the name's path; and a population's
-statistics, `sigma`, `mean`, `threshold_sensitivity` and
-`current_factor_sensitivity` of a figure of its measure, which the format's
-converter makes a name of the evaluator's tree, as they aren't the evaluator's
-functions, of a value; and every expression reads the framework's figures that
-no bench measures, `layout().area`, `process().threshold_gradient`,
+its limit's operands, and `label = "..."`, and where its limit holds a guideline
+of the PDK's, `holds = "RESISTOR_SIZE"` (below); a test's conditions are a
+product of `corners`, `passive_corners`, `temperatures` and `supplies`, as
+conditions.py's, their values numbers in degC and fractions of the nominal
+supply. A test is named without `test_`, which its reports add (the proposal's
+"Specs: data"). A spec's DC states and activities are one namespace, as a Python
+spec's methods are, of which ledare/spec/data_spec.py makes its class, so the
+checker refuses a state and an activity of one name, at the activity, as the
+class would keep one of them and leave the other out unsaid, and the class
+refuses them too. A spec's expressions read a measure's result's field by its
+name, `loop.phase_margin`, and a map's figure by its key,
+`supply_current.currents["VDD"]`, which the format's converter makes a part of
+the name's path; and a population's statistics, `sigma`, `mean`,
+`threshold_sensitivity` and `current_factor_sensitivity` of a figure of its
+measure or an expression of its figures (below), which the format's converter
+makes a name of the evaluator's tree, as they aren't the evaluator's functions,
+of a value; and every expression reads the framework's figures that no bench
+measures, `layout().area`, `process().threshold_gradient`,
 `process().current_factor_gradient` and `condition().supply_scale` (`FRAMEWORK`
-in check.rs). A file is at most 256 KiB, as written and as the format writes it,
-nests at most 64 brackets, and charges at most 256 tokens to an expression and
-the brackets around it between their commas, across the lines that continue it,
-which its tokens show before Ruff's parser builds a tree that would recurse
-deeply: every token is charged but a leaf (a name, a number, a string, `True`,
-`False`, `None`), a comma, a closing bracket, a newline or a comment, a keyword
-argument's `=` and a dict entry's `:`, so that no construct escapes by not being
-named, as conditionals and chains of calls or subscripts did when operators
-alone were. The OTA's files charge at most 12 and nest at most 7; at the limits,
-the deepest that reading a spec reaches, of each construct and of all mixed, is
-544 KiB of stack, of starred arguments' nested calls, measured on the tests'
-fastbuild, where a test's thread has 2 MiB. An expression alone, as a GUI's, is
-held to the same of its own tokens, nesting at most 32 brackets, and, as the
-format writes it, to the charge alone and at most 1000 bytes on one line ("There
-is one canonical text of a bench or a spec, ...", below). A drawing is at most
-100,000 cells (`MOST_CELLS`), its widest line's width times its lines, refused
-before its parser allocates eight connection points a cell, and its lines end at
-`\n`, `\r\n` and a `\r` alone, as a file's do, its places mapped to the text as
+in check.rs), and a spec's the PDK's descriptor, `pdk()` (below). A file is at
+most 256 KiB, as written and as the format writes it, nests at most 64 brackets,
+and charges at most 256 tokens to an expression and the brackets around it
+between their commas, across the lines that continue it, which its tokens show
+before Ruff's parser builds a tree that would recurse deeply: every token is
+charged but a leaf (a name, a number, a string, `True`, `False`, `None`), a
+comma, a closing bracket, a newline or a comment, a keyword argument's `=` and a
+dict entry's `:`, so that no construct escapes by not being named, as
+conditionals and chains of calls or subscripts did when operators alone were.
+The OTA's files charge at most 12 and nest at most 7; at the limits, the deepest
+that reading a spec reaches, of each construct and of all mixed, is 544 KiB of
+stack, of starred arguments' nested calls, measured on the tests' fastbuild,
+where a test's thread has 2 MiB. An expression alone, as a GUI's, is held to the
+same of its own tokens, nesting at most 32 brackets, and, as the format writes
+it, to the charge alone and at most 1000 bytes on one line ("There is one
+canonical text of a bench or a spec, ...", below). A drawing is at most 100,000
+cells (`MOST_CELLS`), its widest line's width times its lines, refused before
+its parser allocates eight connection points a cell, and its lines end at `\n`,
+`\r\n` and a `\r` alone, as a file's do, its places mapped to the text as
 written. Both kinds of file are formatted by the format's own formatter ("There
 is one canonical text of a bench or a spec, ...", below). *Rejected:* one
 extension for both (a BUILD file and a reader see the kind by the name); `.py`
@@ -1730,40 +1754,41 @@ file binds; and a quoted string is a net, an element or a fixed value.** So the
 block's parameters, its use's requirements and the condition are words whose
 fields an expression reads, `p().bias_current`, `r().load`, `condition().vdd`,
 as a stick diagram reads `p()`, and so are a spec's `bench().<name>`,
-`layout().area` and `process().threshold_gradient`; the constant is `pi()`; an
-instance's own condition is `pvt(...)`, and a fixture given its parameters
-`testbench(...)`. A file binds its formulas, `reference = condition().vdd / 2`,
-a bench its fixtures, `follower = fixture(...)`, a fixture its parameters,
-`common_mode`, and a test its measures, `loop`, each read as a bare name, and a
-bare name means one thing in a file, so that no fixture's parameter or test's
-measure is named as a formula, which the checker refuses. The reason is one rule
-of words and names across Stick, benches and specs, and the procedural
-schematics that are planned, so that a reader or a GUI reads each format as the
-others. A word can't collide with an author's name: the reader tells them apart
-by the `(` that follows a word, and an expression's path roots a word's fields
-at the word with its brackets, `p()`, which no name can be, so that no word of
-the format's is reserved, a measure may be named `layout`, `mean` or `max`, and
-a word that the format adds later breaks no file. Python's own words, `if`,
-`in`, `class`, `None`, are no names, as Stick's aren't, as written or as an
-identifier's characters normalize (NFKC: `ｉｆ` reads as `if`), as the printer
-writes a name bare, which must read as itself; soft keywords, `match`, `case`,
-`type`, are names. The reader refuses them as a key, a binding, a reference, a
-keyword and an expression's name, and the checker in a model's. The fixtures
-bound at a bench's top reverse the earlier rejection of top-level bindings
-(scoping rules, and two names for one fixture): the top binds formulas and
-fixtures, each once, which the file reads, a formula those above it, and a bare
-name means one thing in a file, so there is no scoping, and with no dict's key a
-fixture has one name. The model keeps its shape: a bench's fixtures and
-measurements, each with its name, in the file's order. A form of an earlier
-version is refused with what to write now: `parameters.x` with `p().x`,
-`bench.offset` with `bench().offset`, a fixture's string with its name, `pi`
-with `pi()`. *Rejected:* the scopes and the format's own names as reserved
-names, `parameters.x`, `condition.vdd`, `layout.area`, `pi`, as the format had
-(a word's name was barred to authors, and each word added would bar one more and
-break the files that had used it); names as strings, `"follower"`, as the format
-had (two kinds of name for one thing, as a fixture was a string where an
-instance used it and a dict's key where a bench defined it); `p.x` without
-brackets (a bare name would be a word's, not the file's).
+`layout().area`, `process().threshold_gradient` and the PDK's descriptor's
+`pdk().grid_nm`; the constant is `pi()`; an instance's own condition is
+`pvt(...)`, and a fixture given its parameters `testbench(...)`. A file binds
+its formulas, `reference = condition().vdd / 2`, a bench its fixtures,
+`follower = fixture(...)`, a fixture its parameters, `common_mode`, and a test
+its measures, `loop`, each read as a bare name, and a bare name means one thing
+in a file, so that no fixture's parameter or test's measure is named as a
+formula, which the checker refuses. The reason is one rule of words and names
+across Stick, benches and specs, and the procedural schematics that are planned,
+so that a reader or a GUI reads each format as the others. A word can't collide
+with an author's name: the reader tells them apart by the `(` that follows a
+word, and an expression's path roots a word's fields at the word with its
+brackets, `p()`, which no name can be, so that no word of the format's is
+reserved, a measure may be named `layout`, `mean` or `max`, and a word that the
+format adds later breaks no file. Python's own words, `if`, `in`, `class`,
+`None`, are no names, as Stick's aren't, as written or as an identifier's
+characters normalize (NFKC: `ｉｆ` reads as `if`), as the printer writes a name
+bare, which must read as itself; soft keywords, `match`, `case`, `type`, are
+names. The reader refuses them as a key, a binding, a reference, a keyword and
+an expression's name, and the checker in a model's. The fixtures bound at a
+bench's top reverse the earlier rejection of top-level bindings (scoping rules,
+and two names for one fixture): the top binds formulas and fixtures, each once,
+which the file reads, a formula those above it, and a bare name means one thing
+in a file, so there is no scoping, and with no dict's key a fixture has one
+name. The model keeps its shape: a bench's fixtures and measurements, each with
+its name, in the file's order. A form of an earlier version is refused with what
+to write now: `parameters.x` with `p().x`, `bench.offset` with `bench().offset`,
+a fixture's string with its name, `pi` with `pi()`. *Rejected:* the scopes and
+the format's own names as reserved names, `parameters.x`, `condition.vdd`,
+`layout.area`, `pi`, as the format had (a word's name was barred to authors, and
+each word added would bar one more and break the files that had used it); names
+as strings, `"follower"`, as the format had (two kinds of name for one thing, as
+a fixture was a string where an instance used it and a dict's key where a bench
+defined it); `p.x` without brackets (a bare name would be a word's, not the
+file's).
 
 **A bench or a spec binds formulas at its top, `name = <expression>`, as a stick
 diagram does, by the user's decision of 2026-11-19: a name for a value, which
@@ -1779,29 +1804,29 @@ formula names what they repeat once, `reference`, `gradient_budget` and `pvt`.
 The rules are Stick's (stick_format.md, "Labels and formulas' names", "The file"
 and "Names"), so that a reader reads each format as the other, and the same in a
 bench and a spec: the top binds names, then comes one call. A formula reads the
-words' fields, `p()`, `r()`, `condition()` and, of a spec, `process()`,
-literals, `q(...)`, `to(...)`, `pi()` and the formulas above it, never itself or
-one below, a fixture, a fixture's parameter, a measure, a statistic, anything of
-`bench()` or `layout()`: what a test reads of the layout decides what a sweep
-draws (`data_run.layout_reads`), which an expectation shows only where it reads
-it in place. Each formula has one kind, a number, a quantity of its unit or a
-product of conditions, which the checker infers, a value's from its expression,
-typed in order, and conditions where it calls an axis or names a formula of
-conditions above it, as the bindings that it reads make it, which the reader
-tells by its words and those bindings, so that an alias of conditions,
+words' fields, `p()`, `r()`, `condition()` and, of a spec, `process()` and
+`pdk()`, literals, `q(...)`, `to(...)`, `pi()` and the formulas above it, never
+itself or one below, a fixture, a fixture's parameter, a measure, a statistic,
+anything of `bench()` or `layout()`: what a test reads of the layout decides
+what a sweep draws (`data_run.layout_reads`), which an expectation shows only
+where it reads it in place. Each formula has one kind, a number, a quantity of
+its unit or a product of conditions, which the checker infers, a value's from
+its expression, typed in order, and conditions where it calls an axis or names a
+formula of conditions above it, as the bindings that it reads make it, which the
+reader tells by its words and those bindings, so that an alias of conditions,
 `other = pvt`, or a product of them is conditions; each use is checked against
 it: a value where an expression reads it, in its unit, and a number where it
 scales a statistic, as a Python spec's float does; conditions where a test's
-conditions read them; and one that reads `process()` in an expectation alone, as
-an activity's times and a fixture's parameters read what a check of the layout
-simulates. Where the evaluator reads a literal otherwise than a name, a formula
-gives what its expression in place gives, or is refused where it is read, saying
-why: a formula bound to a literal, a number, `q("40 degC")` or `pi()`, or to
-such a formula by its name alone, stands for the literal at each use
-(`Formulas::in_place`), one node however many aliases lead to it, so that
-`-temp` of `temp = q("40 degC")` is -40 degC as `-q("40 degC")` is, where a
-negated name of degC or dBm means nothing, and a literal exponent is read
-exactly; a formula of a computed value is refused in a dimensioned value's
+conditions read them; and one that reads `process()` or `pdk()` in an
+expectation alone, as an activity's times and a fixture's parameters read what a
+check of the layout simulates. Where the evaluator reads a literal otherwise
+than a name, a formula gives what its expression in place gives, or is refused
+where it is read, saying why: a formula bound to a literal, a number,
+`q("40 degC")` or `pi()`, or to such a formula by its name alone, stands for the
+literal at each use (`Formulas::in_place`), one node however many aliases lead
+to it, so that `-temp` of `temp = q("40 degC")` is -40 degC as `-q("40 degC")`
+is, where a negated name of degC or dBm means nothing, and a literal exponent is
+read exactly; a formula of a computed value is refused in a dimensioned value's
 exponent, which the evaluator reads exactly, as the fraction that its written
 numbers make, and would refuse as no constant, while a dimensionless value's
 exponent, evaluated written or named, reads any; and a formula of a constant,
@@ -2078,6 +2103,90 @@ runner alone (an error would show after planning, one at a time); the types'
 schemas compiled into the checker (the types are programs of any package, which
 a bench's `deps` name).
 
+**An expectation states the guideline of the PDK's that its limit holds as
+`holds = "<name>"`, after its `label`, the name of a value of `ledare.Holds`
+(ledare/spec/holds.proto) but its unset one, as a fixed value is a string, as
+Python's `expect(..., holds=RESISTOR_SIZE)` states it; the model keeps it as a
+`Reference`, its name and its place.** The voltage divider's spread holds
+`RESISTOR_SIZE`, which the sign-off table rates by it (verification.md, "A
+guideline of the PDK's that only a limit of the block's spec can hold ..."). The
+checker refuses a name that the enum, which the condition's descriptors import,
+doesn't have, listing those it has; `RESISTOR_SIZE` on a value that reads no
+`sigma`; and `SUPPLY_WIRING` on one of another dimension than V; the runner
+gives the expectation core the value, which holds it as Python's `expect` does,
+refusing in its words what else it can't hold. *Rejected:* a word,
+`holds = resistor_size()` (a word reads a figure, where this names a fixed
+value); the enum's number (no reader knows it); a lower-case name (the
+descriptors, the sign-off file and every doc name it `RESISTOR_SIZE`).
+
+**A spec reads the descriptor of the PDK that its check is on through the word
+`pdk()`, in its expectations and its formulas alone, as `process()`: its fields
+by name, a repeated message whose messages are named, as its classes, by an
+element's name, `pdk().resistor_classes["poly_high"]`, a quantity in its
+dimension, an integer named `*_nm` a length in nm, as the descriptor states its
+lengths, and any other integer a number; and the block's descriptors hold
+`ledare.Pdk` (`//ledare/pdk:pdk_proto`).** The voltage divider's resistance is
+held to an estimate from its resistor class's sheet and end resistances and its
+units' width, which its Python spec read from `self.pdk`. A block's check is of
+one PDK, so a descriptor's figure is the check's constant; the runner reads it
+from the block under test that `ledare/spec/dut` writes, which holds the
+descriptor, decoded by the block's descriptors, which the checker holds to
+having its message, naming the target to add. A repeated message is read by its
+elements' string field `name`, as pdk.py's `resistor_class(name)` finds a class,
+a key of the path as a map's is; a key that names no element is refused where it
+is read, as a Python reader raises. Every field of pdk.proto named `*_nm` is a
+length, 61 of them (`min_area_nm2`, an area, isn't so named), so that the units'
+squares, a length over a width, are a ratio of lengths, by the user's decision
+of 2026-11-19 ("A square, `sq`, is the ratio of two lengths, ..."). A bench
+reads no `pdk()`, as it reads no `process()`: a bench measures what is
+simulated, and the checks that read a spec's hooks build its fixtures without
+the descriptor. Where the Python spec read a class's width as
+`fixed_width_nm or min_width_nm`, the spec of data reads both as the descriptor
+states them and takes the larger, `max(...)`: a fixed width is at least the
+least, as pdk.py and pdk_classes.rs refuse a resistor narrower than the least,
+so the larger is the width at which the class draws a resistor that states none,
+with or without a fixed one, the same double. *Rejected:* Python's `or` (a
+fallback on a value's truth, of no other use, by which 0 means unset); a width
+of Ledare's beside the descriptor's fields (a figure that the descriptor doesn't
+state, in a path of its fields); the descriptor's integers all numbers (the
+squares would be a length over a number, a length, which no sheet resistance
+makes a resistance); `*_nm` read as lengths in every message (only the
+descriptor names its lengths so; a block's parameters state an exact length as
+`ledare.Length`); a word for each kind of class, `resistor_class("poly_high")`
+(one word reads every field of the descriptor, as `p()` reads the parameters').
+
+**An exact length, a field of `ledare.Length`, reads as a quantity of length in
+nm, its whole nanometres as `units.length_nm` reads them, nm as stated and um
+times 1000 rounded half to even and refused off a whole nm, by the user's
+decision of 2026-11-19.** The voltage divider's units' length is one, which its
+estimate divides by the width; a quotient of two lengths is a ratio of them,
+`m/m`, which a sheet resistance in `ohm/sq` makes a resistance ("A square, `sq`,
+..."). The checker types it in `m`, its dimension, and refuses reading its
+fields, `p().unit_length.um`, which would read 0 of a length stated in nm. A
+`ledare.Ratio` reads as nothing yet. *Rejected:* a number of nanometres (the
+user's choice: a length as a quantity, which its dimension types); `.nm` read as
+its whole nanometres (a path of the message's own field that would mean more
+than the field).
+
+**A statistic reads one figure of its population, `sigma(offsets.offset)`, or an
+expression of its figures, `sigma(dividers.voltages["out"] / condition().vdd)`:
+each sample's or case's value, the expression evaluated of that sample's figures
+and of the names that its test reads, typed as any expression, and the statistic
+of those values, as a Python spec's comprehension computes its samples' values
+before `sigma` takes them.** The voltage divider's spread is of its ratio, its
+output's voltage over the supply, which its Python bench gave each sample, where
+OperatingPoint gives the voltage alone. An argument reads one population of the
+statistic's kind and no other measure of its test, at least one figure of it, no
+statistic, and is a quantity, as a statistic's samples are; each refusal stands
+at its name. The statistic of the voltages divided by the supply after it would
+be another double, as a standard deviation's arithmetic doesn't commute with a
+division. *Rejected:* a statistic of a figure alone and the arithmetic after it
+(other figures, in their last bits); a comprehension's syntax,
+`sigma(d.voltages["out"] / condition().vdd for d in dividers)` (a name bound
+inside an expression, which the format's names don't have); a figure that a
+custom type gives (a type for a division, against the proposal's OperatingPoint
+and expressions).
+
 **The format grows by additions, each a field or a word that a port adds when it
 needs it, and no port makes the two changes that would break it: reading a list
 of strings as values, and keeping every expression a scalar for good.** The
@@ -2110,16 +2219,16 @@ module of the gradients that every spec assumes; and its spec checks are the
 Python spec's rules, `spec_simulations` and `spec_report`, under the same names,
 which choose the runner's actions or the Python's by the block's LedareBlockInfo
 when the build is analysed, as the macro makes both kinds of program for every
-check.** A variant's macro can't know its block's spec when BUILD files load, as
-a variant is in any package (`//blocks/buffer:inverter_x3` of the inverter), so
-the rules choose; and a program that no action runs costs its target's analysis
-alone. The block bundles its files in one, `name_data_spec` (`spec_data`, a
-`DataSpec`), and writes of it its hooks, `name_hooks_spec`; its
-LedareBlockInfo's `spec` is the hooks' reference,
-`ledare.spec.data_spec:<its runfile>`, its `spec_file` the hooks' file and its
-`spec_data` the files, which the runner's actions read, each an input of what
-reads it alone ("A spec of data reaches only the actions that read it, ...");
-its code, `name_code` and `name_schematic_code`, carries neither
+check, or by a spec of data of their own, a port's comparison's (below).** A
+variant's macro can't know its block's spec when BUILD files load, as a variant
+is in any package (`//blocks/buffer:inverter_x3` of the inverter), so the rules
+choose; and a program that no action runs costs its target's analysis alone. The
+block bundles its files in one, `name_data_spec` (`spec_data`, a `DataSpec`),
+and writes of it its hooks, `name_hooks_spec`; its LedareBlockInfo's `spec` is
+the hooks' reference, `ledare.spec.data_spec:<its runfile>`, its `spec_file` the
+hooks' file and its `spec_data` the files, which the runner's actions read, each
+an input of what reads it alone ("A spec of data reaches only the actions that
+read it, ..."); its code, `name_code` and `name_schematic_code`, carries neither
 `//ledare/spec:data_spec` nor the gradients' module, which the programs that
 read the spec depend on through its LedareBlockInfo, so that every program that
 imports a spec by its reference imports it unchanged; and the types' libraries
@@ -2185,6 +2294,71 @@ spec, by its macro (a variant's macro can't know its block's spec when BUILD
 files load, so a Python block's programs would carry them too); the hooks
 checked first against the block's circuits, for their ports (the circuit is
 built of the block's target, which names the hooks' file: a cycle).
+
+**A port holds each check of its spec of data to its Python spec's, from its
+data files until its switch: `spec_comparison` (ledare/spec/comparison.bzl) runs
+the runner on the spec of data beside each of the block's checks, of each target
+that it names, the block and its variants, on each PDK, before layout and after
+it, and its test holds that check's report to the Python check's, record by
+record, every test, condition, expectation and figure, but each figure that the
+port lists as moved, each with its tolerance and why; at the switch the block
+names the spec of data as its spec and the comparison goes, as the rule and its
+own tests stay.** Every port needs the check that the OTA's made with five tests
+of its own, deleted at its switch (proposals/measurements.md, step 5), and the
+user's decision on a port is that it keeps its reports' figures or names each
+that it moves. The comparison's pool and report are the spec checks' rules,
+`spec_simulations` and `spec_report`, given a spec of data of their own
+(`spec_data`, and the gradients' module, `process`), which they check the block
+against in place of its Python spec (`spec_data_of`), on the block under test
+that the Python check's own `dut` program writes, so that neither the block nor
+ledare.bzl's wiring changes; under its own pool's name, so that its solver
+actions are its own, which a port's requests may need, and which simulate again
+what both plan, the divider's 16 checks in minutes; and in as many shards as the
+Python check, as many as its report target's files (`spec_report`'s
+`shards_as`), a block's or a variant's own `shard_count`, which no provider
+carries, so that the runner deals each shard the cases of the Python's of its
+number, as runner.py deals them. Its test (ledare/spec/comparison.py) holds each
+shard's report to the Python's of its number, whole, and, where every shard is
+the Python's, their merged reports (`reading.merge`): each measurement by its
+test, its condition, its label, its key of several and its number among those so
+named, every field the Python's, in the Python's order; each summary by its test
+and label and number, as its shard holds it; each error by its test and
+condition and number, in their order, not its words, which are each runner's own
+("The runner writes each shard's report of a spec check as runner.py writes it,
+..."); and the rest of each shard's report the same. A report may hold several
+records of one name, as two supplies that the cap makes one condition record two
+measurements of it, so a record is compared with the one of its name and number,
+never by its name alone, and a report's count of them counts; and a merge
+rebuilds the summaries of the measurements and keeps of the shards' other fields
+the first's alone, so the shards are compared before it. A moved figure is
+listed by its check and its item, as `known_violations` lists one,
+`{"<check>": {"<test>: <label>": {"tolerance": <fraction>, "why": "..."}}}`: its
+value, its limit and its estimate within that fraction of the Python's, its
+margins, which the expectation core computes of them alike, not compared, and
+every other field the same; a listed figure that moves nowhere in its check
+fails, as an obsolete exception does. A failure names its record, "test_ratio at
+tt, 27 °C, vdd 3.3 V: ratio: value is ... in the spec of data's report, ... in
+the Python spec's". Its own tests are on Ledare's own fixture, a block whose
+spec is Python and data alike (ledare/tests/spec_comparison_test), whose reports
+compare, in one shard and in two (`held_sharded`), and changed, a figure, a test
+removed, a figure moved unlisted, beyond its tolerance and within it, a listed
+one that moves nowhere, a record of one report, another order, an error of one,
+a record of a repeated name, an error more at a test and condition, a summary
+that a merge would rebuild, the rest of a later shard's report and shards of
+another count, fail as they should, each through the test's main where a merge
+would hide it (`//ledare/spec:comparison_test`). *Rejected:* records by their
+names alone (a report's second of a name would hide its first), or a refusal of
+names repeated (a report repeats them where a cap makes two conditions one); the
+merged reports alone (a merge rebuilds what a shard says of its summaries); the
+data in one shard (two shards' merged measurements stand in another order than
+one report's, so the same records fail); each port's own tests, as the OTA's
+(five files written and deleted at every port); the comparison in ledare_block,
+a spec of data beside the Python spec (ledare.bzl's wiring of a spec of data,
+which changes apart, and every block's targets for what a port needs for a few
+MRs); the comparison's pool under the Python pool's name (one pool per check
+name, and a port's requests may differ); reports compared to the byte (a moved
+figure, and an error's words, would fail it, with nothing to list); a tolerance
+of every figure of the check (a figure that moves unnamed).
 
 **The runner plans a spec check as calls on its types' programs: one action,
 `spec_runner plan`, reads the bench and the spec, checks them, and writes each

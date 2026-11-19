@@ -9,10 +9,16 @@ that read a spec's DC states and activities read a spec of data's through a
 spec's class that `ledare/spec/data_spec.py` makes of it; a sweep runs its tests
 for each variant as its check does
 ([sweeps.md, A spec of data](sweeps.md#a-spec-of-data)). A block names its files
-in `ledare_block`'s `spec`, `spec_of_data(...)` (below). The OTA's are data, and
-every other block's bench and spec are Python ([simulations.md](simulations.md))
-until its port. The OTA's are the example: [ota.bench](../blocks/ota/ota.bench),
-[ota.spec](../blocks/ota/ota.spec) and
+in `ledare_block`'s `spec`, `spec_of_data(...)` (below). The OTA's and the
+voltage divider's are data, and every other block's bench and spec are Python
+([simulations.md](simulations.md)) until its port, which checks its spec of data
+beside its Python spec until its switch
+([A port, until its switch](#a-port-until-its-switch)). The OTA's are the
+example, with the divider's
+([voltage_divider.bench](../blocks/voltage_divider/voltage_divider.bench),
+[voltage_divider.spec](../blocks/voltage_divider/voltage_divider.spec)), which
+reads the PDK's descriptor and holds a guideline:
+[ota.bench](../blocks/ota/ota.bench), [ota.spec](../blocks/ota/ota.spec) and
 [ota_low_offset.spec](../blocks/ota/ota_low_offset.spec). The decisions are
 [decisions/specs.md, The format of benches and specs](decisions/specs.md#the-format-of-benches-and-specs).
 
@@ -27,8 +33,9 @@ and names follow Stick's rule
   `q("1 V")`, `pi()`, and the words that an expression reads by their fields,
   `p().bias_current`, the block's parameters, `r().load`, its use's
   requirements, `condition().vdd`, the condition, and in a spec
-  `bench().offset`, what its bench names, `layout().area` and
-  `process().threshold_gradient`.
+  `bench().offset`, what its bench names, `layout().area`,
+  `process().threshold_gradient` and
+  `pdk().resistor_classes["poly_high"].sheet_resistance`, the PDK's descriptor.
 - A keyword stands before `=` inside a call: `ground = "vss"`.
 - Any other bare name is one that the file binds: a formula, `half_supply`, a
   fixture, `follower`, a fixture's parameter, `common_mode`, or a test's
@@ -253,12 +260,37 @@ spec(
 - Its conditions and its expressions read the spec's formulas (Formulas).
 - Its expectations are `at_least(value, limit, ...)`, `at_most`,
   `between(value, low, high, ...)`, `within(value, target, tolerance, ...)` and
-  `within_relative(value, target, fraction, ...)`, each with its `label`. A
-  value reads a measure's result by its fields, `loop.phase_margin`, and a map
-  by its key, `supply_current.currents["VDD"]`; a population through a
-  statistic, `3 * sigma(offsets.offset)`, `abs(mean(offsets.offset))`,
+  `within_relative(value, target, fraction, ...)`, each with its `label`, and,
+  where its limit holds a guideline of the PDK's, the guideline by its name in
+  `ledare.Holds`, `holds = "RESISTOR_SIZE"`, as Python's
+  `expect(..., holds=RESISTOR_SIZE)` states it: resistors' size by a spread of
+  Monte Carlo samples, `sigma`, a supply's wiring by a drop in V. A value reads
+  a measure's result by its fields, `loop.phase_margin`, and a map by its key,
+  `supply_current.currents["VDD"]`; a population through a statistic,
+  `3 * sigma(offsets.offset)`, `abs(mean(offsets.offset))`,
   `threshold_sensitivity(cases.offset)`; and the framework's `layout().area`,
   `process().threshold_gradient` and `process().current_factor_gradient`.
+- A statistic reads one figure of its population, or an expression of its
+  figures, which each sample or case gives a value of before the statistic takes
+  them, as a Python spec's comprehension does:
+  `3 * sigma(dividers.voltages["out"] / condition().vdd) / target`, each
+  sample's output over the supply. It reads one population of the statistic's
+  kind, no other measure, and no statistic, and is a quantity.
+- The PDK's descriptor is `pdk()`, which a spec's expectations and formulas
+  read, as `process()`, and the block's descriptors hold
+  (`//ledare/pdk:pdk_proto`): its fields by name; a list of named messages, as
+  its classes, by an element's name, `pdk().resistor_classes["poly_high"]`; its
+  quantities in their dimensions; its integers named `*_nm` lengths in nm, as
+  `min_width_nm`; and any other integer a number.
+- An exact length, a block's `ledare.Length`, as `p().unit_length`, is a
+  quantity of length in nm, its whole nanometres. A length over a length is a
+  ratio of them, `m/m`, never a number, so a strip's squares,
+  `p().unit_length / width`, times a sheet resistance in `ohm/sq` is a
+  resistance in `ohm`.
+- A ratio of two quantities of one dimension is in that ratio's unit, the
+  divider's output over its supply in `V/V`, never `1`, and so is a requirement
+  on it; a ratio of counts, a number, is stated in it where a ratio is held to
+  it, `q("1 V/V") * target`.
 - A Monte Carlo statistic is an estimate with its confidence bounds, as a Python
   spec's `Estimate`: a number scales it, `3 * sigma(...)`, and divides it; a
   quantity shifts it, `mean(...) - q("5 mV")`, and divides it; `abs` and `-`
@@ -332,6 +364,40 @@ tool and the children test import, each file an input of what reads it alone, so
 that an edit of a test or a `doc` reruns no layout and no check of a hook
 ([decisions/specs.md](decisions/specs.md#the-runner), "A spec of data reaches
 only the actions that read it, ...").
+
+### A port, until its switch
+
+A block whose bench and spec are ported to data keeps its Python spec, which its
+checks run, until the switch, and checks its spec of data beside each of them
+with `spec_comparison` of `//ledare/spec:comparison.bzl`
+([decisions/specs.md, The runner](decisions/specs.md#the-runner)), as the
+voltage divider did:
+
+```starlark
+spec_comparison(
+    name = "comparison",
+    spec = _SPEC_OF_DATA,
+    targets = {target: ["gf180mcuD", "sky130A"] for target in (
+        "voltage_divider",
+        "voltage_divider_units2_2",
+    )},
+    moved = {"voltage_divider_sky130A_postlayout": {
+        "ratio: ratio": {"tolerance": 1e-15, "why": "..."},
+    }},
+)
+```
+
+For each target, the block's `name` or a variant's, on each PDK, and with
+`layout = True`, the default, after layout too, the runner checks the target
+against `spec` under its own pool's name, in as many shards as the Python check,
+and `comparison_<check>` holds each shard's report to the Python check's of its
+number, and then their merged reports: every test, condition, expectation and
+figure, each record of a name that a report repeats by its number among them,
+and what else the reports record, but each figure that `moved` lists for the
+check, by its item, `"<test>: <label>"`, within its tolerance, a fraction, with
+why. A failure names its record, by its test, condition and label; a listed
+figure that moves nowhere fails too. At the switch, the block names `spec` in
+`ledare_block`'s `spec`, and its Python bench and spec and the comparison go.
 
 ## Checking
 

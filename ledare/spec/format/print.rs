@@ -1348,6 +1348,13 @@ fn expectation(expectation: &Expectation) -> P {
         args,
         Keywords::new()
             .add("label", string(&expectation.label))
+            .some(
+                "holds",
+                expectation
+                    .holds
+                    .as_option()
+                    .map(|holds| string(&holds.name)),
+            )
             .doc(&expectation.doc),
     )
 }
