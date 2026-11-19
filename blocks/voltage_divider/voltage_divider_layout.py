@@ -63,9 +63,9 @@ voltage divider's layout is its picture, ...").
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 
-from blocks.voltage_divider.voltage_divider import chain_nets, voltage_divider
+from blocks.voltage_divider.voltage_divider import voltage_divider
 from blocks.voltage_divider.voltage_divider_authored_layout import (
     DividerRouting,
     route_authored,
@@ -249,17 +249,21 @@ def routing(p: VoltageDividerParameters, pdk: str) -> Picture:
     )
 
 
-def techniques(p: VoltageDividerParameters, pdk: str) -> tuple[Stated, ...]:
+def techniques(
+    p: VoltageDividerParameters, pdk: str, chain: Collection[str]
+) -> tuple[Stated, ...]:
     """The width of the chain's wires from m2 up, which the parameters state
-    (`wire_width`); none, each layer's least, where they don't. On sky130A
-    the joints between units are m1, which a width doesn't size, so it
-    sizes the straps, `out`'s column and the rail's feed."""
+    (`wire_width`); none, each layer's least, where they don't. `chain` is
+    the chain's nets, the schematic's: every net of the divider is on the
+    chain (voltage_divider.star). On gf180mcuD the width sizes each of
+    them; on sky130A the joints between units are m1, which a width doesn't
+    size, so it sizes the straps, `out`'s column and the rail's feed."""
     if not p.HasField("wire_width"):
         return ()
     nm = lengths.length_nm(p.wire_width)
     if nm <= 0:
         raise LayoutError(f"wire_width is {nm} nm; unset, it is the least")
-    drawn = chain_nets(p) if pdk == "gf180mcuD" else ["out", "vin", "vss"]
+    drawn = chain if pdk == "gf180mcuD" else ["out", "vin", "vss"]
     return (width(tuple(sorted(drawn)), nm),)
 
 
@@ -270,8 +274,9 @@ def draw_divider(p: VoltageDividerParameters, layout: Layout) -> Drawn:
     pdk = layout.pdk.name
     picture = routing(p, pdk)
     native = place_divider(p, layout)
+    chain = layout.schematic.module.netlist.nets
     expansion = expand(
-        picture, native, name="voltage_divider", techniques=techniques(p, pdk)
+        picture, native, name="voltage_divider", techniques=techniques(p, pdk, chain)
     )
     return draw(layout, expansion, native)
 
@@ -292,7 +297,9 @@ def voltage_divider_layout(p: VoltageDividerParameters, layout: Layout) -> None:
     routed from the picture of the chain on the PDK, its pins on m3; or,
     where the parameters choose it (`routing`), by the authored
     construction. A routing that the layout doesn't know, which an open
-    enum reads from an unknown number, is refused by its number."""
+    enum reads from an unknown number, is refused by its number; the
+    schematic's host refuses it first, as it reads the whole message for
+    the script's `p()`."""
     if p.routing == VoltageDividerParameters.AUTHORED:
         draw_authored(p, layout)
     elif p.routing == VoltageDividerParameters.PICTURES:

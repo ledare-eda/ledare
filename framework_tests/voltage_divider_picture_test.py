@@ -233,7 +233,9 @@ class VoltageDividerPictureTest(unittest.TestCase):
                     composed(*texts(name)),
                     native,
                     name="voltage_divider",
-                    techniques=techniques(p, pdk.name),
+                    techniques=techniques(
+                        p, pdk.name, layout.schematic.module.netlist.nets
+                    ),
                 )
                 first, renamed = fingerprints(again, drawn(layout, expansion, native))
                 self.assertEqual(renamed, first)
@@ -265,7 +267,9 @@ class VoltageDividerPictureTest(unittest.TestCase):
                         native,
                         name="voltage_divider",
                         symmetry=symmetry,
-                        techniques=techniques(p, pdk.name),
+                        techniques=techniques(
+                            p, pdk.name, layout.schematic.module.netlist.nets
+                        ),
                     )
                     draw(layout, expansion, native)
                     self.assertEqual(
@@ -283,7 +287,7 @@ class VoltageDividerPictureTest(unittest.TestCase):
     def test_accepted_edits_keep_the_routing(self) -> None:
         def expander(name: str) -> Expand:
             pdk, p = params(name)
-            native = placed(name)[1]
+            layout, native = placed(name)
 
             def expanded(picture: Picture, symmetry: Sequence[Symmetry]) -> Expansion:
                 return expand(
@@ -291,7 +295,9 @@ class VoltageDividerPictureTest(unittest.TestCase):
                     native,
                     name="voltage_divider",
                     symmetry=symmetry,
-                    techniques=techniques(p, pdk.name),
+                    techniques=techniques(
+                        p, pdk.name, layout.schematic.module.netlist.nets
+                    ),
                 )
 
             return expanded

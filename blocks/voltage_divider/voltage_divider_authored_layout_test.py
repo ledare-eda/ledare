@@ -25,7 +25,14 @@ from ledare import parameters
 from ledare.layout import child_cells
 from ledare.layout.layout import Layout, LayoutError
 from ledare.pdk import pdk as pdks
-from ledare.schematic.schematic import Netlist, generator, ground, inp, out
+from ledare.schematic.schematic import (
+    Netlist,
+    SchematicError,
+    generator,
+    ground,
+    inp,
+    out,
+)
 
 _PDKS = voltage_divider_parameters.PROCESSES
 
@@ -175,11 +182,20 @@ class DividerAuthoredLayoutTest(unittest.TestCase):
                             draw_authored(p, layout)
 
     def test_an_unknown_routing_is_refused(self) -> None:
-        # An open enum reads an unknown number, which the layout refuses.
+        # An open enum reads an unknown number, which the schematic's host
+        # refuses by its number before the layout draws: it reads the whole
+        # message for `p()`, though the script reads no `routing`.
         pdk = pdks.load("sky130A")
         p = params("voltage_divider_authored", "sky130A")
         setattr(p, "routing", 7)
-        with self.assertRaisesRegex(LayoutError, "routing 7 is no routing"):
+        with self.assertRaisesRegex(
+            SchematicError,
+            re.escape(
+                "`p().routing` is 7, which "
+                "`blocks.voltage_divider.VoltageDividerParameters.Routing` "
+                "names no value"
+            ),
+        ):
             voltage_divider_layout.draw(p, pdk)
 
     def test_a_variant_with_an_empty_leg_is_refused(self) -> None:

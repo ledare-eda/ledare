@@ -1,10 +1,11 @@
 # Proposal: procedural schematics in Starlark
 
-Status: proposed; steps 1, 1b, 2, 3 and 4 are built. Steps 2 to 4 are detailed
-below ([Step 2 in detail](#step-2-in-detail),
-[Step 3 in detail](#step-3-in-detail), [Step 4 in detail](#step-4-in-detail));
-steps 1, 5 and 6 are outlined, the last two to be detailed as they come, and
-step 7, the finish in Rust, is a list of its parts.
+Status: proposed; steps 1, 1b, 2, 3 and 4 are built, and of step 5 the voltage
+divider is ported. Steps 2 to 4 are detailed below
+([Step 2 in detail](#step-2-in-detail), [Step 3 in detail](#step-3-in-detail),
+[Step 4 in detail](#step-4-in-detail)); steps 1, 5 and 6 are outlined, the last
+two to be detailed as they come, and step 7, the finish in Rust, is a list of
+its parts.
 
 ## Why
 
@@ -452,7 +453,16 @@ today's `Pdk`, `Netlist` and intents, so that nothing is written twice
    current DAC's, is a trial of the format too: a fresh agent ports it, given
    the guide and the first two scripts and nothing of this proposal's history,
    and its MR counts the rounds that it took to an unchanged module name.
-   Ported: the power switch, `blocks/power_switch/power_switch.star`.
+   Ported: the voltage divider, `blocks/voltage_divider/voltage_divider.star`,
+   whose module's name, and circuit's bytes, are unchanged in its four targets
+   on both PDKs at the first build; its `techniques` takes the chain's nets,
+   which its layout reads from the module (`layout.schematic`) and its tests
+   from the circuit that the generator builds. One behaviour moved: the host
+   reads the whole parameters message for `p()`, so an enum's number that names
+   no value, which an open enum holds, fails the schematic though the script
+   never reads the field, where the layout refused the divider's unknown
+   `routing` before. Ported too: the power switch,
+   `blocks/power_switch/power_switch.star`.
 
 6. **`@generator` out of block code:** the guide of a block's generator in code
    goes, a check refuses the decorator in a block's sources, and the rest of
