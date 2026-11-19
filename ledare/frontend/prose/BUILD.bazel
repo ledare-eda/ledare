@@ -1,0 +1,28 @@
+load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
+
+package(default_visibility = ["//ledare:users"])
+
+# The crate `prose_blocks`: long free text written as a `"""` block wrapped
+# at its words, but only where that is lossless (decisions/specs.md, "A long
+# prose string is printed as a `"""` block, ..."): how a block's text reads,
+# which strings are wrap-safe, and a block's lines. Benches' and specs'
+# format (ledare/spec/format) and Stick's front end
+# (ledare/layout/stick/frontend) depend on it; it depends on neither, nor on
+# their parser.
+rust_library(
+    name = "prose",
+    srcs = [
+        "lib.rs",
+        "tests.rs",
+    ],
+    crate_name = "prose_blocks",
+)
+
+rust_test(
+    name = "prose_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":prose",
+)

@@ -534,6 +534,79 @@ positional_as_keyword.stk:7:29: `column`'s `net` is positional: write it without
                 a := column(net = "a"),
                             ^^^^^^^^^
 
+== prose.stk
+reads, and prints:
+doubled = p().doubled
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(top),
+                vss := column("vss", why = "the column of vss"),
+                right_end(top),
+            ],
+            rows = [
+                top := rail(
+                    "vss",
+                    vss,
+                    why = """
+                        the rail of vss, along the top of the frame, which every column of vss joins
+                        and which the frame's taps stand under
+                    """,
+                ),
+            ],
+        ),
+    ],
+    statements = [
+        require(
+            p().count > 0,
+            why = """
+                The count is positive: a row of none would draw nothing.
+
+                And a row of one has no pair, which the symmetry statements read.
+            """,
+            when = doubled,
+        ),
+        require(True, why = "a block that fits on its line"),
+        require(
+            True,
+            why = "a long why that no block writes exactly, as it holds  two spaces in a row, stays on one line",
+        ),
+        require(
+            True,
+            why = "a long why that no block writes exactly, as it holds a no-break space, stays on one line",
+        ),
+        require(
+            True,
+            why = """
+                the same why written as a string, which is longer than its line, and so is written
+                as a block
+            """,
+        ),
+    ],
+)
+
+== prose_refused.stk
+prose_refused.stk:1:6: a table's key is a string literal, `"..."`: a block of prose, """...""", reads as its words, its paragraphs apart by blank lines, which only a `why` is
+k = {"""gf180mcuD""": "m2", "sky130A": "m3"}[pdk()]
+     ^^^^^^^^^^^^^^^
+prose_refused.stk:8:31: the net of `column` is a string literal, `"..."`: a block of prose, """...""", reads as its words, its paragraphs apart by blank lines, which only a `why` is
+                vss := column("""vss""", layer = k),
+                              ^^^^^^^^^
+prose_refused.stk:12:29: the net of `rail` is a string literal, `"..."`: a block of prose, """...""", reads as its words, its paragraphs apart by blank lines, which only a `why` is
+                top := rail('''vss''', vss, why = r"""a raw block"""),
+                            ^^^^^^^^^
+prose_refused.stk:12:51: `why` is prose, which r"""...""" doesn't write: write """...""", which a block of prose, """...""", reads as its words, its paragraphs apart by blank lines, or "...", whose whitespace is exact
+                top := rail('''vss''', vss, why = r"""a raw block"""),
+                                                  ^^^^^^^^^^^^^^^^^^
+prose_refused.stk:18:30: a block of prose holds no `\`, which a string reads as an escape: write `why` as "...", whose escapes are exact
+            a block holds no \ escape
+                             ^
+prose_refused.stk:20:29: a blank `why`: a `why` says why, which a reader of the diagram, or of the sign-off table, reads
+        require(True, why = """
+                            ^^^
+
 == reference_of_the_wrong_kind.stk
 reference_of_the_wrong_kind.stk:12:40: `top` is a rail, and this position takes a Column
                 t := track(wire("vss", top)),

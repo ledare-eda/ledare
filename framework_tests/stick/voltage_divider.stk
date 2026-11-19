@@ -54,7 +54,10 @@ layout(
         width(["out", "vin", "vss"], p().wire_width, when = not gf180),
         require(
             p().top_units == 2 and (p().bottom_units == 1 or two_below),
-            why = "the chains are written for 2 + 1 and 2 + 2 units; the authored construction draws any",
+            why = """
+                the chains are written for 2 + 1 and 2 + 2 units; the authored construction draws
+                any
+            """,
         ),
     ],
 )

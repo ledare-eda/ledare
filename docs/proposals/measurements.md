@@ -1444,8 +1444,9 @@ requests and rerun simulations (the user's decision of 2026-11-18).
        "A long prose string is printed as a `"""` block, ..."). The 35 prose
        strings of the OTA's files and Ledare's fixtures are all wrap-safe, 23 of
        them blocks now, and every report, plan, request and table is the same
-       bytes. Stick's `why` adopts the same rule in a follow-up, so that the
-       formats agree.
+       bytes. Stick's `why` does too
+       ([decisions/authored_routing.md](../decisions/authored_routing.md#stick-diagrams)),
+       so that the formats agree.
    - **(e) The switch** (built). The data files are the OTA's: `ledare_block`
      takes them as the block's spec, `spec_of_data(...)`, the bench, the spec,
      the types, the descriptors, the parameters' and requirements' messages by

@@ -162,7 +162,9 @@ layout(
         ),
         require(
             p().steering.fingers * p().steering.multiplier == 2,
-            why = "the current DAC's picture is drawn for two fingers of each LSB switch, one a place",
+            why = """
+                the current DAC's picture is drawn for two fingers of each LSB switch, one a place
+            """,
         ),
     ],
 )

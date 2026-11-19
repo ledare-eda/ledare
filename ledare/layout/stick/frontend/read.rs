@@ -7,7 +7,7 @@ use std::sync::Arc;
 
 use ruff_python_ast::token::TokenKind;
 use ruff_python_ast::{
-    BoolOp, CmpOp, Expr as Py, ExprCall, Number, Operator, PySourceType, Stmt, UnaryOp,
+    BoolOp, CmpOp, Expr as Py, ExprCall, Number, Operator, PySourceType, Stmt, StringFlags, UnaryOp,
 };
 use ruff_python_parser::parse_unchecked_source;
 use ruff_text_size::{Ranged, TextRange};
@@ -759,13 +759,28 @@ impl<'t> Reader<'t> {
 
     // Literals.
 
-    /// A string literal at `what`.
+    /// A string literal at `what`, not triple-quoted, which is a block of
+    /// prose, a `why`'s alone (`prose`).
     fn string(&mut self, expr: &Py, what: &str) -> Option<Spanned<String>> {
         match expr {
             Py::StringLiteral(literal) if literal.value.is_implicit_concatenated() => self.fail(
                 span(literal.range),
                 "strings written side by side: a string is one literal, never broken",
             ),
+            Py::StringLiteral(literal)
+                if literal
+                    .value
+                    .iter()
+                    .any(|part| part.flags.is_triple_quoted()) =>
+            {
+                self.fail(
+                    span(literal.range),
+                    format!(
+                        "{what} is a string literal, `\"...\"`: {}, which only a `why` is",
+                        prose_blocks::IS
+                    ),
+                )
+            }
             Py::StringLiteral(literal) => {
                 let value = literal.value.to_str();
                 // Ruff decodes an escape of a lone surrogate, which a Rust
@@ -791,8 +806,49 @@ impl<'t> Reader<'t> {
         }
     }
 
+    /// A `why`, prose: a string literal, as `string` reads it, or a block,
+    /// `"""..."""`, read as its words (ledare/frontend/prose), which holds no
+    /// `\` and isn't raw (stick_format.md, "Formatting").
+    fn prose(&mut self, expr: &Py) -> Option<Spanned<String>> {
+        const WHAT: &str = "`why`";
+        let Py::StringLiteral(literal) = expr else {
+            return self.string(expr, WHAT);
+        };
+        let part = literal.value.iter().next().expect("a string has a part");
+        if literal.value.is_implicit_concatenated() || !part.flags.is_triple_quoted() {
+            return self.string(expr, WHAT);
+        }
+        if part.flags.prefix().is_raw() {
+            return self.fail(
+                span(literal.range),
+                format!(
+                    "{WHAT} is prose, which r\"\"\"...\"\"\" doesn't write: write \"\"\"...\"\"\", \
+                     which {}, or \"...\", whose whitespace is exact",
+                    prose_blocks::IS
+                ),
+            );
+        }
+        let start = part.range.start().to_usize() + part.flags.opener_len().to_usize();
+        let end = part.range.end().to_usize() - part.flags.quote_len().to_usize();
+        let written = &self.text[start..end];
+        if let Some(slash) = written.find('\\') {
+            let at = (start + slash) as u32;
+            return self.fail(
+                Span::new(at, at + 1),
+                format!(
+                    "a block of prose holds no `\\`, which a string reads as an escape: write \
+                     {WHAT} as \"...\", whose escapes are exact"
+                ),
+            );
+        }
+        Some(Spanned {
+            value: prose_blocks::read(written),
+            range: span(literal.range),
+        })
+    }
+
     fn entry(&mut self, args: &Args) -> Entry {
-        let why = args.why.and_then(|why| self.string(why, "`why`"));
+        let why = args.why.and_then(|why| self.prose(why));
         if self.checking
             && let Some(why) = &why
             && why.value.trim().is_empty()

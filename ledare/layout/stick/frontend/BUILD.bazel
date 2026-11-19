@@ -32,6 +32,7 @@ rust_library(
         "//ledare/circuit:circuit_rust_proto",
         "//ledare/circuit:net_images_rust_proto",
         "//ledare/frontend",
+        "//ledare/frontend/prose",
         "//ledare/layout/rows:rows_rust",
         "@crates//:buffa",
         "@crates//:buffa-descriptor",
