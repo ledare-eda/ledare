@@ -200,11 +200,7 @@ fn dialect() -> Dialect {
 /// Starlark's specified functions, none of the crate's extensions, and the
 /// host's words.
 fn globals() -> Globals {
-    GlobalsBuilder::standard()
-        .with(words::words)
-        .with(words::intent_words)
-        .with(words::group_words)
-        .build()
+    GlobalsBuilder::standard().with(words::host_words).build()
 }
 
 /// The diagnostic of an error that the crate raised: its words, without its

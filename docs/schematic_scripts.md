@@ -118,7 +118,9 @@ What the host gives is written with its brackets, and a bare name is one that
 the script binds. Each declaration is a call at the top level, in a `for` or an
 `if` there, or in a function that the script defines and calls. A port's and an
 intent's words give values, which state nothing until `ports` or `intents` takes
-them.
+them. The table's words, what each takes and its defaults, are the vocabulary of
+a schematic, the crate `schematic_words` (ledare/schematic/words/), which the
+host reads, and the finish too for the group properties' words.
 
 | Word | By position | By keyword |
 | -- | -- | -- |

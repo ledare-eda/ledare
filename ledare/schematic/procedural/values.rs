@@ -11,6 +11,7 @@ use std::sync::Arc;
 use allocative::Allocative;
 use circuit_rust_proto::ledare::{Port, port};
 use declarations_rust_proto::ledare::procedural as proto;
+use schematic_words::{Net, edge_word};
 use starlark::starlark_simple_value;
 use starlark::values::list::AllocList;
 use starlark::values::structs::AllocStruct;
@@ -130,17 +131,6 @@ fn role(port: &Port) -> Option<&'static str> {
     }
 }
 
-/// A port's edge, by its name in lower case.
-pub(crate) fn edge_name(edge: port::Edge) -> Option<&'static str> {
-    match edge {
-        port::Edge::TOP => Some("top"),
-        port::Edge::BOTTOM => Some("bottom"),
-        port::Edge::LEFT => Some("left"),
-        port::Edge::RIGHT => Some("right"),
-        port::Edge::EDGE_UNSPECIFIED => None,
-    }
-}
-
 #[starlark_value(type = "child")]
 impl<'v> StarlarkValue<'v> for ChildValue {
     fn get_attr(&self, attribute: &str, heap: Heap<'v>) -> Option<Value<'v>> {
@@ -156,7 +146,7 @@ impl<'v> StarlarkValue<'v> for ChildValue {
                 ("name", heap.alloc(port.name.as_str())),
                 ("direction", text(direction(port))),
                 ("role", text(role(port))),
-                ("edge", text(port.edge.as_known().and_then(edge_name))),
+                ("edge", text(port.edge.as_known().and_then(edge_word))),
                 (
                     "complement",
                     text(Some(port.complement.as_str()).filter(|name| !name.is_empty())),
@@ -231,7 +221,7 @@ impl<'v> StarlarkValue<'v> for IntentValue {}
 #[allocative(skip)]
 pub(crate) struct NoConnectValue {
     /// The net's name that it gives, if it gives one.
-    pub name: Option<String>,
+    pub name: Option<Net>,
 }
 
 starlark_simple_value!(NoConnectValue);
@@ -239,7 +229,7 @@ starlark_simple_value!(NoConnectValue);
 impl fmt::Display for NoConnectValue {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match &self.name {
-            Some(name) => write!(f, "no_connect({name:?})"),
+            Some(name) => write!(f, "no_connect({:?})", name.as_str()),
             None => write!(f, "no_connect()"),
         }
     }

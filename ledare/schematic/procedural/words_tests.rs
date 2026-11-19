@@ -2,8 +2,12 @@
 //! words record of their keywords; the fixtures hold one of each check of
 //! "The checks and their errors".
 
+use declarations_rust_proto::ledare::procedural::part;
+use schematic_words::{DEVICE_WORDS, GROUP_WORDS, INTENT_WORDS, PORT_WORDS, word_of};
+
 use super::*;
-use crate::testing::{error, outcome};
+use crate::declare;
+use crate::testing::{error, inputs, outcome};
 
 /// A script of one call, `call`, after ports that hold its nets.
 fn after_ports(call: &str) -> String {
@@ -23,22 +27,6 @@ fn lists_read_as_a_reader_reads_them() {
     assert_eq!(listed(&["a"]), "`a`");
     assert_eq!(listed(&["a", "b"]), "`a` and `b`");
     assert_eq!(listed(&["a", "b", "c"]), "`a`, `b` and `c`");
-}
-
-#[test]
-fn names_and_nets_have_their_forms() {
-    for name in ["a", "_a", "A1_b"] {
-        assert!(is_name(name), "{name}");
-    }
-    for name in ["", "3a", "a.b", "a-b", "é"] {
-        assert!(!is_name(name), "{name}");
-    }
-    for net in ["a", "_a", "XC.outn", "bus[3]"] {
-        assert!(is_net(net), "{net}");
-    }
-    for net in ["", "3a", ".a", "a-b", "a b"] {
-        assert!(!is_net(net), "{net}");
-    }
 }
 
 #[test]
@@ -405,27 +393,6 @@ fn a_ratio_is_an_int_or_a_pair_as_given() {
 }
 
 #[test]
-fn each_group_word_states_its_property_alone() {
-    let calls: String = GROUP_WORDS
-        .iter()
-        .map(|word| format!("{word}([\"R1\", \"R2\"]), "))
-        .collect();
-    let script = after_ports(&format!(
-        "resistor(\"R1\", \"poly_high\", a = \"a\", b = \"b\", body = \"vss\", l = 2000)\n\
-         resistor(\"R2\", \"poly_high\", a = \"a\", b = \"b\", body = \"vss\", l = 2000)\n\
-         intents([{calls}])"
-    ));
-    let described = outcome(&script);
-    let stated: Vec<&str> = described
-        .lines()
-        .filter_map(|line| line.strip_prefix("intent "))
-        .filter_map(|line| line.split(' ').next())
-        .collect();
-    assert_eq!(stated, GROUP_WORDS, "{described}");
-    assert_eq!(GROUP_WORDS.len(), 20);
-}
-
-#[test]
 fn a_word_copies_what_it_records_at_its_call() {
     // A list that the script changes after it gave it to a word changes no
     // declaration, though `intents` takes the word's value after.
@@ -523,4 +490,126 @@ fn a_child_reads_its_ports() {
         "test.star:1:1: fail: struct(name=\"clk\", direction=\"input\", role=\"clock\", \
          edge=None, complement=\"clkb\") [\"ports\"]"
     );
+}
+
+/// The host's own words, which no table of the vocabulary holds: `p`,
+/// `child` and `instance`, which a drawn schematic's front end takes by the
+/// same names but which take no table; and `value_in`, `ports`, `intents`
+/// and `no_connect`, a script's alone (proposals/schematic_format.md,
+/// "Words, keywords and names").
+const OWN: [&str; 7] = [
+    "p",
+    "value_in",
+    "child",
+    "ports",
+    "intents",
+    "instance",
+    "no_connect",
+];
+
+#[test]
+fn the_hosts_words_are_the_vocabularys_and_its_own() {
+    let globals = GlobalsBuilder::new().with(host_words).build();
+    let mut read: Vec<String> = globals
+        .names()
+        .map(|name| name.as_str().to_string())
+        .collect();
+    read.sort();
+    let mut expected: Vec<String> = schematic_words::words()
+        .chain(OWN)
+        .map(str::to_string)
+        .collect();
+    expected.sort();
+    assert_eq!(read, expected);
+}
+
+#[test]
+fn each_port_word_declares_its_tables_port() {
+    for word in &PORT_WORDS {
+        let script = format!("ports([{}(\"a\", no_connect = True)])\n", word.word);
+        let declarations = declare(&inputs(&script)).expect("the declarations");
+        let port = &declarations.ports[0].port;
+        assert_eq!(
+            port.direction.as_known(),
+            Some(word.direction),
+            "{}",
+            word.word
+        );
+        assert_eq!(port.role.as_known(), Some(word.role), "{}", word.word);
+    }
+}
+
+#[test]
+fn each_device_word_declares_its_tables_kind_and_pins() {
+    for word in &DEVICE_WORDS {
+        let pins: String = word
+            .pins
+            .iter()
+            .map(|pin| format!(", {pin} = \"a\""))
+            .collect();
+        let script = format!(
+            "ports([inp(\"a\")])\n{}(\"X\", \"class\"{pins}, w = 1, l = 1)\n",
+            word.word
+        );
+        let declarations = declare(&inputs(&script)).expect("the declarations");
+        let Some(part::Part::Device(device)) = &declarations.parts[0].part else {
+            panic!("no device: {declarations:?}");
+        };
+        assert_eq!(device.kind.as_known(), Some(word.kind), "{}", word.word);
+        let stated: Vec<&str> = device.pins.iter().map(|pin| pin.pin.as_str()).collect();
+        assert_eq!(stated, word.pins, "{}", word.word);
+    }
+}
+
+#[test]
+fn each_intent_word_declares_the_intent_of_its_word() {
+    // A call of each intent's word, in its table's order.
+    let calls = [
+        ("precise_match", "precise_match([\"R1\", \"R2\"])"),
+        ("moderate_match", "moderate_match([\"R1\", \"R2\"])"),
+        ("minimal_match", "minimal_match([\"R1\", \"R2\"])"),
+        ("symmetric", "symmetric(\"R1\", \"R2\")"),
+        ("parasitic_symmetry", "parasitic_symmetry()"),
+        ("aging_critical", "aging_critical(\"R1\")"),
+        ("sensitive", "sensitive(\"a\")"),
+        ("aggressor", "aggressor(\"a\")"),
+        ("speed_critical", "speed_critical(\"a\")"),
+        ("resistance_critical", "resistance_critical(\"a\")"),
+        (
+            "forward_biased",
+            "forward_biased(\"R1\", \"d\", why = \"x\")",
+        ),
+        ("mirrored", "mirrored(\"R1\", \"R2\")"),
+        (
+            "dummy_switch",
+            "dummy_switch(\"R1\", switch = \"R2\", node = \"a\", ratio = 1)",
+        ),
+    ];
+    let words: Vec<&str> = calls.iter().map(|(word, _)| *word).collect();
+    assert_eq!(words, INTENT_WORDS.map(|word| word.word));
+    let groups: Vec<(&str, String)> = GROUP_WORDS
+        .iter()
+        .map(|group| (group.word, format!("{}([\"R1\", \"R2\"])", group.word)))
+        .collect();
+    let every: Vec<(&str, String)> = calls
+        .iter()
+        .map(|(word, call)| (*word, call.to_string()))
+        .chain(groups)
+        .collect();
+    let stated: Vec<String> = every.iter().map(|(_, call)| format!("{call},\n")).collect();
+    let script = after_ports(&format!(
+        "resistor(\"R1\", \"poly_high\", a = \"a\", b = \"b\", body = \"vss\", l = 2000)\n\
+         resistor(\"R2\", \"poly_high\", a = \"a\", b = \"b\", body = \"vss\", l = 2000)\n\
+         intents([\n{}])",
+        stated.concat()
+    ));
+    let declarations = declare(&inputs(&script)).expect("the declarations");
+    let declared: Vec<&str> = declarations
+        .intents
+        .iter()
+        .map(|declared| word_of(declared.intent.as_ref().expect("an intent")))
+        .collect();
+    let expected: Vec<&str> = every.iter().map(|(word, _)| *word).collect();
+    assert_eq!(declared, expected);
+    assert_eq!(declared.len(), 33);
 }

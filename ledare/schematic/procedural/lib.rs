@@ -15,6 +15,12 @@
 //!   which [`Diagnostic::render`] shows at its place.
 //! - [`describe`] writes the declarations as text, a line each.
 //!
+//! What each word is, what it takes and the messages that it declares are
+//! the vocabulary's, the crate `schematic_words` (ledare/schematic/words/),
+//! which a drawn schematic's front end is to read too; reading a call's
+//! arguments as Starlark's values, and where its errors stand, are the
+//! host's (words.rs).
+//!
 //! The host gives a script no clock, randomness, file or environment, so a
 //! script is a function of its inputs, and bounds the depth of its calls
 //! and the steps that it takes.

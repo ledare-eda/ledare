@@ -1,5 +1,4 @@
 use super::*;
-use buffa::Enumeration;
 use declarations_rust_proto::ledare::procedural::{
     AgingCritical, ForwardBiased, Group as DeclaredGroup, Names, Net, Pair, ParasiticSymmetry,
 };
@@ -49,7 +48,7 @@ fn properties(expanded: &[Sourced]) -> Vec<(&'static str, Property)> {
         .collect()
 }
 
-fn of(source: &'static str, groups: &[Group]) -> Vec<(&'static str, Property)> {
+fn of(source: &'static str, groups: &[GroupWord]) -> Vec<(&'static str, Property)> {
     groups
         .iter()
         .map(|group| (source, group.property))
@@ -64,50 +63,19 @@ fn refused(expanded: Result<Vec<Sourced>, Refused>) -> String {
 }
 
 #[test]
-fn a_groups_word_is_its_propertys_name_in_lower_case_and_its_class_in_camel_case() {
-    for group in &GROUPS {
-        let name = match group.property {
-            Property::Geometry(value) => value.proto_name(),
-            Property::Electrical(value) => value.proto_name(),
-        };
-        assert_eq!(group.word, name.to_lowercase());
-        let camel: String = group
-            .word
-            .split('_')
-            .map(|part| part[..1].to_uppercase() + &part[1..])
-            .collect();
-        assert_eq!(group.class, camel);
-    }
-    let geometric = GROUPS[..GEOMETRIC]
-        .iter()
-        .filter(|group| matches!(group.property, Property::Geometry(_)))
-        .count();
-    assert_eq!(geometric, 18);
-    assert!(
-        GROUPS[GEOMETRIC..]
-            .iter()
-            .all(|group| matches!(group.property, Property::Electrical(_)))
-    );
-    let mut words: Vec<&str> = GROUPS.iter().map(|group| group.word).collect();
-    words.sort();
-    words.dedup();
-    assert_eq!(words.len(), 20);
-}
-
-#[test]
 fn a_preset_is_its_first_geometric_intents_and_its_own_electrical_ones() {
     let minimal = expand(&declared(declared_intent::Intent::MinimalMatch(Box::new(
         stated_preset(&[], None),
     ))))
     .expect("expanded");
-    assert_eq!(properties(&minimal), of("minimal_match", &GROUPS[..5]));
+    assert_eq!(properties(&minimal), of("minimal_match", &GROUP_WORDS[..5]));
     let moderate = expand(&declared(declared_intent::Intent::ModerateMatch(Box::new(
         stated_preset(&[], None),
     ))))
     .expect("expanded");
     assert_eq!(
         properties(&moderate),
-        [&GROUPS[..13], &GROUPS[18..19]]
+        [&GROUP_WORDS[..13], &GROUP_WORDS[18..19]]
             .concat()
             .iter()
             .map(|group| ("moderate_match", group.property))
@@ -117,7 +85,7 @@ fn a_preset_is_its_first_geometric_intents_and_its_own_electrical_ones() {
         stated_preset(&[], None),
     ))))
     .expect("expanded");
-    assert_eq!(properties(&precise), of("precise_match", &GROUPS));
+    assert_eq!(properties(&precise), of("precise_match", &GROUP_WORDS));
 }
 
 #[test]
@@ -130,13 +98,13 @@ fn electrical_replaces_the_presets_own_in_its_order() {
     };
     assert_eq!(
         properties(&precise(&[])),
-        of("precise_match", &GROUPS[..18])
+        of("precise_match", &GROUP_WORDS[..18])
     );
     assert_eq!(
         properties(&precise(&["equal_coupling_per_unit", "wiring_drop_match"])),
         of(
             "precise_match",
-            &[&GROUPS[..18], &[GROUPS[19], GROUPS[18]]].concat()
+            &[&GROUP_WORDS[..18], &[GROUP_WORDS[19], GROUP_WORDS[18]]].concat()
         )
     );
     let minimal = expand(&declared(declared_intent::Intent::MinimalMatch(Box::new(
@@ -145,7 +113,10 @@ fn electrical_replaces_the_presets_own_in_its_order() {
     .expect("expanded");
     assert_eq!(
         properties(&minimal),
-        of("minimal_match", &[&GROUPS[..5], &GROUPS[18..19]].concat())
+        of(
+            "minimal_match",
+            &[&GROUP_WORDS[..5], &GROUP_WORDS[18..19]].concat()
+        )
     );
 }
 
@@ -155,7 +126,7 @@ fn without_leaves_out_its_intents_of_the_presets() {
         stated_preset(&["same_well", "end_dummies", "same_well"], Some(&[])),
     ))))
     .expect("expanded");
-    let kept: Vec<Group> = GROUPS[..13]
+    let kept: Vec<GroupWord> = GROUP_WORDS[..13]
         .iter()
         .filter(|group| !matches!(group.word, "same_well" | "end_dummies"))
         .copied()
@@ -218,7 +189,7 @@ fn a_presets_refusals_are_in_a_scripts_words() {
 
 #[test]
 fn a_group_is_its_kinds_property_sourced_by_its_class() {
-    for group in &GROUPS {
+    for group in &GROUP_WORDS {
         let expanded = expand(&declared(declared_intent::Intent::Group(Box::new(
             DeclaredGroup {
                 kind: group.word.to_string(),

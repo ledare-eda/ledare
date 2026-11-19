@@ -1,9 +1,11 @@
 # Proposal: drawn schematics as data, `<block>.schi`
 
-Status: proposed; steps 1, 2a and 2b are built: the rename, the formulas' crate,
-which Stick's front end uses, and a drawing in a file, which the bench format
-uses. The steps are outlined, each with what it is done by; a step's MR may
-detail it first, as the other proposals' steps were.
+Status: proposed; steps 1, 2a, 2b and 2c are built: the rename, the formulas'
+crate, which Stick's front end uses, a drawing in a file, which the bench format
+uses, and the words of a schematic in a crate of their own, `schematic_words`
+(ledare/schematic/words/), which the scripts' host and the finish read. The
+other steps are outlined, each with what it is done by; a step's MR may detail
+it first, as the other proposals' steps were.
 
 ## Why
 
@@ -84,8 +86,10 @@ Out of scope:
   `Netlist` until each bench is data.
 - `@schematic` itself, which stays in Ledare for its tests and fixtures, as
   `@generator` did (three test files outside `blocks` use it today).
-- The finish in Rust (procedural_schematics.md, step 7). This proposal runs
-  whichever finish the scripts' build runs.
+- The finish, which step 7 of procedural_schematics.md made Rust's, and which is
+  done: a `.schi` file's declarations go through the finish that a script's do,
+  and this proposal changes it only to read its group properties' words from the
+  vocabulary (step 2c).
 
 ## The format
 
@@ -490,9 +494,9 @@ validation. What isn't shared today is the vocabulary. The host's `words.rs`
 states each word inline, in code that reads Starlark's values: which port word
 gives which direction and role, which device word which kind, pins and sizes,
 each intent word's arguments and defaults. The twenty group properties' names
-are stated three times, in the host's macro, the Rust finish's `GROUPS` and the
+were stated three times, in the host's macro, the Rust finish's `GROUPS` and the
 classes of `ledare/schematic/intents.py`, which the circuit parity test's copy
-of the Python finish reads its table from, with tests between.
+of the Python finish reads its table from, with tests between, until step 2c.
 
 A crate, `schematic_words`, in `ledare/schematic/words/`, holds the vocabulary,
 on the declarations' and the circuit's protos alone, with neither Starlark nor
@@ -501,7 +505,9 @@ Ruff:
 - **The tables:** the port words, each with its direction, its role and whether
   it takes a complement; the device words, each with its kind, its pins and its
   size keywords; the intent words, each with what it takes by position and by
-  keyword and its defaults; and the group properties' words, once.
+  keyword and its defaults; and the group properties' words, once, each with its
+  class's name, the source that the finish gives a group of it, and its
+  property.
 
 - **The constructors,** from plain Rust values to the declarations' messages,
   with the checks that don't depend on a file's syntax: a name's and a net's
@@ -539,10 +545,13 @@ which the routing pictures' cases and [intents.md](../intents.md) use
 of sizes and ratios, each refusal among them, as the circuit parity test holds
 the Rust finish to the Python (`ledare/circuit/parity`).
 
-**The finish's `GROUPS` stays where it is** until step 7 of
-procedural_schematics.md is done, with a test that its words are the
-vocabulary's, so that this proposal's MRs and step 7's don't edit one table.
-Then the finish reads the vocabulary's.
+**The finish reads the vocabulary's group properties.** Step 7 of
+procedural_schematics.md was done when step 2c was built, so 2c removed the
+finish's `GROUPS`: the finish expands a group, and a preset's `without` and
+`electrical`, from `schematic_words::GROUP_WORDS`, each word with its class's
+name, the source that it gives a group, and its property, and the twenty are
+stated once. The circuit parity test's copy of the Python finish reads
+intents.py's classes, as it did, and the parity holds it to the Rust.
 
 ## Where the code lives
 
@@ -569,10 +578,12 @@ Then the finish reads the vocabulary's.
   is no file of Python's syntax. So what reads Ruff's tree is in crates of its
   own beneath it, `formulas` and `file_drawing`, which the host doesn't link.
   `prose_blocks`, beneath it too, reads no tree of Ruff's.
-- **`declarations.proto`, the finish and `script.bzl` stay in `procedural/`**
-  though both kinds of file now use them, as step 7 of procedural_schematics.md
-  is being built in that package. Moving them to a package that names neither
-  front end is a rename for when step 7 is done.
+- **`declarations.proto`, the finish and `script.bzl` stay in `procedural/`,**
+  though both kinds of file use them: step 7 of procedural_schematics.md, which
+  is done, built the finish there, and this proposal changes none of them but
+  the finish's group words (step 2c). Moving them to a package that names
+  neither front end is a rename of its own, left for later
+  ([Left for later](#left-for-later)).
 - **The formulas move out of Stick's crate** rather than the schematic's front
   end depending on Stick's, which the scripts' host was refused: "Ruff's parser
   and a layout's checks in a schematic's program"
@@ -879,12 +890,14 @@ that no file is what the decisions don't say.
   typing and evaluation were written against Stick's document and schema types.
   Step 2a moved them with nothing that Stick does changed, its golden texts the
   same.
-- **Step 7 of procedural_schematics.md is being built beside this.** This
-  proposal changes neither `declarations.proto` nor the finish: `preset_match`
-  writes the preset that it chose, and `copies` and `dummy_switch_size` the
-  sizes that they computed. Step 2c rewrites the host's `words.rs`, which step 7
-  doesn't touch, and leaves the finish's `GROUPS` alone. Whoever builds either
-  proposal rebases on the other's MRs in `ledare/schematic/procedural/`.
+- **Step 7 of procedural_schematics.md, built beside this, is done,** and was
+  before step 2c: the finish is Rust's, in `ledare/schematic/procedural/`, and
+  finish.py is gone. So no step here waits on it or edits a table of its: this
+  proposal changes neither `declarations.proto` nor what the finish makes, as
+  `preset_match` writes the preset that it chose, and `copies` and
+  `dummy_switch_size` the sizes that they computed; step 2c rewrote the host's
+  `words.rs` and made the finish read the vocabulary's group words, its own
+  `GROUPS` gone.
 
 ## Not chosen
 
@@ -938,8 +951,8 @@ that no file is what the decisions don't say.
 - **`pdk()`,** as a stick diagram has, when a schematic needs it.
 - **Quantities,** when a schematic reads one.
 - **Moving `declarations.proto`, the finish and `script.bzl`** out of
-  `procedural/`, and the finish's `GROUPS` into the vocabulary, when step 7 of
-  procedural_schematics.md is done.
+  `procedural/`, to a package that names neither front end, a rename of its own
+  now that step 7 of procedural_schematics.md is done.
 - **`@schematic` out of Ledare,** when the benches' testbenches are data and its
   tests have another fixture.
 

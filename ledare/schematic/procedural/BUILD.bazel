@@ -61,6 +61,7 @@ rust_library(
         "//ledare/file_format",
         "//ledare/quantity:quantity_rust",
         "//ledare/quantity:quantity_rust_proto",
+        "//ledare/schematic/words:schematic_words",
         "@crates//:buffa",
         "@crates//:buffa-descriptor",
         "@starlark_crates//:allocative",
@@ -123,6 +124,7 @@ rust_library(
         "//ledare/file_format",
         "//ledare/layout:python_format_rust",
         "//ledare/pdk:pdk_classes_rust",
+        "//ledare/schematic/words:schematic_words",
     ],
 )
 

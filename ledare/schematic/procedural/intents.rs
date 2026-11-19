@@ -7,145 +7,27 @@
 //! checks and normalizations of the declarations' classes that a script's
 //! intents reach: the other classes take their values as given.
 //! `describe`, `EffectiveIntent` and `dummy_switch_size` stay Python's.
+//!
+//! The group properties, by their words, with each one's class and
+//! property, are the vocabulary's, `schematic_words::GROUP_WORDS`, which a
+//! group's `kind` and a preset's `without` and `electrical` name
+//! (proposals/schematic_format.md, "The words, shared").
 
 use std::fmt;
 
 use circuit_rust_proto::ledare::{
     self as circuit, Intent, MatchGroup, MirrorParasitics, MirroredPair, NetPair, SymmetryPair,
-    intent,
-    match_group::{Electrical, Geometry},
+    intent, match_group::Electrical,
 };
 use declarations_rust_proto::ledare::procedural::{
     self as declarations, DeclaredIntent, Preset, declared_intent,
 };
-
-/// A property of a matched group.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Property {
-    /// A geometric intent, of `MatchGroup.geometry`.
-    Geometry(Geometry),
-    /// An electrical intent, of `MatchGroup.electrical`.
-    Electrical(Electrical),
-}
-
-/// A group property by its word: the word that states a group of it, and
-/// that a preset's `without` and `electrical` name it by, its class's name
-/// in snake case, `end_dummies`; the class's name, `EndDummies`, the source
-/// of a group that its word states; and the property.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Group {
-    /// Its word, `end_dummies`.
-    pub word: &'static str,
-    /// Its class's name, `EndDummies`.
-    pub class: &'static str,
-    /// The property that its class's `expand` gives a group.
-    pub property: Property,
-}
-
-const fn geometric(word: &'static str, class: &'static str, property: Geometry) -> Group {
-    Group {
-        word,
-        class,
-        property: Property::Geometry(property),
-    }
-}
-
-const fn electrical(word: &'static str, class: &'static str, property: Electrical) -> Group {
-    Group {
-        word,
-        class,
-        property: Property::Electrical(property),
-    }
-}
-
-/// How many of [`GROUPS`] are geometric: schematic/intents.py's
-/// `GEOMETRIC`, which a preset's `without` names.
-const GEOMETRIC: usize = 18;
-
-/// The twenty properties of a matched group by their words, the one table
-/// that a preset's `without` and `electrical` and a group's `kind` read:
-/// schematic/intents.py's `GEOMETRIC`, in its order, of which each preset
-/// takes the first, and then its two electrical intents, which a preset's
-/// `electrical` names. Each word is its property's value named in lower
-/// case.
-pub const GROUPS: [Group; 20] = [
-    geometric("unit_devices", "UnitDevices", Geometry::UNIT_DEVICES),
-    geometric("gate_direction", "GateDirection", Geometry::GATE_DIRECTION),
-    geometric("proximity", "Proximity", Geometry::PROXIMITY),
-    geometric("same_well", "SameWell", Geometry::SAME_WELL),
-    geometric(
-        "same_contact_positions",
-        "SameContactPositions",
-        Geometry::SAME_CONTACT_POSITIONS,
-    ),
-    geometric(
-        "current_direction",
-        "CurrentDirection",
-        Geometry::CURRENT_DIRECTION,
-    ),
-    geometric(
-        "interdigitation",
-        "Interdigitation",
-        Geometry::INTERDIGITATION,
-    ),
-    geometric("end_dummies", "EndDummies", Geometry::END_DUMMIES),
-    geometric(
-        "equal_diffusion_lengths",
-        "EqualDiffusionLengths",
-        Geometry::EQUAL_DIFFUSION_LENGTHS,
-    ),
-    geometric(
-        "equal_metal_coverage",
-        "EqualMetalCoverage",
-        Geometry::EQUAL_METAL_COVERAGE,
-    ),
-    geometric("no_mim_above", "NoMimAbove", Geometry::NO_MIM_ABOVE),
-    geometric(
-        "non_minimum_size",
-        "NonMinimumSize",
-        Geometry::NON_MINIMUM_SIZE,
-    ),
-    geometric("equal_wiring", "EqualWiring", Geometry::EQUAL_WIRING),
-    geometric(
-        "common_centroid",
-        "CommonCentroid",
-        Geometry::COMMON_CENTROID,
-    ),
-    geometric(
-        "equal_second_moments",
-        "EqualSecondMoments",
-        Geometry::EQUAL_SECOND_MOMENTS,
-    ),
-    geometric(
-        "compact_placement",
-        "CompactPlacement",
-        Geometry::COMPACT_PLACEMENT,
-    ),
-    geometric(
-        "equal_well_edges",
-        "EqualWellEdges",
-        Geometry::EQUAL_WELL_EDGES,
-    ),
-    geometric(
-        "no_unrelated_conductors",
-        "NoUnrelatedConductors",
-        Geometry::NO_UNRELATED_CONDUCTORS,
-    ),
-    electrical(
-        "wiring_drop_match",
-        "WiringDropMatch",
-        Electrical::WIRING_DROP_MATCH,
-    ),
-    electrical(
-        "equal_coupling_per_unit",
-        "EqualCouplingPerUnit",
-        Electrical::EQUAL_COUPLING_PER_UNIT,
-    ),
-];
+use schematic_words::{GEOMETRIC, GROUP_WORDS, GroupWord, Property};
 
 /// A matching helper: its word, which is each of its intents' source; how
-/// many of `GEOMETRIC` it asks for, the first; and its own electrical
-/// intents, which a preset's `electrical` replaces.
+/// many of the vocabulary's geometric group properties it asks for, the
+/// first; and its own electrical intents, which a preset's `electrical`
+/// replaces.
 struct Helper {
     word: &'static str,
     count: usize,
@@ -194,7 +76,8 @@ pub enum Refused {
     /// The script's error, at the intent's place, in the finish's words for
     /// a script: a preset's `without` or `electrical` that names no intent
     /// of its kind, or none of the preset's, or that leaves out all of
-    /// them; a group of a kind that [`GROUPS`] lacks; and a dummy switch's
+    /// them; a group of a kind that is no group property's word
+    /// (`schematic_words::GROUP_WORDS`); and a dummy switch's
     /// ratio that isn't positive, in `DummySwitch`'s words, or of a term
     /// past 64 bits once reduced.
     Script(String),
@@ -321,7 +204,7 @@ pub fn expand(intent: &DeclaredIntent) -> Result<Vec<Sourced>, Refused> {
         )),
         Stated::DummySwitch(value) => dummy_switch(value),
         Stated::Group(group) => {
-            let Some(found) = GROUPS.iter().find(|known| known.word == group.kind) else {
+            let Some(found) = GroupWord::named(&group.kind) else {
                 return Err(Refused::Script(format!(
                     "a group of no property that the finish knows ({}); the declarations \
                      aren't the host's",
@@ -365,7 +248,7 @@ fn grouped(members: &[String], property: Property) -> Intent {
 }
 
 /// The words of `groups`, joined by `separator`.
-fn words(groups: &[Group], separator: &str) -> String {
+fn words(groups: &[GroupWord], separator: &str) -> String {
     groups
         .iter()
         .map(|group| group.word)
@@ -379,7 +262,7 @@ fn words(groups: &[Group], separator: &str) -> String {
 /// order, each at the first, and then as `_match` refuses.
 fn preset(helper: &Helper, value: &Preset) -> Result<Vec<Sourced>, Refused> {
     let word = helper.word;
-    let (geometric, electrical) = GROUPS.split_at(GEOMETRIC);
+    let (geometric, electrical) = GROUP_WORDS.split_at(GEOMETRIC);
     let mut without = Vec::new();
     for name in &value.without {
         let Some(found) = geometric.iter().find(|known| known.word == name.as_str()) else {
@@ -425,10 +308,10 @@ fn r#match(
     members: &[String],
     helper: &Helper,
     electrical: &[Property],
-    without: &[&Group],
+    without: &[&GroupWord],
 ) -> Result<Vec<Sourced>, Refused> {
     let word = helper.word;
-    let preset = &GROUPS[..helper.count];
+    let preset = &GROUP_WORDS[..helper.count];
     if let Some(other) = without.iter().find(|kind| !preset.contains(**kind)) {
         return Err(Refused::Script(format!(
             "{word}: `without` names `{}`, which isn't one of its geometric intents: they are {}",
@@ -436,7 +319,7 @@ fn r#match(
             words(preset, ", ")
         )));
     }
-    let kept: Vec<&Group> = preset
+    let kept: Vec<&GroupWord> = preset
         .iter()
         .filter(|kind| !without.contains(kind))
         .collect();
