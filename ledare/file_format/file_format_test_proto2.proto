@@ -2,7 +2,7 @@
 
 syntax = "proto2";
 
-package ledare.frontend_test.proto2;
+package ledare.file_format_test.proto2;
 
 message Legacy {
   required int32 count = 1 [default = 5];

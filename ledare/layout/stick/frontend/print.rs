@@ -10,7 +10,7 @@
 //! `why`, prose, that doesn't fit on its line or holds a paragraph break is a
 //! `"""` block wrapped at its words, where reading the block back gives the
 //! string exactly, by the rule that benches and specs share
-//! (ledare/frontend/prose).
+//! (ledare/file_format/prose).
 
 use prose_blocks::{Lines, wrap_safe};
 

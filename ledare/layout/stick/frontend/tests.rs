@@ -958,7 +958,7 @@ fn a_landing_takes_the_end_where_the_straps_other_joins_stand_brackets_aside() {
 }
 
 // ---------------------------------------------------------------------------
-// A `why`'s prose (stick_format.md, "Formatting"; ledare/frontend/prose).
+// A `why`'s prose (stick_format.md, "Formatting"; ledare/file_format/prose).
 // ---------------------------------------------------------------------------
 
 /// A file whose rail's `why` and statement's `why` are `why`, each written

@@ -1,6 +1,6 @@
 //! A block's parameters as a script reads them through `p()`
 //! (proposals/done/procedural_schematics.md, "The reading of `p()`, `value_in`
-//! and `child`"): each field that reads, by `frontend::fields`, as Rust data
+//! and `child`"): each field that reads, by `file_format::fields`, as Rust data
 //! that the script's values hold.
 
 use std::collections::BTreeMap;
@@ -8,7 +8,7 @@ use std::sync::Arc;
 
 use buffa_descriptor::reflect::{DynamicMessage, ReflectMessage, Value};
 use buffa_descriptor::{DescriptorPool, EnumIndex, FieldKind, ScalarType, SingularKind};
-use frontend::LengthError;
+use file_format::LengthError;
 
 /// A length, read as an int of nm.
 pub(crate) const LENGTH: &str = "ledare.Length";
@@ -105,7 +105,9 @@ fn read_message(
     path: &str,
 ) -> Result<MessageReading, String> {
     let mut fields = BTreeMap::new();
-    for field in frontend::fields(pool, full_name).expect("the pool holds every message it links") {
+    for field in
+        file_format::fields(pool, full_name).expect("the pool holds every message it links")
+    {
         let (singular, repeated) = match &field.kind {
             FieldKind::Singular(singular) => (singular, false),
             FieldKind::List(singular) => (singular, true),
@@ -242,7 +244,7 @@ fn read_value(
 /// A `ledare.Length` at `path` in nm, or why it isn't one, as Stick's
 /// evaluation words it.
 fn length_nm(path: &str, length: &DynamicMessage) -> Result<i64, String> {
-    frontend::length_nm(length).map_err(|error| match error {
+    file_format::length_nm(length).map_err(|error| match error {
         LengthError::NoValue => format!("`{path}` is a length with no value"),
         LengthError::NotFinite(um) => format!("`{path}` is {um} µm, which is no length"),
         LengthError::NotWhole(um) => format!("`{path}` is {um} µm, which is no whole number of nm"),

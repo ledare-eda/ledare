@@ -1988,8 +1988,8 @@ changes a string's value, and never refuses one.** Prose is a `doc`, wherever it
 stands, and a reason, `no_dc_state`, `no_activity` and `no_steering`; nothing
 else is, neither a name, a net, a label nor a unit, and a drawing stays a raw
 block as it is. A block reads as its words (`prose_blocks`,
-ledare/frontend/prose): each line's indent and trailing blanks, a blank being a
-space or a tab, are dropped, and the blank lines before and after its text;
+ledare/file_format/prose): each line's indent and trailing blanks, a blank being
+a space or a tab, are dropped, and the blank lines before and after its text;
 within a paragraph, line breaks and runs of blanks read as one space; and a
 blank line, or several, parts paragraphs, which the model holds apart by
 `"\n\n"`. Its text may start right after the opening quotes and end at the

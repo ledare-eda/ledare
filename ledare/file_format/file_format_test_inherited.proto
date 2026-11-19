@@ -4,7 +4,7 @@
 
 edition = "2023";
 
-package ledare.frontend_test;
+package ledare.file_format_test;
 
 message Inherited {
   int32 from_file = 1;

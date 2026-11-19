@@ -1,4 +1,4 @@
-//! What the front ends of Ledare's formats share: Stick's front end, in
+//! What the front ends of Ledare's file formats share: Stick's front end, in
 //! ledare/layout/stick/frontend/, and a procedural schematic's host
 //! (proposals/done/procedural_schematics.md, "What the front ends share (2a)").
 //!
