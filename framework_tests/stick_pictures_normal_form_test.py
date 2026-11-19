@@ -384,9 +384,9 @@ class NormalFormTest(unittest.TestCase):
     def test_a_difference_pinned_for_one_pdk_is_unexplained_on_another(
         self,
     ) -> None:
-        # clkb's single cuts at the PMOS row's middle gate straps, which
+        # vss's single cut at the landing on the substrate tap's rail, which
         # EXPECTED pins for gf180mcuD, stated on sky130A.
-        label = "strongarm on sky130A"
+        label = "voltage_divider on sky130A"
         asked = _picture(label)
 
         def cut(request: Request) -> Request:
@@ -394,27 +394,20 @@ class NormalFormTest(unittest.TestCase):
                 request,
                 stated=(
                     *request.stated,
-                    SingleCuts(
-                        ("clkb",),
-                        why="",
-                        at=(
-                            "pmos.clkb.gate.collect.via1",
-                            "pmos.clkb.gate.collect.via2",
-                        ),
-                    ),
+                    SingleCuts(("vss",), why="", at=("chain.landing",)),
                 ),
             )
 
         added = _said(label, _changed(asked, cut)) - _said(label, asked)
-        self.assertEqual(len(added), 2)
+        self.assertEqual(len(added), 1)
         self.assertEqual(
             sort_out(label, added, (), EXPECTED).unexplained,
             tuple(f"picture: {line}" for line in sorted(added)),
         )
-        explained = sort_out("strongarm on gf180mcuD", added, (), EXPECTED)
+        explained = sort_out("voltage_divider on gf180mcuD", added, (), EXPECTED)
         self.assertEqual(explained.unexplained, ())
         self.assertEqual(
-            list(explained.pinned), ["clkb's single cuts at two gate straps of the set"]
+            list(explained.pinned), ["vss's single cut at the rail's landing"]
         )
 
     def test_a_segment_split_in_two_reads_alike(self) -> None:

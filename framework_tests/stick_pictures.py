@@ -781,18 +781,6 @@ EXPECTED: tuple[Difference, ...] = (
         picture=(r"states two_cuts along [xy] at via of .+",),
     ),
     Difference(
-        "single cuts at a contact of a set",
-        "The parameters keep one cut at single contacts of a set: two of "
-        "sink1's accesses of f1 and two of f2, one of pcas's collector vias "
-        "of p1 and one of p2, and two of quad2's of tail (gf180mcuD.txtpb, "
-        "68ce3768d, before the transcription). A diagram can't give one "
-        "contact of a set `cuts` of its own (proposals/stick_blocks.md, "
-        '"What a picture says that a stick diagram can\'t"), and states '
-        "the others of those nets' single cuts as the picture does.",
-        ("folded_cascode on gf180mcuD",),
-        picture=(r"states single_cuts at via of (f1|f2|p1|p2|tail) m1-m2 by \S+",),
-    ),
-    Difference(
         "clk's column lands between the middle two of the PMOS row's gates",
         "On gf180mcuD the PMOS row has four gate straps of clk, and the "
         "picture's collector lands the clock's column between the middle "
@@ -807,22 +795,6 @@ EXPECTED: tuple[Difference, ...] = (
         ),
         picture=(r"net via of clk m2-m3 .+", r"net clk exports clk on m3 at top, .+"),
         diagram=(r"net via of clk m2-m3 .+", r"net clk exports clk on m3 at top, .+"),
-    ),
-    Difference(
-        "clkb's single cuts at two gate straps of the set",
-        "On gf180mcuD the parameters keep one cut at MD7's and MD8's "
-        "gate vias on clkb's track, two of the PMOS row's four gate "
-        "straps of clkb, the middle ones (`single_cuts` at "
-        "pmos.clkb.gate.collect.via1 and via2, gf180mcuD.txtpb, "
-        "368f72071, before the transcription). A diagram can't give a "
-        "gate strap in the middle of a set `cuts` of its own "
-        '(proposals/stick_blocks.md, "What a picture says that a stick '
-        'diagram can\'t"): `cuts` on `gate(pmos, "clkb")`, or on a '
-        "half of the row, would keep one cut at the outer straps too.",
-        tuple(
-            f"{name} on gf180mcuD" for name in ("strongarm", "strongarm_four_tracks")
-        ),
-        picture=(r"states single_cuts at via of clkb m1-m2 by pmos\.clkb\.gate\.\d+",),
     ),
     Difference(
         "each head left by two landings",

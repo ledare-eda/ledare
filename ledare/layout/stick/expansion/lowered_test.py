@@ -27,6 +27,8 @@ converted by graph_messages.py and lowered by routing/lowered.py, as
   whose via rises from the outermost;
 - part_left_of_supports.stk: two columns, each held left of the support
   of a contact of a part of a half's set by a `left_of`;
+- part_cuts_lowered.stk: a wire that takes a half's contacts in parts,
+  the outer one's with one cut;
 - rails.stk: a rail's contacts strapped to it, a column landed on it and
   columns beyond its ends on its metal taken on, on to the cell's edges;
 - straps.stk: straps between two rows, on m1, a diode, and a strap beside
@@ -153,7 +155,7 @@ from python.runfiles import runfiles
 
 from ledare import units
 from ledare.layout import abutment, statements_pb2
-from ledare.layout.cell import Edge
+from ledare.layout.cell import Edge, Shape
 from ledare.layout.layout import Layout, NativeRows
 from ledare.layout.routing.graph import Graph, Pin, Via
 from ledare.layout.routing.graph_messages import graph_of_message
@@ -971,6 +973,39 @@ class LoweredTest(unittest.TestCase):
                 self.assertEqual((one.nets, one.at), (("tail",), ("c@t_tail",)))
                 self.assertEqual(layout.single_cuts(), (one,))
 
+    def test_a_parts_cuts_lower_at_its_contacts_alone(self) -> None:
+        # Of the left half's two contacts of tail, the wire takes the outer
+        # one by a part with `cuts = "one"`, and the other by its
+        # complement: the outer contact's via alone keeps one cut, the
+        # other's as the lowering chooses.
+        for pdk in ("gf180mcuD", "sky130A"):
+            with self.subTest(pdk=pdk):
+                graph, layout, _ = self.lowered("part_cuts_lowered", pdk, mirrored=True)
+                (one,) = [s for s in self.statements if isinstance(s, SingleCuts)]
+                vias = [
+                    n.name
+                    for n in graph.nodes
+                    if isinstance(n, Via) and n.name.startswith("t_tail.tail/")
+                ]
+                self.assertEqual(len(vias), 2, vias)
+                self.assertEqual(one.nets, ("tail",))
+                (single,) = one.at
+                (other,) = [v for v in vias if v != single]
+                self.assertEqual(layout.single_cuts(), (one,))
+                metals = {"m1", "m2", "m3"}
+
+                def cuts(via: str) -> list[Shape]:
+                    return [
+                        shape
+                        for owner, shape in self.drawn.shapes
+                        if owner == via and shape.layer not in metals
+                    ]
+
+                self.assertEqual(len(cuts(single)), 1)
+                self.assertEqual(len(cuts(other)), 2)
+                # The single cut is the outer contact's, left of the other.
+                self.assertLess(cuts(single)[0].rect.x0, cuts(other)[0].rect.x0)
+
     def test_a_wire_that_takes_one_terminal_alone_on_its_metal_is_refused(
         self,
     ) -> None:
@@ -1012,6 +1047,7 @@ def main() -> None:
         "--over_shared",
         "--part_over_outer",
         "--part_left_of_supports",
+        "--part_cuts_lowered",
         "--pin_landings",
         "--frames_ordered",
         "--order_columns",

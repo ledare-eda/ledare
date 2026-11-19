@@ -641,13 +641,15 @@ impl<'a> Checker<'a> {
     /// columns alone; a column that nothing joins, or whose `pin = True` has
     /// no piece; a column in brackets with sets that something else joins
     /// at that height, or that isn't above its run's layer; an `over` that
-    /// no run places; a column on m1 that lands on a rail; a diode, or a
-    /// strap over a transistor's contacts, on another layer than m1; a strap
-    /// on m1 that lands on a rail; a strap that lists a rail alone, or
-    /// between other joins, so that no end of it stands on the side where
-    /// its other joins do; two straps that land on one end of one rail; a pin between a thing and itself; and a rail's pin between two
-    /// columns that it doesn't list itself, or that don't both stand beyond
-    /// one of its ends.
+    /// no run places, or a whole set's whose run joins some of its parts
+    /// outside the column's brackets; a column on m1 that lands on a rail; a
+    /// diode, or a strap over a transistor's contacts, on another layer than
+    /// m1; a strap on m1 that lands on a rail; a strap that lists a rail
+    /// alone, or between other joins, so that no end of it stands on the
+    /// side where its other joins do; two straps that land on one end of
+    /// one rail; a pin between a thing and itself; and a rail's pin between
+    /// two columns that it doesn't list itself, or that don't both stand
+    /// beyond one of its ends.
     fn drawable(&mut self) {
         let v = self.v;
         // What joins each column at each line: the via, its layer, and
@@ -829,7 +831,7 @@ impl<'a> Checker<'a> {
             }
         }
         for (line, layer, items) in &runs {
-            for (bracket, vias, found) in items {
+            for (k, (bracket, vias, found)) in items.iter().enumerate() {
                 let among = *bracket && !found.is_empty();
                 for &via in vias {
                     let column = v.via(via).column;
@@ -840,6 +842,29 @@ impl<'a> Checker<'a> {
                             && sets(found, over)
                         {
                             placed.insert(column);
+                            // A whole set's `over` stands the column on the
+                            // set's middle, which brackets that hold some of
+                            // its parts alone don't take.
+                            let outside = items
+                                .iter()
+                                .enumerate()
+                                .any(|(l, (_, _, other))| l != k && sets(other, over));
+                            if over.parts.is_empty() && outside {
+                                self.fail(
+                                    over.range,
+                                    format!(
+                                        "{}'s `over` stands it on the middle of {}'s \
+                                         contacts of {:?}, but this run joins some of them \
+                                         outside the brackets that list it: a column stands \
+                                         over contacts that its brackets hold, so list it in \
+                                         brackets with every part of the set, or name in \
+                                         `over` a part of those in its brackets",
+                                        self.name(column),
+                                        self.whose(over.of),
+                                        over.net
+                                    ),
+                                );
+                            }
                         }
                         if Index::level(self.facts, &c.layer) <= Index::level(self.facts, layer) {
                             self.fail(
@@ -1103,13 +1128,18 @@ impl<'a> Checker<'a> {
             })
         });
         if !found {
-            let whose = match of.half {
-                None => self.name(of.band),
-                Some(Half::Left) => format!("the left half of {}", self.name(of.band)),
-                Some(Half::Right) => format!("the right half of {}", self.name(of.band)),
-            };
+            let whose = self.whose(of);
             let what = if gate { "gate strap" } else { "contact" };
             self.fail(range, format!("{whose} has no {what} of {net:?}"));
+        }
+    }
+
+    /// `of` in the diagram's words: its band, or the half of it.
+    fn whose(&self, of: Of) -> String {
+        match of.half {
+            None => self.name(of.band),
+            Some(Half::Left) => format!("the left half of {}", self.name(of.band)),
+            Some(Half::Right) => format!("the right half of {}", self.name(of.band)),
         }
     }
 
@@ -1457,7 +1487,46 @@ impl<'a> Checker<'a> {
         self.order(&what, &items);
         let frame = self.ix.height(wire.track).map(|(f, _)| f);
         self.canonical(frame, &runs);
+        self.covered(wire);
         self.pin(id, wire.pin.as_ref(), &wire.to);
+    }
+
+    /// The parts of one set that a wire joins cover the set exactly once, as
+    /// a wire takes a set whole (stick_format.md, "Halves"): judged on the
+    /// text, each `inner(S, n)` beside its complement `outer(S, -n)`, or
+    /// `outer(S, n)` beside `inner(S, -n)`, and each of those whole or
+    /// itself parted so. Contacts of the set that the rows place would make
+    /// no other split certain at every finger count.
+    fn covered(&mut self, wire: &Wire) {
+        let mut sets: BTreeMap<(Of, &str, bool), Vec<PartJoin>> = BTreeMap::new();
+        for join in wire.joins.iter().flat_map(Item::joins) {
+            let (of, net, gate, parts, range) = match join {
+                Join::Contacts(c) => (c.of, c.net.as_str(), false, &c.parts, c.range),
+                Join::Gate(g) => (g.of, g.net.as_str(), true, &g.parts, g.range),
+                Join::Via(_) | Join::End(_) => continue,
+            };
+            sets.entry((of, net, gate))
+                .or_default()
+                .push((parts.as_slice(), range));
+        }
+        for ((of, net, gate), joins) in sets {
+            if joins.iter().all(|(parts, _)| parts.is_empty()) {
+                continue;
+            }
+            if let Err((range, why)) = cover(&joins, 0) {
+                let whose = self.whose(of);
+                let what = if gate { "gate straps" } else { "contacts" };
+                self.fail(
+                    range,
+                    format!(
+                        "the parts of {whose}'s {what} of {net:?} that this wire joins don't \
+                         cover them exactly once: {why}; a wire takes a set whole, so a part's \
+                         join is written beside its complement's, `outer(S, n)` beside \
+                         `inner(S, -n)`"
+                    ),
+                );
+            }
+        }
     }
 
     fn rail(&mut self, id: Id, rail: &Rail) {
@@ -2528,4 +2597,73 @@ pub(crate) fn bound(variant: &Variant, facts: &Facts) -> Vec<Bound> {
         }
     }
     found
+}
+
+/// A wire's join on a set: its parts, none where it takes the set whole,
+/// and its place.
+type PartJoin<'v> = (&'v [Part], Span);
+
+/// Whether `joins`, each a wire's join on parts of one set, the words from
+/// `depth` on, cover what the words before `depth` leave exactly once: one
+/// join with no word left, or two groups, by their word at `depth`, of a
+/// part and its complement, `inner(S, n)` and `outer(S, -n)`, each of which
+/// covers its part. Else where and why not.
+fn cover(joins: &[PartJoin], depth: usize) -> Result<(), (Span, String)> {
+    if let [(parts, _)] = joins
+        && parts.len() == depth
+    {
+        return Ok(());
+    }
+    if let Some((_, range)) = joins.iter().find(|(parts, _)| parts.len() == depth) {
+        return Err((
+            *range,
+            "this join takes what another part beside it takes too".to_string(),
+        ));
+    }
+    let mut groups: BTreeMap<(PartEnd, i64), Vec<PartJoin>> = BTreeMap::new();
+    for &(parts, range) in joins {
+        let part = parts[depth];
+        groups
+            .entry((part.end, part.n))
+            .or_default()
+            .push((parts, range));
+    }
+    let keys: Vec<(PartEnd, i64)> = groups.keys().copied().collect();
+    let complement = |(end, n): (PartEnd, i64)| n.checked_neg().map(|n| (end.other(), n));
+    match keys.as_slice() {
+        [key] => {
+            let part = groups[key][0].0[depth];
+            let rest = match complement(*key) {
+                Some((end, n)) => format!("`{}(..., {n})`", end.word()),
+                None => "which no count can name".to_string(),
+            };
+            Err((
+                part.range,
+                format!(
+                    "`{}` takes {} of what it is given, and no join of this wire takes the \
+                     rest, {rest}",
+                    part.end.word(),
+                    part.words()
+                ),
+            ))
+        }
+        [a, b] if complement(*a) == Some(*b) => {
+            for group in groups.values() {
+                cover(group, depth + 1)?;
+            }
+            Ok(())
+        }
+        _ => {
+            let part = groups[&keys[1]][0].0[depth];
+            Err((
+                part.range,
+                format!(
+                    "`{}` takes {} of what it is given, which is no complement of another \
+                     part beside it, so the parts overlap or leave contacts out",
+                    part.end.word(),
+                    part.words()
+                ),
+            ))
+        }
+    }
 }

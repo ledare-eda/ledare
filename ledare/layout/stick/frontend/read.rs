@@ -1465,6 +1465,7 @@ impl<'t> Reader<'t> {
                  where they stand",
             );
         }
+        self.no_part(expr, "a rail")?;
         let (label, call, word) = self.definition(expr, &["via", "contacts"], "a rail's joins")?;
         match word {
             "via" => Some(match self.via(label, call, span(expr.range()))? {
@@ -1479,6 +1480,7 @@ impl<'t> Reader<'t> {
                     of,
                     net,
                     cuts,
+                    parts: Vec::new(),
                     range,
                 }))
             }
@@ -1763,10 +1765,17 @@ impl<'t> Reader<'t> {
                 self.reference_named(name.id.as_str(), span(name.range)),
             ));
         }
-        let (label, call, word) =
-            self.definition(expr, &["via", "contacts", "gate", "end"], "a wire's joins")?;
+        let (label, call, word) = self.definition(
+            expr,
+            &["via", "contacts", "gate", "inner", "outer", "end"],
+            "a wire's joins",
+        )?;
         let range = span(expr.range());
         match word {
+            "inner" | "outer" => {
+                self.unlabelled(&label, word);
+                self.part_join(call)
+            }
             "via" => Some(match self.via(label, call, range)? {
                 Ok(via) => Join::Via(via),
                 Err(column) => Join::Column(column),
@@ -1794,6 +1803,7 @@ impl<'t> Reader<'t> {
             of,
             net,
             cuts,
+            parts: Vec::new(),
             range,
         })
     }
@@ -1805,8 +1815,97 @@ impl<'t> Reader<'t> {
             of,
             net,
             cuts,
+            parts: Vec::new(),
             range,
         })
+    }
+
+    /// A wire's join on a part of a set, `inner(join, n)` or
+    /// `outer(join, n)`, of a `contacts` or `gate` join or of a part of one,
+    /// the words nested as a `contact_set`'s are; the set is a half's, as a
+    /// part is counted from the frame's axis (stick_format.md, "Halves").
+    fn part_join(&mut self, call: &ExprCall) -> Option<Join> {
+        const SIG: Sig = Sig {
+            required: 1,
+            ..sig(&["set", "n"], None, &[], false)
+        };
+        let end = if word(call) == Some("inner") {
+            PartEnd::Inner
+        } else {
+            PartEnd::Outer
+        };
+        let word = end.word();
+        let args = self.bind(call, word, &SIG)?;
+        let n = match args.positional.get(1) {
+            Some(n) => Some(self.formula(n, &format!("`{word}`'s `n`"))?),
+            None => None,
+        };
+        let inside = args.positional[0];
+        let set = match inside {
+            Py::Call(c)
+                if matches!(self::word(c), Some("contacts" | "gate" | "inner" | "outer")) =>
+            {
+                c
+            }
+            other => {
+                return self.fail(
+                    span(other.range()),
+                    format!(
+                        "`{word}`'s `set` among a wire's joins is a join on a set, \
+                         `contacts(of, net)` or `gate(of, net)`, or a part of one"
+                    ),
+                );
+            }
+        };
+        let mut join = match self::word(set) {
+            Some("contacts") => Join::Contacts(self.contacts(set)?),
+            Some("gate") => Join::Gate(self.gate(set)?),
+            _ => self.part_join(set)?,
+        };
+        let (half, parts, range) = match &mut join {
+            Join::Contacts(c) => (
+                matches!(c.of, ContactsOf::Half(_)),
+                &mut c.parts,
+                &mut c.range,
+            ),
+            Join::Gate(g) => (matches!(g.of, Of::Half(_)), &mut g.parts, &mut g.range),
+            _ => unreachable!("a part is of a `contacts` or a `gate` join"),
+        };
+        if parts.is_empty() && !half {
+            let set = span(set.range());
+            return self.fail(
+                set,
+                format!(
+                    "`{word}` takes a part of a half's contacts or gate straps, \
+                     `contacts(left(row), net)` or `gate(right(row), net)`: a part is counted \
+                     from the frame's axis, which a whole row's stand on both sides of"
+                ),
+            );
+        }
+        parts.push(Part {
+            end,
+            n,
+            range: args.range,
+        });
+        *range = args.range;
+        Some(join)
+    }
+
+    /// Refuses a part of a set, `inner(...)` or `outer(...)`, among the joins
+    /// of `whose`, a rail or a strap, which take a set whole.
+    fn no_part(&mut self, expr: &Py, whose: &str) -> Option<()> {
+        if let Py::Call(call) = expr
+            && let Some(w @ ("inner" | "outer")) = word(call)
+        {
+            return self.fail(
+                span(call.range()),
+                format!(
+                    "`{w}` among {whose}'s joins: a part of a set is a wire's join, and \
+                     {whose} takes a set whole"
+                ),
+            );
+        }
+        Some(())
     }
 
     fn strap(&mut self, expr: &Py) -> Option<Strap> {
@@ -1845,6 +1944,7 @@ impl<'t> Reader<'t> {
                 self.reference_named(name.id.as_str(), span(name.range)),
             ));
         }
+        self.no_part(expr, "a strap")?;
         let (label, call, word) =
             self.definition(expr, &["via", "contacts", "gate"], "a strap's joins")?;
         match word {

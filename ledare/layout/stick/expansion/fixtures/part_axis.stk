@@ -1,0 +1,30 @@
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(pair, ground),
+                c := column("vss", to = "top"),
+                right_end(pair, ground),
+            ],
+            rows = [
+                t_vss := track(
+                    wire(
+                        "vss",
+                        [
+                            outer(contacts(left(pair), "vss", cuts = "one")),
+                            inner(contacts(left(pair), "vss"), -1),
+                            inner(contacts(right(pair), "vss"), -1),
+                            outer(contacts(right(pair), "vss", cuts = "one")),
+                            c,
+                        ],
+                    ),
+                ),
+                pair := row("MA MB | MC MD", sd = "up"),
+                ground := rail("vss"),
+            ],
+            symmetry = [
+                mirror_x(columns = {c: c}),
+            ],
+        ),
+    ],
+)

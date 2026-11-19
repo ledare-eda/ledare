@@ -376,7 +376,8 @@ pub struct Of {
     pub half: Option<Half>,
 }
 
-/// `contacts(of, net)`.
+/// `contacts(of, net)`, or a part of it, `inner(contacts(...), n)` or
+/// `outer(...)`, which only a wire takes.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Contacts {
     /// Whose.
@@ -385,11 +386,16 @@ pub struct Contacts {
     pub net: String,
     /// The room for cuts at each; `None` where the lowering chooses.
     pub cuts: Option<Cuts>,
-    /// The call.
+    /// The parts taken of the set, innermost word first, each of what the
+    /// one before leaves: none for the whole set. A part's set is a half,
+    /// and the parts of one set that a wire joins cover it exactly once.
+    pub parts: Vec<Part>,
+    /// The join, its words of parts included.
     pub range: Span,
 }
 
-/// `gate(of, net)`.
+/// `gate(of, net)`, or a part of it, `inner(gate(...), n)` or
+/// `outer(...)`, which only a wire takes.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Gate {
     /// Whose.
@@ -398,7 +404,9 @@ pub struct Gate {
     pub net: String,
     /// The room for cuts at each; `None` where the lowering chooses.
     pub cuts: Option<Cuts>,
-    /// The call.
+    /// The parts taken of the set, as a `contacts` join's.
+    pub parts: Vec<Part>,
+    /// The join, its words of parts included.
     pub range: Span,
 }
 
@@ -418,9 +426,9 @@ pub struct ContactSet {
 }
 
 /// `inner(set, n)` or `outer(set, n)`: of what it is taken of, the `n`
-/// contacts nearest to the frame's axis, or farthest from it, as the rows
-/// place them; all but the `|n|` at the other end where `n` is negative.
-/// Never 0.
+/// contacts or gate straps nearest to the frame's axis, or farthest from
+/// it, as the rows place them; all but the `|n|` at the other end where `n`
+/// is negative. Never 0.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Part {
     /// Which end it is counted from.

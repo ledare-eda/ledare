@@ -512,7 +512,9 @@ Still open:
   OTA's diagram is of its gf180mcuD picture alone, and fails its
   `require(gf180, ...)` on sky130A: its sky130A picture is another construction,
   two frames where gf180mcuD's are three, which one diagram can hold only once a
-  frame takes `when`.
+  frame takes `when`. Whether a frame takes `when`, or the diagram serves the
+  two PDKs another way, is for the implementer of the Miller OTA's port to
+  decide (stick_blocks.md, step 5).
 - **Single cuts in a variant that the diagram's author didn't foresee.** Today a
   sweep's variant states its own in its parameters. A diagram states them under
   a formula, so a new variant that needs another via at one cut needs the

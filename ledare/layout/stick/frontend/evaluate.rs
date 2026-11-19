@@ -840,7 +840,12 @@ impl Walker<'_, '_> {
 
     /// The counts of `set`'s parts.
     fn contact_set(&mut self, set: &ContactSet) {
-        for part in &set.parts {
+        self.parts(&set.parts);
+    }
+
+    /// The counts of parts of a set.
+    fn parts(&mut self, parts: &[Part]) {
+        for part in parts {
             self.optional(&part.n);
         }
     }
@@ -881,8 +886,14 @@ impl Walker<'_, '_> {
                     match join {
                         Join::Column(_) | Join::End(_) => {}
                         Join::Via(via) => self.optional(&via.thing.cuts),
-                        Join::Contacts(contacts) => self.optional(&contacts.cuts),
-                        Join::Gate(gate) => self.optional(&gate.cuts),
+                        Join::Contacts(contacts) => {
+                            self.optional(&contacts.cuts);
+                            self.parts(&contacts.parts);
+                        }
+                        Join::Gate(gate) => {
+                            self.optional(&gate.cuts);
+                            self.parts(&gate.parts);
+                        }
                     }
                 }
             }

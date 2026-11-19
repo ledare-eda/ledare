@@ -74,12 +74,14 @@ impl<'a> Expander<'a> {
                             of: c.of,
                             net: c.net.clone(),
                             gate: false,
+                            parts: c.parts.clone(),
                             range: c.range,
                         },
                         Join::Gate(g) => Part::Set {
                             of: g.of,
                             net: g.net.clone(),
                             gate: true,
+                            parts: g.parts.clone(),
                             range: g.range,
                         },
                         Join::Via(via) => Part::Column(*via),
@@ -315,7 +317,7 @@ impl<'a> Expander<'a> {
                         (Some(&(_, r)), Some(&(_, b))) => r > b,
                         _ => true,
                     };
-                    let found = self.take(None, &c.of, &c.net, false, c.range, 0, 0);
+                    let found = self.take(None, &c.of, &c.net, false, &[], c.range, 0, 0);
                     for t in &found {
                         self.pin(t);
                         let contact = &t.contact.name;
@@ -532,12 +534,14 @@ impl<'a> Expander<'a> {
                                         of: c.of,
                                         net: c.net.clone(),
                                         gate: false,
+                                        parts: Vec::new(),
                                         range: c.range,
                                     },
                                     StrapJoin::Gate(g) => Part::Set {
                                         of: g.of,
                                         net: g.net.clone(),
                                         gate: true,
+                                        parts: Vec::new(),
                                         range: g.range,
                                     },
                                     StrapJoin::Via(via) => Part::Column(*via),
@@ -592,7 +596,7 @@ impl<'a> Expander<'a> {
                 StrapJoin::Gate(g) => (g.of, &g.net, true, g.range),
                 _ => continue,
             };
-            let found = self.take(None, &of, net, gate, range, 0, 0);
+            let found = self.take(None, &of, net, gate, &[], range, 0, 0);
             match bands.last_mut() {
                 Some((band, taken)) if *band == of.band => taken.extend(found),
                 _ => bands.push((of.band, found)),

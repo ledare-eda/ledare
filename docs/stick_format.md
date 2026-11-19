@@ -237,8 +237,11 @@ Unions of kinds that the signatures use:
 
 ### Joins
 
-- `Join` = `Ref<Column>` | `Via` | `contacts(...)` | `gate(...)` | `end()`. All
-  but the first are definitions.
+- `Join` = `Ref<Column>` | `Via` | `contacts(...)` | `gate(...)` | `Part` |
+  `end()`. All but the first are definitions.
+- `Part` = `inner(contacts(...) | gate(...) | Part, F<Int> = 1)` | `outer(...)`:
+  a wire's join on a part of a half's contacts or gate straps (see
+  [Halves](#halves)), which a rail and a strap don't take.
 - `JoinItem` = `Join` | `[Join, ...]`, one level of brackets; `end()` stands
   outside brackets.
 
@@ -605,9 +608,11 @@ A part of a half's contacts is named by their distance from the frame's axis,
 the rows' `|`, as the rows place them: `inner(set, n)` is the `n` contacts of
 the set nearest the axis, and `outer(set, n)` the `n` farthest from it. With `n`
 negative it is all but the `|n|` at the other end. The words nest, each taking
-its part of what the one inside it names. A part is a reference, as
-`contact_set` is, and stands where `over`, `about` and `left_of` name contacts;
-no join takes one, so a wire still takes the whole set.
+its part of what the one inside it names. A part of a `contact_set` is a
+reference, as `contact_set` is, and stands where `over`, `about` and `left_of`
+name contacts. A part of a `contacts` or a `gate` join is a wire's join, which
+takes the part's contacts or gate straps, with the join's `cuts` (see
+[Joins on parts](#joins-on-parts)).
 
 | Written | Says |
 | -- | -- |
@@ -616,6 +621,7 @@ no join takes one, so a wire still takes the whole set.
 | `inner(contact_set(left(quad1), "f1"), 2)` | The two nearest the axis. |
 | `outer(inner(contact_set(left(r), "x"), 2))` | The second from the axis. |
 | `inner(contact_set(left(r), "x"), -1)` | All but the outermost. |
+| `inner(gate(left(r), "x", cuts = "one"))` | A wire's join on the left half's `x` gate strap nearest the axis, with one cut. |
 
 A part is counted from the axis, never from the left, so that it names the same
 contacts at any finger count, as a half does, and its mirror image is named
@@ -627,6 +633,49 @@ variants may take different parts. A part never takes no contact: `n` is never
 0, and where the set has fewer than `|n|` contacts as placed, or as many with
 `n` negative, the expansion refuses it at its place, as only the placed rows
 know how many a half holds.
+
+#### Joins on parts
+
+A wire takes a set whole: it runs from the first of what its joins take to the
+last, and a set's contacts that it doesn't take would be joined by nothing. So a
+wire that takes a part of a set as a join takes the rest of the set beside it,
+by the part's complement: `inner(S, n)` beside `outer(S, -n)`, or `outer(S, n)`
+beside `inner(S, -n)`, each written whole or itself parted so. The parts of one
+set that a wire joins cover it exactly once, on the text, which is certain at
+every finger count, and `resolve` refuses parts that don't: one without its
+complement, two that overlap, a part beside the whole set. Each part's join
+states its own `cuts`, which names its part's vias alone:
+
+```python
+wire(
+    "clkb",
+    clkb_left,
+    outer(gate(left(pmos), "clkb"), -1),
+    inner(gate(left(pmos), "clkb", cuts = "one")),
+    inner(gate(right(pmos), "clkb", cuts = "one")),
+    outer(gate(right(pmos), "clkb"), -1),
+    clkb_right,
+)
+```
+
+is the StrongARM's clkb, one cut at the gate strap of each half nearest the
+axis, the middle two of four, and its neighbours' as the lowering chooses. A
+contact in the middle of a set nests the words: of a half's seven,
+`inner(outer(contacts(left(quad2), "tail", cuts = "one"), 3))` is the third from
+the outside, beside `outer(outer(contacts(left(quad2), "tail"), 3), -1)`, the
+two outside it, and `inner(contacts(left(quad2), "tail"), -3)`, the four inside
+it.
+
+The parts of a set are joins as the set is, written where a `contacts` or a
+`gate` join stands (see [Where the joins stand](#where-the-joins-stand)): the
+rows place them, so their order among each other says nothing, and a column
+written between two of them stands between their contacts as placed, as between
+two sets. A contact on the axis is in both halves; where a wire takes both
+halves' parts, or both halves, with no column between, it takes that contact
+once, and the contact is still each half's, so a column `over` either half, or a
+part of it, may stand on it. A part's join is no point of its own: the set is,
+and its parts' `cuts` are compared part by part (see [Symmetry](#symmetry)). A
+rail and a strap take a set whole and take no part.
 
 #### Passive rows
 
@@ -746,6 +795,8 @@ wire(
 via(column: Ref<Column>, *, cuts: F<Cuts>? = None) -> Via
 contacts(of: ContactsOf, net: Net, *, cuts: F<Cuts>? = None) -> Join
 gate(of: Of, net: Net, *, cuts: F<Cuts>? = None) -> Join
+inner(join: contacts(...) | gate(...) | Part, n: F<Int> = 1) -> Part
+outer(join: contacts(...) | gate(...) | Part, n: F<Int> = 1) -> Part
 end() -> Join
 contact_set(of: ContactsOf, net: Net) -> ContactSet
 ```
@@ -759,6 +810,7 @@ join to its rightmost. The joins:
 | `contacts(row, net)` | Every source/drain contact of `net` in `row`. Each is strapped on metal 1 straight up or down to the wire. |
 | `via(column, cuts = )` | The same join with a column of the wire's net, written so where it says something of its own via or where a statement names it (`tail_via := via(tail_left)`). Without either it is written as the column's bare name, and reads as it. |
 | `gate(row, net)` | One via on each gate strap of `net` in `row`. A gate strap is what a `net.g` label counts as one gate contact today; neighbouring gates on one net share one strap. |
+| `inner(contacts(left(row), net), n)`, `outer(gate(...), n)` | The part's contacts or gate straps alone, beside its complement (see [Joins on parts](#joins-on-parts)). |
 | `end()` | The wire ends here at nothing (see [Free ends](#free-ends)). |
 | `[join, ...]` | Joins that stand among each other (see [Where the joins stand](#where-the-joins-stand)). |
 
@@ -766,12 +818,14 @@ In `contacts` and `gate` a half may stand for the row (see [Halves](#halves)).
 
 No contact or gate strap is written alone by a number or by its place from the
 left. A join names all of a net's contacts or gate straps in a row or in a half,
-which holds at any finger count. So a wire takes all of a set or none of it, and
-one contact of a set can't be given its own `cuts`. Which contact or gap of a
-set a column stands at is the lowering's to choose, except where `over` on the
-column names the set's middle, or a part's (see [Columns](#columns)), and a
-column is held beside contacts that it doesn't join by `left_of` against a set
-or a part of one, counted from the frame's axis (see [Halves](#halves) and
+or a part of a half's counted from the frame's axis, which holds at any finger
+count. So a wire takes all of a set or none of it, and a contact of a set has
+its own `cuts` where a part's join names it, beside its complement (see
+[Joins on parts](#joins-on-parts)). Which contact or gap of a set a column
+stands at is the lowering's to choose, except where `over` on the column names
+the set's middle, or a part's (see [Columns](#columns)), and a column is held
+beside contacts that it doesn't join by `left_of` against a set or a part of
+one, counted from the frame's axis (see [Halves](#halves) and
 [Stating a choice](#stating-a-choice)).
 
 A wire runs from the first to the last contact of a `contacts` join. A `gate`
@@ -897,14 +951,17 @@ outermost `M1.d` contact, and `over = inner(contact_set(left(quad1), "f1"), 2)`
 between the two nearest the axis. `over` only places the column: what joins it
 there is still written, as a wire, a rail or a strap that lists it, and a wire
 that lists both the column and those contacts writes the column in brackets with
-the whole set, `contacts(left(pair), "M1.d")`, whatever part `over` names.
-`over` is written only where brackets can't say it: where the wire takes all the
-net's contacts as one `contacts(row, net)` and the column stands on one of them,
-or between two next to each other. Where the column is in brackets with that one
-contact alone, the brackets say it and `over` is not written. A gate strap has
-no `over`: a column stands on a gate via by being in brackets with it. A column
-without `over` stands where the lowering puts it, within what the wires that
-list it say.
+joins that take every contact that `over` names: the whole set,
+`contacts(left(pair), "M1.d")`, whatever part `over` names, or, where the wire
+joins the set in parts (see [Joins on parts](#joins-on-parts)), the parts that
+hold them. A contact on the axis that a wire takes once, in both halves' joins,
+is each half's. `over` is written only where brackets can't say it: where the
+wire takes all the net's contacts as one `contacts(row, net)` and the column
+stands on one of them, or between two next to each other. Where the column is in
+brackets with that one contact alone, the brackets say it and `over` is not
+written. A gate strap has no `over`: a column stands on a gate via by being in
+brackets with it. A column without `over` stands where the lowering puts it,
+within what the wires that list it say.
 
 Two columns may stand at one place if their heights do not overlap; they are
 written next to each other, the upper one first.
@@ -1182,10 +1239,16 @@ along the line:
   under a statement that turns about the axis, a `mirror_x` or a `half_turn`
   without `about`, its image is the image set's part of the same word and count:
   two columns that such a statement pairs stand over parts alike, or neither
-  over a part, which `resolve` checks. A `half_turn` with `about` may turn about
-  a point off the axis, which the text can't see, so the expansion checks on the
-  placed rows that two columns that it pairs, one of them over a part, stand
-  over contacts at each other's mirror places, as many as each other.
+  over a part, which `resolve` checks. So are two sets that it pairs joined in
+  parts: each part's join and the image set's part of the same words and counts
+  state the same `cuts`, and a set joined whole with `cuts` has its image joined
+  whole, which `resolve` checks too, under `mirror_y` as well, which turns no
+  part about the axis. A `half_turn` with `about` may turn about a point off the
+  axis, which the text can't see, so the expansion checks on the placed rows
+  that two columns that it pairs, one of them over a part, stand over contacts
+  at each other's mirror places, as many as each other; of two sets that it
+  pairs joined in parts, it pairs the contacts at mirror places, whatever their
+  parts, and `resolve` compares no part's `cuts`.
 
 Only points between `first` and `last` are compared. A column that passes
 through takes part with the joins and ends that it has there and with nothing
@@ -1206,8 +1269,9 @@ What follows from the statements:
 - A point that at least one statement gives an image is held at its mirror
   place, by every statement that gives it one.
 - Two points that are each other's image say the same of their vias: a `cuts`
-  written for one is written for the other, alike. (Today a statement that names
-  a via must name its image too.)
+  written for one is written for the other, alike, and of a set joined in parts,
+  for the image part's join (today a statement that names a via must name its
+  image too).
 - A point that no statement gives an image is listed, not refused.
 - A free end without an image is refused, in a frame with no symmetry statement
   too.
@@ -1274,7 +1338,7 @@ between two things is a statement that names both.
 
 | Written | Says |
 | -- | -- |
-| `cuts = "one"` on a `contacts`, `gate` or `via` join | That via has room for one cut: today's `single_cuts` at that via. |
+| `cuts = "one"` on a `contacts`, `gate` or `via` join | That via has room for one cut: today's `single_cuts` at that via. On a part's join, its part's vias alone. |
 | `cuts = "two_x"`, `cuts = "two_y"` on such a join | Room for two cuts, side by side left to right or one above the other: today's `two_cuts` at that via, `along = "x"` or `"y"`. |
 | `cuts = ` on a wire, rail or strap | The same of each of its joins with columns. |
 | `single_cuts(nets)` | Every via of those nets has room for one cut: today's `single_cuts(nets)`. |
@@ -1567,9 +1631,11 @@ those checks in some variants.
   surrogate (`\ud800` to `\udfff`), which a string can't hold;
 - an integer literal beyond 64 bits, and a number that isn't an integer;
 - `p()` alone, and a field read through a message field that may be unset;
-- a part, `inner(...)` or `outer(...)`, of a whole row's contacts, where it is
-  of a half's (see [Halves](#halves)); an `above` that names contacts; a
-  `left_of` between two sets of contacts, or with `layers` and a set.
+- a part, `inner(...)` or `outer(...)`, of a whole row's contacts or gate
+  straps, where it is of a half's (see [Halves](#halves)); a part of anything
+  but `contact_set`, `contacts`, `gate` or a part, a labelled one, and a part
+  among a rail's or a strap's joins; an `above` that names contacts; a `left_of`
+  between two sets of contacts, or with `layers` and a set.
 
 ### Each variant checks
 
@@ -1610,7 +1676,9 @@ These need the variant's parameters, its PDK and its schematic:
   `cuts` on its joins; a via and its image say the same; no two `single_cuts`
   name one net; a net that it names has its partner under each symmetry
   statement, and its image under the schematic's pairs, named too, as mirror
-  images take their cuts alike; one `cut_choices` at most.
+  images take their cuts alike; one `cut_choices` at most; of two sets that a
+  statement pairs joined in parts, each part's `cuts` and its image part's alike
+  (see [Symmetry](#symmetry)).
 - **Pins:** an edge in `pin` is in `to`; `pin = [a, b]` names two things joined
   to the thing; each pin of `pins_at` is of a port of the schematic that
   declares an edge, with a place, and no port's twice; of a port that the
@@ -1644,28 +1712,34 @@ These need the variant's parameters, its PDK and its schematic:
   with contacts or gate straps that something else joins at that height, or that
   isn't above its run's layer, as it lands on the run by a via up from it; an
   `over` that no wire or strap places, by listing the column in brackets with
-  the contacts that it names; a column on m1 that lands on a rail within its
-  ends; a diode on another layer than m1; a strap on another layer than m1 over
-  a transistor's contacts or gate straps, on which no via stands; a strap on m1
-  that lands on a rail; a strap that lists a rail between other joins, or alone,
-  so that no end of the rail stands on the one side where its other joins do; a
-  second strap that lands on one end of one rail, whose via would stand where
-  the first's does; a pin between a thing and itself; and a rail's pin between
-  two columns that it doesn't list itself, or that don't both stand beyond one
-  of its ends, as only there is a piece of its metal between them. What needs
-  the placed rows is the expansion's to refuse: a column written between two
-  bands' ends that the rows place the other way, contacts between two columns
-  that the rows place against the written order, a contact of a strap between
-  rows that faces none or two, a landing among terminals on a run's own metal, a
-  wire's pin that is no piece of its run, and a column `over` a transistor's
-  contacts that a strap takes where they are odd in number as placed, as it
-  would rise from a via on the middle one, which its window can't hold; over an
-  even number, it rises from a via of the strap between the middle two. And of
-  the parts of sets, a part that takes more contacts than its set has as placed,
-  or with `n` negative as many, and two columns that a `half_turn` with `about`
-  pairs, one of them over a part, whose `over`s don't name contacts at each
-  other's mirror places.
-- **Parts:** a part's `n` isn't 0.
+  the contacts that it names, or that names a whole set that the run joins some
+  parts of outside those brackets; a column on m1 that lands on a rail within
+  its ends; a diode on another layer than m1; a strap on another layer than m1
+  over a transistor's contacts or gate straps, on which no via stands; a strap
+  on m1 that lands on a rail; a strap that lists a rail between other joins, or
+  alone, so that no end of the rail stands on the one side where its other joins
+  do; a second strap that lands on one end of one rail, whose via would stand
+  where the first's does; a pin between a thing and itself; and a rail's pin
+  between two columns that it doesn't list itself, or that don't both stand
+  beyond one of its ends, as only there is a piece of its metal between them.
+  What needs the placed rows is the expansion's to refuse: a column written
+  between two bands' ends that the rows place the other way, contacts between
+  two columns that the rows place against the written order, a contact of a
+  strap between rows that faces none or two, a landing among terminals on a
+  run's own metal, a wire's pin that is no piece of its run, and a column `over`
+  a transistor's contacts that a strap takes where they are odd in number as
+  placed, as it would rise from a via on the middle one, which its window can't
+  hold; over an even number, it rises from a via of the strap between the middle
+  two. And of the parts of sets, a part that takes more contacts than its set
+  has as placed, or with `n` negative as many, and two columns that a
+  `half_turn` with `about` pairs, one of them over a part, whose `over`s don't
+  name contacts at each other's mirror places; a part's join that takes more
+  contacts or gate straps than its set has as placed, or with `n` negative as
+  many; and an `over` of a part that names contacts that the joins in the
+  column's brackets don't take as placed.
+- **Parts:** a part's `n` isn't 0; the parts of one set that a wire joins cover
+  it exactly once, each beside its complement (see
+  [Joins on parts](#joins-on-parts)).
 - **Symmetry:** a free end has an image; two columns that a `mirror_x`, or a
   `half_turn` without `about`, pairs stand over parts alike, of the same words
   and counts, or neither over a part; the points that no statement gives an

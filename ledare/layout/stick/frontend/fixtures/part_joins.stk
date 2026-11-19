@@ -1,0 +1,41 @@
+n = p().count
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(pair),
+                a := column("outn"),
+                b := column("outp"),
+                right_end(pair),
+            ],
+            rows = [
+                t := track(
+                    wire(
+                        "outn",
+                        a,
+                        outer(contacts(left(pair), "outn"), -1),
+                        inner(contacts(left(pair), "outn", cuts = "one")),
+                    ),
+                    wire(
+                        "outp",
+                        inner(outer(contacts(right(pair), "outp", cuts = "two_x"), n)),
+                        outer(outer(contacts(right(pair), "outp"), n), -1),
+                        inner(contacts(right(pair), "outp"), -n),
+                        b,
+                    ),
+                ),
+                g := track(
+                    wire(
+                        "inp",
+                        [
+                            inner(gate(left(pair), "inp", cuts = "one")),
+                            outer(gate(left(pair), "inp"), -1),
+                        ],
+                    ),
+                ),
+                pair := row("M1 M2 | M2 M1", sd = "up"),
+            ],
+        ),
+    ],
+)

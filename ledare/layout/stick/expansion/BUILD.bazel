@@ -352,8 +352,8 @@ rust_test(
 # correspondences; 2f's statements, the joins' cuts and the abutting edges,
 # stated on the layout, those that the rows draw by before they are placed;
 # step 8's straps held at their rails' ends and columns held within their
-# bands' ends; and a column over a part of a set and columns ordered against
-# a part's supports. Small: its 45 lowerings of 2d took 5.0 s in all, at a load average
+# bands' ends; a column over a part of a set and columns ordered against
+# a part's supports; and the cuts of a wire's joins on parts of a set. Small: its 45 lowerings of 2d took 5.0 s in all, at a load average
 # of 19 on 32 cores (2026-11-15), and 2e's 31 took 3.0 s.
 _LOWERED = [
     "abut",
@@ -393,6 +393,7 @@ _LOWERED = [
     "mirror_y",
     "over",
     "over_shared",
+    "part_cuts_lowered",
     "part_left_of_supports",
     "part_over_outer",
     "passive_mirror",

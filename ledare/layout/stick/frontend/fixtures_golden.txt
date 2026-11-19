@@ -401,6 +401,38 @@ parameters_that_do_not_read.stk:9:5: `p().set_share` is a `ledare.Ratio`, which 
 i = p().set_share.numerator
     ^^^^^^^^^^^^^^^^^^^^^^^
 
+== part_joins.stk
+reads, and prints back to itself
+
+== part_joins_refused.stk
+part_joins_refused.stk:11:43: `inner` takes a part of a half's contacts or gate straps, `contacts(left(row), net)` or `gate(right(row), net)`: a part is counted from the frame's axis, which a whole row's stand on both sides of
+                    wire("outn", a, inner(contacts(pair, "outn")), outer(gate(pair, "outn"), -1)),
+                                          ^^^^^^^^^^^^^^^^^^^^^^
+part_joins_refused.stk:11:74: `outer` takes a part of a half's contacts or gate straps, `contacts(left(row), net)` or `gate(right(row), net)`: a part is counted from the frame's axis, which a whole row's stand on both sides of
+                    wire("outn", a, inner(contacts(pair, "outn")), outer(gate(pair, "outn"), -1)),
+                                                                         ^^^^^^^^^^^^^^^^^^
+part_joins_refused.stk:12:34: `inner(...)` makes no thing, so nothing labels it
+                    wire("outp", x := inner(contacts(left(pair), "outp")), outer(a, 2)),
+                                 ^
+part_joins_refused.stk:12:82: `outer`'s `set` among a wire's joins is a join on a set, `contacts(of, net)` or `gate(of, net)`, or a part of one
+                    wire("outp", x := inner(contacts(left(pair), "outp")), outer(a, 2)),
+                                                                                 ^
+part_joins_refused.stk:13:40: `inner`'s `set` among a wire's joins is a join on a set, `contacts(of, net)` or `gate(of, net)`, or a part of one
+                    wire("tail", inner(contact_set(left(pair), "tail")), inner(contacts(left(pair), "tail"), "two")),
+                                       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+part_joins_refused.stk:13:110: `inner`'s `n` is of type `Int`, and this formula is of type `"two"`
+                    wire("tail", inner(contact_set(left(pair), "tail")), inner(contacts(left(pair), "tail"), "two")),
+                                                                                                             ^^^^^
+part_joins_refused.stk:16:36: `inner` among a rail's joins: a part of a set is a wire's join, and a rail takes a set whole
+                vss := rail("vss", inner(contacts(left(pair), "vss"))),
+                                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+part_joins_refused.stk:18:37: `inner` among a strap's joins: a part of a set is a wire's join, and a strap takes a set whole
+            straps = [strap("tail", inner(contacts(left(pair), "tail")), outer(contacts(left(pair), "tail"), -1))],
+                                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+part_joins_refused.stk:18:74: `outer` among a strap's joins: a part of a set is a wire's join, and a strap takes a set whole
+            straps = [strap("tail", inner(contacts(left(pair), "tail")), outer(contacts(left(pair), "tail"), -1))],
+                                                                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
 == parts.stk
 reads, and prints:
 n = p().count

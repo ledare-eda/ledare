@@ -1,0 +1,34 @@
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(top, pair, bottom),
+                held := column("tail", over = contact_set(left(pair), "tail"), to = "top"),
+                split := column("outp", over = contact_set(left(pair), "outp"), to = "top"),
+                right_end(top, pair, bottom),
+            ],
+            rows = [
+                top := rail("vdd"),
+                t_held := track(
+                    wire(
+                        "tail",
+                        [
+                            outer(contacts(left(pair), "tail")),
+                            inner(contacts(left(pair), "tail"), -1),
+                            held,
+                        ],
+                    ),
+                ),
+                t_split := track(
+                    wire(
+                        "outp",
+                        [outer(contacts(left(pair), "outp")), split],
+                        inner(contacts(left(pair), "outp"), -1),
+                    ),
+                ),
+                pair := row("M1 M2 | M2 M1", sd = "up"),
+                bottom := rail("vss"),
+            ],
+        ),
+    ],
+)

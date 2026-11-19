@@ -1,0 +1,27 @@
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(pair, ground),
+                c := column("vss", over = inner(contact_set(left(pair), "vss")), to = "top"),
+                right_end(pair, ground),
+            ],
+            rows = [
+                t_vss := track(
+                    wire(
+                        "vss",
+                        [
+                            outer(contacts(left(pair), "vss")),
+                            inner(contacts(left(pair), "vss"), -1),
+                            inner(contacts(right(pair), "vss"), -1),
+                            outer(contacts(right(pair), "vss")),
+                            c,
+                        ],
+                    ),
+                ),
+                pair := row("MA MB | MC MD", sd = "up"),
+                ground := rail("vss"),
+            ],
+        ),
+    ],
+)

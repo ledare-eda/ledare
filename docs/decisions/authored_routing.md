@@ -5521,16 +5521,21 @@ where neighbours alone were 726); the items' pads in the bound orders (a pad
 held a space from what it doesn't face); a client rule of the completion's
 (proposals/lowering.md, "The orders' completion").
 
-**A diagram names some of a set's contacts by their distance from the frame's
-axis, never by a count from the left: `inner(set, n)` and `outer(set, n)` of a
-half's set, nested; `over` and `left_of` take such a part, and `about` too; an
-order against a contact is against its support, on every layer.** A part is the
-`n` contacts of a half's set nearest the axis, the rows' `|`, or farthest from
-it, as the rows place them, all but the `|n|` at the other end where `n` is
-negative, `n` a formula (stick_format.md, "Halves"). A column `over` a part
-stands on its middle contact, or between its middle two, as a collector's spine;
-the wire still writes the whole set in brackets. `left_of` between a column and
-a set or a part states one `SpatialOrder`, `LEFT_TO_RIGHT`, for each contact,
+**A diagram names some of a set's contacts or gate straps by their distance from
+the frame's axis, never by a count from the left: `inner(set, n)` and
+`outer(set, n)` of a half's set, nested; `over` and `left_of` take such a part,
+and `about` too, and a wire takes one as a join, with `cuts`, beside its
+complement, as a wire takes a set whole; an order against a contact is against
+its support, on every layer.** A part is the `n` contacts of a half's set
+nearest the axis, the rows' `|`, or farthest from it, as the rows place them,
+all but the `|n|` at the other end where `n` is negative, `n` a formula
+(stick_format.md, "Halves"). A column `over` a part stands on its middle
+contact, or between its middle two, as a collector's spine; the wire writes the
+column in brackets with joins that take every contact that `over` names, the
+whole set or the parts that hold them, which the expansion checks on the placed
+rows, and `resolve` on the text where `over` names the whole set and the run
+joins some of its parts outside the brackets. `left_of` between a column and a
+set or a part states one `SpatialOrder`, `LEFT_TO_RIGHT`, for each contact,
 labelled by the statement: the column's run's piece at the set's row, or its
 join where it has no piece, or where it has neither in its frame's lines, as a
 column between two frames joined only in the other, its piece or each of its
@@ -5547,12 +5552,29 @@ on the placed rows that their contacts stand at mirror places. A part with fewer
 contacts as placed than it takes is the expansion's to refuse, at its place. A
 `left_of` against contacts needs no image check: the correspondence carries one
 column's order to its images, and contradictory orders are the solve's conflict.
-Joins on a part, as `cuts` at one contact of a set, aren't yet: a wire takes a
-whole set. The mirror bank's port failed sky130A's symmetry check: the lowering,
-which ranks the rows' span above wire length, stood the output crossing's four
-m3 columns a contact pitch, 8.28 µm, from their own contacts, beside `vss`'s, to
-save 5 nm of row height, where the picture stood them beside their own; a probe
-that added the two orders that
+A wire's join on a part, `inner(contacts(left(r), net, cuts = "one"))` or
+`outer(gate(...), n)`, takes the part's contacts or gate straps, whose vias its
+`cuts` names alone, as the vias of a join are keyed by the join's place; so a
+diagram states the single cut at a contact in the middle of a set, as the
+StrongARM's at the middle two of clkb's four gate straps and the folded
+cascode's at single contacts of sink1's, pcas's and quad2's sets. A wire still
+takes a set whole, so its parts of one set cover it exactly once, which
+`resolve` judges on the text: one join whole, or `inner(S, n)` beside its
+complement `outer(S, -n)`, each whole or parted so in turn, `n` as the variant
+evaluates it; nothing else is certain at every finger count. The parts are one
+point of the symmetry statements, the set's; under a statement that turns about
+the axis, or `mirror_y`, a part's join and its image's state the same `cuts`,
+part for part, which `resolve` checks, and under a `half_turn` about two sets,
+which may turn off the axis, the expansion pairs their contacts by their places
+alone. A contact on the axis, in both halves of its row, that a wire takes in
+both halves' joins with no column between is taken once, the second join sharing
+the first's via, and is still each half's, so a column `over` either half, or a
+part of it, counts it. Only a wire takes a part: a rail and a strap take a set
+whole, which none of the diagrams needs otherwise. The mirror bank's port failed
+sky130A's symmetry check: the lowering, which ranks the rows' span above wire
+length, stood the output crossing's four m3 columns a contact pitch, 8.28 µm,
+from their own contacts, beside `vss`'s, to save 5 nm of row height, where the
+picture stood them beside their own; a probe that added the two orders that
 `left_of(outa_left, inner(contact_set(left(r3), "vss")))` and its mirror state
 now held all four within 515 nm of their contacts, the half turns'
 correspondences carrying the bound to the other two, and orders on both sides of
@@ -5570,7 +5592,16 @@ device and finger (fingers share diffusion, so one contact is two devices' or
 two fingers'); a part of a whole row's set (its contacts stand on both sides of
 the axis, so nearest and farthest are two contacts each); `layers` on a
 `left_of` against contacts (the support stands for every layer); `above` against
-contacts (the rows place them).
+contacts (the rows place them); a wire that takes a part alone, leaving the rest
+of its set to another wire or to none (a wire would no longer run from the first
+to the last contact of what its text names, and a set's contacts left unjoined
+would be found only on the placed rows); the complement judged on the placed
+rows, as `inner(S)` beside `outer(S)` where a half holds two (the text would
+hold in some variants and not others, and the diagnostic would wait for the
+expansion); `cuts` taking a part, `cuts = {inner(1): "one"}` (a second form of
+the same choice, beside a join's own `cuts`); an `over` whose contacts its
+brackets don't hold left to the lowering, or its middle taken of those the
+brackets hold (the column would stand elsewhere than the text says, silently).
 
 **A column written within a band's ends is held there by the IR's own relation,
 not by an approximation.** stick_format.md's "Row ends" binds a column written
