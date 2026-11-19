@@ -227,11 +227,14 @@ of counts, a number, is stated in `V/V` where a ratio is held to it,
 the target stays a number and `3 * sigma(ratio) / target` stays in `V/V`. A
 relative tolerance, `max_ratio_error`, stays a number. So the divider's `ratio`
 and `ratio_3sigma` moved from `1` to `V/V`, every value the same
-(proposals/measurements.md, step 6), and the current mirror's and the mirror
-bank's ratios of currents follow in `A/A` at their ports. *Rejected:* a function
-that states a ratio of one dimension in `1` (the collapse of `V/V` to `1` that
-the units decision rejects, by another door); a custom measurement type that
-gives the ratio in `1` (it hides the same choice in Python).
+(proposals/measurements.md, step 6); the current mirror's ratio of currents was
+in `A/A` already, as its port kept it, and its spread over its target, which is
+a ratio of currents in `A/A` too, `(A/A)/(A/A)`, is of dimension `1`, a ratio of
+ratios, so its limit stays in `1`; the mirror bank's ratios follow in `A/A` at
+its port. *Rejected:* a function that states a ratio of one dimension in `1`
+(the collapse of `V/V` to `1` that the units decision rejects, by another door);
+a custom measurement type that gives the ratio in `1` (it hides the same choice
+in Python).
 
 **What the proposal leaves open of levels: a level over a unit of `Hz`'s
 dimension or its square root is a density, over any other unit a slope; a
@@ -1600,10 +1603,11 @@ and a reader of the model sees the file's order. A place (`Place`: line, column,
 bytes) is unset where no file was read, as a GUI's model, whose diagnostics then
 have none. What the OTA and its low-offset spec need is modelled, with room for
 what the inventory adds: a fixture's parameters, a condition override, an
-activity's transient and its steered inputs, the passive corners; and what the
+activity's transient and its steered inputs, the passive corners; what the
 voltage divider's port added, an expectation's guideline that its limit holds
-(`holds`, below). *Rejected:* maps by name (no order); the compiler's types, as
-Stick's model is (the proposal's "Rejected"); a field for everything of the
+(`holds`, below); and what the current mirror's added, an axis of the block's
+own (`Sweep`, below). *Rejected:* maps by name (no order); the compiler's types,
+as Stick's model is (the proposal's "Rejected"); a field for everything of the
 inventory now (fixtures that a program generates, stimuli from files, `every`,
 `each` and functional checks, a sweep's own dimensions), which each port adds
 when it needs it.
@@ -1694,7 +1698,8 @@ its limit's operands, and `label = "..."`, and where its limit holds a guideline
 of the PDK's, `holds = "RESISTOR_SIZE"` (below); a test's conditions are a
 product of `corners`, `passive_corners`, `temperatures` and `supplies`, as
 conditions.py's, their values numbers in degC and fractions of the nominal
-supply. A test is named without `test_`, which its reports add (the proposal's
+supply, and of `sweep`, an axis of the block's own, its values quantities
+(below). A test is named without `test_`, which its reports add (the proposal's
 "Specs: data"). A spec's DC states and activities are one namespace, as a Python
 spec's methods are, of which ledare/spec/data_spec.py makes its class, so the
 checker refuses a state and an activity of one name, at the activity, as the
@@ -2191,18 +2196,114 @@ inside an expression, which the format's names don't have); a figure that a
 custom type gives (a type for a division, against the proposal's OperatingPoint
 and expressions).
 
+**An axis of the block's own is `sweep("iin", q("5e-6 A"), q("20e-6 A"))` among
+a product of conditions, as conditions.py's `sweep` is, its values quantities
+written in place, of one dimension; every expression, a bench's and a spec's,
+reads its value at a condition as `condition()["iin"]`, the condition's word
+with the axis's name as a key, in the unit that its sweep states; a bench reads
+it where a measurement depends on it, in an instance, its fixture's parameters'
+values or its fixture's elements; and the checker holds every read to a
+condition that has the axis: a test that measures such an instance, or whose
+expectation reads it, sweeps it, and no DC state or activity reads one.** The
+current mirror's ratio is measured at 5 and 20 uA of input, an axis of its own
+beside the corners and temperatures, which its Python spec swept,
+`sweep("iin", Quantity(value=5e-06, unit="A"), ...)`, and read,
+`condition["iin"]`, to bias its testbench and to divide the output's current by.
+The spec of data writes the Python's names (proposals/measurements.md, the
+user's decision 11): the word `sweep` among a product's axes, alone, with the
+condition's or in a formula of conditions; its first argument the axis's name, a
+string, as a map's key is, named as a test is and none of the condition's own,
+conditions.py's reserved names and the fields that `condition()` reads, `vdd`
+and `temperature` (`names::CONDITION_OWN`); its values `q("...")` each, as
+Python's `sweep` takes quantities, a fraction or an index in `1`, `q("0.5 1")`,
+`q("-1 1")`, each kept as written, in its unit, which a report records it in, so
+the mirror's are recorded as its Python's were, `iin=5e-06 A`; a number, a name
+or a computed value is refused at it, as an axis's other values are numbers
+written in place. The model holds it as an `Axis` of kind `Sweep`, its name and
+its values' expressions, which the printer writes as they read, and the
+structure's rules hold a GUI's model to as the reader holds a file. The
+subscript keeps a block's axes apart from the condition's own fields,
+`condition().vdd`, `.temperature`, `.supply_scale`, as Python's
+`condition[name]` keeps them apart from its attributes: a key of the condition's
+word is an axis's, which no field is. A bench is shared by its spec's tests, and
+an axis is of some tests' conditions alone: the mirror's ratio test sweeps its
+input, its current test measures it at 20 uA, its mismatch test and its DC state
+at 10 uA. So each is an instance of the bench, as the proposal's decision 7
+makes every variant one, `swept_input`, of the fixture given
+`input_current = condition()["iin"]`, `highest_input` and `typical_input`, given
+`q("20e-6 A")` and `q("10e-6 A")`: the bench's expressions see the condition and
+its axes as they see `condition().vdd`, and a test names the instance that
+measures at its conditions. The checker knows what each reads of the axes, each
+fixture's elements' values, each instance's fixture's parameters' values and
+arguments and its fixture's, each expectation and each formula, directly or
+through the formulas that it reads, and types each read in the unit of the
+spec's first sweep of the name, so that a bench, which a spec's check reads
+whole, types with its spec. That typing holds at every condition, where the
+runner reads each value in its own unit, because every unit of every sweep of
+the name across the spec is of one dimension and of one kind with every other,
+pairwise, linear, a level, a slope or an absolute temperature
+(`quantity::kind`): each two, as a level of a ratio, `dB`, is of `V/V`'s
+dimension and of `W/W`'s, which aren't of one; and of one kind, as `dB` and
+`W/W`, of one dimension, don't type alike, `dB` times `W` meaning nothing where
+`W/W` times `W` is `W`, so that a read typed in `dB` would take `to(..., "V/V")`
+where the runner reads `1 W/W`, which doesn't convert. An axis swept in a level
+of a ratio alone, `dB`, which doesn't say whether it is of `V/V` or `W/W`, has
+no dimension to type a read in, so a read of it is refused, in words, its sweep
+recorded as stated. The checker refuses, in words, each at the read but where
+that is in the other file: a sweep of a unit of another dimension or kind than
+an earlier one of its name, at its name; a read of an axis of `dB` alone; a read
+of a name that no test sweeps; a test whose measure's instance reads an axis
+that its conditions don't sweep, at the measure, naming where the bench reads
+it; an expectation that reads one, itself or through a formula; an axis swept
+twice in one test's conditions, of which a condition has one value; and every
+read by a DC state or an activity, of its fixture's, its parameters' values or
+its times, as a check builds them at conditions of its own, the nominal one or
+its use's, which sweep none, the runner's scope refusing it too, in words, where
+a hook's file reaches a check without the checker. The runner resolves a sweep
+as conditions.py's `resolve`: each value with every later axis's, the values of
+a condition sorted by name, two conditions one where their values are, in one
+unit; a report's condition records them, `swept`, as conditions.py's `proto`,
+and a type's call crosses with them, as `condition_proto`; and an expression
+reads one at its call's condition, each a quantity, as `condition[name]` gives
+one. The comparison's fixture sweeps an axis in a test, Python and data alike,
+so that the comparison holds records of swept conditions
+(ledare/tests/spec_comparison_test, `driven`). *Rejected:* the axis read in the
+spec alone, an instance's free parameter that a test fills in,
+`bench().ratio(input = condition()["iin"])` (the proposal's decision 7 rejects
+it: a measurement's parameters between bench and spec); the axis as a word, or a
+field of the condition's, `iin()` or `condition().iin` (a name that a block
+chooses would stand where the format's words and the condition's fields do,
+which a field added later would break); a bench's own declaration of its axes
+and their dimensions, `bench(axes = {"iin": "A"}, ...)` (the spec's sweep states
+them already, and two statements could disagree); a read checked only as the
+runner plans (a test that doesn't sweep its instance's axis would fail its
+check's planning, one condition at a time, after the checker passed it); a hook
+given an axis's value (a check builds its hooks at its own conditions, which it
+computes of a use, not of a spec's tests); a sweep's values held to one unit
+(the checker types a read in a dimension, as it types every name, and the runner
+in the unit of each condition's value, as Python's `condition[name]` gives each
+in its own); every sweep's units held to its first's dimension alone, as they
+were (an axis swept in `dB` and then in `dB` and `1 W/W` typed every read in
+`dB`, which the runner refused at `1 W/W`; and `dB` is of two dimensions, so two
+sweeps of `dB` with `V/V` and with `W/W` each met it); a read of a mixed axis
+typed in its concrete unit, `W/W` of `dB` and `W/W` (the runner reads `dB` at
+that unit's conditions, where a read that `W/W` types, as one times `W`, means
+nothing); a level of a ratio alone read in `dB` (as `to(..., "V/V")` and
+`to(..., "W/W")` would both read, its dimension would be each read's choice).
+
 **The format grows by additions, each a field or a word that a port adds when it
 needs it, and no port makes the two changes that would break it: reading a list
 of strings as values, and keeping every expression a scalar for good.** The
 inventory needs, beside what the OTA does: lists of expressions and repeated
 parameter fields, for the comparators' sequences of inputs; activities whose
-stimuli a type gives, as a source role that the type drives; and named sweep
-axes, with selection by the condition, for the current DAC's tables of cases. A
-list of strings is a list of references, a repeated role's, and stays one, so a
-list of values is a list of expressions, `[q("1 mV"), q("-1 mV")]`, never a list
-of strings that a type reads as numbers; an `Expression` is its text, which may
-come to write a list or a table as the evaluator gains them, so no field is
-shaped on the premise that each is one scalar.
+stimuli a type gives, as a source role that the type drives; and selection by
+the condition, for the current DAC's tables of cases, which its index, an axis
+of the block's own, chooses (above). A list of strings is a list of references,
+a repeated role's, and stays one, so a list of values is a list of expressions,
+`[q("1 mV"), q("-1 mV")]`, never a list of strings that a type reads as numbers;
+an `Expression` is its text, which may come to write a list or a table as the
+evaluator gains them, so no field is shaped on the premise that each is one
+scalar.
 
 ## The runner
 

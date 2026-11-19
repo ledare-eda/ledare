@@ -1220,7 +1220,8 @@ fn test(test: &Test) -> P {
 }
 
 /// An axis of conditions, as an expression's call: a temperature in degC
-/// as [`temperature`] writes it, a supply's fraction as a float; or a
+/// as [`temperature`] writes it, a supply's fraction as a float, an axis of
+/// the block's own its name and its values as their expressions print; or a
 /// formula of conditions, by its name.
 fn axis(axis: &Axis) -> X {
     let (word, args): (&str, Vec<X>) = match &axis.kind {
@@ -1255,6 +1256,14 @@ fn axis(axis: &Axis) -> X {
                 .values
                 .iter()
                 .map(|value| X::Atom(float(*value)))
+                .collect(),
+        ),
+        // An axis of the block's own, its name and then each value as its
+        // expression prints, `q("5e-6 A")`.
+        Some(axis::Kind::Sweep(sweep)) => (
+            "sweep",
+            std::iter::once(X::Atom(quote(&sweep.name.name)))
+                .chain(sweep.values.iter().map(canonical))
                 .collect(),
         ),
         None => return X::Atom("None".to_string()),

@@ -56,8 +56,9 @@ the OTA's files bind, every request, report and table the same bytes (the user's
 decision of 2026-11-19, 10;
 [decisions/specs.md](../decisions/specs.md#the-format-of-benches-and-specs), "A
 bench or a spec binds formulas at its top, ..."). Step 6 is under way: the
-voltage divider's bench and spec are data, its port's checks compared with its
-Python's check by check (`spec_comparison`) before its switch.
+voltage divider's and the current mirror's benches and specs are data, each
+port's checks compared with its Python's check by check (`spec_comparison`)
+before its switch.
 
 ## Why
 
@@ -1538,8 +1539,8 @@ requests and rerun simulations (the user's decision of 2026-11-18).
      a transient's options, which a logic block's clock and a comparator's
      inputs need;
    - a block's own axes of conditions, as the StrongARM's
-     `sweep("common_mode", ...)`, and tables of cases chosen by the condition,
-     as the current DAC's.
+     `sweep("common_mode", ...)`, built at the current mirror's port (below),
+     and tables of cases chosen by the condition, as the current DAC's.
 
    Before the ports (built): a spec of data reaches only the actions that read
    it, where (e) gave it to the block's code, which every program of the block
@@ -1567,6 +1568,42 @@ requests and rerun simulations (the user's decision of 2026-11-18).
    the same, and a sheet resistance per square, `ohm/sq`, of a square, `sq`, the
    ratio of two lengths
    ([decisions/specs.md](../decisions/specs.md#quantities-and-units)).
+
+   Ported: the current mirror, its bench and spec as data, compared check by
+   check with its Python's before the switch, all 24 checks, the mirror and its
+   five variants on both PDKs before layout and after it, every record the
+   Python's, none moved; an OperatingPoint at each input that a test measures
+   at, an instance each, of which the spec takes the ratio of currents, in
+   `A/A`, as the Python's was, and its spread over its target, `(A/A)/(A/A)`,
+   stated in `1`, as the Python's `.stated("1")`; and what the format lacked for
+   it built at the port, an axis of the block's own, its input current,
+   `sweep("iin", q("5e-6 A"), q("20e-6 A"))`, read as `condition()["iin"]` by
+   the bench's instance that its ratio's test measures (above). At the switch
+   its reports and tables were the same bytes, and no solver action reran.
+
+   An axis of the block's own, built at the current mirror's port, is
+   `sweep("iin", q("5e-6 A"), q("20e-6 A"))` in a product of conditions, as
+   conditions.py's `sweep`, which every expression reads as
+   `condition()["iin"]`, a quantity in its sweep's unit; a bench reads it in the
+   instance that measures at it,
+   `testbench(mirror, input_current = condition()["iin"])`, which a test that
+   measures it must sweep, and no DC state or activity reads one, which the
+   checker holds
+   ([decisions/specs.md](../decisions/specs.md#the-format-of-benches-and-specs),
+   "An axis of the block's own is ..."). Of the four other blocks that sweep, it
+   serves as built: the StrongARM's and the double tail's `common_mode`,
+   fractions of the supply, `sweep("common_mode", q("0.3 1"), ...)`, with
+   corners and temperatures or alone, read where their fixtures take their
+   inputs' level, `condition()["common_mode"] * condition().vdd`, in V; and the
+   mirror bank's `step_direction`,
+   `sweep("step_direction", q("-1 1"), q("1 1"))`, alone, in its step's levels,
+   `level - condition()["step_direction"] * q("0.5 V")`. What it leaves to their
+   ports: the current DAC's `output_case` and `transition`, each an index in `1`
+   into a table of cases, `_OUTPUT_CASES[int(...)]`, which needs the tables of
+   cases above, a value selected by an axis's, and an axis's value read as a
+   whole number, where `condition()["output_case"]` is a quantity; and an axis
+   in `1` read as a number, should a statistic be scaled by one, as the
+   estimate's arithmetic scales by numbers alone, which no spec does.
 
    A port is two MRs, the data files and then the switch, each keeping every
    report's figures or naming each that it moves:

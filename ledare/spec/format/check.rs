@@ -32,7 +32,17 @@
 //!   `process()` in a spec's expectations alone, one of a literal checked as
 //!   the literal in its place, one of a constant held to an integer
 //!   parameter's range as the constant is, and none of a computed value in a
-//!   dimensioned value's exponent; and every formula read somewhere.
+//!   dimensioned value's exponent; and every formula read somewhere;
+//! - each axis of the block's own, `sweep("iin", q("5e-6 A"), ...)`: its
+//!   values quantities written in place, every unit of every sweep of its
+//!   name in the spec of one dimension and one kind with every other, so
+//!   that an expression that reads it, `condition()["iin"]`, typed in the
+//!   first, types in each, and none a level of a ratio alone, `dB`, of no
+//!   dimension to type a read in; and each read of it where a
+//!   condition has it: a test's measure whose instance reads it, in the
+//!   bench, and a test's expectation that reads it, of a test whose
+//!   conditions sweep it, once, and no DC state or activity, which a check
+//!   builds at conditions of its own, which sweep none.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -43,7 +53,7 @@ use schematic_parser::{Connectivity, PinNames};
 use crate::diagnostic::{At, Diagnostic, File, listed};
 use crate::estimates::{Operand, analysis};
 use crate::expression::{
-    self, CONDITION, LAYOUT, PARAMETERS, PDK, PROCESS, Population, REQUIREMENTS, Read,
+    self, CONDITION, LAYOUT, PARAMETERS, PDK, PROCESS, Population, REQUIREMENTS, Read, axis_of,
 };
 use crate::formulas::Formulas;
 use crate::model::{
@@ -104,8 +114,13 @@ pub fn check(bench: &Bench, spec: &Spec, schema: &Schema) -> Vec<Diagnostic> {
         schema,
         diagnostics: structure::bench(bench),
         formulas: BTreeMap::new(),
+        axes: BTreeMap::new(),
+        reads: Vec::new(),
     };
     checker.diagnostics.extend(structure::spec(spec));
+    // The axes of the block's own that the spec sweeps, which the bench's
+    // expressions read as its own do.
+    checker.sweeps(spec);
     checker.formulas(File::Bench, &bench.formulas);
     let facts = checker.bench(bench);
     checker.formulas(File::Spec, &spec.formulas);
@@ -123,12 +138,15 @@ pub fn check(bench: &Bench, spec: &Spec, schema: &Schema) -> Vec<Diagnostic> {
     checker.sorted()
 }
 
-/// Checks `bench` alone against `schema`.
+/// Checks `bench` alone against `schema`: with no spec, it sweeps no axis
+/// of the block's own, so that a read of one is refused.
 pub fn check_bench(bench: &Bench, schema: &Schema) -> Vec<Diagnostic> {
     let mut checker = Checker {
         schema,
         diagnostics: structure::bench(bench),
         formulas: BTreeMap::new(),
+        axes: BTreeMap::new(),
+        reads: Vec::new(),
     };
     checker.formulas(File::Bench, &bench.formulas);
     checker.bench(bench);
@@ -141,19 +159,118 @@ pub fn check_bench(bench: &Bench, schema: &Schema) -> Vec<Diagnostic> {
 }
 
 /// What the checker knows of a fixture: its own parameters' dimensions, its
-/// drawing's labelled nets, where its drawing parsed, and its elements'
-/// kinds.
+/// drawing's labelled nets, where its drawing parsed, its elements' kinds,
+/// and the axes of the block's own that its elements' values read.
 struct FixtureFacts {
     parameters: Vec<(String, String)>,
     nets: Option<BTreeSet<String>>,
     elements: BTreeMap<String, ElementKind>,
+    axes: Vec<AxisRead>,
 }
 
 /// What the checker knows of an instance: its type, where the schema has
-/// it, and the names that each role binds.
+/// it, the names that each role binds, and the axes of the block's own that
+/// it reads, its fixture's, its fixture's parameters' values' and its
+/// arguments'.
 struct InstanceFacts {
     measurement: Option<Typed>,
     bindings: BTreeMap<String, Vec<String>>,
+    axes: Vec<AxisRead>,
+}
+
+/// What a read of an axis of the block's own is typed in.
+#[derive(Clone, Debug)]
+enum Swept {
+    /// The first unit that a sweep of it states, which every other unit
+    /// that one does is of one dimension and one kind with, so that a read
+    /// typed in it types in each.
+    Typed(String),
+    /// Its units, levels of a ratio alone, as `dB`, which don't say whether
+    /// it is of `V/V` or `W/W`: no dimension to type a read in.
+    Ambiguous(Vec<String>),
+    /// Its sweeps' units are of two dimensions or kinds, which a diagnostic
+    /// at a sweep says.
+    Faulty,
+}
+
+/// Why `unit`, a value's of the axis `name`, can't be swept beside `other`,
+/// another of its units, which a sweep at `place` stated, or this one where
+/// it is none, if it can't: as the first of the pair, whether the fault is
+/// of dimension, not of kind. Two units are of one dimension where a value
+/// converts from one to the other, and of one kind where they are both
+/// linear, both levels, both slopes or both absolute temperatures
+/// (`quantity::kind`): a read typed in one is so typed in the other, where
+/// `dB` and `W/W`, of one dimension, aren't, as `dB` times `W` means nothing.
+fn unit_fault(name: &str, other: &str, place: Option<At>, unit: &str) -> Option<(bool, String)> {
+    if other == unit {
+        return None;
+    }
+    let where_other = match place {
+        Some(place) => format!(" at {}:{}", place.line, place.column),
+        None => String::new(),
+    };
+    if !quantity::same_dimension(other, unit).unwrap_or(false) {
+        return Some((
+            true,
+            match place {
+                None => format!(
+                    "the axis {name} has values in {other} and in {unit}, of two dimensions: an axis's values are of one, as conditions.py's sweep holds them"
+                ),
+                Some(_) => format!(
+                    "the axis {name} is swept in {other}{where_other} and here in {unit}, two dimensions: condition()[{name:?}] reads one quantity across the spec, the bench's reads too, so every sweep of it is of one dimension"
+                ),
+            },
+        ));
+    }
+    let kind = |unit: &str| match quantity::kind(unit) {
+        Ok("level") => "a level",
+        Ok("slope") => "a slope",
+        Ok("absolute") => "an absolute temperature",
+        _ => "linear",
+    };
+    let (a, b) = (kind(other), kind(unit));
+    (a != b).then(|| {
+        (
+            false,
+            format!(
+                "the axis {name} is swept in {other}{where_other}, {a}, and in {unit}, {b}: each read of condition()[{name:?}] is typed in one unit, which every value of the axis must be read as, and a level's arithmetic isn't a linear value's, as {other} and {unit} are of one dimension and not one kind: state every value in {unit}, or every one in {other}"
+            ),
+        )
+    })
+}
+
+/// A read of an axis of the block's own, `condition()["iin"]`: the axis's
+/// name, the file and the place of the read, and the formula through which
+/// it reads it, where it reads it through one.
+#[derive(Clone, Debug)]
+struct AxisRead {
+    axis: String,
+    file: File,
+    at: Option<At>,
+    via: Option<String>,
+}
+
+impl AxisRead {
+    /// What reads the axis, as a message names it.
+    fn reader(&self) -> String {
+        let read = format!("condition()[{:?}]", self.axis);
+        match &self.via {
+            Some(formula) => format!("{formula}, which reads {read},"),
+            None => read,
+        }
+    }
+
+    /// Where it reads it, as a message of the other file names it.
+    fn where_in(&self) -> String {
+        let file = match self.file {
+            File::Bench => "the bench",
+            File::Spec => "the spec",
+        };
+        match self.at {
+            Some(at) => format!("{file}'s {}:{}", at.line, at.column),
+            None => file.to_string(),
+        }
+    }
 }
 
 struct BenchFacts {
@@ -198,6 +315,7 @@ enum Kind {
         number: bool,
         process: Option<&'static str>,
         constant: Option<Value>,
+        axes: Vec<String>,
     },
     /// A product of conditions.
     Conditions,
@@ -222,14 +340,32 @@ const NUMBERS: &[&str] = &["condition().supply_scale"];
 /// What a name reads: its unit, whether it is a number, not a quantity
 /// (`estimates`), the word that a spec's expectations alone read that it
 /// reads, itself or through a formula, the gradients that every spec
-/// assumes, `process()`, or the PDK's descriptor, `pdk()`, if any, and, of
-/// a formula of a constant, its value, which the checker evaluates as it
-/// would the constant written in place.
+/// assumes, `process()`, or the PDK's descriptor, `pdk()`, if any, of a
+/// formula of a constant, its value, which the checker evaluates as it
+/// would the constant written in place, and the axes of the block's own
+/// that it reads, itself or through a formula, and the formula, if any.
 struct Named {
     unit: String,
     number: bool,
     process: Option<&'static str>,
     constant: Option<Value>,
+    axes: Vec<String>,
+    via: Option<String>,
+}
+
+impl Named {
+    /// A figure of `unit`, a number where `number` is, that reads nothing
+    /// else.
+    fn figure(unit: String, number: bool) -> Named {
+        Named {
+            unit,
+            number,
+            process: None,
+            constant: None,
+            axes: Vec::new(),
+            via: None,
+        }
+    }
 }
 
 /// An expression checked: its units, whether it is a constant, which reads
@@ -255,6 +391,13 @@ struct Checker<'s> {
     diagnostics: Vec<Diagnostic>,
     /// Each file's formulas, as far as they are typed.
     formulas: BTreeMap<File, FormulaFacts>,
+    /// The axes of the block's own that the spec sweeps, by name, and what
+    /// an expression that reads one, `condition()["iin"]`, is typed in
+    /// (`sweeps`).
+    axes: BTreeMap<String, Swept>,
+    /// The reads of those axes by the expressions checked since it was last
+    /// taken (`take_reads`), which the entry that holds them answers for.
+    reads: Vec<AxisRead>,
 }
 
 fn at(place: &crate::model::Place) -> Option<At> {
@@ -333,6 +476,7 @@ impl Checker<'_> {
             }
             match self.resolve(file, path, scope) {
                 Ok(named) => {
+                    self.read_axes(file, expression::at(expression, location), &named);
                     if named.number {
                         numbers.insert(path.join("."));
                     }
@@ -541,13 +685,80 @@ impl Checker<'_> {
                 number,
                 process,
                 constant,
+                axes,
             } => Ok(Named {
                 unit: unit.clone(),
                 number: *number,
                 process: *process,
                 constant: constant.clone(),
+                axes: axes.clone(),
+                via: Some(root.to_string()),
             }),
         })
+    }
+
+    /// What `condition()[name]`, with `rest` of its path, reads: the axis of
+    /// the block's own that the spec sweeps by that name, in the unit that
+    /// its first sweep states, a quantity, as conditions.py's
+    /// `condition[name]` gives one; else why not, saying what the spec
+    /// sweeps, or what reads the condition's own.
+    fn swept(&self, name: &str, rest: &[String]) -> Result<Named, Unresolved> {
+        let read = format!("{CONDITION}[{name:?}]");
+        if !rest.is_empty() {
+            return Err(Some(format!(
+                "{read} is a quantity, an axis's value, which has no fields"
+            )));
+        }
+        match self.axes.get(name) {
+            Some(Swept::Typed(unit)) => {
+                return Ok(Named {
+                    axes: vec![name.to_string()],
+                    ..Named::figure(unit.clone(), false)
+                });
+            }
+            Some(Swept::Ambiguous(units)) => {
+                return Err(Some(format!(
+                    "{read} reads an axis swept in {} alone, a level of a ratio, which doesn't say whether it is of V/V or of W/W, so a read of it has no dimension to be typed in: state its values in V/V or in W/W, as q(\"1 V/V\")",
+                    listed(units)
+                )));
+            }
+            Some(Swept::Faulty) => return Err(None),
+            None => {}
+        }
+        if crate::names::CONDITION_OWN.contains(&name) {
+            return Err(Some(format!(
+                "{read} reads an axis of the block's own, and {name} is the condition's: an expression reads its fields as {CONDITION}.vdd"
+            )));
+        }
+        let sweep = format!("sweep({name:?}, q(\"5 uA\"), q(\"20 uA\"))");
+        Err(Some(if self.axes.is_empty() {
+            format!(
+                "{read} reads an axis of the block's own, which no test of the spec sweeps: sweep it in the conditions of the tests that read it, as {sweep}"
+            )
+        } else {
+            format!(
+                "{read} reads an axis of the block's own, which no test of the spec sweeps: they sweep {}; sweep it in the conditions of the tests that read it, as {sweep}",
+                listed(&self.axes.keys().collect::<Vec<_>>())
+            )
+        }))
+    }
+
+    /// The reads of axes of the block's own since the last take.
+    fn take_reads(&mut self) -> Vec<AxisRead> {
+        std::mem::take(&mut self.reads)
+    }
+
+    /// `named`'s reads of axes of the block's own, read at `at` of `file`,
+    /// kept for the entry that holds them.
+    fn read_axes(&mut self, file: File, at: Option<At>, named: &Named) {
+        for axis in &named.axes {
+            self.reads.push(AxisRead {
+                axis: axis.clone(),
+                file,
+                at,
+                via: named.via.clone(),
+            });
+        }
     }
 
     /// The unit of the figure that `path` names in `scope`, of `file`, and
@@ -563,10 +774,8 @@ impl Checker<'_> {
             *name == dotted && (test || !spec_only || (spec_formula && !name.starts_with(LAYOUT)))
         }) {
             return Ok(Named {
-                unit: unit.to_string(),
-                number: NUMBERS.contains(&dotted.as_str()),
                 process: name.starts_with(PROCESS).then_some(PROCESS),
-                constant: None,
+                ..Named::figure(unit.to_string(), NUMBERS.contains(&dotted.as_str()))
             });
         }
         let pool = &self.schema.pool;
@@ -575,16 +784,16 @@ impl Checker<'_> {
         };
         let read = |message: &str| {
             read_path(pool, message, root, rest)
-                .map(|reading| Named {
-                    unit: reading.unit,
-                    number: reading.number,
-                    process: None,
-                    constant: None,
-                })
+                .map(|reading| Named::figure(reading.unit, reading.number))
                 .map_err(Some)
         };
         match root.as_str() {
-            CONDITION => return read(&self.schema.condition),
+            CONDITION => {
+                if let Some(name) = axis_of(path) {
+                    return self.swept(name, &rest[1..]);
+                }
+                return read(&self.schema.condition);
+            }
             PARAMETERS => return read(&self.schema.parameters),
             REQUIREMENTS => return read(&self.schema.requirements),
             PDK if test || spec_formula => {
@@ -632,12 +841,7 @@ impl Checker<'_> {
                     if !rest.is_empty() {
                         return Err(Some(format!("{root} is a quantity, which has no fields")));
                     }
-                    return Ok(Named {
-                        unit: dimension.clone(),
-                        number: false,
-                        process: None,
-                        constant: None,
-                    });
+                    return Ok(Named::figure(dimension.clone(), false));
                 }
             }
             Scope::Bench | Scope::Formula(_) => {}
@@ -783,12 +987,7 @@ impl Checker<'_> {
                 )));
             }
         }
-        Ok(Named {
-            unit: reading.unit,
-            number: reading.number,
-            process: None,
-            constant: None,
-        })
+        Ok(Named::figure(reading.unit, reading.number))
     }
 
     /// The unit of a statistic, of what it reads of each sample or case of a
@@ -845,6 +1044,7 @@ impl Checker<'_> {
             };
             match named {
                 Ok(named) => {
+                    self.read_axes(file, at, &named);
                     if named.number {
                         numbers.insert(path.join("."));
                     }
@@ -939,8 +1139,19 @@ impl Checker<'_> {
         for (index, bound) in formulas.iter().enumerate() {
             let kind = match &bound.value {
                 Some(formula::Value::Expression(expression)) => {
-                    match self.checked(file, expression, &Scope::Formula(index)) {
+                    self.reads.clear();
+                    let checked = self.checked(file, expression, &Scope::Formula(index));
+                    // The axes of the block's own that it reads, itself or
+                    // through the formulas above it, which those that read
+                    // it read through it.
+                    let axes: BTreeSet<String> = self
+                        .take_reads()
+                        .into_iter()
+                        .map(|read| read.axis)
+                        .collect();
+                    match checked {
                         Some(typed) => Kind::Value {
+                            axes: axes.into_iter().collect(),
                             unit: typed.checked.unit().to_string(),
                             number: analysis(&typed.tree, &BTreeSet::new(), &typed.numbers)
                                 .is_ok_and(|found| found.operand == Operand::Number),
@@ -1020,6 +1231,7 @@ impl Checker<'_> {
             .collect();
         let mut elements = BTreeMap::new();
         let mut duts = Vec::new();
+        self.reads.clear();
         for element in &fixture.elements {
             let Some(kind) = kind(element) else {
                 self.error(
@@ -1035,6 +1247,7 @@ impl Checker<'_> {
             elements.entry(element.name.clone()).or_insert(kind);
             self.element(element, &parameters);
         }
+        let axes = self.take_reads();
         match duts.as_slice() {
             [_] => {}
             [] => self.error(
@@ -1073,6 +1286,7 @@ impl Checker<'_> {
             parameters,
             nets,
             elements,
+            axes,
         }
     }
 
@@ -1256,7 +1470,11 @@ impl Checker<'_> {
         fixtures: &BTreeMap<String, FixtureFacts>,
     ) -> InstanceFacts {
         let file = File::Bench;
+        self.reads.clear();
         let fixture = self.fixture_use(file, &instance.fixture, fixtures);
+        // The axes of the block's own that it reads: its fixture's, then its
+        // fixture's parameters' values' and its arguments', as checked.
+        let mut axes: Vec<AxisRead> = fixture.map_or(Vec::new(), |found| found.axes.clone());
         self.condition_override(instance);
         let type_name = &instance.r#type.name;
         let Some(measurement) = self.schema.types.get(type_name).cloned() else {
@@ -1268,9 +1486,11 @@ impl Checker<'_> {
                     listed(&self.schema.types.keys().collect::<Vec<_>>())
                 ),
             );
+            axes.extend(self.take_reads());
             return InstanceFacts {
                 measurement: None,
                 bindings: BTreeMap::new(),
+                axes,
             };
         };
         let schema = self.schema;
@@ -1465,9 +1685,11 @@ impl Checker<'_> {
                 );
             }
         }
+        axes.extend(self.take_reads());
         InstanceFacts {
             measurement: Some(measurement),
             bindings,
+            axes,
         }
     }
 
@@ -1691,7 +1913,13 @@ impl Checker<'_> {
         let ports = self.schema.ports.clone();
         let mut steered = false;
         for state in &spec.dc_states {
-            self.fixture_use(file, &state.fixture, &facts.fixtures);
+            self.reads.clear();
+            let fixture = self.fixture_use(file, &state.fixture, &facts.fixtures);
+            self.unswept_hook(
+                &format!("the DC state {}", state.name),
+                &state.fixture,
+                fixture,
+            );
             if let Some(input) = state.steered.as_option() {
                 steered = true;
                 self.port(input, &ports);
@@ -1728,7 +1956,8 @@ impl Checker<'_> {
             "no_dc_state",
         );
         for activity in &spec.activities {
-            self.fixture_use(file, &activity.fixture, &facts.fixtures);
+            self.reads.clear();
+            let fixture = self.fixture_use(file, &activity.fixture, &facts.fixtures);
             for (expression, what) in [
                 (&activity.stop, "an activity's stop"),
                 (&activity.step, "an activity's step"),
@@ -1736,6 +1965,11 @@ impl Checker<'_> {
             ] {
                 self.of_dimension(file, expression, &Scope::Bench, "s", what);
             }
+            self.unswept_hook(
+                &format!("the activity {}", activity.name),
+                &activity.fixture,
+                fixture,
+            );
             for input in &activity.steered {
                 steered = true;
                 self.port(input, &ports);
@@ -1759,6 +1993,123 @@ impl Checker<'_> {
         for test in &spec.tests {
             self.test(test, facts);
         }
+    }
+
+    /// That `hook`, a DC state or an activity, of the fixture that `used`
+    /// names, `fixture`, reads no axis of the block's own, itself or through
+    /// its fixture, by the reads taken: a check builds it at a condition of
+    /// its own, the nominal one or its use's, which sweeps none, so that the
+    /// axis would have no value there. Each refusal stands at the read in the
+    /// spec, or of the fixture's, at the hook's fixture.
+    fn unswept_hook(&mut self, hook: &str, used: &FixtureUse, fixture: Option<&FixtureFacts>) {
+        let why = "a check builds it at a condition of its own, the nominal one or its use's, which sweeps no axis of the block's own";
+        for read in self.take_reads() {
+            let message = format!(
+                "{hook} reads {}, and {why}: give it a value of its own",
+                read.reader()
+            );
+            self.error(read.file, read.at, message);
+        }
+        let name = &used.fixture.name;
+        for read in fixture.map_or(&[][..], |found| found.axes.as_slice()) {
+            let message = format!(
+                "{hook} builds {}, which reads {} at {}, and {why}: make the value a parameter of the fixture's, which {hook} gives",
+                used_as(File::Spec, name),
+                read.reader(),
+                read.where_in()
+            );
+            self.error(File::Spec, at(&used.fixture.place), message);
+        }
+    }
+
+    /// The axes of the block's own that `spec` sweeps, in its tests'
+    /// conditions and its formulas of conditions, each sweep checked once
+    /// where it is written: its values expressions that convert, which the
+    /// structure holds to quantities written in place
+    /// (`expression::written_quantity`); and every unit of every sweep of a
+    /// name, across the spec, of one dimension and of one kind with every
+    /// other, pairwise (`unit_fault`), each fault at the sweep that brings
+    /// it, so that a read of the axis, typed in the first unit (`swept`),
+    /// types in each that a condition states it in.
+    fn sweeps(&mut self, spec: &Spec) {
+        let file = File::Spec;
+        let products = spec
+            .formulas
+            .iter()
+            .filter_map(|bound| match &bound.value {
+                Some(formula::Value::Conditions(product)) => Some(product.axes.as_slice()),
+                _ => None,
+            })
+            .chain(spec.tests.iter().map(|test| test.conditions.as_slice()));
+        // Each name's units, in the order that its sweeps state them, each
+        // with where its sweep names the axis; and the names of a fault.
+        let mut found: BTreeMap<String, Vec<(String, Option<At>)>> = BTreeMap::new();
+        let mut faulty: BTreeSet<String> = BTreeSet::new();
+        for axis in products.flatten() {
+            let Some(axis::Kind::Sweep(sweep)) = &axis.kind else {
+                continue;
+            };
+            // A value that isn't a quantity written in place the structure
+            // refuses, or, where it doesn't convert, the checker as it
+            // checks the expression.
+            let mut units: Vec<String> = Vec::new();
+            for value in &sweep.values {
+                match expression::written_quantity(value) {
+                    Ok((_, unit)) => units.push(unit),
+                    Err((at, why)) if expression::tree(value, false).is_err() => {
+                        self.error(file, at, why);
+                    }
+                    Err(_) => {}
+                }
+            }
+            if units.len() != sweep.values.len() || units.is_empty() {
+                continue;
+            }
+            let name = &sweep.name.name;
+            let here = at(&sweep.name.place);
+            let earlier = found.entry(name.clone()).or_default();
+            // Each two units, not each against the first: a level, as dB,
+            // is of the dimension of both V/V and W/W, which aren't of one.
+            // A fault of dimension before one of kind, which says more.
+            let mut faults: Vec<(bool, String)> = Vec::new();
+            for (index, unit) in units.iter().enumerate() {
+                for (other, place) in earlier.iter() {
+                    if let Some(fault) = unit_fault(name, other, *place, unit) {
+                        faults.push(fault);
+                    }
+                }
+                for other in &units[..index] {
+                    if let Some(fault) = unit_fault(name, other, None, unit) {
+                        faults.push(fault);
+                    }
+                }
+            }
+            faults.sort_by_key(|(dimension, _)| !dimension);
+            if let Some((_, message)) = faults.into_iter().next() {
+                self.error(file, here, message);
+                faulty.insert(name.clone());
+            }
+            for unit in units {
+                if !earlier.iter().any(|(known, _)| *known == unit) {
+                    earlier.push((unit, here));
+                }
+            }
+        }
+        self.axes = found
+            .into_iter()
+            .map(|(name, units)| {
+                let typed = if faulty.contains(&name) {
+                    // Its sweep's diagnostic says why, so that no read of it
+                    // is refused besides.
+                    Swept::Faulty
+                } else if quantity::normative(&units[0].0).is_err() {
+                    Swept::Ambiguous(units.into_iter().map(|(unit, _)| unit).collect())
+                } else {
+                    Swept::Typed(units[0].0.clone())
+                };
+                (name, typed)
+            })
+            .collect();
     }
 
     /// That a spec says whether it has a hook, `plural`, and why not, but
@@ -1808,14 +2159,25 @@ impl Checker<'_> {
         for condition in &test.conditions {
             self.axis(file, condition);
         }
-        if let Some(facts) = self.formulas.get(&file)
-            && let Err(Some((at, why))) = facts.formulas.conditions(&test.conditions)
-        {
-            self.error(file, at, why);
+        let expanded = self
+            .formulas
+            .get(&file)
+            .map(|facts| facts.formulas.conditions(&test.conditions));
+        if let Some(Err(Some((at, why)))) = &expanded {
+            self.error(file, *at, why.clone());
         }
+        // The axes of the block's own that its conditions sweep, each once,
+        // where they expand; else none known, as a diagnostic says why.
+        let swept = match expanded {
+            Some(Ok(axes)) => Some(self.swept_once(&test.name, &axes)),
+            _ => None,
+        };
         let mut measures = BTreeMap::new();
         for measure in &test.measures {
             let instance = facts.instances.get(&measure.instance.name);
+            if let (Some(instance), Some(swept)) = (instance, &swept) {
+                self.unswept_measure(test, measure, instance, swept);
+            }
             if instance.is_none() {
                 self.error(
                     file,
@@ -1843,6 +2205,7 @@ impl Checker<'_> {
         let scope = Scope::Test(&measures);
         for expectation in &test.expectations {
             let label = &expectation.label;
+            self.reads.clear();
             let valued = self.value(file, &expectation.value, &scope);
             if let Some(holds) = expectation.holds.as_option() {
                 self.holds(label, holds, valued.as_ref());
@@ -1908,6 +2271,74 @@ impl Checker<'_> {
                     format!("{label} has no limit"),
                 ),
             }
+            if let Some(swept) = &swept {
+                for read in self.take_reads() {
+                    if !swept.contains(&read.axis) {
+                        let message = format!(
+                            "{} reads an axis of the block's own that test {}'s conditions don't sweep, which they do as sweep({:?}, ...)",
+                            read.reader(),
+                            test.name,
+                            read.axis
+                        );
+                        self.error(read.file, read.at, message);
+                    }
+                }
+            }
+        }
+    }
+
+    /// The axes of the block's own that `axes`, test `test`'s conditions,
+    /// expanded, sweep; each swept twice refused at its second sweep, as a
+    /// condition has one value of it, which conditions.py's `resolve` would
+    /// take the second's of.
+    fn swept_once(&mut self, test: &str, axes: &[crate::model::Axis]) -> BTreeSet<String> {
+        let mut swept = BTreeSet::new();
+        for found in axes {
+            if let Some(axis::Kind::Sweep(sweep)) = &found.kind
+                && !swept.insert(sweep.name.name.clone())
+            {
+                self.error(
+                    File::Spec,
+                    at(&sweep.name.place),
+                    format!(
+                        "test {test}'s conditions sweep {} twice, and a condition has one value of it: sweep it once",
+                        sweep.name.name
+                    ),
+                );
+            }
+        }
+        swept
+    }
+
+    /// That `measure` of `test`, of `instance`, reads no axis of the block's
+    /// own that `swept`, the test's conditions', lacks, through its instance
+    /// in the bench: each refused at the measure, saying where the bench
+    /// reads it, as its instance has no value of it at the test's conditions.
+    fn unswept_measure(
+        &mut self,
+        test: &Test,
+        measure: &crate::model::Measure,
+        instance: &InstanceFacts,
+        swept: &BTreeSet<String>,
+    ) {
+        let mut refused = BTreeSet::new();
+        for read in &instance.axes {
+            if swept.contains(&read.axis) || !refused.insert(read.axis.clone()) {
+                continue;
+            }
+            self.error(
+                File::Spec,
+                at(&measure.instance.place),
+                format!(
+                    "test {} measures bench().{}, which reads {} at {}, and its conditions don't sweep {}: sweep it in them, as sweep({:?}, ...), or measure an instance that reads none",
+                    test.name,
+                    measure.instance.name,
+                    read.reader(),
+                    read.where_in(),
+                    read.axis,
+                    read.axis
+                ),
+            );
         }
     }
 
@@ -1998,7 +2429,11 @@ impl Checker<'_> {
                     );
                 }
             }
-            Some(axis::Kind::Temperatures(_)) | Some(axis::Kind::Formula(_)) | None => {}
+            // Checked once where it is written, by `sweeps`.
+            Some(axis::Kind::Sweep(_))
+            | Some(axis::Kind::Temperatures(_))
+            | Some(axis::Kind::Formula(_))
+            | None => {}
         }
     }
 }

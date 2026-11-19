@@ -5,7 +5,8 @@
 //! (ledare/spec/dut); the condition's figures, `condition().vdd`; of a
 //! spec's expectations, the framework's figures that its Python wrote of the
 //! block, `layout().area` and `process().threshold_gradient`, and the PDK's
-//! descriptor, `pdk().resistor_classes["poly_high"].sheet_resistance`; a fixture's
+//! descriptor, `pdk().resistor_classes["poly_high"].sheet_resistance`; the
+//! condition's axes of the block's own, `condition()["iin"]`; a fixture's
 //! own parameters; and the file's formulas, each evaluated once a condition,
 //! when first read, of these names but a fixture's (spec_format's
 //! `Values`), so that every expression that the runner evaluates, the
@@ -460,6 +461,19 @@ impl Scope<'_> {
             PARAMETERS | REQUIREMENTS => self.messages.read(root, rest),
             CONDITION => {
                 let condition = self.condition;
+                if let Some(name) = spec_format::axis_of(path) {
+                    // An axis of the block's own, in its sweep's unit, a
+                    // quantity, as conditions.py's `condition[name]` is.
+                    return match (condition.swept_value(name), &rest[1..]) {
+                        (Some((value, unit)), []) => Ok((Value::new(value, unit), false)),
+                        (Some(_), _) => Err(format!(
+                            "condition()[{name:?}] is a quantity, an axis's value, which has no fields"
+                        )),
+                        (None, _) => Err(format!(
+                            "the condition has no axis {name}, which condition()[{name:?}] reads: a test's conditions sweep it, and a DC state's or an activity's, which a check gives, sweep none"
+                        )),
+                    };
+                }
                 match rest {
                     [name] if name == "vdd" => Ok((Value::new(self.vdd, "V"), false)),
                     [name] if name == "temperature" => {
@@ -472,7 +486,7 @@ impl Scope<'_> {
                         Ok((Value::new(f64::from(condition.sample), "1"), true))
                     }
                     _ => Err(format!(
-                        "the runner gives no condition().{}: of the condition an expression reads vdd, temperature, supply_scale and sample",
+                        "the runner gives no condition().{}: of the condition an expression reads vdd, temperature, supply_scale and sample, and its axes of the block's own by their names, condition()[\"iin\"]",
                         rest.join(".")
                     )),
                 }

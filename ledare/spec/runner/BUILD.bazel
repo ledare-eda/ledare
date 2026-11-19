@@ -214,27 +214,60 @@ descriptor_set(
     ],
 )
 
-rust_test(
-    name = "runner_test",
-    # Small: about 12 s, of which formulas_tests.rs's expressions made at
-    # random take 11.
-    size = "small",
-    # One thread, as every test uses one CPU unless it declares more
-    # (decisions/netlists_and_simulation.md).
-    args = ["--test-threads=1"],
-    crate = ":runner",
-    data = [
-        ":runner_test_descriptors",
-        "//ledare/spec/dut:chosen_records_files",
-    ],
-    env = {
-        "CHOSEN_RECORDS": "$(rlocationpaths //ledare/spec/dut:chosen_records_files)",
-        "RUNNER_TEST_DESCRIPTORS": "$(rlocationpath :runner_test_descriptors)",
-    },
-    deps = [
-        # The merge of a check's shards, as the readers merge them, which a
-        # sharded check's reports are held to.
-        "//ledare/spec:reading_rust",
-        "@rules_rust//rust/runfiles",
-    ],
-)
+# formulas_tests.rs's expressions made at random, 1000 of them, each with a
+# part bound to a formula, which runner_formulas_test runs apart.
+_FORMULAS_AT_RANDOM = "formulas_tests::a_part_of_any_expression_bound_to_a_formula_reads_as_it_does_in_place"
+
+# The runner's crate's tests, in two targets, as rules_rust's rust_test runs
+# every test in each shard:
+#
+# - runner_test, every test but the expressions made at random. Small: about
+#   2 s at a load of 8, so that the 60 s of its size hold under the shared
+#   machine's loads, which ran it past them at 37 when the expressions were
+#   among its tests.
+# - runner_formulas_test, the expressions made at random alone. Medium:
+#   about 10 s at a load of 8, 31 s before each spec was loaded once for its
+#   two conditions and the tests' descriptors and pool built once a thread,
+#   which at a load of 37 could pass the 60 s of a small test.
+[
+    rust_test(
+        name = name,
+        size = size,
+        # One thread, as every test uses one CPU unless it declares more
+        # (decisions/netlists_and_simulation.md).
+        args = ["--test-threads=1"] + chosen,
+        crate = ":runner",
+        data = [
+            ":runner_test_descriptors",
+            "//ledare/spec/dut:chosen_records_files",
+        ],
+        env = {
+            "CHOSEN_RECORDS": "$(rlocationpaths //ledare/spec/dut:chosen_records_files)",
+            "RUNNER_TEST_DESCRIPTORS": "$(rlocationpath :runner_test_descriptors)",
+        },
+        deps = [
+            # The merge of a check's shards, as the readers merge them, which
+            # a sharded check's reports are held to.
+            "//ledare/spec:reading_rust",
+            "@rules_rust//rust/runfiles",
+        ],
+    )
+    for name, size, chosen in [
+        (
+            "runner_test",
+            "small",
+            [
+                "--skip",
+                _FORMULAS_AT_RANDOM,
+            ],
+        ),
+        (
+            "runner_formulas_test",
+            "medium",
+            [
+                "--exact",
+                _FORMULAS_AT_RANDOM,
+            ],
+        ),
+    ]
+]

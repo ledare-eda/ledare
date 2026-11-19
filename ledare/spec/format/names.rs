@@ -155,6 +155,37 @@ pub fn doc_refusal(doc: &str) -> Option<String> {
         .then(|| format!("a blank doc: {DOC_IS}: write it, or leave doc out"))
 }
 
+/// The condition's own dimensions, which conditions.py's `sweep` reserves,
+/// and its fields that an expression reads, `condition().vdd`: no axis of a
+/// block's is named so, so that a report's condition, which records both,
+/// reads each as one thing.
+pub const CONDITION_OWN: &[&str] = &[
+    "corner",
+    "passive_corner",
+    "temperature_c",
+    "supply_scale",
+    "use_supply_scale",
+    "sample",
+    "mismatch",
+    "process",
+    "vdd",
+    "temperature",
+];
+
+/// Why `name` can't be an axis of a block's own, `sweep("iin", ...)`, if it
+/// can't: it is a name, as a test's is, and none of the condition's own.
+pub fn axis_refusal(name: &str) -> Option<String> {
+    if let Some(why) = refusal(name, "an axis", Key::Name) {
+        return Some(why);
+    }
+    CONDITION_OWN.contains(&name).then(|| {
+        format!(
+            "{name:?} is the condition's own: an axis of the block's is named apart from the condition's dimensions and fields, {}",
+            crate::diagnostic::listed(CONDITION_OWN)
+        )
+    })
+}
+
 /// What the form of an earlier version of the format is now written as:
 /// each name that an expression read as a scope, by the word that reads it,
 /// with its brackets.

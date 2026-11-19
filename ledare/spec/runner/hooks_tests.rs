@@ -190,6 +190,14 @@ fn a_condition_crosses_back_as_it_crossed() {
     let pdk = pdk();
     let mut crossed: Vec<Condition> = gradients(&condition("fs", 0.9));
     crossed.extend(monte_carlo(&condition("ss", 1.0), 2));
+    // With axes of the block's own, each in its own unit.
+    crossed.push(Condition {
+        values: vec![
+            ("iin".to_string(), 5e-6, "A".to_string()),
+            ("level".to_string(), 900.0, "mV".to_string()),
+        ],
+        ..condition("tt", 1.0)
+    });
     for at in crossed {
         let vdd = at.vdd(&pdk).expect("a supply");
         assert_eq!(condition_of(&at.proto(&[]), &pdk), Ok((at, vdd)));

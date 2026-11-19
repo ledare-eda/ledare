@@ -13,6 +13,21 @@ spec(
             measures = {"current": bench().current},
             expect = [at_most(current.currents["VA"], r().max_current, label = "current")],
         ),
+        "driven": test(
+            conditions = corners("tt", "ss") * sweep("level", q("0.25 1"), q("0.75 1")),
+            measures = {"current": bench().driven_current},
+            expect = [
+                at_least(
+                    current.currents["VA"],
+                    q("1e-09 A") * condition()["level"],
+                    label = "driven",
+                ),
+            ],
+            doc = """
+                The current at a quarter and three quarters of the supply, an axis of the block's
+                own.
+            """,
+        ),
         "flowing": test(
             measures = {"current": bench().current},
             expect = [at_least(current.currents["VA"], q("1e-09 A"), label = "flowing")],

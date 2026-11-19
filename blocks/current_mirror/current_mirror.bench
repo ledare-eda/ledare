@@ -1,0 +1,47 @@
+mirror = fixture(
+    parameters = {"input_current": "A"},
+    drawing = r"""
+   [vdd]     [vdd]     [iout]
+     |         |          |
+     p         p          p
+    VDD       IIN       VOUT
+     n         n          n
+     |         |          |
+   [vss]     [iin]      [vss]
+
+      DUT([iin] [iout] [vss])
+""",
+    ground = "vss",
+    elements = {
+        "DUT": dut(),
+        "VDD": vsource(condition().vdd),
+        "IIN": isource(input_current, doc = "The input current, from the supply into iin."),
+        "VOUT": vsource(condition().vdd / 2, doc = "The output held at half the supply."),
+    },
+    doc = "The mirror with input_current into its input and its output held at half the supply.",
+)
+
+bench(
+    measurements = {
+        "swept_input": operating_point(
+            testbench(mirror, input_current = condition()["iin"]),
+            currents = ["VOUT"],
+            doc = """
+                The output's current, which VOUT drives into the mirror, at the input current that
+                its test sweeps, iin, over which the spec takes the ratio.
+            """,
+        ),
+        "highest_input": operating_point(
+            testbench(mirror, input_current = q("20e-6 A")),
+            currents = ["VOUT"],
+            doc = "The output's current at the highest input of the ratio's sweep, 20 uA.",
+        ),
+        "typical_input": operating_point(
+            testbench(mirror, input_current = q("10e-6 A")),
+            currents = ["VOUT"],
+            doc = """
+                The output's current at the typical input, 10 uA, at which the spread is measured.
+            """,
+        ),
+    },
+)

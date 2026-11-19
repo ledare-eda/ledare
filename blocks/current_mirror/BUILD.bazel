@@ -1,7 +1,9 @@
 load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
+load("@rules_rust//rust:defs.bzl", "rust_test")
 load("//blocks:butted_taps.bzl", "unbutted")
-load("//ledare:ledare.bzl", "ledare_block", "ledare_variant", "picture_explain")
+load("//ledare:ledare.bzl", "ledare_block", "ledare_variant", "picture_explain", "spec_of_data")
+load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
 
 package(default_visibility = ["//blocks:users"])
 
@@ -78,13 +80,24 @@ _UNBUTTED = {
     "M2": {"why": "its row, M2 at both ends, butted, made its cell 8.7 % larger on gf180mcuD, 45.6 against 42.0 um^2, for a guideline that states no figure; its tap row below holds its tap distance and LU.7 (proposals/done/pdk_rules.md, G3)"},
 }
 
+# The mirror's bench and spec as data (docs/bench_format.md), which the
+# runner checks it against (ledare/spec/runner): an OperatingPoint of the
+# mirror at each of three input currents, the one that the ratio's test
+# sweeps, an axis of the block's own, `condition()["iin"]`, and 20 and
+# 10 uA, of which the spec takes the ratio, a ratio of currents in A/A, and
+# its spread.
+_SPEC_OF_DATA = spec_of_data(
+    bench = "current_mirror.bench",
+    descriptors = ":current_mirror_format_descriptors",
+    parameters_type = "blocks.current_mirror.CurrentMirrorParameters",
+    requirements_type = "blocks.current_mirror.CurrentMirrorRequirements",
+    spec = "current_mirror.spec",
+    types = ["//ledare/spec/measurements:operating_point"],
+)
+
 ledare_block(
     name = "current_mirror",
-    srcs = [
-        "current_mirror.py",
-        "current_mirror_bench.py",
-        "current_mirror_spec.py",
-    ],
+    srcs = ["current_mirror.py"],
     generator = "current_mirror:current_mirror",
     guideline_declines = unbutted(
         {},
@@ -107,7 +120,7 @@ ledare_block(
         "gf180mcuD": "requirements/gf180mcuD.txtpb",
         "sky130A": "requirements/sky130A.txtpb",
     },
-    spec = "current_mirror_spec:CurrentMirrorSpec",
+    spec = _SPEC_OF_DATA,
     deps = [
         ":current_mirror_py_pb2",
         "//ledare/quantity",
@@ -170,6 +183,48 @@ _VARIANT_REQUIREMENTS = ["ratio1"]
     )
     for variant, values in _VARIANTS.items()
 ]
+
+# The descriptors of the mirror's messages and the condition's.
+descriptor_set(
+    name = "current_mirror_format_descriptors",
+    visibility = ["//visibility:private"],
+    deps = [
+        ":current_mirror_proto",
+        "//ledare/spec:measurement_proto",
+    ],
+)
+
+# Its bench and spec read and checked against those descriptors,
+# OperatingPoint's description and the ports of its schematic, each its
+# canonical text, and what the port holds refused where it would fail.
+rust_test(
+    name = "current_mirror_format_test",
+    size = "small",
+    srcs = ["current_mirror_format_test.rs"],
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    data = [
+        "current_mirror.bench",
+        "current_mirror.spec",
+        ":current_mirror_format_descriptors",
+        ":current_mirror_gf180mcuD_schematic_circuit.binpb",
+        "//ledare/spec/measurements:operating_point_description",
+    ],
+    env = {
+        "BENCH": "$(rlocationpath current_mirror.bench)",
+        "CIRCUIT": "$(rlocationpath :current_mirror_gf180mcuD_schematic_circuit.binpb)",
+        "DESCRIPTORS": "$(rlocationpath :current_mirror_format_descriptors)",
+        "OPERATING_POINT": "$(rlocationpath //ledare/spec/measurements:operating_point_description)",
+        "SPEC": "$(rlocationpath current_mirror.spec)",
+    },
+    deps = [
+        "//ledare/circuit:circuit_rust_proto",
+        "//ledare/spec/format",
+        "@crates//:buffa",
+        "@rules_rust//rust/runfiles",
+    ],
+)
 
 # What each element of the routing picture expands to, for reading it:
 # `bazel run //blocks/current_mirror:current_mirror_picture_explain`.

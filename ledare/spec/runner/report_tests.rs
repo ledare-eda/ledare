@@ -1456,3 +1456,43 @@ fn a_statistic_reads_an_expression_of_each_samples_figures() {
         );
     }
 }
+
+#[test]
+fn a_report_records_each_condition_s_axes_of_the_block_s_own() {
+    let pool = pool();
+    let tests = r#"
+        "swept": test(
+            conditions = sweep("level", q("0.5 V"), q("900 mV")),
+            measures = {"gain": bench().gain},
+            expect = [at_least(gain.fraction * condition()["level"], q("1 mV"), label = "level")],
+        ),
+"#;
+    let gains = BTreeMap::from([
+        ("swept/0/gain/0".to_string(), 4.0),
+        ("swept/1/gain/0".to_string(), 2.0),
+    ]);
+    let found = simple_report(tests, &extracted(&pool, &gains));
+    assert_eq!(found.errors, Vec::new());
+    // Each condition's level, in its sweep's unit, which its expectation
+    // read, in the limit's unit.
+    let swept: Vec<(&str, Option<&Quantity>, f64)> = found
+        .measurements
+        .iter()
+        .map(|m| {
+            let condition = m.condition.as_option().expect("a condition");
+            let level = &condition.swept[0];
+            (level.name.as_str(), level.quantity.as_option(), m.value)
+        })
+        .collect();
+    assert_eq!(
+        swept,
+        [
+            (
+                "level",
+                Some(&q(0.5, "V")),
+                quantity::convert(4.0 / 10.0 * 0.5, "V", "mV").expect("converts")
+            ),
+            ("level", Some(&q(900.0, "mV")), 2.0 / 10.0 * 900.0),
+        ]
+    );
+}

@@ -2,14 +2,15 @@
 //! so that each test plans at the conditions that its Python form did, in
 //! their order, and each condition crosses the protocol as the one that
 //! conditions.py gives (`condition_proto` of protocol.py): a test's axes,
-//! each value with each of every later axis's, its supplies above the PDK's
-//! cap at the cap, and two that the cap makes one, one; a population's
-//! samples and cases around a condition; and an instance's condition of its
-//! own (`at`).
+//! each value with each of every later axis's, the axes of the block's own
+//! among them (`sweep`), its supplies above the PDK's cap at the cap, and
+//! two that the cap makes one, one; a population's samples and cases around
+//! a condition; and an instance's condition of its own (`at`).
 
 use buffa::EnumValue;
 use expectations::gradients::{CASES, CURRENT_FACTOR_GRADIENT, THRESHOLD_GRADIENT};
 use measurement_rust_proto::ledare as measurement;
+use measurement_rust_proto::ledare::NamedQuantity;
 use pdk_rust_proto::ledare::Pdk;
 use pdk_rust_proto::ledare::voltage_figure::Figure;
 use pdk_rust_proto::ledare::voltage_figures::Kind;
@@ -48,9 +49,8 @@ pub struct Gradient {
     pub size: f64,
 }
 
-/// A condition, every field of conditions.py's `Condition` but its PDK, its
-/// block-specific dimensions, which no spec of data sweeps yet, and its
-/// estimates, which every condition of a check carries alike
+/// A condition, every field of conditions.py's `Condition` but its PDK and
+/// its estimates, which every condition of a check carries alike
 /// (`BlockUnderTest.estimated`).
 #[derive(Clone, Debug, PartialEq)]
 pub struct Condition {
@@ -63,6 +63,11 @@ pub struct Condition {
     pub sample: u32,
     pub mismatch: bool,
     pub process: bool,
+    /// The axes of the block's own (`sweep`), each its name, its value and
+    /// its unit, as its sweep states it, sorted by name, as conditions.py's
+    /// `values`: two conditions are one where their values are, in the same
+    /// unit.
+    pub values: Vec<(String, f64, String)>,
     pub gradient: Option<Gradient>,
 }
 
@@ -77,6 +82,7 @@ impl Default for Condition {
             sample: 0,
             mismatch: false,
             process: false,
+            values: Vec::new(),
             gradient: None,
         }
     }
@@ -239,6 +245,8 @@ enum Assigned {
     PassiveCorner(String),
     Temperature(f64),
     Supply(f64),
+    /// An axis of the block's own: its name, its value and its unit.
+    Swept(String, f64, String),
 }
 
 /// The conditions of a test whose conditions are `axes`, a product of them,
@@ -268,6 +276,16 @@ pub fn resolve(axes: &[Axis], pdk: &Pdk) -> Result<Vec<Condition>, String> {
                 .iter()
                 .map(|&s| Assigned::Supply(s))
                 .collect(),
+            Some(axis::Kind::Sweep(sweep)) => {
+                let name = &sweep.name.name;
+                let mut values = Vec::new();
+                for value in &sweep.values {
+                    let (value, unit) = spec_format::written_quantity(value)
+                        .map_err(|(_, why)| format!("the axis {name}: {why}"))?;
+                    values.push(Assigned::Swept(name.clone(), value, unit));
+                }
+                values
+            }
             None => return Err("an axis of conditions of no kind".to_string()),
             Some(axis::Kind::Formula(name)) => {
                 return Err(format!(
@@ -292,6 +310,10 @@ pub fn resolve(axes: &[Axis], pdk: &Pdk) -> Result<Vec<Condition>, String> {
     let mut resolved = Vec::new();
     for assignment in assignments {
         let mut condition = Condition::default();
+        // conditions.py's `values`, a dict by name, sorted when the
+        // condition is made.
+        let mut swept: std::collections::BTreeMap<String, (f64, String)> =
+            std::collections::BTreeMap::new();
         for value in assignment {
             match value {
                 Assigned::Corner(corner) => condition.corner = corner,
@@ -303,8 +325,15 @@ pub fn resolve(axes: &[Axis], pdk: &Pdk) -> Result<Vec<Condition>, String> {
                         _ => scale,
                     };
                 }
+                Assigned::Swept(name, value, unit) => {
+                    swept.insert(name, (value, unit));
+                }
             }
         }
+        condition.values = swept
+            .into_iter()
+            .map(|(name, (value, unit))| (name, value, unit))
+            .collect();
         if let Some(cap) = &cap
             && condition.supply_scale == cap.scale()
         {
@@ -397,9 +426,32 @@ impl Condition {
         Ok(nominal_supply(pdk, SUPPLY_CLASS)? * self.supply_scale)
     }
 
+    /// Its axes of the block's own as a report and a call record them, each
+    /// a quantity in its sweep's unit, by name.
+    fn swept(&self) -> Vec<NamedQuantity> {
+        self.values
+            .iter()
+            .map(|(name, value, unit)| NamedQuantity {
+                name: name.clone(),
+                quantity: buffa::MessageField::some(quantity(*value, unit)),
+                ..Default::default()
+            })
+            .collect()
+    }
+
+    /// The value of its axis of the block's own named `name`, in the unit
+    /// that its sweep states, as conditions.py's `condition[name]` gives it.
+    pub fn swept_value(&self, name: &str) -> Option<(f64, &str)> {
+        self.values
+            .iter()
+            .find(|(found, _, _)| found == name)
+            .map(|(_, value, unit)| (*value, unit.as_str()))
+    }
+
     /// The condition as a report records it (conditions.py's `proto`), its
     /// supply `vdd`, in V (`vdd`): its passive corner left empty where it is
-    /// the typical one, and its temperature and its supply as quantities.
+    /// the typical one, and its temperature, its supply and its axes of the
+    /// block's own as quantities.
     pub fn recorded(&self, vdd: f64) -> measurement::Condition {
         let passive_corner = if self.passive_corner == TYPICAL_PASSIVE_CORNER {
             String::new()
@@ -411,6 +463,7 @@ impl Condition {
             passive_corner,
             temperature: buffa::MessageField::some(quantity(self.temperature_c, "degC")),
             vdd: buffa::MessageField::some(quantity(vdd, "V")),
+            swept: self.swept(),
             sample: i32::try_from(self.sample).unwrap_or(i32::MAX),
             ..Default::default()
         }
@@ -428,6 +481,7 @@ impl Condition {
             sample: self.sample,
             mismatch: self.mismatch,
             process: self.process,
+            swept: self.swept(),
             estimated: estimated.to_vec(),
             ..Default::default()
         };

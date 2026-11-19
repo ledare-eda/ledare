@@ -7,17 +7,17 @@ state expectations on those results with `expect`. An expectation records its
 value, limit and margin instead of aborting, so every expectation is evaluated
 at every condition; a test fails if any of its expectations fails.
 
-    class InverterSpec(
-        Spec[InverterParameters, InverterRequirements],
+    class MySpec(
+        Spec[MyParameters, MyRequirements],
         no_operating_point="CMOS logic: no current at rest but leakage",
     ):
-        def _bench(self, condition: Condition) -> InverterBench:
-            return InverterBench(self.dut, condition)
+        def _bench(self, condition: Condition) -> MyBench:
+            return MyBench(self.dut, condition)
 
         # Its activity, `@activity` on a method (see `activity`).
 
         @spec(corners() * supplies(0.9, 1.1),
-              vtc=(_bench, InverterBench.transfer_curve.call()))
+              vtc=(_bench, MyBench.transfer_curve.call()))
         def test_output_levels(self, condition: Condition, vtc: TransferCurve) -> None:
             expect(Quantity(value=vtc.high, unit="V"), "vout_high").at_least(
                 Quantity(value=0.95 * condition.vdd, unit="V"))
@@ -106,8 +106,8 @@ class Spec(Generic[P, R]):
     """Base class of block specifications, generic in the types of the
     block's parameters and of what a use requires of it:
 
-        class InverterSpec(
-            Spec[InverterParameters, InverterRequirements],
+        class MySpec(
+            Spec[MyParameters, MyRequirements],
             no_operating_point="CMOS logic: no current at rest but leakage",
         ): ...
 
@@ -244,17 +244,16 @@ def _declared(spec_class: type, index: int) -> type[Message] | None:
 
 
 def parameters_type(spec_class: type) -> type[Message] | None:
-    """The parameter type a Spec subclass declares, e.g. InverterParameters
-    for `class InverterSpec(Spec[InverterParameters, InverterRequirements])`;
-    None if it declares none."""
+    """The parameter type a Spec subclass declares, e.g. MyParameters for
+    `class MySpec(Spec[MyParameters, MyRequirements])`; None if it declares
+    none."""
     return _declared(spec_class, 0)
 
 
 def requirements_type(spec_class: type) -> type[Message]:
-    """The requirements type a Spec subclass declares, e.g.
-    InverterRequirements for `class InverterSpec(Spec[InverterParameters,
-    InverterRequirements])`; NoRequirements for `Spec` itself, which
-    declares none."""
+    """The requirements type a Spec subclass declares, e.g. MyRequirements
+    for `class MySpec(Spec[MyParameters, MyRequirements])`; NoRequirements
+    for `Spec` itself, which declares none."""
     return _declared(spec_class, 1) or NoRequirements
 
 
@@ -342,9 +341,9 @@ def spec(
     conditions: Conditions = nominal, /, **measurements: object
 ) -> Callable[[F], F]:
     """Marks a method of a Spec as a test, run at each of `conditions`,
-    which receives each of `measurements`' results by its name, as the
-    folded cascode's spec does, whose `_frequency_response_bench` returns
-    `use(bench, FoldedCascodeBench.open_loop.call(output_level))`:
+    which receives each of `measurements`' results by its name, as a spec
+    whose `_frequency_response_bench` returns
+    `use(bench, MyBench.open_loop.call(output_level))` does:
 
         @spec(pvt, measured=_frequency_response_bench)
         def test_frequency_response(
@@ -513,8 +512,8 @@ def operating_point(
     whose block has no DC state says so in its class statement instead,
     `no_operating_point="why"`:
 
-        class StrongArmSpec(
-            Spec[StrongArmParameters, StrongArmRequirements],
+        class MySpec(
+            Spec[MyParameters, MyRequirements],
             no_operating_point=(
                 "a clocked comparator: no DC state carries its current, "
                 "which comes from its activity"
@@ -650,8 +649,8 @@ def activity(
     places. A spec whose block doesn't switch says so in its class
     statement instead, `no_activity="why"`:
 
-        class CurrentMirrorSpec(
-            Spec[CurrentMirrorParameters, CurrentMirrorRequirements],
+        class MySpec(
+            Spec[MyParameters, MyRequirements],
             no_activity="biased at DC: nothing in it switches",
         ):
 

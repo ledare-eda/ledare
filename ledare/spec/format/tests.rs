@@ -556,7 +556,7 @@ fn values_are_of_their_shapes() {
             "conditions = corners(\"tt\", \"ss\") + supplies(1.0)"
         ),
         [
-            "spec:7:26: an axis of conditions is corners(...), passive_corners(...), temperatures(...), supplies(...) or a formula of conditions, by its name"
+            "spec:7:26: an axis of conditions is corners(...), passive_corners(...), temperatures(...), supplies(...), sweep(...) or a formula of conditions, by its name"
         ]
     );
     assert_eq!(
@@ -2539,6 +2539,401 @@ fn a_statistic_reads_an_expression_of_its_populations_figures() {
         ),
         [
             "spec:32:35: a statistic of a statistic: sigma reads a population's figures, each sample's or case's, and a statistic is of the whole population"
+        ]
+    );
+}
+
+// ---------------------------------------------------------------------------
+// Axes of the block's own.
+// ---------------------------------------------------------------------------
+
+/// The bench whose swing reads an axis of the block's own, the level of its
+/// fixture, `condition()["level"]`.
+fn swept_bench() -> String {
+    replaced(
+        BENCH,
+        "testbench(biased, level = condition().vdd / 2)",
+        "testbench(biased, level = condition()[\"level\"])",
+    )
+}
+
+/// A test that measures the swing at each level that it sweeps, and reads
+/// the level besides.
+const SWEPT: &str = r#"        "swing": test(
+            conditions = corners("tt") * sweep("level", q("0.5 V"), q("900 mV")),
+            measures = {"swing": bench().swing},
+            expect = [at_most(swing.high, condition()["level"] * 2, label = "high")],
+        ),
+"#;
+
+/// The spec with `tests` first among its tests.
+fn spec_testing(tests: &str) -> String {
+    replaced(SPEC, "    tests = {\n", &format!("    tests = {{\n{tests}"))
+}
+
+#[test]
+fn an_axis_of_the_block_s_own_reads_into_its_model_and_prints_as_written() {
+    let spec = read_spec(&spec_testing(SWEPT)).expect("the spec reads");
+    let swing = &spec.tests[0];
+    assert_eq!(swing.name, "swing");
+    let Some(crate::model::axis::Kind::Sweep(sweep)) = &swing.conditions[1].kind else {
+        panic!("an axis of the block's own");
+    };
+    assert_eq!(sweep.name.name, "level");
+    assert_eq!((sweep.name.place.line, sweep.name.place.column), (7, 48));
+    let texts: Vec<&str> = sweep.values.iter().map(|v| v.text.as_str()).collect();
+    assert_eq!(texts, ["q(\"0.5 V\")", "q(\"900 mV\")"]);
+    assert_eq!(
+        (sweep.values[1].place.line, sweep.values[1].place.column),
+        (7, 69)
+    );
+    // Its values print as written, each in its unit.
+    let printed = crate::print_tests::round_trips_spec(&spec);
+    assert!(
+        printed.contains(
+            "conditions = corners(\"tt\") * sweep(\"level\", q(\"0.5 V\"), q(\"900 mV\")),"
+        ),
+        "{printed}"
+    );
+    // A test of the spec sweeps it, so the bench's swing reads it, as the
+    // test's expectation does.
+    assert_eq!(
+        diagnostics(&swept_bench(), &spec_testing(SWEPT)),
+        Vec::<String>::new()
+    );
+}
+
+#[test]
+fn an_axis_reads_through_formulas_and_formulas_of_conditions_sweep_it() {
+    let bench = format!(
+        "half = condition()[\"level\"] / 2\n\n{}",
+        replaced(
+            BENCH,
+            "testbench(biased, level = condition().vdd / 2)",
+            "testbench(biased, level = half * 2)",
+        )
+    );
+    let spec = format!(
+        "sweeps = sweep(\"level\", q(\"0.5 V\"), q(\"900 mV\"))\ntwice = condition()[\"level\"] * 2\n\n{}",
+        spec_testing(
+            r#"        "swing": test(
+            conditions = corners("tt") * sweeps,
+            measures = {"swing": bench().swing},
+            expect = [at_most(swing.high, twice, label = "high")],
+        ),
+"#
+        )
+    );
+    assert_eq!(diagnostics(&bench, &spec), Vec::<String>::new());
+    // Its axes in another order, the conditions in another.
+    let reordered = replaced(
+        &spec,
+        "conditions = corners(\"tt\") * sweeps,",
+        "conditions = sweeps * corners(\"tt\"),",
+    );
+    assert_eq!(diagnostics(&bench, &reordered), Vec::<String>::new());
+    // A test that doesn't sweep it reads it through the bench's formula,
+    // which its measure's instance reads.
+    let unswept = replaced(
+        &spec,
+        "            conditions = corners(\"tt\") * sweeps,\n",
+        "",
+    );
+    assert_eq!(
+        diagnostics(&bench, &unswept),
+        [
+            "spec:1:1: the formula sweeps is read nowhere: read it, or remove it",
+            "spec:10:42: test swing measures bench().swing, which reads half, which reads condition()[\"level\"], at the bench's 59:39, and its conditions don't sweep level: sweep it in them, as sweep(\"level\", ...), or measure an instance that reads none",
+            "spec:11:43: twice, which reads condition()[\"level\"], reads an axis of the block's own that test swing's conditions don't sweep, which they do as sweep(\"level\", ...)",
+        ]
+    );
+}
+
+#[test]
+fn an_axis_is_read_only_where_a_test_sweeps_it() {
+    // The bench reads an axis that no test sweeps.
+    assert_eq!(
+        diagnostics(&swept_bench(), SPEC),
+        [
+            "bench:57:39: condition()[\"level\"] reads an axis of the block's own, which no test of the spec sweeps: sweep it in the conditions of the tests that read it, as sweep(\"level\", q(\"5 uA\"), q(\"20 uA\"))"
+        ]
+    );
+    // A test measures an instance that reads it, and doesn't sweep it.
+    let unswept = r#"        "unswept": test(
+            measures = {"swing": bench().swing},
+            expect = [at_most(swing.high, q("1 V"), label = "high")],
+        ),
+"#;
+    assert_eq!(
+        diagnostics(&swept_bench(), &spec_testing(&format!("{SWEPT}{unswept}"))),
+        [
+            "spec:12:42: test unswept measures bench().swing, which reads condition()[\"level\"] at the bench's 57:39, and its conditions don't sweep level: sweep it in them, as sweep(\"level\", ...), or measure an instance that reads none"
+        ]
+    );
+    // An expectation reads it, itself or through a formula, where its test
+    // doesn't sweep it.
+    let read = r#"        "unswept": test(expect = [at_most(condition()["level"], twice, label = "level")]),
+"#;
+    let spec = format!(
+        "twice = condition()[\"level\"] * 2\n\n{}",
+        spec_testing(&format!("{SWEPT}{read}"))
+    );
+    assert_eq!(
+        diagnostics(&swept_bench(), &spec),
+        [
+            "spec:13:43: condition()[\"level\"] reads an axis of the block's own that test unswept's conditions don't sweep, which they do as sweep(\"level\", ...)",
+            "spec:13:65: twice, which reads condition()[\"level\"], reads an axis of the block's own that test unswept's conditions don't sweep, which they do as sweep(\"level\", ...)",
+        ]
+    );
+}
+
+#[test]
+fn a_dc_state_or_an_activity_reads_no_axis_of_the_block_s_own() {
+    // A DC state's value reads it.
+    let state = "\"buffer\": dc_state(bench().buffer, typical = True)";
+    let spec = replaced(
+        &spec_testing(SWEPT),
+        state,
+        "\"biased\": dc_state(testbench(bench().biased, level = condition()[\"level\"]), typical = True)",
+    );
+    assert_eq!(
+        diagnostics(&swept_bench(), &spec),
+        [
+            "spec:2:71: the DC state biased reads condition()[\"level\"], and a check builds it at a condition of its own, the nominal one or its use's, which sweeps no axis of the block's own: give it a value of its own"
+        ]
+    );
+    // Its fixture reads it.
+    let bench = replaced(
+        &swept_bench(),
+        "\"VIN\": vsource(level),",
+        "\"VIN\": vsource(condition()[\"level\"] + level * 0),",
+    );
+    let spec = replaced(
+        &spec_testing(SWEPT),
+        state,
+        "\"biased\": dc_state(testbench(bench().biased, level = q(\"1 V\")), typical = True)",
+    );
+    assert_eq!(
+        diagnostics(&bench, &spec),
+        [
+            "spec:2:55: the DC state biased builds bench().biased, which reads condition()[\"level\"] at the bench's 39:24, and a check builds it at a condition of its own, the nominal one or its use's, which sweeps no axis of the block's own: make the value a parameter of the fixture's, which the DC state biased gives"
+        ]
+    );
+    // An activity's times read it.
+    let spec = replaced(
+        &spec_testing(SWEPT),
+        "    no_activity = \"biased at DC\",\n",
+        "    activities = {\"run\": activity(bench().buffer, stop = q(\"1 us\") * condition()[\"level\"] / q(\"1 V\"), step = q(\"1 ns\"), period = q(\"1 us\"))},\n",
+    );
+    assert_eq!(
+        diagnostics(&swept_bench(), &spec),
+        [
+            "spec:3:70: the activity run reads condition()[\"level\"], and a check builds it at a condition of its own, the nominal one or its use's, which sweeps no axis of the block's own: give it a value of its own"
+        ]
+    );
+}
+
+#[test]
+fn an_axis_s_sweeps_are_of_one_dimension_and_a_test_sweeps_it_once() {
+    let swept = |conditions: &str| {
+        diagnostics(
+            &swept_bench(),
+            &spec_testing(&replaced(
+                SWEPT,
+                "corners(\"tt\") * sweep(\"level\", q(\"0.5 V\"), q(\"900 mV\"))",
+                conditions,
+            )),
+        )
+    };
+    assert_eq!(
+        swept("sweep(\"level\", q(\"0.5 V\"), q(\"1 A\"))"),
+        [
+            "spec:7:32: the axis level has values in V and in A, of two dimensions: an axis's values are of one, as conditions.py's sweep holds them"
+        ]
+    );
+    assert_eq!(
+        swept("sweep(\"level\", q(\"0.5 V\")) * sweep(\"level\", q(\"1 V\"))"),
+        [
+            "spec:7:61: test swing's conditions sweep level twice, and a condition has one value of it: sweep it once"
+        ]
+    );
+    // Every sweep of one name across the spec is of one dimension, which
+    // the bench's reads are typed in.
+    let other = r#"        "other": test(
+            conditions = sweep("level", q("1 A")),
+            expect = [at_most(layout().area, r().max_area, label = "area")],
+        ),
+"#;
+    assert_eq!(
+        diagnostics(&swept_bench(), &spec_testing(&format!("{SWEPT}{other}"))),
+        [
+            "spec:12:32: the axis level is swept in V at 7:48 and here in A, two dimensions: condition()[\"level\"] reads one quantity across the spec, the bench's reads too, so every sweep of it is of one dimension"
+        ]
+    );
+}
+
+#[test]
+fn an_axis_is_named_as_a_test_is_and_its_values_are_quantities_written_in_place() {
+    let swept = |conditions: &str| {
+        diagnostics(
+            &swept_bench(),
+            &spec_testing(&replaced(
+                SWEPT,
+                "sweep(\"level\", q(\"0.5 V\"), q(\"900 mV\"))",
+                conditions,
+            )),
+        )
+    };
+    assert_eq!(
+        swept("sweep(\"level\", 0.5)"),
+        [
+            "spec:7:57: an axis's value is a quantity, as conditions.py's sweep takes one, and 0.5 is a number: write q(\"0.5 1\")"
+        ]
+    );
+    assert_eq!(
+        swept("sweep(\"level\", q(\"1 V\") * 2)"),
+        [
+            "spec:7:57: an axis's value is a quantity written in place, as q(\"5 uA\") or q(\"-1 1\"), which nothing computes"
+        ]
+    );
+    assert_eq!(
+        swept("sweep(\"level\", high)"),
+        [
+            "spec:7:57: an axis's value is a quantity written in place, as q(\"5 uA\"): high is a name, and a formula stands where an expression does, which this isn't"
+        ]
+    );
+    assert_eq!(
+        swept("sweep(\"level\")"),
+        [
+            "spec:7:42: sweep takes the axis's name, a string, and its values, each a quantity written in place, as sweep(\"iin\", q(\"5 uA\"), q(\"20 uA\"))"
+        ]
+    );
+    assert_eq!(
+        swept("sweep(\"vdd\", q(\"1 V\"))"),
+        [
+            "spec:7:48: \"vdd\" is the condition's own: an axis of the block's is named apart from the condition's dimensions and fields, corner, passive_corner, temperature_c, supply_scale, use_supply_scale, sample, mismatch, process, vdd and temperature"
+        ]
+    );
+    assert_eq!(
+        swept("sweep(\"Level\", q(\"1 V\"))"),
+        [
+            "spec:7:48: \"Level\" is no name of an axis: a name is a lower-case letter, then lower-case letters, digits and underscores, as \"follower\""
+        ]
+    );
+}
+
+#[test]
+fn an_axis_is_read_by_its_name_alone() {
+    let read = |value: &str| {
+        diagnostics(
+            &swept_bench(),
+            &spec_testing(&replaced(SWEPT, "condition()[\"level\"] * 2", value)),
+        )
+    };
+    assert_eq!(
+        read("condition()[\"level\"].volts"),
+        ["spec:9:43: condition()[\"level\"] is a quantity, an axis's value, which has no fields"]
+    );
+    assert_eq!(
+        read("condition()[\"vdd\"]"),
+        [
+            "spec:9:43: condition()[\"vdd\"] reads an axis of the block's own, and vdd is the condition's: an expression reads its fields as condition().vdd"
+        ]
+    );
+    assert_eq!(
+        read("condition()[\"step\"]"),
+        [
+            "spec:9:43: condition()[\"step\"] reads an axis of the block's own, which no test of the spec sweeps: they sweep level; sweep it in the conditions of the tests that read it, as sweep(\"step\", q(\"5 uA\"), q(\"20 uA\"))"
+        ]
+    );
+    // A bench checked alone, with no spec, sweeps none.
+    let bench = read_bench(&swept_bench()).expect("the bench reads");
+    assert_eq!(
+        rendered(&check_bench(&bench, &schema()), &swept_bench(), SPEC),
+        [
+            "bench:57:39: condition()[\"level\"] reads an axis of the block's own, which no test of the spec sweeps: sweep it in the conditions of the tests that read it, as sweep(\"level\", q(\"5 uA\"), q(\"20 uA\"))"
+        ]
+    );
+}
+
+#[test]
+fn a_model_s_axis_is_held_to_the_reader_s_rules() {
+    let bench = read_bench(&swept_bench()).expect("the bench reads");
+    let mut spec = read_spec(&spec_testing(SWEPT)).expect("the spec reads");
+    let Some(crate::model::axis::Kind::Sweep(sweep)) = &mut spec.tests[0].conditions[1].kind else {
+        panic!("an axis of the block's own");
+    };
+    sweep.name.get_or_insert_default().name = "sample".to_string();
+    sweep.values[0].text = "q(\"1 V\") + q(\"1 V\")".to_string();
+    sweep.values.push(Expression {
+        text: "levels".to_string(),
+        ..Default::default()
+    });
+    let messages: Vec<String> = check(&bench, &spec, &schema())
+        .into_iter()
+        .map(|diagnostic| diagnostic.message)
+        .collect();
+    // The bench's read first, then the spec's in its order, a value pushed
+    // without a place before every placed one.
+    assert_eq!(
+        messages,
+        [
+            "condition()[\"level\"] reads an axis of the block's own, which no test of the spec sweeps: sweep it in the conditions of the tests that read it, as sweep(\"level\", q(\"5 uA\"), q(\"20 uA\"))",
+            "an axis's value is a quantity written in place, as q(\"5 uA\"): levels is a name, and a formula stands where an expression does, which this isn't",
+            "\"sample\" is the condition's own: an axis of the block's is named apart from the condition's dimensions and fields, corner, passive_corner, temperature_c, supply_scale, use_supply_scale, sample, mismatch, process, vdd and temperature",
+            "an axis's value is a quantity written in place, as q(\"5 uA\") or q(\"-1 1\"), which nothing computes",
+            "condition()[\"level\"] reads an axis of the block's own, which no test of the spec sweeps: sweep it in the conditions of the tests that read it, as sweep(\"level\", q(\"5 uA\"), q(\"20 uA\"))",
+        ]
+    );
+}
+
+/// A spec of two tests, `a` and `b`, each sweeping the axis `gain` over
+/// `a` and `b`, the values' texts, and each reading it as a ratio of
+/// amplitudes, `to(condition()["gain"], "V/V")`.
+fn two_sweeps(a: &str, b: &str) -> Vec<String> {
+    let test = |name: &str, values: &str| {
+        format!(
+            "        \"{name}\": test(\n            conditions = sweep(\"gain\", {values}),\n            expect = [at_most(to(condition()[\"gain\"], \"V/V\"), q(\"2 V/V\"), label = \"gain\")],\n        ),\n"
+        )
+    };
+    diagnostics(
+        BENCH,
+        &spec_testing(&format!("{}{}", test("a", a), test("b", b))),
+    )
+}
+
+#[test]
+fn every_unit_of_an_axis_is_of_one_dimension_and_one_kind_with_every_other() {
+    // A level first, then a linear unit of its dimension: the read, typed in
+    // dB, would take to(..., "V/V"), which 1 W/W, where the runner reads it,
+    // doesn't.
+    assert_eq!(
+        two_sweeps("q(\"0 dB\")", "q(\"0 dB\"), q(\"1 W/W\")"),
+        [
+            "spec:11:32: the axis gain is swept in dB at 7:32, a level, and in W/W, linear: each read of condition()[\"gain\"] is typed in one unit, which every value of the axis must be read as, and a level's arithmetic isn't a linear value's, as dB and W/W are of one dimension and not one kind: state every value in W/W, or every one in dB"
+        ]
+    );
+    // dB is of V/V's dimension and of W/W's, which aren't of one: every
+    // two units, not each against the first.
+    assert_eq!(
+        two_sweeps("q(\"0 dB\"), q(\"1 V/V\")", "q(\"0 dB\"), q(\"1 W/W\")"),
+        [
+            "spec:7:32: the axis gain is swept in dB, a level, and in V/V, linear: each read of condition()[\"gain\"] is typed in one unit, which every value of the axis must be read as, and a level's arithmetic isn't a linear value's, as dB and V/V are of one dimension and not one kind: state every value in V/V, or every one in dB",
+            "spec:11:32: the axis gain is swept in V/V at 7:32 and here in W/W, two dimensions: condition()[\"gain\"] reads one quantity across the spec, the bench's reads too, so every sweep of it is of one dimension",
+        ]
+    );
+    // Linear units of one dimension, prefixed or not, each read in its own
+    // where the runner reads it: fine.
+    assert_eq!(
+        two_sweeps("q(\"1 V/V\"), q(\"500 mV/V\")", "q(\"2 V/V\")"),
+        Vec::<String>::new()
+    );
+    // Levels of a ratio alone don't say which: no read of them is typed.
+    assert_eq!(
+        two_sweeps("q(\"0 dB\"), q(\"6 dB\")", "q(\"3 dB\")"),
+        [
+            "spec:8:34: condition()[\"gain\"] reads an axis swept in dB alone, a level of a ratio, which doesn't say whether it is of V/V or of W/W, so a read of it has no dimension to be typed in: state its values in V/V or in W/W, as q(\"1 V/V\")",
+            "spec:12:34: condition()[\"gain\"] reads an axis swept in dB alone, a level of a ratio, which doesn't say whether it is of V/V or of W/W, so a read of it has no dimension to be typed in: state its values in V/V or in W/W, as q(\"1 V/V\")",
         ]
     );
 }

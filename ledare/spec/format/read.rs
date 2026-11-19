@@ -28,8 +28,8 @@ use crate::model::{
     Activity, Argument, Axis, Bench, Binding, ConditionOverride, Conditions, DcState, Drawing,
     Element, Expectation, Expression, Fixture, FixtureParameter, FixtureUse, Flag, Formula,
     Gradients, Instance, Measure, MonteCarlo, Names, Numbers, Passive, Place, Range, Reason,
-    Reference, References, Source, Spec, Test, Tolerance, argument, axis, element, expectation,
-    formula, measure,
+    Reference, References, Source, Spec, Sweep, Test, Tolerance, argument, axis, element,
+    expectation, formula, measure,
 };
 use crate::names::{self, Key};
 use crate::print;
@@ -1466,6 +1466,7 @@ impl<'t> Reader<'t> {
                     axis::Kind::PassiveCorners(Box::new(names))
                 }
             }
+            "sweep" => axis::Kind::Sweep(Box::new(self.sweep(call, &bound.positional)?)),
             _ => {
                 if bound.positional.is_empty() {
                     return self.fail(call.range(), format!("{word} takes one value or more"));
@@ -1493,6 +1494,48 @@ impl<'t> Reader<'t> {
         Some(Axis {
             place: self.place(call.range()).into(),
             kind: Some(kind),
+            ..Default::default()
+        })
+    }
+
+    /// An axis of the block's own, `sweep("iin", q("5e-6 A"), q("20e-6 A"))`:
+    /// its name, a string, as a test's, none of the condition's own; then its
+    /// values, one or more, each a quantity written in place
+    /// (`expression::written_quantity`).
+    fn sweep(&mut self, call: &ExprCall, positional: &[&Py]) -> Option<Sweep> {
+        let takes = "sweep takes the axis's name, a string, and its values, each a quantity written in place, as sweep(\"iin\", q(\"5 uA\"), q(\"20 uA\"))";
+        let [name, values @ ..] = positional else {
+            return self.fail(call.range(), takes);
+        };
+        if values.is_empty() {
+            return self.fail(call.range(), takes);
+        }
+        let (name, range) = self.string(name, "an axis's name")?;
+        if let Some(why) = names::axis_refusal(&name) {
+            return self.fail(range, why);
+        }
+        let mut read = Vec::new();
+        let mut ok = true;
+        for value in values {
+            let Some(expression) = self.expression(value, false) else {
+                ok = false;
+                continue;
+            };
+            if let Err((at, why)) = expression::written_quantity(&expression) {
+                self.diagnostics.push(Diagnostic::new(self.file, at, why));
+                ok = false;
+                continue;
+            }
+            read.push(expression);
+        }
+        ok.then(|| Sweep {
+            name: Reference {
+                name,
+                place: self.place(range).into(),
+                ..Default::default()
+            }
+            .into(),
+            values: read,
             ..Default::default()
         })
     }
@@ -1798,7 +1841,7 @@ fn is_fixture(value: &Py) -> bool {
 
 /// Whether `value`, a formula's, is a product of conditions: a product, of
 /// `*`, of which a factor calls an axis, `corners(...)`, `passive_corners(...)`,
-/// `temperatures(...)` or `supplies(...)`, or names one of `conditions`, the
+/// `temperatures(...)`, `supplies(...)` or `sweep(...)`, or names one of `conditions`, the
 /// formulas of conditions above it, so that a formula's kind is what the
 /// bindings that it reads make it: an alias of conditions, `other = pvt`, is
 /// conditions. Read without recursing along it.
