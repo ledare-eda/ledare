@@ -1,0 +1,484 @@
+//! The OTA's bench and its two specs in the format of benches and specs
+//! (docs/bench_format.md): that each reads and checks against ota.proto's
+//! messages, the condition's, the measurement types' schemas and the ports
+//! of the block's schematic, and that wrong variants of them are refused
+//! with each error at its place. Nothing runs them yet: the runner comes
+//! later in proposals/measurements.md's step 5.
+//!
+//! The types are read from their descriptions, as `ledare_measurement`
+//! writes them: the library's AmplifierOffset, OperatingPoint and
+//! OpenLoopResponse, and this package's AmplifierSwing.
+
+use std::path::PathBuf;
+
+use buffa::Message;
+use circuit_rust_proto::ledare::Package;
+use spec_format::{
+    Diagnostic, File, FileDescriptorSet, MeasurementType, Schema, check, read_bench, read_spec,
+};
+
+const CONDITION: &str = "ledare.Condition";
+const PARAMETERS: &str = "blocks.ota.OtaParameters";
+
+fn runfile(variable: &str) -> PathBuf {
+    let runfiles = runfiles::Runfiles::create().expect("the test's runfiles");
+    let path = std::env::var(variable).unwrap_or_else(|_| panic!("{variable} is set"));
+    runfiles
+        .rlocation(&path)
+        .unwrap_or_else(|| panic!("{path} is in the runfiles"))
+}
+
+fn text(variable: &str) -> String {
+    std::fs::read_to_string(runfile(variable)).expect("the file")
+}
+
+/// The ports of the block whose schematic circuit `variable` names.
+fn ports(variable: &str) -> Vec<String> {
+    let bytes = std::fs::read(runfile(variable)).expect("the circuit");
+    let package = Package::decode_from_slice(&bytes).expect("a circuit");
+    let top = package
+        .modules
+        .iter()
+        .find(|module| module.name == package.top)
+        .expect("the top module");
+    top.ports.iter().map(|port| port.name.clone()).collect()
+}
+
+/// The descriptors of ota.proto's messages and the condition's, in one set.
+fn descriptors() -> FileDescriptorSet {
+    let bytes = std::fs::read(runfile("DESCRIPTORS")).expect("the descriptors");
+    FileDescriptorSet::decode_from_slice(&bytes).expect("a descriptor set")
+}
+
+/// The four types that the bench instantiates, by their descriptions.
+fn types() -> Vec<MeasurementType> {
+    [
+        ("amplifier_offset", "AMPLIFIER_OFFSET"),
+        ("operating_point", "OPERATING_POINT"),
+        ("open_loop_response", "OPEN_LOOP_RESPONSE"),
+        ("amplifier_swing", "AMPLIFIER_SWING"),
+    ]
+    .into_iter()
+    .map(|(name, variable)| {
+        let bytes = std::fs::read(runfile(variable)).expect("the description");
+        MeasurementType::from_description(name, &bytes).expect("a description")
+    })
+    .collect()
+}
+
+/// A spec of the OTA's bench: the base OTA's or the low-offset OTA's.
+struct Use {
+    spec: &'static str,
+    requirements: &'static str,
+    circuit: &'static str,
+}
+
+const OTA: Use = Use {
+    spec: "SPEC",
+    requirements: "blocks.ota.OtaRequirements",
+    circuit: "OTA_CIRCUIT",
+};
+
+const LOW_OFFSET: Use = Use {
+    spec: "LOW_OFFSET_SPEC",
+    requirements: "blocks.ota.OtaLowOffsetRequirements",
+    circuit: "LOW_OFFSET_CIRCUIT",
+};
+
+/// Every diagnostic of reading and checking `bench` and `spec` as `of`,
+/// each as `file:line:column: message`.
+fn diagnostics(bench: &str, spec: &str, of: &Use) -> Vec<String> {
+    let render = |diagnostic: &Diagnostic| {
+        let (name, text) = match diagnostic.file {
+            File::Bench => ("ota.bench", bench),
+            File::Spec => ("spec", spec),
+        };
+        diagnostic
+            .render(name, text)
+            .lines()
+            .next()
+            .expect("a line")
+            .to_string()
+    };
+    let (read_bench, read_spec) = (read_bench(bench), read_spec(spec));
+    let (bench_model, spec_model) = match (read_bench, read_spec) {
+        (Ok(bench), Ok(spec)) => (bench, spec),
+        (bench, spec) => {
+            let mut all = Vec::new();
+            for errors in [bench.err(), spec.err()].into_iter().flatten() {
+                all.extend(errors.iter().map(render));
+            }
+            return all;
+        }
+    };
+    let ports = ports(of.circuit);
+    let schema = Schema::new(
+        descriptors(),
+        PARAMETERS,
+        of.requirements,
+        CONDITION,
+        types(),
+        &ports,
+    )
+    .expect("the OTA's schema");
+    check(&bench_model, &spec_model, &schema)
+        .iter()
+        .map(render)
+        .collect()
+}
+
+#[test]
+fn the_bench_and_the_base_spec_check() {
+    assert_eq!(
+        diagnostics(&text("BENCH"), &text(OTA.spec), &OTA),
+        Vec::<String>::new()
+    );
+}
+
+#[test]
+fn the_bench_and_the_low_offset_spec_check() {
+    assert_eq!(
+        diagnostics(&text("BENCH"), &text(LOW_OFFSET.spec), &LOW_OFFSET),
+        Vec::<String>::new()
+    );
+}
+
+#[test]
+fn the_files_with_crlf_lines_check_as_they_do() {
+    let crlf = |text: String| text.replace('\n', "\r\n");
+    assert_eq!(
+        diagnostics(&crlf(text("BENCH")), &crlf(text(OTA.spec)), &OTA),
+        Vec::<String>::new()
+    );
+    assert_eq!(
+        diagnostics(
+            &crlf(text("BENCH")),
+            &crlf(text(LOW_OFFSET.spec)),
+            &LOW_OFFSET
+        ),
+        Vec::<String>::new()
+    );
+}
+
+#[test]
+fn chains_that_would_overflow_the_parsers_stack_are_refused() {
+    // In place of layout.area, each fitting the file's limit: a chain of
+    // conditionals, of subscripts and of calls, read on the test's own
+    // thread, of Rust's 2 MB stack, where Ruff's recursion would crash.
+    let chains = [
+        format!("{}1", "1 if True else ".repeat(5000)),
+        format!("a{}", "[0]".repeat(50000)),
+        format!("f{}", "()".repeat(100000)),
+    ];
+    let refused: Vec<Vec<String>> = chains
+        .iter()
+        .map(|chain| variant(Changed::Spec, "layout.area", chain))
+        .collect();
+    let message = "more than 256 operators, brackets and keywords in an expression and the brackets around it: compute a part of it apart";
+    assert_eq!(
+        refused,
+        [
+            vec![format!("spec:77:1916: {message}")],
+            vec![format!("spec:77:785: {message}")],
+            vec![format!("spec:77:534: {message}")],
+        ]
+    );
+}
+
+#[test]
+fn the_ports_are_the_drawings() {
+    assert_eq!(
+        ports(OTA.circuit),
+        ["inp", "inn", "out", "ibias", "vdd", "vss"]
+    );
+    assert_eq!(ports(LOW_OFFSET.circuit), ports(OTA.circuit));
+}
+
+/// Which file a variant changes.
+#[derive(Clone, Copy)]
+enum Changed {
+    Bench,
+    Spec,
+    LowOffsetSpec,
+}
+
+/// The diagnostics of the OTA's files with `old`'s first occurrence in
+/// `changed` replaced by `new`.
+fn variant(changed: Changed, old: &str, new: &str) -> Vec<String> {
+    let (mut bench, mut spec, of) = match changed {
+        Changed::Bench | Changed::Spec => (text("BENCH"), text(OTA.spec), &OTA),
+        Changed::LowOffsetSpec => (text("BENCH"), text(LOW_OFFSET.spec), &LOW_OFFSET),
+    };
+    let target = match changed {
+        Changed::Bench => &mut bench,
+        Changed::Spec | Changed::LowOffsetSpec => &mut spec,
+    };
+    assert!(target.contains(old), "{old:?} is in the file");
+    *target = target.replacen(old, new, 1);
+    diagnostics(&bench, &spec, of)
+}
+
+#[test]
+fn wrong_variants_are_refused_at_their_places() {
+    use Changed::*;
+    let cases: &[(Changed, &str, &str, &[&str])] = &[
+        (
+            Bench,
+            "\"CL\": capacitor(requirements.load),\n                \"LF\"",
+            "\"CL\": capacitor(requirements.min_dc_gain),\n                \"LF\"",
+            &["ota.bench:36:33: CL's capacitance is of dimension F, and this is in V/V"],
+        ),
+        (
+            Bench,
+            "amplifier_offset(\"follower\", inp = \"inp\", held = \"out\")",
+            "amplifier_offset(\"follower\", inp = \"VIN\", held = \"out\")",
+            &[
+                "ota.bench:95:54: VIN is a voltage source of follower, where inp binds a net of the fixture's drawing, by its label: its nets are ibias, inn, inp, out, vdd and vss",
+            ],
+        ),
+        (
+            Bench,
+            "amplifier_offset(\"follower\", inp = \"inp\", held = \"out\")",
+            "amplifier_offset(\"follower\", inp = \"inp\", held = \"outp\")",
+            &[
+                "ota.bench:95:68: follower has no net outp, where held binds a net of the fixture's drawing, by its label: its nets are ibias, inn, inp, out, vdd and vss",
+            ],
+        ),
+        (
+            Bench,
+            "output = \"out\",\n            source = \"VIN\",\n            start",
+            "output = \"out\",\n            source = \"CL\",\n            start",
+            &[
+                "ota.bench:110:22: CL is a capacitor of follower, where source binds a voltage source of the fixture, by its element's name: of its elements, VDD and VIN are",
+            ],
+        ),
+        (
+            Bench,
+            "currents = [\"VDD\"]",
+            "currents = [\"VDD\", \"LF\"]",
+            &[
+                "ota.bench:105:74: LF is an inductor of follower, where currents binds a voltage source of the fixture, by its element's name: of its elements, VDD and VIN are",
+            ],
+        ),
+        (
+            Bench,
+            "amplifier_offset(\"follower\", inp = \"inp\", held = \"out\")",
+            "amplifier_offset(\"follower\", inp = \"inp\")",
+            &[
+                "ota.bench:95:9: amplifier_offset needs held, a net of the fixture's drawing, by its label: give held = ...",
+            ],
+        ),
+        (
+            Bench,
+            "per_decade = 20,",
+            "points = 20,",
+            &[
+                "ota.bench:113:13: open_loop_response has no parameter points: its parameters are output, source, start, stop, per_decade and closed",
+            ],
+        ),
+        (
+            Bench,
+            "\"CL\": capacitor(requirements.load),",
+            "\"CL\": capacitor(requirements.load_capacitance),",
+            &[
+                "ota.bench:36:33: requirements has no field load_capacitance: its fields are load, min_dc_gain, min_unity_gain_frequency, min_phase_margin, max_offset_3sigma, max_systematic_offset, max_supply_current, max_area, max_output_low_per_supply, min_output_high_per_supply and lifetime",
+            ],
+        ),
+        (
+            Bench,
+            "                \"CF\": capacitor(q(\"1 F\")),\n",
+            "",
+            &[
+                "ota.bench:23:52: CF is drawn and has no entry in elements: give its kind and value there, as \"CF\": capacitor(q(\"1 pF\")); the kinds are dut(), vsource(...), isource(...), resistor(...), capacitor(...) and inductor(...)",
+            ],
+        ),
+        (
+            Bench,
+            "\"CF\": capacitor(q(\"1 F\")),",
+            "\"CF\": capacitor(q(\"1 F\")),\n                \"RX\": resistor(q(\"1 ohm\")),",
+            &["ota.bench:39:17: RX is not in the drawing: draw it, or leave it out"],
+        ),
+        (
+            Bench,
+            "ground = \"vss\"",
+            "ground = \"gnd\"",
+            &[
+                "ota.bench:30:22: the drawing has no net gnd: ground is one of its labelled nets, ibias, inn, inp, out, vdd and vss",
+            ],
+        ),
+        (
+            Bench,
+            "open_loop(common_mode = condition.vdd / 2)",
+            "\"open_loop\"",
+            &[
+                "ota.bench:133:13: fixture open_loop takes common_mode, of dimension V: write open_loop(common_mode = ...)",
+            ],
+        ),
+        (
+            Bench,
+            "open_loop(common_mode = condition.vdd / 2)",
+            "open_loop(common_mode = parameters.bias_current)",
+            &[
+                "ota.bench:133:37: open_loop's parameter common_mode is of dimension V, and this is in A",
+            ],
+        ),
+        (
+            Bench,
+            "condition.vdd / 2, ac",
+            "condition.vdd > 2, ac",
+            &[
+                "ota.bench:35:32: a comparison is outside an expression of quantities: an expression holds numbers, quantities as q(\"0.95 V\"), names, `+ - * / **`, parentheses and calls of the functions",
+            ],
+        ),
+        (
+            Bench,
+            "operating_point(\"follower\"",
+            "dc_operating_point(\"follower\"",
+            &[
+                "ota.bench:105:27: no measurement type is named dc_operating_point: the bench's types are amplifier_offset, amplifier_swing, open_loop_response and operating_point",
+            ],
+        ),
+        (
+            Bench,
+            "corner = \"tt\"",
+            "corner = \"typical\"",
+            &["ota.bench:102:37: \"typical\" is no corner: the corners are tt, ff, ss, fs and sf"],
+        ),
+        (
+            Bench,
+            "    VDD     IBIAS      VIN       CL       LF       CF",
+            "    VDD  ?  IBIAS      VIN       CL       LF       CF",
+            &["ota.bench:23:10: the drawing doesn't parse: unexpected character '?'"],
+        ),
+        (
+            Bench,
+            "per_decade = 20,",
+            "per_decade = 20.5,",
+            &["ota.bench:113:26: per_decade is an int32, a whole number, not 20.5"],
+        ),
+        (
+            Bench,
+            "closed = True,",
+            "closed = \"yes\",",
+            &["ota.bench:122:22: closed is True or False"],
+        ),
+        (
+            Spec,
+            "bench.dc_gain",
+            "bench.dc_gains",
+            &[
+                "spec:21:42: the bench has no measurement dc_gains: its measurements are dc_gain, fine_transfer_curve, loop, nominal_offset, offset, supply_current and transfer_curve",
+            ],
+        ),
+        (
+            Spec,
+            "at_least(loop.phase_margin, requirements.min_phase_margin",
+            "at_least(loop.phase_margin, requirements.min_unity_gain_frequency",
+            &[
+                "spec:30:45: phase_margin's value is in rad and its limit in Hz, two dimensions: hold a figure to a limit of its own dimension",
+            ],
+        ),
+        (
+            Spec,
+            "loop.phase_margin,",
+            "loop.phase,",
+            &[
+                "spec:30:26: loop has no field phase: its fields are dc_gain, unity_gain_frequency and phase_margin",
+            ],
+        ),
+        (
+            Spec,
+            "monte_carlo(bench.offset, samples = 50)",
+            "bench.offset",
+            &[
+                "spec:85:25: sigma reads a population of Monte Carlo samples, and offsets is a measurement of one: measure monte_carlo(bench.offset, samples = 50)",
+                "spec:90:25: mean reads a population of Monte Carlo samples, and offsets is a measurement of one: measure monte_carlo(bench.offset, samples = 50)",
+            ],
+        ),
+        (
+            Spec,
+            "abs(mean(offsets.offset))",
+            "abs(offsets.offset)",
+            &[
+                "spec:90:25: offsets is a population of Monte Carlo samples: an expression reads a statistic of its figures, as sigma(offsets.offset)",
+            ],
+        ),
+        (
+            Spec,
+            "supply_current.currents[\"VDD\"],\n                    requirements.max_supply_current",
+            "supply_current.currents[\"VIN\"],\n                    requirements.max_supply_current",
+            &[
+                "spec:45:21: supply_current.currents has no \"VIN\": its instance reads currents of VDD",
+            ],
+        ),
+        (
+            Spec,
+            "requirements.max_systematic_offset,\n                    label = \"systematic_offset\"",
+            "requirements.max_supply_current,\n                    label = \"systematic_offset\"",
+            &[
+                "spec:52:21: systematic_offset's tolerance is a difference of its value's, in V, and this is in A",
+            ],
+        ),
+        (
+            Spec,
+            "\"area\": test(",
+            "\"test_area\": test(",
+            &["spec:76:9: a test is named without test_, which its reports add: \"area\""],
+        ),
+        (
+            Spec,
+            "    no_activity = \"biased at DC: an amplifier whose supply current is its bias, which its DC state carries\",\n",
+            "",
+            &[
+                "spec: a spec says whether its block has activities: declare activities = {...}, or no_activity = \"why\"",
+            ],
+        ),
+        (
+            Spec,
+            "layout.area",
+            "layout.size",
+            &["spec:77:31: the framework gives no layout.size: of layout it gives layout.area"],
+        ),
+        (
+            Spec,
+            "samples = 50",
+            "samples = 1",
+            &["spec:82:72: samples is a whole number of samples, at least 2, as 50"],
+        ),
+        (
+            Spec,
+            "dc_state(\"follower\", typical = True)",
+            "dc_state(\"follower\", steered = \"inp\")",
+            &[
+                "spec:12:9: exactly one DC state is typical = True: the one at which the block typically runs, where the symmetry test takes the drops",
+                "spec:15:19: a state or an activity is steered, so the spec doesn't say why its use holds no input above the other: leave out no_steering",
+            ],
+        ),
+        (
+            LowOffsetSpec,
+            "/ process.threshold_gradient",
+            "/ process.current_factor_gradient",
+            &[
+                "spec:130:21: can't state V/(%/mm) (at 131:25) in m: \"V/(%/mm)\" doesn't convert to \"m\": they are of different dimensions; to(...) states a value in a unit of its own dimension",
+            ],
+        ),
+        (
+            LowOffsetSpec,
+            "condition.supply_scale * nominal_offset.offset",
+            "condition.supply_scale * nominal_offset.offset * nominal_offset.offset",
+            &[
+                "spec:67:21: can't subtract V*V (at 67:37) from V (at 67:21): a subtraction's operands are of one dimension",
+            ],
+        ),
+    ];
+    let mut failures = Vec::new();
+    for (changed, old, new, expected) in cases {
+        let got = variant(*changed, old, new);
+        if got != *expected {
+            failures.push(format!(
+                "{old:?} -> {new:?}:\n  expected {expected:#?}\n  got {got:#?}"
+            ));
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}

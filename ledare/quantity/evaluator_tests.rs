@@ -940,3 +940,33 @@ fn a_deep_tree_is_refused_and_dropped_without_recursing() {
     }
     assert_eq!(refused(&negated, &[]).len(), 1);
 }
+
+#[test]
+fn to_states_a_value_in_a_unit_of_its_dimension() {
+    let to = |operand: E, unit: &str| Expr::to(HERE, operand, unit);
+    // A voltage over a gradient in V/m is a length, written V/(V/m).
+    let budget = div(x("budget"), x("gradient"));
+    let names = [("budget", 0.000161, "V"), ("gradient", 10.0, "V/m")];
+    is(eval(&budget, &names), 1.61e-5, "V/(V/m)");
+    let length = eval(&to(div(x("budget"), x("gradient")), "m"), &names);
+    assert_eq!(length.unit, "m");
+    // V/(V/m) to m is a factor of exactly 1: the same double.
+    assert_eq!(length.value, 0.000161 / 10.0);
+    is(eval(&to(q(1.5, "V"), "mV"), &[]), 1500.0, "mV");
+    // A ratio to its level, and a level to its linear unit, as convert does.
+    is(eval(&to(q(100.0, "V/V"), "dB"), &[]), 40.0, "dB");
+    is(eval(&to(q(20.0, "dBm"), "mW"), &[]), 100.0, "mW");
+    refused_saying(
+        &to(q(1.0, "V"), "A"),
+        &[],
+        &["can't state V (at 1:1) in A", "a unit of its own dimension"],
+    );
+    refused_saying(&to(q(1.0, "V"), "Vx"), &[], &["\"Vx\" is none"]);
+    // The operand's own error, once.
+    refused_saying(
+        &to(add(q(1.0, "V"), q(1.0, "A")), "V"),
+        &[],
+        &["can't add V"],
+    );
+    assert!(failed(&to(q(-1.0, "V/V"), "dB"), &[]).contains("has no finite level"));
+}

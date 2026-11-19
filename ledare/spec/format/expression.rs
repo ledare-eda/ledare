@@ -1,0 +1,583 @@
+//! An expression of the model, its text, made the quantity crate's tree:
+//! parsed again by Ruff's parser, as if in parentheses, so that an expression
+//! that its file writes over several lines reads as it does there, and
+//! converted by `quantity_from_python`, each error at its place in the file.
+//!
+//! A spec's expressions may also hold the statistics of a population, as
+//! `3 * sigma(offsets.offset)`, which aren't the evaluator's functions: of a
+//! population, not of a value. Each becomes a name of the tree that no file
+//! can write, its call's text, which the checker gives the unit of. And they
+//! read a map of a result by its key, `levels.currents["VDD"]`, a path whose
+//! part is the key in brackets (`key_part`). What holds neither is
+//! `quantity_from_python`'s alone.
+
+use quantity::evaluator::{Binary, Expr, FUNCTIONS, MOST_DEPTH, Node, Unary};
+use quantity_from_python::{CONVERT, Location, MOST_LENGTH, MOST_NESTING, QUANTITY, convert};
+use ruff_python_ast::{Expr as Py, Operator, UnaryOp};
+use ruff_text_size::{Ranged, TextRange, TextSize};
+
+use crate::diagnostic::{At, Lines, to_u32};
+use crate::model::Expression;
+
+/// What a statistic reads: the samples of Monte Carlo mismatch, or the
+/// cases of gradients across the die.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Population {
+    MonteCarlo,
+    Gradients,
+}
+
+impl Population {
+    /// What it is, as a message names it.
+    pub fn what(self) -> &'static str {
+        match self {
+            Population::MonteCarlo => "Monte Carlo samples",
+            Population::Gradients => "gradients' cases",
+        }
+    }
+
+    /// How a test declares a measure of it, of `instance`.
+    pub fn declared(self, instance: &str) -> String {
+        match self {
+            Population::MonteCarlo => format!("monte_carlo(bench.{instance}, samples = 50)"),
+            Population::Gradients => format!("gradients(bench.{instance})"),
+        }
+    }
+}
+
+/// A statistic of a population's figure, by its function's name.
+#[derive(Debug, PartialEq, Eq)]
+pub struct Statistic {
+    pub name: &'static str,
+    pub population: Population,
+    /// The unit that the figure's is divided by: a sensitivity's gradient.
+    pub per: Option<&'static str>,
+}
+
+/// Every statistic that a spec's expressions may hold: of Monte Carlo
+/// samples, their standard deviation and mean, each checked by its
+/// confidence bound (decisions/specs.md, "Monte Carlo statistics"); of the
+/// gradients' cases, the figure's worst change per unit of a gradient of
+/// threshold, in V/m, and of current factor, in %/mm, over the gradient's
+/// direction, each polarity's summed (`Sensitivity.worst`, ledare/spec/spec.py).
+pub const STATISTICS: &[Statistic] = &[
+    Statistic {
+        name: "sigma",
+        population: Population::MonteCarlo,
+        per: None,
+    },
+    Statistic {
+        name: "mean",
+        population: Population::MonteCarlo,
+        per: None,
+    },
+    Statistic {
+        name: "threshold_sensitivity",
+        population: Population::Gradients,
+        per: Some("V/m"),
+    },
+    Statistic {
+        name: "current_factor_sensitivity",
+        population: Population::Gradients,
+        per: Some("%/mm"),
+    },
+];
+
+/// A statistic as an expression holds it: its function, the path of the
+/// population's figure that it reads, and where its call stands; its
+/// tree's name is `marker`, its call's text.
+#[derive(Clone, Debug)]
+pub struct Read {
+    pub statistic: &'static Statistic,
+    pub path: Vec<String>,
+    pub at: Option<At>,
+    pub marker: String,
+}
+
+/// An expression's tree, each node at its place in its file where the
+/// model was read from one, else in its text, and the statistics that it
+/// reads.
+pub struct Converted {
+    pub tree: Expr<Location>,
+    pub statistics: Vec<Read>,
+}
+
+/// Where `location`, a node's of a converted tree, stands in the file; none
+/// where the model was read from no file.
+pub fn at(expression: &Expression, location: &Location) -> Option<At> {
+    At::of(&expression.place).map(|_| At {
+        line: location.line,
+        column: location.column,
+        start: location.start,
+        end: location.end,
+    })
+}
+
+/// `tree`'s locations, in `expression`'s text, moved to its file, so that
+/// the evaluator's errors name each operand's place there.
+fn moved(tree: &mut Expr<Location>, expression: &Expression) {
+    if At::of(&expression.place).is_none() {
+        return;
+    }
+    let mut stack = vec![tree];
+    while let Some(expr) = stack.pop() {
+        if let Some(at) = placed(expression, &expr.at) {
+            expr.at = Location {
+                start: at.start,
+                end: at.end,
+                line: at.line,
+                column: at.column,
+            };
+        }
+        match &mut expr.node {
+            Node::Unary(_, operand) | Node::Convert(operand, _) => stack.push(operand),
+            Node::Binary(_, left, right) => {
+                stack.push(left);
+                stack.push(right);
+            }
+            Node::Call(_, args) => stack.extend(args.iter_mut()),
+            Node::Number(_) | Node::Quantity { .. } | Node::Name(_) => {}
+        }
+    }
+}
+
+/// Where `location`, a place in `expression`'s text, stands in its file;
+/// none where the model was read from no file.
+fn placed(expression: &Expression, location: &Location) -> Option<At> {
+    let place = At::of(&expression.place)?;
+    Some(At {
+        line: place.line + location.line - 1,
+        column: if location.line == 1 {
+            place.column + location.column - 1
+        } else {
+            location.column
+        },
+        start: place.start + location.start,
+        end: place.start + location.end,
+    })
+}
+
+/// `expression` converted: the tree, or every error of parsing or
+/// converting it, each at its place in the file. With `statistics`, a call
+/// of a statistic reads a population's figure.
+pub fn tree(
+    expression: &Expression,
+    statistics: bool,
+) -> Result<Converted, Vec<(Option<At>, String)>> {
+    let text = expression.text.as_str();
+    let whole = Location {
+        start: 0,
+        end: to_u32(text.len()),
+        line: 1,
+        column: 1,
+    };
+    let fail = |location: &Location, message: String| vec![(placed(expression, location), message)];
+    if text.trim().is_empty() {
+        return Err(fail(
+            &whole,
+            "an expression is empty: write one, as q(\"1 V\")".to_string(),
+        ));
+    }
+    if text.len() > MOST_LENGTH {
+        return Err(fail(
+            &whole,
+            format!(
+                "an expression is at most {MOST_LENGTH} bytes long: compute a part of it apart"
+            ),
+        ));
+    }
+    let mut nesting = 0usize;
+    for c in text.chars() {
+        match c {
+            '(' | '[' | '{' => nesting += 1,
+            ')' | ']' | '}' => nesting = nesting.saturating_sub(1),
+            _ => {}
+        }
+        if nesting > MOST_NESTING {
+            return Err(fail(
+                &whole,
+                format!(
+                    "an expression nests at most {MOST_NESTING} brackets: compute a part of it apart"
+                ),
+            ));
+        }
+    }
+    let range = TextRange::up_to(TextSize::new(to_u32(text.len())));
+    let parsed = match ruff_python_parser::parse_parenthesized_expression_range(text, range) {
+        Ok(parsed) => parsed,
+        Err(error) => {
+            let lines = Lines::new(text);
+            let at = lines.at(
+                error.location.start().to_usize(),
+                error.location.end().to_usize(),
+            );
+            let location = Location {
+                start: at.start,
+                end: at.end,
+                line: at.line,
+                column: at.column,
+            };
+            return Err(fail(
+                &location,
+                format!(
+                    "{}: an expression holds numbers, quantities as q(\"0.95 V\"), names, `+ - * / **`, parentheses and calls of the functions",
+                    error.error
+                ),
+            ));
+        }
+    };
+    let mut converter = Converter {
+        expression,
+        lines: Lines::new(text),
+        statistics,
+        read: Vec::new(),
+        errors: Vec::new(),
+        depth: 0,
+    };
+    match converter.convert(parsed.expr()) {
+        Some(mut tree) if converter.errors.is_empty() => {
+            moved(&mut tree, expression);
+            Ok(Converted {
+                tree,
+                statistics: converter.read,
+            })
+        }
+        _ => Err(converter.errors),
+    }
+}
+
+struct Converter<'a> {
+    expression: &'a Expression,
+    lines: Lines<'a>,
+    statistics: bool,
+    read: Vec<Read>,
+    errors: Vec<(Option<At>, String)>,
+    depth: usize,
+}
+
+/// Whether `expr` holds what only a spec's expressions read, which
+/// `quantity_from_python` doesn't: a call of a statistic, or a map's key, as
+/// `currents["VDD"]`; at most `MOST_DEPTH` deep.
+fn holds_own(expr: &Py, depth: usize) -> bool {
+    if depth > MOST_DEPTH {
+        return false;
+    }
+    match expr {
+        Py::Subscript(_) => true,
+        Py::Call(call) => {
+            matches!(&*call.func, Py::Name(name) if statistic(name.id.as_str()).is_some())
+                || call
+                    .arguments
+                    .args
+                    .iter()
+                    .any(|arg| holds_own(arg, depth + 1))
+        }
+        Py::BinOp(binary) => {
+            holds_own(&binary.left, depth + 1) || holds_own(&binary.right, depth + 1)
+        }
+        Py::UnaryOp(unary) => holds_own(&unary.operand, depth + 1),
+        Py::Attribute(attribute) => holds_own(&attribute.value, depth + 1),
+        _ => false,
+    }
+}
+
+/// A path's part that a map's key is, as `["VDD"]` writes it: the key in
+/// brackets, which no name's part can be.
+pub fn key_part(key: &str) -> String {
+    format!("[{key}]")
+}
+
+/// The key that `part` is, where it is one.
+pub fn key_of(part: &str) -> Option<&str> {
+    part.strip_prefix('[')?.strip_suffix(']')
+}
+
+/// `path` as an expression writes it: `levels.currents["VDD"]`.
+pub fn shown(path: &[String]) -> String {
+    let mut text = String::new();
+    for part in path {
+        match key_of(part) {
+            Some(key) => text.push_str(&format!("[{key:?}]")),
+            None if text.is_empty() => text.push_str(part),
+            None => {
+                text.push('.');
+                text.push_str(part);
+            }
+        }
+    }
+    text
+}
+
+/// The path that `expr` names: a name, then its attributes and its maps'
+/// keys; or where and why it names none.
+fn path_of(expr: &Py) -> Result<Vec<String>, (TextRange, String)> {
+    let mut parts = Vec::new();
+    let mut base = expr;
+    loop {
+        match base {
+            Py::Attribute(attribute) => {
+                parts.push(attribute.attr.id.to_string());
+                base = &attribute.value;
+            }
+            Py::Subscript(subscript) => match &*subscript.slice {
+                Py::StringLiteral(literal) if !literal.value.is_implicit_concatenated() => {
+                    parts.push(key_part(literal.value.to_str()));
+                    base = &subscript.value;
+                }
+                other => {
+                    return Err((
+                        other.range(),
+                        "a map is read by its key, a string, as currents[\"VDD\"]".to_string(),
+                    ));
+                }
+            },
+            Py::Name(name) if [QUANTITY, CONVERT].contains(&name.id.as_str()) => {
+                return Err((
+                    name.range,
+                    format!("{} is reserved: it is a function", name.id),
+                ));
+            }
+            Py::Name(name) => {
+                parts.push(name.id.to_string());
+                parts.reverse();
+                return Ok(parts);
+            }
+            other => {
+                return Err((
+                    other.range(),
+                    "an attribute or a key of anything but a name: a path is a name's, as loop.phase_margin or currents[\"VDD\"]".to_string(),
+                ));
+            }
+        }
+    }
+}
+
+fn statistic(name: &str) -> Option<&'static Statistic> {
+    STATISTICS.iter().find(|statistic| statistic.name == name)
+}
+
+impl Converter<'_> {
+    fn location(&self, range: TextRange) -> Location {
+        let at = self
+            .lines
+            .at(range.start().to_usize(), range.end().to_usize());
+        Location {
+            start: at.start,
+            end: at.end,
+            line: at.line,
+            column: at.column,
+        }
+    }
+
+    fn at(&self, range: TextRange) -> Option<At> {
+        placed(self.expression, &self.location(range))
+    }
+
+    fn fail<T>(&mut self, range: TextRange, message: String) -> Option<T> {
+        let at = self.at(range);
+        self.errors.push((at, message));
+        None
+    }
+
+    /// `expr` converted: by `quantity_from_python` where it holds no
+    /// statistic, else node by node down to each statistic.
+    fn convert(&mut self, expr: &Py) -> Option<Expr<Location>> {
+        if !self.statistics || !holds_own(expr, 0) {
+            return match convert(expr, &self.expression.text) {
+                Ok(tree) => Some(tree),
+                Err(errors) => {
+                    for error in errors {
+                        let at = placed(self.expression, &error.at);
+                        self.errors.push((at, error.message));
+                    }
+                    None
+                }
+            };
+        }
+        if self.depth == MOST_DEPTH {
+            return self.fail(
+                expr.range(),
+                format!(
+                    "an expression nests at most {MOST_DEPTH} operations deep: compute a part of it apart"
+                ),
+            );
+        }
+        self.depth += 1;
+        let converted = self.node(expr);
+        self.depth -= 1;
+        converted
+    }
+
+    fn node(&mut self, expr: &Py) -> Option<Expr<Location>> {
+        let at = self.location(expr.range());
+        match expr {
+            Py::BinOp(binary) => {
+                let op = match binary.op {
+                    Operator::Add => Binary::Add,
+                    Operator::Sub => Binary::Subtract,
+                    Operator::Mult => Binary::Multiply,
+                    Operator::Div => Binary::Divide,
+                    Operator::Pow => Binary::Power,
+                    other => {
+                        return self.fail(
+                            binary.range,
+                            format!(
+                                "`{}` is outside an expression of quantities: it holds `+ - * / **`",
+                                other.as_str()
+                            ),
+                        );
+                    }
+                };
+                let (left, right) = (self.convert(&binary.left), self.convert(&binary.right));
+                Some(Expr::binary(at, op, left?, right?))
+            }
+            Py::UnaryOp(unary) => {
+                let op = match unary.op {
+                    UnaryOp::UAdd => Unary::Plus,
+                    UnaryOp::USub => Unary::Minus,
+                    _ => {
+                        return self.fail(
+                            unary.range,
+                            "only `+` and `-` stand before a value in an expression".to_string(),
+                        );
+                    }
+                };
+                Some(Expr::unary(at, op, self.convert(&unary.operand)?))
+            }
+            Py::Call(call) => {
+                let Py::Name(name) = &*call.func else {
+                    return self.fail(
+                        call.func.range(),
+                        format!(
+                            "a call of anything but a function's name: the functions are {}",
+                            FUNCTIONS.join(", ")
+                        ),
+                    );
+                };
+                let function = name.id.as_str();
+                if let Some(statistic) = statistic(function) {
+                    return self.statistic(statistic, call);
+                }
+                if function == CONVERT {
+                    return self.to(call);
+                }
+                if !FUNCTIONS.contains(&function) || function == QUANTITY {
+                    return self.fail(
+                        call.func.range(),
+                        format!(
+                            "no function is named {function}: the functions are {}, and of a population {}",
+                            FUNCTIONS.join(", "),
+                            STATISTICS.iter().map(|s| s.name).collect::<Vec<_>>().join(", ")
+                        ),
+                    );
+                }
+                if let Some(keyword) = call.arguments.keywords.first() {
+                    return self.fail(
+                        keyword.range(),
+                        format!("a keyword argument: {function} takes its arguments by position"),
+                    );
+                }
+                let mut args = Vec::new();
+                let mut failed = false;
+                for arg in &call.arguments.args {
+                    match self.convert(arg) {
+                        Some(arg) => args.push(arg),
+                        None => failed = true,
+                    }
+                }
+                if failed {
+                    return None;
+                }
+                Some(Expr::call(at, function, args))
+            }
+            Py::Attribute(_) | Py::Subscript(_) => match path_of(expr) {
+                Ok(path) => Some(Expr {
+                    at,
+                    node: Node::Name(path),
+                }),
+                Err((range, message)) => self.fail(range, message),
+            },
+            _ => unreachable!("only a call, an operator or a path holds a statistic or a key"),
+        }
+    }
+
+    /// `to(x, "m")`, which holds a statistic or a key: `x` converted here,
+    /// as `quantity_from_python` converts a `to` of anything else.
+    fn to(&mut self, call: &ruff_python_ast::ExprCall) -> Option<Expr<Location>> {
+        let takes = "to takes an expression and a string of a unit, as to(x, \"m\")";
+        let ([value, unit], []) = (&call.arguments.args[..], &call.arguments.keywords[..]) else {
+            return self.fail(call.range(), takes.to_string());
+        };
+        let converted = self.convert(value);
+        let Py::StringLiteral(literal) = unit else {
+            return self.fail(unit.range(), takes.to_string());
+        };
+        let text = literal.value.to_str();
+        if let Err(error) = quantity::check_unit(text) {
+            return self.fail(literal.range, format!("{error}: {takes}"));
+        }
+        Some(Expr::to(self.location(call.range()), converted?, text))
+    }
+
+    /// A statistic's call: of one path, a population's figure.
+    fn statistic(
+        &mut self,
+        statistic: &'static Statistic,
+        call: &ruff_python_ast::ExprCall,
+    ) -> Option<Expr<Location>> {
+        let name = statistic.name;
+        let takes = || {
+            format!(
+                "{name} takes one figure of a population of {}, as {name}(offsets.offset)",
+                statistic.population.what()
+            )
+        };
+        let ([argument], []) = (&call.arguments.args[..], &call.arguments.keywords[..]) else {
+            return self.fail(call.range(), takes());
+        };
+        let Ok(path) = path_of(argument) else {
+            return self.fail(argument.range(), takes());
+        };
+        let range = call.range();
+        let marker =
+            self.expression.text[range.start().to_usize()..range.end().to_usize()].to_string();
+        let location = self.location(range);
+        self.read.push(Read {
+            statistic,
+            path,
+            at: placed(self.expression, &location),
+            marker: marker.clone(),
+        });
+        Some(Expr {
+            at: location,
+            node: Node::Name(vec![marker]),
+        })
+    }
+}
+
+/// The names that `tree` reads, each a path at its node's location, but the
+/// evaluator's constant `pi` and the statistics' (whose one part is a call's
+/// text), in the order of the tree.
+pub fn names(tree: &Expr<Location>) -> Vec<(&[String], &Location)> {
+    let mut found = Vec::new();
+    let mut stack = vec![tree];
+    while let Some(expr) = stack.pop() {
+        match &expr.node {
+            // `pi` is the evaluator's constant, and a statistic's one part
+            // is its call's text.
+            Node::Name(path)
+                if !(path.len() == 1 && (path[0] == "pi" || path[0].contains('('))) =>
+            {
+                found.push((path.as_slice(), &expr.at));
+            }
+            Node::Unary(_, operand) | Node::Convert(operand, _) => stack.push(operand),
+            Node::Binary(_, left, right) => {
+                stack.push(right);
+                stack.push(left);
+            }
+            Node::Call(_, args) => stack.extend(args.iter().rev()),
+            _ => {}
+        }
+    }
+    found
+}

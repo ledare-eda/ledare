@@ -1,0 +1,312 @@
+// The model of a bench file and a spec file (proposals/measurements.md,
+// "Expressions"; decisions/specs.md, "The format of benches and specs"):
+// what the format's reader (ledare/spec/format/read.rs) reads a file into,
+// what its checker (check.rs) checks, and what a GUI would edit as forms.
+//
+// An expression is held as its text, which the checker parses again with
+// Ruff's parser, and the place where the file wrote it, so that a GUI edits
+// it as a text field and an error stands where its file has it. A part that
+// the checker reports an error at carries its place too; a model that no
+// file was read into, as a GUI's, leaves every place unset.
+//
+// Names are kept in the order in which the file writes them, as repeated
+// messages with a name rather than maps: an element's order is its
+// netlist's, and a reader of the model sees the file's order.
+
+syntax = "proto3";
+
+package ledare.format;
+
+// Where a part of the model stands in the file that it was read from: the
+// line and the column, from 1, the column in characters, where it starts,
+// and its range in bytes. Unset, line 0, where no file was read.
+message Place {
+  uint32 line = 1;
+  uint32 column = 2;
+  uint32 start = 3;
+  uint32 end = 4;
+}
+
+// An expression of quantities, as its file writes it: `condition.vdd / 2`,
+// `q("1 V")`. Its place is that of its text's first character.
+message Expression {
+  string text = 1;
+  Place place = 2;
+}
+
+// A name that refers to something by a string: a net or an element of a
+// fixture's drawing, a fixture, a measurement of the bench, an input of
+// the block under test.
+message Reference {
+  string name = 1;
+  Place place = 2;
+}
+
+// ---------------------------------------------------------------------------
+// A bench file: `bench(fixtures = {...}, measurements = {...})`.
+// ---------------------------------------------------------------------------
+
+message Bench {
+  // Its testbenches, by name.
+  repeated Fixture fixtures = 1;
+  // Its measurement instances, by name, which its specs read.
+  repeated Instance measurements = 2;
+}
+
+// A testbench: the block under test with its sources, loads and feedback,
+// drawn as one of Ledare's ASCII schematics (docs/schematic_syntax.md),
+// each element's kind and value beside the drawing.
+message Fixture {
+  string name = 1;
+  Place place = 2;
+  // What it takes of its own, each a name and a dimension, which its
+  // elements' values read by name and each use of it gives.
+  repeated FixtureParameter parameters = 3;
+  Drawing drawing = 4;
+  // The drawn net that is the circuit's ground, as "vss".
+  Reference ground = 5;
+  // Every element that the drawing draws, in the netlist's order.
+  repeated Element elements = 6;
+}
+
+message FixtureParameter {
+  string name = 1;
+  Place place = 2;
+  // A unit of its dimension that is no level, as a field's `(ledare.dimension)`.
+  string dimension = 3;
+}
+
+// A drawing, as its file writes it between its quotes; its place is that of
+// its first character, after the opening quotes.
+message Drawing {
+  string text = 1;
+  Place place = 2;
+}
+
+// An element of a drawing, by its name there, and its kind and value.
+message Element {
+  string name = 1;
+  Place place = 2;
+  oneof kind {
+    // The block under test, whose pins are its ports.
+    Dut dut = 3;
+    // Pins p and n.
+    Source voltage_source = 4;
+    // Pins p and n; its current flows from p through it to n.
+    Source current_source = 5;
+    // Pins a and b.
+    Passive resistor = 6;
+    Passive capacitor = 7;
+    Passive inductor = 8;
+  }
+}
+
+message Dut {}
+
+// A source's DC value, and its AC analysis's magnitude where it drives one,
+// in V for a voltage source and A for a current source.
+message Source {
+  Expression dc = 1;
+  Expression ac = 2;
+}
+
+// A resistor's resistance in ohm, a capacitor's capacitance in F, an
+// inductor's inductance in H.
+message Passive {
+  Expression value = 1;
+}
+
+// A measurement instance: a type of the library, a fixture, the bindings of
+// the type's roles to the fixture's nets and elements, and the type's other
+// parameters as expressions.
+message Instance {
+  string name = 1;
+  Place place = 2;
+  // The type's name, as `ledare_measurement` names it: "amplifier_offset".
+  Reference type = 3;
+  FixtureUse fixture = 4;
+  // The type's parameters, each a field of its parameters message.
+  repeated Argument arguments = 5;
+  // Where the instance measures at another condition than its test's.
+  ConditionOverride at = 6;
+}
+
+// A fixture, by its name, with a value of each of its own parameters.
+message FixtureUse {
+  Reference fixture = 1;
+  repeated Binding parameters = 2;
+}
+
+message Binding {
+  string name = 1;
+  Place place = 2;
+  Expression value = 3;
+}
+
+// A parameter of a type, by its field's name.
+message Argument {
+  string name = 1;
+  Place place = 2;
+  oneof value {
+    // A quantity, a number or an integer.
+    Expression expression = 3;
+    // A role, or a field of a string.
+    Reference reference = 4;
+    // A repeated role.
+    References references = 5;
+    // A field of a bool.
+    Flag flag = 6;
+  }
+}
+
+message References {
+  repeated Reference names = 1;
+  Place place = 2;
+}
+
+message Flag {
+  bool value = 1;
+  Place place = 2;
+}
+
+// What an instance changes of its test's condition: the MOSFETs' corner,
+// the temperature in degC, and the supply as a fraction of the nominal
+// one, each where it is set.
+message ConditionOverride {
+  Place place = 1;
+  Reference corner = 2;
+  optional double temperature = 3;
+  optional double supply = 4;
+}
+
+// ---------------------------------------------------------------------------
+// A spec file: `spec(dc_states = {...}, tests = {...}, ...)`.
+// ---------------------------------------------------------------------------
+
+message Spec {
+  // The DC states at which checks of the layout hold the block, each a
+  // fixture of the bench (decisions/specs.md, "Hooks, DC states and
+  // activities"); or why it has none.
+  repeated DcState dc_states = 1;
+  Reason no_dc_state = 2;
+  // Its activities, or why it has none.
+  repeated Activity activities = 3;
+  Reason no_activity = 4;
+  // Why its use holds neither input of a differential pair above the
+  // other, where no state or activity is steered.
+  Reason no_steering = 5;
+  // Its tests, by name, without today's `test_` prefix.
+  repeated Test tests = 6;
+}
+
+message Reason {
+  string why = 1;
+  Place place = 2;
+}
+
+message DcState {
+  string name = 1;
+  Place place = 2;
+  FixtureUse fixture = 3;
+  // The one state at which the block typically runs, where the symmetry
+  // test takes the drops.
+  bool typical = 4;
+  // The input port that the state holds above its mirror image.
+  Reference steered = 5;
+}
+
+// A period of the block's activity: a fixture driven as its use drives it,
+// the transient that simulates it, its stop and step in s, and the period,
+// in s, that the transient ends with.
+message Activity {
+  string name = 1;
+  Place place = 2;
+  FixtureUse fixture = 3;
+  Expression stop = 4;
+  Expression step = 5;
+  Expression period = 6;
+  // The input ports that the period holds above their mirror images.
+  repeated Reference steered = 7;
+}
+
+message Test {
+  string name = 1;
+  Place place = 2;
+  // Where it measures: a product of axes; none, at the nominal condition.
+  repeated Axis conditions = 3;
+  // What it reads of the bench, each by a name of its own.
+  repeated Measure measures = 4;
+  repeated Expectation expectations = 5;
+}
+
+// An axis of conditions: each value of it, with each of every other axis's.
+message Axis {
+  Place place = 1;
+  oneof kind {
+    // The MOSFETs' corners; none, all five.
+    Names corners = 2;
+    // The resistors' and capacitors' corners; none, all five.
+    Names passive_corners = 3;
+    // Temperatures, in degC.
+    Numbers temperatures = 4;
+    // Supplies, as fractions of the nominal supply.
+    Numbers supplies = 5;
+  }
+}
+
+message Names {
+  repeated Reference names = 1;
+}
+
+message Numbers {
+  repeated double values = 1;
+}
+
+// A measurement instance of the bench that a test reads, by its name in the
+// bench, alone or as a population around it.
+message Measure {
+  string name = 1;
+  Place place = 2;
+  Reference instance = 3;
+  oneof population {
+    MonteCarlo monte_carlo = 4;
+    Gradients gradients = 5;
+  }
+}
+
+// Monte Carlo samples of device mismatch, at the test's condition.
+message MonteCarlo {
+  uint32 samples = 1;
+  Place place = 2;
+}
+
+// The cases of linear gradients across the die (decisions/specs.md,
+// "Gradients").
+message Gradients {
+  Place place = 1;
+}
+
+// An expectation: a value held to a limit, by its label in the report.
+message Expectation {
+  string label = 1;
+  Place place = 2;
+  Expression value = 3;
+  oneof limit {
+    Expression at_least = 4;
+    Expression at_most = 5;
+    Range between = 6;
+    Tolerance within = 7;
+    // The tolerance a fraction of the target.
+    Tolerance within_relative = 8;
+  }
+}
+
+message Range {
+  Expression low = 1;
+  Expression high = 2;
+}
+
+message Tolerance {
+  Expression target = 1;
+  Expression tolerance = 2;
+}

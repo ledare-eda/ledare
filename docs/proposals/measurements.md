@@ -22,7 +22,13 @@ protocol that a type's program speaks, `ledare_measurement`, and the OTA's four
 types, AmplifierOffset, OperatingPoint and OpenLoopResponse in Ledare's library
 and AmplifierSwing in `blocks/ota`, each held to OtaBench's requests and figures
 on both PDKs ([decisions/specs.md](../decisions/specs.md#measurement-types),
-[measurement_types.md](../measurement_types.md)).
+[measurement_types.md](../measurement_types.md)). And the format of benches and
+specs is built: its model's protos, its reader and its type checker, the crate
+`spec_format` in `ledare/spec/format`
+([decisions/specs.md](../decisions/specs.md#the-format-of-benches-and-specs),
+[bench_format.md](../bench_format.md)), with the OTA's bench and its two specs
+in it (`blocks/ota/ota.bench`, `ota.spec`, `ota_low_offset.spec`), checked
+against the types' descriptions; the runner is left.
 
 ## Why
 
@@ -487,7 +493,7 @@ Under `ledare/spec/`, beside today's spec framework (the user's decision of
 | `ledare/spec/format/` | The file format that benches and specs share: the model's protos (benches, fixtures, specs), the reader of Ruff's tree into them, and their type checker, as Stick's front end is in `ledare/layout/stick/frontend` |
 | `ledare/spec/runner/` | The Rust runner and its Bazel rules: planning, pools, reports. It holds no Python while `ledare/spec/runner.py` lives, whose module would shadow the directory's |
 | `ledare/spec/measurements/` | Ledare's library of measurement types, Python with their protos, the types' interface and roles, the protocol that their programs speak, `ledare_measurement`, and the harness that runs a type's program without the runner |
-| `blocks/<block>/` | Each block's bench and spec files, beside its schematic and layout; their extension is to be chosen, as Stick's is `.stk` |
+| `blocks/<block>/` | Each block's bench and spec files, beside its schematic and layout: `<block>.bench` and `<spec>.spec`, as Stick's are `.stk` |
 
 ## Inventory
 
@@ -1064,15 +1070,41 @@ requests and rerun simulations (the user's decision of 2026-11-18).
    reader read, and its figures from that request are the bench's to the bit on
    both PDKs, so its port reruns its simulations once and moves no figure.
 
-   **Left of step 5:** the format's protos, reader and type checker (5a), which
-   reads the types' descriptions from a bench's `deps`; the OTA's fixture file
-   and bench and specs in data; the Rust runner, which evaluates fixtures into
-   testbenches and instances' parameters at each condition, calls the types'
-   programs as actions, holds a search to its `max_stages` and the read-back of
-   the stress before an extraction, merges and simulates what they plan, and
-   reads their results into the expectation core; the test of the runner's
-   reports against the Python's; then the Python bench and specs go, with the
-   decision entries above.
+   **Built: the format of benches and specs**
+   ([decisions/specs.md](../decisions/specs.md#the-format-of-benches-and-specs),
+   [bench_format.md](../bench_format.md)): the model's protos (format.proto,
+   package `ledare.format`), the reader of a bench file, `<block>.bench`, and a
+   spec file, `<spec>.spec`, into them through Ruff's parser, and the type
+   checker, against the descriptors of the block's messages and the condition's,
+   the types' descriptions (`MeasurementType::from_description`) and the ports
+   of the block under test, in the crate `spec_format`, which recognizes a role
+   by its message's full name (roles.rs). The OTA's bench and its two specs are
+   written in it, beside the Python's, and `//blocks/ota:ota_format_test` reads
+   and checks them against the four types' descriptions and refuses 33 wrong
+   variants, each error at its place. Four things the plan didn't say: a spec's
+   statistics, `sigma`, `mean` and the gradient sensitivities, are the format's,
+   as they read a population rather than a value, and the evaluator types each
+   as a name of its figure's unit; a spec reads a result's map by its key,
+   `supply_current.currents["VDD"]`, a part of the name's path, as the evaluator
+   reads no subscript; a computed value is in its operators' unit, and an
+   expression states another of its dimension by `to(x, "m")`, a node that the
+   quantity crate gained, as the low-offset OTA's limit per threshold gradient
+   does; and the low-offset OTA's drift is two instances of AmplifierOffset, the
+   second `at` the nominal condition, and an expression of them and
+   `condition.supply_scale`, a figure of the framework's. What later ports add
+   to the format, lists of expressions, type-owned stimuli, named sweep axes,
+   are additions, and two changes are ruled out
+   ([decisions/specs.md](../decisions/specs.md), "The format grows by additions,
+   ...").
+
+   **Left of step 5:** the Rust runner, which reads a bench's and a spec's files
+   through the format, checked against the descriptions of the types that the
+   bench's `deps` name, evaluates fixtures into testbenches and instances'
+   parameters at each condition, calls the types' programs as actions, holds a
+   search to its `max_stages` and the read-back of the stress before an
+   extraction, merges and simulates what they plan, and reads their results into
+   the expectation core; the test of the runner's reports against the Python's;
+   then the Python bench and specs go, with the decision entries above.
 
 6. **The blocks, one by one,** a library type extracted when its second user
    comes, and the searches of several stages ported as custom types. A suggested

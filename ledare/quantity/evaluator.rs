@@ -36,6 +36,11 @@
 //! - **Slopes,** as `dB/K`: they add among themselves, scale, and times their
 //!   denominator's dimension are a difference in dB.
 //!
+//! `to(x, "m")`, `Node::Convert`, states a value in a unit of its dimension,
+//! converted as the crate's `convert` converts: a computed value is in the
+//! unit that its operators give, `V/(V/m)` of a voltage over a gradient, and
+//! a writer who wants it in `m` says so.
+//!
 //! A power's exponent is a number; a dimensioned base's exponent is a
 //! constant, numbers, dimensionless quantities and arithmetic of them, read
 //! exactly as a fraction, so that its unit is known before anything is
@@ -80,6 +85,11 @@ pub enum Node<L> {
     /// A call of one of the functions, by its name: `log10`, `ln`, `exp`,
     /// `sqrt`, `abs`, `min` and `max`.
     Call(String, Vec<Expr<L>>),
+    /// An operand's value stated in a unit of its dimension, as a file
+    /// writes `to(x, "m")`: converted as `crate::convert` converts, so that
+    /// a computed value is in the unit that its writer states rather than
+    /// in the one that its operators give.
+    Convert(Box<Expr<L>>, String),
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -144,6 +154,14 @@ impl<L> Expr<L> {
             node: Node::Call(function.to_string(), args),
         }
     }
+
+    /// `operand` stated in `unit`.
+    pub fn to(at: L, operand: Expr<L>, unit: &str) -> Expr<L> {
+        Expr {
+            at,
+            node: Node::Convert(Box::new(operand), unit.to_string()),
+        }
+    }
 }
 
 /// A tree is dropped node by node, from a stack, so that dropping one of any
@@ -161,7 +179,7 @@ impl<L> Drop for Expr<L> {
 /// `node`'s operands, moved onto `stack`, and `node` left a leaf.
 fn children<L>(node: &mut Node<L>, stack: &mut Vec<Expr<L>>) {
     match std::mem::replace(node, Node::Number(0.0)) {
-        Node::Unary(_, operand) => stack.push(*operand),
+        Node::Unary(_, operand) | Node::Convert(operand, _) => stack.push(*operand),
         Node::Binary(_, left, right) => {
             stack.push(*left);
             stack.push(*right);
@@ -256,7 +274,7 @@ impl<L> Checked<L> {
     pub fn operands(&self) -> Vec<&Checked<L>> {
         match &self.step {
             Step::Constant(_) | Step::Name(_) => Vec::new(),
-            Step::Negate(operand) => vec![operand],
+            Step::Negate(operand) | Step::Convert { operand, .. } => vec![operand],
             Step::Binary { left, right, .. } => vec![left, right],
             Step::Power { base, exponent, .. } => match exponent {
                 Exponent::Constant(_) => vec![base],
@@ -287,6 +305,11 @@ enum Step<L> {
     Call {
         function: Function,
         args: Vec<(Checked<L>, Conversion)>,
+    },
+    /// An operand's value converted to the node's unit.
+    Convert {
+        operand: Box<Checked<L>>,
+        convert: Conversion,
     },
 }
 
@@ -579,6 +602,37 @@ impl<U: Units, L: Clone + fmt::Display> Checker<'_, U, L> {
                 }
             }
             Node::Call(name, args) => self.call(at, name, args),
+            Node::Convert(operand, unit) => self.to(at, operand, unit),
+        }
+    }
+
+    /// `operand` stated in `unit`, a unit of its dimension, to which its
+    /// value converts as `crate::convert` converts it.
+    fn to(&mut self, at: &L, operand: &Expr<L>, unit: &str) -> Option<Checked<L>> {
+        let checked = self.check(operand);
+        if let Err(error) = crate::check_unit(unit) {
+            return self.fail(
+                at,
+                format!("to(...) states a value in a unit, and {unit:?} is none: {error}"),
+            );
+        }
+        let checked = checked?;
+        match conversion(&checked.unit, unit) {
+            Ok(convert) => Some(Checked {
+                at: at.clone(),
+                unit: unit.to_string(),
+                step: Step::Convert {
+                    operand: Box::new(checked),
+                    convert,
+                },
+            }),
+            Err(error) => {
+                let message = format!(
+                    "can't state {} in {unit}: {error}; to(...) states a value in a unit of its own dimension",
+                    side(&checked)
+                );
+                self.fail(at, message)
+            }
         }
     }
 
@@ -1127,6 +1181,7 @@ fn value<L: Clone + fmt::Display>(
             }
         }
         Step::Negate(operand) => -value(operand, values)?,
+        Step::Convert { operand, convert } => converted(operand, *convert, values)?,
         Step::Binary {
             op,
             left,

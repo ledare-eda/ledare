@@ -1,0 +1,1462 @@
+//! The checker: a bench and a spec checked against the schemas of their
+//! block, its condition and its measurement types, before anything runs
+//! (proposals/measurements.md, "Typed throughout"). It checks:
+//!
+//! - every expression's dimensions, by the quantity crate's checker, each
+//!   name resolved first: the block's parameters and requirements, the
+//!   condition, a fixture's own parameters, a test's measures and the
+//!   framework's figures (`FRAMEWORK`), and of a spec the statistics of a
+//!   population;
+//! - each fixture's drawing, parsed with its elements' pins and the ports of
+//!   the block under test: every drawn element has its kind and value, and
+//!   every element is drawn, once, with every pin connected; its ground is
+//!   a net of it; each element's value is of its kind's dimension;
+//! - each instance's type, fixture and parameters: each argument a field of
+//!   the type's parameters, of its field's kind and dimension; every role
+//!   bound, to a net or an element of the role's kind that the fixture's
+//!   drawing has; every required field set; each fixture's own parameters
+//!   given, each of its dimension;
+//! - each spec's hooks, answered either way; every measure an instance of
+//!   the bench; every name that an expectation reads one that exists; every
+//!   expectation's value and limit of one dimension.
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use quantity::evaluator::{Checked, Value, check as check_units, evaluate};
+use quantity_from_python::Location;
+use schematic_parser::{Connectivity, PinNames};
+
+use crate::diagnostic::{At, Diagnostic, File, listed, to_u32};
+use crate::expression::{self, Population, Read};
+use crate::model::{
+    Bench, Drawing, Element, Expression, Fixture, FixtureUse, Instance, Reference, Spec, Test,
+    argument, axis, element, expectation, measure,
+};
+use crate::roles::{Binds, ElementKind, Role};
+use crate::schema::{
+    FieldType, Integer, Schema, Typed, field_names, field_type, is_required, read_path,
+};
+use crate::structure;
+
+/// The figures that the framework gives expressions beside the block's
+/// messages, the condition's fields and a test's measures, each with its
+/// unit, and whether only a spec's expressions read it: what no bench
+/// measures (proposals/measurements.md, "Specs: data").
+pub const FRAMEWORK: &[(&str, &str, bool)] = &[
+    // The condition's supply over the nominal one, which `supplies` sets.
+    ("condition.supply_scale", "1", false),
+    // The area of the cell that the block's layout generator draws.
+    ("layout.area", "m^2", true),
+    // The linear gradients across the die that every spec assumes, of
+    // threshold and of current factor, at the condition's PDK
+    // (blocks/process.py).
+    ("process.threshold_gradient", "V/m", true),
+    ("process.current_factor_gradient", "%/mm", true),
+];
+
+/// The most cells that a drawing's grid holds, its widest line's width
+/// times its lines, refused before its parser allocates eight connection
+/// points a cell: a fixture's drawing is a thousand cells or so, the OTA's
+/// 54 by 11.
+pub const MOST_CELLS: usize = 100_000;
+
+/// The MOSFETs' corners, and the resistors' and capacitors', by Ledare's
+/// standard names (ledare/spec/conditions.py).
+const CORNERS: &[&str] = &["tt", "ff", "ss", "fs", "sf"];
+const PASSIVE_CORNERS: &[&str] = &["tt", "ll", "hh", "hl", "lh"];
+
+/// Checks `bench` and `spec`, which reads it, against `schema`: every
+/// diagnostic, the bench's then the spec's, each in the order of its file;
+/// none where both check.
+pub fn check(bench: &Bench, spec: &Spec, schema: &Schema) -> Vec<Diagnostic> {
+    let mut checker = Checker {
+        schema,
+        diagnostics: structure::bench(bench),
+    };
+    checker.diagnostics.extend(structure::spec(spec));
+    let facts = checker.bench(bench);
+    checker.spec(spec, &facts);
+    checker.sorted()
+}
+
+/// Checks `bench` alone against `schema`.
+pub fn check_bench(bench: &Bench, schema: &Schema) -> Vec<Diagnostic> {
+    let mut checker = Checker {
+        schema,
+        diagnostics: structure::bench(bench),
+    };
+    checker.bench(bench);
+    checker.sorted()
+}
+
+/// What the checker knows of a fixture: its own parameters' dimensions, its
+/// drawing's labelled nets, where its drawing parsed, and its elements'
+/// kinds.
+struct FixtureFacts {
+    parameters: Vec<(String, String)>,
+    nets: Option<BTreeSet<String>>,
+    elements: BTreeMap<String, ElementKind>,
+}
+
+/// What the checker knows of an instance: its type, where the schema has
+/// it, and the names that each role binds.
+struct InstanceFacts {
+    measurement: Option<Typed>,
+    bindings: BTreeMap<String, Vec<String>>,
+}
+
+struct BenchFacts {
+    fixtures: BTreeMap<String, FixtureFacts>,
+    instances: BTreeMap<String, InstanceFacts>,
+}
+
+/// What a test's measure reads: its instance, where the bench has it, and
+/// the population around it.
+struct MeasureFacts<'f> {
+    name: &'f str,
+    instance: Option<&'f InstanceFacts>,
+    population: Option<Population>,
+}
+
+/// Where an expression stands, and so what its names are.
+enum Scope<'f> {
+    /// A fixture's element's value: the block's messages, the condition,
+    /// and the fixture's own parameters.
+    Fixture(&'f [(String, String)]),
+    /// An instance's parameter, a fixture's parameter's value, an
+    /// activity's times: the block's messages and the condition.
+    Bench,
+    /// An expectation: the block's messages, the condition, the
+    /// framework's figures, and the test's measures.
+    Test(&'f BTreeMap<String, MeasureFacts<'f>>),
+}
+
+/// Why a name doesn't resolve; none where an earlier diagnostic says it.
+type Unresolved = Option<String>;
+
+struct Checker<'s> {
+    schema: &'s Schema,
+    diagnostics: Vec<Diagnostic>,
+}
+
+fn at(place: &crate::model::Place) -> Option<At> {
+    At::of(place)
+}
+
+impl Checker<'_> {
+    fn error(&mut self, file: File, at: Option<At>, message: impl Into<String>) {
+        self.diagnostics.push(Diagnostic::new(file, at, message));
+    }
+
+    fn sorted(mut self) -> Vec<Diagnostic> {
+        self.diagnostics
+            .sort_by_key(|d| (d.file, d.at.map(|at| (at.start, at.end))));
+        // One fault reported twice at one place is one; two without a
+        // place, in a model that no file was read into, are two.
+        self.diagnostics
+            .dedup_by(|later, earlier| later.at.is_some() && later == earlier);
+        self.diagnostics
+    }
+
+    // -----------------------------------------------------------------------
+    // Expressions.
+    // -----------------------------------------------------------------------
+
+    /// The unit of `expression` in `scope`, where it checks; else none, each
+    /// error a diagnostic.
+    fn expression(&mut self, file: File, expression: &Expression, scope: &Scope) -> Option<String> {
+        self.checked(file, expression, scope)
+            .map(|(checked, _)| checked.unit().to_string())
+    }
+
+    /// `expression` checked in `scope`, and whether it is a constant, which
+    /// reads no name; else none, each error a diagnostic.
+    fn checked(
+        &mut self,
+        file: File,
+        expression: &Expression,
+        scope: &Scope,
+    ) -> Option<(Checked<Location>, bool)> {
+        let statistics = matches!(scope, Scope::Test(_));
+        let converted = match expression::tree(expression, statistics) {
+            Ok(converted) => converted,
+            Err(errors) => {
+                for (at, message) in errors {
+                    self.error(file, at, message);
+                }
+                return None;
+            }
+        };
+        let mut units = BTreeMap::new();
+        let mut resolved = true;
+        let names = expression::names(&converted.tree);
+        let constant = names.is_empty() && converted.statistics.is_empty();
+        for (path, location) in names {
+            match self.resolve(path, scope) {
+                Ok(unit) => {
+                    units.insert(path.join("."), unit);
+                }
+                Err(why) => {
+                    resolved = false;
+                    if let Some(why) = why {
+                        self.error(file, expression::at(expression, location), why);
+                    }
+                }
+            }
+        }
+        for read in &converted.statistics {
+            match self.statistic(read, scope) {
+                Ok(unit) => {
+                    units.insert(read.marker.clone(), unit);
+                }
+                Err(why) => {
+                    resolved = false;
+                    if let Some(why) = why {
+                        self.error(file, read.at, why);
+                    }
+                }
+            }
+        }
+        match check_units(&converted.tree, &units) {
+            Ok(checked) if resolved => Some((checked, constant)),
+            Ok(_) => None,
+            Err(errors) => {
+                for error in errors {
+                    // A name that didn't resolve has its own diagnostic.
+                    if !error.message.starts_with("nothing is named") {
+                        self.error(file, expression::at(expression, &error.at), error.message);
+                    }
+                }
+                None
+            }
+        }
+    }
+
+    /// `expression` checked in `scope`, of `dimension`, as `what` is.
+    fn of_dimension(
+        &mut self,
+        file: File,
+        expression: &Expression,
+        scope: &Scope,
+        dimension: &str,
+        what: &str,
+    ) -> Option<String> {
+        let unit = self.expression(file, expression, scope)?;
+        if quantity::of_dimension(&unit, dimension).is_err() {
+            self.error(
+                file,
+                at(&expression.place),
+                format!("{what} is of dimension {dimension}, and this is in {unit}"),
+            );
+            return None;
+        }
+        Some(unit)
+    }
+
+    /// The unit of the figure that `path` names in `scope`.
+    fn resolve(&self, path: &[String], scope: &Scope) -> Result<String, Unresolved> {
+        let dotted = path.join(".");
+        let test = matches!(scope, Scope::Test(_));
+        if let Some((_, unit, _)) = FRAMEWORK
+            .iter()
+            .find(|(name, _, spec_only)| *name == dotted && (test || !spec_only))
+        {
+            return Ok(unit.to_string());
+        }
+        let pool = &self.schema.pool;
+        let [root, rest @ ..] = path else {
+            return Err(Some("a name is empty".to_string()));
+        };
+        let read = |message: &str| {
+            read_path(pool, message, root, rest)
+                .map(|reading| reading.unit)
+                .map_err(Some)
+        };
+        match root.as_str() {
+            "condition" => return read(&self.schema.condition),
+            "parameters" => return read(&self.schema.parameters),
+            "requirements" => return read(&self.schema.requirements),
+            "layout" | "process" if test => {
+                let names: Vec<&str> = FRAMEWORK
+                    .iter()
+                    .filter(|(name, _, _)| name.starts_with(&format!("{root}.")))
+                    .map(|(name, _, _)| *name)
+                    .collect();
+                return Err(Some(format!(
+                    "the framework gives no {dotted}: of {root} it gives {}",
+                    listed(&names)
+                )));
+            }
+            _ => {}
+        }
+        match scope {
+            Scope::Fixture(parameters) => {
+                if let Some((_, dimension)) = parameters.iter().find(|(name, _)| name == root) {
+                    if !rest.is_empty() {
+                        return Err(Some(format!("{root} is a quantity, which has no fields")));
+                    }
+                    return Ok(dimension.clone());
+                }
+            }
+            Scope::Bench => {}
+            Scope::Test(measures) => {
+                if let Some(measure) = measures.get(root) {
+                    return self.measured(root, rest, measure);
+                }
+            }
+        }
+        let mut names = vec!["condition", "parameters", "requirements"];
+        let local: Vec<&str> = match scope {
+            Scope::Fixture(parameters) => {
+                parameters.iter().map(|(name, _)| name.as_str()).collect()
+            }
+            Scope::Bench => Vec::new(),
+            Scope::Test(measures) => {
+                names.extend(["layout", "process"]);
+                measures.keys().map(String::as_str).collect()
+            }
+        };
+        let what = match scope {
+            Scope::Fixture(_) => "the fixture's parameters",
+            Scope::Bench => "",
+            Scope::Test(_) => "the test's measures",
+        };
+        let mut message = format!("nothing is named {root} here: a name is {}", listed(&names));
+        if !local.is_empty() {
+            message.push_str(&format!(", or of {what} {}", listed(&local)));
+        }
+        Err(Some(message))
+    }
+
+    /// The unit of `rest` of the result of `name`, a test's measure.
+    fn measured(
+        &self,
+        name: &str,
+        rest: &[String],
+        measure: &MeasureFacts,
+    ) -> Result<String, Unresolved> {
+        if let Some(population) = measure.population {
+            let mut figure = vec![name.to_string()];
+            figure.extend(rest.iter().cloned());
+            if rest.is_empty() {
+                figure.push("offset".to_string());
+            }
+            return Err(Some(format!(
+                "{name} is a population of {}: an expression reads a statistic of its figures, as {}({})",
+                population.what(),
+                if population == Population::MonteCarlo {
+                    "sigma"
+                } else {
+                    "threshold_sensitivity"
+                },
+                expression::shown(&figure),
+            )));
+        }
+        self.figure(name, rest, measure)
+    }
+
+    /// The unit of the figure `rest` of `name`'s result.
+    fn figure(
+        &self,
+        name: &str,
+        rest: &[String],
+        measure: &MeasureFacts,
+    ) -> Result<String, Unresolved> {
+        let Some(instance) = measure.instance else {
+            return Err(None);
+        };
+        let Some(measurement) = &instance.measurement else {
+            return Err(None);
+        };
+        let reading =
+            read_path(&self.schema.pool, &measurement.result, name, rest).map_err(Some)?;
+        if let Some((field, key)) = &reading.keyed {
+            // A map of the result keyed by a role of the same name holds
+            // what the instance binds that role to.
+            if let Some(bound) = instance.bindings.get(field)
+                && !bound.contains(key)
+            {
+                if bound.is_empty() {
+                    return Err(Some(format!(
+                        "{name}.{field} has no {key:?}: its instance reads no {field}; bind them in the bench, {field} = [{key:?}]"
+                    )));
+                }
+                return Err(Some(format!(
+                    "{name}.{field} has no {key:?}: its instance reads {field} of {}",
+                    listed(bound)
+                )));
+            }
+        }
+        Ok(reading.unit)
+    }
+
+    /// The unit of a statistic, of the figure of a population that it reads.
+    fn statistic(&self, read: &Read, scope: &Scope) -> Result<String, Unresolved> {
+        let Scope::Test(measures) = scope else {
+            return Err(Some(
+                "only a spec's expectations read a statistic".to_string(),
+            ));
+        };
+        let statistic = read.statistic;
+        let [root, rest @ ..] = read.path.as_slice() else {
+            return Err(None);
+        };
+        let Some(measure) = measures.get(root) else {
+            return Err(Some(format!(
+                "nothing is named {root} here: {} reads a measure of the test, of {}",
+                statistic.name,
+                listed(&measures.keys().collect::<Vec<_>>())
+            )));
+        };
+        if measure.population != Some(statistic.population) {
+            let is = match measure.population {
+                Some(population) => format!("a population of {}", population.what()),
+                None => "a measurement of one".to_string(),
+            };
+            return Err(Some(format!(
+                "{} reads a population of {}, and {root} is {is}: measure {}",
+                statistic.name,
+                statistic.population.what(),
+                statistic.population.declared(measure.name)
+            )));
+        }
+        let unit = self.figure(root, rest, measure)?;
+        match statistic.per {
+            None => Ok(unit),
+            Some(per) => quantity::quotient(&unit, per).map_err(|error| Some(error.to_string())),
+        }
+    }
+
+    // -----------------------------------------------------------------------
+    // A bench.
+    // -----------------------------------------------------------------------
+
+    fn bench(&mut self, bench: &Bench) -> BenchFacts {
+        let mut fixtures = BTreeMap::new();
+        for fixture in &bench.fixtures {
+            let facts = self.fixture(fixture);
+            fixtures.entry(fixture.name.clone()).or_insert(facts);
+        }
+        let mut instances = BTreeMap::new();
+        for instance in &bench.measurements {
+            let facts = self.instance(instance, &fixtures);
+            instances.entry(instance.name.clone()).or_insert(facts);
+        }
+        BenchFacts {
+            fixtures,
+            instances,
+        }
+    }
+
+    fn fixture(&mut self, fixture: &Fixture) -> FixtureFacts {
+        let file = File::Bench;
+        let parameters: Vec<(String, String)> = fixture
+            .parameters
+            .iter()
+            .map(|parameter| (parameter.name.clone(), parameter.dimension.clone()))
+            .collect();
+        let mut elements = BTreeMap::new();
+        let mut duts = Vec::new();
+        for element in &fixture.elements {
+            let Some(kind) = kind(element) else {
+                self.error(
+                    file,
+                    at(&element.place),
+                    format!("element {} has no kind", element.name),
+                );
+                continue;
+            };
+            if kind == ElementKind::Dut {
+                duts.push(element);
+            }
+            elements.entry(element.name.clone()).or_insert(kind);
+            self.element(element, &parameters);
+        }
+        match duts.as_slice() {
+            [_] => {}
+            [] => self.error(
+                file,
+                at(&fixture.place),
+                format!(
+                    "fixture {} places no block under test: draw it, and give it as \"DUT\": dut()",
+                    fixture.name
+                ),
+            ),
+            [_, extra @ ..] => {
+                for element in extra {
+                    self.error(
+                        file,
+                        at(&element.place),
+                        "a fixture places the block under test once",
+                    );
+                }
+            }
+        }
+        let nets = self.drawing(fixture, &elements);
+        if let Some(nets) = &nets
+            && !nets.contains(&fixture.ground.name)
+        {
+            self.error(
+                file,
+                at(&fixture.ground.place),
+                format!(
+                    "the drawing has no net {}: ground is one of its labelled nets, {}",
+                    fixture.ground.name,
+                    listed(&nets.iter().collect::<Vec<_>>())
+                ),
+            );
+        }
+        FixtureFacts {
+            parameters,
+            nets,
+            elements,
+        }
+    }
+
+    fn element(&mut self, element: &Element, parameters: &[(String, String)]) {
+        let scope = Scope::Fixture(parameters);
+        let name = &element.name;
+        let file = File::Bench;
+        match &element.kind {
+            Some(element::Kind::VoltageSource(source))
+            | Some(element::Kind::CurrentSource(source)) => {
+                let (dimension, what) = match &element.kind {
+                    Some(element::Kind::VoltageSource(_)) => ("V", "a voltage source"),
+                    _ => ("A", "a current source"),
+                };
+                self.of_dimension(
+                    file,
+                    &source.dc,
+                    &scope,
+                    dimension,
+                    &format!("{name}'s DC value, of {what},"),
+                );
+                if source.ac.is_set() {
+                    self.of_dimension(
+                        file,
+                        &source.ac,
+                        &scope,
+                        dimension,
+                        &format!("{name}'s AC magnitude, of {what},"),
+                    );
+                }
+            }
+            Some(element::Kind::Resistor(passive)) => {
+                self.of_dimension(
+                    file,
+                    &passive.value,
+                    &scope,
+                    "ohm",
+                    &format!("{name}'s resistance"),
+                );
+            }
+            Some(element::Kind::Capacitor(passive)) => {
+                self.of_dimension(
+                    file,
+                    &passive.value,
+                    &scope,
+                    "F",
+                    &format!("{name}'s capacitance"),
+                );
+            }
+            Some(element::Kind::Inductor(passive)) => {
+                self.of_dimension(
+                    file,
+                    &passive.value,
+                    &scope,
+                    "H",
+                    &format!("{name}'s inductance"),
+                );
+            }
+            Some(element::Kind::Dut(_)) | None => {}
+        }
+    }
+
+    /// The labelled nets of `fixture`'s drawing, which every element of
+    /// `elements` is drawn in, once, its pins connected; none where it
+    /// doesn't parse.
+    fn drawing(
+        &mut self,
+        fixture: &Fixture,
+        elements: &BTreeMap<String, ElementKind>,
+    ) -> Option<BTreeSet<String>> {
+        let file = File::Bench;
+        let drawing = &fixture.drawing;
+        let mut pins = PinNames::new();
+        for (name, kind) in elements {
+            let names: Vec<String> = match kind {
+                ElementKind::Dut => self.schema.ports.clone(),
+                other => other.pins().iter().map(|pin| pin.to_string()).collect(),
+            };
+            pins.insert(name.clone(), names);
+        }
+        // The parser reads lines that `\n` ends: a file's `\r\n` and `\r`
+        // end them too, and places map back to the text as it is written.
+        let text = drawing.text.replace("\r\n", "\n").replace('\r', "\n");
+        let width = text.split('\n').map(str::len).max().unwrap_or(0);
+        let height = text.split('\n').count();
+        let cells = width.saturating_mul(height);
+        if cells > MOST_CELLS {
+            self.error(
+                file,
+                drawn_at(drawing, 0, 0, 1),
+                format!(
+                    "a drawing is at most {MOST_CELLS} cells, its widest line's width times its lines, and this is {width} by {height}: draw it smaller"
+                ),
+            );
+            return None;
+        }
+        let connectivity: Connectivity = match schematic_parser::parse(&text, &pins) {
+            Ok(connectivity) => connectivity,
+            Err(error) => {
+                let place = drawn_at(drawing, error.line, error.column, 1);
+                self.error(
+                    file,
+                    place,
+                    format!("the drawing doesn't parse: {}", error.message),
+                );
+                return None;
+            }
+        };
+        let drawn: BTreeSet<&str> = connectivity
+            .elements
+            .iter()
+            .map(|e| e.name.as_str())
+            .collect();
+        for element in &fixture.elements {
+            if !drawn.contains(element.name.as_str()) {
+                self.error(
+                    file,
+                    at(&element.place),
+                    format!(
+                        "{} is not in the drawing: draw it, or leave it out",
+                        element.name
+                    ),
+                );
+            }
+        }
+        let mut on_net: BTreeMap<&str, usize> = BTreeMap::new();
+        for element in &connectivity.elements {
+            for pin in &element.pins {
+                if let Some(net) = &pin.net {
+                    *on_net.entry(net.as_str()).or_default() += 1;
+                }
+            }
+        }
+        let labelled: BTreeSet<String> = connectivity.labeled_nets.iter().cloned().collect();
+        let words: Vec<String> = ElementKind::ALL
+            .iter()
+            .map(|kind| match kind {
+                ElementKind::Dut => "dut()".to_string(),
+                other => format!("{}(...)", other.word()),
+            })
+            .collect();
+        for element in &connectivity.elements {
+            let place = drawn_at(drawing, element.line, element.column, element.name.len());
+            if !elements.contains_key(&element.name) {
+                self.error(
+                    file,
+                    place,
+                    format!(
+                        "{} is drawn and has no entry in elements: give its kind and value there, as \"{}\": capacitor(q(\"1 pF\")); the kinds are {}",
+                        element.name,
+                        element.name,
+                        listed(&words)
+                    ),
+                );
+                continue;
+            }
+            let unconnected: Vec<&str> = element
+                .pins
+                .iter()
+                .filter(|pin| pin.net.is_none())
+                .map(|pin| pin.name.as_str())
+                .collect();
+            if !unconnected.is_empty() {
+                self.error(
+                    file,
+                    place,
+                    format!(
+                        "pin {} of {} is not connected: draw its wire, or label it in a pin list",
+                        listed(&unconnected),
+                        element.name
+                    ),
+                );
+            }
+            let dangling: Vec<&str> = element
+                .pins
+                .iter()
+                .filter(|pin| {
+                    pin.net
+                        .as_ref()
+                        .is_some_and(|net| !labelled.contains(net) && on_net[net.as_str()] == 1)
+                })
+                .map(|pin| pin.name.as_str())
+                .collect();
+            if !dangling.is_empty() {
+                self.error(
+                    file,
+                    place,
+                    format!(
+                        "pin {} of {} is connected to nothing else: draw its wire to a net",
+                        listed(&dangling),
+                        element.name
+                    ),
+                );
+            }
+        }
+        Some(labelled)
+    }
+
+    fn instance(
+        &mut self,
+        instance: &Instance,
+        fixtures: &BTreeMap<String, FixtureFacts>,
+    ) -> InstanceFacts {
+        let file = File::Bench;
+        let fixture = self.fixture_use(file, &instance.fixture, fixtures);
+        self.condition_override(instance);
+        let type_name = &instance.r#type.name;
+        let Some(measurement) = self.schema.types.get(type_name).cloned() else {
+            self.error(
+                file,
+                at(&instance.r#type.place),
+                format!(
+                    "no measurement type is named {type_name}: the bench's types are {}",
+                    listed(&self.schema.types.keys().collect::<Vec<_>>())
+                ),
+            );
+            return InstanceFacts {
+                measurement: None,
+                bindings: BTreeMap::new(),
+            };
+        };
+        let schema = self.schema;
+        let pool = &schema.pool;
+        let parameters = schema.message(&measurement.parameters);
+        let mut bindings = BTreeMap::new();
+        for argument in &instance.arguments {
+            let Some(field) = parameters.field_by_name(&argument.name) else {
+                self.error(
+                    file,
+                    at(&argument.place),
+                    format!(
+                        "{type_name} has no parameter {}: its parameters are {}",
+                        argument.name,
+                        listed(&field_names(parameters))
+                    ),
+                );
+                continue;
+            };
+            let name = &argument.name;
+            let value_at = argument_at(argument);
+            let fixture_name = &instance.fixture.fixture.name;
+            match (field_type(pool, field), &argument.value) {
+                (
+                    FieldType::Role {
+                        role,
+                        repeated: false,
+                    },
+                    Some(argument::Value::Reference(reference)),
+                ) => {
+                    self.role(role, name, reference, fixture, fixture_name);
+                    bindings.insert(name.clone(), vec![reference.name.clone()]);
+                }
+                (
+                    FieldType::Role {
+                        role,
+                        repeated: true,
+                    },
+                    Some(argument::Value::References(references)),
+                ) => {
+                    let mut seen = BTreeSet::new();
+                    for reference in &references.names {
+                        if !seen.insert(reference.name.as_str()) {
+                            self.error(
+                                file,
+                                at(&reference.place),
+                                format!("{name} binds {} twice", reference.name),
+                            );
+                        }
+                        self.role(role, name, reference, fixture, fixture_name);
+                    }
+                    bindings.insert(
+                        name.clone(),
+                        references.names.iter().map(|r| r.name.clone()).collect(),
+                    );
+                }
+                (FieldType::Role { role, repeated }, _) => {
+                    let form = if repeated {
+                        format!("a list of names, as {name} = [\"...\"]")
+                    } else {
+                        format!("a name, as {name} = \"...\"")
+                    };
+                    self.error(
+                        file,
+                        value_at,
+                        format!(
+                            "{name} is a role, which binds {}: write {form}",
+                            role.what()
+                        ),
+                    );
+                }
+                (FieldType::Quantity(dimension), Some(argument::Value::Expression(expression))) => {
+                    let dimension = dimension.unwrap_or_else(|| quantity::ANY.to_string());
+                    if dimension == quantity::ANY {
+                        self.expression(file, expression, &Scope::Bench);
+                    } else {
+                        self.of_dimension(file, expression, &Scope::Bench, &dimension, name);
+                    }
+                }
+                (FieldType::Quantity(dimension), _) => {
+                    let dimension = dimension.unwrap_or_else(|| quantity::ANY.to_string());
+                    self.error(
+                        file,
+                        value_at,
+                        format!(
+                            "{name} is a quantity of dimension {dimension}: write it as an expression, as q(\"1 {}\")",
+                            if dimension == quantity::ANY { "V" } else { &dimension }
+                        ),
+                    );
+                }
+                (
+                    field_type @ (FieldType::Real | FieldType::Integer(_)),
+                    Some(argument::Value::Expression(expression)),
+                ) => {
+                    if let FieldType::Integer(integer) = field_type {
+                        self.integer(file, expression, name, integer);
+                    } else if let Some(unit) = self.expression(file, expression, &Scope::Bench)
+                        && quantity::of_dimension(&unit, "1").is_err()
+                    {
+                        self.error(
+                            file,
+                            at(&expression.place),
+                            format!("{name} is a number, and this is in {unit}"),
+                        );
+                    }
+                }
+                (FieldType::Real, _) => {
+                    self.error(
+                        file,
+                        value_at,
+                        format!("{name} is a number, as {name} = 0.5"),
+                    );
+                }
+                (FieldType::Integer(integer), _) => {
+                    self.error(
+                        file,
+                        value_at,
+                        format!(
+                            "{name} is {}, a whole number, as {name} = 20",
+                            integer.name()
+                        ),
+                    );
+                }
+                (FieldType::Bool, Some(argument::Value::Flag(_))) => {}
+                (FieldType::Bool, _) => {
+                    self.error(file, value_at, format!("{name} is True or False"));
+                }
+                (FieldType::String, Some(argument::Value::Reference(_))) => {}
+                (FieldType::String, _) => {
+                    self.error(
+                        file,
+                        value_at,
+                        format!("{name} is a string, as {name} = \"...\""),
+                    );
+                }
+                (FieldType::Message(message), _) => {
+                    self.error(
+                        file,
+                        value_at,
+                        format!("{name} is a message, {message}, which the format doesn't set yet"),
+                    );
+                }
+                (FieldType::QuantityMap(_), _) => {
+                    self.error(
+                        file,
+                        value_at,
+                        format!("{name} is a map, which the format doesn't set yet"),
+                    );
+                }
+                (FieldType::Other(what), _) => {
+                    self.error(
+                        file,
+                        value_at,
+                        format!("{name} is {what}, which the format doesn't set yet"),
+                    );
+                }
+            }
+        }
+        for field in parameters.fields() {
+            let name = field.name();
+            if instance
+                .arguments
+                .iter()
+                .any(|argument| argument.name == name)
+            {
+                continue;
+            }
+            // A repeated role left out binds nothing, as `[]` does.
+            if let FieldType::Role { repeated: true, .. } = field_type(pool, field) {
+                bindings.insert(name.to_string(), Vec::new());
+            }
+            let needed = match field_type(pool, field) {
+                FieldType::Role {
+                    role,
+                    repeated: false,
+                } => Some(role.what()),
+                other if is_required(pool, &measurement.parameters, field) => Some(match other {
+                    FieldType::Quantity(Some(dimension)) => {
+                        format!("a quantity of dimension {dimension}")
+                    }
+                    FieldType::Integer(integer) => format!("{}, a whole number", integer.name()),
+                    FieldType::Real => "a number".to_string(),
+                    _ => "a value".to_string(),
+                }),
+                _ => None,
+            };
+            if let Some(needed) = needed {
+                self.error(
+                    file,
+                    at(&instance.place),
+                    format!("{type_name} needs {name}, {needed}: give {name} = ..."),
+                );
+            }
+        }
+        InstanceFacts {
+            measurement: Some(measurement),
+            bindings,
+        }
+    }
+
+    /// `expression`, the value of `name`, an integer field of `integer`'s
+    /// range: a number, and where it is a constant, which the checker
+    /// evaluates, a whole one in its range; the runner holds every other
+    /// value to the range where it binds the parameter (`Integer::refusal`).
+    fn integer(&mut self, file: File, expression: &Expression, name: &str, integer: Integer) {
+        let Some((checked, constant)) = self.checked(file, expression, &Scope::Bench) else {
+            return;
+        };
+        let unit = checked.unit().to_string();
+        if quantity::of_dimension(&unit, "1").is_err() {
+            self.error(
+                file,
+                at(&expression.place),
+                format!("{name} is a number, and this is in {unit}"),
+            );
+            return;
+        }
+        if !constant {
+            return;
+        }
+        let value = evaluate(&checked, &BTreeMap::<String, Value>::new())
+            .map_err(|error| error.message)
+            .and_then(|value| {
+                quantity::convert(value.value, &value.unit, "1").map_err(|error| error.to_string())
+            });
+        let why = match value {
+            Ok(value) => integer.refusal(value),
+            Err(why) => Some(why),
+        };
+        if let Some(why) = why {
+            self.error(
+                file,
+                at(&expression.place),
+                format!("{name} is {}, {why}", integer.name()),
+            );
+        }
+    }
+
+    /// `reference`, which binds `role` as `field`, checked against the
+    /// fixture, where its drawing parsed.
+    fn role(
+        &mut self,
+        role: &Role,
+        field: &str,
+        reference: &Reference,
+        fixture: Option<&FixtureFacts>,
+        fixture_name: &str,
+    ) {
+        let Some(fixture) = fixture else {
+            return;
+        };
+        let name = &reference.name;
+        let place = at(&reference.place);
+        match role.binds {
+            Binds::Net => {
+                let Some(nets) = &fixture.nets else {
+                    return;
+                };
+                if nets.contains(name) {
+                    return;
+                }
+                let is = match fixture.elements.get(name) {
+                    Some(kind) => format!("{name} is {} of {fixture_name}", kind.what()),
+                    None => format!("{fixture_name} has no net {name}"),
+                };
+                self.error(
+                    File::Bench,
+                    place,
+                    format!(
+                        "{is}, where {field} binds {}: its nets are {}",
+                        role.what(),
+                        listed(&nets.iter().collect::<Vec<_>>())
+                    ),
+                );
+            }
+            Binds::Element(kind) => {
+                let found = fixture.elements.get(name);
+                if found == Some(&kind) {
+                    return;
+                }
+                let of_kind: Vec<&String> = fixture
+                    .elements
+                    .iter()
+                    .filter(|(_, k)| **k == kind)
+                    .map(|(name, _)| name)
+                    .collect();
+                let is = match found {
+                    Some(other) => format!("{name} is {} of {fixture_name}", other.what()),
+                    None if fixture
+                        .nets
+                        .as_ref()
+                        .is_some_and(|nets| nets.contains(name)) =>
+                    {
+                        format!("{name} is a net of {fixture_name}")
+                    }
+                    None => format!("{fixture_name} has no element {name}"),
+                };
+                self.error(
+                    File::Bench,
+                    place,
+                    format!(
+                        "{is}, where {field} binds {}: of its elements, {} {}",
+                        role.what(),
+                        listed(&of_kind),
+                        if of_kind.len() == 1 { "is one" } else { "are" }
+                    ),
+                );
+            }
+        }
+    }
+
+    /// The facts of the fixture that `used` names, given each of its
+    /// parameters, each of its dimension; none where the bench has none.
+    fn fixture_use<'f>(
+        &mut self,
+        file: File,
+        used: &FixtureUse,
+        fixtures: &'f BTreeMap<String, FixtureFacts>,
+    ) -> Option<&'f FixtureFacts> {
+        let name = &used.fixture.name;
+        let Some(fixture) = fixtures.get(name) else {
+            self.error(
+                file,
+                at(&used.fixture.place),
+                format!(
+                    "the bench has no fixture {name}: its fixtures are {}",
+                    listed(&fixtures.keys().collect::<Vec<_>>())
+                ),
+            );
+            return None;
+        };
+        for binding in &used.parameters {
+            match fixture
+                .parameters
+                .iter()
+                .find(|(parameter, _)| *parameter == binding.name)
+            {
+                Some((_, dimension)) => {
+                    let what = format!("{name}'s parameter {}", binding.name);
+                    self.of_dimension(file, &binding.value, &Scope::Bench, dimension, &what);
+                }
+                None => {
+                    let takes = if fixture.parameters.is_empty() {
+                        "it takes none: name it as a string".to_string()
+                    } else {
+                        let names: Vec<&str> =
+                            fixture.parameters.iter().map(|(n, _)| n.as_str()).collect();
+                        format!("it takes {}", listed(&names))
+                    };
+                    self.error(
+                        file,
+                        at(&binding.place),
+                        format!("fixture {name} has no parameter {}: {takes}", binding.name),
+                    );
+                }
+            }
+        }
+        for (parameter, dimension) in &fixture.parameters {
+            if !used
+                .parameters
+                .iter()
+                .any(|binding| binding.name == *parameter)
+            {
+                self.error(
+                    file,
+                    at(&used.fixture.place),
+                    format!(
+                        "fixture {name} takes {parameter}, of dimension {dimension}: write {name}({parameter} = ...)"
+                    ),
+                );
+            }
+        }
+        Some(fixture)
+    }
+
+    fn condition_override(&mut self, instance: &Instance) {
+        let Some(over) = instance.at.as_option() else {
+            return;
+        };
+        let file = File::Bench;
+        if let Some(corner) = over.corner.as_option()
+            && !CORNERS.contains(&corner.name.as_str())
+        {
+            self.error(
+                file,
+                at(&corner.place),
+                format!(
+                    "{:?} is no corner: the corners are {}",
+                    corner.name,
+                    listed(CORNERS)
+                ),
+            );
+        }
+        if let Some(supply) = over.supply
+            && supply <= 0.0
+        {
+            self.error(
+                file,
+                at(&over.place),
+                format!("a supply is a fraction of the nominal one, above 0, not {supply}"),
+            );
+        }
+    }
+
+    // -----------------------------------------------------------------------
+    // A spec.
+    // -----------------------------------------------------------------------
+
+    fn spec(&mut self, spec: &Spec, facts: &BenchFacts) {
+        let file = File::Spec;
+        let ports = self.schema.ports.clone();
+        let mut steered = false;
+        for state in &spec.dc_states {
+            self.fixture_use(file, &state.fixture, &facts.fixtures);
+            if let Some(input) = state.steered.as_option() {
+                steered = true;
+                self.port(input, &ports);
+                if state.typical {
+                    self.error(
+                        file,
+                        at(&state.place),
+                        "a typical state is where the block typically runs, and a steered one runs its pair's tail through one side: declare the steered state beside it",
+                    );
+                }
+            }
+        }
+        let typical: Vec<&crate::model::DcState> = spec
+            .dc_states
+            .iter()
+            .filter(|state| state.typical)
+            .collect();
+        if !spec.dc_states.is_empty() && typical.len() != 1 {
+            let place = typical
+                .get(1)
+                .map_or(at(&spec.dc_states[0].place), |state| at(&state.place));
+            self.error(
+                file,
+                place,
+                "exactly one DC state is typical = True: the one at which the block typically runs, where the symmetry test takes the drops",
+            );
+        }
+        self.answered(
+            file,
+            !spec.dc_states.is_empty(),
+            spec.no_dc_state.as_option(),
+            "DC states",
+            "dc_states",
+            "no_dc_state",
+        );
+        for activity in &spec.activities {
+            self.fixture_use(file, &activity.fixture, &facts.fixtures);
+            for (expression, what) in [
+                (&activity.stop, "an activity's stop"),
+                (&activity.step, "an activity's step"),
+                (&activity.period, "an activity's period"),
+            ] {
+                self.of_dimension(file, expression, &Scope::Bench, "s", what);
+            }
+            for input in &activity.steered {
+                steered = true;
+                self.port(input, &ports);
+            }
+        }
+        self.answered(
+            file,
+            !spec.activities.is_empty(),
+            spec.no_activity.as_option(),
+            "activities",
+            "activities",
+            "no_activity",
+        );
+        if steered && let Some(reason) = spec.no_steering.as_option() {
+            self.error(
+                file,
+                at(&reason.place),
+                "a state or an activity is steered, so the spec doesn't say why its use holds no input above the other: leave out no_steering",
+            );
+        }
+        for test in &spec.tests {
+            self.test(test, facts);
+        }
+    }
+
+    /// That a spec says whether it has a hook, `plural`, and why not, but
+    /// not both.
+    fn answered(
+        &mut self,
+        file: File,
+        has: bool,
+        reason: Option<&crate::model::Reason>,
+        plural: &str,
+        word: &str,
+        refusal: &str,
+    ) {
+        match (has, reason) {
+            (true, Some(reason)) => self.error(
+                file,
+                at(&reason.place),
+                format!("the spec declares {plural}, so it doesn't say why it has none: leave out {refusal}"),
+            ),
+            (false, None) => self.error(
+                file,
+                None,
+                format!(
+                    "a spec says whether its block has {plural}: declare {word} = {{...}}, or {refusal} = \"why\""
+                ),
+            ),
+            _ => {}
+        }
+    }
+
+    fn port(&mut self, input: &Reference, ports: &[String]) {
+        if !ports.contains(&input.name) {
+            self.error(
+                File::Spec,
+                at(&input.place),
+                format!(
+                    "the block under test has no port {}: steered names one of its inputs, of {}",
+                    input.name,
+                    listed(ports)
+                ),
+            );
+        }
+    }
+
+    fn test(&mut self, test: &Test, facts: &BenchFacts) {
+        let file = File::Spec;
+        for condition in &test.conditions {
+            self.axis(condition);
+        }
+        let mut measures = BTreeMap::new();
+        for measure in &test.measures {
+            let instance = facts.instances.get(&measure.instance.name);
+            if instance.is_none() {
+                self.error(
+                    file,
+                    at(&measure.instance.place),
+                    format!(
+                        "the bench has no measurement {}: its measurements are {}",
+                        measure.instance.name,
+                        listed(&facts.instances.keys().collect::<Vec<_>>())
+                    ),
+                );
+            }
+            let population = match &measure.population {
+                Some(measure::Population::MonteCarlo(_)) => Some(Population::MonteCarlo),
+                Some(measure::Population::Gradients(_)) => Some(Population::Gradients),
+                None => None,
+            };
+            measures
+                .entry(measure.name.clone())
+                .or_insert(MeasureFacts {
+                    name: &measure.instance.name,
+                    instance,
+                    population,
+                });
+        }
+        let scope = Scope::Test(&measures);
+        for expectation in &test.expectations {
+            let label = &expectation.label;
+            let value = self.expression(file, &expectation.value, &scope);
+            let same = |checker: &mut Self, limit: &Expression, what: &str| {
+                let unit = checker.expression(file, limit, &scope)?;
+                if let Some(value) = &value
+                    && !quantity::same_dimension(value, &unit).unwrap_or(false)
+                {
+                    checker.error(
+                        file,
+                        at(&limit.place),
+                        format!(
+                            "{label}'s value is in {value} and its {what} in {unit}, two dimensions: hold a figure to a limit of its own dimension"
+                        ),
+                    );
+                }
+                Some(unit)
+            };
+            match &expectation.limit {
+                Some(expectation::Limit::AtLeast(limit))
+                | Some(expectation::Limit::AtMost(limit)) => {
+                    same(self, limit, "limit");
+                }
+                Some(expectation::Limit::Between(range)) => {
+                    same(self, &range.low, "lower bound");
+                    same(self, &range.high, "upper bound");
+                }
+                Some(expectation::Limit::Within(tolerance)) => {
+                    same(self, &tolerance.target, "target");
+                    let unit = self.expression(file, &tolerance.tolerance, &scope);
+                    if let (Some(value), Some(unit)) = (&value, unit) {
+                        let differences =
+                            quantity::difference_unit(value).unwrap_or_else(|_| value.clone());
+                        if !quantity::same_dimension(&differences, &unit).unwrap_or(false) {
+                            self.error(
+                                file,
+                                at(&tolerance.tolerance.place),
+                                format!(
+                                    "{label}'s tolerance is a difference of its value's, in {differences}, and this is in {unit}"
+                                ),
+                            );
+                        }
+                    }
+                }
+                Some(expectation::Limit::WithinRelative(tolerance)) => {
+                    same(self, &tolerance.target, "target");
+                    let unit = self.expression(file, &tolerance.tolerance, &scope);
+                    if let Some(unit) = unit
+                        && quantity::of_dimension(&unit, "1").is_err()
+                    {
+                        self.error(
+                            file,
+                            at(&tolerance.tolerance.place),
+                            format!("{label}'s tolerance is a fraction of its target, a number, and this is in {unit}"),
+                        );
+                    }
+                }
+                None => self.error(
+                    file,
+                    at(&expectation.place),
+                    format!("{label} has no limit"),
+                ),
+            }
+        }
+    }
+
+    fn axis(&mut self, axis: &crate::model::Axis) {
+        let file = File::Spec;
+        match &axis.kind {
+            Some(axis::Kind::Corners(names)) | Some(axis::Kind::PassiveCorners(names)) => {
+                let known = if matches!(axis.kind, Some(axis::Kind::Corners(_))) {
+                    CORNERS
+                } else {
+                    PASSIVE_CORNERS
+                };
+                for name in &names.names {
+                    if !known.contains(&name.name.as_str()) {
+                        self.error(
+                            file,
+                            at(&name.place),
+                            format!("{:?} is no corner: they are {}", name.name, listed(known)),
+                        );
+                    }
+                }
+            }
+            Some(axis::Kind::Supplies(numbers)) => {
+                if let Some(value) = numbers.values.iter().find(|value| **value <= 0.0) {
+                    self.error(
+                        file,
+                        at(&axis.place),
+                        format!("a supply is a fraction of the nominal one, above 0, not {value}"),
+                    );
+                }
+            }
+            Some(axis::Kind::Temperatures(_)) | None => {}
+        }
+    }
+}
+
+fn kind(element: &Element) -> Option<ElementKind> {
+    Some(match element.kind.as_ref()? {
+        element::Kind::Dut(_) => ElementKind::Dut,
+        element::Kind::VoltageSource(_) => ElementKind::VoltageSource,
+        element::Kind::CurrentSource(_) => ElementKind::CurrentSource,
+        element::Kind::Resistor(_) => ElementKind::Resistor,
+        element::Kind::Capacitor(_) => ElementKind::Capacitor,
+        element::Kind::Inductor(_) => ElementKind::Inductor,
+    })
+}
+
+/// Where an argument's value stands, else its name.
+fn argument_at(argument: &crate::model::Argument) -> Option<At> {
+    let place = match &argument.value {
+        Some(argument::Value::Expression(expression)) => &expression.place,
+        Some(argument::Value::Reference(reference)) => &reference.place,
+        Some(argument::Value::References(references)) => &references.place,
+        Some(argument::Value::Flag(flag)) => &flag.place,
+        None => &argument.place,
+    };
+    at(place)
+}
+
+/// Where the drawing's `line` and `column`, from 1, the column in
+/// characters, as its parser counts both, stand in its file, for `length`
+/// characters; its first character where the parser gives no place, 0. The
+/// drawing's lines end at `\n`, `\r\n` and a `\r` alone, as the parser
+/// reads them once they are `\n`, and every range stands on characters'
+/// boundaries.
+fn drawn_at(drawing: &Drawing, line: usize, column: usize, length: usize) -> Option<At> {
+    let place = at(&drawing.place)?;
+    let text = drawing.text.as_str();
+    let char_end = |from: usize, count: usize, limit: usize| {
+        text[from..limit]
+            .char_indices()
+            .nth(count)
+            .map_or(limit, |(offset, _)| from + offset)
+    };
+    if line == 0 {
+        let end = char_end(0, 1, text.len());
+        return Some(At {
+            end: place.start + to_u32(end.max(1)),
+            ..place
+        });
+    }
+    let mut starts = vec![0];
+    let bytes = text.as_bytes();
+    for (i, byte) in bytes.iter().enumerate() {
+        let ends = match byte {
+            b'\n' => true,
+            b'\r' => bytes.get(i + 1) != Some(&b'\n'),
+            _ => false,
+        };
+        if ends {
+            starts.push(i + 1);
+        }
+    }
+    let line_start = starts.get(line - 1).copied().unwrap_or(text.len());
+    let line_end = text[line_start..]
+        .find(['\r', '\n'])
+        .map_or(text.len(), |end| line_start + end);
+    let start = char_end(line_start, column.saturating_sub(1), line_end);
+    let end = char_end(start, length.max(1), line_end).max(start);
+    Some(At {
+        line: place.line + to_u32(line) - 1,
+        column: if line == 1 {
+            (place.column + to_u32(column)).saturating_sub(1)
+        } else {
+            to_u32(column)
+        },
+        start: place.start + to_u32(start),
+        end: place.start + to_u32(end),
+    })
+}

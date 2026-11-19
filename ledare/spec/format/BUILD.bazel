@@ -1,0 +1,99 @@
+load("@protobuf//bazel:proto_library.bzl", "proto_library")
+load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
+load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
+load("//tools/buffa:defs.bzl", "buffa_rust_library")
+
+# The file format that benches and specs share (proposals/measurements.md,
+# "Where the code lives"; decisions/specs.md, "The format of benches and
+# specs"): the model's protos, the reader of a file into them, and their
+# type checker, as Stick's front end is in ledare/layout/stick/frontend.
+package(default_visibility = ["//ledare:users"])
+
+# The model of a bench file and a spec file.
+proto_library(
+    name = "format_proto",
+    srcs = ["format.proto"],
+)
+
+buffa_rust_library(
+    name = "format_rust_proto",
+    proto = ":format_proto",
+)
+
+# The crate `spec_format`: `read_bench` and `read_spec`, a file's text to
+# its model, and `check`, a bench and a spec checked against the schemas
+# of the block, its condition and its measurement types.
+rust_library(
+    name = "format",
+    srcs = [
+        "check.rs",
+        "diagnostic.rs",
+        "expression.rs",
+        "lib.rs",
+        "names.rs",
+        "read.rs",
+        "roles.rs",
+        "schema.rs",
+        "structure.rs",
+        "tests.rs",
+    ],
+    crate_name = "spec_format",
+    deps = [
+        ":format_rust_proto",
+        "//ledare/quantity:from_python",
+        "//ledare/quantity:quantity_rust",
+        "//ledare/quantity:quantity_rust_proto",
+        "//ledare/schematic/parser",
+        "@crates//:buffa",
+        "@crates//:buffa-descriptor",
+        "@crates//:ruff_python_ast",
+        "@crates//:ruff_python_parser",
+        "@crates//:ruff_text_size",
+    ],
+)
+
+# The parameters and requirements of the tests' own block.
+proto_library(
+    name = "format_test_proto",
+    testonly = True,
+    srcs = ["format_test.proto"],
+    visibility = ["//visibility:private"],
+    deps = [
+        "//ledare/quantity:quantity_proto",
+        "//ledare/spec/measurements:roles_proto",
+    ],
+)
+
+descriptor_set(
+    name = "format_test_descriptors",
+    testonly = True,
+    visibility = ["//visibility:private"],
+    deps = [
+        ":format_test_proto",
+        "//ledare/spec:measurement_proto",
+    ],
+)
+
+rust_test(
+    name = "format_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":format",
+    # The descriptors of the tests' own block and type, and the descriptions
+    # of the library's three types that the tests' bench instantiates.
+    data = [
+        ":format_test_descriptors",
+        "//ledare/spec/measurements:amplifier_offset_description",
+        "//ledare/spec/measurements:open_loop_response_description",
+        "//ledare/spec/measurements:operating_point_description",
+    ],
+    env = {
+        "AMPLIFIER_OFFSET": "$(rlocationpath //ledare/spec/measurements:amplifier_offset_description)",
+        "FORMAT_TEST_DESCRIPTORS": "$(rlocationpath :format_test_descriptors)",
+        "OPEN_LOOP_RESPONSE": "$(rlocationpath //ledare/spec/measurements:open_loop_response_description)",
+        "OPERATING_POINT": "$(rlocationpath //ledare/spec/measurements:operating_point_description)",
+    },
+    deps = ["@rules_rust//rust/runfiles"],
+)

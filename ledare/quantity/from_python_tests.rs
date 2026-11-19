@@ -380,3 +380,36 @@ fn a_text_too_long_or_too_deep_is_refused_without_recursing() {
     let nested = format!("{}-1{}", "abs(".repeat(32), ")".repeat(32));
     is(eval(&nested, &[]), 1.0, "1");
 }
+
+#[test]
+fn to_states_a_value_in_a_unit() {
+    let names = [("budget", 0.000161, "V"), ("gradient", 10.0, "V/m")];
+    let length = eval("to(budget / gradient, \"m\")", &names);
+    assert_eq!((length.value, length.unit.as_str()), (0.000161 / 10.0, "m"));
+    let gain = eval("to(q(\"100 V/V\"), \"dB\")", &[]);
+    assert_eq!((gain.value, gain.unit.as_str()), (40.0, "dB"));
+    assert_eq!(
+        refused("to(x, \"Vx\")"),
+        [
+            "1:8: unit \"Vx\": \"Vx\" is no unit of the registry's, nor one with a prefix: to takes an expression and a string of a unit, as to(x, \"m\")"
+        ]
+    );
+    assert_eq!(
+        refused("to(x)"),
+        ["1:1: to takes an expression and a string of a unit, as to(x, \"m\")"]
+    );
+    assert_eq!(
+        refused("to(x, m)"),
+        ["1:7: to takes an expression and a string of a unit, as to(x, \"m\")"]
+    );
+    assert_eq!(
+        refused("2 * to"),
+        ["1:5: to is reserved: it states a value in a unit, as to(x, \"m\")"]
+    );
+    assert_eq!(
+        mistyped("to(x, \"A\")", &[("x", 1.0, "V")]),
+        [
+            "1:1: can't state V (at 1:4) in A: \"V\" doesn't convert to \"A\": they are of different dimensions; to(...) states a value in a unit of its own dimension"
+        ]
+    );
+}

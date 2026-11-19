@@ -1,0 +1,646 @@
+//! The schemas that a bench and a spec are checked against: the block's
+//! parameters and requirements messages and the condition's, as
+//! descriptors; each measurement type's description, its parameters and
+//! result with their descriptors, and its roles; and the ports of the block
+//! under test.
+
+use std::collections::BTreeMap;
+
+use buffa::{ExtensionSet, Message, UnknownFieldData, UnknownFields};
+use buffa_descriptor::generated::descriptor::feature_set::FieldPresence;
+use buffa_descriptor::generated::descriptor::field_descriptor_proto::Label;
+use buffa_descriptor::generated::descriptor::{
+    DescriptorProto, FeatureSet, FieldDescriptorProto, FileDescriptorSet,
+};
+use buffa_descriptor::{
+    DescriptorPool, FieldDescriptor, FieldKind, MessageDescriptor, ScalarType, SingularKind,
+};
+use quantity_rust_proto::ledare::DIMENSION;
+
+use crate::diagnostic::listed;
+use crate::expression::key_of;
+use crate::roles::{ROLES, Role, role};
+
+/// A measurement type of the library, as its description gives it
+/// (`ledare_measurement`'s `<name>_description`): the name that a bench calls
+/// it by, `amplifier_offset`; the full names of its parameters' and its
+/// result's messages; the descriptors of both and their imports; its roles;
+/// and whether it is a search, and of how many stages at most.
+#[derive(Clone, Debug, PartialEq)]
+pub struct MeasurementType {
+    pub name: String,
+    pub parameters: String,
+    pub result: String,
+    pub descriptors: FileDescriptorSet,
+    pub roles: Vec<TypeRole>,
+    pub search: bool,
+    pub max_stages: u32,
+}
+
+impl MeasurementType {
+    /// The type whose description `bytes` are, a binary
+    /// `ledare.measurements.Description`, as `ledare_measurement`'s
+    /// `<name>_description` writes it, under `name`, which a bench calls it
+    /// by, its target's. Read by the description's field numbers, as no
+    /// crate of the types' protocol.proto is built (it imports the
+    /// simulator's protos): 2 and 3 its messages' full names, 4 their
+    /// FileDescriptorSet, 5 and 6 whether it searches and over how many
+    /// stages, 7 each role, a `RoleField` of its field (1), its message's
+    /// full name (2) and whether it is repeated (3). A field of another
+    /// number, as 1, the type's class's name, is skipped, as a reader of an
+    /// older version skips a newer one's.
+    pub fn from_description(name: &str, bytes: &[u8]) -> Result<MeasurementType, String> {
+        let wrong = |what: &str| format!("{name}'s description: {what}");
+        let fields = UnknownFields::decode_from_slice(bytes)
+            .map_err(|error| wrong(&format!("it doesn't decode: {error}")))?;
+        let text = |bytes: Vec<u8>, what: &str| {
+            String::from_utf8(bytes).map_err(|_| wrong(&format!("its {what} isn't UTF-8")))
+        };
+        let mut described = MeasurementType {
+            name: name.to_string(),
+            parameters: String::new(),
+            result: String::new(),
+            descriptors: FileDescriptorSet::default(),
+            roles: Vec::new(),
+            search: false,
+            max_stages: 0,
+        };
+        for field in fields {
+            match (field.number, field.data) {
+                (2, UnknownFieldData::LengthDelimited(bytes)) => {
+                    described.parameters = text(bytes, "parameters' name")?;
+                }
+                (3, UnknownFieldData::LengthDelimited(bytes)) => {
+                    described.result = text(bytes, "result's name")?;
+                }
+                (4, UnknownFieldData::LengthDelimited(bytes)) => {
+                    let files = FileDescriptorSet::decode_from_slice(&bytes)
+                        .map_err(|error| wrong(&format!("its files don't decode: {error}")))?;
+                    described.descriptors.file.extend(files.file);
+                }
+                (5, UnknownFieldData::Varint(value)) => described.search = value != 0,
+                (6, UnknownFieldData::Varint(value)) => {
+                    described.max_stages = u32::try_from(value)
+                        .map_err(|_| wrong("its max_stages is past 32 bits"))?;
+                }
+                (7, UnknownFieldData::LengthDelimited(bytes)) => {
+                    described
+                        .roles
+                        .push(role_field(&bytes).map_err(|why| wrong(&why))?);
+                }
+                (2..=7, _) => {
+                    return Err(wrong(&format!(
+                        "its field {} is of another wire type",
+                        field.number
+                    )));
+                }
+                _ => {}
+            }
+        }
+        if described.parameters.is_empty() || described.result.is_empty() {
+            return Err(wrong("it names no parameters' or result's message"));
+        }
+        Ok(described)
+    }
+}
+
+/// A `RoleField` of a description, by its field numbers.
+fn role_field(bytes: &[u8]) -> Result<TypeRole, String> {
+    let fields = UnknownFields::decode_from_slice(bytes)
+        .map_err(|error| format!("a role doesn't decode: {error}"))?;
+    let mut role = TypeRole {
+        field: String::new(),
+        reference: String::new(),
+        repeated: false,
+    };
+    for field in fields {
+        match (field.number, field.data) {
+            (1, UnknownFieldData::LengthDelimited(bytes)) => {
+                role.field = String::from_utf8(bytes).map_err(|_| "a role's field isn't UTF-8")?;
+            }
+            (2, UnknownFieldData::LengthDelimited(bytes)) => {
+                role.reference =
+                    String::from_utf8(bytes).map_err(|_| "a role's type isn't UTF-8")?;
+            }
+            (3, UnknownFieldData::Varint(value)) => role.repeated = value != 0,
+            (1..=3, _) => {
+                return Err(format!(
+                    "a role's field {} is of another wire type",
+                    field.number
+                ));
+            }
+            _ => {}
+        }
+    }
+    if role.field.is_empty() || role.reference.is_empty() {
+        return Err("a role names no field or no type".to_string());
+    }
+    Ok(role)
+}
+
+/// A role of a type, as its description gives it: its parameters' field,
+/// the full name of the reference that the field is, and whether it is
+/// repeated.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TypeRole {
+    pub field: String,
+    pub reference: String,
+    pub repeated: bool,
+}
+
+/// A type as the checker reads it, its descriptors in the schema's pool.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Typed {
+    pub(crate) parameters: String,
+    pub(crate) result: String,
+}
+
+/// What a bench and a spec are checked against: the descriptors of the
+/// block's messages, of the condition and of every type, in one pool.
+pub struct Schema {
+    pub(crate) pool: DescriptorPool,
+    pub(crate) parameters: String,
+    pub(crate) requirements: String,
+    pub(crate) condition: String,
+    pub(crate) types: BTreeMap<String, Typed>,
+    pub(crate) ports: Vec<String>,
+}
+
+const QUANTITY: &str = "ledare.Quantity";
+
+impl Schema {
+    /// The schema of a block whose parameters and requirements are the
+    /// messages `parameters` and `requirements` of `block`, a descriptor set,
+    /// by their full names, whose conditions are `condition`'s
+    /// (`ledare.Condition`), which `block` holds too, whose benches
+    /// instantiate `types`, and whose ports are `ports`, in order; or why it
+    /// isn't one: a message that the descriptors lack, two types of one
+    /// name, or a type's roles that its description and its parameters
+    /// state otherwise.
+    pub fn new(
+        block: FileDescriptorSet,
+        parameters: &str,
+        requirements: &str,
+        condition: &str,
+        types: Vec<MeasurementType>,
+        ports: &[String],
+    ) -> Result<Schema, String> {
+        let mut pool = DescriptorPool::new(block)
+            .map_err(|error| format!("the block's descriptors: {error}"))?;
+        let mut by_name = BTreeMap::new();
+        let mut described = Vec::new();
+        for measurement in types {
+            // A file that the pool holds already, by its name, is skipped.
+            pool.add_file_descriptor_set(measurement.descriptors)
+                .map_err(|error| format!("{}'s descriptors: {error}", measurement.name))?;
+            let typed = Typed {
+                parameters: measurement.parameters,
+                result: measurement.result,
+            };
+            if by_name.insert(measurement.name.clone(), typed).is_some() {
+                return Err(format!(
+                    "two measurement types are named {}",
+                    measurement.name
+                ));
+            }
+            described.push((measurement.name, measurement.roles));
+        }
+        let mut named = vec![parameters, requirements, condition];
+        for typed in by_name.values() {
+            named.push(&typed.parameters);
+            named.push(&typed.result);
+        }
+        for name in named {
+            if pool.message_by_name(name).is_none() {
+                return Err(format!("the descriptors have no message {name}"));
+            }
+        }
+        for (name, roles) in &described {
+            roles_agree(&pool, name, &by_name[name].parameters, roles)?;
+        }
+        if ports.is_empty() {
+            return Err("the block under test has no ports".to_string());
+        }
+        Ok(Schema {
+            pool,
+            parameters: parameters.to_string(),
+            requirements: requirements.to_string(),
+            condition: condition.to_string(),
+            types: by_name,
+            ports: ports.to_vec(),
+        })
+    }
+
+    pub(crate) fn message(&self, full_name: &str) -> &MessageDescriptor {
+        self.pool
+            .message_by_name(full_name)
+            .expect("the schema's messages are the pool's")
+    }
+}
+
+/// That the roles of `name`'s description are the fields of its parameters,
+/// `parameters`, that the checker reads as roles, each of its reference and
+/// repetition, every reference one that it recognizes (`ROLES`).
+fn roles_agree(
+    pool: &DescriptorPool,
+    name: &str,
+    parameters: &str,
+    roles: &[TypeRole],
+) -> Result<(), String> {
+    let message = pool
+        .message_by_name(parameters)
+        .expect("a type's parameters are the pool's");
+    for described in roles {
+        let field = &described.field;
+        if role(&described.reference).is_none() {
+            let known: Vec<&str> = ROLES.iter().map(|role| role.message).collect();
+            return Err(format!(
+                "{name}'s role {field} is a {}, which the format's checker doesn't recognize: it recognizes {}",
+                described.reference,
+                listed(&known)
+            ));
+        }
+        let Some(found) = message.field_by_name(field) else {
+            return Err(format!(
+                "{name}'s description names a role {field}, which its parameters, {parameters}, lack"
+            ));
+        };
+        let agrees = matches!(
+            field_type(pool, found),
+            FieldType::Role { role, repeated }
+                if role.message == described.reference && repeated == described.repeated
+        );
+        if !agrees {
+            return Err(format!(
+                "{name}'s description says that its role {field} is {}{}, which its parameters' field isn't",
+                if described.repeated {
+                    "repeated "
+                } else {
+                    "a "
+                },
+                described.reference
+            ));
+        }
+    }
+    for field in message.fields() {
+        if matches!(field_type(pool, field), FieldType::Role { .. })
+            && !roles
+                .iter()
+                .any(|described| described.field == field.name())
+        {
+            return Err(format!(
+                "{name}'s parameters' field {} is a role, which its description doesn't name",
+                field.name()
+            ));
+        }
+    }
+    Ok(())
+}
+
+/// What a field holds, as the checker reads or sets it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum FieldType {
+    /// A `ledare.Quantity` of the dimension that it states, if it does.
+    Quantity(Option<String>),
+    /// A double or a float.
+    Real,
+    /// An integer of its width and signedness.
+    Integer(Integer),
+    Bool,
+    String,
+    /// A role, singular or repeated.
+    Role {
+        role: &'static Role,
+        repeated: bool,
+    },
+    /// Another message, by its full name.
+    Message(String),
+    /// A map from strings to quantities of the dimension that it states.
+    QuantityMap(Option<String>),
+    /// Anything else: what it is.
+    Other(String),
+}
+
+/// An integer field's range: its width and signedness, the type's
+/// `int32`, `uint64` and so on.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Integer {
+    pub signed: bool,
+    pub bits: u32,
+}
+
+/// The largest integer whose neighbours doubles write exactly too, 2^53 - 1:
+/// an expression's value is a double, which beyond it may be another
+/// integer than the one that its file writes.
+const EXACT: f64 = 9_007_199_254_740_991.0;
+
+impl Integer {
+    pub fn new(signed: bool, bits: u32) -> Integer {
+        Integer { signed, bits }
+    }
+
+    /// Its type's name, with its article: `an int32`, `a uint64`.
+    pub fn name(self) -> String {
+        if self.signed {
+            format!("an int{}", self.bits)
+        } else {
+            format!("a uint{}", self.bits)
+        }
+    }
+
+    /// The least and the most that it holds, of the integers that a double
+    /// writes exactly.
+    pub fn range(self) -> (f64, f64) {
+        let most = if self.signed {
+            self.bits - 1
+        } else {
+            self.bits
+        };
+        let most = (2f64.powi(i32::try_from(most).unwrap_or(64)) - 1.0).min(EXACT);
+        let least = if self.signed { -most - 1.0 } else { 0.0 };
+        (least.max(-EXACT), most)
+    }
+
+    /// Why `value`, an expression's, can't stand in the field, if it can't,
+    /// as "the field is an int32, ..." ends: a value that isn't whole, or
+    /// that is out of its range; what the checker refuses of a constant,
+    /// and the runner of every value where it binds a parameter.
+    pub fn refusal(self, value: f64) -> Option<String> {
+        let (least, most) = self.range();
+        if value.fract() != 0.0 || !value.is_finite() {
+            return Some(format!("a whole number, not {value}"));
+        }
+        if value < least || value > most {
+            return Some(format!("from {least} to {most}, not {value}"));
+        }
+        None
+    }
+}
+
+/// What `field` of `pool` holds.
+pub fn field_type(pool: &DescriptorPool, field: &FieldDescriptor) -> FieldType {
+    let dimension = || {
+        field
+            .options()
+            .and_then(|options| options.extension(&DIMENSION))
+    };
+    let message = |kind: &SingularKind| match kind {
+        SingularKind::Message(index) => Some(pool.message(*index).full_name().to_string()),
+        _ => None,
+    };
+    match field.kind() {
+        FieldKind::Singular(kind) => match &kind {
+            SingularKind::Scalar(scalar) => match scalar {
+                ScalarType::Double | ScalarType::Float => FieldType::Real,
+                ScalarType::Bool => FieldType::Bool,
+                ScalarType::String => FieldType::String,
+                ScalarType::Bytes => FieldType::Other("bytes".to_string()),
+                ScalarType::Int32 | ScalarType::Sint32 | ScalarType::Sfixed32 => {
+                    FieldType::Integer(Integer::new(true, 32))
+                }
+                ScalarType::Int64 | ScalarType::Sint64 | ScalarType::Sfixed64 => {
+                    FieldType::Integer(Integer::new(true, 64))
+                }
+                ScalarType::Uint32 | ScalarType::Fixed32 => {
+                    FieldType::Integer(Integer::new(false, 32))
+                }
+                ScalarType::Uint64 | ScalarType::Fixed64 => {
+                    FieldType::Integer(Integer::new(false, 64))
+                }
+            },
+            SingularKind::Enum(_) => FieldType::Other("an enum".to_string()),
+            SingularKind::Message(_) => {
+                let name = message(&kind).expect("a message field names its message");
+                if name == QUANTITY {
+                    FieldType::Quantity(dimension())
+                } else if let Some(role) = role(&name) {
+                    FieldType::Role {
+                        role,
+                        repeated: false,
+                    }
+                } else {
+                    FieldType::Message(name)
+                }
+            }
+        },
+        FieldKind::List(kind) => match message(&kind).as_deref().and_then(role) {
+            Some(role) => FieldType::Role {
+                role,
+                repeated: true,
+            },
+            None => FieldType::Other("a repeated field".to_string()),
+        },
+        FieldKind::Map { key, value } => {
+            let string_key = key == ScalarType::String;
+            match message(&value) {
+                Some(name) if string_key && name == QUANTITY => FieldType::QuantityMap(dimension()),
+                _ => FieldType::Other("a map".to_string()),
+            }
+        }
+    }
+}
+
+/// The fields of `message`, by name, in its order, for a message that lists
+/// them.
+pub fn field_names(message: &MessageDescriptor) -> Vec<String> {
+    message
+        .fields()
+        .iter()
+        .map(|field| field.name().to_string())
+        .collect()
+}
+
+/// `message`'s field `name`, or why it has none: what it has instead.
+pub fn field<'m>(
+    message: &'m MessageDescriptor,
+    name: &str,
+    of: &str,
+) -> Result<&'m FieldDescriptor, String> {
+    message.field_by_name(name).ok_or_else(|| {
+        format!(
+            "{of} has no field {name}: its fields are {}",
+            listed(&field_names(message))
+        )
+    })
+}
+
+/// What a path of fields reads: a quantity's unit, its dimension's, and the
+/// map field and key that the path's last part read, where it read one.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Reading {
+    pub unit: String,
+    pub keyed: Option<(String, String)>,
+}
+
+/// The unit of the figure that `path` reads of `message`, which `of` names,
+/// a quantity in its field's dimension and a number in `1`; or why it reads
+/// none, and what it may read instead.
+pub fn read_path(
+    pool: &DescriptorPool,
+    message: &str,
+    of: &str,
+    path: &[String],
+) -> Result<Reading, String> {
+    let mut descriptor = pool
+        .message_by_name(message)
+        .expect("a schema's messages are its pool's");
+    let mut named = of.to_string();
+    let mut rest = path;
+    loop {
+        let Some((first, after)) = rest.split_first() else {
+            return Err(format!(
+                "{named} is a message, which an expression reads a figure of: its fields are {}",
+                listed(&field_names(descriptor))
+            ));
+        };
+        if let Some(key) = key_of(first) {
+            return Err(format!(
+                "{named} is a message, whose fields an expression reads by name, not by a key, {key:?}: its fields are {}",
+                listed(&field_names(descriptor))
+            ));
+        }
+        let found = field(descriptor, first, &named)?;
+        named = format!("{named}.{first}");
+        let quantity = |dimension: Option<String>, named: &str| match dimension.as_deref() {
+            None => Err(format!(
+                "{named} states no dimension, (ledare.dimension), which a check reads"
+            )),
+            Some(quantity::ANY) => Err(format!(
+                "{named} is of dimension any, which no check can type: an expression reads a figure of a stated dimension"
+            )),
+            Some(dimension) => Ok(dimension.to_string()),
+        };
+        let figure = |unit: Result<String, String>, keyed: Option<(String, String)>| {
+            unit.map(|unit| Reading { unit, keyed })
+        };
+        match field_type(pool, found) {
+            FieldType::Quantity(dimension) => {
+                if !after.is_empty() {
+                    return Err(format!("{named} is a quantity, which has no fields"));
+                }
+                return figure(quantity(dimension, &named), None);
+            }
+            FieldType::Real | FieldType::Integer(_) => {
+                if !after.is_empty() {
+                    return Err(format!("{named} is a number, which has no fields"));
+                }
+                return figure(Ok("1".to_string()), None);
+            }
+            FieldType::QuantityMap(dimension) => {
+                let key = match after {
+                    [one] => key_of(one),
+                    _ => None,
+                };
+                let Some(key) = key else {
+                    let example = match after.first() {
+                        Some(part) => key_of(part).unwrap_or(part).to_string(),
+                        None => "VDD".to_string(),
+                    };
+                    return Err(format!(
+                        "{named} is a map of quantities, of which an expression reads one by its key, as {named}[{example:?}]"
+                    ));
+                };
+                let unit = quantity(dimension, &named);
+                return figure(unit, Some((first.clone(), key.to_string())));
+            }
+            FieldType::Message(name) => {
+                descriptor = pool
+                    .message_by_name(&name)
+                    .expect("a message field's message is its pool's");
+                rest = after;
+            }
+            FieldType::Bool => {
+                return Err(format!("{named} is a bool, which an expression can't read"));
+            }
+            FieldType::String => {
+                return Err(format!(
+                    "{named} is a string, which an expression can't read"
+                ));
+            }
+            FieldType::Role { .. } => {
+                return Err(format!("{named} is a role, which an expression can't read"));
+            }
+            FieldType::Other(what) => {
+                return Err(format!("{named} is {what}, which an expression can't read"));
+            }
+        }
+    }
+}
+
+/// Whether `field` of `message` is required: `LEGACY_REQUIRED` by its own
+/// features or the nearest that its messages or its file set, or `required`
+/// in proto2. Read from the raw descriptors, as buffa reports every singular
+/// message field's presence as explicit (proposals/done/stick.md, "The
+/// protobuf library").
+pub fn is_required(pool: &DescriptorPool, message: &str, field: &FieldDescriptor) -> bool {
+    let Some(file) = pool.file_containing_symbol(message) else {
+        return false;
+    };
+    let package = file.package.as_deref().unwrap_or("");
+    let relative = if package.is_empty() {
+        Some(message)
+    } else {
+        message
+            .strip_prefix(package)
+            .and_then(|rest| rest.strip_prefix('.'))
+    };
+    let Some(relative) = relative else {
+        return false;
+    };
+    let mut chain: Vec<&DescriptorProto> = Vec::new();
+    for name in relative.split('.') {
+        let candidates = match chain.last() {
+            Some(parent) => &parent.nested_type,
+            None => &file.message_type,
+        };
+        match candidates.iter().find(|m| m.name.as_deref() == Some(name)) {
+            Some(found) => chain.push(found),
+            None => return false,
+        }
+    }
+    let Some(raw) = chain.last().and_then(|m| {
+        m.field
+            .iter()
+            .find(|f| f.number == Some(i32::try_from(field.number()).unwrap_or(-1)))
+    }) else {
+        return false;
+    };
+    required(
+        file.options
+            .as_option()
+            .and_then(|o| presence(o.features.as_option())),
+        &chain,
+        raw,
+    )
+}
+
+fn presence(features: Option<&FeatureSet>) -> Option<FieldPresence> {
+    features.and_then(|f| f.field_presence)
+}
+
+fn required(
+    file: Option<FieldPresence>,
+    chain: &[&DescriptorProto],
+    field: &FieldDescriptorProto,
+) -> bool {
+    if field.label == Some(Label::LABEL_REQUIRED) {
+        return true;
+    }
+    let own = field
+        .options
+        .as_option()
+        .and_then(|options| presence(options.features.as_option()));
+    let inherited = || {
+        chain
+            .iter()
+            .rev()
+            .find_map(|message| {
+                message
+                    .options
+                    .as_option()
+                    .and_then(|options| presence(options.features.as_option()))
+            })
+            .or(file)
+    };
+    own.or_else(inherited) == Some(FieldPresence::LEGACY_REQUIRED)
+}
