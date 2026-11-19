@@ -3,13 +3,16 @@
 //! that a drawn schematic's front end is to read, so that a word means one
 //! thing in both (proposals/schematic_format.md, "The words, shared"); the
 //! finish reads its group properties' words. It is on the declarations' and
-//! the circuit's protos alone, with neither Starlark nor a parser of
-//! Python's syntax: reading a word's arguments, and where an error stands,
+//! the circuit's protos alone, and Python's formats (`python_format`) for
+//! a refusal's float, with neither Starlark nor a parser of Python's syntax: reading a word's arguments, and where an error stands,
 //! are each front end's.
 //!
 //! - **The tables:** [`PORT_WORDS`], each port's word with its direction,
 //!   its role and whether it takes a complement; [`DEVICE_WORDS`], each
-//!   device's word with its kind, its pins and its sizes; [`INTENT_WORDS`],
+//!   device's word with its kind, its pins and its sizes, a MOSFET's
+//!   `size` with `copies` beside it among them ([`SIZE`], [`COPIES`]);
+//!   [`SIZE_WORDS`], the words that give a MOSFET's size at its `size`,
+//!   `dummy_switch_size`; [`INTENT_WORDS`],
 //!   each intent's word but a group property's, with what it takes by
 //!   position and by keyword; and [`GROUP_WORDS`], the twenty properties of
 //!   a matched group, each a word of its own, with its class's name and its
@@ -23,8 +26,12 @@
 //!   [`forward_biased`], [`dummy_switch`]). Each gives what a call leaves
 //!   out, `None`, its table's default. With them, the checks that don't
 //!   depend on a file's syntax: a name's and a net's form ([`Name`],
-//!   [`Net`]), a ratio whose denominator is 0 ([`Ratio`]), and a
-//!   `ledare.MosfetSize` as the four sizes ([`MosfetSize`]).
+//!   [`Net`]), a ratio whose denominator is 0 as written ([`Ratio::new`])
+//!   or isn't positive as read from the parameters ([`Ratio::read`]), a
+//!   `ledare.MosfetSize` as the four sizes ([`MosfetSize`]) and its
+//!   `copies` ([`MosfetSize::copies`]), and a dummy switch's size from its
+//!   switch's ([`dummy_switch_size`]), which a test holds to Python's
+//!   (dummy_switch_size_parity_test.py).
 //! - **The matches** over the declarations' intents ([`word_of`]) and over
 //!   the devices' kinds ([`DeviceWord::of`]), with an arm for each and no
 //!   `_`, which give each its word: a case or a kind that
@@ -41,6 +48,7 @@
 #![deny(missing_docs)]
 
 mod devices;
+mod dummy_switch_size;
 mod groups;
 mod intents;
 mod keywords;
@@ -49,15 +57,18 @@ mod parts;
 mod ports;
 
 pub use devices::{
-    CAPACITOR, DEVICE_WORDS, DIODE, DeviceWord, MosfetSize, NMOS, PMOS, RESISTOR, SIZE, Size,
-    SizeDefault, SizeKeyword, SizeRefused, Sizes, Unset,
+    CAPACITOR, COPIES, CopiesRefused, DEVICE_WORDS, DIODE, DeviceWord, MosfetSize, NMOS, PMOS,
+    RESISTOR, SIZE, Size, SizeDefault, SizeKeyword, SizeRefused, Sizes, Unset,
+};
+pub use dummy_switch_size::{
+    DUMMY_SWITCH_SIZE, DummySizeRefused, SIZE_WORDS, SizeWord, dummy_switch_size,
 };
 pub use groups::{GEOMETRIC, GROUP_WORDS, GroupWord, Property};
 pub use intents::{
-    AGGRESSOR, AGING_CRITICAL, DUMMY_SWITCH, FORWARD_BIASED, INTENT_WORDS, IntentWord,
-    MINIMAL_MATCH, MIRRORED, MODERATE_MATCH, NetWord, PARASITIC_SYMMETRY, PRECISE_MATCH, PairWord,
-    PresetWord, RESISTANCE_CRITICAL, Ratio, SENSITIVE, SPEED_CRITICAL, SYMMETRIC, aging_critical,
-    dummy_switch, forward_biased, parasitic_symmetry, word_of,
+    AGGRESSOR, AGING_CRITICAL, DUMMY_SWITCH, DenominatorNotPositive, FORWARD_BIASED, INTENT_WORDS,
+    IntentWord, MINIMAL_MATCH, MIRRORED, MODERATE_MATCH, NetWord, PARASITIC_SYMMETRY,
+    PRECISE_MATCH, PairWord, PresetWord, RESISTANCE_CRITICAL, Ratio, SENSITIVE, SPEED_CRITICAL,
+    SYMMETRIC, aging_critical, dummy_switch, forward_biased, parasitic_symmetry, word_of,
 };
 pub use keywords::{DefaultValue, Keyword};
 pub use names::{NAME_FORM, NET_FORM, Name, Net, NotOfItsForm};
@@ -67,13 +78,14 @@ pub use ports::{
     edge_word,
 };
 
-/// Every word of the tables: the ports', the devices', the intents' and the
-/// group properties', in that order, each in its table's.
+/// Every word of the tables: the ports', the devices', the sizes', the
+/// intents' and the group properties', in that order, each in its table's.
 pub fn words() -> impl Iterator<Item = &'static str> {
     PORT_WORDS
         .iter()
         .map(|word| word.word)
         .chain(DEVICE_WORDS.iter().map(|word| word.word))
+        .chain(SIZE_WORDS.iter().map(|word| word.word))
         .chain(INTENT_WORDS.iter().map(|word| word.word))
         .chain(GROUP_WORDS.iter().map(|word| word.word))
 }

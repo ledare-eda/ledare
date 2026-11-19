@@ -229,45 +229,47 @@ port vss inout ground at 17:5
 port sub inout ground no_connect at 18:5
 part M1 nmos core d=io g=inp s=vss b=vss width_nm=1000 length_nm=180 fingers=2 multiplier=3 at 21:1
 part M2 pmos thick_oxide d=io g=nbias s=vdd b=vdd width_nm=2000 length_nm=500 fingers=2 multiplier=1 at 22:1
-part R1 resistor poly_high a=inp b=mid body=vss width_nm=800 length_nm=4000 multiplier=2 at 23:1
-part R2 resistor poly_high a=mid b=out body=vss length_nm=2500 multiplier=1 at 24:1
-part C1 capacitor mim a=out b=vss width_nm=5000 length_nm=5000 multiplier=4 at 25:1
-part D1 diode ndiode a=vss c=inp width_nm=500 length_nm=500 at 26:1
-part XR instance right inp=inp out=out clk=clk clkb=clkb nbias=nbias vdd=vdd vss=vss at 27:1
-part XL instance left a=mid b=XL.b (open) vss=spare (open) at 28:1
-intent precise_match members=[R1, R2] electrical=[wiring_drop_match] without=[end_dummies] at 31:5
-intent moderate_match members=[M1, M2] electrical=[] at 32:5
-intent minimal_match members=[C1, D1] at 33:5
-intent symmetric a=R1 b=R2 at 34:5
-intent parasitic_symmetry nets=[inp, out] capacitance=false resistance=true exclude_capacitances=[(out, vdd), (inp, vss)] at 35:5
-intent aging_critical device=M1 at 36:5
-intent sensitive net=inp at 37:5
-intent aggressor net=clk at 38:5
-intent speed_critical net=clk at 39:5
-intent resistance_critical net=mid at 40:5
-intent forward_biased device=M2 terminal=d why="io swings above vdd" at 41:5
-intent mirrored a=C1 b=D1 at 42:5
-intent dummy_switch dummy=M2 switch=M1 node=io ratio=1/2 at 43:5
-intent unit_devices members=[R1, R2] at 44:5
-intent gate_direction members=[R1, R2] at 45:5
-intent proximity members=[R1, R2] at 46:5
-intent same_well members=[R1, R2] at 47:5
-intent same_contact_positions members=[R1, R2] at 48:5
-intent current_direction members=[R1, R2] at 49:5
-intent interdigitation members=[R1, R2] at 50:5
-intent end_dummies members=[R1, R2] at 51:5
-intent equal_diffusion_lengths members=[R1, R2] at 52:5
-intent equal_metal_coverage members=[R1, R2] at 53:5
-intent no_mim_above members=[R1, R2] at 54:5
-intent non_minimum_size members=[R1, R2] at 55:5
-intent equal_wiring members=[R1, R2] at 56:5
-intent common_centroid members=[R1, R2] at 57:5
-intent equal_second_moments members=[R1, R2] at 58:5
-intent compact_placement members=[R1, R2] at 59:5
-intent equal_well_edges members=[R1, R2] at 60:5
-intent no_unrelated_conductors members=[R1, R2] at 61:5
-intent wiring_drop_match members=[R1, R2] at 62:5
-intent equal_coupling_per_unit members=[R1, R2] at 63:5
+part M3 nmos core d=io g=inp s=vss b=vss width_nm=2000 length_nm=500 fingers=2 multiplier=3 at 23:1
+part M4 nmos core d=io g=clkb s=io b=vss width_nm=1000 length_nm=500 fingers=1 multiplier=1 at 24:1
+part R1 resistor poly_high a=inp b=mid body=vss width_nm=800 length_nm=4000 multiplier=2 at 25:1
+part R2 resistor poly_high a=mid b=out body=vss length_nm=2500 multiplier=1 at 26:1
+part C1 capacitor mim a=out b=vss width_nm=5000 length_nm=5000 multiplier=4 at 27:1
+part D1 diode ndiode a=vss c=inp width_nm=500 length_nm=500 at 28:1
+part XR instance right inp=inp out=out clk=clk clkb=clkb nbias=nbias vdd=vdd vss=vss at 29:1
+part XL instance left a=mid b=XL.b (open) vss=spare (open) at 30:1
+intent precise_match members=[R1, R2] electrical=[wiring_drop_match] without=[end_dummies] at 33:5
+intent moderate_match members=[M1, M2] electrical=[] at 34:5
+intent minimal_match members=[C1, D1] at 35:5
+intent symmetric a=R1 b=R2 at 36:5
+intent parasitic_symmetry nets=[inp, out] capacitance=false resistance=true exclude_capacitances=[(out, vdd), (inp, vss)] at 37:5
+intent aging_critical device=M1 at 38:5
+intent sensitive net=inp at 39:5
+intent aggressor net=clk at 40:5
+intent speed_critical net=clk at 41:5
+intent resistance_critical net=mid at 42:5
+intent forward_biased device=M2 terminal=d why="io swings above vdd" at 43:5
+intent mirrored a=C1 b=D1 at 44:5
+intent dummy_switch dummy=M2 switch=M1 node=io ratio=1/2 at 45:5
+intent unit_devices members=[R1, R2] at 46:5
+intent gate_direction members=[R1, R2] at 47:5
+intent proximity members=[R1, R2] at 48:5
+intent same_well members=[R1, R2] at 49:5
+intent same_contact_positions members=[R1, R2] at 50:5
+intent current_direction members=[R1, R2] at 51:5
+intent interdigitation members=[R1, R2] at 52:5
+intent end_dummies members=[R1, R2] at 53:5
+intent equal_diffusion_lengths members=[R1, R2] at 54:5
+intent equal_metal_coverage members=[R1, R2] at 55:5
+intent no_mim_above members=[R1, R2] at 56:5
+intent non_minimum_size members=[R1, R2] at 57:5
+intent equal_wiring members=[R1, R2] at 58:5
+intent common_centroid members=[R1, R2] at 59:5
+intent equal_second_moments members=[R1, R2] at 60:5
+intent compact_placement members=[R1, R2] at 61:5
+intent equal_well_edges members=[R1, R2] at 62:5
+intent no_unrelated_conductors members=[R1, R2] at 63:5
+intent wiring_drop_match members=[R1, R2] at 64:5
+intent equal_coupling_per_unit members=[R1, R2] at 65:5
 
 == f_string.star
 f_string.star:4:8: Your Starlark dialect must enable f-strings to use them

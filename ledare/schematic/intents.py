@@ -221,12 +221,20 @@ def dummy_switch_size(
     as the switch's, each `ratio` as wide. The PDK holds the size to its
     grid and its least width, as any other (`DeviceClass.nmos_of`).
 
-    Raises ValueError for a ratio that isn't positive, or fingers that
-    would be no whole number of nanometres wide."""
+    Raises ValueError for a ratio that isn't positive, a switch whose
+    fingers aren't, or fingers that would be no whole number of nanometres
+    wide.
+
+    A schematic's word in Rust computes it too, `dummy_switch_size` of the
+    crate `schematic_words` (ledare/schematic/words/), which a test holds
+    to this, its results and its refusals' words: a change here is made
+    there too."""
     if isinstance(ratio, bool) or not isinstance(ratio, (Fraction, int)):
         raise ValueError(f"a dummy switch's ratio is a Fraction, not {ratio!r}")
     if ratio <= 0:
         raise ValueError(f"a dummy switch's ratio is positive, not {ratio}")
+    if switch.fingers <= 0:
+        raise ValueError(f"the switch's fingers are positive, not {switch.fingers}")
     width = units.length_nm(switch.w)
     finger = Fraction(width, switch.fingers)
     fingers = switch.fingers * Fraction(ratio)

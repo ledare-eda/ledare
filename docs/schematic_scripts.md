@@ -118,16 +118,17 @@ What the host gives is written with its brackets, and a bare name is one that
 the script binds. Each declaration is a call at the top level, in a `for` or an
 `if` there, or in a function that the script defines and calls. A port's and an
 intent's words give values, which state nothing until `ports` or `intents` takes
-them. The table's words, what each takes and its defaults, are the vocabulary of
-a schematic, the crate `schematic_words` (ledare/schematic/words/), which the
-host reads, and the finish too for the group properties' words.
+them, and `dummy_switch_size` a size, which a MOSFET's `size` takes. The table's
+words, what each takes and its defaults, are the vocabulary of a schematic, the
+crate `schematic_words` (ledare/schematic/words/), which the host reads, and the
+finish too for the group properties' words.
 
 | Word | By position | By keyword |
 | -- | -- | -- |
 | `ports` | a list of ports, once |  |
 | `inp`, `out`, `inout`, `supply`, `ground`, `bias` | the port's name | `edge = None`, `no_connect = False` |
 | `clock` | the port's name | `edge = None`, `complement = None`, `no_connect = False` |
-| `nmos`, `pmos` | the part's name, its class | `d`, `g`, `s`, `b`; `w`, `l`, `fingers = 1`, `multiplier = 1`, or `size` |
+| `nmos`, `pmos` | the part's name, its class | `d`, `g`, `s`, `b`; `w`, `l`, `fingers = 1`, `multiplier = 1`, or `size`, `copies = 1` |
 | `resistor` | the part's name, its class | `a`, `b`, `body`; `l`, `w = None`, `multiplier = 1` |
 | `capacitor` | the part's name, its class | `a`, `b`; `w`, `l`, `multiplier = 1` |
 | `diode` | the part's name, its class | `a`, `c`; `w`, `l` |
@@ -142,6 +143,7 @@ host reads, and the finish too for the group properties' words.
 | `aging_critical` | a MOSFET's name |  |
 | `forward_biased` | a MOSFET's name, its terminal, `"d"` or `"s"` | `why` |
 | `dummy_switch` | the dummy's name | `switch`, `node`, `ratio` |
+| `dummy_switch_size` | a switch's `ledare.MosfetSize`, a ratio |  |
 
 - **Ports** are one list, the module's interface in the order of its SPICE pins:
   `inp` an input signal, `out` an output signal, `inout` an inout signal,
@@ -154,9 +156,13 @@ host reads, and the finish too for the group properties' words.
   rating, so no class is a default. Then its pins' nets and its size, by
   keyword. `w` and `l` are ints of nm, as `p()` reads a length. A MOSFET's `w`
   is its total width, which the PDK splits into its fingers; `size = p().header`
-  gives a `ledare.MosfetSize` in place of the four, and takes no `multiplier`
-  beside it: a size scaled by a multiplier is the four by keyword. A resistor's
-  `w = None` is its class's own. A size used twice is a dict, `**unit`.
+  gives a `ledare.MosfetSize` in place of the four, and `copies = n` beside it
+  is that many of it in parallel: the part's multiplier is the size's times `n`,
+  and the rest is the size's, so a mirror's output `tail_ratio` times its
+  reference is `size = p().bias, copies = p().tail_ratio`. `copies` is a
+  positive count, and stands beside `size` alone: where a part takes its sizes
+  by keyword, `multiplier` says it. A resistor's `w = None` is its class's own.
+  A size used twice is a dict, `**unit`.
 
 - **An instance** places `child("dac")` with each of its ports on a net.
 
@@ -177,18 +183,25 @@ host reads, and the finish too for the group properties' words.
 
 - **A dummy switch's `ratio`** is exact: an int, `ratio = 1`, or a pair of ints,
   its numerator and its denominator, `ratio = (1, 2)`, as `Fraction(1, 2)`; a
-  float is refused, as Python refuses one. Size the dummy in the script from its
-  switch's size, as `dummy_switch_size` does in Python: at the switch's length
-  and multiplier, `ratio` times its fingers where that is a whole number, each
-  finger as wide as the switch's, and validation holds the dummy's width to the
-  ratio, which counts the multiplier on both. Half as wide as a switch of one
-  finger:
+  float is refused, as Python refuses one.
+
+- **A dummy switch's size** is `dummy_switch_size(size, ratio)` at its `size`,
+  from its switch's, a `ledare.MosfetSize` of `p()`, and the ratio that its
+  `dummy_switch` states, written alike: what Python's `dummy_switch_size`
+  computes, at the switch's length and multiplier, `ratio` times its fingers,
+  each as wide as the switch's, where that is a whole number, so that the two
+  share their diffusion at one width, and else as many fingers, each `ratio` as
+  wide. It refuses, in the Python's words, a ratio that isn't positive and
+  fingers that would be no whole number of nm wide, and takes no `copies` beside
+  it. Half as wide as its switch:
 
   ```python
-  switch = p().switch
-  nmos("MS", "core", d = "x", g = "clk", s = "y", b = "vss", size = switch)
-  nmos("MD", "core", d = "x", g = "clkb", s = "x", b = "vss", w = switch.w // 2, l = switch.l, multiplier = switch.multiplier)
+  nmos("MS", "core", d = "x", g = "clk", s = "y", b = "vss", size = p().switch)
+  nmos("MD", "core", d = "x", g = "clkb", s = "x", b = "vss", size = dummy_switch_size(p().switch, (1, 2)))
   ```
+
+  Validation holds the dummy's width to the ratio, which counts the multiplier
+  on both.
 
 - **`fail(message)`** stops the script with an error at its call, where Python
   would raise `ValueError`.

@@ -40,10 +40,8 @@ for name, weight, drain in sources:
         g = "ibias",
         s = "vss",
         b = "vss",
-        w = p().unit.w,
-        l = p().unit.l,
-        fingers = p().unit.fingers,
-        multiplier = p().unit.multiplier * p().reference_units * weight,
+        size = p().unit,
+        copies = p().reference_units * weight,
     )
 
 # Each bit's pair of switches steers its source's current to outp or outn.
@@ -56,10 +54,8 @@ for bit, letter in enumerate(controls):
             g = gate,
             s = "x" + letter,
             b = "vss",
-            w = p().steering.w,
-            l = p().steering.l,
-            fingers = p().steering.fingers,
-            multiplier = p().steering.multiplier * (1 << bit),
+            size = p().steering,
+            copies = 1 << bit,
         )
 nmos("MD", "core", d = "outn", g = "vdd", s = "xd", b = "vss", size = p().steering)
 

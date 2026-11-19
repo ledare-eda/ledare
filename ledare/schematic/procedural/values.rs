@@ -1,6 +1,6 @@
 //! The values that the host gives a script, of its own types: the
-//! parameters' messages, a quantity, a child, a port, an intent and a pin
-//! left open (proposals/done/procedural_schematics.md, "The interpreter", "Frozen
+//! parameters' messages, a quantity, a child, a port, an intent, a pin
+//! left open and a dummy switch's size (proposals/done/procedural_schematics.md, "The interpreter", "Frozen
 //! values").
 //! Each holds Rust data, which a word reads back by downcasting the value
 //! that it is given, and lives on the module's heap.
@@ -11,7 +11,7 @@ use std::sync::Arc;
 use allocative::Allocative;
 use circuit_rust_proto::ledare::{Port, port};
 use declarations_rust_proto::ledare::procedural as proto;
-use schematic_words::{Net, edge_word};
+use schematic_words::{MosfetSize, Net, edge_word};
 use starlark::starlark_simple_value;
 use starlark::values::list::AllocList;
 use starlark::values::structs::AllocStruct;
@@ -237,3 +237,30 @@ impl fmt::Display for NoConnectValue {
 
 #[starlark_value(type = "no_connect")]
 impl<'v> StarlarkValue<'v> for NoConnectValue {}
+
+/// A dummy switch's size, as `dummy_switch_size` gives it, which a
+/// MOSFET's `size` takes.
+#[derive(Debug, ProvidesStaticType, NoSerialize, StarlarkPagablePanic, Allocative)]
+#[allocative(skip)]
+pub(crate) struct DummySizeValue(pub MosfetSize);
+
+starlark_simple_value!(DummySizeValue);
+
+impl fmt::Display for DummySizeValue {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let MosfetSize {
+            width_nm,
+            length_nm,
+            fingers,
+            multiplier,
+        } = self.0;
+        write!(
+            f,
+            "<dummy_switch_size w={width_nm} l={length_nm} fingers={fingers} \
+             multiplier={multiplier}>"
+        )
+    }
+}
+
+#[starlark_value(type = "dummy_switch_size")]
+impl<'v> StarlarkValue<'v> for DummySizeValue {}

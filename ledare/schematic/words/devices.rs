@@ -6,7 +6,7 @@ use std::fmt;
 
 use declarations_rust_proto::ledare::procedural::{self as proto, device};
 
-use crate::keywords::Keyword;
+use crate::keywords::{DefaultValue, Keyword};
 
 /// A device's size, by its keyword.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -91,13 +91,20 @@ pub struct DeviceWord {
     /// Its sizes by keyword, in their order.
     pub sizes: &'static [SizeKeyword],
     /// The keywords that state its sizes as one, in place of `sizes`: a
-    /// MOSFET's `size`, a `ledare.MosfetSize`. None for the other kinds.
+    /// MOSFET's `size`, a `ledare.MosfetSize` or a dummy switch's size
+    /// (`dummy_switch_size`), and `copies` beside it. None for the other
+    /// kinds.
     pub by_size: &'static [Keyword],
 }
 
 /// The keyword `size`, a `ledare.MosfetSize` in place of a MOSFET's four
 /// sizes.
 pub const SIZE: Keyword = Keyword::required("size");
+
+/// The keyword `copies`, beside `size` alone: that many of the size in
+/// parallel ([`MosfetSize::copies`]). Where a part takes its four sizes by
+/// keyword, `multiplier` says it; a dummy switch's size takes none.
+pub const COPIES: Keyword = Keyword::optional("copies", DefaultValue::Int(1));
 
 const MOSFET_PINS: &[&str] = &["d", "g", "s", "b"];
 
@@ -114,7 +121,7 @@ pub const NMOS: DeviceWord = DeviceWord {
     kind: device::Kind::NMOS,
     pins: MOSFET_PINS,
     sizes: MOSFET_SIZES,
-    by_size: &[SIZE],
+    by_size: &[SIZE, COPIES],
 };
 
 /// A PMOS.
@@ -123,7 +130,7 @@ pub const PMOS: DeviceWord = DeviceWord {
     kind: device::Kind::PMOS,
     pins: MOSFET_PINS,
     sizes: MOSFET_SIZES,
-    by_size: &[SIZE],
+    by_size: &[SIZE, COPIES],
 };
 
 /// A resistor, whose width is its class's own where a call leaves it out.
@@ -354,6 +361,31 @@ impl MosfetSize {
         })
     }
 
+    /// `copies` of it in parallel, `copies = n` beside `size`: its
+    /// multiplier times `copies`, the rest its own. Refuses copies that
+    /// aren't positive, and copies or a multiplier beyond the 32 bits that
+    /// the declarations hold a count in.
+    pub fn copies(self, copies: i64) -> Result<MosfetSize, CopiesRefused> {
+        if copies <= 0 {
+            return Err(CopiesRefused::NotPositive(copies));
+        }
+        if i32::try_from(copies).is_err() {
+            return Err(CopiesRefused::Beyond(copies));
+        }
+        let multiplier = i128::from(self.multiplier) * i128::from(copies);
+        if i32::try_from(multiplier).is_err() {
+            return Err(CopiesRefused::MultiplierBeyond {
+                size: self.multiplier,
+                copies,
+                multiplier,
+            });
+        }
+        Ok(MosfetSize {
+            multiplier: multiplier as i64,
+            ..self
+        })
+    }
+
     /// Its four sizes, as a MOSFET's word would be given them by keyword.
     pub fn sizes(&self) -> Sizes {
         Sizes {
@@ -364,6 +396,52 @@ impl MosfetSize {
         }
     }
 }
+
+/// Why `copies` makes no size ([`MosfetSize::copies`]), in the words that
+/// the host gives a count.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CopiesRefused {
+    /// Copies that aren't positive: "`copies` is 0: a count of copies is
+    /// positive".
+    NotPositive(i64),
+    /// Copies beyond 32 bits: "`copies` is 2147483648, beyond the 32 bits
+    /// that a circuit holds".
+    Beyond(i64),
+    /// A multiplier beyond 32 bits, the size's times the copies.
+    MultiplierBeyond {
+        /// The size's multiplier.
+        size: i64,
+        /// The copies.
+        copies: i64,
+        /// Their product.
+        multiplier: i128,
+    },
+}
+
+impl fmt::Display for CopiesRefused {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            CopiesRefused::NotPositive(copies) => {
+                write!(f, "`copies` is {copies}: a count of copies is positive")
+            }
+            CopiesRefused::Beyond(copies) => write!(
+                f,
+                "`copies` is {copies}, beyond the 32 bits that a circuit holds"
+            ),
+            CopiesRefused::MultiplierBeyond {
+                size,
+                copies,
+                multiplier,
+            } => write!(
+                f,
+                "`copies` is {copies} of a size whose `multiplier` is {size}: the part's \
+                 multiplier would be {multiplier}, beyond the 32 bits that a circuit holds"
+            ),
+        }
+    }
+}
+
+impl std::error::Error for CopiesRefused {}
 
 #[cfg(test)]
 #[path = "devices_tests.rs"]

@@ -6,7 +6,9 @@
 //! source that `Netlist.add_intents` gives each intent. These are the only
 //! checks and normalizations of the declarations' classes that a script's
 //! intents reach: the other classes take their values as given.
-//! `describe`, `EffectiveIntent` and `dummy_switch_size` stay Python's.
+//! `describe` and `EffectiveIntent` stay Python's; `dummy_switch_size` is a
+//! word of the vocabulary, `schematic_words`, which a test holds to
+//! Python's.
 //!
 //! The group properties, by their words, with each one's class and
 //! property, are the vocabulary's, `schematic_words::GROUP_WORDS`, which a

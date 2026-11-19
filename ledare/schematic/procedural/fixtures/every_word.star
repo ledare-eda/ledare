@@ -20,6 +20,8 @@ ports([
 
 nmos("M1", "core", d = "io", g = "inp", s = "vss", b = "vss", w = 1000, l = 180, fingers = 2, multiplier = 3)
 pmos("M2", "thick_oxide", d = "io", g = "nbias", s = "vdd", b = "vdd", size = p().header)
+nmos("M3", "core", d = "io", g = "inp", s = "vss", b = "vss", size = p().header, copies = 3)
+nmos("M4", "core", d = "io", g = "clkb", s = "io", b = "vss", size = dummy_switch_size(p().header, (1, 2)))
 resistor("R1", "poly_high", a = "inp", b = "mid", body = "vss", l = 4000, w = 800, multiplier = 2)
 resistor("R2", p().label, a = "mid", b = "out", body = "vss", l = p().unit_length)
 capacitor("C1", "mim", a = "out", b = "vss", w = p().unit_width, l = p().unit_width, multiplier = 4)

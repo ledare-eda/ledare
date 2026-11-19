@@ -1,0 +1,45 @@
+// The cases and the answers of the parity of `dummy_switch_size`, which
+// dummy_switch_size_parity_test.py holds equal: what the crate
+// `schematic_words` computes in Rust (dummy_switch_size_answers.rs) and
+// what ledare/schematic/intents.py's computes in Python, of each switch's
+// size and ratio of its corpus.
+
+syntax = "proto3";
+
+package ledare.words_parity;
+
+// A MOSFET's size: its total width and its length in nm, its fingers and
+// its multiplier.
+message Size {
+  int64 width_nm = 1;
+  int64 length_nm = 2;
+  int64 fingers = 3;
+  int64 multiplier = 4;
+}
+
+// A switch's size and a dummy's ratio to it: written, an int or a pair of
+// ints as a script writes one, or read from a `ledare.Ratio` of the
+// parameters, as `units.fraction` reads one.
+message Case {
+  Size switch_size = 1;
+  int64 numerator = 2;
+  int64 denominator = 3;
+  bool written = 4;
+}
+
+message Cases {
+  repeated Case cases = 1;
+}
+
+// The dummy's size, or the refusal's words.
+message Answer {
+  oneof outcome {
+    Size size = 1;
+    string refused = 2;
+  }
+}
+
+// An answer of each case, in the cases' order.
+message Answers {
+  repeated Answer answers = 1;
+}
