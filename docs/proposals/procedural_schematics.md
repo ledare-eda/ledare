@@ -1572,7 +1572,7 @@ Three crates, each of the Python that it copies, none of them the host's:
   root.
 - `circuit` depends on `circuit_rust_proto`, `net_images_rust_proto`,
   `python_format` (`//ledare/layout:python_format_rust`) and `sha2` (`@crates`);
-  `pdk_classes` on `circuit`, `pdk_rust_proto` and `python_format`;
+  `pdk_classes` on `circuit_rust_proto`, `pdk_rust_proto` and `python_format`;
   `procedural_finish` on both, `declarations_rust_proto` and `frontend`. None
   depends on `@starlark_crates`.
 - The finish's program, `script_circuit`, is a `rust_binary` on
@@ -1630,14 +1630,19 @@ Python's name, without a leading `_`, and fails where its Python raises
 
 A class gives circuit.proto's `Device.kind`, its nets empty, of which
 `circuit::devices::placed(name, kind, nets)` makes a `Device` with its terminals
-on the nets, as parts.py's `device(name, nets)` does; parts.py's dataclasses
-have no copy. Sizes are ints of nm, as the declarations hold them; `Length` and
-`nmos_of` stay Python's, as the host reads `size =`. Each method checks in
-pdk.py's order and fails at the first check that fails, so that its error is the
-Python's. `Pdk::new` refuses a descriptor whose grid is 0 nm, which no PDK's is,
-where Python would divide by 0 at the first check. Not moved: `nominal_supply`,
-`min_length_nm`, `min_width_nm`, `load`, the roots, `IN_DESCRIPTOR`, and
-parts.py's ideal parts and sources.
+on the nets, as parts.py's `device(name, nets)` does, failing with `Missing` for
+a terminal that `nets` lacks, where the Python raises a `KeyError`; parts.py's
+dataclasses have no copy. Sizes are ints of nm, as the declarations hold them,
+but a MOSFET's whole width, `MosfetSize::width_nm`, is an `i128`: the parity
+makes a device again from its finger width times its fingers, which passes 64
+bits where Python's int doesn't; a finger width past 64 bits, which neither
+caller gives, is a `PdkError` where the Python's protobuf would raise a
+`ValueError`. `Length` and `nmos_of` stay Python's, as the host reads `size =`.
+Each method checks in pdk.py's order and fails at the first check that fails, so
+that its error is the Python's. `Pdk::new` refuses a descriptor whose grid is 0
+nm, which no PDK's is, where Python would divide by 0 at the first check. Not
+moved: `nominal_supply`, `min_length_nm`, `min_width_nm`, `load`, the roots,
+`IN_DESCRIPTOR`, and parts.py's ideal parts and sources.
 
 `procedural_finish::parts::make(&Pdk, &declarations::Device)`, finish.py's
 `_device`, makes a declared device by its class: `fingers` and `multiplier` 1
@@ -2045,9 +2050,10 @@ answers a corpus of what they aren't, with both PDKs' descriptors:
 - `testdata/cases/<case>.txtpb`, each a `ledare.Package` that protoc encodes in
   a genrule, as the host's fixtures are;
 - `testdata/wire/<case>.binpb`, packages that a textproto can't state, which a
-  genrule writes by `testdata/wire_cases.py`, a testonly program that builds
-  each from known fields and from raw bytes merged into its nested messages
-  (`MergeFromString`);
+  genrule writes by `testdata/wire_cases.py`, a testonly program that writes
+  each field by field, known fields and raw bytes among them, so that the file
+  holds what Python's encoder never writes, as unknown fields among known ones
+  and enums unpacked, and that Python reads each (`MergeFromString`);
 - `testdata/requests/<case>.txtpb`, each a `ledare.procedural.Declarations` of
   devices or intents, answered as `made` and `expanded`, which a package can't
   state: a size as given, a default left unset.
@@ -2057,13 +2063,16 @@ Each MR adds its part's:
 - 7a: requests of each class of either PDK, answered on both, with each of its
   refusals, its defaults left unset (a resistor's width, a MOSFET's fingers and
   multiplier) and several of its checks broken at once, so that their order is
-  held, `w = 1001, fingers = 2` among them; the wire cases, with unknown fields
-  at the package, a module, a device, an intent, a matched group and a mirror
-  parasitics, among their known fields; a NaN with a payload, a negative zero,
-  the infinities and a subnormal in ideal elements; an unknown enum value in a
-  packed field and in a scalar; repeated enums written unpacked; an empty oneof
-  message; and an empty singular message, present; and testdata/inverter.txtpb,
-  a testbench;
+  held, `w = 1001, fingers = 2` among them, and on a descriptor of the test's
+  own, testdata/limits.txtpb, of what neither PDK's states: a most finger width,
+  a negative grid and a fractional aspect ratio; the wire cases, with unknown
+  fields at the package, a module, a device, an intent, a matched group and a
+  mirror parasitics, among their known fields; a NaN with a payload, a negative
+  zero, the infinities and a subnormal in ideal elements; an unknown enum value
+  in a packed field and in a scalar; repeated enums written unpacked; an empty
+  oneof message; an empty singular message, present; fields out of order, a
+  scalar and a message given twice, and a oneof given twice; and
+  testdata/inverter.txtpb, a testbench;
 - 7b: requests of every arm of `DeclaredIntent`: each preset with `electrical`
   unset, empty, of one and of both, and `without` of each of the 18 and of a
   name of none; each of the twenty group kinds, and a kind of none; a dummy

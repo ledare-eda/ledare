@@ -1,0 +1,321 @@
+# proto-file: ledare/circuit/circuit.proto
+# proto-message: ledare.Package
+#
+# A device of each PDK class of either PDK, made again by its class on
+# both: of its own PDK's cell and class, the other's refusing it where it
+# lacks the class or the size; and sizes that no class takes, a MOSFET's
+# width past 64 bits, a MOSFET of neither polarity, which isn't made
+# again, a device of no kind, and ideal elements in a testbench, which
+# aren't either. Not valid: its nets and pins are none of validation's
+# concern here.
+
+top: "tb"
+modules {
+  name: "cell"
+  kind: MANUFACTURABLE
+  ports { name: "a" direction: INPUT role: SIGNAL }
+  ports { name: "vdd" direction: INOUT role: SUPPLY }
+  ports { name: "vss" direction: INOUT role: GROUND }
+  netlist {
+    nets: "a"
+    nets: "vdd"
+    nets: "vss"
+    nets: "y"
+    devices {
+      name: "MN"
+      mosfet {
+        d: "y"
+        g: "a"
+        s: "vss"
+        b: "vss"
+        cell: "nfet_03v3"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 500
+        length_nm: 280
+        fingers: 4
+        multiplier: 2
+      }
+    }
+    devices {
+      name: "MP"
+      mosfet {
+        d: "y"
+        g: "a"
+        s: "vdd"
+        b: "vdd"
+        cell: "sky130_fd_pr__pfet_01v8"
+        device_class: "core"
+        polarity: PMOS
+        finger_width_nm: 420
+        length_nm: 150
+        fingers: 1
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "MT"
+      mosfet {
+        d: "y"
+        g: "a"
+        s: "vss"
+        b: "vss"
+        cell: "nfet_06v0"
+        device_class: "thick_oxide"
+        polarity: NMOS
+        finger_width_nm: 300
+        length_nm: 700
+        fingers: 2
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "MT_P"
+      mosfet {
+        d: "y"
+        g: "a"
+        s: "vdd"
+        b: "vdd"
+        cell: "sky130_fd_pr__pfet_g5v0d10v5"
+        device_class: "thick_oxide"
+        polarity: PMOS
+        finger_width_nm: 420
+        length_nm: 500
+        fingers: 3
+        multiplier: 2
+      }
+    }
+    # A whole width past 64 bits, each finger's on the grid.
+    devices {
+      name: "M_wide"
+      mosfet {
+        d: "y"
+        g: "a"
+        s: "vss"
+        b: "vss"
+        cell: "nfet_03v3"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 5764607523034234880
+        length_nm: 1000
+        fingers: 4
+        multiplier: 1
+      }
+    }
+    # Of no fingers, and a negative finger width: refused.
+    devices {
+      name: "M_no_fingers"
+      mosfet {
+        d: "y"
+        g: "a"
+        s: "vss"
+        b: "vss"
+        cell: "nfet_03v3"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 500
+        length_nm: 1000
+        fingers: 0
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "M_negative"
+      mosfet {
+        d: "y"
+        g: "a"
+        s: "vdd"
+        b: "vdd"
+        cell: "pfet_03v3"
+        device_class: "core"
+        polarity: PMOS
+        finger_width_nm: -500
+        length_nm: 1000
+        fingers: 2
+        multiplier: 1
+      }
+    }
+    # Of neither polarity: not made again.
+    devices {
+      name: "M_neither"
+      mosfet {
+        d: "y"
+        g: "a"
+        s: "vss"
+        b: "vss"
+        cell: "nfet_03v3"
+        device_class: "core"
+        finger_width_nm: 500
+        length_nm: 1000
+        fingers: 1
+        multiplier: 1
+      }
+    }
+    # Of a class that neither PDK has.
+    devices {
+      name: "M_class"
+      mosfet {
+        d: "y"
+        g: "a"
+        s: "vss"
+        b: "vss"
+        cell: "nfet"
+        device_class: "native"
+        polarity: NMOS
+        finger_width_nm: 500
+        length_nm: 1000
+        fingers: 1
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "R_high"
+      pdk_resistor {
+        a: "a"
+        b: "y"
+        body: "vss"
+        cell: "ppolyf_u_1k"
+        device_class: "poly_high"
+        width_nm: 1000
+        length_nm: 5000
+        multiplier: 2
+      }
+    }
+    devices {
+      name: "R_fixed"
+      pdk_resistor {
+        a: "a"
+        b: "y"
+        body: "vss"
+        cell: "sky130_fd_pr__res_high_po_0p35"
+        device_class: "poly_high"
+        width_nm: 350
+        length_nm: 5000
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "R_p"
+      pdk_resistor {
+        a: "a"
+        b: "y"
+        body: "vss"
+        cell: "ppolyf_u"
+        device_class: "poly_p"
+        width_nm: 800
+        length_nm: 1000
+      }
+    }
+    # Of a width of 0, which a resistor made again is given.
+    devices {
+      name: "R_narrow"
+      pdk_resistor {
+        a: "a"
+        b: "y"
+        body: "vss"
+        cell: "ppolyf_u"
+        device_class: "poly_p"
+        length_nm: 1000
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "C_mim"
+      pdk_capacitor {
+        a: "a"
+        b: "vss"
+        cell: "cap_mim_2f0fF"
+        device_class: "mim"
+        width_nm: 10000
+        length_nm: 10000
+        multiplier: 4
+      }
+    }
+    devices {
+      name: "C_long"
+      pdk_capacitor {
+        a: "a"
+        b: "vss"
+        cell: "sky130_fd_pr__cap_mim_m3_1"
+        device_class: "mim"
+        width_nm: 100000
+        length_nm: 4000
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "D_n"
+      pdk_diode {
+        a: "vss"
+        c: "a"
+        cell: "diode_nd2ps_03v3"
+        device_class: "ndiode"
+        width_nm: 1000
+        length_nm: 1000
+      }
+    }
+    devices {
+      name: "D_p"
+      pdk_diode {
+        a: "a"
+        c: "vdd"
+        cell: "sky130_fd_pr__diode_pd2nw_05v5"
+        device_class: "pdiode"
+        width_nm: 445
+        length_nm: 1000
+      }
+    }
+    # Of no kind: not made again.
+    devices { name: "X_none" }
+  }
+}
+modules {
+  name: "extracted"
+  kind: MANUFACTURABLE
+  ports { name: "a" direction: INPUT role: SIGNAL }
+  external_spice { subckt: "extracted" spice: ".subckt extracted a\n.ends\n" }
+}
+modules {
+  name: "tb"
+  kind: TESTBENCH
+  netlist {
+    nets: "0"
+    nets: "a"
+    nets: "vdd"
+    instances {
+      name: "X1"
+      module: "cell"
+      connections { port: "a" net: "a" }
+      connections { port: "vdd" net: "vdd" }
+      connections { port: "vss" net: "0" }
+    }
+    devices {
+      name: "V1"
+      voltage_source {
+        p: "vdd"
+        n: "0"
+        value { dc: 1.8 }
+      }
+    }
+    devices {
+      name: "R1"
+      ideal_resistor { a: "a" b: "0" ohms: 1000 }
+    }
+    devices {
+      name: "M_tb"
+      mosfet {
+        d: "a"
+        g: "a"
+        s: "0"
+        b: "0"
+        cell: "sky130_fd_pr__nfet_01v8"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 840
+        length_nm: 150
+        fingers: 2
+        multiplier: 1
+      }
+    }
+  }
+}

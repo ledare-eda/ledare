@@ -1,0 +1,60 @@
+//! The circuit's library in Rust, the crate `circuit`: what the finish of a
+//! schematic script calls of Python's ledare/circuit, which this copies
+//! function by function, each with its Python's name, failing where its
+//! Python raises, and writing the bytes and the words that its Python writes
+//! (proposals/procedural_schematics.md, "Step 7 in detail"). Python's
+//! library stays, for the drawings, the benches, the layout and sign-off,
+//! and the circuit parity test (ledare/circuit/parity) holds the two equal
+//! on every block's circuit and on a corpus of cases, so that a change of
+//! one changes both (decisions/schematics.md, "The circuit's library is
+//! Python's and Rust's, ...").
+//!
+//! - [`devices`]: the kinds of device and their facts, a device's
+//!   terminals, and a device placed on its nets (devices.py).
+//! - [`modules`]: a package's modules by name, as Python's dict of them
+//!   holds them.
+//! - [`names`]: the names that validation takes (validate.py's `_NAME`,
+//!   `_MODULE` and `_NET`).
+//!
+//! An input on which the Python raises an error of its own fails with
+//! that error, in its words; one on which it raises a `KeyError` of a
+//! lookup with [`Missing`], and one that no caller of the library gives,
+//! on which it raises a `ValueError`, with [`Unsupported`]
+//! (proposals/procedural_schematics.md, "Where the Python raises"). No
+//! function panics.
+
+#![deny(missing_docs)]
+
+use std::fmt;
+
+pub mod devices;
+pub mod modules;
+pub mod names;
+
+/// What a lookup didn't find, where the Python raises a `KeyError`: a
+/// part, a module or a terminal that the input lacks, as a package that
+/// validation refuses may. Its words say what is missing.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Missing(pub String);
+
+impl fmt::Display for Missing {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "missing: {}", self.0)
+    }
+}
+
+impl std::error::Error for Missing {}
+
+/// An input that no caller of the library gives, where the Python raises a
+/// `ValueError`: a device of no kind, a number that names no value of an
+/// enum. Its words say what is unsupported.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Unsupported(pub String);
+
+impl fmt::Display for Unsupported {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "unsupported: {}", self.0)
+    }
+}
+
+impl std::error::Error for Unsupported {}

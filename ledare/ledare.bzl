@@ -1891,6 +1891,10 @@ def ledare_block(
       (`name_<pdk>_children_arguments`) from the LedareBlockInfo of `name`,
       which names the children, and of the blocks that it depends on.
     * `name_purity`: a test that the block's code has no side effects.
+    * `name_circuit_parity_test`: a test that the circuit's library in
+      Rust answers `name_<pdk>_schematic_circuit` on each PDK as the
+      Python does, as it is and scrambled (ledare/circuit/parity/parity.py),
+      whichever language wrote it.
     * With a script (`schematic = "<block>.star"`):
       `name_parameters_descriptors`, the descriptor set of the protos of
       the block's `deps` and children, which its parameters are read by;
@@ -5068,6 +5072,27 @@ def _block_checks(
             visibility = visibility,
         )
 
+    # That the circuit's library in Rust answers its circuit from its
+    # schematic on each process as the Python does, made again by its PDK's
+    # classes, as it is and scrambled (ledare/circuit/parity;
+    # decisions/schematics.md, "The circuit's library is Python's and
+    # Rust's, ..."), whichever language wrote it.
+    _check_test(
+        "circuit_parity",
+        name = name + "_circuit_parity_test",
+        size = "small",
+        main_module = "ledare.circuit.parity.parity",
+        args = ["--circuit_answers=$(rlocationpath //ledare/circuit/parity:circuit_answers)"] + [
+            "--circuit=$(rlocationpath :%s_%s_schematic_circuit.binpb):$(rlocationpath //ledare/pdk:%s_descriptor_binpb)" % (name, pdk, pdk)
+            for pdk in processes
+        ],
+        data = ["//ledare/circuit/parity:circuit_answers"] + [
+            ":%s_%s_schematic_circuit.binpb" % (name, pdk)
+            for pdk in processes
+        ] + ["//ledare/pdk:%s_descriptor_binpb" % pdk for pdk in processes],
+        deps = ["//ledare/circuit/parity"],
+    )
+
     # The spec checks' reports, before and after layout on each process,
     # which the qualification table is of; and every check's report on each
     # process, by "<pdk>|<check>", which the sign-off table is of.
@@ -5373,6 +5398,7 @@ BLOCK_TEST_CHECKS = _TABLE_CHECKS + [
     "spec",
     "postlayout",
     "children",
+    "circuit_parity",
     "generated_module",
     "layout_golden",
     "purity",

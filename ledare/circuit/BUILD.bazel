@@ -3,7 +3,7 @@ load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
-load("@rules_rust//rust:defs.bzl", "rust_test")
+load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
 load("//tools/buffa:defs.bzl", "buffa_rust_library")
 load("//tools/proto:binary_proto.bzl", "binary_proto")
 
@@ -97,6 +97,39 @@ py_proto_library(
 buffa_rust_library(
     name = "net_images_rust_proto",
     proto = ":net_images_proto",
+)
+
+# The circuit's library in Rust, the crate `circuit`: what the finish of a
+# schematic script calls of the Python above, function by function, which
+# the circuit parity test (ledare/circuit/parity) holds to it
+# (proposals/procedural_schematics.md, "Step 7 in detail";
+# decisions/schematics.md, "The circuit's library is Python's and Rust's,
+# ...").
+rust_library(
+    name = "circuit_rust",
+    srcs = [
+        "circuit.rs",
+        "devices.rs",
+        "devices_tests.rs",
+        "modules.rs",
+        "modules_tests.rs",
+        "names.rs",
+        "names_tests.rs",
+    ],
+    crate_name = "circuit",
+    deps = [
+        ":circuit_rust_proto",
+        "//ledare/layout:python_format_rust",
+    ],
+)
+
+rust_test(
+    name = "circuit_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":circuit_rust",
 )
 
 py_binary(

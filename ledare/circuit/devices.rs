@@ -1,0 +1,233 @@
+//! The kinds of device, the facts of each that the Rust reads, a device's
+//! terminals and a device placed on its nets: devices.py's `Kind`, the
+//! three of `KINDS`' facts that the Rust reads, `which`, `terminals`, and
+//! what parts.py's `device(name, nets)` does.
+//!
+//! A site that does something for each kind matches [`device::Kind`] with
+//! an arm for each variant and no `_`, so that the compiler names each
+//! site that a new kind must reach (decisions/schematics.md, "Code that
+//! branches on a device's kind matches every kind, ..."). `KINDS`' other
+//! facts stay Python's alone, as no Rust reads them.
+
+use std::collections::BTreeMap;
+
+use circuit_rust_proto::ledare::{Device, device};
+
+use crate::{Missing, Unsupported};
+
+/// A kind of device: a field of the `kind` oneof of circuit.proto's
+/// `Device`, in the oneof's order, as devices.py's `Kind` names them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Kind {
+    /// `mosfet`.
+    Mosfet,
+    /// `pdk_resistor`.
+    PdkResistor,
+    /// `pdk_capacitor`.
+    PdkCapacitor,
+    /// `pdk_diode`.
+    PdkDiode,
+    /// `ideal_resistor`.
+    IdealResistor,
+    /// `ideal_capacitor`.
+    IdealCapacitor,
+    /// `ideal_inductor`.
+    IdealInductor,
+    /// `voltage_source`.
+    VoltageSource,
+    /// `current_source`.
+    CurrentSource,
+    /// `vcvs`.
+    Vcvs,
+    /// `vccs`.
+    Vccs,
+}
+
+impl Kind {
+    /// Every kind, in the oneof's order.
+    pub const ALL: [Kind; 11] = [
+        Kind::Mosfet,
+        Kind::PdkResistor,
+        Kind::PdkCapacitor,
+        Kind::PdkDiode,
+        Kind::IdealResistor,
+        Kind::IdealCapacitor,
+        Kind::IdealInductor,
+        Kind::VoltageSource,
+        Kind::CurrentSource,
+        Kind::Vcvs,
+        Kind::Vccs,
+    ];
+
+    /// The kind's name, its field's in the oneof: "mosfet".
+    pub fn name(self) -> &'static str {
+        match self {
+            Kind::Mosfet => "mosfet",
+            Kind::PdkResistor => "pdk_resistor",
+            Kind::PdkCapacitor => "pdk_capacitor",
+            Kind::PdkDiode => "pdk_diode",
+            Kind::IdealResistor => "ideal_resistor",
+            Kind::IdealCapacitor => "ideal_capacitor",
+            Kind::IdealInductor => "ideal_inductor",
+            Kind::VoltageSource => "voltage_source",
+            Kind::CurrentSource => "current_source",
+            Kind::Vcvs => "vcvs",
+            Kind::Vccs => "vccs",
+        }
+    }
+
+    /// The kind of the oneof's value.
+    pub fn of(kind: &device::Kind) -> Kind {
+        match kind {
+            device::Kind::Mosfet(_) => Kind::Mosfet,
+            device::Kind::PdkResistor(_) => Kind::PdkResistor,
+            device::Kind::PdkCapacitor(_) => Kind::PdkCapacitor,
+            device::Kind::PdkDiode(_) => Kind::PdkDiode,
+            device::Kind::IdealResistor(_) => Kind::IdealResistor,
+            device::Kind::IdealCapacitor(_) => Kind::IdealCapacitor,
+            device::Kind::IdealInductor(_) => Kind::IdealInductor,
+            device::Kind::VoltageSource(_) => Kind::VoltageSource,
+            device::Kind::CurrentSource(_) => Kind::CurrentSource,
+            device::Kind::Vcvs(_) => Kind::Vcvs,
+            device::Kind::Vccs(_) => Kind::Vccs,
+        }
+    }
+}
+
+/// What a kind of device is, of devices.py's `Facts`, the facts that the
+/// Rust reads.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Facts {
+    /// Its terminals' field names, in SPICE pin order.
+    pub terminals: &'static [&'static str],
+    /// The terminals that are the same either way round, or `None`.
+    pub ends: Option<(&'static str, &'static str)>,
+    /// Whether it is an ideal element, allowed only in testbenches.
+    pub ideal: bool,
+}
+
+/// What `kind` is, as `KINDS` says.
+pub fn facts(kind: Kind) -> Facts {
+    match kind {
+        Kind::Mosfet => Facts {
+            terminals: &["d", "g", "s", "b"],
+            ends: Some(("d", "s")),
+            ideal: false,
+        },
+        Kind::PdkResistor => Facts {
+            terminals: &["a", "b", "body"],
+            ends: Some(("a", "b")),
+            ideal: false,
+        },
+        Kind::PdkCapacitor => Facts {
+            terminals: &["a", "b"],
+            ends: Some(("a", "b")),
+            ideal: false,
+        },
+        Kind::PdkDiode => Facts {
+            terminals: &["a", "c"],
+            ends: None,
+            ideal: false,
+        },
+        Kind::IdealResistor | Kind::IdealCapacitor | Kind::IdealInductor => Facts {
+            terminals: &["a", "b"],
+            ends: Some(("a", "b")),
+            ideal: true,
+        },
+        Kind::VoltageSource | Kind::CurrentSource => Facts {
+            terminals: &["p", "n"],
+            ends: None,
+            ideal: true,
+        },
+        Kind::Vcvs | Kind::Vccs => Facts {
+            terminals: &["p", "n", "cp", "cn"],
+            ends: None,
+            ideal: true,
+        },
+    }
+}
+
+/// The device's kind, or `None` where it has none, as a circuit that isn't
+/// valid may: Python's `which`.
+pub fn kind(device: &Device) -> Option<Kind> {
+    device.kind.as_ref().map(Kind::of)
+}
+
+/// The nets of the oneof's value's terminals, in its facts' order.
+fn nets(kind: &device::Kind) -> Vec<&String> {
+    match kind {
+        device::Kind::Mosfet(m) => vec![&m.d, &m.g, &m.s, &m.b],
+        device::Kind::PdkResistor(r) => vec![&r.a, &r.b, &r.body],
+        device::Kind::PdkCapacitor(c) => vec![&c.a, &c.b],
+        device::Kind::PdkDiode(d) => vec![&d.a, &d.c],
+        device::Kind::IdealResistor(r) => vec![&r.a, &r.b],
+        device::Kind::IdealCapacitor(c) => vec![&c.a, &c.b],
+        device::Kind::IdealInductor(l) => vec![&l.a, &l.b],
+        device::Kind::VoltageSource(v) => vec![&v.p, &v.n],
+        device::Kind::CurrentSource(i) => vec![&i.p, &i.n],
+        device::Kind::Vcvs(e) => vec![&e.p, &e.n, &e.cp, &e.cn],
+        device::Kind::Vccs(g) => vec![&g.p, &g.n, &g.cp, &g.cn],
+    }
+}
+
+/// The oneof's value's terminals' nets, to set, in its facts' order.
+fn nets_mut(kind: &mut device::Kind) -> Vec<&mut String> {
+    match kind {
+        device::Kind::Mosfet(m) => vec![&mut m.d, &mut m.g, &mut m.s, &mut m.b],
+        device::Kind::PdkResistor(r) => vec![&mut r.a, &mut r.b, &mut r.body],
+        device::Kind::PdkCapacitor(c) => vec![&mut c.a, &mut c.b],
+        device::Kind::PdkDiode(d) => vec![&mut d.a, &mut d.c],
+        device::Kind::IdealResistor(r) => vec![&mut r.a, &mut r.b],
+        device::Kind::IdealCapacitor(c) => vec![&mut c.a, &mut c.b],
+        device::Kind::IdealInductor(l) => vec![&mut l.a, &mut l.b],
+        device::Kind::VoltageSource(v) => vec![&mut v.p, &mut v.n],
+        device::Kind::CurrentSource(i) => vec![&mut i.p, &mut i.n],
+        device::Kind::Vcvs(e) => vec![&mut e.p, &mut e.n, &mut e.cp, &mut e.cn],
+        device::Kind::Vccs(g) => vec![&mut g.p, &mut g.n, &mut g.cp, &mut g.cn],
+    }
+}
+
+/// The device's (terminal, net) pairs, in SPICE pin order. Fails with
+/// [`Unsupported`] for a device of no kind, as Python's `kind` raises.
+pub fn terminals(device: &Device) -> Result<Vec<(&'static str, &str)>, Unsupported> {
+    let Some(value) = &device.kind else {
+        return Err(Unsupported(format!(
+            "device {} has no kind",
+            python_format::repr(&device.name)
+        )));
+    };
+    let names = facts(Kind::of(value)).terminals;
+    Ok(names
+        .iter()
+        .copied()
+        .zip(nets(value).into_iter().map(String::as_str))
+        .collect())
+}
+
+/// The device `name` of `kind`, each of its terminals on its net of `nets`,
+/// by the terminal's name, as parts.py's `device(name, nets)` makes it; a
+/// net that `kind` holds already is replaced. Fails with [`Missing`] for a
+/// terminal that `nets` lacks, the first in SPICE pin order, as the Python
+/// raises a `KeyError`.
+pub fn placed(
+    name: &str,
+    mut kind: device::Kind,
+    nets: &BTreeMap<String, String>,
+) -> Result<Device, Missing> {
+    let names = facts(Kind::of(&kind)).terminals;
+    for (terminal, net) in names.iter().zip(nets_mut(&mut kind)) {
+        let Some(given) = nets.get(*terminal) else {
+            return Err(Missing(format!("{name}'s terminal {terminal}")));
+        };
+        net.clone_from(given);
+    }
+    Ok(Device {
+        name: name.to_string(),
+        kind: Some(kind),
+        ..Default::default()
+    })
+}
+
+#[cfg(test)]
+#[path = "devices_tests.rs"]
+mod tests;

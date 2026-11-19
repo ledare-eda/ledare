@@ -1,0 +1,42 @@
+# proto-file: ledare/pdk/pdk.proto
+# proto-message: ledare.Pdk
+#
+# A descriptor of the parity's own, on which cases_test answers every case
+# and request beside the PDKs' (BUILD.bazel): what neither PDK's states. A
+# most finger width, which refuses a finger above it; a negative grid, of
+# which Python's `%` and Rust's find the same sizes off it, the errors
+# writing it with its sign; and a fractional aspect ratio, which the error
+# writes as Python's format "g" does. Its classes are named as the PDKs'
+# are, so that the cases' devices find them.
+
+name: "limits"
+grid_nm: -5
+device_classes {
+  name: "core"
+  nmos {
+    cell: "nfet_limited"
+    min_length_nm: 150
+    min_finger_width_nm: 420
+    max_finger_width_nm: 1000
+  }
+  pmos { cell: "pfet_limited" min_length_nm: 150 min_finger_width_nm: 420 }
+}
+resistor_classes {
+  name: "poly_high"
+  cell: "rpoly_limited"
+  min_width_nm: 350
+  min_length_nm: 510
+}
+capacitor_classes {
+  name: "mim"
+  cell: "cmim_limited"
+  min_width_nm: 2000
+  min_length_nm: 2000
+  max_aspect_ratio: 2.5
+}
+diode_classes {
+  name: "ndiode"
+  cell: "dn_limited"
+  min_width_nm: 450
+  min_length_nm: 450
+}

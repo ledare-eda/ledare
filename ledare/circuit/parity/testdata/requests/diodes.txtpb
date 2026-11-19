@@ -1,0 +1,91 @@
+# proto-file: ledare/schematic/procedural/declarations.proto
+# proto-message: ledare.procedural.Declarations
+#
+# Diodes of each class of either PDK, answered on both: made, a
+# multiplier given, which a diode doesn't read, and each refusal of a
+# class, several of its checks broken at once.
+
+module: "diodes"
+script: "ledare/circuit/parity/diodes.star"
+parts {
+  name: "D_n"
+  device {
+    kind: DIODE
+    device_class: "ndiode"
+    pins { pin: "a" net: "vss" }
+    pins { pin: "c" net: "a" }
+    width_nm: 1000
+    length_nm: 1000
+    multiplier: 3
+  }
+}
+parts {
+  name: "D_p"
+  device {
+    kind: DIODE
+    device_class: "pdiode"
+    pins { pin: "a" net: "a" }
+    pins { pin: "c" net: "vdd" }
+    width_nm: 450
+    length_nm: 2000
+  }
+}
+# Below the least and off the grid: the least sizes are first.
+parts {
+  name: "D_small"
+  device {
+    kind: DIODE
+    device_class: "ndiode"
+    pins { pin: "a" net: "vss" }
+    pins { pin: "c" net: "a" }
+    width_nm: 451
+    length_nm: 443
+  }
+}
+# The width off the grid, the length too: the width is first.
+parts {
+  name: "D_width_grid"
+  device {
+    kind: DIODE
+    device_class: "ndiode"
+    pins { pin: "a" net: "vss" }
+    pins { pin: "c" net: "a" }
+    width_nm: 451
+    length_nm: 453
+  }
+}
+# The length off the grid.
+parts {
+  name: "D_length_grid"
+  device {
+    kind: DIODE
+    device_class: "pdiode"
+    pins { pin: "a" net: "a" }
+    pins { pin: "c" net: "vdd" }
+    width_nm: 450
+    length_nm: 453
+  }
+}
+# Its width left unset, which reads 0.
+parts {
+  name: "D_unset"
+  device {
+    kind: DIODE
+    device_class: "pdiode"
+    pins { pin: "a" net: "a" }
+    pins { pin: "c" net: "vdd" }
+    length_nm: 1000
+  }
+}
+# A class that neither PDK has.
+parts {
+  name: "D_class"
+  device {
+    kind: DIODE
+    device_class: "nwell"
+    pins { pin: "a" net: "vss" }
+    pins { pin: "c" net: "a" }
+    width_nm: 1000
+    length_nm: 1000
+  }
+}

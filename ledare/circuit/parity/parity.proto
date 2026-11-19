@@ -1,0 +1,55 @@
+// What the circuit's library answers of one input, in Python and in Rust,
+// which the circuit parity test holds equal
+// (proposals/procedural_schematics.md, "Step 7 in detail"). Each of step 7's
+// MRs adds the answers of its part.
+
+syntax = "proto3";
+
+package ledare.parity;
+
+import "ledare/circuit/circuit.proto";
+
+// How an operation ended (proposals/procedural_schematics.md, "Where the
+// Python raises").
+enum Ending {
+  ENDING_UNSPECIFIED = 0;
+  // It gave its answer.
+  VALUE = 1;
+  // The library's own error, whose words are compared.
+  ERROR = 2;
+  // Python's KeyError, the Rust's Missing.
+  MISSING = 3;
+  // Python's ValueError of an input that no caller gives, the Rust's
+  // Unsupported.
+  UNSUPPORTED = 4;
+}
+
+message Answers {
+  // 7a: the package as decoded and encoded again.
+  bytes encoded = 1;
+  // 7a: each kind of device, in the oneof's order.
+  repeated KindFacts kinds = 2;
+  // 7a: each PDK device of each netlist module, made again by its class.
+  repeated Made remade = 3;
+  // 7a: each device of the declarations given, made by its class on each
+  // PDK given.
+  repeated Made made = 4;
+}
+
+message KindFacts {
+  string kind = 1;
+  repeated string terminals = 2;
+  repeated string ends = 3;
+  bool ideal = 4;
+}
+
+message Made {
+  string pdk = 1;
+  // The module, or "" for a device of the declarations.
+  string module = 2;
+  string name = 3;
+  Ending ending = 4;
+  // "PdkError: " and its words.
+  string error = 5;
+  ledare.Device device = 6;
+}

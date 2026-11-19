@@ -389,6 +389,43 @@ rust_test(
     ],
 )
 
+# A PDK's device classes in Rust, the crate `pdk_classes`: pdk.py's `Pdk`
+# and its classes, which make a device of a size that they check, as
+# parts.py's PDK parts, which the circuit parity test
+# (ledare/circuit/parity) holds to the Python's
+# (proposals/procedural_schematics.md, "What moves").
+rust_library(
+    name = "pdk_classes_rust",
+    srcs = [
+        "pdk_classes.rs",
+        "pdk_classes_tests.rs",
+    ],
+    crate_name = "pdk_classes",
+    deps = [
+        ":pdk_rust_proto",
+        "//ledare/circuit:circuit_rust_proto",
+        "//ledare/layout:python_format_rust",
+    ],
+)
+
+rust_test(
+    name = "pdk_classes_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":pdk_classes_rust",
+    data = [":%s_descriptor_binpb" % pdk for pdk in PDKS],
+    env = {
+        pdk.upper(): "$(rlocationpath :%s_descriptor_binpb)" % pdk
+        for pdk in PDKS
+    },
+    deps = [
+        "@crates//:buffa",
+        "@rules_rust//rust/runfiles",
+    ],
+)
+
 # The catalogue of hazards, `Signoff`, and the messages of the answers that
 # only a sign-off file holds, in a proto of their own, which pdk.proto
 # doesn't import, so that no program that draws, plans or simulates depends
