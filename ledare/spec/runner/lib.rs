@@ -12,7 +12,8 @@
 //! and calls them again to extract each call's result, from which it
 //! evaluates the spec's expectations and writes the check's report.
 //!
-//! This crate is `spec_runner`:
+//! This crate is `spec_runner`, on the crate `spec_fixtures`, whose modules
+//! it re-exports:
 //!
 //! - [`load`] reads a check's bench and spec and checks them;
 //! - [`conditions`] resolves a test's conditions as ledare/spec/conditions.py
@@ -22,6 +23,7 @@
 //!   parameters;
 //! - [`testbench`] builds a fixture's testbench from its drawing and its
 //!   elements' values, as `Netlist.build` builds one, named by its content;
+//! - [`hooks`] builds a spec's DC states' and activities' testbenches;
 //! - [`plan`] makes every type's calls of a spec check's first round;
 //! - [`rounds`] gathers a round's plan and requests from its calls'
 //!   responses, as a Python pool's planning writes them, and makes a
@@ -38,18 +40,20 @@
 //! and its messages, a Python program of the framework's writes
 //! (ledare/spec/dut).
 
-pub mod conditions;
 pub mod evaluation;
 pub mod figures;
-pub mod load;
 pub mod plan;
 pub mod readback;
 pub mod report;
 pub mod results;
 pub mod rounds;
-pub mod scope;
-pub mod testbench;
 
+/// What a check's fixtures are built of, and how (the crate
+/// `spec_fixtures`), under the runner's paths.
+pub use spec_fixtures::{conditions, hooks, load, scope, testbench};
+
+#[cfg(test)]
+mod hooks_tests;
 #[cfg(test)]
 mod readback_tests;
 #[cfg(test)]
@@ -60,7 +64,7 @@ mod rounds_tests;
 mod tests;
 
 /// The messages of the protocol that a type's program speaks.
-pub use protocol_rust_proto::ledare::measurements as protocol;
+pub use spec_fixtures::protocol;
 
 /// What a Python program of the framework's writes of a spec check's block.
-pub use dut_rust_proto::ledare::dut::BlockUnderTest;
+pub use spec_fixtures::BlockUnderTest;

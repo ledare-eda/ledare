@@ -1,0 +1,54 @@
+# The bench of the signoff tests' loaded inverter (ledare/signoff/testing.py)
+# in the format of benches and specs (docs/bench_format.md), for
+# ledare/spec/data_spec_test.py: the inverter held at a level of its input,
+# half the supply as `_midway` holds it, or another.
+
+bench(
+    fixtures = {
+        # Its input at half the supply, each element in the order in which
+        # `_midway` adds it.
+        "midway": fixture(
+            drawing = """
+   [vdd]     [a]
+     |        |
+     p        p
+    VDD       VA
+     n        n
+     |        |
+   [vss]    [vss]
+
+      DUT([a] [y] [vdd] [vss])
+""",
+            ground = "vss",
+            elements = {
+                "DUT": dut(),
+                "VDD": vsource(condition.vdd),
+                "VA": vsource(condition.vdd / 2),
+            },
+        ),
+        # Its input at `level`.
+        "held": fixture(
+            parameters = {"level": "V"},
+            drawing = """
+   [vdd]     [a]
+     |        |
+     p        p
+    VDD       VA
+     n        n
+     |        |
+   [vss]    [vss]
+
+      DUT([a] [y] [vdd] [vss])
+""",
+            ground = "vss",
+            elements = {
+                "DUT": dut(),
+                "VDD": vsource(condition.vdd),
+                "VA": vsource(level),
+            },
+        ),
+    },
+    measurements = {
+        "supply": operating_point("midway", currents = ["VDD"]),
+    },
+)

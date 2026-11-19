@@ -1,0 +1,186 @@
+//! hooks.rs's tests, on the tests' own block and type (tests.rs): a spec's
+//! DC states' and activities' testbenches, each its fixture's at the
+//! condition, used with its own parameters' values; an activity's times;
+//! and a condition crossed back as protocol.py's `condition_proto` crosses
+//! it.
+
+use buffa::MessageField;
+use buffa_descriptor::reflect::Value as Field;
+use spec_format::read_bench;
+
+use crate::conditions::{Condition, gradients, monte_carlo};
+use crate::hooks::{Hooks, Period, condition_of};
+use crate::load::{Block, Loaded, Text, loaded};
+use crate::protocol;
+use crate::scope::Scope;
+use crate::testbench::built;
+use crate::tests::{
+    BENCH, PARAMETERS, REQUIREMENTS, block, condition, descriptors, dut, message, pdk, pool, probe,
+    quantity,
+};
+
+const SPEC: &str = r#"
+spec(
+    dc_states = {
+        "follower": dc_state("follower", typical = True),
+        "opened": dc_state(open(level = condition.vdd / 4), steered = "inp"),
+    },
+    activities = {
+        "run": activity(
+            open(level = condition.vdd),
+            stop = q("2 us"),
+            step = q("1 ns"),
+            period = q("1 us"),
+        ),
+    },
+    tests = {
+        "response": test(
+            measures = {"gain": bench.gain},
+            expect = [at_least(gain.gain, q("1 V/V"), label = "gain")],
+        ),
+    },
+)
+"#;
+
+/// The tests' bench and the spec `SPEC`, loaded with the tests' block,
+/// whose parameters and requirements are tests.rs's `messages`.
+fn hooked() -> Loaded {
+    let pool = pool();
+    let parameters = message(
+        &pool,
+        PARAMETERS,
+        vec![
+            ("bias_current", quantity(&pool, 20.0, "uA")),
+            ("fraction", Field::F64(0.25)),
+        ],
+    );
+    let requirements = message(
+        &pool,
+        REQUIREMENTS,
+        vec![("load", quantity(&pool, 1e-12, "F"))],
+    );
+    loaded(
+        Text {
+            path: "test.bench",
+            text: BENCH,
+        },
+        Text {
+            path: "test.spec",
+            text: SPEC,
+        },
+        Block {
+            block: crate::BlockUnderTest {
+                parameters: parameters.encode_to_vec(),
+                requirements: requirements.encode_to_vec(),
+                ..block()
+            },
+            descriptors: descriptors(),
+            parameters_type: PARAMETERS.to_string(),
+            requirements_type: REQUIREMENTS.to_string(),
+            types: vec![probe(false)],
+        },
+    )
+    .expect("the bench and the spec check")
+}
+
+/// The testbench of the bench's fixture `index` at `at`, its own
+/// parameter `level`, where it has one, at `level`.
+fn fixture(index: usize, at: &Condition, level: Option<f64>) -> protocol::Fixture {
+    let pool = pool();
+    let messages = crate::tests::messages(&pool);
+    let bench = read_bench(BENCH).expect("the bench reads");
+    let local = level
+        .map(|level| {
+            (
+                "level".to_string(),
+                quantity::evaluator::Value::new(level, "V"),
+            )
+        })
+        .into_iter()
+        .collect();
+    let scope = Scope {
+        messages: &messages,
+        condition: at,
+        vdd: at.vdd(&pdk()).expect("a supply"),
+        local: &local,
+    };
+    built(&bench.fixtures[index], &scope, &dut(), "test.bench").expect("a testbench")
+}
+
+#[test]
+fn a_state_is_its_fixture_s_testbench_at_the_condition() {
+    let loaded = hooked();
+    let hooks = Hooks { loaded: &loaded };
+    for at in [condition("tt", 1.0), condition("ss", 1.95 / 1.8)] {
+        let crossed = at.proto(&[]);
+        assert_eq!(
+            hooks.dc_state("follower", &crossed).expect("a testbench"),
+            fixture(0, &at, None)
+        );
+        let vdd = at.vdd(&pdk()).expect("a supply");
+        assert_eq!(
+            hooks.dc_state("opened", &crossed).expect("a testbench"),
+            fixture(1, &at, Some(vdd / 4.0))
+        );
+    }
+    let nominal = Condition::default().proto(&[]);
+    assert_eq!(
+        hooks.dc_state("none", &nominal),
+        Err("the spec declares no DC state none".to_string())
+    );
+}
+
+#[test]
+fn an_activity_is_its_fixture_s_testbench_and_its_times_in_seconds() {
+    let loaded = hooked();
+    let hooks = Hooks { loaded: &loaded };
+    let at = Condition::default();
+    let seconds = |value: f64, unit: &str| quantity::convert(value, unit, "s").expect("seconds");
+    assert_eq!(
+        hooks.activity("run", &at.proto(&[])),
+        Ok(Period {
+            testbench: fixture(1, &at, Some(at.vdd(&pdk()).expect("a supply"))),
+            stop_s: seconds(2.0, "us"),
+            step_s: seconds(1.0, "ns"),
+            period_s: seconds(1.0, "us"),
+        })
+    );
+    assert_eq!(
+        hooks.activity("follower", &at.proto(&[])),
+        Err("the spec declares no activity follower".to_string())
+    );
+}
+
+#[test]
+fn a_condition_crosses_back_as_it_crossed() {
+    let pdk = pdk();
+    let mut crossed: Vec<Condition> = gradients(&condition("fs", 0.9));
+    crossed.extend(monte_carlo(&condition("ss", 1.0), 2));
+    for at in crossed {
+        let vdd = at.vdd(&pdk).expect("a supply");
+        assert_eq!(condition_of(&at.proto(&[]), &pdk), Ok((at, vdd)));
+    }
+    let mut wrong = condition("tt", 1.0).proto(&[]);
+    wrong.supply_class = "io".to_string();
+    assert!(
+        condition_of(&wrong, &pdk)
+            .expect_err("no class")
+            .starts_with("test has no device class \"io\"")
+    );
+    let mut unplaced = gradients(&Condition::default())[0].proto(&[]);
+    if let Some(gradient) = unplaced.gradient.as_option_mut() {
+        gradient.polarity = "both".to_string();
+    }
+    assert_eq!(
+        condition_of(&unplaced, &pdk),
+        Err("the condition's gradient is of \"both\" fingers, neither nmos nor pmos".to_string())
+    );
+    let untempered = protocol::Condition {
+        temperature: MessageField::none(),
+        ..Condition::default().proto(&[])
+    };
+    assert_eq!(
+        condition_of(&untempered, &pdk),
+        Err("the condition states no temperature".to_string())
+    );
+}

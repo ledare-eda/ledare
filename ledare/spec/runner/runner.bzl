@@ -11,12 +11,14 @@ simulates what they plan, round by round, through the Python pools' merge,
 round copy and solver actions, and calls them again to extract each call's
 result (`spec_runner_simulations`); and its report evaluates the spec's
 expectations on those results and writes what a Python check's report
-holds (`spec_runner_report`).
+holds (`spec_runner_report`). A spec of data's file (`spec_data`) is what a
+check's program imports as a spec's class, whose hooks the runner's crate
+builds (ledare/spec/data_spec.py).
 """
 
 load("@rules_python//python:py_binary.bzl", "py_binary")
 load("//ledare:block_info.bzl", "LedareBlockInfo", "check_process")
-load("//ledare:listing.bzl", "estimate_arguments", "estimates_of")
+load("//ledare:listing.bzl", "ESTIMATE_READERS", "estimate_arguments", "estimates_of", "estimates_planned", "estimates_read_by")
 load("//ledare:single_cpu.bzl", "single_cpu_action")
 load("//ledare:users.bzl", "USERS")
 load("//ledare/layout:layout.bzl", "LedareLayoutInfo")
@@ -297,6 +299,35 @@ def spec_runner_plan(
         spec = spec,
         tags = tags,
         types = types,
+    )
+
+def check_libraries(pdk):
+    """The libraries of `pdk` that the checks' programs load.
+
+    The PDK's descriptor and sign-off figures, and Ledare's estimates that
+    the checks read, that the electromigration check's pool's planning
+    reads, that a Monte Carlo sample deals and the coefficients of those
+    of a finger's stress, each its library, as the checks' programs have
+    them (ledare/ledare.bzl, `_layout_checks`): for a test that runs the
+    checks in process on a spec of data's hooks (blocks/ota,
+    `ota_hooks_test`).
+
+    Args:
+      pdk: The process.
+
+    Returns:
+      The libraries' labels, sorted.
+    """
+    estimates = {
+        found: True
+        for reader in ESTIMATE_READERS
+        for found in estimates_read_by(pdk, reader)
+    }
+    for found in estimates_planned(pdk) + estimates_of(pdk, "mismatch"):
+        estimates[found] = True
+    return sorted(
+        ["//ledare/pdk:%s_%s" % (pdk, library) for library in ["descriptor", "signoff"] + estimates.keys()] +
+        ["//ledare/pdk:%s_%s_coefficients" % (pdk, found) for found in estimates_of(pdk, "stress")],
     )
 
 def _answered(ctx, found, requests, path):
@@ -626,4 +657,81 @@ def spec_runner_report(name, plan, simulations, tags = []):
         plan = plan,
         simulations = simulations,
         tags = tags,
+    )
+
+def _spec_data_impl(ctx):
+    types = [found[LedareMeasurementInfo] for found in ctx.attr.types]
+    out = ctx.actions.declare_file(ctx.label.name + ".binpb")
+    single_cpu_action(
+        ctx,
+        runner = ctx.attr._writer[DefaultInfo].files_to_run,
+        args = [
+            "--bench=" + ctx.file.bench.path,
+            "--spec=" + ctx.file.spec.path,
+            "--descriptors=" + ctx.file.descriptors.path,
+        ] + ["--type=%s=%s" % (found.name, found.description.path) for found in types] + [
+            "--parameters-type=" + ctx.attr.parameters_type,
+            "--requirements-type=" + ctx.attr.requirements_type,
+            "--out=" + out.path,
+        ],
+        inputs = [ctx.file.bench, ctx.file.spec, ctx.file.descriptors] + [found.description for found in types],
+        outputs = [out],
+        mnemonic = "LedareSpecData",
+        progress_message = "Writing the spec of data %{label}",
+    )
+    return [DefaultInfo(files = depset([out]), runfiles = ctx.runfiles(files = [out]))]
+
+_spec_data = rule(
+    implementation = _spec_data_impl,
+    doc = """A spec of data and what reads it, in one file, `<name>.binpb`
+(a `ledare.spec.DataSpec`), whose reference
+`ledare.spec.data_spec:<its path in the runfiles>` a check's program
+imports as a spec's class (ledare/spec/data_spec.py).""",
+    attrs = {
+        "bench": attr.label(allow_single_file = [".bench"], mandatory = True),
+        # The descriptors of the block's messages and ledare.Condition's.
+        "descriptors": attr.label(allow_single_file = [".binpb"], mandatory = True),
+        "parameters_type": attr.string(mandatory = True),
+        "requirements_type": attr.string(mandatory = True),
+        "spec": attr.label(allow_single_file = [".spec"], mandatory = True),
+        # The measurement types that the bench instantiates.
+        "types": attr.label_list(mandatory = True, providers = [LedareMeasurementInfo]),
+        "_writer": attr.label(
+            default = "//ledare/spec:data_spec_writer",
+            executable = True,
+            cfg = "exec",
+        ),
+    },
+)
+
+def spec_data(name, bench, spec, descriptors, types, parameters_type, requirements_type, testonly = False, tags = []):
+    """A spec of data in one file, `name.binpb`, which a check reads.
+
+    A check's program imports its spec's class by the reference
+    `ledare.spec.data_spec:<the file's path in the runfiles>`, as a Python
+    spec's by `module:Class` (ledare/spec/data_spec.py).
+
+    Args:
+      name: The file's target.
+      bench: The bench file, `<block>.bench`.
+      spec: The spec file, `<spec>.spec`.
+      descriptors: The descriptor set of the block's messages and
+        ledare.Condition's.
+      types: The measurement types that the bench instantiates.
+      parameters_type: The full name of the block's parameters' message.
+      requirements_type: The full name of its requirements' message.
+      testonly: Whether the target is test-only, as its descriptors are
+        while the block's spec is Python's.
+      tags: The target's tags.
+    """
+    _spec_data(
+        name = name,
+        testonly = testonly,
+        bench = bench,
+        descriptors = descriptors,
+        parameters_type = parameters_type,
+        requirements_type = requirements_type,
+        spec = spec,
+        tags = tags,
+        types = types,
     )

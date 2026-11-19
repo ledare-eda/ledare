@@ -55,16 +55,49 @@ buffa_rust_library(
     ],
 )
 
-# The crate `spec_runner`: conditions, scopes, testbenches, plans, rounds,
-# extractions, expectations and reports.
+# The crate `spec_fixtures`: a check's bench and spec loaded, its
+# conditions, its scopes, and the testbenches of its fixtures and of its
+# spec's hooks, which the runner re-exports, and which the checks that read
+# a spec's hooks link alone (`//ledare/spec:hooks_extension`).
+rust_library(
+    name = "fixtures",
+    srcs = [
+        "conditions.rs",
+        "fixtures.rs",
+        "hooks.rs",
+        "load.rs",
+        "scope.rs",
+        "testbench.rs",
+    ],
+    crate_name = "spec_fixtures",
+    crate_root = "fixtures.rs",
+    deps = [
+        ":dut_rust_proto",
+        ":protocol_rust_proto",
+        "//ledare/circuit:circuit_rust_proto",
+        "//ledare/pdk:pdk_rust_proto",
+        "//ledare/quantity:from_python",
+        "//ledare/quantity:quantity_rust",
+        "//ledare/quantity:quantity_rust_proto",
+        "//ledare/schematic/parser",
+        "//ledare/spec:expectations_rust",
+        "//ledare/spec:measurement_rust_proto",
+        "//ledare/spec/format",
+        "@crates//:buffa",
+        "@crates//:buffa-descriptor",
+        "@crates//:sha2",
+    ],
+)
+
+# The crate `spec_runner`: plans, rounds, extractions, expectations and
+# reports, on `spec_fixtures`' modules.
 rust_library(
     name = "runner",
     srcs = [
-        "conditions.rs",
         "evaluation.rs",
         "figures.rs",
+        "hooks_tests.rs",
         "lib.rs",
-        "load.rs",
         "plan.rs",
         "readback.rs",
         "readback_tests.rs",
@@ -73,13 +106,12 @@ rust_library(
         "results.rs",
         "rounds.rs",
         "rounds_tests.rs",
-        "scope.rs",
-        "testbench.rs",
         "tests.rs",
     ],
     crate_name = "spec_runner",
     deps = [
         ":dut_rust_proto",
+        ":fixtures",
         ":preparation_rust_proto",
         ":protocol_rust_proto",
         ":session_rust_proto",

@@ -1,0 +1,34 @@
+// A spec of data and what reads it, in one file (ledare/spec/data_spec.py,
+// `spec_data` of ledare/spec/runner/runner.bzl): what a check's program
+// makes a spec's class of where its spec's reference names the file,
+// `ledare.spec.data_spec:<its path in the runfiles>`, as it imports a Python
+// spec's class by its reference (decisions/specs.md, "The checks read a
+// spec of data's DC states and activities through a spec's class that
+// Python makes of it, ...").
+
+syntax = "proto3";
+
+package ledare.spec;
+
+message DataSpec {
+  // The bench file and the spec file, each by its path, as an error names
+  // it, and its text.
+  string bench_path = 1;
+  string bench = 2;
+  string spec_path = 3;
+  string spec = 4;
+  // The descriptors of the block's messages and the condition's, a
+  // `google.protobuf.FileDescriptorSet`'s bytes.
+  bytes descriptors = 5;
+  // Each measurement type's description, by the type's name, sorted.
+  repeated Type types = 6;
+  // The full names of the block's parameters' and its use's requirements'
+  // messages.
+  string parameters_type = 7;
+  string requirements_type = 8;
+
+  message Type {
+    string name = 1;
+    bytes description = 2;
+  }
+}

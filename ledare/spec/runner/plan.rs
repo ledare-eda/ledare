@@ -16,11 +16,12 @@ use buffa::MessageField;
 use buffa_descriptor::reflect::{DynamicMessage, ReflectMessageMut, Value as Field};
 use buffa_descriptor::{DescriptorPool, FieldDescriptor, FieldKind, ScalarType, SingularKind};
 use quantity::evaluator::Value;
-use spec_format::model::{Bench, Fixture, FixtureUse, Instance, Spec, Test, argument, measure};
+use spec_format::model::{Bench, Fixture, Instance, Spec, Test, argument, measure};
 use spec_format::{Binds, FieldType, MeasurementType, field_type};
 
 use crate::BlockUnderTest;
 use crate::conditions::{Condition, gradients, monte_carlo, overridden, resolve};
+use crate::hooks::fixture_of;
 use crate::protocol;
 use crate::scope::{Messages, Scope, evaluated, value_in};
 use crate::testbench::built;
@@ -219,7 +220,12 @@ impl Planner<'_> {
             vdd,
             local: &none,
         };
-        let (fixture, local) = fixture_of(check, &instance.fixture, &bench_scope)?;
+        let (fixture, local) = fixture_of(
+            check.bench,
+            &instance.fixture,
+            &bench_scope,
+            check.bench_file,
+        )?;
         let scope = Scope {
             local: &local,
             ..bench_scope
@@ -258,33 +264,6 @@ impl Planner<'_> {
         });
         Ok(())
     }
-}
-
-/// The fixture that `used` names, and its own parameters' values,
-/// evaluated in `scope`, the bench's at the instance's condition.
-fn fixture_of<'c>(
-    check: &'c Check,
-    used: &FixtureUse,
-    scope: &Scope,
-) -> Result<(&'c Fixture, BTreeMap<String, Value>), String> {
-    let name = &used.fixture.name;
-    let fixture = check
-        .bench
-        .fixtures
-        .iter()
-        .find(|found| &found.name == name)
-        .ok_or_else(|| format!("the bench has no fixture {name}"))?;
-    let mut local = BTreeMap::new();
-    for parameter in &fixture.parameters {
-        let given = used
-            .parameters
-            .iter()
-            .find(|binding| binding.name == parameter.name)
-            .ok_or_else(|| format!("{name} is used without its {}", parameter.name))?;
-        let value = evaluated(&given.value, scope, check.bench_file)?;
-        local.insert(parameter.name.clone(), value);
-    }
-    Ok((fixture, local))
 }
 
 /// `instance`'s parameters, a message of `measurement`'s parameters

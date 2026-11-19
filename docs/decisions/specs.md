@@ -1583,6 +1583,10 @@ and `label = "..."`; a test's conditions are a product of `corners`,
 `passive_corners`, `temperatures` and `supplies`, as conditions.py's, their
 values numbers in degC and fractions of the nominal supply. A test is named
 without `test_`, which its reports add (the proposal's "Specs: data"). A spec's
+DC states and activities are one namespace, as a Python spec's methods are, of
+which ledare/spec/data_spec.py makes its class, so the checker refuses a state
+and an activity of one name, at the activity, as the class would keep one of
+them and leave the other out unsaid, and the class refuses them too. A spec's
 expressions read a measure's result's field by its name, `loop.phase_margin`,
 and a map's figure by its key, `supply_current.currents["VDD"]`, which the
 format's converter makes a part of the name's path; and a population's
@@ -1624,7 +1628,9 @@ units, which reports record as quantities); a drawing with escapes (its
 locations would differ from the file's); comments refused, as Stick refuses them
 (a bench's comments say why each value is what it is, as the Python bench's do);
 a map's key as an attribute, `currents.VDD` (a key needn't be a name, and a
-reader couldn't tell a map from a message).
+reader couldn't tell a map from a message); a state and an activity of one name,
+each in its own dict (a spec's class declares both as its methods, by their
+names).
 
 **A role is a field of a type's parameters whose message the checker recognizes
 by its full name, `ledare.Net`, a labelled net of the fixture's drawing, and
@@ -1705,9 +1711,10 @@ shaped on the premise that each is one scalar.
 
 The runner of benches and specs as data, Rust in `ledare/spec/runner`
 (proposals/measurements.md, step 5, "The runner, in five MRs"), so far its
-planning, its pool, its extractions and its report. A change to the runner, its
-rules (runner.bzl) or what it reads of a block (`ledare/spec/dut`) reads this
-section.
+planning, its pool, its extractions, its report and the hooks that the checks
+read. A change to the runner, its rules (runner.bzl), what it reads of a block
+(`ledare/spec/dut`) or a spec of data's class (ledare/spec/data_spec.py) reads
+this section.
 
 **The runner plans a spec check as calls on its types' programs: one action,
 `spec_runner plan`, reads the bench and the spec, checks them, and writes each
@@ -1888,6 +1895,43 @@ that both runners share one implementation); the report written by the pool's
 last action, `collect` (the pool would read the spec, so that an edit of a limit
 reruns its actions); each expectation reading its calls as it needs them, a
 refused one failing it alone (a Python case fails before its method runs).
+
+**The checks read a spec of data's DC states and activities through a spec's
+class that Python makes of it, whose hooks the runner's Rust builds in process:
+ledare/spec/data_spec.py makes a `Spec` subclass of the spec's files, generic in
+the block's messages, each DC state an `@operating_point` method and each
+activity an `@activity` one, its reasons in its class statement, and each hook's
+testbench built by the extension `ledare.spec._hooks` from the bench's fixture
+at the check's condition, as the runner builds a measure's, and placed around
+the instance's own block under test, as `Netlist.build` places it; and a check's
+program imports it as it imports a Python spec's class, by the reference
+`ledare.spec.data_spec:<path>`, `<path>` the runfile of the spec's file
+(`spec_data` of runner.bzl, a `DataSpec`).** So every check that reads a spec's
+hooks, the symmetry, electromigration, voltage and hot-carrier checks, the
+others that read the electromigration check's pool and the children test, reads
+a spec of data's unchanged, as a sweep can, which reads them in process: what it
+reads of a Python spec's class, it reads of this one, and each testbench is the
+Python hook's (`//blocks/ota:ota_hooks_test`, of the OTA's twelve checks' blocks
+and PDKs, every check's first stage request by request and its report from the
+Python check's pool to the byte). At the switch, a block's spec reference and
+its runfiles change, and no check's program; and the extension links the
+runner's crate `spec_fixtures` alone, its fixtures' builder, so that an edit of
+the runner's planning, pool or report reruns no check, where one of how a
+fixture is built does, as it may change what the checks simulate. A plan's
+identity names its spec's class (preparation.py, `_configuration`), a spec of
+data's this module and its spec file's name, so a pool's plan, merge and reading
+actions rerun once at the switch, and no solver action, whose requests are the
+same bytes. *Rejected:* a program of the runner's that writes the hooks'
+testbenches as an action's output (the conditions are each check's, which it
+computes in Python, from its use's lifetime, the nominal condition or its
+parent's, so each check would plan in two actions or the runner would compute
+every check's conditions; and a sweep, which checks its variants in process, has
+no action to read); the checks calling the extension themselves (each check's
+code would change, where a class leaves them as they are); the checks ported to
+Rust now (they are Python, and porting them isn't step 5's work); the extension
+on the whole runner's crate (every edit of the runner would rerun every check);
+the class named as the Python spec's, to keep a plan's identity (it would claim
+a module that no longer exists).
 
 ## A spec's class
 
