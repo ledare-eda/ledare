@@ -1,0 +1,754 @@
+# proto-file: ledare/circuit/circuit.proto
+# proto-message: ledare.Package
+#
+# Symmetry where a lookup fails or an input is no caller's: a mirrored
+# pair with a part that the module lacks, a block on the axis of a module
+# that the package lacks, blocks whose ports differ, a block on the axis
+# with a port connected to no net (MISSING), a device of no kind
+# (UNSUPPORTED), a block of external SPICE on the axis, and a module of a
+# name that comes twice. Not valid.
+
+top: "pair"
+# A mirrored pair with a part that the module lacks: its symmetry and
+# its images end MISSING.
+modules {
+  name: "mirrored_outside"
+  kind: MANUFACTURABLE
+  ports { name: "inp" direction: INPUT role: SIGNAL }
+  ports { name: "inn" direction: INPUT role: SIGNAL }
+  ports { name: "out" direction: OUTPUT role: SIGNAL }
+  ports { name: "ibias" direction: INPUT role: BIAS }
+  ports { name: "vdd" direction: INOUT role: SUPPLY }
+  ports { name: "vss" direction: INOUT role: GROUND }
+  netlist {
+    nets: "inp"
+    nets: "inn"
+    nets: "out"
+    nets: "ibias"
+    nets: "vdd"
+    nets: "vss"
+    nets: "x"
+    nets: "tail"
+    devices {
+      name: "M1"
+      mosfet {
+        d: "x"
+        g: "inp"
+        s: "tail"
+        b: "vss"
+        cell: "nfet_03v3"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 1
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "M2"
+      mosfet {
+        d: "out"
+        g: "inn"
+        s: "tail"
+        b: "vss"
+        cell: "nfet_03v3"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 1
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "M3"
+      mosfet {
+        d: "x"
+        g: "x"
+        s: "vdd"
+        b: "vdd"
+        cell: "pfet_03v3"
+        device_class: "core"
+        polarity: PMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 1
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "M4"
+      mosfet {
+        d: "out"
+        g: "x"
+        s: "vdd"
+        b: "vdd"
+        cell: "pfet_03v3"
+        device_class: "core"
+        polarity: PMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 1
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "M5"
+      mosfet {
+        d: "tail"
+        g: "ibias"
+        s: "vss"
+        b: "vss"
+        cell: "nfet_03v3"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 1
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "M6"
+      mosfet {
+        d: "ibias"
+        g: "ibias"
+        s: "vss"
+        b: "vss"
+        cell: "nfet_03v3"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 1
+        multiplier: 1
+      }
+    }
+    intents { mirrored { a: "M1" b: "M2" } }
+    intents { mirrored { a: "M3" b: "M9" } }
+  }
+}
+# A block on the axis of a module that the package lacks.
+modules {
+  name: "unknown_block"
+  kind: MANUFACTURABLE
+  ports { name: "a" direction: INPUT role: SIGNAL }
+  ports { name: "b" direction: INPUT role: SIGNAL }
+  ports { name: "vss" direction: INOUT role: GROUND }
+  netlist {
+    nets: "a"
+    nets: "b"
+    nets: "vss"
+    instances {
+      name: "X1"
+      module: "nowhere"
+      connections { port: "p" net: "a" }
+      connections { port: "q" net: "b" }
+    }
+    devices {
+      name: "M1"
+      mosfet {
+        d: "a"
+        g: "a"
+        s: "vss"
+        b: "vss"
+        cell: "nfet_03v3"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 1
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "M2"
+      mosfet {
+        d: "b"
+        g: "b"
+        s: "vss"
+        b: "vss"
+        cell: "nfet_03v3"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 1
+        multiplier: 1
+      }
+    }
+    intents { symmetry { a: "M1" b: "M2" } }
+  }
+}
+# The same without pairs, whose symmetry reads no block.
+modules {
+  name: "unknown_block_loose"
+  kind: MANUFACTURABLE
+  ports { name: "a" direction: INPUT role: SIGNAL }
+  ports { name: "b" direction: INPUT role: SIGNAL }
+  ports { name: "vss" direction: INOUT role: GROUND }
+  netlist {
+    nets: "a"
+    nets: "b"
+    nets: "vss"
+    instances {
+      name: "X1"
+      module: "nowhere"
+      connections { port: "p" net: "a" }
+      connections { port: "q" net: "b" }
+    }
+    devices {
+      name: "M1"
+      mosfet {
+        d: "a"
+        g: "a"
+        s: "vss"
+        b: "vss"
+        cell: "nfet_03v3"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 1
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "M2"
+      mosfet {
+        d: "b"
+        g: "b"
+        s: "vss"
+        b: "vss"
+        cell: "nfet_03v3"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 1
+        multiplier: 1
+      }
+    }
+  }
+}
+# Symmetric blocks whose ports differ: X2's i2 is connected to no
+# net.
+modules {
+  name: "unconnected"
+  kind: MANUFACTURABLE
+  ports { name: "a" direction: INPUT role: SIGNAL }
+  ports { name: "b" direction: INPUT role: SIGNAL }
+  ports { name: "c" direction: INPUT role: SIGNAL }
+  ports { name: "d" direction: INPUT role: SIGNAL }
+  ports { name: "vss" direction: INOUT role: GROUND }
+  netlist {
+    nets: "a"
+    nets: "b"
+    nets: "c"
+    nets: "d"
+    nets: "vss"
+    instances {
+      name: "X1"
+      module: "pair"
+      connections { port: "i1" net: "a" }
+      connections { port: "i2" net: "b" }
+      connections { port: "bias" net: "c" }
+      connections { port: "vss" net: "vss" }
+    }
+    instances {
+      name: "X2"
+      module: "pair"
+      connections { port: "i1" net: "c" }
+      connections { port: "bias" net: "d" }
+      connections { port: "vss" net: "vss" }
+    }
+    intents { symmetry { a: "X1" b: "X2" } }
+  }
+}
+# The block.
+modules {
+  name: "pair"
+  kind: MANUFACTURABLE
+  ports { name: "i1" direction: INPUT role: SIGNAL }
+  ports { name: "i2" direction: INPUT role: SIGNAL }
+  ports { name: "o1" direction: OUTPUT role: SIGNAL }
+  ports { name: "o2" direction: OUTPUT role: SIGNAL }
+  ports { name: "bias" direction: INPUT role: BIAS }
+  ports { name: "vss" direction: INOUT role: GROUND }
+  netlist {
+    nets: "i1"
+    nets: "i2"
+    nets: "o1"
+    nets: "o2"
+    nets: "bias"
+    nets: "vss"
+    nets: "t"
+    devices {
+      name: "M0"
+      mosfet {
+        d: "t"
+        g: "bias"
+        s: "vss"
+        b: "vss"
+        cell: "nfet_03v3"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 1
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "M1"
+      mosfet {
+        d: "o1"
+        g: "i1"
+        s: "t"
+        b: "vss"
+        cell: "nfet_03v3"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 1
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "M2"
+      mosfet {
+        d: "o2"
+        g: "i2"
+        s: "t"
+        b: "vss"
+        cell: "nfet_03v3"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 1
+        multiplier: 1
+      }
+    }
+    intents { symmetry { a: "M1" b: "M2" } }
+  }
+}
+# A block on the axis whose o2, o1's mirror image, is connected to
+# no net.
+modules {
+  name: "unconnected_axis"
+  kind: MANUFACTURABLE
+  ports { name: "a" direction: INPUT role: SIGNAL }
+  ports { name: "b" direction: INPUT role: SIGNAL }
+  ports { name: "ya" direction: OUTPUT role: SIGNAL }
+  ports { name: "yb" direction: OUTPUT role: SIGNAL }
+  ports { name: "vss" direction: INOUT role: GROUND }
+  netlist {
+    nets: "a"
+    nets: "b"
+    nets: "ya"
+    nets: "yb"
+    nets: "vss"
+    instances {
+      name: "X1"
+      module: "pair"
+      connections { port: "i1" net: "a" }
+      connections { port: "i2" net: "b" }
+      connections { port: "o1" net: "ya" }
+      connections { port: "bias" net: "a" }
+      connections { port: "vss" net: "vss" }
+    }
+    devices {
+      name: "M3"
+      mosfet {
+        d: "ya"
+        g: "a"
+        s: "vss"
+        b: "vss"
+        cell: "nfet_03v3"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 1
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "M4"
+      mosfet {
+        d: "yb"
+        g: "b"
+        s: "vss"
+        b: "vss"
+        cell: "nfet_03v3"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 1
+        multiplier: 1
+      }
+    }
+    intents { symmetry { a: "M3" b: "M4" } }
+  }
+}
+# A device of no kind: its symmetry ends UNSUPPORTED.
+modules {
+  name: "no_kind"
+  kind: MANUFACTURABLE
+  ports { name: "i1" direction: INPUT role: SIGNAL }
+  ports { name: "i2" direction: INPUT role: SIGNAL }
+  ports { name: "o1" direction: OUTPUT role: SIGNAL }
+  ports { name: "o2" direction: OUTPUT role: SIGNAL }
+  ports { name: "vss" direction: INOUT role: GROUND }
+  netlist {
+    nets: "i1"
+    nets: "i2"
+    nets: "o1"
+    nets: "o2"
+    nets: "vss"
+    devices {
+      name: "M1"
+      mosfet {
+        d: "o1"
+        g: "i1"
+        s: "vss"
+        b: "vss"
+        cell: "nfet_03v3"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 1
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "M2"
+      mosfet {
+        d: "o2"
+        g: "i2"
+        s: "vss"
+        b: "vss"
+        cell: "nfet_03v3"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 1
+        multiplier: 1
+      }
+    }
+    devices { name: "D1" }
+    intents { symmetry { a: "M1" b: "M2" } }
+  }
+}
+# The same with a mirrored pair, whose mirror reads no part.
+modules {
+  name: "no_kind_mirrored"
+  kind: MANUFACTURABLE
+  ports { name: "i1" direction: INPUT role: SIGNAL }
+  ports { name: "i2" direction: INPUT role: SIGNAL }
+  ports { name: "o1" direction: OUTPUT role: SIGNAL }
+  ports { name: "o2" direction: OUTPUT role: SIGNAL }
+  ports { name: "vss" direction: INOUT role: GROUND }
+  netlist {
+    nets: "i1"
+    nets: "i2"
+    nets: "o1"
+    nets: "o2"
+    nets: "vss"
+    devices {
+      name: "M1"
+      mosfet {
+        d: "o1"
+        g: "i1"
+        s: "vss"
+        b: "vss"
+        cell: "nfet_03v3"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 1
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "M2"
+      mosfet {
+        d: "o2"
+        g: "i2"
+        s: "vss"
+        b: "vss"
+        cell: "nfet_03v3"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 1
+        multiplier: 1
+      }
+    }
+    devices { name: "D1" }
+    intents { mirrored { a: "M1" b: "M2" } }
+  }
+}
+# A module of external SPICE, which has no pairs.
+modules {
+  name: "ext"
+  kind: MANUFACTURABLE
+  ports { name: "p" direction: INPUT role: SIGNAL }
+  ports { name: "q" direction: OUTPUT role: SIGNAL }
+  external_spice { subckt: "ext" spice: ".subckt ext p q\n.ends\n" }
+}
+# It on the axis, which maps each port to itself: ya can't be yb's.
+modules {
+  name: "external_axis"
+  kind: MANUFACTURABLE
+  ports { name: "a" direction: INPUT role: SIGNAL }
+  ports { name: "b" direction: INPUT role: SIGNAL }
+  ports { name: "ya" direction: OUTPUT role: SIGNAL }
+  ports { name: "yb" direction: OUTPUT role: SIGNAL }
+  ports { name: "vss" direction: INOUT role: GROUND }
+  netlist {
+    nets: "a"
+    nets: "b"
+    nets: "ya"
+    nets: "yb"
+    nets: "vss"
+    instances {
+      name: "X1"
+      module: "ext"
+      connections { port: "p" net: "ya" }
+      connections { port: "q" net: "yb" }
+    }
+    devices {
+      name: "M3"
+      mosfet {
+        d: "ya"
+        g: "a"
+        s: "vss"
+        b: "vss"
+        cell: "nfet_03v3"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 1
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "M4"
+      mosfet {
+        d: "yb"
+        g: "b"
+        s: "vss"
+        b: "vss"
+        cell: "nfet_03v3"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 1
+        multiplier: 1
+      }
+    }
+    intents { symmetry { a: "M3" b: "M4" } }
+  }
+}
+# It on the axis on nets that are their own images.
+modules {
+  name: "external_axis_own"
+  kind: MANUFACTURABLE
+  ports { name: "a" direction: INPUT role: SIGNAL }
+  ports { name: "b" direction: INPUT role: SIGNAL }
+  ports { name: "y" direction: OUTPUT role: SIGNAL }
+  ports { name: "vss" direction: INOUT role: GROUND }
+  netlist {
+    nets: "a"
+    nets: "b"
+    nets: "y"
+    nets: "vss"
+    instances {
+      name: "X1"
+      module: "ext"
+      connections { port: "p" net: "y" }
+      connections { port: "q" net: "vss" }
+    }
+    devices {
+      name: "M3"
+      mosfet {
+        d: "y"
+        g: "a"
+        s: "vss"
+        b: "vss"
+        cell: "nfet_03v3"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 1
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "M4"
+      mosfet {
+        d: "y"
+        g: "b"
+        s: "vss"
+        b: "vss"
+        cell: "nfet_03v3"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 1
+        multiplier: 1
+      }
+    }
+    intents { symmetry { a: "M3" b: "M4" } }
+  }
+}
+# A module of a name that comes twice, whose pairs are no symmetry:
+# its own pairs are answered, and the symmetry of the last of its name.
+modules {
+  name: "dup"
+  kind: MANUFACTURABLE
+  ports { name: "i1" direction: INPUT role: SIGNAL }
+  ports { name: "o1" direction: OUTPUT role: SIGNAL }
+  ports { name: "o2" direction: OUTPUT role: SIGNAL }
+  ports { name: "bias" direction: INPUT role: BIAS }
+  ports { name: "vss" direction: INOUT role: GROUND }
+  netlist {
+    nets: "i1"
+    nets: "o1"
+    nets: "o2"
+    nets: "bias"
+    nets: "vss"
+    nets: "t"
+    devices {
+      name: "M0"
+      mosfet {
+        d: "t"
+        g: "bias"
+        s: "vss"
+        b: "vss"
+        cell: "nfet_03v3"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 1
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "M1"
+      mosfet {
+        d: "o1"
+        g: "i1"
+        s: "t"
+        b: "vss"
+        cell: "nfet_03v3"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 1
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "M2"
+      mosfet {
+        d: "o2"
+        g: "o2"
+        s: "t"
+        b: "vss"
+        cell: "nfet_03v3"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 1
+        multiplier: 1
+      }
+    }
+    intents { symmetry { a: "M1" b: "M2" } }
+  }
+}
+# The last of the name, whose pairs are a symmetry.
+modules {
+  name: "dup"
+  kind: MANUFACTURABLE
+  ports { name: "i1" direction: INPUT role: SIGNAL }
+  ports { name: "i2" direction: INPUT role: SIGNAL }
+  ports { name: "o1" direction: OUTPUT role: SIGNAL }
+  ports { name: "o2" direction: OUTPUT role: SIGNAL }
+  ports { name: "bias" direction: INPUT role: BIAS }
+  ports { name: "vss" direction: INOUT role: GROUND }
+  netlist {
+    nets: "i1"
+    nets: "i2"
+    nets: "o1"
+    nets: "o2"
+    nets: "bias"
+    nets: "vss"
+    nets: "t"
+    devices {
+      name: "M0"
+      mosfet {
+        d: "t"
+        g: "bias"
+        s: "vss"
+        b: "vss"
+        cell: "nfet_03v3"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 1
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "M1"
+      mosfet {
+        d: "o1"
+        g: "i1"
+        s: "t"
+        b: "vss"
+        cell: "nfet_03v3"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 1
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "M2"
+      mosfet {
+        d: "o2"
+        g: "i2"
+        s: "t"
+        b: "vss"
+        cell: "nfet_03v3"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 1
+        multiplier: 1
+      }
+    }
+    intents { symmetry { a: "M1" b: "M2" } }
+  }
+}

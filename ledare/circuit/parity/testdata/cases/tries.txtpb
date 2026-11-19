@@ -1,0 +1,937 @@
+# proto-file: ledare/circuit/circuit.proto
+# proto-message: ledare.Package
+#
+# Searches that _MAX_TRIES stops: the search for the way round of the
+# parts' ends that leaves the most nets a mirror image, one step before the
+# best and one after it, and the search for a symmetry, among parts that it
+# can't pair and where it would find one after its last try. Valid, so that
+# it is answered scrambled too.
+
+top: "tries_found"
+# A current mirror load, diode on one side, which leaves x and out
+# without an image; a mirrored pair YA, YB whose gates are on them, and
+# whose ends lose v and z unless C00, a capacitor between them that is its
+# own mirror image, goes crossed, which the search tries after straight; and
+# 6 capacitors more, each its own mirror image either way round, between
+# C00 and the pair in the search's order. The search finds that v and z can
+# keep their images at its 522nd step.
+modules {
+  name: "tries_found"
+  kind: MANUFACTURABLE
+  ports { name: "inp" direction: INPUT role: SIGNAL }
+  ports { name: "inn" direction: INPUT role: SIGNAL }
+  ports { name: "out" direction: OUTPUT role: SIGNAL }
+  ports { name: "vdd" direction: INOUT role: SUPPLY }
+  ports { name: "vss" direction: INOUT role: GROUND }
+  netlist {
+    nets: "inp"
+    nets: "inn"
+    nets: "out"
+    nets: "vdd"
+    nets: "vss"
+    nets: "x"
+    nets: "z"
+    nets: "v"
+    nets: "d1"
+    nets: "c1"
+    nets: "d2"
+    nets: "c2"
+    nets: "d3"
+    nets: "c3"
+    nets: "d4"
+    nets: "c4"
+    nets: "d5"
+    nets: "c5"
+    nets: "d6"
+    nets: "c6"
+    nets: "p"
+    nets: "q"
+    devices {
+      name: "M3"
+      mosfet {
+        d: "x"
+        g: "x"
+        s: "vdd"
+        b: "vdd"
+        cell: "pfet_03v3"
+        device_class: "core"
+        polarity: PMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 1
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "M4"
+      mosfet {
+        d: "out"
+        g: "x"
+        s: "vdd"
+        b: "vdd"
+        cell: "pfet_03v3"
+        device_class: "core"
+        polarity: PMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 1
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "M5"
+      mosfet {
+        d: "x"
+        g: "inp"
+        s: "vss"
+        b: "vss"
+        cell: "nfet_03v3"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 1
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "M6"
+      mosfet {
+        d: "out"
+        g: "inn"
+        s: "vss"
+        b: "vss"
+        cell: "nfet_03v3"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 1
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "C00"
+      pdk_capacitor {
+        a: "v"
+        b: "z"
+        cell: "cap_mim_2f0fF"
+        device_class: "mim"
+        width_nm: 5000
+        length_nm: 5000
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "C01"
+      pdk_capacitor {
+        a: "c1"
+        b: "d1"
+        cell: "cap_mim_2f0fF"
+        device_class: "mim"
+        width_nm: 5000
+        length_nm: 5000
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "C02"
+      pdk_capacitor {
+        a: "c2"
+        b: "d2"
+        cell: "cap_mim_2f0fF"
+        device_class: "mim"
+        width_nm: 5000
+        length_nm: 5000
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "C03"
+      pdk_capacitor {
+        a: "c3"
+        b: "d3"
+        cell: "cap_mim_2f0fF"
+        device_class: "mim"
+        width_nm: 5000
+        length_nm: 5000
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "C04"
+      pdk_capacitor {
+        a: "c4"
+        b: "d4"
+        cell: "cap_mim_2f0fF"
+        device_class: "mim"
+        width_nm: 5000
+        length_nm: 5000
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "C05"
+      pdk_capacitor {
+        a: "c5"
+        b: "d5"
+        cell: "cap_mim_2f0fF"
+        device_class: "mim"
+        width_nm: 5000
+        length_nm: 5000
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "C06"
+      pdk_capacitor {
+        a: "c6"
+        b: "d6"
+        cell: "cap_mim_2f0fF"
+        device_class: "mim"
+        width_nm: 5000
+        length_nm: 5000
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "YA"
+      mosfet {
+        d: "v"
+        g: "x"
+        s: "p"
+        b: "vss"
+        cell: "nfet_03v3"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 1
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "YB"
+      mosfet {
+        d: "z"
+        g: "out"
+        s: "q"
+        b: "vss"
+        cell: "nfet_03v3"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 1
+        multiplier: 1
+      }
+    }
+    intents { mirrored { a: "M3" b: "M4" } }
+    intents { mirrored { a: "M5" b: "M6" } }
+    intents { mirrored { a: "YA" b: "YB" } }
+  }
+}
+# The same with 7 capacitors more: the search would find it at its
+# 1035th step, but gives up after 1000 with the best so far, which loses v
+# and z.
+modules {
+  name: "tries_stopped"
+  kind: MANUFACTURABLE
+  ports { name: "inp" direction: INPUT role: SIGNAL }
+  ports { name: "inn" direction: INPUT role: SIGNAL }
+  ports { name: "out" direction: OUTPUT role: SIGNAL }
+  ports { name: "vdd" direction: INOUT role: SUPPLY }
+  ports { name: "vss" direction: INOUT role: GROUND }
+  netlist {
+    nets: "inp"
+    nets: "inn"
+    nets: "out"
+    nets: "vdd"
+    nets: "vss"
+    nets: "x"
+    nets: "z"
+    nets: "v"
+    nets: "d1"
+    nets: "c1"
+    nets: "d2"
+    nets: "c2"
+    nets: "d3"
+    nets: "c3"
+    nets: "d4"
+    nets: "c4"
+    nets: "d5"
+    nets: "c5"
+    nets: "d6"
+    nets: "c6"
+    nets: "d7"
+    nets: "c7"
+    nets: "p"
+    nets: "q"
+    devices {
+      name: "M3"
+      mosfet {
+        d: "x"
+        g: "x"
+        s: "vdd"
+        b: "vdd"
+        cell: "pfet_03v3"
+        device_class: "core"
+        polarity: PMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 1
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "M4"
+      mosfet {
+        d: "out"
+        g: "x"
+        s: "vdd"
+        b: "vdd"
+        cell: "pfet_03v3"
+        device_class: "core"
+        polarity: PMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 1
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "M5"
+      mosfet {
+        d: "x"
+        g: "inp"
+        s: "vss"
+        b: "vss"
+        cell: "nfet_03v3"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 1
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "M6"
+      mosfet {
+        d: "out"
+        g: "inn"
+        s: "vss"
+        b: "vss"
+        cell: "nfet_03v3"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 1
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "C00"
+      pdk_capacitor {
+        a: "v"
+        b: "z"
+        cell: "cap_mim_2f0fF"
+        device_class: "mim"
+        width_nm: 5000
+        length_nm: 5000
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "C01"
+      pdk_capacitor {
+        a: "c1"
+        b: "d1"
+        cell: "cap_mim_2f0fF"
+        device_class: "mim"
+        width_nm: 5000
+        length_nm: 5000
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "C02"
+      pdk_capacitor {
+        a: "c2"
+        b: "d2"
+        cell: "cap_mim_2f0fF"
+        device_class: "mim"
+        width_nm: 5000
+        length_nm: 5000
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "C03"
+      pdk_capacitor {
+        a: "c3"
+        b: "d3"
+        cell: "cap_mim_2f0fF"
+        device_class: "mim"
+        width_nm: 5000
+        length_nm: 5000
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "C04"
+      pdk_capacitor {
+        a: "c4"
+        b: "d4"
+        cell: "cap_mim_2f0fF"
+        device_class: "mim"
+        width_nm: 5000
+        length_nm: 5000
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "C05"
+      pdk_capacitor {
+        a: "c5"
+        b: "d5"
+        cell: "cap_mim_2f0fF"
+        device_class: "mim"
+        width_nm: 5000
+        length_nm: 5000
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "C06"
+      pdk_capacitor {
+        a: "c6"
+        b: "d6"
+        cell: "cap_mim_2f0fF"
+        device_class: "mim"
+        width_nm: 5000
+        length_nm: 5000
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "C07"
+      pdk_capacitor {
+        a: "c7"
+        b: "d7"
+        cell: "cap_mim_2f0fF"
+        device_class: "mim"
+        width_nm: 5000
+        length_nm: 5000
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "YA"
+      mosfet {
+        d: "v"
+        g: "x"
+        s: "p"
+        b: "vss"
+        cell: "nfet_03v3"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 1
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "YB"
+      mosfet {
+        d: "z"
+        g: "out"
+        s: "q"
+        b: "vss"
+        cell: "nfet_03v3"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 1
+        multiplier: 1
+      }
+    }
+    intents { mirrored { a: "M3" b: "M4" } }
+    intents { mirrored { a: "M5" b: "M6" } }
+    intents { mirrored { a: "YA" b: "YB" } }
+  }
+}
+# A mirrored pair that maps l to r, and alike resistors, 7 from l and 6
+# from r, which a symmetry with the pair would pair: the search for one,
+# whether the mirrored pair is a symmetry, gives up after 1000 tries
+# without finding that there is none.
+modules {
+  name: "pigeonhole"
+  kind: MANUFACTURABLE
+  ports { name: "ga" direction: INPUT role: SIGNAL }
+  ports { name: "gb" direction: INPUT role: SIGNAL }
+  ports { name: "vss" direction: INOUT role: GROUND }
+  netlist {
+    nets: "ga"
+    nets: "gb"
+    nets: "vss"
+    nets: "l"
+    nets: "r"
+    nets: "n1"
+    nets: "n2"
+    nets: "n3"
+    nets: "n4"
+    nets: "n5"
+    nets: "n6"
+    nets: "n7"
+    nets: "m1"
+    nets: "m2"
+    nets: "m3"
+    nets: "m4"
+    nets: "m5"
+    nets: "m6"
+    devices {
+      name: "MA"
+      mosfet {
+        d: "l"
+        g: "ga"
+        s: "vss"
+        b: "vss"
+        cell: "nfet_03v3"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 1
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "MB"
+      mosfet {
+        d: "r"
+        g: "gb"
+        s: "vss"
+        b: "vss"
+        cell: "nfet_03v3"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 1
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "RL1"
+      pdk_resistor {
+        a: "l"
+        b: "n1"
+        body: "vss"
+        cell: "ppolyf_u_1k"
+        device_class: "poly_high"
+        width_nm: 1000
+        length_nm: 5000
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "RL2"
+      pdk_resistor {
+        a: "l"
+        b: "n2"
+        body: "vss"
+        cell: "ppolyf_u_1k"
+        device_class: "poly_high"
+        width_nm: 1000
+        length_nm: 5000
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "RL3"
+      pdk_resistor {
+        a: "l"
+        b: "n3"
+        body: "vss"
+        cell: "ppolyf_u_1k"
+        device_class: "poly_high"
+        width_nm: 1000
+        length_nm: 5000
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "RL4"
+      pdk_resistor {
+        a: "l"
+        b: "n4"
+        body: "vss"
+        cell: "ppolyf_u_1k"
+        device_class: "poly_high"
+        width_nm: 1000
+        length_nm: 5000
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "RL5"
+      pdk_resistor {
+        a: "l"
+        b: "n5"
+        body: "vss"
+        cell: "ppolyf_u_1k"
+        device_class: "poly_high"
+        width_nm: 1000
+        length_nm: 5000
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "RL6"
+      pdk_resistor {
+        a: "l"
+        b: "n6"
+        body: "vss"
+        cell: "ppolyf_u_1k"
+        device_class: "poly_high"
+        width_nm: 1000
+        length_nm: 5000
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "RL7"
+      pdk_resistor {
+        a: "l"
+        b: "n7"
+        body: "vss"
+        cell: "ppolyf_u_1k"
+        device_class: "poly_high"
+        width_nm: 1000
+        length_nm: 5000
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "RR1"
+      pdk_resistor {
+        a: "r"
+        b: "m1"
+        body: "vss"
+        cell: "ppolyf_u_1k"
+        device_class: "poly_high"
+        width_nm: 1000
+        length_nm: 5000
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "RR2"
+      pdk_resistor {
+        a: "r"
+        b: "m2"
+        body: "vss"
+        cell: "ppolyf_u_1k"
+        device_class: "poly_high"
+        width_nm: 1000
+        length_nm: 5000
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "RR3"
+      pdk_resistor {
+        a: "r"
+        b: "m3"
+        body: "vss"
+        cell: "ppolyf_u_1k"
+        device_class: "poly_high"
+        width_nm: 1000
+        length_nm: 5000
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "RR4"
+      pdk_resistor {
+        a: "r"
+        b: "m4"
+        body: "vss"
+        cell: "ppolyf_u_1k"
+        device_class: "poly_high"
+        width_nm: 1000
+        length_nm: 5000
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "RR5"
+      pdk_resistor {
+        a: "r"
+        b: "m5"
+        body: "vss"
+        cell: "ppolyf_u_1k"
+        device_class: "poly_high"
+        width_nm: 1000
+        length_nm: 5000
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "RR6"
+      pdk_resistor {
+        a: "r"
+        b: "m6"
+        body: "vss"
+        cell: "ppolyf_u_1k"
+        device_class: "poly_high"
+        width_nm: 1000
+        length_nm: 5000
+        multiplier: 1
+      }
+    }
+    intents { mirrored { a: "MA" b: "MB" } }
+  }
+}
+# A mirrored pair MA, MB whose ends go from l to r and from r to l, so
+# that either way round fits: straight, tried first, maps l to r, among
+# alike resistors, 7 from l and 6 from r, which no symmetry can pair; and
+# crossed maps each to itself, a symmetry, which would make the pair one
+# to declare symmetric. The search for one finds it at its 1250th try, but
+# gives up after 1000, so that the mirrored pair stands. (The case of the
+# review of !788.)
+modules {
+  name: "unpaired"
+  kind: MANUFACTURABLE
+  ports { name: "ga" direction: INPUT role: SIGNAL }
+  ports { name: "gb" direction: INPUT role: SIGNAL }
+  ports { name: "l" direction: INPUT role: SIGNAL }
+  ports { name: "r" direction: INPUT role: SIGNAL }
+  ports { name: "vss" direction: INOUT role: GROUND }
+  netlist {
+    nets: "ga"
+    nets: "gb"
+    nets: "l"
+    nets: "r"
+    nets: "vss"
+    nets: "L0"
+    nets: "L1"
+    nets: "L2"
+    nets: "L3"
+    nets: "L4"
+    nets: "L5"
+    nets: "L6"
+    nets: "R0"
+    nets: "R1"
+    nets: "R2"
+    nets: "R3"
+    nets: "R4"
+    nets: "R5"
+    devices {
+      name: "MA"
+      mosfet {
+        d: "l"
+        g: "ga"
+        s: "r"
+        b: "vss"
+        cell: "nfet_03v3"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 1
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "MB"
+      mosfet {
+        d: "r"
+        g: "gb"
+        s: "l"
+        b: "vss"
+        cell: "nfet_03v3"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 1
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "RL0"
+      pdk_resistor {
+        a: "l"
+        b: "L0"
+        body: "vss"
+        cell: "ppolyf_u_1k"
+        device_class: "poly_high"
+        width_nm: 1000
+        length_nm: 5000
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "RL1"
+      pdk_resistor {
+        a: "l"
+        b: "L1"
+        body: "vss"
+        cell: "ppolyf_u_1k"
+        device_class: "poly_high"
+        width_nm: 1000
+        length_nm: 5000
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "RL2"
+      pdk_resistor {
+        a: "l"
+        b: "L2"
+        body: "vss"
+        cell: "ppolyf_u_1k"
+        device_class: "poly_high"
+        width_nm: 1000
+        length_nm: 5000
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "RL3"
+      pdk_resistor {
+        a: "l"
+        b: "L3"
+        body: "vss"
+        cell: "ppolyf_u_1k"
+        device_class: "poly_high"
+        width_nm: 1000
+        length_nm: 5000
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "RL4"
+      pdk_resistor {
+        a: "l"
+        b: "L4"
+        body: "vss"
+        cell: "ppolyf_u_1k"
+        device_class: "poly_high"
+        width_nm: 1000
+        length_nm: 5000
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "RL5"
+      pdk_resistor {
+        a: "l"
+        b: "L5"
+        body: "vss"
+        cell: "ppolyf_u_1k"
+        device_class: "poly_high"
+        width_nm: 1000
+        length_nm: 5000
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "RL6"
+      pdk_resistor {
+        a: "l"
+        b: "L6"
+        body: "vss"
+        cell: "ppolyf_u_1k"
+        device_class: "poly_high"
+        width_nm: 1000
+        length_nm: 5000
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "RR0"
+      pdk_resistor {
+        a: "r"
+        b: "R0"
+        body: "vss"
+        cell: "ppolyf_u_1k"
+        device_class: "poly_high"
+        width_nm: 1000
+        length_nm: 5000
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "RR1"
+      pdk_resistor {
+        a: "r"
+        b: "R1"
+        body: "vss"
+        cell: "ppolyf_u_1k"
+        device_class: "poly_high"
+        width_nm: 1000
+        length_nm: 5000
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "RR2"
+      pdk_resistor {
+        a: "r"
+        b: "R2"
+        body: "vss"
+        cell: "ppolyf_u_1k"
+        device_class: "poly_high"
+        width_nm: 1000
+        length_nm: 5000
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "RR3"
+      pdk_resistor {
+        a: "r"
+        b: "R3"
+        body: "vss"
+        cell: "ppolyf_u_1k"
+        device_class: "poly_high"
+        width_nm: 1000
+        length_nm: 5000
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "RR4"
+      pdk_resistor {
+        a: "r"
+        b: "R4"
+        body: "vss"
+        cell: "ppolyf_u_1k"
+        device_class: "poly_high"
+        width_nm: 1000
+        length_nm: 5000
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "RR5"
+      pdk_resistor {
+        a: "r"
+        b: "R5"
+        body: "vss"
+        cell: "ppolyf_u_1k"
+        device_class: "poly_high"
+        width_nm: 1000
+        length_nm: 5000
+        multiplier: 1
+      }
+    }
+    intents { mirrored { a: "MA" b: "MB" } }
+  }
+}

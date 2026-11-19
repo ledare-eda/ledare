@@ -38,6 +38,8 @@ message Answers {
   repeated ModuleIntents intents = 5;
   // 7b: each intent of the declarations given, expanded.
   repeated Expanded expanded = 6;
+  // 7c: each netlist module's symmetry.
+  repeated ModuleSymmetry symmetry = 7;
 }
 
 message KindFacts {
@@ -93,4 +95,50 @@ message Sourced {
   string source = 1;
   // The intent, encoded.
   bytes intent = 2;
+}
+
+// A netlist module's symmetry (circuit/symmetry.py, circuit/electrical.py and
+// schematic_circuit.py's `images`). `pairs` and `mirrored` are of the module
+// itself, and the others of the package's module of its name, the last of
+// that name.
+message ModuleSymmetry {
+  string module = 1;
+  Images pairs = 2;
+  Images mirrored = 3;
+  Images mirror = 4;
+  Images partial = 5;
+  // Each mirror_parasitics intent's exclusions, in the intents' order.
+  repeated Exclusions exclusions = 6;
+  // `images` of the module.
+  Encoded images = 7;
+}
+
+// A map of names, sorted.
+message Images {
+  Ending ending = 1;
+  // "SymmetryError: " and its words.
+  string error = 2;
+  repeated ledare.NetPair map = 3;
+}
+
+// A mirror parasitics declaration's capacitance exclusions, sorted by their
+// pairs.
+message Exclusions {
+  Ending ending = 1;
+  // "ExclusionError: " or "SymmetryError: " and the words.
+  string error = 2;
+  repeated Excluded excluded = 3;
+}
+
+// An excluded comparison: the pair that names it, and all the nets on both
+// of its sides, sorted.
+message Excluded {
+  ledare.NetPair pair = 1;
+  repeated string nets = 2;
+}
+
+// A message's bytes, where the operation gave one.
+message Encoded {
+  Ending ending = 1;
+  bytes bytes = 2;
 }

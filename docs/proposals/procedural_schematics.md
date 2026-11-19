@@ -1571,7 +1571,8 @@ Three crates, each of the Python that it copies, none of them the host's:
   `procedural_finish`'s are `parts`, `intents`, `netlist` and `finish`, its
   root.
 - `circuit` depends on `circuit_rust_proto`, `net_images_rust_proto`,
-  `python_format` (`//ledare/layout:python_format_rust`) and `sha2` (`@crates`);
+  `python_format` (`//ledare/layout:python_format_rust`), `buffa`, whose encoder
+  symmetry's bared devices and the hash's input read, and `sha2` (`@crates`);
   `pdk_classes` on `circuit_rust_proto`, `pdk_rust_proto` and `python_format`;
   `procedural_finish` on both, `declarations_rust_proto` and `frontend`. None
   depends on `@starlark_crates`.
@@ -1726,18 +1727,45 @@ the other intents' classes take their values as given. `describe`,
 
 - `circuit::symmetry`: `pairs(module)`, `mirrored(module)`,
   `mirror(modules, name)` and `partial(modules, name)`, each a
-  `Result<BTreeMap<String, String>, Failure>`;
-  `complete(modules, name, choices)`, a `Result<Option<...>, Failure>`; and the
-  private functions in the Python's steps. A `Failure` is `Symmetry(String)`,
-  Python's `SymmetryError` and its words, `Missing` or `Unsupported`.
+  `Result<Map, Failure>`, `Map` a `BTreeMap<String, String>`;
+  `complete(modules, name, &Choices)`, a `Result<Option<Map>, Failure>`,
+  `Choices` each part's options, a `BTreeMap<String, Vec<String>>`; and the
+  private functions in the Python's steps, an inner `def` a method of a struct
+  that holds what it reads of its closure, and what it changes of it
+  (`nonlocal`, `ways`' cache) a struct of its own. Of the Python's dicts, the
+  one whose order reaches a result, `_parts`', keeps its order, which
+  `_problems` reads; those that `sorted` or lookups read are `BTreeMap`s; and
+  the ways' cache, which lookups alone read, is a `HashMap`. The two searches,
+  `search` and `most_mirrored`, take their tries, which their callers give as
+  `MAX_TRIES` and `circuit`'s tests otherwise, so that those hold each search's
+  stop to the step at which the Python's stops. A `Failure` is
+  `Symmetry(String)`, Python's `SymmetryError` and its words, `Missing` or
+  `Unsupported`.
+- No function's depth of calls follows from its input, so that none overflows
+  its stack, which aborts its process, where the Python's recursion passes its
+  limit (the review of !788 found the first port's to overflow a thread of 2 MiB
+  at blocks 250 deep on each other's axes). Each search's recursive inner
+  `search` keeps its calls on a stack of its own, each frame what the Python's
+  call holds (`Guess`, `Step`), taken in the Python's order. The Python's
+  `mirror` of a block on an axis, which `_ways` and `_problems` call within the
+  search of its parent, reads the mirrors that the library's call has found: a
+  step that needs one that it hasn't stops, the call finds that one, depth first
+  on a stack of its own, and runs the step again from its start, which, as every
+  step is a function of the package alone, comes by the same steps to that point
+  and goes on as the Python's did where its `mirror` returned or raised.
+  *Rejected:* a bound on the depth, refused as `Unsupported` (it would refuse
+  where the Python, short of its own limit, answers, or else depend on the
+  caller's stack); a thread of a large stack of its own (the depth would still
+  follow the input, and a library function would start threads).
 - `circuit::electrical`: `exclusion_errors(value, nets)` and
   `exclusions(value, modules, name)`, a
   `Result<BTreeMap<(String, String), BTreeSet<String>>, Failure>`, whose
   `Failure` adds `Exclusion(String)`, Python's `ExclusionError`. `covers` stays
   Python's, which sign-off alone calls.
 - `circuit::images::images(package, name)`, schematic_circuit.py's `images`, a
-  `Result<NetImages, Failure>` whose `Symmetry` is the images' `no_symmetry`, as
-  the Python catches `SymmetryError` alone.
+  `Result<NetImages, Failure>`: symmetry's `Symmetry` is the images'
+  `no_symmetry`, as the Python catches `SymmetryError` alone, so the images' own
+  `Failure` is `Missing` or `Unsupported`.
 
 **The canonical form and the hash (7d),** `circuit::canonical`:
 `canonicalize(&Package) -> Result<Package, Unsupported>`, which keeps a mirror
@@ -1812,7 +1840,9 @@ moves. Where they could differ, and how each is held:
 ### Where the Python raises
 
 Each function of the Rust fails where its Python raises, with the error that
-stands for the Python's, and never panics:
+stands for the Python's, and never panics, nor overflows its stack: where the
+Python gives a result, the Rust gives the same; where it raises a
+`RecursionError`, the Rust may give a result or `Unsupported`:
 
 | The Python raises | The Rust returns |
 | -- | -- |
@@ -1820,6 +1850,8 @@ stands for the Python's, and never panics:
 | a `KeyError` of a lookup: a part, a module or a terminal that the package lacks, as symmetry meets in a package that validation refuses | `Missing` |
 | a `ValueError` of an input that no caller of the library gives: a device of no kind among a module's parts, `Polarity.Name` of a number that names no polarity | `Unsupported` |
 | a `ZeroDivisionError` of a grid of 0 nm | none: `Pdk::new` refuses the descriptor |
+| a `RecursionError` of a module with pairs that is its own mirror image within itself, through a cycle of instances on their axes, which validation refuses first | `Unsupported`, where the mirror of a module that is being found is needed again |
+| a `RecursionError` of a recursion past the Python's limit, which large valid structures reach: blocks some 140 deep, each on the axis of the next, or some 990 parts whose ends go either way round in one search | its result: no depth of the Rust's calls follows from its input ([What moves](#what-moves)), so it answers where the Python can't |
 
 A function's `Result` holds what its Python can raise, so that its preconditions
 are in its type: `images` and `exclusions` fail with `Missing` on a package that
@@ -1954,6 +1986,8 @@ message Sourced {
   bytes intent = 2;
 }
 
+// `pairs` and `mirrored` are of the module itself, and the others of the
+// package's module of its name, the last of that name.
 message ModuleSymmetry {
   string module = 1;
   Images pairs = 2;
@@ -1974,6 +2008,7 @@ message Images {
   repeated ledare.NetPair map = 3;
 }
 
+// Sorted by their pairs.
 message Exclusions {
   Ending ending = 1;
   // "ExclusionError: " or "SymmetryError: " and the words.
@@ -1983,6 +2018,7 @@ message Exclusions {
 
 message Excluded {
   ledare.NetPair pair = 1;
+  // Sorted.
   repeated string nets = 2;
 }
 
@@ -2068,7 +2104,9 @@ answers a corpus of what they aren't, with both PDKs' descriptors:
   and enums unpacked, and that Python reads each (`MergeFromString`);
 - `testdata/requests/<case>.txtpb`, each a `ledare.procedural.Declarations` of
   devices or intents, answered as `made` and `expanded`, which a package can't
-  state: a size as given, a default left unset.
+  state: a size as given, a default left unset;
+- `testdata/deep/<case>.binpb`, packages too deep to write by hand, which a
+  genrule writes by `testdata/deep_cases.py`.
 
 Each MR adds its part's:
 
@@ -2094,7 +2132,24 @@ Each MR adds its part's:
 - 7c: each of symmetry's and the exclusions' errors, a block on its parent's
   axis, a search that `_MAX_TRIES` stops, mirrored pairs that are a symmetry,
   mirrored pairs that leave a net without an image, and a pair that names a part
-  that the module lacks, whose symmetry and images end `MISSING`;
+  that the module lacks, whose symmetry and images end `MISSING`; the search for
+  the most mirrored nets one step either side of where the stop changes its
+  result (at its 522nd and its 1035th); a search for a symmetry that gives up
+  among parts that it can't pair, whose result is none either way; and the
+  review's `unpaired`, where that search would find one at its 1250th try, so
+  that `partial` gives its map, where with more tries it would refuse the
+  mirrored pair; `circuit`'s tests hold both searches' stops at the steps that
+  the Python's take. The deep cases: blocks 120 deep, each on the axis of the
+  next, near the Python's limit of some 140, and the same whose deepest pair is
+  no symmetry, whose error is every module's above it. `_images`' "no way round
+  of the parts' ends is", which follows only a search of the symmetric pairs
+  that gives up, is in no case: as each guess of that search fails at once or
+  goes a level deeper, it would take some 500 independent pairs, and from about
+  990 parts whose ends go either way round the Python's search raises a
+  `RecursionError` before it gives up, where the Rust's gives up with those
+  words, which `circuit`'s tests hold alone, with blocks 1,000 deep and a most
+  mirrored search of 1,100 steps, each in a child process on a thread of 256
+  KiB;
 - 7d: orders that the canonical form sorts, intents stated twice, mirror
   parasitics that it unites and that it keeps as stated, a device of no kind
   among the parts that an exclusion's resolution reads, which ends

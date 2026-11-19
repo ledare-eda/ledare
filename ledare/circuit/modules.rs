@@ -1,10 +1,13 @@
 //! A package's modules by name, as the Python's `{m.name: m for m in
 //! package.modules}` holds them, which every function of the library that
-//! takes Python's `modules` takes.
+//! takes Python's `modules` takes, and a module's netlist as the Python
+//! reads `module.netlist`.
 
 use std::collections::HashMap;
 
-use circuit_rust_proto::ledare::{Module, Package};
+use circuit_rust_proto::ledare::{Device, Instance, Intent, Module, Netlist, Package, module};
+
+use crate::Missing;
 
 /// A package's modules by name: each name where it first comes in the
 /// package, with the last module of that name, as a dict comprehension
@@ -36,6 +39,13 @@ impl<'a> Modules<'a> {
         self.by_name.get(name).copied()
     }
 
+    /// The module named `name`, or [`Missing`] where the package has none,
+    /// as the Python's `modules[name]` raises a `KeyError`.
+    pub fn named(&self, name: &str) -> Result<&'a Module, Missing> {
+        self.get(name)
+            .ok_or_else(|| Missing(format!("module {}", python_format::repr(name))))
+    }
+
     /// Each name and its module, in the dict's order.
     pub fn iter(&self) -> impl Iterator<Item = (&'a str, &'a Module)> + '_ {
         self.order.iter().map(|name| (*name, self.by_name[name]))
@@ -50,6 +60,35 @@ impl<'a> Modules<'a> {
     pub fn is_empty(&self) -> bool {
         self.order.is_empty()
     }
+}
+
+/// The netlist of `module`, or `None` where its body is another, as
+/// Python's `module.netlist` reads then an empty one.
+pub(crate) fn netlist(module: &Module) -> Option<&Netlist> {
+    match &module.body {
+        Some(module::Body::Netlist(netlist)) => Some(&**netlist),
+        Some(module::Body::ExternalSpice(_)) | None => None,
+    }
+}
+
+/// The nets of `module`'s netlist, `module.netlist.nets`.
+pub(crate) fn nets(module: &Module) -> &[String] {
+    netlist(module).map_or(&[], |netlist| &netlist.nets)
+}
+
+/// The instances of `module`'s netlist, `module.netlist.instances`.
+pub(crate) fn instances(module: &Module) -> &[Instance] {
+    netlist(module).map_or(&[], |netlist| &netlist.instances)
+}
+
+/// The devices of `module`'s netlist, `module.netlist.devices`.
+pub(crate) fn devices(module: &Module) -> &[Device] {
+    netlist(module).map_or(&[], |netlist| &netlist.devices)
+}
+
+/// The intents of `module`'s netlist, `module.netlist.intents`.
+pub(crate) fn intents(module: &Module) -> &[Intent] {
+    netlist(module).map_or(&[], |netlist| &netlist.intents)
 }
 
 #[cfg(test)]
