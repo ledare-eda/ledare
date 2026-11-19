@@ -31,8 +31,11 @@ from ledare.schematic.intents import AgingCritical
 from ledare.schematic.schematic import Block, Netlist, ground, inp, out, supply
 from ledare.signoff import channels
 from ledare.signoff.channels import Channels
+from ledare.signoff.channels_pb2 import ActivityChannels
+from ledare.signoff.electromigration import simulation
 from ledare.signoff.electromigration.at import At
 from ledare.signoff.electromigration.simulation import conditions_of
+from ledare.signoff.electromigration.simulation_pb2 import ActivityTerminals
 from ledare.signoff.electromigration.testing import (
     LogicSpec,
     inverter,
@@ -47,7 +50,6 @@ from ledare.sim import rawfile
 from ledare.sim.simulator import Result, Tran
 from ledare.spec import preparation
 from ledare.spec.bench import (
-    UNDECLARED,
     Bench,
     MeasurementData,
     Simulation,
@@ -260,7 +262,9 @@ class ChannelsTest(unittest.TestCase):
             },
             {name: [0.0, static, 0.0] for name in signs},
         )
-        read = channels.channels_of(bench, dut, result, 0.0, 2e-9)
+        read = channels.channels_from(
+            channels.channels_of(bench, dut, result, 0.0, 2e-9)
+        )
         found, _ = hot_carriers.device_findings(
             GF180,
             _filled(GF180).answers.hot_carriers.limits,
@@ -707,8 +711,9 @@ class MeasureTargetTest(unittest.TestCase):
 
 class _Both(Bench):
     """The channels' simulation of the cycling inverter, read both ways:
-    its channels' static drain currents, and its terminals' currents, from
-    the same transient."""
+    its channels' static drain currents (`channels`), and its terminals'
+    currents (`terminals`), two measurements that prepare the same request,
+    so that they read one transient."""
 
     def __init__(self, spec: Spec[Any, Any], condition: Condition) -> None:
         self.spec = spec
@@ -725,15 +730,26 @@ class _Both(Bench):
             (built.transient,),
         )
 
-    @measurement(prepare=_prepare, result=UNDECLARED)
-    def both(self, data: MeasurementData) -> tuple[Channels, dict[str, Any]]:
+    @measurement(prepare=_prepare, result=ActivityChannels)
+    def channels(self, data: MeasurementData) -> ActivityChannels:
         built = self._built()
-        result = data.sessions[0][0]
-        return (
-            channels.channels_of(
-                built.testbench, self.spec.dut, result, 0.0, built.transient.stop_s
-            ),
-            operating_point.metered_currents(built.testbench, self.spec.dut, result),
+        return channels.channels_of(
+            built.testbench,
+            self.spec.dut,
+            data.sessions[0][0],
+            0.0,
+            built.transient.stop_s,
+        )
+
+    @measurement(prepare=_prepare, result=ActivityTerminals)
+    def terminals(self, data: MeasurementData) -> ActivityTerminals:
+        built = self._built()
+        return simulation.activity_terminals(
+            built.testbench,
+            self.spec.dut,
+            data.sessions[0][0],
+            0.0,
+            built.transient.stop_s,
         )
 
 
@@ -749,13 +765,20 @@ class SimulatedTest(unittest.TestCase):
                 spec = inverter_spec(cls=LogicSpec, pdk=pdk, scales=(1.0,), celsius=90)
                 condition = conditions_of(spec, Tech(pdk), "//t")[0]
                 found = preparation.Catalog.for_bench(
-                    use(_Both(spec, condition), _Both.both.call())
+                    use(
+                        _Both(spec, condition),
+                        _Both.channels.call(),
+                        _Both.terminals.call(),
+                    )
                 )
                 with tempfile.TemporaryDirectory() as directory:
                     planned, results = preparation.local(found, Path(directory))
+                    # The two measurements' one request, simulated once.
+                    self.assertEqual(len(planned.seen_requests), 1)
                     (bench,) = found.bind(("bench", 0), planned, results)
                     assert isinstance(bench, _Both)
-                    read, terminals = bench.both()
+                    read = channels.channels_from(bench.channels())
+                    terminals = simulation.waveforms(bench.terminals()).currents
                 for flat in ("MN", "MP"):
                     static = np.abs(read.amperes[flat])
                     # From 0 to the transient's end, the period is the

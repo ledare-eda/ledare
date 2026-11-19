@@ -255,7 +255,9 @@ def measure_symmetry(args: argparse.Namespace) -> symmetry_report_pb2.SymmetryRe
         arguments = catalog.bind(("bench", 0), planned, results)
         if arguments:
             assert isinstance(arguments[0], calibration._CalibrationBench)
-            calibrated = arguments[0].calibrated()
+            calibrated = calibration.collected(
+                arguments[0].calibrated(), pdk, package, spice
+            )
             operating, units = calibrated.operating, calibrated.units
     else:
         if instance is not None:

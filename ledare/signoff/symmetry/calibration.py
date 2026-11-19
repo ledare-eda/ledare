@@ -26,7 +26,6 @@ from ledare.sim.mismatch import Estimated
 from ledare.sim.simulator import Op
 from ledare.spec import preparation
 from ledare.spec.bench import (
-    UNDECLARED,
     Bench,
     Done,
     MeasurementData,
@@ -441,10 +440,28 @@ class _CalibrationBench(Bench):
             )
         )
 
-    @measurement(prepare=_start, advance=_advance, max_stages=3, result=UNDECLARED)
-    def calibrated(self, data: MeasurementData) -> Calibrated:
-        state = data.state_as(calibration_pb2.CalibrationState)
-        return collect(state.plan, [state.batch], self.pdk, self.package, self.spice)
+    @measurement(
+        prepare=_start,
+        advance=_advance,
+        max_stages=3,
+        result=calibration_pb2.CalibrationState,
+    )
+    def calibrated(self, data: MeasurementData) -> calibration_pb2.CalibrationState:
+        """The calibration's plan and its every sample, as its last stage
+        left them, which `collected` reduces."""
+        return data.state_as(calibration_pb2.CalibrationState)
+
+
+def collected(
+    found: calibration_pb2.CalibrationState,
+    pdk: pdk_lib.Pdk,
+    package: circuit_pb2.Package,
+    spice: str,
+) -> Calibrated:
+    """What the calibration's measurement gives, `found`, of the circuit
+    `package` laid out on `pdk` and extracted as `spice`, reduced to what
+    the symmetry test compares the groups with (`collect`)."""
+    return collect(found.plan, [found.batch], pdk, package, spice)
 
 
 def catalog(

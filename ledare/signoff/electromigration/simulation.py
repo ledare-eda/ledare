@@ -42,12 +42,14 @@ from ledare.signoff.electromigration.entering import (
     period,
 )
 from ledare.signoff.electromigration.shapes import ElectromigrationError
-from ledare.signoff.electromigration.simulation_pb2 import DcTerminalsState
+from ledare.signoff.electromigration.simulation_pb2 import (
+    ActivityTerminals,
+    DcTerminalsState,
+)
 from ledare.signoff.symmetry import operating_point
-from ledare.sim.simulator import Op
+from ledare.sim.simulator import Op, Result
 from ledare.spec import preparation
 from ledare.spec.bench import (
-    UNDECLARED,
     Bench,
     BenchUse,
     Done,
@@ -345,16 +347,6 @@ class VoltageWaveforms:
     volts: Mapping[str, Mapping[str, npt.NDArray[np.float64]]]
 
 
-@dataclass(frozen=True)
-class Terminals:
-    """What a block's DC state gives at one condition: the current into
-    each terminal of each device, which the electromigration check reads,
-    and each terminal's voltage, which the voltage check reads."""
-
-    currents: Currents
-    voltages: Voltages
-
-
 class _DcTerminals(Bench):
     """The devices' currents and terminals' voltages at a block's DC states,
     at one condition: the operating point, then a copy of each device held
@@ -409,30 +401,99 @@ class _DcTerminals(Bench):
             done.voltages[device].volts.update(terminals)
         return Done(state=done)
 
-    @measurement(prepare=_start, advance=_advance, max_stages=2, result=UNDECLARED)
-    def terminals(self, data: MeasurementData, state: str) -> Terminals:
-        done = data.state_as(DcTerminalsState)
-        return Terminals(
-            {
-                device: dict(terminals.amperes)
-                for device, terminals in done.currents.items()
-            },
-            {
-                device: dict(terminals.volts)
-                for device, terminals in done.voltages.items()
-            },
-        )
+    @measurement(
+        prepare=_start, advance=_advance, max_stages=2, result=DcTerminalsState
+    )
+    def terminals(self, data: MeasurementData, state: str) -> DcTerminalsState:
+        """Each device's current into each terminal, and each terminal's
+        voltage, at the DC state, as its last stage left them, which
+        `dc_currents` and `dc_voltages` read."""
+        return data.state_as(DcTerminalsState)
 
 
-@dataclass(frozen=True)
-class ActivityTerminals:
-    """What a block's activity gives over its period at one condition: the
-    current into each terminal of each device, which the electromigration
-    check reads, and each terminal's voltage, which the voltage check
-    reads."""
+def dc_currents(found: DcTerminalsState) -> Currents:
+    """The currents of a DC state that its measurement gives, `found`, as
+    the electromigration check reads them, by device and terminal in the
+    order of their names."""
+    return {
+        device: dict(sorted(terminals.amperes.items()))
+        for device, terminals in sorted(found.currents.items())
+    }
 
-    currents: Waveforms
-    voltages: VoltageWaveforms
+
+def dc_voltages(found: DcTerminalsState) -> Voltages:
+    """The terminals' voltages of a DC state that its measurement gives,
+    `found`, as the voltage check reads them, by device and terminal in the
+    order of their names."""
+    return {
+        device: dict(sorted(terminals.volts.items()))
+        for device, terminals in sorted(found.voltages.items())
+    }
+
+
+def activity_terminals(
+    bench: Block, dut: Block, result: Result, start: float, stop: float
+) -> ActivityTerminals:
+    """Each device's current into each terminal, and each terminal's
+    voltage, over the period from `start` to `stop` of `result`, a
+    transient of the metered copy of testbench `bench`
+    (`operating_point.metered`), whose device under test is `dut`, as the
+    activity's measurement gives them, which `waveforms` and
+    `voltage_waveforms` read."""
+    times, currents = period(
+        result.x, operating_point.metered_currents(bench, dut, result), start, stop
+    )
+    _, volts = period(
+        result.x, operating_point.metered_voltages(bench, dut, result), start, stop
+    )
+    found = ActivityTerminals(times=times.tolist())
+    for device, terminals in currents.items():
+        amperes = found.currents[device].terminals
+        for terminal, values in terminals.items():
+            amperes[terminal].amperes.extend(values.tolist())
+    for device, terminals in volts.items():
+        held = found.voltages[device].terminals
+        for terminal, values in terminals.items():
+            held[terminal].volts.extend(values.tolist())
+    return found
+
+
+def _array(values: Sequence[float]) -> npt.NDArray[np.float64]:
+    """A message's repeated doubles as an array, by `fromiter`, which reads
+    upb's container about a third faster than `np.array`."""
+    return np.fromiter(values, dtype=np.float64, count=len(values))
+
+
+def waveforms(found: ActivityTerminals) -> Waveforms:
+    """The currents of an activity's period that its measurement gives,
+    `found`, as the electromigration check reads them, by device and
+    terminal in the order of their names."""
+    return Waveforms(
+        _array(found.times),
+        {
+            device: {
+                terminal: _array(series.amperes)
+                for terminal, series in sorted(terminals.terminals.items())
+            }
+            for device, terminals in sorted(found.currents.items())
+        },
+    )
+
+
+def voltage_waveforms(found: ActivityTerminals) -> VoltageWaveforms:
+    """The terminals' voltages of an activity's period that its measurement
+    gives, `found`, as the voltage check reads them, by device and terminal
+    in the order of their names."""
+    return VoltageWaveforms(
+        _array(found.times),
+        {
+            device: {
+                terminal: _array(series.volts)
+                for terminal, series in sorted(terminals.terminals.items())
+            }
+            for device, terminals in sorted(found.voltages.items())
+        },
+    )
 
 
 class _ActivityTerminals(Bench):
@@ -456,32 +517,18 @@ class _ActivityTerminals(Bench):
             (built.transient,),
         )
 
-    @measurement(prepare=_prepare, result=UNDECLARED)
+    @measurement(prepare=_prepare, result=ActivityTerminals)
     def terminals(self, data: MeasurementData, name: str) -> ActivityTerminals:
         """Each device's current into each terminal, and each terminal's
-        voltage, over the period that the activity's transient ends with."""
+        voltage, over the period that the activity's transient ends with
+        (`activity_terminals`)."""
         built = _activity(self.spec, name).activity(self.spec, self.condition)
-        result = data.sessions[0][0]
-        start, stop = built.start_s, built.transient.stop_s
-        return ActivityTerminals(
-            Waveforms.over(
-                result.x,
-                operating_point.metered_currents(
-                    built.testbench, self.spec.dut, result
-                ),
-                start,
-                stop,
-            ),
-            VoltageWaveforms(
-                *period(
-                    result.x,
-                    operating_point.metered_voltages(
-                        built.testbench, self.spec.dut, result
-                    ),
-                    start,
-                    stop,
-                )
-            ),
+        return activity_terminals(
+            built.testbench,
+            self.spec.dut,
+            data.sessions[0][0],
+            built.start_s,
+            built.transient.stop_s,
         )
 
 
@@ -523,11 +570,11 @@ def _once(ats: Sequence[tuple[At, T]]) -> dict[At, T]:
 
 
 def _currents(bench: _DcTerminals, state: str) -> Currents:
-    return bench.terminals(state).currents
+    return dc_currents(bench.terminals(state))
 
 
 def _waveforms(bench: _ActivityTerminals, activity: str) -> Waveforms:
-    return bench.terminals(activity).currents
+    return waveforms(bench.terminals(activity))
 
 
 def prepared(spec: Spec[Any, Any], benches: Sequence[object]) -> dict[At, Measured]:
@@ -563,11 +610,11 @@ class VoltageReadings:
 
 
 def _dc_voltages(bench: _DcTerminals, state: str) -> Voltages:
-    return bench.terminals(state).voltages
+    return dc_voltages(bench.terminals(state))
 
 
 def _activity_voltages(bench: _ActivityTerminals, activity: str) -> VoltageWaveforms:
-    return bench.terminals(activity).voltages
+    return voltage_waveforms(bench.terminals(activity))
 
 
 def voltages(spec: Spec[Any, Any], benches: Sequence[object]) -> VoltageReadings:

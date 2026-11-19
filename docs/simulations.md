@@ -120,25 +120,24 @@ of quantities has their unit ([decisions/specs.md](decisions/specs.md), "A
 measurement's figures reach `expect` as quantities, ..."). A measurement returns
 its figures as quantities, or as a message of its block's proto whose figures
 are, as the OTA's `loop` returns its `Loop`, a frequency and an angle, each a
-`Quantity` field that states its dimension, or a dataclass whose figures are
-quantity fields or properties. The bench states each figure's unit where it
-computes it, as `offset` above does in V; the spec passes it straight to
-`expect(offset, "offset")`. `result` declares what the reader returns: a message
-class, `result=Loop`, or `dimension("V")`, a `Quantity` of that dimension in any
-of its units, as a proto's field states one, so that `dimension("V/V")` takes a
-gain in dB too. Each reading of a result checks it against its declaration, a
-message's every quantity against its field's dimension; a result that isn't what
-its measurement declares fails the test at that condition, naming the bench, the
-measurement and the field, as a reader that raises does, and ty holds the
-reader's return type to it. A measurement whose result is no message or quantity
-yet, a dataclass, a list or a helper's waveforms, declares `result=UNDECLARED`,
-which nothing checks, until step 2 of
-[proposals/measurements.md](proposals/measurements.md) converts it
+`Quantity` field that states its dimension. The bench states each figure's unit
+where it computes it, as `offset` above does in V; the spec passes it straight
+to `expect(offset, "offset")`. `result` declares what the reader returns: a
+message class, `result=Loop`, or `dimension("V")`, a `Quantity` of that
+dimension in any of its units, as a proto's field states one, so that
+`dimension("V/V")` takes a gain in dB too. Each reading of a result checks it
+against its declaration, a message's every quantity against its field's
+dimension; a result that isn't what its measurement declares fails the test at
+that condition, naming the bench, the measurement and the field, as a reader
+that raises does, and ty holds the reader's return type to it
 ([decisions/specs.md](decisions/specs.md), "A measurement gives its figures as
-quantities, ..."). Arrays that the bench computes with stay numbers. A statistic
-of samples takes quantities, `expect(3 * sigma(offsets), "offset_3sigma")`, and
-`expect` refuses a number, a unit string beside the value and a message that
-isn't a quantity.
+quantities, ..."). A list is a repeated field of the message, a dict a map,
+which a test reads sorted by its keys or in an order that the block states, and
+the arrays that the bench computes with stay numbers, repeated doubles. A helper
+that several measurements read is a function that they call on their data. A
+statistic of samples takes quantities,
+`expect(3 * sigma(offsets), "offset_3sigma")`, and `expect` refuses a number, a
+unit string beside the value and a message that isn't a quantity.
 
 A test of Monte Carlo samples or gradients reads a measurement that simulates
 only what it reads, as the OTA's `test_offset` reads `offset`, since each sample
@@ -156,14 +155,13 @@ needn't set sources between operating points to share a session: the current
 DAC's transfer prepares each code's own testbench.
 
 `Simulation`, `MeasurementData`, `Bench`, `BenchUse`, `use`, `measurement`,
-`dimension`, `UNDECLARED`, `Step` and `Done` live in `ledare.spec.bench`. Typed
-analyses and `Result` live in `ledare.sim.simulator`; it exposes no public
-immediate simulator. Simulation results provide `v`, `i`, `scalar_v`, `scalar_i`
-and `x` as before. Vectors are read-only. A measurement's result is never
-serialized: the test receives what it returns, checked against what it declares.
-A measurement gives its figures as quantities, a `Quantity` or a result whose
-fields and properties that a spec reads are, a message, or until it is converted
-a dataclass, while the arrays that it computes with stay numbers
+`dimension`, `Step` and `Done` live in `ledare.spec.bench`. Typed analyses and
+`Result` live in `ledare.sim.simulator`; it exposes no public immediate
+simulator. Simulation results provide `v`, `i`, `scalar_v`, `scalar_i` and `x`
+as before. Vectors are read-only. A measurement's result is never serialized:
+the test receives what it returns, checked against what it declares. A
+measurement gives its figures as quantities, a `Quantity` or a message whose
+fields are, while the arrays that it computes with stay numbers
 ([decisions/specs.md](decisions/specs.md), "A measurement gives its figures as
 quantities, ...").
 

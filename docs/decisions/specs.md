@@ -751,49 +751,60 @@ type, which every reading of the result checks; a spec makes a quantity only of
 what it computes itself.** A figure's unit is stated where the figure is
 computed, the bench's code, which knows it, rather than where the spec holds it
 to a limit, where nothing checked it against the bench and every spec that read
-the figure restated it. A bench's measurement returns a `Quantity`, or a result
-whose figures are quantities: a message of its block's proto, as the OTA's
-`Loop`, or, until it is converted, a dataclass whose fields and properties that
-a spec reads are; arrays that it computes with stay numbers, a message's
-repeated doubles. `@measurement` takes the result's type, `result=`: a message
-class, `result=Loop`, or `result=dimension("V")`, a `Quantity` of the dimension
-that a proto's field would state (`(ledare.dimension)`), in any unit of it, so
-that `dimension("V/V")` takes a gain in dB. `MeasurementCall.read`, through
-which `Catalog.read` gives a test its results and a bench's own tests read
-theirs, checks each result as it reads it: a message of the class, whose every
-quantity has its value and its unit, of its field's dimension
-(`quantity.check`), a figure that the reader can't find left unset; or a
-`Quantity` so. A result that isn't what its measurement declares raises
-`ResultError`, naming the bench, the measurement and the field, which fails the
-test's case at that condition before the test runs, as a reader that raises
-does, where it failed at `expect`, after its pool, or passed where a limit
-shared the wrong dimension. A check costs about 1 us a quantity and 5 us a
-message, against simulations of seconds. `measurement`'s overloads tie the
-reader's return type to `result`, which ty checks. `result` is required: a
-measurement whose result is no message or quantity yet, a dataclass, a list or a
-dict of them, or a helper's waveforms, declares `result=UNDECLARED`, which
-nothing checks, so that what remains to convert is listed in the benches'
-source. Step 2 of proposals/measurements.md converts each to a message of its
-block's proto, a list to a repeated field and a dict to a map, and a helper to a
-function that its measurements call, as it converted the voltage divider's
-`DividerMeasurement`, and then removes `UNDECLARED`, when every result is a
-message or a quantity, whose fields state their dimensions. A spec passes
-results to `expect`, `every`, `each` and the statistics as they are, and makes a
-quantity only of a limit that it computes,
-`Quantity(value=0.95 * condition.vdd, unit="V")`, or a target beside a
-requirement, until the data format's expressions combine units. This is a step
-toward specs as data, whose expectations name a measurement's figures, and whose
-type checker reads a result's schema. *Rejected:* the unit at `expect`
-(proposals/done/units.md's interim, which left each spec to restate it); a
-dimension in each dataclass field's metadata (a second schema beside the
-proto's, which step 2 removes with the dataclasses); `result` optional, with a
-test that scans the source tree's Python for the measurements that omit it (a
-view of every .py file that reruns on any edit, a test that passes whatever it
-finds, and an omission that reads as no one's choice, where `UNDECLARED` is
-written and reviewed in the bench); declarations of a list of quantities or a
-dict of messages (forms that step 2 removes as it makes them messages); the
-check where `expect` reads a figure (only what a test reads, after it starts);
-the check in `Catalog.read` alone (a bench's tests read through the bench).
+the figure restated it. A bench's measurement returns a `Quantity`, or a message
+whose figures are quantities, of its block's proto, as the OTA's `Loop`: a list
+a repeated field, a dict a map, and arrays that it computes with stay numbers, a
+message's repeated doubles, their unit in the field's comment. `@measurement`
+takes the result's type, `result=`, which it requires: a message class,
+`result=Loop`, or `result=dimension("V")`, a `Quantity` of the dimension that a
+proto's field would state (`(ledare.dimension)`), in any unit of it, so that
+`dimension("V/V")` takes a gain in dB. `MeasurementCall.read`, through which
+`Catalog.read` gives a test its results and a bench's own tests read theirs,
+checks each result as it reads it: a message of the class, whose every quantity
+has its value and its unit, of its field's dimension (`quantity.check`), a
+figure that the reader can't find left unset; or a `Quantity` so. A result that
+isn't what its measurement declares raises `ResultError`, naming the bench, the
+measurement and the field, which fails the test's case at that condition before
+the test runs, as a reader that raises does, where it failed at `expect`, after
+its pool, or passed where a limit shared the wrong dimension. A check costs
+about 1 us a quantity and 5 us a message, against simulations of seconds.
+`measurement`'s overloads tie the reader's return type to `result`, which ty
+checks. A helper that several measurements read is a function that they call on
+their data, not a measurement. The sign-off's own measurements, whose results
+are waveforms and per-device figures that a check computes with rather than
+figures that a spec holds, declare messages too: of the package that owns the
+measurement, as signoff/channels.proto's `ActivityChannels`, or the state
+message of its last stage where that holds the result, as the electromigration
+check's `DcTerminalsState` and the symmetry check's `CalibrationState`; and a
+function of the check's makes the classes that it computes with of it, reading
+its maps sorted by their keys, as `simulation.waveforms` does. Converting a
+period's arrays to repeated doubles and back costs about 20 ns a double each way
+under upb, filled from `tolist()` and read by `np.fromiter`: reading one of the
+double tail's activities at a condition, 120 waveforms of 419 times, takes 3.1
+rather than 1.9 ms, about half a second of its electromigration check's 12 s and
+its voltage check's 5 s, at 75 conditions. A spec passes results to `expect`,
+`every`, `each` and the statistics as they are, and makes a quantity only of a
+limit that it computes, `Quantity(value=0.95 * condition.vdd, unit="V")`, or a
+target beside a requirement, until the data format's expressions combine units.
+This is a step toward specs as data, whose expectations name a measurement's
+figures, and whose type checker reads a result's schema. *Rejected:* the unit at
+`expect` (proposals/done/units.md's interim, which left each spec to restate
+it); dataclass results, with a dimension in each field's metadata (a second
+schema beside the proto's, which ty and the data format can't read); `result`
+optional, with a test that scans the source tree's Python for the measurements
+that omit it (a view of every .py file that reruns on any edit, a test that
+passes whatever it finds, and an omission that reads as no one's choice); a
+declaration that checks nothing, `UNDECLARED`, kept for the sign-off's results
+that no spec reads (each reading of them would go unchecked, and a type that
+only the Python states is one that a bench as data can't give); the sign-off's
+arrays as bytes of packed doubles (a schema that doesn't say what they are, for
+a cost that repeated doubles keep small); the sign-off's devices as a repeated
+entry each, in the order in which the reader found them (a list of what is a
+dict by name, for an order that no reader needs); declarations of a list of
+quantities or a dict of messages (forms that a message's repeated fields and
+maps hold); the check where `expect` reads a figure (only what a test reads,
+after it starts); the check in `Catalog.read` alone (a bench's tests read
+through the bench).
 
 **A spec reads a result's map in an order that it states, never in the map's
 own, wherever the order reaches a report.** A dict of figures becomes a `map` of

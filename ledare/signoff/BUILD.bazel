@@ -415,6 +415,17 @@ py_library(
     ],
 )
 
+# The channels' measurement's result (channels.proto).
+proto_library(
+    name = "channels_proto",
+    srcs = ["channels.proto"],
+)
+
+py_proto_library(
+    name = "channels_py_pb2",
+    deps = [":channels_proto"],
+)
+
 # Each MOSFET's channel current over each activity's period, from a pool
 # of the hot carrier check's own: the electromigration check's transient,
 # saving every device's currents too, so that no other request changes.
@@ -422,6 +433,7 @@ py_library(
     name = "channels",
     srcs = ["channels.py"],
     deps = [
+        ":channels_py_pb2",
         "//ledare/signoff/electromigration:at",
         "//ledare/signoff/electromigration:simulation",
         "//ledare/signoff/symmetry:operating_point",

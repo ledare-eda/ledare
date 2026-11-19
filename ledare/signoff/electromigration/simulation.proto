@@ -1,21 +1,55 @@
-// The electromigration check's measurement of a block's DC states, in the
-// stages of its pool (simulation.py), which the voltage check reads too
-// (ledare/signoff/voltages/voltages.py).
+// The electromigration check's measurements of a block's DC states, in the
+// stages of its pool, and of its activities' periods (simulation.py), which
+// the voltage check reads too (ledare/signoff/voltages/voltages.py).
 syntax = "proto3";
 
 package ledare;
 
-// Explicit state for the operating point's and the held devices' stages:
-// at phase 2, each device's current into each of its terminals, and each
-// terminal's voltage, at which the held devices' stage held it.
+// Explicit state for the operating point's and the held devices' stages,
+// and at phase 2 the result of the DC state's measurement
+// (`_DcTerminals.terminals`): each device's current into each of its
+// terminals, and each terminal's voltage, at which the held devices' stage
+// held it, by the device's name in the block's flat netlist and the
+// terminal.
 message DcTerminalsState {
   uint32 phase = 1;
   map<string, TerminalCurrents> currents = 2;
   message TerminalCurrents {
+    // In amperes.
     map<string, double> amperes = 1;
   }
   map<string, TerminalVolts> voltages = 3;
   message TerminalVolts {
+    // In volts.
     map<string, double> volts = 1;
+  }
+}
+
+// What a block's activity gives over its period at one condition, the
+// result of the activity's measurement (`_ActivityTerminals.terminals`):
+// the current into each terminal of each device, which the
+// electromigration check reads, and each terminal's voltage, which the
+// voltage check reads, by the device's name in the block's flat netlist
+// and the terminal, each at every time of `times`. Its readers read the
+// maps sorted by their keys (`waveforms`, `voltage_waveforms`).
+message ActivityTerminals {
+  // The period's times, in seconds, from its start to its end, between
+  // which a waveform is linear.
+  repeated double times = 1;
+  map<string, DeviceCurrents> currents = 2;
+  map<string, DeviceVolts> voltages = 3;
+  message DeviceCurrents {
+    map<string, Amperes> terminals = 1;
+  }
+  message Amperes {
+    // The current into the terminal at each of `times`, in amperes.
+    repeated double amperes = 1;
+  }
+  message DeviceVolts {
+    map<string, Volts> terminals = 1;
+  }
+  message Volts {
+    // The terminal's voltage at each of `times`, in volts.
+    repeated double volts = 1;
   }
 }
