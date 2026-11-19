@@ -11,16 +11,17 @@ statistics and their confidence bounds, and gradient sensitivities, in the crate
 `expectations` and its extension, `ledare.spec._expectations`; and summaries and
 merges of shards, in the crates `reports` and `reading` and their extensions
 ([decisions/specs.md](../decisions/specs.md), "The expectation core is the crate
-`expectations`, ..."). Step 4 is done: every bench holds its fixtures, its
-preparations and its readers apart ([decisions/specs.md](../decisions/specs.md),
-"A bench holds its fixtures, its preparations and its readers apart, ..."),
-every request and report the same bytes. Of step 5, the measurement types run as
-programs of their own: their interface, `MeasurementType`, their roles,
-`ledare.Net` and `ledare.Source`, the protocol that a type's program speaks,
-`ledare_measurement`, and the OTA's four types, AmplifierOffset, OperatingPoint
-and OpenLoopResponse in Ledare's library and AmplifierSwing in `blocks/ota`,
-each held to OtaBench's requests and figures on both PDKs
-([decisions/specs.md](../decisions/specs.md#measurement-types),
+`expectations`, ..."); and of the seventh, the reports' text, in `reports`,
+which the runner writes them in, the words remaining. Step 4 is done: every
+bench holds its fixtures, its preparations and its readers apart
+([decisions/specs.md](../decisions/specs.md), "A bench holds its fixtures, its
+preparations and its readers apart, ..."), every request and report the same
+bytes. Of step 5, the measurement types run as programs of their own: their
+interface, `MeasurementType`, their roles, `ledare.Net` and `ledare.Source`, the
+protocol that a type's program speaks, `ledare_measurement`, and the OTA's four
+types, AmplifierOffset, OperatingPoint and OpenLoopResponse in Ledare's library
+and AmplifierSwing in `blocks/ota`, each held to OtaBench's requests and figures
+on both PDKs ([decisions/specs.md](../decisions/specs.md#measurement-types),
 [measurement_types.md](../measurement_types.md)).
 
 ## Why
@@ -916,15 +917,59 @@ requests and rerun simulations (the user's decision of 2026-11-18).
       worsts and 2,000,000 random `hypot`s, compared with the base's, give the
       same bits, units and errors; a worst takes 0.35 us, where the base's took
       0.88, and a reduction of sixteen values 19 us, as it did.
-   7. **The reports' text and words:** a report written as protobuf's
-      text_format writes it, its fields in their numbers' order, a double as
-      Python's `repr`, a string escaped as it escapes one, held to it by a test
-      on every report; and the spec test's and the tables' words
-      (`describe_value`, `describe_margin`, `describe_limit`,
-      `describe_condition`, `print_summary`, `failures`, `problems`), with
-      Python's formats, the layout's crate `python_format` and slice 1's `repr`
-      of a float brought to one crate that both read. Then spec.py, reports.py
-      and reading.py are wrappers, and the step is done.
+   7. **The reports' text and words,** in two MRs, the text first:
+      - **The text** (built). Moved, to the crate `reports`' `text_format`: a
+        report written as Python's protobuf's `text_format.MessageToString`
+        writes it, which runner.py's `write_report` called, of the pinned
+        protobuf, 6.33.4, with its defaults: each field that the message holds,
+        as Python's `ListFields` lists them, of implicit presence where it isn't
+        its default, -0.0 not being one, in their numbers' order; a double as
+        Python's `repr`, a float as the shortest of Python's "g" that reads back
+        as it (`ToShortestFloat`), a string escaped as `CEscape` escapes one,
+        keeping what isn't ASCII, a bytes' every byte outside printable ASCII,
+        an enum by its value's name, else its number, a message within braces,
+        two spaces a level, a map's entries in their keys' order, each with its
+        key and value where the entry message that Python makes of them holds
+        them, and a group-like field by its type's name and an extension by its
+        full name in brackets. What the plan didn't say: the writer is of
+        descriptors, not of SpecReport's fields one by one, buffa's reflection
+        of spec_report.proto's descriptors, which the crate compiles in
+        (BUILD.bazel's `spec_report_descriptors`), so that a new field of the
+        report needs no code of its own; not buffa's own text format, whose
+        layout and floats differ from Python's. A report crosses as its bytes,
+        and its text as a str (`reports.text`, which `write_report` calls);
+        writing the file stays Python. The tests: each spec check's
+        `<check>_report_text_test`, on every report that a build writes, reads
+        it with Python's protobuf and holds its text to Python's text of what it
+        holds, and the crate's text of that to it too; text_format_python_test
+        holds the crate to Python's on 2,000 random messages each of reports, of
+        reports through `reports.text`, and of every kind of field of proto3 and
+        of edition 2023 (text_format_test.proto,
+        text_format_editions_test.proto), through a test's extension of the same
+        crate, with NaNs of either sign and any payload, infinities, signed
+        zeros, subnormals, doubles of every bit pattern, strings of every plane
+        with ASCII's controls, quotes and backslashes, maps of every kind of
+        key, empty and nested messages, extensions, and fields set to their
+        defaults; 200,000 of each, run once, gave Python's bytes, and so did
+        each of the 149 reports of the base. Python's `repr` of a float is
+        `expectations`' python_float.rs, which `reports` compiles in as a module
+        of its own, and Python's "g" the layout's `python_format`, read as it
+        is, so that the MR changes neither `_expectations` nor `_core` and
+        reruns only the programs that carry reports.py, the spec checks'
+        planning and reports among them, but no layout: making python_float.rs
+        public in `expectations` changed `_expectations.so`, which every layout
+        action's program and every check's of a layout carries, and a change to
+        `python_format` changes `_core`, which they carry too, and the fill's,
+        DRC's and the sign-off report's programs, which don't carry
+        `_expectations`. The words' MR, which changes both, brings them to one
+        crate, and reruns those actions once.
+      - **The words** (next): the spec test's and the tables' words
+        (`describe_value`, `describe_margin`, `describe_limit`,
+        `describe_condition`, `print_summary`, `failures`, `problems`), with
+        Python's formats, the layout's crate `python_format` and slice 1's
+        `repr` of a float brought to one crate that `expectations`, `reports`
+        and the words read. Then spec.py, reports.py and reading.py are
+        wrappers, and the step is done.
 
    Slices 2 and 3 don't depend on each other; 4 comes after 3, 5 after 3, 6
    after 5, and 7 last. A slice may split into several MRs, each keeping the
@@ -989,46 +1034,45 @@ requests and rerun simulations (the user's decision of 2026-11-18).
    [measurement_types.md](../measurement_types.md)). `MeasurementType`, a
    `typing.Protocol`, and `Search` for a type of several stages; the roles,
    `ledare.Net` and `ledare.Source` (`ledare/spec/measurements/roles.proto`),
-   which the format's type checker knows by their full names; simulations
-   that drive the fixture's sources otherwise (`Drive`), which the program
-   applies to a copy of the fixture before it lowers it, so that every stage
-   of the StrongARM's threshold and regeneration searches, and of the double
-   tail's regeneration search, is its bench's one fixture with its inputs
-   driven, its request to the byte; the protocol, `Requests` and `Responses`
+   which the format's type checker knows by their full names; simulations that
+   drive the fixture's sources otherwise (`Drive`), which the program applies to
+   a copy of the fixture before it lowers it, so that every stage of the
+   StrongARM's threshold and regeneration searches, and of the double tail's
+   regeneration search, is its bench's one fixture with its inputs driven, its
+   request to the byte; the protocol, `Requests` and `Responses`
    (`protocol.proto`), whose plan gives each simulation as today's
    `SessionRequest` and `PreparedSession`, whose fixture is the testbench as
    built, its package and its blocks' places, units and scales of the stress,
-   each fixture once in a file, whose condition is every field of today's,
-   and whose advance names its stage, which the program holds to the type's
-   `max_stages`; `ledare_measurement`, which makes a type a program that
-   serves every instance of its type in an action, its description at build
-   time (`<name>_description`, a `LedareMeasurementInfo`, its messages, their
-   files, its stages and its roles), and its purity test; conditions in a
-   library of their own, `//ledare/spec:conditions`, so that the types'
-   programs carry no spec.py; and the harness, which runs a program without
-   the runner. The OTA's four types, each run as its program on requests made
-   from OtaBench's fixtures, at three conditions and a Monte Carlo sample on
-   each PDK (`blocks/ota/ota_measurement_types_test.py`), plan OtaBench's
-   requests to the byte, but the loop's, and give its readers' figures to the
-   bit: `offset` an AmplifierOffset, `supply_current` an OperatingPoint's
-   current of VDD, `systematic_drift` an expression of two AmplifierOffsets
-   or two OperatingPoints, at the condition and at the nominal one, `dc_gain`
-   and `loop` OpenLoopResponses, the loop's `closed`, and `transfer_curve` an
+   each fixture once in a file, whose condition is every field of today's, and
+   whose advance names its stage, which the program holds to the type's
+   `max_stages`; `ledare_measurement`, which makes a type a program that serves
+   every instance of its type in an action, its description at build time
+   (`<name>_description`, a `LedareMeasurementInfo`, its messages, their files,
+   its stages and its roles), and its purity test; conditions in a library of
+   their own, `//ledare/spec:conditions`, so that the types' programs carry no
+   spec.py; and the harness, which runs a program without the runner. The OTA's
+   four types, each run as its program on requests made from OtaBench's
+   fixtures, at three conditions and a Monte Carlo sample on each PDK
+   (`blocks/ota/ota_measurement_types_test.py`), plan OtaBench's requests to the
+   byte, but the loop's, and give its readers' figures to the bit: `offset` an
+   AmplifierOffset, `supply_current` an OperatingPoint's current of VDD,
+   `systematic_drift` an expression of two AmplifierOffsets or two
+   OperatingPoints, at the condition and at the nominal one, `dc_gain` and
+   `loop` OpenLoopResponses, the loop's `closed`, and `transfer_curve` an
    AmplifierSwing, whose result is ota.proto's `TransferCurve`. The loop's
-   request runs its AC analysis without the operating point before it, which
-   no reader read, and its figures from that request are the bench's to the
-   bit on both PDKs, so its port reruns its simulations once and moves no
-   figure.
+   request runs its AC analysis without the operating point before it, which no
+   reader read, and its figures from that request are the bench's to the bit on
+   both PDKs, so its port reruns its simulations once and moves no figure.
 
-   **Left of step 5:** the format's protos, reader and type checker (5a),
-   which reads the types' descriptions from a bench's `deps`; the OTA's
-   fixture file and bench and specs in data; the Rust runner, which evaluates
-   fixtures into testbenches and instances' parameters at each condition,
-   calls the types' programs as actions, holds a search to its `max_stages`
-   and the read-back of the stress before an extraction, merges and simulates
-   what they plan, and reads their results into the expectation core; the
-   test of the runner's reports against the Python's; then the Python bench
-   and specs go, with the decision entries above.
+   **Left of step 5:** the format's protos, reader and type checker (5a), which
+   reads the types' descriptions from a bench's `deps`; the OTA's fixture file
+   and bench and specs in data; the Rust runner, which evaluates fixtures into
+   testbenches and instances' parameters at each condition, calls the types'
+   programs as actions, holds a search to its `max_stages` and the read-back of
+   the stress before an extraction, merges and simulates what they plan, and
+   reads their results into the expectation core; the test of the runner's
+   reports against the Python's; then the Python bench and specs go, with the
+   decision entries above.
 
 6. **The blocks, one by one,** a library type extracted when its second user
    comes, and the searches of several stages ported as custom types. A suggested

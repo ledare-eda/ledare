@@ -4,9 +4,9 @@
 //! reports.py imports, so that spec.py's, `ledare.spec._expectations`, which
 //! block code carries, holds none of the report's types, and apart from
 //! `ledare.spec._reading`, which the runner doesn't carry. A report crosses
-//! as `ledare.SpecReport`'s bytes, both ways, and a label's problem as its
-//! test, its label and why. An error is a `ValueError` with the crate's
-//! words, as reports.py raised it.
+//! as `ledare.SpecReport`'s bytes, both ways, and its text as a str, and a
+//! label's problem as its test, its label and why. An error is a
+//! `ValueError` with the crate's words, as reports.py raised it.
 
 #[pyo3::pymodule]
 mod _reports {
@@ -14,7 +14,7 @@ mod _reports {
     use pyo3::exceptions::PyValueError;
     use pyo3::prelude::*;
     use pyo3::types::PyBytes;
-    use reports::summaries;
+    use reports::{summaries, text_format};
     use spec_report_rust_proto::ledare::SpecReport;
 
     fn decoded(bytes: &[u8]) -> PyResult<SpecReport> {
@@ -49,5 +49,13 @@ mod _reports {
             .into_iter()
             .map(|((test, label), why)| (test.to_owned(), label.to_owned(), why))
             .collect())
+    }
+
+    /// `report`, `ledare.SpecReport`'s bytes, in protobuf's text format, as
+    /// Python's protobuf writes it (`text_format.MessageToString`).
+    #[pyfunction]
+    fn text(report: &[u8]) -> PyResult<String> {
+        text_format::report(report)
+            .map_err(|e| PyValueError::new_err(format!("a report doesn't decode: {e}")))
     }
 }

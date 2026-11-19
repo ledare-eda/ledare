@@ -1,0 +1,55 @@
+// Every kind of field of an edition's, on which text_format_python_test
+// holds the expectation core's text format (ledare/spec/text_format.rs) to
+// Python's protobuf's, as a report's quantities are edition 2023's: fields of
+// explicit presence and one of implicit, closed and open enums, maps, whose
+// entries hold their defaults, delimited messages, one of them group-like,
+// and an extension. For the tests alone.
+
+edition = "2023";
+
+package ledare.text_format_test;
+
+message Edition {
+  enum Closed {
+    option features.enum_type = CLOSED;
+
+    CLOSED_ZERO = 0;
+    CLOSED_ONE = 1;
+  }
+
+  enum Open {
+    OPEN_ZERO = 0;
+    OPEN_ONE = 1;
+  }
+
+  message Group {
+    int32 x = 1;
+    string y = 2;
+  }
+
+  double double_field = 1;
+  string string_field = 2;
+  int32 int32_field = 3;
+  Closed closed = 4;
+  Open open = 5;
+  double implicit_double = 6 [features.field_presence = IMPLICIT];
+  map<string, int32> string_ints = 7;
+  map<int32, Edition> int_messages = 8;
+  Group group = 9 [features.message_encoding = DELIMITED];
+  Edition other = 10 [features.message_encoding = DELIMITED];
+  repeated Group groups = 11 [features.message_encoding = DELIMITED];
+  repeated Closed closeds = 12;
+  float float_field = 13;
+  bytes bytes_field = 14;
+  bool bool_field = 15;
+  Edition child = 16;
+  repeated Open opens = 17;
+  map<bool, Closed> bool_closeds = 18;
+
+  extensions 100 to 199;
+}
+
+extend Edition {
+  int32 extra = 100;
+  string extra_string = 101;
+}

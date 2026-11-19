@@ -1937,9 +1937,13 @@ links its own copy of the crate `quantity`, whose units an expectation's values
 convert in, as `_core` does, and of the layout's crates `python_format` alone,
 Python's formats of a float and its repr of a str; `ledare.spec._reports`
 (//ledare/spec:reports_extension), the expectation core's part of a report, its
-summaries, which reports.py imports, an extension of its own so that block code,
-which carries spec.py, carries none of spec_report.proto's messages, which it
-links with pdk.proto's and lvs_report.proto's; and `ledare.spec._reading`
+summaries and its text, which reports.py imports, an extension of its own so
+that block code, which carries spec.py, carries none of spec_report.proto's
+messages, which it links with pdk.proto's and lvs_report.proto's, and their
+descriptors, of which buffa-descriptor's reflection writes the text, with its
+own copy of `expectations`' Python's `repr` of a float and of `python_format` (a
+test's own, `ledare.spec._text_format_testing`, writes the text of any
+descriptors' message); and `ledare.spec._reading`
 (//ledare/spec:reading_extension), the merge of a check's shards, which
 reading.py imports, so that the runner, which writes reports, carries nothing of
 how they are read (specs.md, "The expectation core is the crate `expectations`,
