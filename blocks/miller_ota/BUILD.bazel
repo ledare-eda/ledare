@@ -167,11 +167,9 @@ _FAR_SOURCES = {
 ledare_block(
     name = "miller_ota",
     srcs = [
-        "miller_ota.py",
         "miller_ota_bench.py",
         "miller_ota_spec.py",
     ],
-    generator = "miller_ota:miller_ota",
     guideline_declines = far_sources(
         unbutted(
             {
@@ -196,6 +194,7 @@ ledare_block(
     layout_py = "miller_ota_layout:miller_ota_layout",
     layout_py_srcs = ["miller_ota_layout.py"],
     parameters_files = _PARAMETERS_FILES,
+    parameters_type = "blocks.miller_ota.MillerOtaParameters",
     # What the SAR ADC states about the switched-capacitor stage in front
     # of it, whose amplifier this is (blocks/cdac/requirements/sar_adc.bzl):
     # the load, the converter's resolution, the settling time, the
@@ -228,6 +227,7 @@ ledare_block(
         "gf180mcuD": "requirements/gf180mcuD.txtpb",
         "sky130A": "requirements/sky130A.txtpb",
     },
+    schematic = "miller_ota.schi",
     spec = "miller_ota_spec:MillerOtaSpec",
     deps = [
         ":miller_ota_py_pb2",
