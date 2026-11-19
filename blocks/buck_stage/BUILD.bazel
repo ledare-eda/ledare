@@ -31,7 +31,7 @@ _PARAMETERS_FILES = {
 # clamps below vss in each dead time, as voltages.bzl's reasons of the
 # "dead times" say, each `at_most` from the voltage test's failure. On
 # gf180mcuD MN's forward bias is the block's, as its schematic states the
-# junction (ForwardBiased), and only MP's voltages across lx are listed; on
+# junction (`forward_biased`), and only MP's voltages across lx are listed; on
 # sky130A, whose figure is the models' range, which a statement doesn't
 # lift, the forward bias is listed too (README.md, "Forward bias").
 _EXCURSIONS = {
@@ -73,11 +73,9 @@ _RING_ROOM = {
 ledare_block(
     name = "buck_stage",
     srcs = [
-        "buck_stage.py",
         "buck_stage_bench.py",
         "buck_stage_spec.py",
     ],
-    generator = "buck_stage:buck_stage",
     guideline_declines = {"gf180mcuD": {"guard_rings": _RING_ROOM}},
     known_violations = {
         pdk: {"voltages": voltages}
@@ -85,10 +83,12 @@ ledare_block(
     },
     layout = "buck_stage.stk",
     parameters_files = _PARAMETERS_FILES,
+    parameters_type = "blocks.buck_stage.BuckStageParameters",
     requirements_files = {
         "gf180mcuD": "requirements/gf180mcuD.txtpb",
         "sky130A": "requirements/sky130A.txtpb",
     },
+    schematic = "buck_stage.schi",
     spec = "buck_stage_spec:BuckStageSpec",
     deps = [
         ":buck_stage_py_pb2",
