@@ -170,9 +170,8 @@ class DoubleTailSpec(
     def _decisions_bench(self, condition: Condition) -> BenchUse[DoubleTailBench]:
         common_mode = value_in(condition["common_mode"], "1") * condition.vdd
         sequence = self._inputs(1, -1, -1, 1, 1)
-        return use(
-            self._bench(condition), DoubleTailBench.cycles.call(sequence, common_mode)
-        )
+        bench = self._bench(condition)
+        return use(bench, bench.cycles(sequence, common_mode))
 
     @spec(_DECISION_CONDITIONS, cycles=_decisions_bench)
     def test_decisions(self, condition: Condition, cycles: Cycles) -> None:
@@ -304,10 +303,8 @@ class DoubleTailSpec(
             required.clock_period, "s"
         )
         sequence = self._inputs(1, -1, 1, -1)
-        return use(
-            self._bench(condition, delay),
-            DoubleTailBench.cycles.call(sequence, common_mode),
-        )
+        bench = self._bench(condition, delay)
+        return use(bench, bench.cycles(sequence, common_mode))
 
     @spec(_DECISION_CONDITIONS, cycles=_late_clkb_bench)
     def test_late_clkb(self, condition: Condition, cycles: Cycles) -> None:
@@ -321,10 +318,8 @@ class DoubleTailSpec(
         self, condition: Condition
     ) -> BenchUse[DoubleTailBench]:
         common_mode = value_in(condition["common_mode"], "1") * condition.vdd
-        return use(
-            self._bench(condition),
-            DoubleTailBench.offset.call(common_mode, span=0.006, steps=60),
-        )
+        bench = self._bench(condition)
+        return use(bench, bench.offset(common_mode, span=0.006, steps=60))
 
     @spec(sweep("common_mode", *_COMMON_MODES), offset=_systematic_offset_bench)
     def test_systematic_offset(self, condition: Condition, offset: Quantity) -> None:
@@ -336,11 +331,10 @@ class DoubleTailSpec(
         )
 
     def _offset_bench(self, condition: Condition) -> BenchUse[DoubleTailBench]:
+        bench = self._bench(condition)
         return use(
-            self._bench(condition),
-            DoubleTailBench.offset.call(
-                _OFFSET_COMMON_MODE * condition.vdd, span=0.06, steps=60
-            ),
+            bench,
+            bench.offset(_OFFSET_COMMON_MODE * condition.vdd, span=0.06, steps=60),
         )
 
     @spec(offsets=MonteCarlo(_offset_bench, samples=_OFFSET_SAMPLES))
@@ -360,11 +354,9 @@ class DoubleTailSpec(
         )
 
     def _gradient_bench(self, condition: Condition) -> BenchUse[DoubleTailBench]:
+        bench = self._bench(condition)
         return use(
-            self._bench(condition),
-            DoubleTailBench.regeneration_offset.call(
-                _OFFSET_COMMON_MODE * condition.vdd
-            ),
+            bench, bench.regeneration_offset(_OFFSET_COMMON_MODE * condition.vdd)
         )
 
     @spec(offsets=Gradients(_gradient_bench))

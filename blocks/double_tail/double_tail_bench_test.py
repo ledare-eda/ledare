@@ -110,14 +110,8 @@ def _share(bench: DoubleTailBench) -> float:
     """How much of the sources' difference reaches the inputs' difference
     at clk's rising edge, as the inputs' own capacitance shares the DAC's
     steps: from two cycles at 1 mV and two at -1 mV."""
-    measured = prepare(
-        use(
-            bench,
-            DoubleTailBench.cycles.call(
-                [0.001, 0.001, -0.001, -0.001], _common_mode(bench.condition)
-            ),
-        )
-    ).cycles([0.001, 0.001, -0.001, -0.001], _common_mode(bench.condition))
+    call = bench.cycles([0.001, 0.001, -0.001, -0.001], _common_mode(bench.condition))
+    measured = call.read(prepare(use(bench, call)))
     at_edges = [value_in(c.input_at_edge, "V") for c in measured.cycles]
     return (at_edges[1] - at_edges[3]) / 2e-3
 
@@ -129,19 +123,15 @@ def _around(
     cycles about it, in one transient: (each one's inputs' difference at
     clk's rising edge less the offset, its decision), from the lowest up."""
     common_mode = _common_mode(bench.condition)
-    found = prepare(
-        use(bench, DoubleTailBench.regeneration_offset.call(common_mode))
-    ).regeneration_offset(common_mode)
-    found = value_in(found, "V")
+    regeneration = bench.regeneration_offset(common_mode)
+    found = value_in(regeneration.read(prepare(use(bench, regeneration))), "V")
     # The first cycle starts from the initial operating point, where the
     # DAC's top plates are at the sources; the steps after it reach them
     # in the DAC's share.
     first = found + _AROUND[0]
     sources = [first + (d - _AROUND[0]) / share for d in _AROUND]
-    measured = prepare(
-        use(bench, DoubleTailBench.cycles.call([first, *sources], common_mode))
-    ).cycles([first, *sources], common_mode)
-    cycles = measured.cycles[1:]
+    call = bench.cycles([first, *sources], common_mode)
+    cycles = call.read(prepare(use(bench, call))).cycles[1:]
     return found, [(value_in(c.input_at_edge, "V") - found, c.decision) for c in cycles]
 
 
@@ -200,12 +190,9 @@ class OffsetTest(_Case):
     def test_the_symmetric_schematic_has_none(self) -> None:
         for pdk in _PDKS:
             spec, condition = _spec(pdk)
-            offset = prepare(
-                use(
-                    spec._bench(condition),
-                    DoubleTailBench.regeneration_offset.call(_common_mode(condition)),
-                )
-            ).regeneration_offset(_common_mode(condition))
+            bench = spec._bench(condition)
+            call = bench.regeneration_offset(_common_mode(condition))
+            offset = call.read(prepare(use(bench, call)))
             with self.subTest(pdk=pdk, offset=offset):
                 self.assertLess(abs(value_in(offset, "V")), 0.1e-6)
 
