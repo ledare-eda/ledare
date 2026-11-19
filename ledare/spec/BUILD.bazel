@@ -7,6 +7,7 @@ load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
 load("//ledare:dependency_test.bzl", "no_dependency_test")
 load("//ledare:listing.bzl", "UNSIMULATED")
 load("//ledare:parallel.bzl", "parallel_py_test")
+load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
 load("//tools/buffa:defs.bzl", "buffa_rust_library")
 load("//tools/pyo3:defs.bzl", "pyo3_module")
 load(":gradient_cases.bzl", "gradient_cases_python", "gradient_cases_rust")
@@ -763,28 +764,52 @@ py_test(
     ],
 )
 
+# The descriptors of spec_report.proto and of every file that it imports,
+# by which the crate `reports` writes a report in the text format, which
+# it compiles in. They hold no comments (proto_library's descriptor sets
+# hold no source info), so that a comment's edit reruns nothing.
+descriptor_set(
+    name = "spec_report_descriptors",
+    visibility = ["//visibility:private"],
+    deps = [":spec_report_proto"],
+)
+
 # The expectation core's part of what a spec check's report holds beside
 # its measurements, the crate `reports` (proposals/measurements.md, step 3;
 # decisions/specs.md, "The expectation core is the crate `expectations`,
-# ..."): a report's summaries and the check of a label's units, on
-# spec_report.proto's messages, a crate of its own, as block code, which
-# links :expectations_rust through spec.py, may not carry the report's
-# types (decisions/verification.md, "A report is in a file that only its
-# readers load").
+# ..."): a report's summaries and the check of a label's units, and the
+# report written in protobuf's text format as Python's protobuf writes it,
+# on spec_report.proto's messages and their descriptors, a crate of its
+# own, as block code, which links :expectations_rust through spec.py, may
+# not carry the report's types (decisions/verification.md, "A report is in
+# a file that only its readers load"). It compiles expectations' Python's
+# `repr` of a float in too, python_float.rs, which `expectations` keeps
+# private (reports.rs), and reads Python's "g" from the layout's
+# `python_format`.
 rust_library(
     name = "reports_rust",
     srcs = [
+        "python_float.rs",
+        "python_float_tests.rs",
         "reports.rs",
         "summaries.rs",
         "summaries_tests.rs",
+        "text_format.rs",
+        "text_format_tests.rs",
     ],
+    compile_data = [":spec_report_descriptors"],
     crate_name = "reports",
     crate_root = "reports.rs",
+    rustc_env = {
+        "SPEC_REPORT_DESCRIPTORS": "$(execpath :spec_report_descriptors)",
+    },
     deps = [
         ":expectations_rust",
         ":measurement_rust_proto",
         ":spec_report_rust_proto",
+        "//ledare/layout:python_format_rust",
         "@crates//:buffa",
+        "@crates//:buffa-descriptor",
     ],
 )
 
@@ -795,6 +820,105 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate = ":reports_rust",
+    data = [":text_format_test_descriptors"],
+    env = {
+        "TEXT_FORMAT_TEST_DESCRIPTORS": "$(rlocationpath :text_format_test_descriptors)",
+    },
+    deps = [
+        "//ledare/pdk:pdk_rust_proto",
+        "//ledare/quantity:quantity_rust_proto",
+        "//ledare/signoff/lvs:lvs_report_rust_proto",
+        "@rules_rust//rust/runfiles",
+    ],
+)
+
+# Every kind of field, of proto3 and of an edition, on which the tests hold
+# the text format of the crate `reports` to Python's protobuf's.
+proto_library(
+    name = "text_format_test_proto",
+    testonly = True,
+    srcs = [
+        "text_format_editions_test.proto",
+        "text_format_test.proto",
+    ],
+    visibility = ["//visibility:private"],
+)
+
+py_proto_library(
+    name = "text_format_test_py_pb2",
+    testonly = True,
+    visibility = ["//visibility:private"],
+    deps = [":text_format_test_proto"],
+)
+
+descriptor_set(
+    name = "text_format_test_descriptors",
+    testonly = True,
+    visibility = ["//visibility:private"],
+    deps = [":text_format_test_proto"],
+)
+
+# The text format of the crate `reports` on a message of any descriptors,
+# which `ledare.spec._reports` writes of reports alone, for
+# text_format_python_test.
+pyo3_module(
+    name = "text_format_testing_extension",
+    testonly = True,
+    srcs = ["text_format_testing_extension.rs"],
+    module = "_text_format_testing",
+    visibility = ["//visibility:private"],
+    deps = [
+        ":reports_rust",
+        "@crates//:buffa",
+        "@crates//:buffa-descriptor",
+    ],
+)
+
+# The crate's text format against Python's protobuf's, as the runner wrote
+# reports before it: on random reports, and on random messages of every
+# kind of field, with NaNs, infinities, signed zeros, subnormals, strings of
+# every plane and of controls, maps, empty messages and fields set to their
+# defaults; and on reports in the API that the runner calls (reports.py).
+py_test(
+    name = "text_format_python_test",
+    size = "small",
+    srcs = ["text_format_python_test.py"],
+    deps = [
+        ":measurement_py_pb2",
+        ":reports",
+        ":reports_extension",
+        ":spec_report_py_pb2",
+        ":text_format_test_py_pb2",
+        ":text_format_testing_extension",
+        "//tools/python:protobuf",
+    ],
+)
+
+# The program of each spec check's `<check>_report_text_test`
+# (ledare/ledare.bzl, `_spec_check`): that each of its reports is what
+# Python's protobuf writes of what it holds, and what the crate writes.
+py_library(
+    name = "report_text",
+    testonly = True,
+    srcs = ["report_text.py"],
+    deps = [
+        ":reports",
+        ":spec_report_py_pb2",
+        "//tools/python:protobuf",
+        "@rules_python//python/runfiles",
+    ],
+)
+
+py_test(
+    name = "report_text_test",
+    size = "small",
+    srcs = ["report_text_test.py"],
+    deps = [
+        ":measurement_py_pb2",
+        ":report_text",
+        ":spec_report_py_pb2",
+        "//tools/python:protobuf",
+    ],
 )
 
 # ledare.spec._reports, which reports.py imports, for the spec checks'

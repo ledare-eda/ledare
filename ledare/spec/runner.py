@@ -103,7 +103,6 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TypeVar
 
-from google.protobuf import text_format
 from google.protobuf.message import Message
 from python.runfiles import runfiles
 
@@ -123,7 +122,7 @@ from ledare.quantity import quantity
 from ledare.schematic.schematic import Block, Generator
 from ledare.signoff.lvs import lvs_report_pb2
 from ledare.sim import readback, stress
-from ledare.spec import measurement_pb2, preparation_pb2, spec_report_pb2
+from ledare.spec import measurement_pb2, preparation_pb2, reports, spec_report_pb2
 from ledare.spec import preparation as preparation_lib
 from ledare.spec import spec as spec_lib
 from ledare.spec.conditions import SUPPLY_CLASS, Condition, supply_cap
@@ -1223,8 +1222,9 @@ def run_spec(
 def write_report(report: spec_report_pb2.SpecReport, path: Path) -> None:
     """Writes `report` to `path` as a textproto, which says the same for the
     same report: a check's report is an action's output, which the actions
-    that read it are cached by."""
-    path.write_text(text_format.MessageToString(report))
+    that read it are cached by. The expectation core writes its text, as
+    Python's protobuf writes it (`reports.text`)."""
+    path.write_text(reports.text(report))
 
 
 def _runfile(path: str) -> Path:

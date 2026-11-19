@@ -1,0 +1,55 @@
+// Every kind of field of proto3, on which text_format_python_test holds
+// the expectation core's text format (ledare/spec/text_format.rs) to
+// Python's protobuf's, as reports are proto3's but for their quantities: each
+// scalar type, an open enum, nested messages, repeated fields, maps of each
+// kind of key, `optional` and a oneof. For the tests alone.
+
+syntax = "proto3";
+
+package ledare.text_format_test;
+
+message Proto3 {
+  enum Kind {
+    KIND_UNSPECIFIED = 0;
+    ONE = 1;
+    TWO = 2;
+  }
+  double double_field = 1;
+  float float_field = 2;
+  int32 int32_field = 3;
+  int64 int64_field = 4;
+  uint32 uint32_field = 5;
+  uint64 uint64_field = 6;
+  sint32 sint32_field = 7;
+  sint64 sint64_field = 8;
+  fixed32 fixed32_field = 9;
+  fixed64 fixed64_field = 10;
+  sfixed32 sfixed32_field = 11;
+  sfixed64 sfixed64_field = 12;
+  bool bool_field = 13;
+  string string_field = 14;
+  bytes bytes_field = 15;
+  Kind kind = 16;
+  Proto3 child = 17;
+  repeated double doubles = 18;
+  repeated string strings = 19;
+  repeated Proto3 children = 20;
+  map<string, int32> string_ints = 21;
+  map<int32, Proto3> int_messages = 22;
+  map<bool, string> bool_strings = 23;
+  map<int64, double> int_doubles = 24;
+  map<uint32, Kind> uint_kinds = 25;
+  map<string, bytes> string_bytes = 26;
+  optional double optional_double = 27;
+  oneof choice {
+    double chosen_double = 28;
+    string chosen_string = 29;
+    Proto3 chosen_message = 30;
+  }
+  repeated Kind kinds = 31;
+  repeated float floats = 32;
+  map<sint64, float> sint_floats = 33;
+  repeated bytes bytes_list = 34;
+  map<uint64, string> uint_strings = 35;
+  repeated int64 int64s = 36;
+}

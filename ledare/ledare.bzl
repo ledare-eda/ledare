@@ -1014,7 +1014,7 @@ def _arguments_file(ctx, args):
     return out
 
 def _spec_check(name, block, schematic, pdk, shard_count, layout = None, extracted = None, lvs = None):
-    """A check of `block` against its spec on `pdk`: its reports and its test.
+    """A check of `block` against its spec on `pdk`: its reports and its tests.
 
     Its simulations and its reports come from the block's LedareBlockInfo at
     analysis time, and the cells that it measures from its layout's
@@ -1027,7 +1027,8 @@ def _spec_check(name, block, schematic, pdk, shard_count, layout = None, extract
     on `pdk`, with why, and after layout by what it lists for `postlayout`
     there, from its arguments (`<name>_arguments`), which a rule writes
     from the block's LedareBlockInfo; the spec before layout takes no
-    entries.
+    entries. `_spec_check_report` makes a second test of the reports,
+    `<name>_report_text_test`.
 
     Args:
       name: The test, `<name>_<pdk>` or `<name>_<pdk>_postlayout`.
@@ -1082,10 +1083,14 @@ def _stress_coefficients(pdk):
     ]
 
 def _spec_check_report(name, block, schematic, pdk, shard_count, layout = None, extracted = None, lvs = None):
-    """A spec check's planner, simulations and reports, without its test.
+    """A spec check's planner, simulations and reports, without the spec test.
 
-    As `_spec_check` takes its arguments; it returns the label of the
-    reports, `<name>_report`.
+    With the reports, their own test, `<name>_report_text_test`, which holds
+    each report to Python's protobuf's text of what it holds, with which
+    the runner wrote it before the expectation core wrote its text
+    (ledare/spec/report_text.py), so that every report that a build writes
+    is held to it. As `_spec_check` takes its arguments; it returns the
+    label of the reports, `<name>_report`.
     """
 
     # The check's programs, which plan the pool's simulations and write the
@@ -1151,6 +1156,15 @@ def _spec_check_report(name, block, schematic, pdk, shard_count, layout = None, 
         lvs = lvs,
         shards = shard_count,
         tags = ["manual"],
+    )
+    _check_test(
+        "postlayout" if extracted else "spec",
+        name = name + "_report_text_test",
+        size = "small",
+        main_module = "ledare.spec.report_text",
+        args = ["$(rlocationpaths :" + report + ")"],
+        data = [":" + report],
+        deps = ["//ledare/spec:report_text"],
     )
     return ":" + report
 

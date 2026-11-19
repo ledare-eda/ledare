@@ -2038,7 +2038,10 @@ which a rerun may not repeat, so that no report caches it. Each action uses one
 CPU, with no deadline of its own, as the simulations' actions: a command's outer
 timeout stops one that hangs. `ledare_block.shard_count` deals a check's methods
 and conditions to that many actions, each writing a report of its own
-(`inverter_sky130A_report_<shard>.txtpb`), which the test reads together.
+(`inverter_sky130A_report_<shard>.txtpb`), which the test reads together. A
+second test, `:inverter_sky130A_report_text_test`, holds each report to Python's
+protobuf's text of what it holds, as the expectation core writes the reports'
+text in Rust (`ledare/spec/report_text.py`).
 
 Configure simulation preparation independently of check execution:
 

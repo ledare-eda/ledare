@@ -1,13 +1,15 @@
 """What a spec check's report holds beside its measurements and errors: the
 summary of each expectation, and the names of the errors that are the
-check's own rather than a spec method's.
+check's own rather than a spec method's; and a report's text, as the
+runner writes it.
 
 The runner, which plans a check's simulations and writes its reports
 (ledare/spec/runner.py), imports this module and nothing of how reports
 are read (ledare/spec/reading.py), so that a change to how the spec test
 or a table describes a report changes no input of the planning actions.
-A report's summaries are the expectation core's, in Rust
-(ledare/spec/summaries.rs), which a report reaches as its bytes.
+A report's summaries and its text are the expectation core's, in Rust
+(ledare/spec/summaries.rs, text_format.rs), which a report reaches as its
+bytes.
 """
 
 from __future__ import annotations
@@ -60,3 +62,13 @@ def unit_problems(report: spec_report_pb2.SpecReport) -> dict[tuple[str, str], s
         (test, label): why
         for test, label, why in _reports.unit_problems(report.SerializeToString())
     }
+
+
+def text(report: spec_report_pb2.SpecReport) -> str:
+    """`report` in protobuf's text format, as Python's protobuf writes it
+    (`text_format.MessageToString`): each field that it holds in the order
+    of their numbers, a double as `repr` writes it, a string escaped as
+    protobuf escapes one, which says the same for the same report. The
+    expectation core writes it (ledare/spec/text_format.rs), so that the
+    runner of specs as data writes the same bytes."""
+    return _reports.text(report.SerializeToString())

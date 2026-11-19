@@ -1,19 +1,31 @@
 //! The expectation core's part of what a spec check's report holds beside
 //! its measurements (proposals/measurements.md, step 3; decisions/specs.md,
 //! "The expectation core is the crate `expectations`, ..."): a report's
-//! summaries and the one check of a label's units (`summaries`), on
-//! spec_report.proto's messages, which reports.py reaches through
-//! `ledare.spec._reports`, for the runner, which writes reports, and their
-//! readers, and the runner of specs as data is to use as it is. It is a
-//! crate of its own beside `expectations`, whose order of measurements it
-//! ranks by, as spec.py, block code's spec library, links `expectations`
-//! through its extension and may not carry the report's types
-//! (decisions/verification.md, "A report is in a file that only its readers
-//! load"), and apart from `reading`, which merges reports, so that a change
-//! to how reports are read reruns no planning. It computes as reports.py
-//! did, to the bit, and refuses in its words.
+//! summaries and the one check of a label's units (`summaries`), and the
+//! report written in protobuf's text format, as Python's protobuf writes it
+//! (`text_format`), on spec_report.proto's messages, which reports.py
+//! reaches through `ledare.spec._reports`, for the runner, which writes
+//! reports, and their readers, and the runner of specs as data is to use as
+//! it is. It is a crate of its own beside `expectations`, whose order of
+//! measurements it ranks by, as spec.py, block code's spec library, links
+//! `expectations` through its extension and may not carry the report's
+//! types (decisions/verification.md, "A report is in a file that only its
+//! readers load"), and apart from `reading`, which merges reports, so that a
+//! change to how reports are read reruns no planning. It computes as
+//! reports.py did, to the bit, and refuses in its words.
 
 pub mod summaries;
+pub mod text_format;
+
+// Python's `repr` of a float, which a report's doubles are written in:
+// `expectations`' own module, compiled into this crate too, as the crate
+// keeps it private, and making it public would change the extension that
+// every layout action's program carries, `_expectations`, and so rerun
+// them. The words' slice, which brings Python's formats to one crate,
+// makes it that crate's (proposals/measurements.md, step 3, the seventh
+// slice).
+#[path = "python_float.rs"]
+mod python_float;
 
 use std::fmt;
 

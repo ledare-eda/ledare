@@ -595,26 +595,27 @@ crate. What crosses is the messages that the runner of data will hold as they
 are: measurement.proto's, a measurement as `ledare.Measurement`'s bytes both
 ways; quantity.proto's, an expectation's value and its limit's bounds as
 `ledare.Quantity`'s; spec_report.proto's, a report as `ledare.SpecReport`'s both
-ways; and where no message holds what crosses, the crate's own
-(expectations.proto), which spec.py writes and only the crate and its extension
-read, a statistic of Monte Carlo samples as a `ledare.Statistic`; a place among
-several as an index; several values (`every`, `each`) as the crate's own values,
-which spec.py's `Every` and `Each` hold, each key as its name; and of gradients,
-a measurement's values at the cases and a sensitivity's figures as floats.
-spec.py's `Estimate` stays a frozen dataclass of plain values, whose equality,
-hash and helpers are the dataclass's, a NaN among its fields too: its arithmetic
-is the crate's alone, on the crate's value of its fields, which each operation
-makes and whose result's fields it takes back, keeping each of its own that the
-operation left as it was, as `dataclasses.replace` did (layout_library.md, "A
-value type's data may be in both languages, ..."), at 2 to 4 us an operation, a
-NaN that it computes again to the same bits kept too, so that `{e, e * 1.0}` of
-an estimate with a NaN holds one where spec.py's held two; the crate's value
-held, as tech.py's `Tech` holds the layout's, made a NaN's estimate unequal to
-itself, as each read of a field was a new float. `Sensitivity` stays so too, a
-frozen dataclass of its figures' quantities, of whose values each worst makes
-the crate's value. A report that Python changed in place takes the crate's in
-place, `ParseFromString`, so that a part of it that a caller read before is no
-longer its own. An error is a `ValueError` or a `TypeError`, or of a quantity
+ways, and its text as a str; and where no message holds what crosses, the
+crate's own (expectations.proto), which spec.py writes and only the crate and
+its extension read, a statistic of Monte Carlo samples as a `ledare.Statistic`;
+a place among several as an index; several values (`every`, `each`) as the
+crate's own values, which spec.py's `Every` and `Each` hold, each key as its
+name; and of gradients, a measurement's values at the cases and a sensitivity's
+figures as floats. spec.py's `Estimate` stays a frozen dataclass of plain
+values, whose equality, hash and helpers are the dataclass's, a NaN among its
+fields too: its arithmetic is the crate's alone, on the crate's value of its
+fields, which each operation makes and whose result's fields it takes back,
+keeping each of its own that the operation left as it was, as
+`dataclasses.replace` did (layout_library.md, "A value type's data may be in
+both languages, ..."), at 2 to 4 us an operation, a NaN that it computes again
+to the same bits kept too, so that `{e, e * 1.0}` of an estimate with a NaN
+holds one where spec.py's held two; the crate's value held, as tech.py's `Tech`
+holds the layout's, made a NaN's estimate unequal to itself, as each read of a
+field was a new float. `Sensitivity` stays so too, a frozen dataclass of its
+figures' quantities, of whose values each worst makes the crate's value. A
+report that Python changed in place takes the crate's in place,
+`ParseFromString`, so that a part of it that a caller read before is no longer
+its own. An error is a `ValueError` or a `TypeError`, or of a quantity
 quantity.py's `QuantityError`, which spec.py gives the extension when it makes
 an expectation or an estimate, as tech.py gives `TechError`, and of an
 estimate's arithmetic a `ZeroDivisionError`, as spec.py raised it; Python's own
@@ -653,24 +654,32 @@ gradient sensitivities: a measurement's parts odd in each gradient, in the
 cases' order, which gradient_cases.bzl writes for the crate as for spec.py
 (netlists_and_simulation.md, "Gradient case order is shared by planning and
 reduction"), and their units, a sensitivity's worsts, and the gradients' sizes,
-which spec.py's conditions read from the crate. spec.py refuses what isn't a
-quantity, naming its Python type, before the crate checks the statement's
-quantities, as the runner of data's type checker will, so that of a statement
-with two faults, one of them a value or a bound that isn't a quantity, that one
-is refused; but of `every`'s values, and of `each`'s values and limits by key,
-which spec.py checked key by key, its words cross with them,
-`("refused", words)`, and the crate raises them where spec.py did, among the
-statement's other refusals, so that one with two faults names the one that
-spec.py named. A statement holds its values as they were when it was made,
-`every`'s and `each`'s when they were called, so that a quantity that a spec
-changes after `expect` records as it was. A slice's MR compares every report and
-table with its base's. *Rejected:* a second implementation in Rust for the
-runner, held to Python's by tests (each change made twice, and a sample of
-inputs compared: proposals/done/rows_in_rust.md, "Not chosen"); the core moved
-in one MR (too large to review, and a report that moved couldn't be traced to
-its cause); a program on messages run as a subprocess (`expect` is called at
-every expectation of a test's process, as layout_library.md rejects a subprocess
-for a fine-grained API); a measurement crossing as its fields, plain values (the
+which spec.py's conditions read from the crate; and of its seventh, the reports'
+text, in which the runner writes them (`reports`' `text_format`,
+`reports.text`), as the pinned protobuf's Python `text_format.MessageToString`
+writes it, by a writer of descriptors, buffa's reflection of
+spec_report.proto's, which the crate compiles in, so that a field that the
+report gains needs no code of its own: each spec check's
+`<check>_report_text_test` holds every report that a build writes to Python's
+text of what it holds, and text_format_python_test the crate to Python's on
+random messages of every kind of field. spec.py refuses what isn't a quantity,
+naming its Python type, before the crate checks the statement's quantities, as
+the runner of data's type checker will, so that of a statement with two faults,
+one of them a value or a bound that isn't a quantity, that one is refused; but
+of `every`'s values, and of `each`'s values and limits by key, which spec.py
+checked key by key, its words cross with them, `("refused", words)`, and the
+crate raises them where spec.py did, among the statement's other refusals, so
+that one with two faults names the one that spec.py named. A statement holds its
+values as they were when it was made, `every`'s and `each`'s when they were
+called, so that a quantity that a spec changes after `expect` records as it was.
+A slice's MR compares every report and table with its base's. *Rejected:* a
+second implementation in Rust for the runner, held to Python's by tests (each
+change made twice, and a sample of inputs compared:
+proposals/done/rows_in_rust.md, "Not chosen"); the core moved in one MR (too
+large to review, and a report that moved couldn't be traced to its cause); a
+program on messages run as a subprocess (`expect` is called at every expectation
+of a test's process, as layout_library.md rejects a subprocess for a
+fine-grained API); a measurement crossing as its fields, plain values (the
 runner of data holds `Measurement`s, and the order is theirs); spec.py's
 refusals of what isn't a quantity interleaved with the crate's checks of the
 quantities, value by value, as spec.py checked them (a crossing for each, to
@@ -686,12 +695,17 @@ errors alone, which the Python put in place (the Python would hold what a
 summary changes of a report); the core in the crate `quantity` (expectations
 aren't units, and the quantities' package depends on no other of Ledare's); a
 float's `repr` added to the layout's crate `python_format` (every layout
-action's program links it, so that the edit might rerun them; the reports' text,
-the last slice, brings Python's formats to one crate that both read); Rust's
-`f64::hypot` for a sensitivity's worsts (libm's, whose bits differ from
-CPython's `math.hypot` for 312,895 of 2,000,000 random pairs on macOS); the
-gradients' sizes passed with each reduction (planning and reduction would each
-hold them).
+action's program links it, so that the edit might rerun them; the words, the
+last slice's second MR, bring Python's formats to one crate that both read, and
+until then `reports` compiles `expectations`' python_float.rs in as a module of
+its own, as making it public changed `_expectations.so`, which every layout
+action's program carries); buffa's own text format for the reports' text (its
+layout isn't Python's, as an empty message's `{}`, and its floats are Rust's); a
+writer of SpecReport's fields one by one (a field that the report gains would
+need its own code); Rust's `f64::hypot` for a sensitivity's worsts (libm's,
+whose bits differ from CPython's `math.hypot` for 312,895 of 2,000,000 random
+pairs on macOS); the gradients' sizes passed with each reduction (planning and
+reduction would each hold them).
 
 **A test holds several values to one limit by stating it of every one of them
 (`every`), and the limit picks the one that the report records.** A requirement
