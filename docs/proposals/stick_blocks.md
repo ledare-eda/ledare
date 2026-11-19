@@ -319,6 +319,23 @@ against their blocks.
      rings as its parameters choose them, and labels renamed drawing the same
      cell; its proof's soundness test draws its diagram through `references`.
 
+   - Built, the current DAC: `blocks/current_dac/current_dac.stk`, moved from
+     `framework_tests/stick/`, as the block's `layout`, its layout module and
+     `picture_explain` gone, and the single cut that its sky130A parameters
+     named gone, as the lowering lands two cuts there in the same cell. Its cell
+     is 4.8 % smaller on gf180mcuD and 18.3 % on sky130A, the lowering packing
+     the switches' gaps, the outer pairs' channels and the controls' columns
+     tighter; its checks and its spec pass with the same shortfalls, but for
+     gf180mcuD's DMF.5 end pads, 44 of which no longer fit, and its MR gives the
+     tables. Its layout test reads the cells that its actions drew;
+     `current_dac_stick_test` holds the counterparts of its picture's test (the
+     rows, the gaps' symmetry, `clear` refused at its place by the front end and
+     in the drawn cell by `finish`, vss's widths, labels renamed drawing the
+     same cell), `stick_diagrams_test` its unpaired points, and
+     `derived_gaps_test` draws it from its diagram; it left the comparisons with
+     its Python, and the normal form's test took the Miller OTA's picture for
+     the three cases that used its picture.
+
 6. **Reports in the diagram's names,** after lowering.md's step 6: each open
    choice's value, and the conflicts, by the diagram's labels and places.
 

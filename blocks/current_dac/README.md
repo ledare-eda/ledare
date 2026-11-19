@@ -11,10 +11,10 @@ repository's SAR ADC. Its sources form a two-dimensional common-centroid array;
 steering switches above them send each bit's current to `outp` or `outn`.
 
 The block supplies a second measured transistor-array example, beside the mirror
-bank, for the groups proposal's steps 6 to 8. Its rows are written by hand and
-routed from a routing picture (`current_dac_layout.py`). Claims, named pattern
-helpers and dummy rows remain follow-up work, to be designed against its
-findings.
+bank, for the groups proposal's steps 6 to 8. Its rows and their routing are
+written by hand in its stick diagram (`current_dac.stk`), which the framework's
+build actions draw. Claims, named pattern helpers and dummy rows remain
+follow-up work, to be designed against its findings.
 
 Its schematic is a script, `current_dac.star`
 ([schematic_scripts.md](../../docs/schematic_scripts.md)): the five sources, the
@@ -132,8 +132,8 @@ manufactured process distribution.
 The area ceiling follows the repository's rule for blocks with no floorplan: the
 selected cell's area, rounded up to whole square micrometres, plus a quarter.
 That gives 5072.5 µm² on GF180MCU and 4265 µm² on SKY130, from the rows-engine
-layout's baselines of 4058 and 3412 µm² when the limits were set; the picture's
-cell takes 4222 and 3459 µm².
+layout's baselines of 4058 and 3412 µm² when the limits were set; the cell that
+the stick diagram draws takes 4368 and 2601 µm².
 
 The receiver's range and resistance and these limits are the block's
 requirements (`requirements/<pdk>.txtpb`, `CurrentDacRequirements`), which the
@@ -154,9 +154,10 @@ other electrical rows are worst over PVT. The extracted figures are of the
 routing picture's layout after step 8c of the sign-off
 (proposals/done/signoff.md), before !317's matched first via1s and !325's two
 cuts: cells of 3183 µm² on GF180MCU and 3054 µm² on SKY130. Layout compares them
-with the rows engine's, which it replaced. On today's GF180MCU layout, 4222 µm²,
-the post-layout report gives the worst DNL as 0.000326 LSB and the driver energy
-per update as 0.853 pJ.
+with the rows engine's, which it replaced. On today's layout, drawn from its
+stick diagram, 4368 µm² on GF180MCU and 2601 µm² on SKY130, the post-layout
+reports give the worst DNL as 0.002693 and 0.003162 LSB and the driver energy
+per update as 1.246 and 0.449 pJ (Layout, "The diagram against the picture").
 
 | Measurement | GF180MCU | SKY130 | Limit |
 | -- | -: | -: | -: |
@@ -180,14 +181,17 @@ conservative numerical bounds.
 
 The desired layout has equal centroids in two dimensions, short and alike
 source/bias routes, matched steering drops, dummies around the whole array, and
-digital routes outside it. The layout is a routing picture
-(`current_dac_layout.py`) on rows placed natively, every gap between them
-`auto`, which the lowering widens to the room that the picture needs. The rows
-are those that the rows engine drew until the picture replaced it: a substrate
-tap row; the switches of bits c, b and a, each row above a tap row, their
-sources and drains up and their gates down; and the following six source rows, a
-name one finger at the selected sizes, with a tap before, after and between each
-pair of rows:
+digital routes outside it. The layout is a stick diagram (`current_dac.stk`,
+[stick_format.md](../../docs/stick_format.md)), which the BUILD names as its
+`layout`: rows placed natively, no gap between them stated, which the lowering
+widens to the room that the routing needs. It states what the routing picture
+that drew the block until its port stated
+([proposals/stick_blocks.md](../../docs/proposals/stick_blocks.md), step 5; "The
+diagram against the picture", below). The rows are those that the rows engine
+drew until the picture replaced it: a substrate tap row; the switches of bits c,
+b and a, each row above a tap row, their sources and drains up and their gates
+down; and the following six source rows, a name one finger at the selected
+sizes, with a tap before, after and between each pair of rows:
 
 ```text
 M3 M3 M0 | M0 M3 M3
@@ -209,7 +213,7 @@ one's sources and drains down and the lower one's up, so that the pair's drains
 share the channel between them and their gates face the tap rows. The three
 steering rows stand above the array and share its substrate.
 
-The picture keeps every net's metal but the sources' own off their rows
+The diagram keeps every net's metal but the sources' own off their rows
 (`clear`), and every net's but `vss`'s off their gates, within the matching
 test's 1 %:
 
@@ -220,11 +224,11 @@ test's 1 %:
   is its right column beside the middle of the array, between whose halves the
   sources' current divides.
 - `ibias`'s column stands on the axis, from its pin at the bottom edge, over the
-  middle fingers' shared drains. On GF180MCU it stays within the gates' edges;
-  on SKY130 its edges cross M0's gates, over 0.156 % of their area, and M1's and
-  M4's, over 0.125 %, within the same-metal rule's 1 %. It lands on every row's
-  gates there, which no current crosses, and on M0's drains, which the top and
-  bottom rows' accesses bring to it over the rows, so that the reference current
+  middle fingers' shared drains. Its edges cross M0's gates, over 0.736 % of
+  their area on GF180MCU and 0.571 % on SKY130, and on SKY130 M1's and M4's,
+  over 0.128 %, within the same-metal rule's 1 %. It lands on every row's gates
+  there, which no current crosses, and on M0's drains, which the top and bottom
+  rows' accesses bring to it over the rows, so that the reference current
   reaches M0 up the column alone.
 - The bits' currents, `xa` to `xd`, leave each pair's channel, between the rows,
   for columns right of the array, which rise to the switches' sources: `xc` and
@@ -235,32 +239,69 @@ test's 1 %:
   no gate's feed crosses another control's column.
 - The outputs' columns stand beside the switches, `outp`'s left and `outn`'s
   right. Each switch row's drains of each output are collected and fed to its
-  column, which reaches the top edge as its pin. On SKY130 one via keeps one
-  cut, `outn`'s `via2` from swa's drains to its column beside tapb's row
-  (`via.Q.tapb+1`), where two cuts' pads can't be proven apart from the shapes
-  beside them; the parameters name it (`single_cuts`'s `at`), and every other
-  connection holds two cuts. Where they stated `outn` whole, its 11 vias kept
-  one cut, in a cell 0.48 µm less tall, 3421.24 µm² against 3459.34 µm². The
-  extraction's capacitances from `outn` to other nets now sum to 8.75 fF against
-  `outp`'s 8.88 fF, where they summed to 8.51 fF against 8.86 fF, and the
-  post-layout transfer, its DNL and INL, agrees to three figures.
+  column, which reaches the top edge as its pin. Every connection holds two cuts
+  on both PDKs. The picture kept one on SKY130, `outn`'s `via2` from swa's
+  drains to its column beside tapb's row (`outn@t_outn_swa`), whose two cuts'
+  pads its drawing couldn't prove apart from the shapes beside them; the
+  lowering lands two there in a cell of the same size, which passes DRC.
 
 The array's rows and tap rows are their own images top to bottom, which the
-picture declares, so that the gaps that the lowering derives keep every member's
-centroid at the array's middle. On GF180MCU they come to 625, 955, 625, 1115,
-2830, 1115, 625, 955 and 625 nm from the top tap row down, in a cell 52.58 µm
-tall, where !326's widest of each gap and its image made them 745 nm rather than
-625 nm beside the inner tap rows, 52.82 µm tall.
+diagram states (its `mirror_y` within `tap3` and `tap0`, about the middle
+channel's track of `xd`), so that the gaps that the lowering derives keep every
+member's centroid at the array's middle. From the top tap row of the array down
+they come to 910, 1325, 925, 925, 1770, 925, 925, 1325 and 910 nm on GF180MCU,
+in a cell 79.39 × 55.02 µm, and to 200, 240, 200, 200, 590, 200, 200, 240 and
+200 nm on SKY130, in a cell 76.53 × 34.00 µm.
 
-The picture draws the parameter files' finger counts, a finger a name, and
-refuses others. The source group remains **precise**, as DAC current ratios set
-its linearity. Equal centroids alone do not establish equal second moments,
-identical diffusion lengths or identical coupling per finger. Measured
-shortfalls are recorded individually in `known_violations`, with their causes,
-while the electrical spec measures their modeled effect: the dispersion, the
-same diffusion lengths and the same wiring (finding 3), and the same coupling
-(finding 4). The steering switches are **minimal**: they route currents whose
-values the long source devices set.
+The diagram is written for the parameter files' finger counts, a finger a name,
+four reference fingers and two of each LSB switch, and its `require`s refuse
+others before any row is placed. The source group remains **precise**, as DAC
+current ratios set its linearity. Equal centroids alone do not establish equal
+second moments, identical diffusion lengths or identical coupling per finger.
+Measured shortfalls are recorded individually in `known_violations`, with their
+causes, while the electrical spec measures their modeled effect: the dispersion,
+the same diffusion lengths and the same wiring (finding 3), and the same
+coupling (finding 4). The steering switches are **minimal**: they route currents
+whose values the long source devices set.
+
+### The diagram against the picture
+
+The diagram states what the routing picture stated, which
+`//framework_tests:stick_pictures_test` held it to before the port, with no
+difference pinned for the block. What moved comes from the lowering's freedom: a
+diagram binds less than a picture's drawing, and the lowering ranks the rows'
+span above wire length, so it packs the channels and the columns tighter. Both
+pass DRC, LVS, matching, symmetry, the electrical checks and the whole spec
+after layout, with the same matching and symmetry shortfalls listed; the figures
+are the checks' and the qualification table's, before the port (the picture) and
+after it (the diagram):
+
+|  | GF180MCU: picture → diagram | SKY130: picture → diagram |
+| -- | -- | -- |
+| Cell | 82.54 × 55.59 µm, 4588 µm² → 79.39 × 55.02 µm, **4368 µm² (−4.8 %)** | 79.12 × 40.24 µm, 3184 µm² → 76.53 × 34.00 µm, **2601 µm² (−18.3 %)** |
+| The switches' six gaps, from the top (nm) | 2715, 1885, 2715, 1885, 3675, 2375 → 2665, 1885, 2665, 1885, 3625, 2375 | 1760, 830, 1760, 830, 2390, 1025 → 925, 390, 925, 390, 1275, 395 |
+| The array's nine gaps (nm) | 910, 1485, 925, 925, 1870, … → 910, 1325, 925, 925, 1770, … | 205, 710, 205, 205, 1340, … → 200, 240, 200, 200, 590, … |
+| The controls' columns' pitch | 1.11 → 0.85 µm | 1.03 → 0.615 to 1.03 µm |
+| Same drops, nearest its limit | 14.4 of 72.2 µV (20 %) → 14.3 (20 %) | 31.5 of 65.4 µV (48 %) → 31.5 (48 %) |
+| Same metal, worst (limit 1 %) | 0.912 % (m2) → 0.736 % (m3 over M0) | 0.568 % → 0.571 % (m3 over M0) |
+| Same coupling, worst (listed) | 1.43 → 1.36 fF a finger apart, 9 → 10 of 12 comparisons | 1.38 → 1.67 fF, 12 of 12 |
+| Same wiring on `ibias` (listed) | 24.5 → 24.2 % apart | 22.9 → 23.0 % |
+| DNL, worst over PVT (LSB) | 0.002695 → 0.002693 | 0.003166 → 0.003162 |
+| Driver energy per update, budget's | 1.173 → 1.246 pJ | 0.405 → 0.449 pJ |
+| Settling, worst over PVT | 2.034 → 2.032 ns | 2.152 → 2.605 ns |
+| Gradients, post-layout | within 4 %, but the carry's threshold terms (`dnl_3_4`, `inl_3`, `inl_4`) about a quarter smaller | most about a quarter smaller, `inl_2`'s current-factor term a third larger and `inl_5`'s two thirds; every one under a hundred-thousandth of its allocation |
+
+The ratios, gain, offset, currents and Monte Carlo spreads agree to the table's
+precision. On SKY130 the cell is shorter by the switches' gaps, which the
+picture's drawing held wider than their tracks need, and by the outer pairs'
+channels. `vss`'s columns stand flush beside the array's diffusion, their pads
+overhanging the end dummies' outer sources and drains, which are `vss`'s, by up
+to 0.145 µm, where the picture's stood clear of them. On GF180MCU the tighter
+columns leave 44 of the lowering's landings without the end pad that DMF.5 asks
+for, which G13's pass couldn't draw: 16 where the controls' matched pads
+couldn't be filled alike, 28 for want of room, so the sign-off's "Route end
+pads" guideline is Not OK where the picture's pads were all drawn, and more of
+the controls' m3 lines keep their least width ("Relaxed metal line width").
 
 ### The picture against the rows engine's layout
 
@@ -376,8 +417,8 @@ middle drains, whose edges cross the middle members' gates on SKY130 over 0.156
 ### 3. Equal centroids leave unequal second moments and diffusion extents
 
 M0, M1 and M4 are centre fingers, M2 and M3 outer fingers. Their centroids
-coincide in x and y, but the second moments along x differ by 115 % (GF180MCU)
-and 114 % (SKY130) of the group's mean squared radius, in the picture's array,
+coincide in x and y, but the second moments along x differ by 105 % (GF180MCU)
+and 119 % (SKY130) of the group's mean squared radius, in the diagram's array,
 shorter than the rows engine's, where they differed by 103 and 109 %. The
 diffusion-length stress metric differs by 32.6 and 32.7 %, despite a gate beside
 every finger. These precise-matching shortfalls remain listed; a linear-gradient
@@ -385,29 +426,31 @@ test cannot establish quadratic-gradient rejection or an unmodelled edge/stress
 benefit.
 
 The sources fall short of the same wiring too. `ibias` reaches their gates from
-its column on the axis (I), so a gate's wiring to the pin grows with its
-distance from the axis along its row's gate bar: M0's 7.2 ohms a finger to M2's
-9.45 on GF180MCU, 23.8 % apart, and 13.9 to 18 on SKY130, 22.9 %, against the
-rule's 10 %. On GF180MCU `vss`'s track over each row of sources is fed from
-`vss`'s columns at both ends of the rows, so M2's outer pairs are 4.39 ohms a
-finger from the pin and M0's and M1's centre fingers 5.63 and 5.66, 22.4 %
-apart. No current crosses the gates, and the sources' same drops, which weigh
-their wiring by their currents, meet their limits (finding 4).
+its column on the axis, so a gate's wiring to the pin grows with its distance
+from the axis along its row's gate bar: M0's 7.39 ohms a finger to M2's 9.75 on
+GF180MCU, 24.2 % apart, and 13.8 to 17.9 on SKY130, 23 %, against the rule's 10
+%. `vss`'s track over each row of sources is fed from `vss`'s columns at both
+ends of the rows, so on GF180MCU M2's outer pairs are 4.99 ohms a finger from
+the pin and M0's and M1's centre fingers 5.66 and 5.67, 12 % apart; on SKY130,
+36.4 to 36.9 ohms, 1.4 % apart. No current crosses the gates, and the sources'
+same drops, which weigh their wiring by their currents, meet their limits
+(finding 4).
 
 ### 4. Different drain wiring per finger, with acceptable DC drops
 
 At midcode the source group's wiring drops meet their matching limits. The
-closest comparison is M1 against M2 on `vss`, 15.1 µV apart against a 72.2 µV
-limit on GF180MCU and 32.5 µV apart against 65.4 µV on SKY130; in the rows
-engine's layout it was M2 against M3, 11.8 µV against 51 µV, and M3 against M4,
-22.1 µV against 59.7 µV. Drain coupling per finger is unlike: the worst is M1's
-1.369 versus M3's 0.559 fF to `vss` on GF180MCU, and 1.552 versus 0.764 fF on
-SKY130, where the rows engine's layout had 0.533 versus 0.312 fF to `vss` and
-0.633 versus 0.362 fF to `ibias`. The routes have comparable lengths but the
-members have different finger counts and destinations: bit steering pairs, one
-fixed switch, and a diode. Each bit's drains now leave the array for a column
-beside it, which lengthens most the wiring of M1's and M4's few fingers. This is
-a routing trade-off, listed as same coupling, not waived DC drops.
+closest comparison on the diagram's layout is M0 against M2 on `vss`, 14.3 µV
+apart against a 72.2 µV limit on GF180MCU, and M1 against M2, 31.5 µV apart
+against 65.4 µV on SKY130; in the rows engine's layout it was M2 against M3,
+11.8 µV against 51 µV, and M3 against M4, 22.1 µV against 59.7 µV. Drain
+coupling per finger is unlike: the worst is M1's 2.166 versus M3's 0.802 fF to
+`vss` on GF180MCU, and 2.648 versus 0.973 fF on SKY130, where the rows engine's
+layout had 0.533 versus 0.312 fF to `vss` and 0.633 versus 0.362 fF to `ibias`.
+The routes have comparable lengths but the members have different finger counts
+and destinations: bit steering pairs, one fixed switch, and a diode. Each bit's
+drains now leave the array for a column beside it, which lengthens most the
+wiring of M1's and M4's few fingers. This is a routing trade-off, listed as same
+coupling, not waived DC drops.
 
 With both outputs ideally held at half the supply, the nominal extracted
 transfer has the following errors. These are nominal measurements, not the worst
@@ -561,11 +604,15 @@ analytic signed DNL/INL cases and gradient derivatives, verify the applied
 voltages and current directions, check that the same Monte Carlo sample is
 retained across codes, and refine the transient time step. The physical suite
 adds DRC, LVS, geometric and parasitic matching, purity, type checking and the
-layout's golden; the layout's own test checks the picture's kept form, a pin of
-each port, and that it refuses other finger counts. `framework_tests` tests
-Ledare on the picture (`current_dac_picture_test`), and pins its layout at twice
-the units' and the switches' lengths, which it draws, and at other finger
-counts, which it refuses (`current_dac_size_variants_golden`).
+layout's golden; the layout's own test reads the cells that the layout actions
+drew, their centroids, dummies, pins and the m3 over the sources' gates, and
+checks that the diagram refuses other finger counts. `framework_tests` tests
+Ledare on the diagram (`current_dac_stick_test`), draws and checks it in the
+stick harness (`stick_current_dac_check_test_<pdk>`), pins the points that its
+symmetry statement leaves without an image (`stick/current_dac_unpaired.txt`),
+and pins its layout at twice the units' and the switches' lengths, which it
+draws, and at other finger counts, which it refuses
+(`current_dac_size_variants_golden`).
 
 The layout runs through DRC, LVS, extraction, matching and the selected spec
 tests in a sweep of the parameter files' design, whose report the
@@ -580,9 +627,9 @@ These sweeps select area and gradient measurements; the rows engine's
 alternatives that they compared have no parameters now (Layout). Run the entire
 selected design's electrical and physical acceptance with
 `bazel test //blocks/current_dac/...`. Build the manual
-`current_dac_<pdk>_render` targets to inspect the layouts, and run
-`bazel run //blocks/current_dac:current_dac_picture_explain` to read the
-picture. Experimental netlist perturbations are diagnostic circuit copies; the
+`current_dac_<pdk>_render` targets to inspect the layouts, and
+`current_dac_<pdk>_stick` to read the diagram's declarations and expansion on
+each PDK. Experimental netlist perturbations are diagnostic circuit copies; the
 untouched extracted netlists are the physical acceptance.
 
 The retained characterization tool reads a physical sweep's report and its

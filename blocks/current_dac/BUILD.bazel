@@ -4,20 +4,9 @@ load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("//blocks:butted_taps.bzl", "unbutted")
 load("//blocks:source_taps.bzl", "far_sources")
-load("//ledare:ledare.bzl", "ledare_block", "picture_explain")
+load("//ledare:ledare.bzl", "ledare_block")
 
 package(default_visibility = ["//blocks:users"])
-
-# The routing parameters state why these single cuts remain; the BUILD
-# pins each guideline item and count for sign-off review.
-_REDUNDANT_CUT_DECLINES = {
-    "sky130A": {
-        "outn: via2": {
-            "at_most": 1,
-            "why": "two cuts' pads on its via2 from swa's drains to outn's column, beside tapb's row, can't be proven apart from the shapes beside them",
-        },
-    },
-}
 
 _PARAMETERS_FILES = {
     "gf180mcuD": "parameters/gf180mcuD.txtpb",
@@ -34,26 +23,52 @@ proto_library(
     ],
 )
 
+# The cells that its layout actions drew from its diagram, their fingers,
+# centroids, dummies, pins and the m3 over the sources on both PDKs, and
+# its diagram's refusal of other finger counts, its front end run in the
+# test's process at those parameters (current_dac_test.py); and the DC
+# states that its spec declares. Small: it reads the cells and runs the
+# front end alone, in under a second at a low load (2026-11-19).
 py_test(
     name = "current_dac_test",
-    # It draws the DAC three times on each PDK, in 86 to 142 s at a low
-    # load, and it timed out at medium's 300 s in a `bazel test //...` that
-    # started at a load average of 30 (2026-11-01). See
-    # decisions/netlists_and_simulation.md, "A test's size is the least
-    # whose timeout ...".
-    size = "large",
+    size = "small",
     srcs = ["current_dac_test.py"],
+    args = [
+        "--%s=%s=$(rlocationpath :current_dac_%s_%s.binpb)" % (flag, pdk, pdk, flag)
+        for pdk in _PARAMETERS_FILES
+        for flag in ("cells", "circuit")
+    ] + [
+        "--diagram=$(rlocationpath current_dac.stk)",
+        "--descriptors=$(rlocationpath :current_dac_parameters_descriptors)",
+        "--stick-declarations=$(rlocationpath //ledare/layout/stick:stick_declarations)",
+        "--stick-expand=$(rlocationpath //ledare/layout/stick:stick_expand)",
+        "--pdk-descriptors=$(rlocationpath //ledare/layout/stick/frontend:pdk_descriptors)",
+    ],
+    data = [
+        ":current_dac_%s_%s.binpb" % (pdk, kind)
+        for pdk in _PARAMETERS_FILES
+        for kind in ("cells", "circuit")
+    ] + [
+        "current_dac.stk",
+        ":current_dac_parameters_descriptors",
+        "//ledare/layout/stick:stick_declarations",
+        "//ledare/layout/stick:stick_expand",
+        "//ledare/layout/stick/frontend:pdk_descriptors",
+    ],
     deps = [
         ":current_dac",
         ":current_dac_parameters",
         ":current_dac_py_pb2",
-        "//ledare/layout",
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/layout:cell_py_pb2",
+        "//ledare/layout:cells",
         "//ledare/layout:fingers",
-        "//ledare/layout/routing/pictures",
+        "//ledare/layout/stick:diagram",
         "//ledare/pdk",
         "//ledare/pdk:gf180mcuD",
         "//ledare/pdk:sky130A",
         "//ledare/spec",
+        "@rules_python//python/runfiles",
     ],
 )
 
@@ -143,14 +158,15 @@ py_test(
 
 # What the six-row source array falls short of by its places, rather than
 # lower matching intent, and what its drains' wiring does; see README.md,
-# "Layout findings".
+# "Layout findings". Measured on the layout that its stick diagram draws
+# (2026-11-19).
 _SOURCE_MISMATCHES = {
     "matching": {
-        "M0/M1/M2/M3/M4: dispersion": {"why": "each source has the same centroid, but M0, M1 and M4 are centre fingers and M2 and M3 outer fingers; their second moments along x differ by 114 to 115 % of the group's mean squared radius; the spec measures linear gradients, not the quadratic term that equal second moments cancel"},
+        "M0/M1/M2/M3/M4: dispersion": {"why": "each source has the same centroid, but M0, M1 and M4 are centre fingers and M2 and M3 outer fingers; their second moments along x differ by 105 % (GF180MCU) and 119 % (SKY130) of the group's mean squared radius; the spec measures linear gradients, not the quadratic term that equal second moments cancel"},
         "M0/M1/M2/M3/M4: same diffusion lengths": {"why": "M0, M1 and M4 occupy centre units, while M2 and M3 occupy outer pairs: end dummies give every gate neighbours but leave the centre units with longer diffusion beyond them (32.6 to 32.7 % difference in the stress metric)"},
     },
     "symmetry": {
-        "M0/M1/M2/M3/M4: same coupling": {"why": "the source drains' routes have comparable lengths but different finger counts and destinations: M1, M2 and M3 feed steering pairs, M4 a fixed switch and M0 its bias diode, each bit's drains leaving the array for a column beside it; capacitance per finger to vss differs (up to 0.740 fF on GF180MCU and 0.793 fF on SKY130), while their DC wiring drops meet their limits"},
+        "M0/M1/M2/M3/M4: same coupling": {"why": "the source drains' routes have comparable lengths but different finger counts and destinations: M1, M2 and M3 feed steering pairs, M4 a fixed switch and M0 its bias diode, each bit's drains leaving the array for a column beside it; capacitance per finger to vss differs (up to 1.36 fF on GF180MCU and 1.67 fF on SKY130), while their DC wiring drops meet their limits"},
     },
 }
 
@@ -166,7 +182,7 @@ _UNBUTTED = {
 # tap rows than the rows would stack one, which the source's distance to
 # its taps finds on gf180mcuD (GF180MCU's 14.3.4 item 3), and what stands
 # between (blocks/source_taps.bzl).
-_SWITCH_TRACKS = "its switches' row turns its gates down to its own tap row below it, and the gate tracks of %s, which the picture draws between them, stand in the gap, which the lowering widens for them; the tap row above stands beyond the outputs' tracks and the bit's"
+_SWITCH_TRACKS = "its switches' row turns its gates down to its own tap row below it, and the gate tracks of %s, which the diagram writes between them, stand in the gap, which the lowering widens for them; the tap row above stands beyond the outputs' tracks and the bit's"
 
 _FAR_SOURCES = {
     "MAn": _SWITCH_TRACKS % "a, an and vdd, MD's gate",
@@ -180,11 +196,11 @@ _FAR_SOURCES = {
 
 # The sources' wiring to the nets that fall short of the same wiring on
 # each PDK, by their place in the array (README.md, "Layout findings").
-_GATES = "ibias reaches the sources' gates from its column on the axis (I), which lands on every row's gates there and on M0's drains, so a gate's wiring to the pin grows with its distance from the axis along its row's gate bar: %s; no current crosses the gates"
+_GATES = "ibias reaches the sources' gates from its column on the axis, which lands on every row's gates there and on M0's drains, so a gate's wiring to the pin grows with its distance from the axis along its row's gate bar: %s; no current crosses the gates"
 
 _SOURCE_WIRING = {
-    "gf180mcuD": _GATES % "M0's gates 7.2 ohms a finger, M1's 7.62, M4's 7.7, M3's 9.2 and M2's 9.45" + "; and vss's track over each row of sources is fed from vss's columns at both ends of the rows (U and V), so a source's wiring to vss's pin depends on where along the rows its fingers stand, M2's outer pairs 4.39 ohms a finger, M0's and M1's centre fingers 5.63 and 5.66, 22.4 % apart; the symmetry test's same drops, which weigh the sources' wiring by their currents, are within their limits",
-    "sky130A": _GATES % "M0's gates 13.9 ohms a finger, M1's and M4's 14, M3's and M2's 18" + ", and their same drops are within the symmetry test's limits",
+    "gf180mcuD": _GATES % "M0's gates 7.39 ohms a finger, M1's 7.89, M4's 7.97, M3's 9.48 and M2's 9.75" + "; and vss's track over each row of sources is fed from vss's columns at both ends of the rows, so a source's wiring to vss's pin depends on where along the rows its fingers stand, M2's outer pairs 4.99 ohms a finger, M0's and M1's centre fingers 5.66 and 5.67, 12 % apart; the symmetry test's same drops, which weigh the sources' wiring by their currents, are within their limits",
+    "sky130A": _GATES % "M0's gates 13.8 ohms a finger, M1's and M4's 13.9, M3's and M2's 17.9" + ", and their same drops are within the symmetry test's limits",
 }
 
 ledare_block(
@@ -194,12 +210,7 @@ ledare_block(
         "current_dac_spec.py",
     ],
     guideline_declines = far_sources(
-        unbutted(
-            {
-                "sky130A": {"redundant_cuts": _REDUNDANT_CUT_DECLINES["sky130A"]},
-            },
-            _UNBUTTED,
-        ),
+        unbutted({}, _UNBUTTED),
         _FAR_SOURCES,
     ),
     known_violations = {
@@ -216,9 +227,7 @@ ledare_block(
         }
         for pdk, why in _SOURCE_WIRING.items()
     },
-    layout_deps = ["//ledare/layout/routing/pictures"],
-    layout_py = "current_dac_layout:current_dac_layout",
-    layout_py_srcs = ["current_dac_layout.py"],
+    layout = "current_dac.stk",
     parameters_files = _PARAMETERS_FILES,
     parameters_type = "blocks.current_dac.CurrentDacParameters",
     requirements_files = {
@@ -234,10 +243,11 @@ ledare_block(
     ],
 )
 
-# What each element of the routing picture expands to, for reading it:
-# `bazel run //blocks/current_dac:current_dac_picture_explain`.
-picture_explain(
-    name = "current_dac_picture_explain",
-    layout_py = "current_dac_layout:current_dac_layout",
-    parameters = ":current_dac_parameters",
+# The diagram, which Ledare's tests in framework_tests take as a specimen:
+# the stick harness draws it, and pins the points that its symmetry
+# statement leaves without an image (framework_tests/README.md).
+filegroup(
+    name = "current_dac_diagram",
+    srcs = ["current_dac.stk"],
+    visibility = ["//framework_tests:__pkg__"],
 )

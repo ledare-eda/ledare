@@ -278,44 +278,41 @@ py_test(
     ],
 )
 
-# The current DAC's picture (blocks/current_dac). Large: it draws the
-# layout on both PDKs six times each, each in one lowering (on gf180mcuD
-# in 27, about 3 s, before the orders joined the lowering's one solve,
-# step 3 of proposals/lowering.md), lowers it under other names, and
-# expands the picture again for each edit, move and swap of columns that
-# the edit tools accept, on both PDKs: 133 s at a load average of 19 to 44
-# on 32 cores, which a medium test's 300 s wouldn't leave room for under a
-# heavy load. Its edits alone, run on their own at a load average of 20 to
-# 29, took 101 s, and 64 s once the edit tool kept its parse of the
-# unedited picture for all the edits that the test tries, and the test
-# reused each edit's parse of the edited one. Unsplit, it took 164 s at a
-# load average of 30; in five shards, a class each, the edits of lines and
-# columns took 43 s, the moves and swaps 26 s, the draws 17 s, the
-# relabelled picture 11 s and the reversed names 9 s, at a load average of
-# 3 to 7, and the edits 56 s in a run of `bazel test //...`. Large still:
-# a full run under a heavy load has made a test take four times as long as
-# alone (strongarm_bench_test), which would take the edits near medium's
-# 300 s; and with the orders in the one solve, a draw takes 32 s on
-# gf180mcuD and 25 s on sky130A, and the draws' class took 157 s run
-# beside nine other tests (2026-11-11).
+# The current DAC, which draws from its own stick diagram: the
+# counterparts on Stick of what its picture's test held
+# (current_dac_stick_test.py), each draw in the test's process, of its
+# diagram or of a copy changed in memory. Medium: its five lowerings took
+# 52 s at a low load (2026-11-19), which a loaded machine's slower draws
+# could take past small's 60 s. See decisions/netlists_and_simulation.md,
+# "A test's size is the least whose timeout ...".
 py_test(
-    name = "current_dac_picture_test",
-    size = "large",
-    srcs = ["current_dac_picture_test.py"],
-    shard_count = 5,
+    name = "current_dac_stick_test",
+    size = "medium",
+    srcs = ["current_dac_stick_test.py"],
+    args = [
+        "--diagram=$(rlocationpath //blocks/current_dac:current_dac_diagram)",
+        "--descriptors=$(rlocationpath :current_dac_code_descriptors)",
+        "--stick-declarations=$(rlocationpath //ledare/layout/stick:stick_declarations)",
+        "--stick-expand=$(rlocationpath //ledare/layout/stick:stick_expand)",
+        "--pdk-descriptors=$(rlocationpath //ledare/layout/stick/frontend:pdk_descriptors)",
+    ],
+    data = [
+        ":current_dac_code_descriptors",
+        "//blocks/current_dac:current_dac_diagram",
+        "//ledare/layout/stick:stick_declarations",
+        "//ledare/layout/stick:stick_expand",
+        "//ledare/layout/stick/frontend:pdk_descriptors",
+    ],
     deps = [
         "//blocks/current_dac",
         "//blocks/current_dac:current_dac_parameters",
         "//blocks/current_dac:current_dac_py_pb2",
         "//ledare/layout",
-        "//ledare/layout/routing",
-        "//ledare/layout/routing:renaming",
-        "//ledare/layout/routing/pictures",
-        "//ledare/layout/routing/pictures:testing",
+        "//ledare/layout/stick:diagram",
         "//ledare/pdk",
         "//ledare/pdk:gf180mcuD_descriptor",
         "//ledare/pdk:sky130A_descriptor",
-        "//tools/python:sharded_unittest",
+        "@rules_python//python/runfiles",
     ],
 )
 
@@ -487,8 +484,6 @@ py_library(
     srcs = ["lowering_requests.py"],
     deps = [
         "//blocks/buffer:inverter_x3_parameters",
-        "//blocks/current_dac",
-        "//blocks/current_dac:current_dac_parameters",
         "//blocks/current_mirror",
         "//blocks/current_mirror:current_mirror_length0p9_parameters",
         "//blocks/current_mirror:current_mirror_length1p1_parameters",
@@ -591,8 +586,9 @@ py_test(
 # (decisions/authored_routing.md, "A gap between native rows is pinned, or
 # at least a value, ..."): each block's and variant's layout whose rows'
 # gaps derive (derived_gaps_test.py's LAYOUTS, which says why the folded
-# cascode's isn't among them), the mirror bank's from its stick diagram in
-# the test's process, which its arguments give, drawn, then again with the gaps that its
+# cascode's isn't among them), the current DAC's and the mirror bank's
+# from their stick diagrams in the test's process, which its arguments
+# give, drawn, then again with the gaps that its
 # lowerings reported pinned, with its rooms and open orders too, as
 # reported, and with its rooms alone; and the folded cascode's open draw
 # against its pinned one. It
@@ -610,13 +606,16 @@ py_test(
     size = "large",
     srcs = ["derived_gaps_test.py"],
     args = [
+        "--diagram=current_dac:$(rlocationpath //blocks/current_dac:current_dac_diagram):$(rlocationpath :current_dac_code_descriptors)",
         "--diagram=mirror_bank:$(rlocationpath //blocks/mirror_bank:mirror_bank_diagram):$(rlocationpath :mirror_bank_code_descriptors)",
         "--stick-declarations=$(rlocationpath //ledare/layout/stick:stick_declarations)",
         "--stick-expand=$(rlocationpath //ledare/layout/stick:stick_expand)",
         "--pdk-descriptors=$(rlocationpath //ledare/layout/stick/frontend:pdk_descriptors)",
     ],
     data = [
+        ":current_dac_code_descriptors",
         ":mirror_bank_code_descriptors",
+        "//blocks/current_dac:current_dac_diagram",
         "//blocks/mirror_bank:mirror_bank_diagram",
         "//ledare/layout/stick:stick_declarations",
         "//ledare/layout/stick:stick_expand",
@@ -1026,8 +1025,9 @@ layout_golden_test(
 # The separation proof's soundness (decisions/authored_routing.md, "The
 # separation proof holds whatever the solve prefers, ..."): each picture
 # layout, a block's or a variant's on each of its PDKs and its size
-# variants, and the mirror bank's, drawn from its stick diagram in the
-# test's process, drawn with the order completion perturbed, each choice's
+# variants, and the current DAC's and the mirror bank's, drawn from their
+# stick diagrams in the test's process, drawn with the order completion
+# perturbed, each choice's
 # relations reversed, must draw and finish wherever it does under the
 # completion's rule (proof_soundness_test.py). Of the
 # layouts whose size variants a golden test above draws, from that test's
@@ -1040,8 +1040,9 @@ layout_golden_test(
 # StrongARM's 51 s, the Miller OTA's and the low-offset OTA's 54 s, the mirror
 # bank's picture's 55 s (from its diagram, 16 s at a low load, 2026-11-19),
 # the four tracks' 59 s and the resistor preamplifier's 60 s, so
-# they are medium; and the double tail's 78 s and the current DAC's 199 s, so
-# they are large.
+# they are medium; and the double tail's 78 s and the current DAC's picture's
+# 199 s (from its diagram, 37 s at a low load, 2026-11-19), so they are
+# large.
 [
     py_test(
         name = layout + "_proof_soundness_test",
@@ -1283,12 +1284,6 @@ check_arguments_test(
 
 # Each picture layout's explanation on every PDK, as its block's
 # `<block>_picture_explain` binary prints it.
-picture_explain_test(
-    name = "current_dac_picture_explain_test",
-    layout_py = "current_dac_layout:current_dac_layout",
-    parameters = "//blocks/current_dac:current_dac_parameters",
-)
-
 picture_explain_test(
     name = "current_mirror_picture_explain_test",
     layout_py = "current_mirror_layout:current_mirror_layout",
@@ -1592,6 +1587,7 @@ _STICK_FILES = {
     for block in _STICK_DIAGRAMS
 } | {
     "buck_stage": "//blocks/buck_stage:buck_stage_diagram",
+    "current_dac": "//blocks/current_dac:current_dac_diagram",
     "mirror_bank": "//blocks/mirror_bank:mirror_bank_diagram",
 }
 
@@ -1602,7 +1598,7 @@ _STICK_FILES = {
 _STICK_PICTURE_BLOCKS = [
     block
     for block in _STICK_DIAGRAMS
-    if block not in ("buck_stage", "mirror_bank")
+    if block not in ("buck_stage", "current_dac", "mirror_bank")
 ]
 
 [
@@ -1849,7 +1845,8 @@ _STICK_DECLARATIONS = {
 # its rows' placement's request, which it stops at, as lowering_requests.py
 # stops at the lowering's, but the voltage divider's authored variants',
 # which make none and are drawn whole: small, as the 20 draws took 0.8 s in
-# all (2026-11-14), before the mirror bank's two and the buck stage's two
+# all (2026-11-14), before the mirror bank's two, the buck stage's two and the
+# current DAC's two
 # left it.
 py_test(
     name = "stick_declarations_test",
@@ -1872,8 +1869,6 @@ py_test(
         if block in _STICK_PICTURE_BLOCKS
     ],
     deps = [
-        "//blocks/current_dac",
-        "//blocks/current_dac:current_dac_parameters",
         "//blocks/folded_cascode:folded_cascode_library",
         "//blocks/folded_cascode:folded_cascode_parameters",
         "//blocks/miller_ota",

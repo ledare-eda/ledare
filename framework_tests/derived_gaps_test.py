@@ -114,10 +114,11 @@ _DOUBLE_TAIL = "double_tail.double_tail_layout:double_tail_layout"
 # Every block's and variant's layout whose rows' gaps derive, but the folded
 # cascode's, whose open draw against its pinned one is a shard of its own
 # (`DerivedGapsFoldedCascode`): drawn four times, as these are, it would take
-# a group's time twice over. A block that draws from its stick diagram, the
-# mirror bank, is here too (`_diagrams`): its rows are placed by
-# `place_rows`, as a Python layout's are, which `stated` pins the gaps in, and
-# its arguments in BUILD.bazel give its diagram. The buffer's and the
+# a group's time twice over. The blocks that draw from their stick diagrams,
+# the current DAC and the mirror bank, are here too (`_diagrams`): their
+# rows are placed by `place_rows`, as a Python layout's are, which `stated`
+# pins the gaps in, and the test's arguments in BUILD.bazel give their
+# diagrams. The buffer's and the
 # DAC comparator's own cells place their children's cells and no rows of
 # their own, which inverter_x3's and the StrongARM's entries cover. A new
 # block's layout of such rows goes here, in a group: each group is a class,
@@ -125,12 +126,7 @@ _DOUBLE_TAIL = "double_tail.double_tail_layout:double_tail_layout"
 # times (BUILD.bazel).
 LAYOUTS: dict[str, list[Target]] = {
     "A": [
-        *_layouts(
-            "current_dac",
-            "current_dac.current_dac_layout:current_dac_layout",
-            "current_dac",
-            pdks=("gf180mcuD",),
-        ),
+        *_diagrams("current_dac", "current_dac", pdks=("gf180mcuD",)),
         *_layouts(
             "preamp",
             "preamp.preamp_layout:preamp_layout",
@@ -158,12 +154,7 @@ LAYOUTS: dict[str, list[Target]] = {
         *_layouts("double_tail", _DOUBLE_TAIL, "double_tail"),
     ],
     "C": [
-        *_layouts(
-            "current_dac",
-            "current_dac.current_dac_layout:current_dac_layout",
-            "current_dac",
-            pdks=("sky130A",),
-        ),
+        *_diagrams("current_dac", "current_dac", pdks=("sky130A",)),
         *_layouts(
             "miller_ota",
             "miller_ota.miller_ota_layout:miller_ota_layout",

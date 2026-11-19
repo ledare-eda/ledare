@@ -15,14 +15,14 @@
 entries {
   name: "current_dac sky130A"
   drawn {
-    sha256: "54595e5ce9681a6af234ab75ed8c41d6525363ec23d8040d21776e5a2771d749"
-    shapes: 7309
+    sha256: "91fa0b1331976c851e1824136681fb6008c883dddf3e2c03c7806e614e82ed8d"
+    shapes: 7310
     pins: 11
     cells: 1
     bbox { x0: -39.465 y0: -0.165 x1: 37.06 y1: 33.83 }
     description_sha256: "f755e1775ce4e27369b088bd729b464e0c8116f54f476a8a1d8a6c792f7de5b7"
     pins_sha256: "2ee6a39665f9d153000364f4dc7567efc07d28f0747ee9a3ad5dabf22f43e819"
-    shapes_sha256: "de112f7d85b0fbdb2192af11c90b534ac7da9462b26065dfd189a21ccb8e2019"
-    other_sha256: "71fe3a36c77ac3795f210e6b4a1deff0138598bb82f38e6738cf3a0479ac2c99"
+    shapes_sha256: "bfb2f148f1a09e0de1e093dd89ccd9c37e25a653c9ce87d9bede7a4a6df1e810"
+    other_sha256: "a7d09c1ce51e688bba1f3b02ed010e9283a21a3c71d0dfdaa7e2103d36c30306"
   }
 }

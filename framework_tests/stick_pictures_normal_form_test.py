@@ -364,21 +364,21 @@ class NormalFormTest(unittest.TestCase):
         )
 
     def test_pins_placed_after_the_lowering_are_captured(self) -> None:
-        # The current DAC's ports have their edges, but its parameters state
-        # no pins' places, so its request carries none; a place stated
+        # The Miller OTA's inputs and ibias have their edges, but its
+        # parameters state no pins' places, so its request carries none; a place stated
         # after the lowering is one that `finish` checks. (A block whose
         # parameters state them gives them to `pins_at` as stated, which
         # its generator holds after it draws.)
-        label = "current_dac on gf180mcuD"
+        label = "miller_ota on gf180mcuD"
         asked = _picture(label)
         self.assertEqual(asked.outside.pin_positions, ())
         self.assertEqual(dict(asked.request.placed.pin_positions), {})
         placed = _drawn_after(
-            label, lambda layout: layout.pins_at([EdgePin(port="outp", at=nm(0))])
+            label, lambda layout: layout.pins_at([EdgePin(port="inp", at=nm(0))])
         )
         self.assertEqual(
             _said(label, placed) - _said(label, asked),
-            {"after the request pin outp at 0"},
+            {"after the request pin inp at 0"},
         )
 
     def test_a_difference_pinned_for_one_pdk_is_unexplained_on_another(
@@ -412,8 +412,9 @@ class NormalFormTest(unittest.TestCase):
 
     def test_a_segment_split_in_two_reads_alike(self) -> None:
         for label, segment in (
-            # The current DAC's access of xd in r3 to its column D.
-            ("current_dac on gf180mcuD", "wire.r3+3.I-D"),
+            # The Miller OTA's feed of ibias from the tail's gate to its
+            # column B, on m2.
+            ("miller_ota on gf180mcuD", "wire.well_mid+1.A-B"),
             # The export of clkb on column L, its run the same.
             ("strongarm on gf180mcuD", "wire.L.top-pmos+3"),
         ):
@@ -436,15 +437,16 @@ class NormalFormTest(unittest.TestCase):
                 )
 
     def test_a_stack_drawn_as_two_vias_reads_alike(self) -> None:
-        # The current DAC's access to r5's gate of ibias, from m1 to m3.
-        label = "current_dac on gf180mcuD"
+        # The Miller OTA's access to the tail's gate of ibias, from m1 to
+        # m3.
+        label = "miller_ota on gf180mcuD"
         asked = _picture(label)
         self.assertEqual(
             _said(
                 label,
                 _changed(
                     asked,
-                    lambda r: _unstacked(r, "r5.ibias.gate.access.via", "m2"),
+                    lambda r: _unstacked(r, "tail.ibias.gate.access.via", "m2"),
                 ),
             ),
             _said(label, asked),

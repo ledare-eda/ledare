@@ -30,7 +30,7 @@ class LoweringMessagesTest(unittest.TestCase):
                     self.assertEqual(message_of(back), message)
                 layouts += 1
                 rows += request.placed.native_rows is not None
-        self.assertEqual(layouts, 47)
+        self.assertEqual(layouts, 45)
         self.assertGreater(rows, 0)
 
 

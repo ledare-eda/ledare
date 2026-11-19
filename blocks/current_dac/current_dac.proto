@@ -18,7 +18,7 @@ message CurrentDacParameters {
   ];
 
   // How wide the layout draws vss's wires from m2 up (`width(...)` in its
-  // picture): the tracks over the source rows that collect their sources,
+  // stick diagram): the tracks over the source rows that collect their sources,
   // and the columns beside the array that they feed, whose drops are most
   // of the nominal static error (README.md, "Layout findings", 4) and
   // set the sources' drops apart. Unset, each layer's least width.
