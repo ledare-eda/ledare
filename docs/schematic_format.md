@@ -11,9 +11,9 @@ one. Why the format is as it is is in
 and how it was built in
 [proposals/schematic_format.md](proposals/schematic_format.md).
 
-Ledare's fixture blocks in
-[ledare/tests/schi_block_test](../ledare/tests/schi_block_test) are written so;
-each drawn block's `@schematic` is ported to a file in turn.
+The inverter, [blocks/inverter](../blocks/inverter), and Ledare's fixture blocks
+in [ledare/tests/schi_block_test](../ledare/tests/schi_block_test) are written
+so; each other drawn block's `@schematic` is ported to a file in turn.
 
 ## When a schematic is a `.schi` file
 
@@ -35,7 +35,8 @@ and then calls `schematic(...)` once:
 file := formula_binding* schematic(...)
 ```
 
-The inverter's, which writing_a_block.md shows as a `@schematic`:
+The inverter's,
+[blocks/inverter/inverter.schi](../blocks/inverter/inverter.schi):
 
 ```python
 schematic(
@@ -62,7 +63,7 @@ schematic(
         "MP": pmos("core", w = p().wp, l = p().l),
         "MN": nmos("core", w = p().wn, l = p().l),
     },
-    doc = "A CMOS inverter: MP pulls y up while a is low, and MN pulls it down while a is high.",
+    doc = "A CMOS inverter.",
 )
 ```
 

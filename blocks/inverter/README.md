@@ -3,8 +3,11 @@
 A CMOS inverter: the smallest useful block, and the reference block for checking
 that Ledare works on every PDK.
 
-- `inverter.py`: the schematic. A parent joins the input and the output at the
-  cell's top edge (`edge=`).
+- `inverter.schi`: the schematic, drawn
+  ([schematic_format.md](../../docs/schematic_format.md)). A parent joins the
+  input and the output at the cell's top edge (`edge = "top"`). The build writes
+  `inverter.py` from it, whose `inverter` is the generator that the layout and
+  the buffer import.
 - `inverter_bench.py`: measures the DC transfer curve and the propagation delay,
   and builds the input cycling without pause (`cycling`), the spec's activity.
   Its fixtures, its preparations and its readers stand apart, as

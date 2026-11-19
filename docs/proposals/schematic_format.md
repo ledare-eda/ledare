@@ -12,9 +12,9 @@ holds to a `@schematic`'s circuit, the same bytes (3b), and reads `copies` and
 `dummy_switch_size` (3c) ([Step 3 in detail](#step-3-in-detail)). Step 4 is
 built: the build of a `.schi` file, its formatter's hookup, a fixture package,
 the guide, [schematic_format.md](../schematic_format.md), and the decisions.
-Step 5 has begun: the current mirror is ported. The other steps are outlined,
-each with what it is done by; a step's MR may detail it first, as the other
-proposals' steps were.
+Step 5 has begun: the inverter and the current mirror are ported. The other
+steps are outlined, each with what it is done by; a step's MR may detail it
+first, as the other proposals' steps were.
 
 ## Why
 

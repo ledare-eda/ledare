@@ -99,10 +99,10 @@ The values reach the spec checks' planning and reports, which deal a
 mismatch by them, and the reasons the spec tests and the tables alone. A
 process without overrides has no key; a variant's are its own.""",
         "generator": """The schematic generator, "module:function", with
-the module's dotted path from the workspace's root, e.g.
-"blocks.inverter.inverter:inverter"; for a block whose schematic is a
-script, the generator of the module that the build writes from it,
-"blocks.cdac.cdac:cdac" (`script`).""",
+the module's dotted path from the workspace's root; for a block whose
+schematic is a file, a script or a drawn schematic's, the generator of the
+module that the build writes from it, "blocks.cdac.cdac:cdac" or
+"blocks.inverter.inverter:inverter" (`script`).""",
         "guideline_declines": """Dict from process to guideline ID or own
 check. A package-deck ID has `outputs`, a dict of output name to the
 exact number of findings, and `why`. An own check has its items and

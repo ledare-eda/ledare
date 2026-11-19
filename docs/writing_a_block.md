@@ -9,7 +9,7 @@ blocks/inverter/
   BUILD.bazel             how to build and test it
   README.md               what it is
   inverter.proto          the types of its parameters and requirements
-  inverter.py             schematic generator
+  inverter.schi           schematic, drawn
   inverter_layout.py      layout generator
   inverter_layout_golden.txtpb
                           hashes of what the layout generator draws
@@ -217,14 +217,20 @@ max_area { value: 30.5e-12 unit: "m^2" }
 ## Schematic
 
 A block's schematic is drawn, or, where its parts follow from its parameters, a
-script ([schematic_scripts.md](schematic_scripts.md)). A drawn one is a drawing
-for the topology, and a function that returns the parts placed in it:
+script ([schematic_scripts.md](schematic_scripts.md)). A drawn one is a file,
+`<block>.schi` ([schematic_format.md](schematic_format.md)): its ports, a
+drawing for the topology, and the part that each drawn element is, sized by the
+parameters, `p()`. The inverter's, `inverter.schi`:
 
 ```python
-@schematic(
-    parameters=InverterParameters,
-    ports=[inp("a", edge="top"), out("y", edge="top"), supply("vdd"), ground("vss")],
-    drawing="""
+schematic(
+    ports = [
+        inp("a", edge = "top"),
+        out("y", edge = "top"),
+        supply("vdd"),
+        ground("vss"),
+    ],
+    drawing = r"""
                [vdd]
                 |
                 s
@@ -237,11 +243,21 @@ for the topology, and a function that returns the parts placed in it:
                 |
                [vss]
 """,
+    parts = {
+        "MP": pmos("core", w = p().wp, l = p().l),
+        "MN": nmos("core", w = p().wn, l = p().l),
+    },
+    doc = "A CMOS inverter.",
 )
-def inverter(p: InverterParameters, pdk: Pdk) -> dict[str, Part]:
-    core = pdk.device_class("core")
-    return {"MP": core.pmos(w=p.wp, l=p.l), "MN": core.nmos(w=p.wn, l=p.l)}
 ```
+
+The drawn blocks not yet ported to a file
+([proposals/schematic_format.md](proposals/schematic_format.md), step 5) state
+the same in Python, `@schematic`: the drawing, and a function of the parameters
+that returns the parts placed in it, as the buffer does
+([Blocks of blocks](#blocks-of-blocks)). The Python forms below, as `intents=`
+and `ledare.schematic.intents`, are theirs; a file's are its words
+([schematic_format.md, Intents](schematic_format.md#intents)).
 
 - The drawing syntax is in [schematic_syntax.md](schematic_syntax.md). Ports are
   labeled nets. A port's role is a claim that checks read: `supply(...)` and
@@ -1093,14 +1109,14 @@ child layouts and finish checks, with no simulation or physical verification.
 ledare_block(
     name = "inverter",
     srcs = [
-        "inverter.py",
         "inverter_bench.py",
         "inverter_spec.py",
     ],
-    generator = "inverter:inverter",
     layout_deps = ["//ledare/layout/routing/pictures"],
     layout_py = "inverter_layout:inverter_layout",
     layout_py_srcs = ["inverter_layout.py"],
+    schematic = "inverter.schi",
+    parameters_type = "blocks.inverter.InverterParameters",
     spec = "inverter_spec:InverterSpec",
     parameters_files = {
         "gf180mcuD": "parameters/gf180mcuD.txtpb",

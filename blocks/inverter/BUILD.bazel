@@ -91,11 +91,9 @@ _UNBUTTED = {
 ledare_block(
     name = "inverter",
     srcs = [
-        "inverter.py",
         "inverter_bench.py",
         "inverter_spec.py",
     ],
-    generator = "inverter:inverter",
     guideline_declines = unbutted(
         with_least_lengths(
             {"gf180mcuD": {
@@ -113,10 +111,12 @@ ledare_block(
     layout_py = "inverter_layout:inverter_layout",
     layout_py_srcs = ["inverter_layout.py"],
     parameters_files = _PARAMETERS_FILES,
+    parameters_type = "blocks.inverter.InverterParameters",
     requirements_files = {
         "gf180mcuD": "requirements/gf180mcuD.txtpb",
         "sky130A": "requirements/sky130A.txtpb",
     },
+    schematic = "inverter.schi",
     spec = "inverter_spec:InverterSpec",
     # The logic blocks' own figure for its core devices' transients, in
     # place of those that hold DC, with why (blocks/voltages.bzl).
