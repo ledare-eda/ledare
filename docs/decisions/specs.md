@@ -1382,14 +1382,17 @@ applies them, is in the type's program until it is ported).
 
 **`ledare_measurement` makes a type's description at build time,
 `<name>_description`, its program run with `--describe`, a
-`ledare.measurements.Description` (protocol.proto) of its parameters' and its
+`ledare.measurements.Description` (description.proto) of its parameters' and its
 result's messages' full names, their files and every file that they import (a
 FileDescriptorSet), whether it searches and its `max_stages`, and its roles,
 each its field, its message's full name and whether it is repeated; and gives
-it, with the program, as a `LedareMeasurementInfo`, which `name` gives too, by
-which a bench names the type in its `deps`.** The format's type checker and the
-runner read a type there before anything simulates, as a Rust program can't read
-a Python class's attributes, and a type's schemas are its messages, which a
+it, with the program and its name, as a `LedareMeasurementInfo`, which `name`
+gives too, by which a bench names the type in its `deps`.** It is a file of its
+own, apart from the calls of protocol.proto, as its files are descriptor.proto's
+messages, which no crate of buffa's names, and the runner writes the calls
+through a crate of protocol.proto ("The runner"). The format's type checker and
+the runner read a type there before anything simulates, as a Rust program can't
+read a Python class's attributes, and a type's schemas are its messages, which a
 proto_library holds among others (the user's decision of 2026-11-18,
 proposals/measurements.md, "The user's decisions", 5); the program describes its
 type from the class that it serves, so that the description can't disagree with
@@ -1470,9 +1473,9 @@ later).
 
 Benches and specs as data files (proposals/measurements.md, step 5), which the
 crate `spec_format` in `ledare/spec/format` reads into its model and checks
-([bench_format.md](../bench_format.md)). Nothing runs them yet: the runner, in
-`ledare/spec/runner`, comes later in step 5. A change to the format, its reader
-or its checker reads this section.
+([bench_format.md](../bench_format.md)), and the runner, in
+`ledare/spec/runner`, plans ("The runner", below). A change to the format, its
+reader or its checker reads this section.
 
 **The model of a bench file and a spec file is format.proto's messages, package
 `ledare.format`, proto3: a bench is its fixtures and its measurement instances,
@@ -1673,6 +1676,81 @@ list of values is a list of expressions, `[q("1 mV"), q("-1 mV")]`, never a list
 of strings that a type reads as numbers; an `Expression` is its text, which may
 come to write a list or a table as the evaluator gains them, so no field is
 shaped on the premise that each is one scalar.
+
+## The runner
+
+The runner of benches and specs as data, Rust in `ledare/spec/runner`
+(proposals/measurements.md, step 5, "The runner, in five MRs"), so far its
+planning; simulating, extracting and the report come in that plan's next MRs. A
+change to the runner, its rules (runner.bzl) or what it reads of a block
+(`ledare/spec/dut`) reads this section.
+
+**The runner plans a spec check as calls on its types' programs: one action,
+`spec_runner plan`, reads the bench and the spec, checks them, and writes each
+type's calls, a file of `Requests` a type, each fixture once, by its testbench's
+name; each type's program answers its calls in an action of its own; and a call
+is the Python check's entry, `<test>/<index>/<measure>/<sample>`, at each
+condition of the test, as conditions.py resolves them, each sample or case of a
+population, and at its instance's own condition where it states one.** So a
+type's calls are cached apart from another's, and a type's program starts once a
+check, as its decision says ("A measurement type is a program of its own, ...");
+and a call is planned at the condition at which the Python check plans its
+entry, so that each request is the Python's
+(`//blocks/ota:ota_runner_plan_test`). Each expression is typed again in the
+units of its names' values, the files' (`scope.rs`), and evaluated by the
+quantity crate, so that a value is the double that the Python bench computes; an
+unset number of a block's message reads its declared default, which buffa's
+reflection doesn't give. An instance's own condition sets its corner, its
+temperature and its supply as stated, which no cap lowers, as the Python bench's
+`replace` set them. A search whose `max_stages` is more than the block's
+schedule allocates is refused at planning, as `plan_stage` refuses it.
+*Rejected:* the types' programs run inside the runner's action (one action whose
+key holds every type, so that an edit of one reruns every type's calls); an
+action an instance or a condition (a Python start each, where one serves every
+call of a type); each call with its fixture (a population of 100 samples would
+repeat one testbench 100 times); the runner's own resolution of conditions,
+other than conditions.py's (a test would plan at other conditions than its
+Python form, whose reports the runner's are held to).
+
+**What only Python builds of a spec check's block, a program of the framework's
+writes for the runner, one action a check (`ledare/spec/dut`, `BlockUnderTest`
+of dut.proto): the block under test, from its generator or extracted from its
+layout, with its fingers' places, its units and its scale of the stress, as a
+fixture of it alone; its parameters and its use's requirements in binary; the
+PDK's descriptor; and the estimates of a mismatch that its samples deal, of the
+block's choices.** It builds the block through ledare/spec/runner.py's helpers,
+`with_places` and `with_stress`, so that it is the block that the Python check
+simulates, and they move to it when runner.py goes. A spec of data declares no
+requirements' message, as a Python spec's class does, so the check's rule names
+it (`requirements_type`). *Rejected:* the extraction's reader and the places
+ported to Rust now (much of the layout's Python, for what no type needs but as a
+testbench's block); requirements read by the runner from their text (buffa's
+reflection reads no text format); the PDK's descriptor from //ledare/pdk
+(private to its package, and the program loads the PDK anyway).
+
+**A fixture's testbench is built as `Netlist.build` builds a drawn testbench, so
+that its request is the Python bench's: a module of kind TESTBENCH whose one
+port is the ground, `gnd`, every Python testbench's, onto which the fixture's
+ground net is renamed; its nets sorted; the block under test an instance of its
+top module; each other element a device of the value that its expression gives
+in the element's unit; named `testbench_` and the first twelve hexadecimal
+digits of its content's hash, as `canonical.module_hash` takes it, in a package
+with the block's modules, which are canonical as their Python wrote them; and
+held to what `validate.validate` refuses of a testbench's own module, in its
+words: its names, its port's net, an element given twice, and a resistance or an
+inductance that isn't positive or a negative capacitance.** The runner sorts as
+`canonicalize` sorts, but not the intents, of which a testbench's own module has
+none, and validates that module alone: the block's modules were validated when
+their Python built them, by `Netlist.build` or the extraction's reader, and the
+rest of the validator, floating gates, intents and symmetry, is of
+manufacturable modules. A role that binds the fixture's ground, SPICE's node 0,
+whose voltage no type measures, is refused, and so is another net that SPICE
+reads as ground, `gnd` or `0` in any case. *Rejected:* the testbench's port
+named as the fixture names its ground (a module of other nets, whose name and
+request would not be the Python bench's, though SPICE reads the same nodes);
+`canonicalize` ported whole (its intents' merging is a schematic's, which a
+testbench has none of); no validation, as the checker types each value's
+dimension (a load of -1 F planned a request that `Netlist.build` refuses).
 
 ## A spec's class
 

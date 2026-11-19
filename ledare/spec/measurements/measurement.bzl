@@ -23,9 +23,11 @@ the format's type checker and the runner read of it before anything
 simulates, and the program that answers its calls.""",
     fields = {
         "description": """The File of its description, a binary
-`ledare.measurements.Description` (protocol.proto): its parameters' and
+`ledare.measurements.Description` (description.proto): its parameters' and
 result's messages' full names and their files, whether it searches and in
 how many stages at most, and its roles.""",
+        "name": """Its name, as a bench calls it: `ledare_measurement`'s
+`name`, "open_loop_response".""",
         "program": """Its program's FilesToRunProvider, in the exec
 configuration, which reads `--requests` and writes `--responses`.""",
     },
@@ -45,7 +47,11 @@ def _description_impl(ctx):
     )
     return [
         DefaultInfo(files = depset([output])),
-        LedareMeasurementInfo(description = output, program = program),
+        LedareMeasurementInfo(
+            description = output,
+            name = ctx.attr.type_name,
+            program = program,
+        ),
     ]
 
 _description = rule(
@@ -56,6 +62,10 @@ _description = rule(
             doc = "The type's program.",
             executable = True,
             cfg = "exec",
+            mandatory = True,
+        ),
+        "type_name": attr.string(
+            doc = "The type's name, as a bench calls it.",
             mandatory = True,
         ),
     },
@@ -205,6 +215,7 @@ def ledare_measurement(name, src, parameters, result, srcs = [], deps = [], visi
     _description(
         name = name + "_description",
         program = ":" + name + "_program",
+        type_name = name,
         testonly = testonly,
         tags = tags,
         visibility = visibility,

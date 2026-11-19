@@ -22,7 +22,7 @@ from ledare.sim import session_pb2
 from ledare.sim.simulator import Ac, Analysis, Op, Tran
 from ledare.spec.conditions import Condition, nominal
 from ledare.spec.measurement_pb2 import NamedValue
-from ledare.spec.measurements import program, protocol_pb2
+from ledare.spec.measurements import description_pb2, program, protocol_pb2
 from ledare.spec.measurements.amplifier_offset import AmplifierOffset
 from ledare.spec.measurements.amplifier_offset_pb2 import (
     AmplifierOffsetParameters,
@@ -703,13 +703,13 @@ class DescriptionTest(unittest.TestCase):
             "_main/ledare/spec/measurements/amplifier_offset_description.binpb"
         )
         self.assertEqual(
-            protocol_pb2.Description.FromString(built.read_bytes()),
+            description_pb2.Description.FromString(built.read_bytes()),
             program.describe(AmplifierOffset()),
         )
         with tempfile.TemporaryDirectory() as temporary:
             written = Path(temporary, "description.binpb")
             program.serve(OperatingPoint(), [f"--describe={written}"])
-            found = protocol_pb2.Description.FromString(written.read_bytes())
+            found = description_pb2.Description.FromString(written.read_bytes())
         self.assertEqual(
             [(r.field, r.type, r.repeated) for r in found.roles],
             [("voltages", "ledare.Net", True), ("currents", "ledare.Source", True)],

@@ -1,0 +1,902 @@
+//! The runner's tests, on a block and a measurement type of their own
+//! (runner_test.proto). That a fixture's testbench and its calls are the
+//! Python bench's to the byte is held on the OTA, beside its Python bench
+//! (blocks/ota/ota_runner_plan_test.py).
+
+use std::collections::BTreeMap;
+use std::sync::Arc;
+
+use buffa::{Message, MessageField};
+use buffa_descriptor::DescriptorPool;
+use buffa_descriptor::reflect::{DynamicMessage, ReflectMessage, Value as Field};
+use circuit_rust_proto::ledare::{
+    Connection, Device, IdealResistor, Instance, Module, Netlist, Package, Port, device, module,
+};
+use pdk_rust_proto::ledare::{
+    DescriptorSignoff, DeviceClass, MosfetVoltages, Pdk, TerminalVoltages, VoltageFigure,
+    VoltageFigures, Voltages, voltage_figure, voltages,
+};
+use quantity::evaluator::Value;
+use quantity_rust_proto::ledare::Quantity;
+use spec_format::model::{Bench, Spec};
+use spec_format::{FileDescriptorSet, MeasurementType, TypeRole, read_bench, read_spec};
+
+use crate::BlockUnderTest;
+use crate::conditions::{Condition, gradients, monte_carlo, overridden, resolve, supply_cap};
+use crate::plan::{Check, plan, simulated};
+use crate::protocol;
+use crate::scope::{Messages, Scope, evaluated};
+use crate::testbench::{GROUND, built, module_hash, problems};
+
+const PARAMETERS: &str = "ledare.runner_test.TestParameters";
+const REQUIREMENTS: &str = "ledare.runner_test.TestRequirements";
+
+fn q(value: f64, unit: &str) -> Quantity {
+    Quantity {
+        value: Some(value),
+        unit: Some(unit.to_string()),
+        ..Default::default()
+    }
+}
+
+fn figure(volts: f64) -> VoltageFigure {
+    VoltageFigure {
+        figure: Some(voltage_figure::Figure::AtMost(Box::new(q(volts, "V")))),
+        ..Default::default()
+    }
+}
+
+/// A PDK of a core class of 1.8 V, whose devices allow at most 1.95 V, as
+/// sky130A's.
+fn pdk() -> Pdk {
+    Pdk {
+        name: "test".to_string(),
+        device_classes: vec![DeviceClass {
+            name: "core".to_string(),
+            nominal_supply: MessageField::some(q(1.8, "V")),
+            ..Default::default()
+        }],
+        signoff: MessageField::some(DescriptorSignoff {
+            voltages: MessageField::some(Voltages {
+                answer: Some(voltages::Answer::Limits(Box::new(VoltageFigures {
+                    mosfets: vec![MosfetVoltages {
+                        device_class: "core".to_string(),
+                        nmos: MessageField::some(TerminalVoltages {
+                            gate_source: MessageField::some(figure(1.98)),
+                            drain_source: MessageField::some(figure(1.95)),
+                            // Not one that the supply bounds.
+                            forward_bias: MessageField::some(figure(0.5)),
+                            ..Default::default()
+                        }),
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            }),
+            ..Default::default()
+        }),
+        ..Default::default()
+    }
+}
+
+/// The descriptors of the tests' messages and the condition's.
+fn descriptors() -> FileDescriptorSet {
+    let runfiles = runfiles::Runfiles::create().expect("the test's runfiles");
+    let path = std::env::var("RUNNER_TEST_DESCRIPTORS").expect("the descriptors' path");
+    let found = runfiles
+        .rlocation(&path)
+        .expect("the descriptors in the runfiles");
+    let bytes = std::fs::read(found).expect("the descriptors");
+    FileDescriptorSet::decode_from_slice(&bytes).expect("the tests' descriptors")
+}
+
+fn pool() -> Arc<DescriptorPool> {
+    Arc::new(DescriptorPool::new(descriptors()).expect("a pool"))
+}
+
+/// The block under test: a module of ports inp, out, vdd and vss.
+fn dut() -> protocol::Fixture {
+    let ports = ["inp", "out", "vdd", "vss"].map(|name| Port {
+        name: name.to_string(),
+        ..Default::default()
+    });
+    let amp = Module {
+        name: "amp_0123456789ab".to_string(),
+        kind: buffa::EnumValue::from(module::Kind::MANUFACTURABLE),
+        ports: ports.to_vec(),
+        body: Some(module::Body::Netlist(Box::new(Netlist {
+            nets: ["inp", "out", "vdd", "vss"].map(String::from).to_vec(),
+            devices: vec![Device {
+                name: "R1".to_string(),
+                kind: Some(device::Kind::IdealResistor(Box::new(IdealResistor {
+                    a: "inp".to_string(),
+                    b: "out".to_string(),
+                    ohms: 1e3,
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }))),
+        ..Default::default()
+    };
+    protocol::Fixture {
+        testbench: MessageField::some(Package {
+            top: amp.name.clone(),
+            modules: vec![amp],
+            ..Default::default()
+        }),
+        annotated: vec![protocol::Annotated {
+            module: "amp_0123456789ab".to_string(),
+            stress_scale: Some(1.0),
+            ..Default::default()
+        }],
+        ..Default::default()
+    }
+}
+
+/// A message of `pool` named `full_name`, with `fields` set.
+fn message(
+    pool: &Arc<DescriptorPool>,
+    full_name: &str,
+    fields: Vec<(&str, Field)>,
+) -> DynamicMessage {
+    let mut found = DynamicMessage::new_by_name(pool.clone(), full_name).expect("the message");
+    for (name, value) in fields {
+        crate::plan::set(&mut found, name, value).expect("the field");
+    }
+    found
+}
+
+fn quantity(pool: &Arc<DescriptorPool>, value: f64, unit: &str) -> Field {
+    Field::Message(message(
+        pool,
+        "ledare.Quantity",
+        vec![
+            ("value", Field::F64(value)),
+            ("unit", Field::String(unit.to_string())),
+        ],
+    ))
+}
+
+/// The block's parameters, its ratio left at its default, and its
+/// requirements.
+fn messages(pool: &Arc<DescriptorPool>) -> Messages {
+    let parameters = message(
+        pool,
+        PARAMETERS,
+        vec![
+            ("bias_current", quantity(pool, 20.0, "uA")),
+            ("fraction", Field::F64(0.25)),
+        ],
+    );
+    let requirements = message(
+        pool,
+        REQUIREMENTS,
+        vec![("load", quantity(pool, 1e-12, "F"))],
+    );
+    Messages::decode(
+        pool.clone(),
+        PARAMETERS,
+        &parameters.encode_to_vec(),
+        REQUIREMENTS,
+        &requirements.encode_to_vec(),
+    )
+    .expect("the messages")
+}
+
+const BENCH: &str = r#"
+bench(
+    fixtures = {
+        "follower": fixture(
+            drawing = """
+   [vdd]     [inp]    [out]
+     |         |        |
+     p         p        a
+    VDD       VIN       CL
+     n         n        b
+     |         |        |
+   [vss]     [vss]    [vss]
+
+      DUT([inp] [out] [vdd] [vss])
+""",
+            ground = "vss",
+            elements = {
+                "DUT": dut(),
+                "VDD": vsource(condition.vdd),
+                "VIN": vsource(condition.vdd / 2, ac = q("1 V")),
+                "CL": capacitor(requirements.load),
+            },
+        ),
+        "open": fixture(
+            parameters = {"level": "V"},
+            drawing = """
+   [vdd]     [inp]
+     |         |
+     p         p
+    VDD       VIN
+     n         n
+     |         |
+   [vss]     [vss]
+
+      DUT([inp] [out] [vdd] [vss])
+""",
+            ground = "vss",
+            elements = {
+                "DUT": dut(),
+                "VDD": vsource(condition.vdd),
+                "VIN": isource(level / q("2 ohm")),
+            },
+        ),
+    },
+    measurements = {
+        "gain": probe(
+            "follower",
+            output = "out",
+            sources = ["VDD", "VIN"],
+            start = q("1 kHz"),
+            per_decade = 2 * parameters.ratio,
+            closed = True,
+            scale = 0.1,
+            label = "x",
+        ),
+        "nominal_gain": probe(
+            "follower",
+            output = "out",
+            at = condition(corner = "ss", temperature = 27, supply = 1.0),
+        ),
+        "open_gain": probe(open(level = condition.vdd / 4), output = "out"),
+        "grounded": probe("follower", output = "vss"),
+    },
+)
+"#;
+
+fn spec_text(tests: &str) -> String {
+    format!(
+        r#"
+spec(
+    no_dc_state = "none",
+    no_activity = "none",
+    no_steering = "none",
+    tests = {{{tests}}},
+)
+"#
+    )
+}
+
+const TESTS: &str = r#"
+        "response": test(
+            conditions = corners("tt", "ss") * supplies(1.0, 1.1, 1.2),
+            measures = {"gain": bench.gain, "nominal": bench.nominal_gain},
+            expect = [at_least(gain.gain, q("1 V/V"), label = "gain")],
+        ),
+        "open": test(
+            measures = {"open": bench.open_gain},
+            expect = [at_least(open.gain, q("1 V/V"), label = "gain")],
+        ),
+        "mismatch": test(
+            measures = {"gains": monte_carlo(bench.gain, samples = 3)},
+            expect = [at_most(sigma(gains.gain), q("1 V/V"), label = "sigma")],
+        ),
+        "slopes": test(
+            measures = {"gains": gradients(bench.gain)},
+            expect = [at_most(threshold_sensitivity(gains.gain), q("1 m"), label = "slope")],
+        ),
+        "area": test(expect = [at_most(layout.area, q("1 m^2"), label = "area")]),
+"#;
+
+fn bench() -> Bench {
+    read_bench(BENCH).expect("the tests' bench reads")
+}
+
+fn spec(tests: &str) -> Spec {
+    read_spec(&spec_text(tests)).expect("the tests' spec reads")
+}
+
+fn probe(search: bool) -> MeasurementType {
+    let role = |field: &str, reference: &str, repeated: bool| TypeRole {
+        field: field.to_string(),
+        reference: reference.to_string(),
+        repeated,
+    };
+    MeasurementType {
+        name: "probe".to_string(),
+        parameters: "ledare.runner_test.ProbeParameters".to_string(),
+        result: "ledare.runner_test.ProbeResult".to_string(),
+        descriptors: descriptors(),
+        roles: vec![
+            role("output", "ledare.Net", false),
+            role("sources", "ledare.Source", true),
+        ],
+        search,
+        max_stages: if search { 3 } else { 1 },
+    }
+}
+
+fn block() -> BlockUnderTest {
+    BlockUnderTest {
+        pdk: MessageField::some(pdk()),
+        dut: MessageField::some(dut()),
+        estimated: vec![protocol::Estimate {
+            name: "resistor".to_string(),
+            cell: "res".to_string(),
+            parameter: "m".to_string(),
+            parallel: "p".to_string(),
+            scale: Some(0.5),
+            ..Default::default()
+        }],
+        ..Default::default()
+    }
+}
+
+/// The calls that `tests` plans, by the type's name; or why it can't.
+fn planned(
+    tests: &str,
+    types: &[MeasurementType],
+    stages: u32,
+    unsimulated: &[String],
+) -> Result<BTreeMap<String, protocol::Requests>, Vec<String>> {
+    let pool = pool();
+    let messages = messages(&pool);
+    let (bench, spec, block) = (bench(), spec(tests), block());
+    plan(&Check {
+        bench: &bench,
+        spec: &spec,
+        bench_file: "test.bench",
+        pool,
+        types,
+        block: &block,
+        messages: &messages,
+        stages,
+        unsimulated,
+    })
+}
+
+fn condition(corner: &str, supply_scale: f64) -> Condition {
+    Condition {
+        corner: corner.to_string(),
+        supply_scale,
+        ..Condition::default()
+    }
+}
+
+#[test]
+fn the_cap_is_the_least_figure_that_the_supply_bounds() {
+    let cap = supply_cap(&pdk()).expect("a PDK").expect("a cap");
+    assert_eq!((cap.nominal, cap.highest), (1.8, 1.95));
+    assert_eq!(cap.scale(), 1.95 / 1.8);
+    assert!(cap.lowers(1.1));
+    assert!(!cap.lowers(1.0));
+}
+
+#[test]
+fn a_tests_axes_resolve_in_order_and_the_cap_makes_two_one() {
+    let found = resolve(&spec(TESTS).tests[0].conditions, &pdk()).expect("conditions");
+    let cap = 1.95 / 1.8;
+    // 1.1 and 1.2 of the nominal supply are both above the cap, which makes
+    // them one condition at each corner.
+    assert_eq!(
+        found,
+        vec![
+            condition("tt", 1.0),
+            condition("tt", cap),
+            condition("ss", 1.0),
+            condition("ss", cap),
+        ]
+    );
+}
+
+#[test]
+fn a_test_without_axes_is_at_the_nominal_condition_and_an_axis_without_names_at_all() {
+    assert_eq!(
+        resolve(&[], &pdk()).expect("conditions"),
+        vec![Condition::default()]
+    );
+    let spec = spec(
+        r#""all": test(conditions = corners() * passive_corners(), expect = [at_most(layout.area, q("1 m^2"), label = "area")]),"#,
+    );
+    let found = resolve(&spec.tests[0].conditions, &pdk()).expect("conditions");
+    assert_eq!(found.len(), 25);
+    assert_eq!(
+        (found[1].corner.as_str(), found[1].passive_corner.as_str()),
+        ("tt", "ll")
+    );
+    assert_eq!(found[24].corner, "sf");
+}
+
+#[test]
+fn populations_are_conditions_py_s() {
+    let at = condition("ss", 0.9);
+    let samples = monte_carlo(&at, 3);
+    assert_eq!(
+        samples
+            .iter()
+            .map(|s| (s.sample, s.mismatch, s.process))
+            .collect::<Vec<_>>(),
+        [(1, true, false), (2, true, false), (3, true, false)]
+    );
+    assert!(
+        samples
+            .iter()
+            .all(|s| s.corner == "ss" && s.supply_scale == 0.9)
+    );
+    let cases = gradients(&at);
+    assert_eq!(cases.len(), 16);
+    let first = cases[0].gradient.as_ref().expect("a gradient");
+    assert_eq!(
+        (
+            first.parameter,
+            first.polarity,
+            first.dx,
+            first.dy,
+            first.size
+        ),
+        ("threshold", "nmos", 1.0, 0.0, 10.0)
+    );
+    let last = cases[15].gradient.as_ref().expect("a gradient");
+    assert_eq!(
+        (last.parameter, last.polarity, last.dx, last.dy, last.size),
+        ("current_factor", "pmos", 0.0, 1.0, -10.0)
+    );
+}
+
+#[test]
+fn an_instances_own_condition_sets_what_it_states_as_stated() {
+    let bench = bench();
+    let at = bench.measurements[1].at.as_option().expect("an override");
+    let found = overridden(&condition("ff", 1.2), at);
+    assert_eq!(found, condition("ss", 1.0));
+    let sample = Condition {
+        sample: 4,
+        mismatch: true,
+        temperature_c: 125.0,
+        ..condition("ff", 0.9)
+    };
+    let found = overridden(&sample, at);
+    assert_eq!(
+        (found.sample, found.temperature_c, found.supply_scale),
+        (4, 27.0, 1.0)
+    );
+}
+
+#[test]
+fn a_condition_crosses_with_every_field() {
+    let estimated = block().estimated;
+    let found = gradients(&condition("fs", 0.9))[2].proto(&estimated);
+    assert_eq!(found.corner, "fs");
+    assert_eq!(found.passive_corner, "tt");
+    assert_eq!(found.supply_class, "core");
+    assert_eq!(found.supply_scale.as_option(), Some(&q(0.9, "1")));
+    assert_eq!(found.temperature.as_option(), Some(&q(27.0, "degC")));
+    assert_eq!(found.estimated, estimated);
+    let gradient = found.gradient.as_option().expect("a gradient");
+    assert_eq!(
+        (gradient.polarity.as_str(), gradient.dx, gradient.dy),
+        ("nmos", 0.0, 1.0)
+    );
+    assert_eq!(
+        gradient.size,
+        Some(protocol::gradient::Size::Threshold(Box::new(q(
+            10.0, "V/m"
+        ))))
+    );
+}
+
+/// The follower's testbench at `at`.
+fn follower(at: &Condition) -> protocol::Fixture {
+    follower_with_load("capacitor(requirements.load)", at).expect("the testbench")
+}
+
+/// The follower's testbench at `at`, its load CL the element `load`.
+fn follower_with_load(load: &str, at: &Condition) -> Result<protocol::Fixture, String> {
+    let pool = pool();
+    let messages = messages(&pool);
+    let given = r#""CL": capacitor(requirements.load)"#;
+    assert!(BENCH.contains(given));
+    let bench =
+        read_bench(&BENCH.replace(given, &format!(r#""CL": {load}"#))).expect("the bench reads");
+    let none = BTreeMap::new();
+    let scope = Scope {
+        messages: &messages,
+        condition: at,
+        vdd: at.vdd(&pdk()).expect("a supply"),
+        local: &none,
+    };
+    built(&bench.fixtures[0], &scope, &dut(), "test.bench")
+}
+
+fn netlist(module: &Module) -> &Netlist {
+    match &module.body {
+        Some(module::Body::Netlist(netlist)) => netlist,
+        _ => panic!("{} has no netlist", module.name),
+    }
+}
+
+#[test]
+fn a_testbench_is_built_as_netlist_build_builds_one() {
+    let found = follower(&condition("tt", 0.9));
+    assert_eq!(found.annotated, dut().annotated);
+    let package = found.testbench.as_option().expect("a package");
+    let names: Vec<&str> = package.modules.iter().map(|m| m.name.as_str()).collect();
+    assert_eq!(names.len(), 2);
+    assert_eq!(names[0], "amp_0123456789ab");
+    assert!(package.top.starts_with("testbench_"));
+    assert_eq!(package.top.len(), "testbench_".len() + 12);
+    let top = &package.modules[1];
+    assert_eq!(top.name, package.top);
+    assert_eq!(top.kind.as_known(), Some(module::Kind::TESTBENCH));
+    assert_eq!(top.ports.len(), 1);
+    assert_eq!(top.ports[0].name, GROUND);
+    let netlist = netlist(top);
+    // The ground, vss, is the testbench's gnd, and the nets are sorted.
+    assert_eq!(netlist.nets, ["gnd", "inp", "out", "vdd"]);
+    assert_eq!(
+        netlist.instances,
+        vec![Instance {
+            name: "DUT".to_string(),
+            module: "amp_0123456789ab".to_string(),
+            connections: [
+                ("inp", "inp"),
+                ("out", "out"),
+                ("vdd", "vdd"),
+                ("vss", "gnd")
+            ]
+            .map(|(port, net)| Connection {
+                port: port.to_string(),
+                net: net.to_string(),
+                ..Default::default()
+            })
+            .to_vec(),
+            ..Default::default()
+        }]
+    );
+    let devices: Vec<&str> = netlist.devices.iter().map(|d| d.name.as_str()).collect();
+    assert_eq!(devices, ["CL", "VDD", "VIN"]);
+    let Some(device::Kind::VoltageSource(vin)) = &netlist.devices[2].kind else {
+        panic!("VIN is no voltage source");
+    };
+    let value = vin.value.as_option().expect("its value");
+    // condition.vdd / 2 at 0.9 of 1.8 V, computed as Python computes it.
+    assert_eq!(value.dc, 1.8 * 0.9 / 2.0);
+    assert_eq!(value.ac_magnitude, 1.0);
+    assert_eq!((vin.p.as_str(), vin.n.as_str()), ("inp", "gnd"));
+    let Some(device::Kind::IdealCapacitor(load)) = &netlist.devices[0].kind else {
+        panic!("CL is no capacitor");
+    };
+    assert_eq!(load.farads, 1e-12);
+}
+
+#[test]
+fn a_testbench_is_named_by_its_content() {
+    let at = condition("tt", 0.9);
+    assert_eq!(follower(&at), follower(&at));
+    // Another corner is another condition, but not another testbench.
+    assert_eq!(follower(&at), follower(&condition("ss", 0.9)));
+    let (one, other) = (follower(&at), follower(&condition("tt", 1.0)));
+    let name = |fixture: &protocol::Fixture| fixture.testbench.as_option().map(|p| p.top.clone());
+    assert_ne!(name(&one), name(&other));
+    // The name is the hash of the content without the name.
+    let package = one.testbench.as_option().expect("a package");
+    let digest = module_hash(package, &package.top).expect("a hash");
+    assert_eq!(Some(format!("testbench_{}", &digest[..12])), name(&one));
+    assert_eq!(digest.len(), 64);
+}
+
+#[test]
+fn a_fixtures_own_parameters_reach_its_values() {
+    let pool = pool();
+    let messages = messages(&pool);
+    let bench = bench();
+    let at = condition("tt", 1.0);
+    let local = BTreeMap::from([("level".to_string(), Value::new(0.45, "V"))]);
+    let scope = Scope {
+        messages: &messages,
+        condition: &at,
+        vdd: 1.8,
+        local: &local,
+    };
+    let found = built(&bench.fixtures[1], &scope, &dut(), "test.bench").expect("the testbench");
+    let package = found.testbench.as_option().expect("a package");
+    let top = package
+        .modules
+        .iter()
+        .find(|m| m.name == package.top)
+        .expect("its top");
+    let vin = &netlist(top).devices[1];
+    let Some(device::Kind::CurrentSource(source)) = &vin.kind else {
+        panic!("VIN is no current source");
+    };
+    // 0.45 V over 2 ohm, in A.
+    assert_eq!(source.value.as_option().map(|v| v.dc), Some(0.45 / 2.0));
+}
+
+#[test]
+fn a_name_reads_the_blocks_messages_and_an_unset_number_its_default() {
+    let pool = pool();
+    let messages = messages(&pool);
+    let at = condition("tt", 1.0);
+    let none = BTreeMap::new();
+    let scope = Scope {
+        messages: &messages,
+        condition: &at,
+        vdd: 1.8,
+        local: &none,
+    };
+    let path = |dotted: &str| -> Vec<String> { dotted.split('.').map(String::from).collect() };
+    assert_eq!(
+        scope.value(&path("parameters.bias_current")),
+        Ok(Value::new(20.0, "uA"))
+    );
+    assert_eq!(
+        scope.value(&path("parameters.ratio")),
+        Ok(Value::new(3.0, "1"))
+    );
+    assert_eq!(
+        scope.value(&path("parameters.fraction")),
+        Ok(Value::new(0.25, "1"))
+    );
+    assert_eq!(
+        scope.value(&path("requirements.load")),
+        Ok(Value::new(1e-12, "F"))
+    );
+    assert_eq!(
+        scope.value(&path("condition.vdd")),
+        Ok(Value::new(1.8, "V"))
+    );
+    assert_eq!(
+        scope.value(&path("condition.temperature")),
+        Ok(Value::new(27.0, "degC"))
+    );
+    assert!(scope.value(&path("parameters.nothing")).is_err());
+    assert!(scope.value(&path("condition.corner")).is_err());
+    let expression = spec_format::model::Expression {
+        text: "parameters.bias_current * (1 + parameters.ratio)".to_string(),
+        ..Default::default()
+    };
+    // In the unit of the file's value, as the Python reads it.
+    assert_eq!(
+        evaluated(&expression, &scope, "test.bench"),
+        Ok(Value::new(20.0 * 4.0, "uA"))
+    );
+}
+
+#[test]
+fn a_spec_check_plans_a_call_for_each_measure_and_sample() {
+    let types = [probe(false)];
+    let unsimulated: [String; 0] = [];
+    let found = planned(TESTS, &types, 1, &unsimulated).expect("a plan");
+    let requests = &found["probe"];
+    assert_eq!(requests.pdk.as_option(), Some(&pdk()));
+    let ids: Vec<&str> = requests.requests.iter().map(|r| r.id.as_str()).collect();
+    // Four conditions of two measures, the open fixture, three samples and
+    // sixteen cases; the area measures nothing.
+    assert_eq!(ids.len(), 4 * 2 + 1 + 3 + 16);
+    assert_eq!(
+        &ids[..4],
+        [
+            "response/0/gain/0",
+            "response/0/nominal/0",
+            "response/1/gain/0",
+            "response/1/nominal/0"
+        ]
+    );
+    assert_eq!(ids[8], "open/0/open/0");
+    assert_eq!(
+        &ids[9..12],
+        [
+            "mismatch/0/gains/0",
+            "mismatch/0/gains/1",
+            "mismatch/0/gains/2"
+        ]
+    );
+    assert_eq!(ids[27], "slopes/0/gains/15");
+    // Each distinct testbench once: the follower at two supplies, the
+    // nominal one among them, and the open fixture.
+    assert_eq!(requests.fixtures.len(), 3);
+    for request in &requests.requests {
+        assert!(
+            requests.fixtures.contains_key(&request.fixture),
+            "{}",
+            request.id
+        );
+    }
+    let condition = |index: usize| match &requests.requests[index].call {
+        Some(protocol::request::Call::Plan(plan)) => {
+            plan.condition.as_option().cloned().expect("a condition")
+        }
+        _ => panic!("no plan"),
+    };
+    assert_eq!(condition(2).corner, "tt");
+    // The nominal instance is at its own condition, ss at the nominal
+    // supply, wherever its test measures.
+    assert_eq!(condition(3).corner, "ss");
+    assert_eq!(condition(3).supply_scale.as_option(), Some(&q(1.0, "1")));
+    assert_eq!(condition(10).sample, 2);
+    assert!(condition(10).mismatch);
+    assert!(condition(12).gradient.is_set());
+    assert_eq!(condition(12).estimated, block().estimated);
+}
+
+#[test]
+fn a_calls_parameters_are_its_instances_evaluated() {
+    let types = [probe(false)];
+    let unsimulated: [String; 0] = [];
+    let found = planned(TESTS, &types, 1, &unsimulated).expect("a plan");
+    let request = &found["probe"].requests[0];
+    let packed = request.parameters.as_option().expect("its parameters");
+    assert_eq!(packed.type_name, "ledare.runner_test.ProbeParameters");
+    let pool = pool();
+    let mut parameters =
+        DynamicMessage::new_by_name(pool.clone(), &packed.type_name).expect("the message");
+    parameters.merge(&packed.payload).expect("the parameters");
+    let get = |name: &str| {
+        let field = parameters
+            .message_descriptor()
+            .field_by_name(name)
+            .expect("the field");
+        parameters.field_by_number(field.number()).cloned()
+    };
+    let name_of = |value: &Field| match value {
+        Field::Message(role) => {
+            let field = role
+                .message_descriptor()
+                .field_by_name("name")
+                .expect("name");
+            role.field_by_number(field.number()).cloned()
+        }
+        _ => None,
+    };
+    let output = get("output").expect("its output");
+    assert_eq!(name_of(&output), Some(Field::String("out".to_string())));
+    let Some(Field::List(sources)) = get("sources") else {
+        panic!("no sources");
+    };
+    assert_eq!(
+        sources.iter().map(name_of).collect::<Vec<_>>(),
+        [
+            Some(Field::String("VDD".to_string())),
+            Some(Field::String("VIN".to_string()))
+        ]
+    );
+    // Twice the ratio at its default, 3.
+    assert_eq!(get("per_decade"), Some(Field::I32(6)));
+    assert_eq!(get("closed"), Some(Field::Bool(true)));
+    assert_eq!(get("scale"), Some(Field::F32(0.1)));
+    assert_eq!(get("label"), Some(Field::String("x".to_string())));
+    assert_eq!(get("start"), Some(quantity(&pool, 1.0, "kHz")));
+}
+
+#[test]
+fn a_role_bound_to_the_ground_is_refused() {
+    let types = [probe(false)];
+    let unsimulated: [String; 0] = [];
+    let tests = r#""grounded": test(measures = {"g": bench.grounded}, expect = [at_least(g.gain, q("1 V/V"), label = "gain")]),"#;
+    let errors = planned(tests, &types, 1, &unsimulated).expect_err("a refusal");
+    assert_eq!(
+        errors,
+        [
+            "grounded/0/g/0: output binds vss, follower's ground, which the testbench names gnd, SPICE's node 0: a role binds another net"
+        ]
+    );
+}
+
+#[test]
+fn a_search_needs_its_stages_of_the_schedule() {
+    let types = [probe(true)];
+    let unsimulated: [String; 0] = [];
+    let tests = r#""open": test(measures = {"open": bench.open_gain}, expect = [at_least(open.gain, q("1 V/V"), label = "gain")]),"#;
+    let errors = planned(tests, &types, 2, &unsimulated).expect_err("a refusal");
+    assert_eq!(
+        errors,
+        ["open/0/open: probe requires 3 stages; BUILD allocates 2"]
+    );
+    assert!(planned(tests, &types, 3, &unsimulated).is_ok());
+}
+
+#[test]
+fn unsimulated_kinds_leave_their_tests_out() {
+    let spec = spec(TESTS);
+    let names = |unsimulated: &[&str]| {
+        let given: Vec<String> = unsimulated.iter().map(|s| s.to_string()).collect();
+        simulated(&spec, &given).map(|kept| kept.iter().map(|t| t.name.clone()).collect::<Vec<_>>())
+    };
+    assert_eq!(
+        names(&["monte_carlo"]),
+        Ok(["response", "open", "slopes", "area"]
+            .map(String::from)
+            .to_vec())
+    );
+    assert_eq!(
+        names(&["monte_carlo", "gradients"]),
+        Ok(["response", "open", "area"].map(String::from).to_vec())
+    );
+    assert_eq!(
+        names(&["sweeps"]),
+        Err("unsimulated: sweeps is no simulation that a spec check leaves out; those are gradients, monte_carlo".to_string())
+    );
+    let only = spec_format::read_spec(&spec_text(
+        r#""mismatch": test(measures = {"gains": monte_carlo(bench.gain, samples = 3)}, expect = [at_most(sigma(gains.gain), q("1 V/V"), label = "sigma")]),"#,
+    ))
+    .expect("a spec");
+    let given = ["gradients".to_string()];
+    assert_eq!(
+        simulated(&only, &given).map(|kept| kept.len()),
+        Err("unsimulated names gradients, but the spec has no test that measures gradients(bench.<instance>): remove it".to_string())
+    );
+    let given = ["monte_carlo".to_string()];
+    assert_eq!(
+        simulated(&only, &given).map(|kept| kept.len()),
+        Err("unsimulated leaves none of the spec's tests to run".to_string())
+    );
+}
+
+#[test]
+fn a_testbench_of_a_value_that_netlist_build_refuses_is_refused() {
+    let at = condition("tt", 1.0);
+    // Given literally, and computed from the block's messages: its
+    // requirements' load less twice itself, and its parameters' fraction,
+    // 0.25, of -4 ohm.
+    for (load, problem) in [
+        (
+            r#"capacitor(q("-1 F"))"#,
+            "CL: capacitance must not be negative",
+        ),
+        (
+            "capacitor(requirements.load - 2 * requirements.load)",
+            "CL: capacitance must not be negative",
+        ),
+        (r#"resistor(q("0 ohm"))"#, "CL: resistance must be positive"),
+        (
+            r#"resistor(parameters.fraction * q("-4 ohm"))"#,
+            "CL: resistance must be positive",
+        ),
+        (r#"inductor(q("0 H"))"#, "CL: inductance must be positive"),
+        (
+            r#"inductor(-1 * parameters.ratio * q("1 nH"))"#,
+            "CL: inductance must be positive",
+        ),
+    ] {
+        let why = follower_with_load(load, &at).expect_err(load);
+        let (head, tail) = why.split_once("\n  ").expect("a problem");
+        assert_eq!(
+            head,
+            "test.bench: follower's testbench is an invalid circuit:"
+        );
+        assert!(
+            tail.starts_with("testbench_") && tail.ends_with(&format!("/{problem}")),
+            "{load}: {tail}"
+        );
+    }
+    // A capacitance of 0 is no capacitor, which validate.py takes.
+    assert!(follower_with_load(r#"capacitor(q("0 F"))"#, &at).is_ok());
+}
+
+#[test]
+fn a_testbench_module_is_held_to_validate_py_s_rules_of_names() {
+    let found = follower(&condition("tt", 1.0));
+    let package = found.testbench.as_option().expect("a package");
+    let mut top = package
+        .modules
+        .iter()
+        .find(|m| m.name == package.top)
+        .expect("its top")
+        .clone();
+    assert_eq!(problems(&top), Vec::<String>::new());
+    let name = top.name.clone();
+    let Some(module::Body::Netlist(netlist)) = &mut top.body else {
+        panic!("no netlist");
+    };
+    netlist.nets = ["a-b", "inp", "out", "vdd"].map(String::from).to_vec();
+    netlist.devices[0].name = "1CL".to_string();
+    netlist.devices[1].name = "VIN".to_string();
+    assert_eq!(
+        problems(&top),
+        [
+            format!("{name}: invalid net name 'a-b'"),
+            format!("{name}: port 'gnd' has no net"),
+            format!("{name}: 'VIN' is defined more than once"),
+            format!("{name}: invalid instance or device name '1CL'"),
+        ]
+    );
+}

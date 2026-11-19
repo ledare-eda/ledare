@@ -1866,14 +1866,18 @@ protobuf library"). Two of its answers aren't what the descriptor declares: a
 singular message field marked `LEGACY_REQUIRED` has `Explicit` presence, and an
 unset scalar reads zero, not its `[default = ...]`. A reader that needs what is
 declared reads the raw `FileDescriptorProto`, and tools/buffa/buffa_test.rs pins
-both answers, so that an upgrade that changes either fails there. The solver
-kernel and the merge tool keep `@rrprd//:prost`, the version that
-rules_rust_prost generates code for: what the kernel links and the bytes that
-the merge tool writes are in every solver action's key
-(netlists_and_simulation.md, "A solver action runs the kernel alone, ..." and
-"Merging is a Rust program, ..."), so that no upgrade of buffa reruns a
-simulation. The schematic parser is on prost too, until a change moves it.
-*Rejected:* prost for all of Ledare's Rust (prost-build, 0.13.1 in
+both answers, so that an upgrade that changes either fails there. A crate's maps
+are buffa's HashMaps, which encode their entries in a random order, but with
+`ordered_maps`, BTreeMaps, which encode them in their keys' order: a crate of
+messages that a program writes as an action's output has it, as the runner's do
+(ledare/spec/runner), so that the output is the same bytes in every run, and the
+action's readers are cached. The solver kernel and the merge tool keep
+`@rrprd//:prost`, the version that rules_rust_prost generates code for: what the
+kernel links and the bytes that the merge tool writes are in every solver
+action's key (netlists_and_simulation.md, "A solver action runs the kernel
+alone, ..." and "Merging is a Rust program, ..."), so that no upgrade of buffa
+reruns a simulation. The schematic parser is on prost too, until a change moves
+it. *Rejected:* prost for all of Ledare's Rust (prost-build, 0.13.1 in
 rules_rust_prost and on its master, fails on edition 2023 with "unknown syntax:
 editions", and prost-reflect, 0.16.5, panics while it builds that error); the
 schemas moved to proto3, for prost (every block's parameters would change, with

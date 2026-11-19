@@ -1,0 +1,169 @@
+"""Writes what the runner of benches and specs as data reads of a spec
+check's block that only Python builds (dut.proto's `BlockUnderTest`;
+decisions/specs.md, "What only Python builds of a spec check's block,
+..."): the block under test, built from its generator and parameters on
+the PDK, or extracted from its layout, with the places of its fingers
+from the cells that its layout action drew, and of an extracted block its
+units and the scale of Ledare's estimate of each finger's stress, as
+ledare/spec/runner.py's check builds it (`with_places`, `with_stress`);
+its parameters and its use's requirements in binary; the PDK's
+descriptor; and Ledare's estimates of a mismatch that a Monte Carlo
+sample deals, of the block's choices (`estimates.dealt`).
+
+A spec check's Python program builds the same block in its own process;
+this one writes it for the runner, which builds the testbenches that place
+it (ledare/spec/runner). Its arguments are the check's planner's that say
+what it builds, with the full name of the requirements' message, which a
+spec of data doesn't declare as a Python spec's class does:
+
+    dut --generator=module:function --pdk=sky130A --block=//blocks/ota:ota
+        --parameters-file=<path> --requirements-file=<path>
+        --requirements-type=blocks.ota.OtaRequirements
+        [--cells=<path>] [--extracted=<path> --lvs=<path>]
+        [--declined-estimate=<estimate> ...]
+        [--estimate-override=<estimate>|<value> ...] --out=<path>
+
+Files are named by their paths, as a Bazel action names them. A layout
+that doesn't pass LVS, or a choice of the block's that names no estimate of
+the PDK's, fails it, naming the block, as they fail the check's planning.
+"""
+
+from __future__ import annotations
+
+import argparse
+import sys
+from collections.abc import Sequence
+from pathlib import Path
+
+from google.protobuf import symbol_database
+from google.protobuf.message import Message
+
+from ledare import child, parameters
+from ledare.layout import cell_pb2, extracted
+from ledare.pdk import estimates as estimates_lib
+from ledare.pdk import mismatch_estimates, stress_estimates
+from ledare.pdk import pdk as pdk_lib
+from ledare.signoff.lvs import lvs_report_pb2
+from ledare.spec.dut import dut_pb2
+from ledare.spec.measurements import protocol_pb2
+from ledare.spec.measurements.protocol import fixture_proto
+from ledare.spec.runner import mismatch_choices, read_cell, with_places, with_stress
+
+
+def requirements_class(full_name: str) -> type[Message]:
+    """The message class of the requirements whose full name is
+    `full_name`, which the block's code has imported, as its generator's
+    module imports its proto's; raises ValueError where it hasn't."""
+    try:
+        found = symbol_database.Default().GetSymbol(full_name)
+    except KeyError:
+        raise ValueError(
+            f"no message {full_name} is imported with the block's code: its "
+            "requirements are a message of the block's protos"
+        ) from None
+    if not (isinstance(found, type) and issubclass(found, Message)):
+        raise ValueError(f"{full_name} is no message")
+    return found
+
+
+def main(argv: Sequence[str]) -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--generator", required=True)
+    parser.add_argument("--pdk", required=True)
+    parser.add_argument("--block", required=True)
+    parser.add_argument("--parameters-file", required=True)
+    parser.add_argument("--requirements-file", required=True)
+    parser.add_argument("--requirements-type", required=True)
+    parser.add_argument("--cells")
+    parser.add_argument("--extracted")
+    parser.add_argument("--lvs")
+    parser.add_argument("--declined-estimate", action="append", default=[])
+    parser.add_argument("--estimate-override", action="append", default=[])
+    parser.add_argument("--out", required=True)
+    args = parser.parse_args(argv)
+    if bool(args.extracted) != bool(args.lvs):
+        parser.error("--extracted and --lvs go together")
+
+    pdk = pdk_lib.load(args.pdk)
+    estimated = mismatch_estimates.load(pdk)
+    stressed = stress_estimates.load(pdk)
+    declined = frozenset(args.declined_estimate)
+    overrides: dict[str, float] = {}
+    for argument in args.estimate_override:
+        name, separator, value = argument.partition("|")
+        if not separator or name in overrides:
+            parser.error(
+                f"--estimate-override={argument} isn't <estimate>|<value>, once"
+            )
+        overrides[name] = float(value)
+    try:
+        estimates_lib.taken([*estimated, *stressed], declined, overrides)
+    except ValueError as error:
+        print(f"{args.block} on {pdk.name}: {error}", file=sys.stderr)
+        return 1
+
+    generator = child.generator(args.generator)
+    params = parameters.parse(
+        Path(args.parameters_file).read_text(),
+        generator.parameters_type,
+        args.parameters_file,
+    )
+    schematic = generator(params, pdk)
+    cell = None
+    if args.cells:
+        library = cell_pb2.Library.FromString(Path(args.cells).read_bytes())
+        if library.top != schematic.name:
+            raise ValueError(
+                f"{args.cells} has the cells of {library.top}, not of the block's "
+                f"schematic, {schematic.name}"
+            )
+        cell = read_cell(library)
+    if args.extracted:
+        lvs = lvs_report_pb2.LvsReport.FromString(Path(args.lvs).read_bytes())
+        try:
+            dut = extracted.block(schematic, Path(args.extracted).read_text(), lvs, pdk)
+        except extracted.UnverifiedError as error:
+            print(
+                f"Not simulated: {error}. See {args.block}_{pdk.name}_lvs for "
+                "netgen's report.",
+                file=sys.stderr,
+            )
+            return 1
+    else:
+        dut = schematic
+    dut = with_stress(
+        with_places(dut, cell, schematic.package, pdk, estimated=estimated),
+        pdk,
+        stressed,
+        declined,
+        overrides,
+    )
+    requirements = parameters.parse(
+        Path(args.requirements_file).read_text(),
+        requirements_class(args.requirements_type),
+        args.requirements_file,
+    )
+    found = dut_pb2.BlockUnderTest(
+        pdk=pdk.descriptor,
+        dut=fixture_proto(dut),
+        parameters=params.SerializeToString(deterministic=True),
+        requirements=requirements.SerializeToString(deterministic=True),
+    )
+    for dealt in estimates_lib.dealt(
+        pdk, estimated, *mismatch_choices(estimated, declined, overrides)
+    ):
+        estimate = protocol_pb2.Estimate(
+            name=dealt.name,
+            cell=dealt.cell,
+            parameter=dealt.parameter,
+            parallel=dealt.parallel,
+        )
+        if dealt.scale is not None:
+            estimate.scale = dealt.scale
+        found.estimated.append(estimate)
+    Path(args.out).write_bytes(found.SerializeToString(deterministic=True))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

@@ -42,13 +42,13 @@ impl MeasurementType {
     /// `ledare.measurements.Description`, as `ledare_measurement`'s
     /// `<name>_description` writes it, under `name`, which a bench calls it
     /// by, its target's. Read by the description's field numbers, as no
-    /// crate of the types' protocol.proto is built (it imports the
-    /// simulator's protos): 2 and 3 its messages' full names, 4 their
-    /// FileDescriptorSet, 5 and 6 whether it searches and over how many
-    /// stages, 7 each role, a `RoleField` of its field (1), its message's
-    /// full name (2) and whether it is repeated (3). A field of another
-    /// number, as 1, the type's class's name, is skipped, as a reader of an
-    /// older version skips a newer one's.
+    /// crate of description.proto can be built (its files are
+    /// descriptor.proto's, which no crate of buffa's names): 2 and 3 its
+    /// messages' full names, 4 their FileDescriptorSet, 5 and 6 whether it
+    /// searches and over how many stages, 7 each role, a `RoleField` of its
+    /// field (1), its message's full name (2) and whether it is repeated
+    /// (3). A field of another number, as 1, the type's class's name, is
+    /// skipped, as a reader of an older version skips a newer one's.
     pub fn from_description(name: &str, bytes: &[u8]) -> Result<MeasurementType, String> {
         let wrong = |what: &str| format!("{name}'s description: {what}");
         let fields = UnknownFields::decode_from_slice(bytes)

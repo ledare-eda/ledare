@@ -8,7 +8,6 @@ syntax = "proto3";
 
 package ledare.measurements;
 
-import "google/protobuf/descriptor.proto";
 import "ledare/circuit/circuit.proto";
 import "ledare/pdk/pdk.proto";
 import "ledare/quantity/quantity.proto";
@@ -250,33 +249,4 @@ message Estimate {
   // its unit of length, which the PDK's descriptor sets, as the netlister
   // writes it; unset where the block declines the estimate.
   optional double scale = 5;
-}
-
-// What a type's program says of its type (`--describe`), which
-// `ledare_measurement` writes at build time, as `<name>_description`: what
-// the format's type checker and the runner read of a type before anything
-// simulates.
-message Description {
-  // The type's class's name: "OpenLoopResponse".
-  string type = 1;
-  // The full names of its parameters' message and its result's.
-  string parameters = 2;
-  string result = 3;
-  // The files of those messages and every file that they import, each
-  // after what it imports.
-  google.protobuf.FileDescriptorSet files = 4;
-  // Whether it searches over several stages, and how many it plans at
-  // most, its plan's the first: 1 of a type of one stage.
-  bool search = 5;
-  uint32 max_stages = 6;
-  // Its roles, in its parameters' fields' order.
-  repeated RoleField roles = 7;
-}
-
-// A field of a type's parameters that is a role (roles.proto).
-message RoleField {
-  string field = 1;
-  // The full name of its message: "ledare.Net" or "ledare.Source".
-  string type = 2;
-  bool repeated = 3;
 }

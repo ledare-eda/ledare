@@ -30,7 +30,9 @@ specs is built: its model's protos, its reader and its type checker, the crate
 ([decisions/specs.md](../decisions/specs.md#the-format-of-benches-and-specs),
 [bench_format.md](../bench_format.md)), with the OTA's bench and its two specs
 in it (`blocks/ota/ota.bench`, `ota.spec`, `ota_low_offset.spec`), checked
-against the types' descriptions; the runner is left.
+against the types' descriptions. Of the runner, planned in five MRs (step 5),
+the first is built, its planning: it plans the OTA's checks from its files as
+data, every request the Python checks' to the byte but the loop's.
 
 ## Why
 
@@ -1132,14 +1134,105 @@ requests and rerun simulations (the user's decision of 2026-11-18).
    ([decisions/specs.md](../decisions/specs.md), "The format grows by additions,
    ...").
 
-   **Left of step 5:** the Rust runner, which reads a bench's and a spec's files
-   through the format, checked against the descriptions of the types that the
-   bench's `deps` name, evaluates fixtures into testbenches and instances'
-   parameters at each condition, calls the types' programs as actions, holds a
-   search to its `max_stages` and the read-back of the stress before an
-   extraction, merges and simulates what they plan, and reads their results into
-   the expectation core; the test of the runner's reports against the Python's;
-   then the Python bench and specs go, with the decision entries above.
+   **The runner, in five MRs** (the plan of 2026-11-19), each keeping every
+   report, table and request the same bytes, with tests, and under about 3,000
+   lines of new code where it can be. The runner is Rust, in
+   `ledare/spec/runner` (the crate `spec_runner`, its binary and its rules,
+   runner.bzl); what only Python builds of a check's block, a program of the
+   framework's writes for it (`ledare/spec/dut`); and the Python OTA runs as it
+   does until the last MR.
+
+   - **(a) Planning** (built). A spec check's plan is calls on its types'
+     programs ([decisions/specs.md](../decisions/specs.md#the-runner)):
+     `spec_runner plan` reads the bench and the spec and checks them, as
+     `//blocks/ota:ota_format_test` does; resolves each test's conditions as
+     conditions.py does, the supply's cap among them; expands each population
+     around an instance, Monte Carlo's samples and the gradients' sixteen cases,
+     and applies an instance's own condition (`at`); evaluates each fixture's
+     values and each instance's parameters there, typed again in the units of
+     their names' values; builds each fixture's testbench as `Netlist.build`
+     builds a drawn one, named by its content; and writes each type's calls, a
+     `Requests` a type, each fixture once, which each type's program answers in
+     an action of its own. A search whose `max_stages` is more than the block's
+     schedule allocates is refused, as `plan_stage` refuses it. What it reads of
+     the block, the block under test from its schematic or extracted from its
+     layout, with its fingers' places, its units and its scale of the stress,
+     its parameters and requirements in binary, the PDK's descriptor and the
+     estimates that its samples deal, `ledare/spec/dut` writes, through
+     runner.py's helpers. A testbench is held to what `Netlist.build`'s
+     validation refuses of it, as a negative load.
+     `//blocks/ota:ota_runner_plan_test` holds the plans of the OTA's twelve
+     checks, of ota, ota_fast and ota_low_offset on both PDKs, before layout and
+     after it, to the first round of the Python checks' pools: each call is the
+     Python check's entry of its id, once, its simulations in their order, their
+     requests to the byte and their sessions and stress as the Python's plans
+     record them; the low-offset OTA's systematic drift is its offset's and its
+     nominal offset's, which the bench of data measures apart; and the loop's
+     request is the Python's without its operating point, that analysis's lines,
+     its output and the outputs' numbers after it, every other byte the same
+     (above). Of 125 calls a check of the OTA and ota_fast and 296 of
+     ota_low_offset; and the comparison fails where the runner's plan drops a
+     call, repeats one, swaps two samples or cases, or plans another loop. Two
+     things the plan didn't say: a type's description moved to
+     description.proto, as protocol.proto's crate, through which the runner
+     writes the calls, can name no type of descriptor.proto; and the crates of
+     the runner's protos have BTreeMaps
+     (`buffa_rust_library(ordered_maps = True)`), as buffa's HashMaps encode a
+     map in a random order, and an action's output is the same bytes in every
+     run.
+   - **(b) Simulation and extraction.** The runner's pool, a rule beside
+     `spec_simulations` with its stages: each round, `spec_runner` writes each
+     type's calls, the first round's plans and a search's advances after, each
+     type answers in its action, and `spec_runner` gathers their simulations
+     into the round's plan (`Preparation`) and requests as `plan_stage` writes
+     them, so that the merge (`LedareMerge`), the copy of a complete round and
+     the solver's actions (`LedareSimulate`) run on them as they are, with the
+     Python pool's digests, and so its cache. It holds a search to its type's
+     `max_stages`, from its description, by `Advance.stage`, apart from the
+     pool's capacity, as `plan_stage` holds a measurement. Then each call's
+     extraction, from the last stage's results of its simulations
+     (`simulation_result`), after the runner holds what ngspice read back of
+     each finger's stress to the estimate, `data_of`'s check (readback.py's
+     `checked`, ported), by the coefficients of the PDK's stress estimates,
+     which `dut` writes. Tested: the runner's pools' results are the Python
+     pools', request by request, but the loop's, and each extraction's figures
+     the Python bench's readers' to the bit, the loop's from its own request; a
+     test of the runner's own holds a search to its stages, as the OTA has none.
+   - **(c) Expectations and the report.** `spec_runner` evaluates each test's
+     expectations at each condition through the expectation core's crates,
+     natively: values and limits from the extracted results, the block's
+     messages, the condition and the framework's figures (`layout.area`, from
+     the cells, which `dut` writes, and `process.*`), Monte Carlo statistics and
+     gradient sensitivities of a population; records each measurement with its
+     test, `test_<name>` as reports name them until the prefix is dropped
+     ("Specs: data"), and its condition; and writes the SpecReport with
+     `reports`' summaries and text writer, with what runner.py records beside
+     the measurements: the supply's cap, the estimates chosen and the stress,
+     what the netlists dealt and read back, and the determinism of the block's
+     generator, which `dut` checks. Tested: the reports of the OTA's twelve
+     checks from the runner's pools are the Python checks' to the byte, side by
+     side, on both PDKs.
+   - **(d) The hooks and the sweeps from data.** What reads a spec beside its
+     check: the layout's checks, the symmetry, electromigration, voltage and
+     hot-carrier checks, and the children test, which read its DC states and
+     activities through Python, and the block's sweep, which runs it in process.
+     Each is given the spec of data: the hooks' fixtures as the testbenches that
+     the runner builds, at the conditions that each check plans, through a
+     program of the runner's or an extension of its crate (this MR's choice, the
+     plan's open question), and the sweep its variants' checks through the
+     runner. Tested: those checks' requests and reports of the OTA are the same
+     bytes from the spec of data as from the Python.
+   - **(e) The switch.** The data files become the OTA's: `ledare_block` takes
+     the bench, the spec, the types and the requirements' message by name; the
+     Python bench and specs go, `ota_measurement_types_test` and
+     `ota_gradient_test` read the runner's, and the tests that compared the
+     runner with the Python go with it, or hold its bytes as goldens (this MR's
+     choice). It edits decisions.md's "Python for block code" and "Bench solver
+     work is declared before checks run", their entries in decisions/blocks.md,
+     decisions/netlists_and_simulation.md and decisions/specs.md, and
+     AGENTS.md's row for benches and specs, which gains docs/bench_format.md and
+     docs/measurement_types.md; and step 5 is done. The loop's requests change,
+     and rerun its simulations once, moving no figure.
 
 6. **The blocks, one by one,** a library type extracted when its second user
    comes, and the searches of several stages ported as custom types. A suggested

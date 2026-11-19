@@ -45,7 +45,7 @@ from ledare.pdk import pdk_pb2
 from ledare.pdk.pdk import Pdk
 from ledare.quantity import quantity
 from ledare.spec.conditions import Condition
-from ledare.spec.measurements import protocol_pb2
+from ledare.spec.measurements import description_pb2, protocol_pb2
 from ledare.spec.measurements.measurement_type import (
     Done,
     Fixture,
@@ -328,14 +328,16 @@ def _add_files(files: Any, *messages: Descriptor) -> None:
         file.CopyToProto(files.file.add())
 
 
-def describe(measurement_type: MeasurementType[Any, Any]) -> protocol_pb2.Description:
+def describe(
+    measurement_type: MeasurementType[Any, Any],
+) -> description_pb2.Description:
     """What a bench's checker and the runner read of `measurement_type`
     before anything simulates: its messages' full names and their files,
     whether it searches and in how many stages at most, and its roles."""
     parameters = measurement_type.parameters.DESCRIPTOR
     result = measurement_type.result.DESCRIPTOR
     assert parameters is not None and result is not None
-    found = protocol_pb2.Description(
+    found = description_pb2.Description(
         type=type(measurement_type).__name__,
         parameters=parameters.full_name,
         result=result.full_name,

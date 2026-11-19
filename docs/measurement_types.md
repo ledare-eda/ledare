@@ -16,9 +16,9 @@ running it as its program.
 
 ## A type
 
-A type is a module with a class, and a proto file of its schemas: its
-parameters message, whose quantities state their dimensions and whose fields of
-the roles' messages are its interface, and its result message.
+A type is a module with a class, and a proto file of its schemas: its parameters
+message, whose quantities state their dimensions and whose fields of the roles'
+messages are its interface, and its result message.
 
 ```proto
 message AmplifierOffsetParameters {
@@ -72,12 +72,14 @@ OpenLoopResponse's `unity_gain`.
   refuse a name that the fixture doesn't have of the role's kind, and the
   program refuses an instance whose singular role is unbound before it calls the
   type. Never name a net by convention.
+
 - **The fixture** is the testbench as built (`Fixture.testbench`, a `Block`).
   What the type needs of its values it reads through a role: AmplifierSwing
   sweeps about its source's DC value, which the fixture set, rather than taking
-  the common mode again as a parameter. The fixture and the condition's PDK
-  are the call's own: the program lowers the simulations from its own, so what
-  a type does to its views, or keeps of them, reaches no request.
+  the common mode again as a parameter. The fixture and the condition's PDK are
+  the call's own: the program lowers the simulations from its own, so what a
+  type does to its views, or keeps of them, reaches no request.
+
 - **`plan`** gives the simulations of its fixture at the condition that it is
   given: a `Simulation` of analyses, each the framework's `Op`, `Dc`, `Ac` or
   `Tran` of plain numbers and strings, in their order, the nets inside the
@@ -86,6 +88,7 @@ OpenLoopResponse's `unity_gain`.
   `extract` reads. A figure at another condition, as the OTA's drift reads its
   offset at the nominal one, is another instance, which the bench's expression
   combines.
+
 - **Drives** are how one fixture serves simulations of other stimuli. A
   comparator's scan drives its inputs' sources with the scan's differences:
 
@@ -107,6 +110,7 @@ OpenLoopResponse's `unity_gain`.
   the fixture with its drives applied, which is the testbench that a bench would
   build with those values, its request to the byte
   (`blocks/strongarm/strongarm_drives_test.py`).
+
 - **`extract`** gives the result from `results.sessions`, each simulation's
   `Result`s in its plan's order. It gives each figure as a quantity in the unit
   in which it computes it, leaves unset a figure that it can't find, as a
@@ -165,7 +169,7 @@ It makes:
 
 - `amplifier_swing_program`, the type's program;
 - `amplifier_swing_description`, its description, which the program writes at
-  build time with `--describe` (`Description` of `protocol.proto`: its
+  build time with `--describe` (`Description` of `description.proto`: its
   messages' full names and files, whether it searches and its `max_stages`, its
   roles), and gives with the program as a `LedareMeasurementInfo`, as
   `amplifier_swing` does, by which a bench names the type in its `deps`;
@@ -175,9 +179,9 @@ It makes:
   in `srcs`, and every application's Python source that they carry in their
   runfiles, through `deps` and `data`, have no side effects, as a block's code
   has none: they import the type's interface and schemas, and call
-  `program.serve` only in their `if __name__ == "__main__":`. It trusts
-  external repositories and Ledare's framework, and detects mistakes rather
-  than sandboxing a type.
+  `program.serve` only in their `if __name__ == "__main__":`. It trusts external
+  repositories and Ledare's framework, and detects mistakes rather than
+  sandboxing a type.
 
 A type depends on `//ledare/spec:conditions`, not on the spec library.
 
@@ -195,17 +199,15 @@ amplifier_swing --requests=<file> --responses=<file>
   fixtures that the file holds once each, and a condition, and its response the
   simulations, lowered into the requests and sessions that today's planning
   makes (`PlannedSimulation`), and of a search its state.
-- An **advance** gives a search's condition, its state, its last stage's
-  results and that stage's number, from 1, and its response the next stage, or
-  its end.
+- An **advance** gives a search's condition, its state, its last stage's results
+  and that stage's number, from 1, and its response the next stage, or its end.
 - An **extract** gives the last stage's results, each analysis's raw plot, and
   its response the result.
 
 A call that fails is answered with its error, and the others as they would be
 alone. `protocol.py` makes a request's messages of today's Python:
 `fixture_proto(testbench)`, `condition_proto(condition)`, `pack(parameters)`,
-and the results of a planned simulation from the solver's
-(`simulation_result`).
+and the results of a planned simulation from the solver's (`simulation_result`).
 
 ## Testing a type
 
@@ -216,11 +218,12 @@ depends on the program (`data`) gives it requests and reads its responses,
 responses = run(program("_main/blocks/ota/amplifier_swing_program"), requests)
 ```
 
-and `bazel run //ledare/spec/measurements:harness -- --program=<path>
---requests=<file>` prints the responses to a file of requests. Ledare's library
-is tested on fixtures of its own, whose figures their circuits give
-(`library_test.py`). A type that a bench's measurement is ported to is held to
-the bench: its requests, made from the bench's own fixtures, are the bench's
-preparation's to the byte, and its figures, from the bench's own results, its
-readers' to the bit, as `blocks/ota/ota_measurement_types_test.py` holds the
-OTA's four, or the port's MR says which moved and why.
+and
+`bazel run //ledare/spec/measurements:harness -- --program=<path> --requests=<file>`
+prints the responses to a file of requests. Ledare's library is tested on
+fixtures of its own, whose figures their circuits give (`library_test.py`). A
+type that a bench's measurement is ported to is held to the bench: its requests,
+made from the bench's own fixtures, are the bench's preparation's to the byte,
+and its figures, from the bench's own results, its readers' to the bit, as
+`blocks/ota/ota_measurement_types_test.py` holds the OTA's four, or the port's
+MR says which moved and why.

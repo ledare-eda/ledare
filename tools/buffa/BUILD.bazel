@@ -105,3 +105,29 @@ rust_test(
         "@crates//:buffa",
     ],
 )
+
+# user.proto's crate again, with BTreeMaps, which encode in their keys' order.
+buffa_rust_library(
+    name = "ordered_user_rust_proto",
+    ordered_maps = True,
+    proto = ":user_proto",
+    visibility = ["//visibility:private"],
+    deps = [":base_rust_proto"],
+)
+
+# That a crate with `ordered_maps` holds its maps as BTreeMaps and encodes
+# their entries in their keys' order, which the default crate decodes.
+rust_test(
+    name = "ordered_maps_test",
+    size = "small",
+    srcs = ["ordered_maps_test.rs"],
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    deps = [
+        ":base_rust_proto",
+        ":ordered_user_rust_proto",
+        ":user_rust_proto",
+        "@crates//:buffa",
+    ],
+)
