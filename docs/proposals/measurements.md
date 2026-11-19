@@ -2,16 +2,15 @@
 
 Status: accepted, from the user's direction and decisions of 2026-11-18 (the
 user's decisions, at the end). Step 1, the quantity crate's expression evaluator
-and type checker, is built. Step 2 is begun: a measurement declares its result's
-type, `result=`, which every reading checks; the OTA's, the voltage divider's,
-the blocks' single quantities and Ledare's fixtures' declare theirs, 43 of 75,
-and the rest declare `result=UNDECLARED` until they are converted. Of step 3,
-the expectation core in Rust, the first three of its seven slices are built:
-limits, margins and the order of measurements, and recording a measurement, in
-the crate `expectations` and its extension, `ledare.spec._expectations`; and
-summaries and merges of shards, in the crates `reports` and `reading` and their
-extensions ([decisions/specs.md](../decisions/specs.md), "The expectation core
-is the crate `expectations`, ...").
+and type checker, is built. Step 2 is done: every measurement, the blocks', the
+sign-off's and Ledare's fixtures', declares its result's type, `result=`, a
+message or a quantity of a dimension, which every reading checks. Of step 3, the
+expectation core in Rust, the first three of its seven slices are built: limits,
+margins and the order of measurements, and recording a measurement, in the crate
+`expectations` and its extension, `ledare.spec._expectations`; and summaries and
+merges of shards, in the crates `reports` and `reading` and their extensions
+([decisions/specs.md](../decisions/specs.md), "The expectation core is the crate
+`expectations`, ...").
 
 ## Why
 
@@ -622,7 +621,12 @@ requests and rerun simulations (the user's decision of 2026-11-18).
    and evaluates the expressions of the OTA's bench and specs (step 5) from
    trees built in its tests, and gives Python's doubles for their arithmetic.
 
-2. **Declared schemas on today's measurements, moving nothing else.**
+2. **Declared schemas on today's measurements, moving nothing else** (done).
+   Every `@measurement` declares a message or a dimension, the blocks' dataclass
+   results became messages of their protos and their helpers functions, the
+   sign-off's measurements give messages that their checks read into the arrays
+   they compute with, and `UNDECLARED` is gone, every report and table the same
+   bytes.
 
    - `@measurement(..., result=<type>)`: every result is a proto message whose
      quantities state their dimensions, or a `Quantity` of a stated dimension:
@@ -650,9 +654,10 @@ requests and rerun simulations (the user's decision of 2026-11-18).
      (`Catalog.read`): its message type, and every quantity's dimension, through
      `quantity.check`.
 
-   - Until every result is converted, a measurement not yet converted declares
-     `result=UNDECLARED`, which nothing checks, so that what remains is listed
-     in the benches' source; the step's last MR removes it.
+   - Until every result was converted, a measurement not yet converted declared
+     `result=UNDECLARED`, which nothing checked, so that what remained was
+     listed in the benches' source; the step's last MR removed it, with the
+     sign-off's own measurements converted.
 
    Done when every `@measurement` in `blocks` and in Ledare's fixtures declares
    its result, the runner checks them, no dataclass result is left, and every

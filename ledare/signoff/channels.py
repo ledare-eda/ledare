@@ -51,6 +51,7 @@ from typing import Any
 import numpy as np
 import numpy.typing as npt
 
+from ledare.signoff.channels_pb2 import ActivityChannels
 from ledare.signoff.electromigration.at import At
 from ledare.signoff.electromigration.entering import period
 from ledare.signoff.symmetry import operating_point
@@ -58,7 +59,6 @@ from ledare.sim import session_pb2
 from ledare.sim.simulator import Lowered, Result
 from ledare.spec import preparation, preparation_pb2
 from ledare.spec.bench import (
-    UNDECLARED,
     Bench,
     BenchUse,
     MeasurementData,
@@ -138,13 +138,14 @@ class Channels:
 
 def channels_of(
     bench: Any, dut: Any, result: Result, start: float, stop: float
-) -> Channels:
+) -> ActivityChannels:
     """Each MOSFET's channel current and terminals' voltages over the
     period from `start` to `stop` of `result`, a transient of the metered
     copy of testbench `bench` (`operating_point.metered`), whose device
     under test is `dut`: its static drain current, a magnitude, signed by
     its V_DS, as the channel's current runs from the higher of its drain
-    and its source to the lower."""
+    and its source to the lower; as the channels' measurement gives them,
+    which `channels_from` reads."""
     volts = operating_point.metered_voltages(bench, dut, result)
     names = list(result.plot.vectors)
     series: dict[str, dict[str, Series]] = {}
@@ -159,10 +160,32 @@ def channels_of(
             "s": terminals["s"],
         }
     times, kept = period(result.x, series, start, stop)
+    found = ActivityChannels(times=times.tolist())
+    for flat, channel in kept.items():
+        into = found.channels[flat]
+        into.amperes.extend(channel["id"].tolist())
+        into.drain_volts.extend(channel["d"].tolist())
+        into.source_volts.extend(channel["s"].tolist())
+    return found
+
+
+def _array(values: Sequence[float]) -> Series:
+    """A message's repeated doubles as an array, by `fromiter`, which reads
+    upb's container about a third faster than `np.array`."""
+    return np.fromiter(values, dtype=np.float64, count=len(values))
+
+
+def channels_from(found: ActivityChannels) -> Channels:
+    """The channels that the channels' measurement gives, `found`, as the
+    hot carrier check reads them, by device in the order of their names."""
+    kept = sorted(found.channels.items())
     return Channels(
-        times,
-        {flat: found["id"] for flat, found in kept.items()},
-        {flat: {"d": found["d"], "s": found["s"]} for flat, found in kept.items()},
+        _array(found.times),
+        {flat: _array(channel.amperes) for flat, channel in kept},
+        {
+            flat: {"d": _array(channel.drain_volts), "s": _array(channel.source_volts)}
+            for flat, channel in kept
+        },
     )
 
 
@@ -189,8 +212,8 @@ class _ActivityChannels(Bench):
             (built.transient,),
         )
 
-    @measurement(prepare=_prepare, result=UNDECLARED)
-    def channels(self, data: MeasurementData, name: str) -> Channels:
+    @measurement(prepare=_prepare, result=ActivityChannels)
+    def channels(self, data: MeasurementData, name: str) -> ActivityChannels:
         """Each MOSFET's channel current and terminals' voltages over the
         period that the activity's transient ends with."""
         built = _activity(self.spec, name).activity(self.spec, self.condition)
@@ -233,7 +256,7 @@ def readings(spec: Spec[Any, Any], benches: Sequence[object]) -> dict[At, Channe
             at = At(name, bench.condition.describe())
             if at in found:
                 raise ChannelsError(f"{at.describe()} is simulated twice")
-            found[at] = bench.channels(name)
+            found[at] = channels_from(bench.channels(name))
     return found
 
 

@@ -51,7 +51,12 @@ message CalibrationBatch {
   }
 }
 
-// Explicit state for voltage, held-device and mismatch stages.
+// Explicit state for voltage, held-device and mismatch stages, and, done,
+// the result of the calibration's measurement
+// (`_CalibrationBench.calibrated`): its plan and its one batch, every
+// sample's, which `collect` reduces to the spreads that the symmetry test
+// compares the groups with. It is done at phase 3, or at phase 2 with an
+// empty batch where every matched MOSFET is off and no unit is calibrated.
 message CalibrationState {
   uint32 phase = 1;
   CalibrationPlan plan = 2;

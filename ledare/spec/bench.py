@@ -7,13 +7,10 @@ that dimension. Every reading of a result checks it against that
 declaration (`MeasurementCall.read`), so that a figure of another dimension
 fails as its result is read, naming the bench and the measurement, rather
 than at `expect` (decisions/specs.md, "A measurement gives its figures
-as quantities, ..."). A measurement whose result isn't yet a message or a
-quantity, a dataclass, a list or a helper's waveforms, says so with
-`result=UNDECLARED`, which step 2 of proposals/measurements.md removes."""
+as quantities, ...")."""
 
 from __future__ import annotations
 
-import enum
 import inspect
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
@@ -21,7 +18,6 @@ from typing import (
     Any,
     Concatenate,
     Generic,
-    Literal,
     ParamSpec,
     TypeAlias,
     TypeVar,
@@ -71,27 +67,15 @@ def dimension(unit: str) -> Dimension:
     return Dimension(unit)
 
 
-class Undeclared(enum.Enum):
-    """`UNDECLARED`'s type."""
-
-    UNDECLARED = "undeclared"
-
-
-# The declared result of a measurement whose result is neither a message nor
-# a quantity yet, a dataclass, a list or a dict of them, or a helper's
-# waveforms, which nothing checks: step 2 of proposals/measurements.md makes
-# each a message, or a helper a function, and then removes it.
-UNDECLARED = Undeclared.UNDECLARED
-
-# What a measurement declares its result to be: a message class, a quantity
-# of a dimension, or nothing yet.
-ResultType: TypeAlias = type[Message] | Dimension | Literal[Undeclared.UNDECLARED]
+# What a measurement declares its result to be: a message class, or a
+# quantity of a dimension.
+ResultType: TypeAlias = type[Message] | Dimension
 
 
 def _declared(result: object) -> ResultType:
     """`result`, which `measurement` was given, if it is a declaration of a
     result; raises TypeError otherwise."""
-    if result is UNDECLARED or isinstance(result, Dimension):
+    if isinstance(result, Dimension):
         return result
     if isinstance(result, type) and issubclass(result, Message):
         if result is Quantity:
@@ -100,8 +84,7 @@ def _declared(result: object) -> ResultType:
             )
         return result
     raise TypeError(
-        "a measurement's result is a message class, "
-        f'dimension("V") or UNDECLARED, not {result!r}'
+        f'a measurement\'s result is a message class or dimension("V"), not {result!r}'
     )
 
 
@@ -110,8 +93,6 @@ def _check(declared: ResultType, result: object, source: str) -> None:
     `declared` states: a message of its class, whose every quantity has
     its value and its unit, of its field's dimension (`quantity.check`), or
     a `Quantity` so of a declared dimension."""
-    if declared is UNDECLARED:
-        return
     try:
         if isinstance(declared, Dimension):
             if not isinstance(result, Quantity):
@@ -350,18 +331,6 @@ def measurement(
 ]: ...
 
 
-@overload
-def measurement(
-    *,
-    prepare: Callable[Concatenate[B, P], Preparation],
-    result: Literal[Undeclared.UNDECLARED],
-    advance: Callable[Concatenate[B, MeasurementData, P], Step | Done] | None = None,
-    max_stages: int = 1,
-) -> Callable[
-    [Callable[Concatenate[B, MeasurementData, P], T]], Measurement[B, P, T]
-]: ...
-
-
 def measurement(
     *,
     prepare: Callable[Concatenate[B, P], Preparation],
@@ -375,7 +344,7 @@ def measurement(
     gives its simulations, or with `advance` the first `Step` of a search
     of at most `max_stages` stages, and `result` declares what `read`
     returns, a message class or `dimension(...)`, which every reading
-    checks, or `UNDECLARED`."""
+    checks."""
     declared = _declared(result)
     if type(max_stages) is not int or max_stages < 1:
         raise ValueError("max_stages must be a positive integer")

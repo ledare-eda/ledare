@@ -9,7 +9,6 @@ from typing import Any
 from ledare.quantity.quantity import Quantity, QuantityError
 from ledare.spec import measurement_pb2
 from ledare.spec.bench import (
-    UNDECLARED,
     Bench,
     MeasurementCall,
     MeasurementData,
@@ -40,10 +39,6 @@ class _Bench(Bench):
 
     @measurement(prepare=_prepare, result=measurement_pb2.Condition)
     def condition_message(self, data: MeasurementData) -> measurement_pb2.Condition:
-        return self.gives
-
-    @measurement(prepare=_prepare, result=UNDECLARED)
-    def anything(self, data: MeasurementData) -> object:
         return self.gives
 
 
@@ -123,10 +118,6 @@ class DeclaredResultTest(unittest.TestCase):
         ):
             _read(_Bench.condition_message.call(), {})
 
-    def test_an_undeclared_result_is_unchecked(self) -> None:
-        for given in (1.0, ("a", "tuple"), Quantity(value=1, unit="A")):
-            self.assertIs(_read(_Bench.anything.call(), given), given)
-
     def test_a_bench_reads_its_own_measurement_checked(self) -> None:
         """A bench's own method, as a bench test calls it after preparing
         its declarations, reads the same check."""
@@ -168,10 +159,10 @@ class DeclarationTest(unittest.TestCase):
         with self.assertRaisesRegex(TypeError, r'result=dimension\("V"\)'):
             measurement(prepare=_Bench._prepare, result=Quantity)
 
-    def test_a_result_is_a_message_class_a_dimension_or_undeclared(self) -> None:
-        for result in (float, "V", measurement_pb2.Condition(), None):
+    def test_a_result_is_a_message_class_or_a_dimension(self) -> None:
+        for result in (float, "V", measurement_pb2.Condition(), None, "undeclared"):
             with self.subTest(result=result):
-                with self.assertRaisesRegex(TypeError, "UNDECLARED"):
+                with self.assertRaisesRegex(TypeError, "message class or dimension"):
                     # Refused as it runs, whatever ty says of it.
                     measurement(prepare=_Bench._prepare, result=result)  # ty: ignore[no-matching-overload]
 

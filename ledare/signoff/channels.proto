@@ -1,0 +1,24 @@
+// The channels that the hot carrier check reads (channels.py).
+syntax = "proto3";
+
+package ledare;
+
+// A period of an activity at one condition, the result of the channels'
+// measurement (`_ActivityChannels.channels`): each MOSFET's current through
+// its channel and its terminals' voltages, by its name in the block's flat
+// netlist, each at every time of `times`. Its reader reads the map sorted by
+// its keys (`channels_from`).
+message ActivityChannels {
+  // The period's times, in seconds, from its start to its end.
+  repeated double times = 1;
+  map<string, Channel> channels = 2;
+  message Channel {
+    // The current through the channel at each of `times`, in amperes,
+    // positive from the drain to the source.
+    repeated double amperes = 1;
+    // The drain's voltage at each of `times`, in volts.
+    repeated double drain_volts = 2;
+    // The source's voltage at each of `times`, in volts.
+    repeated double source_volts = 3;
+  }
+}
