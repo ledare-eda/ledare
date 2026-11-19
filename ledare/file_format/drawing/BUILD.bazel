@@ -1,0 +1,39 @@
+load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
+
+package(default_visibility = ["//ledare:users"])
+
+# The crate `file_drawing`: a drawing in a file of Python's syntax, as a
+# bench's fixture holds one and a drawn schematic's file is to
+# (proposals/schematic_format.md, "Where the code lives"): its string read
+# from Ruff's tree, raw or holding no `\`; its lines' endings and the bound
+# of its cells; its parser's lines and columns as places in the file; and
+# how a printer writes it. Benches' and specs' format (ledare/spec/format)
+# depends on it; it depends on no format's crate, only on Ruff's tree and
+# the drawing's parser, and `file_format`, its parent, on neither.
+rust_library(
+    name = "drawing",
+    srcs = [
+        "lib.rs",
+        "place.rs",
+        "print.rs",
+        "read.rs",
+        "tests.rs",
+    ],
+    crate_name = "file_drawing",
+    deps = [
+        "//ledare/schematic/parser",
+        "@crates//:ruff_python_ast",
+        "@crates//:ruff_text_size",
+    ],
+)
+
+rust_test(
+    name = "drawing_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":drawing",
+    # The tests read an expression with Ruff's parser, as a format does.
+    deps = ["@crates//:ruff_python_parser"],
+)

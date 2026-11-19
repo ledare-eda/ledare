@@ -50,6 +50,29 @@ impl At {
     }
 }
 
+/// Where a drawing's place stands (`file_drawing`), and back.
+impl From<file_drawing::At> for At {
+    fn from(at: file_drawing::At) -> At {
+        At {
+            line: at.line,
+            column: at.column,
+            start: at.start,
+            end: at.end,
+        }
+    }
+}
+
+impl From<At> for file_drawing::At {
+    fn from(at: At) -> file_drawing::At {
+        file_drawing::At {
+            line: at.line,
+            column: at.column,
+            start: at.start,
+            end: at.end,
+        }
+    }
+}
+
 /// A failure, in a file, at a place in it where the model was read from one.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Diagnostic {

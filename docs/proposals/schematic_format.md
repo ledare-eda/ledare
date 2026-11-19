@@ -1,8 +1,9 @@
 # Proposal: drawn schematics as data, `<block>.schi`
 
-Status: proposed; steps 1 and 2a are built: the rename, and the formulas' crate,
-which Stick's front end uses. The steps are outlined, each with what it is done
-by; a step's MR may detail it first, as the other proposals' steps were.
+Status: proposed; steps 1, 2a and 2b are built: the rename, the formulas' crate,
+which Stick's front end uses, and a drawing in a file, which the bench format
+uses. The steps are outlined, each with what it is done by; a step's MR may
+detail it first, as the other proposals' steps were.
 
 ## Why
 

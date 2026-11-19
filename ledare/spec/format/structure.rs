@@ -267,8 +267,8 @@ pub fn bench(bench: &Bench) -> Vec<Diagnostic> {
         // A file holds a drawing as it is, in a raw triple-quoted string,
         // which the printer writes it in.
         let drawing = &fixture.drawing;
-        if !print::holds(&drawing.text, '"') && !print::holds(&drawing.text, '\'') {
-            structure.error(&drawing.place, names::UNQUOTABLE);
+        if !file_drawing::quotable(&drawing.text) {
+            structure.error(&drawing.place, file_drawing::UNQUOTABLE);
         }
         structure.keys(
             "a fixture's parameters",

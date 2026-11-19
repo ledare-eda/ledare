@@ -40,7 +40,7 @@ use quantity::evaluator::{Binary, Checked, Node, Value, check as check_units, ev
 use quantity_from_python::Location;
 use schematic_parser::{Connectivity, PinNames};
 
-use crate::diagnostic::{At, Diagnostic, File, listed, to_u32};
+use crate::diagnostic::{At, Diagnostic, File, listed};
 use crate::estimates::{Operand, analysis};
 use crate::expression::{
     self, CONDITION, LAYOUT, PARAMETERS, PDK, PROCESS, Population, REQUIREMENTS, Read,
@@ -72,12 +72,6 @@ pub const FRAMEWORK: &[(&str, &str, bool)] = &[
     ("process().threshold_gradient", "V/m", true),
     ("process().current_factor_gradient", "%/mm", true),
 ];
-
-/// The most cells that a drawing's grid holds, its widest line's width
-/// times its lines, refused before its parser allocates eight connection
-/// points a cell: a fixture's drawing is a thousand cells or so, the OTA's
-/// 54 by 11.
-pub const MOST_CELLS: usize = 100_000;
 
 /// The message of a PDK's descriptor, which `pdk()` reads, where the block's
 /// descriptors hold it.
@@ -1150,7 +1144,7 @@ impl Checker<'_> {
         elements: &BTreeMap<String, ElementKind>,
     ) -> Option<BTreeSet<String>> {
         let file = File::Bench;
-        let drawing = &fixture.drawing;
+        let drawing = drawn(&fixture.drawing);
         let mut pins = PinNames::new();
         for (name, kind) in elements {
             let names: Vec<String> = match kind {
@@ -1159,31 +1153,10 @@ impl Checker<'_> {
             };
             pins.insert(name.clone(), names);
         }
-        // The parser reads lines that `\n` ends: a file's `\r\n` and `\r`
-        // end them too, and places map back to the text as it is written.
-        let text = drawing.text.replace("\r\n", "\n").replace('\r', "\n");
-        let width = text.split('\n').map(str::len).max().unwrap_or(0);
-        let height = text.split('\n').count();
-        let cells = width.saturating_mul(height);
-        if cells > MOST_CELLS {
-            self.error(
-                file,
-                drawn_at(drawing, 0, 0, 1),
-                format!(
-                    "a drawing is at most {MOST_CELLS} cells, its widest line's width times its lines, and this is {width} by {height}: draw it smaller"
-                ),
-            );
-            return None;
-        }
-        let connectivity: Connectivity = match schematic_parser::parse(&text, &pins) {
+        let connectivity: Connectivity = match drawing.parse(&pins) {
             Ok(connectivity) => connectivity,
-            Err(error) => {
-                let place = drawn_at(drawing, error.line, error.column, 1);
-                self.error(
-                    file,
-                    place,
-                    format!("the drawing doesn't parse: {}", error.message),
-                );
+            Err(refusal) => {
+                self.error(file, refusal.at.map(At::from), refusal.message);
                 return None;
             }
         };
@@ -1221,7 +1194,7 @@ impl Checker<'_> {
             })
             .collect();
         for element in &connectivity.elements {
-            let place = drawn_at(drawing, element.line, element.column, element.name.len());
+            let place = drawing.element(element).map(At::from);
             if !elements.contains_key(&element.name) {
                 self.error(
                     file,
@@ -2088,54 +2061,12 @@ fn argument_at(argument: &crate::model::Argument) -> Option<At> {
     at(place)
 }
 
-/// Where the drawing's `line` and `column`, from 1, the column in
-/// characters, as its parser counts both, stand in its file, for `length`
-/// characters; its first character where the parser gives no place, 0. The
-/// drawing's lines end at `\n`, `\r\n` and a `\r` alone, as the parser
-/// reads them once they are `\n`, and every range stands on characters'
-/// boundaries.
-fn drawn_at(drawing: &Drawing, line: usize, column: usize, length: usize) -> Option<At> {
-    let place = at(&drawing.place)?;
-    let text = drawing.text.as_str();
-    let char_end = |from: usize, count: usize, limit: usize| {
-        text[from..limit]
-            .char_indices()
-            .nth(count)
-            .map_or(limit, |(offset, _)| from + offset)
-    };
-    if line == 0 {
-        let end = char_end(0, 1, text.len());
-        return Some(At {
-            end: place.start + to_u32(end.max(1)),
-            ..place
-        });
+/// A fixture's drawing as `file_drawing` parses it and places what it
+/// draws: its text, and where it stands where its model was read from a
+/// file.
+fn drawn(drawing: &Drawing) -> file_drawing::Drawing<'_> {
+    file_drawing::Drawing {
+        text: &drawing.text,
+        place: at(&drawing.place).map(Into::into),
     }
-    let mut starts = vec![0];
-    let bytes = text.as_bytes();
-    for (i, byte) in bytes.iter().enumerate() {
-        let ends = match byte {
-            b'\n' => true,
-            b'\r' => bytes.get(i + 1) != Some(&b'\n'),
-            _ => false,
-        };
-        if ends {
-            starts.push(i + 1);
-        }
-    }
-    let line_start = starts.get(line - 1).copied().unwrap_or(text.len());
-    let line_end = text[line_start..]
-        .find(['\r', '\n'])
-        .map_or(text.len(), |end| line_start + end);
-    let start = char_end(line_start, column.saturating_sub(1), line_end);
-    let end = char_end(start, length.max(1), line_end).max(start);
-    Some(At {
-        line: place.line + to_u32(line) - 1,
-        column: if line == 1 {
-            (place.column + to_u32(column)).saturating_sub(1)
-        } else {
-            to_u32(column)
-        },
-        start: place.start + to_u32(start),
-        end: place.start + to_u32(end),
-    })
 }
