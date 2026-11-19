@@ -5,14 +5,29 @@
 //! else broken after its opening bracket, one element per line with a
 //! trailing comma. `layout` and `frame` are always broken, and so are the
 //! lists `frames`, `columns`, `rows`, `straps`, `symmetry` and `statements`.
+//!
+//! A string is written as JSON writes it, on one line however long; but a
+//! `why`, prose, that doesn't fit on its line or holds a paragraph break is a
+//! `"""` block wrapped at its words, where reading the block back gives the
+//! string exactly, by the rule that benches and specs share
+//! (ledare/frontend/prose).
+
+use prose_blocks::{Lines, wrap_safe};
 
 use crate::document::*;
 
 /// The lines' width, in characters, that a call, list or dict is broken to
-/// fit. A string is never broken, and a line may be longer for it.
+/// fit, and a `why`'s block is wrapped to. Any other string is never broken,
+/// nor a `why` that no block writes exactly, and a line may be longer for it.
 pub const WIDTH: usize = 100;
 
 const INDENT: &str = "    ";
+
+/// The lines that a `why`'s block is laid out to.
+const LINES: Lines = Lines {
+    width: WIDTH,
+    step: INDENT,
+};
 
 /// The canonical text of `document`.
 pub fn print(document: &Document) -> String {
@@ -53,6 +68,9 @@ enum P {
     Formula(Node),
     /// A name or a literal, which is never broken.
     Text(String),
+    /// A `why`'s value: `"..."`, or a `"""` block where it is wrap-safe and
+    /// doesn't fit on its line or holds a paragraph break.
+    Prose(String),
 }
 
 /// `value` as a string literal: in double quotes, with `"`, `\` and the
@@ -82,11 +100,26 @@ fn width(line: &str) -> usize {
     line.chars().count()
 }
 
+/// Whether `p` holds a `why` whose block is of paragraphs, which no line
+/// holds: so `p` is broken, as is everything that holds it.
+fn paragraphs(p: &P) -> bool {
+    match p {
+        P::Call { args, keywords, .. } => {
+            args.iter().any(paragraphs) || keywords.iter().any(|(_, value)| paragraphs(value))
+        }
+        P::List { items, .. } => items.iter().any(paragraphs),
+        P::Dict(entries) => entries.iter().any(|(_, value)| paragraphs(value)),
+        P::Prose(value) => wrap_safe(value) && value.contains("\n\n"),
+        P::Formula(_) | P::Text(_) => false,
+    }
+}
+
 /// `p`'s lines at `indent`, after `prefix` and before `suffix`.
 fn fmt(p: &P, indent: &str, prefix: &str, suffix: &str, force: bool) -> Vec<String> {
     let force = force
         || matches!(p, P::Call { word, .. } if *word == "layout" || *word == "frame")
-        || matches!(p, P::List { force: true, .. });
+        || matches!(p, P::List { force: true, .. })
+        || paragraphs(p);
     let one = format!("{indent}{prefix}{}{suffix}", flat(p));
     if !force && width(&one) <= WIDTH {
         return vec![one];
@@ -172,7 +205,10 @@ fn fmt(p: &P, indent: &str, prefix: &str, suffix: &str, force: bool) -> Vec<Stri
             }
             _ => vec![one],
         },
-        P::Text(_) => vec![one],
+        // A `why` that doesn't fit on its line or holds a paragraph break,
+        // where its block reads back as it.
+        P::Prose(value) if wrap_safe(value) => LINES.block(value, indent, prefix, suffix),
+        P::Text(_) | P::Prose(_) => vec![one],
     }
 }
 
@@ -224,6 +260,7 @@ fn flat(p: &P) -> String {
         ),
         P::Formula(node) => formula(node, ANY),
         P::Text(text) => text.clone(),
+        P::Prose(value) => quote(value),
     }
 }
 
@@ -412,7 +449,7 @@ impl Keywords {
 
     fn entry(mut self, entry: &Entry) -> Vec<(&'static str, P)> {
         if let Some(why) = &entry.why {
-            self.0.push(("why", string(why)));
+            self.0.push(("why", P::Prose(why.value.clone())));
         }
         if let Some(when) = &entry.when {
             self.0.push(("when", P::Formula(when_node(when))));

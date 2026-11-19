@@ -1932,40 +1932,41 @@ string however long, by the user's decision of 2026-11-19: the printer never
 changes a string's value, and never refuses one.** Prose is a `doc`, wherever it
 stands, and a reason, `no_dc_state`, `no_activity` and `no_steering`; nothing
 else is, neither a name, a net, a label nor a unit, and a drawing stays a raw
-block as it is. A block reads as its words (prose.rs): each line's indent and
-trailing blanks, a blank being a space or a tab, are dropped, and the blank
-lines before and after its text; within a paragraph, line breaks and runs of
-blanks read as one space; and a blank line, or several, parts paragraphs, which
-the model holds apart by `"\n\n"`. Its text may start right after the opening
-quotes and end at the closing ones, and `'''` reads as `"""`; any other
-character is a word's, a space that isn't ASCII's too. A block holds no `\`,
-which the reader refuses at it, saying to write the string as `"..."`, as a
-drawing that isn't raw holds none; `r"""` is a drawing's form, no prose; and a
-triple-quoted string where no prose stands, a label, a key or a string of an
-expression, is refused in words, so that no string reads as prose where it is
-verbatim. The printer writes a block where the string is wrap-safe, reading back
-from its block as itself (`wrap_safe`), and doesn't fit on its line,
-`keyword = "...",` past 100 columns, or holds a paragraph break: `keyword = """`
-at the keyword's indent; the text one level deeper, wrapped greedily at its
-words so that each line with its indent is within 100 columns, a word longer
-than that on a line of its own; a blank line between paragraphs; and `""",` at
-the keyword's indent. A string with whitespace at either end, two spaces in a
-row, a tab or any whitespace but a space, a line break but a paragraph's `\n\n`,
-a `\` or `"""` isn't wrap-safe; nor is one with a space that isn't ASCII's,
-which a block would keep but a reader would take for a space, or a control
-character, which a block would hold unseen, so that what a block doesn't show
-exactly a `"..."` string does. So `read(print(m))` is `m` and `print(read(t))`
-is `t`, as before; the structure check refuses no prose string for its
-whitespace, which stays on one line; and `format` still reads its output back to
-the same model. The predicate is held to a literal read-back of the block
-through the reader, of each kind, and the printer's models made at random hold
-prose of every kind, short and long, both forms, and texts of untidy blocks as a
-hand writes them, which format to the canonical (prose_tests.rs,
-print_tests.rs). Of the reader's guards that the canonical text is held to, a
-block changes only a file's length, measured on the canonical text, whose blocks
-indent each line, which can take a file that reads as written past it, refused
-where it is read; a block is one token of the lexer's, which nests and charges
-nothing over its lines. Stick's `why` adopts the same rule in a follow-up, so
+block as it is. A block reads as its words (`prose_blocks`,
+ledare/frontend/prose): each line's indent and trailing blanks, a blank being a
+space or a tab, are dropped, and the blank lines before and after its text;
+within a paragraph, line breaks and runs of blanks read as one space; and a
+blank line, or several, parts paragraphs, which the model holds apart by
+`"\n\n"`. Its text may start right after the opening quotes and end at the
+closing ones, and `'''` reads as `"""`; any other character is a word's, a space
+that isn't ASCII's too. A block holds no `\`, which the reader refuses at it,
+saying to write the string as `"..."`, as a drawing that isn't raw holds none;
+`r"""` is a drawing's form, no prose; and a triple-quoted string where no prose
+stands, a label, a key or a string of an expression, is refused in words, so
+that no string reads as prose where it is verbatim. The printer writes a block
+where the string is wrap-safe, reading back from its block as itself
+(`wrap_safe`), and doesn't fit on its line, `keyword = "...",` past 100 columns,
+or holds a paragraph break: `keyword = """` at the keyword's indent; the text
+one level deeper, wrapped greedily at its words so that each line with its
+indent is within 100 columns, a word longer than that on a line of its own; a
+blank line between paragraphs; and `""",` at the keyword's indent. A string with
+whitespace at either end, two spaces in a row, a tab or any whitespace but a
+space, a line break but a paragraph's `\n\n`, a `\` or `"""` isn't wrap-safe;
+nor is one with a space that isn't ASCII's, which a block would keep but a
+reader would take for a space, or a control character, which a block would hold
+unseen, so that what a block doesn't show exactly a `"..."` string does. So
+`read(print(m))` is `m` and `print(read(t))` is `t`, as before; the structure
+check refuses no prose string for its whitespace, which stays on one line; and
+`format` still reads its output back to the same model. The predicate is held to
+a literal read-back of the block through the reader, of each kind, and the
+printer's models made at random hold prose of every kind, short and long, both
+forms, and texts of untidy blocks as a hand writes them, which format to the
+canonical (prose_tests.rs, print_tests.rs). Of the reader's guards that the
+canonical text is held to, a block changes only a file's length, measured on the
+canonical text, whose blocks indent each line, which can take a file that reads
+as written past it, refused where it is read; a block is one token of the
+lexer's, which nests and charges nothing over its lines. Stick's `why` does too
+([authored_routing.md, Stick diagrams](authored_routing.md#stick-diagrams)), so
 that the formats agree. The reason is that a long doc read on one line, as the
 low-offset OTA's gradient test's of 516 characters was, needs a reader's editor
 to scroll or wrap it, and its review's diff marks the whole of it for a word

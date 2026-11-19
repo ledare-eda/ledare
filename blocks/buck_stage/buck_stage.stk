@@ -88,7 +88,11 @@ layout(
             ring_landing,
             outer_landing,
             layers = ["m2", "m3"],
-            why = "the guard ring's vss landing, S's, left of the outer ring's vdd landing, W's, on m2 and m3, which holds their via2 cuts too: with W's left of S's, vss's m1 rail on gf180mcuD carries 1.03 of its electromigration limit where vss's strap meets it",
+            why = """
+                the guard ring's vss landing, S's, left of the outer ring's vdd landing, W's, on m2
+                and m3, which holds their via2 cuts too: with W's left of S's, vss's m1 rail on
+                gf180mcuD carries 1.03 of its electromigration limit where vss's strap meets it
+            """,
             when = second_ring,
         ),
         require(

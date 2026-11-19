@@ -218,7 +218,9 @@ layout(
         pins_at(p().pins),
         require(
             three_levels or four_tracks,
-            why = "output_crossing is no crossing that the document has: three_levels or four_tracks",
+            why = """
+                output_crossing is no crossing that the document has: three_levels or four_tracks
+            """,
         ),
     ],
 )

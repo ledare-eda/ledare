@@ -452,7 +452,8 @@ so it stands there once.
   formula bound to a name at the top of the file
   (`gf180 = pdk() == "gf180mcuD"`).
 - `why = "..."` is a literal `Text`: a note for the reader, kept, shown, and
-  without meaning. It must be written on `least_spaces`,
+  without meaning. A long one is a `"""` block of prose (see
+  [Formatting](#formatting)). It must be written on `least_spaces`,
   `allow_unrelated_conductors` and `require`.
 - These take `when` and `why`: `column`, `row`, `resistors`, `capacitors`,
   `rail`, `track`, `wire`, `strap`, and every statement. `left_end`,
@@ -1622,6 +1623,9 @@ those checks in some variants.
   that nothing uses;
 - a `when` that isn't a conjunction of switches;
 - a `why` that is empty or blank;
+- a triple-quoted string anywhere but at a `why`, whose block alone is prose; a
+  `why`'s block that holds a `\`, or is raw, `r"""` (see
+  [Formatting](#formatting));
 - what the signatures exclude: a row, passive row, rail, track or column without
   its label; a label on what makes no thing (a strap, a statement, `contacts`,
   `left_end`, ...); `end()` inside brackets; brackets inside brackets, or among
@@ -1831,10 +1835,32 @@ as it is, and its diagnostics fail both.
 - A table's keys in alphabetical order, whatever its key: the formatter reads a
   file without its block's descriptor. A table that doesn't fit on one line is
   broken as a dict is, its key after the closing brace: `}[pdk()]`.
-- A string is never broken, and a line may be longer for it. A formula that does
-  not fit stands in parentheses, broken before `if` and before `else`, or before
-  each `and` or each `or`.
+- A string but a `why` is never broken, and a line may be longer for it. A
+  formula that does not fit stands in parentheses, broken before `if` and before
+  `else`, or before each `and` or each `or`.
 - Named formulas come first, one per line, then a blank line, then the layout.
+- A `why` is prose, which benches and specs share the rule of
+  ([bench_format.md, Prose](bench_format.md#prose)): it is a `"""` block,
+  wrapped at its words, where `why = "...",` would stand past 100 columns or the
+  `why` holds a paragraph break, and where the block reads back as the `why`
+  exactly; else a `"..."` string, however long. `why = """` opens it at the
+  keyword's indent, its text stands one level deeper, and `""",` closes it at
+  the keyword's indent, before `when`. No other string is prose: a net, a
+  pattern, a layer and a key are `"..."` strings.
+
+```python
+        left_of(
+            ring_landing,
+            outer_landing,
+            layers = ["m2", "m3"],
+            why = """
+                the guard ring's vss landing, S's, left of the outer ring's vdd landing, W's, on m2
+                and m3, which holds their via2 cuts too: with W's left of S's, vss's m1 rail on
+                gf180mcuD carries 1.03 of its electromigration limit where vss's strap meets it
+            """,
+            when = second_ring,
+        ),
+```
 
 ## Editing tracks
 

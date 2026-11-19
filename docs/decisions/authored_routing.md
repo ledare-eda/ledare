@@ -6096,6 +6096,25 @@ values in its descriptor's order (the formatter knows no descriptor);
 `//:format` reading each block's schema (it would need each block's descriptor
 set, which the build writes).
 
+**A long `why` is printed as a wrapped `"""` block where that is lossless, by
+the prose rule of benches and specs, as the user decided on 2026-11-19, so that
+the formats agree.** A `why` is Stick's one free text, `Text`; every other
+string, a net, a pattern, a layer, a PDK, a mode or a table's key, stays a
+`"..."` string, and a triple-quoted one is refused there in words. The rule,
+when a block is written and how it reads, with its reasons and rejected
+alternatives, is [specs.md](specs.md#the-format-of-benches-and-specs)'s "A long
+prose string is printed as a `"""` block, ...". Its code, how a block reads,
+`wrap_safe` and a block's lines, is one crate, `prose_blocks`
+(`ledare/frontend/prose/`), which Stick's front end and `spec_format` depend on
+and which depends on neither, nor on their parser. So `print(read(t))` is still
+`t` and `read(print(d))` is `d` but for ranges; Stick has no reader's guard that
+a block's longer text could pass. A block moves the text ranges after it, which
+the expansion's index of the graph's origins holds; the layouts it draws are the
+same bytes. *Rejected:* a `why` on one line however long, as Stick had
+(specs.md's reason); a copy of the rule in Stick's front end (two to keep in
+step); either format's crate depending on the other's (each stands alone, and
+shares only the rule).
+
 **A track edit is one operation on the text, which keeps its track in its list,
 and an edit of a track that has another as its image is refused: its caller
 makes it with its image's edit as one sequence, which is checked whole.** The

@@ -132,7 +132,10 @@ layout(
         ),
         least_spaces(
             layers = ["m2"],
-            why = "the rows' m2 tracks at the relaxed space would stand the matched groups' rows 5.17 um apart, past the 5 um that their compactness allows",
+            why = """
+                the rows' m2 tracks at the relaxed space would stand the matched groups' rows 5.17
+                um apart, past the 5 um that their compactness allows
+            """,
             when = gf180,
         ),
     ],
