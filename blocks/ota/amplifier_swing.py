@@ -1,10 +1,10 @@
 """AmplifierSwing, the OTA's own measurement type: the open-loop transfer
 curve, and the outputs over which its gain is at least half its peak.
 
-Its plan and extraction are OtaBench's `_transfer_curve`'s
-(ota_bench.py), the common mode the swept source's DC value in the
-fixture, which the bench gave the open loop's sources and the reader
-alike.
+Its plan sweeps one input about the common mode, the swept source's DC
+value in the fixture, which ota.bench gives the open loop's sources
+(`transfer_curve`), and its extraction takes each point's difference from
+it alike.
 """
 
 from __future__ import annotations

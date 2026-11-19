@@ -7,10 +7,10 @@
 //! population of Monte Carlo samples or gradients' cases, its fixture built
 //! into a testbench and its parameters evaluated, as a call on its type's
 //! program (ledare/spec/measurements/protocol.proto). Each type's program
-//! answers its calls in an action of its own (runner.bzl), and the runner's
-//! pool simulates what they plan as a Python pool does, round by round,
-//! and calls them again to extract each call's result, from which it
-//! evaluates the spec's expectations and writes the check's report.
+//! answers its calls in an action of its own (ledare/spec/simulation.bzl),
+//! and the runner's pool simulates what they plan as a Python pool does,
+//! round by round, and calls them again to extract each call's result, from
+//! which it evaluates the spec's expectations and writes the check's report.
 //!
 //! This crate is `spec_runner`, on the crate `spec_fixtures`, whose modules
 //! it re-exports:

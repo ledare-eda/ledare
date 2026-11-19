@@ -66,6 +66,20 @@ message BlockUnderTest {
   // unset where the check names no module of them.
   ledare.Quantity threshold_gradient = 10 [(ledare.dimension) = "V/m"];
   ledare.Quantity current_factor_gradient = 11 [(ledare.dimension) = "%/mm"];
+  // The cases of the block's code that `report`'s errors are of, in the
+  // order in which they ran, as runner.py's check runs them first: that its
+  // generator is deterministic, and, of an extracted block with places,
+  // that its fingers can be placed. A sharded check deals each to one shard,
+  // with the spec's tests at their conditions, by its name, as runner.py's
+  // `shard` deals them; none where the program ran none, as a sweep's.
+  repeated BlockCase cases = 12;
+}
+
+// A case of a block's code (runner.py's `Case`): its name, which deals it
+// to a shard, and the test that its errors name.
+message BlockCase {
+  string name = 1;
+  string test = 2;
 }
 
 // BSIM4's stress coefficients of a cell (`ledare.sim.stress.Coefficients`).

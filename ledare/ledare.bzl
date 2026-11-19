@@ -12,6 +12,7 @@ load("//ledare/pdk:pdks.bzl", "PDKS", "REPOSITORIES")
 load("//ledare/schematic/procedural:script.bzl", "generated_module", "schematic_problems", "script_circuit_actions")
 load("//ledare/spec:report.bzl", "spec_report")
 load("//ledare/spec:simulation.bzl", "SimulationsInfo", "channel_simulations", "electromigration_simulations", "spec_simulations", "symmetry_simulations", _simulation_schedule = "simulation_schedule")
+load("//ledare/spec/runner:runner.bzl", "LedareSpecDataInfo", "spec_data", _spec_of_data = "spec_of_data")
 load("//ledare/tables:tables.bzl", "ledare_table")
 load(":block_info.bzl", "LedareBlockInfo", "check_layout", "check_process")
 load(":dependency_test.bzl", "no_dependency_test")
@@ -22,6 +23,14 @@ load(":users.bzl", "USERS")
 visibility(USERS)
 
 simulation_schedule = _simulation_schedule
+
+# A block's spec as data, its bench and spec files, for `ledare_block`'s
+# `spec` (ledare/spec/runner/runner.bzl).
+spec_of_data = _spec_of_data
+
+# The module of a spec of data's class, whose reference names its file
+# (ledare/spec/data_spec.py, `MODULE`).
+_DATA_SPEC_MODULE = "ledare.spec.data_spec"
 
 # The causes by which a node's entry for the voltage check bounds its items
 # (listing.bzl's `VOLTAGE_CAUSES`), for the blocks' file of reasons,
@@ -688,6 +697,7 @@ def _block_impl(ctx):
             descriptors = ctx.file.script_descriptors,
             parameters_type = ctx.attr.parameters_type,
         ) if ctx.file.script else None
+        data = ctx.attr.spec_data[LedareSpecDataInfo] if ctx.attr.spec_data else None
         shared = struct(
             children = _children_of(ctx.attr.children, ctx.attr.children_cells, ctx.attr.children_circuits),
             circuit_writer = _files_to_run(ctx.attr.circuit_writer),
@@ -697,9 +707,13 @@ def _block_impl(ctx):
             layout_generator = _files_to_run(ctx.attr.layout_generator),
             parameters_encoder = _files_to_run(ctx.attr.parameters_encoder),
             parameters_merger = _files_to_run(ctx.attr.parameters_merger),
+            process = ctx.attr.process or None,
             requirements_checker = _files_to_run(ctx.attr.requirements_checker),
             script = script,
-            spec = ctx.attr.spec or None,
+            # A spec of data's class is named by its file, as a program
+            # imports it (ledare/spec/data_spec.py).
+            spec = _DATA_SPEC_MODULE + ":" + _rlocationpath(ctx, data.file) if data else ctx.attr.spec or None,
+            spec_data = data,
         )
 
     # A variant takes its block's schedule unless it states its own.
@@ -726,12 +740,14 @@ def _block_impl(ctx):
         parameters_encoder = shared.parameters_encoder,
         parameters_files = {pdk: _single_file(target) for pdk, target in ctx.attr.parameters_files.items()},
         parameters_merger = shared.parameters_merger,
+        process = shared.process,
         processes = ctx.attr.processes,
         requirements_checker = shared.requirements_checker,
         requirements_files = {pdk: _single_file(target) for pdk, target in ctx.attr.requirements_files.items()},
         script = shared.script,
         simulations = simulations,
         spec = shared.spec,
+        spec_data = shared.spec_data,
         symmetry_simulations = symmetry_simulations,
         unchecked = dict(ctx.attr.unchecked),
         unsimulated = dict(ctx.attr.unsimulated),
@@ -803,6 +819,10 @@ _block = rule(
         # For a block whose schematic is a script, `ledare_block`'s
         # `parameters_type`; a variant takes it from its block.
         "parameters_type": attr.string(),
+        # The module of the gradients across the die that a spec of data's
+        # checks are given (`spec_of_data`'s `process`), which a variant
+        # takes from its block.
+        "process": attr.string(),
         "processes": attr.string_list(mandatory = True),
         # Without a spec, none: a block may lack one, and then has no
         # requirements.
@@ -814,7 +834,11 @@ _block = rule(
         # block.
         "script": attr.label(allow_single_file = [".star"]),
         "script_descriptors": attr.label(allow_single_file = [".binpb"]),
+        # The spec: a Python spec's class, "module:Class", or a spec of
+        # data's file (`name_data_spec`), which a variant takes from its
+        # block.
         "spec": attr.string(),
+        "spec_data": attr.label(providers = [LedareSpecDataInfo]),
         # The schedule, which a variant that states none takes from its
         # block: 0 for none.
         "stages": attr.int(),
@@ -886,6 +910,31 @@ def _schematic_of(label):
     if ":" not in label:
         label = label + ":" + label.rsplit("/", 1)[-1]
     return label + "_schematic"
+
+def _measurement_types_of(label):
+    """The label of a block's or variant's `name_measurement_types`.
+
+    Args:
+      label: The block's or variant's `name`, as `_schematic_of` takes it.
+
+    Returns:
+      Its `name_measurement_types`'s label.
+    """
+    if ":" not in label:
+        label = label + ":" + label.rsplit("/", 1)[-1]
+    return label + "_measurement_types"
+
+def _library_of(measurement):
+    """The label of a measurement type's `name_library`, its code.
+
+    Args:
+      measurement: A `ledare_measurement`'s `name`, as a label.
+
+    Returns:
+      Its `name_library`'s label.
+    """
+    found = native.package_relative_label(measurement)
+    return str(found.same_package_label(found.name + "_library"))
 
 def _variant_requirements_impl(ctx):
     pdk = ctx.attr.pdk
@@ -960,14 +1009,22 @@ def _parameters_text(source, library, generator, spec, parameters, requirements)
 
     It makes a `Library` of the generator and the spec, or a `Parameters` of
     the generator alone, without `spec`, from the files' paths in the
-    runfiles, and names its members (ledare/parameters_library.py).
+    runfiles, and names its members (ledare/parameters_library.py). A spec
+    of data's class is its module's attribute of its file's path, as a
+    program imports it (ledare/spec/data_spec.py), which ty types as a
+    spec of any requirements.
     """
     generator_module, _, generator_function = generator.partition(":")
     spec_module, _, spec_class = spec.partition(":")
     imports = ["from %s import %s as _generator" % (generator_module, generator_function)]
+    made = []
     arguments = ["_generator"]
-    if spec:
+    if spec_module == _DATA_SPEC_MODULE:
+        imports.append("from ledare.spec import data_spec as _data_spec")
+        made = ["_Spec = getattr(_data_spec, %s)" % json.encode(spec_class), ""]
+    elif spec:
         imports.append("from %s import %s as _Spec" % (spec_module, spec_class))
+    if spec:
         arguments.append("_Spec")
     arguments.append(json.encode(source))
     names = ["PROCESSES = _LIBRARY.processes", "parameters = _LIBRARY.parameters", "parameters_file = _LIBRARY.parameters_file"]
@@ -992,6 +1049,7 @@ def _parameters_text(source, library, generator, spec, parameters, requirements)
     ] + imports + [
         "from ledare import parameters_library",
         "",
+    ] + made + [
         "_LIBRARY = parameters_library.%s(" % ("Library" if spec else "Parameters"),
     ] + ["    %s," % argument for argument in arguments] + [
         ")",
@@ -1390,12 +1448,27 @@ def _spec_check_report(name, block, schematic, pdk, shard_count, layout = None, 
         deps = program,
         tags = ["manual"],
     )
+
+    # Of a spec of data, the program that writes what only Python builds
+    # of the block (ledare/spec/dut), with the same libraries but the
+    # runner's, for the runner's planning and reports, which the rules
+    # choose by the block's LedareBlockInfo, as the macro can't know a
+    # variant's block's spec when BUILD files load.
+    dut = name + "_block_under_test"
+    py_binary(
+        name = dut,
+        testonly = True,
+        main_module = "ledare.spec.dut.dut",
+        deps = [library for library in program if library != "//ledare/spec:runner"] + ["//ledare/spec/dut"],
+        tags = ["manual"],
+    )
     pool = name + "_simulations"
     spec_simulations(
         name = pool,
         testonly = True,
         block = block,
         pdk = pdk,
+        dut = ":" + dut,
         runner = ":" + planner,
         layout = layout,
         extracted = extracted,
@@ -1717,7 +1790,18 @@ def ledare_block(
       on them, so they can't depend on it. The two that write
       `name_<pdk>_parameters_binary` and `name_<pdk>_schematic_circuit`,
       `name_parameters_encoder` and `name_circuit_writer`, import
-      `name_schematic_code` instead, the code without its layout's.
+      `name_schematic_code` instead, the code without its layout's. Of a
+      spec of data, both carry `name_data_spec` and the module that
+      imports it as a spec's class (ledare/spec/data_spec.py), and the
+      gradients' module that `spec_of_data` names.
+    * `name_data_spec`: of a spec of data, its files in one,
+      `name_data_spec.binpb` (ledare/spec/runner/runner.bzl,
+      `spec_data`), which a program imports as a spec's class by the
+      reference `ledare.spec.data_spec:<its path in the runfiles>`, the
+      block's LedareBlockInfo's `spec`.
+    * `name_measurement_types`: the measurement types' libraries, which
+      the block's sweep runs in its process (ledare/spec/data_run.py): of
+      a spec of data, those that the bench instantiates; else none.
     * `name_<pdk>`: for each of the block's PDKs, the keys of
       `parameters_files` and `parameters`, unless the block has no spec, a
       test that the block meets its spec on that PDK, with its
@@ -1725,7 +1809,8 @@ def ledare_block(
       check's reports, `name_<pdk>_report`, build actions (one a shard,
       `name_<pdk>_report_<shard>.txtpb`) that build the block for that
       PDK and check it against the spec, writing a SpecReport textproto
-      whether or not it meets it; the test prints each failed
+      whether or not it meets it, a Python spec's program's or, of a spec
+      of data, the runner's; the test prints each failed
       measurement and error, and fails on any (ledare/spec/reading.py).
       With a layout generator, the spec's tests can measure the layout it
       draws (`Spec.layout_size`), whose cells the reports and the planning
@@ -2148,10 +2233,12 @@ def ledare_block(
 
     Args:
       name: Name of the block.
-      srcs: The block's own Python files: its spec, and its generator, bench
-        and layout generator unless another block's library in `deps`
-        provides them, but those of its layout's code (`layout_py_srcs`). Each
-        file is in one block's `srcs` or `layout_py_srcs`.
+      srcs: The block's own Python files: its spec, unless it is data, and
+        its generator, bench and layout generator unless another block's
+        library in `deps` provides them, but those of its layout's code
+        (`layout_py_srcs`); none for a block of another's generator and a
+        spec of data. Each file is in one block's `srcs` or
+        `layout_py_srcs`.
       generator: The schematic generator of Python's, as "module:function",
         where module is a file in this package without ".py", e.g.
         "inverter:inverter"; or None for a block whose schematic is a
@@ -2170,7 +2257,11 @@ def ledare_block(
         which a generator's decorator names of Python's; only with
         `schematic`.
       spec: The spec class, as "module:Class", e.g.
-        "inverter_spec:InverterSpec", or None for a block without one, as
+        "inverter_spec:InverterSpec"; or the block's bench and spec as
+        data, `spec_of_data(...)` (docs/bench_format.md), whose checks the
+        runner plans and reports (ledare/spec/runner), and which every
+        program that reads the spec imports as a spec's class
+        (`name_data_spec`); or None for a block without one, as
         work before a spec: it then has the checks that need no spec, not
         the spec checks, before or after layout, requirements or a sweep;
         and `name` fails to build, saying so, so that nothing uses a block
@@ -2473,7 +2564,27 @@ def ledare_block(
     if not spec:
         if requirements_files or requirements:
             fail("requirements_files and requirements: %s has no spec, whose requirements message they would be" % name)
-    spec_module, _, spec_class = (spec or "").partition(":")
+
+    # A spec of data, bundled in one file, which every program that reads
+    # the spec imports as a spec's class by its reference, and which the
+    # block's code carries, with the module that imports it and the
+    # gradients' that its checks are given (`spec_of_data`); or a Python
+    # spec's class, one of the block's modules.
+    data = spec if type(spec) == "struct" else None
+    spec_reference = None
+    spec_deps = []
+    process = None
+    if data:
+        spec_data(name = name + "_data_spec", data = data, visibility = ["//visibility:private"])
+        spec_reference = _DATA_SPEC_MODULE + ":$(rlocationpath :" + name + "_data_spec)"
+        spec_deps = ["//ledare/spec:data_spec"]
+        if data.process:
+            found = native.package_relative_label(data.process)
+            process = (found.package + "/" + found.name).replace("/", ".")
+            spec_deps.append(data.process)
+    elif spec:
+        spec_module, _, spec_class = spec.partition(":")
+        spec_reference = _module(package, spec_module) + ":" + spec_class
     layout_module, _, layout_function = (layout_py or "").partition(":")
     layout_reference = _module(package, layout_module) + ":" + layout_function
 
@@ -2559,8 +2670,8 @@ def ledare_block(
     py_library(
         name = name + "_code",
         srcs = sorted(srcs + layout_py_srcs) + script_srcs,
-        data = script_data,
-        deps = _distinct(deps + layout_deps + list(children.values())) + _FRAMEWORK_DEPS + (["//ledare/layout"] if layout_py else []) + script_deps,
+        data = script_data + ([":" + name + "_data_spec"] if data else []),
+        deps = _distinct(deps + layout_deps + list(children.values()) + spec_deps) + _FRAMEWORK_DEPS + (["//ledare/layout"] if layout_py else []) + script_deps,
         # A block's code may name a PDK, which the pdk_names aspect reads in
         # Ledare's other Python (ledare/lint/pdk_names.bzl).
         tags = [BLOCK_CODE],
@@ -2573,8 +2684,8 @@ def ledare_block(
     py_library(
         name = name + "_schematic_code",
         srcs = srcs + script_srcs,
-        data = script_data,
-        deps = _distinct(deps + [_schematic_of(child) for child in children.values()]) + _FRAMEWORK_DEPS + (["//ledare/layout"] if layout_py else []) + script_deps,
+        data = script_data + ([":" + name + "_data_spec"] if data else []),
+        deps = _distinct(deps + [_schematic_of(child) for child in children.values()] + spec_deps) + _FRAMEWORK_DEPS + (["//ledare/layout"] if layout_py else []) + script_deps,
         # Block code, as `name_code` is.
         tags = [BLOCK_CODE],
         visibility = ["//visibility:private"],
@@ -2583,7 +2694,14 @@ def ledare_block(
     # Other packages use the block's code through `name`, not its files.
     native.exports_files(srcs + layout_py_srcs + ([layout] if layout else []) + ([schematic] if schematic else []), visibility = ["//visibility:private"])
 
-    requirement_targets = _requirements(name, package, spec, processes, requirements_files, requirements) if spec else {}
+    requirement_targets = _requirements(
+        name,
+        spec_reference,
+        processes,
+        requirements_files,
+        requirements,
+        spec_files = [":" + name + "_data_spec"] if data else [],
+    ) if spec else {}
     schedule = simulations or simulation_schedule()
 
     # The layout generator, which the layout's rule runs: it imports the
@@ -2636,7 +2754,9 @@ def ledare_block(
         children_cells = _children_cells(children) if has_layout else [],
         children_circuits = _children_circuits(children) if schematic else [],
         generator = _module(package, generator_module) + ":" + generator_function,
-        spec = _module(package, spec_module) + ":" + spec_class if spec else "",
+        spec = spec_reference if spec and not data else "",
+        spec_data = ":" + name + "_data_spec" if data else None,
+        process = process or "",
         layout = layout_reference if layout_py else "",
         diagram = layout,
         diagram_descriptors = ":" + name + "_parameters_descriptors" if layout else None,
@@ -2668,6 +2788,16 @@ def ledare_block(
         visibility = library_visibility,
     )
 
+    # The libraries of its spec of data's measurement types, which its
+    # sweep and its variants' run in their process, and none of its other
+    # programs carries; a variant's are its block's.
+    if spec:
+        py_library(
+            name = name + "_measurement_types",
+            deps = [_library_of(found) for found in data.types] if data else [],
+            visibility = visibility,
+        )
+
     # Every check of the block, and its sweep, made from the block's target
     # and what is chosen here, when BUILD files load, as a variant's are made
     # in any package (`ledare_variant`).
@@ -2680,6 +2810,7 @@ def ledare_block(
         layout_generator = ":" + name + "_layout_generator" if layout_py else None,
         layout_files = ["%s/%s" % (package, src) for src in layout_py_srcs + ([layout] if layout else [])],
         spec = bool(spec),
+        measurement_types = ":" + name + "_measurement_types" if spec else None,
         golden = layout_golden or name + "_layout_golden.txtpb",
         size = size,
         shard_count = shard_count,
@@ -2813,7 +2944,7 @@ def ledare_variant(
     `name_<pdk>_parameters_binary`, `name_<pdk>_schematic_circuit`,
     `name_<pdk>_requirements`, `name_parameters`, `name_<pdk>_children`,
     `name_signoff_table` and `name_qualification_table`, which render its
-    tables, and `name_sweep`, and
+    tables, and `name_sweep`, with `name_measurement_types`, its block's, and
     for a block with a layout, the layout's and its
     checks, the spec after layout, `name_<pdk>_gds` and
     `name_layout_golden`; see `ledare_block`), but none of a block's code:
@@ -2983,6 +3114,13 @@ def ledare_variant(
         visibility = library_visibility,
     )
 
+    # Its block's measurement types, for a variant of it.
+    py_library(
+        name = name + "_measurement_types",
+        deps = [_measurement_types_of(block)],
+        visibility = visibility,
+    )
+
     # Every check of its block, as a block's are made.
     _block_checks(
         name = name,
@@ -2990,6 +3128,7 @@ def ledare_variant(
         schematic = ":" + library + "_schematic",
         processes = processes,
         layout = has_layout,
+        measurement_types = ":" + name + "_measurement_types",
         golden = layout_golden or name + "_layout_golden.txtpb",
         size = size,
         shard_count = shard_count,
@@ -3001,7 +3140,7 @@ def ledare_variant(
         estimate_overrides = estimate_overrides,
     )
 
-def _requirements(name, package, spec, processes, requirements_files, requirements):
+def _requirements(name, spec, processes, requirements_files, requirements, spec_files = []):
     """The requirement files that the block's targets read, by PDK.
 
     Each PDK's file of `requirements_files`, with its values of
@@ -3011,6 +3150,8 @@ def _requirements(name, package, spec, processes, requirements_files, requiremen
     `ledare_block`). A block without either has them built from none,
     which checks that its spec needs none (`NoRequirements`): a spec that
     declares a message with required fields fails there, naming them.
+    `spec` is the spec's reference, which may name the file of a spec of
+    data among `spec_files` by `$(rlocationpath)`.
     """
 
     # The tool imports the spec from the block's code (see `name_code`).
@@ -3021,19 +3162,18 @@ def _requirements(name, package, spec, processes, requirements_files, requiremen
         deps = [":" + name + "_code", "//ledare:requirements"],
         visibility = ["//visibility:private"],
     )
-    spec_module, _, spec_class = spec.partition(":")
     built = {}
     for pdk in processes:
         file = requirements_files.get(pdk)
         target = name + "_" + pdk + "_requirements"
         native.genrule(
             name = target,
-            srcs = [file] if file else [],
+            srcs = ([file] if file else []) + spec_files,
             outs = [target + ".txtpb"],
             cmd = " ".join([
                 "$(execpath :" + tool + ")",
-                "--spec=" + _module(package, spec_module) + ":" + spec_class,
-                "--source=" + _quoted("//%s:%s on %s" % (package, name, pdk)),
+                "--spec=" + spec,
+                "--source=" + _quoted("//%s:%s on %s" % (native.package_name(), name, pdk)),
                 "--out=$@",
             ] + (["--file=$(execpath " + file + ")"] if file else []) + (
                 ["--values=" + _quoted(json.encode(requirements[pdk]))] if pdk in requirements else []
@@ -4600,7 +4740,7 @@ def _sweep_arguments_impl(ctx):
         "--block=" + info.block,
         "--generator=" + info.generator,
         "--spec=" + info.spec,
-    ] + [
+    ] + (["--process=" + info.process] if info.process else []) + [
         "--parameters-file=%s=%s" % (pdk, _rlocationpath(ctx, file))
         for pdk, file in info.parameters_files.items()
     ] + [
@@ -4676,7 +4816,8 @@ def _sweep_arguments_impl(ctx):
 
 # The sweep's arguments, a file of them, one a line, which it reads (`@` and
 # its path in the runfiles; see ledare/sweep/sweep.py): the block's label,
-# generator, spec and layout generator, its parameters and requirements on
+# generator, spec, the gradients' module that a spec of data's checks are
+# given, and layout generator, its parameters and requirements on
 # each process, what it takes of Ledare's estimates, without why, and its
 # children on each process, from its LedareBlockInfo; the
 # label, declared generator and source modules of each other block that it
@@ -4808,6 +4949,7 @@ def _block_checks(
         layout_generator = None,
         layout_files = [],
         spec = True,
+        measurement_types = None,
         unsimulated = {},
         declined_estimates = {},
         estimate_overrides = {}):
@@ -4859,6 +5001,9 @@ def _block_checks(
         for a variant, which can't know its block's.
       spec: Whether the block has a spec, without which it has no spec
         checks and no sweep.
+      measurement_types: The block's `name_measurement_types`, the
+        libraries of its spec of data's measurement types, which its sweep
+        runs in its process; with `spec`.
       unsimulated: What the block's spec checks leave out, and why, which
         its qualification table says, and which its GDS fails to build
         with.
@@ -4936,8 +5081,8 @@ def _block_checks(
 
     # The programs of its checks, which read what the layout's action drew
     # and draw nothing, and of them the spec checks' planners and reports'
-    # programs, which `name_check_imports_test` and
-    # `name_planner_imports_test` hold.
+    # programs, a spec of data's block under test's among them, which
+    # `name_check_imports_test` and `name_planner_imports_test` hold.
     checking = []
     planners = []
     reporters = []
@@ -4966,7 +5111,9 @@ def _block_checks(
             signoff_reports[pdk + "|spec"] = reports[-1]
             programs.append(":%s_%s_simulations_plan" % (name, pdk))
             programs.append(":%s_%s_report_tool" % (name, pdk))
+            programs.append(":%s_%s_block_under_test" % (name, pdk))
             planners.append(":%s_%s_simulations_plan" % (name, pdk))
+            planners.append(":%s_%s_block_under_test" % (name, pdk))
             reporters.append(":%s_%s_report_tool" % (name, pdk))
             checking.append(":%s_%s_report_tool" % (name, pdk))
         if not layout:
@@ -5019,7 +5166,9 @@ def _block_checks(
             signoff_reports[pdk + "|postlayout"] = reports[-1]
             programs.append(":%s_%s_postlayout_simulations_plan" % (name, pdk))
             programs.append(":%s_%s_postlayout_report_tool" % (name, pdk))
+            programs.append(":%s_%s_postlayout_block_under_test" % (name, pdk))
             planners.append(":%s_%s_postlayout_simulations_plan" % (name, pdk))
+            planners.append(":%s_%s_postlayout_block_under_test" % (name, pdk))
             reporters.append(":%s_%s_postlayout_report_tool" % (name, pdk))
             checking.append(":%s_%s_postlayout_report_tool" % (name, pdk))
 
@@ -5122,6 +5271,7 @@ def _block_checks(
         data = [":" + name + "_sweep_arguments"],
         deps = [
             block,
+            measurement_types,
             "//ledare/sweep:main",
         ] + ["//ledare/pdk:" + pdk for pdk in processes] + [
             # Ledare's estimates of a mismatch that a PDK's models don't

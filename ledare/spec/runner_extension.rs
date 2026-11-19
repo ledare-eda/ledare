@@ -27,7 +27,7 @@ mod _runner {
     use spec_runner::load::{Block, Loaded, Text, loaded};
     use spec_runner::plan::{Check, plan};
     use spec_runner::readback::coefficients;
-    use spec_runner::report::{Check as Reported, report};
+    use spec_runner::report::{Check as Reported, Shard, report};
     use spec_runner::results::Results;
     use spec_runner::rounds::{First, advances, collected, extractions, gathered};
     use spec_runner::{BlockUnderTest, protocol};
@@ -423,6 +423,7 @@ mod _runner {
                     plan: &plan,
                     extracted: &extracted,
                     unsimulated: &[],
+                    shard: Shard::WHOLE,
                 },
                 &mut read,
                 &coefficients(&loaded.block),

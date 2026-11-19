@@ -320,7 +320,7 @@ class Block:
     # module that states the gradients across the die that every spec
     # assumes, as blocks/process.py does, which its expressions read
     # (`process().threshold_gradient`), as its checks are given it
-    # (`spec_runner_plan`'s `process`).
+    # (LedareBlockInfo's `process`).
     process: str | None = None
 
 

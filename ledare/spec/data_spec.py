@@ -16,9 +16,8 @@ statement. Each hook's testbench is the runner's (ledare/spec/runner,
 condition that a check gives, as the runner builds a measure's, and placed
 around the instance's own block under test, as `Netlist.build` places it,
 so that what that block carries beside its circuit, its places, units,
-scale of the stress and schematic, is the instance's: the testbench is the
-one that the Python spec's hook builds (blocks/ota/ota_hooks_test.py). The
-extension checks the files against the instance's block when a hook is
+scale of the stress and schematic, is the instance's, as a Python spec's
+hook builds its testbench (data_spec_test.py). The extension checks the files against the instance's block when a hook is
 first built, as the runner's planning does. The class's tests are the
 runner's, so it declares none.
 
@@ -42,6 +41,7 @@ from __future__ import annotations
 
 import argparse
 import functools
+import importlib
 import sys
 import types
 import weakref
@@ -50,7 +50,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, cast
 
-from google.protobuf import symbol_database
+from google.protobuf import descriptor_pb2, message_factory, symbol_database
 from google.protobuf.message import Message
 from python.runfiles import runfiles
 
@@ -77,9 +77,9 @@ class Files:
     by the paths that an error names; the descriptors of the block's
     messages and the condition's, a `FileDescriptorSet`; each measurement
     type's description, by the type's name; the full names of the block's
-    parameters' and its use's requirements' messages, which the block's
-    code has imported; and the module that defines each type, by its name,
-    where it is given, which a sweep imports."""
+    parameters' and its use's requirements' messages, of the block's protos,
+    whose generated modules its code carries; and the module that defines
+    each type, by its name, where it is given, which a sweep imports."""
 
     bench: Path
     spec: Path
@@ -115,17 +115,55 @@ def bundled(files: Files) -> data_spec_pb2.DataSpec:
     return found
 
 
-def _message(full_name: str) -> type[Message]:
-    """The message class of `full_name`, which the block's code has
-    imported, as its generator's module imports its proto's; raises
-    ValueError where it hasn't."""
+# A descriptor set, a protoc's FileDescriptorSet. (descriptor_pb2 has no
+# stubs, so the class comes from its descriptor, and what it holds is Any.)
+_FILE_SET: Any = message_factory.GetMessageClass(
+    descriptor_pb2.DESCRIPTOR.message_types_by_name["FileDescriptorSet"]
+)
+
+
+def _names(prefix: str, messages: Sequence[Any]) -> list[str]:
+    """The full names of `messages`, `DescriptorProto`s, and of those nested
+    in them."""
+    return [
+        name
+        for message in messages
+        for name in [
+            prefix + message.name,
+            *_names(f"{prefix}{message.name}.", message.nested_type),
+        ]
+    ]
+
+
+def _message(full_name: str, descriptors: bytes) -> type[Message]:
+    """The message class of `full_name`, imported from the generated module
+    of its proto file among `descriptors`, a `FileDescriptorSet`, as the
+    block's code carries it (`blocks/ota/ota.proto`'s
+    `blocks.ota.ota_pb2`), where nothing has imported it yet: a program
+    that imports a spec of data's class, the requirements' tool among them,
+    may import nothing of the block's code first. Raises ValueError where
+    no file of `descriptors` defines it."""
+    database = symbol_database.Default()
     try:
-        found = symbol_database.Default().GetSymbol(full_name)
+        found = database.GetSymbol(full_name)
     except KeyError:
-        raise ValueError(
-            f"no message {full_name} is imported with the block's code: a spec of "
-            "data's parameters and requirements are messages of the block's protos"
-        ) from None
+        files = _FILE_SET.FromString(descriptors).file
+        defining = [
+            file.name
+            for file in files
+            if full_name
+            in _names(f"{file.package}." if file.package else "", file.message_type)
+        ]
+        if not defining:
+            raise ValueError(
+                f"no message {full_name} is in the block's descriptors: a spec of "
+                "data's parameters and requirements are messages of the block's "
+                "protos"
+            ) from None
+        importlib.import_module(
+            defining[0].removesuffix(".proto").replace("/", ".") + "_pb2"
+        )
+        found = database.GetSymbol(full_name)
     if not (isinstance(found, type) and issubclass(found, Message)):
         raise ValueError(f"{full_name} is no message")
     return found
@@ -158,7 +196,7 @@ def made(found: data_spec_pb2.DataSpec) -> type[Spec[Any, Any]]:
     """The class of the spec of data that `found` holds, named for its spec
     file, `ota.spec`'s `ota`, of this module; refused, as a ValueError, for
     a spec file that doesn't read, its diagnostics at their places, and for
-    a message that the block's code hasn't imported, and for a DC state and
+    a message that no file of the descriptors defines, and for a DC state and
     an activity of one name, which one class can't declare apart. A class
     statement's checks refuse what its hooks and reasons don't answer, as
     they refuse a Python spec's."""
@@ -245,7 +283,11 @@ def made(found: data_spec_pb2.DataSpec) -> type[Spec[Any, Any]]:
     # `Spec[parameters, requirements]`, of messages that the files name:
     # what `parameters_type` and `requirements_type` read of its class.
     base = types.GenericAlias(
-        Spec, (_message(found.parameters_type), _message(found.requirements_type))
+        Spec,
+        (
+            _message(found.parameters_type, found.descriptors),
+            _message(found.requirements_type, found.descriptors),
+        ),
     )
     made_class = types.new_class(
         name, (base,), keywords, lambda body: body.update(namespace)

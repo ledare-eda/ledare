@@ -11,8 +11,9 @@ load("//ledare:listing.bzl", "estimates_of")
 # estimates that its samples deal, what its report records that only Python
 # makes, and the figures that a spec reads beside the block's messages
 # (decisions/specs.md, "What only Python builds of a spec check's block,
-# ..."). The runner's macro makes each check's program of it, which imports
-# the block's code without its layout's (ledare/spec/runner/runner.bzl).
+# ..."). `ledare_block` makes each check's program of it, which imports
+# the block's code without its layout's (ledare/ledare.bzl,
+# `_spec_check_report`).
 package(default_visibility = ["//ledare:users"])
 
 proto_library(

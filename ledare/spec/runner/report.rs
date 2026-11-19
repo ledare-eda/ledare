@@ -7,9 +7,12 @@
 //! stress (`record_netlisted_stress`, `record_read_back`); each test's
 //! measurements and errors at each of its conditions, the tests in their
 //! names' order (`SpecRun.cases`); and its summaries, the expectation core's
-//! (`summarize`).
+//! (`summarize`). A check of several shards writes a report of each, its
+//! cases dealt to them as runner.py's `shard` deals them (`Shard`), which
+//! the readers merge in their shards' order (ledare/spec/reading.py).
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::path::Path;
 
 use buffa::MessageField;
 use pdk_rust_proto::ledare::Pdk;
@@ -42,6 +45,45 @@ pub struct Check<'a> {
     pub plan: &'a Preparation,
     pub extracted: &'a Extracted,
     pub unsimulated: &'a [String],
+    pub shard: Shard,
+}
+
+/// Which of a check's shards a report is: the `index`th of `count`, from 0.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Shard {
+    pub index: u32,
+    pub count: u32,
+}
+
+impl Shard {
+    /// A check of one shard, which runs every case.
+    pub const WHOLE: Shard = Shard { index: 0, count: 1 };
+
+    /// Of `names`, every case's of a check, each once, those of this shard:
+    /// dealt round-robin in the names' order, as runner.py's `shard` deals
+    /// them, so that each is in one shard.
+    fn dealt<'n>(self, names: &[&'n str]) -> Result<BTreeSet<&'n str>, String> {
+        if self.count < 1 || self.index >= self.count {
+            return Err(format!("no shard {} of {}", self.index, self.count));
+        }
+        let mut sorted = names.to_vec();
+        sorted.sort_unstable();
+        Ok(sorted
+            .into_iter()
+            .enumerate()
+            .filter(|(position, _)| *position % self.count as usize == self.index as usize)
+            .map(|(_, name)| name)
+            .collect())
+    }
+}
+
+/// The name that deals a test's case at its condition `index` to a shard,
+/// as runner.py's `SpecRun.cases` names it, `<class>.test_<name>[<index>]`,
+/// `<class>` the spec's class, its file's name (ledare/spec/data_spec.py):
+/// without its condition's words, which follow its index there, so that
+/// names of one test differ, and so sort, by their indices alone.
+fn case_name(class: &str, test: &str, index: usize) -> String {
+    format!("{class}.test_{test}[{index:04}]")
 }
 
 /// `check`'s report, its sessions' read-backs read from `results` and held
@@ -65,6 +107,32 @@ pub fn report(
         .ok_or("the block under test has no records of its report")?;
     let mut tests = simulated(check.spec, check.unsimulated)?;
     tests.sort_by(|a, b| a.name.cmp(&b.name));
+    // Each case of the check, the block's code's, which ran first, and each
+    // test's at each of its conditions; of which this shard's.
+    let class = Path::new(check.spec_file)
+        .file_stem()
+        .and_then(|stem| stem.to_str())
+        .ok_or_else(|| format!("{} names no spec's class", check.spec_file))?;
+    let mut conditions = Vec::new();
+    for test in &tests {
+        conditions.push(resolve(&test.conditions, pdk)?);
+    }
+    let mut names: Vec<String> = block.cases.iter().map(|case| case.name.clone()).collect();
+    for (test, resolved) in tests.iter().zip(&conditions) {
+        names.extend((0..resolved.len()).map(|index| case_name(class, &test.name, index)));
+    }
+    let named: Vec<&str> = names.iter().map(String::as_str).collect();
+    let dealt = check.shard.dealt(&named)?;
+    // The errors that the block's cases recorded, of those of this shard.
+    let kept: BTreeSet<&str> = block
+        .cases
+        .iter()
+        .filter(|case| dealt.contains(case.name.as_str()))
+        .map(|case| case.test.as_str())
+        .collect();
+    report
+        .errors
+        .retain(|error| kept.contains(error.test.as_str()));
     record_supply_cap(&mut report, pdk, &tests)?;
     record_chosen(&mut report, pdk, check.plan, &block.mismatches)?;
     record_netlisted_stress(&mut report, check.plan);
@@ -75,8 +143,11 @@ pub fn report(
         block,
         extracted: check.extracted,
     };
-    for test in tests {
-        for (index, condition) in resolve(&test.conditions, pdk)?.iter().enumerate() {
+    for (test, resolved) in tests.into_iter().zip(&conditions) {
+        for (index, condition) in resolved.iter().enumerate() {
+            if !dealt.contains(case_name(class, &test.name, index).as_str()) {
+                continue;
+            }
             let vdd = condition.vdd(pdk)?;
             let recorded = evaluation.test(test, index, condition, vdd);
             report.measurements.extend(recorded.measurements);

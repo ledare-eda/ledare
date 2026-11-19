@@ -342,11 +342,17 @@ def spec(
     conditions: Conditions = nominal, /, **measurements: object
 ) -> Callable[[F], F]:
     """Marks a method of a Spec as a test, run at each of `conditions`,
-    which receives each of `measurements`' results by its name:
+    which receives each of `measurements`' results by its name, as the
+    folded cascode's spec does, whose `_frequency_response_bench` returns
+    `use(bench, FoldedCascodeBench.open_loop.call(output_level))`:
 
-        @spec(pvt, loop=(_bench, OtaBench.loop.call()))
-        def test_loop(self, condition: Condition, loop: Loop) -> None:
-            expect(loop.phase_margin, "phase_margin").at_least(Angle(degrees=60))
+        @spec(pvt, measured=_frequency_response_bench)
+        def test_frequency_response(
+            self, condition: Condition, measured: OpenLoop
+        ) -> None:
+            expect(measured.phase_margin, "phase_margin").at_least(
+                self.requirements.min_phase_margin
+            )
 
     A name declares one measurement: `(factory, Bench.method.call(...))`,
     a method of the spec that returns `use(bench, Bench.method.call(...))`

@@ -18,12 +18,15 @@ report and table the same bytes ([decisions/specs.md](../decisions/specs.md),
 bench holds its fixtures, its preparations and its readers apart
 ([decisions/specs.md](../decisions/specs.md), "A bench holds its fixtures, its
 preparations and its readers apart, ..."), every request and report the same
-bytes. Of step 5, the measurement types run as programs of their own: their
-interface, `MeasurementType`, their roles, `ledare.Net` and `ledare.Source`, the
-protocol that a type's program speaks, `ledare_measurement`, and the OTA's four
-types, AmplifierOffset, OperatingPoint and OpenLoopResponse in Ledare's library
-and AmplifierSwing in `blocks/ota`, each held to OtaBench's requests and figures
-on both PDKs ([decisions/specs.md](../decisions/specs.md#measurement-types),
+bytes. Step 5 is done: the OTA's bench and specs are data, which the runner
+checks its blocks against, every report and table the Python's bytes, and its
+Python bench and specs are gone. Its measurement types run as programs of their
+own: their interface, `MeasurementType`, their roles, `ledare.Net` and
+`ledare.Source`, the protocol that a type's program speaks,
+`ledare_measurement`, and the OTA's four types, AmplifierOffset, OperatingPoint
+and OpenLoopResponse in Ledare's library and AmplifierSwing in `blocks/ota`,
+each held to the Python bench's requests and figures on both PDKs
+([decisions/specs.md](../decisions/specs.md#measurement-types),
 [measurement_types.md](../measurement_types.md)). And the format of benches and
 specs is built: its model's protos, its reader and its type checker, the crate
 `spec_format` in `ledare/spec/format`
@@ -31,15 +34,17 @@ specs is built: its model's protos, its reader and its type checker, the crate
 [bench_format.md](../bench_format.md)), with the OTA's bench and its two specs
 in it (`blocks/ota/ota.bench`, `ota.spec`, `ota_low_offset.spec`), checked
 against the types' descriptions; its words, keywords and names follow Stick's
-rule, and a note is an entry's `doc`, not a comment. Of the runner, planned in
-five MRs (step 5), the first four are built, its planning, its pool, its report
-and the hooks: it plans and simulates the OTA's checks from its files as data,
-every request the Python checks' to the byte but the loop's, extracts every
-figure that the Python's readers give, to the bit, and writes every check's
-report, the Python check's to the byte; and the checks that read a spec's DC
-states and activities read the spec of data's as the Python spec's, every report
-the same; and a sweep runs a spec of data's tests for each variant as its check
-runs them, every variant's record the sweep of the Python spec's (d2). The
+rule, and a note is an entry's `doc`, not a comment. The runner, planned in five
+MRs (step 5), is built, its planning, its pool, its report, the hooks and the
+switch: it plans and simulates the OTA's checks from its files as data, every
+request the Python checks' to the byte but the loop's, extracts every figure
+that the Python's readers gave, to the bit, and writes every check's report, the
+Python check's to the byte; the checks that read a spec's DC states and
+activities read the spec of data's as the Python spec's, every report the same;
+a sweep runs a spec of data's tests for each variant as its check runs them,
+every variant's record the sweep of the Python spec's (d2); and at the switch
+(e), the OTA's blocks name their files as their spec, and the Python bench and
+specs went, the switch rerunning no solver action but the loop's sessions. The
 format's canonical text is built (d3): a printer of the model, whose formatter
 `//:format` runs on every bench and spec, and to which the OTA's format test
 holds its files.
@@ -1077,16 +1082,17 @@ requests and rerun simulations (the user's decision of 2026-11-18).
    converter's figures became a message of buck_stage.proto, as a measurement's
    arguments are values, and the current DAC's. Every bench is written so.
 
-5. **A pilot: the OTA as data.** One fixture file and the first library types,
-   AmplifierOffset, OperatingPoint and OpenLoopResponse, and the OTA's custom
-   AmplifierSwing; the format's protos, its reader and type checker
+5. **A pilot: the OTA as data** (done). One fixture file and the first library
+   types, AmplifierOffset, OperatingPoint and OpenLoopResponse, and the OTA's
+   custom AmplifierSwing; the format's protos, its reader and type checker
    (`ledare/spec/format`); the types as programs of their own; and the Rust
    runner (`ledare/spec/runner`) reading the OTA's and the low-offset OTA's
    bench and specs, on the expectation core of step 3. Both forms run side by
    side, checked by a test against each other. Done when its reports hold the
    Python's figures on both PDKs, or its MR names each that moved; then the
-   Python bench and specs go. It edits decisions.md's "Python for block code"
-   and "Bench solver work is declared before checks run", their entries in
+   Python bench and specs go. They held every figure, every report the same
+   bytes, and went at the switch (e). It edits decisions.md's "Python for block
+   code" and "Bench solver work is declared before checks run", their entries in
    decisions/blocks.md, decisions/netlists_and_simulation.md and
    decisions/specs.md, and AGENTS.md's row for benches and specs, which gains
    the format's guide.
@@ -1415,34 +1421,69 @@ requests and rerun simulations (the user's decision of 2026-11-18).
      - A long `doc` is one line, never broken, as Stick's long `why` is, for
        now: a formatter that splits them at word boundaries is to be decided for
        `doc` and Stick's `why` together, later.
-   - **(e) The switch.** The data files become the OTA's: `ledare_block` takes
-     the bench, the spec, the types and the requirements' message by name; the
-     Python bench and specs go, `ota_measurement_types_test` and
-     `ota_gradient_test` read the runner's, and the tests that compared the
-     runner with the Python go with it, or hold its bytes as goldens (this MR's
-     choice). It edits decisions.md's "Python for block code" and "Bench solver
-     work is declared before checks run", their entries in decisions/blocks.md,
+   - **(e) The switch** (built). The data files are the OTA's: `ledare_block`
+     takes them as the block's spec, `spec_of_data(...)`, the bench, the spec,
+     the types, the descriptors, the parameters' and requirements' messages by
+     name and the gradients' module, and bundles them in `name_data_spec`, whose
+     reference, `ledare.spec.data_spec:<its runfile>` (d), is the block's spec,
+     which its code carries with `//ledare/spec:data_spec` and the gradients'
+     module, so that every program that reads the spec imports it: the
+     requirements' tool, the checks that read its hooks and the sweep; and the
+     types' libraries stand apart, `name_measurement_types`, which the sweep
+     alone carries ([decisions/specs.md](../decisions/specs.md#the-runner), "A
+     block whose spec is data names its files in `ledare_block`'s `spec`, ...").
+     Its spec checks are the Python's rules under the Python's names,
+     `spec_simulations` and `spec_report`, which run the runner's actions where
+     the block's LedareBlockInfo holds a spec of data, as a variant's macro
+     can't know its block's spec when BUILD files load; so the runner's pool's
+     solver actions have the Python pool's keys, and the switch reran 180 of
+     them, the loop's 15 of each of the twelve checks, which (b)'s pools beside
+     the Python's simulated themselves, and no other. The Python bench and specs
+     went, with every reference to them; the reports of the OTA's twelve spec
+     checks and of the checks that read their hooks, and its tables, are the
+     same bytes, and so is the report of a sweep of two variants. It edits
+     decisions.md's "Python for block code" and "Bench solver work is declared
+     before checks run", their entries in decisions/blocks.md,
      decisions/netlists_and_simulation.md and decisions/specs.md, and
-     AGENTS.md's row for benches and specs, which gains docs/bench_format.md and
-     docs/measurement_types.md; and step 5 is done. The OTA's target names its
-     spec `ledare.spec.data_spec:<its file's runfile>` (d), and its checks'
-     programs carry the file and `//ledare/spec:data_spec`, so that each reads
-     the spec of data's hooks; the children test reads its tests' benches as the
-     runner's fixtures, which place the block under test alone. The loop's
-     requests change, and rerun its simulations once, moving no figure. A check
-     of several shards keeps its cases' assignment to them, the Determinism and
-     Places cases' too, and its report is its shards' reports merged in their
-     indices' order through the merge that exists (`reading.merge`, the crate
-     `reading`'s), as the shards' order decides the errors' order, the
-     summaries' and which of the worst cases that tie is kept, which no global
-     order of the measurements keeps; its comparison is with a Python check that
-     is sharded. Neither (d2) nor (e) holds an activity to a Python spec's: the
-     OTA declares none, so its activities' channels are the same vacuously, and
-     only Ledare's own fixture holds an activity's testbench and times
-     (`//ledare/spec:data_spec_test`); and an activity that drives its block, as
-     a logic block's clock or a comparator's inputs do, needs the format and the
-     testbench's builder to grow, a source's waveform and a transient's options,
-     which the port of the first such block adds
+     AGENTS.md's row for benches and specs, which gains docs/bench_format.md;
+     and step 5 is done. The children test reads the schematic and the DC
+     state's testbench alone, where it read 126 benches (342 of the low-offset
+     OTA), as a fixture of data places no block but the one under test. A check
+     of several shards deals its cases among them as runner.py's `shard` does,
+     by their sorted names, the Determinism and Places cases among them
+     (`spec_runner report --shard-index --shard-count`), and its report is its
+     shards' merged in their indices' order through the merge that exists
+     (`reading.merge`, the crate `reading`'s), as the shards' order decides the
+     errors' order, the summaries' and which of the worst cases that tie is
+     kept; `//ledare/spec/runner:runner_test` holds two and three shards,
+     merged, against the whole check, and the OTA has one shard a check. The
+     tests that compared the runner with the Python went with it, as no Python
+     is left to compare with, and their claim is shown once, in this MR, against
+     main's outputs: `ota_runner_plan_test`, `ota_runner_results_test`,
+     `ota_runner_report_test`, `ota_hooks_test` and
+     `ota_measurement_types_test`. From then on, the OTA's checks hold it to its
+     requirements, not to exact figures, as every block's do, and each type's
+     own tests hold its arithmetic: the library's on Ledare's fixtures
+     (`//ledare/spec/measurements:library_test`), and AmplifierSwing's on a
+     transfer curve whose swing is known exactly
+     (`//blocks/ota:amplifier_swing_test`, which this MR adds); no golden holds
+     the runner's plans or requests, as none holds a block's, which every change
+     of the netlister would move. `ota_gradient_test` runs the spec of data's
+     `test_gradient` in process, as a sweep does; and `ota_sweep_data_test`
+     keeps what holds without the Python, what the tests read of the layout, a
+     schematic-only sweep of a variant whose layout can't be drawn, and a spec
+     of another limit. What the plan didn't say: a spec of data's class imports
+     its messages from their protos' generated modules, which its descriptors
+     name, as the requirements' tool imports the spec alone; the runner's
+     `fresh`, which only the pools beside the Python's used, went; and the OTA's
+     bench and low-offset spec changed only in three `doc`s that named the
+     Python, every request the same. Neither (d2) nor (e) holds an activity to a
+     Python spec's: the OTA declares none, so its activities' channels are the
+     same vacuously, and only Ledare's own fixture holds an activity's testbench
+     and times (`//ledare/spec:data_spec_test`); and an activity that drives its
+     block, as a logic block's clock or a comparator's inputs do, needs the
+     format and the testbench's builder to grow, a source's waveform and a
+     transient's options, which the port of the first such block adds
      ([decisions/specs.md](../decisions/specs.md#the-format-of-benches-and-specs),
      "The format grows by additions, ..."), with its own side-by-side test.
 

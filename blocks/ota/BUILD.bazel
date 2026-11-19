@@ -1,15 +1,13 @@
 load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
-load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("@rules_rust//rust:defs.bzl", "rust_test")
 load("//blocks:butted_taps.bzl", "unbutted")
 load("//blocks:source_taps.bzl", "far_sources")
-load("//ledare:ledare.bzl", "ledare_block", "ledare_variant", "picture_explain")
+load("//ledare:ledare.bzl", "ledare_block", "ledare_variant", "picture_explain", "spec_of_data")
 load("//ledare:parallel.bzl", "parallel_py_test")
 load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
 load("//ledare/spec/measurements:measurement.bzl", "ledare_measurement")
-load("//ledare/spec/runner:runner.bzl", "check_libraries", "spec_data", "spec_runner_plan", "spec_runner_report", "spec_runner_simulations")
 
 _SINGLE_CUT_DECLINES = {
     "ota": {
@@ -198,51 +196,28 @@ ledare_measurement(
     ],
 )
 
-# The OTA's measurements as measurement types, AmplifierOffset,
-# OperatingPoint, OpenLoopResponse and AmplifierSwing, each run as its
-# program on requests made from OtaBench's fixtures and held to OtaBench's
-# requests and figures, on both PDKs, a class each, which a shard each
-# runs: four conditions, a Monte Carlo sample among them, of about six
-# simulations each, on 2 workers, and each type's program run twice.
-# Medium: its shards took 12 s (gf180mcuD) and 26 s (sky130A) alone, which
-# a loaded machine may slow past small's 60 s (decisions/
-# netlists_and_simulation.md, "A test's size is the least whose timeout
-# ...").
-parallel_py_test(
-    name = "ota_measurement_types_test",
-    size = "medium",
-    srcs = ["ota_measurement_types_test.py"],
-    data = [
-        ":amplifier_swing_program",
-        "//ledare/spec/measurements:amplifier_offset_program",
-        "//ledare/spec/measurements:open_loop_response_program",
-        "//ledare/spec/measurements:operating_point_program",
-    ],
-    shard_count = 2,
-    workers = 2,
+# AmplifierSwing by itself: its plan, and its extraction on a transfer curve
+# of its own whose swing is known exactly, and on one that never leaves its
+# gain's band. It simulates nothing.
+py_test(
+    name = "amplifier_swing_test",
+    size = "small",
+    srcs = ["amplifier_swing_test.py"],
     deps = [
+        ":amplifier_swing_library",
         ":amplifier_swing_py_pb2",
-        ":ota",
-        ":ota_parameters",
-        ":ota_py_pb2",
+        "//ledare/circuit:circuit_py_pb2",
         "//ledare/pdk",
-        "//ledare/pdk:gf180mcuD",
-        "//ledare/pdk:sky130A",
+        "//ledare/pdk:gf180mcuD_descriptor",
         "//ledare/quantity",
-        "//ledare/sim:kernel_lib",
+        "//ledare/schematic",
+        "//ledare/schematic:parts",
+        "//ledare/sim:rawfile",
         "//ledare/sim:simulator",
-        "//ledare/spec",
-        "//ledare/spec:preparation",
-        "//ledare/spec:preparation_py_pb2",
+        "//ledare/spec:conditions",
         "//ledare/spec/measurements",
-        "//ledare/spec/measurements:amplifier_offset_py_pb2",
-        "//ledare/spec/measurements:harness_library",
-        "//ledare/spec/measurements:open_loop_response_py_pb2",
-        "//ledare/spec/measurements:operating_point_py_pb2",
-        "//ledare/spec/measurements:protocol_py_pb2",
         "//ledare/spec/measurements:roles_py_pb2",
-        "//tools/python:protobuf",
-        "//tools/python:sharded_unittest",
+        "@pypi//numpy",
     ],
 )
 
@@ -314,13 +289,17 @@ _FAR_SOURCES = {
     "M2": _TAIL_BETWEEN,
 }
 
+# The measurement types that ota.bench instantiates (docs/bench_format.md).
+_TYPES = [
+    ":amplifier_swing",
+    "//ledare/spec/measurements:amplifier_offset",
+    "//ledare/spec/measurements:open_loop_response",
+    "//ledare/spec/measurements:operating_point",
+]
+
 ledare_block(
     name = "ota",
-    srcs = [
-        "ota.py",
-        "ota_bench.py",
-        "ota_spec.py",
-    ],
+    srcs = ["ota.py"],
     generator = "ota:ota",
     guideline_declines = far_sources(
         unbutted(
@@ -350,7 +329,16 @@ ledare_block(
         "gf180mcuD": "requirements/gf180mcuD.txtpb",
         "sky130A": "requirements/sky130A.txtpb",
     },
-    spec = "ota_spec:OtaSpec",
+    # Its bench and spec as data, which the runner checks it against
+    # (ledare/spec/runner).
+    spec = spec_of_data(
+        bench = "ota.bench",
+        descriptors = ":ota_format_descriptors",
+        parameters_type = "blocks.ota.OtaParameters",
+        requirements_type = "blocks.ota.OtaRequirements",
+        spec = "ota.spec",
+        types = _TYPES,
+    ),
     deps = [
         ":ota_py_pb2",
         "//ledare/quantity",
@@ -438,7 +426,7 @@ _LOAD_GATES = "x has no pin, so its node is its other terminals, M1's drains and
 # cross-coupled quads), with the base's schematic and bench.
 ledare_block(
     name = "ota_low_offset",
-    srcs = ["ota_low_offset_spec.py"],
+    srcs = [],
     generator = "ota:ota",
     guideline_declines = far_sources(
         unbutted(
@@ -477,12 +465,20 @@ ledare_block(
         "gf180mcuD": "requirements/ota_low_offset/gf180mcuD.txtpb",
         "sky130A": "requirements/ota_low_offset/sky130A.txtpb",
     },
-    spec = "ota_low_offset_spec:OtaLowOffsetSpec",
+    # Its spec as data, of the base's bench, whose drift and gradients'
+    # limits read the gradients that every spec assumes (blocks/process.py).
+    spec = spec_of_data(
+        bench = "ota.bench",
+        descriptors = ":ota_format_descriptors",
+        parameters_type = "blocks.ota.OtaParameters",
+        process = "//blocks:process",
+        requirements_type = "blocks.ota.OtaLowOffsetRequirements",
+        spec = "ota_low_offset.spec",
+        types = _TYPES,
+    ),
     deps = [
         ":ota_py_pb2",
         ":ota_schematic",
-        "//blocks:process",
-        "//ledare/quantity",
     ],
 )
 
@@ -499,6 +495,7 @@ parallel_py_test(
     deps = [
         ":ota",
         ":ota_low_offset",
+        ":ota_low_offset_measurement_types",
         ":ota_low_offset_parameters",
         ":ota_py_pb2",
         "//ledare/layout:places",
@@ -507,8 +504,12 @@ parallel_py_test(
         "//ledare/pdk:sky130A",
         "//ledare/schematic",
         "//ledare/sim:gradient",
+        "//ledare/spec:data_run",
+        "//ledare/spec:data_spec",
         "//ledare/spec:runner",
         "//ledare/spec:spec_report_py_pb2",
+        "//ledare/spec/dut",
+        "//tools/python:protobuf",
     ],
 )
 
@@ -580,14 +581,13 @@ picture_explain(
 )
 
 # The OTA's bench and its two specs in the format of benches and specs
-# (docs/bench_format.md), which the runner plans from (below): each read and
+# (docs/bench_format.md), which the runner checks the blocks against: each read and
 # checked against ota.proto's messages, the condition's, the descriptions of
 # the four measurement types that the bench instantiates and the ports of
 # each block's schematic, and wrong variants of them refused, each error at
 # its place.
 descriptor_set(
     name = "ota_format_descriptors",
-    testonly = True,
     visibility = ["//visibility:private"],
     deps = [
         ":ota_proto",
@@ -634,463 +634,31 @@ rust_test(
     ],
 )
 
-# The runner's plans of the OTA's spec checks from its bench and specs as
-# data (ledare/spec/runner), beside the Python's, which the OTA still runs
-# until the runner's reports hold its figures (proposals/measurements.md,
-# step 5): of each block, on each PDK, before layout and after it, each
-# type's calls, which its program answers.
-_RUNNER_TYPES = [
-    ":amplifier_swing",
-    "//ledare/spec/measurements:amplifier_offset",
-    "//ledare/spec/measurements:open_loop_response",
-    "//ledare/spec/measurements:operating_point",
-]
-
-# Of each block, its spec file and its requirements' message.
-_RUNNER_SPECS = {
-    "ota": ("ota.spec", "blocks.ota.OtaRequirements"),
-    "ota_fast": ("ota.spec", "blocks.ota.OtaRequirements"),
-    "ota_low_offset": ("ota_low_offset.spec", "blocks.ota.OtaLowOffsetRequirements"),
-}
-
-# Each check, as its Python test is named: "<block>_<pdk>" before layout,
-# "<block>_<pdk>_postlayout" after it, with its block and its PDK.
-_RUNNER_CHECKS = [
-    (
-        block + "_" + pdk + after,
-        block,
-        pdk,
-        bool(after),
-    )
-    for block in _RUNNER_SPECS
-    for pdk in [
-        "gf180mcuD",
-        "sky130A",
-    ]
-    for after in [
-        "",
-        "_postlayout",
-    ]
-]
-
-[
-    spec_runner_plan(
-        name = check + "_runner_plan",
-        bench = "ota.bench",
-        block = ":" + block,
-        descriptors = ":ota_format_descriptors",
-        extracted = ":%s_%s_extracted.spice" % (block, pdk) if after else None,
-        layout = ":%s_%s_layout" % (block, pdk),
-        lvs = ":%s_%s_lvs_report.binpb" % (block, pdk) if after else None,
-        parameters_type = "blocks.ota.OtaParameters",
-        pdk = pdk,
-        process = "//blocks:process",
-        requirements_type = _RUNNER_SPECS[block][1],
-        schematic = ":" + block + "_schematic",
-        spec = _RUNNER_SPECS[block][0],
-        tags = ["manual"],
-        types = _RUNNER_TYPES,
-    )
-    for check, block, pdk, after in _RUNNER_CHECKS
-]
-
-# Each runner plan's pool: its simulations and each call's extraction. It
-# takes the Python check's pool's results of the sessions that both
-# simulate, and simulates only the others, the loop's, as a solver action's
-# key holds its pool's paths (decisions/specs.md, "The runner's pool is the
-# Python pool's rounds, ...").
-[
-    spec_runner_simulations(
-        name = check + "_runner_simulations",
-        pdk = pdk,
-        plan = ":" + check + "_runner_plan",
-        reused = ":" + check + "_simulations",
-        tags = ["manual"],
-    )
-    for check, _, pdk, _ in _RUNNER_CHECKS
-]
-
-# Each runner pool's report: the spec's expectations evaluated on its
-# extractions, with what a Python check's report records beside them.
-[
-    spec_runner_report(
-        name = check + "_runner_report",
-        plan = ":" + check + "_runner_plan",
-        simulations = ":" + check + "_runner_simulations",
-        tags = ["manual"],
-    )
-    for check, _, _, _ in _RUNNER_CHECKS
-]
-
-# Each runner plan's calls, and the first round of the Python check's
-# pool, its plan and its requests, before any simulation.
-[
-    filegroup(
-        name = check + "_runner_requests",
-        testonly = True,
-        srcs = [":" + check + "_runner_plan"],
-        output_group = "requests",
-        tags = ["manual"],
-    )
-    for check, _, _, _ in _RUNNER_CHECKS
-]
-
-[
-    filegroup(
-        name = check + "_python_plan",
-        testonly = True,
-        srcs = [":" + check + "_simulations"],
-        output_group = "first_plan",
-        tags = ["manual"],
-    )
-    for check, _, _, _ in _RUNNER_CHECKS
-]
-
-# That the runner plans each of the OTA's checks as the Python check does:
-# each call the Python check's entry of its id, once, its simulations in
-# their order, their requests to the byte and their sessions and stress as
-# its plan records them; the low-offset OTA's drift its offset's and its
-# nominal offset's, and the loop's without the operating point that its
-# type doesn't plan. And that the comparison fails where a call is dropped,
-# repeated or swapped, or the loop differs otherwise. It reads the plans
-# alone, and simulates nothing.
-py_test(
-    name = "ota_runner_plan_test",
-    size = "small",
-    srcs = ["ota_runner_plan_test.py"],
-    args = ["--check=" + check for check, _, _, _ in _RUNNER_CHECKS],
-    data = [
-        ":" + check + suffix
-        for check, _, _, _ in _RUNNER_CHECKS
-        for suffix in ("_runner_plan", "_runner_requests", "_python_plan")
-    ],
-    deps = [
-        "//ledare/sim:session_py_pb2",
-        "//ledare/spec:preparation_py_pb2",
-        "//ledare/spec/measurements:protocol_py_pb2",
-        "//tools/python:protobuf",
-        "@rules_python//python/runfiles",
-    ],
-)
-
-# Each runner pool's results and extractions, and what the Python check's
-# block step wrote, which the results' test reads.
-[
-    filegroup(
-        name = check + suffix,
-        testonly = True,
-        srcs = [":" + check + target],
-        output_group = group,
-        tags = ["manual"],
-    )
-    for check, _, _, _ in _RUNNER_CHECKS
-    for suffix, target, group in (
-        ("_runner_pool", "_runner_simulations", "pool"),
-        ("_runner_block", "_runner_plan", "block_under_test"),
-    )
-]
-
-# That the runner's pool of each of the OTA's checks is the Python check's:
-# what every session of each call gives its type, its seed's plots and its
-# read-back, the Python's of the same id, to the byte, the loop's without
-# its operating point's plot, and the sessions
-# that the runner's pool simulated itself the loop's alone; and every
-# extracted figure the Python reader's of the same id, to the bit, read
-# through the Python check's catalog. And that the comparisons fail where a
-# figure differs, a result is missing or two samples are swapped. Medium:
-# it reads every figure of the twelve checks through the Python readers,
-# which take 15 s on an idle machine.
-py_test(
-    name = "ota_runner_results_test",
-    size = "medium",
-    srcs = ["ota_runner_results_test.py"],
-    args = ["--check=" + check for check, _, _, _ in _RUNNER_CHECKS],
-    data = [
-        ":" + check + suffix
-        for check, _, _, _ in _RUNNER_CHECKS
-        for suffix in ("_runner_simulations", "_runner_pool", "_runner_block", "_simulations")
-    ],
-    deps = [
-        ":ota",
-        ":ota_low_offset",
-        ":ota_py_pb2",
-        "//ledare/pdk",
-        "//ledare/quantity",
-        "//ledare/sim:mismatch",
-        "//ledare/sim:readback",
-        "//ledare/sim:session_py_pb2",
-        "//ledare/sim:stress",
-        "//ledare/spec",
-        "//ledare/spec:preparation",
-        "//ledare/spec:preparation_py_pb2",
-        "//ledare/spec/dut:dut_py_pb2",
-        "//ledare/spec/measurements",
-        "//ledare/spec/measurements:amplifier_offset_py_pb2",
-        "//ledare/spec/measurements:open_loop_response_py_pb2",
-        "//ledare/spec/measurements:operating_point_py_pb2",
-        "//ledare/spec/measurements:protocol_py_pb2",
-        "//tools/python:protobuf",
-        "@rules_python//python/runfiles",
-    ],
-)
-
-# The last merged plan of the runner's pool of the low-offset OTA's check on
-# sky130A after layout, which ota_runner_report_test writes the check's
-# report from in process.
-filegroup(
-    name = "ota_low_offset_sky130A_postlayout_runner_last_plan",
-    testonly = True,
-    srcs = [":ota_low_offset_sky130A_postlayout_runner_simulations"],
-    output_group = "plan",
-    tags = ["manual"],
-)
-
-# That the runner's report of each of the OTA's checks is the Python
-# check's to the byte; and that the comparison fails where the report of the
-# low-offset OTA's check on sky130A after layout, written in process from
-# its inputs, is written from a changed figure or limit, a dropped
-# expectation or two swapped cases of a population; and that a statistic
-# divided by a quantity records in the unit that to(...) states, as
-# Python's `.stated(...)`, and is refused without it. It reads the reports
-# and simulates nothing.
-rust_test(
-    name = "ota_runner_report_test",
-    size = "small",
-    srcs = ["ota_runner_report_test.rs"],
-    # One thread, as every test uses one CPU unless it declares more
-    # (decisions/netlists_and_simulation.md).
-    args = ["--test-threads=1"],
-    data = [
-        "ota.bench",
-        "ota_low_offset.spec",
-        ":amplifier_swing_description",
-        ":ota_format_descriptors",
-        ":ota_low_offset_sky130A_postlayout_runner_block",
-        ":ota_low_offset_sky130A_postlayout_runner_last_plan",
-        ":ota_low_offset_sky130A_postlayout_runner_simulations",
-        "//ledare/spec/measurements:amplifier_offset_description",
-        "//ledare/spec/measurements:open_loop_response_description",
-        "//ledare/spec/measurements:operating_point_description",
-    ] + [
-        ":" + check + suffix
-        for check, _, _, _ in _RUNNER_CHECKS
-        for suffix in ("_runner_report", "_report")
-    ],
-    env = {
-        "AMPLIFIER_OFFSET": "$(rlocationpath //ledare/spec/measurements:amplifier_offset_description)",
-        "AMPLIFIER_SWING": "$(rlocationpath :amplifier_swing_description)",
-        "BENCH": "$(rlocationpath ota.bench)",
-        "BLOCK": "$(rlocationpath :ota_low_offset_sky130A_postlayout_runner_block)",
-        "CHECKS": " ".join([check for check, _, _, _ in _RUNNER_CHECKS]),
-        "DESCRIPTORS": "$(rlocationpath :ota_format_descriptors)",
-        "EXTRACTED": "$(rlocationpath :ota_low_offset_sky130A_postlayout_runner_simulations)",
-        "OPEN_LOOP_RESPONSE": "$(rlocationpath //ledare/spec/measurements:open_loop_response_description)",
-        "OPERATING_POINT": "$(rlocationpath //ledare/spec/measurements:operating_point_description)",
-        "PLAN": "$(rlocationpath :ota_low_offset_sky130A_postlayout_runner_last_plan)",
-        "SPEC": "$(rlocationpath ota_low_offset.spec)",
-    },
-    deps = [
-        "//ledare/quantity:quantity_rust_proto",
-        "//ledare/spec:expectations_rust",
-        "//ledare/spec:reports_rust",
-        "//ledare/spec:spec_report_rust_proto",
-        "//ledare/spec/format",
-        "//ledare/spec/runner",
-        "//ledare/spec/runner:preparation_rust_proto",
-        "@crates//:buffa",
-        "@rules_rust//rust/runfiles",
-    ],
-)
-
-# Each spec of data in one file, which a check's program reads as a spec's
-# class by its reference, `ledare.spec.data_spec:<its runfile>`.
-[
-    spec_data(
-        name = spec.removesuffix(".spec") + "_data_spec",
-        testonly = True,
-        bench = "ota.bench",
-        descriptors = ":ota_format_descriptors",
-        parameters_type = "blocks.ota.OtaParameters",
-        requirements_type = requirements_type,
-        spec = spec,
-        types = _RUNNER_TYPES,
-    )
-    for spec, requirements_type in {
-        found[0]: found[1]
-        for found in _RUNNER_SPECS.values()
-    }.items()
-]
-
-# The checks that read the OTA's spec's DC states and activities, of ota,
-# ota_fast and ota_low_offset on both PDKs, and what each reads of them.
-_HOOKS_CHECKS = [
-    (block, pdk)
-    for block in _RUNNER_SPECS
-    for pdk in [
-        "gf180mcuD",
-        "sky130A",
-    ]
-]
-
-# That the checks that read the OTA's DC states and activities read its
-# spec of data's as they read the Python spec's: the spec's class that
-# ledare/spec/data_spec.py makes of ota.spec and ota_low_offset.spec
-# declares the Python's hooks, builds their testbenches at every condition
-# at which a check reads them, so that every check plans the same first
-# stage, request by request, and every check's report, read from the
-# Python check's own pool, and the children test's verdict, are the
-# Python's (decisions/specs.md, "The checks read a spec of data's DC states
-# and activities through a spec's class that Python makes of it, ..."). It
-# reads the pools and the reports, and simulates nothing. Medium: it reads
-# the pools of the 6 blocks and PDKs, 10 checks each, in 17 s on an idle
-# machine.
-py_test(
-    name = "ota_hooks_test",
-    size = "medium",
-    srcs = ["ota_hooks_test.py"],
-    data = [
-        "ota.bench",
-        "ota.spec",
-        "ota_low_offset.spec",
-        ":amplifier_swing_description",
-        ":ota_data_spec",
-        ":ota_format_descriptors",
-        ":ota_low_offset_data_spec",
-        "//ledare/spec/measurements:amplifier_offset_description",
-        "//ledare/spec/measurements:open_loop_response_description",
-        "//ledare/spec/measurements:operating_point_description",
-    ] + [
-        ":%s_%s_%s" % (block, pdk, suffix)
-        for block, pdk in _HOOKS_CHECKS
-        for suffix in [
-            "parameters",
-            "requirements",
-            "circuit.binpb",
-            "cells.binpb",
-            "extracted.spice",
-            "children_arguments",
-            "electromigration_simulations",
-            "hot_carriers_simulations",
-            "symmetry_simulations",
-            "symmetry_report",
-            "diode_bias_report",
-            "electromigration_report",
-            "high_voltage_wells_report",
-            "hot_carriers_report",
-            "narrow_poly_report",
-            "poly_currents_report",
-            "preferred_resistor_currents_report",
-            "resistor_currents_report",
-            "voltages_report",
-        ]
-    ],
-    deps = [
-        ":ota",
-        ":ota_low_offset",
-        "//ledare:child",
-        "//ledare:children",
-        "//ledare:parameters",
-        "//ledare:requirements",
-        "//ledare/circuit:circuit_py_pb2",
-        "//ledare/layout:cell_py_pb2",
-        "//ledare/layout:cells",
-        "//ledare/pdk",
-        "//ledare/signoff:channels",
-        "//ledare/signoff:narrow_poly_main",
-        "//ledare/signoff:pool",
-        "//ledare/signoff/diode_bias:diode_bias_main",
-        "//ledare/signoff/electromigration",
-        "//ledare/signoff/electromigration:main",
-        "//ledare/signoff/electromigration:simulation",
-        "//ledare/signoff/high_voltage_wells:high_voltage_wells_main",
-        "//ledare/signoff/hot_carriers:hot_carriers_main",
-        "//ledare/signoff/poly_currents:poly_currents_main",
-        "//ledare/signoff/resistor_currents:preferred_resistor_currents_main",
-        "//ledare/signoff/resistor_currents:resistor_currents_main",
-        "//ledare/signoff/symmetry:calibration",
-        "//ledare/signoff/symmetry:check",
-        "//ledare/signoff/symmetry:mirror",
-        "//ledare/signoff/voltages:voltages_main",
-        "//ledare/spec",
-        "//ledare/spec:conditions",
-        "//ledare/spec:data_spec",
-        "//ledare/spec:preparation",
-        "//ledare/spec:preparation_py_pb2",
-        "//ledare/spec/measurements",
-        "//tools/python:protobuf",
-        "@rules_python//python/runfiles",
-    ] + check_libraries("gf180mcuD") + check_libraries("sky130A"),
-)
-
-# A sweep of each block's spec of data, the block's own sweep given the
-# spec's reference and the gradients' module that a check of data is given:
-# `bazel run //blocks/ota:ota_data_sweep -- scratch/<sweep>.txtpb`, until
-# the OTA's spec is its data's (proposals/measurements.md, step 5, MR (e)).
-[
-    py_binary(
-        name = block + "_data_sweep",
-        testonly = True,
-        args = [
-            "@$(rlocationpath :%s_sweep_arguments)" % block,
-            "--spec=ledare.spec.data_spec:$(rlocationpath :%s_data_spec)" % spec.removesuffix(".spec"),
-            "--process=blocks.process",
-        ],
-        data = [
-            ":%s_data_spec" % spec.removesuffix(".spec"),
-            ":%s_sweep_arguments" % block,
-        ],
-        main_module = "ledare.sweep.main",
-        deps = [
-            ":" + block + "_sweep",
-            ":amplifier_swing_library",
-            "//blocks:process",
-            "//ledare/spec/measurements:amplifier_offset_library",
-            "//ledare/spec/measurements:open_loop_response_library",
-            "//ledare/spec/measurements:operating_point_library",
-        ],
-    )
-    for block, spec in [
-        ("ota", "ota.spec"),
-        ("ota_low_offset", "ota_low_offset.spec"),
-    ]
-]
-
-# That a sweep of the OTA's spec of data checks each variant as the sweep
-# of its Python spec does: of ota on both PDKs, one variant with a wider
-# tail, and ota_low_offset on sky130A, each variant's record, its spec's
-# reports before and after layout and its layout's checks, the same bytes;
-# and that a spec of data of another limit records another report
-# (decisions/specs.md, "A sweep runs a spec of data's tests through the
-# runner's crate in process, ..."). Each variant is checked in process, the
-# Python spec's first and the spec of data's after, sharing their sessions'
-# results. Enormous: through layout, DRC, LVS and extraction, twice, 5
-# variants, with 4 simulations at once.
+# The OTA's sweep of its spec of data: what its tests read of the layout,
+# a schematic-only sweep of a variant whose layout can't be drawn, and that
+# a spec of data of another limit records another report (decisions/
+# specs.md, "A sweep runs a spec of data's tests through the runner's crate
+# in process, ..."). Small: it runs the operating point's test three times,
+# sharing their sessions, and fails to draw one layout, in 3 s with 4
+# simulations at once.
 py_test(
     name = "ota_sweep_data_test",
-    size = "enormous",
+    size = "small",
     srcs = ["ota_sweep_data_test.py"],
     data = [
-        ":ota_data_spec",
         ":ota_low_offset_data_spec",
-        ":ota_low_offset_sweep_arguments",
         ":ota_sweep_arguments",
     ],
     env = {"LEDARE_WORKERS": "4"},
     tags = ["cpu:4"],
     deps = [
-        ":amplifier_swing_library",
-        ":ota_low_offset_sweep",
         ":ota_sweep",
-        "//blocks:process",
         "//ledare:arguments",
         "//ledare/sim:session_cache",
         "//ledare/spec:data_run",
         "//ledare/spec:data_spec",
         "//ledare/spec:data_spec_py_pb2",
         "//ledare/spec:spec_report_py_pb2",
-        "//ledare/spec/measurements:amplifier_offset_library",
-        "//ledare/spec/measurements:open_loop_response_library",
-        "//ledare/spec/measurements:operating_point_library",
         "//ledare/sweep",
         "//ledare/sweep:sweep_py_pb2",
         "//tools/python:protobuf",

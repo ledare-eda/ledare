@@ -365,14 +365,11 @@ bazel run //<package>:<block>_sweep -- <sweep file> [--tests T,...] [--out DIR] 
 ### A spec of data
 
 A block whose spec is data ([bench_format.md](bench_format.md)) is swept as one
-whose spec is Python's: its sweep's spec is `ledare.spec.data_spec:<file>`, its
-spec of data's file, and `--process` names the module of the gradients that
-every spec assumes, which its expressions read (`process().threshold_gradient`).
-Until the OTA's spec is its data's, its targets do so:
-
-```sh
-bazel run //blocks/ota:ota_data_sweep -- scratch/<sweep>.txtpb
-```
+whose spec is Python's,
+`bazel run //blocks/ota:ota_sweep -- scratch/<sweep>.txtpb`: its sweep's spec is
+`ledare.spec.data_spec:<file>`, its spec of data's file, and `--process` names
+the module of the gradients that every spec assumes, which its expressions read
+(`process().threshold_gradient`), both from its target.
 
 Each variant's spec runs as its check runs it: the runner's steps, through its
 crate, in the variant's process, each type's calls answered by its own code, and

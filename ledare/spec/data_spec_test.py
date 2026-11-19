@@ -3,9 +3,7 @@ tests' loaded inverter (ledare/signoff/testing.py) and its bench and spec
 as data (ledare/tests/data_spec_test): its hooks declared as a Python
 spec's, typical and steered; each DC state's testbench the one that a
 Python spec's method draws, around the instance's own block under test;
-an activity's period, its testbench and its times; and what it refuses.
-The OTA's checks are held to read the OTA's spec of data as its Python
-spec (blocks/ota/ota_hooks_test.py)."""
+an activity's period, its testbench and its times; and what it refuses."""
 
 from __future__ import annotations
 
@@ -198,8 +196,9 @@ class DataSpecTest(unittest.TestCase):
             self.assertEqual(
                 [state.name for state in dc_states(referenced)], ["high", "midway"]
             )
+        # A Python spec's class name, which names no file.
         with self.assertRaises(AttributeError):
-            getattr(data_spec, "OtaSpec")
+            getattr(data_spec, "PowerSwitchSpec")
 
     def test_what_doesn_t_read_or_check_is_refused_with_its_place(self) -> None:
         bench = _runfile("ledare/tests/data_spec_test/loaded.bench").read_text()

@@ -1,4 +1,13 @@
-"""Shared solver sessions with dynamic request counts and bounded stage depth."""
+"""Shared solver sessions with dynamic request counts and bounded stage depth.
+
+A spec check's pool is planned by its spec's own program, a Python spec's
+(ledare/spec/runner.py), or the runner's, of a spec of data
+(ledare/spec/runner), which `spec_simulations` chooses by the block's
+LedareBlockInfo: both under the check's one name, `<check>_simulations`,
+with one layout of directories, so that a request that both plan is one
+solver action (decisions/specs.md, "The runner's pool is the Python pool's
+rounds, ...").
+"""
 
 load("//ledare:block_info.bzl", "LedareBlockInfo", "check_process")
 load("//ledare:listing.bzl", "estimate_arguments", "planned_estimate_arguments")
@@ -24,6 +33,18 @@ a list of Files in the order of the stages (the runner's
 sessions, a list of Files in the order of the stages (the runner's
 `--simulation-results`): of a session that simulates several requests
 (ledare/spec/merge/lib.rs), the session's, which the plans name.""",
+    },
+)
+
+RunnerPoolInfo = provider(
+    doc = """What a spec check of data's pool gives its reports, beside its
+SimulationsInfo: what the block's Python wrote of it and each call's
+extraction.""",
+    fields = {
+        "block_under_test": """The File of what the block's Python wrote of
+it, a binary `BlockUnderTest` (ledare/spec/dut).""",
+        "extracted": """The File of every call's extraction, a binary
+`Responses`, by its id.""",
     },
 )
 
@@ -213,10 +234,6 @@ def _pool(ctx, *, runner, args, parameters_file, requirements_file, files, sched
     results = []
     mismatch_results = []
 
-    # The first round's plan and requests, before any simulation, which a
-    # test of the runner of data compares its own with (`first_plan`).
-    first_plan = []
-
     # The last planning round consumes final results and requires Done; it
     # may not create a fifth simulation in a four-stage pool.
     for stage in range(schedule.stages + 1):
@@ -259,8 +276,6 @@ def _pool(ctx, *, runner, args, parameters_file, requirements_file, files, sched
             tools = [runner],
             mnemonic = "LedarePlan",
         )
-        if stage == 0:
-            first_plan = [manifest, request_dir]
         merged, unique, dealt = merged_stage(ctx, stage, manifest, request_dir)
         previous = merged
         if stage < schedule.stages:
@@ -270,7 +285,6 @@ def _pool(ctx, *, runner, args, parameters_file, requirements_file, files, sched
             )
     return [
         DefaultInfo(files = depset([previous] + results + mismatch_results)),
-        OutputGroupInfo(first_plan = depset(first_plan)),
         SimulationsInfo(manifest = previous, results = results, mismatch_results = mismatch_results),
     ]
 
@@ -292,15 +306,286 @@ POOL_ATTRS = {
     "_plan": attr.label(default = "//ledare/spec/merge:preparation_plan", executable = True, cfg = "exec"),
 }
 
+def _answered(ctx, found, requests, path):
+    """A type's program's responses to a round's calls.
+
+    The answering tool writes them without starting the program where the
+    file of calls is empty, a round's of a type that has no calls.
+
+    Args:
+      ctx: The pool's rule's context, with `_answer`.
+      found: The type's LedareMeasurementInfo.
+      requests: The File of its calls.
+      path: The responses' path in the rule's outputs.
+
+    Returns:
+      The File of the responses.
+    """
+    answered = ctx.actions.declare_file(path)
+    single_cpu_action(
+        ctx,
+        runner = ctx.attr._answer[DefaultInfo].files_to_run,
+        args = [
+            found.program.executable.path,
+            "--requests=" + requests.path,
+            "--responses=" + answered.path,
+        ],
+        inputs = [requests],
+        outputs = [answered],
+        tools = [found.program],
+        mnemonic = "LedareMeasurementCalls",
+        progress_message = "Calling %s for %%{label}" % found.name,
+    )
+    return answered
+
+def _read_args(results, mismatch_results):
+    """The runner's arguments that name a pool's results."""
+    return ["--results=" + found.path for found in results] + [
+        "--mismatch-results=" + found.path
+        for found in mismatch_results
+    ]
+
+def runner_files(data):
+    """The runner's arguments that name a spec of data's files, and them.
+
+    Args:
+      data: The block's LedareSpecDataInfo.
+
+    Returns:
+      A struct of `args`, the runner's arguments, and `inputs`, the Files.
+    """
+    return struct(
+        args = [
+            "--bench=" + data.bench.path,
+            "--spec=" + data.spec.path,
+            "--descriptors=" + data.descriptors.path,
+            "--parameters-type=" + data.parameters_type,
+            "--requirements-type=" + data.requirements_type,
+        ],
+        inputs = [data.bench, data.spec, data.descriptors] + [found.description for found in data.types],
+    )
+
+def _runner_pool(ctx, info, pdk, cells):
+    """A spec check of data's pool, the runner's: its plan and rounds.
+
+    What only Python builds of the block, written by the check's `dut`
+    program, with what it takes of Ledare's estimates, as the Python
+    check's planning takes them; each type's calls of the first round,
+    `spec_runner plan`'s, answered by its program; then each round's plan
+    and requests, gathered by the runner through the planning tool, which
+    copies a round whose previous plan is complete, merged and simulated as
+    a Python pool's, under the same paths, and a search's advances between;
+    and each call's extraction from its last stage's results.
+
+    Args:
+      ctx: The rule's context, with `dut`, `_runner` and `_answer`.
+      info: The block's LedareBlockInfo, of a spec of data.
+      pdk: The process.
+      cells: The File of the layout's cells, or None.
+
+    Returns:
+      The pool's providers: SimulationsInfo, and RunnerPoolInfo for its
+      reports.
+    """
+    data = info.spec_data
+    runner = ctx.attr._runner[DefaultInfo].files_to_run
+    if not ctx.attr.dut:
+        fail("%s: %s's spec is data, whose check's pool needs the program that writes its block under test, `dut`" % (ctx.label, info.block))
+    files = [
+        (flag, file)
+        for flag, file in (("--cells", cells), ("--extracted", ctx.file.extracted), ("--lvs", ctx.file.lvs))
+        if file
+    ]
+    parameters_file = info.parameters_files[pdk]
+    requirements_file = info.requirements_files[pdk]
+    block = ctx.actions.declare_file(ctx.label.name + "/block_under_test.binpb")
+    single_cpu_action(
+        ctx,
+        runner = ctx.attr.dut[DefaultInfo].files_to_run,
+        args = [
+            "--generator=" + info.generator,
+            "--pdk=" + pdk,
+            "--block=" + info.block,
+            "--parameters-file=" + parameters_file.path,
+            "--requirements-file=" + requirements_file.path,
+            "--requirements-type=" + data.requirements_type,
+        ] + [flag + "=" + file.path for flag, file in files] + estimate_arguments(
+            info.declined_estimates,
+            info.estimate_overrides,
+            pdk,
+            "mismatch",
+        ) + estimate_arguments(
+            info.declined_estimates,
+            info.estimate_overrides,
+            pdk,
+            "stress",
+        ) + (["--process=" + info.process] if info.process else []) + ["--out=" + block.path],
+        inputs = [parameters_file, requirements_file] + [file for _, file in files],
+        outputs = [block],
+        mnemonic = "LedareBlockUnderTest",
+        progress_message = "Building the block under test of %{label}",
+    )
+    types = data.types
+    named = runner_files(data)
+    requests = {
+        found.name: ctx.actions.declare_file("%s/first/%s_requests.binpb" % (ctx.label.name, found.name))
+        for found in types
+    }
+    single_cpu_action(
+        ctx,
+        runner = runner,
+        args = ["plan"] + named.args + [
+            "--block=" + block.path,
+            "--stages=%d" % info.simulations.stages,
+        ] + ["--unsimulated=" + kind for kind in sorted(info.unsimulated)] + [
+            "--type=%s=%s" % (found.name, found.description.path)
+            for found in types
+        ] + [
+            "--requests=%s=%s" % (found.name, requests[found.name].path)
+            for found in types
+        ],
+        inputs = named.inputs + [block],
+        outputs = requests.values(),
+        mnemonic = "LedareRunnerPlan",
+        progress_message = "Planning %{label}",
+    )
+    first = [requests[found.name] for found in types]
+    first_args = ["--first=%s=%s" % (found.name, requests[found.name].path) for found in types]
+    results = []
+    mismatch_results = []
+    previous = None
+    stages = info.simulations.stages
+    for stage in range(stages + 1):
+        if stage == 0:
+            calls = requests
+        else:
+            # A search's advances of its last stage.
+            calls = {
+                found.name: ctx.actions.declare_file("%s/round_%d/%s_requests.binpb" % (ctx.label.name, stage, found.name))
+                for found in types
+            }
+            single_cpu_action(
+                ctx,
+                runner = runner,
+                args = [
+                    "advance",
+                    "--previous=" + previous.path,
+                    "--block=" + block.path,
+                ] + first_args + _read_args(results, mismatch_results) + [
+                    "--requests=%s=%s" % (name, file.path)
+                    for name, file in calls.items()
+                ],
+                inputs = [previous, block] + first + results + mismatch_results,
+                outputs = calls.values(),
+                mnemonic = "LedareRunnerAdvance",
+                progress_message = "Advancing round %d of %%{label}" % stage,
+            )
+        responses = {
+            found.name: _answered(
+                ctx,
+                found,
+                calls[found.name],
+                "%s/round_%d/%s_responses.binpb" % (ctx.label.name, stage, found.name),
+            )
+            for found in types
+        }
+
+        # The round's plan and requests, as a Python pool's planning writes
+        # them, through the planning tool, which copies a round whose
+        # previous plan is complete without starting the runner.
+        prefix = ctx.label.name + "/stage_%d_plan" % stage
+        manifest = ctx.actions.declare_file(prefix + ".binpb")
+        request_dir = ctx.actions.declare_directory(prefix + "_requests")
+        gathering = ["gather"] + first_args + [
+            "--type=%s=%s" % (found.name, found.description.path)
+            for found in types
+        ] + [
+            "--responses=%s=%s" % (name, file.path)
+            for name, file in responses.items()
+        ] + [
+            "--simulation-plan-out=" + manifest.path,
+            "--simulation-requests-out=" + request_dir.path,
+        ]
+        inputs = first + [found.description for found in types] + responses.values()
+        if previous:
+            gathering.append("--simulation-previous=" + previous.path)
+            inputs.append(previous)
+        if stage == stages:
+            gathering.append("--simulation-final")
+        single_cpu_action(
+            ctx,
+            runner = ctx.attr._plan[DefaultInfo].files_to_run,
+            args = [runner.executable.path] + gathering,
+            inputs = inputs,
+            outputs = [manifest, request_dir],
+            tools = [runner],
+            mnemonic = "LedarePlan",
+        )
+        merged, unique, dealt = merged_stage(ctx, stage, manifest, request_dir)
+        previous = merged
+        if stage < stages:
+            results.append(solved(ctx, unique, ctx.file.models, "results_%d" % stage))
+            mismatch_results.append(
+                solved(ctx, dealt, ctx.file.mismatch_models, "mismatch_results_%d" % stage),
+            )
+
+    # Each call's extraction from its last stage's results.
+    extraction = {
+        found.name: ctx.actions.declare_file("%s/extract/%s_requests.binpb" % (ctx.label.name, found.name))
+        for found in types
+    }
+    refused = ctx.actions.declare_file(ctx.label.name + "/extract/refused.binpb")
+    single_cpu_action(
+        ctx,
+        runner = runner,
+        args = [
+            "extract",
+            "--plan=" + previous.path,
+            "--block=" + block.path,
+            "--refused=" + refused.path,
+        ] + first_args + _read_args(results, mismatch_results) + [
+            "--requests=%s=%s" % (name, file.path)
+            for name, file in extraction.items()
+        ],
+        inputs = [previous, block] + first + results + mismatch_results,
+        outputs = extraction.values() + [refused],
+        mnemonic = "LedareRunnerExtract",
+        progress_message = "Extracting %{label}",
+    )
+    answered = [
+        _answered(ctx, found, extraction[found.name], "%s/extract/%s_responses.binpb" % (ctx.label.name, found.name))
+        for found in types
+    ]
+    extracted = ctx.actions.declare_file(ctx.label.name + "/extracted.binpb")
+    single_cpu_action(
+        ctx,
+        runner = runner,
+        args = ["collect", "--out=" + extracted.path] + [
+            "--responses=" + found.path
+            for found in answered + [refused]
+        ],
+        inputs = answered + [refused],
+        outputs = [extracted],
+        mnemonic = "LedareRunnerCollect",
+        progress_message = "Collecting the extractions of %{label}",
+    )
+    return [
+        DefaultInfo(files = depset([previous] + results + mismatch_results)),
+        SimulationsInfo(manifest = previous, results = results, mismatch_results = mismatch_results),
+        RunnerPoolInfo(block_under_test = block, extracted = extracted),
+    ]
+
 def _spec_simulations_impl(ctx):
     info = ctx.attr.block[LedareBlockInfo]
     pdk = ctx.attr.pdk
-    args = block_arguments(info, pdk)
+    check_process(info, pdk)
     cells = spec_cells(ctx.label, info, pdk, ctx.attr.layout)
+    if info.spec_data:
+        return _runner_pool(ctx, info, pdk, cells)
     return _pool(
         ctx,
         runner = ctx.attr.runner[DefaultInfo].files_to_run,
-        args = args,
+        args = block_arguments(info, pdk),
         parameters_file = info.parameters_files[pdk],
         requirements_file = info.requirements_files[pdk],
         files = [
@@ -312,11 +597,13 @@ def _spec_simulations_impl(ctx):
     )
 
 # The simulations of a spec check of `block` on `pdk`, before layout or,
-# with `extracted` and `lvs`, after it: planned by `runner` from the block's
-# parameters and requirements on the process, with the block's schedule,
-# all of which it reads from the block's LedareBlockInfo, and for a block
-# with a layout, from the cells that its layout action drew, which it reads
-# from the layout's LedareLayoutInfo.
+# with `extracted` and `lvs`, after it, from the block's parameters and
+# requirements on the process, with the block's schedule, all of which it
+# reads from the block's LedareBlockInfo, and for a block with a layout,
+# from the cells that its layout action drew, which it reads from the
+# layout's LedareLayoutInfo: of a Python spec, planned by `runner`; of a
+# spec of data, by the runner, on the block under test that `dut` writes,
+# each type's calls answered by its program (`_runner_pool`).
 spec_simulations = rule(
     implementation = _spec_simulations_impl,
     attrs = dict(POOL_ATTRS, **{
@@ -324,6 +611,13 @@ spec_simulations = rule(
         # block, or for one without a spec), whose LedareBlockInfo
         # says what to plan.
         "block": attr.label(mandatory = True, providers = [LedareBlockInfo]),
+        # Of a spec of data, the program that writes what only Python
+        # builds of the block (ledare/spec/dut/dut.py), which imports the
+        # block's code without its layout's and the PDK's descriptor and
+        # Ledare's estimates on it, which the macro makes beside the check,
+        # as it makes `runner`: it can't know a variant's block's spec when
+        # BUILD files load.
+        "dut": attr.label(executable = True, cfg = "exec"),
         # The extracted netlist and the LVS report of its layout, for a
         # check after layout.
         "extracted": attr.label(allow_single_file = True),
@@ -333,13 +627,23 @@ spec_simulations = rule(
         "layout": attr.label(providers = [LedareLayoutInfo]),
         "lvs": attr.label(allow_single_file = True),
         "pdk": attr.string(mandatory = True),
-        # The planner: the spec check's own program, ledare/spec/runner.py
-        # as a binary that imports the block's code without its layout's
-        # (`name_schematic`) and its PDK's descriptor, which the macro that
-        # makes the check makes beside it. It isn't the provider's: with it,
-        # every planner would enter the closure of everything that depends
-        # on a block.
+        # Of a Python spec, the planner: the spec check's own program,
+        # ledare/spec/runner.py as a binary that imports the block's code
+        # without its layout's (`name_schematic`) and its PDK's descriptor,
+        # which the macro that makes the check makes beside it. It isn't the
+        # provider's: with it, every planner would enter the closure of
+        # everything that depends on a block.
         "runner": attr.label(executable = True, cfg = "exec", mandatory = True),
+        "_answer": attr.label(
+            default = "//ledare/spec/runner:answer",
+            executable = True,
+            cfg = "exec",
+        ),
+        "_runner": attr.label(
+            default = "//ledare/spec/runner:spec_runner",
+            executable = True,
+            cfg = "exec",
+        ),
     }),
 )
 

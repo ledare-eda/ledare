@@ -776,32 +776,47 @@ the StrongARM's clock stands over its tail, so that only a refinement of rule 5,
 columns over a row's sources and drains between its gates, would keep the clock
 there).
 
-**Python for block code, but a schematic in code is a Starlark script.**
-Benches, specs and layout generators are Python, and so is the generator of a
-drawn schematic. Layout generators were first written with glayout, the only
-primitive library covering both SKY130 and GF180MCU, which is Python; Ledare now
-draws layouts itself (layout_library.md, "Ledare draws layouts itself, and
-layouts are data"), still in Python. A schematic in code is a script,
-`<block>.star`, Starlark that a Rust host evaluates in a build action
-(schematics.md, "A schematic in code is a script, ..."): it is pure by
-construction, needs neither the numerics, which are the benches', nor the layout
-library, and lets Ledare's programs build a block's circuit without its Python.
-A second language gives a block with a script two mental models, which weighs
-little: its BUILD file and the dicts of its parameters and requirements are
-Starlark already, and a schematic in code is the exception. Python also brings
-numpy and scipy for benches. Tools that only work on Ledare's data (protos in
-and out) needn't be Python: the schematic parser, the merging of a stage's plan,
-the copy of a planning round whose work is done (netlists_and_simulation.md,
-"Merging is a Rust program, ..." and "A planning round whose previous plan has
-every invocation complete is copied by a Rust program, ...") and the solver
-kernel ("A solver action runs the kernel alone, ...") are Rust. A block's stick
-diagram, `<block>.stk`, states its rows and routing in Python's expression
-syntax with none of Python's meaning: people and agents read and write it, and
-Stick's front end, in Rust, types and checks it, as Python never runs it, so
-that a view and later an editor read and write the same document
-(authored_routing.md, "A stick diagram is written in Python's expression syntax
-with none of Python's meaning, ..."). *Rejected:* Rust for block code (strong
-typing, but no layout ecosystem and heavy for circuit authoring).
+**Python for block code, but a schematic in code is a Starlark script, and
+benches and specs are data.** Layout generators and measurement types are
+Python, and so is the generator of a drawn schematic. Layout generators were
+first written with glayout, the only primitive library covering both SKY130 and
+GF180MCU, which is Python; Ledare now draws layouts itself (layout_library.md,
+"Ledare draws layouts itself, and layouts are data"), still in Python. A
+schematic in code is a script, `<block>.star`, Starlark that a Rust host
+evaluates in a build action (schematics.md, "A schematic in code is a script,
+..."): it is pure by construction, needs neither the numerics, which are the
+measurement types', nor the layout library, and lets Ledare's programs build a
+block's circuit without its Python. A second language gives a block with a
+script two mental models, which weighs little: its BUILD file and the dicts of
+its parameters and requirements are Starlark already, and a schematic in code is
+the exception. Python also brings numpy and scipy for the types' extractions. A
+block's bench and spec are data, `<block>.bench` and `<spec>.spec` in the format
+of benches and specs, which state what to measure and what to require of it, not
+how (specs.md, "A bench file is `<block>.bench` and a spec file `<spec>.spec`,
+..."); the runner, Rust, reads and checks them and checks the block against
+them, and each measurement type, Python, plans and extracts its measurements in
+a program of its own (specs.md, "The runner plans a spec check as calls on its
+types' programs, ..." and "A measurement type is a program of its own, ..."). So
+a bench and a spec are typed before anything simulates, and a measurement that
+several blocks make is one type of the library, the user's decisions of
+2026-11-16 and 2026-11-18 (proposals/measurements.md, "Why"). The OTA's are data
+since step 5 of proposals/measurements.md; every other block keeps its Python
+bench and spec, a block's `<block>_bench.py` and its spec's class, until its
+port (step 6). Tools that only work on Ledare's data (protos in and out) needn't
+be Python: the schematic parser, the merging of a stage's plan, the copy of a
+planning round whose work is done (netlists_and_simulation.md, "Merging is a
+Rust program, ..." and "A planning round whose previous plan has every
+invocation complete is copied by a Rust program, ...") and the solver kernel ("A
+solver action runs the kernel alone, ...") are Rust. A block's stick diagram,
+`<block>.stk`, states its rows and routing in Python's expression syntax with
+none of Python's meaning: people and agents read and write it, and Stick's front
+end, in Rust, types and checks it, as Python never runs it, so that a view and
+later an editor read and write the same document (authored_routing.md, "A stick
+diagram is written in Python's expression syntax with none of Python's meaning,
+..."). *Rejected:* Rust for block code (strong typing, but no layout ecosystem
+and heavy for circuit authoring); benches and specs in Python for good (typed
+only as they run, so that a limit of the wrong dimension fails at the end of its
+pool, and much of each bench written twice, proposals/measurements.md, "Why").
 
 **Strict scope, enforced by the build.** Block code may compute anything but has
 no side effects (AGENTS.md, "Conventions"), so that the framework can cache and
@@ -1842,28 +1857,29 @@ A target for another use is a variant of its block, and a block of its own only
 where its measurements or its layout differ (decisions.md, "A block at other
 sizes, or for another use, is a variant of it; ..."). The OTA's spec measures as
 both the OTA and `ota_fast` need: the unity-gain frequency and the phase margin
-on the follower's own loop (`OtaBench.loop`), with `inn` joined to `out` as in
-use, so that what `inn` adds to the output's load is in it, which the open-loop
-bench, as it holds `inn`, leaves out; and the output range over 200 mV of input
-either way in steps of 0.1 mV, enough for `ota_fast`'s gain of about 30 dB and
-fine enough for the OTA's 51 dB. So `ota_fast` is a `ledare_variant` of `ota`,
-with its parameters and an `OtaRequirements` of its own. `ota_low_offset`'s spec
-measures more, the offset's drift over the supply and its offset per unit of a
-gradient, and it draws its own layout, so it is a block, with
-`OtaLowOffsetRequirements`; it reads the unity-gain frequency and the phase
-margin from the loop too, so that the whole family measures them alike, and its
-1 MHz, the OTA's 10 MHz at ten times the load, is on the measurement that the
-OTA's limit is. The open-loop bench gives only the open-loop gain at DC, with
-the offset and the supply current. *Rejected:* the OTAs' specs reading the
-open-loop bench, and `ota_fast` a block of its own with a copy of the OTA's five
-tests that measured the loop (the loop's unity-gain frequency is 2.4 to 7.0 %
-below the bench's on the OTA, 7.8 to 11.3 % on `ota_fast` before layout and 0.9
-to 8.5 % on `ota_low_offset`, so the bench overstates what a follower in use
-has; and the copy differed from the OTA's spec in those two measurements only);
-a requirement that chose the bench and the span (how a test measures is the
-spec's, not a use's); a span per target (the span is how the test measures, and
-one for both measures the OTA's range as before, within 5 nV, where `ota_fast`'s
-0.25 mV steps gave way to finer ones, which move its range by up to 7 mV).
+on the follower's own loop (ota.bench's `loop`), with `inn` joined to `out` as
+in use, so that what `inn` adds to the output's load is in it, which the
+open-loop bench, as it holds `inn`, leaves out; and the output range over 200 mV
+of input either way in steps of 0.1 mV, enough for `ota_fast`'s gain of about 30
+dB and fine enough for the OTA's 51 dB. So `ota_fast` is a `ledare_variant` of
+`ota`, with its parameters and an `OtaRequirements` of its own.
+`ota_low_offset`'s spec measures more, the offset's drift over the supply and
+its offset per unit of a gradient, and it draws its own layout, so it is a
+block, with `OtaLowOffsetRequirements`; it reads the unity-gain frequency and
+the phase margin from the loop too, so that the whole family measures them
+alike, and its 1 MHz, the OTA's 10 MHz at ten times the load, is on the
+measurement that the OTA's limit is. The open-loop bench gives only the
+open-loop gain at DC, with the offset and the supply current. *Rejected:* the
+OTAs' specs reading the open-loop bench, and `ota_fast` a block of its own with
+a copy of the OTA's five tests that measured the loop (the loop's unity-gain
+frequency is 2.4 to 7.0 % below the bench's on the OTA, 7.8 to 11.3 % on
+`ota_fast` before layout and 0.9 to 8.5 % on `ota_low_offset`, so the bench
+overstates what a follower in use has; and the copy differed from the OTA's spec
+in those two measurements only); a requirement that chose the bench and the span
+(how a test measures is the spec's, not a use's); a span per target (the span is
+how the test measures, and one for both measures the OTA's range as before,
+within 5 nV, where `ota_fast`'s 0.25 mV steps gave way to finer ones, which move
+its range by up to 7 mV).
 
 ## Current-steering DAC
 

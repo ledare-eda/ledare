@@ -1,7 +1,5 @@
 //! The runner's tests, on a block and a measurement type of their own
-//! (runner_test.proto). That a fixture's testbench and its calls are the
-//! Python bench's to the byte is held on the OTA, beside its Python bench
-//! (blocks/ota/ota_runner_plan_test.py).
+//! (runner_test.proto).
 
 use std::collections::BTreeMap;
 use std::sync::Arc;

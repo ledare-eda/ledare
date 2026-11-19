@@ -2,9 +2,8 @@
 //! (docs/bench_format.md): that each is its canonical text, and reads and
 //! checks against ota.proto's messages, the condition's, the measurement
 //! types' schemas and the ports of the block's schematic, and that wrong
-//! variants of them are refused with each error at its place. The runner plans and simulates the OTA's
-//! checks from them and writes their reports (ota_runner_plan_test.py,
-//! ota_runner_results_test.py, ota_runner_report_test.rs).
+//! variants of them are refused with each error at its place. The runner
+//! checks the OTA's blocks against them (ledare/spec/runner).
 //!
 //! The types are read from their descriptions, as `ledare_measurement`
 //! writes them: the library's AmplifierOffset, OperatingPoint and

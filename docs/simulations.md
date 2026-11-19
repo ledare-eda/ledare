@@ -5,82 +5,101 @@ measurement that it reads in its `@spec`, and receives the measurement's result
 by that name, which the framework reads from the completed data. Checks cannot
 start simulations or discover additional work.
 
+This is the Python bench and spec, which every block but the OTA writes until
+its port to data ([bench_format.md](bench_format.md)).
+
 ## Ordinary specs
 
 A bench factory constructs a configured bench. Refer to the unbound factory
-inside the spec class; `self` does not exist while decorators are evaluated:
+inside the spec class; `self` does not exist while decorators are evaluated, as
+in the power switch's spec:
 
 ```python
-class OtaSpec(
-    Spec[OtaParameters, OtaRequirements],
-    no_activity="biased at DC: an amplifier whose supply current is its bias",
-    no_steering="a follower of a DC level: its inputs stay balanced",
+class PowerSwitchSpec(
+    Spec[PowerSwitchParameters, PowerSwitchRequirements],
+    no_activity=(
+        "a switch whose wires carry its domain's DC current, which its DC "
+        "state carries: a parent turns it on for conversions, and its gate's "
+        "charge, at a cycle a conversion, averages about a hundredth of that "
+        "current (13 uA at 10 MS/s on gf180mcuD)"
+    ),
 ):
-    def _bench(self, condition: Condition) -> OtaBench:
-        return OtaBench(
-            self.dut, condition, value_in(self.parameters.bias_current, "A"),
-            condition.vdd / 2, value_in(self.requirements.load, "F"),
-        )
+    def _bench(self, condition: Condition) -> PowerSwitchBench:
+        return PowerSwitchBench(self.dut, condition)
 
     @operating_point(typical=True)
-    def follower(self, condition: Condition) -> Block:
-        """The follower of half the supply, as test_gain simulates it."""
-        return self._bench(condition).follower_testbench()
+    def switched_on(self, condition: Condition) -> Block:
+        """The switch on, the domain drawing the load current, as
+        test_drop simulates it."""
+        bench = self._bench(condition)
+        return bench.on(value_in(self.requirements.load_current, "A"))
 
-    @spec(pvt, dc_gain=(_bench, OtaBench.dc_gain.call()))
-    def test_gain(self, condition: Condition, dc_gain: Quantity) -> None:
-        expect(dc_gain, "dc_gain").at_least(self.requirements.min_dc_gain)
+    @spec(pvt, current=(_bench, PowerSwitchBench.off_current.call()))
+    def test_off_current(self, condition: Condition, current: Quantity) -> None:
+        required = self.requirements
+        expect(current, "off_current").at_least(Quantity(value=0, unit="A"))
+        budget = value_in(required.max_off_current_per_load, "1") * value_in(
+            required.load_current, "A"
+        )
+        expect(current, "supply_current_budget").at_most(
+            Quantity(value=budget, unit="A")
+        )
 ```
 
-`OtaBench.dc_gain.call()` is a typed declaration, not an invocation; the test
-receives what `OtaBench.dc_gain` returns, a `Quantity` in V/V, as its parameter
-`dc_gain`, which `expect` holds to the requirement in dB. The `@operating_point`
-method is a hook that checks of the layout read, the OTA's DC state, which
-builds its testbench without simulating it; every spec declares its block's DC
-states or refuses them, and its activities, `@activity` methods that build a
-testbench, its transient and the period that it ends with, or refuses them, as
-the OTA, biased at DC, does; and a block with a differential pair at its inputs
-marks the hooks that hold each input above the other, `steered=`, or refuses, as
-the OTA, a follower, does ([writing_a_block.md](writing_a_block.md#spec)).
+`PowerSwitchBench.off_current.call()` is a typed declaration, not an invocation;
+the test receives what `PowerSwitchBench.off_current` returns, a `Quantity` in
+A, as its parameter `current`, which `expect` holds to a limit that it computes
+from the requirements. The `@operating_point` method is a hook that checks of
+the layout read, the switch's DC state, which builds its testbench without
+simulating it; every spec declares its block's DC states or refuses them, and
+its activities, `@activity` methods that build a testbench, its transient and
+the period that it ends with, or refuses them, as the power switch, whose wires
+carry its domain's DC current, does; and a block with a differential pair at its
+inputs marks the hooks that hold each input above the other, `steered=`, or
+refuses with `no_steering="why"`, as the folded cascode marks its slewing
+activity, `@activity(steered=("inp", "inn"))`, and the preamplifier its two DC
+states, `@operating_point(steered="inp")` and `steered="inn"`
+([writing_a_block.md](writing_a_block.md#spec)).
 
 Each name declares one measurement, so a test that reads several declares a name
-for each, in any order:
+for each, in any order, as the folded cascode's open-loop gain at either end of
+its output's range, each name's call made by a factory (below):
 
 ```python
-@spec(
-    pvt,
-    dc_gain=(_bench, OtaBench.dc_gain.call()),
-    loop=(_bench, OtaBench.loop.call()),
-)
-def test_frequency_response(
-    self, condition: Condition, dc_gain: Quantity, loop: Loop
+@spec(pvt, at_low=_output_low_bench, at_high=_output_high_bench)
+def test_output_swing(
+    self, condition: Condition, at_low: OpenLoop, at_high: OpenLoop
 ) -> None:
+    expect(at_low.dc_gain, "dc_gain_at_output_low").at_least(self._min_dc_gain())
+    expect(at_high.dc_gain, "dc_gain_at_output_high").at_least(self._min_dc_gain())
 ```
 
 The test's parameters after `condition` must be the declared names, which
 `@spec` checks as the class is defined; `conditions` is positional, so any name
-is free. Declaring by name keeps two results of one type apart, such as a
-measurement at the test's condition and the same at a nominal one, which an
-order would swap silently. The test's annotations are its own: ty can't check
-them against the measurements' return types through the decorator. Two names
-whose measurements make the same request share its simulation, as the pool runs
-each request once.
+is free. Declaring by name keeps two results of one type apart, as `at_low` and
+`at_high` are, or a measurement at the test's condition and the same at a
+nominal one, which an order would swap silently. The test's annotations are its
+own: ty can't check them against the measurements' return types through the
+decorator. Two names whose measurements make the same request share its
+simulation, as the pool runs each request once.
 
 When measurement arguments depend on the condition, the parameters or the
 requirements (a load), or a bench's method gives the call (a call builder,
 below), use a factory returning `BenchUse` of one call instead of evaluating
-them in the decorator:
+them in the decorator, as the folded cascode's output's ends and the buffer's
+load:
 
 ```python
-def _swing(self, condition: Condition) -> BenchUse[OtaBench]:
-    bench = self._bench(condition)
-    return use(bench, bench.transfer_curve(span=condition.vdd / 10, step=1e-4))
+# FoldedCascodeSpec's:
+def _output_low_bench(self, condition: Condition) -> BenchUse[FoldedCascodeBench]:
+    low, _ = self._output_range(condition)
+    return use(self._bench(condition), FoldedCascodeBench.open_loop.call(low))
 
-@spec(pvt, curve=_swing)
-def test_swing(self, condition: Condition, curve: TransferCurve) -> None:
-    expect(curve.high, "high").at_least(
-        Quantity(value=0.7 * condition.vdd, unit="V")
-    )
+# BufferSpec's:
+def _delays_bench(self, condition: Condition) -> BenchUse[BufferBench]:
+    """The bench driving the requirements' load: its delays."""
+    bench = self._bench(condition)
+    return use(bench, bench.delays(value_in(self.requirements.load, "F")))
 ```
 
 The results are read before the test runs, so a reader that raises fails the
@@ -100,56 +119,53 @@ and reads them and its measurement's parameters alone: its `self` is an
 `object`, which ty refuses to read anything of:
 
 ```python
-class OtaBench(Bench):
-    def follower_testbench(self) -> Block:
-        netlist = self._biased()
-        netlist.add("VIN", parts.vsource(self.common_mode, ac=1), p="inp", n=GROUND)
-        ...
+class FoldedCascodeBench(Bench):
+    def follower_testbench(self, output_level: float) -> Block:
+        netlist = self._netlist(output_level)
+        netlist.add("LF", parts.inductor(_FEEDBACK_HENRIES), a="fb", b="inn")
+        netlist.add("CF", parts.capacitor(_HOLD_FARADS), a="inn", b=GROUND)
         return netlist.build("testbench", [ground(GROUND)])
 
-    def _prepare_operating_point(self) -> Simulation:
+    def _prepare_offset(self, output_level: float) -> Simulation:
         return Simulation(
-            bench=self.follower_testbench(),
+            bench=self.follower_testbench(output_level),
             condition=self.condition,
             analyses=(Op(),),
         )
 
-    @measurement(prepare=_prepare_operating_point, result=dimension("V"))
-    def offset(self: object, data: MeasurementData) -> Quantity:
+    @measurement(prepare=_prepare_offset, result=dimension("V"))
+    def offset(self: object, data: MeasurementData, output_level: float) -> Quantity:
         op = data.sessions[0][0]
-        return Quantity(value=op.scalar_v("inp") - op.scalar_v("out"), unit="V")
-
-    @measurement(prepare=_prepare_operating_point, result=dimension("A"))
-    def supply_current(self: object, data: MeasurementData) -> Quantity:
-        return Quantity(value=-data.sessions[0][0].scalar_i("VDD"), unit="A")
+        return Quantity(value=op.scalar_v("inp") - op.scalar_v("inn"), unit="V")
 ```
 
 What a reader needs beside its results is a parameter of its measurement, which
 its preparation takes, and ignores where only the reader reads it; what the
 simulation holds, as a sweep's x values, it reads of its data. A parameter that
-the spec chooses, as a span, its call passes. One that the bench's configuration
-fixes, as the supply at which the inverter's delays are timed or the common mode
-about which the OTA's curve sweeps, the bench binds: the measurement is private,
-and a method of the bench of its name, a call builder, returns its call with the
-value bound from the configuration, which the spec declares and never states:
+the spec chooses, as a load, its call passes. One that the bench's configuration
+fixes, as the supply at which the buffer's delays are timed, the bench binds:
+the measurement is private, and a method of the bench of its name, a call
+builder, returns its call with the value bound from the configuration, which the
+spec declares and never states:
 
 ```python
-class OtaBench(Bench):
-    @measurement(prepare=_prepare_transfer_curve, result=TransferCurve)
-    def _transfer_curve(
-        self: object,
-        data: MeasurementData,
-        span: float,
-        step: float,
-        common_mode: float,
-    ) -> TransferCurve: ...
-
-    def transfer_curve(
-        self, span: float, step: float
-    ) -> MeasurementCall[OtaBench, TransferCurve]:
-        return OtaBench._transfer_curve.call(
-            span=span, step=step, common_mode=self.common_mode
+class BufferBench(Bench):
+    def _prepare_cycle(self, load_farads: float, supply: float) -> Simulation:
+        """The cycle's transient into `load_farads`; `supply` is the
+        readers' alone."""
+        return Simulation(
+            bench=self.cycle_testbench(load_farads),
+            condition=self.condition,
+            analyses=(Tran(1e-12, _CYCLE_S, max_step_s=5e-12),),
         )
+
+    @measurement(prepare=_prepare_cycle, result=Delays)
+    def _delays(
+        self: object, data: MeasurementData, load_farads: float, supply: float
+    ) -> Delays: ...
+
+    def delays(self, load_farads: float) -> MeasurementCall[BufferBench, Delays]:
+        return BufferBench._delays.call(load_farads, supply=self.condition.vdd)
 ```
 
 A test gives `expect` each figure as a quantity (`ledare.Quantity`), without a
@@ -159,12 +175,13 @@ made into one, `Quantity(value=0.95 * condition.vdd, unit="V")`, and a statistic
 of quantities has their unit ([decisions/specs.md](decisions/specs.md), "A
 measurement's figures reach `expect` as quantities, ..."). A measurement returns
 its figures as quantities, or as a message of its block's proto whose figures
-are, as the OTA's `loop` returns its `Loop`, a frequency and an angle, each a
-`Quantity` field that states its dimension. The bench states each figure's unit
-where it computes it, as `offset` above does in V; the spec passes it straight
-to `expect(offset, "offset")`. `result` declares what the reader returns: a
-message class, `result=Loop`, or `dimension("V")`, a `Quantity` of that
-dimension in any of its units, as a proto's field states one, so that
+are, as the folded cascode's `open_loop` returns its `OpenLoop`, a gain, a
+frequency and an angle among them, each a `Quantity` field that states its
+dimension. The bench states each figure's unit where it computes it, as `offset`
+above does in V; the spec passes it straight to `expect`, as the power switch's
+`test_off_current` passes its `current`. `result` declares what the reader
+returns: a message class, `result=OpenLoop`, or `dimension("V")`, a `Quantity`
+of that dimension in any of its units, as a proto's field states one, so that
 `dimension("V/V")` takes a gain in dB too. Each reading of a result checks it
 against its declaration, a message's every quantity against its field's
 dimension; a result that isn't what its measurement declares fails the test at
@@ -180,17 +197,17 @@ statistic of samples takes quantities,
 unit string beside the value and a message that isn't a quantity.
 
 A test of Monte Carlo samples or gradients reads a measurement that simulates
-only what it reads, as the OTA's `test_offset` reads `offset`, since each sample
-simulates its measurement's analyses again
-([decisions/specs.md](decisions/specs.md), "A test of Monte Carlo samples or
-gradients reads ..."). A bench may give each figure its own measurement, as
-`OtaBench` does its offset, its supply current and its DC gain, at no cost in
-sessions: measurements that prepare the same request read one simulation of it,
-as `offset` and `supply_current` do, and the requests of a testbench's operating
+only what it reads, as the folded cascode's `test_offset` reads `offset`, an
+operating point, rather than `open_loop`, which reads the same offset but
+simulates an AC analysis too, since each sample simulates its measurement's
+analyses again ([decisions/specs.md](decisions/specs.md), "A test of Monte Carlo
+samples or gradients reads ..."). A bench may give each figure its own
+measurement at no cost in sessions: measurements that prepare the same request
+read one simulation of it, as the buffer's `_delays` and `_energy_per_cycle` do,
+both prepared by `_prepare_cycle`, and the requests of a testbench's operating
 points and AC analyses that differ only in those analyses and its own sources'
 DC values simulate in one session, a Monte Carlo chunk's seed by seed
-([Bazel ownership and caching](#bazel-ownership-and-caching)), as `dc_gain`'s
-does with their operating point at each corner and temperature. So a bench
+([Bazel ownership and caching](#bazel-ownership-and-caching)). So a bench
 needn't set sources between operating points to share a session: the current
 DAC's transfer prepares each code's own testbench.
 
@@ -224,16 +241,27 @@ final target remains independent of the transient's last sample.
 ## Populations
 
 Wrap a measurement's declaration in `MonteCarlo` or `Gradients`, from
-`ledare.spec.spec`; the test receives a `Samples` of its results, one a sample:
+`ledare.spec.spec`; the test receives a `Samples` of its results, one a sample,
+as the folded cascode's offset over 50 samples (`_SAMPLES`):
 
 ```python
-@spec(offsets=MonteCarlo((_bench, OtaBench.offset.call()), samples=50))
+def _offset_bench(self, condition: Condition) -> BenchUse[FoldedCascodeBench]:
+    return use(
+        self._bench(condition),
+        FoldedCascodeBench.offset.call(self._output_idle(condition)),
+    )
+
+@spec(offsets=MonteCarlo(_offset_bench, samples=_SAMPLES))
 def test_offset(self, condition: Condition, offsets: Samples[Quantity]) -> None:
+    required = self.requirements
+    full_scale = self._full_scale(condition)
+    spread = value_in(required.max_offset_3sigma_per_full_scale, "1")
+    systematic = value_in(required.max_systematic_offset_per_full_scale, "1")
     expect(3 * sigma(offsets), "offset_3sigma").at_most(
-        self.requirements.max_offset_3sigma
+        Quantity(value=spread * full_scale, unit="V")
     )
     expect(abs(mean(offsets)), "offset_mean").at_most(
-        self.requirements.max_systematic_offset
+        Quantity(value=systematic * full_scale, unit="V")
     )
 ```
 
@@ -404,7 +432,7 @@ and reports are rules that read the block's LedareBlockInfo, ..." in
 Judge a method alone without adding BUILD targets:
 
 ```sh
-bazel test //blocks/ota:ota_gf180mcuD --test_arg=--test=test_offset
+bazel test //blocks/folded_cascode:folded_cascode_gf180mcuD --test_arg=--test=test_offset
 ```
 
 The test's `--test` option can be repeated. It selects what the test judges from
@@ -420,9 +448,9 @@ metrics. For example:
 
 ```sh
 timeout -k 60 -s INT 3600 bazel build \
-  //blocks/ota:ota_gf180mcuD_simulations \
-  --execution_log_json_file=/tmp/ota-execution.json \
-  --build_event_json_file=/tmp/ota-events.json \
+  //blocks/folded_cascode:folded_cascode_gf180mcuD_simulations \
+  --execution_log_json_file=/tmp/folded-cascode-execution.json \
+  --build_event_json_file=/tmp/folded-cascode-events.json \
   --experimental_record_metrics_for_all_mnemonics
 ```
 

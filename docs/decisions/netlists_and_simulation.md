@@ -745,26 +745,30 @@ unlabelled nets after a terminal, `M1.d`).
 ## Running bench measurements in Bazel
 
 **Bench measurements declare solver work before checks run.** A test names each
-measurement that it reads in its `@spec`, a bench factory and a typed
-measurement call, and receives its result by that name (specs.md, "A test
-receives each measurement's result by the name that declares it"). Factories
-configure benches; preparation functions produce simulation requests, and
-readers consume completed, read-only waveform data. Population declarations own
-Monte Carlo and gradient cases. Undeclared calls fail instead of executing a
-solver. Adaptive measurements use explicit protobuf state and bounded Step/Done
-transitions, each invoked once after its preceding results. The public immediate
-simulator and condition sampling APIs are removed. Sweeps execute the same
-declared protocol.
+measurement that it reads, and receives its result by that name: a Python spec's
+test in its `@spec`, a bench factory and a typed measurement call (specs.md, "A
+test receives each measurement's result by the name that declares it"), and a
+spec of data's in its `measures`, its bench's instances. Factories configure
+benches; preparation functions produce simulation requests, and readers consume
+completed, read-only waveform data; of a bench of data, each measurement type's
+program plans its instances' requests and extracts their results, which the
+runner gathers into the pool's rounds (specs.md, "The runner's pool is the
+Python pool's rounds, ..."). Population declarations own Monte Carlo and
+gradient cases. Undeclared calls fail instead of executing a solver. Adaptive
+measurements use explicit protobuf state and bounded Step/Done transitions, each
+invoked once after its preceding results. The public immediate simulator and
+condition sampling APIs are removed. Sweeps execute the same declared protocol.
 
 Bazel plans requests before sharding checks and gives each distinct complete
-solver session one action in a block/PDK/netlist pool. Canonical protobuf
-requests and a small circuit-independent kernel isolate solver cache keys from
-framework, bench and spec Python. Ordered analyses and seeded session grouping
-retain their existing numerical semantics. Raw numeric payloads are persisted
-with volatile headers removed. Model files and initialization remain explicit
-solver inputs; post-layout planning still requires verified extraction. A fixed
-BUILD stage capacity bounds adaptive action expansion; request counts use
-map_directory. The shared pool means a cold method-specific test builds the
+solver session one action in a block/PDK/netlist pool, one rule and one name
+whichever plans it. Canonical protobuf requests and a small circuit-independent
+kernel isolate solver cache keys from the framework, the bench and the spec, and
+from the runner and the measurement types. Ordered analyses and seeded session
+grouping retain their existing numerical semantics. Raw numeric payloads are
+persisted with volatile headers removed. Model files and initialization remain
+explicit solver inputs; post-layout planning still requires verified extraction.
+A fixed BUILD stage capacity bounds adaptive action expansion; request counts
+use map_directory. The shared pool means a cold method-specific test builds the
 pool's simulations. *Rejected:* replaying specs to discover requests (can repeat
 expensive arbitrary computation); method names as orchestration strings (poor
 navigation and typing); serializing arbitrary domain objects (unnecessary

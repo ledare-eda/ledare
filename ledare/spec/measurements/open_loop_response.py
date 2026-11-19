@@ -3,8 +3,7 @@ its unity-gain frequency and its phase margin.
 
 The gain is the output's voltage per volt of the AC source's magnitude, or
 of a fixture that closes the loop, `closed`, T / (1 - T) of that response
-T. Its extraction is the OTA's `dc_gain` and `loop` readers'
-(blocks/ota/ota_bench.py), whose `_unity_gain` is `unity_gain` here: the
+T. It gives the OTA's `dc_gain` and `loop` (blocks/ota/ota.bench): the
 folded cascode's and the Miller OTA's `open_loop` find the same figures by
 the same lines, and are its next users (proposals/measurements.md,
 "Inventory").

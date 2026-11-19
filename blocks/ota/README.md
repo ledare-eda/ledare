@@ -11,21 +11,23 @@ mirrors the bias current fed into `ibias` through the diode-connected M6,
   layout mirrors to match them. They are matched groups too, at levels that each
   block's parameters set (see [Matching](#matching)); `ota_test.py` checks that
   each of the two fields sets its own group's level.
-- `ota_bench.py`: the OTA as a unity-gain follower, closed at DC through a large
-  inductor and open for AC through a large capacitor: its offset and supply
-  current (`offset` and `supply_current`, which read one operating point) and
-  its open-loop gain at DC (`dc_gain`, an AC analysis), the three in one solver
-  session at each corner and temperature; the follower's loop gain with `inn`
-  joined to `out`, as in use (`loop`), from which the specs read the unity-gain
-  frequency and the phase margin; and the open-loop DC transfer curve, for the
-  output range over which it still amplifies. Each figure is a quantity in the
-  unit that the bench computes it in, the gain a magnitude in V/V, which the
-  specs hold to the requirements' limits, in dB for the gain, as their reports
-  record it. `systematic_drift` measures the offset less its nominal value
-  scaled with the supply, in V, for the low-offset spec. Its fixtures, the
-  follower, the loop and the open loop, its preparations and its readers stand
-  apart, as `docs/decisions/specs.md` ("A bench holds its fixtures, its
-  preparations and its readers apart, ...") asks.
+- `ota.bench`: the bench, as data
+  ([The bench and specs as data](#the-bench-and-specs-as-data)): the OTA as a
+  unity-gain follower, closed at DC through a large inductor and open for AC
+  through a large capacitor: its offset and supply current (`offset`, an
+  AmplifierOffset, and `supply_current`, an OperatingPoint, which read one
+  operating point) and its open-loop gain at DC (`dc_gain`, an OpenLoopResponse,
+  an AC analysis), the three in one solver session at each corner and
+  temperature; the follower's loop gain with `inn` joined to `out`, as in use
+  (`loop`), from which the specs read the unity-gain frequency and the phase
+  margin; and the open-loop DC transfer curve (`transfer_curve`, an
+  AmplifierSwing, the OTA's own measurement type, `amplifier_swing.py`, whose
+  test, `amplifier_swing_test.py`, holds its arithmetic on a curve of its own),
+  for the output range over which it still amplifies. Each figure is a quantity,
+  the gain a magnitude in V/V, which the specs hold to the requirements' limits,
+  in dB for the gain, as their reports record it. `nominal_offset` is the offset
+  at the nominal condition, from which the low-offset spec's drift is the
+  offset's departure, scaled with the supply.
 - `ota_layout.py`: the layout, which `ota_fast` draws too: the rows, and their
   routing as a [routing picture](../../docs/pictures.md) (see
   [Layout](#layout)). `ota_layout_test.py` checks that the picture is kept
@@ -34,22 +36,22 @@ mirrors the bias current fed into `ibias` through the diode-connected M6,
   and `framework_tests` what it draws at other sizes
   (`ota_size_variants_golden`) and, in `ota_picture_test.py`, the picture's
   symmetry, what it expands to and every edit that the edit tools accept on it.
-- `ota_spec.py`: with the bias current of the parameters (10 µA), a 1 pF load
-  and the inputs at half the supply, over corners and temperatures (-40, 27 and
-  125 °C): DC gain, the unity-gain frequency and phase margin of the follower's
-  own loop, supply current (within 20 % of the 30 µA that the bias current sets,
-  and at most 33 µA, what the OTA may cost), the offset without mismatch, and
-  the output range where the gain is at least half its peak, over 200 mV of
-  input either way in steps of 0.1 mV; the 3-sigma offset from mismatch over 50
-  Monte Carlo samples at the nominal condition; and the cell's area, at most a
-  quarter more than it was when the limit was set, as no use gives the OTA room
-  (see "Area and power" in [the blocks' README](../README.md#area-and-power)).
+- `ota.spec`: with the bias current of the parameters (10 µA), a 1 pF load and
+  the inputs at half the supply, over corners and temperatures (-40, 27 and 125
+  °C): DC gain, the unity-gain frequency and phase margin of the follower's own
+  loop, supply current (within 20 % of the 30 µA that the bias current sets, and
+  at most 33 µA, what the OTA may cost), the offset without mismatch, and the
+  output range where the gain is at least half its peak, over 200 mV of input
+  either way in steps of 0.1 mV; the 3-sigma offset from mismatch over 50 Monte
+  Carlo samples at the nominal condition; and the cell's area, at most a quarter
+  more than it was when the limit was set, as no use gives the OTA room (see
+  "Area and power" in [the blocks' README](../README.md#area-and-power)).
 - `requirements/`: what a use requires of the base OTA on each PDK, which its
   spec reads: the 1 pF load and the limits above (`OtaRequirements`), with where
   each comes from.
 - `parameters/ota_fast/`, `requirements/ota_fast/`: the [`ota_fast`](#ota_fast)
   variant's parameters and requirements (`OtaRequirements`).
-- `ota_low_offset_spec.py`, `ota_low_offset_layout.py`,
+- `ota_low_offset.spec`, `ota_low_offset_layout.py`,
   `parameters/ota_low_offset/`, `requirements/ota_low_offset/`: the
   [`ota_low_offset`](#ota_low_offset) block's spec, layout generator, parameters
   and requirements (`OtaLowOffsetRequirements`).
@@ -71,22 +73,22 @@ costs.
 `ota.bench` is the OTA's bench in the format of benches and specs
 ([docs/bench_format.md](../../docs/bench_format.md)): its testbenches, and the
 measurements that its specs, `ota.spec` and `ota_low_offset.spec`, read, each
-entry described by its `doc`. Every fixture holds the OTA, the supply and the
-bias current into `ibias` from it, as `ota_bench.py`'s `_biased` does, each
-element in the order in which that bench adds it, and its values in the units in
-which it computes them, so that a testbench's netlist is the one that it builds.
+entry described by its `doc`. `BUILD.bazel` names them in each block's `spec`
+(`spec_of_data`), and the runner checks the blocks against them
+(`ledare/spec/runner`). Every fixture holds the OTA, the supply and the bias
+current into `ibias` from it, each element in the order in which the Python
+bench added it, and its values in the units in which it computed them, so that a
+testbench's netlist is the one that it built.
 
-`ota.spec` holds `ota_spec.py`'s tests, and `ota_low_offset.spec`
-`ota_low_offset_spec.py`'s. What a use requires, the load and the limits, are
-the requirements (`requirements/<pdk>.txtpb`). The low-offset OTA is a
-unity-gain buffer for the reference of a ratiometric 8-bit ADC, half the supply,
+They replaced the OTA's Python bench and specs in step 5 of
+[proposals/measurements.md](../../docs/proposals/measurements.md), every report
+and table the same bytes. What a use requires, the load and the limits, are the
+requirements (`requirements/<pdk>.txtpb`). The low-offset OTA is a unity-gain
+buffer for the reference of a ratiometric 8-bit ADC, half the supply,
 `condition().vdd / 2`, which every limit that is a fraction of the reference
-multiplies, in parentheses, as the Python multiplies the reference that it
-computes first (see [ota_low_offset](#ota_low_offset)).
-
-The Python bench and specs stay until the runner reads these files and its
-reports hold the Python's figures
-([proposals/measurements.md](../../docs/proposals/measurements.md), step 5).
+multiplies, in parentheses, as the Python spec multiplied the reference that it
+computed first (see [ota_low_offset](#ota_low_offset)). `ota_format_test` reads
+and checks the files and holds them to their canonical text.
 
 ## Layout
 
@@ -232,18 +234,18 @@ it is:
 - The supply current is the base OTA's 30 µA (at most 33 µA at any condition),
   so that the bandwidth comes from sizing, not from current.
 - The unity-gain frequency and the phase margin are the follower's own loop's,
-  with `inn` joined to `out` as in use (`OtaBench.loop`). The bench's open-loop
-  measurement holds `inn` at AC ground, so it leaves out what `inn` adds to the
-  output's load: its wiring, and M2's gate, with its capacitance to the tail and
-  the bulk (M2's overlap with its drain, `out`, which the open-loop bench counts
-  as load, is shorted in the follower). Over the corners and temperatures, the
-  loop's unity-gain frequency is 7.8 to 11.3 % below the bench's before layout,
-  and its phase margin 0.4 to 4.6° higher. In the base OTA at 1 pF it is 2.4 to
-  6.4 % below before layout and 2.8 to 7.0 % after, with 1.1 to 3.8° more phase
-  margin, and the base OTA's spec reads the loop too. In `ota_low_offset` at 10
-  pF it is 0.9 to 1.1 % (gf180mcuD) and 7.6 to 8.5 % (sky130A, whose pair is
-  twenty times the base's area) below, with 0.4 to 6.3° more phase margin, and
-  its spec reads the loop too.
+  with `inn` joined to `out` as in use (the bench's `loop`). The bench's
+  open-loop measurement holds `inn` at AC ground, so it leaves out what `inn`
+  adds to the output's load: its wiring, and M2's gate, with its capacitance to
+  the tail and the bulk (M2's overlap with its drain, `out`, which the open-loop
+  bench counts as load, is shorted in the follower). Over the corners and
+  temperatures, the loop's unity-gain frequency is 7.8 to 11.3 % below the
+  bench's before layout, and its phase margin 0.4 to 4.6° higher. In the base
+  OTA at 1 pF it is 2.4 to 6.4 % below before layout and 2.8 to 7.0 % after,
+  with 1.1 to 3.8° more phase margin, and the base OTA's spec reads the loop
+  too. In `ota_low_offset` at 10 pF it is 0.9 to 1.1 % (gf180mcuD) and 7.6 to
+  8.5 % (sky130A, whose pair is twenty times the base's area) below, with 0.4 to
+  6.3° more phase margin, and its spec reads the loop too.
 - The unity-gain frequency is at least 219 MHz (sky130A) and 194 MHz
   (gf180mcuD): what the sizes below reached after layout at the worst condition
   when the limit was set, 231.5 and 204.7 MHz, less 5 %. How fast the follower
@@ -738,14 +740,14 @@ polarities (gf180mcuD / sky130A):
   the threshold's on sky130A and passes it on gf180mcuD; it would fail there
   with more than about 27 mV/mm assumed. Both pass the current factor's.
 - `ota_gradient_test` checks that the quads' members' centroids are at one
-  place, the pair's and the load's, and measures both pictures at these places:
-  the quads' figures at most 0.5 µm and 0.5 µV per %/mm, the noise's ceiling,
-  and the plain pair's at least 5 µm and 5 µV per %/mm, whatever gradient the
-  spec assumes; and that the plain pair fails the threshold's limit on sky130A
-  and passes the others, as above. It held the plain pair's figures to a hundred
-  times the quads' until the noise, which any change of the fingers' places
-  moves, took that ratio to 124 on gf180mcuD. It is the regression of finding
-  10\.
+  place, the pair's and the load's, and measures both pictures at these places,
+  running the spec's `test_gradient` as a sweep does: the quads' figures at most
+  0.5 µm and 0.5 µV per %/mm, the noise's ceiling, and the plain pair's at least
+  5 µm and 5 µV per %/mm, whatever gradient the spec assumes; and that the plain
+  pair fails the threshold's limit on sky130A and passes the others, as above.
+  It held the plain pair's figures to a hundred times the quads' until the
+  noise, which any change of the fingers' places moves, took that ratio to 124
+  on gf180mcuD. It is the regression of finding 10.
 - At 1 mV/mm, which the double tail's README calls large, the plain pair's
   offset is a two-hundredth (gf180mcuD) and a twentieth (sky130A) of the quads'
   3-sigma random offsets after layout. The quads buy little against so small a

@@ -1,5 +1,6 @@
 //! The runner of benches and specs as data, as a spec check's actions run it
-//! (runner.bzl). Its commands, each a kind of action:
+//! (ledare/spec/simulation.bzl and report.bzl). Its commands, each a kind of
+//! action:
 //!
 //!     spec_runner plan --bench=<ota.bench> --spec=<ota.spec>
 //!         --descriptors=<FileDescriptorSet> --parameters-type=<full name>
@@ -31,11 +32,6 @@
 //! (preparation_plan) copies a round whose previous plan is complete
 //! without starting it.
 //!
-//!     spec_runner fresh --requests=<dir> [--reused=<dir>]... --out=<dir>
-//!
-//! copies to `--out` each request of a stage's whose result no directory of
-//! `--reused` holds.
-//!
 //!     spec_runner extract --plan=<plan> --first=<name>=<requests>...
 //!         --block=<BlockUnderTest> [--results=<dir>]...
 //!         [--mismatch-results=<dir>]... --requests=<name>=<path>...
@@ -53,12 +49,14 @@
 //!         --requirements-type=<full name> --block=<BlockUnderTest>
 //!         [--unsimulated=<kind>]... --type=<name>=<description>...
 //!         --plan=<plan> [--results=<dir>]... [--mismatch-results=<dir>]...
-//!         --extracted=<Responses> --out=<path>
+//!         --extracted=<Responses> [--shard-index=<i> --shard-count=<n>]
+//!         --out=<path>
 //!
 //! reads the bench and the spec, checks them as `plan` does, evaluates the
 //! spec's expectations on every call's extraction (`--extracted`), and
 //! writes the check's report, in protobuf's text format, as a Python check
-//! writes it.
+//! writes it: of its shard `--shard-index` of `--shard-count`, its cases
+//! dealt as runner.py deals them, or of the whole check.
 //!
 //! A file that doesn't check, or a call that can't be made, fails it, each
 //! reason on a line of its own; Bazel caches no failed action.
@@ -74,7 +72,7 @@ use spec_runner::figures::Extracted;
 use spec_runner::load::{Block, Loaded, Text, loaded};
 use spec_runner::plan::{Check, plan};
 use spec_runner::readback::coefficients as cells;
-use spec_runner::report::report;
+use spec_runner::report::{Shard, report};
 use spec_runner::results::Results;
 use spec_runner::rounds::{First, advances, collected, extractions, gathered};
 use spec_runner::{BlockUnderTest, protocol};
@@ -343,47 +341,6 @@ fn gather_command(flags: &Flags) -> Result<(), Vec<String>> {
     .map_err(one)
 }
 
-/// The files of `directory`, by their names.
-fn files(directory: &str) -> Result<Vec<String>, String> {
-    let mut found = Vec::new();
-    for entry in std::fs::read_dir(directory).map_err(|error| format!("{directory}: {error}"))? {
-        let entry = entry.map_err(|error| format!("{directory}: {error}"))?;
-        found.push(entry.file_name().to_string_lossy().into_owned());
-    }
-    found.sort();
-    Ok(found)
-}
-
-/// `fresh`: the requests of a stage whose results no reused pool holds.
-fn fresh_command(flags: &Flags) -> Result<(), String> {
-    let requests = flags.one("--requests")?;
-    let out = flags.one("--out")?;
-    std::fs::create_dir_all(out).map_err(|error| format!("{out}: {error}"))?;
-    let reused = flags.all("--reused");
-    for name in files(requests)? {
-        let mut held = false;
-        for directory in &reused {
-            let path = Path::new(directory).join(&name);
-            // Where the filesystem says anything else of it, as a directory
-            // in its place, the action fails, so that no session simulates
-            // again for a fault of the machine's.
-            match std::fs::metadata(&path) {
-                Ok(found) if found.is_file() => held = true,
-                Ok(_) => return Err(format!("{} isn't a file", path.display())),
-                Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
-                Err(error) => return Err(format!("{}: {error}", path.display())),
-            }
-        }
-        if held {
-            continue;
-        }
-        let from = Path::new(requests).join(&name);
-        let to = Path::new(out).join(&name);
-        std::fs::copy(&from, &to).map_err(|error| format!("{}: {error}", from.display()))?;
-    }
-    Ok(())
-}
-
 /// `extract`: each call's extraction.
 fn extract_command(flags: &Flags) -> Result<(), String> {
     let plan: Preparation = decoded(flags.one("--plan")?)?;
@@ -403,6 +360,17 @@ fn report_command(flags: &Flags) -> Result<(), Vec<String>> {
     let responses: protocol::Responses =
         decoded(flags.one("--extracted").map_err(one)?).map_err(one)?;
     let extracted = Extracted::new(loaded.pool.clone(), &responses).map_err(one)?;
+    let number = |flag: &str, absent: u32| -> Result<u32, String> {
+        flags.optional(flag)?.map_or(Ok(absent), |given| {
+            given
+                .parse()
+                .map_err(|_| format!("{flag} is a whole number, not {given:?}"))
+        })
+    };
+    let shard = Shard {
+        index: number("--shard-index", 0).map_err(one)?,
+        count: number("--shard-count", 1).map_err(one)?,
+    };
     let mut results = results(flags, &plan);
     let made = report(
         &spec_runner::report::Check {
@@ -413,6 +381,7 @@ fn report_command(flags: &Flags) -> Result<(), Vec<String>> {
             plan: &plan,
             extracted: &extracted,
             unsimulated: &unsimulated(flags),
+            shard,
         },
         &mut results,
         &cells(&loaded.block),
@@ -438,8 +407,7 @@ fn run(arguments: &[String]) -> Result<(), Vec<String>> {
     let one = |why: String| vec![why];
     let Some((command, rest)) = arguments.split_first() else {
         return Err(one(
-            "a command is required: plan, advance, gather, fresh, extract, collect or report"
-                .to_string(),
+            "a command is required: plan, advance, gather, extract, collect or report".to_string(),
         ));
     };
     let pools = [
@@ -488,10 +456,6 @@ fn run(arguments: &[String]) -> Result<(), Vec<String>> {
             )
             .map_err(one)?,
         ),
-        "fresh" => fresh_command(
-            &Flags::parse(rest, &["--requests", "--reused", "--out"], &[]).map_err(one)?,
-        )
-        .map_err(one),
         "extract" => {
             let valued: Vec<&str> = pools
                 .iter()
@@ -520,6 +484,8 @@ fn run(arguments: &[String]) -> Result<(), Vec<String>> {
                     "--results",
                     "--mismatch-results",
                     "--extracted",
+                    "--shard-index",
+                    "--shard-count",
                     "--out",
                 ],
                 &[],
@@ -527,7 +493,7 @@ fn run(arguments: &[String]) -> Result<(), Vec<String>> {
             .map_err(one)?,
         ),
         _ => Err(one(format!(
-            "no command {command:?}: the runner's commands are plan, advance, gather, fresh, extract, collect and report"
+            "no command {command:?}: the runner's commands are plan, advance, gather, extract, collect and report"
         ))),
     }
 }

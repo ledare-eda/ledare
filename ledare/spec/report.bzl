@@ -1,17 +1,75 @@
-"""A spec check's reports: build actions that check a block against its spec."""
+"""A spec check's reports: build actions that check a block against its spec.
+
+Of a Python spec, ledare/spec/runner.py writes each shard's; of a spec of
+data, the runner does (ledare/spec/runner, `spec_runner report`), from its
+pool's extractions, each shard's cases dealt as runner.py deals them.
+"""
 
 load("//ledare:block_info.bzl", "LedareBlockInfo")
 load("//ledare:single_cpu.bzl", "single_cpu_action")
 load("//ledare:users.bzl", "USERS")
 load("//ledare/layout:layout.bzl", "LedareLayoutInfo")
-load(":simulation.bzl", "SimulationsInfo", "block_arguments", "spec_cells")
+load(":simulation.bzl", "RunnerPoolInfo", "SimulationsInfo", "block_arguments", "runner_files", "spec_cells")
 
 visibility(USERS)
+
+def _runner_reports(ctx, info, simulations, shards):
+    """A spec check of data's reports, the runner's, one a shard.
+
+    Args:
+      ctx: The rule's context, with `_runner`.
+      info: The block's LedareBlockInfo, of a spec of data.
+      simulations: The pool's SimulationsInfo.
+      shards: The check's shards.
+
+    Returns:
+      The Files of the reports, `<name>_<shard>.txtpb`, in their shards'
+      order.
+    """
+    data = info.spec_data
+    pool = ctx.attr.simulations[RunnerPoolInfo]
+    named = runner_files(data)
+    args = ["report"] + named.args + [
+        "--block=" + pool.block_under_test.path,
+    ] + ["--unsimulated=" + kind for kind in sorted(info.unsimulated)] + [
+        "--type=%s=%s" % (found.name, found.description.path)
+        for found in data.types
+    ] + ["--plan=" + simulations.manifest.path] + [
+        "--results=" + found.path
+        for found in simulations.results
+    ] + [
+        "--mismatch-results=" + found.path
+        for found in simulations.mismatch_results
+    ] + ["--extracted=" + pool.extracted.path]
+    inputs = named.inputs + [pool.block_under_test, simulations.manifest, pool.extracted] + simulations.results + simulations.mismatch_results
+    reports = []
+    for index in range(shards):
+        report = ctx.actions.declare_file("%s_%d.txtpb" % (ctx.label.name, index))
+        single_cpu_action(
+            ctx,
+            runner = ctx.attr._runner[DefaultInfo].files_to_run,
+            args = args + [
+                "--shard-index=%d" % index,
+                "--shard-count=%d" % shards,
+                "--out=" + report.path,
+            ],
+            inputs = inputs,
+            outputs = [report],
+            mnemonic = "LedareRunnerReport",
+            progress_message = "Checking %{label} against its spec" + (", shard %d of %d" % (index + 1, shards) if shards > 1 else ""),
+        )
+        reports.append(report)
+    return reports
 
 def _spec_report_impl(ctx):
     info = ctx.attr.block[LedareBlockInfo]
     pdk = ctx.attr.pdk
     simulations = ctx.attr.simulations[SimulationsInfo]
+    shards = ctx.attr.shards
+    if shards < 1:
+        fail("%s: a spec check has at least one shard, not %d" % (ctx.label, shards))
+    if info.spec_data:
+        return [DefaultInfo(files = depset(_runner_reports(ctx, info, simulations, shards)))]
     cells = spec_cells(ctx.label, info, pdk, ctx.attr.layout)
     files = [
         ("--parameters-file", info.parameters_files[pdk]),
@@ -26,9 +84,6 @@ def _spec_report_impl(ctx):
     args += ["--simulation-results=" + result.path for result in simulations.results]
     args += ["--simulation-mismatch-results=" + result.path for result in simulations.mismatch_results]
     inputs = [file for _, file in files] + [simulations.manifest] + simulations.results + simulations.mismatch_results
-    shards = ctx.attr.shards
-    if shards < 1:
-        fail("%s: a spec check has at least one shard, not %d" % (ctx.label, shards))
     reports = []
     for index in range(shards):
         report = ctx.actions.declare_file("%s_%d.txtpb" % (ctx.label.name, index))
@@ -55,7 +110,8 @@ def _spec_report_impl(ctx):
 # `extracted` and `lvs`, after it: a build action per shard, each of which
 # `runner` checks the spec in, on the results of `simulations`, writing a
 # SpecReport textproto, `<name>_<shard>.txtpb`, whether or not the
-# block meets its spec (ledare/spec/runner.py). It reads the block's
+# block meets its spec (ledare/spec/runner.py); of a spec of data, the
+# runner, on its pool's extractions (`_runner_reports`). It reads the block's
 # parameters and requirements on the process from the block's
 # LedareBlockInfo, and for a block with a layout, the cells that its layout
 # action drew, from the layout's LedareLayoutInfo (`spec_cells`), as the
@@ -74,15 +130,21 @@ spec_report = rule(
         "layout": attr.label(providers = [LedareLayoutInfo]),
         "lvs": attr.label(allow_single_file = True),
         "pdk": attr.string(mandatory = True),
-        # The reports' program, ledare/spec/runner.py as a binary that
-        # carries the block's code without its layout's (`name_schematic`)
-        # and its PDK's descriptor, as the planner of `simulations`, a
-        # binary of the same module, does.
+        # Of a Python spec, the reports' program, ledare/spec/runner.py as a
+        # binary that carries the block's code without its layout's
+        # (`name_schematic`) and its PDK's descriptor, as the planner of
+        # `simulations`, a binary of the same module, does.
         "runner": attr.label(executable = True, cfg = "exec", mandatory = True),
         # The actions, among which the spec's methods at their conditions
         # are dealt (`ledare_block`'s `shard_count`).
         "shards": attr.int(default = 1),
         # The check's `<check>_simulations`.
         "simulations": attr.label(mandatory = True, providers = [SimulationsInfo]),
+        # The runner, which writes a spec of data's reports.
+        "_runner": attr.label(
+            default = "//ledare/spec/runner:spec_runner",
+            executable = True,
+            cfg = "exec",
+        ),
     },
 )

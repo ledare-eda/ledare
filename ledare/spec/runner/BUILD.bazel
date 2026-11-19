@@ -6,7 +6,8 @@ load("//tools/buffa:defs.bzl", "buffa_rust_library")
 # The runner of benches and specs as data (proposals/measurements.md, "Where
 # the code lives"; decisions/specs.md, "The runner"): Rust, and no Python
 # while ledare/spec/runner.py lives, whose module would shadow this
-# directory's. runner.bzl declares a spec check's actions.
+# directory's. ledare/spec/simulation.bzl and report.bzl declare a spec
+# check's actions, and runner.bzl a block's spec of data.
 package(default_visibility = ["//ledare:users"])
 
 # The runner's crates of the protos that it reads and writes, each with
@@ -193,5 +194,10 @@ rust_test(
         "CHOSEN_RECORDS": "$(rlocationpaths //ledare/spec/dut:chosen_records_files)",
         "RUNNER_TEST_DESCRIPTORS": "$(rlocationpath :runner_test_descriptors)",
     },
-    deps = ["@rules_rust//rust/runfiles"],
+    deps = [
+        # The merge of a check's shards, as the readers merge them, which a
+        # sharded check's reports are held to.
+        "//ledare/spec:reading_rust",
+        "@rules_rust//rust/runfiles",
+    ],
 )

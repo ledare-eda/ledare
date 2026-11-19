@@ -1,4 +1,5 @@
-//! A runner pool's action that answers a type's calls (runner.bzl):
+//! A runner pool's action that answers a type's calls
+//! (ledare/spec/simulation.bzl):
 //!
 //!     answer <program> --requests=<path> --responses=<path>
 //!
