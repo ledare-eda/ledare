@@ -616,16 +616,15 @@ class InverterSpec(
   leakage). A spec that says neither, or both, or doesn't mark exactly one state
   typical, fails when its class is defined. A bench that builds its testbench
   inside the method that simulates it gets a method that builds it, which both
-  call, as the current mirror's `CurrentMirrorBench.testbench` is for its
-  `output_current`:
+  call, as the mirror bank's `MirrorBankBench.testbench` is for its
+  `operating_point`:
 
   ```python
   @operating_point(typical=True)
-  def typical_input(self, condition: Condition) -> Block:
-      # 10 uA in and the output at half the supply, as test_mismatch
-      # simulates the mirror.
-      bench = CurrentMirrorBench(self.dut, condition)
-      return bench.testbench(10e-6, condition.vdd / 2)
+  def nominal_outputs(self, condition: Condition) -> Block:
+      # The reference current in and the outputs at their nominal voltage,
+      # as test_ratios simulates the bank.
+      return self._bench(condition).testbench(self._nominal_output(condition))
   ```
 
   The symmetry test simulates the typical state at the nominal condition, with

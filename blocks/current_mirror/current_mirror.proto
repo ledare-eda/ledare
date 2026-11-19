@@ -24,7 +24,7 @@ message CurrentMirrorParameters {
 // it any (README.md). The input currents at which its tests measure it,
 // 5 to 20 uA and 10 uA for its spread, are conditions that the spec
 // declares with its tests, as it does their corners and temperatures, so
-// they stay in its code.
+// they stay in it, current_mirror.spec.
 message CurrentMirrorRequirements {
   // The most that the current ratio may differ from `ratio`, as a fraction
   // of it: at every condition, and on average over the Monte Carlo

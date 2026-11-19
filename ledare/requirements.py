@@ -2,7 +2,7 @@
 which its spec measures (a load) and the limits that the spec holds the
 measurements to (a delay, an energy factor, an area). A textproto per
 process holds them, typed by the message that the spec declares
-(`Spec[InverterParameters, InverterRequirements]`), and the spec reads them
+(`Spec[MyParameters, MyRequirements]`), and the spec reads them
 as `self.requirements`.
 
 A use's requirements state where its chip runs for its lifetime in a

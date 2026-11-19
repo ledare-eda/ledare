@@ -1,6 +1,7 @@
 """comparison.py's tests, on the reports of Ledare's own fixture
 (ledare/tests/spec_comparison_test): its Python spec's check and the same
-check of its spec of data, in one shard and in two, which compare, and what
+check of its spec of data, in one shard and in two, which compare, records
+whose conditions hold an axis of the block's own among them, and what
 the comparison refuses of the spec of data's changed, each record named by
 its test, condition and label, and its number among those where a report
 holds several: a changed figure, a figure moved beyond its tolerance and one
@@ -35,9 +36,11 @@ PYTHON_SHARDS: list[str] = []
 DATA_SHARDS: list[str] = []
 
 # The fixture's records, as a failure names them: its test of two corners,
-# at tt, and of the nominal condition.
+# at tt, its test of an axis of the block's own, at tt and its first level,
+# and its test of the nominal condition.
 CURRENT_TT = "test_current at tt, 27 °C, vdd 3.3 V: current"
 CURRENT_SS = "test_current at ss, 27 °C, vdd 3.3 V: current"
+DRIVEN_TT = "test_driven at tt, 27 °C, vdd 3.3 V, level=0.25: driven"
 FLOWING = "test_flowing at tt, 27 °C, vdd 3.3 V: flowing"
 
 
@@ -75,8 +78,32 @@ class ComparisonTest(unittest.TestCase):
         return comparison.compare(self.python, self.data, moved or {})
 
     def test_the_fixture_s_reports_compare(self) -> None:
-        self.assertEqual(len(self.python.measurements), 3)
+        self.assertEqual(len(self.python.measurements), 7)
         self.assertEqual(self.compared(), [])
+
+    def test_a_record_s_condition_holds_its_axes_of_the_block_s_own(self) -> None:
+        driven = [m for m in self.data.measurements if m.test == "test_driven"]
+        self.assertEqual(
+            [reading.describe_condition(m.condition) for m in driven],
+            [
+                "tt, 27 °C, vdd 3.3 V, level=0.25",
+                "tt, 27 °C, vdd 3.3 V, level=0.75",
+                "ss, 27 °C, vdd 3.3 V, level=0.25",
+                "ss, 27 °C, vdd 3.3 V, level=0.75",
+            ],
+        )
+        # A level of another unit is another condition: the record of the
+        # one, which the Python's has, and of the other, which it lacks.
+        quantity = driven[0].condition.swept[0].quantity
+        quantity.value, quantity.unit = 25, "%"
+        self.assertEqual(
+            self.compared(),
+            [
+                f"{DRIVEN_TT}: the spec of data's report records none",
+                f"{DRIVEN_TT.replace('level=0.25', 'level=25 %')}: the Python "
+                "spec's report records none",
+            ],
+        )
 
     def test_a_changed_figure_is_refused_by_its_record(self) -> None:
         # At tt, the worst of its test's two corners, which its summary holds.

@@ -91,6 +91,22 @@ pub fn condition_of(found: &protocol::Condition, pdk: &Pdk) -> Result<(Condition
             })
         }
     };
+    // Its axes of the block's own, as stated, each in its unit, in the
+    // order that `condition_proto` gives them, by name.
+    let mut values = Vec::new();
+    for swept in &found.swept {
+        let given = swept.quantity.as_option();
+        let (Some(value), Some(unit)) = (
+            given.and_then(|q| q.value),
+            given.and_then(|q| q.unit.clone()),
+        ) else {
+            return Err(format!(
+                "the condition's axis {} is a quantity without its value or its unit",
+                swept.name
+            ));
+        };
+        values.push((swept.name.clone(), value, unit));
+    }
     let condition = Condition {
         corner: found.corner.clone(),
         passive_corner: found.passive_corner.clone(),
@@ -99,6 +115,7 @@ pub fn condition_of(found: &protocol::Condition, pdk: &Pdk) -> Result<(Condition
         sample: found.sample,
         mismatch: found.mismatch,
         process: found.process,
+        values,
         gradient,
     };
     let vdd = nominal_supply(pdk, &found.supply_class)? * supply_scale;

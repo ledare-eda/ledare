@@ -302,7 +302,20 @@ message Axis {
     Numbers supplies = 5;
     // A formula of conditions bound above, by its name: its axes, in place.
     Reference formula = 6;
+    // An axis of the block's own, `sweep("iin", q("5e-6 A"), q("20e-6
+    // A"))`, which an expression reads as `condition()["iin"]`.
+    Sweep sweep = 7;
   }
+}
+
+// An axis of the block's own, as conditions.py's `sweep` declares one: its
+// name, which a condition records its value by and an expression reads it
+// by, `condition()["iin"]`; and its values, each a quantity written in
+// place, `q("5e-6 A")`, all of one dimension, each kept as its file writes
+// it, in its unit, which a report records it in.
+message Sweep {
+  Reference name = 1;
+  repeated Expression values = 2;
 }
 
 message Names {

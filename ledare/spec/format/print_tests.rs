@@ -21,8 +21,8 @@ use crate::model::{
     Activity, Argument, Axis, Bench, Binding, ConditionOverride, Conditions, DcState, Drawing,
     Element, Expectation, Expression, Fixture, FixtureParameter, FixtureUse, Flag, Formula,
     Gradients, Instance, Measure, MonteCarlo, Names, Numbers, Passive, Place, Range, Reason,
-    Reference, References, Source, Spec, Test, Tolerance, argument, axis, element, expectation,
-    formula, measure,
+    Reference, References, Source, Spec, Sweep, Test, Tolerance, argument, axis, element,
+    expectation, formula, measure,
 };
 use crate::print::{float, quote};
 use crate::{File, check_bench, format, print_bench, print_spec, read_bench, read_spec};
@@ -1156,11 +1156,43 @@ impl Maker {
                     values: (0..maker.below(3) + 1).map(|_| maker.number()).collect(),
                     ..Default::default()
                 };
-                let kind = match self.below(5) {
+                let kind = match self.below(6) {
                     0 => axis::Kind::Corners(Box::new(names(self))),
                     1 => axis::Kind::PassiveCorners(Box::new(names(self))),
                     2 => axis::Kind::Temperatures(Box::new(numbers(self))),
                     3 => axis::Kind::Supplies(Box::new(numbers(self))),
+                    4 => {
+                        // An axis of the block's own, of any name, the
+                        // condition's own now and then, and its values
+                        // quantities written in place, or any expression.
+                        let name = if self.chance(10) {
+                            self.random.pick(crate::names::CONDITION_OWN).to_string()
+                        } else {
+                            self.name(&mut Vec::new(), &[])
+                        };
+                        let values = (0..self.below(3) + 1)
+                            .map(|_| {
+                                if self.chance(80) {
+                                    let unit = *self.random.pick(&["A", "uA", "1", "V", "mV/V"]);
+                                    Expression {
+                                        text: format!(
+                                            "q(\"{} {unit}\")",
+                                            crate::print::float(self.number())
+                                        ),
+                                        place: self.place(),
+                                        ..Default::default()
+                                    }
+                                } else {
+                                    self.expression(false)
+                                }
+                            })
+                            .collect();
+                        axis::Kind::Sweep(Box::new(Sweep {
+                            name: self.reference(name).into(),
+                            values,
+                            ..Default::default()
+                        }))
+                    }
                     _ => {
                         // A formula's of the file's, or any name, an
                         // unwritable one too.
@@ -1623,6 +1655,8 @@ fn models_made_at_random_print_and_read_back() {
     // whose formulas the printer parenthesizes; of the texts, those
     // refused as a formula's charge as the format writes it.
     let (mut with_formulas, mut with_conditions, mut parenthesized, mut charged) = (0, 0, 0, 0);
+    // Of the specs taken, those that sweep an axis of the block's own.
+    let mut swept = 0;
     for _ in 0..MODELS {
         let bench = maker.bench();
         let spec = maker.spec();
@@ -1633,6 +1667,19 @@ fn models_made_at_random_print_and_read_back() {
         }
         if spec_taken {
             prose.count(&spec_prose(&spec), &print_spec(&spec));
+            let products = spec
+                .formulas
+                .iter()
+                .filter_map(|bound| match &bound.value {
+                    Some(formula::Value::Conditions(product)) => Some(product.axes.as_slice()),
+                    _ => None,
+                })
+                .chain(spec.tests.iter().map(|test| test.conditions.as_slice()));
+            swept += usize::from(
+                products
+                    .flatten()
+                    .any(|found| matches!(found.kind, Some(axis::Kind::Sweep(_)))),
+            );
         }
         for (held, formulas, printed) in [
             (bench_taken, &bench.formulas, print_bench(&bench)),
@@ -1732,6 +1779,9 @@ fn models_made_at_random_print_and_read_back() {
         with_formulas > MODELS / 2 && with_conditions > 10 && parenthesized > 5 && charged > 5,
         "{with_formulas} models taken with formulas, {with_conditions} of conditions, {parenthesized} parenthesized; {charged} texts refused at a formula's charge"
     );
+    // Specs that sweep an axis of the block's own are taken, which print
+    // and read back.
+    assert!(swept > 10, "{swept} specs taken that sweep an axis");
     // Most models are a checker's to take, and most texts read, and some
     // are refused, past the limits, of names that no file can write or
     // bound twice: 268 of 400 and 562 of 800 at this seed.

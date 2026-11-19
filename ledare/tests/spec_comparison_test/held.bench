@@ -18,12 +18,41 @@ held = fixture(
     doc = "The resistor held at half the supply.",
 )
 
+driven = fixture(
+    parameters = {"level": "V"},
+    drawing = r"""
+   [a]
+    |
+    p
+    VA
+    n
+    |
+  [vss]
+
+      DUT([a] [vss])
+""",
+    ground = "vss",
+    elements = {
+        "DUT": dut(),
+        "VA": vsource(level),
+    },
+    doc = "The resistor held at a level of its own.",
+)
+
 bench(
     measurements = {
         "current": operating_point(
             held,
             currents = ["VA"],
             doc = "The current that the source drives into the resistor.",
+        ),
+        "driven_current": operating_point(
+            testbench(driven, level = condition()["level"] * condition().vdd),
+            currents = ["VA"],
+            doc = """
+                The current that the source drives into the resistor at the fraction of the supply
+                that its test sweeps.
+            """,
         ),
     },
 )

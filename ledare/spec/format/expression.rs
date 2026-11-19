@@ -17,8 +17,10 @@
 //! its figures, `sigma(dividers.voltages["out"] / condition().vdd)`, which
 //! each sample or case gives a value of. And they read a map of a result by
 //! its key, `levels.currents["VDD"]`, a path whose part is the key in
-//! brackets (`key_part`). What holds none of these is
-//! `quantity_from_python`'s alone.
+//! brackets (`key_part`). Every expression, a bench's too, reads an axis of
+//! the block's own by its name, `condition()["iin"]`, which a test's
+//! `sweep("iin", ...)` gives, a path of the condition's word and the key
+//! (`axis_of`). What holds none of these is `quantity_from_python`'s alone.
 
 use quantity::evaluator::{Binary, Expr, FUNCTIONS, MOST_DEPTH, Node, Unary};
 use quantity_from_python::{CONVERT, Location, MOST_LENGTH, MOST_NESTING, QUANTITY, convert};
@@ -356,8 +358,9 @@ fn holds_own(expr: &Py, statistics: bool, depth: usize) -> bool {
     let own = |expr: &Py| holds_own(expr, statistics, depth + 1);
     match expr {
         // A key of a path of the PDK's descriptor, `pdk()`, which a spec's
-        // formulas read too, or of a spec's expectation's.
-        Py::Subscript(_) => statistics || rooted_at(expr) == Some(PDK),
+        // formulas read too, an axis of the block's own, `condition()["iin"]`,
+        // which every expression reads, or of a spec's expectation's.
+        Py::Subscript(_) => statistics || matches!(rooted_at(expr), Some(PDK | CONDITION)),
         Py::Call(call) => {
             matches!(&*call.func, Py::Name(name) if word(name.id.as_str()).is_some()
                 || (statistics && statistic(name.id.as_str()).is_some()))
@@ -424,6 +427,46 @@ pub fn key_part(key: &str) -> String {
 /// The key that `part` is, where it is one.
 pub fn key_of(part: &str) -> Option<&str> {
     part.strip_prefix('[')?.strip_suffix(']')
+}
+
+/// The axis of the block's own that `path` reads, `iin` of
+/// `condition()["iin"]`, where it reads one: the condition's word, then a
+/// key, whatever follows it, which only an axis's name can be.
+pub fn axis_of(path: &[String]) -> Option<&str> {
+    match path {
+        [root, key, ..] if root == CONDITION => key_of(key),
+        _ => None,
+    }
+}
+
+/// The value and unit of `expression`, an axis's value of the block's own:
+/// a quantity written in place, `q("5e-6 A")`, as conditions.py's `sweep`
+/// takes quantities, which a report records in their units; or why it is
+/// none, at its place, of what it is instead: a number, a name, or
+/// anything that computes.
+pub fn written_quantity(expression: &Expression) -> Result<(f64, String), (Option<At>, String)> {
+    let converted = tree(expression, false).map_err(|mut errors| errors.remove(0))?;
+    let at = At::of(&expression.place);
+    match &converted.tree.node {
+        Node::Quantity { value, unit } => Ok((*value, unit.clone())),
+        Node::Number(value) => Err((
+            at,
+            format!(
+                "an axis's value is a quantity, as conditions.py's sweep takes one, and {value} is a number: write q(\"{value} 1\")"
+            ),
+        )),
+        Node::Name(path) => Err((
+            at,
+            format!(
+                "an axis's value is a quantity written in place, as q(\"5 uA\"): {} is a name, and a formula stands where an expression does, which this isn't",
+                shown(path)
+            ),
+        )),
+        _ => Err((
+            at,
+            "an axis's value is a quantity written in place, as q(\"5 uA\") or q(\"-1 1\"), which nothing computes".to_string(),
+        )),
+    }
 }
 
 /// `path` as an expression writes it: `levels.currents["VDD"]`.

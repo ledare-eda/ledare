@@ -472,7 +472,7 @@ fn each_use_is_of_its_formula_s_kind() {
             )
         ),
         [
-            "spec:7:26: nothing is named pvt here: conditions are a product of corners(...), passive_corners(...), temperatures(...) and supplies(...), and of the formulas of conditions bound above"
+            "spec:7:26: nothing is named pvt here: conditions are a product of corners(...), passive_corners(...), temperatures(...), supplies(...) and sweep(...), and of the formulas of conditions bound above"
         ]
     );
     // A formula's kind is what the bindings that it reads make it: an
@@ -501,7 +501,7 @@ fn each_use_is_of_its_formula_s_kind() {
             )
         ),
         [
-            "spec:2:15: an axis of conditions is corners(...), passive_corners(...), temperatures(...), supplies(...) or a formula of conditions, by its name"
+            "spec:2:15: an axis of conditions is corners(...), passive_corners(...), temperatures(...), supplies(...), sweep(...) or a formula of conditions, by its name"
         ]
     );
 }

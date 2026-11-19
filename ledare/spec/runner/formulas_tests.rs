@@ -27,9 +27,10 @@ fn spec_of(formulas: &str, expression: &str) -> String {
     format!("{formulas}\n{}", spec_text(&test))
 }
 
-/// What the test of `spec` records at `at`, as a check's report records
-/// it; or every reason that the spec doesn't read or check.
-fn recorded(spec: &str, at: &Condition) -> Result<Recorded, Vec<String>> {
+/// What the test of `spec` records at each of `at`, as a check's report
+/// records it, the spec read and checked once; or every reason that the
+/// spec doesn't read or check.
+fn recorded(spec: &str, at: &[Condition]) -> Result<Vec<Recorded>, Vec<String>> {
     let loaded = loading(BENCH, spec)?;
     let responses = protocol::Responses::default();
     let extracted = Extracted::new(pool(), &responses).expect("no extractions");
@@ -40,8 +41,13 @@ fn recorded(spec: &str, at: &Condition) -> Result<Recorded, Vec<String>> {
         block: &loaded.block,
         extracted: &extracted,
     };
-    let vdd = at.vdd(&pdk()).expect("a supply");
-    Ok(evaluation.test(&loaded.spec.tests[0], 0, at, vdd))
+    Ok(at
+        .iter()
+        .map(|at| {
+            let vdd = at.vdd(&pdk()).expect("a supply");
+            evaluation.test(&loaded.spec.tests[0], 0, at, vdd)
+        })
+        .collect())
 }
 
 /// The conditions that each case is evaluated at: the nominal one, and one
@@ -109,10 +115,7 @@ fn fares(formulas: &str, outer: &str, in_place: &str) -> Fared {
 
 /// What `spec` records at each of `conditions`, as bytes.
 fn recorded_at_each(spec: &str) -> Result<Vec<Bytes>, Vec<String>> {
-    conditions()
-        .iter()
-        .map(|at| recorded(spec, at).map(|found| bytes(&found)))
-        .collect()
+    recorded(spec, &conditions()).map(|found| found.iter().map(bytes).collect())
 }
 
 #[test]
@@ -478,8 +481,9 @@ fn a_part_of_any_expression_bound_to_a_formula_reads_as_it_does_in_place() {
     // seed, of 1000, 433 record alike, 566 are refused both ways, and 1 is
     // refused as a formula's computed exponent of a dimensioned value. The
     // test fails where a literal's formula doesn't stand in its place, as
-    // `-temp` of a formula of degC was refused. About 11 s, each case read,
-    // checked and evaluated twice at two conditions.
+    // `-temp` of a formula of degC was refused. About 10 s at a load of 8,
+    // each case's two specs read and checked once and evaluated at two
+    // conditions: its own target's, runner_formulas_test (BUILD.bazel).
     let count = |name: &str| fared.get(name).copied().unwrap_or(0);
     assert!(count("Same") > CASES / 3, "{fared:?}");
     assert!(count("FormulaRefused") > 0, "{fared:?}");

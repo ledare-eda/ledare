@@ -80,19 +80,30 @@ pub(crate) fn pdk() -> Pdk {
     }
 }
 
+thread_local! {
+    /// The tests' descriptors, read once a thread, and their pool, built
+    /// once, which no test changes: formulas_tests.rs's expressions made at
+    /// random load a spec 2000 times, which read and built them each time.
+    static DESCRIPTORS: FileDescriptorSet = {
+        let runfiles = runfiles::Runfiles::create().expect("the test's runfiles");
+        let path = std::env::var("RUNNER_TEST_DESCRIPTORS").expect("the descriptors' path");
+        let found = runfiles
+            .rlocation(&path)
+            .expect("the descriptors in the runfiles");
+        let bytes = std::fs::read(found).expect("the descriptors");
+        FileDescriptorSet::decode_from_slice(&bytes).expect("the tests' descriptors")
+    };
+    static POOL: Arc<DescriptorPool> =
+        Arc::new(DescriptorPool::new(descriptors()).expect("a pool"));
+}
+
 /// The descriptors of the tests' messages and the condition's.
 pub(crate) fn descriptors() -> FileDescriptorSet {
-    let runfiles = runfiles::Runfiles::create().expect("the test's runfiles");
-    let path = std::env::var("RUNNER_TEST_DESCRIPTORS").expect("the descriptors' path");
-    let found = runfiles
-        .rlocation(&path)
-        .expect("the descriptors in the runfiles");
-    let bytes = std::fs::read(found).expect("the descriptors");
-    FileDescriptorSet::decode_from_slice(&bytes).expect("the tests' descriptors")
+    DESCRIPTORS.with(Clone::clone)
 }
 
 pub(crate) fn pool() -> Arc<DescriptorPool> {
-    Arc::new(DescriptorPool::new(descriptors()).expect("a pool"))
+    POOL.with(Arc::clone)
 }
 
 /// The block under test: a module of ports inp, out, vdd and vss.
@@ -990,4 +1001,172 @@ fn a_testbench_module_is_held_to_validate_py_s_rules_of_names() {
             format!("{name}: invalid instance or device name '1CL'"),
         ]
     );
+}
+
+/// A test that sweeps an axis of the block's own, `level`, between two
+/// axes of the condition's, and an instance that reads it, whose fixture's
+/// level it is.
+const SWEPT: &str = r#"
+        "swept": test(
+            conditions = corners("tt", "ss") * sweep("level", q("0.5 V"), q("900 mV")) * supplies(1.1, 1.2),
+            measures = {"open": bench().swept_gain},
+            expect = [at_least(open.gain, q("1 V/V"), label = "gain")],
+        ),
+"#;
+
+/// The tests' bench with an instance that reads the axis `level`.
+fn swept_bench() -> String {
+    let given = r#""grounded": probe(follower, output = "vss"),"#;
+    assert!(BENCH.contains(given));
+    BENCH.replace(
+        given,
+        &format!(
+            "{given}\n        \"swept_gain\": probe(testbench(open, level = condition()[\"level\"]), output = \"out\"),"
+        ),
+    )
+}
+
+#[test]
+fn a_block_s_own_axis_resolves_as_conditions_py_s_sweep_in_its_place() {
+    let swept = spec(SWEPT);
+    let found = resolve(&swept.tests[0].conditions, &pdk()).expect("conditions");
+    let cap = 1.95 / 1.8;
+    // Each corner, each level, and the supplies that the cap makes one: the
+    // first axis slowest, each level as its sweep states it.
+    let at = |corner: &str, value: f64, unit: &str| Condition {
+        values: vec![("level".to_string(), value, unit.to_string())],
+        ..condition(corner, cap)
+    };
+    assert_eq!(
+        found,
+        vec![
+            at("tt", 0.5, "V"),
+            at("tt", 900.0, "mV"),
+            at("ss", 0.5, "V"),
+            at("ss", 900.0, "mV"),
+        ]
+    );
+    // Two axes of the block's own, sorted by name, as conditions.py's
+    // `values` are; one swept twice keeps its second's, as its dict does,
+    // which the checker refuses.
+    let two = spec(
+        r#""two": test(conditions = sweep("zeta", q("1 1")) * sweep("alpha", q("2 A"), q("3 A")) * sweep("zeta", q("4 1")), expect = [at_most(layout().area, q("1 m^2"), label = "area")]),"#,
+    );
+    let found = resolve(&two.tests[0].conditions, &pdk()).expect("conditions");
+    let values: Vec<Vec<(String, f64, String)>> = found
+        .into_iter()
+        .map(|condition| condition.values)
+        .collect();
+    assert_eq!(
+        values,
+        [
+            vec![
+                ("alpha".to_string(), 2.0, "A".to_string()),
+                ("zeta".to_string(), 4.0, "1".to_string()),
+            ],
+            vec![
+                ("alpha".to_string(), 3.0, "A".to_string()),
+                ("zeta".to_string(), 4.0, "1".to_string()),
+            ],
+        ]
+    );
+}
+
+#[test]
+fn an_axis_is_read_at_each_condition_and_crosses_and_records_with_it() {
+    let pool = pool();
+    let messages = messages(&pool);
+    let at = Condition {
+        values: vec![("level".to_string(), 900.0, "mV".to_string())],
+        ..condition("ss", 1.0)
+    };
+    let none = BTreeMap::new();
+    let formulas = no_formulas();
+    let values = Values::new(&formulas, "test.bench");
+    let scope = Scope {
+        messages: &messages,
+        condition: &at,
+        vdd: 1.8,
+        local: &none,
+        formulas: &values,
+        block: None,
+    };
+    let read = |text: &str| {
+        let expression = spec_format::model::Expression {
+            text: text.to_string(),
+            ..Default::default()
+        };
+        evaluated(&expression, &scope, "test.bench")
+    };
+    // In its sweep's unit, a quantity.
+    assert_eq!(read("condition()[\"level\"]"), Ok(Value::new(900.0, "mV")));
+    assert_eq!(
+        read("condition()[\"level\"] * 2"),
+        Ok(Value::new(1800.0, "mV"))
+    );
+    assert_eq!(
+        read("condition()[\"step\"]"),
+        Err("test.bench:1:1: the condition has no axis step, which condition()[\"step\"] reads: a test's conditions sweep it, and a DC state's or an activity's, which a check gives, sweep none".to_string())
+    );
+    // It crosses to a type's call, and a report records it, in its unit.
+    let swept = vec![measurement_rust_proto::ledare::NamedQuantity {
+        name: "level".to_string(),
+        quantity: MessageField::some(q(900.0, "mV")),
+        ..Default::default()
+    }];
+    assert_eq!(at.proto(&[]).swept, swept);
+    assert_eq!(at.recorded(1.8).swept, swept);
+    assert_eq!(condition("tt", 1.0).recorded(1.8).swept, Vec::new());
+}
+
+#[test]
+fn an_instance_that_reads_an_axis_is_planned_at_each_of_its_values() {
+    let types = [probe(false)];
+    let unsimulated: [String; 0] = [];
+    let found =
+        planned_of(&swept_bench(), &spec_text(SWEPT), &types, 1, &unsimulated).expect("a plan");
+    let requests = &found["probe"];
+    let ids: Vec<&str> = requests.requests.iter().map(|r| r.id.as_str()).collect();
+    assert_eq!(
+        ids,
+        [
+            "swept/0/open/0",
+            "swept/1/open/0",
+            "swept/2/open/0",
+            "swept/3/open/0"
+        ]
+    );
+    // Its fixture's level is the axis's at each call's condition, VIN its
+    // level over 2 ohm, in A: a testbench a level, at both corners.
+    assert_eq!(requests.fixtures.len(), 2);
+    let vin = |index: usize| {
+        let request = &requests.requests[index];
+        let package = requests.fixtures[&request.fixture]
+            .testbench
+            .as_option()
+            .expect("a package");
+        let top = package
+            .modules
+            .iter()
+            .find(|m| m.name == package.top)
+            .expect("its top");
+        let Some(device::Kind::CurrentSource(source)) = &netlist(top).devices[1].kind else {
+            panic!("VIN is no current source");
+        };
+        source.value.as_option().map(|v| v.dc).expect("a value")
+    };
+    assert_eq!((vin(0), vin(1), vin(2)), (0.25, 0.45, 0.25));
+    // Each call's condition carries the axis, in its sweep's unit.
+    let swept = |index: usize| match &requests.requests[index].call {
+        Some(protocol::request::Call::Plan(plan)) => {
+            plan.condition
+                .as_option()
+                .cloned()
+                .expect("a condition")
+                .swept
+        }
+        _ => panic!("no plan"),
+    };
+    assert_eq!(swept(1)[0].name, "level");
+    assert_eq!(swept(1)[0].quantity.as_option(), Some(&q(900.0, "mV")));
 }

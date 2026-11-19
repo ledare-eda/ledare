@@ -223,6 +223,27 @@ impl Structure {
                     }
                 }
                 Some(axis::Kind::Formula(name)) => self.identifier(&name.place, &name.name),
+                Some(axis::Kind::Sweep(sweep)) => {
+                    if let Some(why) = names::axis_refusal(&sweep.name.name) {
+                        self.error(&sweep.name.place, why);
+                    }
+                    if sweep.values.is_empty() {
+                        self.error(
+                            &condition.place,
+                            "an axis of the block's own takes one value or more",
+                        );
+                    }
+                    // Each value a quantity written in place, as the reader
+                    // reads one; one that doesn't convert is the checker's to
+                    // refuse, as any expression is.
+                    for value in &sweep.values {
+                        if expression::tree(value, false).is_ok()
+                            && let Err((_, why)) = expression::written_quantity(value)
+                        {
+                            self.error(&value.place, why);
+                        }
+                    }
+                }
                 Some(_) => {}
             }
         }

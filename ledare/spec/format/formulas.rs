@@ -47,8 +47,15 @@ use crate::read::MOST_OPERATORS;
 /// test's axes exponentially many.
 pub const MOST_AXES: usize = MOST_OPERATORS / 2;
 
-/// The words of a product of conditions' axes, each before `(`.
-pub const AXES: &[&str] = &["corners", "passive_corners", "temperatures", "supplies"];
+/// The words of a product of conditions' axes, each before `(`: the
+/// condition's own, and `sweep`, an axis of the block's own.
+pub const AXES: &[&str] = &[
+    "corners",
+    "passive_corners",
+    "temperatures",
+    "supplies",
+    "sweep",
+];
 
 /// A file's formulas, each converted or expanded, in their order.
 pub struct Formulas {

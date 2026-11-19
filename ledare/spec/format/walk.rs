@@ -64,6 +64,12 @@ impl Walk<'_> {
                     }
                 }
                 Some(axis::Kind::Formula(name)) => unplace(&mut name.place),
+                Some(axis::Kind::Sweep(sweep)) => {
+                    self.reference(&mut sweep.name);
+                    for value in &mut sweep.values {
+                        self.expression(value);
+                    }
+                }
                 _ => {}
             }
         }

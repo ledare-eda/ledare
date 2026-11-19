@@ -1,17 +1,10 @@
 # Current mirror
 
-The bench returns output current as a quantity in A and `current_ratio` as a
-quantity in A/A, which the spec and its mismatch statistics read directly.
-
 A simple NMOS current mirror: a diode-connected input transistor and an output
 transistor `ratio` times as large.
 
 - `current_mirror.py`: the schematic, with M1 and M2 a matched group (see
   [Matching](#matching)).
-- `current_mirror_bench.py`: measures the output current for a given input
-  current and output voltage. Its fixture, its preparation and its readers stand
-  apart, as `docs/decisions/specs.md` ("A bench holds its fixtures, its
-  preparations and its readers apart, ...") asks.
 - `current_mirror_layout.py`: the layout, one row above a substrate tap, with
   the output transistor's fingers split in two around the input transistor's
   (`M2 M1 M2`), so that both have their centre in the middle of the row and a
@@ -19,10 +12,26 @@ transistor `ratio` times as large.
   and the same file contains the [routing picture](../../docs/pictures.md): M1
   connections and one M2 output collector in `ROUTING`. The layout golden pins
   its geometry.
-- `current_mirror_spec.py`: the current ratio over corners, temperatures and
-  input currents, with the output at half the supply; the 3-sigma spread of the
-  ratio from device mismatch, over 40 Monte Carlo samples; and what the mirror
-  costs (see below).
+- `current_mirror.bench` and `current_mirror.spec`: the bench and spec, as data
+  ([bench_format.md](../../docs/bench_format.md)), which the runner checks the
+  mirror and its variants against. The bench is an OperatingPoint of the mirror,
+  its output's current, which VOUT drives into it, with the output held at half
+  the supply, at each input that a test measures at, an instance each:
+  `swept_input`, `highest_input`, 20 µA, and `typical_input`, 10 µA. The spec
+  holds the ratio, the output's current over the input's,
+  `mirror.currents["VOUT"] / condition()["iin"]`, a ratio of currents in A/A,
+  over corners, temperatures and input currents; its 3-sigma spread from device
+  mismatch, over 40 Monte Carlo samples; and what the mirror costs (see below).
+  The ratio's test sweeps the input current, an axis of the block's own,
+  `sweep("iin", q("5e-6 A"), q("20e-6 A"))`, which `swept_input` reads as
+  `testbench(mirror, input_current = condition()["iin"])`
+  ([bench_format.md, Axes of the block's own](../../docs/bench_format.md#axes-of-the-blocks-own)),
+  in A, as its Python spec swept it, so that each record's condition stayed
+  `iin=5e-06 A`. The spread over the target, `(A/A)/(A/A)`, is stated in 1,
+  `to(..., "1")`, as its Python spec's `.stated("1")` stated it. Before the
+  switch, the runner's check of each target on each PDK, before layout and after
+  it, was the Python check's, record by record, none moved
+  ([proposals/measurements.md](../../docs/proposals/measurements.md), step 6).
 - `requirements/`: what a use requires on each PDK, which the spec reads: the
   limits on the ratio's error and spread, the output's current and the area
   (`CurrentMirrorRequirements`), with where each comes from. The input currents
@@ -192,8 +201,8 @@ in `BUILD.bazel` lists:
 
 After layout, the symmetry test (`:current_mirror_<pdk>_symmetry`) compares M1's
 and M2's wiring by moderate's parasitic rule, the same drops, at the typical DC
-state that the spec declares (`typical_input` in `current_mirror_spec.py`: 10 µA
-in and the output at half the supply, as `test_mismatch` simulates the mirror).
+state that the spec declares (`typical_input` in `current_mirror.spec`: 10 µA in
+and the output at half the supply, as `test_mismatch` simulates the mirror).
 Their sources' mean potentials on `vss` are 9.5 µV apart on gf180mcuD and 50.5
 µV on sky130A, at about 5.1 µA a finger, within a tenth of two units' random
 offset scaled to their fingers (317 and 293 µV; two units are 5.18 and 4.78 mV

@@ -9,15 +9,18 @@ that read a spec's DC states and activities read a spec of data's through a
 spec's class that `ledare/spec/data_spec.py` makes of it; a sweep runs its tests
 for each variant as its check does
 ([sweeps.md, A spec of data](sweeps.md#a-spec-of-data)). A block names its files
-in `ledare_block`'s `spec`, `spec_of_data(...)` (below). The OTA's and the
-voltage divider's are data, and every other block's bench and spec are Python
-([simulations.md](simulations.md)) until its port, which checks its spec of data
-beside its Python spec until its switch
+in `ledare_block`'s `spec`, `spec_of_data(...)` (below). The OTA's, the voltage
+divider's and the current mirror's are data, and every other block's bench and
+spec are Python ([simulations.md](simulations.md)) until its port, which checks
+its spec of data beside its Python spec until its switch
 ([A port, until its switch](#a-port-until-its-switch)). The OTA's are the
 example, with the divider's
 ([voltage_divider.bench](../blocks/voltage_divider/voltage_divider.bench),
 [voltage_divider.spec](../blocks/voltage_divider/voltage_divider.spec)), which
-reads the PDK's descriptor and holds a guideline:
+reads the PDK's descriptor and holds a guideline, and the current mirror's
+([current_mirror.bench](../blocks/current_mirror/current_mirror.bench),
+[current_mirror.spec](../blocks/current_mirror/current_mirror.spec)), which
+sweeps an axis of its own ([Axes of the block's own](#axes-of-the-blocks-own)):
 [ota.bench](../blocks/ota/ota.bench), [ota.spec](../blocks/ota/ota.spec) and
 [ota_low_offset.spec](../blocks/ota/ota_low_offset.spec). The decisions are
 [decisions/specs.md, The format of benches and specs](decisions/specs.md#the-format-of-benches-and-specs).
@@ -32,9 +35,9 @@ and names follow Stick's rule
   never as a value by itself: `fixture(...)`, `testbench(...)`, `pvt(...)`,
   `q("1 V")`, `pi()`, and the words that an expression reads by their fields,
   `p().bias_current`, the block's parameters, `r().load`, its use's
-  requirements, `condition().vdd`, the condition, and in a spec
-  `bench().offset`, what its bench names, `layout().area`,
-  `process().threshold_gradient` and
+  requirements, `condition().vdd`, the condition, `condition()["iin"]`, an axis
+  of the block's own, and in a spec `bench().offset`, what its bench names,
+  `layout().area`, `process().threshold_gradient` and
   `pdk().resistor_classes["poly_high"].sheet_resistance`, the PDK's descriptor.
 - A keyword stands before `=` inside a call: `ground = "vss"`.
 - Any other bare name is one that the file binds: a formula, `half_supply`, a
@@ -189,9 +192,11 @@ follower = fixture(
   entries' order is the netlist's.
 - `ground` is a labelled net of the drawing, the circuit's ground.
 - Values read the condition (`condition().vdd`, `condition().temperature`,
-  `condition().supply_scale`), the block's parameters and requirements, `p().x`
-  and `r().x`, and the bench's formulas. Write a value in the unit in which the
-  Python bench computes it, so that its netlist stays the same.
+  `condition().supply_scale`) and its axes of the block's own
+  (`condition()["iin"]`, [below](#axes-of-the-blocks-own)), the block's
+  parameters and requirements, `p().x` and `r().x`, and the bench's formulas.
+  Write a value in the unit in which the Python bench computes it, so that its
+  netlist stays the same.
 - A drawing is a raw string, `r"""..."""`, as the formatter writes it; one that
   isn't raw reads where it holds no `\`.
 - A fixture may take parameters of its own, each with its dimension, which its
@@ -251,8 +256,9 @@ spec(
   ([decisions/specs.md, Hooks, DC states and activities](decisions/specs.md#hooks-dc-states-and-activities)).
   The DC states and the activities are one namespace.
 - A test is named without `test_`. Its `conditions` are a product of
-  `corners(...)`, `passive_corners(...)`, `temperatures(...)` in degC and
-  `supplies(...)` as fractions of the nominal supply; none is the nominal
+  `corners(...)`, `passive_corners(...)`, `temperatures(...)` in degC,
+  `supplies(...)` as fractions of the nominal supply and `sweep(...)`, an axis
+  of the block's own ([below](#axes-of-the-blocks-own)); none is the nominal
   condition.
 - Its `measures` name what it reads of the bench, each by a name of the test's
   own: `bench().dc_gain`, `monte_carlo(bench().offset, samples = 50)` or
@@ -307,6 +313,72 @@ spec(
   unit of its dimension, state it so too,
   `to(budget / process().threshold_gradient, "m")` rather than `V/(V/m)`. A
   requirement read alone keeps its file's unit.
+
+## Axes of the block's own
+
+A block's own axis of conditions, as the current mirror's input current, is
+`sweep("<name>", <value>, ...)` in a product of conditions, as conditions.py's
+`sweep`, and an expression reads its value at a condition as
+`condition()["<name>"]`, the condition's word with the axis's name as a key:
+
+```python
+pvt = corners() * temperatures(-40, 27, 125)
+
+spec(
+    tests = {
+        "ratio": test(
+            conditions = pvt * sweep("iin", q("5e-6 A"), q("20e-6 A")),
+            measures = {"mirror": bench().swept_input},
+            expect = [
+                within_relative(
+                    mirror.currents["VOUT"] / condition()["iin"],
+                    ...
+```
+
+- The name is a string, named as a test is, and none of the condition's own,
+  conditions.py's (`corner`, `temperature_c`, `supply_scale`, `sample`, ...) and
+  its fields that `condition()` reads (`vdd`, `temperature`).
+- Its values are quantities written in place, `q("5e-6 A")`, as Python's `sweep`
+  takes them, a fraction or an index in `1`, `q("0.5 1")`, `q("-1 1")`; never a
+  number, a name or a computed value. A report records each in its own unit, as
+  written, `iin=5e-06 A`, and `condition()["iin"]` reads it so, a quantity.
+- A sweep stands in a test's conditions or in a formula of conditions, with the
+  condition's axes or alone, its values each with every later axis's.
+- A test sweeps a name once. Every unit of every sweep of it in a spec is of one
+  dimension and one kind with every other: `A` and `uA` together, but not `dB`
+  and `W/W`, of one dimension, as a read is typed in one of them and a level's
+  arithmetic isn't a linear value's; nor `V/V` and `W/W`, beside `dB` or not. An
+  axis swept in a level of a ratio alone, `dB`, which doesn't say whether it is
+  of `V/V` or `W/W`, isn't read.
+
+A bench reads an axis where what it measures depends on it, as an instance's
+fixture's parameter, which a test then sweeps: the mirror's bench has an
+instance for each input that its tests measure at, the swept one among them,
+
+```python
+"swept_input": operating_point(
+    testbench(mirror, input_current = condition()["iin"]),
+    currents = ["VOUT"],
+),
+"highest_input": operating_point(
+    testbench(mirror, input_current = q("20e-6 A")),
+    currents = ["VOUT"],
+),
+```
+
+and its ratio's test measures `bench().swept_input`, its current's test
+`bench().highest_input`. The checker holds each read to a condition that has the
+axis: a test whose measure's instance reads one, in its arguments, its fixture's
+parameters' values or its fixture's elements, directly or through a formula,
+sweeps it, and so does a test whose expectation reads one; a DC state or an
+activity reads none, of its fixture's or its values or times, as a check builds
+it at conditions of its own, the nominal one or its use's, which sweep no axis
+of the block's own. Each refusal stands at the read, or at the test's measure,
+naming where the bench reads it:
+
+```text
+current_mirror.spec:42:43: test current measures bench().swept_input, which reads condition()["iin"] at the bench's 27:47, and its conditions don't sweep iin: sweep it in them, as sweep("iin", ...), or measure an instance that reads none
+```
 
 ## Docs, not comments
 
