@@ -18,13 +18,17 @@
 //! which `Declarations` was made with. A planned row's group crosses as
 //! mos.py's `Group`, read by its attributes. The assembly crosses
 //! once, on messages: `Requests` writes Python's declarations, as given,
-//! into a `PlaceRequest`'s bytes, of which native.py fills in the rest, and
-//! `place` takes a request's bytes and returns its `PlaceResult`'s.
+//! into a `PlaceRequest`'s bytes, `request` derives the rest from a
+//! layout's module and statements (the crate `rows_inputs`), `place`
+//! takes a request's bytes and returns its `PlaceResult`'s, and `rendered`
+//! says the rows' problems that a result names. The rows' pairs' check,
+//! `Pairs`, reads the circuit's package and module and the declarations as
+//! their messages' bytes.
 
 #[pyo3::pymodule]
 mod _placement {
     use buffa::Message;
-    use circuit_rust_proto::ledare::Mosfet;
+    use circuit_rust_proto::ledare::{Module, Mosfet, Package};
     use devices::Rect;
     use devices::mos::{self, Group};
     use pdk_rust_proto::ledare::Pdk;
@@ -229,6 +233,7 @@ mod _placement {
             name: attribute(obj, "name")?,
             flipped: value(&flipped)?,
             flipped_names,
+            source: source(obj)?,
         })
     }
 
@@ -238,6 +243,7 @@ mod _placement {
             names: strs(obj, "names")?,
             name: attribute(obj, "name")?,
             contacts: attribute(obj, "contacts")?,
+            source: source(obj)?,
         })
     }
 
@@ -384,29 +390,34 @@ mod _placement {
             })
         }
 
-        /// The sides of `resistors(names, name=..., flipped=...)`, or its
-        /// `RowsError`.
+        /// The sides of `resistors(names, name=..., flipped=...)`, written
+        /// at `source`, or its `RowsError`, after its source.
         fn resistors(
             &self,
             py: Python<'_>,
             names: &str,
             name: &Bound<'_, PyAny>,
             flipped: &Bound<'_, PyAny>,
+            source: Option<String>,
         ) -> PyResult<(Vec<String>, Option<Vec<String>>)> {
             let name = value(name)?;
             let flipped = flipped.cast::<PyString>().ok().map(|f| f.to_string());
             declared::resistors(names, flipped.as_deref()).map_err(|wrong| {
                 let call = declared::resistors_call(names, &name);
-                self.rows_error(py, format!("{call}: {wrong}"))
+                self.rows_error(py, declared::located(&source, &format!("{call}: {wrong}")))
             })
         }
 
-        /// Refuse a row of resistors, `row`, that `Resistors` refuses.
+        /// Refuse a row of resistors, `row`, that `Resistors` refuses,
+        /// after its source and its code.
         fn check_resistors(&self, py: Python<'_>, row: &Bound<'_, PyAny>) -> PyResult<()> {
             let row = read_resistors(row)?;
             declared::check_resistors(&row).map_err(|wrong| {
                 let code = declared::resistors_repr(&row);
-                self.rows_error(py, format!("{code}: {wrong}"))
+                self.rows_error(
+                    py,
+                    declared::located(&row.source, &format!("{code}: {wrong}")),
+                )
             })
         }
 
@@ -420,28 +431,33 @@ mod _placement {
             Ok(declared::resistor_images(&read_resistors(row)?))
         }
 
-        /// The capacitor of `capacitors(names, name=..., contacts=...)`, or
-        /// its `RowsError`.
+        /// The capacitor of `capacitors(names, name=..., contacts=...)`,
+        /// written at `source`, or its `RowsError`, after its source.
         fn capacitors(
             &self,
             py: Python<'_>,
             names: &str,
             name: &Bound<'_, PyAny>,
             contacts: &Bound<'_, PyAny>,
+            source: Option<String>,
         ) -> PyResult<Vec<String>> {
             let (name, contacts) = (value(name)?, value(contacts)?);
             declared::capacitors(names, &contacts).map_err(|wrong| {
                 let call = declared::capacitors_call(names, &name, &contacts);
-                self.rows_error(py, format!("{call}: {wrong}"))
+                self.rows_error(py, declared::located(&source, &format!("{call}: {wrong}")))
             })
         }
 
-        /// Refuse a row of a capacitor, `row`, that `Capacitors` refuses.
+        /// Refuse a row of a capacitor, `row`, that `Capacitors` refuses,
+        /// after its source and its code.
         fn check_capacitors(&self, py: Python<'_>, row: &Bound<'_, PyAny>) -> PyResult<()> {
             let row = read_capacitors(row)?;
             declared::check_capacitors(&row).map_err(|wrong| {
                 let code = declared::capacitors_repr(&row);
-                self.rows_error(py, format!("{code}: {wrong}"))
+                self.rows_error(
+                    py,
+                    declared::located(&row.source, &format!("{code}: {wrong}")),
+                )
             })
         }
 
@@ -485,6 +501,149 @@ mod _placement {
             .map_err(|e| PyValueError::new_err(format!("the request doesn't decode: {e}")))?;
         let found = py.detach(|| rows::messages::place(&request).encode_to_vec());
         Ok(PyBytes::new(py, &found))
+    }
+
+    /// The rows' problems that a placement's result names, the
+    /// `Problems` of `problems`' bytes, in words, and each with its path
+    /// numbered among its frame's rows (`rows::messages::rendered`,
+    /// `numbered`): `DeclarationError`'s message and problems.
+    /// `declarations` are the bytes of the `Declarations` placed.
+    #[pyfunction]
+    fn rendered(problems: &[u8], declarations: &[u8]) -> PyResult<(String, Vec<Problem>)> {
+        let problems = decoded::<placement::Problems>(problems, "problems")?;
+        let declarations = decoded::<placement::Declarations>(declarations, "declarations")?;
+        let numbered = rows::messages::numbered(&problems, &declarations)
+            .into_iter()
+            .map(|p| (p.path, p.wrong, p.valid))
+            .collect();
+        Ok((rows::messages::rendered(&problems, &declarations), numbered))
+    }
+
+    // The placement's inputs beside the declarations (rows/inputs.rs,
+    // proposals/procedural_layouts.md, step 2a): the request's derivation
+    // and the rows' pairs' check, on messages, a layout's statements as
+    // statements.proto's `Statements`, which statements_messages.py writes.
+
+    /// A problem as its path, what is wrong and what would be valid.
+    type Problem = (String, String, String);
+
+    /// The message of `bytes`, or a `ValueError` naming `what` where they
+    /// don't decode.
+    fn decoded<M: Message + Default>(bytes: &[u8], what: &str) -> PyResult<M> {
+        M::decode_from_slice(bytes)
+            .map_err(|e| PyValueError::new_err(format!("the {what} don't decode: {e}")))
+    }
+
+    /// The statements of a `Statements` message's bytes, each as
+    /// `statements::from_message` reads it, its refusal a `ValueError`.
+    fn stated(bytes: &[u8]) -> PyResult<Vec<statements::Stated>> {
+        let found = decoded::<statements_rust_proto::ledare::Statements>(bytes, "statements")?;
+        found
+            .statements
+            .iter()
+            .map(|s| statements::from_message(s).map_err(PyValueError::new_err))
+            .collect()
+    }
+
+    /// The rows' figures that the statements of `statements`' bytes keep
+    /// at the PDK's least, sorted (`rows_inputs::least_rows`).
+    #[pyfunction]
+    fn least_rows(statements: &[u8]) -> PyResult<Vec<String>> {
+        Ok(rows_inputs::least_rows(&stated(statements)?)
+            .into_iter()
+            .collect())
+    }
+
+    /// The devices of the module of `module`'s bytes whose cuts the rows
+    /// enclose as a matched device's, with the statements of
+    /// `statements`' bytes, sorted (`rows_inputs::matched`).
+    #[pyfunction]
+    fn matched(module: &[u8], statements: &[u8]) -> PyResult<Vec<String>> {
+        let module = decoded::<Module>(module, "module")?;
+        Ok(rows_inputs::matched(&module, &stated(statements)?)
+            .into_iter()
+            .collect())
+    }
+
+    /// The bytes of the request that places the declarations of the
+    /// `PlaceRequest` of `declared`'s bytes, which holds what no
+    /// derivation gives (the declarations, the legacy rail widths and the
+    /// gaps that a lowering found), on the PDK of `rules`' bytes, of the
+    /// module of `module`'s, with the statements of `statements`'
+    /// (`rows_inputs::request`), the rail widths and the gaps found kept.
+    #[pyfunction]
+    fn request<'py>(
+        py: Python<'py>,
+        declared: &[u8],
+        rules: &[u8],
+        module: &[u8],
+        statements: &[u8],
+    ) -> PyResult<Bound<'py, PyBytes>> {
+        let declared = decoded::<PlaceRequest>(declared, "declarations")?;
+        let rules = decoded::<Pdk>(rules, "rules")?;
+        let module = decoded::<Module>(module, "module")?;
+        let statements = stated(statements)?;
+        let declarations = declared
+            .declarations
+            .as_option()
+            .cloned()
+            .unwrap_or_default();
+        let mut found = rows_inputs::request(&rules, &declarations, &module, &statements);
+        found.rail_widths = declared.rail_widths;
+        found.again = declared.again;
+        Ok(PyBytes::new(py, &found.encode_to_vec()))
+    }
+
+    /// The rows' pairs' check (`rows_inputs::check_pairs`), which knows
+    /// the errors that it raises, Python's classes: `RowsError` for what
+    /// is wrong with the rows' pairs and `SymmetryError` for the circuit's
+    /// pairs that are no pairs.
+    #[pyclass(frozen)]
+    struct Pairs {
+        rows_error: Py<PyType>,
+        symmetry_error: Py<PyType>,
+    }
+
+    #[pymethods]
+    impl Pairs {
+        #[new]
+        fn new(rows_error: Bound<'_, PyType>, symmetry_error: Bound<'_, PyType>) -> Self {
+            Pairs {
+                rows_error: rows_error.unbind(),
+                symmetry_error: symmetry_error.unbind(),
+            }
+        }
+
+        /// Checks the pairs of the rows that the `Declarations` of
+        /// `declarations`' bytes declare against those of the module of
+        /// `module`'s bytes, in the package of `package`'s: a `RowsError`
+        /// of what is wrong with them, a `SymmetryError` where the
+        /// module's pairs are no pairs, a `KeyError` of a part that it
+        /// lacks, and a `ValueError` of a circuit that no caller gives.
+        fn check(
+            &self,
+            py: Python<'_>,
+            package: &[u8],
+            module: &[u8],
+            declarations: &[u8],
+        ) -> PyResult<()> {
+            use circuit::symmetry::Failure as Symmetry;
+            use rows_inputs::Failure;
+            let package = decoded::<Package>(package, "package")?;
+            let module = decoded::<Module>(module, "module")?;
+            let declarations = decoded::<placement::Declarations>(declarations, "declarations")?;
+            let found = py.detach(|| rows_inputs::check_pairs(&package, &module, &declarations));
+            found.map_err(|failure| match failure {
+                Failure::Rows(words) => PyErr::from_type(self.rows_error.bind(py).clone(), words),
+                Failure::Circuit(Symmetry::Symmetry(words)) => {
+                    PyErr::from_type(self.symmetry_error.bind(py).clone(), words)
+                }
+                Failure::Circuit(Symmetry::Missing(missing)) => PyKeyError::new_err(missing.0),
+                Failure::Circuit(Symmetry::Unsupported(unsupported)) => {
+                    PyValueError::new_err(unsupported.0)
+                }
+            })
+        }
     }
 
     /// Python's classes of the declarations that a placement's request

@@ -76,6 +76,18 @@ impl Native {
         }
     }
 
+    /// Where it was written, which its refusals stand after; None for
+    /// nowhere, and for an item that is no declaration.
+    pub fn source(&self) -> Option<&str> {
+        match self {
+            Native::Cell(CellRow::Taps(t)) => t.source.as_deref(),
+            Native::Cell(CellRow::Transistors(t)) => t.source.as_deref(),
+            Native::Resistors(r) => r.source.as_deref(),
+            Native::Capacitors(c) => c.source.as_deref(),
+            Native::Other(_) => None,
+        }
+    }
+
     /// The declaration as the code that makes it, its repr.
     pub fn code(&self) -> String {
         match self {
@@ -929,7 +941,8 @@ fn moved_drawing(drawing: &Drawing, dy: i64) -> Drawing {
 fn resistor_row(given: &Given<'_>, declaration: &Resistors) -> Placing<Drawing> {
     let tech = given.tech;
     let names = declaration.names();
-    let code = resistors_repr(declaration);
+    // Each refusal after the row's source and its code.
+    let code = located(&declaration.source, &resistors_repr(declaration));
     let unknown: Vec<&String> = names
         .iter()
         .filter(|n| !given.resistors.contains_key(*n))
@@ -1074,7 +1087,7 @@ fn check_mirrored(
 /// `_capacitor_row`).
 fn capacitor_row(given: &Given<'_>, declaration: &Capacitors) -> Placing<(Drawing, String)> {
     let tech = given.tech;
-    let code = capacitors_repr(declaration);
+    let code = located(&declaration.source, &capacitors_repr(declaration));
     let [device] = declaration.names.as_slice() else {
         return Err(Failure::Error(Error::value(
             if declaration.names.is_empty() {

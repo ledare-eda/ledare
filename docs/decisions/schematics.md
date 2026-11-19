@@ -954,35 +954,40 @@ same fact in several places, each to be found); the facts as options of the
 proto (a generated table for what only Python reads).
 
 **The circuit's library is Python's and Rust's: the crates `circuit` and
-`pdk_classes` copy what a script's finish calls of it, and the circuit parity
-test holds the two equal, so that a change of one changes both.** The finish of
-a schematic script is Rust's (proposals/done/procedural_schematics.md, "Step 7
-in detail"), but the drawings, the benches' testbenches and the `@generator`s of
-Ledare's tests build circuits in Python in their process, and the layout and
-sign-off read a circuit's symmetry and intents there, so Python's library stays
-until it has no caller but Ledare's tests; then the copies end. A module's name
-ends in its content's hash, so the copy writes the Python's bytes and words:
-each function keeps its Python's name, fails where the Python raises, with the
-Python's error in its words, `Missing` for a `KeyError` of a lookup and
-`Unsupported` for a `ValueError` of an input that no caller gives, and never
-panics. `circuit` (//ledare/circuit:circuit_rust) copies what the finish calls
-of ledare/circuit, `pdk_classes` (//ledare/pdk:pdk_classes_rust) pdk.py's `Pdk`
-and its classes with parts.py's PDK parts, and `procedural_finish`, the finish's
-crate, is on both, none of them the host's. ledare/circuit/parity holds them:
-`parity.py` answers in Python what `circuit_answers` answers in Rust, of every
-block's, variant's and fixture block's circuit, as it is and scrambled
-(`name_circuit_parity_test`, which `//blocks:circuit_parity_tests` gathers), and
-of a corpus of cases, wire cases and requests (`cases_test`), a request's
-devices and intents replayed by its own copy of the Python finish's few lines,
-and fails on a difference, printing both sides. A change of the library changes
-both languages in one MR, or the parity fails. *Rejected:* Python's library
-calling the Rust through a PyO3 extension, so that nothing is written twice, as
-layout_library.md's pieces moved (proposals/done/procedural_schematics.md, the
-user's decision 16): it would join Python to Rust for the drawings, the one
-caller that matters, which a schematic format of data is to replace; a Rust test
-of the Python's outputs alone (it holds no error, and a script's circuit is the
-Rust's); one crate for all of it (a reader of circuits would carry the PDK's
-parts, which Python keeps in another library).
+`pdk_classes` copy what a script's finish and the rows' placement call of it,
+and the circuit parity test holds the two equal, so that a change of one changes
+both.** The finish of a schematic script is Rust's
+(proposals/done/procedural_schematics.md, "Step 7 in detail"), and so are the
+rows' placement's request and its pairs' check (the crate `rows_inputs`,
+proposals/procedural_layouts.md, step 2a), which read `circuit`'s symmetry
+(`pairs`, `mirrored`, `partial`, `complete`) and its intents' `matched_members`,
+`resistance_critical`, `enclosed_as_matched` and `asking`; but the drawings, the
+benches' testbenches and the `@generator`s of Ledare's tests build circuits in
+Python in their process, and sign-off reads a circuit's symmetry and intents
+there, so Python's library stays until it has no caller but Ledare's tests; then
+the copies end. A module's name ends in its content's hash, so the copy writes
+the Python's bytes and words: each function keeps its Python's name, fails where
+the Python raises, with the Python's error in its words, `Missing` for a
+`KeyError` of a lookup and `Unsupported` for a `ValueError` of an input that no
+caller gives, and never panics. `circuit` (//ledare/circuit:circuit_rust) copies
+what the finish calls of ledare/circuit, `pdk_classes`
+(//ledare/pdk:pdk_classes_rust) pdk.py's `Pdk` and its classes with parts.py's
+PDK parts, and `procedural_finish`, the finish's crate, is on both, none of them
+the host's. ledare/circuit/parity holds them: `parity.py` answers in Python what
+`circuit_answers` answers in Rust, of every block's, variant's and fixture
+block's circuit, as it is and scrambled (`name_circuit_parity_test`, which
+`//blocks:circuit_parity_tests` gathers), and of a corpus of cases, wire cases
+and requests (`cases_test`), a request's devices and intents replayed by its own
+copy of the Python finish's few lines, and fails on a difference, printing both
+sides. A change of the library changes both languages in one MR, or the parity
+fails. *Rejected:* Python's library calling the Rust through a PyO3 extension,
+so that nothing is written twice, as layout_library.md's pieces moved
+(proposals/done/procedural_schematics.md, the user's decision 16): it would join
+Python to Rust for the drawings, the one caller that matters, which a schematic
+format of data is to replace; a Rust test of the Python's outputs alone (it
+holds no error, and a script's circuit is the Rust's); one crate for all of it
+(a reader of circuits would carry the PDK's parts, which Python keeps in another
+library).
 
 **Scalar nets only (for now).** SPICE and LVS are scalar. Buses can be added as
 authoring syntax that expands to scalar names.

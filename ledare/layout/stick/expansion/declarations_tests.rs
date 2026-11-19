@@ -262,6 +262,7 @@ fn a_frame_is_place_rows_rows_from_the_top_down() {
         rows::text::Value::Tuple(vec!["R2".into()])
     );
     assert_eq!(chain.flipped_names, ["R2"]);
+    assert_eq!(chain.source.as_deref(), Some("test.stk:13"));
 
     let Some(message::declared_row::Row::Capacitors(cap)) = &frame.rows[4].row else {
         panic!("{:?} is no row of a capacitor", frame.rows[4]);
@@ -269,6 +270,7 @@ fn a_frame_is_place_rows_rows_from_the_top_down() {
     assert_eq!(cap.names, ["C1"]);
     assert_eq!(value(&cap.name), "cap".into());
     assert_eq!(value(&cap.contacts), "left".into());
+    assert_eq!(cap.source.as_deref(), Some("test.stk:14"));
 
     let bottom = taps(&frame.rows[5]);
     assert_eq!(value(&bottom.rail_width), rows::text::Value::None);

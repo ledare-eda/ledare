@@ -38,8 +38,8 @@
 //!   body by the row's name. Straps that join separate groups, or a group
 //!   of more or fewer rails than one of each frame, are refused, as
 //!   `place_frames` aligns at one tuple.
-//! - Each row of transistors and of taps has its `source`, the diagram's
-//!   file and the line where its definition starts, "mirror_bank.stk:12".
+//! - Each row has its `source`, the diagram's file and the line where its
+//!   definition starts, "mirror_bank.stk:12", a passive row's too.
 //!
 //! Each declaration is made by the rows' crate's own parsers and checked
 //! by its own checks (rows/declarations.rs), as Python's constructors make
@@ -302,6 +302,7 @@ impl Expansion<'_> {
             name,
             flipped: Value::Tuple(row.turned.iter().map(|n| Value::from(n.as_str())).collect()),
             flipped_names: row.turned.clone(),
+            source: self.source(id),
         };
         if let Err(wrong) = rows_declarations::check_resistors(&found) {
             self.refused(id, &rows_declarations::resistors_repr(&found), wrong);
@@ -324,6 +325,7 @@ impl Expansion<'_> {
             names,
             name,
             contacts,
+            source: self.source(id),
         };
         if let Err(wrong) = rows_declarations::check_capacitors(&found) {
             self.refused(id, &rows_declarations::capacitors_repr(&found), wrong);

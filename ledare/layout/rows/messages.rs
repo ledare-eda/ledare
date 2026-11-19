@@ -175,10 +175,20 @@ fn declared_row(row: &Native) -> Result<(), Failure> {
                 &format!("{code}: {wrong}"),
             ))
         }),
-        Native::Resistors(r) => declarations::check_resistors(r)
-            .map_err(|wrong| refused(format!("{}: {wrong}", declarations::resistors_repr(r)))),
-        Native::Capacitors(c) => declarations::check_capacitors(c)
-            .map_err(|wrong| refused(format!("{}: {wrong}", declarations::capacitors_repr(c)))),
+        Native::Resistors(r) => declarations::check_resistors(r).map_err(|wrong| {
+            let code = declarations::resistors_repr(r);
+            refused(declarations::located(
+                &r.source,
+                &format!("{code}: {wrong}"),
+            ))
+        }),
+        Native::Capacitors(c) => declarations::check_capacitors(c).map_err(|wrong| {
+            let code = declarations::capacitors_repr(c);
+            refused(declarations::located(
+                &c.source,
+                &format!("{code}: {wrong}"),
+            ))
+        }),
         Native::Cell(CellRow::Transistors(_)) | Native::Other(_) => Ok(()),
     }
 }
@@ -356,7 +366,8 @@ fn names_message(
     }
 }
 
-fn native_of(row: &message::DeclaredRow) -> Native {
+/// A row's declaration of its message.
+pub fn native_of(row: &message::DeclaredRow) -> Native {
     use message::declared_row::Row as R;
     match &row.row {
         Some(R::Transistors(t)) => Native::Cell(CellRow::Transistors(Transistors {
@@ -385,11 +396,13 @@ fn native_of(row: &message::DeclaredRow) -> Native {
             name: value_of(r.name.as_option()),
             flipped: value_of(r.flipped.as_option()),
             flipped_names: r.flipped_names.clone(),
+            source: r.source.clone(),
         }),
         Some(R::Capacitors(c)) => Native::Capacitors(Capacitors {
             names: c.names.clone(),
             name: value_of(c.name.as_option()),
             contacts: value_of(c.contacts.as_option()),
+            source: c.source.clone(),
         }),
         Some(R::Other(name)) => Native::Other(value_of(Some(name))),
         None => Native::Other(Value::None),
@@ -432,12 +445,14 @@ pub fn row_message(row: &Native) -> message::DeclaredRow {
                 name: value(&r.name),
                 flipped: value(&r.flipped),
                 flipped_names: r.flipped_names.clone(),
+                source: r.source.clone(),
                 ..Default::default()
             })),
             Native::Capacitors(c) => R::Capacitors(Box::new(message::Capacitors {
                 names: c.names.clone(),
                 name: value(&c.name),
                 contacts: value(&c.contacts),
+                source: c.source.clone(),
                 ..Default::default()
             })),
             Native::Other(name) => R::Other(Box::new(value_message(name))),
@@ -896,6 +911,162 @@ fn failed(kind: message::failure::Kind, words: String) -> message::Problems {
         }),
         ..Default::default()
     }
+}
+
+/// The rows of the frame that `problems` names, as `declarations` declare
+/// them, which the problems' paths number among its rows of transistors
+/// and taps: each row, the place of each of those among them, and what
+/// a path, the line before the rows and a problem of them all name.
+struct Listing {
+    rows: Vec<Native>,
+    /// The place among `rows` of each row of transistors or of taps.
+    held: Vec<usize>,
+    /// The frame's path, "frames[1]", or "" for `place_rows`'.
+    whole: String,
+    /// What precedes a path within the frame, "frames[1].", or "".
+    within: String,
+    /// What a problem of them all is named, `place_rows(...)` or
+    /// `frame('core', ...)`.
+    named: String,
+}
+
+impl Listing {
+    fn of(problems: &message::Problems, declarations: &message::Declarations) -> Listing {
+        let index = usize::try_from(problems.index).unwrap_or(usize::MAX);
+        let rows: Vec<Native> = declarations
+            .frames
+            .get(index)
+            .map(|f| f.rows.iter().map(native_of).collect())
+            .unwrap_or_default();
+        let held = rows
+            .iter()
+            .enumerate()
+            .filter(|(_, row)| matches!(row, Native::Cell(_)))
+            .map(|(k, _)| k)
+            .collect();
+        let (whole, within, named) = if problems.frame.is_empty() {
+            (String::new(), String::new(), "place_rows(...)".to_string())
+        } else {
+            let whole = format!("frames[{}]", problems.index);
+            let within = format!("{whole}.");
+            let named = format!("frame({}, ...)", python_format::repr(&problems.frame));
+            (whole, within, named)
+        };
+        Listing {
+            rows,
+            held,
+            whole,
+            within,
+            named,
+        }
+    }
+
+    /// The row of transistors or of taps that `path` is, by its number
+    /// among them, if it is one: `rows[2]`, whole.
+    fn held_row(&self, path: &str) -> Option<usize> {
+        let (k, end) = leading_row(path)?;
+        (end == path.len() && k < self.held.len()).then_some(k)
+    }
+
+    /// `problem` with its path numbered among all the frame's rows, passive
+    /// rows included, within the frame.
+    fn numbered(&self, problem: &message::Problem) -> message::Problem {
+        let path = if problem.path.is_empty() {
+            self.whole.clone()
+        } else {
+            match leading_row(&problem.path) {
+                Some((k, end)) if k < self.held.len() => format!(
+                    "{}rows[{}]{}",
+                    self.within,
+                    self.held[k],
+                    &problem.path[end..]
+                ),
+                _ => format!("{}{}", self.within, problem.path),
+            }
+        };
+        message::Problem {
+            path,
+            ..problem.clone()
+        }
+    }
+}
+
+/// The number of the row that `path` begins with, "rows[2]", and where that
+/// ends; None where it begins with none, or with a number past a `usize`'s,
+/// which no row has.
+fn leading_row(path: &str) -> Option<(usize, usize)> {
+    let rest = path.strip_prefix("rows[")?;
+    let digits = rest.bytes().take_while(u8::is_ascii_digit).count();
+    if digits == 0 || rest.as_bytes().get(digits) != Some(&b']') {
+        return None;
+    }
+    let k = rest[..digits].parse().ok()?;
+    Some((k, "rows[".len() + digits + 1))
+}
+
+/// The rows' own problems, `problems`, numbered among all the rows of their
+/// frame, passive rows included, within it ("frames[1].rows[2]", and
+/// "frames[1]" for a problem of them all), so that a path finds its row in
+/// the call as written; `declarations` the rows as placed
+/// (`DeclarationError.problems`).
+pub fn numbered(
+    problems: &message::Problems,
+    declarations: &message::Declarations,
+) -> Vec<message::Problem> {
+    let listing = Listing::of(problems, declarations);
+    problems
+        .problems
+        .iter()
+        .map(|p| listing.numbered(p))
+        .collect()
+}
+
+/// The rows' own problems, `problems`, in words, as `DeclarationError`
+/// says them (decisions/rows.md, "Native placement's problems are plain
+/// data, ..."): each on a line, a problem of a row after its source and
+/// its declaration, "{source}: {row}: {wrong}; {valid}", without the
+/// source where the row has none and without "; {valid}" where `valid` is
+/// empty, a problem of them all after `place_rows(...)` or the frame's
+/// `frame('core', ...)`, any other path as numbered ([`numbered`]); then an
+/// empty line, a line "Rows:" or "Rows of frame('core', ...):", and each of
+/// the frame's rows as the code that makes it, with its path, passive rows
+/// included. `declarations` are the rows as placed, of which `problems`
+/// names a frame.
+pub fn rendered(problems: &message::Problems, declarations: &message::Declarations) -> String {
+    let listing = Listing::of(problems, declarations);
+    let mut lines: Vec<String> = Vec::new();
+    for problem in &problems.problems {
+        let text = if problem.valid.is_empty() {
+            problem.wrong.clone()
+        } else {
+            format!("{}; {}", problem.wrong, problem.valid)
+        };
+        if problem.path.is_empty() {
+            lines.push(format!("{}: {text}", listing.named));
+        } else if let Some(k) = listing.held_row(&problem.path) {
+            let row = &listing.rows[listing.held[k]];
+            lines.push(declarations::located(
+                &row.source().map(str::to_string),
+                &format!("{}: {text}", row.code()),
+            ));
+        } else {
+            lines.push(format!("{}: {text}", listing.numbered(problem).path));
+        }
+    }
+    lines.push(String::new());
+    lines.push(if problems.frame.is_empty() {
+        "Rows:".to_string()
+    } else {
+        format!("Rows of {}:", listing.named)
+    });
+    for (k, row) in listing.rows.iter().enumerate() {
+        lines.push(format!(
+            "    {},  # {}rows[{k}]",
+            row.code(),
+            listing.within
+        ));
+    }
+    lines.join("\n")
 }
 
 /// The index of the row that `path` is, "rows[2]", if it is one.

@@ -439,7 +439,10 @@ def _module_intents(module: circuit_pb2.Module) -> parity_pb2.ModuleIntents:
     sensitive and aggressor nets, sorted; its clock ports' complements,
     sorted by the port; each of its nets, in their order, with the devices
     that carry its current; and each dummy switch's ratio, in the intents'
-    order."""
+    order. And what the rows' placement reads (rows/inputs.rs): its matched
+    members, its resistance-critical nets and the devices enclosed as
+    matched, sorted, and the groups that ask for each geometric property,
+    in `GEOMETRY`'s order, each group's members sorted."""
     netlist = module.netlist
     return parity_pb2.ModuleIntents(
         module=module.name,
@@ -464,6 +467,19 @@ def _module_intents(module: circuit_pb2.Module) -> parity_pb2.ModuleIntents:
             circuit_intents.ratio(intent.dummy_switch)
             for intent in netlist.intents
             if intent.HasField("dummy_switch")
+        ],
+        matched_members=sorted(circuit_intents.matched_members(module)),
+        resistance_critical=sorted(circuit_intents.resistance_critical(module)),
+        enclosed_as_matched=sorted(circuit_intents.enclosed_as_matched(module)),
+        asking=[
+            parity_pb2.Asked(
+                geometry=geometry,
+                groups=[
+                    parity_pb2.Members(members=sorted(members))
+                    for members in circuit_intents.asking(module, geometry)
+                ],
+            )
+            for geometry in circuit_intents.GEOMETRY
         ],
     )
 

@@ -161,6 +161,9 @@ pub struct Resistors {
     pub flipped: Value,
     /// The names of `flipped`, where it is no str.
     pub flipped_names: Vec<String>,
+    /// Where it was written, which its refusals stand after, as a row of
+    /// transistors' do.
+    pub source: Source,
 }
 
 impl Resistors {
@@ -181,6 +184,8 @@ pub struct Capacitors {
     pub names: Vec<String>,
     pub name: Value,
     pub contacts: Value,
+    /// Where it was written, which its refusals stand after.
+    pub source: Source,
 }
 
 // --- Patterns ---------------------------------------------------------------

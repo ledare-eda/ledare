@@ -7,6 +7,7 @@ implants and wells ending where a capacitor row stands."""
 
 from __future__ import annotations
 
+import inspect
 import unittest
 from collections.abc import Sequence
 from typing import Any, cast
@@ -81,6 +82,14 @@ def _apart(a: Rect, b: Rect) -> int:
     """How far apart two rectangles are, along the axis that parts them
     more; negative where they overlap."""
     return max(a.x0 - b.x1, b.x0 - a.x1, a.y0 - b.y1, b.y0 - a.y1)
+
+
+def _line() -> int:
+    """The line of the caller's call, where a row's declaration on it
+    records its source."""
+    frame = inspect.currentframe()
+    assert frame is not None and frame.f_back is not None
+    return frame.f_back.f_lineno
 
 
 class RowStringTest(unittest.TestCase):
@@ -338,6 +347,31 @@ class PlacementTest(unittest.TestCase):
             "Rows:\n"
             "    capacitors('CC', name='cc', contacts='left'),  # rows[0]\n"
             '    tap("vss", name="ground"),  # rows[1]',
+        )
+
+    def test_a_rows_refusals_stand_after_its_line(self) -> None:
+        """A row of a capacitor records the line that wrote it, as a row
+        of transistors does, and its refusals stand after that line: its
+        declaration's, at its call, and the placement's."""
+        tech = testing.tech("gf180mcuD")
+        stray, line = native.capacitors("C9", name="x", contacts="left"), _line()
+        self.assertEqual(stray.source, f"capacitor_rows_test.py:{line}")
+        with self.assertRaises(RowsError) as raised:
+            _place(tech, (stray,))
+        self.assertEqual(
+            str(raised.exception),
+            f"capacitor_rows_test.py:{line}: capacitors('C9', name='x', "
+            "contacts='left'): C9 is no capacitor of the schematic",
+        )
+        with self.assertRaises(RowsError) as raised:
+            line = _line() + 1
+            native.capacitors("C1 C2", name="cc", contacts="left")
+        self.assertTrue(
+            str(raised.exception).startswith(
+                f"capacitor_rows_test.py:{line}: capacitors('C1 C2', name='cc', "
+                "contacts='left'): it names 2 capacitors"
+            ),
+            str(raised.exception),
         )
 
 

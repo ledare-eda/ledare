@@ -1,5 +1,5 @@
 """The rows' declarations that a layout places, as the rows' placement's
-request holds them (`native.request`), and their normal form, by which a
+request holds them (`native.declared`), and their normal form, by which a
 test compares a stick diagram's declarations (Stick's expansion,
 `stick_declarations`) with those that Python's API makes of rows written
 in Python (proposals/stick_blocks.md, step 1).
@@ -38,23 +38,29 @@ def captured(*, stop: bool) -> Iterator[list[Declarations]]:
     the rows' placement, in order; where ``stop``, the first raises
     `Stopped` once recorded, which the caller catches."""
     made: list[Declarations] = []
-    request = native.request
+    declared = native.declared
 
     def recorded(*args: Any, **kwargs: Any) -> Any:
-        found = request(*args, **kwargs)
+        found = declared(*args, **kwargs)
         made.append(found.declarations)
         if stop:
             raise Stopped
         return found
 
-    with mock.patch.object(native, "request", recorded):
+    with mock.patch.object(native, "declared", recorded):
         yield made
 
 
-def _cells(
+def _rows(
     found: Declarations,
-) -> Iterator[declarations_pb2.Transistors | declarations_pb2.Taps]:
-    """Each row of transistors and of taps of ``found``."""
+) -> Iterator[
+    declarations_pb2.Transistors
+    | declarations_pb2.Taps
+    | declarations_pb2.Resistors
+    | declarations_pb2.Capacitors
+]:
+    """Each row of ``found`` that has a source: of transistors, of taps,
+    of resistors and of a capacitor."""
     for frame in found.frames:
         for row in frame.rows:
             kind = row.WhichOneof("row")
@@ -62,6 +68,10 @@ def _cells(
                 yield row.transistors
             elif kind == "taps":
                 yield row.taps
+            elif kind == "resistors":
+                yield row.resistors
+            elif kind == "capacitors":
+                yield row.capacitors
 
 
 def normal(
@@ -74,14 +84,26 @@ def normal(
     copy = Declarations()
     copy.CopyFrom(found)
     others = []
-    for row in _cells(copy):
+    for row in _rows(copy):
         if source is not None and not source.fullmatch(row.source):
-            others.append(f"{row.name}: {row.source!r}")
+            others.append(f"{_name(row)}: {row.source!r}")
         row.ClearField("source")
     for frame in copy.frames:
         _auto(frame.gaps, len(frame.rows))
     _auto(copy.gaps, len(copy.frames))
     return copy, others
+
+
+def _name(
+    row: declarations_pb2.Transistors
+    | declarations_pb2.Taps
+    | declarations_pb2.Resistors
+    | declarations_pb2.Capacitors,
+) -> str:
+    """A row's name, a passive row's where it is a str."""
+    if isinstance(row, declarations_pb2.Transistors | declarations_pb2.Taps):
+        return row.name
+    return row.name.str if row.name.WhichOneof("value") == "str" else repr(row.name)
 
 
 def _auto(gaps: Any, between: int) -> None:

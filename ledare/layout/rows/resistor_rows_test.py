@@ -6,6 +6,7 @@ implants and wells ending where a resistor row stands."""
 
 from __future__ import annotations
 
+import inspect
 import math
 import unittest
 from collections.abc import Sequence
@@ -60,6 +61,14 @@ def _place(
 ) -> native.NativeRows:
     mosfets, resistors = _block(tech.pdk, multipliers)
     return testing.place(tech, rows, mosfets, resistors=resistors, gaps=gaps)
+
+
+def _line() -> int:
+    """The line of the caller's call, where a row's declaration on it
+    records its source."""
+    frame = inspect.currentframe()
+    assert frame is not None and frame.f_back is not None
+    return frame.f_back.f_lineno
 
 
 def _pad(tech: Tech) -> int:
@@ -357,6 +366,46 @@ class PlacementTest(unittest.TestCase):
         # A tap row with no transistors is no more placed beside resistors.
         with self.assertRaisesRegex(DeclarationError, "no row has transistors"):
             _place(tech, (loads, tap("vss", name="ground")))
+
+    def test_a_rows_refusals_stand_after_its_line(self) -> None:
+        """A row of resistors records the line that wrote it, as a row of
+        transistors does, and its refusals stand after that line: its
+        declaration's, at its call, and the placement's, a row of resistors
+        of two sizes."""
+        tech = testing.tech("gf180mcuD")
+        chain, line = native.resistors("R1 R2", name="chain"), _line()
+        self.assertEqual(chain.source, f"resistor_rows_test.py:{line}")
+        mosfets, resistors = _block(tech.pdk)
+        longer = circuit_pb2.PdkResistor()
+        longer.CopyFrom(resistors["R2"])
+        longer.length_nm *= 2
+        with self.assertRaises(RowsError) as raised:
+            testing.place(
+                tech, (chain,), mosfets, resistors={**resistors, "R2": longer}
+            )
+        self.assertEqual(
+            str(raised.exception),
+            f"resistor_rows_test.py:{line}: resistors('R1 R2', name='chain'): R2 "
+            "and R1 differ in size; resistors in a row must be of one size",
+        )
+        with self.assertRaises(RowsError) as raised:
+            line = _line() + 1
+            native.resistors("R1 | R2 R3", name="x")
+        self.assertTrue(
+            str(raised.exception).startswith(
+                f"resistor_rows_test.py:{line}: resistors('R1 | R2 R3', name='x'): "
+                "it names 1 left of the axis and 2 right of it"
+            ),
+            str(raised.exception),
+        )
+        with self.assertRaises(RowsError) as raised:
+            line = _line() + 1
+            native.resistors("R1 R2", name="x", flipped="R1")
+        self.assertEqual(
+            str(raised.exception),
+            f"resistor_rows_test.py:{line}: resistors('R1 R2', name='x'): flipped "
+            "is 'R1'; it names resistors, as flipped=('R1',)",
+        )
 
 
 if __name__ == "__main__":

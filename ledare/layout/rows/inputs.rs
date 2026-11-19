@@ -1,0 +1,564 @@
+//! The crate `rows_inputs`: the rows' placement's inputs beside the
+//! declarations, what a layout's schematic and statements give the
+//! placement's request, and the check of the rows' pairs against the
+//! schematic's symmetry (proposals/procedural_layouts.md, step 2a), which
+//! rows/inputs.py calls through `ledare.layout.rows._placement` and a
+//! program that places rows without Python links.
+//!
+//! - [`request`] writes a [`PlaceRequest`] of the declarations, the
+//!   schematic's module, the layout's statements and the PDK's rules: the
+//!   rows' figures kept at the PDK's least ([`least_rows`]), the devices
+//!   whose cuts the rows enclose as matched ([`matched`]), the matched
+//!   groups that ask for one current direction ([`current`]) and the nets
+//!   that keep single cuts (`statements::single_nets`), each sorted as
+//!   Python's request sorted them.
+//! - [`check_pairs`] compares the rows' mirror images, which the rows'
+//!   crate gives (`mirroring::images`, `resistor_images`), with the
+//!   schematic's symmetric and mirrored pairs (`circuit::symmetry`), in
+//!   rows/inputs.py's words, each problem of a row after its source.
+//!
+//! A crate of its own beside the rows' crate, as inputs.py is beside
+//! native.py, so that the rows' crate keeps no dependency on the circuit's
+//! library or the statements'.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::fmt;
+
+use buffa::MessageField;
+use circuit::modules::Modules;
+use circuit::symmetry::{self, Choices, Map};
+use circuit::{Missing, intents};
+use circuit_rust_proto::ledare::{Module, Package, PdkResistor, device, match_group, module};
+use pdk_rust_proto::ledare::Pdk;
+use placement_rust_proto::ledare::rows::{self as message, Declarations, PlaceRequest};
+use python_format::repr;
+use rows::declarations::{CellRow, Resistors, located, resistor_images, resistors_repr};
+use rows::messages::native_of;
+use rows::mirroring;
+use rows::native::Native;
+use statements::{Relaxed, Stated};
+
+/// The rows' figures that `statements` keep at the PDK's least
+/// (`least_spaces` of "poly" or "diff"), the block's own (`least_rows`):
+/// every layer of each such statement.
+pub fn least_rows(statements: &[Stated]) -> BTreeSet<String> {
+    statements
+        .iter()
+        .filter_map(|s| match s {
+            Stated::Relaxation(r)
+                if r.kind == Relaxed::LeastSpaces
+                    && r.layers.iter().any(|l| l == "poly" || l == "diff") =>
+            {
+                Some(r.layers.iter().cloned())
+            }
+            _ => None,
+        })
+        .flatten()
+        .collect()
+}
+
+/// The matched devices of `module` whose cuts `statements` keep at their
+/// layers' own least enclosures (`no_matched_enclosures`; `declined_cuts`):
+/// each that a statement names, or every matched device where one names
+/// none.
+fn declined_cuts<'a>(module: &'a Module, statements: &'a [Stated]) -> BTreeSet<&'a str> {
+    let declined: Vec<&statements::NoMatchedEnclosures> = statements
+        .iter()
+        .filter_map(|s| match s {
+            Stated::NoMatchedEnclosures(n) => Some(n),
+            _ => None,
+        })
+        .collect();
+    if declined.iter().any(|s| s.devices.is_empty()) {
+        return intents::matched_members(module);
+    }
+    declined
+        .iter()
+        .flat_map(|s| s.devices.iter().map(String::as_str))
+        .collect()
+}
+
+/// The devices of `module`, by name, whose cuts the rows and the resistors
+/// enclose as the PDK asks for a matched device's (`matched`): those in
+/// any of its matched groups and those that carry a net that it states
+/// resistance-critical (`intents::enclosed_as_matched`), but those that
+/// `statements` keep at their layers' own least enclosures.
+pub fn matched(module: &Module, statements: &[Stated]) -> BTreeSet<String> {
+    let declined = declined_cuts(module, statements);
+    intents::enclosed_as_matched(module)
+        .into_iter()
+        .filter(|d| !declined.contains(d))
+        .map(str::to_string)
+        .collect()
+}
+
+/// The matched groups of `module` that ask for the same current direction,
+/// by their members, in the order of its intents (`current`), whose rows
+/// the planning turns for it where turning them can (rows/planning.rs's
+/// `plan`).
+pub fn current(module: &Module) -> Vec<BTreeSet<String>> {
+    intents::asking(module, match_group::Geometry::CURRENT_DIRECTION)
+        .into_iter()
+        .map(|members| members.into_iter().map(str::to_string).collect())
+        .collect()
+}
+
+/// The request that places `declarations` of `module`'s devices on
+/// `rules`, the PDK's descriptor, with the layout's `statements` as they
+/// stand: [`least_rows`], [`matched`], [`current`] and the nets that keep
+/// single cuts, each sorted, a group's members too. No legacy rail widths,
+/// nor gaps that a lowering found, which no derivation gives.
+pub fn request(
+    rules: &Pdk,
+    declarations: &Declarations,
+    module: &Module,
+    statements: &[Stated],
+) -> PlaceRequest {
+    PlaceRequest {
+        rules: MessageField::some(rules.clone()),
+        least_rows: least_rows(statements).into_iter().collect(),
+        declarations: MessageField::some(declarations.clone()),
+        circuit: MessageField::some(module.clone()),
+        matched: matched(module, statements).into_iter().collect(),
+        current: current(module)
+            .into_iter()
+            .map(|members| message::Members {
+                members: members.into_iter().collect(),
+                ..Default::default()
+            })
+            .collect(),
+        single: statements::single_nets(statements).into_iter().collect(),
+        ..Default::default()
+    }
+}
+
+/// Why the rows' pairs can't be checked, or what is wrong with them: each
+/// the error that rows/inputs.py's `check_pairs` raised.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Failure {
+    /// A `RowsError`, in its words: the rows' pairs against the
+    /// schematic's, or a mirrored row's halves of different lengths.
+    Rows(String),
+    /// The circuit's symmetry's own: its pairs that are no pairs, or a
+    /// part that the package lacks, as `circuit::symmetry` fails.
+    Circuit(symmetry::Failure),
+}
+
+impl fmt::Display for Failure {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Failure::Rows(words) => f.write_str(words),
+            Failure::Circuit(failure) => write!(f, "{failure}"),
+        }
+    }
+}
+
+impl std::error::Error for Failure {}
+
+impl From<symmetry::Failure> for Failure {
+    fn from(failure: symmetry::Failure) -> Self {
+        Failure::Circuit(failure)
+    }
+}
+
+/// A pair of names, `(a, b)`.
+type Pair = (String, String);
+
+/// A symmetry that the rows' pairs are in: the pairs that the rows mirror
+/// and the schematic doesn't declare symmetric, and those of the parts
+/// drawn elsewhere that it needs.
+type Undeclared = (Vec<Pair>, Vec<Pair>);
+
+/// What the rows mirror: each device in a mirrored row, its image (itself
+/// on the axis) and the number of the first row that mirrors it, of
+/// `listed`.
+type Pictured = BTreeMap<String, (String, usize)>;
+
+/// Checks that rows with an axis mirror each of the symmetric and mirrored
+/// pairs of `module`, a schematic's module in `package`, that they draw,
+/// and put on the axis no device that is in one; and that the schematic
+/// declares each pair of transistors and of resistors that they mirror, so
+/// that their parasitics are checked as far as the circuit allows
+/// (rows/inputs.py's `check_pairs`). Pairs that are a symmetry of the
+/// circuit, with the pairs of other parts that it needs, must be symmetric
+/// pairs; others, such as a current mirror's, whose diode is on one side,
+/// and which the layout mirrors only to match them, mirrored pairs.
+///
+/// The rows are `declarations`' of every frame, each mirrored about its
+/// frame's axis, as placed: an item that is no declaration, which the
+/// placement refuses first, is none of them. They are numbered as the
+/// Python numbered them, the rows of transistors and taps first, then the
+/// passive rows, in the frames' order; a problem of a row stands after its
+/// source and its code. Where no row has an axis, rows of transistors
+/// aren't checked, as a common centroid row is symmetric another way; but
+/// a device that the schematic pairs, in a passive row without an axis, is
+/// refused whatever the other rows, as a passive row names each device
+/// once and so one without an axis mirrors no pair.
+pub fn check_pairs(
+    package: &Package,
+    module: &Module,
+    declarations: &Declarations,
+) -> Result<(), Failure> {
+    let rows: Vec<Native> = declarations
+        .frames
+        .iter()
+        .filter(|frame| !frame.other)
+        .flat_map(|frame| frame.rows.iter().map(native_of))
+        .collect();
+    let cells: Vec<CellRow> = rows
+        .iter()
+        .filter_map(|row| match row {
+            Native::Cell(cell) => Some(cell.clone()),
+            _ => None,
+        })
+        .collect();
+    let passive: Vec<&Native> = rows
+        .iter()
+        .filter(|row| matches!(row, Native::Resistors(_) | Native::Capacitors(_)))
+        .collect();
+    let listed: Vec<Native> = cells
+        .iter()
+        .cloned()
+        .map(Native::Cell)
+        .chain(passive.iter().map(|row| (*row).clone()))
+        .collect();
+    // Each device in a mirrored row of `cells`, its image under the axis
+    // (itself on the axis) and the number of the first row that mirrors
+    // it, as a dict of the crate's images holds them; halves of different
+    // lengths a RowsError, after the row's source.
+    let mut pictured: Pictured = mirroring::images(&cells)
+        .map_err(Failure::Rows)?
+        .into_iter()
+        .collect();
+    for (k, row) in passive.iter().enumerate() {
+        if let Native::Resistors(resistors) = row {
+            for (device, image) in resistor_images(resistors) {
+                pictured.entry(device).or_insert((image, cells.len() + k));
+            }
+        }
+    }
+    if pictured.is_empty() && passive.is_empty() {
+        return Ok(());
+    }
+    let mirrors = "the rows mirror";
+    // `text` about row `k`, after where it was declared.
+    let at = |k: usize, text: &str| -> String {
+        let row = &listed[k];
+        located(
+            &row.source().map(str::to_string),
+            &format!("{}: {text}", row.code()),
+        )
+    };
+    let declared = symmetry::pairs(module)?;
+    let mirrored_pairs = symmetry::mirrored(module)?;
+    let kinds = [(&declared, "pairs"), (&mirrored_pairs, "mirrors")];
+    let mut problems: Vec<String> = Vec::new();
+    for (device, (image, k)) in &pictured {
+        for (pairs, verb) in kinds {
+            let Some(paired) = pairs.get(device) else {
+                continue;
+            };
+            if paired == image {
+                continue;
+            }
+            let place = if image == device {
+                "on the axis".to_string()
+            } else {
+                format!("mirrored to {image}")
+            };
+            problems.push(at(
+                *k,
+                &format!("{device} is {place}, but the schematic {verb} it with {paired}"),
+            ));
+        }
+    }
+    // Each device drawn, and the first row it is in: where no row has an
+    // axis, the passive rows' only.
+    let mut drawn: BTreeMap<String, usize> = BTreeMap::new();
+    for (k, row) in listed.iter().enumerate() {
+        let names: Vec<String> = match row {
+            Native::Cell(CellRow::Transistors(t)) if !pictured.is_empty() => {
+                t.names().cloned().collect()
+            }
+            Native::Resistors(r) => r.names(),
+            Native::Capacitors(c) => c.names.clone(),
+            _ => Vec::new(),
+        };
+        for name in names {
+            drawn.entry(name).or_insert(k);
+        }
+    }
+    for (device, &k) in &drawn {
+        for (pairs, verb) in kinds {
+            let Some(paired) = pairs.get(device) else {
+                continue;
+            };
+            if pictured.contains_key(device) {
+                continue;
+            }
+            let why = if matches!(listed[k], Native::Capacitors(_)) {
+                "a row of a capacitor has no axis: draw paired capacitors with Layout.capacitor"
+                    .to_string()
+            } else {
+                format!("{device} is in no row with an axis")
+            };
+            problems.push(at(
+                k,
+                &format!("the schematic {verb} {device} with {paired}, but {why}"),
+            ));
+        }
+    }
+    if !problems.is_empty() {
+        return Err(Failure::Rows(problems.join("; ")));
+    }
+    if pictured.is_empty() {
+        return Ok(());
+    }
+    let modules = Modules::of(package);
+    let resistor_rows: Vec<&Resistors> = passive
+        .iter()
+        .filter_map(|row| match row {
+            Native::Resistors(r) => Some(r),
+            _ => None,
+        })
+        .collect();
+    problems.extend(turned(
+        &modules,
+        module,
+        &resistor_rows,
+        &declared,
+        &mirrored_pairs,
+    )?);
+    if !problems.is_empty() {
+        return Err(Failure::Rows(problems.join("; ")));
+    }
+    // Each pair that the rows mirror but the schematic doesn't declare
+    // symmetric, mirrored or not, is tried in turn: the first symmetry
+    // found is to be declared, and the pairs in none mirrored.
+    let mut symmetric: Option<Undeclared> = None;
+    let mut unmatched: Vec<Pair> = Vec::new();
+    let candidates: Vec<Pair> = pictured
+        .iter()
+        .filter(|(device, (image, _))| *device < image && !declared.contains_key(*device))
+        .map(|(device, (image, _))| (device.clone(), image.clone()))
+        .collect();
+    for pair in candidates {
+        if symmetric
+            .as_ref()
+            .is_some_and(|(mirrored, _)| mirrored.contains(&pair))
+        {
+            continue;
+        }
+        let found = undeclared_symmetry(
+            &modules,
+            &module.name,
+            &pair,
+            &declared,
+            &mirrored_pairs,
+            &pictured,
+            &drawn,
+        )?;
+        match found {
+            None => {
+                if !mirrored_pairs.contains_key(&pair.0) {
+                    unmatched.push(pair);
+                }
+            }
+            Some(found) => {
+                if symmetric.is_none() {
+                    symmetric = Some(found);
+                }
+            }
+        }
+    }
+    let named = |pairs: &[Pair]| -> String {
+        pairs
+            .iter()
+            .map(|(a, b)| format!("({a}, {b})"))
+            .collect::<Vec<_>>()
+            .join(", ")
+    };
+    if let Some((mirrored, others)) = &symmetric {
+        let with = if others.is_empty() {
+            String::new()
+        } else {
+            format!("with {} ", named(others))
+        };
+        let instead = mirrored
+            .iter()
+            .chain(others)
+            .any(|(a, _)| mirrored_pairs.contains_key(a));
+        problems.push(format!(
+            "{mirrors} {}, which {with}is a symmetry of the circuit: declare them as symmetric \
+             pairs in the schematic{}; add ParasiticSymmetry() to require equal parasitics",
+            named(mirrored),
+            if instead {
+                ", not as mirrored ones"
+            } else {
+                ""
+            }
+        ));
+    }
+    if !unmatched.is_empty() {
+        problems.push(format!(
+            "{mirrors} {}, which the schematic neither pairs nor mirrors, and which are no \
+             symmetry of the circuit: declare them as mirrored pairs (`Mirrored(...)` in \
+             `intents=`); add ParasiticSymmetry() to require equal parasitics",
+            named(&unmatched)
+        ));
+    }
+    if !problems.is_empty() {
+        return Err(Failure::Rows(problems.join("; ")));
+    }
+    Ok(())
+}
+
+/// How mirrored rows of resistors turn a pair that `module`, among
+/// `modules`, declares symmetric or mirrored other than as mirror images
+/// (`_turned`): its two resistors' terminals at mirrored places, each at
+/// the top or the bottom as `flipped` turns it, must be on nets that are
+/// each other's mirror images where they have one (`symmetry::partial`:
+/// every net, for a symmetric circuit; with mirrored pairs, those that its
+/// pairs map), as a resistor's ends are either way round in the circuit's
+/// symmetry. None, if its pairs aren't a symmetry, which validation
+/// reports. Each problem after its row's source and its code.
+fn turned(
+    modules: &Modules,
+    module: &Module,
+    passive: &[&Resistors],
+    declared: &Map,
+    mirrored_pairs: &Map,
+) -> Result<Vec<String>, Failure> {
+    let images = match symmetry::partial(modules, &module.name) {
+        Ok(images) => images,
+        Err(symmetry::Failure::Symmetry(_)) => return Ok(Vec::new()),
+        Err(failure) => return Err(failure.into()),
+    };
+    let resistors: BTreeMap<&str, &PdkResistor> = match &module.body {
+        Some(module::Body::Netlist(netlist)) => netlist
+            .devices
+            .iter()
+            .filter_map(|d| match &d.kind {
+                Some(device::Kind::PdkResistor(r)) => Some((d.name.as_str(), &**r)),
+                _ => None,
+            })
+            .collect(),
+        _ => BTreeMap::new(),
+    };
+    // The image of `net`, or `other` where it has none (`images.get(net,
+    // other)`).
+    let image = |net: &str, other: &str| -> String {
+        images
+            .get(net)
+            .cloned()
+            .unwrap_or_else(|| other.to_string())
+    };
+    let mut problems = Vec::new();
+    for row in passive {
+        // The nets at the top and the bottom of resistor `name`.
+        let ends = |name: &str| -> Result<(String, String), Failure> {
+            let r = resistors
+                .get(name)
+                .ok_or_else(|| Failure::Circuit(symmetry::Failure::Missing(Missing(repr(name)))))?;
+            Ok(if row.flipped_names.iter().any(|f| f == name) {
+                (r.b.clone(), r.a.clone())
+            } else {
+                (r.a.clone(), r.b.clone())
+            })
+        };
+        let mut pairs = resistor_images(row);
+        pairs.sort();
+        for (a, b) in &pairs {
+            if a > b || (declared.get(a) != Some(b) && mirrored_pairs.get(a) != Some(b)) {
+                continue;
+            }
+            let (here, there) = (ends(a)?, ends(b)?);
+            let mut wrong = [("top", &here.0, &there.0), ("bottom", &here.1, &there.1)]
+                .into_iter()
+                .filter(|(_, net, other)| image(net, other) != **other);
+            let Some((place, net, other)) = wrong.next() else {
+                continue;
+            };
+            let crossed =
+                image(&here.0, &there.1) == there.1 && image(&here.1, &there.0) == there.0;
+            let fix = if crossed {
+                let named = if row.flipped_names.iter().any(|f| f == b) {
+                    "leave it out of"
+                } else {
+                    "name it in"
+                };
+                format!(": turn {b} over ({named} flipped), or {a}")
+            } else {
+                String::new()
+            };
+            problems.push(located(
+                &row.source,
+                &format!(
+                    "{}: {a} and {b} are mirror images, but {a}'s {place} is on {net} and \
+                     {b}'s on {other}, which isn't {net}'s mirror image, {}{fix}",
+                    resistors_repr(row),
+                    images[net.as_str()]
+                ),
+            ));
+        }
+    }
+    Ok(problems)
+}
+
+/// The pairs that the rows mirror, `pair` among them, which with the
+/// declared symmetric pairs and those of the parts drawn elsewhere that
+/// they need (resistors or blocks, say) are a symmetry of module `name`
+/// among `modules`, but which the schematic doesn't declare symmetric, and
+/// those other pairs; None if there is no such symmetry
+/// (`_undeclared_symmetry`).
+///
+/// The rows' other pairs may be pairs or their own mirror images, as a
+/// current mirror's, which the rows mirror only to match it, and so may
+/// mirrored pairs drawn elsewhere. Every other device that the rows draw is
+/// its own mirror image: those on the axis, and those in rows without one.
+fn undeclared_symmetry(
+    modules: &Modules,
+    name: &str,
+    pair: &Pair,
+    declared: &Map,
+    mirrored_pairs: &Map,
+    pictured: &Pictured,
+    drawn: &BTreeMap<String, usize>,
+) -> Result<Option<Undeclared>, Failure> {
+    let mut choices: Choices = drawn.keys().map(|d| (d.clone(), vec![d.clone()])).collect();
+    for (d, other) in mirrored_pairs {
+        choices.insert(d.clone(), vec![other.clone(), d.clone()]);
+    }
+    for (device, (image, _)) in pictured {
+        let options = if image != device {
+            vec![image.clone(), device.clone()]
+        } else {
+            vec![device.clone()]
+        };
+        choices.insert(device.clone(), options);
+    }
+    for (d, image) in declared {
+        choices.insert(d.clone(), vec![image.clone()]);
+    }
+    let (a, b) = pair;
+    choices.insert(a.clone(), vec![b.clone()]);
+    choices.insert(b.clone(), vec![a.clone()]);
+    let Some(found) = symmetry::complete(modules, name, &choices)? else {
+        return Ok(None);
+    };
+    let mirrored: Vec<Pair> = found
+        .iter()
+        .filter(|(d, image)| d < image && pictured.contains_key(*d) && !declared.contains_key(*d))
+        .map(|(d, image)| (d.clone(), image.clone()))
+        .collect();
+    let others: Vec<Pair> = found
+        .iter()
+        .filter(|(d, image)| d < image && !drawn.contains_key(*d) && !declared.contains_key(*d))
+        .map(|(d, image)| (d.clone(), image.clone()))
+        .collect();
+    Ok(Some((mirrored, others)))
+}
+
+#[cfg(test)]
+#[path = "inputs_tests.rs"]
+mod tests;
