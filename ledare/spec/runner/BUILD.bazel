@@ -157,6 +157,35 @@ rust_binary(
     srcs = ["answer.rs"],
 )
 
+# A spec of data's file, which `hooks_spec` reads and writes.
+buffa_rust_library(
+    name = "data_spec_rust_proto",
+    proto = "//ledare/spec:data_spec_proto",
+)
+
+# Writes a spec of data's hooks, `name_hooks_spec` (runner.bzl), of the
+# format's crate alone, which no edit of the runner changes; and the
+# extension of the checks that read the hooks doesn't link it, so that an
+# edit of it reruns them only where the file that it writes changes.
+rust_binary(
+    name = "hooks_spec",
+    srcs = ["hooks_spec.rs"],
+    deps = [
+        ":data_spec_rust_proto",
+        "//ledare/spec/format",
+        "@crates//:buffa",
+    ],
+)
+
+rust_test(
+    name = "hooks_spec_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":hooks_spec",
+)
+
 # The tests' own block and measurement type, whose parameters have a default
 # that buffa's reflection doesn't give.
 proto_library(

@@ -27,6 +27,11 @@ message DataSpec {
   // messages.
   string parameters_type = 7;
   string requirements_type = 8;
+  // Whether the texts are a spec's hooks that `hooks_spec` derived of a
+  // checked spec (ledare/spec/runner/hooks_spec.rs), whose places are the
+  // derived text's: an error at one names the derived text and the source
+  // file by its path.
+  bool hooks = 9;
 
   message Type {
     string name = 1;

@@ -47,6 +47,10 @@ ALLOWED_MODULES = (
     "ledare.tests.stick_block_test",
     "ledare.tests.transient_figures_test",
     "ledare.tests.variant_test",
+    # The parameters of the framework's tests' parent of the OTA, which
+    # holds a parent's children test to a child whose spec is data
+    # (framework_tests/ota_parent.py).
+    "framework_tests.ota_parent_pb2",
     "ledare.analysis",
     "ledare.pdk.pdk",
     "ledare.circuit.circuit_pb2",

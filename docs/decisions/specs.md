@@ -2083,21 +2083,77 @@ check.** A variant's macro can't know its block's spec when BUILD files load, as
 a variant is in any package (`//blocks/buffer:inverter_x3` of the inverter), so
 the rules choose; and a program that no action runs costs its target's analysis
 alone. The block bundles its files in one, `name_data_spec` (`spec_data`, a
-`DataSpec`), and its LedareBlockInfo's `spec` is its reference,
-`ledare.spec.data_spec:<its runfile>`, and its `spec_data` the files, which the
-runner's actions read; its code, `name_code` and `name_schematic_code`, carries
-the file, `//ledare/spec:data_spec` and the gradients' module, so that every
-program that imports a spec by its reference, the requirements' tool, the checks
-that read its hooks and the sweep, imports it unchanged; and the types'
-libraries are apart, `name_measurement_types`, which the sweep alone carries, as
-a check calls each type's program. *Rejected:* the runner's rules beside the
-block's, of their own names, as (b) to (d) had them (a variant in another
-package couldn't choose them, and their solver actions' keys aren't the Python
-pool's); the types' libraries in the block's code (an edit of a type would rerun
-every program that imports the block's code, its layout's generator among them);
-a spec of data's class naming its messages by the block's code having imported
+`DataSpec`), and writes of it its hooks, `name_hooks_spec`; its
+LedareBlockInfo's `spec` is the hooks' reference,
+`ledare.spec.data_spec:<its runfile>`, its `spec_file` the hooks' file and its
+`spec_data` the files, which the runner's actions read, each an input of what
+reads it alone ("A spec of data reaches only the actions that read it, ...");
+its code, `name_code` and `name_schematic_code`, carries neither
+`//ledare/spec:data_spec` nor the gradients' module, which the programs that
+read the spec depend on through its LedareBlockInfo, so that every program that
+imports a spec by its reference imports it unchanged; and the types' libraries
+are apart, `name_measurement_types`, which the sweep alone carries, as a check
+calls each type's program. *Rejected:* the runner's rules beside the block's, of
+their own names, as (b) to (d) had them (a variant in another package couldn't
+choose them, and their solver actions' keys aren't the Python pool's); the
+types' libraries in the block's code (an edit of a type would rerun every
+program that imports the block's code, its layout's generator among them); a
+spec of data's class naming its messages by the block's code having imported
 them (the requirements' tool imports the spec alone, so the class imports each
 message's generated module, which the descriptors name).
+
+**A spec of data reaches only the actions that read it, each as an input of its
+own, and so do the libraries that import it as a spec's class, never through the
+block's code: the runner's actions its bench, spec, descriptors and types'
+descriptions; the sweep, and a block's tests that run its tests, its whole file,
+`name_data_spec`; every other program that imports its class, the requirements'
+tool, the checks that read its hooks, the children test and a parameters
+library, its hooks, `name_hooks_spec`, which an action writes of the whole file
+with what the class reads alone; and those programs, the class's libraries,
+`//ledare/spec:data_spec` and the gradients' module, which the block's
+LedareBlockInfo names (`spec_libraries`), of which a spec check's `dut` program
+takes the gradients' module alone (`process_library`), and a children test,
+whatever its block's spec, what makes a class of a child's spec of data.** The
+hooks' file (ledare/spec/runner/hooks_spec.rs) holds the spec's DC states and
+activities without their docs, its reasons, `no_dc_state`, `no_activity` and
+`no_steering`, which reach the checks' reports, the bench's fixtures that the
+hooks use without their docs, the formulas that those read, and the files'
+paths, descriptors and messages' names, so that its class is the whole file's,
+by the same name and so of the same plans' identity, each hook the same
+testbench (`//ledare/spec:data_spec_test`); and no test, measurement or type,
+which the class doesn't read. Its action refuses, at its place in the source
+file, a text that doesn't read and a hook that names no fixture of the bench or
+binds other parameters than its fixture's; the checker's other checks need the
+block's ports, which the runner's planning checks the whole source against, at
+its places, in every spec check. An error that only a hook can show at a check's
+condition names the derived text and the source file (`DataSpec.hooks`), as its
+places are the derived text's. An action names the file by its path in the
+execution root (`spec_arguments` of block_info.bzl), and a test or a sweep by
+its runfile; `found_of` reads either. The programs that read the spec depend on
+the class's libraries through `_block_libraries` of ledare.bzl, from the block's
+LedareBlockInfo, which a variant's are its block's, and which a Python spec has
+none of. A parent's children test, which imports each child's spec as a class to
+read its use, takes what makes a class of a child's spec of data from its
+children's LedareBlockInfo, whatever the parent's own spec
+(`//framework_tests:ota_parent`, a Python spec's parent of the OTA). With either
+in the block's code, which every program of the block carries, an edit of a
+bench's `doc` or a test's limit reran the block's layouts and every sign-off
+report, and an edit of the format's crate, which the class's extension links,
+its layouts and matching reports too, though none of them reads the spec; the
+MR's description gives the counts. *Rejected:* the file in the code's libraries
+(every program that carries the block's code reran, the layout's generator among
+them, for no change of theirs); the whole file to the checks that read the hooks
+(an edit of a limit or a doc would rerun them all, and every pool's planning);
+files for each kind of reader beyond the two, as one of the messages alone for
+the requirements' tool (an edit of a hook reruns the tool's actions, whose
+requirements come out the same bytes, so that nothing after them reruns); the
+class's libraries in the block's code (an edit of the format's crate reran every
+block's layouts whose spec is data, and the checks that carry its code, for no
+change of theirs); those libraries in the `deps` of each program that reads a
+spec, by its macro (a variant's macro can't know its block's spec when BUILD
+files load, so a Python block's programs would carry them too); the hooks
+checked first against the block's circuits, for their ports (the circuit is
+built of the block's target, which names the hooks' file: a cycle).
 
 **The runner plans a spec check as calls on its types' programs: one action,
 `spec_runner plan`, reads the bench and the spec, checks them, and writes each
@@ -2291,14 +2347,15 @@ testbench built by the extension `ledare.spec._hooks` from the bench's fixture
 at the check's condition, as the runner builds a measure's, and placed around
 the instance's own block under test, as `Netlist.build` places it; and a check's
 program imports it as it imports a Python spec's class, by the reference
-`ledare.spec.data_spec:<path>`, `<path>` the runfile of the spec's file
-(`spec_data` of runner.bzl, a `DataSpec`).** So every check that reads a spec's
-hooks, the symmetry, electromigration, voltage and hot-carrier checks, the
-others that read the electromigration check's pool and the children test, reads
-a spec of data's unchanged, as a sweep can, which reads them in process: what it
-reads of a Python spec's class, it reads of this one, and each testbench was the
-Python hook's, every check's first stage request by request and its report the
-Python's to the byte, of the OTA's twelve checks' blocks and PDKs
+`ledare.spec.data_spec:<path>`, `<path>` its hooks' file, a `DataSpec`, by its
+runfile or in an action by its path in the execution root (`hooks_spec` of
+runner.bzl).** So every check that reads a spec's hooks, the symmetry,
+electromigration, voltage and hot-carrier checks, the others that read the
+electromigration check's pool and the children test, reads a spec of data's
+unchanged, as a sweep can, which reads them in process: what it reads of a
+Python spec's class, it reads of this one, and each testbench was the Python
+hook's, every check's first stage request by request and its report the Python's
+to the byte, of the OTA's twelve checks' blocks and PDKs
 (proposals/measurements.md, step 5, (d)). At the switch, a block's spec
 reference and its runfiles changed, and no check's program; and the extension
 links the runner's crate `spec_fixtures` alone, its fixtures' builder, so that
