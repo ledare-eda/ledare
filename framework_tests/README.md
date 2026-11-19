@@ -43,43 +43,46 @@ What belongs here, for any block:
   Ledare's is like, as `buck_stage_forward_bias_test` holds the voltage check's
   statements of forward-biased junctions on the buck stage's;
 - the stick diagrams of real blocks, in `stick/`, or in its block's package for
-  a block that draws from its own diagram, the mirror bank's (`_STICK_FILES`),
-  each read with its block's parameters descriptor and PDKs, which print back to
-  themselves and pass every check in each declared variant of their blocks,
-  against each variant's circuit from its schematic, and the points that their
-  symmetry statements leave without an image, which `stick/<block>_unpaired.txt`
-  pins (`stick_diagrams_test`; docs/proposals/done/stick.md, "Steps"); and the
-  rows' declarations that Stick's expansion writes of each in those variants,
-  which are what each block's Python declares but for the differences that the
-  test pins with their reasons (`stick_declarations_test`;
-  docs/proposals/stick_blocks.md, step 1), of the blocks whose layout is still
-  Python's; and each drawn from its diagram in those variants by the harness
-  (stick_layouts.py): its rows placed from those declarations after the
-  statements that they draw by, its graph expanded, its statements stated, the
-  graph lowered and the cell finished, and its cell checked by DRC and LVS
-  (`stick_<block>_check_test_<pdk>`), each variant passing or failing as the
-  list pins it (stick_layouts_failures.py) and each cell that it lowers held to
-  the test's golden; their expansions pinned as text, without lowering
-  (`stick_expansions_golden`); the same expansions, and the same declarations,
-  written by the build's actions that draw a block from its diagram, run as the
-  actions run them (`stick_chain_test`; stick_blocks.md, step 3); what each
-  says, held to what its block's picture says, but for the differences that the
-  test pins with their reasons, by variant, and its golden file line for line:
-  its statements, abutting edges and pins' places, and its routing's
-  connectivity, each via and export placed by the rows' terminals nearest it, of
-  the lowering's first request of each, before any solve (`stick_pictures_test`,
-  its normal form tested on its own by `stick_pictures_normal_form_test`;
-  stick_blocks.md, "A port, steps 4 and 5"), until its block draws from it; and
-  compared with the block's picture layouts by `stick_layouts_compare`, until
-  then too, which `bazel run` runs (stick_blocks.md, step 2c, "The harness"). A
-  change that is meant to change what a variant draws follows the steps in
-  stick_layouts_check_test.py's docstring: run the block's check tests, edit the
-  variant's entry in the list by hand to what they print, and write the golden
-  files with `bazel run //ledare/layout:golden_update -- //framework_tests/...`;
+  a block that draws from its own diagram, the mirror bank's and the buck
+  stage's (`_STICK_FILES`), each read with its block's parameters descriptor and
+  PDKs, which print back to themselves and pass every check in each declared
+  variant of their blocks, against each variant's circuit from its schematic,
+  and the points that their symmetry statements leave without an image, which
+  `stick/<block>_unpaired.txt` pins (`stick_diagrams_test`;
+  docs/proposals/done/stick.md, "Steps"); and the rows' declarations that
+  Stick's expansion writes of each in those variants, which are what each
+  block's Python declares but for the differences that the test pins with their
+  reasons (`stick_declarations_test`; docs/proposals/stick_blocks.md, step 1),
+  of the blocks whose layout is still Python's; and each drawn from its diagram
+  in those variants by the harness (stick_layouts.py): its rows placed from
+  those declarations after the statements that they draw by, its graph expanded,
+  its statements stated, the graph lowered and the cell finished, and its cell
+  checked by DRC and LVS (`stick_<block>_check_test_<pdk>`), each variant
+  passing or failing as the list pins it (stick_layouts_failures.py) and each
+  cell that it lowers held to the test's golden; their expansions pinned as
+  text, without lowering (`stick_expansions_golden`); the same expansions, and
+  the same declarations, written by the build's actions that draw a block from
+  its diagram, run as the actions run them (`stick_chain_test`; stick_blocks.md,
+  step 3); what each says, held to what its block's picture says, but for the
+  differences that the test pins with their reasons, by variant, and its golden
+  file line for line: its statements, abutting edges and pins' places, and its
+  routing's connectivity, each via and export placed by the rows' terminals
+  nearest it, of the lowering's first request of each, before any solve
+  (`stick_pictures_test`, its normal form tested on its own by
+  `stick_pictures_normal_form_test`; stick_blocks.md, "A port, steps 4 and 5"),
+  until its block draws from it; and compared with the block's picture layouts
+  by `stick_layouts_compare`, until then too, which `bazel run` runs
+  (stick_blocks.md, step 2c, "The harness"). A change that is meant to change
+  what a variant draws follows the steps in stick_layouts_check_test.py's
+  docstring: run the block's check tests, edit the variant's entry in the list
+  by hand to what they print, and write the golden files with
+  `bazel run //ledare/layout:golden_update -- //framework_tests/...`;
 - a block that draws from its own stick diagram as a specimen of what a
   picture's test held on it, as `mirror_bank_stick_test` holds the mirror bank's
   shield, the refusal of a symmetry over part of its array, its derived gaps'
-  symmetry and that names don't move what it draws;
+  symmetry and that names don't move what it draws, and `buck_stage_stick_test`
+  the buck stage's rings, which its parameters choose, and that names don't move
+  what it draws;
 - what a check's rule writes of a real block that no fixture of Ledare's is
   like: `buffer_children_arguments_test`, the children test's arguments of a
   parent whose children state lifetimes, which its `cooler` reads.

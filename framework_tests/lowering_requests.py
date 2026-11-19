@@ -37,13 +37,12 @@ _MIRROR = "current_mirror.current_mirror_layout:current_mirror_layout"
 _DIVIDER = "voltage_divider.voltage_divider_layout:voltage_divider_layout"
 
 # Every block's and variant's layout of Python's that lowers a graph of its
-# own, 49 on their PDKs: the 51 layouts that profile the lowering, as the
-# solve-hash runs counted them, but the mirror bank's two, which its stick
-# diagram draws in the build's actions (proposals/stick_blocks.md, step 4). The buffer's,
-# the DAC comparator's, the CDAC's and the RC lowpass's own cells lower
-# none.
+# own, 47 on their PDKs: the 51 layouts that profile the lowering, as the
+# solve-hash runs counted them, but the mirror bank's two and the buck
+# stage's two, which their stick diagrams draw in the build's actions
+# (proposals/stick_blocks.md, steps 4 and 5). The buffer's, the DAC
+# comparator's, the CDAC's and the RC lowpass's own cells lower none.
 LAYOUTS = (
-    Target("buck_stage.buck_stage_layout:buck_stage_layout", "buck_stage.buck_stage"),
     Target(
         "current_dac.current_dac_layout:current_dac_layout",
         "current_dac.current_dac",

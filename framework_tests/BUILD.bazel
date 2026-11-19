@@ -212,25 +212,40 @@ py_test(
     ],
 )
 
-# The buck stage's pictures (blocks/buck_stage), stacked, on each PDK:
-# every edit and move of columns that the tools accept, and its layout
-# under other names. Medium: 72 s at a low load (2026-11-06). See
-# decisions/netlists_and_simulation.md, "A test's size is the least whose
-# timeout ...".
+# The buck stage, which draws from its own stick diagram: the counterparts
+# on Stick of what its pictures' test held (buck_stage_stick_test.py), each
+# draw in the test's process, of its diagram or of a copy changed in
+# memory. Medium: its four lowerings took 106 s at a load average of 13
+# (2026-11-19), past small's 60 s. See decisions/netlists_and_simulation.md,
+# "A test's size is the least whose timeout ...".
 py_test(
-    name = "buck_stage_picture_test",
+    name = "buck_stage_stick_test",
     size = "medium",
-    srcs = ["buck_stage_picture_test.py"],
+    srcs = ["buck_stage_stick_test.py"],
+    args = [
+        "--diagram=$(rlocationpath //blocks/buck_stage:buck_stage_diagram)",
+        "--descriptors=$(rlocationpath :buck_stage_code_descriptors)",
+        "--stick-declarations=$(rlocationpath //ledare/layout/stick:stick_declarations)",
+        "--stick-expand=$(rlocationpath //ledare/layout/stick:stick_expand)",
+        "--pdk-descriptors=$(rlocationpath //ledare/layout/stick/frontend:pdk_descriptors)",
+    ],
+    data = [
+        ":buck_stage_code_descriptors",
+        "//blocks/buck_stage:buck_stage_diagram",
+        "//ledare/layout/stick:stick_declarations",
+        "//ledare/layout/stick:stick_expand",
+        "//ledare/layout/stick/frontend:pdk_descriptors",
+    ],
     deps = [
         "//blocks/buck_stage",
         "//blocks/buck_stage:buck_stage_parameters",
         "//blocks/buck_stage:buck_stage_py_pb2",
         "//ledare/layout",
-        "//ledare/layout/routing:renaming",
-        "//ledare/layout/routing/pictures",
-        "//ledare/layout/routing/pictures:testing",
+        "//ledare/layout/stick:diagram",
+        "//ledare/pdk",
         "//ledare/pdk:gf180mcuD_descriptor",
         "//ledare/pdk:sky130A_descriptor",
+        "@rules_python//python/runfiles",
     ],
 )
 
@@ -469,8 +484,6 @@ py_library(
     testonly = True,
     srcs = ["lowering_requests.py"],
     deps = [
-        "//blocks/buck_stage",
-        "//blocks/buck_stage:buck_stage_parameters",
         "//blocks/buffer:inverter_x3_parameters",
         "//blocks/current_dac",
         "//blocks/current_dac:current_dac_parameters",
@@ -1091,8 +1104,7 @@ layout_golden_test(
 # <package>_layout, and the built parameters of <name> on each PDK, a PDK
 # a shard. Sized alike: in the same runs, the current mirrors', the
 # inverter's and the voltage dividers' took 1 to 2 s and the power switch's
-# 7 s, so they are small; the buck stage's 62 s, so it is medium; and the
-# folded cascode's 105 s, so it is large.
+# 7 s, so they are small; and the folded cascode's 105 s, so it is large.
 [
     py_test(
         name = name + "_proof_soundness_test",
@@ -1133,7 +1145,6 @@ layout_golden_test(
         ] + ["//ledare/pdk:" + pdk + "_descriptor" for pdk in processes],
     )
     for name, (package, block, processes, size) in {
-        "buck_stage": ("buck_stage", "//blocks/buck_stage", _PDKS, "medium"),
         "current_mirror": ("current_mirror", "//blocks/current_mirror", _PDKS, "small"),
         "current_mirror_length0p9": (
             "current_mirror",
@@ -1182,6 +1193,51 @@ layout_golden_test(
         ),
     }.items()
 ]
+
+# And of the buck stage, drawn from its stick diagram in the test's process,
+# from its parameters on each PDK, a PDK a shard: its arguments are its
+# block's reference to its diagram and its parameters, as a golden test's
+# rule writes them of a block (`rules_for_tests.golden_arguments`), no
+# golden file read. Medium: its longer shard took 28 s at a load average of
+# 13 (2026-11-19), which a loaded machine's slower draws could take past
+# small's 60 s, as the picture's 62 s did.
+rules_for_tests.golden_arguments(
+    name = "buck_stage_proof_soundness_arguments",
+    testonly = True,
+    block = "//blocks/buck_stage",
+    processes = _PDKS,
+    source = "",
+    tags = ["manual"],
+    target = "//framework_tests:buck_stage_proof_soundness_test",
+)
+
+py_test(
+    name = "buck_stage_proof_soundness_test",
+    size = "medium",
+    srcs = ["proof_soundness_test.py"],
+    args = ["@$(rlocationpath :buck_stage_proof_soundness_arguments)"],
+    data = [":buck_stage_proof_soundness_arguments"],
+    main = "proof_soundness_test.py",
+    shard_count = len(_PDKS),
+    deps = [
+        "//blocks/buck_stage",
+        "//ledare:arguments",
+        "//ledare:parameters",
+        "//ledare/layout",
+        "//ledare/layout:block_golden",
+        "//ledare/layout:cells",
+        "//ledare/layout:golden",
+        "//ledare/layout:references",
+        "//ledare/layout:statements",
+        "//ledare/layout/routing",
+        "//ledare/layout/routing:ir",
+        "//ledare/layout/routing/lowering",
+        "//ledare/layout/routing/lowering:array_conformance_py",
+        "//ledare/pdk",
+        "//tools/python:protobuf",
+        "@rules_python//python/runfiles",
+    ] + ["//ledare/pdk:" + pdk + "_descriptor" for pdk in _PDKS],
+)
 
 # The arguments that a golden test's rule writes of a variant, from its
 # LedareBlockInfo, as of a block: its block's layout generator and its own
@@ -1271,12 +1327,6 @@ picture_explain_test(
     name = "miller_ota_picture_explain_test",
     layout_py = "miller_ota_layout:miller_ota_layout",
     parameters = "//blocks/miller_ota:miller_ota_parameters",
-)
-
-picture_explain_test(
-    name = "buck_stage_picture_explain_test",
-    layout_py = "buck_stage_layout:buck_stage_layout",
-    parameters = "//blocks/buck_stage:buck_stage_parameters",
 )
 
 picture_explain_test(
@@ -1539,6 +1589,7 @@ _STICK_FILES = {
     block: "stick/%s.stk" % block
     for block in _STICK_DIAGRAMS
 } | {
+    "buck_stage": "//blocks/buck_stage:buck_stage_diagram",
     "mirror_bank": "//blocks/mirror_bank:mirror_bank_diagram",
 }
 
@@ -1546,7 +1597,11 @@ _STICK_FILES = {
 # a diagram to its block's Python compare it with: a block that draws from
 # its own diagram has no picture or Python layout to hold it to, and leaves
 # them (proposals/stick_blocks.md, "A port, steps 4 and 5").
-_STICK_PICTURE_BLOCKS = [block for block in _STICK_DIAGRAMS if block != "mirror_bank"]
+_STICK_PICTURE_BLOCKS = [
+    block
+    for block in _STICK_DIAGRAMS
+    if block not in ("buck_stage", "mirror_bank")
+]
 
 [
     descriptor_set(
@@ -1792,7 +1847,8 @@ _STICK_DECLARATIONS = {
 # its rows' placement's request, which it stops at, as lowering_requests.py
 # stops at the lowering's, but the voltage divider's authored variants',
 # which make none and are drawn whole: small, as the 20 draws took 0.8 s in
-# all (2026-11-14), before the mirror bank's two left it.
+# all (2026-11-14), before the mirror bank's two and the buck stage's two
+# left it.
 py_test(
     name = "stick_declarations_test",
     size = "small",
@@ -1814,8 +1870,6 @@ py_test(
         if block in _STICK_PICTURE_BLOCKS
     ],
     deps = [
-        "//blocks/buck_stage",
-        "//blocks/buck_stage:buck_stage_parameters",
         "//blocks/current_dac",
         "//blocks/current_dac:current_dac_parameters",
         "//blocks/folded_cascode:folded_cascode_library",
@@ -2517,6 +2571,19 @@ py_test(
     ],
 )
 
+# stick_search.py, which its test imports.
+py_library(
+    name = "stick_search_library",
+    testonly = True,
+    srcs = ["stick_search.py"],
+    deps = [
+        ":stick_draw_report_library",
+        "//ledare/layout/stick/search:search_report_py_pb2",
+        "//tools/python:protobuf",
+        "@rules_python//python/runfiles",
+    ],
+)
+
 # The search for a better track order of a block's diagram, in every
 # declared variant that it is of (stick_search.py, which runs
 # //ledare/layout/stick/search's program with the variants' files and the
@@ -2534,11 +2601,28 @@ py_binary(
         "//ledare/layout/stick/search:stick_search",
     ],
     tags = ["manual"],
+    deps = [":stick_search_library"],
+)
+
+# That the search's diagram, where `--diagram` leaves it out, is each
+# block's checked-in one, the one that the tests here read of it
+# (`_STICK_FILES`): its own for a block that draws from it, else its example
+# in stick/ (stick_search_test.py).
+py_test(
+    name = "stick_search_test",
+    size = "small",
+    srcs = ["stick_search_test.py"],
+    args = [
+        "--diagram=%s:$(rlocationpath %s)" % (
+            block,
+            _STICK_FILES[block],
+        )
+        for block in _STICK_DIAGRAMS
+    ],
+    data = [_STICK_FILES[block] for block in _STICK_DIAGRAMS],
     deps = [
         ":stick_draw_report_library",
-        "//ledare/layout/stick/search:search_report_py_pb2",
-        "//tools/python:protobuf",
-        "@rules_python//python/runfiles",
+        ":stick_search_library",
     ],
 )
 

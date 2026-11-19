@@ -3110,21 +3110,38 @@ the supply and the diode's drop, so about 2.85 V, no longer the core supply that
 the converter is from); a transient figure of the block's own (no source to base
 one on).
 
-**The buck stage's pictures are MP's rows, which both PDKs share, over MN's,
-`MN_RING` or `MN_SECOND_RING`, which its parameters choose (`second_ring`), and
-MN's drains' track stands between its row and MP's.** On gf180mcuD `finish`
-requires a second ring around the stated junction's ring, and sky130A's deck
-refuses an n-well around the substrate's ring (nwell.6), so the second ring is a
-tap row of one PDK, which a parameter chooses there ("Where one picture draws a
-block on both PDKs, ...", above); MP's part needs none of it, so it stays one
-picture. IO.1 (b) holds PMOS diffusion within 15 um of a marked NCOMP to 2 um of
-an n-well tap's contact, which MP's 5 um fingers beside their tracks can't meet,
-so MN's 8 um `lx` track, which its pin's current needs, stands on the side of MP
-and keeps MP beyond the 15 um: 5009 um^2 on gf180mcuD, where the track below
-MN's row and a 10 um gap stated in its place drew 5548 um^2, in a sweep at MP's
-0.30 um. *Rejected:* a picture per PDK (MP's part twice); narrower MP fingers
+**The buck stage's layout is its stick diagram, which draws MP's rows over MN's
+row in its guard ring, in a second ring where its parameters ask
+(`second_ring`), and stands MN's drains' track between its row and MP's.**
+`buck_stage.stk`, which its BUILD names (`layout = "buck_stage.stk"`), is one
+diagram for both PDKs: on gf180mcuD `finish` requires a second ring around the
+stated junction's ring, and sky130A's deck refuses an n-well around the
+substrate's ring (nwell.6), so the second ring's rails are a PDK's, under
+`when = second_ring` ("Where one picture draws a block on both PDKs, ...",
+above), and MP's rows need none of it. A rail's `ring` names the ring by its top
+rail, so the guard ring is `ringtop` and the second `outer_top`, which the guard
+rings' check and the BUILD's declines name. IO.1 (b) holds PMOS diffusion within
+15 um of a marked NCOMP to 2 um of an n-well tap's contact, which MP's 5 um
+fingers beside their tracks can't meet, so MN's 8 um `lx` track, which its pin's
+current needs, stands on the side of MP and keeps MP beyond the 15 um: 5009 um^2
+on gf180mcuD, where the track below MN's row and a 10 um gap stated in its place
+drew 5548 um^2, in a sweep of the picture at MP's 0.30 um. The diagram states
+the guard ring's vss landing left of the outer ring's vdd landing on `m2` and
+`m3`, `left_of(ring_landing, outer_landing)` under `second_ring`, the order that
+the picture's layout stated beside it (there also on `via2`, which a landing's
+`m2` and `m3` pads hold): the written order doesn't bind two columns whose
+heights don't overlap, and with W's landing left of S's, vss's `m1` rail carries
+1.03 of its electromigration limit on gf180mcuD. The port from the picture
+(proposals/stick_blocks.md, step 5) drew a cell 3.8 % smaller on gf180mcuD and
+0.7 % on sky130A (4764 against 4953 um^2, 2529 against 2546), as the lowering
+packs the rows' channels tighter where the diagram binds less than the picture's
+drawing did, with the same shortfalls listed, and its spec passes after layout
+on both PDKs; gf180mcuD's sign-off rates DMF.5's route end pads Not OK, 13
+landings without a pad, which the picture's drawing had none of. Its MR gives
+the tables. *Rejected:* a diagram per PDK (MP's rows twice); narrower MP fingers
 between taps on both sides (the tracks beside the rows keep the taps beyond 2
-um); the keep-out as a stated gap (the 11 % above).
+um); the keep-out as a stated gap (the 11 % above); keeping the picture until
+every block can port (two clients of the lowering for one block).
 
 ## Deferred
 

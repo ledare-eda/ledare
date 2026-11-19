@@ -12,9 +12,10 @@ placed rows (`Design` calls and spatial orders), and `draw` lowers that like any
 authored routing. Block code imports them from `ledare.layout.routing.pictures`.
 The blocks drawn so far are the examples:
 `blocks/{current_mirror,inverter,ota,strongarm,double_tail,preamp,power_switch,folded_cascode,current_dac,resistor_preamp,voltage_divider}/*_layout.py`;
-the mirror bank's, the first ported, draws from its stick diagram
-([proposals/stick_blocks.md](proposals/stick_blocks.md)). The design and its
-history are in [proposals/routing_pictures.md](proposals/routing_pictures.md).
+the mirror bank's, the first ported, and the buck stage's draw from their stick
+diagrams ([proposals/stick_blocks.md](proposals/stick_blocks.md)). The design
+and its history are in
+[proposals/routing_pictures.md](proposals/routing_pictures.md).
 
 Pictures are written in ASCII, or edited with ASCII characters, and kept in
 Unicode, which `bazel run //:format` writes column for column but for labels'

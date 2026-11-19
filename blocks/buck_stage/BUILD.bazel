@@ -1,7 +1,7 @@
 load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("//blocks:voltages.bzl", "excursions")
-load("//ledare:ledare.bzl", "ledare_block", "picture_explain")
+load("//ledare:ledare.bzl", "ledare_block")
 
 package(default_visibility = ["//blocks:users"])
 
@@ -59,14 +59,14 @@ _RING_WIDTH_WHY = _RING_CHANNELS + ", beside the rings' rails and columns at the
 _RING_ROOM = {
     item: {"why": _RING_ROOM_WHY}
     for item in (
-        "guard: left room",
-        "guard: right room",
-        "guard: top room",
-        "second: top room",
+        "ringtop: left room",
+        "ringtop: right room",
+        "ringtop: top room",
+        "outer_top: top room",
     )
 } | {
     "%s: %s width" % (ring, side): {"why": _RING_WIDTH_WHY}
-    for ring in ("guard", "second")
+    for ring in ("ringtop", "outer_top")
     for side in ("top", "bottom", "left", "right")
 }
 
@@ -83,9 +83,7 @@ ledare_block(
         pdk: {"voltages": voltages}
         for pdk, voltages in excursions(_EXCURSIONS, "dead times").items()
     },
-    layout_deps = ["//ledare/layout/routing/pictures"],
-    layout_py = "buck_stage_layout:buck_stage_layout",
-    layout_py_srcs = ["buck_stage_layout.py"],
+    layout = "buck_stage.stk",
     parameters_files = _PARAMETERS_FILES,
     requirements_files = {
         "gf180mcuD": "requirements/gf180mcuD.txtpb",
@@ -98,14 +96,6 @@ ledare_block(
     ],
 )
 
-# What each element of the routing pictures expands to, for reading them:
-# `bazel run //blocks/buck_stage:buck_stage_picture_explain`.
-picture_explain(
-    name = "buck_stage_picture_explain",
-    layout_py = "buck_stage_layout:buck_stage_layout",
-    parameters = ":buck_stage_parameters",
-)
-
 # The voltage check's report on gf180mcuD, private to this package as every
 # check's report is, for framework_tests's `buck_stage_forward_bias_test`,
 # which holds the block's statement of MN's drain on it, without it, and
@@ -114,5 +104,14 @@ alias(
     name = "buck_stage_gf180mcuD_voltages_report_for_framework_tests",
     testonly = True,
     actual = ":buck_stage_gf180mcuD_voltages_report",
+    visibility = ["//framework_tests:__pkg__"],
+)
+
+# The diagram, which Ledare's tests in framework_tests take as a specimen:
+# the stick harness draws it, and pins the points that its symmetry
+# statements leave without an image (framework_tests/README.md).
+filegroup(
+    name = "buck_stage_diagram",
+    srcs = ["buck_stage.stk"],
     visibility = ["//framework_tests:__pkg__"],
 )

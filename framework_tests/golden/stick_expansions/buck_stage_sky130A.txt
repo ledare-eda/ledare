@@ -1026,8 +1026,8 @@ nodes:
   pin ringtop/nrow.vss.sd.100 source ringtop.rail native_area off
   pin nrow.vss.sd.101 source nrow.vss.sd.101 native_area auto
   pin ringtop/nrow.vss.sd.101 source ringtop.rail native_area off
-  pin vss@ringtop.pin source ringtop.rail native_area off
-  via vss@ringtop m1 to m3 at vss@ringtop.pin
+  pin ring_landing.pin source ringtop.rail native_area off
+  via ring_landing m1 to m3 at ring_landing.pin
   pin nrow.lx.sd.1 source nrow.lx.sd.1 native_area auto
   via t_lx_nrow.lx/nrow.lx.sd.1.via m1 to m2
   pin nrow.lx.sd.2 source nrow.lx.sd.2 native_area auto
@@ -1140,7 +1140,7 @@ segments:
   lx/t_lx_lower-t_lx_upper on m3: lx@t_lx_lower up to lx@t_lx_upper
   lx/t_lx_nrow-t_lx_lower on m3: lx@t_lx_nrow up to lx@t_lx_lower
   lx/bottom-t_lx_nrow on m3: lx.bottom up to lx@t_lx_nrow
-  vss/bottom-ringtop on m3: vss.bottom up to vss@ringtop
+  vss/bottom-ringtop on m3: vss.bottom up to ring_landing
   well/mid-vdd_upper on m4: well@mid up to well@vdd_upper
   well/vdd_lower-mid on m4: well@vdd_lower up to well@mid
   t_pg_upper.pg/upper.pg.gate.0.escape on m1: upper.pg.gate.0 up to t_pg_upper.pg/upper.pg.gate.0.via
@@ -3358,8 +3358,8 @@ provenance:
   ringtop/nrow.vss.sd.100: buck_stage.stk:66:21: the pin of `ringtop` where one of `nrow`'s contacts of "vss" is strapped to it
   nrow.vss.sd.101: buck_stage.stk:66:21: one of `nrow`'s contacts of "vss"
   ringtop/nrow.vss.sd.101: buck_stage.stk:66:21: the pin of `ringtop` where one of `nrow`'s contacts of "vss" is strapped to it
-  vss@ringtop.pin: buck_stage.stk:67:21: the pin of `ringtop` where `vss` lands on `ringtop`
-  vss@ringtop: buck_stage.stk:67:21: the via where `vss` lands on `ringtop`
+  ring_landing.pin: buck_stage.stk:67:21: the pin of `ringtop` where `vss` lands on `ringtop`
+  ring_landing: buck_stage.stk:67:21: the via where `vss` lands on `ringtop`
   nrow.lx.sd.1: buck_stage.stk:71:48: one of `nrow`'s contacts of "lx"
   t_lx_nrow.lx/nrow.lx.sd.1.via: buck_stage.stk:71:48: the via of the wire of "lx" on `t_lx_nrow` over one of `nrow`'s contacts of "lx"
   nrow.lx.sd.2: buck_stage.stk:71:48: one of `nrow`'s contacts of "lx"

@@ -10,19 +10,20 @@ takes as arguments (proposals/stick_blocks.md, step 6b; stick_format.md,
         [--apply] [--diagram=PATH] [--jobs=N] \\
         [--limits=WORK,CONFLICTS,BUDGET]
 
-The diagram is the block's checked-in one where left out, which `--apply`
-then writes the proposal into, where every variant confirmed it. Relative
-paths are of the directory that it runs from. It writes into DIR the
-search's outputs, and its report as text (report.txtpb) beside the binary
-one that the search writes; it removes nothing, as the search replaces an
-earlier search's outputs itself. It writes the text report only of a run
-that wrote its outputs, which the search's exit status, 0 or 1, says, never
-of an earlier run's binary report, and replaces its name rather than write
-through it, so that a link there to the diagram, or to anything, is never
-written through. `--limits` gives the lowering's limits to
-the search's freed draws alone, every strict draw at the build's (the
-search's own `--limits`, which checks them). Its exit status is the
-search's."""
+The diagram is the block's checked-in one where left out
+(`default_diagram`): its own, in its package, for a block that draws from
+it, else its example in framework_tests/stick/; which `--apply` then writes
+the proposal into, where every variant confirmed it. Relative paths are of
+the directory that it runs from. It writes into DIR the search's outputs,
+and its report as text (report.txtpb) beside the binary one that the search
+writes; it removes nothing, as the search replaces an earlier search's
+outputs itself. It writes the text report only of a run that wrote its
+outputs, which the search's exit status, 0 or 1, says, never of an earlier
+run's binary report, and replaces its name rather than write through it, so
+that a link there to the diagram, or to anything, is never written through.
+`--limits` gives the lowering's limits to the search's freed draws alone,
+every strict draw at the build's (the search's own `--limits`, which checks
+them). Its exit status is the search's."""
 
 from __future__ import annotations
 
@@ -38,6 +39,17 @@ from python.runfiles import runfiles
 
 from framework_tests import stick_draw_report, stick_layouts
 from ledare.layout.stick.search import search_report_pb2
+
+
+def default_diagram(workspace: Path, block: str) -> Path:
+    """The checked-in diagram of `block` in the source tree at `workspace`:
+    `blocks/<block>/<block>.stk`, which a block that draws from its own
+    diagram names as its `layout`, where it exists, else the example of a
+    block not yet ported to its diagram, `framework_tests/stick/<block>.stk`
+    (proposals/stick_blocks.md, "A port, steps 4 and 5"). A port moves the
+    one to the other, so a ported block needs no entry here."""
+    own = workspace / "blocks" / block / f"{block}.stk"
+    return own if own.exists() else workspace / "framework_tests/stick" / f"{block}.stk"
 
 
 def main(argv: Sequence[str]) -> int:
@@ -57,7 +69,7 @@ def main(argv: Sequence[str]) -> int:
     block = args.block
     here = Path(os.environ.get("BUILD_WORKING_DIRECTORY", "."))
     workspace = Path(os.environ.get("BUILD_WORKSPACE_DIRECTORY", "."))
-    diagram = args.diagram or workspace / f"framework_tests/stick/{block}.stk"
+    diagram = args.diagram or default_diagram(workspace, block)
     diagram = diagram if diagram.is_absolute() else here / diagram
     output = args.output if args.output.is_absolute() else here / args.output
     files = runfiles.Create()

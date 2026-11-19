@@ -14,13 +14,13 @@ message BuckStageParameters {
   ledare.MosfetSize low_side = 2 [features.field_presence = LEGACY_REQUIRED];
   // How wide the layout draws vdd's and vss's wires on m2 and m3, which
   // carry the switches' current, and the pads there of the vias where
-  // they meet (width(...) in its picture). Unset, each layer's least
-  // width; set, more than 0.
+  // they meet (width(...) in its stick diagram). Unset, each layer's
+  // least width; set, more than 0.
   ledare.Length wire_width = 3;
   // How tall the layout draws the rails that carry the switches' sources'
   // current: the tap's between MP's rows, vdd's, and the ring's top tap,
-  // vss's, which MN's sources strap up to (tap(..., rail_width=...)).
-  // Unset, the least that holds a via's pad; set, more than 0.
+  // vss's, which MN's sources strap up to (a rail's `width` in its stick
+  // diagram). Unset, the least that holds a via's pad; set, more than 0.
   ledare.Length rail_width = 4;
   // How wide the layout draws lx's wires on m2 and m3, as wire_width
   // does vdd's and vss's: its pin carries the load's whole current, where

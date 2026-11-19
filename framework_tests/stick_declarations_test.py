@@ -33,7 +33,7 @@ import importlib
 import re
 import sys
 import unittest
-from collections.abc import Callable, Iterator, Mapping
+from collections.abc import Callable
 from dataclasses import dataclass
 
 from google.protobuf import text_format
@@ -60,44 +60,10 @@ class Difference:
     change: Callable[[Declarations], bool]
 
 
-def _taps(found: Declarations) -> Iterator[declarations_pb2.Taps]:
-    """Each row of taps of ``found``."""
-    for frame in found.frames:
-        for row in frame.rows:
-            if row.WhichOneof("row") == "taps":
-                yield row.taps
-
-
-def renamed_rings(names: Mapping[str, str]) -> Callable[[Declarations], bool]:
-    """The change that renames the rings that ``names`` maps, where the
-    taps state them, as their own ring and as the ring that it surrounds."""
-
-    def change(found: Declarations) -> bool:
-        changed = False
-        for taps in _taps(found):
-            for field in ("ring", "around"):
-                name = getattr(taps, field)
-                if name in names:
-                    setattr(taps, field, names[name])
-                    changed = True
-        return changed
-
-    return change
-
-
-# The differences that stay, by block, each with its reason.
-EXPECTED: dict[str, tuple[Difference, ...]] = {
-    "buck_stage": (
-        Difference(
-            "its rings' names",
-            "A diagram names no ring: a rail's `ring` names the ring's top rail, "
-            "by whose label the expansion names the ring, where Python's "
-            "`ring(...)` names it (`guard`, `second`). A ring's name is the rows' "
-            "placement's word for it alone, which no check reads but its own.",
-            renamed_rings({"ringtop": "guard", "outer_top": "second"}),
-        ),
-    ),
-}
+# The differences that stay, by block, each with its reason: none since the
+# buck stage, whose rings a diagram names by their top rails, draws from
+# its own diagram (proposals/stick_blocks.md, "A port, steps 4 and 5").
+EXPECTED: dict[str, tuple[Difference, ...]] = {}
 
 # The variants whose layout declares no rows, as it draws its devices
 # otherwise, each with its reason: the test holds that it makes no request
@@ -135,7 +101,6 @@ class Variant:
 # declarations to, and leaves this test (proposals/stick_blocks.md, "A
 # port, steps 4 and 5").
 _GENERATORS = {
-    "buck_stage": "buck_stage.buck_stage_layout:buck_stage_layout",
     "current_dac": "current_dac.current_dac_layout:current_dac_layout",
     "folded_cascode": "folded_cascode.folded_cascode_layout:folded_cascode_layout",
     "miller_ota": "miller_ota.miller_ota_layout:miller_ota_layout",

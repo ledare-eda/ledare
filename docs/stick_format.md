@@ -1729,9 +1729,9 @@ write for each (its parameters, its circuit and its nets' images in binary, and
 the PDK's descriptor), and prints each diagnostic at its place with the variants
 that it holds in, then the points that the symmetry statements give no image.
 `//framework_tests:stick_diagrams_test` checks the seven example diagrams so,
-those in `framework_tests/stick/` and the mirror bank's in its package, which it
-draws from, and pins their unpaired points in `framework_tests/stick/`, in
-`<block>_unpaired.txt` each.
+those in `framework_tests/stick/` and the mirror bank's and the buck stage's in
+their packages, which they draw from, and pins their unpaired points in
+`framework_tests/stick/`, in `<block>_unpaired.txt` each.
 
 ## Formatting
 

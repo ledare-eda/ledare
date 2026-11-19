@@ -264,6 +264,23 @@ against their blocks.
    the folded cascode), then the seven without one (current_mirror, double_tail,
    inverter, ota, power_switch, preamp, resistor_preamp).
 
+   - Built: the buck stage, `blocks/buck_stage/buck_stage.stk`, moved from
+     `framework_tests/stick/`, as the block's `layout`, its layout module and
+     `picture_explain` gone. Its diagram states besides the order that its
+     layout module stated beside its picture, the guard ring's vss landing left
+     of the outer ring's vdd landing on `m2` and `m3`
+     (`left_of(ring_landing, outer_landing)` under `second_ring`), which
+     `stick_pictures_test` didn't compare, as it leaves orders out: without it,
+     vss's `m1` rail on gf180mcuD carried 1.03 of its electromigration limit.
+     Its cell is 3.8 % smaller on gf180mcuD and 0.7 % on sky130A; its checks and
+     its spec pass with the same shortfalls, the guard rings' named by their top
+     rails, and gf180mcuD's sign-off rates DMF.5's route end pads Not OK, 13
+     landings without a pad; its MR gives the tables. It left the comparisons
+     with its Python, and `stick_declarations_test` pins no difference now.
+     `buck_stage_stick_test` holds the counterparts of its pictures' test: its
+     rings as its parameters choose them, and labels renamed drawing the same
+     cell; its proof's soundness test draws its diagram through `references`.
+
 6. **Reports in the diagram's names,** after lowering.md's step 6: each open
    choice's value, and the conflicts, by the diagram's labels and places.
 

@@ -60,11 +60,11 @@ layout(
                     butted = True,
                 ),
                 vdd_lower := rail("vdd", well),
-                outer_top := rail("vdd", well, when = second_ring),
+                outer_top := rail("vdd", outer_landing := via(well), when = second_ring),
                 ringtop := rail(
                     "vss",
                     contacts(nrow, "vss"),
-                    vss,
+                    ring_landing := via(vss),
                     contact_rows = 4,
                     width = p().rail_width,
                 ),
@@ -84,6 +84,13 @@ layout(
         width(["vdd"], p().wire_width, layers = ["m2", "m3", "m4"]),
         width(["vss"], p().wire_width, layers = ["m2", "m3"]),
         width(["lx"], p().lx_width, layers = ["m2", "m3"]),
+        left_of(
+            ring_landing,
+            outer_landing,
+            layers = ["m2", "m3"],
+            why = "the guard ring's vss landing, S's, left of the outer ring's vdd landing, W's, on m2 and m3, which holds their via2 cuts too: with W's left of S's, vss's m1 rail on gf180mcuD carries 1.03 of its electromigration limit where vss's strap meets it",
+            when = second_ring,
+        ),
         require(
             p().rail_width == None or p().rail_width > 0,
             why = "rail_width must be positive when set; unset, it is the least",
