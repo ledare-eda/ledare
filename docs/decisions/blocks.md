@@ -448,19 +448,19 @@ children, as `name_code` holds the generated module, which is written from it; a
 block with a diagram and no script keeps it from `name_code`, so its actions'
 inputs stay the same bytes. `name_generated_module` writes the script's
 generator as `<stem>.py`, which `name_code` and `name_schematic_code` hold, with
-`//ledare/schematic/procedural:script` and the host, so that the block's code
-imports it as it imported a generator, and `generator` is its module's
-(schematics.md, "Python imports a script's generator from a module that the
-build writes"); `name_generated_module_test` holds the circuit that it builds to
-the actions' on each process. *Rejected:* `procedural_schematic` as an attribute
-of its own (a block has one schematic, and two attributes need a check that one
-is set, as `layout` and `layout_py` do); the children's circuits by their
-targets' labels, which the parent's macro would write (a variant of the parent
-has only its block's provider, and a child without the process would be a
-missing target rather than an error that says why); the descriptor set through
-`name_code`, as a diagram's is (a cycle); a test of the generated module in each
-variant (a variant runs the same programs on the same script, which the block's
-test holds).
+`//ledare/schematic/procedural:script` and the host's and the finish's programs,
+so that the block's code imports it as it imported a generator, and `generator`
+is its module's (schematics.md, "Python imports a script's generator from a
+module that the build writes"); `name_generated_module_test` holds the circuit
+that it builds to the actions' on each process. *Rejected:*
+`procedural_schematic` as an attribute of its own (a block has one schematic,
+and two attributes need a check that one is set, as `layout` and `layout_py`
+do); the children's circuits by their targets' labels, which the parent's macro
+would write (a variant of the parent has only its block's provider, and a child
+without the process would be a missing target rather than an error that says
+why); the descriptor set through `name_code`, as a diagram's is (a cycle); a
+test of the generated module in each variant (a variant runs the same programs
+on the same script, which the block's test holds).
 
 **A block's parameters are written in binary too, and its circuit from its
 schematic alone, each by an action of its own that no check reads.** On each

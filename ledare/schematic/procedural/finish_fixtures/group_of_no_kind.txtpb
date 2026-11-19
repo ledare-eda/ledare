@@ -1,0 +1,44 @@
+# proto-file: ledare/schematic/procedural/declarations.proto
+# proto-message: ledare.procedural.Declarations
+#
+# The declarations that group_of_no_kind.star would state, of a group of
+# a property that the finish doesn't know, which no word of the host's
+# states.
+
+module: "group_of_no_kind"
+script: "group_of_no_kind.star"
+ports { port { name: "a" direction: INOUT role: SIGNAL } }
+ports { port { name: "b" direction: INOUT role: SIGNAL } }
+parts {
+  name: "C1"
+  place { call { line: 5 column: 1 end_line: 5 end_column: 61 } }
+  device {
+    kind: CAPACITOR
+    device_class: "mim"
+    pins { pin: "a" net: "a" }
+    pins { pin: "b" net: "b" }
+    width_nm: 6000
+    length_nm: 6000
+    multiplier: 1
+  }
+}
+parts {
+  name: "C2"
+  place { call { line: 6 column: 1 end_line: 6 end_column: 61 } }
+  device {
+    kind: CAPACITOR
+    device_class: "mim"
+    pins { pin: "a" net: "a" }
+    pins { pin: "b" net: "b" }
+    width_nm: 6000
+    length_nm: 6000
+    multiplier: 1
+  }
+}
+intents {
+  place { call { line: 8 column: 10 end_line: 8 end_column: 32 } }
+  group {
+    kind: "centroid"
+    members: [ "C1", "C2" ]
+  }
+}

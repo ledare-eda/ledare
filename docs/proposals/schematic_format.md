@@ -489,8 +489,8 @@ states each word inline, in code that reads Starlark's values: which port word
 gives which direction and role, which device word which kind, pins and sizes,
 each intent word's arguments and defaults. The twenty group properties' names
 are stated three times, in the host's macro, the Rust finish's `GROUPS` and the
-classes of `ledare/schematic/intents.py`, which `finish.py` reads its table
-from, with tests between.
+classes of `ledare/schematic/intents.py`, which the circuit parity test's copy
+of the Python finish reads its table from, with tests between.
 
 A crate, `schematic_words`, in `ledare/schematic/words/`, holds the vocabulary,
 on the declarations' and the circuit's protos alone, with neither Starlark nor
@@ -650,10 +650,10 @@ touches Ledare, and the lint and format checks.
    `ledare/file_format/prose`, whose crate stays `prose_blocks`. The crate's
    users are Stick's front end and the scripts' host, and the prose crate's
    Stick's front end and `spec_format`; a path or the crate's name also stands
-   in comments of their code, in `finish.py`'s docstring, in the decisions that
-   [What it changes of the decisions](#what-it-changes-of-the-decisions) lists
-   and in procedural_schematics.md. Nothing else changes. Done when nothing
-   names an old path or the old crate.
+   in comments of their code, in the finish's (`finish.rs`), in the decisions
+   that [What it changes of the decisions](#what-it-changes-of-the-decisions)
+   lists and in procedural_schematics.md. Nothing else changes. Done when
+   nothing names an old path or the old crate.
 
 2. **What is shared,** four MRs. The first three change no behaviour.
 

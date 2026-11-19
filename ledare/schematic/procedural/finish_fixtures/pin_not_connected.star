@@ -1,0 +1,5 @@
+"""A resistor with a pin on no net and a pin left out, which the host refuses."""
+
+ports([inout("a"), inout("b"), ground("vss")])
+
+resistor("R1", "poly_high", a = "", b = "b", l = 4000)

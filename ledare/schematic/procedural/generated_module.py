@@ -6,8 +6,9 @@ The module is the script's path without `.star`, `/` as `.`,
 `blocks.cdac.cdac`, and holds a `ScriptGenerator` under the script's name,
 `cdac`: of the script's text, the class of the block's parameters, which it
 imports from the Python module of the proto file that defines its message,
-the generator of each child, and the host's path in the runfiles. So it
-needs no path of the block's, and finds nothing by a place of its own.
+the generator of each child, and the paths in the runfiles of the host's
+program and the finish's. So it needs no path of the block's, and finds
+nothing by a place of its own.
 
 Usage (see `generated_module` in script.bzl):
 
@@ -15,7 +16,8 @@ Usage (see `generated_module` in script.bzl):
         --descriptors=<name_parameters_descriptors.binpb>
         --message=<the parameters message's full name> --block=<label>
         [--child=<field>=<module:function> ...]
-        --host=<the host's path in the runfiles> --output=<cdac.py>
+        --host=<the host's path in the runfiles>
+        --finish=<the finish's path in the runfiles> --output=<cdac.py>
 
 It fails, saying why, on a message that the descriptor set lacks, or that
 another message holds, whose class no module gives by its name alone.
@@ -86,11 +88,13 @@ def module_text(
     parameters: tuple[str, str],
     children: Mapping[str, str],
     host: str,
+    finish: str,
 ) -> str:
     """The module of the script `script`, whose text is `text`, of the
     block `block`: its parameters' module and class, `parameters`, its
     children's generators, each `module:function` by its field, and the
-    host's path in the runfiles."""
+    paths in the runfiles of the host's program, `host`, and the
+    finish's, `finish`."""
     path = PurePosixPath(script)
     stem = path.name.removesuffix(".star")
     if path.suffix != ".star" or not _NAME.match(stem):
@@ -145,6 +149,7 @@ def module_text(
             f"    text={text!r},",
             f"    children={{{given}}},",
             f'    host="{host}",',
+            f'    finish="{finish}",',
             ")",
             "",
         ]
@@ -169,6 +174,7 @@ def main(argv: Sequence[str]) -> int:
     parser.add_argument("--block", required=True)
     parser.add_argument("--child", action="append", default=[], type=_child)
     parser.add_argument("--host", required=True)
+    parser.add_argument("--finish", required=True)
     parser.add_argument("--output", required=True, type=Path)
     args = parser.parse_args(argv)
     children = dict(args.child)
@@ -182,6 +188,7 @@ def main(argv: Sequence[str]) -> int:
             parameters=python_class(args.descriptors.read_bytes(), args.message),
             children=children,
             host=args.host,
+            finish=args.finish,
         )
     except ModuleError as error:
         print(f"{args.block}: {error}", file=sys.stderr)

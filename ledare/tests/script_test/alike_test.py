@@ -18,6 +18,7 @@ from ledare.tests.script_test.alike_pb2 import AlikeParameters, ChildParameters
 
 _SCRIPT = "ledare/tests/script_test/alike.star"
 _HOST = "_main/ledare/schematic/procedural/script_declarations"
+_FINISH = "_main/ledare/schematic/procedural/script_circuit"
 
 # The width of the chain's resistors, which differs between the PDKs, as
 # each PDK has its own parameters: gf180mcuD's poly_high is 1 µm wide at
@@ -82,6 +83,7 @@ class AlikeTest(unittest.TestCase):
             text=_text(),
             children={"leg": alike.leg},
             host=_HOST,
+            finish=_FINISH,
         )
         names: set[str] = set()
         for pdk_name in sorted(_RESISTOR_WIDTH_NM):

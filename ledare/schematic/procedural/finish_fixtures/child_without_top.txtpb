@@ -1,0 +1,16 @@
+# proto-file: ledare/schematic/procedural/declarations.proto
+# proto-message: ledare.procedural.Declarations
+#
+# Declarations of an instance of the child `headless`, whose package
+# lacks its top: its caller's error.
+
+module: "child_without_top"
+script: "child_without_top.star"
+ports { port { name: "a" direction: INOUT role: SIGNAL } }
+parts {
+  name: "XH"
+  instance {
+    child: "headless"
+    pins { pin: "a" net: "a" }
+  }
+}

@@ -1,0 +1,36 @@
+# proto-file: ledare/schematic/procedural/declarations.proto
+# proto-message: ledare.procedural.Declarations
+#
+# The declarations that placed_twice.star would state, which the host
+# refuses: a part placed twice, which `Netlist.place` refuses at its second
+# place.
+
+module: "placed_twice"
+script: "placed_twice.star"
+ports { port { name: "a" direction: INOUT role: SIGNAL } }
+ports { port { name: "b" direction: INOUT role: SIGNAL } }
+ports { port { name: "vss" direction: INOUT role: GROUND } }
+parts {
+  name: "R1"
+  place { call { line: 5 column: 1 end_line: 5 end_column: 70 } }
+  device {
+    kind: RESISTOR
+    device_class: "poly_high"
+    pins { pin: "a" net: "a" }
+    pins { pin: "b" net: "b" }
+    pins { pin: "body" net: "vss" }
+    length_nm: 4000
+  }
+}
+parts {
+  name: "R1"
+  place { call { line: 6 column: 1 end_line: 6 end_column: 70 } }
+  device {
+    kind: RESISTOR
+    device_class: "poly_high"
+    pins { pin: "a" net: "b" }
+    pins { pin: "b" net: "a" }
+    pins { pin: "body" net: "vss" }
+    length_nm: 4000
+  }
+}

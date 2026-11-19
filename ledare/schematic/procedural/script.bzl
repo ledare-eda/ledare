@@ -10,7 +10,6 @@ writes the Python module of its generator (`generated_module`)
 """
 
 load("//ledare:block_info.bzl", "LedareBlockInfo", "check_process")
-load("//ledare:single_cpu.bzl", "single_cpu_action")
 load("//ledare:users.bzl", "USERS")
 
 visibility(USERS)
@@ -176,12 +175,9 @@ def script_circuit_actions(ctx, info, pdk, parameters, pdk_descriptor, host, fin
         progress_message = "Evaluating the schematic script of %{label}",
     )
 
-    # On one CPU, as the circuit writer that it replaces: it runs the
-    # finish in Python, which imports NumPy.
-    single_cpu_action(
-        ctx,
-        runner = finish,
-        args = [
+    ctx.actions.run(
+        executable = finish,
+        arguments = [
             "--declarations=" + declarations.path,
             "--script=" + script.file.path,
             "--pdk-descriptor=" + pdk_descriptor.path,
@@ -214,6 +210,7 @@ def _generated_module_impl(ctx):
     for field, target in sorted(ctx.attr.children.items()):
         args.add("--child=%s=%s" % (field, target[LedareBlockInfo].generator))
     args.add("--host=" + _rlocationpath(ctx, ctx.executable.host))
+    args.add("--finish=" + _rlocationpath(ctx, ctx.executable.finish))
     args.add("--output=" + out.path)
     ctx.actions.run(
         executable = ctx.executable._writer,
@@ -230,7 +227,8 @@ def _generated_module_impl(ctx):
 # tests (ledare/schematic/procedural/generated_module.py). It holds a
 # `ScriptGenerator` of the script's text, its parameters' class, which the
 # descriptor set names the Python module of, its children's generators, from
-# their LedareBlockInfo, and the host's path in the runfiles.
+# their LedareBlockInfo, and the paths in the runfiles of the host's program
+# and the finish's.
 generated_module = rule(
     implementation = _generated_module_impl,
     attrs = {
@@ -242,6 +240,13 @@ generated_module = rule(
         # The descriptor set of the block's protos,
         # `name_parameters_descriptors`.
         "descriptors": attr.label(mandatory = True, allow_single_file = [".binpb"]),
+        # The finish's program, whose path in the runfiles the module holds;
+        # the module's library carries it in its runfiles.
+        "finish": attr.label(
+            default = "//ledare/schematic/procedural:script_circuit",
+            executable = True,
+            cfg = "target",
+        ),
         # The host, whose path in the runfiles the module holds; the module's
         # library carries it in its runfiles.
         "host": attr.label(

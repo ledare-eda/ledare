@@ -1,0 +1,18 @@
+# proto-file: ledare/circuit/circuit.proto
+# proto-message: ledare.Package
+# A child that the finish's fixtures are given: a testbench, which a
+# manufacturable module can't place.
+top: "bench_0123456789ab"
+modules {
+  name: "bench_0123456789ab"
+  kind: TESTBENCH
+  ports { name: "a" direction: INOUT role: SIGNAL }
+  ports { name: "b" direction: INOUT role: SIGNAL }
+  netlist {
+    nets: [ "a", "b" ]
+    devices {
+      name: "R1"
+      ideal_resistor { a: "a" b: "b" ohms: 1000 }
+    }
+  }
+}

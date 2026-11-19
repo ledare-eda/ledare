@@ -1,0 +1,293 @@
+# What the finish makes of each fixture of finish_fixtures/ on each PDK, as
+# finish_fixtures_test writes it.
+
+== child_ideal.txtpb on gf180mcuD and sky130A
+child_ideal.star:5:1: part XB is ideal (a testbench element) but this is a manufacturable block
+instance("XB", child("testbench"), a = "a", b = "b")
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== child_not_given.txtpb on gf180mcuD and sky130A
+caller: XD places the child `dac`, which the finish isn't given: it is given headless, left, orphan, right, testbench, twin, uncanonical, unsupported
+
+== child_uncanonical.txtpb on gf180mcuD and sky130A
+caller: the package of child_uncanonical can't be canonical: unsupported: device 'M3' has no kind
+
+== child_unhashable.txtpb on gf180mcuD and sky130A
+caller: the module of child_unhashable can't be hashed: missing: module 'lost_0123456789ab'
+
+== child_unsupported.txtpb on gf180mcuD and sky130A
+caller: the package of child_unsupported can't be validated: unsupported: polarity 5, which names no polarity
+
+== child_without_top.txtpb on gf180mcuD and sky130A
+caller: the child that XH places has no module 'lost_0123456789ab', its top; it is no circuit of the build's
+
+== device_of_no_kind.txtpb on gf180mcuD and sky130A
+caller: a device of no kind that the finish knows (9); the declarations aren't the host's
+
+== electrical_names_no_intent.star on gf180mcuD and sky130A
+electrical_names_no_intent.star:8:10: moderate_match: `electrical` names `drop`, which is no electrical intent: they are wiring_drop_match and equal_coupling_per_unit
+intents([moderate_match(["C1", "C2"], electrical = ["wiring_drop_match", "drop"])])
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== every_other_word.star on gf180mcuD
+module every_other_word_39dc116d5aa9
+source DummySwitch: dummy_switch MD switch MS node vout ratio 1/2
+source Aggressor: aggressor clk
+source SpeedCritical: speed_critical clk
+source Sensitive: sensitive vout
+source ResistanceCritical: resistance_critical vin
+source AgingCritical: aging_critical MS
+source ForwardBiased: forward_biased MD d why "vout swings below vss as the switch opens"
+
+== every_other_word.star on sky130A
+module every_other_word_38984705d962
+source DummySwitch: dummy_switch MD switch MS node vout ratio 1/2
+source Aggressor: aggressor clk
+source SpeedCritical: speed_critical clk
+source Sensitive: sensitive vout
+source ResistanceCritical: resistance_critical vin
+source AgingCritical: aging_critical MS
+source ForwardBiased: forward_biased MD d why "vout swings below vss as the switch opens"
+
+== every_part.star on gf180mcuD
+module every_part_4f39d2db0071
+image inn inp
+image inp inn
+image outn outp
+image outp outn
+source precise_match: match [M1, M2] geometry [UNIT_DEVICES] electrical []
+source precise_match: match [M1, M2] geometry [GATE_DIRECTION] electrical []
+source precise_match: match [M1, M2] geometry [PROXIMITY] electrical []
+source precise_match: match [M1, M2] geometry [SAME_WELL] electrical []
+source precise_match: match [M1, M2] geometry [SAME_CONTACT_POSITIONS] electrical []
+source precise_match: match [M1, M2] geometry [CURRENT_DIRECTION] electrical []
+source precise_match: match [M1, M2] geometry [INTERDIGITATION] electrical []
+source precise_match: match [M1, M2] geometry [EQUAL_DIFFUSION_LENGTHS] electrical []
+source precise_match: match [M1, M2] geometry [EQUAL_METAL_COVERAGE] electrical []
+source precise_match: match [M1, M2] geometry [NO_MIM_ABOVE] electrical []
+source precise_match: match [M1, M2] geometry [NON_MINIMUM_SIZE] electrical []
+source precise_match: match [M1, M2] geometry [EQUAL_WIRING] electrical []
+source precise_match: match [M1, M2] geometry [COMMON_CENTROID] electrical []
+source precise_match: match [M1, M2] geometry [EQUAL_SECOND_MOMENTS] electrical []
+source precise_match: match [M1, M2] geometry [COMPACT_PLACEMENT] electrical []
+source precise_match: match [M1, M2] geometry [EQUAL_WELL_EDGES] electrical []
+source precise_match: match [M1, M2] geometry [NO_UNRELATED_CONDUCTORS] electrical []
+source precise_match: match [M1, M2] geometry [] electrical [WIRING_DROP_MATCH]
+source precise_match: match [M1, M2] geometry [] electrical [EQUAL_COUPLING_PER_UNIT]
+source moderate_match: match [R1, R2] geometry [UNIT_DEVICES] electrical []
+source moderate_match: match [R1, R2] geometry [GATE_DIRECTION] electrical []
+source moderate_match: match [R1, R2] geometry [PROXIMITY] electrical []
+source moderate_match: match [R1, R2] geometry [SAME_WELL] electrical []
+source moderate_match: match [R1, R2] geometry [SAME_CONTACT_POSITIONS] electrical []
+source moderate_match: match [R1, R2] geometry [CURRENT_DIRECTION] electrical []
+source moderate_match: match [R1, R2] geometry [INTERDIGITATION] electrical []
+source moderate_match: match [R1, R2] geometry [END_DUMMIES] electrical []
+source moderate_match: match [R1, R2] geometry [EQUAL_DIFFUSION_LENGTHS] electrical []
+source moderate_match: match [R1, R2] geometry [EQUAL_METAL_COVERAGE] electrical []
+source moderate_match: match [R1, R2] geometry [NO_MIM_ABOVE] electrical []
+source moderate_match: match [R1, R2] geometry [NON_MINIMUM_SIZE] electrical []
+source moderate_match: match [R1, R2] geometry [EQUAL_WIRING] electrical []
+source Symmetric: symmetry M1 M2
+source Symmetric: symmetry R1 R2
+source ParasiticSymmetry: mirror_parasitics [outp, outn] capacitance true resistance true exclude []
+source Sensitive: sensitive tail
+source CommonCentroid: match [M1, M2] geometry [COMMON_CENTROID] electrical []
+
+== every_part.star on sky130A
+module every_part_98dbcce33d72
+image inn inp
+image inp inn
+image outn outp
+image outp outn
+source precise_match: match [M1, M2] geometry [UNIT_DEVICES] electrical []
+source precise_match: match [M1, M2] geometry [GATE_DIRECTION] electrical []
+source precise_match: match [M1, M2] geometry [PROXIMITY] electrical []
+source precise_match: match [M1, M2] geometry [SAME_WELL] electrical []
+source precise_match: match [M1, M2] geometry [SAME_CONTACT_POSITIONS] electrical []
+source precise_match: match [M1, M2] geometry [CURRENT_DIRECTION] electrical []
+source precise_match: match [M1, M2] geometry [INTERDIGITATION] electrical []
+source precise_match: match [M1, M2] geometry [EQUAL_DIFFUSION_LENGTHS] electrical []
+source precise_match: match [M1, M2] geometry [EQUAL_METAL_COVERAGE] electrical []
+source precise_match: match [M1, M2] geometry [NO_MIM_ABOVE] electrical []
+source precise_match: match [M1, M2] geometry [NON_MINIMUM_SIZE] electrical []
+source precise_match: match [M1, M2] geometry [EQUAL_WIRING] electrical []
+source precise_match: match [M1, M2] geometry [COMMON_CENTROID] electrical []
+source precise_match: match [M1, M2] geometry [EQUAL_SECOND_MOMENTS] electrical []
+source precise_match: match [M1, M2] geometry [COMPACT_PLACEMENT] electrical []
+source precise_match: match [M1, M2] geometry [EQUAL_WELL_EDGES] electrical []
+source precise_match: match [M1, M2] geometry [NO_UNRELATED_CONDUCTORS] electrical []
+source precise_match: match [M1, M2] geometry [] electrical [WIRING_DROP_MATCH]
+source precise_match: match [M1, M2] geometry [] electrical [EQUAL_COUPLING_PER_UNIT]
+source moderate_match: match [R1, R2] geometry [UNIT_DEVICES] electrical []
+source moderate_match: match [R1, R2] geometry [GATE_DIRECTION] electrical []
+source moderate_match: match [R1, R2] geometry [PROXIMITY] electrical []
+source moderate_match: match [R1, R2] geometry [SAME_WELL] electrical []
+source moderate_match: match [R1, R2] geometry [SAME_CONTACT_POSITIONS] electrical []
+source moderate_match: match [R1, R2] geometry [CURRENT_DIRECTION] electrical []
+source moderate_match: match [R1, R2] geometry [INTERDIGITATION] electrical []
+source moderate_match: match [R1, R2] geometry [END_DUMMIES] electrical []
+source moderate_match: match [R1, R2] geometry [EQUAL_DIFFUSION_LENGTHS] electrical []
+source moderate_match: match [R1, R2] geometry [EQUAL_METAL_COVERAGE] electrical []
+source moderate_match: match [R1, R2] geometry [NO_MIM_ABOVE] electrical []
+source moderate_match: match [R1, R2] geometry [NON_MINIMUM_SIZE] electrical []
+source moderate_match: match [R1, R2] geometry [EQUAL_WIRING] electrical []
+source Symmetric: symmetry M1 M2
+source Symmetric: symmetry R1 R2
+source ParasiticSymmetry: mirror_parasitics [outp, outn] capacitance true resistance true exclude []
+source Sensitive: sensitive tail
+source CommonCentroid: match [M1, M2] geometry [COMMON_CENTROID] electrical []
+
+== floating_gate.star on gf180mcuD
+floating_gate.star: invalid circuit:
+  floating_gate_33a803f9ef98: no port reaches net gate through MOSFET channels or resistors, so the gates of M1 and M2 on it float
+
+== floating_gate.star on sky130A
+floating_gate.star: invalid circuit:
+  floating_gate_6d9f3fa86199: no port reaches net gate through MOSFET channels or resistors, so the gates of M1 and M2 on it float
+
+== group_of_no_kind.txtpb on gf180mcuD and sky130A
+group_of_no_kind.star:8:10: a group of no property that the finish knows (centroid); the declarations aren't the host's
+intents([centroid(["C1", "C2"])])
+         ^^^^^^^^^^^^^^^^^^^^^^
+
+== intent_of_no_word.txtpb on gf180mcuD and sky130A
+caller: an intent of no word that the finish knows; the declarations aren't the host's
+
+== modules_named_alike.txtpb on gf180mcuD and sky130A
+modules_named_alike.star:6:1: two different modules are named left_0123456789ab
+instance("XT", child("twin"), a = "a", b = "b", vss = "vss")
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== mosfet_size.star on gf180mcuD
+mosfet_size.star:5:1: nfet_03v3 length 150 nm is below the minimum 280 nm
+nmos("M1", "core", d = "d", g = "g", s = "vss", b = "vss", w = 300, l = 150)
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== mosfet_size.star on sky130A
+mosfet_size.star:5:1: sky130_fd_pr__nfet_01v8 finger width 300 nm is below the minimum 420 nm
+nmos("M1", "core", d = "d", g = "g", s = "vss", b = "vss", w = 300, l = 150)
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== nets_rule.txtpb on gf180mcuD and sky130A
+nets_rule.star: pin b of R1 is left open, no_connect("b"), on b, which is a port of nets_rule
+pins b of R2 and a of R3 are on spare, which no_connect("spare") states open: each pin left open is on a net of its own
+port nc of nets_rule is stated no_connect, but pin body of R3 is on it
+pin b of R3 is connected to nothing else: its net, lone, is no port of nets_rule and on no other pin; a pin left open on purpose is on no_connect()
+
+== no_capacitor_class.star on gf180mcuD
+no_capacitor_class.star:5:1: gf180mcuD has no capacitor class 'mimm' (mim)
+capacitor("C1", "mimm", a = "a", b = "b", w = 6000, l = 6000)
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== no_capacitor_class.star on sky130A
+no_capacitor_class.star:5:1: sky130A has no capacitor class 'mimm' (mim)
+capacitor("C1", "mimm", a = "a", b = "b", w = 6000, l = 6000)
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== no_device_class.star on gf180mcuD
+no_device_class.star:5:1: gf180mcuD has no device class 'core_3v' (it has: core, thick_oxide)
+pmos("M1", "core_3v", d = "d", g = "g", s = "vss", b = "vss", w = 1000, l = 500)
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== no_device_class.star on sky130A
+no_device_class.star:5:1: sky130A has no device class 'core_3v' (it has: core, thick_oxide)
+pmos("M1", "core_3v", d = "d", g = "g", s = "vss", b = "vss", w = 1000, l = 500)
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== no_diode_class.star on gf180mcuD
+no_diode_class.star:5:19: gf180mcuD has no diode class 'ndiod' (ndiode, pdiode)
+noted = {"1 µm²": diode("D1", "ndiod", a = "a", c = "c", w = 1000, l = 1000)}
+                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== no_diode_class.star on sky130A
+no_diode_class.star:5:19: sky130A has no diode class 'ndiod' (ndiode, pdiode)
+noted = {"1 µm²": diode("D1", "ndiod", a = "a", c = "c", w = 1000, l = 1000)}
+                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== no_resistor_class.star on gf180mcuD
+no_resistor_class.star:5:1: gf180mcuD has no resistor class 'poly_hi' (poly_high, poly_p)
+resistor(
+^^^^^^^^^
+
+== no_resistor_class.star on sky130A
+no_resistor_class.star:5:1: sky130A has no resistor class 'poly_hi' (poly_high)
+resistor(
+^^^^^^^^^
+
+== part_name_invalid.txtpb on gf180mcuD and sky130A
+part_name_invalid.star:5:1: invalid part name 'R-1'
+resistor("R-1", "poly_high", a = "a", b = "b", body = "vss", l = 4000)
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== part_of_no_kind.txtpb on gf180mcuD and sky130A
+caller: X1 is no device or instance; the declarations aren't the host's
+
+== pin_not_connected.txtpb on gf180mcuD and sky130A
+pin_not_connected.star:5:1: pin a, body of part R1 is not connected
+resistor("R1", "poly_high", a = "", b = "b", l = 4000)
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== pin_unknown.txtpb on gf180mcuD and sky130A
+pin_unknown.star:5:1: part R1 has no pin c, d (its pins are a, b, body)
+resistor("R1", "poly_high", a = "a", b = "b", body = "vss", d = "b", c = "a", l = 4000)
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== placed_twice.txtpb on gf180mcuD and sky130A
+placed_twice.star:6:1: part R1 is placed more than once
+resistor("R1", "poly_high", a = "b", b = "a", body = "vss", l = 4000)
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== port_on_no_pin.txtpb on gf180mcuD and sky130A
+port_on_no_pin.star: port x, y of port_on_no_pin is not connected to anything
+
+== ratio_not_positive.star on gf180mcuD and sky130A
+ratio_not_positive.star:14:10: MD's ratio is -1/2, not positive
+intents([dummy_switch("MD", switch = "MS", node = "vout", ratio = (-2, 4))])
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== ratio_over_0.txtpb on gf180mcuD and sky130A
+caller: C1's ratio is 1/0, over 0; the declarations aren't the host's
+
+== ratio_past_64_bits.star on gf180mcuD and sky130A
+ratio_past_64_bits.star:14:10: MD's ratio is 9223372036854775808, of a term past 64 bits, which a circuit can't hold
+intents([dummy_switch("MD", switch = "MS", node = "vout", ratio = (-9223372036854775807 - 1, -1))])
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== size_in_a_function.star on gf180mcuD
+size_in_a_function.star:6:5: cap_mim_2f0fF must be at least 5000 by 5000 nm
+    capacitor("C%d" % k, "mim", a = "top", b = "bottom", w = 3000, l = 3000)
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+size_in_a_function.star:11:9: called here
+        unit(k)
+        ^^^^^^^
+size_in_a_function.star:13:1: called here
+bank(2)
+^^^^^^^
+
+== size_in_a_function.star on sky130A
+module size_in_a_function_66478634f4e7
+
+== validation.star on gf180mcuD
+validation.star: invalid circuit:
+  validation_439bd4900c59: matched group C1/XL has members of 2 kinds: C1 a PDK capacitor, XL an instance of left_0123456789ab; a group's members are of one kind, or instances of one module
+  validation_439bd4900c59: sensitive net 'vdd' is a supply or ground
+
+== validation.star on sky130A
+validation.star: invalid circuit:
+  validation_c37df04dd5b6: matched group C1/XL has members of 2 kinds: C1 a PDK capacitor, XL an instance of left_0123456789ab; a group's members are of one kind, or instances of one module
+  validation_c37df04dd5b6: sensitive net 'vdd' is a supply or ground
+
+== without_leaves_out_all.star on gf180mcuD and sky130A
+without_leaves_out_all.star:9:5: minimal_match: `without` leaves out every geometric intent; a group of electrical intents alone states each with its word, `wiring_drop_match(members)`
+    minimal_match(
+    ^^^^^^^^^^^^^^
+
+== without_names_no_intent.star on gf180mcuD and sky130A
+without_names_no_intent.star:8:10: precise_match: `without` names `dummies`, which is no geometric intent: they are unit_devices, gate_direction, proximity, same_well, same_contact_positions, current_direction, interdigitation, end_dummies, equal_diffusion_lengths, equal_metal_coverage, no_mim_above, non_minimum_size, equal_wiring, common_centroid, equal_second_moments, compact_placement, equal_well_edges, no_unrelated_conductors
+intents([precise_match(["C1", "C2"], without = ["dummies"])])
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== without_not_the_presets.star on gf180mcuD and sky130A
+without_not_the_presets.star:8:10: minimal_match: `without` names `end_dummies`, which isn't one of its geometric intents: they are unit_devices, gate_direction, proximity, same_well, same_contact_positions
+intents([minimal_match(["C1", "C2"], without = ["proximity", "end_dummies"])])
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^

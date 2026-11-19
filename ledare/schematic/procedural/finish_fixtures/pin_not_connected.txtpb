@@ -1,0 +1,23 @@
+# proto-file: ledare/schematic/procedural/declarations.proto
+# proto-message: ledare.procedural.Declarations
+#
+# The declarations that pin_not_connected.star would state, which the
+# host refuses: a pin on no net, and one left out, which `Netlist.place`
+# names in the part's order.
+
+module: "pin_not_connected"
+script: "pin_not_connected.star"
+ports { port { name: "a" direction: INOUT role: SIGNAL } }
+ports { port { name: "b" direction: INOUT role: SIGNAL } }
+ports { port { name: "vss" direction: INOUT role: GROUND } }
+parts {
+  name: "R1"
+  place { call { line: 5 column: 1 end_line: 5 end_column: 55 } }
+  device {
+    kind: RESISTOR
+    device_class: "poly_high"
+    pins { pin: "a" net: "" }
+    pins { pin: "b" net: "b" }
+    length_nm: 4000
+  }
+}

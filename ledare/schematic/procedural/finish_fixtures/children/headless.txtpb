@@ -1,0 +1,11 @@
+# proto-file: ledare/circuit/circuit.proto
+# proto-message: ledare.Package
+# A child that the finish's fixtures are given: a package whose top names
+# none of its modules, which no circuit of the build's is.
+top: "lost_0123456789ab"
+modules {
+  name: "found_0123456789ab"
+  kind: MANUFACTURABLE
+  ports { name: "a" direction: INOUT role: SIGNAL }
+  netlist { nets: [ "a" ] }
+}

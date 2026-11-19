@@ -1,0 +1,5 @@
+"""A part whose name is no SPICE name, which the host refuses."""
+
+ports([inout("a"), inout("b"), ground("vss")])
+
+resistor("R-1", "poly_high", a = "a", b = "b", body = "vss", l = 4000)

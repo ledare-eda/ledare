@@ -1,0 +1,18 @@
+# proto-file: ledare/schematic/procedural/declarations.proto
+# proto-message: ledare.procedural.Declarations
+#
+# Declarations of an instance of a child that the finish isn't given:
+# its caller's error.
+
+module: "child_not_given"
+script: "child_not_given.star"
+ports { port { name: "a" direction: INOUT role: SIGNAL } }
+ports { port { name: "b" direction: INOUT role: SIGNAL } }
+parts {
+  name: "XD"
+  instance {
+    child: "dac"
+    pins { pin: "a" net: "a" }
+    pins { pin: "b" net: "b" }
+  }
+}

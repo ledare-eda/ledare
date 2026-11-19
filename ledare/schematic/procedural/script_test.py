@@ -15,11 +15,11 @@ from python.runfiles import runfiles
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk.pdk import Pdk
 from ledare.schematic.procedural import procedural_test_pb2
-from ledare.schematic.procedural.finish import ScriptError
-from ledare.schematic.procedural.script import ScriptGenerator
+from ledare.schematic.procedural.script import ScriptError, ScriptGenerator
 from ledare.schematic.schematic import Netlist, generator, ground, inout
 
 _HOST = "_main/ledare/schematic/procedural/script_declarations"
+_FINISH = "_main/ledare/schematic/procedural/script_circuit"
 _PARAMETERS = "_main/ledare/schematic/procedural/fixtures/parameters.txtpb"
 
 
@@ -83,6 +83,7 @@ def _script(
         text=text,
         children={"left": bank, "right": bank},
         host=_HOST,
+        finish=_FINISH,
     )
 
 

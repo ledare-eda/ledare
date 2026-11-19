@@ -1,0 +1,25 @@
+# proto-file: ledare/schematic/procedural/declarations.proto
+# proto-message: ledare.procedural.Declarations
+#
+# The declarations that pin_unknown.star would state, which the host
+# refuses: pins that the part lacks, which `Netlist.place` names sorted.
+
+module: "pin_unknown"
+script: "pin_unknown.star"
+ports { port { name: "a" direction: INOUT role: SIGNAL } }
+ports { port { name: "b" direction: INOUT role: SIGNAL } }
+ports { port { name: "vss" direction: INOUT role: GROUND } }
+parts {
+  name: "R1"
+  place { call { line: 5 column: 1 end_line: 5 end_column: 88 } }
+  device {
+    kind: RESISTOR
+    device_class: "poly_high"
+    pins { pin: "a" net: "a" }
+    pins { pin: "b" net: "b" }
+    pins { pin: "body" net: "vss" }
+    pins { pin: "d" net: "b" }
+    pins { pin: "c" net: "a" }
+    length_nm: 4000
+  }
+}

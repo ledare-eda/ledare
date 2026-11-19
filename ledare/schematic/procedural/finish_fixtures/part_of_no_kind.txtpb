@@ -1,0 +1,10 @@
+# proto-file: ledare/schematic/procedural/declarations.proto
+# proto-message: ledare.procedural.Declarations
+#
+# Declarations of a part that is no device or instance: its caller's
+# error.
+
+module: "part_of_no_kind"
+script: "part_of_no_kind.star"
+ports { port { name: "a" direction: INOUT role: SIGNAL } }
+parts { name: "X1" }
