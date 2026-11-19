@@ -11,7 +11,9 @@
 //! values, quantities or statistics of them, converted into its limit's
 //! unit (`values`), and the expectation stated, its limit made of
 //! quantities, and the measurement that it records (`recording`), on the
-//! crate `quantity`'s units.
+//! crate `quantity`'s units; and several values in one statement, every
+//! one held to one limit or each a measurement of its own, by their keys,
+//! and a functional check's conditions (`several`).
 //!
 //! Its arithmetic is Python's, to the bit: IEEE's operations, which round
 //! alike in both languages, in the order in which spec.py wrote them, and
@@ -23,6 +25,7 @@ pub mod limits;
 pub mod order;
 mod python_float;
 pub mod recording;
+pub mod several;
 pub mod values;
 
 use std::fmt;

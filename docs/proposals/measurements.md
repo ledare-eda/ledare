@@ -5,10 +5,11 @@ user's decisions, at the end). Step 1, the quantity crate's expression evaluator
 and type checker, is built. Step 2 is done: every measurement, the blocks', the
 sign-off's and Ledare's fixtures', declares its result's type, `result=`, a
 message or a quantity of a dimension, which every reading checks. Of step 3, the
-expectation core in Rust, the first three of its seven slices are built: limits,
-margins and the order of measurements, and recording a measurement, in the crate
-`expectations` and its extension, `ledare.spec._expectations`; and summaries and
-merges of shards, in the crates `reports` and `reading` and their extensions
+expectation core in Rust, the first four of its seven slices are built: limits,
+margins and the order of measurements, recording a measurement, and `every` and
+`each`, in the crate `expectations` and its extension,
+`ledare.spec._expectations`; and summaries and merges of shards, in the crates
+`reports` and `reading` and their extensions
 ([decisions/specs.md](../decisions/specs.md), "The expectation core is the crate
 `expectations`, ..."). Step 4 is under way: its pattern is decided
 ([decisions/specs.md](../decisions/specs.md), "A bench holds its fixtures, its
@@ -774,11 +775,46 @@ requests and rerun simulations (the user's decision of 2026-11-18).
       traceback through what moved, as estimates_test's `resistor_declined`
       records a spread refused, keeps its error's words, but not its frames,
       which are the crate's call now.
-   4. **`every` and `each`:** values by their keys or positions from `start`, a
-      label's `{}` and two keys that name one measurement, a limit by key, the
-      statement made whole before any is recorded, and `expect_true`'s
-      conditions. Stays Python: reading a mapping or an iterable, a key named by
-      `str`, and numpy's bools.
+   4. **`every` and `each`** (built). Moved, to the crate's `several`: values by
+      their keys or by their positions counted from `start`, and `every`'s and
+      `each`'s checks of them (spec.py's `_keyed`, `every`, `each`); a label's
+      `{}` and two keys that name one measurement; a limit by key (`_limit`);
+      every key's limit made before any is recorded (`_check`); and
+      `expect_true`'s conditions, of one, of `every` and of `each`. A key
+      crosses as its name, and positions as their `start`, from which the crate
+      counts them; a value as slice 3's quantity or statistic, as
+      `("condition", bool)`, or as `("refused", words)`, what spec.py refuses,
+      naming its Python type, which the crate raises where spec.py raised it
+      among the statement's other refusals, so that a statement with two faults
+      names the one that spec.py named; `every` and `each` as the crate's
+      values, which spec.py's `Every` and `Each` hold; a limit by key as
+      `("same", bound)` or `("own", [(name, bound), ...])`, a bound as a
+      quantity's bytes or `("refused", words)`, and a fraction as its Python
+      value, which the extension reads as PyO3 read `within_relative`'s
+      argument, where its key's limit is made, raising Python's own error with
+      PyO3's note, which a report's traceback prints (`Fault::Raised`, as the
+      layout's `statements` carries Python's errors); and every key's limit made
+      as a list of `Made`, which spec.py records in their order. The extension's
+      `expectation` makes an expectation of one value or several, in place of
+      slice 3's constructor, and `functional` takes a condition, an `every` or
+      an `each`. Stays Python: reading a mapping or an iterable, a key named by
+      `str`, which values are conditions, numpy's bools among them, and the
+      words that name what isn't a quantity. Two things the plan didn't say: a
+      limit's mapping is matched to the values by its keys' names, as the runner
+      of data's will be, where spec.py compared keys by `==`, so that a limit
+      keyed by 1.0 or `True` of the position 1, which spec.py took, is refused,
+      and one keyed by `"1"`, which spec.py refused in words that named both
+      alike (`['1']` and `['1']`), is taken: no spec keys a limit by another
+      type than its values, and of 200,000 random statements compared with the
+      base's, the 2,253 that differ are all such; and `every` and `each` hold
+      their values as they were when they were made, as slice 3's statement
+      holds its own, where spec.py read them at `expect`. Of inputs that no spec
+      gives, these differ too: a `start` that isn't an int, or beyond 64 bits,
+      is refused; a key with a lone surrogate can't cross; a key whose `format`
+      isn't its `str` names itself by its `str` in `each`'s refusal; an `every`
+      or an `each` no longer copies deeply or pickles; and an estimate whose
+      count of samples is beyond a `Statistic`'s is refused as it crosses,
+      before a statement's other refusals.
    5. **Statistics and their confidence bounds:** `Estimate` and its arithmetic
       by kind (`stated`, shifts, scales, divisions, `abs`), `sigma`, `mean`,
       `_samples` and `_normative`, with numpy's order of summation (pairwise, as
