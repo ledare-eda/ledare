@@ -1,0 +1,894 @@
+//! The tests of formulas (formulas.rs; decisions/specs.md, "A bench or a
+//! spec binds formulas at its top, ..."): read at a file's top, before its
+//! fixtures and its call; each rule of their names, their order, their kinds
+//! and their uses refused at its place, in its words, of a file and of a
+//! model edited as a proto; and their values evaluated once a condition,
+//! the doubles of their expressions written in place.
+
+use std::cell::Cell;
+use std::collections::BTreeMap;
+
+use quantity::evaluator::{Value, check, evaluate};
+
+use crate::model::{Axis, Conditions, Expression, Formula, Reference, axis, formula};
+use crate::tests::{BENCH, SPEC, diagnostics, replaced, schema};
+use crate::{Formulas, Values, check as check_files, read_bench, read_spec};
+
+/// `text` with each `(old, new)` of `edits` made once.
+fn edited(text: &str, edits: &[(&str, &str)]) -> String {
+    edits.iter().fold(text.to_string(), |text, (old, new)| {
+        replaced(&text, old, new)
+    })
+}
+
+/// The tests' bench, its top `formulas` and `edits` made.
+fn bench_of(formulas: &str, edits: &[(&str, &str)]) -> String {
+    edited(&format!("{formulas}{BENCH}"), edits)
+}
+
+/// The tests' spec, its top `formulas` and `edits` made.
+fn spec_of(formulas: &str, edits: &[(&str, &str)]) -> String {
+    edited(&format!("{formulas}{SPEC}"), edits)
+}
+
+/// `buffer`'s source of half the supply.
+const VIN: &str = "\"VIN\": vsource(condition().vdd / 2, ac";
+
+/// The bench with the half supply and a quarter of it as formulas, which
+/// `buffer`'s source and `swing`'s fixture read.
+fn halved() -> String {
+    bench_of(
+        "half = condition().vdd / 2\nquarter = half / 2\n\n",
+        &[
+            (VIN, "\"VIN\": vsource(half, ac"),
+            (
+                "biased, level = condition().vdd / 2",
+                "biased, level = 2 * quarter",
+            ),
+        ],
+    )
+}
+
+/// The spec with the reference and a product of conditions as formulas.
+fn referenced() -> String {
+    spec_of(
+        "reference = condition().vdd / 2\npvt = corners(\"tt\", \"ss\") * temperatures(-40, 125)\n\n",
+        &[
+            (
+                "corners(\"tt\", \"ss\") * temperatures(-40, 125) * supplies",
+                "pvt * supplies",
+            ),
+            (
+                "condition().vdd / 2, r().max_offset",
+                "reference, r().max_offset",
+            ),
+        ],
+    )
+}
+
+#[test]
+fn a_file_binds_formulas_at_its_top_which_its_expressions_read() {
+    assert_eq!(diagnostics(&halved(), &referenced()), Vec::<String>::new());
+    let bench = read_bench(&halved()).expect("the bench reads");
+    let names: Vec<&str> = bench.formulas.iter().map(|f| f.name.as_str()).collect();
+    assert_eq!(names, ["half", "quarter"]);
+    let half = &bench.formulas[0];
+    assert_eq!((half.place.line, half.place.column), (1, 1));
+    let Some(formula::Value::Expression(value)) = &half.value else {
+        panic!("half is a value");
+    };
+    assert_eq!(value.text, "condition().vdd / 2");
+    assert_eq!((value.place.line, value.place.column), (1, 8));
+    let spec = read_spec(&referenced()).expect("the spec reads");
+    let Some(formula::Value::Conditions(pvt)) = &spec.formulas[1].value else {
+        panic!("pvt is a product of conditions");
+    };
+    assert_eq!(pvt.axes.len(), 2);
+    let Some(axis::Kind::Formula(named)) = &spec.tests[0].conditions[0].kind else {
+        panic!("the test's conditions name pvt");
+    };
+    assert_eq!(named.name, "pvt");
+    // A long formula, which the printer parenthesizes, reads as written.
+    let long = spec_of(
+        "reference = (\n    condition().vdd / 2\n    + condition().vdd / 2\n    - condition().vdd / 2\n)\n",
+        &[(
+            "condition().vdd / 2, r().max_offset",
+            "reference, r().max_offset",
+        )],
+    );
+    assert_eq!(diagnostics(BENCH, &long), Vec::<String>::new());
+    let Some(formula::Value::Expression(value)) =
+        &read_spec(&long).expect("reads").formulas[0].value
+    else {
+        panic!("a value");
+    };
+    assert_eq!((value.place.line, value.place.column), (2, 5));
+}
+
+#[test]
+fn the_top_binds_formulas_then_fixtures_then_one_call() {
+    // Formulas first, then fixtures.
+    assert_eq!(
+        diagnostics(
+            &edited(
+                BENCH,
+                &[("biased = fixture(", "late = 1\n\nbiased = fixture(")]
+            ),
+            SPEC
+        ),
+        [
+            "bench:22:1: late is a formula bound below a fixture: a bench binds its formulas first, then its fixtures, so bind it above buffer"
+        ]
+    );
+    assert_eq!(
+        diagnostics(&format!("{BENCH}\nlate = 1\n"), SPEC),
+        ["bench:67:1: a formula is bound at the top of the file, above bench(...)"]
+    );
+    assert_eq!(
+        diagnostics(BENCH, &format!("{SPEC}\nlate = 1\n")),
+        ["spec:45:1: a formula is bound at the top of the file, above spec(...)"]
+    );
+    // A spec binds no fixture, and a bench no conditions.
+    assert_eq!(
+        diagnostics(
+            BENCH,
+            &spec_of(
+                "x = fixture(drawing = \"\", ground = \"vss\", elements = {})\n",
+                &[]
+            )
+        ),
+        [
+            "spec:1:5: x is bound to fixture(...), which its bench binds: a spec binds formulas, as reference = condition().vdd / 2"
+        ]
+    );
+    assert_eq!(
+        diagnostics(
+            &bench_of("pvt = corners() * temperatures(27)\n\n", &[]),
+            SPEC
+        ),
+        [
+            "bench:1:7: pvt binds conditions, which a bench has none of: a spec's tests read conditions"
+        ]
+    );
+    // Each name bound once, a formula's and a fixture's.
+    assert_eq!(
+        diagnostics(&bench_of("half = 1\nhalf = 2\n\n", &[]), SPEC),
+        ["bench:2:1: half is bound twice: a name is bound once"]
+    );
+    assert_eq!(
+        diagnostics(&bench_of("buffer = 1\n\n", &[]), SPEC),
+        ["bench:3:1: buffer is bound twice: a name is bound once"]
+    );
+    // Of one name, which the names' rule holds.
+    let one = "a formula is bound to one name, as reference = condition().vdd / 2";
+    assert_eq!(
+        diagnostics(&bench_of("a, b = 1, 2\n\n", &[]), SPEC),
+        [format!("bench:1:1: {one}")]
+    );
+    assert_eq!(
+        diagnostics(&bench_of("a = b = 1\n\n", &[]), SPEC),
+        [format!("bench:1:1: {one}")]
+    );
+    assert_eq!(
+        diagnostics(&bench_of("Half = 1\n\n", &[]), SPEC),
+        [
+            "bench:1:1: \"Half\" is no name of a formula: a name is a lower-case letter, then lower-case letters, digits and underscores, as \"follower\""
+        ]
+    );
+    assert_eq!(
+        diagnostics(&bench_of("ｉｆ = 1\n\n", &[]), SPEC),
+        [
+            "bench:1:1: ｉｆ reads as if, one of Python's own words, which no name can be: name it otherwise"
+        ]
+    );
+    // A formula has no doc, and a file no comment.
+    assert_eq!(
+        diagnostics(
+            &bench_of("half = condition().vdd / 2  # the reference\n\n", &[]),
+            SPEC
+        ),
+        [
+            "bench:1:29: a comment: a bench or a spec has none, as a GUI that edits its model couldn't keep it; a note is a doc = \"...\" on the entry that it describes, or, of the file as a whole, in the block's README"
+        ]
+    );
+    // Its expression converts where it is read.
+    assert_eq!(
+        diagnostics(&bench_of("half = condition().vdd > 2\n\n", &[]), SPEC),
+        [
+            "bench:1:8: a comparison is outside an expression of quantities: an expression holds numbers, quantities as q(\"0.95 V\"), names, `+ - * / **`, parentheses and calls of the functions"
+        ]
+    );
+}
+
+#[test]
+fn a_formula_reads_the_words_and_the_formulas_above_it() {
+    let reads = |formula: &str| {
+        diagnostics(
+            &bench_of(
+                &format!("x = {formula}\n\n"),
+                &[(VIN, "\"VIN\": vsource(x, ac")],
+            ),
+            SPEC,
+        )
+    };
+    assert_eq!(
+        reads("x / 2"),
+        ["bench:1:5: x reads itself: a formula reads the formulas bound above it"]
+    );
+    assert_eq!(
+        diagnostics(
+            &bench_of(
+                "x = y\ny = condition().vdd\n\n",
+                &[(VIN, "\"VIN\": vsource(x, ac")]
+            ),
+            SPEC
+        ),
+        ["bench:1:5: y is bound below x: a formula reads the formulas bound above it"]
+    );
+    // No fixture's parameter, which its fixture alone binds.
+    assert_eq!(
+        reads("level * 1"),
+        [
+            "bench:1:5: nothing is named level here: an expression reads the fields of p(), r() and condition(), as p().bias_current"
+        ]
+    );
+    // A bench's formula reads no figure that a spec's expectations alone
+    // read.
+    assert_eq!(
+        reads("process().threshold_gradient * q(\"1 m\")"),
+        [
+            "bench:1:5: a spec's expectations alone read process(): a bench measures what is simulated"
+        ]
+    );
+    // No field of a formula, which is a value.
+    assert_eq!(
+        diagnostics(
+            &bench_of(
+                "x = condition().vdd\n\n",
+                &[(VIN, "\"VIN\": vsource(x.y, ac")]
+            ),
+            SPEC
+        ),
+        ["bench:19:24: x is a formula, which has no fields: read it whole, as x"]
+    );
+    // Of a spec, no measure, statistic or layout, which a test reads in
+    // place, but the gradients that every spec assumes.
+    let spec_reads = |formula: &str, old: &str, new: &str| {
+        diagnostics(
+            BENCH,
+            &spec_of(&format!("x = {formula}\n\n"), &[(old, new)]),
+        )
+    };
+    let gain = "at_least(response.dc_gain, r().min_gain, label = \"gain\")";
+    assert_eq!(
+        spec_reads(
+            "response.dc_gain",
+            gain,
+            "at_least(response.dc_gain, x, label = \"gain\")"
+        ),
+        [
+            "spec:1:5: nothing is named response here: an expression reads the fields of p(), r(), condition() and process(), as p().bias_current"
+        ]
+    );
+    assert_eq!(
+        spec_reads(
+            "layout().area",
+            "at_most(layout().area, r().max_area",
+            "at_most(layout().area, x"
+        ),
+        [
+            "spec:1:5: a formula reads no layout(): an expectation reads it in place, so that what a test reads of the layout, which a sweep draws for it, stands in the test"
+        ]
+    );
+    assert_eq!(
+        spec_reads(
+            "sigma(offsets.offset)",
+            "at_most(3 * sigma(offsets.offset)",
+            "at_most(x"
+        ),
+        [
+            "spec:1:5: no function is named sigma: the functions are abs, exp, ln, log10, max, min, sqrt"
+        ]
+    );
+    assert_eq!(
+        spec_reads(
+            "r().max_offset / process().threshold_gradient",
+            "r().max_offset\n                    / process().threshold_gradient",
+            "x"
+        ),
+        Vec::<String>::new()
+    );
+    // One that reads process() is read by an expectation alone, not by an
+    // activity's times, which a check of the layout reads.
+    let activity = "activities = {\"a\": activity(bench().buffer, stop = t, step = q(\"1 ns\"), period = q(\"1 ns\"))},";
+    assert_eq!(
+        diagnostics(
+            BENCH,
+            &spec_of(
+                "t = q(\"1 us\") * process().threshold_gradient / q(\"1 V/m\")\n\n",
+                &[("no_activity = \"biased at DC\",", activity)]
+            )
+        ),
+        [
+            "spec:5:56: t reads process(), which a spec's expectations alone read: a bench measures what is simulated"
+        ]
+    );
+}
+
+#[test]
+fn one_bare_name_means_one_thing_in_a_file() {
+    // A fixture's parameter and a formula, read in the fixture as its
+    // parameter.
+    assert_eq!(
+        diagnostics(&bench_of("level = q(\"1 V\")\n\n", &[]), SPEC),
+        [
+            "bench:25:19: level is a formula and a parameter of fixture biased: one bare name means one thing in a file, so name them apart"
+        ]
+    );
+    // A test's measure and a formula, read in the test as its measure.
+    assert_eq!(
+        diagnostics(BENCH, &spec_of("levels = q(\"1 V\")\n\n", &[])),
+        [
+            "spec:10:55: levels is a formula and a measure of test response: one bare name means one thing in a file, so name them apart"
+        ]
+    );
+    // Neither a bench's formula nor a fixture is a spec's name, nor a
+    // spec's formula a bench's.
+    assert_eq!(
+        diagnostics(
+            &halved(),
+            &spec_of(
+                "half = condition().vdd / 2\n\n",
+                &[(
+                    "condition().vdd / 2, r().max_offset",
+                    "half, r().max_offset"
+                )]
+            )
+        ),
+        Vec::<String>::new()
+    );
+    assert_eq!(
+        diagnostics(
+            BENCH,
+            &spec_of(
+                "half = condition().vdd / 2\n\n",
+                &[
+                    ("bench().buffer, typical", "bench().half, typical"),
+                    (
+                        "condition().vdd / 2, r().max_offset",
+                        "half, r().max_offset"
+                    )
+                ]
+            )
+        ),
+        ["spec:4:45: the bench has no fixture half: its fixtures are biased and buffer"]
+    );
+}
+
+#[test]
+fn a_formula_is_read_somewhere() {
+    // As Stick refuses a formula that nothing uses.
+    assert_eq!(
+        diagnostics(&bench_of("unread = condition().vdd\n\n", &[]), SPEC),
+        ["bench:1:1: the formula unread is read nowhere: read it, or remove it"]
+    );
+    // Read by a formula that is read, it is read; by one that isn't, only
+    // that one is refused.
+    assert_eq!(
+        diagnostics(
+            &bench_of(
+                "a = condition().vdd\nb = a / 2\nc = a * 2\n\n",
+                &[(VIN, "\"VIN\": vsource(b, ac")]
+            ),
+            SPEC
+        ),
+        ["bench:3:1: the formula c is read nowhere: read it, or remove it"]
+    );
+    // Read where nothing else checks, by a parameter that its type lacks.
+    assert_eq!(
+        diagnostics(
+            &bench_of(
+                "n = 10\n\n",
+                &[(
+                    "per_decade = 10,",
+                    "per_decade = 10,\n            points = n,"
+                )]
+            ),
+            SPEC
+        ),
+        [
+            "bench:56:13: open_loop_response has no parameter points: its parameters are output, source, start, stop and per_decade"
+        ]
+    );
+}
+
+#[test]
+fn each_use_is_of_its_formula_s_kind() {
+    // A value of its unit, where its use reads one.
+    assert_eq!(
+        diagnostics(
+            &bench_of(
+                "half = condition().vdd / 2\n\n",
+                &[("\"CL\": capacitor(r().load)", "\"CL\": capacitor(half)")]
+            ),
+            SPEC
+        ),
+        ["bench:20:25: CL's capacitance is of dimension F, and this is in V"]
+    );
+    // A number scales a statistic, as a Python spec's float does; a
+    // quantity of 1 doesn't.
+    let scaled = |three: &str| {
+        diagnostics(
+            BENCH,
+            &spec_of(
+                &format!("three = {three}\n\n"),
+                &[("3 * sigma(offsets.offset)", "three * sigma(offsets.offset)")],
+            ),
+        )
+    };
+    assert_eq!(scaled("3"), Vec::<String>::new());
+    assert_eq!(scaled("condition().supply_scale * 3"), Vec::<String>::new());
+    assert_eq!(
+        scaled("q(\"3 1\")"),
+        [
+            "spec:34:25: an estimate scales by a number; no arithmetic carries units, so a product with a quantity is made by hand where the spec computes it"
+        ]
+    );
+    // Conditions where a test's conditions read them, a value where an
+    // expression reads it.
+    assert_eq!(
+        diagnostics(
+            BENCH,
+            &spec_of(
+                "pvt = corners()\n\n",
+                &[("condition().vdd / 2, r().max_offset", "pvt, r().max_offset")]
+            )
+        ),
+        [
+            "spec:25:48: pvt is a formula of conditions, which an expression doesn't read: a test's conditions read it, as conditions = pvt"
+        ]
+    );
+    assert_eq!(
+        diagnostics(
+            BENCH,
+            &spec_of(
+                "x = q(\"1 V\")\n\n",
+                &[("corners(\"tt\", \"ss\") * temperatures", "x * temperatures")]
+            )
+        ),
+        [
+            "spec:9:26: x is a formula of a value, not of conditions: a product of conditions reads formulas of conditions, as pvt = corners() * temperatures(-40, 27, 125)"
+        ]
+    );
+    assert_eq!(
+        diagnostics(
+            BENCH,
+            &spec_of(
+                "",
+                &[(
+                    "corners(\"tt\", \"ss\") * temperatures",
+                    "pvt * temperatures"
+                )]
+            )
+        ),
+        [
+            "spec:7:26: nothing is named pvt here: conditions are a product of corners(...), passive_corners(...), temperatures(...) and supplies(...), and of the formulas of conditions bound above"
+        ]
+    );
+    // A formula's kind is what the bindings that it reads make it: an
+    // alias of conditions, or a product of formulas of conditions, is
+    // conditions, as their axes in place would be.
+    let aliased = spec_of(
+        "pvt = corners(\"tt\", \"ss\")\nhot = temperatures(-40, 125)\nother = pvt\nboth = other * hot\n\n",
+        &[("corners(\"tt\", \"ss\") * temperatures(-40, 125)", "both")],
+    );
+    assert_eq!(diagnostics(BENCH, &aliased), Vec::<String>::new());
+    let read = read_spec(&aliased).expect("reads");
+    for (formula, axes) in [(2, 1), (3, 2)] {
+        let Some(formula::Value::Conditions(product)) = &read.formulas[formula].value else {
+            panic!("{} is conditions", read.formulas[formula].name);
+        };
+        assert_eq!(product.axes.len(), axes);
+    }
+    // A product of one with a value is conditions, whose factor that is no
+    // axis is refused as one.
+    assert_eq!(
+        diagnostics(
+            BENCH,
+            &spec_of(
+                "pvt = corners()\nother = pvt * 2\n\n",
+                &[("corners(\"tt\", \"ss\") * temperatures(-40, 125)", "other")]
+            )
+        ),
+        [
+            "spec:2:15: an axis of conditions is corners(...), passive_corners(...), temperatures(...), supplies(...) or a formula of conditions, by its name"
+        ]
+    );
+}
+
+/// A spec whose formulas of conditions chain `count` deep, each the one
+/// above it twice and an axis, 2, 5, 11, ... axes, and whose test reads
+/// the last `times` times.
+fn chained(count: usize, times: usize) -> String {
+    let mut formulas = String::from("a1 = corners() * corners()\n");
+    for k in 2..=count {
+        formulas.push_str(&format!("a{k} = a{0} * a{0} * corners()\n", k - 1));
+    }
+    formulas.push('\n');
+    let read = vec![format!("a{count}"); times].join(" * ");
+    spec_of(
+        &formulas,
+        &[("corners(\"tt\", \"ss\") * temperatures(-40, 125)", &read)],
+    )
+}
+
+#[test]
+fn a_product_of_conditions_expands_to_at_most_its_bound() {
+    // 95 axes, and 191, past 128.
+    assert_eq!(diagnostics(BENCH, &chained(6, 1)), Vec::<String>::new());
+    assert_eq!(
+        diagnostics(BENCH, &chained(7, 1)),
+        [
+            "spec:7:1: a product of conditions expands to at most 128 axes, its formulas' axes in place of their names, and this to 191: name fewer"
+        ]
+    );
+    // A test's own product too, 95 twice and its two axes.
+    assert_eq!(
+        diagnostics(BENCH, &chained(6, 2)),
+        [
+            "spec:14:26: a product of conditions expands to at most 128 axes, its formulas' axes in place of their names, and this to 192: name fewer"
+        ]
+    );
+    // A formula of conditions reads those above it.
+    assert_eq!(
+        diagnostics(
+            BENCH,
+            &spec_of(
+                "a = b * corners()\nb = temperatures(27)\n\n",
+                &[("corners(\"tt\", \"ss\") * temperatures(-40, 125)", "a")]
+            )
+        ),
+        ["spec:1:5: b is bound below a: a formula reads the formulas bound above it"]
+    );
+}
+
+#[test]
+fn a_dimensioned_value_s_exponent_reads_no_computed_formula() {
+    let raised = |formulas: &str, value: &str| {
+        diagnostics(
+            &bench_of(formulas, &[(VIN, &format!("\"VIN\": vsource({value}, ac"))]),
+            SPEC,
+        )
+    };
+    // A dimensioned value's constant exponent is read exactly, as the
+    // fraction that its written numbers make, 1/2, which a formula's
+    // computed value of 0.5 isn't: refused, saying so, where the evaluator
+    // would refuse it as no constant.
+    assert_eq!(
+        raised("half = 1 / 2\n\n", "q(\"4 V^2\") ** half"),
+        [
+            "bench:19:38: a dimensioned value's exponent is read exactly, as the fraction that its written numbers make, and a formula's computed value isn't: write the exponent in place, or bind a formula to a number alone"
+        ]
+    );
+    assert_eq!(raised("", "q(\"4 V^2\") ** (1 / 2)"), Vec::<String>::new());
+    // A formula of a number alone stands for it, read exactly.
+    assert_eq!(
+        raised("half = 0.5\n\n", "q(\"4 V^2\") ** half"),
+        Vec::<String>::new()
+    );
+    // A dimensionless value's exponent is evaluated, written or a formula.
+    assert_eq!(
+        raised("half = 1 / 2\n\n", "condition().vdd * 0.25 ** half"),
+        Vec::<String>::new()
+    );
+}
+
+#[test]
+fn a_literal_s_formula_is_checked_as_the_literal_in_place() {
+    // A negated literal is a value, where a negated name of a level or of
+    // an absolute temperature means nothing: a formula of a literal, and
+    // an alias of one, are the literal's.
+    let negated = |formulas: &str, value: &str| {
+        diagnostics(
+            BENCH,
+            &spec_of(
+                formulas,
+                &[(
+                    "at_most(layout().area, r().max_area, label = \"area\")",
+                    &format!("at_most({value}, {value}, label = \"area\")"),
+                )],
+            ),
+        )
+    };
+    for (formulas, value) in [
+        ("temp = q(\"40 degC\")\n\n", "-temp"),
+        ("level = q(\"10 dBm\")\n\n", "-level"),
+        ("a = q(\"40 degC\")\nb = a\n\n", "-b"),
+        ("", "-q(\"40 degC\")"),
+    ] {
+        assert_eq!(
+            negated(formulas, value),
+            Vec::<String>::new(),
+            "{formulas}{value}"
+        );
+    }
+    // A formula of a name is no literal, as the name in place isn't.
+    let refused = negated("t = condition().temperature\n\n", "-t");
+    assert_eq!(refused.len(), 2, "{refused:?}");
+    assert!(refused[0].contains("can't negate degC"), "{refused:?}");
+    let in_place = negated("", "-condition().temperature");
+    assert!(in_place[0].contains("can't negate degC"), "{in_place:?}");
+}
+
+#[test]
+fn an_integer_parameter_is_held_to_its_range_through_a_formula_of_a_constant() {
+    // As the constant written in place is, when the file is checked.
+    let decades = |formulas: &str, value: &str| {
+        diagnostics(
+            &bench_of(
+                formulas,
+                &[("per_decade = 10,", &format!("per_decade = {value},"))],
+            ),
+            SPEC,
+        )
+    };
+    let refusal = |at: &str| {
+        vec![format!(
+            "bench:{at}: per_decade is an int32, a whole number, not 20.5"
+        )]
+    };
+    assert_eq!(decades("", "20.5"), refusal("53:26"));
+    assert_eq!(decades("n = 20.5\n\n", "n"), refusal("55:26"));
+    assert_eq!(decades("n = 41 / 2\n\n", "n"), refusal("55:26"));
+    assert_eq!(decades("a = 41\nn = a / 2\n\n", "n"), refusal("56:26"));
+    assert_eq!(decades("n = 10 * 2\n\n", "n"), Vec::<String>::new());
+    // A formula that reads a parameter is no constant, held by the runner
+    // where it binds it, as the parameter in place is.
+    assert_eq!(
+        decades("n = 2 * p().tail_ratio\n\n", "n"),
+        Vec::<String>::new()
+    );
+}
+
+#[test]
+fn a_number_written_in_place_reads_no_formula() {
+    // Where an expression stands no more than a formula does.
+    assert_eq!(
+        diagnostics(
+            BENCH,
+            &spec_of(
+                "t = 27\n\n",
+                &[("temperatures(-40, 125)", "temperatures(-40, t)")]
+            )
+        ),
+        [
+            "spec:9:66: a temperature, in degC, is a number, as 27 or 0.9, written in place: t is a name, and a formula stands where an expression does, which this isn't"
+        ]
+    );
+    assert_eq!(
+        diagnostics(
+            BENCH,
+            &spec_of("n = 30\n\n", &[("samples = 30", "samples = n")])
+        ),
+        [
+            "spec:30:66: samples is a whole number of samples, at least 2, as 50, written in place: n is a name, and a formula stands where an expression does, which this isn't"
+        ]
+    );
+}
+
+fn value(text: &str) -> Option<formula::Value> {
+    Some(formula::Value::Expression(Box::new(Expression {
+        text: text.to_string(),
+        ..Default::default()
+    })))
+}
+
+fn bound(name: &str, value: Option<formula::Value>) -> Formula {
+    Formula {
+        name: name.to_string(),
+        value,
+        ..Default::default()
+    }
+}
+
+fn named(name: &str) -> Axis {
+    Axis {
+        kind: Some(axis::Kind::Formula(Box::new(Reference {
+            name: name.to_string(),
+            ..Default::default()
+        }))),
+        ..Default::default()
+    }
+}
+
+fn product(axes: Vec<Axis>) -> Option<formula::Value> {
+    Some(formula::Value::Conditions(Box::new(Conditions {
+        axes,
+        ..Default::default()
+    })))
+}
+
+/// The checker's diagnostics of a model, without their places.
+fn faults(bench: &crate::model::Bench, spec: &crate::model::Spec) -> Vec<String> {
+    check_files(bench, spec, &schema())
+        .into_iter()
+        .map(|d| d.message)
+        .collect()
+}
+
+#[test]
+fn a_model_s_formulas_are_held_to_the_reader_s_rules() {
+    let (mut bench, mut spec) = (
+        read_bench(&halved()).expect("reads"),
+        read_spec(&referenced()).expect("reads"),
+    );
+    for each in [&mut bench.formulas[..], &mut spec.formulas[..]] {
+        for found in each {
+            found.place = Default::default();
+        }
+    }
+    let mut edited = bench.clone();
+    edited.formulas[1].value = None;
+    edited
+        .formulas
+        .push(bound("pvt", product(vec![named("x")])));
+    edited.formulas.push(bound("buffer", value("1")));
+    edited.formulas.push(bound("half", value("2")));
+    let found = faults(&edited, &spec);
+    for expected in [
+        "formula quarter binds nothing",
+        "pvt binds conditions, which a bench has none of: a spec's tests read conditions",
+        "formulas has half twice",
+        "buffer is bound twice: a name is bound once",
+    ] {
+        assert!(
+            found.iter().any(|f| f == expected),
+            "{expected:?} in {found:#?}"
+        );
+    }
+    let mut edited = spec.clone();
+    edited
+        .formulas
+        .push(bound("other", product(vec![named("reference")])));
+    edited
+        .formulas
+        .push(bound("aliased", product(vec![named("pvt")])));
+    edited.formulas.push(bound("valued", value("pvt * 1")));
+    edited.tests[0].conditions.push(named("if"));
+    let found = faults(&bench, &edited);
+    for expected in [
+        "a formula of conditions calls an axis or names a formula of conditions above it, as pvt = corners() * temperatures(-40, 27, 125): other does neither, and would read as a formula of a value",
+        "valued names pvt, a formula of conditions above it, as a factor, so its file reads it as a product of conditions: bind it as one",
+        "if is one of Python's own words, which no name can be: name it otherwise",
+    ] {
+        assert!(
+            found.iter().any(|f| f == expected),
+            "{expected:?} in {found:#?}"
+        );
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Values.
+// ---------------------------------------------------------------------------
+
+/// `text` evaluated with `names`' values, as a use reads it: the quantity
+/// crate's double.
+fn in_place(text: &str, names: &BTreeMap<String, Value>) -> Value {
+    let converted = crate::expression::tree(
+        &Expression {
+            text: text.to_string(),
+            ..Default::default()
+        },
+        false,
+    )
+    .unwrap_or_else(|_| panic!("{text} converts"));
+    let units: BTreeMap<String, String> = names
+        .iter()
+        .map(|(name, value)| (name.clone(), value.unit.clone()))
+        .collect();
+    let checked = check(&converted.tree, &units).expect("checks");
+    evaluate(&checked, names).expect("evaluates")
+}
+
+#[test]
+fn a_formula_s_value_is_its_expression_s_in_place_evaluated_once() {
+    let formulas = [
+        bound("reference", value("condition().vdd / 2")),
+        bound("budget", value("0.1 * r().max * reference")),
+        bound("scale", value("condition().supply_scale * 2")),
+    ];
+    let (found, faults) = Formulas::new(&formulas);
+    assert_eq!(faults, Vec::new());
+    let reads = Cell::new(0);
+    let figures = BTreeMap::from([
+        ("condition().vdd".to_string(), Value::new(1.8 * 1.1, "V")),
+        ("r().max".to_string(), Value::new(0.003, "1")),
+        ("condition().supply_scale".to_string(), Value::new(1.1, "1")),
+    ]);
+    let named = |path: &[String]| {
+        reads.set(reads.get() + 1);
+        let number = path[0] == "condition()" && path[1] == "supply_scale";
+        figures
+            .get(&path.join("."))
+            .cloned()
+            .map(|value| (value, number))
+            .ok_or_else(|| format!("no {}", path.join(".")))
+    };
+    let values = Values::new(&found, "test.spec");
+    let budget = values.get("budget", &named).expect("a formula");
+    // The doubles of its expression written in place, in its order.
+    let written = in_place("0.1 * r().max * (condition().vdd / 2)", &figures);
+    assert_eq!(budget, Ok((written, false)));
+    // Each name read once, each formula evaluated once: read again, and
+    // the formula that it reads, nothing is read.
+    assert_eq!(reads.get(), 2);
+    assert!(values.get("budget", &named).is_some());
+    assert!(values.get("reference", &named).is_some());
+    assert_eq!(reads.get(), 2);
+    // A number where its expression is one, as a Python spec's float.
+    assert_eq!(
+        values.get("scale", &named),
+        Some(Ok((Value::new(1.1 * 2.0, "1"), true)))
+    );
+    assert_eq!(values.get("nothing", &named), None);
+}
+
+#[test]
+fn a_chain_of_formulas_costs_its_own_texts_alone() {
+    // Each the one above it twice: as a text in place, 2^n operands; as
+    // formulas, each evaluated once, with no recursion along the chain.
+    let mut formulas = vec![bound("f0", value("condition().vdd"))];
+    for k in 1..20_000 {
+        formulas.push(bound(
+            &format!("f{k}"),
+            value(&format!("(f{0} + f{0}) / 2", k - 1)),
+        ));
+    }
+    let (found, faults) = Formulas::new(&formulas);
+    assert_eq!(faults, Vec::new());
+    let named = |_: &[String]| Ok((Value::new(1.8, "V"), false));
+    let values = Values::new(&found, "test.spec");
+    assert_eq!(
+        values.get("f19999", &named),
+        Some(Ok((Value::new(1.8, "V"), false)))
+    );
+}
+
+#[test]
+fn a_formula_that_fails_fails_at_its_place() {
+    let formula = Formula {
+        place: crate::model::Place {
+            line: 3,
+            column: 1,
+            start: 40,
+            end: 45,
+            ..Default::default()
+        }
+        .into(),
+        ..bound(
+            "ratio",
+            Some(formula::Value::Expression(Box::new(Expression {
+                text: "q(\"1 V\") / condition().vdd".to_string(),
+                place: crate::model::Place {
+                    line: 3,
+                    column: 9,
+                    start: 48,
+                    end: 74,
+                    ..Default::default()
+                }
+                .into(),
+                ..Default::default()
+            }))),
+        )
+    };
+    let (found, _) = Formulas::new(&[formula]);
+    let values = Values::new(&found, "test.spec");
+    let zero = |_: &[String]| Ok((Value::new(0.0, "V"), false));
+    assert_eq!(
+        values.get("ratio", &zero),
+        Some(Err(
+            "test.spec:3:9: can't divide by V (at 3:20), which is 0".to_string()
+        ))
+    );
+}

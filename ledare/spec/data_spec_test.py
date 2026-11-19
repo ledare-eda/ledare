@@ -2,7 +2,8 @@
 tests' loaded inverter (ledare/signoff/testing.py) and its bench and spec
 as data (ledare/tests/data_spec_test): its hooks declared as a Python
 spec's, typical and steered; each DC state's testbench the one that a
-Python spec's method draws, around the instance's own block under test;
+Python spec's method draws, around the instance's own block under test, of
+the bench's and the spec's formulas at its condition;
 an activity's period, its testbench and its times; and what it refuses."""
 
 from __future__ import annotations
@@ -131,11 +132,17 @@ class DataSpecTest(unittest.TestCase):
         high = states["high"].testbench(spec, self.condition)
         level = self.condition.vdd * 0.75
         self.assertEqual(high.package, _held(spec.dut, self.condition, level).package)
-        # At another condition, its supply's.
+        # At another condition, its supply's: each formula that a state's
+        # testbench reads, the bench's half supply and the spec's steered
+        # level, at the condition that the check asks for.
         hot = Condition(self.pdk, temperature_c=125.0, supply_scale=1.1)
         self.assertEqual(
             states["midway"].testbench(spec, hot).package,
             testing._midway(spec.dut, hot).package,
+        )
+        self.assertEqual(
+            states["high"].testbench(spec, hot).package,
+            _held(spec.dut, hot, hot.vdd * 0.75).package,
         )
 
     def test_an_activity_is_its_testbench_and_its_times(self) -> None:

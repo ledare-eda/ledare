@@ -1,8 +1,14 @@
-//! The values of the names that a bench's expressions read, at a condition:
-//! the block's parameters and its use's requirements, `p().x` and `r().x`,
-//! each a quantity in the unit that its file states or a number, read from
-//! the binary messages that the block's Python writes (ledare/spec/dut); the
-//! condition's figures, `condition().vdd`; and a fixture's own parameters.
+//! The values of the names that a bench's or a spec's expressions read, at
+//! a condition: the block's parameters and its use's requirements, `p().x`
+//! and `r().x`, each a quantity in the unit that its file states or a
+//! number, read from the binary messages that the block's Python writes
+//! (ledare/spec/dut); the condition's figures, `condition().vdd`; of a
+//! spec's expectations, the framework's figures that its Python wrote of the
+//! block, `layout().area` and `process().threshold_gradient`; a fixture's
+//! own parameters; and the file's formulas, each evaluated once a condition,
+//! when first read, of these names but a fixture's (spec_format's
+//! `Values`), so that every expression that the runner evaluates, the
+//! plan's, the hooks', the sweep's and the report's, reads a formula alike.
 //! An expression is typed again in the units of its names' values, as the
 //! checker typed it in their dimensions' (decisions/specs.md, "A computed
 //! value is in the unit that its operators give, ..."), and evaluated by the
@@ -17,10 +23,11 @@ use buffa_descriptor::generated::descriptor::{DescriptorProto, FieldDescriptorPr
 use buffa_descriptor::reflect::{DynamicMessage, ReflectMessage, Value as Field};
 use buffa_descriptor::{DescriptorPool, FieldDescriptor, FieldKind, ScalarType, SingularKind};
 use quantity::evaluator::{Value, check, evaluate};
-use quantity_from_python::Location;
+use quantity_rust_proto::ledare::Quantity;
 use spec_format::model::Expression;
-use spec_format::{CONDITION, PARAMETERS, REQUIREMENTS};
+use spec_format::{CONDITION, LAYOUT, PARAMETERS, PROCESS, REQUIREMENTS, Values};
 
+use crate::BlockUnderTest;
 use crate::conditions::Condition;
 
 const QUANTITY: &str = "ledare.Quantity";
@@ -253,9 +260,11 @@ fn default_of(pool: &DescriptorPool, owner: &str, field: &FieldDescriptor) -> Op
     raw.default_value.clone()
 }
 
-/// What a bench's expression reads at a condition: the block's messages,
-/// the condition, its supply, and the fixture's own parameters, where it is
-/// a fixture's element's value.
+/// What an expression reads at a condition: the block's messages, the
+/// condition, its supply, the fixture's own parameters, where it is a
+/// fixture's element's value, the formulas of its file at the condition,
+/// and, where it is a spec's expectation's, what the block's Python wrote of
+/// the block.
 pub struct Scope<'a> {
     pub messages: &'a Messages,
     pub condition: &'a Condition,
@@ -263,6 +272,30 @@ pub struct Scope<'a> {
     pub vdd: f64,
     /// A fixture's own parameters' values, by name.
     pub local: &'a BTreeMap<String, Value>,
+    /// The formulas of the file whose expressions it reads, at the
+    /// condition: the bench's for a fixture's elements and an instance's
+    /// parameters, the spec's for its hooks' and its expectations'.
+    pub formulas: &'a Values<'a>,
+    /// Of a spec's expectations, the block that the framework's figures are
+    /// of, `layout().area` and `process()`'s gradients; none elsewhere,
+    /// where the checker refuses them.
+    pub block: Option<&'a BlockUnderTest>,
+}
+
+/// The value of `found`, a quantity of the block's, as an expression reads
+/// it; or `missing`, where the block has none.
+fn given(found: Option<&Quantity>, missing: &str) -> Result<Value, String> {
+    match found {
+        Some(Quantity {
+            value: Some(value),
+            unit: Some(unit),
+            ..
+        }) => Ok(Value::new(*value, unit)),
+        Some(_) => Err(format!(
+            "{missing}: a quantity without its value or its unit"
+        )),
+        None => Err(missing.to_string()),
+    }
 }
 
 impl Scope<'_> {
@@ -273,11 +306,39 @@ impl Scope<'_> {
 
     /// The value of the name `path`, and whether it is a number, not a
     /// quantity, as a Python spec reads a float: a number's field of the
-    /// block's messages, and the condition's supply scale and sample.
+    /// block's messages, the condition's supply scale and sample, and a
+    /// formula of numbers; a fixture's own parameter, or a formula, by its
+    /// bare name, the formula evaluated here once, when first read, of the
+    /// framework's names alone (`framework`).
     pub fn named(&self, path: &[String]) -> Result<(Value, bool), String> {
         let [root, rest @ ..] = path else {
             return Err("a name is empty".to_string());
         };
+        match (self.local.get(root.as_str()), rest) {
+            (Some(value), []) => return Ok((value.clone(), false)),
+            (Some(_), _) => return Err(format!("{root} is a quantity, which has no fields")),
+            (None, _) => {}
+        }
+        if self.formulas.binds(root) {
+            if !rest.is_empty() {
+                return Err(format!("{root} is a formula, which has no fields"));
+            }
+            return self
+                .formulas
+                .get(root, &|path| self.framework(path))
+                .expect("a formula that the file binds");
+        }
+        self.framework(path)
+    }
+
+    /// The value of the name `path` of the framework's, a word's field, and
+    /// whether it is a number: the block's messages, the condition, and of a
+    /// spec's expectations the figures that its Python wrote of the block.
+    fn framework(&self, path: &[String]) -> Result<(Value, bool), String> {
+        let [root, rest @ ..] = path else {
+            return Err("a name is empty".to_string());
+        };
+        let quantity = |found: Result<Value, String>| found.map(|value| (value, false));
         match root.as_str() {
             PARAMETERS | REQUIREMENTS => self.messages.read(root, rest),
             CONDITION => {
@@ -299,29 +360,50 @@ impl Scope<'_> {
                     )),
                 }
             }
-            _ => match (self.local.get(root.as_str()), rest) {
-                (Some(value), []) => Ok((value.clone(), false)),
-                (Some(_), _) => Err(format!("{root} is a quantity, which has no fields")),
-                (None, _) => Err(format!("nothing is named {root} here")),
-            },
+            LAYOUT | PROCESS => {
+                let Some(block) = self.block else {
+                    return Err(format!(
+                        "a spec's expectations alone read {root}: a bench measures what is simulated"
+                    ));
+                };
+                match (root.as_str(), rest) {
+                    (LAYOUT, [field]) if field == "area" => {
+                        let module = block
+                            .report
+                            .as_option()
+                            .map_or("the block", |report| report.module.as_str());
+                        quantity(given(
+                            block.area.as_option(),
+                            &format!(
+                                "{module} has no layout generator, so its spec can't measure its layout"
+                            ),
+                        ))
+                    }
+                    (PROCESS, [field]) if field == "threshold_gradient" => quantity(given(
+                        block.threshold_gradient.as_option(),
+                        "the check names no gradient of threshold that its spec assumes",
+                    )),
+                    (PROCESS, [field]) if field == "current_factor_gradient" => quantity(given(
+                        block.current_factor_gradient.as_option(),
+                        "the check names no gradient of current factor that its spec assumes",
+                    )),
+                    _ => Err(format!("the framework gives no {}", path.join("."))),
+                }
+            }
+            _ => Err(format!("nothing is named {root} here")),
         }
     }
 }
 
 /// `message` at `location` of `file`, where the model was read from one.
-pub fn placed(file: &str, location: &Location, message: &str) -> String {
-    if location.line == 0 {
-        format!("{file}: {message}")
-    } else {
-        format!("{file}:{}:{}: {message}", location.line, location.column)
-    }
-}
+pub use spec_format::placed;
 
-/// The value of `expression`, of `file`, in `scope`: each name's value read,
-/// the expression typed in their units and evaluated; or why it has none,
-/// at its place in the file.
+/// The value of `expression`, of `file`, in `scope`: each literal formula
+/// that it reads in its literal's place, each other name's value read, the
+/// expression typed in their units and evaluated; or why it has none, at its
+/// place in the file.
 pub fn evaluated(expression: &Expression, scope: &Scope, file: &str) -> Result<Value, String> {
-    let converted = spec_format::tree(expression, false).map_err(|errors| {
+    let mut converted = spec_format::tree(expression, false).map_err(|errors| {
         errors
             .into_iter()
             .map(|(at, message)| match at {
@@ -331,6 +413,8 @@ pub fn evaluated(expression: &Expression, scope: &Scope, file: &str) -> Result<V
             .collect::<Vec<_>>()
             .join("\n")
     })?;
+    // A literal formula reads as its literal, as the checker typed it.
+    scope.formulas.in_place(&mut converted.tree);
     let mut values: BTreeMap<String, Value> = BTreeMap::new();
     for (path, location) in spec_format::names(&converted.tree) {
         let value = scope

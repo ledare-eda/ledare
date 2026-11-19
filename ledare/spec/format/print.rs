@@ -26,8 +26,8 @@ use crate::diagnostic::{Diagnostic, File, to_u32};
 use crate::expression;
 use crate::model::{
     Activity, Axis, Bench, ConditionOverride, DcState, Element, Expectation, Expression, Fixture,
-    FixtureUse, Instance, Measure, Place, Reason, Spec, Test, argument, axis, element, expectation,
-    measure,
+    FixtureUse, Formula, Instance, Measure, Place, Reason, Spec, Test, argument, axis, element,
+    expectation, formula, measure,
 };
 use crate::read::{self, read_bench, read_spec};
 use crate::walk;
@@ -39,36 +39,90 @@ pub const WIDTH: usize = 100;
 
 const INDENT: &str = "    ";
 
-/// The canonical text of `bench`: its fixtures, each bound to its name and
-/// followed by a blank line, and then `bench(...)`.
+/// The canonical text of `bench`: its formulas, one to a line, and a blank
+/// line after them, as Stick's printer writes a diagram's; its fixtures, each
+/// bound to its name and followed by a blank line; and then `bench(...)`.
 pub fn print_bench(bench: &Bench) -> String {
     laid(&bench_parts(bench))
 }
 
-/// The canonical text of `spec`: its one `spec(...)`.
+/// The canonical text of `spec`: its formulas, one to a line, and a blank
+/// line after them; then its one `spec(...)`.
 pub fn print_spec(spec: &Spec) -> String {
     laid(&spec_parts(spec))
 }
 
 /// A statement of a file as the printer lays it out: what stands before
-/// its value, `follower = `, its value, and what the guard of tokens charges
-/// before it at the file's top, the binding's `=`.
+/// its value, `follower = `, its value, what the guard of tokens charges
+/// before it at the file's top, the binding's `=`, and whether it follows
+/// the statement before it without a blank line, as a formula follows a
+/// formula.
 struct Part {
     prefix: String,
     value: P,
     charged: usize,
+    close: bool,
+}
+
+/// A formula's statement: on one line where it fits, else broken, in
+/// parentheses where its expression would break outside brackets, which a
+/// statement at the file's top can't, as Stick parenthesizes a formula that
+/// it breaks; a call, broken after its own bracket, needs none.
+fn formula_part(bound: &Formula, close: bool) -> Part {
+    let prefix = format!("{} = ", bound.name);
+    let value = match &bound.value {
+        Some(formula::Value::Expression(value)) => expression(value),
+        Some(formula::Value::Conditions(conditions)) => match product(&conditions.axes) {
+            Some(x) => P::Expression(x, (*bound.place).clone()),
+            None => P::Text("None".to_string()),
+        },
+        None => P::Text("None".to_string()),
+    };
+    let value = match value {
+        P::Expression(x, place)
+            if (breaks_bare(&x) && !fits(&format!("{prefix}{}", flat_x(&x))))
+                || matches!(&x, X::Atom(text) if text.contains(['\n', '\r'])) =>
+        {
+            P::Expression(X::Group(Box::new(x)), place)
+        }
+        other => other,
+    };
+    Part {
+        prefix,
+        value,
+        charged: 1,
+        close,
+    }
+}
+
+/// Whether `x`, broken, would continue over lines outside brackets: an
+/// operation's operands, which its operators break, under its signs.
+fn breaks_bare(x: &X) -> bool {
+    match x {
+        X::Chain(..) => true,
+        X::Unary(_, operand) => breaks_bare(operand),
+        X::Atom(_) | X::Call(..) | X::Group(_) => false,
+    }
+}
+
+/// `formulas`' statements, each after the one before it without a blank
+/// line.
+fn formula_parts(formulas: &[Formula]) -> Vec<Part> {
+    formulas
+        .iter()
+        .enumerate()
+        .map(|(index, bound)| formula_part(bound, index > 0))
+        .collect()
 }
 
 fn bench_parts(bench: &Bench) -> Vec<Part> {
-    let mut parts: Vec<Part> = bench
-        .fixtures
-        .iter()
-        .map(|bound| Part {
-            prefix: format!("{} = ", bound.name),
-            value: fixture(bound),
-            charged: 1,
-        })
-        .collect();
+    let mut parts = formula_parts(&bench.formulas);
+    parts.extend(bench.fixtures.iter().map(|bound| Part {
+        prefix: format!("{} = ", bound.name),
+        value: fixture(bound),
+        charged: 1,
+        close: false,
+    }));
     let measurements = bench
         .measurements
         .iter()
@@ -84,6 +138,7 @@ fn bench_parts(bench: &Bench) -> Vec<Part> {
                 .done(),
         ),
         charged: 0,
+        close: false,
     });
     parts
 }
@@ -105,7 +160,8 @@ fn spec_parts(spec: &Spec) -> Vec<Part> {
         .iter()
         .map(|run| (quote(&run.name), test(run)))
         .collect();
-    vec![Part {
+    let mut parts = formula_parts(&spec.formulas);
+    parts.push(Part {
         prefix: String::new(),
         value: broken(
             "spec",
@@ -120,14 +176,17 @@ fn spec_parts(spec: &Spec) -> Vec<Part> {
                 .done(),
         ),
         charged: 0,
-    }]
+        close: false,
+    });
+    parts
 }
 
-/// `parts` laid out: each statement, a blank line after each but the last.
+/// `parts` laid out: each statement, a blank line between two but where
+/// the later follows closely, a formula after a formula.
 fn laid(parts: &[Part]) -> String {
     let mut lines = Vec::new();
     for (index, part) in parts.iter().enumerate() {
-        if index > 0 {
+        if index > 0 && !part.close {
             lines.push(String::new());
         }
         lines.extend(fmt(&part.value, "", &part.prefix, ""));
@@ -1108,15 +1167,22 @@ fn activity(activity: &Activity) -> P {
     )
 }
 
+/// A product of `axes`, as an expression's chain of `*`; none where it has
+/// none.
+fn product(axes: &[Axis]) -> Option<X> {
+    let (first, rest) = axes.split_first()?;
+    let first = axis(first);
+    if rest.is_empty() {
+        return Some(first);
+    }
+    let rest = rest.iter().map(|other| ("*", axis(other))).collect();
+    Some(X::Chain(Box::new(first), rest))
+}
+
 fn test(test: &Test) -> P {
-    let conditions = test.conditions.split_first().map(|(first, rest)| {
-        let place = (*first.place).clone();
-        let first = axis(first);
-        if rest.is_empty() {
-            return P::Expression(first, place);
-        }
-        let rest = rest.iter().map(|other| ("*", axis(other))).collect();
-        P::Expression(X::Chain(Box::new(first), rest), place)
+    let conditions = product(&test.conditions).map(|x| {
+        let place = (*test.conditions[0].place).clone();
+        P::Expression(x, place)
     });
     let measures = (!test.measures.is_empty()).then(|| {
         dict(
@@ -1142,9 +1208,11 @@ fn test(test: &Test) -> P {
 }
 
 /// An axis of conditions, as an expression's call: a temperature in degC
-/// as [`temperature`] writes it, a supply's fraction as a float.
+/// as [`temperature`] writes it, a supply's fraction as a float; or a
+/// formula of conditions, by its name.
 fn axis(axis: &Axis) -> X {
     let (word, args): (&str, Vec<X>) = match &axis.kind {
+        Some(axis::Kind::Formula(name)) => return X::Atom(name.name.clone()),
         Some(axis::Kind::Corners(names)) => (
             "corners",
             names

@@ -17,7 +17,9 @@ use pdk_rust_proto::ledare::{
 use quantity::evaluator::Value;
 use quantity_rust_proto::ledare::Quantity;
 use spec_format::model::{Bench, Spec};
-use spec_format::{FileDescriptorSet, MeasurementType, TypeRole, read_bench, read_spec};
+use spec_format::{
+    FileDescriptorSet, Formulas, MeasurementType, TypeRole, Values, read_bench, read_spec,
+};
 
 use crate::BlockUnderTest;
 use crate::conditions::{Condition, gradients, monte_carlo, overridden, resolve, supply_cap};
@@ -250,7 +252,7 @@ bench(
 )
 "#;
 
-fn spec_text(tests: &str) -> String {
+pub(crate) fn spec_text(tests: &str) -> String {
     format!(
         r#"
 spec(
@@ -335,13 +337,28 @@ fn planned(
     stages: u32,
     unsimulated: &[String],
 ) -> Result<BTreeMap<String, protocol::Requests>, Vec<String>> {
+    planned_of(BENCH, &spec_text(tests), types, stages, unsimulated)
+}
+
+/// The calls that the bench `bench` and the spec `spec`, files' texts,
+/// plan, by the type's name; or why they can't.
+fn planned_of(
+    bench: &str,
+    spec: &str,
+    types: &[MeasurementType],
+    stages: u32,
+    unsimulated: &[String],
+) -> Result<BTreeMap<String, protocol::Requests>, Vec<String>> {
     let pool = pool();
     let messages = messages(&pool);
-    let (bench, spec, block) = (bench(), spec(tests), block());
+    let bench = read_bench(bench).expect("the bench reads");
+    let spec = read_spec(spec).expect("the spec reads");
+    let block = block();
     plan(&Check {
         bench: &bench,
         spec: &spec,
         bench_file: "test.bench",
+        spec_file: "test.spec",
         pool,
         types,
         block: &block,
@@ -349,6 +366,11 @@ fn planned(
         stages,
         unsimulated,
     })
+}
+
+/// The formulas of a file that binds none.
+pub(crate) fn no_formulas() -> Formulas {
+    Formulas::of(&[], "test.bench").expect("no formulas")
 }
 
 pub(crate) fn condition(corner: &str, supply_scale: f64) -> Condition {
@@ -495,11 +517,15 @@ fn follower_with_load(load: &str, at: &Condition) -> Result<protocol::Fixture, S
     let bench =
         read_bench(&BENCH.replace(given, &format!(r#""CL": {load}"#))).expect("the bench reads");
     let none = BTreeMap::new();
+    let formulas = no_formulas();
+    let values = Values::new(&formulas, "test.bench");
     let scope = Scope {
         messages: &messages,
         condition: at,
         vdd: at.vdd(&pdk()).expect("a supply"),
         local: &none,
+        formulas: &values,
+        block: None,
     };
     built(&bench.fixtures[0], &scope, &dut(), "test.bench")
 }
@@ -588,11 +614,15 @@ fn a_fixtures_own_parameters_reach_its_values() {
     let bench = bench();
     let at = condition("tt", 1.0);
     let local = BTreeMap::from([("level".to_string(), Value::new(0.45, "V"))]);
+    let formulas = no_formulas();
+    let values = Values::new(&formulas, "test.bench");
     let scope = Scope {
         messages: &messages,
         condition: &at,
         vdd: 1.8,
         local: &local,
+        formulas: &values,
+        block: None,
     };
     let found = built(&bench.fixtures[1], &scope, &dut(), "test.bench").expect("the testbench");
     let package = found.testbench.as_option().expect("a package");
@@ -615,11 +645,15 @@ fn a_name_reads_the_blocks_messages_and_an_unset_number_its_default() {
     let messages = messages(&pool);
     let at = condition("tt", 1.0);
     let none = BTreeMap::new();
+    let formulas = no_formulas();
+    let values = Values::new(&formulas, "test.bench");
     let scope = Scope {
         messages: &messages,
         condition: &at,
         vdd: 1.8,
         local: &none,
+        formulas: &values,
+        block: None,
     };
     let path = |dotted: &str| -> Vec<String> { dotted.split('.').map(String::from).collect() };
     assert_eq!(
@@ -708,6 +742,71 @@ fn a_spec_check_plans_a_call_for_each_measure_and_sample() {
     assert!(condition(10).mismatch);
     assert!(condition(12).gradient.is_set());
     assert_eq!(condition(12).estimated, block().estimated);
+}
+
+#[test]
+fn a_formula_reads_the_condition_of_each_use_an_instances_own_too() {
+    // The bench with the half supply and a parameter as formulas, and the
+    // spec with its product of conditions as one, read where their
+    // expressions stood: the same calls, to the byte.
+    let bench = BENCH
+        .replacen(
+            "\nfollower = fixture(",
+            "\nhalf = condition().vdd / 2\ndecades = 2 * p().ratio\n\nfollower = fixture(",
+            1,
+        )
+        .replace(
+            r#""VIN": vsource(condition().vdd / 2, ac"#,
+            r#""VIN": vsource(half, ac"#,
+        )
+        .replace("per_decade = 2 * p().ratio", "per_decade = decades");
+    assert_ne!(bench, BENCH);
+    let tests = TESTS.replace(
+        "corners(\"tt\", \"ss\") * supplies(1.0, 1.1, 1.2)",
+        "pvt * supplies(1.0, 1.1, 1.2)",
+    );
+    let spec = spec_text(&tests).replacen("\nspec(", "\npvt = corners(\"tt\", \"ss\")\n\nspec(", 1);
+    let types = [probe(false)];
+    let unsimulated: [String; 0] = [];
+    let found = planned_of(&bench, &spec, &types, 1, &unsimulated).expect("a plan");
+    assert_eq!(
+        found,
+        planned(TESTS, &types, 1, &unsimulated).expect("a plan")
+    );
+    // The half supply of each call's condition: the gain's at its test's,
+    // the nominal gain's at its own, `pvt(supply = 1.0)`, whatever its
+    // test's supply.
+    let requests = &found["probe"];
+    let vin = |id: &str| {
+        let request = requests
+            .requests
+            .iter()
+            .find(|request| request.id == id)
+            .unwrap_or_else(|| panic!("a call {id}"));
+        let package = requests.fixtures[&request.fixture]
+            .testbench
+            .as_option()
+            .expect("a package");
+        let top = package
+            .modules
+            .iter()
+            .find(|m| m.name == package.top)
+            .expect("its top");
+        let source = netlist(top)
+            .devices
+            .iter()
+            .find(|device| device.name == "VIN")
+            .expect("VIN");
+        let Some(device::Kind::VoltageSource(source)) = &source.kind else {
+            panic!("VIN is no voltage source");
+        };
+        source.value.as_option().map(|v| v.dc).expect("a value")
+    };
+    // The fourth condition, `ss` at the PDK's cap, 1.95 V, which 1.1 and
+    // 1.2 of the nominal supply both are.
+    assert_eq!(vin("response/3/gain/0"), 1.8 * (1.95 / 1.8) / 2.0);
+    assert_eq!(vin("response/3/nominal/0"), 1.8 * 1.0 / 2.0);
+    assert_eq!(vin("response/0/gain/0"), 1.8 * 1.0 / 2.0);
 }
 
 #[test]

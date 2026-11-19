@@ -1,3 +1,5 @@
+half_supply = condition().vdd / 2
+
 follower = fixture(
     drawing = r"""
    [vdd]    [vdd]     [inp]    [out]    [out]    [inn]
@@ -15,7 +17,7 @@ follower = fixture(
         "DUT": dut(),
         "VDD": vsource(condition().vdd),
         "IBIAS": isource(p().bias_current),
-        "VIN": vsource(condition().vdd / 2, ac = q("1 V")),
+        "VIN": vsource(half_supply, ac = q("1 V")),
         "CL": capacitor(r().load),
         "LF": inductor(q("1e9 H")),
         "CF": capacitor(q("1 F")),
@@ -40,7 +42,7 @@ in_use = fixture(
         "DUT": dut(),
         "VDD": vsource(condition().vdd),
         "IBIAS": isource(p().bias_current),
-        "VIN": vsource(condition().vdd / 2, ac = q("1 V")),
+        "VIN": vsource(half_supply, ac = q("1 V")),
         "CL": capacitor(r().load),
         "VFB": vsource(q("0 V")),
     },
@@ -110,7 +112,7 @@ bench(
             doc = "The loop gain of the follower in use, T / (1 - T) of its response T: its unity-gain frequency and phase margin, inn's capacitance in the output's load.",
         ),
         "transfer_curve": amplifier_swing(
-            testbench(open_loop, common_mode = condition().vdd / 2),
+            testbench(open_loop, common_mode = half_supply),
             source = "VIN",
             output = "out",
             span = q("0.2 V"),
@@ -118,7 +120,7 @@ bench(
             doc = "The output range over which the open-loop gain is at least half its peak, inp swept 200 mV either way of half the supply, so that the output reaches where the gain falls to half at the lowest gains that the OTA is sized for, ota_fast's about 30 dB, in steps of 0.1 mV, 3 to 36 mV of output at 30 to 51 dB.",
         ),
         "fine_transfer_curve": amplifier_swing(
-            testbench(open_loop, common_mode = condition().vdd / 2),
+            testbench(open_loop, common_mode = half_supply),
             source = "VIN",
             output = "out",
             span = q("0.01 V"),

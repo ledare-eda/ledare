@@ -9,7 +9,8 @@ use std::sync::Arc;
 use buffa_descriptor::DescriptorPool;
 use spec_format::model::{Bench, Spec};
 use spec_format::{
-    Diagnostic, File, FileDescriptorSet, MeasurementType, Schema, check, read_bench, read_spec,
+    Diagnostic, File, FileDescriptorSet, Formulas, MeasurementType, Schema, check, read_bench,
+    read_spec,
 };
 
 use crate::BlockUnderTest;
@@ -37,14 +38,16 @@ pub struct Block {
     pub types: Vec<MeasurementType>,
 }
 
-/// A check's bench and spec, checked, with what it reads of its block, and
-/// its messages decoded by the descriptors of the block's and the types',
-/// which `pool` holds.
+/// A check's bench and spec, checked, each file's formulas converted or
+/// expanded, with what it reads of its block, and its messages decoded by
+/// the descriptors of the block's and the types', which `pool` holds.
 pub struct Loaded {
     pub bench: Bench,
     pub spec: Spec,
     pub bench_file: String,
     pub spec_file: String,
+    pub bench_formulas: Formulas,
+    pub spec_formulas: Formulas,
     pub block: BlockUnderTest,
     pub types: Vec<MeasurementType>,
     pub pool: Arc<DescriptorPool>,
@@ -116,7 +119,11 @@ pub fn loaded(bench: Text, spec: Text, block: Block) -> Result<Loaded, Vec<Strin
         &block.block.requirements,
     )
     .map_err(one)?;
+    let bench_formulas = Formulas::of(&read.formulas, bench.path).map_err(one)?;
+    let spec_formulas = Formulas::of(&specified.formulas, spec.path).map_err(one)?;
     Ok(Loaded {
+        bench_formulas,
+        spec_formulas,
         bench: read,
         spec: specified,
         bench_file: bench.path.to_string(),

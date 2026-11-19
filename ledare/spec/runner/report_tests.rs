@@ -157,15 +157,26 @@ fn shard_report(
     directories: (Vec<PathBuf>, Vec<PathBuf>),
     shard: Shard,
 ) -> Result<SpecReport, String> {
+    report_of(&spec(tests), responses, block, plan, directories, shard)
+}
+
+/// As `shard_report`, of the spec `spec`.
+fn report_of(
+    spec: &spec_format::model::Spec,
+    responses: &protocol::Responses,
+    block: &BlockUnderTest,
+    plan: &Preparation,
+    directories: (Vec<PathBuf>, Vec<PathBuf>),
+    shard: Shard,
+) -> Result<SpecReport, String> {
     let pool = pool();
     let messages = messages(&pool);
-    let spec = spec(tests);
     let extracted = Extracted::new(pool, responses).expect("extractions");
     let mut results = Results::new(directories.0, directories.1, &plan.combined);
     let cells = BTreeMap::from([("nfet".to_string(), COEFFICIENTS)]);
     report(
         &Check {
-            spec: &spec,
+            spec,
             spec_file: "test.spec",
             messages: &messages,
             block,
@@ -410,14 +421,57 @@ fn an_unset_figure_records_its_error_after_the_measurements_before_it() {
 }
 
 #[test]
+fn a_spec_s_formulas_report_as_their_expressions_in_place() {
+    // A product of conditions, a limit, a number that scales a statistic
+    // and a limit of the gradient that every spec assumes, as formulas and
+    // in place: one report, to the byte.
+    let in_place = TESTS.replace(
+        "q(\"1 (V/V)/(V/m)\")",
+        "q(\"1 V/V\") / process().threshold_gradient",
+    );
+    let read = in_place
+        .replace("corners(\"tt\", \"ss\") * supplies(1.0, 1.1, 1.2)", "pvt")
+        .replace("q(\"1 um^2\")", "most")
+        .replace("3 * sigma", "three * sigma")
+        .replace("q(\"1 V/V\") / process().threshold_gradient", "per");
+    let formulas = "pvt = corners(\"tt\", \"ss\") * supplies(1.0, 1.1, 1.2)\nmost = q(\"1 um^2\")\nthree = 3\nper = q(\"1 V/V\") / process().threshold_gradient\n";
+    let text = format!("{formulas}{}", crate::tests::spec_text(&read));
+    let spec = spec_format::read_spec(&text).expect("the spec reads");
+    assert_eq!(spec.formulas.len(), 4);
+    let pool = pool();
+    let responses = extracted(&pool, &gains());
+    let block = BlockUnderTest {
+        threshold_gradient: MessageField::some(q(2e-3, "V/m")),
+        ..reported()
+    };
+    let written = |spec: &spec_format::model::Spec| {
+        report_of(
+            spec,
+            &responses,
+            &block,
+            &Preparation::default(),
+            (Vec::new(), Vec::new()),
+            Shard::WHOLE,
+        )
+        .expect("a report")
+    };
+    let found = written(&spec);
+    assert_eq!(found, written(&crate::tests::spec(&in_place)));
+    assert!(found.errors.is_empty(), "{:?}", found.errors);
+    assert_eq!(found.measurements.len(), 4 * 2 + 3 + 1);
+}
+
+#[test]
 fn a_test_that_states_no_expectation_records_so() {
     let pool = pool();
     let messages = messages(&pool);
     let block = reported();
     let responses = protocol::Responses::default();
     let extracted = Extracted::new(pool, &responses).expect("extractions");
+    let formulas = crate::tests::no_formulas();
     let evaluation = Evaluation {
         spec_file: "test.spec",
+        formulas: &formulas,
         messages: &messages,
         block: &block,
         extracted: &extracted,
@@ -866,8 +920,10 @@ fn sampled_test(expect: &str) -> crate::evaluation::Recorded {
             expect = [{expect}],
         ),"#
     ));
+    let formulas = crate::tests::no_formulas();
     let evaluation = Evaluation {
         spec_file: "test.spec",
+        formulas: &formulas,
         messages: &messages,
         block: &block,
         extracted: &extracted,

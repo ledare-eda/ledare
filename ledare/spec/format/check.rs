@@ -22,11 +22,21 @@
 //!   the bench; every name that an expectation reads one that exists; every
 //!   expectation's value and limit of one dimension; and of a statistic of
 //!   Monte Carlo samples, the estimate's arithmetic that Python's `Estimate`
-//!   takes, its value of a unit and its limit no statistic (`estimates`).
+//!   takes, its value of a unit and its limit no statistic (`estimates`);
+//! - each file's formulas, in their order (`Formulas`): each of a value
+//!   typed, of the names that a formula reads, the words' fields and the
+//!   formulas above it, never a fixture's parameter, a measure or the
+//!   layout, its kind a number or a quantity of its unit; each of
+//!   conditions expanded; each use of one of its kind, a value where an
+//!   expression reads it and conditions where a test's do, one that reads
+//!   `process()` in a spec's expectations alone, one of a literal checked as
+//!   the literal in its place, one of a constant held to an integer
+//!   parameter's range as the constant is, and none of a computed value in a
+//!   dimensioned value's exponent; and every formula read somewhere.
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use quantity::evaluator::{Checked, Value, check as check_units, evaluate};
+use quantity::evaluator::{Binary, Checked, Node, Value, check as check_units, evaluate};
 use quantity_from_python::Location;
 use schematic_parser::{Connectivity, PinNames};
 
@@ -35,9 +45,10 @@ use crate::estimates::{Operand, analysis};
 use crate::expression::{
     self, CONDITION, LAYOUT, PARAMETERS, PROCESS, Population, REQUIREMENTS, Read,
 };
+use crate::formulas::Formulas;
 use crate::model::{
-    Bench, Drawing, Element, Expression, Fixture, FixtureUse, Instance, Reference, Spec, Test,
-    argument, axis, element, expectation, measure,
+    Bench, Drawing, Element, Expression, Fixture, FixtureUse, Formula, Instance, Reference, Spec,
+    Test, argument, axis, element, expectation, formula, measure,
 };
 use crate::names::RENAMED;
 use crate::roles::{Binds, ElementKind, Role};
@@ -89,10 +100,23 @@ pub fn check(bench: &Bench, spec: &Spec, schema: &Schema) -> Vec<Diagnostic> {
     let mut checker = Checker {
         schema,
         diagnostics: structure::bench(bench),
+        formulas: BTreeMap::new(),
     };
     checker.diagnostics.extend(structure::spec(spec));
+    checker.formulas(File::Bench, &bench.formulas);
     let facts = checker.bench(bench);
+    checker.formulas(File::Spec, &spec.formulas);
     checker.spec(spec, &facts);
+    checker.unused(
+        File::Bench,
+        &bench.formulas,
+        &crate::formulas::read_in_bench(bench),
+    );
+    checker.unused(
+        File::Spec,
+        &spec.formulas,
+        &crate::formulas::read_in_spec(spec),
+    );
     checker.sorted()
 }
 
@@ -101,8 +125,15 @@ pub fn check_bench(bench: &Bench, schema: &Schema) -> Vec<Diagnostic> {
     let mut checker = Checker {
         schema,
         diagnostics: structure::bench(bench),
+        formulas: BTreeMap::new(),
     };
+    checker.formulas(File::Bench, &bench.formulas);
     checker.bench(bench);
+    checker.unused(
+        File::Bench,
+        &bench.formulas,
+        &crate::formulas::read_in_bench(bench),
+    );
     checker.sorted()
 }
 
@@ -146,6 +177,35 @@ enum Scope<'f> {
     /// An expectation: the block's messages, the condition, the
     /// framework's figures, and the test's measures.
     Test(&'f BTreeMap<String, MeasureFacts<'f>>),
+    /// The formula of this index of its file: the block's messages, the
+    /// condition, of a spec's the gradients that it assumes, and the
+    /// formulas above it.
+    Formula(usize),
+}
+
+/// What a formula is, to the uses that read it.
+#[derive(Clone, Debug)]
+enum Kind {
+    /// A value: its unit, whether it is a number, whether it reads the
+    /// gradients that a spec's expectations alone read, and, of a constant,
+    /// its value where it evaluates.
+    Value {
+        unit: String,
+        number: bool,
+        process: bool,
+        constant: Option<Value>,
+    },
+    /// A product of conditions.
+    Conditions,
+    /// What didn't check, whose diagnostics say why.
+    Unknown,
+}
+
+/// What the checker knows of a file's formulas: each converted or
+/// expanded, and each typed in its order, as those below it read it.
+struct FormulaFacts {
+    formulas: Formulas,
+    kinds: Vec<Kind>,
 }
 
 /// Why a name doesn't resolve; none where an earlier diagnostic says it.
@@ -155,27 +215,39 @@ type Unresolved = Option<String>;
 /// float, not quantities: the condition's supply over the nominal one.
 const NUMBERS: &[&str] = &["condition().supply_scale"];
 
-/// What a name reads: its unit, and whether it is a number, not a
-/// quantity (`estimates`).
+/// What a name reads: its unit, whether it is a number, not a quantity
+/// (`estimates`), whether it reads the gradients that every spec assumes,
+/// `process()`, itself or through a formula, and, of a formula of a
+/// constant, its value, which the checker evaluates as it would the
+/// constant written in place.
 struct Named {
     unit: String,
     number: bool,
+    process: bool,
+    constant: Option<Value>,
 }
 
 /// An expression checked: its units, whether it is a constant, which reads
-/// no name, its tree, the names that read numbers, and the statistics of
-/// Monte Carlo samples that it reads, by their markers, each an estimate.
+/// no name but formulas of constants, its tree, the names that read
+/// numbers, the statistics of Monte Carlo samples that it reads, by their
+/// markers, each an estimate, whether it reads `process()`, itself or
+/// through a formula, and the values of the formulas of constants that it
+/// reads.
 struct TypedExpression {
     checked: Checked<Location>,
     constant: bool,
     tree: quantity::evaluator::Expr<Location>,
     numbers: BTreeSet<String>,
     estimates: BTreeMap<String, Option<At>>,
+    process: bool,
+    constants: BTreeMap<String, Value>,
 }
 
 struct Checker<'s> {
     schema: &'s Schema,
     diagnostics: Vec<Diagnostic>,
+    /// Each file's formulas, as far as they are typed.
+    formulas: BTreeMap<File, FormulaFacts>,
 }
 
 fn at(place: &crate::model::Place) -> Option<At> {
@@ -216,7 +288,7 @@ impl Checker<'_> {
         scope: &Scope,
     ) -> Option<TypedExpression> {
         let statistics = matches!(scope, Scope::Test(_));
-        let converted = match expression::tree(expression, statistics) {
+        let mut converted = match expression::tree(expression, statistics) {
             Ok(converted) => converted,
             Err(errors) => {
                 for (at, message) in errors {
@@ -225,17 +297,40 @@ impl Checker<'_> {
                 return None;
             }
         };
+        // Each literal formula that the scope reads in its literal's place,
+        // as the runner reads it (`Formulas::in_place`).
+        if let Some(facts) = self.formulas.get(&file) {
+            let visible = |name: &str| {
+                self.formula_index(file, name, scope)
+                    .is_some_and(|index| !matches!(scope, Scope::Formula(at) if index >= *at))
+            };
+            facts.formulas.in_place(&mut converted.tree, &visible);
+        }
         let mut units = BTreeMap::new();
         let mut numbers = BTreeSet::new();
         let mut estimates = BTreeMap::new();
+        let mut constants = BTreeMap::new();
         let mut resolved = true;
+        let mut process = false;
+        let mut formulas = BTreeSet::new();
         let names = expression::names(&converted.tree);
-        let constant = names.is_empty() && converted.statistics.is_empty();
+        // A constant reads no name but formulas of constants.
+        let mut constant = converted.statistics.is_empty();
         for (path, location) in names {
-            match self.resolve(path, scope) {
+            if self.formula_index(file, &path[0], scope).is_some() {
+                formulas.insert(path[0].clone());
+            }
+            match self.resolve(file, path, scope) {
                 Ok(named) => {
                     if named.number {
                         numbers.insert(path.join("."));
+                    }
+                    process |= named.process;
+                    match named.constant {
+                        Some(value) => {
+                            constants.insert(path.join("."), value);
+                        }
+                        None => constant = false,
                     }
                     units.insert(path.join("."), named.unit);
                 }
@@ -263,6 +358,25 @@ impl Checker<'_> {
                 }
             }
         }
+        // A dimensioned value's exponent is read exactly, as the fraction
+        // that its written numbers make; a formula's value, which isn't a
+        // literal, the evaluator reads as a double, refusing it there in
+        // words that don't say why. A dimensionless value's exponent is
+        // evaluated, written or named alike.
+        if resolved {
+            for (base, location) in exponent_reads(&converted.tree, &formulas) {
+                let dimensioned = check_units(base, &units)
+                    .is_ok_and(|checked| quantity::convert(1.0, checked.unit(), "1").is_err());
+                if dimensioned {
+                    self.error(
+                        file,
+                        expression::at(expression, &location),
+                        "a dimensioned value's exponent is read exactly, as the fraction that its written numbers make, and a formula's computed value isn't: write the exponent in place, or bind a formula to a number alone",
+                    );
+                    return None;
+                }
+            }
+        }
         match check_units(&converted.tree, &units) {
             Ok(checked) if resolved => Some(TypedExpression {
                 checked,
@@ -270,6 +384,8 @@ impl Checker<'_> {
                 tree: converted.tree,
                 numbers,
                 estimates,
+                process,
+                constants,
             }),
             Ok(_) => None,
             Err(errors) => {
@@ -352,18 +468,85 @@ impl Checker<'_> {
         Some(unit)
     }
 
-    /// The unit of the figure that `path` names in `scope`, and whether it
-    /// is a number.
-    fn resolve(&self, path: &[String], scope: &Scope) -> Result<Named, Unresolved> {
+    /// The index of the formula named `root` of `file` that `scope` reads,
+    /// where it reads one: where no name of its own, a fixture's parameter
+    /// or a measure, is so named, which the structure refuses besides.
+    fn formula_index(&self, file: File, root: &str, scope: &Scope) -> Option<usize> {
+        let local = match scope {
+            Scope::Fixture(parameters) => parameters.iter().any(|(name, _)| name == root),
+            Scope::Test(measures) => measures.contains_key(root),
+            Scope::Bench | Scope::Formula(_) => false,
+        };
+        if local {
+            return None;
+        }
+        self.formulas.get(&file)?.formulas.index(root)
+    }
+
+    /// What the formula of `file` named `root`, with `rest` of its path,
+    /// reads in `scope`, where it is one: its value, of its kind, read whole,
+    /// of a formula above where `scope` is one's, and of `process()` in a
+    /// spec's expectations and formulas alone.
+    fn formula(
+        &self,
+        file: File,
+        root: &str,
+        rest: &[String],
+        scope: &Scope,
+    ) -> Option<Result<Named, Unresolved>> {
+        let index = self.formula_index(file, root, scope)?;
+        if let Scope::Formula(at) = scope
+            && index >= *at
+        {
+            // `Formulas::new` refused it, at its place.
+            return Some(Err(None));
+        }
+        Some(match self.formulas[&file].kinds.get(index)? {
+            Kind::Conditions => Err(Some(format!(
+                "{root} is a formula of conditions, which an expression doesn't read: a test's conditions read it, as conditions = {root}"
+            ))),
+            Kind::Unknown => Err(None),
+            Kind::Value { .. } if !rest.is_empty() => Err(Some(format!(
+                "{root} is a formula, which has no fields: read it whole, as {root}"
+            ))),
+            Kind::Value { process: true, .. }
+                if !matches!(scope, Scope::Test(_) | Scope::Formula(_)) =>
+            {
+                Err(Some(format!(
+                    "{root} reads process(), which a spec's expectations alone read: a bench measures what is simulated"
+                )))
+            }
+            Kind::Value {
+                unit,
+                number,
+                process,
+                constant,
+            } => Ok(Named {
+                unit: unit.clone(),
+                number: *number,
+                process: *process,
+                constant: constant.clone(),
+            }),
+        })
+    }
+
+    /// The unit of the figure that `path` names in `scope`, of `file`, and
+    /// whether it is a number.
+    fn resolve(&self, file: File, path: &[String], scope: &Scope) -> Result<Named, Unresolved> {
         let dotted = path.join(".");
         let test = matches!(scope, Scope::Test(_));
-        if let Some((_, unit, _)) = FRAMEWORK
-            .iter()
-            .find(|(name, _, spec_only)| *name == dotted && (test || !spec_only))
-        {
+        let formula = matches!(scope, Scope::Formula(_));
+        // A spec's formula reads the gradients that a spec's expectations
+        // read, never its layout, which an expectation reads in place.
+        let spec_formula = formula && file == File::Spec;
+        if let Some((name, unit, _)) = FRAMEWORK.iter().find(|(name, _, spec_only)| {
+            *name == dotted && (test || !spec_only || (spec_formula && !name.starts_with(LAYOUT)))
+        }) {
             return Ok(Named {
                 unit: unit.to_string(),
                 number: NUMBERS.contains(&dotted.as_str()),
+                process: name.starts_with(PROCESS),
+                constant: None,
             });
         }
         let pool = &self.schema.pool;
@@ -375,6 +558,8 @@ impl Checker<'_> {
                 .map(|reading| Named {
                     unit: reading.unit,
                     number: reading.number,
+                    process: false,
+                    constant: None,
                 })
                 .map_err(Some)
         };
@@ -382,7 +567,12 @@ impl Checker<'_> {
             CONDITION => return read(&self.schema.condition),
             PARAMETERS => return read(&self.schema.parameters),
             REQUIREMENTS => return read(&self.schema.requirements),
-            LAYOUT | PROCESS if test => {
+            LAYOUT if formula => {
+                return Err(Some(format!(
+                    "a formula reads no {LAYOUT}: an expectation reads it in place, so that what a test reads of the layout, which a sweep draws for it, stands in the test"
+                )));
+            }
+            LAYOUT | PROCESS if test || spec_formula => {
                 let names: Vec<&str> = FRAMEWORK
                     .iter()
                     .filter(|(name, _, _)| name.starts_with(&format!("{root}.")))
@@ -409,15 +599,20 @@ impl Checker<'_> {
                     return Ok(Named {
                         unit: dimension.clone(),
                         number: false,
+                        process: false,
+                        constant: None,
                     });
                 }
             }
-            Scope::Bench => {}
+            Scope::Bench | Scope::Formula(_) => {}
             Scope::Test(measures) => {
                 if let Some(measure) = measures.get(root) {
                     return self.measured(root, rest, measure);
                 }
             }
+        }
+        if let Some(found) = self.formula(file, root, rest, scope) {
+            return found;
         }
         // A name of an earlier version of the format, unbound here: what
         // the words read now.
@@ -437,6 +632,20 @@ impl Checker<'_> {
             ));
         }
         let mut words = vec![PARAMETERS, REQUIREMENTS, CONDITION];
+        // The formulas of values that `scope` reads: those above a
+        // formula, or every one of the file.
+        let values: Vec<&str> = self.formulas.get(&file).map_or(Vec::new(), |facts| {
+            let above = match scope {
+                Scope::Formula(at) => *at,
+                _ => facts.kinds.len(),
+            };
+            facts.formulas.names()[..above.min(facts.kinds.len())]
+                .iter()
+                .zip(&facts.kinds)
+                .filter(|(_, kind)| matches!(kind, Kind::Value { .. }))
+                .map(|(name, _)| *name)
+                .collect()
+        });
         let local: Vec<&str> = match scope {
             Scope::Fixture(parameters) => {
                 parameters.iter().map(|(name, _)| name.as_str()).collect()
@@ -446,10 +655,16 @@ impl Checker<'_> {
                 words.extend([LAYOUT, PROCESS]);
                 measures.keys().map(String::as_str).collect()
             }
+            Scope::Formula(_) => {
+                if spec_formula {
+                    words.push(PROCESS);
+                }
+                Vec::new()
+            }
         };
         let what = match scope {
             Scope::Fixture(_) => "the fixture's parameters",
-            Scope::Bench => "",
+            Scope::Bench | Scope::Formula(_) => "",
             Scope::Test(_) => "the test's measures",
         };
         let mut message = format!(
@@ -459,6 +674,14 @@ impl Checker<'_> {
         );
         if !local.is_empty() {
             message.push_str(&format!(", and the names of {what}, {}", listed(&local)));
+        }
+        if !values.is_empty() {
+            let whose = if formula {
+                "the formulas bound above it"
+            } else {
+                "the file's formulas"
+            };
+            message.push_str(&format!(", and {whose}, {}", listed(&values)));
         }
         Err(Some(message))
     }
@@ -527,6 +750,8 @@ impl Checker<'_> {
         Ok(Named {
             unit: reading.unit,
             number: reading.number,
+            process: false,
+            constant: None,
         })
     }
 
@@ -573,6 +798,81 @@ impl Checker<'_> {
         match statistic.per {
             None => Ok(unit),
             Some(per) => quantity::quotient(&unit, per).map_err(|error| Some(error.to_string())),
+        }
+    }
+
+    // -----------------------------------------------------------------------
+    // Formulas.
+    // -----------------------------------------------------------------------
+
+    /// `formulas`, of `file`, each converted or expanded, and typed in their
+    /// order, so that each reads those above it as they are typed: a value
+    /// in its unit, a number where it is one, as the estimate's arithmetic
+    /// tells (`estimates`); a product of conditions, each of its axes
+    /// checked.
+    fn formulas(&mut self, file: File, formulas: &[Formula]) {
+        let (found, faults) = Formulas::new(formulas);
+        for (at, message) in faults {
+            self.error(file, at, message);
+        }
+        self.formulas.insert(
+            file,
+            FormulaFacts {
+                formulas: found,
+                kinds: Vec::new(),
+            },
+        );
+        for (index, bound) in formulas.iter().enumerate() {
+            let kind = match &bound.value {
+                Some(formula::Value::Expression(expression)) => {
+                    match self.checked(file, expression, &Scope::Formula(index)) {
+                        Some(typed) => Kind::Value {
+                            unit: typed.checked.unit().to_string(),
+                            number: analysis(&typed.tree, &BTreeSet::new(), &typed.numbers)
+                                .is_ok_and(|found| found.operand == Operand::Number),
+                            process: typed.process,
+                            // A constant's value, which an integer
+                            // parameter that reads it is held to here, as
+                            // the constant written in place is; none where
+                            // it fails, which the runner refuses where a
+                            // use reads it.
+                            constant: typed
+                                .constant
+                                .then(|| evaluate(&typed.checked, &typed.constants).ok())
+                                .flatten(),
+                        },
+                        None => Kind::Unknown,
+                    }
+                }
+                Some(formula::Value::Conditions(product)) => {
+                    for each in &product.axes {
+                        self.axis(file, each);
+                    }
+                    Kind::Conditions
+                }
+                None => Kind::Unknown,
+            };
+            if let Some(facts) = self.formulas.get_mut(&file) {
+                facts.kinds.push(kind);
+            }
+        }
+    }
+
+    /// That each of `formulas`, of `file`, is read somewhere, of `read`, the
+    /// bare names that the file's expressions and products of conditions
+    /// read, as Stick refuses a formula that nothing uses.
+    fn unused(&mut self, file: File, formulas: &[Formula], read: &BTreeSet<String>) {
+        for bound in formulas {
+            if !read.contains(&bound.name) {
+                self.error(
+                    file,
+                    at(&bound.place),
+                    format!(
+                        "the formula {} is read nowhere: read it, or remove it",
+                        bound.name
+                    ),
+                );
+            }
         }
     }
 
@@ -1084,7 +1384,10 @@ impl Checker<'_> {
     /// value to the range where it binds the parameter (`Integer::refusal`).
     fn integer(&mut self, file: File, expression: &Expression, name: &str, integer: Integer) {
         let Some(TypedExpression {
-            checked, constant, ..
+            checked,
+            constant,
+            constants,
+            ..
         }) = self.checked(file, expression, &Scope::Bench)
         else {
             return;
@@ -1101,7 +1404,7 @@ impl Checker<'_> {
         if !constant {
             return;
         }
-        let value = evaluate(&checked, &BTreeMap::<String, Value>::new())
+        let value = evaluate(&checked, &constants)
             .map_err(|error| error.message)
             .and_then(|value| {
                 quantity::convert(value.value, &value.unit, "1").map_err(|error| error.to_string())
@@ -1410,7 +1713,12 @@ impl Checker<'_> {
     fn test(&mut self, test: &Test, facts: &BenchFacts) {
         let file = File::Spec;
         for condition in &test.conditions {
-            self.axis(condition);
+            self.axis(file, condition);
+        }
+        if let Some(facts) = self.formulas.get(&file)
+            && let Err(Some((at, why))) = facts.formulas.conditions(&test.conditions)
+        {
+            self.error(file, at, why);
         }
         let mut measures = BTreeMap::new();
         for measure in &test.measures {
@@ -1506,8 +1814,10 @@ impl Checker<'_> {
         }
     }
 
-    fn axis(&mut self, axis: &crate::model::Axis) {
-        let file = File::Spec;
+    /// `axis`, of `file`, a test's or a formula's: its corners named as
+    /// conditions.py names them, its supplies above 0; a formula of
+    /// conditions that it names is expanded where its product is.
+    fn axis(&mut self, file: File, axis: &crate::model::Axis) {
         match &axis.kind {
             Some(axis::Kind::Corners(names)) | Some(axis::Kind::PassiveCorners(names)) => {
                 let known = if matches!(axis.kind, Some(axis::Kind::Corners(_))) {
@@ -1534,9 +1844,44 @@ impl Checker<'_> {
                     );
                 }
             }
-            Some(axis::Kind::Temperatures(_)) | None => {}
+            Some(axis::Kind::Temperatures(_)) | Some(axis::Kind::Formula(_)) | None => {}
         }
     }
+}
+
+/// Each power of `tree` whose exponent reads a name of `formulas`, by its
+/// base and where its exponent reads the first: the evaluator reads a
+/// dimensioned base's constant exponent exactly, as the fraction that its
+/// written numbers make, which a formula's value isn't. Read without
+/// recursing along the tree.
+fn exponent_reads<'t>(
+    tree: &'t quantity::evaluator::Expr<Location>,
+    formulas: &BTreeSet<String>,
+) -> Vec<(&'t quantity::evaluator::Expr<Location>, Location)> {
+    let mut found = Vec::new();
+    if formulas.is_empty() {
+        return found;
+    }
+    let mut stack = vec![tree];
+    while let Some(expr) = stack.pop() {
+        match &expr.node {
+            Node::Binary(op, left, right) => {
+                if *op == Binary::Power
+                    && let Some((_, location)) = expression::names(right)
+                        .into_iter()
+                        .find(|(path, _)| formulas.contains(&path[0]))
+                {
+                    found.push((&**left, *location));
+                }
+                stack.push(left);
+                stack.push(right);
+            }
+            Node::Unary(_, operand) | Node::Convert(operand, _) => stack.push(operand),
+            Node::Call(_, args) => stack.extend(args.iter()),
+            Node::Number(_) | Node::Quantity { .. } | Node::Name(_) => {}
+        }
+    }
+    found
 }
 
 fn kind(element: &Element) -> Option<ElementKind> {

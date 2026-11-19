@@ -18,6 +18,7 @@ use buffa::MessageField;
 use pdk_rust_proto::ledare::Pdk;
 use pdk_rust_proto::ledare::mismatch_cell::Form;
 use preparation_rust_proto::ledare::spec::Preparation;
+use spec_format::Formulas;
 use spec_format::model::{Spec, Test};
 use spec_report_rust_proto::ledare::{CappedTest, ChosenMismatch, SpecReport, TestError};
 
@@ -113,9 +114,12 @@ pub fn report(
         .file_stem()
         .and_then(|stem| stem.to_str())
         .ok_or_else(|| format!("{} names no spec's class", check.spec_file))?;
+    // The spec's formulas, each formula of conditions expanded once.
+    let formulas = Formulas::of(&check.spec.formulas, check.spec_file)?;
     let mut conditions = Vec::new();
     for test in &tests {
-        conditions.push(resolve(&test.conditions, pdk)?);
+        let axes = formulas.expanded(&test.conditions, check.spec_file)?;
+        conditions.push(resolve(&axes, pdk)?);
     }
     let mut names: Vec<String> = block.cases.iter().map(|case| case.name.clone()).collect();
     for (test, resolved) in tests.iter().zip(&conditions) {
@@ -133,12 +137,13 @@ pub fn report(
     report
         .errors
         .retain(|error| kept.contains(error.test.as_str()));
-    record_supply_cap(&mut report, pdk, &tests)?;
+    record_supply_cap(&mut report, pdk, &tests, &formulas, check.spec_file)?;
     record_chosen(&mut report, pdk, check.plan, &block.mismatches)?;
     record_netlisted_stress(&mut report, check.plan);
     record_read_back(&mut report, check.plan, results, cells)?;
     let evaluation = Evaluation {
         spec_file: check.spec_file,
+        formulas: &formulas,
         messages: check.messages,
         block,
         extracted: check.extracted,
@@ -167,9 +172,16 @@ pub fn report(
 
 /// Records in `report` the cap on the supplies that a test states on `pdk`,
 /// and which of `tests`, those that the check runs, in their names' order,
-/// state a supply above it; nothing where the PDK's descriptor gives no
-/// figure for it (runner.py's `record_supply_cap`).
-fn record_supply_cap(report: &mut SpecReport, pdk: &Pdk, tests: &[&Test]) -> Result<(), String> {
+/// state a supply above it, their conditions read through `formulas`, of
+/// the spec `file`; nothing where the PDK's descriptor gives no figure for
+/// it (runner.py's `record_supply_cap`).
+fn record_supply_cap(
+    report: &mut SpecReport,
+    pdk: &Pdk,
+    tests: &[&Test],
+    formulas: &Formulas,
+    file: &str,
+) -> Result<(), String> {
     let Some(cap) = supply_cap(pdk)? else {
         return Ok(());
     };
@@ -181,7 +193,7 @@ fn record_supply_cap(report: &mut SpecReport, pdk: &Pdk, tests: &[&Test]) -> Res
     recorded.kind = cap.kind;
     recorded.source = cap.source.clone();
     for test in tests {
-        let stated = above_cap(&test.conditions, &cap);
+        let stated = above_cap(&formulas.expanded(&test.conditions, file)?, &cap);
         if !stated.is_empty() {
             recorded.capped.push(CappedTest {
                 test: format!("test_{}", test.name),

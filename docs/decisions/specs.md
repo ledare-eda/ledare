@@ -1527,16 +1527,19 @@ crate `spec_format` in `ledare/spec/format` reads into its model and checks
 reader, its checker or its printer reads this section.
 
 **The model of a bench file and a spec file is format.proto's messages, package
-`ledare.format`, proto3: a bench is its fixtures and its measurement instances,
-a spec its DC states, its activities, the reasons for the hooks that it lacks,
-and its tests; each kept in its file's order, as a repeated message with its
-name, and each part that an error can stand at with its place in the file.** A
-fixture is its drawing, its ground, its elements, each a kind of `element.Kind`
-and its value, and its own parameters, each a name and a dimension; an instance
-is a type by name, a fixture with a value of each of its parameters, the type's
-parameters as arguments, each an expression, a name, a list of names or a flag,
-and a condition that it measures at instead of its test's (`ConditionOverride`);
-a test is its axes of conditions, its measures, each an instance of the bench
+`ledare.format`, proto3: a bench is its formulas, its fixtures and its
+measurement instances, a spec its formulas, its DC states, its activities, the
+reasons for the hooks that it lacks, and its tests; each kept in its file's
+order, as a repeated message with its name, and each part that an error can
+stand at with its place in the file.** A formula is its name and an expression,
+or, of a spec, a product of conditions (`Conditions`), whose axes may name a
+formula of conditions (an axis's `formula`), as a test's may; a fixture is its
+drawing, its ground, its elements, each a kind of `element.Kind` and its value,
+and its own parameters, each a name and a dimension; an instance is a type by
+name, a fixture with a value of each of its parameters, the type's parameters as
+arguments, each an expression, a name, a list of names or a flag, and a
+condition that it measures at instead of its test's (`ConditionOverride`); a
+test is its axes of conditions, its measures, each an instance of the bench
 alone or a population around it (`MonteCarlo`, `Gradients`), and its
 expectations, each a value, a limit of one of five forms and a label; and each
 entry, a fixture, an element, an instance, a DC state, an activity, a test and
@@ -1616,21 +1619,22 @@ depends on the units that it was divided in).
 
 **A bench file is `<block>.bench` and a spec file `<spec>.spec`, beside the
 block's schematic in its package, in a Starlark-like subset of Python's syntax
-that Ruff's parser reads, without comments: a bench binds its fixtures at its
-top, each `follower = fixture(...)`, and then calls
-`bench(measurements = {...})` once; a spec is one call, `spec(...)`.** The top
-of a bench holds bindings of fixtures alone, each name bound once: no name bound
-again, no other statement, no computed name. A drawing is a string literal whose
-text is its value, raw (`r"""..."""`) where it holds `\`, so that its parser's
-lines and columns are the file's; an element is `dut()`,
-`vsource(dc, ac = ...)`, `isource(...)`, `resistor(...)`, `capacitor(...)` or
-`inductor(...)`, keyed by its name in the drawing; an instance is a call of its
-type's name, its fixture first, by its name, `follower`, or given its
-parameters, `testbench(open_loop, common_mode = condition().vdd / 2)`, then its
-parameters by keyword, and
-`at = pvt(corner = ..., temperature = ..., supply = ...)`. A spec reads what its
-bench names through `bench()`: a measure is `bench().<instance>`,
-`monte_carlo(bench().<instance>, samples = n)` or
+that Ruff's parser reads, without comments: a bench binds its formulas and then
+its fixtures at its top, each `follower = fixture(...)`, and then calls
+`bench(measurements = {...})` once; a spec binds its formulas and then is one
+call, `spec(...)`.** The top of a file holds bindings alone, of formulas, and of
+a bench's fixtures after them (below, "A bench or a spec binds formulas at its
+top, ..."), each name bound once: no name bound again, no other statement, no
+computed name. A drawing is a string literal whose text is its value, raw
+(`r"""..."""`) where it holds `\`, so that its parser's lines and columns are
+the file's; an element is `dut()`, `vsource(dc, ac = ...)`, `isource(...)`,
+`resistor(...)`, `capacitor(...)` or `inductor(...)`, keyed by its name in the
+drawing; an instance is a call of its type's name, its fixture first, by its
+name, `follower`, or given its parameters,
+`testbench(open_loop, common_mode = condition().vdd / 2)`, then its parameters
+by keyword, and `at = pvt(corner = ..., temperature = ..., supply = ...)`. A
+spec reads what its bench names through `bench()`: a measure is
+`bench().<instance>`, `monte_carlo(bench().<instance>, samples = n)` or
 `gradients(bench().<instance>)`, and a hook's fixture `bench().<fixture>` or
 `testbench(bench().<fixture>, ...)`; so a bench's fixtures and its measurements
 are one namespace, which the checker holds a model to. An expectation is
@@ -1698,24 +1702,27 @@ fields an expression reads, `p().bias_current`, `r().load`, `condition().vdd`,
 as a stick diagram reads `p()`, and so are a spec's `bench().<name>`,
 `layout().area` and `process().threshold_gradient`; the constant is `pi()`; an
 instance's own condition is `pvt(...)`, and a fixture given its parameters
-`testbench(...)`. A file binds its fixtures, `follower = fixture(...)`, a
-fixture binds its parameters, `common_mode`, and a test its measures, `loop`,
-each read as a bare name. The reason is one rule of words and names across
-Stick, benches and specs, and the procedural schematics that are planned, so
-that a reader or a GUI reads each format as the others. A word can't collide
-with an author's name: the reader tells them apart by the `(` that follows a
-word, and an expression's path roots a word's fields at the word with its
-brackets, `p()`, which no name can be, so that no word of the format's is
-reserved, a measure may be named `layout`, `mean` or `max`, and a word that the
-format adds later breaks no file. Python's own words, `if`, `in`, `class`,
-`None`, are no names, as Stick's aren't, as written or as an identifier's
-characters normalize (NFKC: `ｉｆ` reads as `if`), as the printer writes a name
-bare, which must read as itself; soft keywords, `match`, `case`, `type`, are
-names. The reader refuses them as a key, a binding, a reference, a keyword and
-an expression's name, and the checker in a model's. The fixtures bound at a
-bench's top reverse the earlier rejection of top-level bindings (scoping rules,
-and two names for one fixture): the top binds nothing but fixtures, each once,
-which `bench(...)` alone reads, so there is no scoping, and with no dict's key a
+`testbench(...)`. A file binds its formulas, `reference = condition().vdd / 2`,
+a bench its fixtures, `follower = fixture(...)`, a fixture its parameters,
+`common_mode`, and a test its measures, `loop`, each read as a bare name, and a
+bare name means one thing in a file, so that no fixture's parameter or test's
+measure is named as a formula, which the checker refuses. The reason is one rule
+of words and names across Stick, benches and specs, and the procedural
+schematics that are planned, so that a reader or a GUI reads each format as the
+others. A word can't collide with an author's name: the reader tells them apart
+by the `(` that follows a word, and an expression's path roots a word's fields
+at the word with its brackets, `p()`, which no name can be, so that no word of
+the format's is reserved, a measure may be named `layout`, `mean` or `max`, and
+a word that the format adds later breaks no file. Python's own words, `if`,
+`in`, `class`, `None`, are no names, as Stick's aren't, as written or as an
+identifier's characters normalize (NFKC: `ｉｆ` reads as `if`), as the printer
+writes a name bare, which must read as itself; soft keywords, `match`, `case`,
+`type`, are names. The reader refuses them as a key, a binding, a reference, a
+keyword and an expression's name, and the checker in a model's. The fixtures
+bound at a bench's top reverse the earlier rejection of top-level bindings
+(scoping rules, and two names for one fixture): the top binds formulas and
+fixtures, each once, which the file reads, a formula those above it, and a bare
+name means one thing in a file, so there is no scoping, and with no dict's key a
 fixture has one name. The model keeps its shape: a bench's fixtures and
 measurements, each with its name, in the file's order. A form of an earlier
 version is refused with what to write now: `parameters.x` with `p().x`,
@@ -1727,6 +1734,85 @@ break the files that had used it); names as strings, `"follower"`, as the format
 had (two kinds of name for one thing, as a fixture was a string where an
 instance used it and a dict's key where a bench defined it); `p.x` without
 brackets (a bare name would be a word's, not the file's).
+
+**A bench or a spec binds formulas at its top, `name = <expression>`, as a stick
+diagram does, by the user's decision of 2026-11-19: a name for a value, which
+the file's expressions read by it, each use at its own condition as the
+expression written in place would give it, evaluated once a condition and never
+expanded, and one of a literal standing for the literal; or, of a spec, for a
+product of conditions, which calls an axis or names a formula of conditions, and
+which a test's conditions read as their axes; above a bench's fixtures, without
+a `doc`, and each read somewhere.** The OTA's low-offset spec wrote its
+reference, `condition().vdd / 2`, six times, and its gradients' budget twice,
+and both specs `corners() * temperatures(-40, 27, 125)` in three tests each; a
+formula names what they repeat once, `reference`, `gradient_budget` and `pvt`.
+The rules are Stick's (stick_format.md, "Labels and formulas' names", "The file"
+and "Names"), so that a reader reads each format as the other, and the same in a
+bench and a spec: the top binds names, then comes one call. A formula reads the
+words' fields, `p()`, `r()`, `condition()` and, of a spec, `process()`,
+literals, `q(...)`, `to(...)`, `pi()` and the formulas above it, never itself or
+one below, a fixture, a fixture's parameter, a measure, a statistic, anything of
+`bench()` or `layout()`: what a test reads of the layout decides what a sweep
+draws (`data_run.layout_reads`), which an expectation shows only where it reads
+it in place. Each formula has one kind, a number, a quantity of its unit or a
+product of conditions, which the checker infers, a value's from its expression,
+typed in order, and conditions where it calls an axis or names a formula of
+conditions above it, as the bindings that it reads make it, which the reader
+tells by its words and those bindings, so that an alias of conditions,
+`other = pvt`, or a product of them is conditions; each use is checked against
+it: a value where an expression reads it, in its unit, and a number where it
+scales a statistic, as a Python spec's float does; conditions where a test's
+conditions read them; and one that reads `process()` in an expectation alone, as
+an activity's times and a fixture's parameters read what a check of the layout
+simulates. Where the evaluator reads a literal otherwise than a name, a formula
+gives what its expression in place gives, or is refused where it is read, saying
+why: a formula bound to a literal, a number, `q("40 degC")` or `pi()`, or to
+such a formula by its name alone, stands for the literal at each use
+(`Formulas::in_place`), one node however many aliases lead to it, so that
+`-temp` of `temp = q("40 degC")` is -40 degC as `-q("40 degC")` is, where a
+negated name of degC or dBm means nothing, and a literal exponent is read
+exactly; a formula of a computed value is refused in a dimensioned value's
+exponent, which the evaluator reads exactly, as the fraction that its written
+numbers make, and would refuse as no constant, while a dimensionless value's
+exponent, evaluated written or named, reads any; and a formula of a constant,
+`n = 41 / 2`, is held to an integer parameter's range when the file is checked,
+as the constant in place is. A number, a quantity, an offset unit's sum or
+difference and `to(...)` read their units alike written or named, which a test
+holds formula against expression in place, of each case and of expressions made
+at random, each with a part bound to a formula
+(`//ledare/spec/runner:runner_test`, formulas_tests.rs). A formula is named as a
+name is, bound once, beside a bench's fixtures too, and a bare name means one
+thing in a file, so no fixture's parameter or test's measure is named as a
+formula; a formula that nothing reads is refused, as Stick refuses one; a
+bench's formulas are its own, as a spec's are, and neither reads the other's. A
+product of conditions expands to at most `MOST_AXES`, 128 axes, as many as one
+product could write within the operator budget, so that formulas that name each
+other twice over can't make a test's axes exponentially many. A formula's
+expression is held to the reader's guards as any expression, its length, its
+nesting and its charge, after its `=` and in the parentheses that the printer
+writes where it breaks it. One environment reads them, in one place: the crate
+`spec_format`'s `Formulas`, each file's formulas converted or expanded once,
+which the checker types and the runner's `Scope` evaluates at a condition
+through `Values`, each formula once, when first read, of the framework's names
+alone, so that the plan, the hooks (`_hooks`, data_spec.py), the sweep
+(`_runner`) and the report read a formula alike, the bench's for its fixtures'
+elements and its instances' parameters and the spec's for its hooks', its
+conditions and its expectations; and a test's conditions are its formulas' axes,
+expanded, before conditions.py's resolution. The OTA's files bind them, and
+every request, report and table is the same bytes, no solver action rerunning.
+*Rejected:* repeating the expression (one figure written six times, which an
+edit must change in each); a formula with a `doc` (a binding has no keyword to
+carry one, Stick's formulas carry no `why`, and what a formula means is said
+where an entry reads it); formulas interleaved with fixtures (the top reads in
+one order, formulas then fixtures, as Stick's formulas stand before its layout,
+so a reader finds every formula above every fixture); textual expansion (a
+formula copied into each expression that reads it, so that a chain of formulas
+each reading the one above it twice costs exponentially many nodes, and a
+refusal stands at a copy, not at the formula); a literal's formula read as a
+name (`-temp` would be refused where `-q("40 degC")` reads); every formula in an
+exponent refused (a dimensionless value's exponent is evaluated, written or
+named alike); an alias of conditions read as a value (its kind would not be the
+kind of what it names).
 
 **A bench or spec file has no comments, as a stick diagram has none, and a note
 is written as its entry's `doc = "..."`, by the user's decision of 2026-11-19:
@@ -1774,65 +1860,70 @@ lines of 100 characters; a call, list or dict on one line where it fits, else
 broken after its opening bracket, one element to a line with a trailing comma;
 `fixture`, `bench`, `spec` and `test` always broken, and the dicts of elements,
 measurements, DC states, activities and tests; keywords in their signature's
-order, `doc` last; strings as JSON writes them, never broken; a bench's fixtures
-first, each followed by a blank line, then `bench(...)` (bench_format.md,
-"Formatting"). It differs from Stick's where the model does. An expression, held
-as its text, prints from the tree that Ruff's parser reads of it, with the
-parentheses alone that Python's precedences need, so that its order of
-evaluation, and so its doubles, are kept, an integer in decimal and a float as
-Python's `repr` writes it: a canonical expression's text is its printed tree. A
-long one is broken before the operators of its outermost operation, without the
-parentheses that Stick puts around a broken formula, as every expression stands
-within a call's brackets. A dict keeps the model's order, where Stick sorts a
-table's keys: an element's order is its netlist's, which decides the requests'
-bytes, and a test's, a measure's and an expectation's are the report's. A
-drawing prints as it is, raw and triple-quoted, so that its lines and columns
-are the file's, in `r'''...'''` where it holds `"""`; the checker refuses a
-model's drawing that neither holds, which no file can write. An instance's
-type's parameters stand in the model's order, as the formatter knows no type's
-fields, and what says nothing is left out, an empty dict or list,
-`typical = False`, a `testbench(...)` of no parameter, as Stick leaves out a
-`None`, and an activity's one steered port is a string, as a DC state's is.
-Whatever reads prints as what reads: each guard of the reader holds the
-canonical text too. The guards before parsing bound the parser on the text as
-written: its length, the brackets that it nests and the tokens charged to an
-expression and the brackets around it, which its tokens show, a bracket inside a
-string none. Canonicalization nests no deeper, as it removes the parentheses
-that a tree doesn't need and adds no bracket, but it can charge more: a pair of
-parentheses that it leaves out closed its operators' charge as written,
-`(+++++q("1 V"))` repeated. So the reader charges each expression's canonical
-text too, alone and among the brackets that the printer writes around it, an
-expectation's value among five and an activity's stop among three, and the
-canonical file whole, refusing at the expression what is past `MOST_OPERATORS`;
-and its guards of length bound the canonical text, the model's: an expression's
-1000 bytes on one line, which `1e15`, printed `1000000000000000.0`, grows
-towards, and a file's 256 KiB, besides its 256 KiB as written. The checker holds
-a model to the same. The reader refuses what the printer's layout can't write,
-at its place, so that every expression that reads prints as its tree and none as
-written. And `format` reads its canonical text back before giving it, and
-refuses it, as a fault of the printer's, where it doesn't read or reads to
-another model, so that `//:format` never writes a file that means another or
-nothing. The block's test holds its files canonical, where Stick leaves that to
-`//:format.check`, because a GUI's edit of a model must read back as the text
-that it printed, and a test of the block's reads its files already. *Rejected:*
-the charge and the length of an expression or a file as written alone (its
-parentheses and spacing would decide, and a text that reads could print as one
-past them, `(+++++q("1 V"))` or `1e15` repeated, which the printer's output must
-never be); guards that a text and its canonical text meet exactly (no guard
-before parsing is the model's, which parsing builds, and none of them may admit
-what Ruff's parser would recurse on deeply); an expression printed as written
-(two texts of one tree would both be canonical, and a GUI's would keep its
-spacing); printed from the evaluator's tree (it drops a literal's form: `pi()`
-is its digits, `q("1e9 H")` a value and a unit, and a statistic its call's
-text); dicts sorted, as Stick's tables (the model's order means something); a
-test's `expect` always broken (a test of one expectation, as the OTA's area
-test, reads on one line, as its measures do, and each place in a spec below it
-would move); a drawing raw only where it holds `\` (two texts of one drawing);
-the check in the runner's and `spec_data`'s rules (a file's layout would fail
-every action that reads it, whose outputs don't depend on it); Ruff's formatter
-(PEP 8's `typical=True`, which isn't the format's, and the specs alone, by
-linguist's list, which tools/format/ruff_format.py leaves to `spec_fmt`); a long
-`doc` broken at words (to be decided with Stick's `why`, later).
+order, `doc` last; strings as JSON writes them, never broken; a file's formulas
+first, one to a line, and a blank line after them, as Stick's printer writes
+them, then a bench's fixtures, each followed by a blank line, then `bench(...)`
+(bench_format.md, "Formatting"). It differs from Stick's where the model does.
+An expression, held as its text, prints from the tree that Ruff's parser reads
+of it, with the parentheses alone that Python's precedences need, so that its
+order of evaluation, and so its doubles, are kept, an integer in decimal and a
+float as Python's `repr` writes it: a canonical expression's text is its printed
+tree. A long one is broken before the operators of its outermost operation,
+without the parentheses that Stick puts around a broken formula, as an
+expression stands within a call's brackets; but a formula, at a file's top,
+where no bracket continues it, stands in them where its operators break it, as
+Stick's does, and a call that breaks after its own bracket needs none. A dict
+keeps the model's order, where Stick sorts a table's keys: an element's order is
+its netlist's, which decides the requests' bytes, and a test's, a measure's and
+an expectation's are the report's. A drawing prints as it is, raw and
+triple-quoted, so that its lines and columns are the file's, in `r'''...'''`
+where it holds `"""`; the checker refuses a model's drawing that neither holds,
+which no file can write. An instance's type's parameters stand in the model's
+order, as the formatter knows no type's fields, and what says nothing is left
+out, an empty dict or list, `typical = False`, a `testbench(...)` of no
+parameter, as Stick leaves out a `None`, and an activity's one steered port is a
+string, as a DC state's is. Whatever reads prints as what reads: each guard of
+the reader holds the canonical text too. The guards before parsing bound the
+parser on the text as written: its length, the brackets that it nests and the
+tokens charged to an expression and the brackets around it, which its tokens
+show, a bracket inside a string none. Canonicalization nests no deeper, as it
+removes the parentheses that a tree doesn't need and adds no bracket, but it can
+charge more: a pair of parentheses that it leaves out closed its operators'
+charge as written, `(+++++q("1 V"))` repeated. So the reader charges each
+expression's canonical text too, alone and among the brackets that the printer
+writes around it, an expectation's value among five, an activity's stop among
+three, and a formula's after its binding's `=` and in the parentheses that break
+it, and the canonical file whole, refusing at the expression what is past
+`MOST_OPERATORS`; and its guards of length bound the canonical text, the
+model's: an expression's 1000 bytes on one line, which `1e15`, printed
+`1000000000000000.0`, grows towards, and a file's 256 KiB, besides its 256 KiB
+as written. The checker holds a model to the same. The reader refuses what the
+printer's layout can't write, at its place, so that every expression that reads
+prints as its tree and none as written. And `format` reads its canonical text
+back before giving it, and refuses it, as a fault of the printer's, where it
+doesn't read or reads to another model, so that `//:format` never writes a file
+that means another or nothing. The block's test holds its files canonical, where
+Stick leaves that to `//:format.check`, because a GUI's edit of a model must
+read back as the text that it printed, and a test of the block's reads its files
+already. *Rejected:* the charge and the length of an expression or a file as
+written alone (its parentheses and spacing would decide, and a text that reads
+could print as one past them, `(+++++q("1 V"))` or `1e15` repeated, which the
+printer's output must never be); guards that a text and its canonical text meet
+exactly (no guard before parsing is the model's, which parsing builds, and none
+of them may admit what Ruff's parser would recurse on deeply); an expression
+printed as written (two texts of one tree would both be canonical, and a GUI's
+would keep its spacing); printed from the evaluator's tree (it drops a literal's
+form: `pi()` is its digits, `q("1e9 H")` a value and a unit, and a statistic its
+call's text); dicts sorted, as Stick's tables (the model's order means
+something); a test's `expect` always broken (a test of one expectation, as the
+OTA's area test, reads on one line, as its measures do, and each place in a spec
+below it would move); a drawing raw only where it holds `\` (two texts of one
+drawing); the check in the runner's and `spec_data`'s rules (a file's layout
+would fail every action that reads it, whose outputs don't depend on it); Ruff's
+formatter (PEP 8's `typical=True`, which isn't the format's, and the specs
+alone, by linguist's list, which tools/format/ruff_format.py leaves to
+`spec_fmt`); a long `doc` broken at words (to be decided with Stick's `why`,
+later).
 
 **A role is a field of a type's parameters whose message the checker recognizes
 by its full name, `ledare.Net`, a labelled net of the fixture's drawing, and
@@ -1883,20 +1974,22 @@ that it binds to the same (`Integer::refusal`). A repeated role left out binds
 nothing, as `[]` does, so that a spec's key of its map is refused. Before any of
 it, the checker holds the model to the reader's rules of structure
 (structure.rs, in the reader's words, names.rs): each name of its kind and once
-among its siblings, a bench's fixtures and measurements of one namespace, each
-doc none or not blank, each keyword once, of a type's parameters and of every
-use of a fixture, an instance's, a DC state's and an activity's, through one
-path, each oneof set, each count and reason one that a file could write, and
-each temperature and supply of a condition, an axis's or an override's, finite;
-a GUI edits the proto without a file, so the checker trusts no reader, and of a
-name given twice it reads the first. It doesn't check yet what needs the runner
-or the types' programs: that a type's analyses suit its fixture, a statistic's
-arithmetic by kind (step 3's fifth slice), a whole number's value where it isn't
-constant, a map's key where no role keys it, a label given twice, or whether the
-block has a differential pair, which its schematic says. *Rejected:* the checks
-in the runner alone (an error would show after planning, one at a time); the
-types' schemas compiled into the checker (the types are programs of any package,
-which a bench's `deps` name).
+among its siblings, a bench's fixtures and measurements of one namespace, a
+file's formulas bound once, beside a bench's fixtures, and none named as a
+fixture's parameter or a test's measure, each doc none or not blank, each
+keyword once, of a type's parameters and of every use of a fixture, an
+instance's, a DC state's and an activity's, through one path, each oneof set,
+each count and reason one that a file could write, and each temperature and
+supply of a condition, an axis's or an override's, finite; a GUI edits the proto
+without a file, so the checker trusts no reader, and of a name given twice it
+reads the first. It doesn't check yet what needs the runner or the types'
+programs: that a type's analyses suit its fixture, a statistic's arithmetic by
+kind (step 3's fifth slice), a whole number's value where it isn't constant, a
+map's key where no role keys it, a label given twice, or whether the block has a
+differential pair, which its schematic says. *Rejected:* the checks in the
+runner alone (an error would show after planning, one at a time); the types'
+schemas compiled into the checker (the types are programs of any package, which
+a bench's `deps` name).
 
 **The format grows by additions, each a field or a word that a port adds when it
 needs it, and no port makes the two changes that would break it: reading a list
@@ -1962,20 +2055,21 @@ check, as its decision says ("A measurement type is a program of its own, ...");
 and a call is planned at the condition at which the Python check planned its
 entry, so that each request was the Python's, but the loop's
 (proposals/measurements.md, step 5). Each expression is typed again in the units
-of its names' values, the files' (`scope.rs`), and evaluated by the quantity
-crate, so that a value is the double that the Python bench computes; an unset
-number of a block's message reads its declared default, which buffa's reflection
-doesn't give. An instance's own condition sets its corner, its temperature and
-its supply as stated, which no cap lowers, as the Python bench's `replace` set
-them. A search whose `max_stages` is more than the block's schedule allocates is
-refused at planning, as `plan_stage` refuses it. *Rejected:* the types' programs
-run inside the runner's action (one action whose key holds every type, so that
-an edit of one reruns every type's calls); an action an instance or a condition
-(a Python start each, where one serves every call of a type); each call with its
-fixture (a population of 100 samples would repeat one testbench 100 times); the
-runner's own resolution of conditions, other than conditions.py's (a test would
-plan at other conditions than its Python form, whose reports the runner's were
-held to).
+of its names' values, the files' (`scope.rs`), a formula's value its
+expression's at the call's condition (`spec_format::Values`), and evaluated by
+the quantity crate, so that a value is the double that the Python bench
+computes; an unset number of a block's message reads its declared default, which
+buffa's reflection doesn't give. An instance's own condition sets its corner,
+its temperature and its supply as stated, which no cap lowers, as the Python
+bench's `replace` set them. A search whose `max_stages` is more than the block's
+schedule allocates is refused at planning, as `plan_stage` refuses it.
+*Rejected:* the types' programs run inside the runner's action (one action whose
+key holds every type, so that an edit of one reruns every type's calls); an
+action an instance or a condition (a Python start each, where one serves every
+call of a type); each call with its fixture (a population of 100 samples would
+repeat one testbench 100 times); the runner's own resolution of conditions,
+other than conditions.py's (a test would plan at other conditions than its
+Python form, whose reports the runner's were held to).
 
 **What only Python builds of a spec check's block, a program of the framework's
 writes for the runner, one action a check (`ledare/spec/dut`, `BlockUnderTest`

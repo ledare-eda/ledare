@@ -17,8 +17,9 @@ until its port. The OTA's are the example: [ota.bench](../blocks/ota/ota.bench),
 [decisions/specs.md, The format of benches and specs](decisions/specs.md#the-format-of-benches-and-specs).
 
 A file is written in Python's syntax, without comments: a bench binds its
-fixtures at its top and then calls `bench(...)`, and a spec is one call,
-`spec(...)`. Its words, keywords and names follow Stick's rule
+formulas and then its fixtures at its top and then calls `bench(...)`, and a
+spec binds its formulas and then calls `spec(...)` (below). Its words, keywords
+and names follow Stick's rule
 ([stick_format.md, Words, keywords and names](stick_format.md#words-keywords-and-names)):
 
 - A word of the format stands only before `(`, always with its brackets, and
@@ -29,13 +30,14 @@ fixtures at its top and then calls `bench(...)`, and a spec is one call,
   `bench().offset`, what its bench names, `layout().area` and
   `process().threshold_gradient`.
 - A keyword stands before `=` inside a call: `ground = "vss"`.
-- Any other bare name is one that the file binds: a fixture, `follower`, a
-  fixture's parameter, `common_mode`, or a test's measure, `loop`. So no word of
-  the format's is reserved: a measure may be named `layout` or `max`, as
-  `layout.area` reads the measure and `layout().area` the layout. Python's own
-  words, `if`, `in`, `class`, `None`, are no names, as written or as their
-  characters normalize (`ｉｆ` reads as `if`); soft keywords, `match`, `case`,
-  `type`, are.
+- Any other bare name is one that the file binds: a formula, `half_supply`, a
+  fixture, `follower`, a fixture's parameter, `common_mode`, or a test's
+  measure, `loop`; one bare name means one thing in a file, so no fixture's
+  parameter or measure is named as a formula. So no word of the format's is
+  reserved: a measure may be named `layout` or `max`, as `layout.area` reads the
+  measure and `layout().area` the layout. Python's own words, `if`, `in`,
+  `class`, `None`, are no names, as written or as their characters normalize
+  (`ｉｆ` reads as `if`); soft keywords, `match`, `case`, `type`, are.
 - A quoted string is a net, an element or a fixed value: `"out"`, `"VIN"`,
   `"tt"`. A dict's key names an element, a measurement, a test, a measure, a DC
   state or an activity.
@@ -46,9 +48,78 @@ fields, `+ - * / **`, parentheses, `abs`, `exp`, `ln`, `log10`, `max`, `min`,
 `sqrt` and `pi()`, and `to(x, "m")`, which states a value in a unit of its
 dimension.
 
+## Formulas
+
+A file binds its formulas at its top, each `name = <expression>`, as a stick
+diagram binds its own ([stick_format.md, The file](stick_format.md#the-file)),
+and reads each by its bare name:
+
+```python
+reference = condition().vdd / 2
+gradient_budget = 0.1 * r().max_offset_3sigma_per_reference * reference
+pvt = corners() * temperatures(-40, 27, 125)
+
+spec(
+    tests = {
+        "output_swing": test(
+            conditions = pvt,
+            ...
+            expect = [
+                at_least(
+                    curve.high,
+                    (1 + r().min_output_range_per_reference) * reference,
+                    label = "output_high",
+                ),
+                ...
+```
+
+- A formula of a value is an expression, which reads the words' fields, `p().x`,
+  `r().x`, `condition().vdd`, and of a spec's `process()`, `q(...)`, `to(...)`,
+  `pi()`, and the formulas bound above it; never a fixture's parameter, a
+  measure, a statistic or `layout().area`, which an expectation reads in place,
+  so that what a test reads of the layout, which a sweep draws for it, stands in
+  the test.
+- A use reads it at its own condition, an instance's own `at = pvt(...)` too, as
+  its expression written in place would give it: the same doubles, and a number
+  where its expression is one, which scales a statistic. It is evaluated once a
+  condition, when first read, and never copied into what reads it.
+- A formula bound to a literal, a number, `q("40 degC")` or `pi()`, or to such a
+  formula by its name alone, stands for the literal wherever it is read, as the
+  evaluator reads a literal otherwise than a name: `-q("40 degC")` is a value,
+  where a negated name of degC or dBm means nothing, so `temp = q("40 degC")`
+  makes `-temp` that value; and a literal exponent is read exactly. A formula of
+  a constant, `n = 41 / 2`, is held to an integer parameter's range when the
+  file is checked, as the constant written in place is.
+- A spec's formula may bind a product of conditions, which calls an axis,
+  `corners(...)`, `passive_corners(...)`, `temperatures(...)` or
+  `supplies(...)`, or names a formula of conditions above it: its kind is what
+  the bindings that it reads make it, so an alias of one, `other = pvt`, or a
+  product of them, `pvt * hot`, is conditions too. A test's conditions read it
+  as their axes, alone or in a product,
+  `conditions = pvt * supplies(0.9, 1.0, 1.1)`. A product of conditions expands
+  to at most 128 axes. A bench has no conditions.
+- Each use is of its formula's kind, a value where an expression reads it, of
+  its unit, and conditions where a test's do. A formula that reads `process()`
+  is read by an expectation alone. A dimensioned value's exponent is read
+  exactly, as the fraction that its written numbers make, `x ** (1 / 2)`, so no
+  formula of a computed value stands in it, which would be read as a double; a
+  formula of a number alone does, as its literal, and a dimensionless value's
+  exponent, which is evaluated whether written or named, reads any.
+- Where a number is written in place, an axis's values, `pvt(...)`'s and
+  `samples`, no formula stands, as no expression does.
+- A formula is bound once, a bench's apart from its fixtures, reads neither
+  itself nor any formula below it, and is read somewhere, as Stick refuses one
+  that nothing uses. A bench's formulas are its own and a spec's its own:
+  neither file reads the other's.
+- A formula has no `doc`: a binding has no keyword to carry one, as Stick's
+  formulas carry no `why`. What a formula means goes in the `doc` of an entry
+  that reads it.
+
 ## A bench
 
 ```python
+half_supply = condition().vdd / 2
+
 follower = fixture(...)
 
 open_loop = fixture(...)
@@ -68,10 +139,10 @@ bench(
 )
 ```
 
-The top of the file binds its fixtures, each to its name once,
-`follower = fixture(...)`, and holds nothing else; then `bench(...)` ends it. A
-bench's fixtures and its measurements are one namespace, as a spec reads both by
-name, `bench().follower` and `bench().offset`.
+The top of the file binds its formulas first, then its fixtures, each to its
+name once, `follower = fixture(...)`, and holds nothing else; then `bench(...)`
+ends it. A bench's fixtures and its measurements are one namespace, as a spec
+reads both by name, `bench().follower` and `bench().offset`.
 
 ### Fixtures
 
@@ -97,7 +168,7 @@ follower = fixture(
         "DUT": dut(),
         "VDD": vsource(condition().vdd),
         "IBIAS": isource(p().bias_current),
-        "VIN": vsource(condition().vdd / 2, ac = q("1 V")),
+        "VIN": vsource(half_supply, ac = q("1 V")),
         "CL": capacitor(r().load),
     },
     doc = "The OTA as a follower of half the supply.",
@@ -111,16 +182,16 @@ follower = fixture(
   entries' order is the netlist's.
 - `ground` is a labelled net of the drawing, the circuit's ground.
 - Values read the condition (`condition().vdd`, `condition().temperature`,
-  `condition().supply_scale`), and the block's parameters and requirements,
-  `p().x` and `r().x`. Write a value in the unit in which the Python bench
-  computes it, so that its netlist stays the same.
+  `condition().supply_scale`), the block's parameters and requirements, `p().x`
+  and `r().x`, and the bench's formulas. Write a value in the unit in which the
+  Python bench computes it, so that its netlist stays the same.
 - A drawing is a raw string, `r"""..."""`, as the formatter writes it; one that
   isn't raw reads where it holds no `\`.
 - A fixture may take parameters of its own, each with its dimension, which its
   values read by name, `parameters = {"common_mode": "V"}`, and a use gives:
-  `testbench(open_loop, common_mode = condition().vdd / 2)` in place of
-  `open_loop`. `testbench(...)` is no entry, so each of its keywords is a
-  parameter of its fixture's, a `doc` too.
+  `testbench(open_loop, common_mode = half_supply)` in place of `open_loop`.
+  `testbench(...)` is no entry, so each of its keywords is a parameter of its
+  fixture's, a `doc` too.
 
 ### Measurements
 
@@ -179,6 +250,7 @@ spec(
 - Its `measures` name what it reads of the bench, each by a name of the test's
   own: `bench().dc_gain`, `monte_carlo(bench().offset, samples = 50)` or
   `gradients(bench().offset)`.
+- Its conditions and its expressions read the spec's formulas (Formulas).
 - Its expectations are `at_least(value, limit, ...)`, `at_most`,
   `between(value, low, high, ...)`, `within(value, target, tolerance, ...)` and
   `within_relative(value, target, fraction, ...)`, each with its `label`. A
@@ -217,8 +289,8 @@ block's README.
   measurement, after its parameters and `at`; in a spec, `test(...)`, each
   expectation, after its `label`, `dc_state(...)` and `activity(...)`.
 - A `doc` is optional, always the last keyword, one literal string, and neither
-  empty nor blank. It has no meaning: it describes its entry, with its reasons
-  where they matter, as a docstring does.
+  empty nor blank. A formula takes none. It has no meaning: it describes its
+  entry, with its reasons where they matter, as a docstring does.
 - A long `doc` is written on one line, as Stick writes a long `why`: a string is
   never broken.
 - `no_dc_state`, `no_activity` and `no_steering` stay what they are: the reasons
@@ -273,7 +345,12 @@ A form of an earlier version of the format is refused with what to write now:
 with its name, `open_loop(common_mode = ...)` with
 `testbench(open_loop, common_mode = ...)`, `bench.offset` with `bench().offset`,
 `at = condition(...)` with `at = pvt(...)`, `pi` with `pi()`, and a comment with
-`doc = "..."`.
+`doc = "..."`. A formula's errors stand where it reads what it can't, or at its
+name where it is bound twice, or read nowhere:
+
+```text
+ota_low_offset.spec:2:1: the formula gradient_budget is read nowhere: read it, or remove it
+```
 
 A block's test reads and checks its files, as `//blocks/ota:ota_format_test`
 does the OTA's, holds wrong variants of them to their errors, and holds each to
@@ -298,8 +375,15 @@ to their canonical texts, as `//blocks/ota:ota_format_test` does the OTA's.
   `test(...)` are always broken, and so are the dicts `elements`,
   `measurements`, `dc_states`, `activities` and `tests`; a test's `measures` and
   `expect` stay on one line where they fit.
-- A bench's fixtures come first, each bound to its name and followed by a blank
-  line, then `bench(...)`; a spec is its one `spec(...)`.
+- A file's formulas come first, one to a line, and a blank line after them, as
+  Stick writes a diagram's; then a bench's fixtures, each bound to its name and
+  followed by a blank line, then `bench(...)`; a spec's `spec(...)` follows its
+  formulas.
+- A formula that doesn't fit on its line is broken before its outermost
+  operators, as an expression is, in parentheses, which a statement at the top
+  of a file needs to continue over lines, as Stick parenthesizes a broken
+  formula: `budget = (` and the operands below it, then `)`. A call is broken
+  after its own bracket, without them.
 - Keywords in the order of each word's signature: a fixture's `parameters`,
   `drawing`, `ground` and `elements`; a spec's `dc_states`, `no_dc_state`,
   `activities`, `no_activity`, `no_steering` and `tests`; a test's `conditions`,
@@ -340,13 +424,14 @@ canonical text alike. Brackets are counted as tokens, so a bracket inside a
 string is none. An expression is charged its operators, brackets and keywords as
 the format writes it too, among the brackets that the format writes around it,
 so a sum of 37 operands `(+++++q("1 V"))` is refused, whose parentheses, which
-the format leaves out, closed their operators' charge. An expression is at most
-1000 bytes long as the format writes it on one line, so `1e15` repeated 48 times
-is refused though its text is 239 bytes long; and a file is at most 256 KiB as
-written and as the format writes it. An expression that the printer can't write
-is refused where it is read. And the formatter reads its output back, leaving a
-file as it is, with a diagnostic, where its canonical text wouldn't read to the
-same model.
+the format leaves out, closed their operators' charge; a formula's expression is
+charged its binding's `=` too, and the parentheses that the format writes where
+it breaks it. An expression is at most 1000 bytes long as the format writes it
+on one line, so `1e15` repeated 48 times is refused though its text is 239 bytes
+long; and a file is at most 256 KiB as written and as the format writes it. An
+expression that the printer can't write is refused where it is read. And the
+formatter reads its output back, leaving a file as it is, with a diagnostic,
+where its canonical text wouldn't read to the same model.
 
 The low-offset OTA's limit per threshold gradient, an expectation's argument,
 breaks so:

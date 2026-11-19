@@ -1,3 +1,5 @@
+pvt = corners() * temperatures(-40, 27, 125)
+
 spec(
     dc_states = {
         "follower": dc_state(
@@ -10,7 +12,7 @@ spec(
     no_steering = "a follower: its inputs are balanced but while it slews, both ways in turn, which on average puts its balanced current through each side, and no use states how often it slews",
     tests = {
         "frequency_response": test(
-            conditions = corners() * temperatures(-40, 27, 125),
+            conditions = pvt,
             measures = {"dc_gain": bench().dc_gain, "loop": bench().loop},
             expect = [
                 at_least(
@@ -29,7 +31,7 @@ spec(
             doc = "Open-loop gain, and the unity-gain frequency and phase margin of the loop, driving the load, as a follower of half the supply.",
         ),
         "operating_point": test(
-            conditions = corners() * temperatures(-40, 27, 125),
+            conditions = pvt,
             measures = {"supply_current": bench().supply_current, "offset": bench().offset},
             expect = [
                 within_relative(
@@ -53,7 +55,7 @@ spec(
             doc = "The supply current, and the offset without mismatch.",
         ),
         "output_swing": test(
-            conditions = corners() * temperatures(-40, 27, 125),
+            conditions = pvt,
             measures = {"curve": bench().transfer_curve},
             expect = [
                 at_least(

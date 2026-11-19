@@ -1,3 +1,7 @@
+reference = condition().vdd / 2
+gradient_budget = 0.1 * r().max_offset_3sigma_per_reference * reference
+pvt = corners() * temperatures(-40, 27, 125)
+
 spec(
     dc_states = {
         "follower": dc_state(
@@ -10,7 +14,7 @@ spec(
     no_steering = "the buffer of a DC reference: its inputs stay balanced, but for the array's brief kicks",
     tests = {
         "frequency_response": test(
-            conditions = corners() * temperatures(-40, 27, 125),
+            conditions = pvt,
             measures = {"dc_gain": bench().dc_gain, "loop": bench().loop},
             expect = [
                 at_least(dc_gain.dc_gain, r().min_dc_gain, label = "dc_gain"),
@@ -24,7 +28,7 @@ spec(
             doc = "Open-loop gain, and the unity-gain frequency and phase margin of the loop, driving the load, as a follower of the reference, as the base OTA's spec measures them.",
         ),
         "operating_point": test(
-            conditions = corners() * temperatures(-40, 27, 125) * supplies(0.9, 1.0, 1.1),
+            conditions = pvt * supplies(0.9, 1.0, 1.1),
             measures = {
                 "supply_current": bench().supply_current,
                 "offset": bench().offset,
@@ -51,24 +55,24 @@ spec(
                 within(
                     offset.offset - condition().supply_scale * nominal_offset.offset,
                     q("0 V"),
-                    r().max_systematic_drift_per_reference * (condition().vdd / 2),
+                    r().max_systematic_drift_per_reference * reference,
                     label = "systematic_drift",
                 ),
             ],
             doc = "The supply current, and the offset without mismatch: its value, and how far it is from the part that the divider absorbs, its value at the nominal condition scaled with the supply.",
         ),
         "output_swing": test(
-            conditions = corners() * temperatures(-40, 27, 125),
+            conditions = pvt,
             measures = {"curve": bench().fine_transfer_curve},
             expect = [
                 at_least(
                     curve.high,
-                    (1 + r().min_output_range_per_reference) * (condition().vdd / 2),
+                    (1 + r().min_output_range_per_reference) * reference,
                     label = "output_high",
                 ),
                 at_most(
                     curve.low,
-                    (1 - r().min_output_range_per_reference) * (condition().vdd / 2),
+                    (1 - r().min_output_range_per_reference) * reference,
                     label = "output_low",
                 ),
             ],
@@ -83,7 +87,7 @@ spec(
             expect = [
                 at_most(
                     3 * sigma(offsets.offset),
-                    r().max_offset_3sigma_per_reference * (condition().vdd / 2),
+                    r().max_offset_3sigma_per_reference * reference,
                     label = "offset_3sigma",
                 ),
                 at_most(
@@ -99,23 +103,18 @@ spec(
             expect = [
                 at_most(
                     threshold_sensitivity(offsets.offset),
-                    to(
-                        0.1 * r().max_offset_3sigma_per_reference * (condition().vdd / 2)
-                        / process().threshold_gradient,
-                        "m",
-                    ),
+                    to(gradient_budget / process().threshold_gradient, "m"),
                     label = "offset_per_threshold_gradient",
                     doc = "The quotient is in V/(V/m), which the limit states in m, by a factor of exactly 1.",
                 ),
                 at_most(
                     current_factor_sensitivity(offsets.offset),
-                    0.1 * r().max_offset_3sigma_per_reference * (condition().vdd / 2)
-                    / process().current_factor_gradient,
+                    gradient_budget / process().current_factor_gradient,
                     label = "offset_per_current_factor_gradient",
                     doc = "The current factor's quotient is in V/(%/mm) as written.",
                 ),
             ],
-            doc = "Offset per unit of a linear gradient across the die, of threshold and of current factor, worst over its direction, NMOS and PMOS each with its own: what the pair's and the load's quads cancel, which Monte Carlo mismatch doesn't model. Each limit is a tenth of the offset budget for mismatch, the share that every spec gives a gradient, over the gradient that the specs assume (blocks/process.py): 32.2 um and 322 uV per %/mm on gf180mcuD, 17.6 um and 176 uV per %/mm on sky130A.",
+            doc = "Offset per unit of a linear gradient across the die, of threshold and of current factor, worst over its direction, NMOS and PMOS each with its own: what the pair's and the load's quads cancel, which Monte Carlo mismatch doesn't model. Each limit is gradient_budget, a tenth of the offset budget for mismatch, the share that every spec gives a gradient, over the gradient that the specs assume (blocks/process.py): 32.2 um and 322 uV per %/mm on gf180mcuD, 17.6 um and 176 uV per %/mm on sky130A.",
         ),
     },
 )

@@ -17,10 +17,11 @@ use ruff_python_ast::comparable::ComparableExpr;
 use ruff_text_size::{TextRange, TextSize};
 
 use crate::model::{
-    Activity, Argument, Axis, Bench, Binding, ConditionOverride, DcState, Drawing, Element,
-    Expectation, Expression, Fixture, FixtureParameter, FixtureUse, Flag, Gradients, Instance,
-    Measure, MonteCarlo, Names, Numbers, Passive, Place, Range, Reason, Reference, References,
-    Source, Spec, Test, Tolerance, argument, axis, element, expectation, measure,
+    Activity, Argument, Axis, Bench, Binding, ConditionOverride, Conditions, DcState, Drawing,
+    Element, Expectation, Expression, Fixture, FixtureParameter, FixtureUse, Flag, Formula,
+    Gradients, Instance, Measure, MonteCarlo, Names, Numbers, Passive, Place, Range, Reason,
+    Reference, References, Source, Spec, Test, Tolerance, argument, axis, element, expectation,
+    formula, measure,
 };
 use crate::print::{float, holds, quote};
 use crate::{File, check_bench, format, print_bench, print_spec, read_bench, read_spec};
@@ -203,6 +204,115 @@ fn print_writes_the_canonical_text() {
     let refused = format("spec(tests = {})  # a note\n", File::Spec).expect_err("a comment");
     assert_eq!(refused.len(), 1);
     assert!(refused[0].message.starts_with("a comment:"));
+}
+
+#[test]
+fn formulas_print_first_one_to_a_line_and_a_blank_line_after_them() {
+    // As Stick's printer writes a diagram's formulas: one to a line, as
+    // their expressions print, then a blank line; a bench's fixtures after
+    // them; a product of conditions as a test's.
+    let untidy_bench = format!(
+        "half=(condition().vdd)/2\nquarter =half/ 2\n{}",
+        UNTIDY_BENCH.replace("common_mode=(condition().vdd)/2", "common_mode=quarter")
+    );
+    let tidy_bench = format!(
+        "half = condition().vdd / 2\nquarter = half / 2\n\n{}",
+        TIDY_BENCH.replace("common_mode = condition().vdd / 2", "common_mode = quarter")
+    );
+    assert_eq!(format(&untidy_bench, File::Bench), Ok(tidy_bench.clone()));
+    round_trips_bench(&read_bench(&tidy_bench).expect("reads"));
+    let untidy_spec = format!(
+        "pvt=(corners()*temperatures(-40,27.5))\nhigh=r().max_offset*2\n{}",
+        UNTIDY_SPEC
+            .replace(
+                "(corners()*temperatures(-40,27.5))*supplies",
+                "pvt*supplies"
+            )
+            .replace("r().max_offset,label", "high,label")
+    );
+    let tidy_spec = format!(
+        "pvt = corners() * temperatures(-40, 27.5)\nhigh = r().max_offset * 2\n\n{}",
+        TIDY_SPEC
+            .replace(
+                "corners() * temperatures(-40, 27.5) * supplies",
+                "pvt * supplies"
+            )
+            .replace("r().max_offset, label", "high, label")
+    );
+    assert_eq!(format(&untidy_spec, File::Spec), Ok(tidy_spec.clone()));
+    round_trips_spec(&read_spec(&tidy_spec).expect("reads"));
+    // A formula that doesn't fit is broken before its operators in the
+    // parentheses that a statement at the top needs, as Stick's is; a call,
+    // which its own bracket continues, needs none.
+    let long = "r().aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa * r().bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb / 2";
+    let call = format!("to({long}, \"m\")");
+    let spec = format!(
+        "budget = {long}\nlimit = {call}\n\nspec(tests = {{\"t\": test(expect = [at_most(budget, limit, label = \"x\")])}})\n"
+    );
+    let expected = r#"budget = (
+    r().aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa * r().bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+    / 2
+)
+limit = to(
+    r().aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa * r().bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+    / 2,
+    "m",
+)
+
+spec(
+    tests = {
+        "t": test(
+            expect = [at_most(budget, limit, label = "x")],
+        ),
+    },
+)
+"#;
+    let model = read_spec(&spec).expect("reads");
+    assert_eq!(print_spec(&model), expected);
+    assert_eq!(round_trips_spec(&model), expected);
+    // Its place is its first character's, inside the parentheses.
+    let read = read_spec(expected).expect("reads");
+    let Some(formula::Value::Expression(budget)) = &read.formulas[0].value else {
+        panic!("a value");
+    };
+    assert_eq!((budget.place.line, budget.place.column), (2, 5));
+    // One that fits, 97 characters, stays on its line.
+    let fits = format!("x = {}", ["p().y"; 12].join(" + "));
+    assert!(fits.len() <= crate::WIDTH);
+    let text = format!(
+        "{fits}\n\nspec(tests = {{\"t\": test(expect = [at_most(x, x, label = \"x\")])}})\n"
+    );
+    assert!(
+        format(&text, File::Spec)
+            .expect("formats")
+            .starts_with(&format!("{fits}\n\n"))
+    );
+}
+
+#[test]
+fn a_formula_is_charged_its_binding_and_the_parentheses_that_break_it() {
+    // 36 operands and `signs` signs, 251 and the signs alone as the format
+    // writes them, and 2 more as a formula's, its `=` and the parentheses
+    // that break it: 3 signs, 256, read and format; 4, 257, are refused at
+    // the formula's expression, whose text as written reads alone.
+    let spec = |signs: usize| {
+        format!(
+            "x = {}\n\nspec(tests = {{\"t\": test(expect = [at_most(x, x, label = \"x\")])}})\n",
+            grouped(36, signs)
+        )
+    };
+    let formatted = format(&spec(3), File::Spec).expect("256 formats");
+    assert!(formatted.starts_with("x = (\n"), "{formatted}");
+    assert_eq!(format(&formatted, File::Spec), Ok(formatted.clone()));
+    let refused = read_spec(&spec(4)).expect_err("257 is refused");
+    assert_eq!(refused.len(), 1, "{refused:?}");
+    assert!(
+        refused[0]
+            .message
+            .starts_with("as the format writes it, without the parentheses that its tree doesn't need, more than 256"),
+        "{refused:?}"
+    );
+    assert_eq!(refused[0].at.map(|at| (at.line, at.column)), Some((1, 5)));
 }
 
 /// A spec whose one test expects `expectation`.
@@ -872,8 +982,126 @@ impl Maker {
         .into()
     }
 
+    /// A product of conditions' axes, each a formula's name now and then.
+    fn axes(&mut self, count: usize, formulas: &[String]) -> Vec<Axis> {
+        (0..count)
+            .map(|_| {
+                let names = |maker: &mut Maker| Names {
+                    names: (0..maker.below(3))
+                        .map(|_| {
+                            let corner = maker.string();
+                            maker.reference(corner)
+                        })
+                        .collect(),
+                    ..Default::default()
+                };
+                let numbers = |maker: &mut Maker| Numbers {
+                    values: (0..maker.below(3) + 1).map(|_| maker.number()).collect(),
+                    ..Default::default()
+                };
+                let kind = match self.below(5) {
+                    0 => axis::Kind::Corners(Box::new(names(self))),
+                    1 => axis::Kind::PassiveCorners(Box::new(names(self))),
+                    2 => axis::Kind::Temperatures(Box::new(numbers(self))),
+                    3 => axis::Kind::Supplies(Box::new(numbers(self))),
+                    _ => {
+                        // A formula's of the file's, or any name, an
+                        // unwritable one too.
+                        let name = if !formulas.is_empty() && self.chance(70) {
+                            self.random.pick(formulas).clone()
+                        } else {
+                            self.name(&mut Vec::new(), &[])
+                        };
+                        axis::Kind::Formula(Box::new(self.reference(name)))
+                    }
+                };
+                Axis {
+                    place: self.place(),
+                    kind: Some(kind),
+                    ..Default::default()
+                }
+            })
+            .collect()
+    }
+
+    /// A formula's value at one of the printer's boundaries: a sum that
+    /// fits on its line or just doesn't, which the printer parenthesizes,
+    /// or one at the guard's charge, which the parentheses raise by one.
+    fn formula_boundary(&mut self, name: &str) -> String {
+        if self.chance(50) {
+            // `name = ` and `p().x + ` an operand, the last without ` + `,
+            // from 3 short of the line's width to 3 past it.
+            let room = crate::print::WIDTH - name.len() - 3;
+            let width = room - 3 + self.below(7);
+            let mut operands = vec!["p().x".to_string()];
+            while operands.join(" + ").len() + 8 <= width {
+                operands.push("p().x".to_string());
+            }
+            let short = width.saturating_sub(operands.join(" + ").len());
+            if let Some(last) = operands.last_mut() {
+                last.push_str(&"x".repeat(short));
+            }
+            operands.join(" + ")
+        } else {
+            // 7n - 1 + signs as the format writes it, and 2 more as a
+            // formula's, its `=` and its parentheses: 255 to 259, of which
+            // 255 and 256 read.
+            grouped(36, 2 + self.below(5))
+        }
+    }
+
+    /// The formulas of a file, of `names` bound so far, each a value's, or
+    /// a product of conditions where `conditions`, as a spec's are, and now
+    /// and then a bench's too, which its structure refuses.
+    fn formulas(&mut self, names: &mut Vec<String>, conditions: bool) -> Vec<Formula> {
+        let mut bound: Vec<String> = Vec::new();
+        (0..self.below(4))
+            .map(|_| {
+                let name = self.name(names, &[]);
+                let value = if self.chance(if conditions { 30 } else { 3 }) {
+                    let count = self.below(4);
+                    let axes = self.axes(count, &bound);
+                    formula::Value::Conditions(Box::new(Conditions {
+                        axes,
+                        ..Default::default()
+                    }))
+                } else if self.chance(10) {
+                    formula::Value::Expression(Box::new(Expression {
+                        text: self.formula_boundary(&name),
+                        place: self.place(),
+                        ..Default::default()
+                    }))
+                } else {
+                    let mut text = self.text(3, false);
+                    if !bound.is_empty() && self.chance(50) {
+                        text = format!("{text} * {}", self.random.pick(&bound));
+                    }
+                    formula::Value::Expression(Box::new(Expression {
+                        text,
+                        place: self.place(),
+                        ..Default::default()
+                    }))
+                };
+                bound.push(name.clone());
+                Formula {
+                    name,
+                    place: self.place(),
+                    value: Some(value),
+                    ..Default::default()
+                }
+            })
+            .collect()
+    }
+
     fn bench(&mut self) -> Bench {
+        // A fixture and a formula are named apart but now and then, which
+        // the structure refuses.
         let mut names = Vec::new();
+        let mut formula_names = Vec::new();
+        let formulas = self.formulas(&mut formula_names, false);
+        if self.chance(80) {
+            names.extend(formula_names);
+        }
         let fixtures: Vec<Fixture> = (0..self.below(3))
             .map(|_| self.fixture(&mut names))
             .collect();
@@ -887,6 +1115,7 @@ impl Maker {
             .map(|_| self.instance(&mut used, &fixture_names))
             .collect();
         Bench {
+            formulas,
             fixtures,
             measurements,
             ..Default::default()
@@ -1045,6 +1274,8 @@ impl Maker {
 
     fn spec(&mut self) -> Spec {
         let fixtures = ["follower".to_string(), "open_loop".to_string()];
+        let mut formula_names = Vec::new();
+        let formulas = self.formulas(&mut formula_names, true);
         let mut hooks = Vec::new();
         let dc_states = (0..self.below(3))
             .map(|_| DcState {
@@ -1087,41 +1318,24 @@ impl Maker {
             activities,
             no_activity: self.reason(),
             no_steering: self.reason(),
-            tests: (0..self.below(3)).map(|_| self.test(&mut tests)).collect(),
+            tests: (0..self.below(3))
+                .map(|_| self.test(&mut tests, &formula_names))
+                .collect(),
+            formulas,
             ..Default::default()
         }
     }
 
-    fn test(&mut self, names: &mut Vec<String>) -> Test {
-        let conditions = (0..self.below(4))
-            .map(|_| {
-                let names = |maker: &mut Maker| Names {
-                    names: (0..maker.below(3))
-                        .map(|_| {
-                            let corner = maker.string();
-                            maker.reference(corner)
-                        })
-                        .collect(),
-                    ..Default::default()
-                };
-                let numbers = |maker: &mut Maker| Numbers {
-                    values: (0..maker.below(3) + 1).map(|_| maker.number()).collect(),
-                    ..Default::default()
-                };
-                let kind = match self.below(4) {
-                    0 => axis::Kind::Corners(Box::new(names(self))),
-                    1 => axis::Kind::PassiveCorners(Box::new(names(self))),
-                    2 => axis::Kind::Temperatures(Box::new(numbers(self))),
-                    _ => axis::Kind::Supplies(Box::new(numbers(self))),
-                };
-                Axis {
-                    place: self.place(),
-                    kind: Some(kind),
-                    ..Default::default()
-                }
-            })
-            .collect();
-        let mut measure_names = Vec::new();
+    fn test(&mut self, names: &mut Vec<String>, formulas: &[String]) -> Test {
+        let count = self.below(4);
+        let conditions = self.axes(count, formulas);
+        // A measure named as a formula now and then, which the structure
+        // refuses.
+        let mut measure_names = if self.chance(80) {
+            formulas.to_vec()
+        } else {
+            Vec::new()
+        };
         let measures = (0..self.below(3))
             .map(|_| {
                 let instance = {
@@ -1235,10 +1449,44 @@ fn models_made_at_random_print_and_read_back() {
     };
     let mut seen = BTreeSet::new();
     let (mut taken, mut formatted) = (0, 0);
+    // Of the models taken, those with formulas, of conditions, and those
+    // whose formulas the printer parenthesizes; of the texts, those
+    // refused as a formula's charge as the format writes it.
+    let (mut with_formulas, mut with_conditions, mut parenthesized, mut charged) = (0, 0, 0, 0);
     for _ in 0..MODELS {
         let bench = maker.bench();
         let spec = maker.spec();
-        taken += usize::from(holds_bench(&bench)) + usize::from(holds_spec(&spec));
+        let (bench_taken, spec_taken) = (holds_bench(&bench), holds_spec(&spec));
+        taken += usize::from(bench_taken) + usize::from(spec_taken);
+        for (held, formulas, printed) in [
+            (bench_taken, &bench.formulas, print_bench(&bench)),
+            (spec_taken, &spec.formulas, print_spec(&spec)),
+        ] {
+            if held && !formulas.is_empty() {
+                with_formulas += 1;
+                with_conditions += usize::from(
+                    formulas
+                        .iter()
+                        .any(|f| matches!(f.value, Some(formula::Value::Conditions(_)))),
+                );
+                parenthesized += usize::from(printed.contains(" = (\n"));
+            }
+        }
+        for printed in [
+            as_written(|| print_bench(&bench)),
+            as_written(|| print_spec(&spec)),
+        ] {
+            let refused = |errors: Vec<crate::Diagnostic>| {
+                errors.iter().any(|e| {
+                    e.message
+                        .starts_with("as the format writes it, without the parentheses")
+                })
+            };
+            charged += usize::from(
+                read_bench(&printed).err().is_some_and(refused)
+                    || read_spec(&printed).err().is_some_and(refused),
+            );
+        }
         for (text, file) in [
             (print_bench(&bench), File::Bench),
             (as_written(|| print_bench(&bench)), File::Bench),
@@ -1273,9 +1521,16 @@ fn models_made_at_random_print_and_read_back() {
         .filter(|field| !seen.contains(field))
         .collect();
     assert_eq!(missed, Vec::<String>::new(), "fields that no model set");
+    // Formulas are taken, of values and of conditions, broken in their
+    // parentheses, and refused at the guard's charge that the parentheses
+    // raise: 184 models, 26, 18 and 15 texts at this seed.
+    assert!(
+        with_formulas > MODELS / 2 && with_conditions > 10 && parenthesized > 5 && charged > 5,
+        "{with_formulas} models taken with formulas, {with_conditions} of conditions, {parenthesized} parenthesized; {charged} texts refused at a formula's charge"
+    );
     // Most models are a checker's to take, and most texts read, and some
-    // are refused, past the limits or of names that no file can write: 309
-    // of 400 and 630 of 800 at this seed.
+    // are refused, past the limits, of names that no file can write or
+    // bound twice: 254 of 400 and 536 of 800 at this seed.
     assert!(
         (MODELS..2 * MODELS).contains(&taken),
         "{taken} of {} models taken",

@@ -1,0 +1,542 @@
+//! A file's formulas (decisions/specs.md, "A bench or a spec binds formulas
+//! at its top, ..."; bench_format.md, "Formulas"): each converted or
+//! expanded once, in their order, which the checker types (check.rs) and the
+//! runner evaluates at each condition (`Values`), so that a formula means
+//! one thing wherever its file reads it: one environment, in one place.
+//!
+//! A formula of a value, `reference = condition().vdd / 2`, is a name of
+//! what its expression gives, which a use reads at its own condition, as its
+//! expression written in place would give it there: the same tree of the
+//! same names, so the same doubles, and a number where it is one, as the
+//! estimate's arithmetic tells them (`estimates`). It is evaluated once a
+//! condition, when first read, and never expanded into the expressions that
+//! read it, so that formulas that read each other in a chain cost their own
+//! texts alone. A formula of conditions, a spec's, `pvt = corners() *
+//! temperatures(-40, 27, 125)`, is its product's axes, each formula of
+//! conditions that it names expanded into its own, which a test's
+//! conditions read as their own axes.
+//!
+//! A formula reads the formulas bound above it, and neither itself nor one
+//! below it, so that the file reads from the top down and no formula's value
+//! waits on one that reads it.
+//!
+//! A formula bound to a literal, a number, `q("40 degC")` or `pi()`, or to
+//! another such formula by its name alone, stands for that literal wherever
+//! it is read (`in_place`): the evaluator reads a literal otherwise than a
+//! name, as `-q("40 degC")` negates the value written where `-temp` of a
+//! name of degC means nothing, and `x ** 2` reads its exponent exactly. A
+//! literal is one node, so that standing in its place costs no more than its
+//! name, however many aliases lead to it.
+
+use std::cell::RefCell;
+use std::collections::{BTreeMap, BTreeSet};
+
+use quantity::evaluator::{Expr, Node, Value, check, evaluate};
+use quantity_from_python::Location;
+
+use crate::diagnostic::At;
+use crate::estimates::{Operand, analysis};
+use crate::expression::{self, names};
+use crate::model::{Axis, Bench, Expression, Formula, Place, Spec, axis, formula};
+use crate::read::MOST_OPERATORS;
+
+/// The most axes that a product of conditions expands to, each formula of
+/// conditions that it names in place of its name: as many as one product
+/// could write within `MOST_OPERATORS`, each axis a `*` and an opening
+/// bracket, so that formulas that name each other twice over can't make a
+/// test's axes exponentially many.
+pub const MOST_AXES: usize = MOST_OPERATORS / 2;
+
+/// The words of a product of conditions' axes, each before `(`.
+pub const AXES: &[&str] = &["corners", "passive_corners", "temperatures", "supplies"];
+
+/// A file's formulas, each converted or expanded, in their order.
+pub struct Formulas {
+    entries: Vec<Entry>,
+}
+
+struct Entry {
+    name: String,
+    place: Place,
+    held: Held,
+    /// The literal that it is bound to, itself or through the formula that
+    /// it names alone: a number or a quantity, as its file writes it.
+    literal: Option<Expr<Location>>,
+}
+
+enum Held {
+    /// A value: its expression's tree where it converts, each literal
+    /// formula above it in its place, and the other formulas that it reads,
+    /// each above it, by their indices.
+    Value {
+        tree: Option<Expr<Location>>,
+        reads: Vec<usize>,
+    },
+    /// A product of conditions, its axes expanded where they expand.
+    Conditions(Option<Vec<Axis>>),
+    /// Nothing, as a model may leave a formula, which its structure refuses.
+    Unset,
+}
+
+/// Why a product of conditions doesn't expand, at its place; none where an
+/// earlier diagnostic says it.
+pub type Unexpanded = Option<(Option<At>, String)>;
+
+/// `message` at `location` of `file`, where the model was read from one: as
+/// an error of the runner's names its place.
+pub fn placed(file: &str, location: &Location, message: &str) -> String {
+    if location.line == 0 {
+        format!("{file}: {message}")
+    } else {
+        format!("{file}:{}:{}: {message}", location.line, location.column)
+    }
+}
+
+/// What a formula's name read where `this`, a formula, is bound, if it
+/// can't be read there: itself, or one bound below it.
+fn below(name: &str, this: &str) -> String {
+    if name == this {
+        format!("{this} reads itself: a formula reads the formulas bound above it")
+    } else {
+        format!("{name} is bound below {this}: a formula reads the formulas bound above it")
+    }
+}
+
+impl Formulas {
+    /// `formulas`, a file's, each converted or expanded in their order; and
+    /// every fault of their names that no structure shows, each at its
+    /// place: a formula that reads itself or one below it, a product of
+    /// conditions that names what is no formula of conditions above it or
+    /// expands to more than `MOST_AXES`. An expression that doesn't convert
+    /// is left without its tree, which the checker refuses as it checks it.
+    pub fn new(formulas: &[Formula]) -> (Formulas, Vec<(Option<At>, String)>) {
+        let mut found = Formulas {
+            entries: Vec::new(),
+        };
+        let mut faults = Vec::new();
+        // Every name first, so that a formula that reads one below it is
+        // told so.
+        let bound: Vec<&str> = formulas.iter().map(|f| f.name.as_str()).collect();
+        let index = |name: &str| bound.iter().position(|found| *found == name);
+        for (at, formula) in formulas.iter().enumerate() {
+            let mut literal = None;
+            let held = match &formula.value {
+                Some(formula::Value::Expression(expression)) => {
+                    let mut tree = expression::tree(expression, false).ok().map(|c| c.tree);
+                    let mut reads = Vec::new();
+                    if let Some(tree) = &mut tree {
+                        // The literals above it in their places, which
+                        // makes an alias of one a literal too.
+                        found.in_place(tree, &|_| true);
+                        if matches!(tree.node, Node::Number(_) | Node::Quantity { .. }) {
+                            literal = Some(tree.clone());
+                        }
+                        for (path, location) in names(tree) {
+                            let Some(read) = index(&path[0]) else {
+                                continue;
+                            };
+                            if read >= at {
+                                faults.push((
+                                    expression::at(expression, location),
+                                    below(&path[0], &formula.name),
+                                ));
+                            } else if !reads.contains(&read) {
+                                reads.push(read);
+                            }
+                        }
+                    }
+                    Held::Value { tree, reads }
+                }
+                Some(formula::Value::Conditions(conditions)) => {
+                    let expanded = found.expand(&conditions.axes, &formula.name, &index);
+                    match expanded {
+                        Ok((_, count)) if count > MOST_AXES => {
+                            faults.push((At::of(&formula.place), too_many(count)));
+                            Held::Conditions(None)
+                        }
+                        Ok((axes, _)) => Held::Conditions(Some(axes)),
+                        Err(fault) => {
+                            faults.extend(fault);
+                            Held::Conditions(None)
+                        }
+                    }
+                }
+                None => Held::Unset,
+            };
+            found.entries.push(Entry {
+                name: formula.name.clone(),
+                place: (*formula.place).clone(),
+                held,
+                literal,
+            });
+        }
+        (found, faults)
+    }
+
+    /// `formulas`, a file's, as the runner reads them, of a file that
+    /// checked, `file` as an error names it; or why they don't convert or
+    /// expand.
+    pub fn of(formulas: &[Formula], file: &str) -> Result<Formulas, String> {
+        let (found, faults) = Formulas::new(formulas);
+        for (entry, formula) in found.entries.iter().zip(formulas) {
+            if let (Held::Value { tree: None, .. }, Some(formula::Value::Expression(e))) =
+                (&entry.held, &formula.value)
+            {
+                let errors = expression::tree(e, false).err().unwrap_or_default();
+                let why: Vec<String> = errors
+                    .into_iter()
+                    .map(|(at, message)| match at {
+                        Some(at) => format!("{file}:{}:{}: {message}", at.line, at.column),
+                        None => format!("{file}: {message}"),
+                    })
+                    .collect();
+                return Err(why.join("\n"));
+            }
+        }
+        match faults.into_iter().next() {
+            None => Ok(found),
+            Some((Some(at), message)) => {
+                Err(format!("{file}:{}:{}: {message}", at.line, at.column))
+            }
+            Some((None, message)) => Err(format!("{file}: {message}")),
+        }
+    }
+
+    /// The formulas' names, in their order.
+    pub fn names(&self) -> Vec<&str> {
+        self.entries.iter().map(|e| e.name.as_str()).collect()
+    }
+
+    /// The index of the formula named `name`, where the file binds one.
+    pub fn index(&self, name: &str) -> Option<usize> {
+        self.entries.iter().position(|e| e.name == name)
+    }
+
+    /// Whether the formula of index `at` stands for a literal.
+    pub fn is_literal(&self, at: usize) -> bool {
+        self.entries
+            .get(at)
+            .is_some_and(|entry| entry.literal.is_some())
+    }
+
+    /// `tree`, each name of a literal formula alone that `visible` lets it
+    /// read in that literal's place, at the name's location: as the
+    /// expression written in place reads it, of one node, however many
+    /// aliases lead to it. Without recursing along the tree.
+    pub fn in_place(&self, tree: &mut Expr<Location>, visible: &dyn Fn(&str) -> bool) {
+        let mut stack = vec![tree];
+        while let Some(expr) = stack.pop() {
+            if let Node::Name(path) = &expr.node
+                && let [name] = path.as_slice()
+                && visible(name)
+                && let Some(literal) = self
+                    .entries
+                    .iter()
+                    .find(|entry| &entry.name == name)
+                    .and_then(|entry| entry.literal.as_ref())
+            {
+                expr.node = literal.node.clone();
+                continue;
+            }
+            match &mut expr.node {
+                Node::Unary(_, operand) | Node::Convert(operand, _) => stack.push(operand),
+                Node::Binary(_, left, right) => {
+                    stack.push(left);
+                    stack.push(right);
+                }
+                Node::Call(_, args) => stack.extend(args.iter_mut()),
+                Node::Number(_) | Node::Quantity { .. } | Node::Name(_) => {}
+            }
+        }
+    }
+
+    /// `axes`, a test's conditions, each formula of conditions that it
+    /// names expanded into its axes; or why they don't expand, at its place.
+    pub fn conditions(&self, axes: &[Axis]) -> Result<Vec<Axis>, Unexpanded> {
+        let names = self.names();
+        let index = |name: &str| names.iter().position(|found| *found == name);
+        let (expanded, count) = self.expand(axes, "", &index)?;
+        if count > MOST_AXES {
+            let at = axes.first().and_then(|first| At::of(&first.place));
+            return Err(Some((at, too_many(count))));
+        }
+        Ok(expanded)
+    }
+
+    /// `axes`, a test's conditions, expanded (`conditions`), as the runner
+    /// reads them, of a spec that checked, `file` as an error names it.
+    pub fn expanded(&self, axes: &[Axis], file: &str) -> Result<Vec<Axis>, String> {
+        self.conditions(axes).map_err(|fault| match fault {
+            Some((Some(at), message)) => format!("{file}:{}:{}: {message}", at.line, at.column),
+            Some((None, message)) => format!("{file}: {message}"),
+            None => format!("{file}: a test's conditions name a formula that doesn't expand"),
+        })
+    }
+
+    /// `axes` of the formula `this`, or of a test where it is empty, each
+    /// formula of conditions that it names, by `index` of all the file's,
+    /// expanded into its axes, of `self`'s, which are those above it; and
+    /// how many they are, of which it holds no more than `MOST_AXES`.
+    fn expand(
+        &self,
+        axes: &[Axis],
+        this: &str,
+        index: &dyn Fn(&str) -> Option<usize>,
+    ) -> Result<(Vec<Axis>, usize), Unexpanded> {
+        let mut expanded = Vec::new();
+        let mut count = 0;
+        for found in axes {
+            let Some(axis::Kind::Formula(named)) = &found.kind else {
+                count += 1;
+                if count <= MOST_AXES {
+                    expanded.push(found.clone());
+                }
+                continue;
+            };
+            let name = named.name.as_str();
+            let at = At::of(&named.place);
+            let Some(read) = index(name) else {
+                return Err(Some((
+                    at,
+                    format!(
+                        "nothing is named {name} here: conditions are a product of {}, and of the formulas of conditions bound above",
+                        crate::diagnostic::listed(
+                            &AXES.iter().map(|w| format!("{w}(...)")).collect::<Vec<_>>()
+                        )
+                    ),
+                )));
+            };
+            let Some(entry) = self.entries.get(read) else {
+                return Err(Some((at, below(name, this))));
+            };
+            match &entry.held {
+                Held::Conditions(Some(axes)) => {
+                    // Each formula's are at most `MOST_AXES`, so that the
+                    // count is of the file's length.
+                    count += axes.len();
+                    if count <= MOST_AXES {
+                        expanded.extend(axes.iter().cloned());
+                    }
+                }
+                Held::Conditions(None) | Held::Unset => return Err(None),
+                Held::Value { .. } => {
+                    return Err(Some((
+                        at,
+                        format!(
+                            "{name} is a formula of a value, not of conditions: a product of conditions reads formulas of conditions, as pvt = corners() * temperatures(-40, 27, 125)"
+                        ),
+                    )));
+                }
+            }
+        }
+        Ok((expanded, count))
+    }
+
+    /// The formulas that the formula of index `at` reads, each above it.
+    fn reads(&self, at: usize) -> &[usize] {
+        match &self.entries[at].held {
+            Held::Value { reads, .. } => reads,
+            _ => &[],
+        }
+    }
+}
+
+/// Why a product of conditions of `count` axes, expanded, is refused.
+fn too_many(count: usize) -> String {
+    format!(
+        "a product of conditions expands to at most {MOST_AXES} axes, its formulas' axes in place of their names, and this to {count}: name fewer"
+    )
+}
+
+/// A file's formulas' values at one condition, each evaluated once, when
+/// first read, of the names that it reads beside formulas as a resolver
+/// gives them there: the block's parameters and requirements, the condition
+/// and the framework's figures, never a fixture's parameter or a measure.
+pub struct Values<'f> {
+    formulas: &'f Formulas,
+    /// The file, as an error names it.
+    file: &'f str,
+    /// Each formula's, by its index, once evaluated.
+    found: RefCell<Vec<Option<Found>>>,
+}
+
+/// A formula's value and whether it is a number, or why it has none.
+type Found = Result<(Value, bool), String>;
+
+impl<'f> Values<'f> {
+    /// The values of `formulas`, of the file `file`, none evaluated yet.
+    pub fn new(formulas: &'f Formulas, file: &'f str) -> Values<'f> {
+        Values {
+            formulas,
+            file,
+            found: RefCell::new(vec![None; formulas.entries.len()]),
+        }
+    }
+
+    /// Whether the file binds a formula named `name`.
+    pub fn binds(&self, name: &str) -> bool {
+        self.formulas.index(name).is_some()
+    }
+
+    /// `tree`, an expression's of the file, each literal formula that it
+    /// reads in its place (`Formulas::in_place`), as the runner reads it.
+    pub fn in_place(&self, tree: &mut Expr<Location>) {
+        self.formulas.in_place(tree, &|_| true);
+    }
+
+    /// The value of the formula named `name`, and whether it is a number,
+    /// where the file binds one: each formula that it reads evaluated
+    /// first, once, in their order, and each other name that it reads given
+    /// by `named`; or why it has none, at its place.
+    pub fn get(&self, name: &str, named: &dyn Fn(&[String]) -> Found) -> Option<Found> {
+        let at = self.formulas.index(name)?;
+        // The formulas that it reads, and theirs, not yet evaluated, without
+        // recursing along a chain of them.
+        let mut needed = BTreeSet::new();
+        let mut stack = vec![at];
+        while let Some(next) = stack.pop() {
+            if self.found.borrow()[next].is_some() || !needed.insert(next) {
+                continue;
+            }
+            stack.extend(self.formulas.reads(next));
+        }
+        // Each reads only those above it, so in their order each finds
+        // what it reads evaluated.
+        for next in needed {
+            let value = self.evaluated(next, named);
+            self.found.borrow_mut()[next] = Some(value);
+        }
+        self.found.borrow()[at].clone()
+    }
+
+    /// The value of the formula of index `at`, each formula that it reads
+    /// already evaluated.
+    fn evaluated(&self, at: usize, named: &dyn Fn(&[String]) -> Found) -> Found {
+        let file = self.file;
+        let entry = &self.formulas.entries[at];
+        let place = Location {
+            line: entry.place.line,
+            column: entry.place.column,
+            start: entry.place.start,
+            end: entry.place.end,
+        };
+        let tree = match &entry.held {
+            Held::Value {
+                tree: Some(tree), ..
+            } => tree,
+            Held::Value { .. } | Held::Unset => {
+                return Err(placed(
+                    file,
+                    &place,
+                    &format!("{} doesn't convert", entry.name),
+                ));
+            }
+            Held::Conditions(_) => {
+                return Err(placed(
+                    file,
+                    &place,
+                    &format!(
+                        "{} is a formula of conditions, which an expression doesn't read",
+                        entry.name
+                    ),
+                ));
+            }
+        };
+        let mut values: BTreeMap<String, Value> = BTreeMap::new();
+        let mut numbers = BTreeSet::new();
+        for (path, location) in names(tree) {
+            let read = match self.formulas.index(&path[0]) {
+                Some(read) if read < at && path.len() == 1 => self.found.borrow()[read]
+                    .clone()
+                    .expect("a formula read is evaluated before what reads it"),
+                Some(read) if read < at => Err(placed(
+                    file,
+                    location,
+                    &format!("{} is a formula, which has no fields", path[0]),
+                )),
+                Some(_) => Err(placed(file, location, &below(&path[0], &entry.name))),
+                None => named(path).map_err(|why| placed(file, location, &why)),
+            };
+            let (value, number) = read?;
+            if number {
+                numbers.insert(path.join("."));
+            }
+            values.insert(path.join("."), value);
+        }
+        let units: BTreeMap<String, String> = values
+            .iter()
+            .map(|(name, value)| (name.clone(), value.unit.clone()))
+            .collect();
+        let checked = check(tree, &units).map_err(|errors| {
+            errors
+                .iter()
+                .map(|error| placed(file, &error.at, &error.message))
+                .collect::<Vec<_>>()
+                .join("\n")
+        })?;
+        let value =
+            evaluate(&checked, &values).map_err(|error| placed(file, &error.at, &error.message))?;
+        let number = analysis(tree, &BTreeSet::new(), &numbers)
+            .map_err(|(location, why)| placed(file, &location, &why))?
+            .operand
+            == Operand::Number;
+        Ok((value, number))
+    }
+}
+
+/// The bare names that `texts`, expressions' texts, read, each the root of
+/// a path, which the checker holds each formula to being among: as the file
+/// writes them, whatever they resolve to, so that a formula read where
+/// nothing else checks, as by a parameter that its type lacks, counts.
+fn read_in(texts: Vec<String>) -> BTreeSet<String> {
+    let mut read = BTreeSet::new();
+    for text in texts {
+        let expression = Expression {
+            text,
+            ..Default::default()
+        };
+        if let Ok(converted) = expression::tree(&expression, true) {
+            read.extend(
+                names(&converted.tree)
+                    .into_iter()
+                    .map(|(path, _)| path[0].clone()),
+            );
+        }
+    }
+    read
+}
+
+/// The bare names that `bench`'s expressions read, its formulas' among them.
+pub(crate) fn read_in_bench(bench: &Bench) -> BTreeSet<String> {
+    let mut texts = Vec::new();
+    crate::walk::bench(&mut bench.clone(), &mut |e| {
+        texts.push(std::mem::take(&mut e.text))
+    });
+    read_in(texts)
+}
+
+/// The bare names that `spec`'s expressions read, its formulas' among them,
+/// and the formulas of conditions that its products of conditions name.
+pub(crate) fn read_in_spec(spec: &Spec) -> BTreeSet<String> {
+    let mut texts = Vec::new();
+    crate::walk::spec(&mut spec.clone(), &mut |e| {
+        texts.push(std::mem::take(&mut e.text))
+    });
+    let mut read = read_in(texts);
+    let products = spec
+        .formulas
+        .iter()
+        .filter_map(|bound| match &bound.value {
+            Some(formula::Value::Conditions(product)) => Some(product.axes.as_slice()),
+            _ => None,
+        })
+        .chain(spec.tests.iter().map(|test| test.conditions.as_slice()));
+    for axes in products {
+        for found in axes {
+            if let Some(axis::Kind::Formula(name)) = &found.kind {
+                read.insert(name.name.clone());
+            }
+        }
+    }
+    read
+}

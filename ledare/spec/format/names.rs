@@ -203,6 +203,19 @@ pub fn not_a_number(what: &str) -> String {
     format!("{what} is a number, as 27 or 0.9")
 }
 
+/// What `what`, a number written in place, is, where a name, `name`, stands
+/// for it: a formula stands where an expression does, and none does here.
+pub fn not_written(what: &str, name: &str) -> String {
+    let is = if what.contains(" is ") {
+        what.to_string()
+    } else {
+        not_a_number(what)
+    };
+    format!(
+        "{is}, written in place: {name} is a name, and a formula stands where an expression does, which this isn't"
+    )
+}
+
 /// Why a test can't be named `name`, beside `refusal`'s: its reports add
 /// `test_`.
 pub fn test_refusal(name: &str) -> Option<String> {
