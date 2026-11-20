@@ -652,11 +652,11 @@ drawings whose arrangement and wires help a reader follow the topology, as in
 the inverter's schematic; a block's bench draws its fixture in its `.bench`
 ([bench_format.md, A bench](../bench_format.md#a-bench)). A testbench built with
 `Netlist` uses `Module.TESTBENCH` and builds with `ground(GROUND)`, preserving
-the names that analyses and probes use. *Rejected:* ASCII for every
-hand-written circuit (alignment work without the readability benefit when every
-wire ends at a label); code for every testbench (a bench may have topology worth
-drawing); a new wiring API for Python testbenches (the existing `Netlist`
-already expresses these connections).
+the names that analyses and probes use. *Rejected:* ASCII for every hand-written
+circuit (alignment work without the readability benefit when every wire ends at
+a label); code for every testbench (a bench may have topology worth drawing); a
+new wiring API for Python testbenches (the existing `Netlist` already expresses
+these connections).
 
 **A bracketed pin in a pin list is on the net of the same name.**
 `X1(a [vdd] [vss])` connects the pins without wires. In hierarchical cells, most
