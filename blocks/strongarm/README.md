@@ -23,22 +23,19 @@ while the clock is low. `outp` ends high when `inp` is above `inn`.
   which brackets its threshold in three stages of scans. Timing, reset level,
   energy and offset figures are quantities in s, V and J; threshold brackets
   expose their endpoints, midpoint and half-width in V.
-- `strongarm_layout.py`: the layout, `strongarm_layout`, the plain pair routed
-  from a routing picture ([pictures.md](../../docs/pictures.md)), drawn to abut
-  its neighbours, its inputs' pins where a SAR ADC's DAC meets them; see
-  [The picture's layout](#the-pictures-layout) and
-  [Standing on the DAC](#standing-on-the-dac). The symmetry tests
+- `strongarm.stk`: the layout, the plain pair's rows and their routing as a
+  stick diagram ([stick_format.md](../../docs/stick_format.md)), which the
+  framework's build actions draw, to abut its neighbours, its inputs' pins where
+  a SAR ADC's DAC meets them; see [The stick diagram](#the-stick-diagram) and
+  [Standing on the DAC](#standing-on-the-dac). It draws both crossings of the
+  outputs, on three levels, the block's, and on four tracks, as the rows engine
+  crossed them, where the parameters choose (`output_crossing: FOUR_TRACKS`), as
+  the variant `strongarm_four_tracks` does, whose whole suite checks it, but for
+  its Monte Carlo and gradients. The symmetry tests
   (`:strongarm_<pdk>_symmetry`) check the electrical equalities declared by the
   schematic, allowing unequal output-to-supply capacitances under the contract
-  below.
-- The layout's other picture, `FOUR_TRACKS` in `strongarm_layout.py`, its
-  outputs crossing on four tracks, as the rows engine crossed them, on the same
-  rows and with the same tail's column, which the layout draws where the
-  parameters choose it (`output_crossing: FOUR_TRACKS`), as the variant
-  `strongarm_four_tracks` does, whose whole suite checks it, but for its Monte
-  Carlo and gradients; see [The picture's layout](#the-pictures-layout).
-  `strongarm_layout_test.py` tests both pictures, and
-  `framework_tests/strongarm_picture_test.py` tests Ledare on them.
+  below. `strongarm_layout_test.py` reads the cells that its actions drew, and
+  `framework_tests/strongarm_stick_test.py` tests Ledare on the diagram.
 - `strongarm.spec`: the spec as data: correct decisions for ±5 mV inputs,
   decision time, reset level and the energy of a decision over corners,
   temperatures and common-mode levels; the 3-sigma offset from mismatch over 30
@@ -383,8 +380,8 @@ decisions stay correct at 1 %.
 
 In the layout each dummy shares its switch's node's diffusion, stepped where
 their widths differ (`~`; layout.md, "Rows"). The PMOS row follows the output
-reset switches' fingers (`pmos_row` in strongarm_layout.py): on sky130A, in one
-finger each,
+reset switches' fingers (the PMOS row's pattern in `strongarm.stk`, by
+`p().reset`'s fingers): on sky130A, in one finger each,
 
 ```text
 MD9 ~ M9 ~ M7 ~ MD7 ~ M5 | M6 ~ MD8 ~ M8 ~ M10 ~ MD10
@@ -543,9 +540,11 @@ keeps a node on each side, ..." and "... has each side's diffusion").
 
 ## Layout
 
-The default layout is drawn from a routing picture
-([The picture's layout](#the-pictures-layout), below), which passes the
-unchanged spec on both PDKs. Until it did, the rows engine drew the layout, and
+The default layout is drawn from its stick diagram
+([The stick diagram](#the-stick-diagram), below), which passes the unchanged
+spec on both PDKs, as the routing picture that it was ported from did
+([The picture's layout](#the-pictures-layout), the record of the picture's
+measurements). Until the picture passed, the rows engine drew the layout, and
 this section and those after it, up to The picture's layout, are about the
 rows-engine layout, which stayed as the alternative until it was removed, as the
 blocks are to exercise Ledare's API with one layout each and the rows engine's
@@ -1287,7 +1286,61 @@ for what that changed).
   pins' columns beyond the rows that use them (see the findings). The outputs'
   pins now reach only the top and the inputs' only the bottom (see "Pins").
 
+### The stick diagram
+
+Since its port (proposals/stick_blocks.md, step 5), `strongarm.stk` is the
+block's layout, both crossings in one diagram, and its picture,
+`strongarm_layout.py`, is gone. It states what the picture and the Python beside
+it stated: the rows, the pair's tracks over its row, the clock kept three least
+spacings from the tail on gf180mcuD (`spacing`), the rows' diffusion at the
+least there (`least_spaces(layers = ["diff"])`), the pair at the least from vss2
+on gf180mcuD (`exact_gap(vss2, pair, 0)`), the per-via releases of the end pads'
+rooms (`no_end_pads(at = ...)`, the inputs' m3 lines and M1's and M10's drain
+collectors' ends; see G13's relaxed spaces, below), its edges and pins, and its
+single cuts.
+
+It states one thing more, which the picture's drawing held without a statement:
+the three levels' crossing is its own image under a half turn (`half_turn`
+within `[t_outp, t_outn]`), outn's route outp's turned. Written without it, the
+lowering stood the crossing's steps and tracks unlike, and the extracted
+comparator's threshold stood at -6.65 mV on gf180mcuD, deciding the smaller
+inputs wrongly, and at -1.9 mV on sky130A, both past the spec's 1.5 mV; with it,
+0.13 to 0.73 mV and -0.16 to 0.11 mV, and the diagram's symmetry statements
+leave no point without an image, where the picture's left its crossing's five.
+
+clk's column lands between the PMOS row's middle gate straps of clk, as the
+picture's did: a gate strap has no `over`, so the diagram writes the column in
+brackets with the straps, and its `mirror_x`, which pairs the column with
+itself, holds it on the axis.
+
+Against the picture, measured on main before the port:
+
+|  | gf180mcuD | sky130A |
+| -- | -- | -- |
+| Three levels' cell | 324.6 → 314.0 µm² (15.65 → 15.0 µm wide) | 170.1 → 159.9 µm² (11.34 → 11.16 µm) |
+| Four tracks' cell | 339.4 → 324.2 µm² | 175.3 → 168.2 µm² |
+| Decision time after layout | 954.1 → 975.6 ps | 530.7 → 531.2 ps |
+| Energy after layout, of its budget | 93.2 → 94.6 % | 98.1 → 98.3 % |
+| Threshold without mismatch after layout | 0.10 to 0.58 → 0.13 to 0.73 mV | -0.19 to 0.06 → -0.16 to 0.11 mV |
+
+The lowering packs the rows nearer: sky130A's gates' channel derives 310 nm,
+where the picture's took 905 nm for clkb's gate track. The sign-off's ratings
+are unchanged; gf180mcuD's DMF.5 end pads leave 22 landings without a pad where
+the picture left 32 (four tracks: 24), and the latch's sources stand 4.6 µm from
+their tap row's, against 3.7 (an accepted shortfall). The single cuts were
+re-measured on the diagram's cells: second cuts on the inputs' vias on sky130A
+cost the four tracks nothing, which take them, and move the three levels'
+threshold to 0.64 mV, which keep one; M1.d's, M10.d's and the clock's together
+take sky130A's decision energy to 504.7 fJ, past its 503.75 fJ budget, and
+gf180mcuD's cells to 333.6 and 343.8 µm²; the outputs' and clkb's make the cells
+larger (BUILD.bazel gives each figure).
+
 ### The picture's layout
+
+This section and the ones after it, up to Post-layout, record the picture's
+layout, which the stick diagram replaced (above): `strongarm_layout.py`,
+`strongarm_picture_test` and the pictures' explain binaries that they name went
+with it, and their figures are the picture's unless they say otherwise.
 
 `strongarm_layout` places the plain pair's rows natively and routes them from
 the picture in `strongarm_layout.py`. The NMOS latch's gates face up, so that

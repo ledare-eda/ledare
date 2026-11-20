@@ -448,7 +448,7 @@ implemented.
 [feedback]: proposals/framework_feedback.md
 [fingers]: ../ledare/layout/fingers.py
 [folded-cascode]: ../blocks/folded_cascode/folded_cascode_layout.py
-[four-tracks]: ../blocks/strongarm/strongarm_layout.py
+[four-tracks]: ../blocks/strongarm/strongarm.stk
 [frame-cases]: ../ledare/layout/routing/pictures/frame_cases.py
 [frame-symmetry-tests]: ../ledare/layout/routing/pictures/frame_symmetry_test.py
 [frames-checks]: ../ledare/layout/routing/pictures/frames_check_test.py
@@ -496,7 +496,7 @@ implemented.
 [routes]: lowering.md
 [sensitive]: intents.md#sensitive-nets-and-aggressors
 [spec-code]: bench_format.md#a-spec
-[strongarm]: ../blocks/strongarm/strongarm_layout.py
+[strongarm]: ../blocks/strongarm/strongarm.stk
 [strongarm-parameters]: ../blocks/strongarm/strongarm.proto
 [taps]: ../ledare/layout/rows/taps.rs
 [technique-tests]: ../ledare/layout/techniques_test.py

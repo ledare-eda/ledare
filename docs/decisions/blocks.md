@@ -1268,36 +1268,47 @@ entire ordinary symmetry test); enumerating every non-exempt net in an inclusion
 list (obscures the contract and can omit new couplings); adopting two tracks on
 both PDKs for uniformity (the measured trade-offs differ).
 
-**The StrongARM's default layout is its picture, which crosses its outputs on
-three levels between `vdd` tracks.** At its original adoption the picture passed
-the then-unchanged spec after layout, DRC, LVS, the symmetry test and the
-matching test on both PDKs, falling short of the same matching rules as the
-rows-engine layout (with the clock's columns over the pair), so it is the
-block's layout, as blocks adopt routing on placed terminals one at a time once
-their specs qualify it (routing.md, "Routing is authored on placed terminals,
-..."). The rows-engine layout was the alternative until it was removed, as the
-blocks are there to exercise the API and to be examples of its use, with one
-layout each and an alternative only where it shows a pattern (the four tracks'
-picture, a picture's other crossing, which `output_crossing: FOUR_TRACKS`
-chooses and the variant `strongarm_four_tracks` checks): what only it drew, the
-quad, the pair kept clear, pins other than at the edges a parent joins, and the
-outputs crossing on two tracks, which gf180mcuD's parameters chose, has no
-layout now, as the pictures draw their own, the plain pair, pins at the edges a
-parent joins and three levels (four tracks in the alternative), and the README
-keeps what it cost. The parameters' fields that chose them went with it, as a
-parameter that no layout draws does ("A parameter that no layout of the block
-draws is deleted from its proto", above). The picture's other limits are in the
-README's "The picture's layout". *Rejected:* keeping the rows-engine layout as
-the alternative (a second layout that the block's tests keep alive for choices
-that no parameter file makes, while the rows engine's routing gave way to
-pictures); keeping it the default: it decides 14 ps sooner on GF180MCU and has
-other nets' metal over 1.33 % (`vdd`) rather than 9.33 % (the clock) of the
-pair's gates there, but it decides 10 ps later on SKY130, is 9.9 µm² larger on
-GF180MCU and 5.7 µm² larger on SKY130, has 12.5 % (the clock and `vdd`) rather
-than 2.5 % over the pair on SKY130, and its thresholds without mismatch spread
-wider (-25 to 350 rather than 25 to 175 µV on GF180MCU, -50 to 500 rather than
--50 to 250 µV on SKY130); blocks adopt routing on placed terminals once their
-specs qualify it, and the picture's offset rests on no cancellation.
+**The StrongARM's default layout is its stick diagram, which crosses its outputs
+on three levels between `vdd` tracks, the crossing its own image under a half
+turn.** Its diagram, `strongarm.stk`, draws both crossings, the three levels and
+the four tracks, which `when` on the tracks of each chooses, since its port
+(proposals/stick_blocks.md, step 5), where its picture drew them before. The
+diagram states the three levels' crossing a half turn, `half_turn` within
+`[t_outp, t_outn]`, which the picture's drawing held without a statement:
+without it the lowering stood the crossing's tracks and steps unlike, and the
+extracted comparator's threshold stood at -6.65 mV on gf180mcuD and -1.9 mV on
+sky130A, past the spec's ±1.5 mV, and on gf180mcuD it decided the smaller inputs
+wrongly; with it, 0.13 to 0.73 mV and -0.16 to 0.11 mV. *Rejected:* orders of
+the crossing's steps and trunks (they hold sides, not mirror places, which the
+threshold rests on). At its original adoption the picture passed the
+then-unchanged spec after layout, DRC, LVS, the symmetry test and the matching
+test on both PDKs, falling short of the same matching rules as the rows-engine
+layout (with the clock's columns over the pair), so it is the block's layout, as
+blocks adopt routing on placed terminals one at a time once their specs qualify
+it (routing.md, "Routing is authored on placed terminals, ..."). The rows-engine
+layout was the alternative until it was removed, as the blocks are there to
+exercise the API and to be examples of its use, with one layout each and an
+alternative only where it shows a pattern (the four tracks' picture, a picture's
+other crossing, which `output_crossing: FOUR_TRACKS` chooses and the variant
+`strongarm_four_tracks` checks): what only it drew, the quad, the pair kept
+clear, pins other than at the edges a parent joins, and the outputs crossing on
+two tracks, which gf180mcuD's parameters chose, has no layout now, as the
+pictures draw their own, the plain pair, pins at the edges a parent joins and
+three levels (four tracks in the alternative), and the README keeps what it
+cost. The parameters' fields that chose them went with it, as a parameter that
+no layout draws does ("A parameter that no layout of the block draws is deleted
+from its proto", above). The picture's other limits are in the README's "The
+picture's layout". *Rejected:* keeping the rows-engine layout as the alternative
+(a second layout that the block's tests keep alive for choices that no parameter
+file makes, while the rows engine's routing gave way to pictures); keeping it
+the default: it decides 14 ps sooner on GF180MCU and has other nets' metal over
+1.33 % (`vdd`) rather than 9.33 % (the clock) of the pair's gates there, but it
+decides 10 ps later on SKY130, is 9.9 µm² larger on GF180MCU and 5.7 µm² larger
+on SKY130, has 12.5 % (the clock and `vdd`) rather than 2.5 % over the pair on
+SKY130, and its thresholds without mismatch spread wider (-25 to 350 rather than
+25 to 175 µV on GF180MCU, -50 to 500 rather than -50 to 250 µV on SKY130);
+blocks adopt routing on placed terminals once their specs qualify it, and the
+picture's offset rests on no cancellation.
 
 The gates' columns end on the middle track; `outp` steps up and `outn` down from
 it to cross the axis to their trunks, so that `outn`'s route is `outp`'s turned

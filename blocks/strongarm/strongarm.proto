@@ -44,27 +44,28 @@ message StrongArmParameters {
   repeated ledare.EdgePin pins = 13;
 
   // How the outputs cross the axis above the PMOS row, from each one's
-  // gates' column to its trunk (strongarm_layout.py). It changes the layout
+  // gates' column to its trunk (strongarm.stk, `three_levels` and
+  // `four_tracks`, each the entries under its `when`). It changes the layout
   // but not the circuit, whose hash names the cell, as the inverter's well
   // tap does.
   enum OutputCrossing {
     // On three levels between two vdd tracks, outn's route outp's turned
     // half a turn, each output with the other beside it on one side and
-    // vdd on the other (ROUTING): the block's layout.
+    // vdd on the other: the block's layout.
     THREE_LEVELS = 0;
     // On four tracks, as the rows engine crossed them, each output also
-    // running on the other's tracks to an end at nothing (FOUR_TRACKS): a
-    // picture's other crossing, whose runs end at nothing, which the
-    // variant strongarm_four_tracks keeps checked (decisions/blocks.md,
-    // "The StrongARM's default layout is its picture, ...").
+    // running on the other's tracks to an end at nothing (`end()`): the
+    // diagram's other crossing, which the variant strongarm_four_tracks
+    // keeps checked (decisions/blocks.md, "The StrongARM's default layout is
+    // its stick diagram, ...").
     FOUR_TRACKS = 1;
   }
   OutputCrossing output_crossing = 14;
 
-  // The nets whose connections keep one cut where the layout would draw
-  // two, with why, which the layout generator states before it draws
-  // (ledare.SingleCuts): each variant states what it needs.
-  repeated ledare.SingleCuts single_cuts = 15 [(ledare.variant) = true];
+  // Once the nets whose connections keep one cut, which its stick diagram
+  // states since it draws from it (`single_cuts` and `cuts`,
+  // strongarm.stk), as a diagram's block's parameters state none.
+  reserved 15;
 
   // The matched devices whose cuts keep their layers' own least
   // enclosures, with why, which the layout generator states before it

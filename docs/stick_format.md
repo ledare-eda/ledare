@@ -24,8 +24,8 @@ actions draw it
 ([layout.md, Drawing a block from its stick diagram](layout.md#drawing-a-block-from-its-stick-diagram)),
 as they draw Ledare's fixture, the mirror bank, the first block ported from its
 picture, the current DAC, the power switch, the current mirror, the
-preamplifier, the OTA, the inverter and the Miller OTA. The decisions behind it
-are in
+preamplifier, the OTA, the inverter, the Miller OTA, the voltage divider and the
+StrongARM. The decisions behind it are in
 [decisions/routing.md, Stick diagrams](decisions/routing.md#stick-diagrams), and
 how the front end was built in
 [proposals/done/stick.md](proposals/done/stick.md).

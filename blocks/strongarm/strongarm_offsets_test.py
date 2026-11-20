@@ -1,7 +1,8 @@
 """The comparators' types on the StrongARM's bench: the library's
 RegenerationOffset, which the spec's gradient test measures, and its own
 DecisionThreshold, each its spec's call (bench_calls.py), run alone on the
-schematic of the parameter files, with its fingers' places, at tt, 27 C,
+schematic of the parameter files, with its fingers' places in the cell that
+its layout action drew from its stick diagram, at tt, 27 C,
 the nominal supply and the common mode of that test. The offset from the
 regeneration's start is zero without mismatch, the offset of a source at an
 input millivolts from zero, and under gradients across the die where the
@@ -11,16 +12,19 @@ bracket holds zero, and the known offset of a source at an input."""
 
 from __future__ import annotations
 
+import os
 import unittest
 from collections.abc import Sequence
 from dataclasses import replace
+
+from python.runfiles import runfiles
 
 from blocks.strongarm import bench_calls, strongarm_parameters
 from blocks.strongarm.measurements.decision_threshold import DecisionThreshold
 from blocks.strongarm.measurements.decision_threshold_pb2 import DecisionThresholdResult
 from blocks.strongarm.strongarm import strongarm
-from blocks.strongarm.strongarm_layout import strongarm_layout
 from ledare.circuit import circuit_pb2
+from ledare.layout import cell_pb2
 from ledare.parallel import map_conditions
 from ledare.pdk import pdk as pdk_lib
 from ledare.quantity.quantity import Quantity, value_in
@@ -41,6 +45,18 @@ from ledare.spec.spec import CURRENT_FACTOR_GRADIENT, THRESHOLD_GRADIENT
 from tools.python import sharded_unittest
 
 _PDKS = strongarm_parameters.PROCESSES
+
+
+def _cells(pdk_name: str) -> cell_pb2.Library:
+    """The cells that the block's layout action drew on `pdk_name`, from
+    the runfile that the test's environment names (`CELLS_<pdk>`)."""
+    files = runfiles.Create()
+    assert files is not None
+    path = files.Rlocation(os.environ[f"CELLS_{pdk_name}"])
+    assert path is not None
+    with open(path, "rb") as f:
+        return cell_pb2.Library.FromString(f.read())
+
 
 # The inputs, from the offset found, of the cycles that show where the
 # decisions change, after one that starts from the initial operating
@@ -107,7 +123,7 @@ class _Comparator:
                 params,
                 self.pdk,
                 block,
-                places=runner.drawn_cell(strongarm_layout, params, self.pdk),
+                places=runner.read_cell(_cells(pdk_name)),
             )
         else:
             self.block = bench_calls.under_test(

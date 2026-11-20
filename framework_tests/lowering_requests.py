@@ -34,12 +34,12 @@ class Target:
 
 
 # Every block's and variant's layout of Python's that lowers a graph of its
-# own, 10 on their PDKs: the 51 layouts that profile the lowering, as the
+# own, 6 on their PDKs: the 51 layouts that profile the lowering, as the
 # solve-hash runs counted them, but the mirror bank's two, the buck stage's
 # two, the current DAC's two, the power switch's two, the current mirror's
 # twelve, the preamplifier's one, the OTA's four, the inverter's and
-# inverter_x3's four, the Miller OTA's two and the voltage divider's four,
-# which their stick diagrams draw in the build's actions
+# inverter_x3's four, the Miller OTA's two, the voltage divider's four and
+# the StrongARM's four, which their stick diagrams draw in the build's actions
 # (proposals/stick_blocks.md, steps 4 and 5); voltage_divider_procedural's
 # four, its block's and its variant's, which its procedural layout draws
 # there, its graph written as a message (proposals/done/procedural_layouts.md,
@@ -60,10 +60,6 @@ LAYOUTS = (
         "resistor_preamp.resistor_preamp_layout:resistor_preamp_layout",
         "resistor_preamp.resistor_preamp",
         ("sky130A",),
-    ),
-    *(
-        Target("strongarm.strongarm_layout:strongarm_layout", f"strongarm.{n}")
-        for n in ("strongarm", "strongarm_four_tracks")
     ),
 )
 

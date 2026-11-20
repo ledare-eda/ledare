@@ -12,31 +12,5 @@
 #   bazel run //ledare/layout:golden_update
 # See "Changing what layout code draws" in docs/layout.md.
 
-entries {
-  name: "strongarm sky130A"
-  drawn {
-    sha256: "d37a5a9c6fea997f6410e9c61e039f65e29d50f9cf50d68b8f86c9332c3a9e8d"
-    shapes: 1256
-    pins: 11
-    cells: 1
-    bbox { x0: -5.58 y0: -0.315 x1: 5.58 y1: 14.01 }
-    description_sha256: "89d32b8d476b2b8e67d743764c499c4d627d9d40dcfb30688776f70183ff8786"
-    pins_sha256: "24a1fcb727c044c8a8d278c45a740f6bceb2ec2f2d7d773562d09adbc415820f"
-    shapes_sha256: "17bd473c6ab568b741898f27f786c902fd1baa80febe46daa7345ddd5546c1b8"
-    other_sha256: "09f8ab9bc1b69b6f2f5b9d65e68799f5338ed34d99a09a947b8ef6bf0f770915"
-  }
-}
-entries {
-  name: "strongarm_four_tracks sky130A"
-  drawn {
-    sha256: "49efbf1fd81e17df493127af866957cb55f1e13c49ce579685365f2d6e469563"
-    shapes: 1298
-    pins: 11
-    cells: 1
-    bbox { x0: -5.58 y0: -0.315 x1: 5.58 y1: 14.76 }
-    description_sha256: "50eba7030abcc113a6b5deb6efbc71207e658d3c86bc99bc506ad5ae96ef444e"
-    pins_sha256: "f16d03c0b02249cf414a276f7c1ec7a41bfb2ddb664bff844656fb536f044037"
-    shapes_sha256: "4813f77b684bf5e05a9a98166fced85aea35c6f8d05d6df87b00c3c8448629b3"
-    other_sha256: "00fc47cbae96782732a2dea9dba905cf27418f5c83ecae7764c48f9919e6c762"
-  }
-}
+entries { name: "strongarm sky130A" drawn { sha256: "6c7694cf319304f7176095342e625cde909d9cc5a5419e7c5c350ad06f4b8c2b" shapes: 1256 pins: 11 cells: 1 bbox { x0: -5.58 y0: -0.315 x1: 5.58 y1: 14.01 } description_sha256: "89d32b8d476b2b8e67d743764c499c4d627d9d40dcfb30688776f70183ff8786" pins_sha256: "24a1fcb727c044c8a8d278c45a740f6bceb2ec2f2d7d773562d09adbc415820f" shapes_sha256: "b3ebbbd5070686780b73326bec53aa9b84b8e676ee64ef4eb3c797d39551f9d7" other_sha256: "09f8ab9bc1b69b6f2f5b9d65e68799f5338ed34d99a09a947b8ef6bf0f770915" } }
+entries { name: "strongarm_four_tracks sky130A" drawn { sha256: "377dbf35fd41cad95dd5bee98c0c76a8c27e5778ebcab1b88467ebb9d80f8491" shapes: 1310 pins: 11 cells: 1 bbox { x0: -5.58 y0: -0.315 x1: 5.58 y1: 14.76 } description_sha256: "50eba7030abcc113a6b5deb6efbc71207e658d3c86bc99bc506ad5ae96ef444e" pins_sha256: "bccbf708e55b9fd596c9516b12bc908132d18f14491c4bcb14e2d580f43edebc" shapes_sha256: "9de837f0ef9e635b70167c07537fc795d351a9101dc4b145d79c0cab0467eafc" other_sha256: "87c49117e4736fa77949c07d2b11482ec858e7e3786576178290af9b3351ced3" } }

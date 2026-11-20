@@ -9,7 +9,7 @@ load("//blocks:hot_carriers.bzl", "with_least_lengths")
 load("//blocks:source_taps.bzl", "far_sources")
 load("//blocks:voltages.bzl", "excursions")
 load("//blocks/cdac:requirements/sar_adc.bzl", "SAR_ADC")
-load("//ledare:ledare.bzl", "ledare_block", "ledare_variant", "picture_explain", "simulation_schedule", "spec_of_data")
+load("//ledare:ledare.bzl", "ledare_block", "ledare_variant", "simulation_schedule", "spec_of_data")
 load("//ledare:parallel.bzl", "parallel_py_test")
 load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
 load("//ledare/spec/measurements:measurement.bzl", "ledare_measurement")
@@ -19,149 +19,149 @@ _SINGLE_CUT_DECLINES = {
         "gf180mcuD": {"redundant_cuts": {
             "M1.d: contact": {
                 "at_most": 3,
-                "why": "MD9's and MD10's terminals, 0.7 um wide, as M9's and M10's, hold one contact, and a net whose contacts keep one cut is stated whole; second cuts on its vias make the cell 313.9 um^2 rather than 295.7 um^2, and the four tracks' 322.8 um^2, past the 321.25 um^2 that the use allows",
+                "why": "MD9's and MD10's terminals, 0.7 um wide, as M9's and M10's, hold one contact, and a net whose contacts keep one cut is stated whole; with second cuts on its vias and the clock's, measured on the stick diagram's cells, the cell is 333.6 um^2 rather than 314.0 um^2 and the four tracks' 343.8 rather than 324.2, of the 345 um^2 that the use allows, and a decision's energy 1.829 rather than 1.785 pJ, 97 % of its budget",
             },
             "M1.d: via1": {
                 "at_most": 7,
-                "why": "MD9's and MD10's terminals, 0.7 um wide, as M9's and M10's, hold one contact, and a net whose contacts keep one cut is stated whole; second cuts on its vias make the cell 313.9 um^2 rather than 295.7 um^2, and the four tracks' 322.8 um^2, past the 321.25 um^2 that the use allows",
+                "why": "MD9's and MD10's terminals, 0.7 um wide, as M9's and M10's, hold one contact, and a net whose contacts keep one cut is stated whole; with second cuts on its vias and the clock's, measured on the stick diagram's cells, the cell is 333.6 um^2 rather than 314.0 um^2 and the four tracks' 343.8 rather than 324.2, of the 345 um^2 that the use allows, and a decision's energy 1.829 rather than 1.785 pJ, 97 % of its budget",
             },
             "M1.d: via2": {
                 "at_most": 5,
-                "why": "MD9's and MD10's terminals, 0.7 um wide, as M9's and M10's, hold one contact, and a net whose contacts keep one cut is stated whole; second cuts on its vias make the cell 313.9 um^2 rather than 295.7 um^2, and the four tracks' 322.8 um^2, past the 321.25 um^2 that the use allows",
+                "why": "MD9's and MD10's terminals, 0.7 um wide, as M9's and M10's, hold one contact, and a net whose contacts keep one cut is stated whole; with second cuts on its vias and the clock's, measured on the stick diagram's cells, the cell is 333.6 um^2 rather than 314.0 um^2 and the four tracks' 343.8 rather than 324.2, of the 345 um^2 that the use allows, and a decision's energy 1.829 rather than 1.785 pJ, 97 % of its budget",
             },
             "M10.d: contact": {
                 "at_most": 3,
-                "why": "MD9's and MD10's terminals, 0.7 um wide, as M9's and M10's, hold one contact, and a net whose contacts keep one cut is stated whole; second cuts on its vias make the cell 313.9 um^2 rather than 295.7 um^2, and the four tracks' 322.8 um^2, past the 321.25 um^2 that the use allows",
+                "why": "MD9's and MD10's terminals, 0.7 um wide, as M9's and M10's, hold one contact, and a net whose contacts keep one cut is stated whole; with second cuts on its vias and the clock's, measured on the stick diagram's cells, the cell is 333.6 um^2 rather than 314.0 um^2 and the four tracks' 343.8 rather than 324.2, of the 345 um^2 that the use allows, and a decision's energy 1.829 rather than 1.785 pJ, 97 % of its budget",
             },
             "M10.d: via1": {
                 "at_most": 7,
-                "why": "MD9's and MD10's terminals, 0.7 um wide, as M9's and M10's, hold one contact, and a net whose contacts keep one cut is stated whole; second cuts on its vias make the cell 313.9 um^2 rather than 295.7 um^2, and the four tracks' 322.8 um^2, past the 321.25 um^2 that the use allows",
+                "why": "MD9's and MD10's terminals, 0.7 um wide, as M9's and M10's, hold one contact, and a net whose contacts keep one cut is stated whole; with second cuts on its vias and the clock's, measured on the stick diagram's cells, the cell is 333.6 um^2 rather than 314.0 um^2 and the four tracks' 343.8 rather than 324.2, of the 345 um^2 that the use allows, and a decision's energy 1.829 rather than 1.785 pJ, 97 % of its budget",
             },
             "M10.d: via2": {
                 "at_most": 5,
-                "why": "MD9's and MD10's terminals, 0.7 um wide, as M9's and M10's, hold one contact, and a net whose contacts keep one cut is stated whole; second cuts on its vias make the cell 313.9 um^2 rather than 295.7 um^2, and the four tracks' 322.8 um^2, past the 321.25 um^2 that the use allows",
+                "why": "MD9's and MD10's terminals, 0.7 um wide, as M9's and M10's, hold one contact, and a net whose contacts keep one cut is stated whole; with second cuts on its vias and the clock's, measured on the stick diagram's cells, the cell is 333.6 um^2 rather than 314.0 um^2 and the four tracks' 343.8 rather than 324.2, of the 345 um^2 that the use allows, and a decision's energy 1.829 rather than 1.785 pJ, 97 % of its budget",
             },
             "clk: contact": {
                 "at_most": 2,
-                "why": "two cuts on the clock's vias put its metal over the input pair's gates, M1/M2's no unrelated conductors 8 % against 1 %",
+                "why": "with second cuts on the clock's vias and M1.d's and M10.d's, measured on the stick diagram's cells, the cell is 333.6 um^2 rather than 314.0 um^2 and the four tracks' 343.8 rather than 324.2, of the 345 um^2 that the use allows, and a decision's energy 1.829 rather than 1.785 pJ, 97 % of its budget",
             },
             "clk: via1": {
                 "at_most": 5,
-                "why": "two cuts on the clock's vias put its metal over the input pair's gates, M1/M2's no unrelated conductors 8 % against 1 %",
+                "why": "with second cuts on the clock's vias and M1.d's and M10.d's, measured on the stick diagram's cells, the cell is 333.6 um^2 rather than 314.0 um^2 and the four tracks' 343.8 rather than 324.2, of the 345 um^2 that the use allows, and a decision's energy 1.829 rather than 1.785 pJ, 97 % of its budget",
             },
             "clk: via2": {
                 "at_most": 6,
-                "why": "two cuts on the clock's vias put its metal over the input pair's gates, M1/M2's no unrelated conductors 8 % against 1 %",
+                "why": "with second cuts on the clock's vias and M1.d's and M10.d's, measured on the stick diagram's cells, the cell is 333.6 um^2 rather than 314.0 um^2 and the four tracks' 343.8 rather than 324.2, of the 345 um^2 that the use allows, and a decision's energy 1.829 rather than 1.785 pJ, 97 % of its budget",
             },
             "clkb: via1": {
                 "at_most": 2,
-                "why": "MD7's and MD8's gate vias on clkb's track stand between the outputs' gate accesses, on m1 0.45 um along the track, and the outputs' tracks, on m2 0.28 um below it: two cuts about a gate, along the track or across it, come nearer them than a spacing",
+                "why": "MD7's and MD8's gate vias on clkb's track stand between the outputs' gate accesses and the outputs' tracks: second cuts on the two nearest the axis, measured on the stick diagram's cells, make the cell 321.2 um^2 rather than 314.0 um^2, and the four tracks' 331.4 rather than 324.2",
             },
             "outn: contact": {
                 "at_most": 4,
-                "why": "another net's native metal stands in the lanes of the outputs' accesses in the latch, beside a second cut's pads, or their constraints contradict with two cuts",
+                "why": "second cuts on the outputs' vias, measured on the stick diagram's cells, make the cell 335.4 um^2 rather than 314.0 um^2, and the four tracks' 345.75 um^2, past the 345 um^2 that the use allows",
             },
             "outn: via1": {
                 "at_most": 6,
-                "why": "another net's native metal stands in the lanes of the outputs' accesses in the latch, beside a second cut's pads, or their constraints contradict with two cuts",
+                "why": "second cuts on the outputs' vias, measured on the stick diagram's cells, make the cell 335.4 um^2 rather than 314.0 um^2, and the four tracks' 345.75 um^2, past the 345 um^2 that the use allows",
             },
             "outn: via2": {
                 "at_most": 6,
-                "why": "another net's native metal stands in the lanes of the outputs' accesses in the latch, beside a second cut's pads, or their constraints contradict with two cuts",
+                "why": "second cuts on the outputs' vias, measured on the stick diagram's cells, make the cell 335.4 um^2 rather than 314.0 um^2, and the four tracks' 345.75 um^2, past the 345 um^2 that the use allows",
             },
             "outp: contact": {
                 "at_most": 4,
-                "why": "another net's native metal stands in the lanes of the outputs' accesses in the latch, beside a second cut's pads, or their constraints contradict with two cuts",
+                "why": "second cuts on the outputs' vias, measured on the stick diagram's cells, make the cell 335.4 um^2 rather than 314.0 um^2, and the four tracks' 345.75 um^2, past the 345 um^2 that the use allows",
             },
             "outp: via1": {
                 "at_most": 6,
-                "why": "another net's native metal stands in the lanes of the outputs' accesses in the latch, beside a second cut's pads, or their constraints contradict with two cuts",
+                "why": "second cuts on the outputs' vias, measured on the stick diagram's cells, make the cell 335.4 um^2 rather than 314.0 um^2, and the four tracks' 345.75 um^2, past the 345 um^2 that the use allows",
             },
             "outp: via2": {
                 "at_most": 6,
-                "why": "another net's native metal stands in the lanes of the outputs' accesses in the latch, beside a second cut's pads, or their constraints contradict with two cuts",
+                "why": "second cuts on the outputs' vias, measured on the stick diagram's cells, make the cell 335.4 um^2 rather than 314.0 um^2, and the four tracks' 345.75 um^2, past the 345 um^2 that the use allows",
             },
             "vdd: contact": {
                 "at_most": 2,
-                "why": "two cuts' pads on the supply's vias can't be proven apart from the shapes beside them",
+                "why": "M9's and M10's sources, on vdd, are 0.7 um wide, as their fingers (internal_reset), and hold one contact each",
             },
             "vdd: via1": {
                 "at_most": 2,
-                "why": "two cuts' pads on the supply's vias can't be proven apart from the shapes beside them",
+                "why": "the rows' contacts are no routing objects, so vdd, whose contacts at M9's and M10's 0.7 um wide sources keep one cut, is stated whole, and its vias keep one cut with them; drawn with two cuts at every via, measured on the stick diagram's cells, both crossings pass DRC, LVS, matching, symmetry, electromigration and the spec after layout, but this check refuses the two single contacts that no statement then states",
             },
             "vdd: via2": {
                 "at_most": 6,
-                "why": "two cuts' pads on the supply's vias can't be proven apart from the shapes beside them",
+                "why": "the rows' contacts are no routing objects, so vdd, whose contacts at M9's and M10's 0.7 um wide sources keep one cut, is stated whole, and its vias keep one cut with them; drawn with two cuts at every via, measured on the stick diagram's cells, both crossings pass DRC, LVS, matching, symmetry, electromigration and the spec after layout, but this check refuses the two single contacts that no statement then states",
             },
         }},
         "sky130A": {"redundant_cuts": {
             "M1.d: via1": {
                 "at_most": 8,
-                "why": "the accesses to M1's and M10's drains stand between native pins that the rows fix, with no room for a second cut's pad",
+                "why": "with second cuts on M1.d's, M10.d's and the clock's vias, measured on the stick diagram's cells, a decision's energy at sf, 125 C, is 504.7 fJ, past the 503.75 fJ budget (495.3 fJ with one), and the four tracks' 506.3 fJ",
             },
             "M1.d: via2": {
                 "at_most": 5,
-                "why": "the accesses to M1's and M10's drains stand between native pins that the rows fix, with no room for a second cut's pad",
+                "why": "with second cuts on M1.d's, M10.d's and the clock's vias, measured on the stick diagram's cells, a decision's energy at sf, 125 C, is 504.7 fJ, past the 503.75 fJ budget (495.3 fJ with one), and the four tracks' 506.3 fJ",
             },
             "M10.d: via1": {
                 "at_most": 8,
-                "why": "the accesses to M1's and M10's drains stand between native pins that the rows fix, with no room for a second cut's pad",
+                "why": "with second cuts on M1.d's, M10.d's and the clock's vias, measured on the stick diagram's cells, a decision's energy at sf, 125 C, is 504.7 fJ, past the 503.75 fJ budget (495.3 fJ with one), and the four tracks' 506.3 fJ",
             },
             "M10.d: via2": {
                 "at_most": 5,
-                "why": "the accesses to M1's and M10's drains stand between native pins that the rows fix, with no room for a second cut's pad",
+                "why": "with second cuts on M1.d's, M10.d's and the clock's vias, measured on the stick diagram's cells, a decision's energy at sf, 125 C, is 504.7 fJ, past the 503.75 fJ budget (495.3 fJ with one), and the four tracks' 506.3 fJ",
             },
             "clk: mcon": {
                 "at_most": 2,
-                "why": "second cuts on the clock's jogs contradict the routing's constraints, and the room for the rest makes the cell 179.22 um^2 rather than 170.40 um^2",
+                "why": "with second cuts on M1.d's, M10.d's and the clock's vias, measured on the stick diagram's cells, a decision's energy at sf, 125 C, is 504.7 fJ, past the 503.75 fJ budget (495.3 fJ with one), and the four tracks' 506.3 fJ",
             },
             "clk: via1": {
                 "at_most": 3,
-                "why": "second cuts on the clock's jogs contradict the routing's constraints, and the room for the rest makes the cell 179.22 um^2 rather than 170.40 um^2",
+                "why": "with second cuts on M1.d's, M10.d's and the clock's vias, measured on the stick diagram's cells, a decision's energy at sf, 125 C, is 504.7 fJ, past the 503.75 fJ budget (495.3 fJ with one), and the four tracks' 506.3 fJ",
             },
             "clk: via2": {
                 "at_most": 6,
-                "why": "second cuts on the clock's jogs contradict the routing's constraints, and the room for the rest makes the cell 179.22 um^2 rather than 170.40 um^2",
+                "why": "with second cuts on M1.d's, M10.d's and the clock's vias, measured on the stick diagram's cells, a decision's energy at sf, 125 C, is 504.7 fJ, past the 503.75 fJ budget (495.3 fJ with one), and the four tracks' 506.3 fJ",
             },
             "inn: via1": {
                 "at_most": 1,
-                "why": "second cuts on the inputs' vias beside the clock's contradict the routing's constraints",
+                "why": "with second cuts on the inputs' vias beside the clock's the extracted threshold stands at 0.64 mV rather than 0.11 mV, 43 % rather than 7 % of its limit, and a decision takes 549 rather than 531 ps; the four tracks' crossing takes them at no cost",
             },
             "inn: via2": {
                 "at_most": 1,
-                "why": "second cuts on the inputs' vias beside the clock's contradict the routing's constraints",
+                "why": "with second cuts on the inputs' vias beside the clock's the extracted threshold stands at 0.64 mV rather than 0.11 mV, 43 % rather than 7 % of its limit, and a decision takes 549 rather than 531 ps; the four tracks' crossing takes them at no cost",
             },
             "inp: via1": {
                 "at_most": 1,
-                "why": "second cuts on the inputs' vias beside the clock's contradict the routing's constraints",
+                "why": "with second cuts on the inputs' vias beside the clock's the extracted threshold stands at 0.64 mV rather than 0.11 mV, 43 % rather than 7 % of its limit, and a decision takes 549 rather than 531 ps; the four tracks' crossing takes them at no cost",
             },
             "inp: via2": {
                 "at_most": 1,
-                "why": "second cuts on the inputs' vias beside the clock's contradict the routing's constraints",
+                "why": "with second cuts on the inputs' vias beside the clock's the extracted threshold stands at 0.64 mV rather than 0.11 mV, 43 % rather than 7 % of its limit, and a decision takes 549 rather than 531 ps; the four tracks' crossing takes them at no cost",
             },
             "outn: mcon": {
                 "at_most": 2,
-                "why": "another net's native metal stands in the lanes of the outputs' accesses in the latch, or pins that the rows fix stand either side; the room for the rest makes the cell 187.86 um^2 rather than 170.40 um^2",
+                "why": "second cuts on the outputs' vias, measured on the stick diagram's cells, make the cell 171.4 um^2 rather than 159.9 um^2, and the four tracks' 183.0 rather than 168.2",
             },
             "outn: via1": {
                 "at_most": 5,
-                "why": "another net's native metal stands in the lanes of the outputs' accesses in the latch, or pins that the rows fix stand either side; the room for the rest makes the cell 187.86 um^2 rather than 170.40 um^2",
+                "why": "second cuts on the outputs' vias, measured on the stick diagram's cells, make the cell 171.4 um^2 rather than 159.9 um^2, and the four tracks' 183.0 rather than 168.2",
             },
             "outn: via2": {
                 "at_most": 6,
-                "why": "another net's native metal stands in the lanes of the outputs' accesses in the latch, or pins that the rows fix stand either side; the room for the rest makes the cell 187.86 um^2 rather than 170.40 um^2",
+                "why": "second cuts on the outputs' vias, measured on the stick diagram's cells, make the cell 171.4 um^2 rather than 159.9 um^2, and the four tracks' 183.0 rather than 168.2",
             },
             "outp: mcon": {
                 "at_most": 2,
-                "why": "another net's native metal stands in the lanes of the outputs' accesses in the latch, or pins that the rows fix stand either side; the room for the rest makes the cell 187.86 um^2 rather than 170.40 um^2",
+                "why": "second cuts on the outputs' vias, measured on the stick diagram's cells, make the cell 171.4 um^2 rather than 159.9 um^2, and the four tracks' 183.0 rather than 168.2",
             },
             "outp: via1": {
                 "at_most": 5,
-                "why": "another net's native metal stands in the lanes of the outputs' accesses in the latch, or pins that the rows fix stand either side; the room for the rest makes the cell 187.86 um^2 rather than 170.40 um^2",
+                "why": "second cuts on the outputs' vias, measured on the stick diagram's cells, make the cell 171.4 um^2 rather than 159.9 um^2, and the four tracks' 183.0 rather than 168.2",
             },
             "outp: via2": {
                 "at_most": 6,
-                "why": "another net's native metal stands in the lanes of the outputs' accesses in the latch, or pins that the rows fix stand either side; the room for the rest makes the cell 187.86 um^2 rather than 170.40 um^2",
+                "why": "second cuts on the outputs' vias, measured on the stick diagram's cells, make the cell 171.4 um^2 rather than 159.9 um^2, and the four tracks' 183.0 rather than 168.2",
             },
         }},
     },
@@ -169,157 +169,133 @@ _SINGLE_CUT_DECLINES = {
         "gf180mcuD": {"redundant_cuts": {
             "M1.d: contact": {
                 "at_most": 3,
-                "why": "MD9's and MD10's terminals, 0.7 um wide, as M9's and M10's, hold one contact, and a net whose contacts keep one cut is stated whole; second cuts on its vias make the cell 313.9 um^2 rather than 295.7 um^2, and the four tracks' 322.8 um^2, past the 321.25 um^2 that the use allows",
+                "why": "MD9's and MD10's terminals, 0.7 um wide, as M9's and M10's, hold one contact, and a net whose contacts keep one cut is stated whole; with second cuts on its vias and the clock's, measured on the stick diagram's cells, the cell is 333.6 um^2 rather than 314.0 um^2 and the four tracks' 343.8 rather than 324.2, of the 345 um^2 that the use allows, and a decision's energy 1.829 rather than 1.785 pJ, 97 % of its budget",
             },
             "M1.d: via1": {
                 "at_most": 7,
-                "why": "MD9's and MD10's terminals, 0.7 um wide, as M9's and M10's, hold one contact, and a net whose contacts keep one cut is stated whole; second cuts on its vias make the cell 313.9 um^2 rather than 295.7 um^2, and the four tracks' 322.8 um^2, past the 321.25 um^2 that the use allows",
+                "why": "MD9's and MD10's terminals, 0.7 um wide, as M9's and M10's, hold one contact, and a net whose contacts keep one cut is stated whole; with second cuts on its vias and the clock's, measured on the stick diagram's cells, the cell is 333.6 um^2 rather than 314.0 um^2 and the four tracks' 343.8 rather than 324.2, of the 345 um^2 that the use allows, and a decision's energy 1.829 rather than 1.785 pJ, 97 % of its budget",
             },
             "M1.d: via2": {
                 "at_most": 5,
-                "why": "MD9's and MD10's terminals, 0.7 um wide, as M9's and M10's, hold one contact, and a net whose contacts keep one cut is stated whole; second cuts on its vias make the cell 313.9 um^2 rather than 295.7 um^2, and the four tracks' 322.8 um^2, past the 321.25 um^2 that the use allows",
+                "why": "MD9's and MD10's terminals, 0.7 um wide, as M9's and M10's, hold one contact, and a net whose contacts keep one cut is stated whole; with second cuts on its vias and the clock's, measured on the stick diagram's cells, the cell is 333.6 um^2 rather than 314.0 um^2 and the four tracks' 343.8 rather than 324.2, of the 345 um^2 that the use allows, and a decision's energy 1.829 rather than 1.785 pJ, 97 % of its budget",
             },
             "M10.d: contact": {
                 "at_most": 3,
-                "why": "MD9's and MD10's terminals, 0.7 um wide, as M9's and M10's, hold one contact, and a net whose contacts keep one cut is stated whole; second cuts on its vias make the cell 313.9 um^2 rather than 295.7 um^2, and the four tracks' 322.8 um^2, past the 321.25 um^2 that the use allows",
+                "why": "MD9's and MD10's terminals, 0.7 um wide, as M9's and M10's, hold one contact, and a net whose contacts keep one cut is stated whole; with second cuts on its vias and the clock's, measured on the stick diagram's cells, the cell is 333.6 um^2 rather than 314.0 um^2 and the four tracks' 343.8 rather than 324.2, of the 345 um^2 that the use allows, and a decision's energy 1.829 rather than 1.785 pJ, 97 % of its budget",
             },
             "M10.d: via1": {
                 "at_most": 7,
-                "why": "MD9's and MD10's terminals, 0.7 um wide, as M9's and M10's, hold one contact, and a net whose contacts keep one cut is stated whole; second cuts on its vias make the cell 313.9 um^2 rather than 295.7 um^2, and the four tracks' 322.8 um^2, past the 321.25 um^2 that the use allows",
+                "why": "MD9's and MD10's terminals, 0.7 um wide, as M9's and M10's, hold one contact, and a net whose contacts keep one cut is stated whole; with second cuts on its vias and the clock's, measured on the stick diagram's cells, the cell is 333.6 um^2 rather than 314.0 um^2 and the four tracks' 343.8 rather than 324.2, of the 345 um^2 that the use allows, and a decision's energy 1.829 rather than 1.785 pJ, 97 % of its budget",
             },
             "M10.d: via2": {
                 "at_most": 5,
-                "why": "MD9's and MD10's terminals, 0.7 um wide, as M9's and M10's, hold one contact, and a net whose contacts keep one cut is stated whole; second cuts on its vias make the cell 313.9 um^2 rather than 295.7 um^2, and the four tracks' 322.8 um^2, past the 321.25 um^2 that the use allows",
+                "why": "MD9's and MD10's terminals, 0.7 um wide, as M9's and M10's, hold one contact, and a net whose contacts keep one cut is stated whole; with second cuts on its vias and the clock's, measured on the stick diagram's cells, the cell is 333.6 um^2 rather than 314.0 um^2 and the four tracks' 343.8 rather than 324.2, of the 345 um^2 that the use allows, and a decision's energy 1.829 rather than 1.785 pJ, 97 % of its budget",
             },
             "clk: contact": {
                 "at_most": 2,
-                "why": "two cuts on the clock's vias put its metal over the input pair's gates, M1/M2's no unrelated conductors 8 % against 1 %",
+                "why": "with second cuts on the clock's vias and M1.d's and M10.d's, measured on the stick diagram's cells, the cell is 333.6 um^2 rather than 314.0 um^2 and the four tracks' 343.8 rather than 324.2, of the 345 um^2 that the use allows, and a decision's energy 1.829 rather than 1.785 pJ, 97 % of its budget",
             },
             "clk: via1": {
                 "at_most": 5,
-                "why": "two cuts on the clock's vias put its metal over the input pair's gates, M1/M2's no unrelated conductors 8 % against 1 %",
+                "why": "with second cuts on the clock's vias and M1.d's and M10.d's, measured on the stick diagram's cells, the cell is 333.6 um^2 rather than 314.0 um^2 and the four tracks' 343.8 rather than 324.2, of the 345 um^2 that the use allows, and a decision's energy 1.829 rather than 1.785 pJ, 97 % of its budget",
             },
             "clk: via2": {
                 "at_most": 6,
-                "why": "two cuts on the clock's vias put its metal over the input pair's gates, M1/M2's no unrelated conductors 8 % against 1 %",
+                "why": "with second cuts on the clock's vias and M1.d's and M10.d's, measured on the stick diagram's cells, the cell is 333.6 um^2 rather than 314.0 um^2 and the four tracks' 343.8 rather than 324.2, of the 345 um^2 that the use allows, and a decision's energy 1.829 rather than 1.785 pJ, 97 % of its budget",
             },
             "clkb: via1": {
                 "at_most": 2,
-                "why": "MD7's and MD8's gate vias on clkb's track stand between the outputs' gate accesses, on m1 0.45 um along the track, and the outputs' tracks, on m2 0.28 um below it: two cuts about a gate, along the track or across it, come nearer them than a spacing",
+                "why": "MD7's and MD8's gate vias on clkb's track stand between the outputs' gate accesses and the outputs' tracks: second cuts on the two nearest the axis, measured on the stick diagram's cells, make the cell 321.2 um^2 rather than 314.0 um^2, and the four tracks' 331.4 rather than 324.2",
             },
             "outn: contact": {
                 "at_most": 4,
-                "why": "another net's native metal stands in the lanes of the outputs' accesses in the latch, beside a second cut's pads, or their constraints contradict with two cuts",
+                "why": "second cuts on the outputs' vias, measured on the stick diagram's cells, make the cell 335.4 um^2 rather than 314.0 um^2, and the four tracks' 345.75 um^2, past the 345 um^2 that the use allows",
             },
             "outn: via1": {
                 "at_most": 6,
-                "why": "another net's native metal stands in the lanes of the outputs' accesses in the latch, beside a second cut's pads, or their constraints contradict with two cuts",
+                "why": "second cuts on the outputs' vias, measured on the stick diagram's cells, make the cell 335.4 um^2 rather than 314.0 um^2, and the four tracks' 345.75 um^2, past the 345 um^2 that the use allows",
             },
             "outn: via2": {
                 "at_most": 8,
-                "why": "another net's native metal stands in the lanes of the outputs' accesses in the latch, beside a second cut's pads, or their constraints contradict with two cuts",
+                "why": "second cuts on the outputs' vias, measured on the stick diagram's cells, make the cell 335.4 um^2 rather than 314.0 um^2, and the four tracks' 345.75 um^2, past the 345 um^2 that the use allows",
             },
             "outp: contact": {
                 "at_most": 4,
-                "why": "another net's native metal stands in the lanes of the outputs' accesses in the latch, beside a second cut's pads, or their constraints contradict with two cuts",
+                "why": "second cuts on the outputs' vias, measured on the stick diagram's cells, make the cell 335.4 um^2 rather than 314.0 um^2, and the four tracks' 345.75 um^2, past the 345 um^2 that the use allows",
             },
             "outp: via1": {
                 "at_most": 6,
-                "why": "another net's native metal stands in the lanes of the outputs' accesses in the latch, beside a second cut's pads, or their constraints contradict with two cuts",
+                "why": "second cuts on the outputs' vias, measured on the stick diagram's cells, make the cell 335.4 um^2 rather than 314.0 um^2, and the four tracks' 345.75 um^2, past the 345 um^2 that the use allows",
             },
             "outp: via2": {
                 "at_most": 8,
-                "why": "another net's native metal stands in the lanes of the outputs' accesses in the latch, beside a second cut's pads, or their constraints contradict with two cuts",
+                "why": "second cuts on the outputs' vias, measured on the stick diagram's cells, make the cell 335.4 um^2 rather than 314.0 um^2, and the four tracks' 345.75 um^2, past the 345 um^2 that the use allows",
             },
             "vdd: contact": {
                 "at_most": 2,
-                "why": "two cuts' pads on the supply's vias can't be proven apart from the shapes beside them",
+                "why": "M9's and M10's sources, on vdd, are 0.7 um wide, as their fingers (internal_reset), and hold one contact each",
             },
             "vdd: via1": {
                 "at_most": 2,
-                "why": "two cuts' pads on the supply's vias can't be proven apart from the shapes beside them",
+                "why": "the rows' contacts are no routing objects, so vdd, whose contacts at M9's and M10's 0.7 um wide sources keep one cut, is stated whole, and its vias keep one cut with them; drawn with two cuts at every via, measured on the stick diagram's cells, both crossings pass DRC, LVS, matching, symmetry, electromigration and the spec after layout, but this check refuses the two single contacts that no statement then states",
             },
             "vdd: via2": {
                 "at_most": 6,
-                "why": "two cuts' pads on the supply's vias can't be proven apart from the shapes beside them",
+                "why": "the rows' contacts are no routing objects, so vdd, whose contacts at M9's and M10's 0.7 um wide sources keep one cut, is stated whole, and its vias keep one cut with them; drawn with two cuts at every via, measured on the stick diagram's cells, both crossings pass DRC, LVS, matching, symmetry, electromigration and the spec after layout, but this check refuses the two single contacts that no statement then states",
             },
         }},
         "sky130A": {"redundant_cuts": {
             "M1.d: via1": {
                 "at_most": 8,
-                "why": "the accesses to M1's and M10's drains stand between native pins that the rows fix, with no room for a second cut's pad",
+                "why": "with second cuts on M1.d's, M10.d's and the clock's vias, measured on the stick diagram's cells, a decision's energy at sf, 125 C, is 504.7 fJ, past the 503.75 fJ budget (495.3 fJ with one), and the four tracks' 506.3 fJ",
             },
             "M1.d: via2": {
                 "at_most": 5,
-                "why": "the accesses to M1's and M10's drains stand between native pins that the rows fix, with no room for a second cut's pad",
+                "why": "with second cuts on M1.d's, M10.d's and the clock's vias, measured on the stick diagram's cells, a decision's energy at sf, 125 C, is 504.7 fJ, past the 503.75 fJ budget (495.3 fJ with one), and the four tracks' 506.3 fJ",
             },
             "M10.d: via1": {
                 "at_most": 8,
-                "why": "the accesses to M1's and M10's drains stand between native pins that the rows fix, with no room for a second cut's pad",
+                "why": "with second cuts on M1.d's, M10.d's and the clock's vias, measured on the stick diagram's cells, a decision's energy at sf, 125 C, is 504.7 fJ, past the 503.75 fJ budget (495.3 fJ with one), and the four tracks' 506.3 fJ",
             },
             "M10.d: via2": {
                 "at_most": 5,
-                "why": "the accesses to M1's and M10's drains stand between native pins that the rows fix, with no room for a second cut's pad",
+                "why": "with second cuts on M1.d's, M10.d's and the clock's vias, measured on the stick diagram's cells, a decision's energy at sf, 125 C, is 504.7 fJ, past the 503.75 fJ budget (495.3 fJ with one), and the four tracks' 506.3 fJ",
             },
             "clk: mcon": {
                 "at_most": 2,
-                "why": "second cuts on the clock's jogs contradict the routing's constraints, and the room for the rest makes the cell 177.18 um^2 rather than 168.37 um^2",
+                "why": "with second cuts on M1.d's, M10.d's and the clock's vias, measured on the stick diagram's cells, a decision's energy at sf, 125 C, is 504.7 fJ, past the 503.75 fJ budget (495.3 fJ with one), and the four tracks' 506.3 fJ",
             },
             "clk: via1": {
                 "at_most": 3,
-                "why": "second cuts on the clock's jogs contradict the routing's constraints, and the room for the rest makes the cell 177.18 um^2 rather than 168.37 um^2",
+                "why": "with second cuts on M1.d's, M10.d's and the clock's vias, measured on the stick diagram's cells, a decision's energy at sf, 125 C, is 504.7 fJ, past the 503.75 fJ budget (495.3 fJ with one), and the four tracks' 506.3 fJ",
             },
             "clk: via2": {
                 "at_most": 6,
-                "why": "second cuts on the clock's jogs contradict the routing's constraints, and the room for the rest makes the cell 177.18 um^2 rather than 168.37 um^2",
-            },
-            "inn: via1": {
-                "at_most": 1,
-                "why": "second cuts on the inputs' vias beside the clock's contradict the routing's constraints",
-            },
-            "inn: via2": {
-                "at_most": 1,
-                "why": "second cuts on the inputs' vias beside the clock's contradict the routing's constraints",
-            },
-            "inp: via1": {
-                "at_most": 1,
-                "why": "second cuts on the inputs' vias beside the clock's contradict the routing's constraints",
-            },
-            "inp: via2": {
-                "at_most": 1,
-                "why": "second cuts on the inputs' vias beside the clock's contradict the routing's constraints",
+                "why": "with second cuts on M1.d's, M10.d's and the clock's vias, measured on the stick diagram's cells, a decision's energy at sf, 125 C, is 504.7 fJ, past the 503.75 fJ budget (495.3 fJ with one), and the four tracks' 506.3 fJ",
             },
             "outn: mcon": {
                 "at_most": 2,
-                "why": "another net's native metal stands in the lanes of the outputs' accesses in the latch, or pins that the rows fix stand either side; the room for the rest makes the cell 190.35 um^2 rather than 168.37 um^2",
+                "why": "second cuts on the outputs' vias, measured on the stick diagram's cells, make the cell 171.4 um^2 rather than 159.9 um^2, and the four tracks' 183.0 rather than 168.2",
             },
             "outn: via1": {
                 "at_most": 5,
-                "why": "another net's native metal stands in the lanes of the outputs' accesses in the latch, or pins that the rows fix stand either side; the room for the rest makes the cell 190.35 um^2 rather than 168.37 um^2",
+                "why": "second cuts on the outputs' vias, measured on the stick diagram's cells, make the cell 171.4 um^2 rather than 159.9 um^2, and the four tracks' 183.0 rather than 168.2",
             },
             "outn: via2": {
                 "at_most": 8,
-                "why": "another net's native metal stands in the lanes of the outputs' accesses in the latch, or pins that the rows fix stand either side; the room for the rest makes the cell 190.35 um^2 rather than 168.37 um^2",
+                "why": "second cuts on the outputs' vias, measured on the stick diagram's cells, make the cell 171.4 um^2 rather than 159.9 um^2, and the four tracks' 183.0 rather than 168.2",
             },
             "outp: mcon": {
                 "at_most": 2,
-                "why": "another net's native metal stands in the lanes of the outputs' accesses in the latch, or pins that the rows fix stand either side; the room for the rest makes the cell 190.35 um^2 rather than 168.37 um^2",
+                "why": "second cuts on the outputs' vias, measured on the stick diagram's cells, make the cell 171.4 um^2 rather than 159.9 um^2, and the four tracks' 183.0 rather than 168.2",
             },
             "outp: via1": {
                 "at_most": 5,
-                "why": "another net's native metal stands in the lanes of the outputs' accesses in the latch, or pins that the rows fix stand either side; the room for the rest makes the cell 190.35 um^2 rather than 168.37 um^2",
+                "why": "second cuts on the outputs' vias, measured on the stick diagram's cells, make the cell 171.4 um^2 rather than 159.9 um^2, and the four tracks' 183.0 rather than 168.2",
             },
             "outp: via2": {
                 "at_most": 8,
-                "why": "another net's native metal stands in the lanes of the outputs' accesses in the latch, or pins that the rows fix stand either side; the room for the rest makes the cell 190.35 um^2 rather than 168.37 um^2",
-            },
-            "vdd: via1": {
-                "at_most": 2,
-                "why": "with two cuts on the supply's vias the clock couples 0.702 fF into each output, past the 0.70 fF that the spec allows (0.664 fF with one)",
-            },
-            "vdd: via2": {
-                "at_most": 6,
-                "why": "with two cuts on the supply's vias the clock couples 0.702 fF into each output, past the 0.70 fF that the spec allows (0.664 fF with one)",
+                "why": "second cuts on the outputs' vias, measured on the stick diagram's cells, make the cell 171.4 um^2 rather than 159.9 um^2, and the four tracks' 183.0 rather than 168.2",
             },
         }},
     },
@@ -435,7 +411,7 @@ rust_test(
 _DUMMIES = "the layout doesn't put the rows' dummies at its rows' ends yet (row(..., dummies=1), proposals/done/matching.md, step 6): in the rows-engine layout (since removed), with a dummy at each end of every row the pair meets this rule, but its row ends on the tail and the latches' rows on the internal nodes M1.d and M10.d, so the dummies' gates are routed to the supplies, their diffusion loads those nodes, every row turns the other way, and the cell is 22 % larger on sky130A and 26 % on gf180mcuD, for a decision that the spec times; a parameter and a sweep after layout would have to show that worth it"
 
 # The input pair, drawn side by side.
-_SIDE_BY_SIDE = "a plain mirrored pair, which the picture draws: the quad, which only the rows-engine layout drew (since removed, with the parameters that chose it), crossing next to it, decided 4.9 % later on sky130A in twice the area, over the area limit, for an offset under the gradients that the specs assume that the plain pair keeps to 1.6 % of its limit, and on gf180mcuD the pair's six fingers each can't be split between a quad's four places (README.md, Plain pair or quad)"
+_SIDE_BY_SIDE = "a plain mirrored pair, which the stick diagram draws: the quad, which only the rows-engine layout drew (since removed, with the parameters that chose it), crossing next to it, decided 4.9 % later on sky130A in twice the area, over the area limit, for an offset under the gradients that the specs assume that the plain pair keeps to 1.6 % of its limit, and on gf180mcuD the pair's six fingers each can't be split between a quad's four places (README.md, Plain pair or quad)"
 
 # The latch, a single finger each side of the axis.
 _MIRRORED = "a single finger each side of the axis, mirrored, so that the two face opposite ways (README.md, finding 8)"
@@ -467,9 +443,9 @@ _MP9 = "the comparator's decisions, energy and area: the pair 0.5 um long and th
 # the pair, 0.30 um, meets.
 _MP9_ESTIMATED = "the latch's L, 0.15 um, sky130A's least, against the 0.30 um, twice it, of Ledare's rough estimate, GF180MCU's MP.9, as SkyWater publishes no matched-pair size guideline; listed as estimates' step 3 measured it, which changes no design: a longer L for the latch is a follow-up, which on gf180mcuD failed its decisions, energy and area (proposals/done/estimates.md, step 3)"
 
-# The matched groups' shortfalls, alike in both pictures, the three levels'
+# The matched groups' shortfalls, alike in both crossings, the three levels'
 # and the four tracks' (strongarm_four_tracks): below the crossing the two
-# pictures are the same. See README.md, "Matching".
+# are the same. See README.md, "Matching".
 _MATCHING = {
     "gf180mcuD": {
         "M1/M2: common centroid": {"why": _SIDE_BY_SIDE},
@@ -596,8 +572,8 @@ _UNBUTTED = {
 # The latch's NMOS, whose sources, off their body, stand further from
 # their tap row than the rows would stack one, which the source's distance
 # to its taps finds on gf180mcuD (GF180MCU's 14.3.4 item 3), and what
-# stands between, in both pictures (blocks/source_taps.bzl).
-_LATCH_TRACKS = "the latch's row turns its sources and drains down to the vss2 tap row below it, and the tracks of its sources, on M1.d and M10.d, and of its drains, the outputs', with the outputs' jog across the axis, which the picture draws between them, stand in the gap, which the lowering widens for them; above the latch stands the PMOS row"
+# stands between, in both crossings (blocks/source_taps.bzl).
+_LATCH_TRACKS = "the latch's row turns its sources and drains down to the vss2 tap row below it, and the tracks of its sources, on M1.d and M10.d, and of its drains, the outputs', with the outputs' jog across the axis, which the stick diagram draws between them, stand in the gap, which the lowering widens for them; above the latch stands the PMOS row"
 
 _FAR_SOURCES = {
     "M3": _LATCH_TRACKS,
@@ -648,10 +624,8 @@ ledare_block(
         }
         for pdk in _MATCHING
     },
-    layout_deps = ["//ledare/layout/routing/pictures"],
+    layout = "strongarm.stk",
     layout_golden = "golden/strongarm_layout_golden.txtpb",
-    layout_py = "strongarm_layout:strongarm_layout",
-    layout_py_srcs = ["strongarm_layout.py"],
     parameters_files = _PARAMETERS_FILES,
     parameters_type = "blocks.strongarm.StrongArmParameters",
     # What the SAR ADC states about its comparator
@@ -685,44 +659,12 @@ ledare_block(
 # Why the four tracks' spec checks leave out the Monte Carlo and gradients'
 # tests, which take 36 of the 116 solver actions of each of the block's
 # spec checks (its execution log on 2026-10-31, against the variant's 80).
-_KEPT = "a picture's other crossing, which the block keeps as an example of the API and nothing places: it places the rows that the three levels place, whose offset from mismatch and under the gradients the block's own tests measure; the threshold without mismatch, which the crossing moves, is a nominal test, which runs"
+_KEPT = "the diagram's other crossing, which the block keeps as an example of the format and nothing places: it places the rows that the three levels place, whose offset from mismatch and under the gradients the block's own tests measure; the threshold without mismatch, which the crossing moves, is a nominal test, which runs"
 
-# The nets whose connections keep one cut on the four tracks, each with
-# what a second cut would cost there, measured (lowering.md, "Single
-# cuts"), in place of the block's on sky130A, where the crossing needs
-# vdd's too; on gf180mcuD the block's, whose reasons give its figures.
-_FOUR_TRACKS_SINGLE_CUTS = {
-    "sky130A": {"single_cuts": [
-        {
-            "nets": [
-                "M1.d",
-                "M10.d",
-            ],
-            "why": "the accesses to M1's and M10's drains stand between native pins that the rows fix, with no room for a second cut's pad",
-        },
-        {
-            "nets": ["clk"],
-            "why": "second cuts on the clock's jogs contradict the routing's constraints, and the room for the rest makes the cell 177.18 um^2 rather than 168.37 um^2",
-        },
-        {
-            "nets": [
-                "inn",
-                "inp",
-            ],
-            "why": "second cuts on the inputs' vias beside the clock's contradict the routing's constraints",
-        },
-        {
-            "nets": [
-                "outn",
-                "outp",
-            ],
-            "why": "another net's native metal stands in the lanes of the outputs' accesses in the latch, or pins that the rows fix stand either side; the room for the rest makes the cell 190.35 um^2 rather than 168.37 um^2",
-        },
-        {
-            "nets": ["vdd"],
-            "why": "with two cuts on the supply's vias the clock couples 0.702 fF into each output, past the 0.70 fF that the spec allows (0.664 fF with one)",
-        },
-    ]} | {
+# The four tracks' matched cuts on sky130A. Its single cuts are its stick
+# diagram's (strongarm.stk), whose reasons the declines above give.
+_FOUR_TRACKS_ENCLOSURES = {
+    "sky130A": {
         # TCONOVLP, SkyWater's 0.12 um of li around a matched device's mcons
         # (proposals/done/pdk_rules.md, G22), declined, its cuts at li's own
         # enclosure, as main drew them (README.md, "Matched cuts").
@@ -732,14 +674,14 @@ _FOUR_TRACKS_SINGLE_CUTS = {
     },
 }
 
-# The picture with its outputs crossing on four tracks (FOUR_TRACKS, in
-# strongarm_layout.py), as the rows engine crossed them, rather than on
-# three levels: a picture's other crossing, whose runs end at nothing,
-# which the block keeps (decisions/blocks.md, "The StrongARM's default
-# layout is its picture, ..."). It is the block at the parameter files'
-# sizes with that crossing, and its whole suite runs, but for its spec's
-# Monte Carlo and gradients (`unsimulated`); its shortfalls are the three
-# levels', as below the crossing the two pictures are the same.
+# The diagram's outputs crossing on four tracks (`four_tracks` in
+# strongarm.stk), as the rows engine crossed them, rather than on three
+# levels: the diagram's other crossing, whose runs end at nothing
+# (`end()`), which the block keeps (decisions/blocks.md, "The StrongARM's
+# default layout is its stick diagram, ..."). It is the block at the
+# parameter files' sizes with that crossing, and its whole suite runs, but
+# for its spec's Monte Carlo and gradients (`unsimulated`); its shortfalls
+# are the three levels', as below the crossing the two are the same.
 _ORIGINAL_GUIDELINES_STRONGARM_FOUR_TRACKS = {
     "gf180mcuD": {
         "matching": _GUIDELINE_MATCHING["gf180mcuD"],
@@ -776,7 +718,7 @@ ledare_variant(
     },
     layout_golden = "golden/strongarm_four_tracks_layout_golden.txtpb",
     parameters = {
-        pdk: {"output_crossing": "FOUR_TRACKS"} | _FOUR_TRACKS_SINGLE_CUTS.get(pdk, {})
+        pdk: {"output_crossing": "FOUR_TRACKS"} | _FOUR_TRACKS_ENCLOSURES.get(pdk, {})
         for pdk in _PARAMETERS_FILES
     },
     unchecked = _UNCHECKED,
@@ -784,21 +726,6 @@ ledare_variant(
         "gradients": _KEPT,
         "monte_carlo": _KEPT,
     },
-)
-
-# What each element of the routing picture expands to, for reading it:
-# `bazel run //blocks/strongarm:strongarm_picture_explain`, and
-# `:strongarm_four_tracks_picture_explain` for the four tracks' picture.
-picture_explain(
-    name = "strongarm_picture_explain",
-    layout_py = "strongarm_layout:strongarm_layout",
-    parameters = ":strongarm_parameters",
-)
-
-picture_explain(
-    name = "strongarm_four_tracks_picture_explain",
-    layout_py = "strongarm_layout:strongarm_layout",
-    parameters = ":strongarm_four_tracks_parameters",
 )
 
 # The bench's instances on the StrongARM, as its spec's tests call them
@@ -812,6 +739,13 @@ parallel_py_test(
     name = "strongarm_offsets_test",
     size = "medium",
     srcs = ["strongarm_offsets_test.py"],
+    data = [":strongarm_%s_cells.binpb" % pdk for pdk in _PARAMETERS_FILES],
+    # The cells that the layout actions drew, whose fingers' places the
+    # gradients read.
+    env = {
+        "CELLS_%s" % pdk: "$(rlocationpath :strongarm_%s_cells.binpb)" % pdk
+        for pdk in _PARAMETERS_FILES
+    },
     shard_count = 3,
     workers = 4,
     deps = [
@@ -822,6 +756,7 @@ parallel_py_test(
         ":strongarm_parameters",
         "//ledare:parallel",
         "//ledare/circuit:circuit_py_pb2",
+        "//ledare/layout:cell_py_pb2",
         "//ledare/pdk",
         "//ledare/pdk:gf180mcuD",
         "//ledare/pdk:sky130A",
@@ -1000,38 +935,60 @@ py_test(
     ],
 )
 
-# Each picture's kept form; where the three levels' draws its pins and
-# rails, and that it can't keep its pair clear; and that the four tracks'
-# draws what the three levels' does but for the crossing, which the layout
-# draws where the parameters choose it. The tests of Ledare on these
-# pictures are //framework_tests:strongarm_picture_test. In two shards,
-# a test class each (the three levels' and the four tracks'): they draw
-# the three levels on both PDKs, and the four tracks' class compares the
-# pictures' text, and draws each crossing once on sky130A. Large: since
-# gf180mcuD's drawing lowers 22 times rather than 10, the longer shard took
-# 196 s, of medium's 300 s, in a run of the block's and the DAC
-# comparator's tests at a load near 40 (2026-11-04), where it took 38 to
-# 63 s at a low load and 51 s in a `bazel test //...` before (2026-11-01);
-# medium would hold less than twice that time, and the decision asks four
-# times a low load's. See decisions/netlists_and_simulation.md, "A test's
-# size is the least whose timeout ...".
+# The diagram, which Ledare's tests in framework_tests take as a specimen:
+# the stick harness draws it, and pins the points that its symmetry
+# statements leave without an image (framework_tests/README.md).
+filegroup(
+    name = "strongarm_diagram",
+    srcs = ["strongarm.stk"],
+    visibility = ["//framework_tests:__pkg__"],
+)
+
+# The cells that the block's and the four tracks' layout actions drew from
+# the stick diagram, on both PDKs: each port's pins, the inputs' where the
+# parameters state, the rails to the left and right edges, the two
+# crossings' cells alike in width and in their pins but the outputs'; and a
+# crossing that the diagram doesn't draw refused by its front end, drawn in
+# the test's process. The
+# tests of Ledare on the diagram are //framework_tests:strongarm_stick_test.
 py_test(
     name = "strongarm_layout_test",
-    size = "large",
+    size = "small",
     srcs = ["strongarm_layout_test.py"],
-    shard_count = 2,
+    args = [
+        "--cells=gf180mcuD:strongarm:$(rlocationpath :strongarm_gf180mcuD_cells.binpb)",
+        "--cells=sky130A:strongarm:$(rlocationpath :strongarm_sky130A_cells.binpb)",
+        "--cells=gf180mcuD:strongarm_four_tracks:$(rlocationpath :strongarm_four_tracks_gf180mcuD_cells.binpb)",
+        "--cells=sky130A:strongarm_four_tracks:$(rlocationpath :strongarm_four_tracks_sky130A_cells.binpb)",
+        "--diagram=$(rlocationpath strongarm.stk)",
+        "--descriptors=$(rlocationpath :strongarm_parameters_descriptors)",
+        "--stick-declarations=$(rlocationpath //ledare/layout/stick:stick_declarations)",
+        "--stick-expand=$(rlocationpath //ledare/layout/stick:stick_expand)",
+        "--pdk-descriptors=$(rlocationpath //ledare/layout/stick/frontend:pdk_descriptors)",
+    ],
+    data = [
+        "strongarm.stk",
+        ":strongarm_four_tracks_gf180mcuD_cells.binpb",
+        ":strongarm_four_tracks_sky130A_cells.binpb",
+        ":strongarm_gf180mcuD_cells.binpb",
+        ":strongarm_parameters_descriptors",
+        ":strongarm_sky130A_cells.binpb",
+        "//ledare/layout/stick:stick_declarations",
+        "//ledare/layout/stick:stick_expand",
+        "//ledare/layout/stick/frontend:pdk_descriptors",
+    ],
     deps = [
         ":strongarm",
         ":strongarm_parameters",
         ":strongarm_py_pb2",
         "//ledare:units",
-        "//ledare/layout",
+        "//ledare/layout:cell_py_pb2",
         "//ledare/layout:cells",
-        "//ledare/layout/routing/pictures",
+        "//ledare/layout/stick:diagram",
         "//ledare/pdk",
         "//ledare/pdk:gf180mcuD_descriptor",
         "//ledare/pdk:sky130A_descriptor",
-        "//tools/python:sharded_unittest",
+        "@rules_python//python/runfiles",
     ],
 )
 

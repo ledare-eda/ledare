@@ -555,6 +555,44 @@ against their blocks.
      on gf180mcuD, the rooms released at the named vias and kept at their wires'
      other ends.
 
+   - Built, the StrongARM: `blocks/strongarm/strongarm.stk`, moved from
+     `framework_tests/stick/`, as the block's `layout`, both crossings, the
+     three levels the block's and the four tracks `strongarm_four_tracks`'s, its
+     layout module and `picture_explain` gone, and its parameters' single cuts,
+     which the diagram states, the field reserved. It keeps what the Python
+     stated beside its pictures: the clock kept from the tail (`spacing`), the
+     rows' diffusion at the least, the vss2-to-pair gap at the least on
+     gf180mcuD (`exact_gap`), the per-via `no_end_pads` (above), its edges and
+     pins, and its single cuts; and it states the three levels' crossing its own
+     image under a `half_turn`, which the picture's drawing held without a
+     statement: without it the extracted threshold stood at -6.65 mV on
+     gf180mcuD and -1.9 mV on sky130A, past the spec's 1.5 mV
+     (decisions/blocks.md, "The StrongARM's default layout is its stick diagram,
+     ..."). clk's landing between the PMOS row's middle gate straps, which a
+     gate strap's lack of `over` left a pinned difference, the diagram's
+     `mirror_x` holds on the axis, as the picture drew it. Of its single cuts,
+     the inputs' on sky130A go from the four tracks, where two cuts cost nothing
+     measured, and stay on the three levels, whose threshold two move from 0.11
+     to 0.64 mV; the others stay, each reason re-measured on the diagram's cells
+     (M1.d's, M10.d's and the clock's together take sky130A's decision energy
+     past its budget). Its cells are 3.3 % smaller on gf180mcuD (314.0 µm²) and
+     6.0 % on sky130A (159.9 µm²), the four tracks' 4.5 % (324.2 µm², 94 % of
+     its 345 µm² `max_area`) and 4.1 %; its checks and its spec pass with the
+     same shortfalls and ratings, gf180mcuD's DMF.5 end pads leaving 22 landings
+     without a pad where the picture left 32, and its MR gives the tables. The
+     DAC comparator, which places it, passes its checks with the same ratings.
+     `strongarm_stick_test` holds the counterparts of its pictures' test (its
+     rows, `clear(pair)` refused at the clock's columns, the clock's spacing
+     from the outputs held and widening the rows, rows pinned too near refused
+     with the room, the four tracks' ends mirrored across the axis, labels
+     renamed drawing the same cells), `stick_diagrams_test` its unpaired points,
+     now none, and `derived_gaps_test`, its proof's soundness tests, its size
+     variants, of which it draws 22 of 36 against its pictures' 17, and the
+     extraction's determinism test draw it from its diagram; it left the
+     comparisons with its Python, and the normal form's test took the low-offset
+     OTA's and the folded cascode's pictures for the cases that used its
+     pictures.
+
    - Built, the voltage divider: `blocks/voltage_divider/voltage_divider.stk`,
      moved from `framework_tests/stick/`, as the block's `layout`, its layout
      module and `picture_explain` gone, and its parameters' single cuts gone:

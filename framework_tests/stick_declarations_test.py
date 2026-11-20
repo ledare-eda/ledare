@@ -134,7 +134,6 @@ class Variant:
 _GENERATORS = {
     "folded_cascode": "folded_cascode.folded_cascode_layout:folded_cascode_layout",
     "ota_low_offset": "ota.ota_low_offset_layout:ota_low_offset_layout",
-    "strongarm": "strongarm.strongarm_layout:strongarm_layout",
 }
 
 # The package of each block that another package than its own name's

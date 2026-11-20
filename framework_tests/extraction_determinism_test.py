@@ -1,9 +1,12 @@
 """Repeatability of Ledare's extraction on the StrongARM, whose resistor
 topology formerly varied between fresh Magic processes (upstream #538).
-This tests the framework using a real block; small fixtures do not reproduce
+This tests the framework using a real block, drawn from its stick diagram
+in the test's process as a tool draws it; small fixtures do not reproduce
 the same network. Raw files are compared without sorting or renaming them.
 
 Usage: extraction_determinism_test.py <pdk> <magic rlocation>
+    <diagram rlocation> <descriptors rlocation> <stick_declarations rlocation>
+    <stick_expand rlocation> <pdk descriptors rlocation>
 """
 
 from __future__ import annotations
@@ -18,13 +21,17 @@ from unittest import mock
 from python.runfiles import runfiles
 
 from blocks.strongarm import strongarm_parameters
-from blocks.strongarm.strongarm_layout import strongarm_layout
+from blocks.strongarm.strongarm import strongarm
 from ledare.layout import extraction, gds
+from ledare.layout.stick import diagram
 from ledare.layout.tech import Tech
 from ledare.pdk import pdk as pdk_lib
 
 PDK = ""
 MAGIC = ""
+# The diagram's files, by rlocation: the diagram, its block's descriptors,
+# and Stick's programs and the PDKs' descriptors.
+STICK: list[str] = []
 
 
 class ExtractionDeterminismTest(unittest.TestCase):
@@ -34,8 +41,25 @@ class ExtractionDeterminismTest(unittest.TestCase):
         located = files.Rlocation(MAGIC)
         assert located is not None
         magic = Path(located)
+
+        def file(rlocation: str) -> Path:
+            found = files.Rlocation(rlocation)
+            assert found is not None, rlocation
+            return Path(found)
+
+        stick, descriptors, declarations, expand, pdk_descriptors = map(file, STICK)
+        drawn = diagram.DiagramLayout(
+            strongarm,
+            diagram.Diagram(
+                stick,
+                descriptors,
+                tuple(strongarm_parameters.PROCESSES),
+                "//blocks/strongarm:strongarm",
+            ),
+            diagram.Programs(declarations, expand, pdk_descriptors),
+        )
         pdk = pdk_lib.load(PDK)
-        cell = strongarm_layout(strongarm_parameters.parameters(PDK), pdk)
+        cell = drawn.draw(strongarm_parameters.parameters(PDK), pdk).cell
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             path = root / "strongarm.gds"
@@ -65,5 +89,5 @@ class ExtractionDeterminismTest(unittest.TestCase):
 
 
 if __name__ == "__main__":
-    PDK, MAGIC = sys.argv[1:3]
-    unittest.main(argv=[sys.argv[0], *sys.argv[3:]])
+    PDK, MAGIC, *STICK = sys.argv[1:8]
+    unittest.main(argv=[sys.argv[0], *sys.argv[8:]])

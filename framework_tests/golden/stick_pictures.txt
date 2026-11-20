@@ -262,19 +262,3 @@ ota_low_offset on sky130A: ibias's pin is a stub over its gate strap, not its di
 
 ota_low_offset on sky130A: vss's m2 strip is a track below its rail, not on the rail
   diagram: net via of vss m2-m3 1 via from vss2.rail vss_pair.rail ×2
-
-strongarm on gf180mcuD: clk's column lands between the middle two of the PMOS row's gates
-  picture: net clk exports clk on m3 at top, its run 1 via from pmos.clk.gate.{1-2}
-  picture: net via of clk m2-m3 1 via from pmos.clk.gate.{1-2}
-  picture: net via of clk m2-m3 2 vias from pmos.clk.gate.{1-2}
-  diagram: net clk exports clk on m3 at top, its run 1 via from pmos.clk.gate.{0,3}
-  diagram: net via of clk m2-m3 1 via from pmos.clk.gate.{0,3}
-  diagram: net via of clk m2-m3 2 vias from pmos.clk.gate.{0,3}
-
-strongarm_four_tracks on gf180mcuD: clk's column lands between the middle two of the PMOS row's gates
-  picture: net clk exports clk on m3 at top, its run 1 via from pmos.clk.gate.{1-2}
-  picture: net via of clk m2-m3 1 via from pmos.clk.gate.{1-2}
-  picture: net via of clk m2-m3 2 vias from pmos.clk.gate.{1-2}
-  diagram: net clk exports clk on m3 at top, its run 1 via from pmos.clk.gate.{0,3}
-  diagram: net via of clk m2-m3 1 via from pmos.clk.gate.{0,3}
-  diagram: net via of clk m2-m3 2 vias from pmos.clk.gate.{0,3}

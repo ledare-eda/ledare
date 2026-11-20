@@ -247,14 +247,15 @@ class NormalFormTest(unittest.TestCase):
                 )
 
     def test_an_access_on_another_layer_differs(self) -> None:
-        # The StrongARM's access of M1's drain in the latch to its column A,
-        # moved from m2 to m3, its access's via then a stack up to m3: the
-        # net has m2 and m3 elsewhere, so its layers alone don't change.
-        label = "strongarm on gf180mcuD"
+        # The low-offset OTA's access of inp's gate in its lower pair row to
+        # its column E, moved from m2 to m3, its access's via then a stack
+        # up to m3: the net has m2 and m3 elsewhere, so its layers alone
+        # don't change.
+        label = "ota_low_offset on gf180mcuD"
         asked = _picture(label)
 
         def moved(request: Request) -> Request:
-            vias = {"latch.M1.d.sd.access.via": {"top": "m3"}}
+            vias = {"pair2.inp.gate.access.via": {"top": "m3"}}
             return _graph(
                 request,
                 nodes=tuple(
@@ -263,7 +264,7 @@ class NormalFormTest(unittest.TestCase):
                 ),
                 segments=tuple(
                     dataclasses.replace(s, layer="m3")
-                    if s.name == "wire.latch+1.A-C+4"
+                    if s.name == "wire.feed1.E-G"
                     else s
                     for s in request.graph.segments
                 ),
@@ -272,8 +273,10 @@ class NormalFormTest(unittest.TestCase):
         self.assertNotEqual(_said(label, _changed(asked, moved)), _said(label, asked))
 
     def test_one_of_two_like_exports_fewer_differs(self) -> None:
-        # The StrongARM's clkb, exported at the top on columns K and L.
-        for label, net, segment in (("strongarm on gf180mcuD", "clkb", "wire.L."),):
+        # The folded cascode's ibias, exported at the top on columns O and P.
+        for label, net, segment in (
+            ("folded_cascode on gf180mcuD", "ibias", "wire.P."),
+        ):
             with self.subTest(label):
                 asked = _picture(label)
                 (export,) = [
@@ -298,9 +301,9 @@ class NormalFormTest(unittest.TestCase):
         # drew from its diagram, has its draw set it on the cell after its
         # lowering, outside the request, for its fill: a diagram's draw
         # that didn't set it differs, on a line that no kind explains, as
-        # the mirror bank's once did. No picture left is, so the StrongARM's
-        # is marked so in memory.
-        label = "strongarm on gf180mcuD"
+        # the mirror bank's once did. No picture left is, so the low-offset
+        # OTA's is marked so in memory.
+        label = "ota_low_offset on gf180mcuD"
         asked = _picture(label)
         self.assertFalse(asked.outside.top_to_bottom)
         marked = dataclasses.replace(
@@ -314,9 +317,9 @@ class NormalFormTest(unittest.TestCase):
         )
 
     def test_a_cell_marked_after_the_lowering_is_captured(self) -> None:
-        # The StrongArm's picture is no image of itself top to bottom; its
-        # cell marked so after the lowering is read at `finish`.
-        label = "strongarm on gf180mcuD"
+        # The low-offset OTA's picture is no image of itself top to bottom;
+        # its cell marked so after the lowering is read at `finish`.
+        label = "ota_low_offset on gf180mcuD"
         asked = _picture(label)
         self.assertFalse(asked.outside.top_to_bottom)
 
@@ -331,8 +334,8 @@ class NormalFormTest(unittest.TestCase):
     def test_a_layer_left_open_after_the_lowering_is_captured(self) -> None:
         # A layer that the draw leaves open, which the fill reads: a
         # diagram that doesn't leave it open (`leave_open`), as the
-        # StrongArm's doesn't, differs on a line that no kind explains.
-        label = "strongarm on gf180mcuD"
+        # low-offset OTA's doesn't, differs on a line that no kind explains.
+        label = "ota_low_offset on gf180mcuD"
         asked = _picture(label)
         self.assertEqual(asked.outside.open_layers, ())
         opened = _drawn_after(
@@ -349,7 +352,7 @@ class NormalFormTest(unittest.TestCase):
         # An order stated after the request, which `finish` checks against
         # the drawn cell, a line by the things that it names, though the
         # request's orders are none of the normal form's.
-        label = "strongarm on gf180mcuD"
+        label = "ota_low_offset on gf180mcuD"
         asked = _picture(label)
         self.assertEqual(asked.outside.stated_after, ())
         first, second = (s.name for s in asked.request.graph.segments[:2])
@@ -362,9 +365,9 @@ class NormalFormTest(unittest.TestCase):
         self.assertNotIn(first, after)
 
     def test_edges_abutted_after_the_lowering_are_captured(self) -> None:
-        # The StrongArm abuts at all four edges in its request; abutting at
-        # its left alone after the lowering changes what `finish` checks.
-        label = "strongarm on gf180mcuD"
+        # The low-offset OTA abuts at no edge in its request; abutting at its
+        # left after the lowering changes what `finish` checks.
+        label = "ota_low_offset on gf180mcuD"
         asked = _picture(label)
         self.assertEqual(asked.outside.abutting, None)
         self.assertNotEqual(asked.request.placed.abutting, {"left"})
@@ -375,29 +378,31 @@ class NormalFormTest(unittest.TestCase):
         )
 
     def test_pins_placed_after_the_lowering_are_captured(self) -> None:
-        # The StrongARM's clock has its edge, but its parameters state the
-        # inputs' pins' places alone, so its request carries no place of
-        # the clock's; a place stated after the lowering, the inputs' kept,
-        # is one that `finish` checks. (A block whose parameters state them
-        # gives them to `pins_at` as stated, which its generator holds after
-        # it draws: the generator's check that it gave the parameters' pins
-        # alone is left out of this draw, which states another.)
-        label = "strongarm on gf180mcuD"
+        # The folded cascode's parameters state no pin's place, so its
+        # request carries none; a place stated after the lowering is one that
+        # `finish` checks. No picture left declares a port's edge, which
+        # `pins_at` asks of a port that it places, so that check is left out
+        # of this draw, as is the generator's check that it gave the
+        # parameters' pins alone (a block whose parameters state them gives
+        # them to `pins_at` as stated, which its generator holds after it
+        # draws).
+        label = "folded_cascode on gf180mcuD"
         asked = _picture(label)
         self.assertEqual(asked.outside.pin_positions, ())
         stated = dict(asked.request.placed.pin_positions)
-        self.assertNotIn("clk", stated)
+        self.assertNotIn("out", stated)
         pins = [EdgePin(port=port, at=nm(at)) for port, at in stated.items()]
-        with mock.patch(
-            "ledare.layout.layout.parameters_pins_field", return_value=None
+        with (
+            mock.patch("ledare.layout.layout.parameters_pins_field", return_value=None),
+            mock.patch("ledare.layout.layout._core.pin_problem", return_value=""),
         ):
             placed = _drawn_after(
                 label,
-                lambda layout: layout.pins_at([*pins, EdgePin(port="clk", at=nm(0))]),
+                lambda layout: layout.pins_at([*pins, EdgePin(port="out", at=nm(0))]),
             )
         self.assertEqual(
             _said(label, placed) - _said(label, asked),
-            {"after the request pin clk at 0"},
+            {"after the request pin out at 0"},
         )
 
     def test_a_substrate_tie_drawn_after_the_lowering_is_captured(self) -> None:
@@ -405,11 +410,11 @@ class NormalFormTest(unittest.TestCase):
         # outside the request, as the power switch's picture's layout drew
         # its own before it drew from its diagram, is read at `finish` with
         # the cell's taps outside wells, so that a diagram's draw without
-        # the tie differs, on a line that no kind explains. The StrongARM's
-        # rows tie its substrate to vss already, so the tap drawn here ties
-        # it to vdd, a net of its schematic, which its rows tie no
+        # the tie differs, on a line that no kind explains. The low-offset
+        # OTA's rows tie its substrate to vss already, so the tap drawn here
+        # ties it to vdd, a net of its schematic, which its rows tie no
         # substrate to, so that the line is the tap's alone.
-        label = "strongarm on gf180mcuD"
+        label = "ota_low_offset on gf180mcuD"
         asked = _picture(label)
         self.assertEqual(asked.outside.substrate_ties, ("vss",))
 
@@ -433,8 +438,8 @@ class NormalFormTest(unittest.TestCase):
     ) -> None:
         # Two cuts along x at a via, which EXPECTED pins for the folded
         # cascode on gf180mcuD alone ("its two cuts"), stated on the
-        # StrongARM on sky130A, at the first via of its picture's graph.
-        label = "strongarm on sky130A"
+        # low-offset OTA on sky130A, at the first via of its picture's graph.
+        label = "ota_low_offset on sky130A"
         asked = _picture(label)
         via = next(n.name for n in asked.request.graph.nodes if isinstance(n, Via))
 
@@ -456,8 +461,9 @@ class NormalFormTest(unittest.TestCase):
 
     def test_a_segment_split_in_two_reads_alike(self) -> None:
         for label, segment in (
-            # The StrongARM's export of clkb on column L, its run the same.
-            ("strongarm on gf180mcuD", "wire.L.top-pmos+3"),
+            # The folded cascode's export of ibias on column P, its run the
+            # same.
+            ("folded_cascode on gf180mcuD", "wire.P.top-bias"),
         ):
             with self.subTest(segment):
                 asked = _picture(label)
@@ -470,7 +476,7 @@ class NormalFormTest(unittest.TestCase):
                 )
 
     def test_renamed_graph_names_read_alike(self) -> None:
-        for label in ("folded_cascode on gf180mcuD", "strongarm on gf180mcuD"):
+        for label in ("folded_cascode on gf180mcuD", "ota_low_offset on gf180mcuD"):
             with self.subTest(label):
                 asked = _picture(label)
                 self.assertEqual(
@@ -478,16 +484,16 @@ class NormalFormTest(unittest.TestCase):
                 )
 
     def test_a_stack_drawn_as_two_vias_reads_alike(self) -> None:
-        # The StrongARM's collector of M1's drains in its pair, landing its
-        # column from m1 to m3.
-        label = "strongarm on gf180mcuD"
+        # The low-offset OTA's collector of the tail in its lower pair row,
+        # landing its column from m1 to m3.
+        label = "ota_low_offset on gf180mcuD"
         asked = _picture(label)
         self.assertEqual(
             _said(
                 label,
                 _changed(
                     asked,
-                    lambda r: _unstacked(r, "pair.M1.d.sd.collect.via0", "m2"),
+                    lambda r: _unstacked(r, "pair2.tail.sd.collect.via2", "m2"),
                 ),
             ),
             _said(label, asked),

@@ -1228,10 +1228,10 @@ change to what the block lists reruns only its tests, and a check runs once for
 its test and whatever else reads its report. Of a block that draws from a
 routing picture, `picture_explain`, from the same file, makes
 `:<block>_picture_explain`, which prints what each element of the picture became
-(`blocks/strongarm/BUILD.bazel`). The test that it explains on every PDK checks
-Ledare rather than the block, so `picture_explain_test` declares it in
-`framework_tests` (`:strongarm_picture_explain_test`), with the other tests of
-Ledare that use real blocks (see its [README](../framework_tests/README.md)).
+(`blocks/folded_cascode/BUILD.bazel`). The test that it explains on every PDK
+checks Ledare rather than the block, so `picture_explain_test` declares it in
+`framework_tests` (`:folded_cascode_picture_explain_test`), with the other tests
+of Ledare that use real blocks (see its [README](../framework_tests/README.md)).
 
 A block's spec is optional, as work before its spec: leave out `spec`
 (`blocks/dac_comparator`, which has no spec yet of what the DAC and the
@@ -1660,8 +1660,8 @@ takes an optional flag for them (`double_tail_inspection`'s
 `--parameters-file`). A test in `framework_tests` reads a block's parameters
 alike, from `//blocks/<block>:<block>_parameters`. A library's label also gives
 a block's parameters to `picture_explain`
-(`parameters = ":strongarm_parameters"`), or a variant's, as the StrongARM's
-four tracks' explain binary takes `:strongarm_four_tracks_parameters`.
+(`parameters = ":folded_cascode_parameters"`), or a variant's, its
+`:<variant>_parameters`.
 
 A block states its parameters and requirements per process in four attributes of
 `ledare_block`, each keyed by the PDK's name: `parameters_files` and
@@ -1879,11 +1879,11 @@ leave the rest to sweeps.
 
 A block keeps another layout, its circuit drawn another way, to keep a technique
 working, as a choice that its layout's parameters make, and checks it as a
-variant that makes it: the block's layout generator draws both, so the variant's
-whole suite checks the other, as the block's checks its own. A layout of another
-kind than the block's, as a procedural layout beside a block's pictures, is a
-block of its own over the same schematic, spec and parameters' message, as a
-block's layout is one kind: the double tail's, `double_tail_procedural`
+variant that makes it: the block's layout draws both, so the variant's whole
+suite checks the other, as the block's checks its own. A layout of another kind
+than the block's, as a procedural layout beside a block's pictures, is a block
+of its own over the same schematic, spec and parameters' message, as a block's
+layout is one kind: the double tail's, `double_tail_procedural`
 ([decisions/blocks.md](decisions/blocks.md#strongarm-and-double-tail), "The
 double tail's procedural layout is a block of its own, ..."). The StrongARM's
 parameters choose how its outputs cross:
@@ -1892,21 +1892,30 @@ parameters choose how its outputs cross:
   // How the outputs cross the axis above the PMOS row.
   enum OutputCrossing {
     THREE_LEVELS = 0;  // the block's layout
-    FOUR_TRACKS = 1;   // a picture's other crossing
+    FOUR_TRACKS = 1;   // the diagram's other crossing
   }
   OutputCrossing output_crossing = 14;
 ```
 
+Its stick diagram, `strongarm.stk`, draws each crossing's tracks under a `when`
+of its own, and refuses a crossing that it doesn't draw:
+
 ```python
-@layout(schematic=strongarm)
-def strongarm_layout(p: StrongArmParameters, layout: Layout) -> None:
-    if p.output_crossing == StrongArmParameters.FOUR_TRACKS:
-        draw_four_tracks(p, layout)
-    elif p.output_crossing == StrongArmParameters.THREE_LEVELS:
-        draw_strongarm(p, layout)
-    else:
-        # An enum is open: a number that it doesn't name reads as itself.
-        raise LayoutError(f"output_crossing {p.output_crossing} ...")
+three_levels = p().output_crossing == "three_levels"
+four_tracks = p().output_crossing == "four_tracks"
+...
+                t_outp := track(wire("outp", outp_step, outp), when = three_levels),
+...
+                high := track(
+                    wire("outp", outp_gates, end()),
+                    wire("outn", outn_step4, outn_gates),
+                    when = four_tracks,
+                ),
+...
+        require(
+            three_levels or four_tracks,
+            why = "output_crossing is no crossing that the document has: ...",
+        ),
 ```
 
 ```python
