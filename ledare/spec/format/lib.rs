@@ -47,6 +47,7 @@ mod read;
 mod roles;
 mod schema;
 mod structure;
+mod transient;
 mod walk;
 
 #[cfg(test)]
@@ -75,5 +76,6 @@ pub use schema::{
     ELEMENT_NAME, FieldType, Integer, LENGTH, MeasurementType, NANOMETRES, Schema, TypeRole,
     field_type, is_nanometres, named_elements,
 };
+pub use transient::{PULSE, PULSE_TIMES, TRANSIENTS, pulse_levels, pulse_times, source_values};
 
 pub use buffa_descriptor::generated::descriptor::FileDescriptorSet;

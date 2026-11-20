@@ -170,10 +170,7 @@ fn hooks(bench: &Bench, spec: &Spec) -> (Bench, Spec) {
             drawn.doc.clear();
             let values: Vec<&Expression> = match &drawn.kind {
                 Some(element::Kind::VoltageSource(source))
-                | Some(element::Kind::CurrentSource(source)) => [&source.dc, &source.ac]
-                    .into_iter()
-                    .filter_map(|expression| expression.as_option())
-                    .collect(),
+                | Some(element::Kind::CurrentSource(source)) => spec_format::source_values(source),
                 Some(element::Kind::Resistor(passive))
                 | Some(element::Kind::Capacitor(passive))
                 | Some(element::Kind::Inductor(passive)) => {

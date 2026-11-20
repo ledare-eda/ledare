@@ -31,11 +31,12 @@ use crate::diagnostic::{Diagnostic, File, to_u32};
 use crate::expression;
 use crate::model::{
     Activity, Axis, Bench, ConditionOverride, DcState, Element, Expectation, Expression, Fixture,
-    FixtureUse, Formula, Instance, Measure, Place, Reason, Spec, Test, argument, axis, element,
-    expectation, formula, measure,
+    FixtureUse, Formula, Instance, Measure, Place, Reason, Source, Spec, Test, argument, axis,
+    element, expectation, formula, measure, source,
 };
 use crate::prose;
 use crate::read::{self, read_bench, read_spec};
+use crate::transient;
 use crate::walk;
 
 /// The lines' width, in characters, that a call, list, dict or expression
@@ -1070,12 +1071,12 @@ fn element(element: &Element) -> P {
         Some(element::Kind::VoltageSource(source)) => (
             "vsource",
             vec![expression(&source.dc)],
-            Keywords::new().some("ac", source.ac.as_option().map(expression)),
+            source_keywords(source),
         ),
         Some(element::Kind::CurrentSource(source)) => (
             "isource",
             vec![expression(&source.dc)],
-            Keywords::new().some("ac", source.ac.as_option().map(expression)),
+            source_keywords(source),
         ),
         Some(element::Kind::Resistor(passive)) => (
             "resistor",
@@ -1095,6 +1096,29 @@ fn element(element: &Element) -> P {
         None => return P::Text("None".to_string()),
     };
     call(word, args, keywords.doc(&element.doc))
+}
+
+/// A source's keywords: its AC magnitude and its waveform in a transient,
+/// where it has them (transient.rs).
+fn source_keywords(source: &Source) -> Keywords {
+    let transient = source.transient.as_ref().map(|transient| match transient {
+        source::Transient::Pulse(pulse) => call(
+            transient::PULSE,
+            transient::pulse_levels(pulse)
+                .into_iter()
+                .map(expression)
+                .collect(),
+            transient::pulse_times(pulse)
+                .into_iter()
+                .fold(Keywords::new(), |keywords, (name, value)| {
+                    keywords.add(name, expression(value))
+                })
+                .done(),
+        ),
+    });
+    Keywords::new()
+        .some("ac", source.ac.as_option().map(expression))
+        .some("transient", transient)
 }
 
 /// An instance: its type's parameters in the model's order, as the

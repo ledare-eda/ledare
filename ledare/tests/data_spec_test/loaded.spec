@@ -22,6 +22,13 @@ spec(
             steered = "a",
             doc = "An activity, steered too.",
         ),
+        "cycling": activity(
+            bench().pulsed,
+            stop = q("20 ns"),
+            step = q("10 ps"),
+            period = q("10 ns"),
+            doc = "An activity whose input a pulse drives.",
+        ),
     },
     tests = {
         "supply": test(

@@ -9,7 +9,7 @@ use buffa::{MessageField, ProtoBox};
 
 use crate::model::{
     Axis, Bench, Expression, FixtureUse, Formula, Place, Reason, Reference, Spec, argument, axis,
-    element, expectation, formula, measure,
+    element, expectation, formula, measure, source,
 };
 
 fn unplace<P: ProtoBox<Place>>(place: &mut MessageField<Place, P>) {
@@ -104,6 +104,22 @@ impl Walk<'_> {
                     | Some(element::Kind::CurrentSource(source)) => {
                         self.field(&mut source.dc);
                         self.field(&mut source.ac);
+                        match &mut source.transient {
+                            Some(source::Transient::Pulse(pulse)) => {
+                                for value in [
+                                    &mut pulse.initial,
+                                    &mut pulse.pulsed,
+                                    &mut pulse.delay,
+                                    &mut pulse.rise,
+                                    &mut pulse.fall,
+                                    &mut pulse.width,
+                                    &mut pulse.period,
+                                ] {
+                                    self.field(value);
+                                }
+                            }
+                            None => {}
+                        }
                     }
                     Some(element::Kind::Resistor(passive))
                     | Some(element::Kind::Capacitor(passive))

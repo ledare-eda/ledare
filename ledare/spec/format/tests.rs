@@ -4,7 +4,7 @@
 //! its words and its place, `file:line:column: message`.
 
 use crate::diagnostic::{Diagnostic, File};
-use crate::model::{Bench, Expression, Spec, argument, element, expectation, measure};
+use crate::model::{Bench, Expression, Spec, argument, element, expectation, measure, source};
 use buffa::Message;
 
 use crate::{
@@ -939,6 +939,67 @@ fn every_value_is_of_its_dimension() {
         [
             "bench:16:24: can't add V (at 16:24) to F (at 16:42): an addition's operands are of one dimension"
         ]
+    );
+}
+
+/// The buffer's VIN driven by a pulse, as the power switch's gate is: from
+/// 0 V to the supply, each time in s.
+const PULSED: &str = r#"ac = q("1 V"), transient = pulse(q("0 V"), condition().vdd, delay = q("1e-9 s"), rise = q("100e-12 s"), fall = q("100e-12 s"), width = q("9.9e-9 s"), period = q("42e-9 s")))"#;
+
+fn pulsed_with(old: &str, new: &str) -> Vec<String> {
+    diagnostics(
+        &replaced(&replaced(BENCH, "ac = q(\"1 V\"))", PULSED), old, new),
+        SPEC,
+    )
+}
+
+#[test]
+fn a_sources_transient_is_a_pulse_of_its_levels_and_times() {
+    assert_eq!(pulsed_with("", ""), Vec::<String>::new());
+    let bench = read_bench(&replaced(BENCH, "ac = q(\"1 V\"))", PULSED)).expect("it reads");
+    let Some(element::Kind::VoltageSource(vin)) = &bench.fixtures[0].elements[2].kind else {
+        panic!("VIN is a voltage source");
+    };
+    let Some(source::Transient::Pulse(pulse)) = &vin.transient else {
+        panic!("VIN's transient is a pulse");
+    };
+    assert_eq!(
+        [
+            &pulse.initial.text,
+            &pulse.pulsed.text,
+            &pulse.delay.text,
+            &pulse.period.text
+        ],
+        [
+            "q(\"0 V\")",
+            "condition().vdd",
+            "q(\"1e-9 s\")",
+            "q(\"42e-9 s\")"
+        ]
+    );
+    // Its levels are of its source's dimension, and its times of s.
+    assert_eq!(
+        pulsed_with("condition().vdd, delay", "r().load, delay"),
+        [
+            "bench:17:88: VIN's pulse's pulsed level, of a voltage source, is of dimension V, and this is in F"
+        ]
+    );
+    assert_eq!(
+        pulsed_with("width = q(\"9.9e-9 s\")", "width = q(\"9.9e-9 V\")"),
+        ["bench:17:180: VIN's pulse's width, a time, is of dimension s, and this is in V"]
+    );
+    // Every time is written, and nothing else.
+    assert_eq!(
+        pulsed_with(", period = q(\"42e-9 s\")", ""),
+        ["bench:17:72: pulse needs period = ..."]
+    );
+    assert_eq!(
+        pulsed_with("q(\"0 V\"), condition().vdd,", "q(\"0 V\"),"),
+        ["bench:17:72: pulse takes 2 arguments by position, not 1"]
+    );
+    assert_eq!(
+        pulsed_with("transient = pulse(", "transient = sine("),
+        ["bench:17:72: a source's transient is pulse(...)"]
     );
 }
 

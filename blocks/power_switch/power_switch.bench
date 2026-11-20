@@ -1,0 +1,140 @@
+sleep_rises = q("1e-9 s")
+sleep_falls = q("11e-9 s")
+edge = q("100e-12 s")
+cycle = q("21e-9 s")
+
+switched_on = fixture(
+    parameters = {"load_current": "A"},
+    drawing = r"""
+   [vdd]     [sleep]     [vvdd]
+     |          |           |
+     p          p           p
+    VDD       VSLEEP       LOAD
+     n          n           n
+     |          |           |
+   [vss]      [vss]       [vss]
+
+      DUT([sleep] [vdd] [vvdd] [vss])
+""",
+    ground = "vss",
+    elements = {
+        "DUT": dut(),
+        "VDD": vsource(condition().vdd),
+        "VSLEEP": vsource(q("0 V"), doc = "The gate low: the switch on."),
+        "LOAD": isource(load_current, doc = "The domain, drawing load_current from vvdd."),
+    },
+    doc = "The switch on, the domain drawing load_current from vvdd.",
+)
+
+switched_off = fixture(
+    drawing = r"""
+   [vdd]     [sleep]     [vvdd]
+     |          |           |
+     p          p           p
+    VDD       VSLEEP       LOAD
+     n          n           n
+     |          |           |
+   [vss]      [vss]       [vss]
+
+      DUT([sleep] [vdd] [vvdd] [vss])
+""",
+    ground = "vss",
+    elements = {
+        "DUT": dut(),
+        "VDD": vsource(condition().vdd),
+        "VSLEEP": vsource(condition().vdd, doc = "The gate at the supply: the switch off."),
+        "LOAD": vsource(
+            q("0 V"),
+            doc = """
+                The domain held at ground, whose current, from p through it to n, is what the switch
+                drives into vvdd.
+            """,
+        ),
+    },
+    doc = "The switch off, its gate at the supply, the domain held at ground by a source of 0 V.",
+)
+
+gate_cycle = fixture(
+    parameters = {"load_current": "A"},
+    drawing = r"""
+   [vdd]     [sleep]     [vvdd]
+     |          |           |
+     p          p           a
+    VDD       VSLEEP       LOAD
+     n          n           b
+     |          |           |
+   [vss]      [vss]       [vss]
+
+      DUT([sleep] [vdd] [vvdd] [vss])
+""",
+    ground = "vss",
+    elements = {
+        "DUT": dut(),
+        "VDD": vsource(condition().vdd),
+        "VSLEEP": vsource(
+            q("0 V"),
+            transient = pulse(
+                q("0 V"),
+                condition().vdd,
+                delay = sleep_rises,
+                rise = edge,
+                fall = edge,
+                width = sleep_falls - sleep_rises - edge,
+                period = 2 * cycle,
+            ),
+            doc = """
+                A cycle of sleep: it rises to the supply at sleep_rises, turning the switch off, and
+                falls at sleep_falls, turning it on again, each edge of edge, so that the domain has
+                settled after each by the end of the cycle; its period twice the cycle, so that the
+                cycle holds one pulse.
+            """,
+        ),
+        "LOAD": resistor(
+            condition().vdd / load_current,
+            doc = """
+                The domain, a resistor that draws load_current at the supply, so that vvdd falls to
+                ground while the switch is off.
+            """,
+        ),
+    },
+    doc = "The switch through a cycle of sleep, the domain drawing load_current while it is on.",
+)
+
+bench(
+    measurements = {
+        "drop": operating_point(
+            testbench(switched_on, load_current = r().load_current),
+            voltages = ["vvdd"],
+            doc = """
+                The domain's supply, vvdd, with the switch on and the domain drawing its current,
+                which the spec takes below the supply: the drop across the switch and the wiring
+                from its vdd pin to its vvdd pin.
+            """,
+        ),
+        "off_current": operating_point(
+            switched_off,
+            currents = ["LOAD"],
+            doc = """
+                The current of the source that holds the domain at ground, into the circuit, whose
+                negative is what the switch lets through to the domain while it is off: the most
+                that it leaks into a domain that sleeps.
+            """,
+        ),
+        "gate_energy": energy_per_cycle(
+            testbench(gate_cycle, load_current = r().load_current),
+            source = "VSLEEP",
+            supply = condition().vdd,
+            start = sleep_rises,
+            end = sleep_falls,
+            step = q("5e-12 s"),
+            stop = cycle,
+            max_step = q("20e-12 s"),
+            doc = """
+                The energy that a cycle of sleep takes from what drives the switch's gate: the
+                charge that its source drives into the gate while sleep rises and stays high,
+                turning the switch off, at the supply's voltage. Falling, it takes the charge back
+                to ground, which costs its supply nothing.
+            """,
+        ),
+    },
+)

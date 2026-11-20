@@ -20,9 +20,9 @@ use ruff_text_size::{TextRange, TextSize};
 use crate::model::{
     Activity, Argument, Axis, Bench, Binding, ConditionOverride, Conditions, DcState, Drawing,
     Element, Expectation, Expression, Fixture, FixtureParameter, FixtureUse, Flag, Formula,
-    Gradients, Instance, Measure, MonteCarlo, Names, Numbers, Passive, Place, Range, Reason,
+    Gradients, Instance, Measure, MonteCarlo, Names, Numbers, Passive, Place, Pulse, Range, Reason,
     Reference, References, Source, Spec, Sweep, Test, Tolerance, argument, axis, element,
-    expectation, formula, measure,
+    expectation, formula, measure, source,
 };
 use crate::print::{float, quote};
 use crate::{File, check_bench, format, print_bench, print_spec, read_bench, read_spec};
@@ -205,6 +205,82 @@ fn print_writes_the_canonical_text() {
     let refused = format("spec(tests = {})  # a note\n", File::Spec).expect_err("a comment");
     assert_eq!(refused.len(), 1);
     assert!(refused[0].message.starts_with("a comment:"));
+}
+
+const UNTIDY_PULSE: &str = r#"gate = fixture(drawing = r"""
+   [g]
+    |
+    p
+   VG
+    n
+    |
+  [vss]
+
+      DUT([g] [vss])
+""", ground = "vss", elements = {"DUT": dut(), "VG": vsource(q("0 V"), transient = pulse(q("0 V"), condition().vdd, period = 2 * q("21e-9 s"), width = (q("11e-9 s") - q("1e-9 s")) - q("100e-12 s"), fall = q("100e-12 s"), rise = q("100e-12 s"), delay = q("1e-9 s")), ac = q("1 V")), "VH": vsource(q("0 V"), transient = pulse(q("0 V"), q("1 V"), delay = q("0 s"), rise = q("0 s"), fall = q("0 s"), width = q("0 s"), period = q("0 s")))})
+
+bench(measurements = {})
+"#;
+
+const TIDY_PULSE: &str = r#"gate = fixture(
+    drawing = r"""
+   [g]
+    |
+    p
+   VG
+    n
+    |
+  [vss]
+
+      DUT([g] [vss])
+""",
+    ground = "vss",
+    elements = {
+        "DUT": dut(),
+        "VG": vsource(
+            q("0 V"),
+            ac = q("1 V"),
+            transient = pulse(
+                q("0 V"),
+                condition().vdd,
+                delay = q("1e-9 s"),
+                rise = q("100e-12 s"),
+                fall = q("100e-12 s"),
+                width = q("11e-9 s") - q("1e-9 s") - q("100e-12 s"),
+                period = 2 * q("21e-9 s"),
+            ),
+        ),
+        "VH": vsource(
+            q("0 V"),
+            transient = pulse(
+                q("0 V"),
+                q("1 V"),
+                delay = q("0 s"),
+                rise = q("0 s"),
+                fall = q("0 s"),
+                width = q("0 s"),
+                period = q("0 s"),
+            ),
+        ),
+    },
+)
+
+bench(
+    measurements = {},
+)
+"#;
+
+#[test]
+fn a_sources_pulse_prints_after_its_ac_with_its_times_in_order() {
+    // Its keywords in its signature's order, `ac` before `transient`, and a
+    // pulse's times as SPICE orders them; broken where it doesn't fit.
+    let bench = read_bench(UNTIDY_PULSE).expect("the bench reads");
+    assert_eq!(print_bench(&bench), TIDY_PULSE);
+    assert_eq!(
+        format(UNTIDY_PULSE, File::Bench),
+        Ok(TIDY_PULSE.to_string())
+    );
+    assert_eq!(round_trips_bench(&bench), TIDY_PULSE);
 }
 
 #[test]
@@ -1356,6 +1432,18 @@ impl Maker {
             } else {
                 MessageField::none()
             },
+            transient: maker.chance(50).then(|| {
+                source::Transient::Pulse(Box::new(Pulse {
+                    initial: maker.expressions(),
+                    pulsed: maker.expressions(),
+                    delay: maker.expressions(),
+                    rise: maker.expressions(),
+                    fall: maker.expressions(),
+                    width: maker.expressions(),
+                    period: maker.expressions(),
+                    ..Default::default()
+                }))
+            }),
             ..Default::default()
         };
         let passive = |maker: &mut Maker| Passive {

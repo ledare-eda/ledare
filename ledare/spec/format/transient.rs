@@ -1,0 +1,64 @@
+//! A source's waveform in a transient analysis, `transient = pulse(...)`
+//! (format.proto's `Source`): the words and keywords that the reader takes
+//! and the printer writes, and the expressions of a source, which the
+//! checker types, the runner evaluates and the hooks' file keeps, stated
+//! once, so that a kind of waveform added later, as a piecewise linear one,
+//! reaches each of them.
+
+use crate::model::{Expression, Pulse, Source, source};
+
+/// The word of a pulse, which a source's `transient` calls.
+pub const PULSE: &str = "pulse";
+
+/// A pulse's keywords after its two levels, `initial` and `pulsed`, which
+/// it takes by position: its times, each in s and each written, in its
+/// signature's order, SPICE's and parts.py's.
+pub const PULSE_TIMES: [&str; 5] = ["delay", "rise", "fall", "width", "period"];
+
+/// The words of a source's `transient`.
+pub const TRANSIENTS: &[&str] = &[PULSE];
+
+/// A pulse's levels, `initial` and `pulsed`, in its source's unit.
+pub fn pulse_levels(pulse: &Pulse) -> [&Expression; 2] {
+    [&pulse.initial, &pulse.pulsed]
+}
+
+/// A pulse's times, each with its keyword, in `PULSE_TIMES`' order.
+pub fn pulse_times(pulse: &Pulse) -> [(&'static str, &Expression); 5] {
+    let [delay, rise, fall, width, period] = PULSE_TIMES;
+    [
+        (delay, &pulse.delay),
+        (rise, &pulse.rise),
+        (fall, &pulse.fall),
+        (width, &pulse.width),
+        (period, &pulse.period),
+    ]
+}
+
+/// Each expression of `source` that is set, in the order of its file: its
+/// DC value, its AC magnitude and its transient's.
+pub fn source_values(source: &Source) -> Vec<&Expression> {
+    let mut values: Vec<&Expression> = [&source.dc, &source.ac]
+        .into_iter()
+        .filter_map(|expression| expression.as_option())
+        .collect();
+    match &source.transient {
+        Some(source::Transient::Pulse(pulse)) => {
+            let set = [
+                &pulse.initial,
+                &pulse.pulsed,
+                &pulse.delay,
+                &pulse.rise,
+                &pulse.fall,
+                &pulse.width,
+                &pulse.period,
+            ];
+            values.extend(
+                set.into_iter()
+                    .filter_map(|expression| expression.as_option()),
+            );
+        }
+        None => {}
+    }
+    values
+}

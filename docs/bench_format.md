@@ -10,9 +10,10 @@ spec's class that `ledare/spec/data_spec.py` makes of it; a sweep runs its tests
 for each variant as its check does
 ([sweeps.md, A spec of data](sweeps.md#a-spec-of-data)). A block names its files
 in `ledare_block`'s `spec`, `spec_of_data(...)` (below). The OTA's, the voltage
-divider's, the current mirror's and the RC low-pass's are data, and every other
-block's bench and spec are Python ([simulations.md](simulations.md)) until its
-port, which checks its spec of data beside its Python spec until its switch
+divider's, the current mirror's, the RC low-pass's and the power switch's are
+data, and every other block's bench and spec are Python
+([simulations.md](simulations.md)) until its port, which checks its spec of data
+beside its Python spec until its switch
 ([A port, until its switch](#a-port-until-its-switch)). The OTA's are the
 example, with the divider's
 ([voltage_divider.bench](../blocks/voltage_divider/voltage_divider.bench),
@@ -21,10 +22,12 @@ reads the PDK's descriptor and holds a guideline, the current mirror's
 ([current_mirror.bench](../blocks/current_mirror/current_mirror.bench),
 [current_mirror.spec](../blocks/current_mirror/current_mirror.spec)), which
 sweeps an axis of its own ([Axes of the block's own](#axes-of-the-blocks-own)),
-and the RC low-pass's
-([rc_lowpass.bench](../blocks/rc_lowpass/rc_lowpass.bench),
+the RC low-pass's ([rc_lowpass.bench](../blocks/rc_lowpass/rc_lowpass.bench),
 [rc_lowpass.spec](../blocks/rc_lowpass/rc_lowpass.spec)), which measures with a
-type of its own and holds a gain in V/V to limits in dB:
+type of its own and holds a gain in V/V to limits in dB, and the power switch's
+([power_switch.bench](../blocks/power_switch/power_switch.bench),
+[power_switch.spec](../blocks/power_switch/power_switch.spec)), whose gate a
+pulse drives ([A source's waveform](#a-sources-waveform)):
 [ota.bench](../blocks/ota/ota.bench), [ota.spec](../blocks/ota/ota.spec) and
 [ota_low_offset.spec](../blocks/ota/ota_low_offset.spec). The decisions are
 [decisions/specs.md, The format of benches and specs](decisions/specs.md#the-format-of-benches-and-specs).
@@ -191,9 +194,10 @@ follower = fixture(
 
 - Each element of the drawing has one entry in `elements`, and each entry is
   drawn: `dut()`, the block under test, once, whose pins are its ports;
-  `vsource(dc, ac = ...)` and `isource(...)`, pins `p` and `n`, in V and A;
-  `resistor`, `capacitor` and `inductor`, pins `a` and `b`, in ohm, F and H. The
-  entries' order is the netlist's.
+  `vsource(dc, ac = ..., transient = ...)` and `isource(...)`, pins `p` and `n`,
+  in V and A, a waveform in a transient their fixture's
+  ([below](#a-sources-waveform)); `resistor`, `capacitor` and `inductor`, pins
+  `a` and `b`, in ohm, F and H. The entries' order is the netlist's.
 - `ground` is a labelled net of the drawing, the circuit's ground.
 - Values read the condition (`condition().vdd`, `condition().temperature`,
   `condition().supply_scale`) and its axes of the block's own
@@ -208,6 +212,47 @@ follower = fixture(
   `testbench(open_loop, common_mode = half_supply)` in place of `open_loop`.
   `testbench(...)` is no entry, so each of its keywords is a parameter of its
   fixture's, a `doc` too.
+
+### A source's waveform
+
+A source's value in a transient analysis is its fixture's, as its DC value is:
+`transient = pulse(...)` after its `ac`, as parts.py's `vsource` and `pulse`
+state one. The power switch's gate rises to the supply at 1 ns and falls at 11
+ns, each edge 100 ps, its bench's formulas naming the times:
+
+```python
+"VSLEEP": vsource(
+    q("0 V"),
+    transient = pulse(
+        q("0 V"),
+        condition().vdd,
+        delay = sleep_rises,
+        rise = edge,
+        fall = edge,
+        width = sleep_falls - sleep_rises - edge,
+        period = 2 * cycle,
+    ),
+),
+```
+
+- `pulse(initial, pulsed, delay = ..., rise = ..., fall = ..., width = ..., period = ...)`:
+  at `initial` until `delay`, rising to `pulsed` in `rise`, held for `width`,
+  falling back in `fall`, and again every `period`, as SPICE's PULSE. Its levels
+  are of its source's dimension, V or A, and its five times in s, each written,
+  as parts.py's `pulse` writes each into the netlist: a time that is 0 is
+  written `q("0 s")`.
+- Write each figure as the Python bench computes it, in its unit and in its
+  order, `sleep_falls - sleep_rises - edge` for `_FALL_S - _RISE_S - _EDGE_S`,
+  so that the testbench is the Python's to the byte.
+- A waveform that a fixture states is fixed by its bench: every instance on the
+  fixture and every hook that reads it simulates it, as an activity's fixture
+  drives its block. A stimulus that a type's parameters or its search choose, as
+  a comparator's scan of input differences, is the type's, which drives the
+  source that a role binds ([measurement_types.md](measurement_types.md),
+  "Drives").
+- A piecewise linear waveform, which the folded cascode's and the Miller OTA's
+  steps need, is to be another word of `transient` at the port that first needs
+  it in a fixture.
 
 ### Measurements
 
@@ -539,9 +584,10 @@ to their canonical texts, as `//blocks/ota:ota_format_test` does the OTA's.
   `activities`, `no_activity`, `no_steering` and `tests`; a test's `conditions`,
   `measures` and `expect`; a DC state's `typical` and `steered`; an activity's
   `stop`, `step`, `period` and `steered`; `pvt(...)`'s `corner`, `temperature`
-  and `supply`; an expectation's `label`. An instance's type's parameters stand
-  in the model's order, as the formatter knows no type's fields, and then `at`.
-  `doc` is last.
+  and `supply`; a source's `ac` and `transient`; a pulse's `delay`, `rise`,
+  `fall`, `width` and `period`; an expectation's `label`. An instance's type's
+  parameters stand in the model's order, as the formatter knows no type's
+  fields, and then `at`. `doc` is last.
 - What says nothing is left out: an empty `parameters`, `dc_states`,
   `activities`, `conditions`, `measures` or `steered`, `typical = False`, and a
   `testbench(...)` that gives no parameter. An activity's `steered` is a string

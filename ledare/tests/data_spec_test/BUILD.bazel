@@ -6,8 +6,9 @@ load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
 # condition's, which ledare/spec/data_spec_test.py makes a spec's class of:
 # the inverter held at a level of its input, half the supply as `_midway`
 # holds it, or another; its typical DC state, `midway`, as LoadedSpec's, a
-# steered one, and an activity, steered too. The half supply and the steered
-# state's level are formulas, which each hook reads at its condition.
+# steered one, an activity, steered too, and one whose input a pulse drives.
+# The half supply, the steered state's level and the pulse's edges are
+# formulas, which each hook reads at its condition.
 package(default_testonly = True)
 
 exports_files([

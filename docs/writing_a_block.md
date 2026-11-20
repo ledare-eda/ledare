@@ -901,8 +901,8 @@ Label them `area`, and `width` where a floorplan gives the room;
 `supply_current_budget` and `energy_budget`; for a block without a supply,
 `current_budget` and `capacitance_budget`; and for a block that passes a supply
 on, the drop that its use's current makes from port to port, `drop_budget`
-(`power_switch_spec.py`), so that they read alike across blocks. That drop holds
-a guideline of the PDK's on the wiring of a supply or ground too, which the
+(`power_switch.spec`), so that they read alike across blocks. That drop holds a
+guideline of the PDK's on the wiring of a supply or ground too, which the
 sign-off table rates: say so with the limit, `holds=SUPPLY_WIRING`, as the power
 switch does. State the drop positive, from the supply's side, its port above the
 load's, as `expect` refuses one below zero by more than the simulator's noise, 2

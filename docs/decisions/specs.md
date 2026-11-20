@@ -231,10 +231,14 @@ and `ratio_3sigma` moved from `1` to `V/V`, every value the same
 in `A/A` already, as its port kept it, and its spread over its target, which is
 a ratio of currents in `A/A` too, `(A/A)/(A/A)`, is of dimension `1`, a ratio of
 ratios, so its limit stays in `1`; the mirror bank's ratios follow in `A/A` at
-its port. *Rejected:* a function that states a ratio of one dimension in `1`
-(the collapse of `V/V` to `1` that the units decision rejects, by another door);
-a custom measurement type that gives the ratio in `1` (it hides the same choice
-in Python).
+its port. A fraction that scales a quantity into a limit of its dimension is a
+number, in `1`, as the OTA's `*_per_supply` are: the power switch's drop per
+supply, which its spec multiplies by the supply, would make `(V/V)*V`, which is
+no `V`, where its budget holds a guideline of a drop in V (`SUPPLY_WIRING`), so
+its port kept it, and its off current per load, in `1`. *Rejected:* a function
+that states a ratio of one dimension in `1` (the collapse of `V/V` to `1` that
+the units decision rejects, by another door); a custom measurement type that
+gives the ratio in `1` (it hides the same choice in Python).
 
 **What the proposal leaves open of levels: a level over a unit of `Hz`'s
 dimension or its square root is a density, over any other unit a slope; a
@@ -1214,7 +1218,7 @@ there):
   names the private measurement. A builder reads the configuration as fixtures
   and preparations do, and nothing else. A measurement whose parameters are all
   the spec's own stays public, and the spec calls it as before,
-  `PowerSwitchBench.off_current.call()` (the user's decision of 2026-11-19, on
+  `InverterBench.transfer_curve.call()` (the user's decision of 2026-11-19, on
   review).
 - *A search of several stages:* its preparation gives the first `Step`, as a
   preparation gives simulations; `advance(self, data, *parameters)` reads its
@@ -1371,6 +1375,38 @@ take otherwise, "Arithmetic on quantities follows its operands' kinds, ...", and
 the preamplifiers' figures would be the converted ones); the unit as a parameter
 (a flag that changes what a figure is, as the entry above rejects); a type for
 each unit (one computation twice).
+
+**EnergyPerCycle is the energy that a window of a fixture's transient takes from
+a supply: the charge that a voltage source, its role `source`, drives into the
+circuit from `start` to `end`, by the trapezoidal rule, times the supply's
+voltage, `supply`, which the instance gives; it plans the transient that its
+parameters state, `step`, `stop` and `max_step`, and its fixture's sources drive
+the cycle.** Its users are the power switch, whose gate's source draws the
+gate's charge while sleep rises and stays high, at the supply's voltage, and
+takes it back to ground after, at no cost to its supply, so that its window is
+from the rise to the fall; and the inverter and the buffer, whose supply's
+charge over their cycle's whole transient, 0 to 8 ns, is their energy, their
+source `VDD` at the condition's supply. Each is its Python bench's
+`supply * analysis.integral(t, -i(source), start, end)`, so that the switch's
+figures are its Python's. The supply is a parameter, not read of the source: a
+supply's DC value is its voltage, but a driver's source holds the gate's
+waveform, whose DC value is 0, while the charge that it stands for comes from
+the driver's supply. The energy is the charge times that voltage, which a driver
+takes from its supply, not the ideal source's own ∫ v i dt, which leaves out
+what a driver's transistor dissipates as it charges the gate. The transient's
+options are the type's parameters, as it plans the simulation that it reads, and
+the window lies within the transient, which the plan refuses otherwise, as
+`analysis.integral` would read the transient's last value past its end. The
+inverter's and the buffer's ports add no field: their cycle is a fixture whose
+input a pulse drives ("A source's waveform in a transient that its bench fixes
+is its fixture's, ..."), and their delays a PropagationDelay on that fixture, of
+the same transient, whose request is the energy's. The comparators' cycles and
+the buck stage's period carry energies of their own, their types' figures.
+*Rejected:* ∫ v i dt (above); the supply's voltage read of the source (above);
+the window as the whole transient (the switch's source takes back what it drove
+as sleep falls, a net of nothing); the type driving its source with the pulse
+("A source's waveform in a transient that its bench fixes is its fixture's,
+..."); the charge as the result beside the energy (no spec reads it).
 
 **A type's roles are the fields of its parameters message whose types are
 `ledare.Net`, a net of its fixture's testbench's own module, and
@@ -1623,12 +1659,13 @@ have none. What the OTA and its low-offset spec need is modelled, with room for
 what the inventory adds: a fixture's parameters, a condition override, an
 activity's transient and its steered inputs, the passive corners; what the
 voltage divider's port added, an expectation's guideline that its limit holds
-(`holds`, below); and what the current mirror's added, an axis of the block's
-own (`Sweep`, below). *Rejected:* maps by name (no order); the compiler's types,
-as Stick's model is (the proposal's "Rejected"); a field for everything of the
-inventory now (fixtures that a program generates, stimuli from files, `every`,
-`each` and functional checks, a sweep's own dimensions), which each port adds
-when it needs it.
+(`holds`, below); what the current mirror's added, an axis of the block's own
+(`Sweep`, below); and what the power switch's added, a source's waveform in a
+transient (`Pulse`, below). *Rejected:* maps by name (no order); the compiler's
+types, as Stick's model is (the proposal's "Rejected"); a field for everything
+of the inventory now (fixtures that a program generates, stimuli from files,
+`every`, `each` and functional checks, a sweep's own dimensions), which each
+port adds when it needs it.
 
 **An expression is held as its text, as its file writes it, with the place of
 its first character, and parsed again when it is checked: Ruff's parser reads it
@@ -2332,6 +2369,52 @@ that unit's conditions, where a read that `W/W` types, as one times `W`, means
 nothing); a level of a ratio alone read in `dB` (as `to(..., "V/V")` and
 `to(..., "W/W")` would both read, its dimension would be each read's choice).
 
+**A source's waveform in a transient that its bench fixes is its fixture's,
+`vsource(dc, ac = ..., transient = pulse(initial, pulsed, delay = ..., rise = ..., fall = ..., width = ..., period = ...))`,
+as parts.py's `vsource` and `pulse` state one: its levels in its source's unit
+and its five times in s, each written; the model holds it as a member of
+`Source`'s oneof `transient`, as circuit.proto's `SourceValue` holds a source's,
+and the runner writes each figure into its field of `Pulse`, so that a testbench
+is the Python bench's to the byte; a stimulus that a type's parameters or its
+search choose is the type's, which it drives through its fixture's sources'
+drives.** The power switch's gate cycle drives its gate from ground to the
+supply and back in its transient, the first port with a time-varying source,
+which the proposal's decision 11 builds there. The waveform is the fixture's
+because its bench fixes it, as it fixes a DC value, and no type's parameter or
+search chooses it; because every instance on the fixture simulates it, so that
+two types that read one cycle, as the inverter's energy and its delay will,
+share its simulation without stating the drive twice; and because an activity is
+a fixture that the checks simulate without any type, as the logic blocks' input
+cycling and the comparators' clocks are, so a fixture must hold a waveform in
+any case. The proposal's decision 1, a stimulus is the type's, stays for the
+stimuli that a type's parameters or its search choose, the comparators' scans
+and the current DAC's codes, which a type drives through `drive(...)` ("A
+simulation drives its fixture's sources otherwise than the fixture only by its
+drives, ..."). The checker types each level in its source's dimension and each
+time in s, and the pulse's expressions are read where a source's are, for the
+formulas and the axes that they read, which the hooks' file keeps
+(`source_values`, ledare/spec/format/transient.rs, which states a source's
+expressions once). An activity on a pulsed fixture is parts.py's testbench to
+the byte at two conditions (`//ledare/spec:data_spec_test`), and the power
+switch's comparison holds its gate's energy to its Python's. Every time is
+written, `q("0 s")` too: parts.py's `pulse` defaults each to 0, which ngspice
+reads as a default of its own, its time step for an edge and its stop for a
+width or a period, so a time left out would be a choice made unseen. A piecewise
+linear waveform, which the folded cascode's and the Miller OTA's settling steps
+need in their fixtures (`step_testbench`; their slewing activities' stepping is
+pulses, blocks/switched_capacitor.py), is to be another member of the oneof,
+`transient = pwl(...)`, at the port that first needs it, with its points' form,
+a list of pairs of expressions, which the format has no form of yet, and
+validate.py's check of its times, sorted and not none, in the runner's
+`problems`. *Rejected:* the pulse the type's, EnergyPerCycle driving its source
+(the inverter's energy is its supply's, not its input source's, so the type
+would drive one source and read another, its delay, of another type on the same
+cycle, would drive it again, which nothing holds alike, and no activity has a
+type); a word of its own, `vpulse(...)` (a source's kind is its element, and the
+oneof keeps one element with its DC and AC values, as SourceValue does); the
+times by position, as SPICE writes them (seven figures that read only by their
+order); times defaulting to 0 (above).
+
 **The format grows by additions, each a field or a word that a port adds when it
 needs it, and no port makes the two changes that would break it: reading a list
 of strings as values, and keeping every expression a scalar for good.** The
@@ -2800,8 +2883,8 @@ check belongs in the block's spec, where every use gets it, and the limit in the
 requirements, as data).
 
 **A test receives each measurement's result by the name that declares it.**
-`@spec(pvt, current=(_bench, PowerSwitchBench.off_current.call()))` passes what
-`PowerSwitchBench.off_current` returns to the test's parameter `current`, and
+`@spec(..., curve=(_bench, InverterBench.transfer_curve.call()))` passes what
+`InverterBench.transfer_curve` returns to the test's parameter `curve`, and
 `MonteCarlo` or `Gradients` around a declaration passes the population's
 `Samples`, one result a sample; a spec of data's test names its bench's
 instances so, `measures = {"offset": bench().offset}`, and reads each by its

@@ -1,9 +1,11 @@
 load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_test.bzl", "py_test")
+load("@rules_rust//rust:defs.bzl", "rust_test")
 load("//blocks:butted_taps.bzl", "unbutted")
 load("//blocks/cdac:requirements/sar_adc.bzl", "SAR_ADC")
-load("//ledare:ledare.bzl", "ledare_block", "picture_explain")
+load("//ledare:ledare.bzl", "ledare_block", "picture_explain", "spec_of_data")
+load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
 
 package(default_visibility = ["//blocks:users"])
 
@@ -34,12 +36,28 @@ _UNBUTTED = {
     "MP": {"why": "its rows, butted at both ends, made the cell 2.1 % larger on gf180mcuD, 451 against 441 um^2, for a guideline that states no figure; its tap rows hold its tap distance and LU.7 (proposals/done/pdk_rules.md, G3)"},
 }
 
+# The switch's bench and spec as data (docs/bench_format.md), which the
+# runner checks it against (ledare/spec/runner): an OperatingPoint of the
+# switch on, of which the spec takes the drop below the supply, and off, of
+# which it reads the current that the source holding the domain at ground
+# takes; and an EnergyPerCycle of the gate's source through a cycle of
+# sleep, a pulse in its fixture, over the window in which it draws its
+# charge.
+_SPEC_OF_DATA = spec_of_data(
+    bench = "power_switch.bench",
+    descriptors = ":power_switch_format_descriptors",
+    parameters_type = "blocks.power_switch.PowerSwitchParameters",
+    requirements_type = "blocks.power_switch.PowerSwitchRequirements",
+    spec = "power_switch.spec",
+    types = [
+        "//ledare/spec/measurements:energy_per_cycle",
+        "//ledare/spec/measurements:operating_point",
+    ],
+)
+
 ledare_block(
     name = "power_switch",
-    srcs = [
-        "power_switch_bench.py",
-        "power_switch_spec.py",
-    ],
+    srcs = [],
     guideline_declines = unbutted(
         {},
         _UNBUTTED,
@@ -78,7 +96,7 @@ ledare_block(
         "sky130A": "requirements/sky130A.txtpb",
     },
     schematic = "power_switch.star",
-    spec = "power_switch_spec:PowerSwitchSpec",
+    spec = _SPEC_OF_DATA,
     deps = [
         ":power_switch_py_pb2",
         "//ledare/quantity",
@@ -105,5 +123,49 @@ py_test(
         "//ledare/layout",
         "//ledare/pdk",
         "//ledare/pdk:gf180mcuD_descriptor",
+    ],
+)
+
+# The descriptors of the switch's messages and the condition's.
+descriptor_set(
+    name = "power_switch_format_descriptors",
+    visibility = ["//visibility:private"],
+    deps = [
+        ":power_switch_proto",
+        "//ledare/spec:measurement_proto",
+    ],
+)
+
+# Its bench and spec read and checked against those descriptors, its types'
+# descriptions and the ports of its schematic, each its canonical text, and
+# what the port holds refused where it would fail.
+rust_test(
+    name = "power_switch_format_test",
+    size = "small",
+    srcs = ["power_switch_format_test.rs"],
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    data = [
+        "power_switch.bench",
+        "power_switch.spec",
+        ":power_switch_format_descriptors",
+        ":power_switch_gf180mcuD_schematic_circuit.binpb",
+        "//ledare/spec/measurements:energy_per_cycle_description",
+        "//ledare/spec/measurements:operating_point_description",
+    ],
+    env = {
+        "BENCH": "$(rlocationpath power_switch.bench)",
+        "CIRCUIT": "$(rlocationpath :power_switch_gf180mcuD_schematic_circuit.binpb)",
+        "DESCRIPTORS": "$(rlocationpath :power_switch_format_descriptors)",
+        "ENERGY_PER_CYCLE": "$(rlocationpath //ledare/spec/measurements:energy_per_cycle_description)",
+        "OPERATING_POINT": "$(rlocationpath //ledare/spec/measurements:operating_point_description)",
+        "SPEC": "$(rlocationpath power_switch.spec)",
+    },
+    deps = [
+        "//ledare/circuit:circuit_rust_proto",
+        "//ledare/spec/format",
+        "@crates//:buffa",
+        "@rules_rust//rust/runfiles",
     ],
 )
