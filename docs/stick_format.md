@@ -989,6 +989,7 @@ column(
     *,
     over: ContactSet? = None,
     layer: F<Layer>? = "m3",
+    width: F<Int>? = None,          # None: the layer's least
     to: F<VEdges>? = None,
     pin: F<Bool | VEdge>? | [Ref<Track | Rail>, Ref<Track | Rail>] = None,
 ) -> Column
@@ -1032,6 +1033,33 @@ within what the wires that list it say.
 
 Two columns may stand at one place if their heights do not overlap; they are
 written next to each other, the upper one first.
+
+`width` is the column's width in nm, the layer's least without it; the front end
+refuses one under the layer's least width, one that isn't a multiple of twice
+the PDK's grid (a wire centred on its points is drawn an even number of grid
+steps wide, so the drawing would widen it past the room that the lowering keeps
+for its end pads), and two columns that a symmetry statement pairs that are
+drawn at different widths, each its `width`, else that of a `width` statement
+that sizes its net on its layer, else its layer's least. The column's segments
+are drawn exactly that wide; G13's finishing may still widen a line where the
+finished cell has room, as gf180mcuD's relaxed line width widens one on m3 from
+280 to 310 nm.
+
+A pin column that a parent lands on is the greater of its layer's least width
+and the widest pad, measured across the pin, of a via that lands on it: the cut
+and the enclosure on its two sides, its end enclosure along the pin. The
+lowering holds a parent's pad within the pin. The buffer lands on the inverter's
+m3 pins from m4, by via3, whose pad on m3 is 320 nm across on sky130A, and a
+via2 from below is 330 nm there, where m3's least width is 300 nm; on gf180mcuD
+both pads are 280 nm across, m3's least, and fit exactly. So the inverter writes
+`width = {"gf180mcuD": None, "sky130A": 330}[pdk()]`
+([decisions/routing.md](decisions/routing.md#stick-diagrams), "A block whose
+pins a parent lands on draws its pin columns a via's pad wide, ...").
+
+The `width` statement sizes a net's metal on a layer, its columns' too, and lets
+the lowering stand its vias in arrays; a column's `width` sizes that column
+alone, and leaves the vias' cuts as they are. Where both size a column, they
+agree: the lowering refuses a segment whose own width differs from its net's.
 
 #### Row ends
 
@@ -1811,7 +1839,9 @@ These need the variant's parameters, its PDK and its schematic:
   of the same value and layers, its list of layers read as a set. A net's metal
   includes the layers that its landings pass through: a column's, from what it
   lands on to its own, and a wire's or strap's contacts and gate straps, from m1
-  to its layer.
+  to its layer. A column's `width` is more than 0 nm, at least its layer's least
+  width and a multiple of twice the PDK's grid; two columns that a symmetry
+  statement pairs are drawn as wide as each other.
 - **Gaps:** `a` and `b` are neighbours.
 - **Open layers:** a `leave_open` names a layer at least, each a layer that the
   PDK draws, and no layer is left open twice, by one statement or two.

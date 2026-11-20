@@ -1,0 +1,28 @@
+layout(
+    frames = [
+        frame(
+            columns = [
+                a := column("vss", width = 330),
+                vdd_a := column("vdd"),
+                left_end(top, pair, ground),
+                right_end(top, pair, ground),
+                vdd_b := column("vdd", width = 300),
+                b := column("vss", width = 400),
+            ],
+            rows = [
+                top := rail("vdd"),
+                pair := row("M1 | M2", sd = "down"),
+                ground := rail("vss"),
+            ],
+            straps = [
+                strap("vss", a, ground, layer = "m2", cuts = "one"),
+                strap("vss", ground, b, layer = "m2", cuts = "one"),
+                strap("vdd", vdd_a, via(top, cuts = "two_y"), layer = "m2"),
+                strap("vdd", via(top, cuts = "two_y"), vdd_b, layer = "m2"),
+            ],
+            symmetry = [
+                mirror_x(nets = {"inp": "inn", "outn": "outp"}, columns = {a: b, vdd_a: vdd_b}),
+            ],
+        ),
+    ],
+)

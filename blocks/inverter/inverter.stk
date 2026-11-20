@@ -1,18 +1,43 @@
 gf180 = pdk() == "gf180mcuD"
 sky130 = pdk() == "sky130A"
 well_tap = p().well_tap_between_rows
+pin_width = {"gf180mcuD": None, "sky130A": 330}[pdk()]
 
 layout(
     frames = [
         frame(
             columns = [
-                a_pin := column("a", to = ["top", "bottom"], pin = True),
-                vdd_pin := column("vdd", to = ["top", "bottom"], pin = True, when = sky130),
+                a_pin := column(
+                    "a",
+                    width = pin_width,
+                    to = ["top", "bottom"],
+                    pin = True,
+                    why = """
+                        a parent's vias land on the pin columns, the buffer's from m4 by via3, and
+                        the lowering holds a via's pad within the pin: a pin column is the greater
+                        of m3's least width and the widest pad across it of a via that lands on it,
+                        on sky130A 330 nm, via2's from m2 (via3's is 320 nm, m3's least 300 nm); on
+                        gf180mcuD both pads are 280 nm across, m3's least
+                    """,
+                ),
+                vdd_pin := column(
+                    "vdd",
+                    width = pin_width,
+                    to = ["top", "bottom"],
+                    pin = True,
+                    when = sky130,
+                ),
                 left_end(vdd, pmos, well, nmos, vss),
-                vdd_pin := column("vdd", to = ["top", "bottom"], pin = True, when = gf180),
-                y_pin := column("y", to = "top", pin = "top"),
+                vdd_pin := column(
+                    "vdd",
+                    width = pin_width,
+                    to = ["top", "bottom"],
+                    pin = True,
+                    when = gf180,
+                ),
+                y_pin := column("y", width = pin_width, to = "top", pin = "top"),
                 right_end(vdd, pmos, well, nmos, vss),
-                vss_pin := column("vss", to = ["top", "bottom"], pin = True),
+                vss_pin := column("vss", width = pin_width, to = ["top", "bottom"], pin = True),
             ],
             rows = [
                 vdd := rail("vdd", contacts(pmos, "vdd"), vdd_pin, to = ["left", "right"]),

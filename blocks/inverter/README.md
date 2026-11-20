@@ -158,8 +158,8 @@ what the module stated beside its pictures: `abut("left", "right")`,
 `single_cuts` states now, as a diagram's block's parameters state none: `vdd`'s
 on gf180mcuD, where the lowering keeps one cut at the supply's landing beside
 the PMOS's output access unstated too, and `a`'s and `vdd`'s with the well tap
-on sky130A, inverter_x3's, whose second cuts would make its cell 32.05 and 31.94
-µm² rather than 30.96 µm².
+on sky130A, inverter_x3's, whose second cuts would have made its cell 32.05 and
+31.94 µm² rather than 30.96 µm², with its pins m3's least width.
 
 It differs from the pictures where a diagram can't say what they drew:
 
@@ -177,9 +177,15 @@ It differs from the pictures where a diagram can't say what they drew:
 | Cell | Picture | Diagram |
 | -- | -: | -: |
 | inverter, gf180mcuD | 3.705 × 7.44 µm, 27.57 µm² | 3.76 × 7.44 µm, 27.97 µm² |
-| inverter, sky130A | 3.42 × 6.545 µm, 22.38 µm² | 2.70 × 6.80 µm, 18.36 µm² |
+| inverter, sky130A | 3.42 × 6.545 µm, 22.38 µm² | 2.72 × 6.80 µm, 18.50 µm² |
 | inverter_x3, gf180mcuD | 3.705 × 14.48 µm, 53.65 µm² | 3.76 × 14.48 µm, 54.44 µm² |
-| inverter_x3, sky130A | 2.92 × 11.81 µm, 34.49 µm² | 2.595 × 11.93 µm, 30.96 µm² |
+| inverter_x3, sky130A | 2.92 × 11.81 µm, 34.49 µm² | 2.615 × 11.93 µm, 31.20 µm² |
+
+On sky130A the diagram draws the pin columns 330 nm wide, a via2 pad on m3,
+where m3's least width is 300 nm, so that the buffer's vias land on them
+([decisions/routing.md](../../docs/decisions/routing.md#stick-diagrams), "A
+block whose pins a parent lands on draws its pin columns a via's pad wide,
+..."): the cells are 20 nm wider than at the least width.
 
 The spec after layout moves by at most about 1.1 %: the energy budget on
 sky130A, 52.02 against 51.44 fJ, which takes it from 79.4 % to 80.3 % of its

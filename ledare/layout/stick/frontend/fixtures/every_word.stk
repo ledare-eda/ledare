@@ -3,6 +3,7 @@ four = p().crossing == "four_tracks"
 wide = p().width != None and p().width > 2 * p().gap
 layer = {"gf180mcuD": "m2", "sky130A": "m3"}[pdk()]
 units = "R0 R1" if p().doubled else "R0"
+pin_width = {"gf180mcuD": None, "sky130A": 330}[pdk()]
 
 layout(
     frames = [
@@ -20,7 +21,7 @@ layout(
                 tail_mid := column("tail", pin = [t_tail, bottom], why = "the tail's pin"),
                 inn := column("inn", to = "bottom", pin = "bottom"),
                 right_end(top, pair, tail, bottom),
-                vss_right := column("vss", to = ["top", "bottom"], pin = True),
+                vss_right := column("vss", width = pin_width, to = ["top", "bottom"], pin = True),
             ],
             rows = [
                 top := rail("vss", vss_left, vss_right, contact_rows = 2, width = p().gap),

@@ -492,6 +492,8 @@ pub struct Column {
     pub over: Option<ContactSet>,
     /// Its layer.
     pub layer: String,
+    /// Its width in nm; the layer's least where `None`.
+    pub width: Option<i64>,
     /// The edges that it runs on to.
     pub to: Vec<Edge>,
     /// The piece of it that is a pin.

@@ -981,6 +981,7 @@ impl<'t> Reader<'t> {
             &[
                 ("over", false),
                 ("layer", false),
+                ("width", false),
                 ("to", false),
                 ("pin", false),
             ],
@@ -993,6 +994,7 @@ impl<'t> Reader<'t> {
             None => None,
         };
         let layer = self.optional(&args, "layer");
+        let width = self.optional(&args, "width");
         let to = self.optional(&args, "to");
         let pin = match args.keyword("pin") {
             Some(pin) => Some(self.pin(pin, "column")?),
@@ -1003,6 +1005,7 @@ impl<'t> Reader<'t> {
             net,
             over,
             layer,
+            width,
             to,
             pin,
             entry,

@@ -136,6 +136,11 @@ fn main() {
                 .chain(pdk.layout.cuts.iter().map(|c| c.name.clone()))
                 .collect(),
             metals: pdk.layout.metals.clone(),
+            min_widths: (pdk.layout.layers.iter())
+                .filter(|l| l.min_width_nm > 0)
+                .map(|l| (l.name.clone(), l.min_width_nm))
+                .collect(),
+            grid: pdk.grid_nm,
         };
         let facts = Facts::new(&package, &NetImages::default(), layers).expect("the facts");
         let process = stick_frontend::Pdk::new(name);

@@ -122,6 +122,10 @@ pub struct PdkLayers {
     pub layers: BTreeSet<String>,
     /// The metals that blocks route on, bottom up.
     pub metals: Vec<String>,
+    /// Each layer's least width in nm, of the layers that state one.
+    pub min_widths: BTreeMap<String, i64>,
+    /// The manufacturing grid in nm; 0 where the descriptor states none.
+    pub grid: i64,
 }
 
 impl PdkLayers {
@@ -141,11 +145,19 @@ impl PdkLayers {
             return Err("the PDK's descriptor has no `layout`".to_string());
         };
         let mut found = PdkLayers::default();
+        if let Some(Field::I64(grid)) = field(&pdk, "grid_nm") {
+            found.grid = grid;
+        }
         if let Some(Field::List(layers)) = field(&layout, "layers") {
             for layer in layers {
                 if let Field::Message(layer) = layer
                     && let Some(Field::String(name)) = field(&layer, "name")
                 {
+                    if let Some(Field::I64(width)) = field(&layer, "min_width_nm")
+                        && width > 0
+                    {
+                        found.min_widths.insert(name.clone(), width);
+                    }
                     found.layers.insert(name);
                 }
             }

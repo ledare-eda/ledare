@@ -380,6 +380,7 @@ fn column(column: &Column) -> P {
         Keywords::new()
             .p("over", column.over.as_ref().map(contact_set))
             .formula("layer", &column.layer)
+            .formula("width", &column.width)
             .formula("to", &column.to)
             .p("pin", self::pin(&column.pin))
             .entry(&column.entry),

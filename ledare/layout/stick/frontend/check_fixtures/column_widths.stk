@@ -1,0 +1,29 @@
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(tail),
+                zero := column("tail", width = 0, to = ["top", "bottom"]),
+                narrow := column("tail", width = 290, to = ["top", "bottom"]),
+                off_grid := column("tail", width = 305, to = ["top", "bottom"]),
+                least := column("tail", width = 300, to = ["top", "bottom"]),
+                padded := column(
+                    "tail",
+                    width = {"gf180mcuD": None, "sky130A": 330}[pdk()],
+                    to = ["top", "bottom"],
+                ),
+                low := column("tail", layer = "m2", width = 200, to = ["top", "bottom"]),
+                low_narrow := column(
+                    "tail",
+                    layer = "m2",
+                    width = {"gf180mcuD": None, "sky130A": 190}[pdk()],
+                    to = ["top", "bottom"],
+                ),
+                right_end(tail),
+            ],
+            rows = [
+                tail := row("M0", sd = "up"),
+            ],
+        ),
+    ],
+)
