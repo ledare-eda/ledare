@@ -43,13 +43,32 @@ from ledare.layout.stick.search import search_report_pb2
 
 def default_diagram(workspace: Path, block: str) -> Path:
     """The checked-in diagram of `block` in the source tree at `workspace`:
-    `blocks/<block>/<block>.stk`, which a block that draws from its own
-    diagram names as its `layout`, where it exists, else the example of a
-    block not yet ported to its diagram, `framework_tests/stick/<block>.stk`
-    (proposals/stick_blocks.md, "A port, steps 4 and 5"). A port moves the
-    one to the other, so a ported block needs no entry here."""
-    own = workspace / "blocks" / block / f"{block}.stk"
+    `blocks/<package>/<block>.stk`, which a block that draws from its own
+    diagram names as its `layout`, in the package that declares it
+    (`stick_layouts.PACKAGES`: the low-offset OTA's is the OTA's), where it
+    exists, else the example of a block not yet ported to its diagram,
+    `framework_tests/stick/<block>.stk` (proposals/stick_blocks.md, "A port,
+    steps 4 and 5"). A port moves the one to the other, so a ported block
+    needs no entry here."""
+    package = stick_layouts.PACKAGES.get(block, block)
+    own = workspace / "blocks" / package / f"{block}.stk"
     return own if own.exists() else workspace / "framework_tests/stick" / f"{block}.stk"
+
+
+def variant_inputs(block: str, name: str, pdk: str) -> list[str]:
+    """The runfiles paths of what the search reads of the variant `name` of
+    `block` on `pdk`, as `stick_search`'s `--variant` takes them: its
+    parameters, its schematic's circuit and its nets' images, in the package
+    that declares the variant (`stick_layouts.package`), and the PDK's
+    rules."""
+    variant = stick_layouts.Variant(block, name, pdk, "", "", "", "", "", "")
+    package = stick_layouts.package(variant)
+    return [
+        f"blocks/{package}/{name}_{pdk}_parameters.binpb",
+        f"blocks/{package}/{name}_{pdk}_schematic_circuit.binpb",
+        f"blocks/{package}/{name}_{pdk}_net_images.binpb",
+        f"ledare/pdk/{pdk}.binpb",
+    ]
 
 
 def main(argv: Sequence[str]) -> int:
@@ -103,16 +122,7 @@ def main(argv: Sequence[str]) -> int:
         f"--pdk-descriptors={find('ledare/layout/stick/frontend/pdk_descriptors.binpb')}",
         *[
             "--variant="
-            + ":".join(
-                [
-                    name,
-                    pdk,
-                    find(f"blocks/{block}/{name}_{pdk}_parameters.binpb"),
-                    find(f"blocks/{block}/{name}_{pdk}_schematic_circuit.binpb"),
-                    find(f"blocks/{block}/{name}_{pdk}_net_images.binpb"),
-                    find(f"ledare/pdk/{pdk}.binpb"),
-                ]
-            )
+            + ":".join([name, pdk, *map(find, variant_inputs(block, name, pdk))])
             for name, pdk in variants
         ],
         f"--output={output}",
