@@ -1,0 +1,90 @@
+// The schemas of the mirror bank's own measurement type OutputStep
+// (output_step.py).
+
+edition = "2023";
+
+package blocks.mirror_bank;
+
+import "ledare/quantity/quantity.proto";
+import "ledare/spec/measurements/roles.proto";
+
+// Of a bank of current mirrors fed its reference current, every output held
+// at one voltage by one source, each through an ammeter of its own, one of
+// which the type drives to step its output's voltage.
+message OutputStepParameters {
+  // Each output's ammeter, a 0 V source whose current flows into the output
+  // on its `n`, by whose net the result names the output.
+  repeated ledare.Source ammeters = 1;
+  // The stepped output's ammeter, one of them, which the type drives so
+  // that its output stands at `before` for twenty ramp times and then ramps
+  // to `after` in `rise`, held's level less each.
+  ledare.Source stepped = 2;
+  // The source that holds every output, whose DC level the other outputs
+  // stand at.
+  ledare.Source held = 3;
+  // The reference current's input, whose kick the type reads.
+  ledare.Net input = 4;
+  ledare.Quantity before = 5 [
+    features.field_presence = LEGACY_REQUIRED,
+    (ledare.dimension) = "V"
+  ];
+  ledare.Quantity after = 6 [
+    features.field_presence = LEGACY_REQUIRED,
+    (ledare.dimension) = "V"
+  ];
+  ledare.Quantity rise = 7 [
+    features.field_presence = LEGACY_REQUIRED,
+    (ledare.dimension) = "s"
+  ];
+  // How long after the ramp it observes the outputs.
+  ledare.Quantity observe = 8 [
+    features.field_presence = LEGACY_REQUIRED,
+    (ledare.dimension) = "s"
+  ];
+  // The longest internal step of the transient, under a tenth of the ramp
+  // and a thousandth of the observation, which bound it unset.
+  ledare.Quantity max_step = 9 [(ledare.dimension) = "s"];
+  // The times after the ramp at which each output's current error is read,
+  // in their order.
+  repeated ledare.Quantity samples = 10 [(ledare.dimension) = "s"];
+  // The fractions of each output's initial current within which its
+  // settling is read, in their order.
+  repeated ledare.Quantity fractions = 11 [(ledare.dimension) = "1"];
+}
+
+// What OutputStep gives of one output's current, against its current
+// before the ramp, not its final current, which may never recover.
+message OutputResponse {
+  // Its current at each time point, in amperes, positive into the bank.
+  repeated double current = 1;
+  // Its signed change from its initial current, as a fraction of it, at
+  // each of the call's `samples` after the ramp, in their order,
+  // interpolated between samples; and each one's magnitude.
+  repeated ledare.Quantity error = 2 [(ledare.dimension) = "1"];
+  repeated ledare.Quantity absolute_error = 3 [(ledare.dimension) = "1"];
+  // How long after the ramp it stays within each of the call's `fractions`
+  // of its initial current, in their order: the first sample after the
+  // last excursion, as `analysis.settling_time` finds it, 0 if always
+  // inside and infinite if outside at the end.
+  // An output whose initial current is 0 or not finite has none of these
+  // figures: its fractional error is undefined.
+  repeated ledare.Quantity settling = 4 [(ledare.dimension) = "s"];
+}
+
+// What OutputStep gives: the bank's response to one output's voltage ramp.
+message OutputStep {
+  // The output that the ramp steps.
+  string output = 1;
+  // Each time point, in seconds from the end of the ramp; negative times
+  // are the initial hold and the ramp.
+  repeated double time = 2;
+  // The stepped output's voltage and ibias's at each time point, in
+  // volts.
+  repeated double voltage = 3;
+  repeated double bias_voltage = 4;
+  // The largest departure of ibias from its initial voltage, the ramp's
+  // included.
+  ledare.Quantity bias_kick = 5 [(ledare.dimension) = "V"];
+  // Each output's, the stepped one's too, by its net, in no order.
+  map<string, OutputResponse> outputs = 6;
+}

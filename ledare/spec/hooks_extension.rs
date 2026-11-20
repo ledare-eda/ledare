@@ -115,9 +115,10 @@ mod _hooks {
         /// `descriptors`, a `FileDescriptorSet`'s bytes, of the block's
         /// messages and the condition's, the types' descriptions, each by
         /// its name, and the block under test: `pdk`, `ledare.Pdk`'s bytes,
-        /// `dut`, its circuit's, `ledare.Package`'s, and its parameters and
-        /// its use's requirements, messages of `parameters_type` and
-        /// `requirements_type`, by their full names.
+        /// `dut`, its circuit's, `ledare.Package`'s, its parameters and its
+        /// use's requirements, messages of `parameters_type` and
+        /// `requirements_type`, by their full names, and `schematic`, its
+        /// source schematic's `ledare.Package`, which `schematic()` reads.
         #[new]
         #[allow(clippy::too_many_arguments)]
         fn new(
@@ -133,6 +134,7 @@ mod _hooks {
             dut: &[u8],
             parameters: Vec<u8>,
             requirements: Vec<u8>,
+            schematic: &[u8],
         ) -> PyResult<Hooks> {
             let types = types
                 .iter()
@@ -147,6 +149,10 @@ mod _hooks {
                 }),
                 parameters,
                 requirements,
+                schematic: MessageField::some(decoded::<Package>(
+                    schematic,
+                    "the block's schematic",
+                )?),
                 ..Default::default()
             };
             let loaded = loaded(

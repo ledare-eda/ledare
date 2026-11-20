@@ -22,7 +22,7 @@ mod _runner {
     use pyo3::prelude::*;
     use pyo3::types::PyBytes;
     use spec_format::model::{Expectation, Expression, Spec, expectation, measure};
-    use spec_format::{FileDescriptorSet, LAYOUT, MeasurementType, read_spec, tree};
+    use spec_format::{COUPLING, FileDescriptorSet, LAYOUT, MeasurementType, read_spec, tree};
     use spec_runner::figures::Extracted;
     use spec_runner::load::{Block, Loaded, Text, loaded};
     use spec_runner::plan::{Check, plan};
@@ -106,15 +106,22 @@ mod _runner {
     /// expectation reads its size, `layout().area` or `layout().width`;
     /// whether a measure is a
     /// population of the gradients' cases, which a finger's place shifts;
-    /// and whether one is of Monte Carlo samples, which deal an extracted
-    /// block's mismatch by its units. Of each, the block under test carries
-    /// what it reads, which a sweep draws its layout for
-    /// (`dut.block_under_test`), as a Python spec's run draws it when a test
-    /// first asks. Refused where the spec doesn't read.
+    /// whether one is of Monte Carlo samples, which deal an extracted
+    /// block's mismatch by its units; and whether an expectation reads the
+    /// wiring's coupling into a sensitive net, `layout().coupling["ibias"]`,
+    /// which needs no layout drawn, of the block under test, extracted or
+    /// not. Of each, the block under test carries what it reads, which a
+    /// sweep draws its layout for (`dut.block_under_test`), as a Python
+    /// spec's run draws it when a test first asks. Refused where the spec
+    /// doesn't read.
     #[pyfunction]
-    fn layout_reads(path: &str, text: &str, tests: Vec<String>) -> PyResult<(bool, bool, bool)> {
+    fn layout_reads(
+        path: &str,
+        text: &str,
+        tests: Vec<String>,
+    ) -> PyResult<(bool, bool, bool, bool)> {
         let spec = spec_of(path, text)?;
-        let (mut area, mut gradients, mut samples) = (false, false, false);
+        let (mut area, mut gradients, mut samples, mut coupling) = (false, false, false, false);
         for test in &spec.tests {
             if !tests.is_empty() && !tests.contains(&reported(&test.name)) {
                 continue;
@@ -129,13 +136,16 @@ mod _runner {
             for expression in test.expectations.iter().flat_map(expressions) {
                 let converted = tree(expression, true)
                     .map_err(|errors| lines(errors.into_iter().map(|(_, why)| why).collect()))?;
-                area |= converted
-                    .names()
-                    .iter()
-                    .any(|(found, _)| found.first().map(String::as_str) == Some(LAYOUT));
+                for (found, _) in converted.names() {
+                    match found {
+                        [root, field, ..] if root == LAYOUT && field == COUPLING => coupling = true,
+                        [root, ..] if root == LAYOUT => area = true,
+                        _ => {}
+                    }
+                }
             }
         }
-        Ok((area, gradients, samples))
+        Ok((area, gradients, samples, coupling))
     }
 
     /// Bytes, as Python gives them and takes them.

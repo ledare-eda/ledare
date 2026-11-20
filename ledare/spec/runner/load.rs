@@ -7,7 +7,9 @@
 use std::sync::Arc;
 
 use buffa_descriptor::DescriptorPool;
-use circuit_rust_proto::ledare::{Package, Port, module};
+use std::collections::BTreeMap;
+
+use circuit_rust_proto::ledare::{Package, Port, device, module};
 use spec_format::model::{Bench, Spec};
 use spec_format::{
     Diagnostic, File, FileDescriptorSet, Formulas, MeasurementType, PortKinds, Schema, check,
@@ -113,6 +115,13 @@ pub fn loaded(bench: Text, spec: Text, block: Block) -> Result<Loaded, Vec<Strin
         Some(found) => schema.with_children(found),
         None => schema,
     };
+    // The source schematic's MOSFETs, before and after layout alike, which
+    // `schematic()` reads.
+    let mosfets = block.block.schematic.as_option().map(mosfets);
+    let schema = match &mosfets {
+        Some(found) => schema.with_mosfets(found.keys().cloned()),
+        None => schema,
+    };
     let diagnostics = check(&read, &specified, &schema);
     if !diagnostics.is_empty() {
         return Err(rendered(&diagnostics, bench, spec));
@@ -132,6 +141,10 @@ pub fn loaded(bench: Text, spec: Text, block: Block) -> Result<Loaded, Vec<Strin
         &block.block.requirements,
     )
     .map_err(one)?;
+    let messages = match mosfets {
+        Some(found) => messages.with_mosfets(found),
+        None => messages,
+    };
     let bench_formulas = Formulas::of(&read.formulas, bench.path).map_err(one)?;
     let spec_formulas = Formulas::of(&specified.formulas, spec.path).map_err(one)?;
     Ok(Loaded {
@@ -146,6 +159,26 @@ pub fn loaded(bench: Text, spec: Text, block: Block) -> Result<Loaded, Vec<Strin
         pool,
         messages,
     })
+}
+
+/// The MOSFETs of `package`'s top module, a block's source schematic's,
+/// each its multiplier by its device's name (`schematic()`).
+pub fn mosfets(package: &Package) -> BTreeMap<String, i32> {
+    let top = package
+        .modules
+        .iter()
+        .find(|found| found.name == package.top);
+    let Some(module::Body::Netlist(netlist)) = top.and_then(|top| top.body.as_ref()) else {
+        return BTreeMap::new();
+    };
+    netlist
+        .devices
+        .iter()
+        .filter_map(|found| match &found.kind {
+            Some(device::Kind::Mosfet(mosfet)) => Some((found.name.clone(), mosfet.multiplier)),
+            _ => None,
+        })
+        .collect()
 }
 
 /// `port`'s name, direction and role, by circuit.proto's names, `INPUT`

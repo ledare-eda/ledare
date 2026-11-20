@@ -46,10 +46,22 @@ pub const LAYOUT: &str = "layout()";
 /// The gradients that every spec assumes, which a spec's expressions alone
 /// read: `process().threshold_gradient`.
 pub const PROCESS: &str = "process()";
+/// The block's source schematic, the circuit that its generator makes of
+/// its parameters on the PDK, which a bench's and a spec's expressions read
+/// alike, before and after layout: `schematic().mosfets["M0"].multiplier`.
+pub const SCHEMATIC: &str = "schematic()";
 
 /// The words that an expression reads by their fields, each the root of a
 /// path, with its brackets.
-pub const WORDS: &[&str] = &[PARAMETERS, REQUIREMENTS, CONDITION, LAYOUT, PROCESS, PDK];
+pub const WORDS: &[&str] = &[
+    PARAMETERS,
+    REQUIREMENTS,
+    CONDITION,
+    LAYOUT,
+    PROCESS,
+    PDK,
+    SCHEMATIC,
+];
 
 /// The words of `WORDS`, as a message lists them.
 pub fn words() -> String {
@@ -348,7 +360,8 @@ struct Converter<'a> {
 /// Whether `expr` holds what `quantity_from_python` doesn't read: a call of
 /// a word, as `p().bias_current` reads one, or an attribute of another
 /// call, which the format refuses in its words; a key of a path of the
-/// PDK's descriptor, `pdk().resistor_classes["poly_high"]`; and with
+/// PDK's descriptor, `pdk().resistor_classes["poly_high"]`, of an axis or
+/// of the block's schematic, `schematic().mosfets["M0"]`; and with
 /// `statistics`, what only a spec's expectations read, a call of a
 /// statistic, or a map's key, as `currents["VDD"]`; at most `MOST_DEPTH`
 /// deep.
@@ -360,8 +373,11 @@ fn holds_own(expr: &Py, statistics: bool, depth: usize) -> bool {
     match expr {
         // A key of a path of the PDK's descriptor, `pdk()`, which a spec's
         // formulas read too, an axis of the block's own, `condition()["iin"]`,
+        // or a device of the block's schematic, `schematic().mosfets["M0"]`,
         // which every expression reads, or of a spec's expectation's.
-        Py::Subscript(_) => statistics || matches!(rooted_at(expr), Some(PDK | CONDITION)),
+        Py::Subscript(_) => {
+            statistics || matches!(rooted_at(expr), Some(PDK | CONDITION | SCHEMATIC))
+        }
         Py::Call(call) => {
             matches!(&*call.func, Py::Name(name) if word(name.id.as_str()).is_some()
                 || (statistics && statistic(name.id.as_str()).is_some()))
@@ -414,6 +430,7 @@ pub fn example(root: &str) -> String {
         CONDITION => "vdd",
         LAYOUT => "area",
         PDK => "resistor_classes[\"poly_high\"].sheet_resistance",
+        SCHEMATIC => "mosfets[\"M0\"].multiplier",
         _ => "threshold_gradient",
     };
     format!("{root}.{field}")

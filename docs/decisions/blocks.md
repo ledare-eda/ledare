@@ -2229,32 +2229,33 @@ proposals/stick_blocks.md, "What a port may move").
 
 ## Mirror bank
 
-**The mirror bank measures an output step before it has a DAC budget.**
-`MirrorBankBench.output_step` ramps any output's voltage either way, holding the
-other outputs at one voltage, half the supply by default and the outputs'
-nominal voltage in the spec, with an ideal reference current. Its `OutputStep`
-keeps the waveforms and measures the peak `ibias` kick, signed fractional
-current errors at chosen times and recovery within a band of each output's
-current before the step. Time starts at the ramp's end; recovery uses the first
-sample after the last excursion, as `analysis.settling_time` does, and is
-infinite if the current is still outside the band when observation ends. A zero
-initial current has no fractional error and is refused. The spec checks the
-documented 1 V ramp on `outd` in 1 ns, either way, at tt, 27 C and the nominal
-supply on both PDKs, before and after layout: the kick, each other output's
-current error after 20 ns, and recovery within 1 % and 0.2 %, over 400 ns. Its
-fixed ceilings are what the layout of the time took with about a quarter more,
-rounded outwards; the block's README gives the baselines and a time-step
-refinement. They protect against regressions, as the area limit does, and give a
-sweep a measured reward for shielding. A DAC will supply its actual voltage
-steps, loads, source impedance and error budget at sampling; the bench can be
-reused then. This brings the coupling proposal's step 6 forward in part,
-independently of its declaration and shields. *Rejected:* waiting for a DAC
-before retaining the spike's experiment (loses a checked measure of what
-shielding buys); using the extracted coupling alone as its reward (its effect
-depends on the circuit and time); measuring recovery to the final current (a
-permanent disturbance would appear to recover); treating the regression ceilings
-as DAC requirements (no sampling budget exists); applying nominal ceilings at
-every PVT condition (their baselines characterise only nominal operation).
+**The mirror bank measures an output step before it has a DAC budget.** Its own
+type OutputStep (`blocks/mirror_bank/measurements/output_step.py`), of the
+bench's `output_step`, ramps any output's voltage either way, its ammeter
+driven, holding the other outputs at one voltage, the outputs' nominal voltage
+in the spec, with an ideal reference current. Its result keeps the waveforms and
+measures the peak `ibias` kick, signed fractional current errors at chosen times
+and recovery within a band of each output's current before the step. Time starts
+at the ramp's end; recovery uses the first sample after the last excursion, as
+`analysis.settling_time` does, and is infinite if the current is still outside
+the band when observation ends. A zero initial current has no fractional error
+and is refused. The spec checks the documented 1 V ramp on `outd` in 1 ns,
+either way, at tt, 27 C and the nominal supply on both PDKs, before and after
+layout: the kick, each other output's current error after 20 ns, and recovery
+within 1 % and 0.2 %, over 400 ns. Its fixed ceilings are what the layout of the
+time took with about a quarter more, rounded outwards; the block's README gives
+the baselines and a time-step refinement. They protect against regressions, as
+the area limit does, and give a sweep a measured reward for shielding. A DAC
+will supply its actual voltage steps, loads, source impedance and error budget
+at sampling; the bench can be reused then. This brings the coupling proposal's
+step 6 forward in part, independently of its declaration and shields.
+*Rejected:* waiting for a DAC before retaining the spike's experiment (loses a
+checked measure of what shielding buys); using the extracted coupling alone as
+its reward (its effect depends on the circuit and time); measuring recovery to
+the final current (a permanent disturbance would appear to recover); treating
+the regression ceilings as DAC requirements (no sampling budget exists);
+applying nominal ceilings at every PVT condition (their baselines characterise
+only nominal operation).
 
 **The mirror bank's dummies are the rows', with each pair of rows turned to face
 each other.** Each of the six rows has a dummy finger at each end,

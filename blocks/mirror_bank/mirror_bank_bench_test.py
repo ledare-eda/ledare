@@ -1,207 +1,118 @@
-"""Output-step reductions and the bench's stimulus on both PDKs."""
+"""The bench's output step simulated through OutputStep on both PDKs: its
+instance as its spec's test calls it, at the nominal corner and temperature,
+each step direction, run alone by its type (`data_run.call` and
+`measured`), with the window's end sampled too, another output stepped
+down, and at a finer step. Its arithmetic, plan and refusals are its own
+test's (measurements/output_step_test.py)."""
 
 from __future__ import annotations
 
 import math
 import unittest
+from typing import cast
 
 import numpy as np
+from google.protobuf.message import Message
 
 from blocks.mirror_bank import mirror_bank_parameters
+from blocks.mirror_bank.measurements import output_step_pb2
+from blocks.mirror_bank.measurements.output_step import OutputStep
+from blocks.mirror_bank.measurements.output_step_pb2 import OutputStepParameters
 from blocks.mirror_bank.mirror_bank import mirror_bank
-from blocks.mirror_bank.mirror_bank_bench import MirrorBankBench, step_response
-from blocks.mirror_bank.mirror_bank_pb2 import OutputStep
 from ledare import analysis
 from ledare.pdk import pdk as pdk_lib
-from ledare.quantity.quantity import value_in
-from ledare.spec.bench import use
+from ledare.quantity.quantity import Quantity, value_in
+from ledare.schematic.schematic import Generator
+from ledare.spec import data_run, data_spec
 from ledare.spec.conditions import nominal
-from ledare.spec.preparation import prepare
+from ledare.spec.dut import dut as dut_lib
+from ledare.spec.dut import dut_pb2
+
+# The bank's spec of data, by its path in the runfiles.
+_SPEC = "_main/blocks/mirror_bank/mirror_bank_data_spec.binpb"
+
+# Each output's error at 20 ns, the spec's, and at the window's end; and
+# its recovery within 1 % and 0.2 %, the spec's.
+_SAMPLES_S = (2e-8, 4e-7)
 
 
-def _times(count: int) -> np.ndarray:
-    return np.arange(-1, count - 1, dtype=float) * 1e-9
+class _Bank:
+    """The bank's schematic on a PDK, as its spec's tests call its bench's
+    instances."""
 
-
-def _response(
-    current: list[float],
-    sample_s: tuple[float, ...] = (),
-    fractions: tuple[float, ...] = (),
-) -> OutputStep:
-    return step_response(
-        "outd",
-        _times(len(current)),
-        np.array([0.4] + [1.4] * (len(current) - 1)),
-        np.array([0.7, 0.69] + [0.7] * (len(current) - 2)),
-        {"outa": np.array(current) * 1e-6},
-        sample_s,
-        fractions,
-    )
-
-
-class OutputStepTest(unittest.TestCase):
-    def test_signed_error_is_interpolated_from_the_initial_current(self) -> None:
-        last = float(np.nextafter(_times(5)[-1], math.inf))
-        response = _response([10, 12, 10, 8, 10], sample_s=(5e-10, 1.5e-09, last))
-        errors = [value_in(e, "1") for e in response.outputs["outa"].error]
-        self.assertAlmostEqual(errors[0], 0.1)
-        self.assertAlmostEqual(errors[1], -0.1)
-        self.assertAlmostEqual(errors[2], 0.0)
-        absolute = [value_in(e, "1") for e in response.outputs["outa"].absolute_error]
-        self.assertAlmostEqual(absolute[1], 0.1)
-        self.assertAlmostEqual(value_in(response.bias_kick, "V"), 0.01)
-
-    def test_recovery_waits_for_the_last_excursion(self) -> None:
-        response = _response([10, 12, 10, 12, 10, 10], fractions=(0.05,))
-        (settling,) = response.outputs["outa"].settling
-        self.assertAlmostEqual(value_in(settling, "s"), 3e-9)
-
-    def test_a_persistent_change_does_not_settle_to_its_new_current(self) -> None:
-        response = _response([10, 12, 11, 11], sample_s=(2e-09,), fractions=(0.05,))
-        (settling,) = response.outputs["outa"].settling
-        self.assertEqual(value_in(settling, "s"), math.inf)
-        (error,) = response.outputs["outa"].error
-        self.assertAlmostEqual(value_in(error, "1"), 0.1)
-
-    def test_always_inside_the_band_is_zero_and_zero_current_is_undefined(self) -> None:
-        (settling,) = (
-            _response([10, 10, 10], fractions=(0.01,)).outputs["outa"].settling
+    def __init__(self, name: str) -> None:
+        self.pdk = pdk_lib.load(name)
+        params = mirror_bank_parameters.parameters(name)
+        schematic = mirror_bank(params, self.pdk)
+        self.block: dut_pb2.BlockUnderTest = dut_lib.block_under_test(
+            label="//blocks/mirror_bank:mirror_bank",
+            reference="blocks.mirror_bank.mirror_bank:mirror_bank",
+            generator=cast(Generator[Message], mirror_bank),
+            parameters=params,
+            requirements=mirror_bank_parameters.requirements(name),
+            pdk=self.pdk,
+            schematic=schematic,
+            dut=schematic,
+            lvs=None,
+            places=None,
+            area=None,
+            coupling=False,
+            estimated=(),
+            stressed=(),
+            declined=(),
+            overrides={},
+            process="blocks.process",
+            cases=False,
         )
-        self.assertEqual(value_in(settling, "s"), 0.0)
-        for asked in ({"sample_s": (0.0,)}, {"fractions": (0.01,)}):
-            with self.subTest(asked=asked):
-                outa = _response([0, 1, 0], **asked).outputs["outa"]
-                self.assertEqual(len(outa.error), 0)
-                self.assertEqual(len(outa.absolute_error), 0)
-                self.assertEqual(len(outa.settling), 0)
-                # Its waveform is kept.
-                self.assertEqual(len(outa.current), 3)
+        self.found = data_spec.found_of(_SPEC)
 
-    def test_a_zero_current_output_leaves_the_others_figures(self) -> None:
-        response = step_response(
-            "outd",
-            _times(3),
-            np.array([0.4, 1.4, 1.4]),
-            np.array([0.7, 0.69, 0.7]),
-            {
-                "outa": np.array([10, 11, 10]) * 1e-6,
-                "outd": np.array([0, 20, 40]) * 1e-6,
-            },
-            (0.0,),
-            (0.05,),
+    def step(
+        self,
+        direction: float,
+        *,
+        stepped: str | None = None,
+        max_step_s: float | None = None,
+    ) -> output_step_pb2.OutputStep:
+        """The spec's output step of `direction`, 1 up and -1 down, with
+        the window's end sampled too, of the `stepped` ammeter's output
+        unless the spec's, and at a longest step of `max_step_s` where
+        given."""
+        requests = data_run.call(
+            self.found,
+            self.block,
+            "test_output_step",
+            self.pdk,
+            swept={"step_direction": direction},
         )
-        (error,) = response.outputs["outa"].error
-        self.assertAlmostEqual(value_in(error, "1"), 0.1)
-        self.assertEqual(len(response.outputs["outa"].settling), 1)
-        outd = response.outputs["outd"]
-        self.assertEqual((len(outd.error), len(outd.settling)), (0, 0))
-
-    def test_invalid_times_and_bands_are_refused(self) -> None:
-        for after in (-1e-9, 2e-9, math.nan, math.inf):
-            with self.subTest(after=after):
-                with self.assertRaisesRegex(ValueError, "observation window"):
-                    _response([10, 11, 10], sample_s=(after,))
-        for fraction in (0.0, -0.01, math.nan, math.inf):
-            with self.subTest(fraction=fraction):
-                with self.assertRaisesRegex(ValueError, "finite and positive"):
-                    _response([10, 11, 10], fractions=(fraction,))
+        parameters = data_run.parameters_of(requests, OutputStepParameters)
+        del parameters.samples[:]
+        parameters.samples.extend(Quantity(value=t, unit="s") for t in _SAMPLES_S)
+        if stepped is not None:
+            parameters.stepped.name = stepped
+        if max_step_s is not None:
+            parameters.max_step.CopyFrom(Quantity(value=max_step_s, unit="s"))
+        return data_run.measured(
+            OutputStep,
+            data_run.with_parameters(requests, parameters),
+            self.pdk,
+            output_step_pb2.OutputStep,
+        )
 
 
 class BenchTest(unittest.TestCase):
-    def test_output_step_simulates_its_fixture(self) -> None:
-        """An output step's transient is its fixture's testbench, the other
-        outputs held at half the supply by default, and the operating point
-        and the output curve bind the bench's reference current, and the
-        curve its supply."""
-        name = "gf180mcuD"
-        params = mirror_bank_parameters.parameters(name)
-        pdk = pdk_lib.load(name)
-        (condition,) = nominal.resolve(pdk)
-        reference = value_in(params.reference_current, "A")
-        bench = MirrorBankBench(mirror_bank(params, pdk), condition, reference)
-        level = condition.vdd / 2
-        simulation = bench._prepare_output_step(
-            "outd", level - 0.5, level + 0.5, 1e-9, 400e-9
-        )
-        self.assertEqual(
-            simulation.bench.package,
-            bench.output_step_testbench(
-                "outd", level - 0.5, level + 0.5, 1e-9, level
-            ).package,
-        )
-        self.assertEqual(bench.operating_point(level).kwargs["reference"], reference)
-        curve = bench.output_curve(2.0, fraction=0.01)
-        self.assertEqual(curve.kwargs["reference"], reference)
-        self.assertEqual(curve.kwargs["supply"], condition.vdd)
-
     def test_output_selection_directions_and_time_step(self) -> None:
         """On both PDKs: the ramp reaches its stated endpoints, another
         output can be stepped down, and halving the maximum internal time
         step changes the kick and the error by less than 0.5 %, and
         recovery by at most 0.5 % or two coarse steps."""
         for name in mirror_bank_parameters.PROCESSES:
-            params = mirror_bank_parameters.parameters(name)
-            pdk = pdk_lib.load(name)
-            (condition,) = nominal.resolve(pdk)
-            bench = MirrorBankBench(
-                mirror_bank(params, pdk),
-                condition,
-                value_in(params.reference_current, "A"),
-            )
+            bank = _Bank(name)
+            (condition,) = nominal.resolve(bank.pdk)
+            # The outputs' middle, half the supply, at the nominal condition.
             low, high = condition.vdd / 2 - 0.5, condition.vdd / 2 + 0.5
-            # Each output's error at 20 ns and at the window's end, and its
-            # recovery within 1 % and 0.2 %.
-            sample_s, fractions = (2e-08, 4e-07), (0.01, 0.002)
-            bench = prepare(
-                use(
-                    bench,
-                    MirrorBankBench.output_step.call(
-                        "outd",
-                        low,
-                        high,
-                        1e-9,
-                        400e-9,
-                        sample_s=sample_s,
-                        fractions=fractions,
-                    ),
-                    MirrorBankBench.output_step.call(
-                        "outd",
-                        low,
-                        high,
-                        1e-9,
-                        400e-9,
-                        max_step_s=50e-12,
-                        sample_s=sample_s,
-                        fractions=fractions,
-                    ),
-                    MirrorBankBench.output_step.call(
-                        "outc",
-                        high,
-                        low,
-                        1e-9,
-                        400e-9,
-                        sample_s=sample_s,
-                        fractions=fractions,
-                    ),
-                )
-            )
-            coarse = bench.output_step(
-                "outd", low, high, 1e-9, 400e-9, sample_s=sample_s, fractions=fractions
-            )
-            fine = bench.output_step(
-                "outd",
-                low,
-                high,
-                1e-9,
-                400e-9,
-                max_step_s=50e-12,
-                sample_s=sample_s,
-                fractions=fractions,
-            )
-            falling = bench.output_step(
-                "outc", high, low, 1e-9, 400e-9, sample_s=sample_s, fractions=fractions
-            )
-            # outa's.
+            coarse = bank.step(1.0)
+            fine = bank.step(1.0, max_step_s=50e-12)
+            falling = bank.step(-1.0, stepped="AC")
             coarse_a, fine_a, falling_a = (
                 r.outputs["outa"] for r in (coarse, fine, falling)
             )
@@ -228,6 +139,7 @@ class BenchTest(unittest.TestCase):
                         all(float(r.current[0]) > 0 for r in response.outputs.values())
                     )
             with self.subTest(pdk=name):
+                self.assertEqual((coarse.output, falling.output), ("outd", "outc"))
                 self.assertGreater(value_in(coarse_a.error[0], "1"), 0.0)
                 self.assertLess(value_in(falling_a.error[0], "1"), 0.0)
                 self.assertAlmostEqual(
@@ -249,40 +161,6 @@ class BenchTest(unittest.TestCase):
                         settled,
                         delta=max(200e-12, 0.005 * settled),
                     )
-            with self.assertRaisesRegex(ValueError, "unknown output"):
-                prepare(
-                    use(
-                        bench,
-                        MirrorBankBench.output_step.call(
-                            "ibias", low, high, 1e-9, 400e-9
-                        ),
-                    )
-                )
-            with self.assertRaisesRegex(ValueError, "finite"):
-                prepare(
-                    use(
-                        bench,
-                        MirrorBankBench.output_step.call(
-                            "outd", math.nan, high, 1e-9, 400e-9
-                        ),
-                    )
-                )
-            with self.assertRaisesRegex(ValueError, "finite and positive"):
-                prepare(
-                    use(
-                        bench,
-                        MirrorBankBench.output_step.call("outd", low, high, 0, 400e-9),
-                    )
-                )
-            with self.assertRaisesRegex(ValueError, "max_step_s"):
-                prepare(
-                    use(
-                        bench,
-                        MirrorBankBench.output_step.call(
-                            "outd", low, high, 1e-9, 400e-9, max_step_s=-1e-12
-                        ),
-                    )
-                )
 
 
 if __name__ == "__main__":

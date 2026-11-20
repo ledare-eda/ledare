@@ -18,7 +18,7 @@ use expectations::gradients::sensitivity;
 use expectations::recording::Expectation;
 use expectations::statistics::{mean, samples, sigma};
 use expectations::values::Given;
-use measurement_rust_proto::ledare::Measurement;
+use measurement_rust_proto::ledare::{Measurement, limit};
 use pdk_rust_proto::ledare::voltage_figures::Kind;
 use pdk_rust_proto::ledare::{
     AddedMismatch, CapacitorClass, MismatchCell, Pdk, ResistorClass, Simulation, VoltageFigure,
@@ -32,7 +32,6 @@ use session_rust_proto::ledare::sim::{SessionResult, Waveform};
 use spec_format::model::Test;
 use spec_report_rust_proto::ledare::{ChosenMismatch, ChosenStress, SpecReport};
 
-use crate::BlockUnderTest;
 use crate::conditions::Condition;
 use crate::evaluation::Evaluation;
 use crate::figures::Extracted;
@@ -41,6 +40,7 @@ use crate::readback_tests::{COEFFICIENTS, finger, written};
 use crate::report::{Check, Shard, report};
 use crate::results::Results;
 use crate::tests::{block, message, messages, pdk, pool, q, quantity, spec};
+use crate::{BlockUnderTest, Coupling};
 
 const RESULT: &str = "ledare.runner_test.ProbeResult";
 
@@ -677,6 +677,176 @@ fn is_true_records_its_conditions_as_expect_true_does() {
             ),
             (value, "", passed, key, count),
             "{expectation}"
+        );
+    }
+}
+
+#[test]
+fn a_limit_of_each_keys_own_holds_each_figure_to_its_own_bound() {
+    // Each error held to its own bound, its double, which its record holds;
+    // and a relative tolerance about each key's own target.
+    let pool = pool();
+    let report = |expectation: &str| {
+        simple_report(
+            &TESTS.replace(
+                r#"at_least(gain.gain, q("2 V/V"), label = "gain"),"#,
+                expectation,
+            ),
+            &extracted(&pool, &gains()),
+        )
+    };
+    let found = report(r#"at_most(each(gain.errors), each(gain.errors * 2), label = "{}_error"),"#);
+    assert_eq!(found.errors, Vec::new());
+    let condition = found.measurements.first().map(|m| m.condition.clone());
+    let bounds: Vec<(String, f64, f64)> = found
+        .measurements
+        .iter()
+        .filter(|m| m.label.ends_with("_error") && Some(&m.condition) == condition.as_ref())
+        .map(|m| {
+            let Some(limit::Kind::AtMost(most)) = m.limit.kind else {
+                panic!("{}: an upper bound", m.label);
+            };
+            (m.label.clone(), m.value, most)
+        })
+        .collect();
+    assert_eq!(
+        bounds,
+        [
+            ("0_error".to_string(), 3.0, 6.0),
+            ("1_error".to_string(), 6.0, 12.0),
+            ("2_error".to_string(), 9.0, 18.0),
+        ]
+    );
+    let relative = report(
+        r#"within_relative(each(gain.tracks.voltages["tail"]), each(gain.tracks.voltages["tail"]), 0.1, label = "{}_tail"),"#,
+    );
+    assert_eq!(relative.errors, Vec::new());
+    assert!(
+        relative
+            .measurements
+            .iter()
+            .filter(|m| m.label.ends_with("_tail"))
+            .all(|m| m.passed)
+    );
+    // A bound whose keys aren't the value's, refused as the expectation
+    // core refuses a mapping of other keys.
+    let other = report(r#"at_most(each(gain.errors), each(gain.errors[1:]), label = "{}_error"),"#);
+    let messages: Vec<&str> = other.errors.iter().map(|e| e.message.as_str()).collect();
+    assert!(
+        messages
+            .iter()
+            .any(|m| m.contains("a limit's keys ['1', '2'] aren't the values' ['0', '1', '2']")),
+        "{messages:?}"
+    );
+}
+
+#[test]
+fn sum_adds_the_layouts_coupling_into_a_net_as_pythons_sum_does() {
+    // The coupling into ibias by aggressor, in their keys' order, outa's,
+    // outb's and outc's, added as Python's sum adds floats, compensated:
+    // in order, outb's and outc's magnitudes, 1 F each, would round away
+    // from outa's 1e16 F, whose spacing is 2 F.
+    let coupled = |aggressors: &[(&str, f64)]| Coupling {
+        aggressors: aggressors
+            .iter()
+            .map(|(net, farads)| (net.to_string(), q(*farads, "F")))
+            .collect(),
+        ..Default::default()
+    };
+    let block = |aggressors: &[(&str, f64)]| BlockUnderTest {
+        coupling: [("ibias".to_string(), coupled(aggressors))]
+            .into_iter()
+            .collect(),
+        ..reported()
+    };
+    let three = block(&[("outc", -1.0), ("outa", 1e16), ("outb", 1.0)]);
+    let report = |expectation: &str, block: &BlockUnderTest| {
+        written_report(
+            &format!(r#""coupling": test(expect = [{expectation}]),"#),
+            &protocol::Responses::default(),
+            block,
+            &Preparation::default(),
+            (Vec::new(), Vec::new()),
+        )
+        .expect("a report")
+    };
+    let values = |found: &SpecReport| -> Vec<(String, f64, String)> {
+        assert_eq!(found.errors, Vec::new());
+        found
+            .measurements
+            .iter()
+            .map(|m| (m.label.clone(), m.value, m.unit.clone()))
+            .collect()
+    };
+    for (expectation, expected) in [
+        (
+            r#"at_most(sum(abs(layout().coupling["ibias"])), q("2 F"), label = "coupling")"#,
+            vec![("coupling", 1e16 + 2.0, "F")],
+        ),
+        (
+            r#"at_most(sum(abs(layout().coupling["ibias"]) / 2), q("2 F"), label = "coupling")"#,
+            vec![("coupling", 5e15 + 1.0, "F")],
+        ),
+        (
+            r#"at_most(sum(layout().coupling["ibias"]), q("2 F"), label = "coupling")"#,
+            vec![("coupling", 1e16, "F")],
+        ),
+        (
+            r#"at_most(each(layout().coupling["ibias"]), q("2 F"), label = "{}_coupling")"#,
+            vec![
+                ("outa_coupling", 1e16, "F"),
+                ("outb_coupling", 1.0, "F"),
+                ("outc_coupling", -1.0, "F"),
+            ],
+        ),
+        (
+            r#"at_most(layout().coupling["ibias"]["outb"], q("2 F"), label = "outb")"#,
+            vec![("outb", 1.0, "F")],
+        ),
+    ] {
+        assert_eq!(
+            values(&report(expectation, &three)),
+            measured(&expected),
+            "{expectation}"
+        );
+    }
+    // every records the one nearest failing, with its key.
+    let found = report(
+        r#"at_most(every(layout().coupling["ibias"]), q("2 F"), label = "coupling")"#,
+        &three,
+    );
+    assert_eq!(found.errors, Vec::new());
+    let every = &found.measurements[0];
+    assert_eq!((every.value, every.every.key.as_str()), (1e16, "outa"));
+    // A net that isn't sensitive, a block that carries no coupling, an
+    // aggressor that couples nothing, and a sum of none.
+    for (expectation, block, why) in [
+        (
+            r#"at_most(sum(layout().coupling["vdd"]), q("2 F"), label = "coupling")"#,
+            three.clone(),
+            "vdd is no sensitive net of the block's schematic, whose coupling layout().coupling reads: its sensitive nets are ibias",
+        ),
+        (
+            r#"at_most(sum(layout().coupling["ibias"]), q("2 F"), label = "coupling")"#,
+            reported(),
+            "the block under test carries no coupling into ibias, which layout().coupling reads: its schematic declares no sensitive net",
+        ),
+        (
+            r#"at_most(layout().coupling["ibias"]["vdd"], q("2 F"), label = "coupling")"#,
+            three.clone(),
+            "vdd couples nothing into ibias: its aggressors are outa, outb and outc",
+        ),
+        (
+            r#"at_most(sum(layout().coupling["ibias"]), q("2 F"), label = "coupling")"#,
+            block(&[]),
+            "sum(...) adds the figures of layout().coupling[\"ibias\"], which has none",
+        ),
+    ] {
+        let found = report(expectation, &block);
+        let messages: Vec<&str> = found.errors.iter().map(|e| e.message.as_str()).collect();
+        assert!(
+            messages.iter().any(|m| m.contains(why)),
+            "{expectation}: {messages:?}"
         );
     }
 }

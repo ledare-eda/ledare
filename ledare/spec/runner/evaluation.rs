@@ -30,7 +30,7 @@ use expectations::recording::Expectation as Stated;
 use expectations::several::{
     self, Bound, Checked, Each, Every, Expectations, Fault, Offered, PerKey, Stated as Several,
 };
-use expectations::statistics::{mean, samples, sigma};
+use expectations::statistics::{builtin_sum, mean, samples, sigma};
 use expectations::values::Given;
 use holds_rust_proto::ledare::Holds;
 use measurement_rust_proto::ledare::Measurement;
@@ -39,7 +39,7 @@ use quantity_from_python::Location;
 use quantity_rust_proto::ledare::Quantity;
 use spec_format::estimates::{Operand, Step, analysis, binary, call, unary};
 use spec_format::model::{Expectation, Expression, Test, expectation, measure};
-use spec_format::{Converted, Formulas, Read, Statistic, Values};
+use spec_format::{Converted, Formulas, LAYOUT, Read, Statistic, Values};
 
 use crate::BlockUnderTest;
 use crate::conditions::{Condition, gradients};
@@ -236,7 +236,13 @@ impl Reading<'_> {
             several::expectation(&stated.label, Several::Every(every), holds)
                 .map_err(|fault| at(fault.to_string()))?
         } else {
-            let given = given(self.figure(&stated.value, true)?);
+            // One figure, or the sum of several, `sum(...)`.
+            let figure = if stated.sum {
+                self.sum(stated)?
+            } else {
+                self.figure(&stated.value, true)?
+            };
+            let given = given(figure);
             let holds = self.holds(stated)?;
             Stated::new(&stated.label, false, vec![(String::new(), given)], holds)
                 .map_err(|refusal| at(refusal.to_string()))?
@@ -369,7 +375,37 @@ impl Reading<'_> {
         let each = Each::new(Some(keys), 0, values).map_err(fault)?;
         let expectations =
             Expectations::new(&each, &stated.label, self.holds(stated)?).map_err(fault)?;
-        let same = |bound: Quantity| PerKey::Same(Bound::Quantity(bound));
+        // A bound the same for every key, or each key's own, `each(...)`,
+        // of a path across a collection with the value's keys, which the
+        // expectation core holds to them.
+        let bound = |expression: &Expression| -> Result<PerKey<Bound>, String> {
+            if !expression.each {
+                return Ok(PerKey::Same(Bound::Quantity(self.limit(expression)?)));
+            }
+            let (keys, figures) = self.crossing_figures(stated, expression)?;
+            let own = keys
+                .into_iter()
+                .zip(figures)
+                .map(|(key, figure)| {
+                    let quantity = figure.quantity().ok_or_else(|| {
+                        at(format!(
+                            "{key}: a limit is a quantity, not a statistic of samples"
+                        ))
+                    })?;
+                    Ok((key, Bound::Quantity(quantity)))
+                })
+                .collect::<Result<Vec<_>, String>>()?;
+            Ok(PerKey::Own(own))
+        };
+        let fraction_of = |figure: Figure| -> Result<f64, String> {
+            match figure {
+                Figure::Number(fraction) => Ok(fraction),
+                Figure::Quantity(fraction) => {
+                    value_in(&fraction, "1", "a relative tolerance").map_err(&at)
+                }
+                Figure::Estimate(_) => Err(at("a relative tolerance is a number".to_string())),
+            }
+        };
         let made = match &stated.limit {
             Some(expectation::Limit::IsTrue(_)) => {
                 return Err(at(
@@ -377,32 +413,28 @@ impl Reading<'_> {
                 )
                 .into());
             }
-            Some(expectation::Limit::AtLeast(limit)) => {
-                expectations.at_least(&same(self.limit(limit)?))
+            Some(expectation::Limit::AtLeast(limit)) => expectations.at_least(&bound(limit)?),
+            Some(expectation::Limit::AtMost(limit)) => expectations.at_most(&bound(limit)?),
+            Some(expectation::Limit::Between(range)) => {
+                expectations.between(&bound(&range.low)?, &bound(&range.high)?)
             }
-            Some(expectation::Limit::AtMost(limit)) => {
-                expectations.at_most(&same(self.limit(limit)?))
+            Some(expectation::Limit::Within(tolerance)) => {
+                expectations.within(&bound(&tolerance.target)?, &bound(&tolerance.tolerance)?)
             }
-            Some(expectation::Limit::Between(range)) => expectations.between(
-                &same(self.limit(&range.low)?),
-                &same(self.limit(&range.high)?),
-            ),
-            Some(expectation::Limit::Within(tolerance)) => expectations.within(
-                &same(self.limit(&tolerance.target)?),
-                &same(self.limit(&tolerance.tolerance)?),
-            ),
             Some(expectation::Limit::WithinRelative(tolerance)) => {
-                let target = same(self.limit(&tolerance.target)?);
-                let fraction = match self.figure(&tolerance.tolerance, false)? {
-                    Figure::Number(fraction) => fraction,
-                    Figure::Quantity(fraction) => {
-                        value_in(&fraction, "1", "a relative tolerance").map_err(&at)?
-                    }
-                    Figure::Estimate(_) => {
-                        return Err(at("a relative tolerance is a number".to_string()).into());
-                    }
+                let target = bound(&tolerance.target)?;
+                let fraction = if tolerance.tolerance.each {
+                    let (keys, figures) = self.crossing_figures(stated, &tolerance.tolerance)?;
+                    let own = keys
+                        .into_iter()
+                        .zip(figures)
+                        .map(|(key, figure)| Ok((key, fraction_of(figure)?)))
+                        .collect::<Result<Vec<_>, String>>()?;
+                    PerKey::Own(own)
+                } else {
+                    PerKey::Same(fraction_of(self.figure(&tolerance.tolerance, false)?)?)
                 };
-                expectations.within_relative(&target, &PerKey::Same(fraction), |found| Ok(*found))
+                expectations.within_relative(&target, &fraction, |found| Ok(*found))
             }
             None => return Err(at(format!("{} states no limit", stated.label)).into()),
         }
@@ -433,8 +465,28 @@ impl Reading<'_> {
     /// its statistics too, of each sample's or case's, whose keys are
     /// alike, as a Python spec's comprehension over the keys computes each.
     fn crossed(&self, stated: &Expectation) -> Result<(Vec<String>, Vec<Offered>), String> {
+        let (keys, figures) = self.crossing_figures(stated, &stated.value)?;
+        Ok((
+            keys,
+            figures
+                .into_iter()
+                .map(|figure| Offered::Given(given(figure)))
+                .collect(),
+        ))
+    }
+
+    /// The keys and the figures of `expression`, `stated`'s value or a
+    /// bound of its limit of each key's own, with one path of a measure's
+    /// result across a collection, as `crossed` gives a value's: each
+    /// element's key, in the collection's order, and the expression's
+    /// figure with the path read at that element.
+    fn crossing_figures(
+        &self,
+        stated: &Expectation,
+        expression: &Expression,
+    ) -> Result<(Vec<String>, Vec<Figure>), String> {
         let at = |why: String| self.at(stated, &why);
-        let mut converted = self.converted(&stated.value, true)?;
+        let mut converted = self.converted(expression, true)?;
         self.scope.formulas.in_place(&mut converted.tree);
         for read in &mut converted.statistics {
             self.scope.formulas.in_place(&mut read.argument);
@@ -444,6 +496,14 @@ impl Reading<'_> {
             let [root, rest @ ..] = path else {
                 continue;
             };
+            // A sensitive net's coupling by aggressor, of the block's
+            // layout, `layout().coupling["ibias"]`.
+            if root == LAYOUT {
+                if let Some(crossing) = self.scope.layout_crossing(rest).map_err(&at)? {
+                    found = Some(self.one_crossing(stated, found, path, crossing)?);
+                }
+                continue;
+            }
             let Some(measure) = self.test.measures.iter().find(|found| &found.name == root) else {
                 continue;
             };
@@ -478,22 +538,13 @@ impl Reading<'_> {
                 }
             }
             if let Some(crossing) = crossing {
-                match &found {
-                    Some((other, _)) if other.as_slice() != path => {
-                        return Err(at(format!(
-                            "{}(...) reads across one collection, and this reads across {} and {}",
-                            if stated.every { "every" } else { "each" },
-                            spec_format::shown(other),
-                            spec_format::shown(path)
-                        )));
-                    }
-                    _ => found = Some((path.to_vec(), crossing)),
-                }
+                found = Some(self.one_crossing(stated, found, path, crossing)?);
             }
         }
         let Some((path, crossing)) = found else {
             return Err(at(
-                "the value reads across no collection of a measure's result".to_string(),
+                "the value reads across no collection of a measure's result or of the layout's coupling"
+                    .to_string(),
             ));
         };
         let mut keys = Vec::with_capacity(crossing.keys.len());
@@ -509,9 +560,78 @@ impl Reading<'_> {
                 read_at(&mut read.argument, &path, &element);
             }
             keys.push(key.clone());
-            values.push(Offered::Given(given(self.figure_of(one)?)));
+            values.push(self.figure_of(one)?);
         }
         Ok((keys, values))
+    }
+
+    /// The crossing of `stated`'s expression, `path`'s, `crossing`, where it
+    /// read `found` before: one path across one collection, which the
+    /// checker held it to.
+    fn one_crossing(
+        &self,
+        stated: &Expectation,
+        found: Option<(Vec<String>, Crossing)>,
+        path: &[String],
+        crossing: Crossing,
+    ) -> Result<(Vec<String>, Crossing), String> {
+        match found {
+            Some((other, _)) if other.as_slice() != path => Err(self.at(
+                stated,
+                &format!(
+                    "{}(...) reads across one collection, and this reads across {} and {}",
+                    several_word(stated),
+                    spec_format::shown(&other),
+                    spec_format::shown(path)
+                ),
+            )),
+            _ => Ok((path.to_vec(), crossing)),
+        }
+    }
+
+    /// The figure of `stated`'s value of the sum of several figures,
+    /// `sum(...)`: its expression's figure at each element of the
+    /// collection that it reads across, each in the first's unit, a number
+    /// where they are, added in their order as a Python spec's `sum` added
+    /// a comprehension's floats (`builtin_sum`); none of no figures, nor of
+    /// a statistic of Monte Carlo samples, which the checker refused.
+    fn sum(&self, stated: &Expectation) -> Result<Figure, String> {
+        let at = |why: String| self.at(stated, &why);
+        let (keys, figures) = self.crossing_figures(stated, &stated.value)?;
+        let Some(first) = figures.first() else {
+            return Err(at(format!(
+                "sum(...) adds the figures of {}, which has none",
+                stated.value.text
+            )));
+        };
+        let unit = match first {
+            Figure::Number(_) => None,
+            Figure::Quantity(value) => Some(value.unit.clone()),
+            Figure::Estimate(_) => {
+                return Err(at(
+                    "sum(...) adds quantities, not statistics of Monte Carlo samples".to_string(),
+                ));
+            }
+        };
+        let mut values = Vec::with_capacity(figures.len());
+        for (key, figure) in keys.iter().zip(&figures) {
+            values.push(match (figure, &unit) {
+                (Figure::Number(number), None) => *number,
+                (Figure::Quantity(value), Some(unit)) => {
+                    value_in(value, unit, &format!("sum(...)'s figure of {key}")).map_err(&at)?
+                }
+                _ => {
+                    return Err(at(format!(
+                        "sum(...) adds figures of one kind, and its figure of {key} is a number or a quantity where the first's isn't"
+                    )));
+                }
+            });
+        }
+        let total = builtin_sum(&values);
+        Ok(match unit {
+            None => Figure::Number(total),
+            Some(unit) => Figure::Quantity(Value::new(total, &unit)),
+        })
     }
 
     /// A limit's bound, `expression`, a quantity.
@@ -868,6 +988,17 @@ fn given(figure: Figure) -> Given {
     match figure {
         Figure::Estimate(estimate) => Given::Statistic(estimate.0),
         other => Given::Quantity(other.quantity().expect("a number or a quantity")),
+    }
+}
+
+/// The word of `stated`'s value of several figures, as a message names it.
+fn several_word(stated: &Expectation) -> &'static str {
+    if stated.every {
+        "every"
+    } else if stated.sum {
+        "sum"
+    } else {
+        "each"
     }
 }
 

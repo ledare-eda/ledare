@@ -4,7 +4,7 @@
 //! result with their descriptors, and its roles; and the ports of the block
 //! under test.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use buffa::{ExtensionSet, Message, UnknownFieldData, UnknownFields};
 use buffa_descriptor::generated::descriptor::feature_set::FieldPresence;
@@ -171,6 +171,10 @@ pub struct Schema {
     /// ports, each a port's name, direction and role, where the schema's
     /// maker gives them (`with_children`).
     pub(crate) children: Option<BTreeMap<String, PortKinds>>,
+    /// The MOSFETs of the block's source schematic, by name, which
+    /// `schematic()` reads, where the schema's maker gives them
+    /// (`with_mosfets`).
+    pub(crate) mosfets: Option<BTreeSet<String>>,
 }
 
 /// A module's ports, each its name, its direction and its role, by
@@ -242,7 +246,19 @@ impl Schema {
             ports: ports.to_vec(),
             port_kinds: BTreeMap::new(),
             children: None,
+            mosfets: None,
         })
+    }
+
+    /// This schema with the MOSFETs of the block's source schematic, each by
+    /// its device's name, as the circuit that its generator makes of its
+    /// parameters on the PDK has them, before and after layout alike, which
+    /// `schematic().mosfets["M0"]` reads: the checker refuses a name that
+    /// isn't one; without them it leaves a name to the runner, which reads
+    /// the same schematic.
+    pub fn with_mosfets(mut self, mosfets: impl IntoIterator<Item = String>) -> Schema {
+        self.mosfets = Some(mosfets.into_iter().collect());
+        self
     }
 
     /// This schema with the block's children, the instances that its

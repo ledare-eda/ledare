@@ -43,6 +43,11 @@ message Place {
 message Expression {
   string text = 1;
   Place place = 2;
+  // Of a bound of the limit of an expectation whose value is `each(...)`,
+  // that it reads across a collection with the value's keys, each key's
+  // bound its own, written `each(point.weights)`, `text` the path's
+  // expression; set nowhere else.
+  bool each = 3;
 }
 
 // A name that refers to something: by a string, a net or an element of a
@@ -91,9 +96,15 @@ message Case {
   Expression value = 3;
 }
 
-// A product of axes of conditions, as a formula binds it.
+// A product of axes of conditions, as a formula binds it, and the products
+// that a sum of them adds after it, `pvt = corners("tt") * temperatures(-40,
+// 27, 125) + corners("ff", "fs") * temperatures(-40)`, as conditions.py's
+// `+` joins two sets.
 message Conditions {
   repeated Axis axes = 1;
+  // The products that the sum adds, each's conditions after those of the
+  // products before it; each of axes alone, without products of its own.
+  repeated Conditions added = 2;
 }
 
 // ---------------------------------------------------------------------------
@@ -369,6 +380,11 @@ message Test {
   Place place = 2;
   // Where it measures: a product of axes; none, at the nominal condition.
   repeated Axis conditions = 3;
+  // The products of axes that a sum of conditions adds after
+  // `conditions`, `+ corners("ff", "fs") * temperatures(-40)`, each's
+  // conditions after those before it, as a formula's `Conditions.added`;
+  // none beside no conditions.
+  repeated Conditions added = 7;
   // What it reads of the bench, each by a name of its own.
   repeated Measure measures = 4;
   repeated Expectation expectations = 5;
@@ -472,6 +488,13 @@ message Expectation {
   // (`ledare.Every`): `every(curve.current_budget)`, a path of a measure's
   // result across a collection's elements. `each` isn't set beside it.
   bool every = 13;
+  // Whether the value is the sum of several figures, one measurement:
+  // `sum(abs(layout().coupling["ibias"]))`, an expression of one path
+  // across a collection's elements, read at each element and added in the
+  // collection's order, a map's keys sorted by their code points, as a
+  // Python spec adds a comprehension's. Neither `each` nor `every` is set
+  // beside it.
+  bool sum = 15;
   // The figures of `each` written as a dict in the file,
   // `each({"low": low.dc_gain, "high": high.dc_gain})`, each key a name and
   // its value an expression as an expectation's value is, by their keys in

@@ -488,6 +488,7 @@ py_test(
         "//ledare/quantity",
         "//ledare/schematic",
         "//ledare/signoff:verification_py_pb2",
+        "//ledare/spec/dut",
     ],
 )
 
@@ -1319,6 +1320,7 @@ py_library(
     name = "data_run",
     srcs = ["data_run.py"],
     deps = [
+        ":conditions",
         ":data_spec_py_pb2",
         ":preparation",
         ":preparation_py_pb2",
@@ -1327,6 +1329,7 @@ py_library(
         "//ledare:parallel",
         "//ledare/pdk",
         "//ledare/pdk:stress_estimates",
+        "//ledare/quantity",
         "//ledare/sim:session_cache",
         "//ledare/sim:session_py_pb2",
         "//ledare/sim:simulator",
@@ -1334,6 +1337,7 @@ py_library(
         "//ledare/spec/measurements",
         "//ledare/spec/measurements:description_py_pb2",
         "//ledare/spec/measurements:protocol_py_pb2",
+        "//tools/python:protobuf",
     ],
 )
 

@@ -72,15 +72,15 @@ class SweepDataTest(unittest.TestCase):
 
         # The area's test, and the offset's Monte Carlo samples, which deal
         # an extracted block's mismatch by its units.
-        self.assertEqual(reads("ota"), data_run.LayoutReads(True, False, True))
+        self.assertEqual(reads("ota"), data_run.LayoutReads(True, False, True, False))
         self.assertEqual(
             reads("ota", "test_operating_point"),
-            data_run.LayoutReads(False, False, False),
+            data_run.LayoutReads(False, False, False, False),
         )
         # And the low-offset OTA's offset per gradient, whose cases shift its
         # fingers where they are, before layout too.
         found = reads("ota_low_offset", "test_gradient")
-        self.assertEqual(found, data_run.LayoutReads(False, True, False))
+        self.assertEqual(found, data_run.LayoutReads(False, True, False, False))
         self.assertTrue(found.places(extracted=False))
         self.assertFalse(reads("ota", "test_offset").places(extracted=False))
         self.assertTrue(reads("ota", "test_offset").places(extracted=True))

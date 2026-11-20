@@ -229,7 +229,7 @@ fn a_formula_reads_the_words_and_the_formulas_above_it() {
     assert_eq!(
         reads("level * 1"),
         [
-            "bench:1:5: nothing is named level here: an expression reads the fields of p(), r() and condition(), as p().bias_current"
+            "bench:1:5: nothing is named level here: an expression reads the fields of p(), r(), condition() and schematic(), as p().bias_current"
         ]
     );
     // A bench's formula reads no figure that a spec's expectations alone
@@ -267,7 +267,7 @@ fn a_formula_reads_the_words_and_the_formulas_above_it() {
             "at_least(response.dc_gain, x, label = \"gain\")"
         ),
         [
-            "spec:1:5: nothing is named response here: an expression reads the fields of p(), r(), condition(), process() and pdk(), as p().bias_current"
+            "spec:1:5: nothing is named response here: an expression reads the fields of p(), r(), condition(), schematic(), process() and pdk(), as p().bias_current"
         ]
     );
     assert_eq!(
@@ -758,7 +758,7 @@ fn a_model_s_formulas_are_held_to_the_reader_s_rules() {
     let found = faults(&bench, &edited);
     for expected in [
         "a formula of conditions calls an axis or names a formula of conditions above it, as pvt = corners() * temperatures(-40, 27, 125): other does neither, and would read as a formula of a value",
-        "valued names pvt, a formula of conditions above it, as a factor, so its file reads it as a product of conditions: bind it as one",
+        "valued names pvt, a formula of conditions above it, as a factor or a term, so its file reads it as conditions: bind it as conditions",
         "if is one of Python's own words, which no name can be: name it otherwise",
     ] {
         assert!(

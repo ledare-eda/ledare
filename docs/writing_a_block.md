@@ -697,15 +697,15 @@ class DoubleTailSpec(
   leakage). A spec that says neither, or both, or doesn't mark exactly one state
   typical, fails when its class is defined. A bench that builds its testbench
   inside the method that simulates it gets a method that builds it, which both
-  call, as the mirror bank's `MirrorBankBench.testbench` is for its
-  `operating_point`:
+  call. A spec of data declares a state as a testbench of one of its bench's
+  fixtures, as the mirror bank's typical state, the reference current in and the
+  outputs at the middle of their range, as its ratios' test simulates the bank:
 
   ```python
-  @operating_point(typical=True)
-  def nominal_outputs(self, condition: Condition) -> Block:
-      # The reference current in and the outputs at their nominal voltage,
-      # as test_ratios simulates the bank.
-      return self._bench(condition).testbench(self._nominal_output(condition))
+  "nominal_outputs": dc_state(
+      testbench(bench().held, level = middle),
+      typical = True,
+  ),
   ```
 
   The symmetry test simulates the typical state at the nominal condition, with
@@ -811,29 +811,34 @@ class DoubleTailSpec(
 
 Classify victims with `sensitive("net")` and switching nets with
 `aggressor("net")` in the schematic's `intents`; bias ports and clock ports
-supply those defaults. `self.coupling(net)` is a pure Spec query, with no
-declared solver work:
+supply those defaults. A spec of data reads a victim's coupling as
+`layout().coupling["ibias"]`, and a Python spec as `self.coupling("ibias")`, a
+pure query, with no declared solver work, as the mirror bank's spec adds its
+aggressors':
 
 ```python
-@spec()
-def test_coupling(self, condition: Condition) -> None:
-    coupling = sum(abs(c) for c in self.coupling("ibias").values())
-    expect(Quantity(value=coupling, unit="F"), "ibias_coupling").at_most(
-        self.requirements.max_ibias_coupling
-    )
+"coupling": test(
+    expect = [
+        at_most(
+            sum(abs(layout().coupling["ibias"])),
+            r().max_ibias_coupling,
+            label = "ibias_coupling",
+        ),
+    ],
+),
 ```
 
-It returns extracted wiring capacitance in farads by aggressor; for a mirrored
-victim it returns each aggressor's signed coupling difference to the two sides,
-or with `difference=False` its coupling to the victim alone, which moves both
-sides alike, as a clock's into a latch's two outputs does. The victim and its
-image are excluded as aggressors. Before layout each value is zero; an unknown
-or unclassified victim is still an error. The Spec supplies swings, weights and
-limits; the classification alone adds no acceptance target or routing
-constraint. State whether a limit is application-derived or a fixed regression
-ceiling, and retain the behavioral checks that measure the effect. See
-[intents.md](intents.md#sensitive-nets-and-aggressors) and the mirror bank and
-double tail for checked examples.
+It gives extracted wiring capacitance in farads by aggressor; for a mirrored
+victim each aggressor's signed coupling difference to the two sides, or, of a
+Python spec's `self.coupling(net, difference=False)`, its coupling to the victim
+alone, which moves both sides alike, as a clock's into a latch's two outputs
+does. The victim and its image are excluded as aggressors. Before layout each
+value is zero; an unknown or unclassified victim is still an error. The Spec
+supplies swings, weights and limits; the classification alone adds no acceptance
+target or routing constraint. State whether a limit is application-derived or a
+fixed regression ceiling, and retain the behavioral checks that measure the
+effect. See [intents.md](intents.md#sensitive-nets-and-aggressors) and the
+mirror bank and double tail for checked examples.
 
 ### Gradients across the die
 
@@ -873,25 +878,27 @@ sensitivity is the measurement's change per V/m of threshold gradient (a
 measurement in volts gives metres: 1 µm is 1 µV per mV/mm) and per %/mm of
 current factor, for each polarity along x and along y, and
 `threshold_sensitivity` and `current_factor_sensitivity`, as a Python spec's
-`worst`, add the two polarities' worst directions. A Python spec's
-`gradient_sensitivities` reduces several measurements that one simulation gives,
-by key, such as the mirror bank's four outputs' ratios. Neither PDK publishes a
-gradient, so the size is an assumption about the process, which every spec reads
-from `blocks/process.py`, per PDK (10 mV/mm and 1 %/mm), so that the blocks of
-one die assume one process. The limit is the spec's: the share of its budget
-that it gives each gradient over the gradient assumed, a tenth of its budget for
-the random offset at 3 sigma in every spec so far, said beside it
-([the blocks' table](../blocks/README.md#gradients) lists each block's). The
-measurement should be cheap and precise to well below the effect: the folded
-cascode's offset from an operating point (its bench's `offset`, an
-AmplifierOffset), not a step search. A clocked comparator has no operating point
-to give it, and its step search over decisions is good to its step, 2 mV, where
-a gradient moves its offset by microvolts: its bench finds the offset from where
-the latch's regeneration starts instead (the StrongARM's bench's `regeneration`,
-the library's RegenerationOffset, from `analysis.regeneration_offset`), with
-cycles centred on it, and a test of the type on the bench's fixture checks that
-under gradients, and with an offset 5 mV from zero, the decisions change within
-a microvolt of it (`strongarm_offsets_test.py`).
+`worst`, add the two polarities' worst directions. Several measurements that one
+simulation gives, by key, are each key's, a spec of data's
+`each(threshold_sensitivity(cases.normalized_ratios))`, such as the mirror
+bank's four outputs' ratios, and a Python spec's `gradient_sensitivities`.
+Neither PDK publishes a gradient, so the size is an assumption about the
+process, which every spec reads from `blocks/process.py`, per PDK (10 mV/mm and
+1 %/mm), so that the blocks of one die assume one process. The limit is the
+spec's: the share of its budget that it gives each gradient over the gradient
+assumed, a tenth of its budget for the random offset at 3 sigma in every spec so
+far, said beside it ([the blocks' table](../blocks/README.md#gradients) lists
+each block's). The measurement should be cheap and precise to well below the
+effect: the folded cascode's offset from an operating point (its bench's
+`offset`, an AmplifierOffset), not a step search. A clocked comparator has no
+operating point to give it, and its step search over decisions is good to its
+step, 2 mV, where a gradient moves its offset by microvolts: its bench finds the
+offset from where the latch's regeneration starts instead (the StrongARM's
+bench's `regeneration`, the library's RegenerationOffset, from
+`analysis.regeneration_offset`), with cycles centred on it, and a test of the
+type on the bench's fixture checks that under gradients, and with an offset 5 mV
+from zero, the decisions change within a microvolt of it
+(`strongarm_offsets_test.py`).
 
 The block needs a layout generator: the spec check reads the cells that the
 block's layout action drew and recognises their fingers (`fingers.py`), and

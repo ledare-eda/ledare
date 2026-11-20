@@ -474,7 +474,9 @@ def spec_report(
     doesn't run (`dut.block_under_test`), and of its layout, which it draws
     in process, only what the tests read (`data_run.layout_reads`), as
     `run_spec` draws it only where a test asks: so that a schematic_only
-    sweep of tests that read none needs no layout that draws."""
+    sweep of tests that read none needs no layout that draws. The wiring's
+    coupling, likewise, is of the variant's block, 0 of each aggressor
+    before layout."""
     found = _data_spec(block)
     if found is None:
         runner.run_spec(
@@ -513,6 +515,7 @@ def spec_report(
         lvs=lvs,
         places=cell if reads.places(extracted=lvs is not None) else None,
         area=cell if reads.area else None,
+        coupling=reads.coupling,
         estimated=variant.estimated,
         stressed=variant.stressed,
         declined=variant.declined,

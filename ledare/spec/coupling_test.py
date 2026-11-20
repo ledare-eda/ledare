@@ -1,4 +1,6 @@
-"""Coupling measurements select declared signals and preserve extracted net identity."""
+"""Coupling measurements select declared signals and preserve extracted net
+identity; and what the block under test carries of them for a spec of data,
+`layout().coupling`, is what a Python spec's `coupling` gives."""
 
 from __future__ import annotations
 
@@ -13,6 +15,7 @@ from ledare.schematic.intents import Aggressor, Sensitive, Symmetric
 from ledare.schematic.schematic import Block, Netlist, bias, clock, ground, inp, out
 from ledare.signoff import verification_pb2
 from ledare.spec.conditions import Condition, nominal
+from ledare.spec.dut import dut as dut_lib
 from ledare.spec.spec import Spec, expect, record, spec
 
 
@@ -154,6 +157,34 @@ C5 inp inn 99p
         bare = Block(_extracted(self.single(), "").package)
         with self.assertRaisesRegex(ValueError, "source schematic"):
             self.check(bare).coupling("ibias")
+
+    def test_the_block_under_test_carries_each_sensitive_net_s_coupling(self) -> None:
+        # Of every sensitive net, by its name, each aggressor's figure the
+        # Python spec's, a mirrored net's less its image's; before layout
+        # 0 of each.
+        source = self.pair()
+        dut = _extracted(
+            source, "C1 clk inp.n0 2f\nC2 clk inn.n1 5f\nC3 outp.t0 inp 4f"
+        )
+        for block in (dut, source):
+            with self.subTest(extracted=block is dut):
+                found = dut_lib.wiring_coupling(block, self.pdk)
+                self.assertEqual(sorted(found), ["inn", "inp"])
+                for net, into in found.items():
+                    expected = self.check(block).coupling(net)
+                    self.assertEqual(
+                        {a: (q.value, q.unit) for a, q in into.aggressors.items()},
+                        {a: (value, "F") for a, value in expected.items()},
+                    )
+        self.assertAlmostEqual(
+            dut_lib.wiring_coupling(dut, self.pdk)["inp"].aggressors["clk"].value
+            / 1e-15,
+            -3,
+        )
+        # A block of no sensitive net carries none.
+        netlist = Netlist()
+        plain = netlist.build("plain", [out("out", no_connect=True)])
+        self.assertEqual(dut_lib.wiring_coupling(plain, self.pdk), {})
 
     def test_spec_expectation_checks_and_records_the_measured_coupling(self) -> None:
         class CouplingSpec(

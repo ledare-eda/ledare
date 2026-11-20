@@ -447,8 +447,10 @@ impl<'t> Reader<'t> {
                     format!("{name} binds conditions, which a bench has none of: a spec's tests read conditions"),
                 );
             }
+            let (axes, added) = self.sum(value)?;
             formula::Value::Conditions(Box::new(Conditions {
-                axes: self.conditions(value)?,
+                axes,
+                added,
                 ..Default::default()
             }))
         } else if let Py::Subscript(subscript) = value
@@ -1616,18 +1618,20 @@ impl<'t> Reader<'t> {
                 let (call, _) = self.call_of(value, &["test"], &format!("test {name}"))?;
                 let bound = self.bind(call, &TEST)?;
                 let conditions = match bound.keyword("conditions") {
-                    Some(conditions) => self.conditions(conditions),
-                    None => Some(Vec::new()),
+                    Some(conditions) => self.sum(conditions),
+                    None => Some((Vec::new(), Vec::new())),
                 };
                 let measures = match bound.keyword("measures") {
                     Some(measures) => self.measures(measures),
                     None => Some(Vec::new()),
                 };
                 let expectations = self.expectations(bound.keyword("expect")?);
+                let (conditions, added) = conditions?;
                 Some(Test {
                     name: name.clone(),
                     place: self.place(range).into(),
-                    conditions: conditions?,
+                    conditions,
+                    added,
                     measures: measures?,
                     expectations: expectations?,
                     doc: bound.doc,
@@ -1640,6 +1644,44 @@ impl<'t> Reader<'t> {
             }
         }
         ok.then_some(tests)
+    }
+
+    /// A sum of products of axes, as conditions.py's `+` joins two sets,
+    /// `corners("tt") * temperatures(-40, 27, 125) + corners("ff") *
+    /// temperatures(-40)`: its first product's axes, and each product that
+    /// it adds after it, in their order; one product adds none.
+    fn sum(&mut self, expr: &Py) -> Option<(Vec<Axis>, Vec<Conditions>)> {
+        let mut terms = Vec::new();
+        let mut stack = vec![expr];
+        while let Some(expr) = stack.pop() {
+            match expr {
+                Py::BinOp(binary) if binary.op == ruff_python_ast::Operator::Add => {
+                    stack.push(&binary.right);
+                    stack.push(&binary.left);
+                }
+                other => terms.push(other),
+            }
+        }
+        let mut products = Vec::new();
+        let mut ok = true;
+        for term in terms {
+            match self.conditions(term) {
+                Some(axes) => products.push(axes),
+                None => ok = false,
+            }
+        }
+        if !ok {
+            return None;
+        }
+        let mut products = products.into_iter();
+        let first = products.next().unwrap_or_default();
+        let added = products
+            .map(|axes| Conditions {
+                axes,
+                ..Default::default()
+            })
+            .collect();
+        Some((first, added))
     }
 
     /// A product of axes, `corners() * temperatures(-40, 27, 125)`.
@@ -1682,6 +1724,14 @@ impl<'t> Reader<'t> {
                 }))),
                 ..Default::default()
             });
+        }
+        if let Py::BinOp(binary) = expr
+            && binary.op == ruff_python_ast::Operator::Add
+        {
+            return self.fail(
+                expr.range(),
+                "a product of conditions multiplies axes and formulas of conditions, and no sum written in it: bind the sum to a formula, both = corners(\"tt\") + corners(\"ff\") * temperatures(-40), and multiply by its name",
+            );
         }
         let mut forms: Vec<String> = AXES.iter().map(|word| format!("{word}(...)")).collect();
         forms.push("a formula of conditions, by its name".to_string());
@@ -1953,11 +2003,13 @@ impl<'t> Reader<'t> {
             );
         }
         // A value written `each(...)`, several figures, each held to the
-        // limit apart: a path of a measure's result across a collection, or
-        // a dict written here, its entries in their order; or `every(...)`
-        // of such a path, every figure held to it; and the flag.
+        // limit apart: a path across a collection, or a dict written here,
+        // its entries in their order; `every(...)` of such a path, every
+        // figure held to it; or `sum(...)` of one, its figures added; and
+        // the flag.
         let mut each = false;
         let mut every = false;
+        let mut sum = false;
         let mut entries = Some(Vec::new());
         let mut operands = Vec::new();
         for (index, arg) in bound.positional.iter().enumerate() {
@@ -1987,6 +2039,32 @@ impl<'t> Reader<'t> {
                     }
                     every = true;
                     path
+                }
+                Py::Call(call) if index == 0 && word_of(call) == Some(SUM) => {
+                    let read = &call.arguments;
+                    let ([path], []) = (read.args.as_ref(), read.keywords.as_ref()) else {
+                        return self.fail(call.range(), SUM_READS);
+                    };
+                    if let Py::Dict(_) = path {
+                        return self.fail(call.range(), SUM_READS);
+                    }
+                    sum = true;
+                    path
+                }
+                // A bound of each key's own, of a path across a collection
+                // with the value's keys, `each(point.weights)`.
+                Py::Call(call) if index > 0 && word_of(call) == Some(EACH) => {
+                    let read = &call.arguments;
+                    let ([path], []) = (read.args.as_ref(), read.keywords.as_ref()) else {
+                        return self.fail(call.range(), names::EACH_LIMIT);
+                    };
+                    if let Py::Dict(_) = path {
+                        return self.fail(call.range(), names::EACH_LIMIT);
+                    }
+                    let mut bound = self.expression(path, true)?;
+                    bound.each = true;
+                    operands.push(Some(bound));
+                    continue;
                 }
                 other => other,
             };
@@ -2032,6 +2110,7 @@ impl<'t> Reader<'t> {
             holds: holds.into(),
             each,
             every,
+            sum,
             entries,
             ..Default::default()
         })
@@ -2071,6 +2150,13 @@ pub(crate) const EACH: &str = "each";
 /// limit, one measurement of the one nearest failing:
 /// `every(curve.current_budget)`.
 pub(crate) const EVERY: &str = "every";
+
+/// The word of an expectation's value of the sum of several figures, one
+/// measurement: `sum(abs(layout().coupling["ibias"]))`.
+pub(crate) const SUM: &str = "sum";
+
+/// What `sum(...)` reads, as its refusals say.
+const SUM_READS: &str = "sum(...) adds the figures of one path across a collection's elements, or of an expression of it, as sum(abs(layout().coupling[\"ibias\"])) or sum(curve.current_budget)";
 
 /// What `every(...)` reads, as its refusals say.
 const EVERY_READS: &str = "every(...) reads one path of a measure's result across a collection's elements, as every(curve.current_budget) or every(cycles.cycles[1:].decision_time)";
@@ -2169,17 +2255,23 @@ fn is_fixture(value: &Py) -> bool {
     matches!(value, Py::Call(call) if word_of(call) == Some("fixture"))
 }
 
-/// Whether `value`, a formula's, is a product of conditions: a product, of
-/// `*`, of which a factor calls an axis, `corners(...)`, `passive_corners(...)`,
-/// `temperatures(...)`, `supplies(...)` or `sweep(...)`, or names one of `conditions`, the
-/// formulas of conditions above it, so that a formula's kind is what the
-/// bindings that it reads make it: an alias of conditions, `other = pvt`, is
-/// conditions. Read without recursing along it.
+/// Whether `value`, a formula's, is conditions: a sum, of `+`, of products,
+/// of `*`, of which a factor calls an axis, `corners(...)`,
+/// `passive_corners(...)`, `temperatures(...)`, `supplies(...)` or
+/// `sweep(...)`, or names one of `conditions`, the formulas of conditions
+/// above it, so that a formula's kind is what the bindings that it reads
+/// make it: an alias of conditions, `other = pvt`, is conditions. Read
+/// without recursing along it.
 fn is_conditions(value: &Py, conditions: &[String]) -> bool {
     let mut stack = vec![value];
     while let Some(expr) = stack.pop() {
         match expr {
-            Py::BinOp(binary) if binary.op == ruff_python_ast::Operator::Mult => {
+            Py::BinOp(binary)
+                if matches!(
+                    binary.op,
+                    ruff_python_ast::Operator::Mult | ruff_python_ast::Operator::Add
+                ) =>
+            {
                 stack.push(&binary.right);
                 stack.push(&binary.left);
             }

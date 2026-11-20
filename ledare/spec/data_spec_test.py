@@ -284,6 +284,42 @@ class DataSpecTest(unittest.TestCase):
             _held(spec.dut, hot, hot.vdd * 0.75).package,
         )
 
+    def test_a_state_reads_the_block_s_source_schematic(self) -> None:
+        # A hook reads `schematic()` as any expression does: the steered
+        # state's level times the inverter's MN's multiplier, 1, of its
+        # source schematic, which the hooks are given.
+        spec_text = _runfile("ledare/tests/data_spec_test/loaded.spec").read_text()
+        level = "steered_level = condition().vdd * 0.75"
+        self.assertIn(level, spec_text)
+        with tempfile.TemporaryDirectory() as directory:
+            read = Path(directory) / "read.spec"
+            read.write_text(
+                spec_text.replace(
+                    level, level + ' * schematic().mosfets["MN"].multiplier', 1
+                )
+            )
+            spec = _spec(self.pdk, _files(spec=read))
+            states = {state.name: state for state in dc_states(type(spec))}
+            high = states["high"].testbench(spec, self.condition)
+            self.assertEqual(
+                high.package,
+                _held(spec.dut, self.condition, self.condition.vdd * 0.75).package,
+            )
+            # One that it lacks, refused as the checker refuses it.
+            lacking = Path(directory) / "lacking.spec"
+            lacking.write_text(
+                spec_text.replace(
+                    level, level + ' * schematic().mosfets["MX"].multiplier', 1
+                )
+            )
+            with self.assertRaisesRegex(
+                ValueError,
+                r"the block's schematic has no MOSFET MX: its MOSFETs are MN",
+            ):
+                made = _spec(self.pdk, _files(spec=lacking))
+                lacked = {state.name: state for state in dc_states(type(made))}
+                lacked["high"].testbench(made, self.condition)
+
     def test_an_activity_is_its_testbench_and_its_times(self) -> None:
         spec = _spec(self.pdk)
         cycling, driven, rising, stepping = activities(type(spec))

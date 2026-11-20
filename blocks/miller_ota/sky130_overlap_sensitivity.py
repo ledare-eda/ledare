@@ -160,6 +160,7 @@ def under_test(
         lvs=None,
         places=None,
         area=None,
+        coupling=False,
         estimated=mismatch_estimates.load(pdk),
         # SKY130's models have the stress of the diffusion's length: no
         # estimate of it.

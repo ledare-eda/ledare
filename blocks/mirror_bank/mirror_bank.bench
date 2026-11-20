@@ -1,0 +1,85 @@
+middle = (r().lowest_output_per_supply + r().highest_output_per_supply) / 2 * condition().vdd
+outa_weight = schematic().mosfets["M1"].multiplier / schematic().mosfets["M0"].multiplier
+outb_weight = schematic().mosfets["M2"].multiplier / schematic().mosfets["M0"].multiplier
+outc_weight = schematic().mosfets["M3"].multiplier / schematic().mosfets["M0"].multiplier
+outd_weight = schematic().mosfets["M4"].multiplier / schematic().mosfets["M0"].multiplier
+step = condition()["step_direction"] * q("0.5 V")
+
+held = fixture(
+    parameters = {"level": "V"},
+    drawing = r"""
+  [gnd]        [vo]         [vo]         [vo]         [vo]         [vo]
+    |            |            |            |            |            |
+    p            p            p            p            p            p
+  IBIAS         VOUT          AA           AB           AC           AD
+    n            n            n            n            n            n
+    |            |            |            |            |            |
+ [ibias]       [gnd]        [outa]       [outb]       [outc]       [outd]
+
+      DUT([ibias] [outa] [outb] [outc] [outd] vss)
+                                              |
+                                            [gnd]
+""",
+    ground = "gnd",
+    elements = {
+        "DUT": dut(),
+        "IBIAS": isource(p().reference_current, doc = "The reference current, into ibias."),
+        "VOUT": vsource(level, doc = "Every output's level, through its ammeter."),
+        "AA": vsource(q("0 V")),
+        "AB": vsource(q("0 V")),
+        "AC": vsource(q("0 V")),
+        "AD": vsource(q("0 V")),
+    },
+    doc = """
+        The bank fed its reference current into ibias, every output held at the level by one source
+        through an ammeter of its own, AA to AD, a 0 V source whose current flows into outa to outd.
+    """,
+)
+
+bench(
+    measurements = {
+        "operating_point": output_ratios(
+            testbench(held, level = middle),
+            ammeters = ["AA", "AB", "AC", "AD"],
+            weights = [outa_weight, outb_weight, outc_weight, outd_weight],
+            input = "ibias",
+            reference = p().reference_current,
+            doc = """
+                The outputs at the middle of their loads' range, each one's ratio to the reference
+                current and to its weight, each its transistor's multiplier over the reference's.
+            """,
+        ),
+        "output_curve": output_compliance(
+            testbench(held, level = q("0 V")),
+            ammeters = ["AA", "AB", "AC", "AD"],
+            weights = [outa_weight, outb_weight, outc_weight, outd_weight],
+            swept = "VOUT",
+            stop = condition().vdd,
+            reference = p().reference_current,
+            band = r().max_output_error,
+            doc = """
+                The outputs swept from 0 V to the supply, each condition's own, and the span in
+                which each sinks within the band of its nominal current.
+            """,
+        ),
+        "output_step": output_step(
+            testbench(held, level = middle),
+            ammeters = ["AA", "AB", "AC", "AD"],
+            stepped = "AD",
+            held = "VOUT",
+            input = "ibias",
+            before = middle - step,
+            after = middle + step,
+            rise = q("1e-9 s"),
+            observe = q("4e-7 s"),
+            samples = [q("2e-8 s")],
+            fractions = [q("0.01 1"), q("0.002 1")],
+            doc = """
+                A 1 V step on outd in 1 ns about the middle of the range, its direction the
+                condition's, the other outputs held there: their errors 20 ns after it and their
+                recovery within 1 % and 0.2 % of their currents before it (README.md, "Output
+                steps").
+            """,
+        ),
+    },
+)

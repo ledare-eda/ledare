@@ -206,6 +206,7 @@ class DataRunTest(unittest.TestCase):
             lvs=None,
             places=None,
             area=None,
+            coupling=False,
             estimated=mismatch_estimates.load(self.pdk),
             stressed=stress_estimates.load(self.pdk),
             declined=(),
@@ -340,6 +341,37 @@ class DataRunTest(unittest.TestCase):
         stuck = data_run.answered_alone(_Stuck, requests, self.pdk)[request.id]
         self.assertIn("the search found nothing", stuck.error)
 
+    def test_a_test_s_call_is_picked_at_its_condition_and_measured(self) -> None:
+        found = _found()
+        requests = data_run.call(found, self.block, "test_supply", self.pdk)
+        (request,) = requests.requests
+        self.assertEqual(list(requests.fixtures), [request.fixture])
+        result = data_run.measured(
+            OperatingPoint, requests, self.pdk, OperatingPointResult
+        )
+        (measured,) = self._run(["test_supply"]).measurements
+        self.assertEqual(value_in(result.currents["VDD"], "A"), measured.value)
+        # Its parameters changed, it measures what they say; and what its
+        # type refuses, the error.
+        parameters = data_run.parameters_of(requests, OperatingPointParameters)
+        parameters.voltages.append(Net(name="y"))
+        changed = data_run.with_parameters(requests, parameters)
+        voltages = data_run.measured(
+            OperatingPoint, changed, self.pdk, OperatingPointResult
+        ).voltages
+        self.assertEqual(list(voltages), ["y"])
+        parameters.voltages.append(Net(name="none"))
+        with self.assertRaisesRegex(ValueError, "none"):
+            data_run.measured(
+                OperatingPoint,
+                data_run.with_parameters(requests, parameters),
+                self.pdk,
+                OperatingPointResult,
+            )
+        # A condition at which the test calls none.
+        with self.assertRaisesRegex(ValueError, "test_supply calls 0 instances"):
+            data_run.call(found, self.block, "test_supply", self.pdk, supply_scale=2.0)
+
     def test_a_call_answered_alone_is_held_to_what_ngspice_read_back(self) -> None:
         """Of the extracted inverter, whose finger takes Ledare's estimate
         of its stress, the session reads back what ngspice simulated of it,
@@ -365,6 +397,7 @@ class DataRunTest(unittest.TestCase):
             ),
             places=None,
             area=None,
+            coupling=False,
             estimated=(),
             stressed=stress_estimates.load(self.pdk),
             declined=(),
@@ -372,6 +405,10 @@ class DataRunTest(unittest.TestCase):
             process=None,
             cases=False,
         )
+        # Of an extracted block, its source schematic, which `schematic()`
+        # reads, as of the schematic itself.
+        self.assertEqual(block.schematic, self.schematic.package)
+        self.assertEqual(self.block.schematic, self.schematic.package)
         (requests,) = data_run.calls(_found(), block, ["test_supply"]).values()
         (request,) = requests.requests
         answered = data_run.answered_alone(OperatingPoint, requests, self.pdk)

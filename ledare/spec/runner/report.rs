@@ -118,8 +118,8 @@ pub fn report(
     let formulas = Formulas::of(&check.spec.formulas, check.spec_file)?;
     let mut conditions = Vec::new();
     for test in &tests {
-        let axes = formulas.expanded(&test.conditions, check.spec_file)?;
-        conditions.push(resolve(&axes, pdk)?);
+        let expanded = formulas.expanded(&test.conditions, &test.added, check.spec_file)?;
+        conditions.push(resolve(&expanded, pdk)?);
     }
     let mut names: Vec<String> = block.cases.iter().map(|case| case.name.clone()).collect();
     for (test, resolved) in tests.iter().zip(&conditions) {
@@ -193,7 +193,10 @@ fn record_supply_cap(
     recorded.kind = cap.kind;
     recorded.source = cap.source.clone();
     for test in tests {
-        let stated = above_cap(&formulas.expanded(&test.conditions, file)?, &cap);
+        let stated = above_cap(
+            &formulas.expanded(&test.conditions, &test.added, file)?,
+            &cap,
+        );
         if !stated.is_empty() {
             recorded.capped.push(CappedTest {
                 test: format!("test_{}", test.name),

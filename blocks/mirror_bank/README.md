@@ -13,44 +13,60 @@ doesn't have (see [Dummies and turning](#dummies-and-turning)).
   ([schematic_format.md](../../docs/schematic_format.md)), with (M1, M2) as
   symmetric pairs: swapping the two unit outputs, with their ports, maps the
   circuit to itself; and its matched groups (see [Matching](#matching)). The
-  bench and the spec read each output's net and weight from the circuit: M1 to
-  M4's drains' nets, and each one's multiplier over M0's.
-- `mirror_bank_bench.py`: an ideal current source into `ibias`, and every output
-  held at one voltage through a 0 V source of its own that measures its current:
-  the operating point, and a DC sweep of the outputs from 0 to the supply.
-  `output_step` ramps any output either way with the others held at one voltage,
-  half the supply by default (the spec gives their nominal voltage), retaining
-  the waveforms and measuring the bias kick, current errors and recovery (see
-  [Output steps](#output-steps)). Its fixtures, the testbench and the output
-  step's, its preparations and its readers stand apart, as
-  `docs/decisions/specs.md` ("A bench holds its fixtures, its preparations and
-  its readers apart, ...") asks.
+  bench reads each output's weight from the circuit, its transistor's multiplier
+  over M0's, `schematic().mosfets["M3"].multiplier`, before and after layout
+  alike.
+- `mirror_bank.bench`: the bench as data
+  ([bench_format.md](../../docs/bench_format.md)), its fixture an ideal current
+  source into `ibias` and every output held at one voltage by `VOUT` through a 0
+  V source of its own, `AA` to `AD`, that measures its current; and an instance
+  of each of the bank's own types: the operating point with the outputs at the
+  middle of their range, a DC sweep of the outputs from 0 to the supply, and a 1
+  V step on `outd` either way about the middle, retaining the waveforms and
+  measuring the bias kick, current errors and recovery (see
+  [Output steps](#output-steps)). Each condition's sweep is to its own supply,
+  so that a condition stands alone: the three supplies of a corner and
+  temperature are three small DC decks, where a sweep to the highest of them
+  made one, which the port to data gave up, as a word for a test's highest
+  supply would make a condition read its test's others, and the type computing
+  it would restate the spec's supplies in the bench.
 - `mirror_bank.stk`: the layout, a [stick diagram](../../docs/stick_format.md)
   that the BUILD names (`layout = "mirror_bank.stk"`), which the framework draws
   in build actions: the units in a common-centroid array of six rows between
   four tap rows, placed as native rows, and their routing, with its symmetries
   and its shield (see [Layout](#layout)).
-- `mirror_bank_spec.py`: with the reference current of the parameters (5 µA):
-  each output's ratio to the reference with the outputs at half the supply, and
-  the input's voltage, over corners, temperatures (-40, 27 and 125 °C) and
-  supplies (0.9, 1 and 1.1 of the nominal one); over the same conditions, the
-  range of output voltages over which each output stays within 2.5 % of its
-  nominal current; the 3-sigma spread of each ratio from mismatch over 100 Monte
-  Carlo samples at tt and each temperature, and at ff and fs at -40 °C; each
+- `mirror_bank.spec`: the spec as data, with the reference current of the
+  parameters (5 µA): each output's ratio to the reference about its own weight
+  (`each(point.weights)`) with the outputs at half the supply, and the input's
+  voltage, over corners, temperatures (-40, 27 and 125 °C) and supplies (0.9, 1
+  and 1.1 of the nominal one); over the same conditions, the range of output
+  voltages over which each output stays within 2.5 % of its nominal current; the
+  3-sigma spread of each ratio from mismatch over 100 Monte Carlo samples at tt
+  and each temperature, and at ff and fs at -40 °C, a sum of conditions; each
   ratio's error per unit of a gradient across the die; the current that the bank
-  takes, the reference's and the outputs'; the outputs' coupling to `ibias`; and
-  the cell's area. At the nominal condition, a rising and a falling step on
-  `outd` check regressions in the bias kick and the other outputs' errors and
-  recovery.
+  takes, the reference's and the outputs'; the outputs' coupling to `ibias`, its
+  aggressors' added (`sum(abs(layout().coupling["ibias"]))`); and the cell's
+  area. At the nominal condition, a rising and a falling step on `outd` check
+  regressions in the bias kick and the other outputs' errors and recovery.
+- `measurements/`: the bank's own measurement types, each its module, its proto
+  and its tests, which the BUILD declares, each naming an output by its
+  ammeter's net: OutputRatios (`output_ratios.py`), the operating point, each
+  output's ratio to the reference and to its weight; OutputCompliance
+  (`output_compliance.py`), the outputs swept by the source that holds them, and
+  each one's span within the band; and OutputStep (`output_step.py`), one
+  output's ammeter driven to step it, the others' errors and recovery.
 - `requirements/`: what the use below requires on each PDK, which the spec
   reads: the range of the outputs' voltages, whose middle is their nominal
   voltage, and the limits on the ratios, their spread, the input's headroom, the
   current, the area, the output step and the coupling
   (`MirrorBankRequirements`), with where each comes from.
 
-The output ports are named by letters, not by their weights (`out1a`): a
-parent's drawing connects a block's pins by pin lists, whose labels are
-lower-case letters only.
+The output ports are named by letters, not by their weights (`out1a`), which
+named its outputs when a pin list's labels were lower-case letters only. A
+bracketed pin's label takes digits after its first letter since the CDAC's port
+(decisions/schematics.md, "A bracketed pin's label is a lower-case letter,
+..."), so a parent could connect `[out1a]`; the letters stay, as its layout's
+picture, its reports' labels and its spec name the outputs by them.
 
 The [qualification record](qualification/README.md) gives the wiring
 capacitances, and the sizes that its sweep checks through the whole spec on
@@ -183,44 +199,52 @@ bias of its own, would need two saturation voltages, about 0.45 V, still more.
 
 ## Output steps
 
-`MirrorBankBench.output_step(output, before_v, after_v, rise_s, observe_s)`
-holds the reference current constant and every other output at `held_v`, half
-the supply unless given (the spec gives the outputs' nominal voltage), ramps the
-chosen output from `before_v` to `after_v`, and observes the response for
-`observe_s` after the ramp. Either direction and every output can be chosen. The
-sources are ideal; a DAC's reference driver, switches and loads will give its
-own conditions.
+OutputStep (`measurements/output_step.py`), of the bench's `output_step`, holds
+the reference current constant and every other output at the level of the source
+that holds them (`held`, the outputs' nominal voltage), drives the chosen
+output's ammeter (`stepped`) so that its output ramps from `before` to `after`
+in `rise`, and observes the response for `observe` after the ramp. Either
+direction and every output can be chosen. The sources are ideal; a DAC's
+reference driver, switches and loads will give its own conditions.
 
-The returned `OutputStep`, a message of `mirror_bank.proto`, keeps `time`, the
-stepped output's `voltage` and `bias_voltage`, and each output's current in
-`outputs`, a map by its net. Time is in seconds from the end of the ramp;
-negative samples include the initial hold and ramp. `bias_kick` is a quantity in
-V for the largest departure of `ibias` from its initial voltage, including the
-ramp. What the step is read at are the measurement's parameters: at each of
-`sample_s`, each output's `error` is a quantity in `1` for the signed fractional
-departure of its current from its initial current, interpolated at a time in the
-observation window, and `absolute_error` its magnitude; for each of `fractions`,
-its `settling` is a quantity in seconds for the first sample after the last
-excursion outside that fraction of the initial current, or zero if always inside
-and infinity if outside at the end of observation. Using the initial current
-matters: a permanent change must not appear to recover to its new value. A
-fractional error of a zero initial current is undefined: such an output keeps
-its current but has none of these figures, and the other outputs keep theirs.
+The returned `OutputStep`, a message of `measurements/output_step.proto`, keeps
+`time`, the stepped output's `voltage` and `bias_voltage`, and each output's
+current in `outputs`, a map by its net. Time is in seconds from the end of the
+ramp; negative samples include the initial hold and ramp. `bias_kick` is a
+quantity in V for the largest departure of `ibias` from its initial voltage,
+including the ramp. What the step is read at are the measurement's parameters:
+at each of `samples`, each output's `error` is a quantity in `1` for the signed
+fractional departure of its current from its initial current, interpolated at a
+time in the observation window, and `absolute_error` its magnitude; for each of
+`fractions`, its `settling` is a quantity in seconds for the first sample after
+the last excursion outside that fraction of the initial current, or zero if
+always inside and infinity if outside at the end of observation. Using the
+initial current matters: a permanent change must not appear to recover to its
+new value. A fractional error of a zero initial current is undefined: such an
+output keeps its current but has none of these figures, and the other outputs
+keep theirs.
+
+The bench's instance, whose `step` is the condition's direction times 0.5 V, and
+what the spec reads of its response, `response`:
 
 ```python
-response = bench.output_step(
-    output="outd",
-    before_v=condition.vdd / 2 - 0.5,
-    after_v=condition.vdd / 2 + 0.5,
-    rise_s=1e-9,
-    observe_s=400e-9,
-    sample_s=(20e-9,),
-    fractions=(0.01,),
-)
-kick = response.bias_kick
-(error,) = response.outputs["outa"].error
-(recovery,) = response.outputs["outa"].settling
+"output_step": output_step(
+    testbench(held, level = middle),
+    ammeters = ["AA", "AB", "AC", "AD"],
+    stepped = "AD",
+    held = "VOUT",
+    input = "ibias",
+    before = middle - step,
+    after = middle + step,
+    rise = q("1e-9 s"),
+    observe = q("4e-7 s"),
+    samples = [q("2e-8 s")],
+    fractions = [q("0.01 1"), q("0.002 1")],
+),
 ```
+
+`response.bias_kick`, `response.outputs["outa"].absolute_error[0]` and
+`response.outputs["outa"].settling[0]`.
 
 The spec's `test_output_step` runs that 1 V ramp in 1 ns, rising and falling as
 declared conditions (`step_direction`), at tt, 27 C and the nominal supply,
@@ -251,8 +275,9 @@ time step is at most 100 ps for this experiment, with a 20 ps transient output
 step. A scratch comparison on both netlists and both PDKs halves the maximum
 internal step to 50 ps: the kick and current error move by less than 0.02 %, and
 recovery by less than 2 %, well below the ceilings' headroom.
-`mirror_bank_bench_test` checks the schematic's time-step convergence, the
-stimulus on both PDKs and measurements on made-up traces, including a late
+`mirror_bank_bench_test` checks the schematic's time-step convergence and the
+stimulus on both PDKs, the spec's step as its test calls it, and
+`output_step_test` the measurements on made-up traces, including a late
 excursion and a persistent error that must never count as recovered.
 
 ## Coupling regression
@@ -638,23 +663,23 @@ it, and M3's collectors can't stand where they would cover as much.
 
 After layout, the symmetry test (`:mirror_bank_<pdk>_symmetry`) compares the
 members by precise's parasitic rules, at the typical DC state that the spec
-declares (`nominal_outputs` in `mirror_bank_spec.py`: the reference current in
-and the outputs at half the supply, as `test_ratios` and `test_matching`
-simulate the bank). The same drops are within their limits, a tenth of two
-units' random offset scaled to the members' fingers: the largest difference is
-of the gates' mean potentials on `ibias`, `outb`'s and `outd`'s 21.5 µV apart on
-gf180mcuD (limit 65.9 µV), and of the sources' on `vss`, the reference's and
-`outc`'s 53.6 µV on sky130A (65.4 µV), 82 % of the limit, which takes the lower
-95 % bound of the units' spread over 100 samples; the unit outputs' are alike.
-The bank falls short of the same coupling, which `known_violations` lists: each
-output's drains are collected and fed to its column on wiring whose length
-doesn't follow its number of fingers, so per finger `outa`'s and `outb`'s 4
-couple 0.40 fF to `vss`, `outc`'s 8 1.37 fF and `outd`'s 16 0.68 fF on gf180mcuD
-(0.26, 1.38 and 0.68 fF on sky130A), and to `ibias` 0.31, 0.27 and 0.20 fF
-(0.45, 0.26 and 0.20 fF), where the limit is 0.01 fF and 1 %. A ratioed group's
-drains can't be wired alike per finger short of wiring every unit alike. The
-reference, whose drain is on `ibias`, is left out, as a diode is, and the unit
-outputs' coupling is left to the symmetry test's pairs, which find them alike.
+declares (`nominal_outputs` in `mirror_bank.spec`: the reference current in and
+the outputs at half the supply, as `test_ratios` and `test_matching` simulate
+the bank). The same drops are within their limits, a tenth of two units' random
+offset scaled to the members' fingers: the largest difference is of the gates'
+mean potentials on `ibias`, `outb`'s and `outd`'s 21.5 µV apart on gf180mcuD
+(limit 65.9 µV), and of the sources' on `vss`, the reference's and `outc`'s 53.6
+µV on sky130A (65.4 µV), 82 % of the limit, which takes the lower 95 % bound of
+the units' spread over 100 samples; the unit outputs' are alike. The bank falls
+short of the same coupling, which `known_violations` lists: each output's drains
+are collected and fed to its column on wiring whose length doesn't follow its
+number of fingers, so per finger `outa`'s and `outb`'s 4 couple 0.40 fF to
+`vss`, `outc`'s 8 1.37 fF and `outd`'s 16 0.68 fF on gf180mcuD (0.26, 1.38 and
+0.68 fF on sky130A), and to `ibias` 0.31, 0.27 and 0.20 fF (0.45, 0.26 and 0.20
+fF), where the limit is 0.01 fF and 1 %. A ratioed group's drains can't be wired
+alike per finger short of wiring every unit alike. The reference, whose drain is
+on `ibias`, is left out, as a diode is, and the unit outputs' coupling is left
+to the symmetry test's pairs, which find them alike.
 
 ### Gradients
 

@@ -29,6 +29,19 @@ fn refused<T: std::fmt::Debug>(result: Result<T, Refusal>) -> Refusal {
 }
 
 #[test]
+fn pythons_sum_compensates_each_addition_after_the_first() {
+    // Python 3.12's sum([2^53, 1, 1]) is 2^53 + 2, where adding in order
+    // gives 2^53, each 1 rounding back to it; and sum([1e16, 1, -1e16]) 1.
+    assert_eq!(builtin_sum(&[BIG, 1.0, 1.0]), BIG + 2.0);
+    assert_eq!(builtin_sum(&[1e16, 1.0, -1e16]), 1.0);
+    assert_eq!(builtin_sum(&[0.1; 10]), 1.0);
+    // The first is added to the start, the int 0, uncompensated: -0.0 is 0.
+    assert!(builtin_sum(&[-0.0]).is_sign_positive());
+    assert_eq!(builtin_sum(&[f64::INFINITY, 1.0]), f64::INFINITY);
+    assert_eq!(builtin_sum(&[]), 0.0);
+}
+
+#[test]
 fn fewer_than_eight_are_added_in_order_from_zero() {
     assert_eq!(sum(&[BIG, 1.0, 1.0]), BIG);
     // From 0, numpy's identity, so that -0 alone sums to 0.

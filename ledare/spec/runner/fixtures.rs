@@ -29,4 +29,4 @@ pub mod testbench;
 pub use protocol_rust_proto::ledare::measurements as protocol;
 
 /// What a Python program of the framework's writes of a spec check's block.
-pub use dut_rust_proto::ledare::dut::BlockUnderTest;
+pub use dut_rust_proto::ledare::dut::{BlockUnderTest, Coupling};

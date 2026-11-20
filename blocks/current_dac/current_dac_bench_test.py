@@ -1,6 +1,7 @@
 """The bench's fixtures simulated through its types, on both PDKs: its
 instances as its spec's tests call them, at the nominal corner and
-temperature, each run alone by its type (bench_calls.py), as the spec
+temperature, each run alone by its type (`data_run.call` and `measured`, on
+the block under test of bench_calls.py), as the spec
 measures it or with a finer step, another integration or other samples.
 The types' arithmetic and plans are their own tests' (measurements/code_transfer_test.py,
 measurements/code_transition_test.py)."""
@@ -26,7 +27,7 @@ from blocks.current_dac.measurements.code_transition_pb2 import (
 from ledare.pdk import pdk as pdk_lib
 from ledare.quantity.quantity import Quantity, value_in
 from ledare.sim.simulator import Op
-from ledare.spec import data_spec
+from ledare.spec import data_run, data_spec
 from ledare.spec.dut import dut_pb2
 from ledare.spec.measurements import protocol_pb2
 from ledare.spec.measurements.protocol import condition_of, driven, fixture_of
@@ -54,7 +55,7 @@ class _Dac:
         sample: int = 0,
         **swept: float,
     ) -> protocol_pb2.Requests:
-        return bench_calls.call(
+        return data_run.call(
             self.found,
             self.block,
             test,
@@ -65,7 +66,7 @@ class _Dac:
         )
 
     def transfer(self, requests: protocol_pb2.Requests) -> TransferCurve:
-        return bench_calls.measured(CodeTransfer, requests, self.pdk, TransferCurve)
+        return data_run.measured(CodeTransfer, requests, self.pdk, TransferCurve)
 
     def transition(
         self,
@@ -83,7 +84,7 @@ class _Dac:
         requests = self.call(
             "test_code_transition", supply_scale=supply_scale, transition=transition
         )
-        parameters = bench_calls.parameters_of(requests, CodeTransitionParameters)
+        parameters = data_run.parameters_of(requests, CodeTransitionParameters)
         if observe_s is not None:
             parameters.observe.CopyFrom(Quantity(value=observe_s, unit="s"))
         if max_step_s is not None:
@@ -92,9 +93,9 @@ class _Dac:
         if sample_s is not None:
             del parameters.samples[:]
             parameters.samples.extend(Quantity(value=t, unit="s") for t in sample_s)
-        return bench_calls.measured(
+        return data_run.measured(
             Transition,
-            bench_calls.with_parameters(requests, parameters),
+            data_run.with_parameters(requests, parameters),
             self.pdk,
             CodeTransition,
         )
@@ -112,7 +113,7 @@ class BenchTest(unittest.TestCase):
             (request,) = requests.requests
             fixture = fixture_of(requests.fixtures[request.fixture], requests.pdk)
             condition = condition_of(request.plan.condition, dac.pdk)
-            parameters = bench_calls.parameters_of(requests, CodeTransferParameters)
+            parameters = data_run.parameters_of(requests, CodeTransferParameters)
             simulation = CodeTransfer().plan(parameters, fixture, condition)[5]
             required = current_dac_parameters.requirements(name)
             with self.subTest(pdk=name):

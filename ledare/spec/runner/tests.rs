@@ -8,8 +8,8 @@ use buffa::{Message, MessageField};
 use buffa_descriptor::DescriptorPool;
 use buffa_descriptor::reflect::{DynamicMessage, ReflectMessage, Value as Field};
 use circuit_rust_proto::ledare::{
-    Connection, Device, IdealResistor, Instance, Module, Netlist, Package, PiecewiseLinear, Port,
-    Pulse, SourceValue, device, module, piecewise_linear, port, source_value,
+    Connection, Device, IdealResistor, Instance, Module, Mosfet, Netlist, Package, PiecewiseLinear,
+    Port, Pulse, SourceValue, device, module, piecewise_linear, port, source_value,
 };
 use pdk_rust_proto::ledare::{
     DescriptorSignoff, DeviceClass, MosfetVoltages, Pdk, TerminalVoltages, VoltageFigure,
@@ -19,7 +19,7 @@ use quantity::evaluator::Value;
 use quantity_rust_proto::ledare::Quantity;
 use spec_format::model::{Bench, Spec};
 use spec_format::{
-    FileDescriptorSet, Formulas, MeasurementType, TypeRole, Values, read_bench, read_spec,
+    Expanded, FileDescriptorSet, Formulas, MeasurementType, TypeRole, Values, read_bench, read_spec,
 };
 
 use crate::BlockUnderTest;
@@ -501,7 +501,8 @@ fn the_cap_is_the_least_figure_that_the_supply_bounds() {
 
 #[test]
 fn a_tests_axes_resolve_in_order_and_the_cap_makes_two_one() {
-    let found = resolve(&spec(TESTS).tests[0].conditions, &pdk()).expect("conditions");
+    let found =
+        resolve(&Expanded::product(&spec(TESTS).tests[0].conditions), &pdk()).expect("conditions");
     let cap = 1.95 / 1.8;
     // 1.1 and 1.2 of the nominal supply are both above the cap, which makes
     // them one condition at each corner.
@@ -517,15 +518,73 @@ fn a_tests_axes_resolve_in_order_and_the_cap_makes_two_one() {
 }
 
 #[test]
+fn a_sum_of_conditions_resolves_as_conditions_py_joins_and_multiplies() {
+    // A formula of a sum multiplied on either side, and a test's own sum:
+    // each product's conditions after those before it, and a factor that
+    // is a sum its conditions in their order for each condition before it,
+    // as conditions.py's `+` and `*` make them; the cap makes two of two
+    // products one.
+    let area = r#"expect = [at_most(layout().area, q("1 m^2"), label = "area")]"#;
+    let text = format!(
+        "matching = corners(\"tt\") * temperatures(-40, 27) + corners(\"ff\")\n{}",
+        spec_text(&format!(
+            r#"
+        "left": test(conditions = supplies(0.9, 1.0) * matching, {area}),
+        "right": test(conditions = matching * supplies(0.9, 1.0), {area}),
+        "own": test(conditions = corners("tt") * supplies(1.1) + corners("ss") + corners("tt") * supplies(1.2), {area}),
+"#
+        )),
+    );
+    let spec = read_spec(&text).expect("the spec reads");
+    let formulas = Formulas::of(&spec.formulas, "spec").expect("the formulas expand");
+    let resolved = |index: usize| {
+        let test = &spec.tests[index];
+        let expanded = formulas
+            .expanded(&test.conditions, &test.added, "spec")
+            .expect("the conditions expand");
+        resolve(&expanded, &pdk()).expect("conditions")
+    };
+    let at = |corner: &str, temperature_c: f64, supply_scale: f64| Condition {
+        temperature_c,
+        ..condition(corner, supply_scale)
+    };
+    let nominal = Condition::default().temperature_c;
+    assert_eq!(
+        resolved(0),
+        [
+            at("tt", -40.0, 0.9),
+            at("tt", 27.0, 0.9),
+            at("ff", nominal, 0.9),
+            at("tt", -40.0, 1.0),
+            at("tt", 27.0, 1.0),
+            at("ff", nominal, 1.0),
+        ]
+    );
+    assert_eq!(
+        resolved(1),
+        [
+            at("tt", -40.0, 0.9),
+            at("tt", -40.0, 1.0),
+            at("tt", 27.0, 0.9),
+            at("tt", 27.0, 1.0),
+            at("ff", nominal, 0.9),
+            at("ff", nominal, 1.0),
+        ]
+    );
+    let cap = 1.95 / 1.8;
+    assert_eq!(resolved(2), [condition("tt", cap), condition("ss", 1.0)]);
+}
+
+#[test]
 fn a_test_without_axes_is_at_the_nominal_condition_and_an_axis_without_names_at_all() {
     assert_eq!(
-        resolve(&[], &pdk()).expect("conditions"),
+        resolve(&Expanded::product(&[]), &pdk()).expect("conditions"),
         vec![Condition::default()]
     );
     let spec = spec(
         r#""all": test(conditions = corners() * passive_corners(), expect = [at_most(layout().area, q("1 m^2"), label = "area")]),"#,
     );
-    let found = resolve(&spec.tests[0].conditions, &pdk()).expect("conditions");
+    let found = resolve(&Expanded::product(&spec.tests[0].conditions), &pdk()).expect("conditions");
     assert_eq!(found.len(), 25);
     assert_eq!(
         (found[1].corner.as_str(), found[1].passive_corner.as_str()),
@@ -1060,6 +1119,90 @@ fn a_name_reads_the_blocks_messages_and_an_unset_number_its_default() {
 }
 
 #[test]
+fn a_name_reads_the_blocks_schematics_mosfets_multipliers() {
+    // The source schematic's MOSFETs, as a check's loading reads them of
+    // the block under test's package (load.rs, `mosfets`): of a netlist's
+    // devices, the MOSFETs alone, each its multiplier.
+    let mosfet = |name: &str, multiplier: i32| Device {
+        name: name.to_string(),
+        kind: Some(device::Kind::Mosfet(Box::new(Mosfet {
+            d: "out".to_string(),
+            multiplier,
+            ..Default::default()
+        }))),
+        ..Default::default()
+    };
+    let mut schematic = dut().testbench.as_option().expect("a package").clone();
+    let Some(module::Body::Netlist(netlist)) = &mut schematic.modules[0].body else {
+        panic!("a netlist");
+    };
+    netlist.devices.push(mosfet("M0", 2));
+    netlist.devices.push(mosfet("M3", 4));
+    let found = crate::load::mosfets(&schematic);
+    assert_eq!(
+        found,
+        BTreeMap::from([("M0".to_string(), 2), ("M3".to_string(), 4)])
+    );
+    let pool = pool();
+    let at = condition("tt", 1.0);
+    let none = BTreeMap::new();
+    let formulas = no_formulas();
+    let values = Values::new(&formulas, "test.bench");
+    let path = |dotted: &str| -> Vec<String> {
+        let (word, rest) = dotted.split_once("().").expect("a word");
+        let mut parts = vec![format!("{word}()")];
+        for part in rest.split('.') {
+            match part.split_once('[') {
+                Some((field, key)) => {
+                    parts.push(field.to_string());
+                    parts.push(format!("[{}]", key.trim_end_matches(']').trim_matches('"')));
+                }
+                None => parts.push(part.to_string()),
+            }
+        }
+        parts
+    };
+    let read = path("schematic().mosfets[\"M3\"].multiplier");
+    // A number, as the checker types it, in a bench's expression too.
+    let with = messages(&pool).with_mosfets(found);
+    let scope = Scope {
+        messages: &with,
+        condition: &at,
+        vdd: 1.8,
+        local: &none,
+        formulas: &values,
+        block: None,
+    };
+    assert_eq!(scope.named(&read), Ok((Value::new(4.0, "1"), true)));
+    let expression = spec_format::model::Expression {
+        text: "schematic().mosfets[\"M3\"].multiplier / schematic().mosfets[\"M0\"].multiplier"
+            .to_string(),
+        ..Default::default()
+    };
+    assert_eq!(
+        evaluated(&expression, &scope, "test.bench"),
+        Ok(Value::new(2.0, "1"))
+    );
+    assert_eq!(
+        scope.value(&path("schematic().mosfets[\"M9\"].multiplier")),
+        Err("the block's schematic has no MOSFET M9".to_string())
+    );
+    // A block under test that carries no schematic, which a check's always
+    // does: its reads refused, saying why.
+    let without = messages(&pool);
+    let scope = Scope {
+        messages: &without,
+        ..scope
+    };
+    assert_eq!(
+        scope.value(&read),
+        Err(
+            "the block under test carries no source schematic, which schematic() reads".to_string()
+        )
+    );
+}
+
+#[test]
 fn a_spec_check_plans_a_call_for_each_measure_and_sample() {
     let types = [probe(false)];
     let unsimulated: [String; 0] = [];
@@ -1390,7 +1533,8 @@ fn swept_bench() -> String {
 #[test]
 fn a_block_s_own_axis_resolves_as_conditions_py_s_sweep_in_its_place() {
     let swept = spec(SWEPT);
-    let found = resolve(&swept.tests[0].conditions, &pdk()).expect("conditions");
+    let found =
+        resolve(&Expanded::product(&swept.tests[0].conditions), &pdk()).expect("conditions");
     let cap = 1.95 / 1.8;
     // Each corner, each level, and the supplies that the cap makes one: the
     // first axis slowest, each level as its sweep states it.
@@ -1413,7 +1557,7 @@ fn a_block_s_own_axis_resolves_as_conditions_py_s_sweep_in_its_place() {
     let two = spec(
         r#""two": test(conditions = sweep("zeta", q("1 1")) * sweep("alpha", q("2 A"), q("3 A")) * sweep("zeta", q("4 1")), expect = [at_most(layout().area, q("1 m^2"), label = "area")]),"#,
     );
-    let found = resolve(&two.tests[0].conditions, &pdk()).expect("conditions");
+    let found = resolve(&Expanded::product(&two.tests[0].conditions), &pdk()).expect("conditions");
     let values: Vec<Vec<(String, f64, String)>> = found
         .into_iter()
         .map(|condition| condition.values)

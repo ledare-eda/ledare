@@ -1491,6 +1491,22 @@ impl Maker {
                 } else {
                     value
                 };
+                // And after it, of a formula of conditions, now and then a
+                // sum, the products that it adds, each of one axis or more.
+                let value = match value {
+                    formula::Value::Conditions(mut conditions) if self.chance(25) => {
+                        let above = bound[..bound.len() - 1].to_vec();
+                        for _ in 0..self.below(2) + 1 {
+                            let count = self.below(3) + 1;
+                            conditions.added.push(Conditions {
+                                axes: self.axes(count, &above),
+                                ..Default::default()
+                            });
+                        }
+                        formula::Value::Conditions(conditions)
+                    }
+                    other => other,
+                };
                 Formula {
                     name,
                     place: self.place(),
@@ -1893,6 +1909,30 @@ impl Maker {
                 } else {
                     kind
                 };
+                // And after it, of each(...)'s limit, its bounds each a
+                // key's own at times.
+                let mut kind = kind;
+                if each {
+                    let mut own = |bound: &mut Expression| bound.each = self.chance(30);
+                    match &mut kind {
+                        expectation::Limit::IsTrue(_) => {}
+                        expectation::Limit::AtLeast(bound) | expectation::Limit::AtMost(bound) => {
+                            own(bound);
+                        }
+                        expectation::Limit::Between(range) => {
+                            own(range.low.get_or_insert_default());
+                            own(range.high.get_or_insert_default());
+                        }
+                        expectation::Limit::Within(tolerance)
+                        | expectation::Limit::WithinRelative(tolerance) => {
+                            own(tolerance.target.get_or_insert_default());
+                            own(tolerance.tolerance.get_or_insert_default());
+                        }
+                    }
+                }
+                // And after them, sum(...) in place of each(...) and
+                // every(...).
+                let sum = !each && !every && self.chance(10);
                 Expectation {
                     label,
                     place,
@@ -1906,18 +1946,36 @@ impl Maker {
                     holds,
                     each,
                     every,
+                    sum,
                     entries,
                     ..Default::default()
                 }
             })
             .collect();
+        let name = self.name(names, &[]);
+        let place = self.place();
+        let doc = self.doc();
+        // After every other draw of the test's, so that the models before
+        // it are as they were: now and then a sum of conditions, the
+        // products that it adds after the first, each of one axis or more.
+        let mut added = Vec::new();
+        if !conditions.is_empty() && self.chance(20) {
+            for _ in 0..self.below(2) + 1 {
+                let count = self.below(3) + 1;
+                added.push(Conditions {
+                    axes: self.axes(count, formulas),
+                    ..Default::default()
+                });
+            }
+        }
         Test {
-            name: self.name(names, &[]),
-            place: self.place(),
+            name,
+            place,
             conditions,
+            added,
             measures,
             expectations,
-            doc: self.doc(),
+            doc,
             ..Default::default()
         }
     }
@@ -1986,16 +2044,9 @@ fn models_made_at_random_print_and_read_back() {
         }
         if spec_taken {
             prose.count(&spec_prose(&spec), &print_spec(&spec));
-            let products = spec
-                .formulas
-                .iter()
-                .filter_map(|bound| match &bound.value {
-                    Some(formula::Value::Conditions(product)) => Some(product.axes.as_slice()),
-                    _ => None,
-                })
-                .chain(spec.tests.iter().map(|test| test.conditions.as_slice()));
             swept += usize::from(
-                products
+                crate::formulas::products(&spec)
+                    .into_iter()
                     .flatten()
                     .any(|found| matches!(found.kind, Some(axis::Kind::Sweep(_)))),
             );
@@ -2098,8 +2149,8 @@ fn models_made_at_random_print_and_read_back() {
         with_formulas > MODELS / 2 && with_conditions > 10 && parenthesized > 5 && charged > 5,
         "{with_formulas} models taken with formulas, {with_conditions} of conditions, {parenthesized} parenthesized; {charged} texts refused at a formula's charge"
     );
-    // Specs that sweep an axis of the block's own are taken, which print
-    // and read back.
+    // Specs that sweep an axis of the block's own, in any product of their
+    // conditions, are taken, which print and read back.
     assert!(swept > 10, "{swept} specs taken that sweep an axis");
     // Most models are a checker's to take, and most texts read, and some
     // are refused, past the limits, of names that no file can write or
