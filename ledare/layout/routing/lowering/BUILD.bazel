@@ -483,11 +483,27 @@ py_test(
     ],
 )
 
+# The graphs that capacitor_edges_test and site_bounds_test lower, kept in
+# textproto.
+_GRAPHS = {
+    "capacitor_edges": [
+        "testdata/plate_abutting.txtpb",
+        "testdata/plate_across.txtpb",
+        "testdata/plate_enclosing.txtpb",
+    ],
+    "site_bounds": [
+        "testdata/collector12.txtpb",
+        "testdata/collector3.txtpb",
+        "testdata/collector6.txtpb",
+    ],
+}
+
 [
     py_test(
         name = name + "_test",
         size = "small",
         srcs = [name + "_test.py"],
+        data = _GRAPHS.get(name, []),
         deps = [
             ":lowering",
             ":lowering_py_pb2",
@@ -495,6 +511,7 @@ py_test(
             "//ledare/layout:cells",
             "//ledare/layout/devices",
             "//ledare/layout/routing",
+            "//ledare/layout/routing:graph_texts",
             "//ledare/layout/routing:ir",
             "//ledare/layout/routing:segment_cases",
             "//ledare/pdk:gf180mcuD_descriptor",
@@ -2742,7 +2759,7 @@ py_library(
         "testdata/rows.txtpb",
         "//tools/magic",
         "//tools/netgen",
-    ],
+    ] + _GRAPHS["capacitor_edges"] + _GRAPHS["site_bounds"],
     visibility = ["//framework_tests:__pkg__"],
     deps = [
         ":array_conformance_py",
@@ -2762,6 +2779,7 @@ py_library(
         "//ledare/layout/devices",
         "//ledare/layout/routing",
         "//ledare/layout/routing:graph_py_pb2",
+        "//ledare/layout/routing:graph_texts",
         "//ledare/layout/routing:ir",
         "//ledare/layout/routing:pins",
         "//ledare/layout/routing:segment_cases",

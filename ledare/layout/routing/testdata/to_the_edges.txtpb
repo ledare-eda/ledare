@@ -1,0 +1,16 @@
+# proto-file: ledare/layout/routing/graph.proto
+# proto-message: ledare.routing.Graph
+#
+# m3 from R0's a up to the cell's top edge and down to its bottom edge,
+# through a via from m1, the wire up exported, and R1's a exported alone.
+
+nodes { pin { name: "a" source: "R0.a" native_area: OFF } }
+nodes { via { name: "lift" bottom: "m1" top: "m3" } }
+nodes { boundary { name: "up" layer: "m3" side: TOP } }
+nodes { boundary { name: "down" layer: "m3" side: BOTTOM } }
+nodes { pin { name: "b" source: "R1.a" native_area: OFF } }
+segments { name: "leave" layer: "m1" start: "a" end: "lift" direction: RIGHT }
+segments { name: "rise" layer: "m3" start: "lift" end: "up" direction: UP }
+segments { name: "fall" layer: "m3" start: "lift" end: "down" direction: DOWN }
+exports { net: "link" segment: "rise" }
+exports { net: "link" segment: "b" }

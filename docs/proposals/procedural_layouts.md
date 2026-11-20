@@ -1155,17 +1155,17 @@ host's outputs, as `name_<pdk>_stick` shows Stick's steps'.
     ([Ledare's tests](#ledares-tests)). Done when no test of Ledare's but the
     pictures' imports `ledare.layout.routing.authoring`, and `//...` passes.
 
-08. **`Design` deleted:** authoring.py and its test, `ledare.layout.routing`'s
-    exports of it, `MatchedNets.terminals` and `TerminalPair`, the purity
-    allowlist's admission of the routing package to block code, and the ports'
-    Python, which their parity tests kept until here. What the pictures'
-    expansion uses of authoring.py moves into the pictures' package, private,
-    and the eight tests of the pictures that compare with a `Design` import it
-    there (the user's decision 10). That code goes only with the pictures, at
-    stick_blocks.md's step 7, which its deletion depends on; step 8 doesn't wait
-    for it. Done when no Python of a block's or a test's of Ledare's names
-    `Design`, the pictures' private builder and its eight tests aside, and
-    `//...` passes.
+08. **`Design` deleted:** authoring.py (its test went at step 7),
+    `ledare.layout.routing`'s exports of it, `MatchedNets.terminals` and
+    `TerminalPair`, the purity allowlist's admission of the routing package to
+    block code, and the ports' Python, which their parity tests kept until here.
+    What the pictures' expansion uses of authoring.py moves into the pictures'
+    package, private, and the eight tests of the pictures that compare with a
+    `Design` import it there (the user's decision 10). That code goes only with
+    the pictures, at stick_blocks.md's step 7, which its deletion depends on;
+    step 8 doesn't wait for it. Done when no Python of a block's or a test's of
+    Ledare's names `Design`, the pictures' private builder and its eight tests
+    aside, and `//...` passes.
 
 09. **The rename:** "authored routing" becomes "procedural layout" where it
     names this kind, and the files that it names ([The rename](#the-rename)).
@@ -1718,10 +1718,38 @@ byte. The two tests take the names of the new block at 6b.
 | -- | -- | -- |
 | routing/authoring_test.py | every method, the graph and its lowering | the host's fixtures for the words; graphs in textproto for the lowering's cases |
 | routing/native_access_test.py | accesses and collectors lowered on native rows | scripts of the fixture block's package, drawn through `ScriptLayout` |
-| routing/assistance_test.py, assistance_case.py | `MatchedNets.terminals` | the host's `matched_nets` fixtures; `MatchedNets` itself stays for the inspection |
+| routing/assistance_test.py, assistance_case.py | `MatchedNets.terminals` | the host's `matched_nets` fixtures; `MatchedNets` itself stays for the inspection; the specimen's graph, which the inspection's and the checks' tests lower, in textproto |
 | lowering/capacitor_edges_test.py, lowering/site_bounds_test.py | graphs for the lowering | graphs in textproto |
 | lint/purity_test.py | `Design` in a fixture's text | another public name |
 | framework_tests' `double_tail_authored_test` | the routing's graph | the host's graph (6b) |
+
+As built (7):
+
+- **authoring_test.py goes at step 7, not step 8:** its lowering's cases are
+  routing/lowered_graphs_test.py's, on graphs in textproto (routing/testdata/),
+  and its words' the host's fixtures, so nothing of it stays for step 8 to
+  delete. What it tested of `Design` alone, which no script can state, goes with
+  it: the generated Python's replay (`Routing.python()`), `Path` and `Leg`,
+  whose leg a handle keeps through an insertion and whose open end `half_turn`
+  asks for, a `Group` nested in one, a handle of another `Design`, and an
+  image's `about` read back. A script writes its segments one by one, an image
+  takes a list and an image of one (`image_of_image`), and one run has one
+  graph.
+- **A graph in textproto is the message that `Design` wrote, byte for byte,**
+  read by graph_messages.py's `graph_of_message` (routing/graph_texts.py), and
+  each of the host's fixtures that takes a construction's case writes the graph
+  that `Design` writes of it on the fixture's names, byte for byte but a
+  spacing's name and label, which the host gives as its text (As built (3c)).
+- **The specimen of assistance_case.py keeps its graph in textproto,** of either
+  net of each pair, which the inspection's test and the specimen's DRC and LVS
+  lower, as `Design` wrote it with its terminals selected explicitly or by
+  `MatchedNets.terminals`, the same graph; a script's selection is
+  `matched_nets_terminals`, which selects the outputs by `matched_nets` and the
+  inputs by their names, as the fixtures' circuit's mirror parasitics select the
+  outputs alone. Its orders from the bottom up are orders from the top down,
+  items reversed (`above`), as step 6a writes the double tail's.
+- **routing/native_access_test.py waits for step 4's fixture block and
+  `ScriptLayout`.**
 
 The eight tests of the pictures that build a `Design` for a comparison
 (routing/pictures/\*\_test.py) and the pictures' expansion

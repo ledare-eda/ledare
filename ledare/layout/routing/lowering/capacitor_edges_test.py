@@ -3,17 +3,24 @@
 from __future__ import annotations
 
 import unittest
+from pathlib import Path
 from unittest import mock
 
 from ledare.layout.cell import Cell, Shape
 from ledare.layout.geometry import Rect
 from ledare.layout.layout import Layout, LayoutError
-from ledare.layout.routing import Design, Unproven
+from ledare.layout.routing import graph_texts
+from ledare.layout.routing.graph import Graph
 from ledare.layout.routing.lowered import apply_lowering
-from ledare.layout.routing.lowering import Object
+from ledare.layout.routing.lowering import Object, Unproven
 from ledare.layout.spacing import obstacles_of, plate_obstacles, plate_problems
 from ledare.pdk import pdk as pdks
 from ledare.schematic.schematic import Netlist, inout
+
+
+def _graph(name: str) -> Graph:
+    """The graph of testdata/<name>.txtpb: an m1 segment from a to b, right."""
+    return graph_texts.read(Path(__file__).parent / "testdata" / f"{name}.txtpb")
 
 
 def _layout(pdk: str = "sky130A", multiplier: int = 1) -> Layout:
@@ -180,10 +187,7 @@ class CapacitorEdgesTest(unittest.TestCase):
                     }
                     for shape in pins.values():
                         layout.add(shape.layer, shape.rect, shape.net)
-                    d = Design("edge")
-                    a, b = d.pin("a", source="a"), d.pin("b", source="b")
-                    d.wire("across", a, b, layer="m1", direction="right")
-                    graph = d.finish().graph()
+                    graph = _graph("plate_across")
                     if y >= 0:
                         before = list(layout.cell.shapes)
                         with self.assertRaisesRegex(Unproven, "MIM top plate"):
@@ -203,13 +207,10 @@ class CapacitorEdgesTest(unittest.TestCase):
         }
         for shape in pins.values():
             layout.add(shape.layer, shape.rect, shape.net)
-        d = Design("abutting")
-        a, b = d.pin("a", source="a"), d.pin("b", source="b")
-        wire = d.wire("across", a, b, layer="m1", direction="right")
-        d.order("below", "bottom_to_top", [wire, d.obstacle("plate")], layers=["m1"])
+        # Ordered below the plate's bound on m1.
         apply_lowering(
             layout,
-            d.finish().graph(),
+            _graph("plate_abutting"),
             pins,
             {"plate": Object(Rect(0, 0, 10000, 10000), ("m1",), {"m1": 0})},
         )
@@ -222,10 +223,8 @@ class CapacitorEdgesTest(unittest.TestCase):
             name: Shape("m1", Rect.centered(x, 5000, 12000, 12000), "wire")
             for name, x in (("a", 0), ("b", 10000))
         }
-        d = Design("enclosing")
-        a, b = d.pin("a", source="a"), d.pin("b", source="b")
-        d.wire("across", a, b, layer="m1", direction="right", width=12000)
-        apply_lowering(layout, d.finish().graph(), pins)
+        # 12 um wide.
+        apply_lowering(layout, _graph("plate_enclosing"), pins)
         self.assertEqual(plate_problems(layout.tech, layout._drawn_shapes()), [])
 
     def test_route_can_join_its_own_bottom_plate(self) -> None:

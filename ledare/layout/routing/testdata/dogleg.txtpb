@@ -1,0 +1,41 @@
+# proto-file: ledare/layout/routing/graph.proto
+# proto-message: ledare.routing.Graph
+#
+# segment_cases' dogleg as an author writes it: R0's a to R1's a on m1,
+# right, up and right again, the spine ordered between the two resistors and
+# the first segment exported. lowered_graphs_test lowers it to the cell that
+# segment_cases.build draws of its own graph.
+
+nodes { pin { name: "a" source: "R0.a" native_area: OFF } }
+nodes { pin { name: "b" source: "R1.a" native_area: OFF } }
+nodes { junction { name: "link.after_leave" layer: "m1" } }
+nodes { junction { name: "link.after_spine" layer: "m1" } }
+segments {
+  name: "link.leave"
+  layer: "m1"
+  start: "a"
+  end: "link.after_leave"
+  direction: RIGHT
+}
+segments {
+  name: "link.spine"
+  layer: "m1"
+  start: "link.after_leave"
+  end: "link.after_spine"
+  direction: UP
+}
+segments {
+  name: "link.enter"
+  layer: "m1"
+  start: "link.after_spine"
+  end: "b"
+  direction: RIGHT
+}
+orders {
+  direction: LEFT_TO_RIGHT
+  items: "R0"
+  items: "link.spine"
+  items: "R1"
+  name: "channel"
+}
+exports { net: "link" segment: "link.leave" }

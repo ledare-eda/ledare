@@ -1,0 +1,9 @@
+# proto-file: ledare/layout/routing/graph.proto
+# proto-message: ledare.routing.Graph
+#
+# An m1 segment from a to b, right: capacitor_edges_test's route past a MIM
+# plate.
+
+nodes { pin { name: "a" source: "a" native_area: OFF } }
+nodes { pin { name: "b" source: "b" native_area: OFF } }
+segments { name: "across" layer: "m1" start: "a" end: "b" direction: RIGHT }

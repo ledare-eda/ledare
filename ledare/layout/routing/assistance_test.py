@@ -1,28 +1,18 @@
-"""Intent queries select partners without choosing physical construction."""
+"""Intent queries select partners without choosing physical construction:
+`MatchedNets`, which the inspection reads. A script's query is the
+procedural layouts' host's `matched_nets`
+(ledare/layout/procedural/fixtures/matched_nets*.star)."""
 
 import unittest
 from copy import deepcopy
-from dataclasses import replace
 
-from ledare.layout.layout import Layout, LayoutError, row, tap
-from ledare.layout.routing import Design, MatchedNets
-from ledare.layout.routing.assistance_case import build, schematic
+from ledare.layout.layout import LayoutError
+from ledare.layout.routing.assistance import MatchedNets
+from ledare.layout.routing.assistance_case import schematic
 from ledare.pdk import pdk as pdks
 
 
 class AssistanceTest(unittest.TestCase):
-    def test_assistance_preserves_complete_geometry_and_retained_program(self) -> None:
-        for name in ("gf180mcuD", "sky130A"):
-            for reverse in (False, True):
-                with self.subTest(pdk=name, reverse=reverse):
-                    explicit = build(pdks.load(name), assisted=False, reverse=reverse)
-                    assisted = build(pdks.load(name), reverse=reverse)
-                    self.assertEqual(
-                        explicit.cell.fingerprint(), assisted.cell.fingerprint()
-                    )
-                    self.assertEqual(explicit.routing.graph(), assisted.routing.graph())
-                    self.assertEqual(explicit.drawn, assisted.drawn)
-
     def test_queries_are_validated_in_both_construction_forms(self) -> None:
         block = schematic(pdks.load("gf180mcuD"))
         for net, mate in (("ina", "inb"), ("inb", "ina")):
@@ -94,60 +84,6 @@ class AssistanceTest(unittest.TestCase):
             MatchedNets(block, "ina")
         block.module.netlist.intents.add().mirror_parasitics.capacitance = True
         self.assertTrue(MatchedNets(block, "ina").capacitance)
-
-    def test_selection_is_bound_to_schematic_and_row_identity(self) -> None:
-        pdk = pdks.load("gf180mcuD")
-        block = schematic(pdk)
-        query = MatchedNets(block, "ina")
-        layout = Layout(block, pdk)
-        devices = row("M1 | M2", name="devices", sd="down")
-        d = Design("query")
-        with self.assertRaisesRegex(LayoutError, "no native row placement"):
-            query.terminals(d, "inputs", layout, row=devices, kind="gate")
-        native = layout.place_rows(devices, tap("vss", name="ground"), gaps=[2000])
-        self.assertIs(layout.native_rows, native)
-        with self.assertRaisesRegex(LayoutError, "does not belong"):
-            query.terminals(d, "inputs", layout, row=replace(devices), kind="gate")
-        other = Layout(deepcopy(block), pdk)
-        with self.assertRaisesRegex(LayoutError, "foreign or changed schematic"):
-            query.terminals(d, "inputs", other, row=devices, kind="gate")
-        block.module.netlist.intents.add().sensitive.net = "ina"
-        with self.assertRaisesRegex(LayoutError, "foreign or changed schematic"):
-            query.terminals(d, "inputs", layout, row=devices, kind="gate")
-        self.assertFalse(d.finish().definitions)
-
-    def test_failed_selection_does_not_modify_builder(self) -> None:
-        pdk = pdks.load("gf180mcuD")
-        block = schematic(pdk, fingers=4)
-        layout = Layout(block, pdk)
-        devices = row("M1 | M2", name="devices", sd="down")
-        native = layout.place_rows(devices, tap("vss", name="ground"), gaps=[2000])
-        d = Design("query")
-        for net, kind, found in (("outa", "sd", 2), ("outa", "gate", 0)):
-            with self.assertRaisesRegex(
-                LayoutError, f"needs one contact, found {found}"
-            ):
-                MatchedNets(block, net).terminals(
-                    d, "outputs", layout, row=devices, kind=kind
-                )
-            self.assertFalse(d.finish().definitions)
-        # The second source conflicts after the first source has been validated.
-        source = native.row(devices).sources("inb", kind="gate")[0]
-        d.junction(source, layer="m1")
-        before = d.finish()
-        with self.assertRaisesRegex(LayoutError, "conflicting native source"):
-            MatchedNets(block, "ina").terminals(
-                d, "inputs", layout, row=devices, kind="gate"
-            )
-        self.assertEqual(d.finish(), before)
-        fresh = Design("duplicate_name")
-        fresh.junction("inputs", layer="m1")
-        before = fresh.finish()
-        with self.assertRaisesRegex(LayoutError, "duplicate or invalid name"):
-            MatchedNets(block, "ina").terminals(
-                fresh, "inputs", layout, row=devices, kind="gate"
-            )
-        self.assertEqual(fresh.finish(), before)
 
 
 if __name__ == "__main__":

@@ -1,0 +1,173 @@
+# proto-file: ledare/layout/routing/graph.proto
+# proto-message: ledare.routing.Graph
+#
+# The native-row specimen (assisted_pair.txtpb) built from the other net of
+# each pair, inb and outb.
+
+nodes {
+  pin {
+    name: "devices.ina.gate.0"
+    source: "devices.ina.gate.0"
+    native_area: AUTO
+  }
+}
+nodes {
+  pin {
+    name: "devices.inb.gate.1"
+    source: "devices.inb.gate.1"
+    native_area: AUTO
+  }
+}
+nodes { via { name: "inputs.first.via" bottom: "m1" top: "m2" } }
+nodes { via { name: "inputs.second.inputs.first.via" bottom: "m1" top: "m2" } }
+nodes {
+  pin {
+    name: "devices.outa.sd.2"
+    source: "devices.outa.sd.2"
+    native_area: AUTO
+  }
+}
+nodes {
+  pin {
+    name: "devices.outb.sd.3"
+    source: "devices.outb.sd.3"
+    native_area: AUTO
+  }
+}
+nodes { via { name: "outputs.first.via" bottom: "m1" top: "m2" } }
+nodes {
+  via { name: "outputs.second.outputs.first.via" bottom: "m1" top: "m2" }
+}
+nodes {
+  pin { name: "devices.vss.sd.4" source: "devices.vss.sd.4" native_area: AUTO }
+}
+nodes {
+  pin { name: "devices.vss.sd.5" source: "devices.vss.sd.5" native_area: AUTO }
+}
+nodes {
+  pin { name: "devices.vss.sd.6" source: "devices.vss.sd.6" native_area: AUTO }
+}
+nodes { pin { name: "ground.rail0" source: "ground.rail" native_area: OFF } }
+nodes { pin { name: "ground.rail1" source: "ground.rail" native_area: OFF } }
+nodes { pin { name: "ground.rail2" source: "ground.rail" native_area: OFF } }
+segments {
+  name: "inputs.first.escape"
+  layer: "m1"
+  start: "devices.inb.gate.1"
+  end: "inputs.first.via"
+  direction: UP
+}
+segments {
+  name: "inputs.second.inputs.first.escape"
+  layer: "m1"
+  start: "devices.ina.gate.0"
+  end: "inputs.second.inputs.first.via"
+  direction: UP
+}
+segments {
+  name: "outputs.first.escape"
+  layer: "m1"
+  start: "devices.outb.sd.3"
+  end: "outputs.first.via"
+  direction: DOWN
+}
+segments {
+  name: "outputs.second.outputs.first.escape"
+  layer: "m1"
+  start: "devices.outa.sd.2"
+  end: "outputs.second.outputs.first.via"
+  direction: DOWN
+}
+segments {
+  name: "ground.strap0"
+  layer: "m1"
+  start: "devices.vss.sd.4"
+  end: "ground.rail0"
+  direction: DOWN
+}
+segments {
+  name: "ground.strap1"
+  layer: "m1"
+  start: "devices.vss.sd.5"
+  end: "ground.rail1"
+  direction: DOWN
+}
+segments {
+  name: "ground.strap2"
+  layer: "m1"
+  start: "devices.vss.sd.6"
+  end: "ground.rail2"
+  direction: DOWN
+}
+orders {
+  direction: BOTTOM_TO_TOP
+  items: "row.devices"
+  items: "inputs.first.via"
+  name: "inputs.channel0"
+}
+orders {
+  direction: BOTTOM_TO_TOP
+  items: "row.devices"
+  items: "inputs.second.inputs.first.via"
+  name: "inputs.channel1"
+}
+orders {
+  direction: BOTTOM_TO_TOP
+  items: "native.ground.rail"
+  items: "outputs.first.via"
+  items: "row.devices"
+  name: "outputs.channel0"
+}
+orders {
+  direction: BOTTOM_TO_TOP
+  items: "native.ground.rail"
+  items: "outputs.second.outputs.first.via"
+  items: "row.devices"
+  name: "outputs.channel1"
+}
+exports { net: "inb" segment: "inputs.first.escape" }
+exports { net: "ina" segment: "inputs.second.inputs.first.escape" }
+exports { net: "outb" segment: "outputs.first.escape" }
+exports { net: "outa" segment: "outputs.second.outputs.first.escape" }
+exports { net: "vss" segment: "ground.strap0" }
+correspondences {
+  name: "inputs.second"
+  pairs { first: "inputs.first.via" second: "inputs.second.inputs.first.via" }
+  pairs { first: "devices.inb.gate.1" second: "devices.ina.gate.0" }
+  about { first: "devices.inb.gate.1" second: "devices.ina.gate.0" }
+  transform: MIRROR_X
+}
+correspondences {
+  name: "outputs.second"
+  pairs {
+    first: "outputs.first.via"
+    second: "outputs.second.outputs.first.via"
+  }
+  pairs { first: "devices.outb.sd.3" second: "devices.outa.sd.2" }
+  about { first: "devices.outb.sd.3" second: "devices.outa.sd.2" }
+  transform: MIRROR_X
+}
+accesses {
+  name: "inputs.first"
+  pin: "devices.inb.gate.1"
+  landing: "inputs.first.via"
+  side: UP
+}
+accesses {
+  name: "inputs.second.inputs.first"
+  pin: "devices.ina.gate.0"
+  landing: "inputs.second.inputs.first.via"
+  side: UP
+}
+accesses {
+  name: "outputs.first"
+  pin: "devices.outb.sd.3"
+  landing: "outputs.first.via"
+  side: DOWN
+}
+accesses {
+  name: "outputs.second.outputs.first"
+  pin: "devices.outa.sd.2"
+  landing: "outputs.second.outputs.first.via"
+  side: DOWN
+}

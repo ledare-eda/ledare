@@ -1,0 +1,11 @@
+"""The same metal of a coverage that is neither "none" nor "equal"."""
+
+place_rows([
+    rail("top", "vdd"),
+    row("loads", "M3 M4", sd = "down"),
+    row("pair", "M1 M2", sd = "up"),
+    row("tail", "M0", sd = "up"),
+    rail("ground", "vss"),
+])
+
+same_metal(["M1", "M2"], coverage = "some")

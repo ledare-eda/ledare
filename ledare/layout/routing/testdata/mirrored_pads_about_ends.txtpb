@@ -1,0 +1,32 @@
+# proto-file: ledare/layout/routing/graph.proto
+# proto-message: ledare.routing.Graph
+#
+# The mirrored pads (mirrored_pads.txtpb), the image about R0's a and R1's a,
+# whose midpoint is off the pads', its centre fixed, which the solve can't
+# meet.
+
+nodes { pin { name: "a" source: "R0.a" native_area: OFF } }
+nodes { pin { name: "b" source: "R1.a" native_area: OFF } }
+nodes { pin { name: "p" source: "p" native_area: OFF } }
+nodes { pin { name: "q" source: "q" native_area: OFF } }
+nodes { via { name: "vj" bottom: "m1" top: "m2" } }
+nodes { via { name: "vp" bottom: "m1" top: "m2" at: "p" } }
+nodes { via { name: "image.vp" bottom: "m1" top: "m2" at: "q" } }
+segments { name: "rise" layer: "m1" start: "a" end: "vj" direction: UP }
+segments { name: "across" layer: "m1" start: "vj" end: "b" direction: RIGHT }
+segments { name: "p-j" layer: "m2" start: "vp" end: "vj" direction: RIGHT }
+segments {
+  name: "j-q"
+  layer: "m2"
+  start: "vj"
+  end: "image.vp"
+  direction: RIGHT
+}
+exports { net: "link" segment: "rise" }
+correspondences {
+  name: "image"
+  pairs { first: "vp" second: "image.vp" }
+  pairs { first: "p" second: "q" }
+  about { first: "a" second: "b" }
+  transform: MIRROR_X
+}

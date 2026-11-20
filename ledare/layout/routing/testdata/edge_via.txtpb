@@ -1,0 +1,14 @@
+# proto-file: ledare/layout/routing/graph.proto
+# proto-message: ledare.routing.Graph
+#
+# m4 from a lift on R0's a back to the left, and a via to m5 out to the
+# cell's left edge.
+
+nodes { pin { name: "a" source: "R0.a" native_area: OFF } }
+nodes { via { name: "lift" bottom: "m1" top: "m4" } }
+nodes { via { name: "hop" bottom: "m4" top: "m5" } }
+nodes { boundary { name: "edge" layer: "m5" side: LEFT } }
+segments { name: "leave" layer: "m1" start: "a" end: "lift" direction: RIGHT }
+segments { name: "back" layer: "m4" start: "lift" end: "hop" direction: LEFT }
+segments { name: "out" layer: "m5" start: "hop" end: "edge" direction: LEFT }
+exports { net: "link" segment: "out" }
