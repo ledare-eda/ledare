@@ -1,0 +1,20 @@
+no_count = None if p().units > 0 else 1
+no_flag = None if p().units > 0 else True
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(top, loads, pair, tail, ground),
+                right_end(top, loads, pair, tail, ground),
+            ],
+            rows = [
+                top := rail("vdd", width = p().wire_width),
+                loads := row("M3 M4", sd = "down", dummies = no_count, butted = no_flag),
+                pair := row("M1 M2", sd = "up"),
+                tail := row("M0", sd = "up"),
+                ground := rail("vss", contact_rows = no_count),
+            ],
+        ),
+    ],
+)

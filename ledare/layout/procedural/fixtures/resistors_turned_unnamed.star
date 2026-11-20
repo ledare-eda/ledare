@@ -1,0 +1,3 @@
+"""A row of resistors that turns a unit that it doesn't name."""
+
+resistors("divider", "R0 R1", turned = ["R5"])

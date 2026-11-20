@@ -20,7 +20,8 @@
 
 use declarations_rust_proto::ledare::procedural as proto;
 use procedural_host::{
-    Call, Keywords, MessageValue, Reading, described, known_keywords, listed, no_keywords, str_of,
+    Call, Keywords, MessageValue, Reading, bool_of, described, known_keywords, listed, no_keywords,
+    str_of, strs,
 };
 use schematic_words::{
     AGING_CRITICAL, BIAS, CAPACITOR, CLOCK, COPIES, DIODE, DUMMY_SWITCH, DUMMY_SWITCH_SIZE,
@@ -80,16 +81,6 @@ fn net_name(call: &Call, name: &str) -> starlark::Result<Net> {
     Net::new(name).map_err(|refused| call.fail(refused.to_string()))
 }
 
-/// A bool, the keyword `keyword`.
-fn bool_of(call: &Call, keyword: &str, value: Value) -> starlark::Result<bool> {
-    value.unpack_bool().ok_or_else(|| {
-        call.fail(format!(
-            "`{keyword}` is {}: True or False",
-            described(value)
-        ))
-    })
-}
-
 /// An int, the keyword `keyword`, which the circuit holds in `bits` bits:
 /// `wanted` says what it is where it isn't an int.
 fn int_of(
@@ -113,21 +104,6 @@ fn int_of(
             value.to_str()
         ))
     })
-}
-
-/// A list of strs, the argument `argument`, which is `wanted`.
-fn strs(call: &Call, argument: &str, value: Value, wanted: &str) -> starlark::Result<Vec<String>> {
-    let Some(list) = ListRef::from_value(value) else {
-        return Err(call.fail(format!("`{argument}` is {}: {wanted}", described(value))));
-    };
-    list.content()
-        .iter()
-        .map(|item| {
-            item.unpack_str().map(str::to_string).ok_or_else(|| {
-                call.fail(format!("`{argument}` holds {}: {wanted}", described(*item)))
-            })
-        })
-        .collect()
 }
 
 /// The pin `pin` of the part `part`, on `value`: a net's name, or

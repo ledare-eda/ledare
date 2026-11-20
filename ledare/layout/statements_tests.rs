@@ -563,6 +563,20 @@ fn a_message_that_no_statement_holds_is_refused_naming_its_field() {
 }
 
 #[test]
+fn every_kind_is_written_as_the_message_that_reads_back_as_it() {
+    // testdata/statements.txtpb, a statement of every kind: each record
+    // written as its message reads back as itself, and its message is the
+    // one that Python encoded.
+    let stated = Statements::decode_from_slice(&runfile("STATEMENTS")).expect("decodes");
+    for message in &stated.statements {
+        let record = from_message(message).expect("a statement");
+        let written = to_message(&record);
+        assert_eq!(from_message(&written), Ok(record));
+        assert_eq!(&written, message);
+    }
+}
+
+#[test]
 fn every_kind_of_the_textproto_decodes_to_its_record() {
     // testdata/statements.txtpb, a statement of every kind, which Python
     // encoded: each its whole record, in order.

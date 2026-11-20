@@ -638,3 +638,35 @@ fn a_pdk_that_holds_no_figure_draws_them_as_any_other_s() {
     let plain = matched_group("M1", ("a", "b", "g"), 2, length, false);
     assert_eq!(row_of(&t, &[matched]).shapes, row_of(&t, &[plain]).shapes);
 }
+
+#[test]
+fn a_tap_of_rows_of_contacts_past_any_layout_is_refused() {
+    // A count of rows that a declaration may state, whose span would pass
+    // 64 bits, or 2^53 nm: refused in the tap's words, where the crate's
+    // overflow checks panicked.
+    for name in PDKS {
+        let t = tech(name);
+        for contact_rows in [1 << 62, 1 << 50] {
+            let found = mos::tap_row(
+                &t,
+                least_rows(),
+                "ptap",
+                "vss",
+                -340,
+                340,
+                TapOptions {
+                    contact_rows,
+                    ..TapOptions::default()
+                },
+            );
+            assert_eq!(
+                found.err(),
+                Some(Error::Mos(format!(
+                    "tap vss: {contact_rows} rows of contacts span more than 2^53 nm, beyond any \
+                     layout; a tap has a few"
+                ))),
+                "{name}"
+            );
+        }
+    }
+}

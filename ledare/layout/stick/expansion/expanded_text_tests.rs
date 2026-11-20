@@ -8,7 +8,9 @@ use graph_rust_proto::ledare::routing::{
     Graph, Junction, NativeAccess, Node, Pin, Segment, Via, Within, node,
 };
 
-use super::{describe, problems};
+use statements_rust_proto::ledare::{Statement, statement};
+
+use super::{describe, problems, statement_text};
 
 fn pin(name: &str) -> Node {
     Node {
@@ -248,5 +250,23 @@ fn a_within_holds_a_junction_by_its_point_alone_and_no_pin() {
             "y: p is no via, junction or segment of the graph, which a within by its points \
              holds",
         ]
+    );
+}
+
+#[test]
+fn a_statement_of_matched_devices_least_enclosures_reads_as_its_devices_and_why() {
+    let statement = Statement {
+        kind: Some(statement::Kind::NoMatchedEnclosures(Box::new(
+            parameters_rust_proto::ledare::NoMatchedEnclosures {
+                devices: vec!["M1".to_string(), "M2".to_string()],
+                why: Some("the spec".to_string()),
+                ..Default::default()
+            },
+        ))),
+        ..Default::default()
+    };
+    assert_eq!(
+        statement_text(&statement),
+        "no matched enclosures [M1, M2]: the spec"
     );
 }

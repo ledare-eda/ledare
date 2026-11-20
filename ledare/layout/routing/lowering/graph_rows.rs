@@ -1132,6 +1132,7 @@ pub fn order_differences(
         found.unwrap_or_else(|| spaces.extents.get(item).expect("an item's footprints"))
     };
     let x = routing_ir::axis(order) == "x";
+    let top_down = order.direction.as_known() == Some(OrderDirection::TOP_TO_BOTTOM);
     let no_tight = BTreeSet::new();
     let mut out = Vec::new();
     for (a, b) in routing_ir::edges(order) {
@@ -1144,7 +1145,15 @@ pub fn order_differences(
                     .map(|by| format!(", {item} {by}"))
             })
             .collect();
-        let reason = format!("{label}: {a} {word} {b}{on}{sizes}");
+        // `edges` give each pair the lower or the left first, whichever way
+        // the order runs: a top-to-bottom order's pair is said as the order
+        // says it, the upper above the lower.
+        let pair = if top_down {
+            format!("{b} {word} {a}")
+        } else {
+            format!("{a} {word} {b}")
+        };
+        let reason = format!("{label}: {pair}{on}{sizes}");
         for first in shapes(&a) {
             for second in shapes(&b) {
                 let key: GapKey = (

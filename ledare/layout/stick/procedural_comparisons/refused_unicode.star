@@ -1,0 +1,5 @@
+"""A row named by a name of Unicode's, as a stick diagram may label one,
+which the rows' placement refuses of both, its rows' names letters, digits
+or `_` of ASCII."""
+
+place_rows([rail("top", "vdd"), row("loads", "M3 M4", sd = "down"), row("rés", "M1 M2", sd = "up"), row("tail", "M0", sd = "up"), rail("ground", "vss")])

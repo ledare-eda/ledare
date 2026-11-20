@@ -1072,3 +1072,33 @@ fn the_typed_statements_compare_as_their_records() {
     assert_eq!(RowKind::named("capacitors"), Some(RowKind::Capacitors));
     assert_eq!(RowKind::named("passive"), None);
 }
+
+#[test]
+fn stating_adds_each_statement_of_the_call_not_stated_already() {
+    let (package, tech) = (block(intents()), sky130());
+    let placed = rows();
+    let at = layout(&package, &tech, Some(&placed));
+    let stated =
+        |before: Vec<Stated>, call: Vec<Stated>| stating(&at, before, call).expect("no failure");
+    let first = spacing(&["t"], &["bias"]);
+    let second = spacing(&["bias"], &["vdd"]);
+    // None stated: those before as they are.
+    assert_eq!(
+        stated(vec![first.clone()], Vec::new()),
+        Ok(vec![first.clone()])
+    );
+    // One stated already is stated once, after those before.
+    assert_eq!(
+        stated(
+            vec![first.clone()],
+            vec![second.clone(), first.clone(), second.clone()]
+        ),
+        Ok(vec![first.clone(), second.clone()])
+    );
+    // A refusal in the words of the check.
+    let unknown = single(&["zz"], &[]);
+    assert_eq!(
+        stated(vec![first.clone()], vec![unknown.clone()]),
+        Err(format!("blk: {unknown}: zz is not a net of blk"))
+    );
+}

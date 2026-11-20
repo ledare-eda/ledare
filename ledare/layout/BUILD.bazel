@@ -787,6 +787,7 @@ rust_library(
         ":spacing_rust",
         ":statements_rust_proto",
         ":tech_rust",
+        "//ledare:parameters_rust_proto",
         "//ledare/circuit:circuit_rust",
         "//ledare/circuit:circuit_rust_proto",
         "//ledare/layout/devices:devices_rust",
@@ -818,7 +819,6 @@ rust_test(
         "STATEMENTS": "$(rlocationpath :statements_binpb)",
     },
     deps = [
-        "//ledare:parameters_rust_proto",
         "//ledare/pdk:pdk_rust_proto",
         "@crates//:buffa",
         "@rules_rust//rust/runfiles",

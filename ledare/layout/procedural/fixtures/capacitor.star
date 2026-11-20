@@ -1,0 +1,4 @@
+"""A row of the capacitor, its bottom plate's cuts left of its top
+plates."""
+
+place_rows([capacitors("cap", "C0", contacts = "left")])

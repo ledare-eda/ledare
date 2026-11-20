@@ -1161,6 +1161,23 @@ otherwise); `** 0.5` (libm's pow, which needn't round correctly); `Fraction` (no
 such type in Rust's standard library); `np.argpartition` (its ties fall as its
 algorithm leaves them).
 
+**The placement moves no row or frame further than 2^53 nm from its origin, and
+refuses a gap or a rail that would, so that its sums of a declaration's lengths
+stay within 64 bits and none ends in a panic.** The rows' crate is built with
+overflow checks, so that a length past what its ints hold panics rather than
+wraps; but a declaration's gaps, rails' heights and taps' rows of contacts have
+no upper bound, whether a script, a diagram or Python states them, and a gap
+near 64 bits panicked in the stacking (proposals/procedural_layouts.md's step
+3b, its review). `stacking::REACH`, 2^53 nm, far beyond any layout, bounds each
+row's and each frame's offset, which the stacking and the frames' placement
+compute exactly (`stacking::reached`), and each row's top, a `RowsError` past
+it; a rail stated taller is refused at its declaration, and a tap whose rows of
+contacts span more, in the tap's words. The stages after the stacking add a few
+coordinates of the placed rows, so the bound keeps them within 64 bits.
+*Rejected:* checked arithmetic at every sum of every stage (thousands of sums,
+whose inputs the reach bounds); catching the panic (an overflow would read as a
+fault of Ledare's, at no declaration).
+
 **A row's dummies are a statement of its declaration: fingers at its outer ends,
 tied to its bulk, which the layout reports for LVS and the checks.** The
 matching test's dummies rule asks that every finger of a moderate or precise

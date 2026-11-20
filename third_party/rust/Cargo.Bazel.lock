@@ -1,5 +1,5 @@
 {
-  "checksum": "96c2a8bb246b10fcd9feafe06d569f84cd33296151bf81d8ac652fd2bb446db6",
+  "checksum": "d23c19bf856ebeb3fa146dd27098c13ef5a6d651aad7c28b776a9912184bc860",
   "crates": {
     "aho-corasick 1.1.5": {
       "name": "aho-corasick",
@@ -1262,6 +1262,14 @@
             {
               "id": "sha2 0.11.1",
               "target": "sha2"
+            },
+            {
+              "id": "unicode-ident 1.0.27",
+              "target": "unicode_ident"
+            },
+            {
+              "id": "unicode-normalization 0.1.26",
+              "target": "unicode_normalization"
             }
           ],
           "selects": {}
@@ -5140,6 +5148,7 @@
         ],
         "crate_features": {
           "common": [
+            "default",
             "std"
           ],
           "selects": {}
@@ -5275,7 +5284,9 @@
     "ruff_python_ast 0.0.22",
     "ruff_python_parser 0.0.22",
     "ruff_text_size 0.0.22",
-    "sha2 0.11.1"
+    "sha2 0.11.1",
+    "unicode-ident 1.0.27",
+    "unicode-normalization 0.1.26"
   ],
   "direct_dev_deps": [],
   "unused_patches": []

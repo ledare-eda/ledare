@@ -718,6 +718,33 @@ pub fn state_problem(
     Ok(None)
 }
 
+/// The statements of `layout` once `call` is stated on it, `before` those
+/// stated already (`Layout.state`): `before` as they are where `call` is
+/// empty; else refused in the words of its check ([`state_problem`]), or
+/// `before` and then each of `call` that isn't stated already, as
+/// `Layout.state` adds them; and what the check raises.
+pub fn stating(
+    layout: &Layout<'_>,
+    before: Vec<Stated>,
+    call: Vec<Stated>,
+) -> Result<Result<Vec<Stated>, String>, Raised> {
+    if call.is_empty() {
+        return Ok(Ok(before));
+    }
+    let count = before.len();
+    let all: Vec<Stated> = before.iter().chain(&call).cloned().collect();
+    if let Some(words) = state_problem(layout, &Typed(&all), count)? {
+        return Ok(Err(words));
+    }
+    let mut stated = before;
+    for statement in call {
+        if !stated.contains(&statement) {
+            stated.push(statement);
+        }
+    }
+    Ok(Ok(stated))
+}
+
 /// Why width `statement`, statement `i`, isn't stated with the others, in
 /// `layout`'s block, whose nets are `nets`: `_core`'s `block_width_problem`
 /// of it, of the widths that type, each one's layers compared with its own

@@ -1,0 +1,684 @@
+# What each fixture of fixtures/ gives, or its errors, as fixtures_test writes it.
+
+== arity.star
+arity.star:3:1: Wrong number of positional arguments, expected 2, got 1
+row("pair")
+^^^^^^^^^^^
+
+== capacitor.star
+declarations:
+  frame ""
+    capacitors('C0', name='cap', contacts='left') at capacitor.star:4
+rows' statements:
+  single cuts [bias]: the bias divider's current is well within one cut's
+  no matched enclosures [M1, M2]: the fixtures' pair keeps the least enclosures
+rows:
+  row "cap" offset 0 envelope -3560 -600 3100 5600
+pins:
+  cap.C0.a bias on m5 at -2090 460 2090 4540
+  cap.C0.b vss on m5 at -3250 -30 -2810 5030
+nodes:
+segments:
+accesses:
+provenance:
+
+== capacitors_contacts_left_out.star
+capacitors_contacts_left_out.star:3:1: `capacitors` takes `contacts = `, which is left out
+capacitors("cap", "C0")
+^^^^^^^^^^^^^^^^^^^^^^^
+
+== capacitors_turned.star
+capacitors_turned.star:3:1: `capacitors` takes no `turned`: the placement turns no capacitor, as rows/declarations.proto's `Capacitors` holds no turning; its keyword is `contacts`
+capacitors("cap", "C0", contacts = "left", turned = ["C0"])
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== capacitors_two.star
+capacitors_two.star:3:1: capacitors('C0 C1', name='cap', contacts='left'): it names 2 capacitors; a row draws one capacitor, as Layout.capacitor does: put each in a row of its own
+capacitors("cap", "C0 C1", contacts = "left")
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== contact_rows_overflow.star
+contact_rows_overflow.star:4:1: tap vss: 4611686018427387904 rows of contacts span more than 2^53 nm, beyond any layout; a tap has a few
+place_rows([
+^^^^^^^^^^^^
+
+== defaults.star
+declarations:
+  frame ""
+    tap("vdd", name="top") at defaults.star:6
+    row("M3 M4", sd="down", name="loads") at defaults.star:7
+    row("M1 M2", sd="up", name="pair") at defaults.star:8
+    row("M0", sd="up", name="tail") at defaults.star:9
+    tap("vss", name="ground") at defaults.star:10
+rows' statements:
+  single cuts [bias]: the bias divider's current is well within one cut's
+  no matched enclosures [M1, M2]: the fixtures' pair keeps the least enclosures
+rows:
+  row "top" offset 6520 envelope -2220 6510 2220 6890
+  row "loads" offset 5835 envelope -2220 4615 2220 6305
+  row "pair" offset 2975 envelope -2220 2505 2220 4195
+  row "tail" offset 1045 envelope -1200 575 1200 2265
+  row "ground" offset 0 envelope -2220 -10 2220 370
+pins:
+  top.rail vdd on m1 at -2220 6510 2220 6890
+  loads.outn.gate.0 outn on m1 at -1135 5995 -905 6255
+  loads.outp.gate.1 outp on m1 at 905 5995 1135 6255
+  loads.outn.sd.2 outn on m1 at -1135 4930 -905 5740
+  loads.outp.sd.3 outp on m1 at 905 4930 1135 5740
+  loads.vdd.sd.4 vdd on m1 at -2155 4930 -1925 5740
+  loads.vdd.sd.5 vdd on m1 at -115 4930 115 5740
+  loads.vdd.sd.6 vdd on m1 at 1925 4930 2155 5740
+  pair.inn.gate.0 inn on m1 at 905 2555 1135 2815
+  pair.inp.gate.1 inp on m1 at -1135 2555 -905 2815
+  pair.outn.sd.2 outn on m1 at -1135 3070 -905 3880
+  pair.outp.sd.3 outp on m1 at 905 3070 1135 3880
+  pair.tail.sd.4 tail on m1 at -2155 3070 -1925 3880
+  pair.tail.sd.5 tail on m1 at -115 3070 115 3880
+  pair.tail.sd.6 tail on m1 at 1925 3070 2155 3880
+  tail.bias.gate.0 bias on m1 at -115 625 115 885
+  tail.tail.sd.1 tail on m1 at -115 1140 115 1950
+  tail.vss.sd.2 vss on m1 at -1135 1140 -905 1950
+  tail.vss.sd.3 vss on m1 at 905 1140 1135 1950
+  ground.rail vss on m1 at -2220 -10 2220 370
+nodes:
+segments:
+accesses:
+provenance:
+
+== depth.star
+depth.star:6:12: the script's calls nest deeper than 49, the host's bound
+    return _chain(k - 1) + 1
+           ^^^^^^^^^^^^^
+depth.star:6:12: called here
+    return _chain(k - 1) + 1
+           ^^^^^^^^^^^^^
+depth.star:6:12: called here
+    return _chain(k - 1) + 1
+           ^^^^^^^^^^^^^
+depth.star:6:12: called here
+    return _chain(k - 1) + 1
+           ^^^^^^^^^^^^^
+depth.star:6:12: called here
+    return _chain(k - 1) + 1
+           ^^^^^^^^^^^^^
+depth.star:6:12: called here
+    return _chain(k - 1) + 1
+           ^^^^^^^^^^^^^
+depth.star:6:12: called here
+    return _chain(k - 1) + 1
+           ^^^^^^^^^^^^^
+depth.star:6:12: called here
+    return _chain(k - 1) + 1
+           ^^^^^^^^^^^^^
+depth.star:6:12: called here
+    return _chain(k - 1) + 1
+           ^^^^^^^^^^^^^
+depth.star:6:12: called here
+    return _chain(k - 1) + 1
+           ^^^^^^^^^^^^^
+depth.star:6:12: called here
+    return _chain(k - 1) + 1
+           ^^^^^^^^^^^^^
+depth.star:6:12: called here
+    return _chain(k - 1) + 1
+           ^^^^^^^^^^^^^
+depth.star:6:12: called here
+    return _chain(k - 1) + 1
+           ^^^^^^^^^^^^^
+depth.star:6:12: called here
+    return _chain(k - 1) + 1
+           ^^^^^^^^^^^^^
+depth.star:6:12: called here
+    return _chain(k - 1) + 1
+           ^^^^^^^^^^^^^
+depth.star:6:12: called here
+    return _chain(k - 1) + 1
+           ^^^^^^^^^^^^^
+depth.star:6:12: called here
+    return _chain(k - 1) + 1
+           ^^^^^^^^^^^^^
+depth.star:6:12: called here
+    return _chain(k - 1) + 1
+           ^^^^^^^^^^^^^
+depth.star:6:12: called here
+    return _chain(k - 1) + 1
+           ^^^^^^^^^^^^^
+depth.star:6:12: called here
+    return _chain(k - 1) + 1
+           ^^^^^^^^^^^^^
+depth.star:6:12: called here
+    return _chain(k - 1) + 1
+           ^^^^^^^^^^^^^
+depth.star:6:12: called here
+    return _chain(k - 1) + 1
+           ^^^^^^^^^^^^^
+depth.star:6:12: called here
+    return _chain(k - 1) + 1
+           ^^^^^^^^^^^^^
+depth.star:6:12: called here
+    return _chain(k - 1) + 1
+           ^^^^^^^^^^^^^
+depth.star:6:12: called here
+    return _chain(k - 1) + 1
+           ^^^^^^^^^^^^^
+depth.star:6:12: called here
+    return _chain(k - 1) + 1
+           ^^^^^^^^^^^^^
+depth.star:6:12: called here
+    return _chain(k - 1) + 1
+           ^^^^^^^^^^^^^
+depth.star:6:12: called here
+    return _chain(k - 1) + 1
+           ^^^^^^^^^^^^^
+depth.star:6:12: called here
+    return _chain(k - 1) + 1
+           ^^^^^^^^^^^^^
+depth.star:6:12: called here
+    return _chain(k - 1) + 1
+           ^^^^^^^^^^^^^
+depth.star:6:12: called here
+    return _chain(k - 1) + 1
+           ^^^^^^^^^^^^^
+depth.star:6:12: called here
+    return _chain(k - 1) + 1
+           ^^^^^^^^^^^^^
+depth.star:6:12: called here
+    return _chain(k - 1) + 1
+           ^^^^^^^^^^^^^
+depth.star:6:12: called here
+    return _chain(k - 1) + 1
+           ^^^^^^^^^^^^^
+depth.star:6:12: called here
+    return _chain(k - 1) + 1
+           ^^^^^^^^^^^^^
+depth.star:6:12: called here
+    return _chain(k - 1) + 1
+           ^^^^^^^^^^^^^
+depth.star:6:12: called here
+    return _chain(k - 1) + 1
+           ^^^^^^^^^^^^^
+depth.star:6:12: called here
+    return _chain(k - 1) + 1
+           ^^^^^^^^^^^^^
+depth.star:6:12: called here
+    return _chain(k - 1) + 1
+           ^^^^^^^^^^^^^
+depth.star:6:12: called here
+    return _chain(k - 1) + 1
+           ^^^^^^^^^^^^^
+depth.star:6:12: called here
+    return _chain(k - 1) + 1
+           ^^^^^^^^^^^^^
+depth.star:6:12: called here
+    return _chain(k - 1) + 1
+           ^^^^^^^^^^^^^
+depth.star:6:12: called here
+    return _chain(k - 1) + 1
+           ^^^^^^^^^^^^^
+depth.star:6:12: called here
+    return _chain(k - 1) + 1
+           ^^^^^^^^^^^^^
+depth.star:6:12: called here
+    return _chain(k - 1) + 1
+           ^^^^^^^^^^^^^
+depth.star:6:12: called here
+    return _chain(k - 1) + 1
+           ^^^^^^^^^^^^^
+depth.star:6:12: called here
+    return _chain(k - 1) + 1
+           ^^^^^^^^^^^^^
+depth.star:6:12: called here
+    return _chain(k - 1) + 1
+           ^^^^^^^^^^^^^
+depth.star:8:1: called here
+_chain(100)
+^^^^^^^^^^^
+
+== each_pdk_rules.star on gf180mcuD
+each_pdk_rules.star:7:1: fail: gf180mcuD: grid 5
+m1: width 230, area 144400, space 230, drawn space 255
+poly to diff: space 100, drawn space 110
+cut via1 from ["m1"] to m2, 260 nm, 260 apart
+m1 encloses it by 0, 60 at its ends
+7 nm snapped: 10 up, 5 down
+fail("\n".join([
+^^^^^^^^^^^^^^^^
+
+== each_pdk_rules.star on sky130A
+each_pdk_rules.star:7:1: fail: sky130A: grid 5
+m1: width 140, area 83000, space 140, drawn space 140
+poly to diff: space 75, drawn space 75
+cut via1 from ["m1"] to m2, 150 nm, 170 apart
+m1 encloses it by 55, 85 at its ends
+7 nm snapped: 10 up, 5 down
+fail("\n".join([
+^^^^^^^^^^^^^^^^
+
+== every_keyword.star
+declarations:
+  frame ""
+    tap("vdd", name="top", rail_width=700) at every_keyword.star:9
+    row("M3 | M4", sd="down", dummies=1, name="loads") at every_keyword.star:10
+    row("M1 | M2", sd="up", name="pair") at every_keyword.star:11
+    row("M0", sd="up", name="tail") at every_keyword.star:12
+    tap("vss", name="ground", contact_rows=2) at every_keyword.star:13
+    resistors('R0 R1', name='divider', flipped=('R0',)) at every_keyword.star:14
+    gaps at_least(0), at_least(300), 200, at_least(0), at_least(0)
+rows' statements:
+  single cuts [bias]: the bias divider's current is well within one cut's
+  no matched enclosures [M1, M2]: the fixtures' pair keeps the least enclosures
+rows:
+  row "top" offset 11140 envelope -3240 10970 3240 11670
+  row "loads" offset 9840 envelope -3240 8620 3240 10780
+  row "pair" offset 6980 envelope -2220 6510 2220 8200
+  row "tail" offset 5050 envelope -1200 4580 1200 6270
+  row "ground" offset 3390 envelope -3240 3390 3240 4220
+  row "divider" offset 0 envelope -1460 -1630 1460 2810
+pins:
+  top.rail vdd on m1 at -3240 10970 3240 11670
+  loads.outn.gate.0 outn on m1 at -1135 10000 -905 10260
+  loads.outp.gate.1 outp on m1 at 905 10000 1135 10260
+  loads.outn.sd.2 outn on m1 at -1135 8935 -905 9745
+  loads.outp.sd.3 outp on m1 at 905 8935 1135 9745
+  loads.vdd.sd.4 vdd on m1 at -2155 8935 -1925 9195
+  loads.vdd.sd.5 vdd on m1 at -115 8935 115 9745
+  loads.vdd.sd.6 vdd on m1 at 1925 8935 2155 9195
+  pair.inn.gate.0 inn on m1 at 905 6560 1135 6820
+  pair.inp.gate.1 inp on m1 at -1135 6560 -905 6820
+  pair.outn.sd.2 outn on m1 at -1135 7075 -905 7885
+  pair.outp.sd.3 outp on m1 at 905 7075 1135 7885
+  pair.tail.sd.4 tail on m1 at -2155 7075 -1925 7885
+  pair.tail.sd.5 tail on m1 at -115 7075 115 7885
+  pair.tail.sd.6 tail on m1 at 1925 7075 2155 7885
+  tail.bias.gate.0 bias on m1 at -115 4630 115 4890
+  tail.tail.sd.1 tail on m1 at -115 5145 115 5955
+  tail.vss.sd.2 vss on m1 at -1135 5145 -905 5955
+  tail.vss.sd.3 vss on m1 at 905 5145 1135 5955
+  ground.rail vss on m1 at -3240 3455 3240 4155
+  divider.R0.b bias on m1 at -915 2140 -285 2520
+  divider.R0.a vdd on m1 at -915 -520 -285 -140
+  divider.R1.a bias on m1 at 285 2140 915 2520
+  divider.R1.b vss on m1 at 285 -520 915 -140
+  divider.rail vss on m1 at -1300 -1480 1300 -1100
+nodes:
+segments:
+accesses:
+provenance:
+
+== fail.star
+fail.star:3:1: fail: the fixture fails
+fail("the fixture fails")
+^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== gap_after_place_rows.star
+gap_after_place_rows.star:10:1: `least_gap` states a gap between rows, but the rows were placed at line 3: state it before `place_rows`
+least_gap("pair", "tail", 100)
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== gap_below_zero.star
+gap_below_zero.star:3:1: `nm` is -5: a gap is a whole number of nm from 0, or None for none
+least_gap("pair", "tail", -5)
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== gap_beyond_reach.star
+gap_beyond_reach.star:5:1: a row would stand 4611686018427392649 nm from the origin, beyond the 9007199254740992 nm that the placement moves a row or a frame: a gap, a rail or the rows ask for more than any layout reaches
+place_rows(
+^^^^^^^^^^^
+
+== gap_no_row.star
+gap_no_row.star:11:13: `exact_gap` names `tails`, which is no row of `place_rows`' list
+    gaps = [exact_gap("pair", "tails", 100)],
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== gap_not_neighbours.star
+gap_not_neighbours.star:11:13: `least_gap` names `loads` and `tail`, which aren't neighbours in `place_rows`' list
+    gaps = [least_gap("loads", "tail", 100)],
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== gap_overflow.star
+gap_overflow.star:4:1: a row would stand 9223372036854778542 nm from the origin, beyond the 9007199254740992 nm that the placement moves a row or a frame: a gap, a rail or the rows ask for more than any layout reaches
+place_rows(
+^^^^^^^^^^^
+
+== gap_twice.star
+gap_twice.star:13:9: the gap between `pair` and `tail` is stated twice, first at line 12
+        exact_gap("tail", "pair", 200),
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== gaps_holds_other.star
+gaps_holds_other.star:3:1: `gaps` holds a row: a list of gaps, each of `least_gap(...)` or `exact_gap(...)`
+place_rows([row("pair", "M1 M2", sd = "up")], gaps = [row("tail", "M0", sd = "up")])
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== keyword_not_taken.star
+keyword_not_taken.star:3:1: `row` takes no `turned`: its keywords are `sd`, `dummies` and `butted`
+row("pair", "M1 M2", sd = "up", turned = ["M1"])
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== matched_nets.star
+matched_nets.star:4:1: fail: outp and outn, capacitance True, resistance True
+fail("%s and %s, capacitance %s, resistance %s" % (
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== matched_nets_no_image.star
+matched_nets_no_image.star:3:1: bias: no distinct schematic counterpart
+matched_nets("bias")
+^^^^^^^^^^^^^^^^^^^^
+
+== no_place_rows.star
+no_place_rows.star:3:8: the row `pair` is in no `place_rows([...])`: a row's word states nothing until `place_rows` takes it
+pair = row("pair", "M1 M2", sd = "up")
+       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+no_place_rows.star:4:1: the script places no rows: `place_rows([...])` is called once
+
+^
+
+== none_is_left_out.star
+declarations:
+  frame ""
+    tap("vdd", name="top") at none_is_left_out.star:9
+    row("M3 M4", sd="down", name="loads") at none_is_left_out.star:10
+    row("M1 M2", sd="up", name="pair") at none_is_left_out.star:11
+    row("M0", sd="up", name="tail") at none_is_left_out.star:12
+    tap("vss", name="ground") at none_is_left_out.star:13
+    resistors('R0 R1', name='divider') at none_is_left_out.star:14
+    capacitors('C0', name='cap', contacts='left') at none_is_left_out.star:15
+rows' statements:
+  single cuts [bias]: the bias divider's current is well within one cut's
+  no matched enclosures [M1, M2]: the fixtures' pair keeps the least enclosures
+rows:
+  row "top" offset 18340 envelope -2220 18330 2220 18710
+  row "loads" offset 17655 envelope -2220 16435 2220 18125
+  row "pair" offset 14795 envelope -2220 14325 2220 16015
+  row "tail" offset 12865 envelope -1200 12395 1200 14085
+  row "ground" offset 11820 envelope -2220 11810 2220 12190
+  row "divider" offset 8430 envelope -1460 6800 1460 11240
+  row "cap" offset 0 envelope -3560 -600 3100 5600
+pins:
+  top.rail vdd on m1 at -2220 18330 2220 18710
+  loads.outn.gate.0 outn on m1 at -1135 17815 -905 18075
+  loads.outp.gate.1 outp on m1 at 905 17815 1135 18075
+  loads.outn.sd.2 outn on m1 at -1135 16750 -905 17560
+  loads.outp.sd.3 outp on m1 at 905 16750 1135 17560
+  loads.vdd.sd.4 vdd on m1 at -2155 16750 -1925 17560
+  loads.vdd.sd.5 vdd on m1 at -115 16750 115 17560
+  loads.vdd.sd.6 vdd on m1 at 1925 16750 2155 17560
+  pair.inn.gate.0 inn on m1 at 905 14375 1135 14635
+  pair.inp.gate.1 inp on m1 at -1135 14375 -905 14635
+  pair.outn.sd.2 outn on m1 at -1135 14890 -905 15700
+  pair.outp.sd.3 outp on m1 at 905 14890 1135 15700
+  pair.tail.sd.4 tail on m1 at -2155 14890 -1925 15700
+  pair.tail.sd.5 tail on m1 at -115 14890 115 15700
+  pair.tail.sd.6 tail on m1 at 1925 14890 2155 15700
+  tail.bias.gate.0 bias on m1 at -115 12445 115 12705
+  tail.tail.sd.1 tail on m1 at -115 12960 115 13770
+  tail.vss.sd.2 vss on m1 at -1135 12960 -905 13770
+  tail.vss.sd.3 vss on m1 at 905 12960 1135 13770
+  ground.rail vss on m1 at -2220 11810 2220 12190
+  divider.R0.a vdd on m1 at -915 10570 -285 10950
+  divider.R0.b bias on m1 at -915 7910 -285 8290
+  divider.R1.a bias on m1 at 285 10570 915 10950
+  divider.R1.b vss on m1 at 285 7910 915 8290
+  divider.rail vss on m1 at -1300 6950 1300 7330
+  cap.C0.a bias on m5 at -2090 460 2090 4540
+  cap.C0.b vss on m5 at -3250 -30 -2810 5030
+nodes:
+segments:
+accesses:
+provenance:
+
+== not_taken.star
+not_taken.star:4:9: the row `spare` is in no `place_rows([...])`: a row's word states nothing until `place_rows` takes it
+spare = row("spare", "M0", sd = "up")
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+not_taken.star:5:7: the gap between `pair` and `tail` is in no `place_rows(..., gaps = [...])`: a gap's word states nothing until `place_rows` takes it
+gap = least_gap("pair", "tail", 100)
+      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== pairs_refused.star
+pairs_refused.star:4:1: pairs_refused.star:5: row("M1 | M0", sd="up", name="pair"): M1 is mirrored to M0, but the schematic pairs it with M2
+place_rows([
+^^^^^^^^^^^^
+
+== parameters_declined_refused.star
+parameters_declined_refused.star: the parameters' `declined`: fixture: no_matched_enclosures("M0", why='the tail is no matched device'): M0 is no matched transistor or resistor of fixture
+
+== parameters_single_cuts_refused.star
+parameters_single_cuts_refused.star: the parameters' `single_cuts`: single_cuts("bias", why=''): say why the nets keep single cuts (why=...), which the sign-off table names
+
+== place_rows_twice.star
+place_rows_twice.star:12:1: `place_rows` is called once, and was at line 5
+place_rows([spare])
+^^^^^^^^^^^^^^^^^^^
+
+== rail_beyond_reach.star
+rail_beyond_reach.star:4:1: tap("vss", name="ground", rail_width=90071992547409920): rail_width is 90071992547409920; a rail is at most 2^53 nm tall, far beyond any layout, so that the placement's sums of it stay within 64 bits
+rail("ground", "vss", width = 90071992547409920)
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== rail_contact_rows_refused.star
+rail_contact_rows_refused.star:4:1: tap("vss", name="ground", contact_rows=0): contact_rows is 0; a tap's contact rows are a whole number from 1
+rail("ground", "vss", contact_rows = 0)
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== reading.star
+declarations:
+  frame ""
+    tap("vdd", name="top") at reading.star:9
+    row("M3 M4", sd="down", dummies=1, name="loads") at reading.star:10
+    row("M1 M2", sd="up", name="pair") at reading.star:11
+    row("M0", sd="up", name="tail") at reading.star:12
+    tap("vss", name="ground") at reading.star:13
+    gaps at_least(0), at_least(0), at_least(500), at_least(0)
+rows' statements:
+  single cuts [bias]: the bias divider's current is well within one cut's
+  no matched enclosures [M1, M2]: the fixtures' pair keeps the least enclosures
+rows:
+  row "top" offset 7235 envelope -3240 7225 3240 7605
+  row "loads" offset 6095 envelope -3240 4875 3240 7035
+  row "pair" offset 3235 envelope -2220 2765 2220 4455
+  row "tail" offset 1045 envelope -1200 575 1200 2265
+  row "ground" offset 0 envelope -3240 -10 3240 370
+pins:
+  top.rail vdd on m1 at -3240 7225 3240 7605
+  loads.outn.gate.0 outn on m1 at -1135 6255 -905 6515
+  loads.outp.gate.1 outp on m1 at 905 6255 1135 6515
+  loads.outn.sd.2 outn on m1 at -1135 5190 -905 6000
+  loads.outp.sd.3 outp on m1 at 905 5190 1135 6000
+  loads.vdd.sd.4 vdd on m1 at -2155 5190 -1925 5450
+  loads.vdd.sd.5 vdd on m1 at -115 5190 115 6000
+  loads.vdd.sd.6 vdd on m1 at 1925 5190 2155 5450
+  pair.inn.gate.0 inn on m1 at 905 2815 1135 3075
+  pair.inp.gate.1 inp on m1 at -1135 2815 -905 3075
+  pair.outn.sd.2 outn on m1 at -1135 3330 -905 4140
+  pair.outp.sd.3 outp on m1 at 905 3330 1135 4140
+  pair.tail.sd.4 tail on m1 at -2155 3330 -1925 4140
+  pair.tail.sd.5 tail on m1 at -115 3330 115 4140
+  pair.tail.sd.6 tail on m1 at 1925 3330 2155 4140
+  tail.bias.gate.0 bias on m1 at -115 625 115 885
+  tail.tail.sd.1 tail on m1 at -115 1140 115 1950
+  tail.vss.sd.2 vss on m1 at -1135 1140 -905 1950
+  tail.vss.sd.3 vss on m1 at 905 1140 1135 1950
+  ground.rail vss on m1 at -3240 -10 3240 370
+nodes:
+segments:
+accesses:
+provenance:
+
+== resistors_turned_unnamed.star
+resistors_turned_unnamed.star:3:1: resistors('R0 R1', name='divider', flipped=('R5',)): flips R5, which it doesn't name
+resistors("divider", "R0 R1", turned = ["R5"])
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== resistors_two_sizes.star
+resistors_two_sizes.star:4:1: resistors_two_sizes.star:4: resistors('R1 R2', name='divider'): R2 and R1 differ in size; resistors in a row must be of one size
+place_rows([resistors("divider", "R1 R2")])
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== ring.star
+declarations:
+  frame ""
+    tap("vss", name="ring_top", ring="ring_top") at ring.star:5
+    row("M1 | M2", sd="up", name="pair") at ring.star:6
+    row("M0", sd="up", name="tail") at ring.star:7
+    tap("vss", name="ring_bottom", ring="ring_top") at ring.star:8
+rows' statements:
+  single cuts [bias]: the bias divider's current is well within one cut's
+  no matched enclosures [M1, M2]: the fixtures' pair keeps the least enclosures
+rows:
+  row "ring_top" offset 4365 envelope -3050 4355 3050 4735
+  row "pair" offset 2975 envelope -2220 2505 2220 4195
+  row "tail" offset 1045 envelope -1200 575 1200 2265
+  row "ring_bottom" offset 0 envelope -3050 -10 3050 370
+pins:
+  ring_top.rail vss on m1 at -3050 4355 3050 4735
+  pair.inn.gate.0 inn on m1 at 905 2555 1135 2815
+  pair.inp.gate.1 inp on m1 at -1135 2555 -905 2815
+  pair.outn.sd.2 outn on m1 at -1135 3070 -905 3880
+  pair.outp.sd.3 outp on m1 at 905 3070 1135 3880
+  pair.tail.sd.4 tail on m1 at -2155 3070 -1925 3880
+  pair.tail.sd.5 tail on m1 at -115 3070 115 3880
+  pair.tail.sd.6 tail on m1 at 1925 3070 2155 3880
+  tail.bias.gate.0 bias on m1 at -115 625 115 885
+  tail.tail.sd.1 tail on m1 at -115 1140 115 1950
+  tail.vss.sd.2 vss on m1 at -1135 1140 -905 1950
+  tail.vss.sd.3 vss on m1 at 905 1140 1135 1950
+  ring_bottom.rail vss on m1 at -3050 -10 3050 370
+nodes:
+segments:
+accesses:
+provenance:
+
+== ring_refused.star
+ring_refused.star:7:5: ring(tap("vdd", name="ring_top"), row("M0", sd="up", name="tail"), tap("vss", name="ring_bottom"), name="ring_top"): its top tap is on vdd and its bottom tap on vss; a ring's taps are on one net
+    rail("ring_bottom", "vss", ring = "ring_top"),
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== ring_top_below.star
+ring_top_below.star:4:5: the ring's top, `ring_top`, is no rail above `ring_bottom` in `place_rows`' list
+    rail("ring_bottom", "vss", ring = "ring_top"),
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== row_after_place_rows.star
+row_after_place_rows.star:10:1: `row` declares a row, but the rows were placed at line 3: declare it before `place_rows`
+row("late", "M0", sd = "up")
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== row_declared_twice.star
+row_declared_twice.star:4:1: the row `pair` is declared twice, first at line 3
+row("pair", "M0", sd = "up")
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== row_name_form.star
+row_name_form.star:3:1: `name` is "pair.a": a row's name is a name as Python reads one, as a stick diagram's label is: an identifier, in Unicode's normal form NFKC, and no keyword
+row("pair.a", "M1 M2", sd = "up")
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== row_name_not_normal.star
+row_name_not_normal.star:4:1: `name` is "ﬁx": a row's name is a name as Python reads one, as a stick diagram's label is: an identifier, in Unicode's normal form NFKC, and no keyword
+row("ﬁx", "M1 M2", sd = "up")
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== row_pattern_refused.star
+row_pattern_refused.star:4:1: row("M1 | M2 M0", sd="up"): it names 1 device left of the axis and 2 right of it; a mirrored row names as many on each side, each the mirror image of the one at the mirrored place
+row("pair", "M1 | M2 M0", sd = "up")
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== rows_empty.star
+rows_empty.star:3:1: `rows` holds no row: a list of rows, each of `row(...)`, `rail(...)`, `resistors(...)` or `capacitors(...)`, one or more
+place_rows([])
+^^^^^^^^^^^^^^
+
+== rows_holds_other.star
+rows_holds_other.star:3:1: `rows` holds a str: a list of rows, each of `row(...)`, `rail(...)`, `resistors(...)` or `capacitors(...)`
+place_rows(["pair"])
+^^^^^^^^^^^^^^^^^^^^
+
+== rows_holds_twice.star
+rows_holds_twice.star:4:1: `rows` holds the row `pair` twice
+place_rows([pair, pair])
+^^^^^^^^^^^^^^^^^^^^^^^^
+
+== rows_not_a_list.star
+rows_not_a_list.star:3:1: `rows` is a row: a list of rows, each of `row(...)`, `rail(...)`, `resistors(...)` or `capacitors(...)`
+place_rows(row("pair", "M1 M2", sd = "up"))
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== rows_problem.star
+rows_problem.star:4:1: rows_problem.star:5: row("M1 M9", sd="up", name="pair"): M9 is not a MOSFET of the schematic; the schematic's MOSFETs are M0, M1, M2, M3 and M4
+
+Rows:
+    row("M1 M9", sd="up", name="pair"),  # rows[0]
+    tap("vss", name="ground"),  # rows[1]
+place_rows([
+^^^^^^^^^^^^
+
+== rows_value.star
+rows_value.star:12:1: fail: 20 pins
+ground.rail of vss on m1: -2220 -10 2220 370, centre 0 180
+tail.bias.gate.0 tail.tail.sd.1 tail.vss.sd.2 tail.vss.sd.3
+fail("\n".join([
+^^^^^^^^^^^^^^^^
+
+== rules_keyword.star
+rules_keyword.star:3:1: `width` takes no `other`: it takes no keywords
+rules().width("m1", other = "m2")
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== rules_layer_lacked.star
+rules_layer_lacked.star:3:1: gf180mcuD has no layer 'm9'
+rules().width("m9")
+^^^^^^^^^^^^^^^^^^^
+
+== rules_no_cut.star
+rules_no_cut.star:3:1: gf180mcuD has no cut from m2 to m1
+rules().cut_between("m2", "m1")
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== rules_not_a_length.star
+rules_not_a_length.star:3:1: `nm` is a float: a length, an int of nm
+rules().snap_down(7.5)
+^^^^^^^^^^^^^^^^^^^^^^
+
+== rules_other_keyword.star
+rules_other_keyword.star:3:1: `space` takes no `across`: its keyword is `other`
+rules().space("m1", across = "m2")
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== rules_snap_overflow.star
+rules_snap_overflow.star:3:1: a length past 64 bits
+rules().snap_up(9223372036854775807)
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== sd_left_out.star
+sd_left_out.star:3:1: `row` takes `sd = `, which is left out
+row("pair", "M1 M2")
+^^^^^^^^^^^^^^^^^^^^
+
+== sd_neither.star
+sd_neither.star:4:1: row("M1 M2", sd="left"): sd is "left"; a row's sources and drains are "up" or "down"
+row("pair", "M1 M2", sd = "left")
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== sd_not_a_str.star
+sd_not_a_str.star:3:1: `sd` is an int: "up" or "down", where the row's sources and drains face
+row("pair", "M1 M2", sd = 1)
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== steps.star
+steps.star: the script takes more than 1000000 steps, the host's bound: a step is a call or a turn of a loop
+
+== syntax_error.star
+syntax_error.star:4:1: Parse error: unexpected new line, expected expression
+
+^
+
+== unbound_name.star
+unbound_name.star:3:13: Variable `pair` not found, did you mean `dir`?
+place_rows([pair])
+            ^^^^
+
+== unicode_name.star
+unicode_name.star:6:1: place_rows requires each row and tap to have a name of letters, digits or '_'
+place_rows([
+^^^^^^^^^^^^

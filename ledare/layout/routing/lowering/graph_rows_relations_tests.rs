@@ -2216,6 +2216,62 @@ fn a_width_that_the_rules_take_is_held_in_64_bits() {
 }
 
 #[test]
+fn a_vertical_orders_reason_says_which_item_stands_above() {
+    // `edges` give a vertical pair the lower first whichever way its order
+    // runs: a reason says it as the order does, the upper `above` the lower
+    // in a top-to-bottom order, the lower `below` the upper in a
+    // bottom-to-top one, each pair once.
+    let tech = tech("sky130A");
+    let objects = Ordered::new();
+    let widened_by = Ordered::new();
+    let spaced = spacings::Asked::default();
+    let spaces = OrderSpaces {
+        tech: &tech,
+        extents: ordered(vec![
+            (
+                "high".to_string(),
+                vec![fixed_box("high", "m1", "a", (0, 1000, 100, 1100))],
+            ),
+            (
+                "low".to_string(),
+                vec![fixed_box("low", "m1", "b", (0, 0, 100, 100))],
+            ),
+        ]),
+        own: Ordered::new(),
+        widened_by: &widened_by,
+        objects: &objects,
+        default_space: tech.grid(),
+        spaced: &spaced,
+        clustered: Clusters::default(),
+        gaps: Default::default(),
+        wide: Default::default(),
+    };
+    for (direction, items, said) in [
+        (
+            Towards::TOP_TO_BOTTOM,
+            ["high", "low"],
+            "order: high above low",
+        ),
+        (
+            Towards::BOTTOM_TO_TOP,
+            ["low", "high"],
+            "order: low below high",
+        ),
+    ] {
+        let order = SpatialOrder {
+            direction: EnumValue::from(direction),
+            items: items.iter().map(|i| i.to_string()).collect(),
+            ..Default::default()
+        };
+        let found = order_differences(&spaces, &order, "order").expect("differences");
+        assert_eq!(found.len(), 1, "{said}");
+        assert!(found[0].reason.starts_with(said), "{}", found[0].reason);
+        // The lower stands below the upper, as the reason says.
+        assert_eq!(found[0].names, ["low", "high"], "{said}");
+    }
+}
+
+#[test]
 fn an_accesss_bound_is_held_in_64_bits() {
     let access = NativeAccess {
         name: "acc".into(),

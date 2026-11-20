@@ -90,3 +90,20 @@ fn a_words_unknown_keyword_names_those_that_it_takes() {
     }
     assert_eq!(outcome("takes([\"why\"], why = 1)\n"), "");
 }
+
+#[test]
+fn a_bool_and_a_list_of_strs_are_refused_in_the_hosts_words() {
+    assert_eq!(
+        outcome("truth(True)\nnames([\"a\", \"b\"])\n"),
+        "true\na b\n"
+    );
+    assert_eq!(refusal("truth(1)\n"), "`value` is an int: True or False");
+    assert_eq!(
+        refusal("names(\"a\")\n"),
+        "`value` is a str: a list of names, each a str"
+    );
+    assert_eq!(
+        refusal("names([\"a\", None])\n"),
+        "`value` holds None: a list of names, each a str"
+    );
+}

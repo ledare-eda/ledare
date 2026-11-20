@@ -1,0 +1,110 @@
+use crate::testing::{ROWS, error, outcome};
+
+#[test]
+fn a_rows_name_is_a_stick_diagrams_label() {
+    // A name as Python reads one, Unicode's included, as a label of a
+    // diagram's; neither a text of no name nor one that Python reads as
+    // another, nor a keyword.
+    let declared = |name: &str| error(&format!("row(\"{name}\", \"M1 M2\", sd = \"up\")\n"));
+    for name in ["pair", "_spare", "rés", "Ω1"] {
+        assert!(declared(name).contains("is in no `place_rows"), "{name}");
+    }
+    for name in ["", "2rows", "pair.a", "ﬁx", "if"] {
+        assert!(declared(name).contains("a row's name is a name"), "{name}");
+    }
+}
+
+#[test]
+fn a_rect_reads_its_centre_rounded_down() {
+    // Starlark's `//` rounds down, as Python's does.
+    let text = format!(
+        "rows = place_rows({ROWS})\n\
+         fail(str(all([p.rect.cx == (p.rect.x0 + p.rect.x1) // 2 and \
+         p.rect.cy == (p.rect.y0 + p.rect.y1) // 2 for p in rows.pins.values()])))\n"
+    );
+    assert!(error(&text).ends_with(": True"), "{}", error(&text));
+}
+
+#[test]
+fn each_rows_source_is_the_scripts_file_and_its_words_line() {
+    let shown = outcome(&format!("\n\nplace_rows({ROWS})\n"));
+    let pair = shown
+        .lines()
+        .find(|line| line.contains("M1 M2"))
+        .unwrap_or_default();
+    assert!(pair.ends_with(" at test.star:3"), "{shown}");
+}
+
+#[test]
+fn the_rows_words_refuse_their_arguments_in_their_words() {
+    for (script, message) in [
+        (
+            "row(1, \"M1\", sd = \"up\")",
+            "`name` is an int: a row's name, a str",
+        ),
+        (
+            "row(\"pair\", [\"M1\"], sd = \"up\")",
+            "`pattern` is a list: a row's devices, a str, as \"M1 M2 | M2 M1\"",
+        ),
+        (
+            "row(\"pair\", \"M1\", sd = \"up\", dummies = \"1\")",
+            "`dummies` is a str: the dummy fingers at each of the row's ends, an int",
+        ),
+        (
+            "row(\"pair\", \"M1\", sd = \"up\", butted = 1)",
+            "`butted` is an int: True or False",
+        ),
+        (
+            "rail(\"ground\", 1)",
+            "`net` is an int: a net's name, a str",
+        ),
+        (
+            "rail(\"ground\", \"vss\", contact_rows = 99999999999999999999)",
+            "`contact_rows` is 99999999999999999999, beyond the 64 bits that the host holds",
+        ),
+        (
+            "rail(\"ground\", \"vss\", ring = 1)",
+            "`ring` is an int: the name of the guard ring's top rail, a str, or None",
+        ),
+        (
+            "resistors(\"divider\", \"R0\", turned = \"R0\")",
+            "`turned` is a str: a list of the units turned over, each a str",
+        ),
+        (
+            "capacitors(\"cap\", \"C0\", contacts = 1)",
+            "`contacts` is an int: \"left\" or \"right\", the side of the top plates that the \
+             bottom plate's cuts stand on",
+        ),
+        (
+            "capacitors(\"cap\", \"C0\", turned = None, side = \"left\")",
+            "`capacitors` takes no `side`: its keyword is `contacts`",
+        ),
+        // A keyword given None is as if left out, as a diagram reads it.
+        (
+            "capacitors(\"cap\", \"C0\", contacts = None)",
+            "`capacitors` takes `contacts = `, which is left out",
+        ),
+        (
+            "least_gap(\"pair\", \"tail\", 1, why = \"x\")",
+            "`least_gap` takes no `why`: it takes no keywords",
+        ),
+        (
+            "exact_gap(\"pair\", \"tail\", 1.5)",
+            "`nm` is a float: a gap, an int of nm, or None for none",
+        ),
+        (
+            "place_rows([], spacing = 1)",
+            "`place_rows` takes no `spacing`: its keyword is `gaps`",
+        ),
+        (
+            "place_rows([row(\"pair\", \"M1\", sd = \"up\")], gaps = 1)",
+            "`gaps` is an int: a list of gaps, each of `least_gap(...)` or `exact_gap(...)`",
+        ),
+    ] {
+        let shown = error(&format!("{script}\n"));
+        let message_of = shown
+            .split_once(": ")
+            .map_or(shown.as_str(), |(_, message)| message);
+        assert_eq!(message_of, message, "{script}");
+    }
+}

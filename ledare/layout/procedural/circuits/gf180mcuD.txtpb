@@ -1,0 +1,170 @@
+# proto-file: ledare/circuit/circuit.proto
+# proto-message: ledare.Package
+# The circuit that every fixture of the procedural layouts host is given on
+# gf180mcuD, written by hand, which copies no block: a differential pair M1 and
+# M2, a symmetric pair and a matched group, on its tail M0, with diode loads
+# M3 and M4, a symmetric pair; a bias divider of resistors R0 and R1 from
+# vdd to vss, and R2, as R1 but twice as long, beside R1; and a MIM
+# capacitor C0 from bias to vss. A mirror parasitics intent selects outp
+# and outn, the pair that `matched_nets` finds.
+top: "fixture"
+modules {
+  name: "fixture"
+  kind: MANUFACTURABLE
+  ports { name: "inp" direction: INPUT role: SIGNAL }
+  ports { name: "inn" direction: INPUT role: SIGNAL }
+  ports { name: "outp" direction: OUTPUT role: SIGNAL }
+  ports { name: "outn" direction: OUTPUT role: SIGNAL }
+  ports { name: "bias" direction: INPUT role: BIAS }
+  ports { name: "vdd" direction: INOUT role: SUPPLY }
+  ports { name: "vss" direction: INOUT role: GROUND }
+  netlist {
+    nets: [ "bias", "inn", "inp", "outn", "outp", "tail", "vdd", "vss" ]
+    devices {
+      name: "C0"
+      pdk_capacitor {
+        a: "bias"
+        b: "vss"
+        cell: "cap_mim_2f0fF"
+        device_class: "mim"
+        width_nm: 5000
+        length_nm: 5000
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "M0"
+      mosfet {
+        d: "tail"
+        g: "bias"
+        s: "vss"
+        b: "vss"
+        cell: "nfet_03v3"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 2
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "M1"
+      mosfet {
+        d: "outn"
+        g: "inp"
+        s: "tail"
+        b: "vss"
+        cell: "nfet_03v3"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 2
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "M2"
+      mosfet {
+        d: "outp"
+        g: "inn"
+        s: "tail"
+        b: "vss"
+        cell: "nfet_03v3"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 2
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "M3"
+      mosfet {
+        d: "outn"
+        g: "outn"
+        s: "vdd"
+        b: "vdd"
+        cell: "pfet_03v3"
+        device_class: "core"
+        polarity: PMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 2
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "M4"
+      mosfet {
+        d: "outp"
+        g: "outp"
+        s: "vdd"
+        b: "vdd"
+        cell: "pfet_03v3"
+        device_class: "core"
+        polarity: PMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 2
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "R0"
+      pdk_resistor {
+        a: "vdd"
+        b: "bias"
+        body: "vss"
+        cell: "ppolyf_u"
+        device_class: "poly_p"
+        width_nm: 800
+        length_nm: 2000
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "R1"
+      pdk_resistor {
+        a: "bias"
+        b: "vss"
+        body: "vss"
+        cell: "ppolyf_u"
+        device_class: "poly_p"
+        width_nm: 800
+        length_nm: 2000
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "R2"
+      pdk_resistor {
+        a: "bias"
+        b: "vss"
+        body: "vss"
+        cell: "ppolyf_u"
+        device_class: "poly_p"
+        width_nm: 800
+        length_nm: 4000
+        multiplier: 1
+      }
+    }
+    intents { symmetry { a: "M1" b: "M2" } }
+    intents { symmetry { a: "M3" b: "M4" } }
+    intents {
+      match {
+        members: [ "M1", "M2" ]
+        geometry: [ UNIT_DEVICES ]
+      }
+    }
+    intents {
+      mirror_parasitics {
+        capacitance: true
+        resistance: true
+        nets: [ "outp", "outn" ]
+      }
+    }
+  }
+}

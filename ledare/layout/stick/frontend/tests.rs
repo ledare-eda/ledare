@@ -1064,3 +1064,53 @@ fn a_hand_written_block_formats_as_its_canonical_text() {
         assert_eq!(format(&file_of_whys(&hand)), Ok(printed_why(value)));
     }
 }
+
+#[test]
+fn a_name_of_file_formats_is_one_that_the_reader_reads_as_itself() {
+    // `file_format::is_name`, which a front end without Ruff's parser reads
+    // a name by (a procedural layout's row's), holds a text a name where
+    // the reader, by Ruff's parser, reads it as that very name: no other
+    // text, and none that it normalizes to another.
+    for text in [
+        "pair",
+        "_spare",
+        "row2",
+        "R",
+        "rés",
+        "Ω1",
+        "über_tail",
+        "match",
+        "case",
+        "type",
+        "_",
+        "",
+        "2rows",
+        "pair.a",
+        "load-side",
+        "a b",
+        " pair",
+        "if",
+        "None",
+        "True",
+        "lambda",
+        "await",
+        "ﬁx",
+        "R²",
+        "Å",
+        "Å",
+        "x\u{300}",
+        "\u{300}x",
+        "ǅ",
+        "ℌ",
+        "℘",
+        "·x",
+        "x·",
+    ] {
+        let read = crate::read::name(text);
+        assert_eq!(
+            file_format::is_name(text),
+            read.as_deref() == Some(text),
+            "{text:?} reads as {read:?}"
+        );
+    }
+}

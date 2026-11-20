@@ -134,6 +134,20 @@ message ModuleSymmetry {
   repeated Exclusions exclusions = 6;
   // `images` of the module.
   Encoded images = 7;
+  // Each mirror_parasitics intent's `covers` (circuit/electrical.py), in
+  // the intents' order.
+  repeated Covers covers = 8;
+}
+
+// What a mirror parasitics declaration covers: of the 2-subsets of its
+// nets, those that its `nets` and its exclusions name and the netlist's
+// first net, sorted, each subset's nets in that order and the subsets in
+// the order of `itertools.combinations`, each subset and each from it on
+// (`covers` is symmetric in its two pairs), whether it covers the
+// comparison between them, of a capacitance and of a resistance.
+message Covers {
+  repeated bool capacitance = 1;
+  repeated bool resistance = 2;
 }
 
 // A map of names, sorted.

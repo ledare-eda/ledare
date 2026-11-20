@@ -359,7 +359,10 @@ pyo3_module(
 # the Stick front end reads a row's pattern and checks a declaration with.
 # Built with overflow checks, so that a sum of fingers, a scaled fraction or
 # a length past what its ints hold, which Python's would hold and no layout
-# reaches, panics rather than wraps.
+# reaches, panics rather than wraps; a gap or a rail that a declaration
+# states, which may be any length, is refused where it would move the rows
+# past `stacking::REACH` (decisions/rows.md, "The placement moves no row or
+# frame further than 2^53 nm from its origin, ...").
 rust_library(
     name = "rows_rust",
     srcs = [
@@ -475,6 +478,44 @@ rust_test(
     crate = ":rows_inputs_rust",
 )
 
+# The crate `stated_parameters`: what a block's built parameters state of
+# its layout, found by their messages' types, the single cuts, the matched
+# devices' least enclosures and the pins' places, and the message that
+# their text's head names (stated_parameters.rs), for the programs that
+# place a block's rows without Python: Stick's rows step and the
+# procedural layouts' host (proposals/procedural_layouts.md, "The
+# placement"), which state them before the rows are placed.
+rust_library(
+    name = "stated_parameters",
+    srcs = [
+        "stated_parameters.rs",
+        "stated_parameters_tests.rs",
+    ],
+    crate_root = "stated_parameters.rs",
+    deps = [
+        "//ledare:parameters_rust_proto",
+        "//ledare/file_format",
+        "//ledare/layout:python_format_rust",
+        "//ledare/layout:statements_rust",
+        "@crates//:buffa",
+        "@crates//:buffa-descriptor",
+    ],
+)
+
+# Their refusals in the Python's words, on layout_test.proto's parameters,
+# which state single cuts, least enclosures and pins in one field or two.
+rust_test(
+    name = "stated_parameters_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":stated_parameters",
+    data = ["//ledare/layout/stick:stated_descriptors"],
+    env = {"STATED": "$(rlocationpath //ledare/layout/stick:stated_descriptors)"},
+    deps = ["@rules_rust//rust/runfiles"],
+)
+
 # Stick's rows step (place_rows.rs; proposals/procedural_layouts.md, "2c:
 # Stick's rows step"), which `block_layout` runs (`LedareStickRows`,
 # ledare/layout/layout.bzl): a diagram's rows placed from the declarations
@@ -494,10 +535,9 @@ rust_binary(
         ":placement_rust_proto",
         ":rows_inputs_rust",
         ":rows_rust",
-        "//ledare:parameters_rust_proto",
+        ":stated_parameters",
         "//ledare/circuit:circuit_rust",
         "//ledare/circuit:circuit_rust_proto",
-        "//ledare/file_format",
         "//ledare/layout:cell_rust_proto",
         "//ledare/layout:python_format_rust",
         "//ledare/layout:statements_rust",
@@ -511,7 +551,8 @@ rust_binary(
 
 # The step's refusals of the parameters, in the Python's words, on
 # layout_test.proto's parameters, and the rows that it places and refuses
-# on gf180mcuD, of circuits written by hand.
+# on gf180mcuD, of circuits written by hand; how the parameters' statements
+# are found and written is stated_parameters_test's.
 rust_test(
     name = "place_rows_test",
     size = "small",
@@ -527,7 +568,10 @@ rust_test(
         "GF180MCUD": "$(rlocationpath //ledare/pdk:gf180mcuD_descriptor_binpb)",
         "STATED": "$(rlocationpath //ledare/layout/stick:stated_descriptors)",
     },
-    deps = ["@rules_rust//rust/runfiles"],
+    deps = [
+        "//ledare:parameters_rust_proto",
+        "@rules_rust//rust/runfiles",
+    ],
 )
 
 # Every Rust source of the repository's own that the placement extension

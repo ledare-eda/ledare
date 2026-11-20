@@ -1,0 +1,20 @@
+# proto-file: ledare/layout/procedural/procedural_layout_test.proto
+# proto-message: ledare.procedural_layout_test.LayoutTestParameters
+# The parameters that every fixture reads but those beside their own: each
+# field that reads, set or left unset as its comment in
+# procedural_layout_test.proto says, and a statement of single cuts and one
+# of the matched pair's least enclosures, which the host states first.
+units: 2
+dummies: 1
+sd: "down"
+butted: true
+gap { um: 0.5 }
+current { value: 10 unit: "uA" }
+single_cuts {
+  nets: "bias"
+  why: "the bias divider's current is well within one cut's"
+}
+declined {
+  devices: [ "M1", "M2" ]
+  why: "the fixtures' pair keeps the least enclosures"
+}

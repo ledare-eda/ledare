@@ -1,0 +1,4 @@
+# proto-file: ledare/layout/procedural/procedural_layout_test.proto
+# proto-message: ledare.procedural_layout_test.LayoutTestParameters
+# A statement of single cuts without its reason.
+single_cuts { nets: "bias" }

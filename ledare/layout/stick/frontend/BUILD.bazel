@@ -69,7 +69,11 @@ rust_test(
     crate = ":stick_frontend",
     data = [":stick_test_descriptors"],
     env = {"STICK_TEST_DESCRIPTORS": "$(rlocationpath :stick_test_descriptors)"},
-    deps = ["@rules_rust//rust/runfiles"],
+    deps = [
+        # A name as Python reads one, which the test holds to the reader's.
+        "//ledare/file_format",
+        "@rules_rust//rust/runfiles",
+    ],
 )
 
 # Ledare's fixtures, each read against stick_test.proto's parameters on

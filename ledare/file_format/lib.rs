@@ -12,13 +12,18 @@
 //!   [`LengthError`] that each caller words.
 //! - [`render`] shows a message at its place in a text: `path:line:column:`,
 //!   the message, and the line with carets under the place.
+//! - [`is_name`] says whether a text is a name as Python reads one, as Ruff's
+//!   parser reads a stick diagram's labels, for a front end that names
+//!   things by strs (a procedural layout's rows).
 
 #![deny(missing_docs)]
 
 mod fields;
 mod length;
+mod name;
 mod render;
 
 pub use fields::{Field, fields};
 pub use length::{LengthError, length_nm};
+pub use name::is_name;
 pub use render::render;

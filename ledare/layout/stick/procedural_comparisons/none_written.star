@@ -1,0 +1,3 @@
+"""Each keyword that may be left out written None, as if left out."""
+
+place_rows([rail("top", "vdd", width = None), row("loads", "M3 M4", sd = "down", dummies = None, butted = None), row("pair", "M1 M2", sd = "up"), row("tail", "M0", sd = "up"), rail("ground", "vss", contact_rows = None), resistors("divider", "R0 R1", turned = None)])

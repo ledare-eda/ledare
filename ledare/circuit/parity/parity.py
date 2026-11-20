@@ -13,8 +13,8 @@ its class, each device of the declarations made by its class as the finish
 makes it, what validation reads of each netlist module's intents, each
 intent of the declarations expanded as the finish expands it, each
 netlist module's symmetry: its pairs, the mirror images of its nets, its
-mirror parasitics' exclusions and its nets' images; the package canonical
-and each module's hash; and validation's problems, in its order, each in
+mirror parasitics' exclusions and what they cover, and its nets' images;
+the package canonical and each module's hash; and validation's problems, in its order, each in
 its words. Each operation ends on its own, with its
 value or its error, and the others are answered all the same; an exception
 of a class that no ending stands for fails the test, naming the input and
@@ -42,6 +42,7 @@ from __future__ import annotations
 
 import argparse
 import functools
+import itertools
 import re
 import subprocess
 import sys
@@ -575,6 +576,27 @@ def _encoded(ended: _Ended[net_images_pb2.NetImages]) -> parity_pb2.Encoded:
     )
 
 
+def _covers(
+    module: circuit_pb2.Module, value: circuit_pb2.MirrorParasitics
+) -> parity_pb2.Covers:
+    """What `value`, a mirror parasitics declaration of `module`, covers
+    (parity.proto's `Covers`): of the 2-subsets of the nets that it names
+    and the netlist's first, each and each from it on, of each kind."""
+    named = {*value.nets, *(n for e in value.exclude_capacitances for n in (e.a, e.b))}
+    named.update(module.netlist.nets[:1])
+    pairs = list(itertools.combinations(sorted(named), 2))
+    return parity_pb2.Covers(
+        **{
+            kind: [
+                electrical.covers(value, kind, pairs[i], pairs[j])
+                for i in range(len(pairs))
+                for j in range(i, len(pairs))
+            ]
+            for kind in ("capacitance", "resistance")
+        }
+    )
+
+
 def _module_symmetry(
     package: circuit_pb2.Package,
     modules: dict[str, circuit_pb2.Module],
@@ -621,6 +643,11 @@ def _module_symmetry(
                 functools.partial(schematic_circuit.images, package, name),
             )
         ),
+        covers=[
+            _covers(module, intent.mirror_parasitics)
+            for intent in module.netlist.intents
+            if intent.HasField("mirror_parasitics")
+        ],
     )
 
 

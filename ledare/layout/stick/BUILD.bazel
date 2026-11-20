@@ -1,7 +1,9 @@
 load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
+load("@rules_rust//rust:defs.bzl", "rust_test")
 load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
+load("//ledare/pdk:pdks.bzl", "PDKS")
 
 package(default_visibility = ["//ledare:users"])
 
@@ -146,5 +148,57 @@ py_test(
         "//ledare/tests/stick_block_test:drawn",
         "//ledare/tests/stick_block_test:drawn_py_pb2",
         "@rules_python//python/runfiles",
+    ],
+)
+
+# A procedural layout's rows held to a stick diagram's where both say the
+# same thing (procedural_comparisons_test.rs): each pair of
+# procedural_comparisons/, `<case>.star` and `<case>.stk`, on the procedural
+# layouts host's fixtures' circuit and parameters on each PDK, their
+# declarations byte for byte but for the rows' sources, and their rows
+# placed. Here, as this package may see Stick's expansion and the host's
+# may not (decisions/authored_routing.md, "Stick's expansion depends on its
+# front end, never the reverse, ...").
+_COMPARISONS = [path.removesuffix(".star") for path in glob(["procedural_comparisons/*.star"])]
+
+rust_test(
+    name = "procedural_comparisons_test",
+    size = "small",
+    srcs = ["procedural_comparisons_test.rs"],
+    args = [
+        "--descriptors=$(rlocationpath //ledare/layout/procedural:procedural_layout_test_descriptors)",
+        "--parameters=$(rlocationpath //ledare/layout/procedural:fixtures/parameters.binpb)",
+    ] + [
+        "--pdk=%s:$(rlocationpath //ledare/pdk:%s_descriptor_binpb):$(rlocationpath //ledare/layout/procedural:circuits/%s.binpb)" % (pdk, pdk, pdk)
+        for pdk in PDKS
+    ] + [
+        "$(rlocationpath %s.star):$(rlocationpath %s.stk)" % (case, case)
+        for case in _COMPARISONS
+    ],
+    data = [
+        "//ledare/layout/procedural:fixtures/parameters.binpb",
+        "//ledare/layout/procedural:procedural_layout_test_descriptors",
+    ] + [
+        "//ledare/layout/procedural:circuits/%s.binpb" % pdk
+        for pdk in PDKS
+    ] + ["//ledare/pdk:%s_descriptor_binpb" % pdk for pdk in PDKS] + glob([
+        "procedural_comparisons/*.star",
+        "procedural_comparisons/*.stk",
+    ]),
+    use_libtest_harness = False,
+    deps = [
+        "//ledare/circuit:circuit_rust_proto",
+        "//ledare/circuit:net_images_rust_proto",
+        "//ledare/layout:statements_rust",
+        "//ledare/layout/procedural:procedural_layout",
+        "//ledare/layout/rows:placement_rust_proto",
+        "//ledare/layout/rows:rows_inputs_rust",
+        "//ledare/layout/rows:rows_rust",
+        "//ledare/layout/stick/expansion:stick_expansion",
+        "//ledare/layout/stick/frontend:stick_frontend",
+        "//ledare/pdk:pdk_rust_proto",
+        "@crates//:buffa",
+        "@crates//:buffa-descriptor",
+        "@rules_rust//rust/runfiles",
     ],
 )

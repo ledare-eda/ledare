@@ -1,0 +1,39 @@
+// The parameters that the procedural layouts host's fixtures read
+// (fixtures/*.txtpb): a field of each kind that their words read, set and
+// unset, and the statements that a block's parameters state of its layout,
+// its single cuts and its matched devices' least enclosures, which the host
+// states before the script runs.
+
+edition = "2023";
+
+package ledare.procedural_layout_test;
+
+import "ledare/parameters.proto";
+import "ledare/quantity/quantity.proto";
+import "ledare/units.proto";
+
+message LayoutTestParameters {
+  // Ints, a str and a bool, which the rows' words take.
+  int32 units = 1;
+  int32 dummies = 2;
+  string sd = 3;
+  bool butted = 4;
+
+  // Lengths, in nm: one set, a gap, and one unset, which reads None.
+  ledare.Length gap = 5;
+  ledare.Length wire_width = 6;
+
+  // A message unset, which reads None.
+  DummySwitches dummy_switches = 7;
+
+  // A quantity, which `value_in` reads.
+  ledare.Quantity current = 8 [(ledare.dimension) = "A"];
+
+  // What the host states before the script runs, found by their types.
+  repeated ledare.SingleCuts single_cuts = 9;
+  repeated ledare.NoMatchedEnclosures declined = 10;
+}
+
+message DummySwitches {
+  int32 fingers = 1;
+}
